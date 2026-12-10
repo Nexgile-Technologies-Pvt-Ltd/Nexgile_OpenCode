@@ -113,6 +113,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
   'runner.secrets': 'runner credential: test/runner-control.integration.ts',
   'runner.aiSettings': 'runner credential: test/ai-settings.integration.ts',
+  'runner.librarySkills.list': 'runner credential: src/skills-library/__tests__/skills-library.integration.ts',
+  'runner.librarySkills.bundle': 'runner credential: src/skills-library/__tests__/skills-library.integration.ts',
   'runner.events': 'runner credential: test/runner-control.integration.ts',
   'me.notifications.stream': 'Server-Sent Events route: test/notification-stream.integration.ts (every event checked against NotificationStreamEvents)',
   'notifications.unsubscribe': 'raw-body route with a token signed by the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',

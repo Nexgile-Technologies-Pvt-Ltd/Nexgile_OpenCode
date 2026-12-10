@@ -374,3 +374,22 @@ export async function librarySkillList(tx: OrgTx, target: { userId: string } | {
   const skills = rows.map((r) => ({ skillId: r.id, name: r.name, version: r.version, sha256: r.sha256, sizeBytes: r.size_bytes }))
   return { revision: libraryRevision(skills), skills }
 }
+
+/**
+ * A version a cloud workspace may load (approved, of an active skill that is for everyone or installed in that
+ * workspace): what the runner's bundle route streams. Null for any other, so a runner never reads past its own list.
+ */
+export async function workspaceLoadableVersion(tx: OrgTx, workspaceId: string, name: string, version: number): Promise<{ objectId: string; sha256: string; sizeBytes: number } | null> {
+  const rows = await tx.named('skills_library.workspace_version')<{ object_id: string; sha256: string; size_bytes: number }>`
+    select v.object_id, v.sha256, v.size_bytes
+    from library_skills s
+      join library_skill_versions v on v.org_id = s.org_id and v.skill_id = s.id
+    where s.org_id = ${tx.orgId} and s.name = ${name} and s.state = 'active'
+      and v.version = ${version} and v.review = 'approved'
+      and (s.for_everyone or exists (
+        select 1 from library_skill_installs i
+        where i.org_id = s.org_id and i.skill_id = s.id and i.workspace_id = ${workspaceId}::uuid))
+    limit 1`
+  const r = rows[0]
+  return r ? { objectId: r.object_id, sha256: r.sha256, sizeBytes: r.size_bytes } : null
+}

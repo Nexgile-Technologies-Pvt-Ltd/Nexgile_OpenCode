@@ -34,15 +34,13 @@
  * ($GITHUB_STEP_SUMMARY) and is attached as install-docs-walk.md.
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { extname, join, normalize, sep } from 'node:path'
+import { join } from 'node:path'
 import { _electron as electron, chromium, expect, firefox, test, webkit, type ElectronApplication, type Page } from '@playwright/test'
 import { dataFolders, installDocsPlan, installDocsWanted, type InstallArch, type InstallDocsPlan, type InstallPlatform } from '../../../scripts/ci/install-docs'
 import { INSTALLED_APP, REPO_ROOT } from './support/app'
-import { enterWithoutConnection } from './support/setup'
+import { enterWithoutConnection, PROVIDER_FORM_TITLE } from './support/setup'
 
 const PLATFORM = process.platform as InstallPlatform
 const ARCH: InstallArch = process.arch === 'arm64' ? 'arm64' : 'x64'
@@ -60,16 +58,18 @@ test.describe.configure({ mode: 'serial', retries: 0 })
 
 interface Step { step: string; command: string; ok: boolean; output: string }
 const record: Step[] = []
-const clip = (s: string, n = 1200) => (s.length > n ? `${s.slice(0, n)}… (${s.length - n} more characters)` : s)
+/** The first `n` characters, or for a failure the last `n`, where its error is. */
+const clip = (s: string, n = 1200, tail = false) =>
+  s.length <= n ? s : tail ? `(${s.length - n} characters before) …${s.slice(-n)}` : `${s.slice(0, n)}… (${s.length - n} more characters)`
 
 function note(step: string, command: string, ok: boolean, output = ''): void {
-  record.push({ step, command, ok, output: clip(output.trim()) })
-  console.log(`[walk] ${ok ? 'ok  ' : 'FAIL'} ${step}: ${command}${output.trim() ? `\n${clip(output.trim()).replace(/^/gm, '        ')}` : ''}`)
+  record.push({ step, command, ok, output: clip(output.trim(), 1200, !ok) })
+  console.log(`[walk] ${ok ? 'ok  ' : 'FAIL'} ${step}: ${command}${output.trim() ? `\n${clip(output.trim(), 1200, !ok).replace(/^/gm, '        ')}` : ''}`)
 }
 
 function recordMarkdown(): string {
   const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>')
-  const rows = record.map((r) => `| ${r.ok ? 'pass' : '**fail**'} | ${cell(r.step)} | \`${cell(r.command)}\` | ${cell(clip(r.output, 400))} |`)
+  const rows = record.map((r) => `| ${r.ok ? 'pass' : '**fail**'} | ${cell(r.step)} | \`${cell(r.command)}\` | ${cell(clip(r.output, 400, !r.ok))} |`)
   return [
     `### Install guide walk: ${PLATFORM} ${ARCH}, version ${VERSION}`,
     '',
@@ -90,13 +90,13 @@ const HAS_SUDO = PLATFORM !== 'win32' && spawnSync('sh', ['-c', 'command -v sudo
 interface Ran { ok: boolean; status: number | null; out: string }
 
 /** Runs `command` in bash or PowerShell in `cwd`; root without sudo (a container) runs a guide's `sudo` line as is. */
-function sh(command: string, opts: { cwd?: string; shell?: 'bash' | 'powershell'; env?: Record<string, string>; timeoutMs?: number } = {}): Ran {
+function sh(command: string, opts: { cwd?: string; shell?: 'bash' | 'powershell'; env?: Record<string, string>; timeoutMs?: number; input?: string } = {}): Ran {
   const shell = opts.shell ?? 'bash'
   const line = shell === 'bash' && IS_ROOT && !HAS_SUDO ? command.replace(/(^|&&\s*|\|\s*)sudo /g, '$1') : command
   const [exe, args] = shell === 'powershell'
     ? ['powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference = 'Stop'; ${line}`]]
     : ['bash', ['-c', line]]
-  const result = spawnSync(exe, args, { cwd: opts.cwd, encoding: 'utf8', env: { ...process.env, ...opts.env }, timeout: opts.timeoutMs ?? 600_000, maxBuffer: 64 * 1024 * 1024 })
+  const result = spawnSync(exe, args, { cwd: opts.cwd, input: opts.input, encoding: 'utf8', env: { ...process.env, ...opts.env }, timeout: opts.timeoutMs ?? 600_000, maxBuffer: 64 * 1024 * 1024 })
   const out = `${result.stdout ?? ''}${result.stderr ?? ''}${result.error ? `\n${result.error.message}` : ''}`
   return { ok: result.status === 0, status: result.status, out }
 }
@@ -124,25 +124,48 @@ async function waitFor(what: () => boolean, timeoutMs: number): Promise<boolean>
 
 // ---- the release folder, served ----
 
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.yml': 'text/yaml', '.sh': 'text/plain; charset=utf-8', '.ps1': 'text/plain; charset=utf-8', '.asc': 'text/plain' }
+/**
+ * The release folder, served on 127.0.0.1 by a child process. Not by a server in this process: the walk runs the
+ * guide's commands with spawnSync, which blocks this process, so `curl … | bash` and `irm … | iex` would wait for a
+ * server that cannot answer (the first local walk hung there for ten minutes).
+ */
+const SITE_SERVER = `
+const { createReadStream, existsSync, statSync } = require('node:fs')
+const { createServer } = require('node:http')
+const { extname, join, normalize, sep } = require('node:path')
+const dir = process.argv[2]
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.yml': 'text/yaml', '.sh': 'text/plain; charset=utf-8', '.ps1': 'text/plain; charset=utf-8', '.asc': 'text/plain' }
+const server = createServer((req, res) => {
+  let file = normalize(join(dir, decodeURIComponent(new URL(req.url || '/', 'http://site').pathname)))
+  if (!file.startsWith(dir + sep) && file !== dir) return void res.writeHead(403).end()
+  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
+  if (!existsSync(file)) return void res.writeHead(404, { 'content-type': 'text/plain' }).end('not found')
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'content-length': statSync(file).size })
+  createReadStream(file).pipe(res)
+})
+server.listen(0, '127.0.0.1', () => console.log('listening ' + server.address().port))
+`
 
-async function serve(dir: string): Promise<{ origin: string; server: Server }> {
-  const server = createServer((req, res) => {
-    let file = normalize(join(dir, decodeURIComponent(new URL(req.url ?? '/', 'http://site').pathname)))
-    if (!file.startsWith(dir + sep) && file !== dir) return void res.writeHead(403).end()
-    if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
-    if (!existsSync(file)) return void res.writeHead(404, { 'content-type': 'text/plain' }).end('not found')
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': statSync(file).size })
-    createReadStream(file).pipe(res)
+async function serve(dir: string, work: string): Promise<{ origin: string; stop: () => void }> {
+  const script = join(work, 'serve-site.cjs')
+  writeFileSync(script, SITE_SERVER)
+  const child = spawn(process.execPath, [script, dir], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const port = await new Promise<number>((resolve, reject) => {
+    let out = ''
+    child.stdout!.on('data', (chunk: Buffer) => {
+      out += chunk.toString()
+      const m = /listening (\d+)/.exec(out)
+      if (m) resolve(Number(m[1]))
+    })
+    child.on('exit', (code) => reject(new Error(`the site server stopped (exit ${code})`)))
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server }
+  return { origin: `http://127.0.0.1:${port}`, stop: () => void child.kill() }
 }
 
 // ---- the installed app ----
 
 /** Starts an installed app, checks it is the packaged build of this version, and opens Help > Get Help. */
-async function startInstalled(name: string, executable: string, opts: { args?: string[]; env?: Record<string, string> } = {}): Promise<void> {
+async function startInstalled(name: string, executable: string, opts: { args?: string[]; env?: Record<string, string>; ranFrom?: [RegExp, string] } = {}): Promise<void> {
   const args = [...(opts.args ?? [])]
   // An unsigned build asks the Keychain with a dialog nobody can answer on a runner (signed builds do not ask: #580)
   if (PLATFORM === 'darwin') args.push('--use-mock-keychain')
@@ -152,7 +175,8 @@ async function startInstalled(name: string, executable: string, opts: { args?: s
     const window: Page = await app.firstWindow()
     const info = await app.evaluate(({ app: a }) => ({ version: a.getVersion(), packaged: a.isPackaged, exe: a.getPath('exe'), userData: a.getPath('userData') }))
     check(name, `starts: ${executable}`, info.packaged && info.version === VERSION, JSON.stringify(info))
-    await enterWithoutConnection(window)
+    if (opts.ranFrom) check(name, opts.ranFrom[1], opts.ranFrom[0].test(info.exe), info.exe)
+    await enterApp(window)
     await window.getByRole('button', { name: 'Nexgile Code menu' }).click()
     await window.getByRole('menuitem', { name: 'Help', exact: true }).click()
     await window.getByRole('menuitem', { name: 'Get Help' }).click()
@@ -160,12 +184,23 @@ async function startInstalled(name: string, executable: string, opts: { args?: s
     check(name, 'Help > Get Help opens the Get help page', shown)
     await window.screenshot({ path: test.info().outputPath(`${name.replace(/\W+/g, '-')}.png`) })
   } catch (err) {
-    check(name, `starts: ${executable}`, false, err instanceof Error ? err.message : String(err))
+    check(name, 'the window: setup screen or workspace, then the Help menu', false, err instanceof Error ? err.message : String(err))
   } finally {
     await app?.close().catch(() => {})
     // The app's helpers (and an AppImage's FUSE mount) end with it
     await new Promise((r) => setTimeout(r, 3_000))
   }
+}
+
+/**
+ * The first start shows the setup screen, entered here without a connection. A later start finds what the first one
+ * saved in ~/.nexgile-opencode, which an uninstall keeps (the guide says so), and opens straight on the workspace.
+ */
+async function enterApp(window: Page): Promise<void> {
+  const setup = window.getByRole('heading', { name: PROVIDER_FORM_TITLE })
+  const workspace = window.getByRole('button', { name: 'Select Workspace', includeHidden: true })
+  await expect(setup.or(workspace).first()).toBeVisible({ timeout: 60_000 })
+  if (await setup.isVisible()) await enterWithoutConnection(window)
 }
 
 // ---- Safari, through safaridriver (WebDriver) ----
@@ -229,10 +264,11 @@ async function waitForAsync(what: () => Promise<boolean>, timeoutMs: number): Pr
 
 // ---- the walk ----
 
+let work = ''
 let site = ''
 let downloads = ''
 let origin = ''
-let server: Server | null = null
+let stopServer: (() => void) | null = null
 let plan: InstallDocsPlan
 let folders: string[] = []
 const env = process.env as Record<string, string | undefined>
@@ -244,19 +280,19 @@ test.beforeAll(async () => {
   const present = folders.filter((f) => existsSync(f))
   if (present.length) throw new Error(`Refusing to walk the guide: its data folders already exist on this computer (${present.join(', ')}); "Remove your data" would delete them`)
 
-  const work = mkdtempSync(join(tmpdir(), 'nexgile-walk-'))
+  work = mkdtempSync(join(tmpdir(), 'nexgile-walk-'))
   site = join(work, 'site')
   downloads = join(work, 'Downloads')
   mkdirSync(downloads, { recursive: true })
-  const served = await serve(site)
-  server = served.server
+  const served = await serve(site, work)
+  stopServer = served.stop
   origin = served.origin
   plan = installDocsPlan(readFileSync(GUIDE, 'utf8'), { platform: PLATFORM, arch: ARCH, origin })
 
   // The dry run's build for this computer, as Release builds it with "dry run" on (unsigned)
   if (PLATFORM === 'linux') step('build', 'sudo apt-get update -qq && sudo apt-get install -y -qq rpm libarchive-tools', { shown: 'apt-get install rpm libarchive-tools (rpmbuild for the .rpm, bsdtar for the .pacman)' })
   const build = step('build', `bun run scripts/build.ts --platform=${PLATFORM} --arch=${ARCH}`, { cwd: REPO_ROOT, timeoutMs: 30 * 60_000 })
-  if (!build.ok) throw new Error(`The build failed:\n${clip(build.out, 4000)}`)
+  if (!build.ok) throw new Error(`The build failed:\n${clip(build.out, 4000, true)}`)
   step('build', 'bun run site:build', { cwd: REPO_ROOT })
 
   // A throwaway OpenPGP key signs SHA256SUMS (the release key is #580 C); Windows' check is Get-FileHash
@@ -269,19 +305,26 @@ test.beforeAll(async () => {
   }
   const publish = sh(`bun run scripts/release/publish.ts --artifacts apps/electron/release --site dist/nexgile-site --dry-run "${site}"`, { cwd: REPO_ROOT, env: { ...keyEnv, NEXGILE_SITE_URL: origin } })
   note('build', 'bun run scripts/release/publish.ts --artifacts apps/electron/release --site dist/nexgile-site --dry-run <site>', publish.ok, publish.out.split('\n').filter((l) => !/result \{/.test(l)).slice(-12).join('\n'))
-  if (!publish.ok) throw new Error(`publish.ts --dry-run failed:\n${clip(publish.out, 4000)}`)
+  if (!publish.ok) throw new Error(`publish.ts --dry-run failed:\n${clip(publish.out, 4000, true)}`)
   note('build', `served on ${origin}`, true, sh(PLATFORM === 'win32' ? `Get-ChildItem -Name "${join(site, 'releases', 'latest')}"` : `ls "${join(site, 'releases', 'latest')}"`, { shell: PLATFORM === 'win32' ? 'powershell' : 'bash' }).out)
 })
 
 test.afterAll(async () => {
-  await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+  stopServer?.()
   const md = recordMarkdown()
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md)
   writeFileSync(test.info().outputPath('install-docs-walk.md'), md)
   console.log(md)
+  // The site and the downloads take about 5 GB; a runner is thrown away, a person's computer is not
+  try {
+    if (work) rmSync(work, { recursive: true, force: true, maxRetries: 3 })
+  } catch (err) {
+    console.log(`[walk] left ${work}: ${err instanceof Error ? err.message : String(err)}`)
+  }
 })
 
 test('Download: the page offers this computer\'s installer first, and the link downloads it', async () => {
+  test.setTimeout(30 * 60_000)
   const names = (JSON.parse(readFileSync(join(site, 'releases', 'latest', 'manifest.json'), 'utf8')).binaries ?? {}) as Record<string, { filename: string }>
   const expected = PLATFORM === 'win32' ? `Nexgile-Code-${ARCH}.exe` : PLATFORM === 'darwin' ? `Nexgile-Code-${ARCH}.dmg` : `Nexgile-Code-${ARCH}.AppImage`
   // The criterion names Safari, Edge and Firefox: Edge is the runner's own (Windows); Firefox and WebKit (Safari's
@@ -347,6 +390,7 @@ test('Checking a download: the guide\'s commands pass in the download folder', a
 })
 
 test('The install script installs for this user, the app starts, and it uninstalls as the guide says', async () => {
+  test.setTimeout(30 * 60_000)
   const scriptEnv = { NEXGILE_RELEASES_URL: `${origin}/releases` }
   if (PLATFORM === 'win32') {
     step('install script', `$env:NEXGILE_RELEASES_URL = '${origin}/releases'; ${plan.installScript.command}`, { shell: 'powershell', shown: `${plan.installScript.command} (NEXGILE_RELEASES_URL=${origin}/releases)` })
@@ -379,6 +423,7 @@ test('The install script installs for this user, the app starts, and it uninstal
 })
 
 test('The OS section: install, start, uninstall; then Remove your data leaves none of its folders', async () => {
+  test.setTimeout(30 * 60_000)
   if (PLATFORM === 'win32') await walkWindows()
   else if (PLATFORM === 'darwin') await walkMac()
   else await walkLinux()
@@ -440,10 +485,13 @@ async function trashMacApp(name: string, app: string): Promise<void> {
 
 async function walkLinux(): Promise<void> {
   const name = 'Linux, the .deb'
-  step(name, plan.install[0]!, { cwd: downloads, timeoutMs: 10 * 60_000 })
+  // apt asks "Do you want to continue? [Y/n]" when it adds packages or removes one; the person answers Y
+  step(name, plan.install[0]!, { cwd: downloads, timeoutMs: 10 * 60_000, input: 'Y\n' })
   check(name, 'installed /opt/nexgile-code and the nexgile-code command', existsSync('/opt/nexgile-code/nexgile-code') && sh('command -v nexgile-code').ok, sh('ls -l "$(command -v nexgile-code)"').out)
   check(name, 'the menu entry /usr/share/applications/nexgile-code.desktop', existsSync('/usr/share/applications/nexgile-code.desktop'))
-  check(name, 'the AppArmor profile /etc/apparmor.d/nexgile-code', existsSync('/etc/apparmor.d/nexgile-code'))
+  // The package's postinst writes the profile only where AppArmor runs (`apparmor_status --enabled`), as on Ubuntu 24.04
+  if (sh('sudo apparmor_status --enabled').ok) check(name, 'the AppArmor profile /etc/apparmor.d/nexgile-code', existsSync('/etc/apparmor.d/nexgile-code'))
+  else note(name, 'the AppArmor profile', true, 'AppArmor does not run on this machine (apparmor_status --enabled fails), so the package writes no profile')
   // Ubuntu 24.04 restricts unprivileged user namespaces; the runner turns that off for the other tests, so it goes back on
   // here (as on a desktop), and the profile must let the sandbox start
   const knob = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns'
@@ -457,12 +505,16 @@ async function walkLinux(): Promise<void> {
     // The AppImage: "make it executable and run it", and without FUSE with --appimage-extract-and-run
     const image = `Nexgile-Code-${ARCH}.AppImage`
     for (const line of plan.appImage.slice(0, -1)) step('Linux, the AppImage', line, { cwd: downloads })
-    await startInstalled('Linux, the AppImage', join(downloads, image))
-    await startInstalled('Linux, the AppImage --appimage-extract-and-run', join(downloads, image), { args: ['--appimage-extract-and-run'] })
+    await startInstalled('Linux, the AppImage', join(downloads, image), { ranFrom: [/\/\.mount_/, 'runs from its FUSE mount'] })
+    // The AppImage runtime reads --appimage-* only as the first argument, and Playwright puts its own first, so a
+    // two-line script runs the guide's command with Playwright's arguments after it
+    const withoutFuse = join(downloads, 'appimage-extract-and-run.sh')
+    writeFileSync(withoutFuse, `#!/bin/sh\nexec "${join(downloads, image)}" --appimage-extract-and-run "$@"\n`, { mode: 0o755 })
+    await startInstalled('Linux, the AppImage --appimage-extract-and-run', withoutFuse, { ranFrom: [/\/appimage_extracted_/, 'runs from the extracted folder, not a FUSE mount'] })
   } finally {
     if (had !== null) sh(`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=${had}`)
   }
-  step(name, plan.uninstall[0]!, { timeoutMs: 5 * 60_000 })
+  step(name, plan.uninstall[0]!, { timeoutMs: 5 * 60_000, input: 'Y\n' })
   check(name, '/opt/nexgile-code and the command are gone', !existsSync('/opt/nexgile-code') && !sh('command -v nexgile-code').ok)
   check(name, 'the data stays', existsSync(folders[0]!) && existsSync(folders[1]!), `${folders[0]}, ${folders[1]}`)
 }

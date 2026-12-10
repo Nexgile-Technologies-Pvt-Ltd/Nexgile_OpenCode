@@ -22,6 +22,8 @@ import FeedbackItemPage from './feedback/FeedbackItemPage'
 import ThemePage from './feedback/ThemePage'
 import ThemesPage from './feedback/ThemesPage'
 import KnowledgePage from './knowledge/KnowledgePage'
+import LibrarySkillPage from './skills-library/LibrarySkillPage'
+import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
 import NewProjectPage from './pages/NewProjectPage'
 import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
@@ -63,6 +65,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <MyWorkPage />
     case 'connectAgent':
       return <ConnectAgentPage />
+    case 'skillsLibrary':
+      return <SkillsLibraryPage />
+    case 'librarySkill':
+      return <LibrarySkillPage key={route.skillId} skillId={route.skillId} />
     case 'project':
       return <ProjectHomePage key={route.key} projectKey={route.key} />
     case 'settings':

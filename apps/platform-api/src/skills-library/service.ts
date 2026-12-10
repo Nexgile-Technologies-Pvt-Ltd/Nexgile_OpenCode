@@ -17,6 +17,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import {
   LIBRARY_BUNDLE_CONTENT_TYPE,
   LIBRARY_BUNDLE_MAX_BYTES,
+  LIBRARY_BUNDLE_RULES,
   type LibraryPublishedFrom,
   type LibraryPublishResult,
   type LibrarySettings,
@@ -184,6 +185,17 @@ const ExportedBundle = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
 })
 
+/**
+ * Why the runner refused `skills:exportBundle` (`skill_not_found`, `bundle_too_large`, `bundle_invalid`): the handler
+ * error's `data.reason` (a runner answers `HANDLER_ERROR` with the reason in its data), else the error's code.
+ */
+function exportRefusalOf(err: RunnerCallError): string | null {
+  if (err.reason !== 'runner_error') return null
+  const reason = (err.cause as { data?: { reason?: unknown } } | undefined)?.data?.reason
+  if (typeof reason === 'string' && /^[a-z_]{3,40}$/.test(reason)) return reason
+  return err.detail
+}
+
 export interface WorkspaceExportEnv {
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
 }
@@ -201,10 +213,15 @@ export async function exportFromWorkspace(env: WorkspaceExportEnv, target: Runne
     raw = await env.runnerCalls.callRunner(target, EXPORT_BUNDLE_CHANNEL, [ws.id, args], { service: SKILLS_SERVICE, actingFor, wake: false, timeoutMs: EXPORT_TIMEOUT_MS })
   } catch (err) {
     if (!(err instanceof RunnerCallError)) throw err
-    if (err.reason === 'runner_error' && err.detail === 'bundle_too_large') {
+    const refusal = exportRefusalOf(err)
+    if (refusal === 'bundle_too_large') {
       throw new ApiError('bundle_too_large', 'This skill is over 10 MB, so it cannot be published.', { details: { maxBytes: LIBRARY_BUNDLE_MAX_BYTES } })
     }
-    if (err.reason === 'runner_error' && err.detail === 'skill_not_found') throw new ApiError('not_found', 'This workspace has no skill of that name there.')
+    if (refusal === 'skill_not_found') throw new ApiError('not_found', 'This workspace has no skill of that name there.')
+    if (refusal === 'bundle_invalid') {
+      const rule = (err.cause as { data?: { rule?: unknown } } | undefined)?.data?.rule
+      throw new ApiError('bundle_invalid', 'This skill\'s folder breaks a rule of the library.', { details: { rule: (LIBRARY_BUNDLE_RULES as readonly unknown[]).includes(rule) ? rule : 'tar' } })
+    }
     if (err.reason === 'workspace_unavailable') throw new ApiError('conflict', 'Start the workspace first: its runner sends the skill.', { details: { reason: 'workspace_not_running' } })
     log.warn('Skill not exported by the runner', { event: 'skills.export_failed', reason: err.reason, detail: err.detail, org_id: target.orgId, workspace_id: target.workspaceId })
     throw new ApiError('unavailable', 'The workspace did not answer. Try again.', { details: { reason: `runner_${err.reason}` } })

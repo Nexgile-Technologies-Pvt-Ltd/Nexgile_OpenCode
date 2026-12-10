@@ -74,6 +74,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.OPEN_FINDER,
   // skills — Publish to organisation: this computer's skill folder, sent with this computer's cloud account (SAG-03)
   RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY,
+  // skills — Install for me: this computer's cloud account installs a library skill for the person (SAG-03)
+  RPC_CHANNELS.skills.LIBRARY_CATALOG,
+  RPC_CHANNELS.skills.LIBRARY_INSTALL_FOR_ME,
 
   // plugins — reveal folder in the local OS (guarded for remote)
   RPC_CHANNELS.plugins.OPEN_FOLDER,
@@ -737,6 +740,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.ORG_SYNC,
   RPC_CHANNELS.skills.ORG_ADD,
   RPC_CHANNELS.skills.ORG_REMOVE,
+  // the Skills Library on the cloud runner, for platform-api's skills service (SAG-03)
+  RPC_CHANNELS.skills.EXPORT_BUNDLE,
+  RPC_CHANNELS.skills.SYNC_LIBRARY,
   RPC_CHANNELS.skills.MCP_LIST,
   RPC_CHANNELS.skills.MCP_DECIDE,
   RPC_CHANNELS.skills.MCP_CHANGED,

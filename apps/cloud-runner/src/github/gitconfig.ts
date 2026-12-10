@@ -13,6 +13,8 @@
  *   lines, and `[url "<its URL>/"] insteadOf = git@<host>:` and `ssh://git@<host>/` (a GitLab under a sub-path
  *   serves SSH without it, so `git@git.example.com:group/project.git` becomes `https://git.example.com/gitlab/...`).
  * - `[user]`: the App's bot (PLT-05's `botIdentity()`, from the token answer).
+ * - RUN-19, development and test only: `[http "https://<NEXGILE_DEV_GITLAB_HOST>/"] sslCAInfo`, the fake GitLab's
+ *   certificate for its address only (`gitlab/dev-ca.ts`).
  *
  * The file starts with a marker line. A `.gitconfig` without it (a person's own HOME in dev mode) is never
  * overwritten: the runner then logs `github.git_home_config` `skipped` and its own Git commands still pass the
@@ -22,6 +24,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { logEvent } from '../log.ts'
 import type { GitHubHost } from './host.ts'
+import type { DevGitLabCa } from '../gitlab/dev-ca.ts'
 
 export const GITCONFIG_MARKER = '# Written by the Nexgile cloud runner at each start (RUN-03). Your own settings go in ~/.config/git/config.'
 
@@ -33,6 +36,8 @@ export interface GitConfigOptions {
   identity?: { name: string; email: string } | null
   /** RUN-19: the GitLab and generic hosts (`webBase` with its sub-path, and the host name SSH remotes use). */
   extraHosts?: ReadonlyArray<{ webBase: string; sshHost: string }>
+  /** RUN-19, development and test only: the fake GitLab's certificate for its address. */
+  devGitLabCa?: DevGitLabCa | null
 }
 
 /** The file's text. Values are quoted for Git's config syntax. */
@@ -59,6 +64,7 @@ export function renderGitConfig(opts: GitConfigOptions): string {
     '[protocol "https"]',
     '\tallow = always',
     ...(opts.allowHttp ? ['[protocol "http"]', '\tallow = always'] : []),
+    ...(opts.devGitLabCa ? [`[http ${q(opts.devGitLabCa.url)}]`, `\tsslCAInfo = ${q(opts.devGitLabCa.caFile)}`] : []),
     ...(opts.identity ? ['[user]', `\tname = ${q(opts.identity.name)}`, `\temail = ${q(opts.identity.email)}`] : []),
     '',
   ]

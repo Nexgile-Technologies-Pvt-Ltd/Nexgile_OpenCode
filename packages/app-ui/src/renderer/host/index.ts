@@ -12,11 +12,11 @@
  * host's `api` is that same object).
  */
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, WorkspaceAccess } from './types'
+import type { AppHost, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -131,6 +131,11 @@ export function featureOnNow(key: HostFeatureKey): Promise<boolean> {
 /** The person as the workspace's runner knows them (WEB-08, the gateway's `sub`); undefined on desktop. */
 export function useMemberId(): string | undefined {
   return peekAppHost()?.memberId
+}
+
+/** The organisation a skill page publishes to on this host (SAG-03); undefined on desktop. */
+export function useLibraryOrganisation(): HostOrganisation | undefined {
+  return peekAppHost()?.libraryOrganisation
 }
 
 const NO_HOSTS: readonly string[] = Object.freeze([])

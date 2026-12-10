@@ -587,6 +587,7 @@ describe('runner settings (PLT-07)', () => {
         platformUrl: 'http://host.docker.internal:8081',
         bootstrapDir: resolve(process.cwd(), '.data/runner-bootstrap'),
         devGhCaFile: resolve(process.cwd(), '../../infra/.data/fake-github/tls/cert.pem'),
+        devGitLabCaFile: resolve(process.cwd(), '../../infra/.data/fake-gitlab/tls/cert.pem'),
         securityDir: SECURITY_DIR,
       },
     })
@@ -617,9 +618,10 @@ describe('runner settings (PLT-07)', () => {
       RUNNER_DOCKER_PLATFORM_URL: 'http://host.docker.internal:4101/',
       RUNNER_DOCKER_BOOTSTRAP_DIR: '/var/tmp/nexgile-bootstrap',
       RUNNER_DOCKER_DEV_GH_CA_FILE: 'certs/ca.pem',
+      RUNNER_DOCKER_DEV_GITLAB_CA_FILE: '/srv/fake-gitlab/cert.pem',
     })
     // An absolute path stays as it is; Windows puts the working drive in front (DSK-06)
-    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), securityDir: SECURITY_DIR })
+    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), devGitLabCaFile: resolve('/srv/fake-gitlab/cert.pem'), securityDir: SECURITY_DIR })
     expect(loadConfig({ PLATFORM_INTERNAL_PORT: '4101' }).runners.docker.platformUrl).toBe('http://host.docker.internal:4101')
     for (const [name, value, message] of [
       ['RUNNER_DOCKER_NETWORK', '-runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
@@ -630,6 +632,7 @@ describe('runner settings (PLT-07)', () => {
       ['RUNNER_DOCKER_PLATFORM_URL', 'http://host.docker.internal:8081/?a=1', 'RUNNER_DOCKER_PLATFORM_URL: must not contain a user name, password, query'],
       ['RUNNER_DOCKER_BOOTSTRAP_DIR', '/tmp/a,b', 'RUNNER_DOCKER_BOOTSTRAP_DIR: must not contain a comma'],
       ['RUNNER_DOCKER_DEV_GH_CA_FILE', '/tmp/ca,readonly=false.pem', 'RUNNER_DOCKER_DEV_GH_CA_FILE: must not contain a comma'],
+      ['RUNNER_DOCKER_DEV_GITLAB_CA_FILE', '/tmp/ca,readonly=false.pem', 'RUNNER_DOCKER_DEV_GITLAB_CA_FILE: must not contain a comma'],
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(message)])
     }

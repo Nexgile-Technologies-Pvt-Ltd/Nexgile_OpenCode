@@ -3,7 +3,8 @@
  * `GET …/spec-projects` returns for them), one row each with name, key, specs count, their role and last activity,
  * newest activity first. "New project" for people allowed `specs.project.create` (organisation owners, admins and
  * editors); the view-only role is told to ask an admin. The list is read again on window focus and every 30 s, so a
- * project someone added the person to shows without a reload.
+ * project someone added the person to shows without a reload. The header links to My work, Connect a coding agent and
+ * the organisation's Skills Library (SAG-03).
  *
  * Names and descriptions other people chose are React text, never HTML.
  */
@@ -18,7 +19,7 @@ import { navigateShell } from '../../shell/router'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { sortProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
-import { connectAgentPath, myWorkPath, newProjectPath, projectPath } from '../paths'
+import { connectAgentPath, myWorkPath, newProjectPath, projectPath, skillsLibraryPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { specsProblem } from '../specs-errors'
@@ -86,6 +87,9 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
           </ShellLink>
           <ShellLink href={connectAgentPath(orgSlug)} className="inline-flex items-center rounded-md border border-border px-4 py-1.5 text-label font-medium hover:bg-foreground/5" data-connect-agent-link="">
             {t('specs.connectAgent.title')}
+          </ShellLink>
+          <ShellLink href={skillsLibraryPath(orgSlug)} className="inline-flex items-center rounded-md border border-border px-4 py-1.5 text-label font-medium hover:bg-foreground/5" data-skills-library-link="">
+            {t('specs.skillsLibrary.title')}
           </ShellLink>
           {mayCreate && projects.length > 0 && newButton}
         </div>

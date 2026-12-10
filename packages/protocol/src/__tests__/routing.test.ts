@@ -168,7 +168,7 @@ describe('Nexgile Cloud channels on the desktop (HND-03)', () => {
 })
 
 describe('Skills Library channels (SAG-03)', () => {
-  // Publish to organisation: the desktop's own cloud sign-in sends the tar; the web app publishes from its own page
+  // Publish to organisation: the desktop's own cloud sign-in sends the tar; the web host calls the platform's route
   const channel = RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY
 
   test('skills:publishToLibrary is local only', () => {
@@ -177,7 +177,22 @@ describe('Skills Library channels (SAG-03)', () => {
     expect(isRemoteEligible(channel)).toBe(false)
   })
 
-  test('the cloud table says the web app does not use it', () => {
-    expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'none', status: 'available', kind: 'invoke' })
+  test('the cloud table says the web host answers it (never the runner)', () => {
+    expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'web', status: 'available', kind: 'invoke' })
+  })
+
+  // A cloud workspace's skill for publishing, and a sync after a change: platform-api's skills service, on the runner
+  const runnerChannels = [RPC_CHANNELS.skills.EXPORT_BUNDLE, RPC_CHANNELS.skills.SYNC_LIBRARY]
+
+  test('skills:exportBundle and skills:syncLibrary are remote-eligible', () => {
+    expect(runnerChannels).toEqual(['skills:exportBundle', 'skills:syncLibrary'])
+    for (const ch of runnerChannels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
+    }
+  })
+
+  test('the cloud table serves them on the runner to platform services only', () => {
+    for (const ch of runnerChannels) expect(CLOUD_CHANNELS[ch]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
   })
 })

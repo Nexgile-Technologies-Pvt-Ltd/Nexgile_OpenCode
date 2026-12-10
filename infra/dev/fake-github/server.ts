@@ -29,7 +29,7 @@ import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
-import { apiRootJson, appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { apiRootJson, appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
@@ -582,6 +582,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         if (denied) return denied
         const body = await req.json().catch(() => ({})) as { title?: string; body?: string; base?: string; state?: 'open' | 'closed' }
         return json(pullJson(state, state.updatePull(p, { title: body.title, body: body.body, base: body.base, state: body.state }), b))
+      }
+      if (method === 'GET' && rest[0] === 'pulls' && rest[2] === 'files' && rest.length === 3) {
+        const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
+        return p ? paged(pullFilesJson(state, p, b)) : notFound()
       }
       if (method === 'GET' && rest[0] === 'pulls' && rest[2] === 'comments' && rest.length === 3) {
         const p = state.pull(fullName, Number(rest[1]))

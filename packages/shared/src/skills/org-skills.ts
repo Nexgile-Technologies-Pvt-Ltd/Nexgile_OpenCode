@@ -985,12 +985,33 @@ export function syncOrgSkills(env: OrgSkillsEnvironment = environment()): Promis
 }
 
 const librarySyncs = new Map<string, Promise<OrgSkillsSyncResult>>();
+const librarySyncListeners = new Set<(result: OrgSkillsSyncResult) => void>();
+
+/**
+ * Hears the end of every Skills Library entry's sync, whatever started it (start, the six-hour timer, Sync now, or a
+ * cloud runner's `skills:syncLibrary`): the runner logs each one. Returns the unsubscribe.
+ */
+export function onLibrarySynced(listener: (result: OrgSkillsSyncResult) => void): () => void {
+  librarySyncListeners.add(listener);
+  return () => { librarySyncListeners.delete(listener); };
+}
 
 /** One library entry's sync, joined when one is already running for it. */
 function syncLibraryEntry(entry: LibrarySkillsEntry, client: LibrarySkillsClient, env: OrgSkillsEnvironment): Promise<OrgSkillsSyncResult> {
   let running = librarySyncs.get(entry.id);
   if (!running) {
-    running = syncLibrarySkills(client, env, entry).finally(() => librarySyncs.delete(entry.id));
+    running = syncLibrarySkills(client, env, entry)
+      .then((result) => {
+        for (const listener of [...librarySyncListeners]) {
+          try {
+            listener(result);
+          } catch (error) {
+            console.error('[orgSkills] A library sync listener failed:', error);
+          }
+        }
+        return result;
+      })
+      .finally(() => librarySyncs.delete(entry.id));
     librarySyncs.set(entry.id, running);
   }
   return running;

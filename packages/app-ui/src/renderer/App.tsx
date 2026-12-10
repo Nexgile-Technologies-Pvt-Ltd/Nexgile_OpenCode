@@ -349,9 +349,10 @@ export default function App() {
   // Initialize renderer perf tracking early (debug mode = running from source)
   // Uses useEffect with empty deps to run once on mount before any session switches
   useEffect(() => {
+    // A failed call (a web workspace page between two connections) leaves perf tracking off
     window.electronAPI.isDebugMode().then((isDebug) => {
       initRendererPerf(isDebug)
-    })
+    }, () => initRendererPerf(false))
   }, [])
 
   // App state: loading -> check auth -> onboarding or ready

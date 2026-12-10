@@ -19,12 +19,13 @@ export function requestContextFetch(context: APIRequestContext): typeof fetch {
     // cookie request without one (its cross-site check); a request context sends none of its own
     const method = (init.method ?? 'GET').toUpperCase()
     if (method !== 'GET' && method !== 'HEAD' && !('origin' in headers)) headers.origin = new URL(stack.web).origin
+    // JSON as text, or a route's raw bytes (SAG-03's skill bundle, `call(id, input, { rawBody: { bytes } })`)
     const body = init.body
-    if (body !== undefined && body !== null && typeof body !== 'string') throw new TypeError('requestContextFetch sends string bodies only (the platform client sends JSON)')
+    if (body !== undefined && body !== null && typeof body !== 'string' && !(body instanceof Uint8Array)) throw new TypeError('requestContextFetch sends text or bytes only (the platform client sends JSON or a raw body)')
     const response = await context.fetch(url, {
       method,
       headers,
-      ...(typeof body === 'string' ? { data: body } : {}),
+      ...(typeof body === 'string' ? { data: body } : body instanceof Uint8Array ? { data: Buffer.from(body.buffer, body.byteOffset, body.byteLength) } : {}),
       failOnStatusCode: false,
       maxRedirects: 0,
       timeout: 30_000,

@@ -158,7 +158,7 @@ export function providerFor(config: PlatformConfig, logger?: Logger): RunnerProv
       }
       // RUN-09's profile for every runner: without it bubblewrap cannot start, and since RUN-16 the runner never becomes ready.
       const security = loadDockerRunnerSecurity(d.securityDir)
-      return new DockerRunnerProvider({ env: config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, security, ...(logger ? { logger } : {}) })
+      return new DockerRunnerProvider({ env: config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, devGitLabCaFile: d.devGitLabCaFile, security, ...(logger ? { logger } : {}) })
     }
     case null:
       return null

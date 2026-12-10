@@ -416,8 +416,11 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   // skills (3)
   openSkillInEditor: DESKTOP_ONLY,
   openSkillInFinder: DESKTOP_ONLY,
-  // SAG-03: the desktop's "Publish to organisation" with its own cloud sign-in; the web app publishes from its Skills Library page
-  publishSkillToLibrary: REPLACED,
+  // SAG-03: Publish to organisation through the platform's route for the page's workspace (methods/skill-publish.ts)
+  publishSkillToLibrary: BROWSER,
+  // SAG-03: the desktop's Install for me with its own cloud sign-in; the web app installs from a skill's library page
+  getLibraryCatalog: REPLACED,
+  setLibraryInstallForMe: REPLACED,
   // specs (2)
   openSpecInEditor: DESKTOP_ONLY,
   openSpecInFinder: DESKTOP_ONLY,
