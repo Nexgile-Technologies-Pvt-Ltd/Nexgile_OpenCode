@@ -60,6 +60,13 @@ const p95 = (metric: string, selector: string, window = '$__rate_interval', q = 
   `histogram_quantile(${q}, sum by (le) (rate(${metric}_bucket{${selector}}[${window}])))`
 const rate = (metric: string, selector: string, by?: string) =>
   `sum${by ? ` by (${by})` : ''}(rate(${metric}{${selector}}[$__rate_interval]))`
+/**
+ * The collector's own counters, one signal at a time and added up: rate() drops the metric name, so a `__name__` regex
+ * over spans, metric points and log records fails once they carry the same labels, as production's one exporter does.
+ */
+const COLLECTOR_SIGNALS = ['spans', 'metric_points', 'log_records'] as const
+const otelcolRate = (counter: string, signals: readonly string[] = COLLECTOR_SIGNALS) =>
+  signals.map((signal) => `(sum(rate(otelcol_${counter}_${signal}_total[$__rate_interval])) or vector(0))`).join(' + ')
 
 /** The availability SLOs: recording rule, beta target (docs/cloud/slo.md). */
 export const AVAILABILITY_SLOS = [
@@ -129,11 +136,19 @@ export const DASHBOARDS: DashboardDef[] = [
       {
         title: 'Telemetry pipeline',
         panels: [
-          { title: 'Collector: sent', targets: [{ expr: 'sum by (__name__) (rate({__name__=~"otelcol_exporter_sent_(spans|metric_points|log_records)(_total)?"}[$__rate_interval]))', legend: '{{__name__}}' }], unit: 'ops' },
+          {
+            title: 'Collector: sent',
+            targets: COLLECTOR_SIGNALS.map((signal) => ({ expr: otelcolRate('exporter_sent', [signal]), legend: signal.replace('_', ' ') })),
+            unit: 'ops',
+          },
           {
             title: 'Collector: lost',
             description: 'Failed sends after the retries, queue overflows and refusals by the memory limit (CollectorDroppingData).',
-            targets: [{ expr: 'sum by (__name__) (rate({__name__=~"otelcol_(exporter_send_failed|exporter_enqueue_failed|receiver_refused)_(spans|metric_points|log_records)(_total)?"}[$__rate_interval]))', legend: '{{__name__}}' }],
+            targets: [
+              { expr: otelcolRate('exporter_send_failed'), legend: 'failed sends' },
+              { expr: otelcolRate('exporter_enqueue_failed'), legend: 'queue full' },
+              { expr: otelcolRate('receiver_refused'), legend: 'refused' },
+            ],
             unit: 'ops',
           },
           { title: 'Collector: queue', targets: [{ expr: 'sum(otelcol_exporter_queue_size)', legend: 'batches waiting' }, { expr: 'sum(otelcol_exporter_queue_capacity)', legend: 'capacity' }], unit: 'short' },

@@ -12,6 +12,8 @@
  * - for an alert another system raises (`delivered_by`: `sentry`, the error tracker, or `cloudwatch`, the cloud
  *   provider's events; OPS-04 M2): turned off, so the ruler never loads it; `waits_for` only while that system's issue is
  *   not on `main`.
+ * Every rule, recording rules too, must also not take a range of a selector that picks metrics by a `__name__` regex
+ * (`nameRegexRangeProblem`).
  *
  * The files are `infra/observability/alerts/*.yaml` (PromQL, which promtool also checks: `promRuleFiles`) and
  * `infra/observability/alerts/logs/*.yaml` (LogQL rules for the log store's ruler, OPS-04 M2).
@@ -43,6 +45,21 @@ export interface AlertProblem {
   problem: string
 }
 
+/**
+ * Why `expr` cannot work, when it takes a range of a selector that picks metrics by a `__name__` regex, such as
+ * `rate({__name__=~"otelcol_exporter_sent_.*"}[5m])`: every range function but `last_over_time` drops the metric name,
+ * so two of the metrics with the same other labels (the collector's spans and log records through one exporter) make
+ * the query fail ("vector cannot contain metrics with the same labelset"). A rule then never fires and a panel shows an
+ * error, while a test whose series happen to differ passes. Take each metric's range on its own and add them.
+ */
+export function nameRegexRangeProblem(expr: string): string | undefined {
+  const m = /\{[^}]*\b__name__\s*=~[^}]*\}\s*\[/.exec(expr)
+  if (!m) return undefined
+  const selector = m[0].replace(/\s*\[$/, '')
+  if (/\blast_over_time\s*\(\s*$/.test(expr.slice(0, m.index))) return undefined
+  return `takes a range of ${selector}, which fails once two of its metrics have the same labels: take each metric's range on its own`
+}
+
 /** The alerting rules of one file (recording rules are left out), or the problems that stop it being read. */
 export function readAlertFile(path: string): { rules: AlertRule[]; problems: AlertProblem[] } {
   // a log rule file is named with its folder, so `logs/x.yaml` and `x.yaml` stay apart in messages
@@ -63,6 +80,11 @@ export function readAlertFile(path: string): { rules: AlertRule[]; problems: Ale
       continue
     }
     for (const rule of group.rules as Array<Record<string, unknown>>) {
+      const range = typeof rule.expr === 'string' ? nameRegexRangeProblem(rule.expr) : undefined
+      if (range) {
+        const name = typeof rule.record === 'string' ? rule.record : typeof rule.alert === 'string' ? rule.alert : undefined
+        problems.push({ file, ...(name ? { alert: name } : {}), problem: range })
+      }
       if (typeof rule.record === 'string') continue
       if (typeof rule.alert !== 'string' || rule.alert === '') {
         problems.push({ file, problem: `a rule of group ${String(group.name)} is neither a recording nor an alerting rule` })
