@@ -47,8 +47,11 @@ Not for a deleted workspace: PLT-07's soft delete restores it within its retenti
 
 **In staging and production** steps 3 and 4 go through OPS-11's hosted `VolumeSnapshots`, which comes with OPS-11 M2;
 until then `restore-volume.ts` refuses there with that reason, and the provider's console restores the snapshot (same
-tags, same rules). **Locally** (`--env local`) a snapshot is a folder copy: `--take <folder in infra/.data/>` takes one,
-and a restore lands in `infra/.data/dr/restored/<workspace>/`.
+tags, same rules). **Locally** (`--env local`) it restores OPS-11's snapshot of the workspace's own Docker volume (the
+tar files of `infra/.data/snapshots/`) as that volume, so the lost volume must be gone first (the local provider always
+mounts the workspace's own volume name), and Start in the web app brings the workspace back on it: the drill log has
+such a run, 69 s from the restore to the threads open. A workspace without such snapshots falls back to folder copies:
+`--take <folder in infra/.data/>` takes one, and a restore lands in `infra/.data/dr/restored/<workspace>/`.
 
 ## When to escalate
 

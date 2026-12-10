@@ -251,6 +251,10 @@ export class WindowManager {
         trafficLightPosition: { x: 18, y: 16 },
         vibrancy: 'under-window',
         visualEffectState: 'active',
+        // The end-to-end tests only (NEXGILE_E2E): GitHub's macOS 26 runners have a 1024 x 768 screen and macOS cuts
+        // a window to it, so the chat got the narrow layout and side panels covered its buttons (DSK-12, run
+        // 48471393456). Linux and Windows give the app's own 1400 x 900 there.
+        ...(process.env.NEXGILE_E2E === '1' && { enableLargerThanScreen: true }),
       }),
       // File previews take the full title row. Windows caption buttons live in the workspace renderer.
       ...(isWindows && {

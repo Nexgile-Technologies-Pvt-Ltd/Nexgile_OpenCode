@@ -6,9 +6,10 @@
  *   bun infra/dr/restore-volume.ts --env <env> --list
  *   bun infra/dr/restore-volume.ts --env local --take <folder>       a local snapshot of a folder in infra/.data/ (drills)
  *
- * `--env local` copies folders (providers/local.ts): snapshots live in `infra/.data/dr/volumes/`, a restore lands in
- * `infra/.data/dr/restored/<workspace>`, links are copied as links. Staging and production go through OPS-11's
- * `VolumeSnapshots` with the D2 provider's adapter, which OPS-06 M2 adds.
+ * `--env local` restores OPS-11's snapshot of the workspace's own Docker volume as that volume (the local stack's
+ * `DockerVolumeSnapshots`; the lost volume must be gone, a restore never overwrites one), or, for a workspace without
+ * such snapshots, copies a folder snapshot of `infra/.data/dr/volumes/` to `infra/.data/dr/restored/<workspace>`.
+ * Staging and production go through OPS-11's hosted `VolumeSnapshots` with the D2 provider's adapter.
  *
  * Exit 0 when restored (or listed, or taken), 1 when refused or failed, 2 on wrong usage.
  */
@@ -66,14 +67,9 @@ export async function main(argv: string[], deps: VolumeDeps = { provider: provid
       deps.print(`took the local volume snapshot ${provider.snapshotFolder(args.folder)}`)
       return 0
     }
-    let snapshot = args.snapshot
-    if (snapshot === 'latest') {
-      const newest = (await provider.listBackups(args.env)).filter((b) => b.kind === 'volume').sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime())[0]
-      if (!newest) throw new DrError(`no volume snapshot in ${args.env} to restore`)
-      snapshot = newest.id
-    }
+    // `latest` is the workspace's own newest snapshot, which only the provider knows (OPS-11's are listed per volume)
     const started = deps.now()
-    await provider.restoreVolume(snapshot, args.workspace)
+    const snapshot = await provider.restoreVolume(args.snapshot, args.workspace)
     const seconds = Math.round((deps.now() - started) / 100) / 10
     deps.print(`restored the volume snapshot ${snapshot} for workspace ${args.workspace} in ${seconds} s`)
     deps.print(`dr.restore.done kind=volume seconds=${seconds}`)

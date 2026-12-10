@@ -243,8 +243,20 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
   `attributes` processor, masking, `transform/runner_ids` (a runner's `nexgile.workspace_id` onto its points) and
   `batch`; then one exporter to Grafana Cloud's OTLP gateway (D10) with a bounded queue (1,000 batches) and retries
   that end after 5 minutes. The account's values come from the pod's environment and mounted files, never from the
-  file. The deploy step that applies it comes with the apply script; the staging collector itself waits for the AWS
-  account (#580, section A).
+  file. The staging collector itself waits for the AWS account (#580, section A).
+- **In the cluster**: OpenTofu's `otel-collector` module (`infra/tofu/modules/otel-collector`, wired into
+  `envs/staging` and `envs/production`) makes what needs more than the deploy's rights: the namespace
+  `nexgile-observability` (Pod Security `privileged`, for the read-only `/var/log/pods` mount; warn and audit at
+  `restricted`), the service account and a cluster role that may only read pods, the Pod Identity role
+  `nexgile-<env>-otel-collector`, and the SecretProviderClass that mounts its three secrets as files in
+  `/etc/nexgile-otelcol/secrets/`: `GRAFANA_CLOUD_OTLP_TOKEN`, `PLATFORM_METRICS_TOKEN` and `INTERNAL_TLS_CERT` (the
+  collector trusts the internal listener's certificate and its chain). The deploy applies the rest with each release
+  (`apply.ts collector`, `collector/kubernetes.ts`): the ConfigMap with `<env>.yaml`, the DaemonSet (the pinned
+  `otel/opentelemetry-collector-contrib` image, every node, root with every capability dropped and a read-only root
+  file system, 512 MiB), the Service senders reach on their own node (`internalTrafficPolicy: Local`) and a
+  NetworkPolicy that admits OTLP from platform-api's, knowledge-extract's and the runners' namespaces only. The
+  environments pass the Service's address to platform-api (`OTEL_EXPORTER_OTLP_ENDPOINT`, `RUNNER_OTLP_ENDPOINT`) and
+  to runner-hosts' egress rule, and api-service's NetworkPolicy lets the collector's pods reach the internal listener.
 - **Backend outage** (step 2's "backend unreachable for 10 minutes"): `bun run
   infra/observability/collector/outage-check.ts` runs staging's configuration against the local stack, with only its
   cluster ties swapped (`outageCollectorConfig`: OTLP on 127.0.0.1:14318, platform-api's internal listener and log file,
@@ -311,6 +323,54 @@ never arrives, an alert at the wrong receiver or a rule that cannot be evaluated
 seconds each took. `infra/observability/__tests__/alert-drill.test.ts` checks its inputs without Docker (every page
 rule is named by the scenario, the routes, the receivers) and, with the Alertmanager image, runs `amtool check-config`
 and `amtool config routes test`.
+
+### Applying
+
+`bun infra/observability/apply.ts <command> --env staging|production` is what the deploy job runs after the smoke
+tests (staging on every deploy, production on promotion; the step is a `cloud-deploy.yml` change for Aryan, #580 F). Each
+environment has a Grafana Cloud stack of its own (D10, #580 D), so a staging deploy never touches production's rules.
+
+| Command | What it does |
+|---|---|
+| `collector` | `kubectl apply --server-side` of the collector's ConfigMap, DaemonSet, Service and NetworkPolicy (above), then waits up to 10 minutes for every node's pod; the pods roll when the configuration or a setting changes. |
+| `rules` | Every group `rules.ts` loads, into the metrics ruler (Mimir) for `alerts/*.yaml` and the log ruler (Loki) for `alerts/logs/*.yaml`, one namespace per file (`nexgile-slo-api`, `nexgile-platform-logs`). A group that left its file and the namespace of a file that is gone are deleted after the others are written; namespaces not starting `nexgile-` are left alone. Each `runbook_url` becomes a link to the runbook at the deployed commit. An unchanged group is not sent again. |
+| `alertmanager` | `alertmanager.yaml` with the two Grafana IRM addresses, into Mimir's Alertmanager (when it differs). |
+| `dashboards` | The folder `nexgile`, then each `dashboards/*.json` with `overwrite`; a `nexgile-` dashboard in that folder that left the repository is deleted. |
+| `annotate-deploy` | The deploy marker: an annotation tagged `deploy` and the environment, "Deploy of <commit> to <env>", which every dashboard shows. |
+| `all` | The five above, in that order (`--manifest deploy/manifests/<sha>.json` names the release; else `GITHUB_SHA`). |
+| `runner-alerts` | Exit 1 naming each rule of `alerts/runners.yaml` and `alerts/slo-runners.yaml` that fired in the last `--since` (default 24h), from the `ALERTS` series the ruler writes; exit 0 when none did. `deploy.ts runner-promote` runs it before every wake moves to the canary runner image. |
+
+`--dry-run` reads the backend and prints what would change, writing nothing (the collector's objects go to `kubectl apply
+--dry-run=server`). Exit 1 when the backend refuses (its answer
+printed with every token cut out), 2 for a missing setting. The settings are the GitHub environment's secrets and
+variables, never in the repository:
+
+| Setting | What |
+|---|---|
+| `NEXGILE_OBS_OTLP_URL`, `NEXGILE_OBS_OTLP_USER` | The stack's OTLP gateway and instance id, the collector's `GRAFANA_CLOUD_OTLP_ENDPOINT` and `_INSTANCE_ID` (its token is `GRAFANA_CLOUD_OTLP_TOKEN` in the secret store) |
+| `NEXGILE_OBS_MIMIR_URL`, `NEXGILE_OBS_MIMIR_USER` | The stack's Prometheus endpoint and instance id (also its Alertmanager's tenant) |
+| `NEXGILE_OBS_LOKI_URL`, `NEXGILE_OBS_LOKI_USER` | The stack's Loki endpoint and instance id |
+| `NEXGILE_OBS_ALERTMANAGER_URL` | The stack's Alertmanager endpoint |
+| `NEXGILE_OBS_TOKEN` (secret) | An access policy token with `metrics:read`, `rules:read`, `rules:write`, `alerts:read`, `alerts:write` |
+| `NEXGILE_OBS_GRAFANA_URL`, `NEXGILE_OBS_GRAFANA_TOKEN` (secret) | The stack's Grafana and a service account token with the Editor role |
+| `NEXGILE_ALERTS_PAGE_WEBHOOK_URL`, `NEXGILE_ALERTS_TICKET_WEBHOOK_URL` (secrets) | The Grafana IRM integrations' webhook addresses |
+
+`infra/observability/__tests__/apply.test.ts` runs every command against a fake stack (the rulers' config API,
+Alertmanager's, Grafana's folders, dashboards, search and annotations, the query API): a second run writes nothing,
+stale groups, namespaces and dashboards go and nobody else's do, a dry run writes nothing, busy answers are retried and
+refusals are not, and no token or webhook address is ever printed. `bun run infra/observability/apply-check.ts [--report
+<file>]` is the stand-in for the stack and the cluster while they wait on #580 D and A: with Docker it runs `apply.ts all`
+against the open-source services Grafana Cloud runs (Mimir's ruler, Alertmanager and query API, Loki's ruler, Grafana)
+and a Kubernetes 1.37 API server (k3s, holding what the otel-collector module makes), all pinned images on loopback
+ports. It reads back that each ruler holds exactly the loaded groups, that both evaluate every rule without an error,
+that Alertmanager runs the routing, that the six dashboards and the marker are there, that the API server took the
+collector's four objects, that a second run changes nothing (no rule group, routing or Kubernetes object), and that
+`runner-alerts` answers. k3s's node cannot start the collector's pod (the Secrets Store CSI driver and AWS), so the
+check stands in for `kubectl rollout status` and then runs the DaemonSet's container itself, as the API server holds it
+(image, arguments, environment, user, read-only root, no capability, memory limit, mounts, service account), with
+stand-in secret files and otel-lgtm's OTLP gateway in place of Grafana Cloud's: it turns ready, discovers pods through
+the API server without an error, a span, a pod's log lines and its own metrics arrive with the environment's attributes
+and the PII masked, and after a restart a new line arrives once and no earlier one again.
 
 ## Error tracking
 

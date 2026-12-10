@@ -1,10 +1,12 @@
 # syntax=docker/dockerfile:1.7
-# The image of OPS-06's daily database dump (infra/dr/dump-job.ts, docs/cloud/backups.md "The daily dump"): PostgreSQL
-# 16's own client tools, the Bun binary and the job bundled into one file. It runs once a day as a scheduled job
-# (infra/tofu/modules/scheduled-job) and exits; nothing listens.
+# The image of OPS-06's daily database dump (infra/dr/dump-job.ts, docs/cloud/backups.md "The daily dump") and of the
+# weekly drill's check (infra/dr/drill.ts): PostgreSQL 16's own client tools, the Bun binary and each job bundled into
+# one file, with the release's migrations and infra/dr/tables.json, which the check compares a restored copy with.
+# Each runs as a scheduled job (infra/tofu/modules/scheduled-job) and exits; nothing listens.
 #
 #   docker build -f infra/Dockerfile.backup -t nexgile/backup:dev .
 #   docker run --rm -e NEXGILE_ENV=development -e DATABASE_BACKUP_URL=postgres://… -e BACKUP_BUCKET=… nexgile/backup:dev
+#   docker run --rm -e NEXGILE_ENV=staging -e DR_VERIFY_HOST=… -e DR_TARGET=… … nexgile/backup:dev bun /app/drill.js
 #
 # Build from the repository root. As infra/Dockerfile.api: the workspace manifests and the lockfile first, platform-api's
 # production dependencies (the job uses its S3 client and @nexgile/shared's OTLP encoder), then `bun build` bundles
@@ -58,12 +60,15 @@ COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/polic
 WORKDIR /
 RUN bun /app/scripts/licenses/collect.ts --entry apps/platform-api --check --out /licenses
 
-# The job and what it imports, in one file. Run from /, so the root bunfig.toml's preload does not apply.
+# Each job and what it imports, in one file. Run from /, so the root bunfig.toml's preload does not apply. The drill's
+# check reuses verify-db.ts, whose smoke start (never run by the drill) reads the local stack's helpers.
 FROM deps AS build
 COPY packages/shared/src packages/shared/src
-COPY infra/dr/dump-job.ts infra/dr/provider.ts infra/dr/
+COPY infra/dr/dump-job.ts infra/dr/provider.ts infra/dr/drill.ts infra/dr/verify-db.ts infra/dr/tables.ts infra/dr/cli.ts infra/dr/env-file.ts infra/dr/
+COPY scripts/cloud-dev/doctor.ts scripts/cloud-dev/env.ts scripts/cloud-dev/exec.ts scripts/cloud-dev/otel-profile.ts scripts/cloud-dev/ports.ts scripts/cloud-dev/runners-mode.ts scripts/cloud-dev/services.ts scripts/cloud-dev/
 WORKDIR /
 RUN bun build /app/infra/dr/dump-job.ts --target=bun --outfile=/out/dump-job.js
+RUN bun build /app/infra/dr/drill.ts --target=bun --outfile=/out/drill.js
 
 # PostgreSQL 16's image, for pg_dump 16 (the server's major version, OPS-02's postgres module). The same digest as
 # the local stack's database (infra/compose.yaml), so Dependabot moves both.
@@ -74,7 +79,10 @@ RUN set -eu; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 COPY --from=deps /usr/local/bin/bun /usr/local/bin/bun
-COPY --from=build /out/dump-job.js /app/dump-job.js
+COPY --from=build /out/dump-job.js /out/drill.js /app/
+# What the drill's check compares a restored copy with: the release's migrations and the tables list.
+COPY packages/db/migrations /app/packages/db/migrations
+COPY infra/dr/tables.json /app/tables.json
 COPY NOTICE /app/
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
 # installs one: the upgrade above)
@@ -106,4 +114,4 @@ LABEL org.opencontainers.image.source="https://github.com/Nexgile-Technologies-P
       org.opencontainers.image.vendor="Nexgile Technologies Pvt Ltd" \
       org.opencontainers.image.title="Nexgile backup job" \
       org.opencontainers.image.url="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
-      org.opencontainers.image.description="Nexgile's daily PostgreSQL dump into the backup account's bucket"
+      org.opencontainers.image.description="Nexgile's daily PostgreSQL dump into the backup account's bucket, and the restore drill's check"

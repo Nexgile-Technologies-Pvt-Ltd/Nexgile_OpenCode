@@ -80,6 +80,22 @@ resource "azurerm_key_vault_key" "this" {
 locals {
   outputs = {
     # Versionless, so storage, registry and the database follow each rotation.
-    key_ids = { for p in var.purposes : p => azurerm_key_vault_key.this[p].versionless_id }
+    key_ids         = { for p in var.purposes : p => azurerm_key_vault_key.this[p].versionless_id }
+    replica_key_ids = {}
+  }
+}
+
+# OPS-06's copies of the keys in a replica_region come with this cloud's
+# conformance account (#580 D); until then a replica_region is refused rather
+# than ignored.
+resource "terraform_data" "replica_region" {
+  count = var.replica_region == null ? 0 : 1
+  input = var.replica_region
+
+  lifecycle {
+    precondition {
+      condition     = var.replica_region == null
+      error_message = "replica_region is not supported on Azure yet: copies of the keys in another region come with its conformance account (OPS-06, #580 D)."
+    }
   }
 }

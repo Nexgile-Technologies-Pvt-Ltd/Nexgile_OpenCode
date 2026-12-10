@@ -11,6 +11,11 @@ mock_provider "aws" {
       partition = "aws"
     }
   }
+  mock_data "aws_region" {
+    defaults = {
+      region = "us-east-2"
+    }
+  }
   mock_data "aws_iam_policy_document" {
     defaults = {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
@@ -18,8 +23,14 @@ mock_provider "aws" {
   }
   mock_resource "aws_kms_key" {
     defaults = {
-      arn    = "arn:aws:kms:us-east-2:111111111111:key/00000000-0000-0000-0000-000000000000"
-      key_id = "00000000-0000-0000-0000-000000000000"
+      arn    = "arn:aws:kms:us-east-2:111111111111:key/mrk-00000000000000000000000000000000"
+      key_id = "mrk-00000000000000000000000000000000"
+    }
+  }
+  mock_resource "aws_kms_replica_key" {
+    defaults = {
+      arn    = "arn:aws:kms:us-west-2:111111111111:key/mrk-00000000000000000000000000000000"
+      key_id = "mrk-00000000000000000000000000000000"
     }
   }
 }
@@ -49,8 +60,48 @@ run "one_rotated_key_and_alias_per_purpose" {
   }
   assert {
     condition     = aws_kms_key.this["backups"].multi_region && !aws_kms_key.this["data"].multi_region
-    error_message = "Only the backups key is multi-Region."
+    error_message = "Without a replica_region only the backups key is multi-Region."
   }
+  assert {
+    condition     = length(aws_kms_replica_key.this) == 0 && output.replica_key_ids == {}
+    error_message = "Without a replica_region there is no replica."
+  }
+}
+
+run "a_replica_region_copies_every_key_there" {
+  command = apply
+  variables {
+    replica_region = "us-west-2"
+  }
+
+  assert {
+    condition     = alltrue([for k in aws_kms_key.this : k.multi_region])
+    error_message = "With a replica_region every key is multi-Region (a key cannot become one later)."
+  }
+  assert {
+    condition     = toset(keys(aws_kms_replica_key.this)) == toset(["data", "workspace-secrets", "backups"]) && alltrue([for k in aws_kms_replica_key.this : k.region == "us-west-2" && k.deletion_window_in_days == 30])
+    error_message = "Each key has its replica in the replica region, waiting as long before deletion."
+  }
+  assert {
+    condition     = aws_kms_replica_key.this["workspace-secrets"].primary_key_arn == aws_kms_key.this["workspace-secrets"].arn
+    error_message = "A replica copies its own purpose's key."
+  }
+  assert {
+    condition     = aws_kms_alias.replica["data"].name == "alias/nexgile-staging-data" && aws_kms_alias.replica["data"].region == "us-west-2"
+    error_message = "A replica has the same alias, in the replica region."
+  }
+  assert {
+    condition     = keys(output.replica_key_ids) == ["backups", "data", "workspace-secrets"] && startswith(output.replica_key_ids["data"], "arn:aws:kms:us-west-2:")
+    error_message = "replica_key_ids are the replicas' ARNs."
+  }
+}
+
+run "a_replica_in_the_same_region_is_refused" {
+  command = plan
+  variables {
+    replica_region = "us-east-2"
+  }
+  expect_failures = [aws_kms_replica_key.this]
 }
 
 run "a_shorter_deletion_window_is_kept" {

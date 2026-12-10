@@ -16,12 +16,29 @@ export interface BackupEntry {
   region: string
 }
 
+/** OPS-11's `VolumeSnapshots`, as much of it as a restore needs (apps/platform-api/src/modules/runners/volume-snapshots.ts). */
+export interface VolumeRestorer {
+  /** The volume's snapshots, newest first. */
+  listSnapshots(volumeRef: string): Promise<Array<{ id: string; volumeRef: string; takenAt: string; region: string; reason: string }>>
+  restoreVolume(snapshot: { id: string; volumeRef: string; takenAt: string; region: string; reason: string }, target: { workspaceId: string }): Promise<{ volumeRef: string }>
+}
+
+/** OPS-11's volume of a workspace (apps/platform-api/src/modules/runners: `nexgile-ws-<workspace id>`). */
+export const workspaceVolume = (workspaceId: string) => `nexgile-ws-${workspaceId}`
+
 export interface DrProvider {
-  /** `lastTransactionAt`: when the last transaction the copy holds committed, where the provider can tell. */
-  restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string; lastTransactionAt?: Date | null }>
+  /**
+   * `lastTransactionAt`: when the last transaction the copy holds committed, where the provider can tell.
+   * `backupsReachedAt`: the newest time the backups could restore to when the restore started (RDS's latest restorable
+   * time), where the provider tells it instead: how far the backups lagged behind, the RPO of a loss at that moment.
+   */
+  restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string; lastTransactionAt?: Date | null; backupsReachedAt?: Date | null }>
   restoreDatabaseFromDump(env: string, dumpKey: string, targetName: string): Promise<{ endpoint: string }>
-  /** Through OPS-11's `VolumeSnapshots` in staging and production. */
-  restoreVolume(snapshotId: string, targetWorkspaceId: string): Promise<void>
+  /**
+   * A snapshot (its id, or `latest`: the workspace's newest) restored as the workspace's volume, never over one that
+   * exists. Through OPS-11's `VolumeSnapshots` (`VolumeRestorer`). The snapshot restored, by id.
+   */
+  restoreVolume(snapshotId: string, targetWorkspaceId: string): Promise<string>
   restoreObjectVersion(bucket: string, key: string, versionId: string): Promise<void>
   listBackups(env: string): Promise<BackupEntry[]>
 }
@@ -82,4 +99,18 @@ export function withDatabase(url: string, database: string): string {
   const u = new URL(url)
   u.pathname = `/${encodeURIComponent(database)}`
   return u.toString()
+}
+
+/** `snapshotId` (or `latest`, the newest) of the workspace's own volume restored through OPS-11's `VolumeSnapshots`. */
+export async function restoreThrough(volumes: VolumeRestorer, snapshotId: string, workspaceId: string): Promise<string> {
+  const volumeRef = workspaceVolume(workspaceId)
+  const snapshots = await volumes.listSnapshots(volumeRef)
+  const snapshot = snapshotId === 'latest' ? snapshots[0] : snapshots.find((s) => s.id === snapshotId)
+  if (!snapshot) throw new DrError(snapshotId === 'latest' ? `no snapshot of ${volumeRef} to restore` : `no snapshot ${snapshotId} of ${volumeRef}`)
+  try {
+    await volumes.restoreVolume(snapshot, { workspaceId })
+  } catch (err) {
+    throw new DrError(`restoring ${snapshot.id} as ${volumeRef} failed: ${scrubUrls(err instanceof Error ? err.message : String(err))}`)
+  }
+  return snapshot.id
 }

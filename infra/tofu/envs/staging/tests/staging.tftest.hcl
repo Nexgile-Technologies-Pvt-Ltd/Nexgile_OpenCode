@@ -60,6 +60,12 @@ mock_provider "aws" {
       id = "pl-0cf0cf0cf0cf0cf0c"
     }
   }
+  mock_resource "aws_kms_replica_key" {
+    defaults = {
+      arn    = "arn:aws:kms:us-west-2:111111111111:key/mrk-11111111111111111111111111111111"
+      key_id = "mrk-11111111111111111111111111111111"
+    }
+  }
   mock_resource "aws_kms_key" {
     defaults = {
       arn    = "arn:aws:kms:us-east-2:111111111111:key/11111111-1111-1111-1111-111111111111"
@@ -508,7 +514,7 @@ run "an_account_id_is_twelve_digits" {
 }
 
 # OPS-06: the daily dump at 02:00 UTC to the backup account's bucket, and the
-# monthly drill's job and its workflow role.
+# weekly drill's job and its workflow role.
 run "the_database_is_dumped_daily_and_the_drill_can_be_started" {
   command = plan
 
@@ -539,4 +545,17 @@ run "a_backup_image_needs_the_collector" {
     }
   }
   expect_failures = [var.backups]
+}
+
+run "keys_and_secrets_have_copies_in_the_backup_region" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(module.kms.replica_key_ids)) == toset(["data", "workspace-secrets", "backups"])
+    error_message = "Every key has a replica in the backup region (OPS-06), so a region loss keeps the organisation keys readable."
+  }
+  assert {
+    condition     = alltrue([for s in module.secrets.secret_refs : s != ""]) && length(module.secrets.secret_refs) > 0
+    error_message = "The secrets exist."
+  }
 }

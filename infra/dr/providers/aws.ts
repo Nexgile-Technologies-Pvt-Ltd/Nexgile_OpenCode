@@ -28,7 +28,9 @@ import { pipeline } from 'node:stream/promises'
 import type { Readable } from 'node:stream'
 import * as rdsSdk from '@aws-sdk/client-rds'
 import * as s3Sdk from '@aws-sdk/client-s3'
-import { checkTargetName, DrError, RESTORED_MARK, safeUrl, scrubUrls, withDatabase, type BackupEntry, type DrProvider } from '../provider.ts'
+import { checkTargetName, DrError, RESTORED_MARK, safeUrl, scrubUrls, withDatabase, restoreThrough, type BackupEntry, type DrProvider, type VolumeRestorer } from '../provider.ts'
+
+export type { VolumeRestorer } from '../provider.ts'
 import { isCustomDump, spawnRunner, type Runner } from './local.ts'
 
 /** What the adapter sends: an SDK client's `send`. Commands are named by their class (`DescribeDBInstancesCommand`). */
@@ -47,11 +49,6 @@ export interface AwsDrClients {
   backupRds?: AwsApi
 }
 
-/** OPS-11's `VolumeSnapshots`, as much of it as a restore needs (apps/platform-api/src/modules/runners/volume-snapshots.ts). */
-export interface VolumeRestorer {
-  listSnapshots(volumeRef: string): Promise<Array<{ id: string; volumeRef: string; takenAt: string; region: string; reason: string }>>
-  restoreVolume(snapshot: { id: string; volumeRef: string; takenAt: string; region: string; reason: string }, target: { workspaceId: string }): Promise<{ volumeRef: string }>
-}
 
 export interface AwsProviderOptions {
   env: 'staging' | 'production'
@@ -152,7 +149,7 @@ export class AwsDrProvider implements DrProvider {
     return { earliest: earliest ?? null, latest: source.LatestRestorableTime ? new Date(source.LatestRestorableTime) : null }
   }
 
-  async restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string; lastTransactionAt: Date | null }> {
+  async restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string; lastTransactionAt: Date | null; backupsReachedAt: Date | null }> {
     this.checkEnv(env)
     const target = this.instanceIdFor(targetName)
     const source = await this.describe(this.databaseId)
@@ -192,7 +189,7 @@ export class AwsDrProvider implements DrProvider {
     }
     try {
       const ready = await this.waitAvailable(target)
-      return { endpoint: `postgres://${ready.Endpoint.Address}:${ready.Endpoint.Port}/nexgile`, lastTransactionAt: null }
+      return { endpoint: `postgres://${ready.Endpoint.Address}:${ready.Endpoint.Port}/nexgile`, lastTransactionAt: null, backupsReachedAt: window.latest }
     } catch (err) {
       await this.deleteInstance(target).catch(() => undefined)
       throw err instanceof DrError ? err : new DrError(message(err))
@@ -297,13 +294,9 @@ export class AwsDrProvider implements DrProvider {
     }
   }
 
-  async restoreVolume(snapshotId: string, targetWorkspaceId: string): Promise<void> {
+  async restoreVolume(snapshotId: string, targetWorkspaceId: string): Promise<string> {
     if (!this.o.volumes) throw new DrError(`a ${this.o.env} volume is restored through OPS-11's hosted VolumeSnapshots, whose binding waits on OPS-11 M2 (RUNNER_PROVIDER); see docs/runbooks/restore-workspace.md`)
-    const volumeRef = `nexgile-ws-${targetWorkspaceId}`
-    const snapshots = await this.o.volumes.listSnapshots(volumeRef)
-    const snapshot = snapshotId === 'latest' ? snapshots[0] : snapshots.find((s) => s.id === snapshotId)
-    if (!snapshot) throw new DrError(`no snapshot ${snapshotId} of ${volumeRef}`)
-    await this.o.volumes.restoreVolume(snapshot, { workspaceId: targetWorkspaceId })
+    return restoreThrough(this.o.volumes, snapshotId, targetWorkspaceId)
   }
 
   async listBackups(env: string): Promise<BackupEntry[]> {
@@ -375,3 +368,4 @@ export function awsProviderFor(env: 'staging' | 'production', settings: Record<s
     workDir: settings.BACKUP_WORK_DIR || undefined,
   })
 }
+

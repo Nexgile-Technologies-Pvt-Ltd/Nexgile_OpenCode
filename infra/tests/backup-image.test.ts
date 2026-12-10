@@ -1,5 +1,5 @@
 /**
- * OPS-06 (#496): infra/Dockerfile.backup, the image of the daily dump job, under the release rules of OPS-03
+ * OPS-06 (#496): infra/Dockerfile.backup, the image of the daily dump job and the drill's check, under the release rules of OPS-03
  * (infra/image-rules.ts) and OPS-14 (infra/image-notices.ts).
  *
  * The image joins infra/images.json, and with it cloud-ci.yml's `images` job and cloud-deploy.yml, when the workflow
@@ -13,7 +13,7 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { parseDockerfile, workspaceManifests } from '../dockerfile-rules.ts'
 import { noticeDockerfileProblems } from '../image-notices.ts'
 import { dockerfileProblems, inspectProblems, readImageList, ROOT, type InspectedImage } from '../image-rules.ts'
@@ -22,6 +22,15 @@ const FILE = 'infra/Dockerfile.backup'
 const text = readFileSync(join(ROOT, FILE), 'utf8')
 const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1'
 const IMAGE = process.env.NEXGILE_IMAGE_BACKUP || 'nexgile/backup:dev'
+
+/** The repository files a script imports, itself included, following relative imports (type-only ones left out). */
+function localImports(file: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(file)) return seen
+  seen.add(file)
+  const source = readFileSync(join(ROOT, file), 'utf8')
+  for (const m of source.matchAll(/^(?:import|export)\s+(?!type\b)[^'"]*?from\s+'(\.[^']+)'/gm)) localImports(relative(ROOT, resolve(dirname(join(ROOT, file)), m[1]!)), seen)
+  return seen
+}
 
 describe(FILE, () => {
   test('manifests, digests, non-root numeric USER, HEALTHCHECK, OCI labels (the rules of every image)', () => {
@@ -45,14 +54,24 @@ describe(FILE, () => {
     expect(text).toMatch(/^USER 999:999$/m)
   })
 
-  test('.dockerignore lets in the job and the file it imports, not its tests', () => {
+  test('.dockerignore lets in the jobs and the files they import, not their tests; the build copies each', () => {
     const ignore = readFileSync(join(ROOT, '.dockerignore'), 'utf8').split('\n').map((l) => l.trim())
-    expect(ignore).toContain('!infra/dr/dump-job.ts')
-    expect(ignore).toContain('!infra/dr/provider.ts')
     expect(ignore.some((l) => l === '!infra/dr/' || l === '!infra/dr')).toBe(false)
-    const imports = [...readFileSync(join(ROOT, 'infra/dr/dump-job.ts'), 'utf8').matchAll(/from '(\.[^']+)'/g)].map((m) => m[1])
-    expect(imports).toEqual(['./provider.ts'])
+    // The dump job stays small: its one import holds no import of its own
+    expect([...localImports('infra/dr/dump-job.ts')].sort()).toEqual(['infra/dr/dump-job.ts', 'infra/dr/provider.ts'])
     expect(readFileSync(join(ROOT, 'infra/dr/provider.ts'), 'utf8')).not.toMatch(/^import /m)
+    const files = new Set([...localImports('infra/dr/dump-job.ts'), ...localImports('infra/dr/drill.ts')])
+    expect(files.has('infra/dr/verify-db.ts')).toBe(true)
+    const copied = [...text.matchAll(/^COPY (?!--from)(.+) (\S+)\/$/gm)].flatMap((m) => m[1]!.split(' ').map((f) => f))
+    for (const f of files) {
+      // infra/ is ignored but for the files let in by name; the rest of the repository is in the context
+      if (f.startsWith('infra/')) expect([f, ignore.includes(`!${f}`)]).toEqual([f, true])
+      expect([f, copied.includes(f)]).toEqual([f, true])
+    }
+    expect(ignore).toContain('!infra/dr/tables.json')
+    expect(text).toContain('RUN bun build /app/infra/dr/drill.ts --target=bun --outfile=/out/drill.js')
+    expect(text).toContain('COPY packages/db/migrations /app/packages/db/migrations')
+    expect(text).toContain('COPY infra/dr/tables.json /app/tables.json')
   })
 
   test('not in infra/images.json yet: it joins with the workflow change of #580 F', () => {
@@ -75,5 +94,12 @@ describe.skipIf(!ENABLED)(`the built image (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, (
     expect(settings.stderr).toContain('DATABASE_BACKUP_URL')
     const health = spawnSync('docker', ['run', '--rm', IMAGE, 'bun', '/app/dump-job.js', '--health'], { encoding: 'utf8' })
     expect(health.status).toBe(1)
+    // The drill's check: a wrong setting is refused with exit 2, and the release's migrations and tables list are there
+    const drill = spawnSync('docker', ['run', '--rm', '-e', 'NEXGILE_ENV=staging', IMAGE, 'bun', '/app/drill.js'], { encoding: 'utf8' })
+    expect(drill.status).toBe(2)
+    expect(drill.stderr + drill.stdout).toContain('DATABASE_BACKUP_URL')
+    const files = spawnSync('docker', ['run', '--rm', IMAGE, 'sh', '-c', 'ls /app/packages/db/migrations | wc -l; test -s /app/tables.json && echo tables'], { encoding: 'utf8' })
+    expect(Number(files.stdout.split('\n')[0])).toBeGreaterThan(80)
+    expect(files.stdout).toContain('tables')
   }, 120_000)
 })

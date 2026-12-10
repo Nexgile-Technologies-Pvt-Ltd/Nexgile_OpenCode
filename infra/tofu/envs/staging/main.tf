@@ -32,6 +32,11 @@ locals {
   # D2: the internal listener's certificate and key (PEM), issued by the
   # environment's internal CA and filled in by hand like the others.
   internal_tls_secrets = { cert = "INTERNAL_TLS_CERT", key = "INTERNAL_TLS_KEY" }
+  # OPS-04: the collector's Grafana Cloud OTLP token (#580 D), and the two of
+  # platform-api's it also reads: the metrics token it scrapes /metrics with
+  # and the internal listener's certificate, which it trusts.
+  collector_secrets = ["GRAFANA_CLOUD_OTLP_TOKEN"]
+  collector_reads   = ["PLATFORM_METRICS_TOKEN", "INTERNAL_TLS_CERT"]
   # Read only by OPS-03's migration task, never by the api-service.
   migration_secrets = ["DATABASE_MIGRATOR_URL"]
   # OPS-06: read only by the backup jobs (the dump role's URL, and the
@@ -95,7 +100,11 @@ module "kms" {
   # the applier's own address (the other clouds ignore both).
   subnet_ids    = module.network.private_subnet_ids
   allowed_cidrs = var.key_store_allowed_cidrs
-  tags          = local.tags
+  # OPS-06: every key has a replica in the backup region, so what it encrypts
+  # (the secrets' copies, PLT-09's organisation keys in the database's copy)
+  # stays readable when this region is lost (docs/runbooks/region-failover.md).
+  replica_region = var.backup_region
+  tags           = local.tags
 }
 
 module "network" {
@@ -117,13 +126,17 @@ module "registry" {
 module "secrets" {
   source     = "../../modules/secrets/${var.cloud}"
   env        = var.env
-  names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets, local.backup_secrets)
+  names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets, local.backup_secrets, local.collector_secrets)
   kms_key_id = module.kms.key_ids["data"]
+  # OPS-06: each secret's copy in the backup region, under the data key's replica.
+  replica = { region = var.backup_region, kms_key_id = module.kms.replica_key_ids["data"] }
   # platform-api runs as object-storage's identity, which reads its own
   # secrets and nothing else; the migrator's waits for OPS-03's task. The
-  # backup jobs' secrets are read by ECS for them (their secret_reader).
+  # backup jobs' secrets are read by ECS for them (their secret_reader). The
+  # collector reads its own token and two of platform-api's (OPS-04).
   readers = merge(
-    { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => [module.object_storage.platform_api_identity] },
+    { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => concat([module.object_storage.platform_api_identity], contains(local.collector_reads, name) ? [module.otel_collector.identity] : []) },
+    { for name in local.collector_secrets : name => [module.otel_collector.identity] },
     { for name in local.backup_secrets : name => concat([module.backup_dump.secret_reader], [for d in module.dr_drill : d.secret_reader]) },
   )
   tags = local.tags
@@ -192,6 +205,11 @@ module "api" {
     OBJECT_STORAGE_PUBLIC_ENDPOINT = module.object_storage.public_endpoint
     GITHUB_API_URL                 = "https://api.github.com"
     PLATFORM_MAX_RUNNING_RUNNERS   = tostring(var.api.max_running_runners)
+    # OPS-04: request spans to the environment's collector, and the address
+    # PLT-07 gives runners for theirs (RUN-12).
+    NEXGILE_OTEL_ENABLED        = "1"
+    OTEL_EXPORTER_OTLP_ENDPOINT = module.otel_collector.otlp_endpoint
+    RUNNER_OTLP_ENDPOINT        = module.otel_collector.otlp_endpoint
   })
   secret_refs = { for name, as in local.api_secrets : name => { ref = module.secrets.secret_refs[name], as = as } }
   internal_tls = {
@@ -283,6 +301,9 @@ module "cluster" {
   kms_key_id          = module.kms.key_ids["data"]
   admin_identities    = var.cluster.admin_identities
   deployer_identities = [module.ci_access.deploy_principal_id]
+  # platform-api's, and the collector's, whose configuration and DaemonSet the
+  # deploy applies with each release (OPS-04, apply.ts collector).
+  deployer_namespaces = ["nexgile-platform-api", "nexgile-observability"]
   api_allowed_cidrs   = var.cluster_api_allowed_cidrs
   tags                = local.tags
 }
@@ -311,7 +332,23 @@ module "runner_hosts" {
   egress             = { nat_egress_ips = module.network.nat_egress_ips }
   denied_cidrs       = module.network.private_subnet_cidrs
   internal_dns_zones = var.runner_hosts.internal_dns_zones
-  tags               = local.tags
+  # OPS-04: runners send their telemetry to the collector on their own node.
+  otlp_collector = { address = module.otel_collector.otlp_host, port = module.otel_collector.otlp_port }
+  tags           = local.tags
+}
+
+# OPS-04 step 2: the collector's identity, namespace and secrets. The deploy
+# applies its configuration and DaemonSet (infra/observability/apply.ts).
+module "otel_collector" {
+  source     = "../../modules/otel-collector/${var.cloud}"
+  env        = var.env
+  cluster_id = module.cluster.cluster_id
+  secret_refs = {
+    otlp_token        = module.secrets.secret_refs["GRAFANA_CLOUD_OTLP_TOKEN"]
+    metrics_token     = module.secrets.secret_refs["PLATFORM_METRICS_TOKEN"]
+    internal_tls_cert = module.secrets.secret_refs[local.internal_tls_secrets.cert]
+  }
+  tags = local.tags
 }
 
 module "budgets" {

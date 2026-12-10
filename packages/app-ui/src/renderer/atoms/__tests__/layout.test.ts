@@ -20,7 +20,9 @@ beforeAll(async () => {
   backing.set('craft-editor-position', JSON.stringify('middle'))
   globals.localStorage = fakeStorage
   globals.window = { localStorage: fakeStorage, addEventListener: () => {}, removeEventListener: () => {} }
-  layout = await import('../layout')
+  // A fresh instance of the module: another test file of the same `bun test` process may have loaded it
+  // already, with its atoms initialised from no storage (the failure on Linux packages' Arm unit job)
+  layout = (await import(`../layout.ts?fresh=${Date.now()}`)) as typeof import('../layout')
 })
 
 afterAll(() => {

@@ -8,8 +8,8 @@ alerts: []
 Status: Draft (OPS-09, #407). Started by people: whoever answers support decides, ticket by ticket, whether it is a
 question for support or a problem for on-call. The support process (channels, priorities, response targets) is
 [docs/support/process.md](../support/process.md); the checks for each common case are in
-[docs/support/playbook.md](../support/playbook.md). OPS-04's incident process (`incident-response.md`, the severities
-and paging) comes with OPS-04 M3; until then this page uses the severities the runbooks already use (SEV1, SEV2).
+[docs/support/playbook.md](../support/playbook.md). OPS-04's incident process ([incident-response.md](incident-response.md): the
+severities, paging and the steps of an incident) takes over once the ticket is an incident.
 
 ## When to use it
 
@@ -40,7 +40,7 @@ Otherwise it stays a support ticket: one customer, a workaround exists, or a que
    one, the request id (shown with an error as its reference, and filled in by **Report a problem**), the time and
    what the person did. Never ask for passwords, keys or tokens, and never copy file or chat contents into the page.
 2. **Page** on-call through OPS-04's paging (Grafana IRM) with a one-line summary: what fails, for whom, since when,
-   and the ticket's link. Until OPS-04 M3 sets up the rota, call the owner of the issue whose runbook fits (the
+   and the ticket's link. Until the rota exists (#580 E), call the owner of the issue whose runbook fits (the
    runbook index, [README.md](README.md), names each owner).
 3. **Name the severity** with on-call: SEV1 when the product is down for everyone or many customers' data is exposed or
    lost; SEV2 when a feature is broken for many customers, one customer cannot work at all, or any security incident.

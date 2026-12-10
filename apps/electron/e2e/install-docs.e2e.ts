@@ -291,7 +291,8 @@ test.beforeAll(async () => {
 
   // The dry run's build for this computer, as Release builds it with "dry run" on (unsigned)
   if (PLATFORM === 'linux') step('build', 'sudo apt-get update -qq && sudo apt-get install -y -qq rpm libarchive-tools', { shown: 'apt-get install rpm libarchive-tools (rpmbuild for the .rpm, bsdtar for the .pacman)' })
-  const build = step('build', `bun run scripts/build.ts --platform=${PLATFORM} --arch=${ARCH}`, { cwd: REPO_ROOT, timeoutMs: 30 * 60_000 })
+  // NEXGILE_BUILD_KEEP_NODE: the Windows build ends every node.exe before packaging, this walk and its site server too
+  const build = step('build', `bun run scripts/build.ts --platform=${PLATFORM} --arch=${ARCH}`, { cwd: REPO_ROOT, timeoutMs: 30 * 60_000, env: { NEXGILE_BUILD_KEEP_NODE: '1' } })
   if (!build.ok) throw new Error(`The build failed:\n${clip(build.out, 4000, true)}`)
   step('build', 'bun run site:build', { cwd: REPO_ROOT })
 

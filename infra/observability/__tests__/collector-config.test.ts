@@ -3,13 +3,15 @@
  * every pipeline starts with the memory limit and ends with the batch; the PII keys and the masking are the same in
  * every environment, local included; the exporter's queue is bounded and its retries end; nothing secret is written in
  * them. The backend outage check (collector/outage-check.ts) runs staging's processors, queue and pipelines unchanged.
- * With Docker and the otel profile's image present, the image's collector validates each file.
+ * With Docker and the otel profile's image present, the image's collector validates each file; with the image the
+ * DaemonSet runs (collector/kubernetes.ts) present, that image validates staging's and production's.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { CHECKPOINTS_DIR, COLLECTOR, SECRET_FILES, SECRETS_DIR } from '../collector/kubernetes.ts'
 import { COLLECTOR_IMAGE, counterSum, LOST, OTELCOL, outageCollectorConfig, percentile, SENT } from '../collector/outage-check.ts'
 
 const DIR = resolve(import.meta.dir, '..', 'collector')
@@ -84,6 +86,16 @@ describe('collector configurations', () => {
       expect(raw).not.toMatch(/https?:\/\/[^\s$]+grafana\.net/)
       expect(raw).not.toMatch(/glc_[A-Za-z0-9]/)
     })
+
+    test(`${env}: reads exactly the files the DaemonSet mounts`, () => {
+      const raw = text(env)
+      const files = [...raw.matchAll(/\/etc\/nexgile-otelcol\/[\w./-]+/g)].map((m) => m[0])
+      expect([...new Set(files)].sort()).toEqual(Object.values(SECRET_FILES).map((f) => `${SECRETS_DIR}/${f}`).sort())
+      for (const job of parse(env).receivers['prometheus/services'].config.scrape_configs) expect(job.tls_config.ca_file).toBe(`${SECRETS_DIR}/${SECRET_FILES.internalTlsCert}`)
+      expect(parse(env).extensions['file_storage/checkpoints'].directory).toBe(CHECKPOINTS_DIR)
+      expect(parse(env).receivers.otlp.protocols.http.endpoint).toBe(`0.0.0.0:${COLLECTOR.otlpPort}`)
+      expect(parse(env).extensions.health_check.endpoint).toBe(`0.0.0.0:${COLLECTOR.healthPort}`)
+    })
   }
 })
 
@@ -126,22 +138,24 @@ describe('outage-check.ts', () => {
 const image = spawnSync('docker', ['image', 'inspect', COLLECTOR_IMAGE], { encoding: 'utf8' }).status === 0
 if (!image) console.log(`[collector-config] Docker or ${COLLECTOR_IMAGE} is not here: skipping otelcol validate`)
 
-describe.if(image)('otelcol validate (from the otel profile image)', () => {
-  // The files the pods mount (kubernetes.yaml), with stand-in content: validate checks that they are there
+// The files the pods mount (collector/kubernetes.ts), with stand-in content: validate checks that they are there
+function standInMounts(): string {
   const dir = mkdtempSync(join(tmpdir(), 'ops04-otelcol-'))
   mkdirSync(join(dir, 'secrets'))
-  mkdirSync(join(dir, 'internal-ca'))
-  writeFileSync(join(dir, 'secrets', 'platform-metrics-token'), 'stand-in')
-  writeFileSync(join(dir, 'secrets', 'grafana-cloud-otlp-token'), 'stand-in')
-  writeFileSync(join(dir, 'internal-ca', 'ca.crt'), 'stand-in')
-  writeFileSync(join(dir, 'outage.yaml'), Bun.YAML.stringify(outageCollectorConfig(text('staging'), '127.0.0.1:4101', { logFile: '/tmp/x.log', tokenFile: '/etc/nexgile-otelcol/secrets/platform-metrics-token', checkpoints: '/tmp' }), null, 2))
-  for (const p of [dir, join(dir, 'secrets'), join(dir, 'internal-ca')]) chmodSync(p, 0o755)
-  for (const f of ['secrets/platform-metrics-token', 'secrets/grafana-cloud-otlp-token', 'internal-ca/ca.crt', 'outage.yaml']) chmodSync(join(dir, f), 0o644)
+  for (const file of Object.values(SECRET_FILES)) writeFileSync(join(dir, 'secrets', file), 'stand-in')
+  writeFileSync(join(dir, 'outage.yaml'), Bun.YAML.stringify(outageCollectorConfig(text('staging'), '127.0.0.1:4101', { logFile: '/tmp/x.log', tokenFile: `${SECRETS_DIR}/${SECRET_FILES.metricsToken}`, checkpoints: '/tmp' }), null, 2))
+  spawnSync('chmod', ['-R', 'a+rX', dir])
+  return dir
+}
+const validateArgs = (dir: string, mount: string) => ['run', '--rm', '-v', `${mount}:/cfg:ro`, '-v', `${join(dir, 'secrets')}:${SECRETS_DIR}:ro`,
+  '-e', 'K8S_NODE_NAME=node-1', '-e', 'PLATFORM_INTERNAL_TLS_NAME=internal.example.test',
+  '-e', 'GRAFANA_CLOUD_OTLP_ENDPOINT=https://otlp.example.test/otlp', '-e', 'GRAFANA_CLOUD_OTLP_INSTANCE_ID=1', '-e', 'PLATFORM_METRICS_TOKEN=stand-in',
+  '-e', 'PLATFORM_SCRAPE_TARGET=127.0.0.1:4101']
+
+describe.if(image)('otelcol validate (from the otel profile image)', () => {
+  const dir = standInMounts()
   const validate = (file: string, mount: string) =>
-    spawnSync('docker', ['run', '--rm', '-v', `${mount}:/cfg:ro`, '-v', `${join(dir, 'secrets')}:/etc/nexgile-otelcol/secrets:ro`,
-      '-v', `${join(dir, 'internal-ca')}:/etc/nexgile-otelcol/internal-ca:ro`, '-e', 'K8S_NODE_NAME=node-1', '-e', 'PLATFORM_INTERNAL_TLS_NAME=internal.example.test',
-      '-e', 'GRAFANA_CLOUD_OTLP_ENDPOINT=https://otlp.example.test/otlp', '-e', 'GRAFANA_CLOUD_OTLP_INSTANCE_ID=1', '-e', 'PLATFORM_METRICS_TOKEN=stand-in',
-      '-e', 'PLATFORM_SCRAPE_TARGET=127.0.0.1:4101', '--entrypoint', OTELCOL, COLLECTOR_IMAGE, 'validate', `--config=/cfg/${file}`], { encoding: 'utf8', timeout: 60_000 })
+    spawnSync('docker', [...validateArgs(dir, mount), '--entrypoint', OTELCOL, COLLECTOR_IMAGE, 'validate', `--config=/cfg/${file}`], { encoding: 'utf8', timeout: 60_000 })
 
   for (const env of [...ENVS, 'local']) {
     test(`${env}.yaml`, () => {
@@ -155,4 +169,18 @@ describe.if(image)('otelcol validate (from the otel profile image)', () => {
     expect([out.status, out.stderr.trim()]).toEqual([0, ''])
     rmSync(dir, { recursive: true, force: true })
   })
+})
+
+const deployed = spawnSync('docker', ['image', 'inspect', COLLECTOR.image], { encoding: 'utf8' }).status === 0
+if (!deployed) console.log(`[collector-config] ${COLLECTOR.image} is not here (docker pull it): skipping its validate`)
+
+describe.if(deployed)('otelcol validate (the image the DaemonSet runs)', () => {
+  const dir = standInMounts()
+  for (const env of ENVS) {
+    test(`${env}.yaml`, () => {
+      const out = spawnSync('docker', [...validateArgs(dir, DIR), COLLECTOR.image, 'validate', `--config=/cfg/${env}.yaml`], { encoding: 'utf8', timeout: 60_000 })
+      expect([out.status, out.stderr.trim()]).toEqual([0, ''])
+    })
+  }
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
 })

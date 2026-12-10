@@ -428,6 +428,8 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(canary.slice(0, 9)).toEqual(['kubectl', 'exec', '--namespace', 'nexgile-platform-api', 'deployment/platform-api', '--container', 'platform-api', '--', 'bun'])
     expect(JSON.parse(canary[canary.indexOf('runner_image') + 1]!)).toEqual({ image: RUNNER_STABLE, canaryImage: IMAGES['cloud-runner'], canaryPercent: 10 })
     expect(steps.filter(s => s.waitsFor).map(s => s.waitsFor)).toEqual(['OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)', "OPS-08's staging fake model"])
+    // PLT-17's bucket settings and OPS-06's copy of objects in the backup region, with the service's own identity
+    expect(commands.filter(c => c.includes('scripts/storage.ts'))).toEqual(['kubectl exec --namespace nexgile-platform-api deployment/platform-api --container platform-api -- bun scripts/storage.ts check --replication'])
     const record = steps.at(-1)!.commands[0]!.argv
     expect(record.slice(0, record.indexOf('--waiting')).join(' ')).toBe('bun scripts/deploy/github-deployments.ts record --manifest m.json --environment staging --state success --storage-check passed --environment-url https://app.staging.nexgile.example')
     // The steps that wait go into the record, which keeps promotion blocked until they run
@@ -483,17 +485,26 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(JSON.parse(pin[pin.indexOf('runner_image') + 1]!)).toEqual({ image: `${PROD_REGISTRY}/cloud-runner@${digest('2')}`, canaryPercent: 0 })
   })
 
-  test('runner-promote waits for the runner alerts, then moves every wake to the new image', () => {
+  test('runner-promote asks for the runner alerts of the last 24 h, then moves every wake to the new image', () => {
     const steps = runnerPromotePlan({ env: 'staging', manifest: manifestFor(SHA), settings: staging, repo: 'o/r', runId: '5', manifestFile: 'm.json' })
-    expect(steps[0]).toMatchObject({ waitsFor: "OPS-04's runner alerts", gate: true })
+    expect(steps[0]!.commands.map(c => c.argv.join(' '))).toEqual(['bun infra/observability/apply.ts runner-alerts --env staging --since 24h'])
+    expect(steps[0]!.waitsFor).toBeUndefined()
     const set = steps[1]!.commands[0]!.argv
     expect(JSON.parse(set[set.indexOf('runner_image') + 1]!)).toEqual({ image: IMAGES['cloud-runner'], canaryPercent: 0 })
-    // Until the alerts exist, applying it stops at that check: no wake moves to an image nobody watched
+    // No alert: every wake moves
     const ran: string[] = []
+    expect(applyPlan(steps, c => (ran.push(c.argv.join(' ')), { status: 0, output: '' }), () => {})).toEqual({ ok: true, skipped: [] })
+    expect(ran).toHaveLength(2)
+    // A runner alert fired (or the backend could not be asked): it stops there, no wake moves to an image that misbehaved
+    const after: string[] = []
     const lines: string[] = []
-    expect(applyPlan(steps, c => (ran.push(c.argv.join(' ')), { status: 0, output: '' }), l => lines.push(l))).toEqual({ ok: false, failedStep: steps[0]!.name, skipped: [] })
-    expect(ran).toEqual([])
-    expect(lines[0]).toContain("waits for OPS-04's runner alerts; the steps after it need it, so nothing more runs")
+    expect(applyPlan(steps, c => (after.push(c.argv.join(' ')), { status: c.argv.includes('runner-alerts') ? 1 : 0, output: '' }), l => lines.push(l))).toEqual({ ok: false, failedStep: steps[0]!.name, skipped: [] })
+    expect(after).toEqual(['bun infra/observability/apply.ts runner-alerts --env staging --since 24h'])
+    expect(lines.at(-1)).toContain('failed: bun infra/observability/apply.ts runner-alerts … exited 1')
+    // A caller that names what the check waits for still stops there without running anything
+    const waiting = runnerPromotePlan({ env: 'production', manifest: manifestFor(SHA), settings: staging, repo: 'o/r', runId: '5', manifestFile: 'm.json', waits: { runnerAlerts: 'the backend (#580 D)' } })
+    expect(waiting[0]).toMatchObject({ waitsFor: 'the backend (#580 D)', gate: true })
+    expect(applyPlan(waiting, () => ({ status: 0, output: '' }), () => {})).toEqual({ ok: false, failedStep: waiting[0]!.name, skipped: [] })
   })
 
   test("runner-promote and rollback in production use the copies in production's registry", async () => {
