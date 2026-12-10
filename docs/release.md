@@ -1061,6 +1061,14 @@ checks it against its release's signed list (DSK-15, `apps/electron/src/main/upd
    file's (1 second for the 339 MB `.deb` in the Ubuntu 24.04 cell, half a second for
    300 MB on a 4-core machine with the file in the page cache; measured 2026-11-30).
 
+Where each refusal is tested: `update-verify.test.ts` and `update-signature.test.ts`
+(each reason, a list signed for another version, another key), `update-variants.test.ts`
+(the two changed release folders below); `updates.e2e.ts` in `test.yml`
+(a changed `SHA256SUMS`, a changed download, an older release's file served with that
+release's own signed list, each refused in the built app); and the `update-refusals`
+job of `linux-packages.yml` ([Linux packages](#linux-packages)), where an installed
+`.deb` refuses a changed byte and a list copied from another release.
+
 Only then does Settings show **Restart to Update**. A passed check is logged in
 `main.log` as `Update <version> verified: <file> matches the signed SHA256SUMS (key
 <id>, <n> ms)`. A failed one (`list-missing`, `signature-invalid`, `file-not-listed`
@@ -1517,6 +1525,7 @@ packages it built and signed are the ones installed; publishing waits for it.
 | `install` | one job per cell below | In the distribution's container (`scripts/ci/linux-package-cell.sh`): for the `.rpm`, imports the public key and runs `rpm -K`; installs A with the package manager; checks the version the package manager reports; runs `apps/electron/e2e/installed-package.e2e.ts`, which also updates the app to B through the package manager; uninstalls and checks what is left. The job summary has the image, format, version, sizes and e2e result. |
 | `appimage` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Starts the AppImage as a normal user, once mounted with FUSE 2 and once with `--appimage-extract-and-run` (`scripts/ci/linux-appimage-check.sh`); each start passes when the window opens. |
 | `signatures` | `ubuntu-latest` | The tamper and wrong-key checks (`scripts/ci/linux-signature-checks.ts`), with two throwaway keys: an `.rpm` with one byte changed and an `.rpm` signed with another key fail `rpm -K`; a changed `SHA256SUMS` gives `BAD signature`; `sha256sum -c` fails after a package changes; and the untouched files verify. |
+| `update-refusals` | `ubuntu-latest` | Not in Release runs. Two `ubuntu:24.04` `.deb` cells that install A and offer it a B changed by someone who can write to the release host (DSK-15), made by the x64 `build` job with `scripts/ci/update-variants.ts` (artifact `linux-update-variants-x64`, which the install cells do not download): `refused-hash` gets B's `.deb` with one byte changed and its new SHA-512 and size in `latest-linux.yml`, under B's untouched signed `SHA256SUMS` (`changed-byte`); `refused-copied-list` gets an older release's `.deb` (A's) with that release's own genuine `SHA256SUMS` and signature, behind B's feed (`copied-list`). A must download the update, refuse it (`hash-mismatch`, `signature-invalid`), delete the download and still be A after quitting. |
 | `unit-arm64` | `ubuntu-24.04-arm` | `bun run test` on arm64 (not in Release runs). On failure it lists the failing test files; compare them with the x64 unit job of the same commit, and report a file that fails only on arm64 as a bug. |
 
 Every job has `timeout-minutes: 30` and each matrix has `fail-fast: false`, so a
@@ -1698,9 +1707,22 @@ bun scripts/ci/linux-signature-checks.ts /tmp/pkgs/a
 
 `CELL_UPDATE_EXPECT=refused-signature` (passed with `-e`) expects A to refuse B: sign
 B with another throwaway key to try it. `CELL_UPDATE_EXPECT=refused-hash` expects A to
-refuse a B whose package changed after its list was signed: change one byte of B's
-package and write its new SHA-512 and size into `latest-linux.yml`, as someone who can
-change the release host's files could (DSK-15's manual check). `CELL_E2E=no` skips the e2e test (install,
+refuse a B whose package changed after its list was signed, as someone who can change
+the release host's files could do (DSK-15's manual check).
+`CELL_UPDATE_EXPECT=refused-copied-list` expects A to refuse a release folder holding
+an older release's package with that release's own signed list. Make the two folders
+with `scripts/ci/update-variants.ts` and pass one as the cell's last argument
+(`/pkgs/b-changed-byte`):
+
+```bash
+# One byte of each B package changed; latest-linux*.yml rewritten to match; B's signed list untouched
+bun scripts/ci/update-variants.ts changed-byte /tmp/pkgs/b /tmp/pkgs/b-changed-byte --formats deb
+# A's packages and A's SHA256SUMS signed for A, behind B's feed and VERSION
+NEXGILE_UPDATE_SIGNING_KEY="$(cat /tmp/pkgs/update-key.pem)" \
+  bun scripts/ci/update-variants.ts copied-list /tmp/pkgs/a /tmp/pkgs/b /tmp/pkgs/b-copied-list --formats deb
+```
+
+`CELL_E2E=no` skips the e2e test (install,
 version and uninstall checks only);
 `CELL_E2E=yes` fails the cell when the e2e test cannot run. `DEEPSEEK_API_KEY`,
 passed with `-e DEEPSEEK_API_KEY`, makes the e2e chat use DeepSeek instead of the
