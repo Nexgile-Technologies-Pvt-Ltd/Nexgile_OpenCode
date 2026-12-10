@@ -93,8 +93,18 @@ function onError(deps: AppDeps) {
       apiError = new ApiError(codeForStatus(err.status))
     } else if (isKeyUnavailable(err)) {
       // A key or value that cannot be opened (PLT-09): logged as secret_decrypt_failed where it failed; never retried with another key.
-      log.warn('A key needed by this request is unavailable', { event: 'key_unavailable', route: c.get('routeId') ?? 'unmatched', reason: err.reason })
-      apiError = new ApiError('unavailable')
+      // With a KMS provider (PLT-20), provider_unavailable carries the key id and the service's short code.
+      log.warn('A key needed by this request is unavailable', {
+        event: 'key_unavailable',
+        route: c.get('routeId') ?? 'unmatched',
+        reason: err.reason,
+        ...(err.kekId ? { kek_id: err.kekId } : {}),
+        ...(err.code ? { code: err.code } : {}),
+      })
+      apiError =
+        err.reason === 'provider_unavailable'
+          ? new ApiError('unavailable', 'The key service is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
+          : new ApiError('unavailable')
     } else if (err instanceof ObjectStoreUnavailableError) {
       // Object storage did not answer or refused (PLT-17): 503, so a client offers Retry (WEB-14's upload toast).
       log.warn('Object storage is unavailable', { event: 'storage_unavailable', route: c.get('routeId') ?? 'unmatched', op: err.op, code: err.reason })
