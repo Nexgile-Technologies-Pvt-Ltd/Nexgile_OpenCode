@@ -159,7 +159,10 @@ jobs:
     # the certificate-store method; docs/release.md). Unset, every job uses matrix.os.
     # validate.yml and test.yml never use it (scripts/__tests__/installers.test.ts).
     runs-on: ${{ (matrix.platform == 'win32' && matrix.arch == 'x64' && vars.NEXGILE_WIN_RUNNER) || matrix.os }}
-    environment: release
+    # The release environment only for a real release: a tag push, or a run by hand with dry run off. A dry run builds
+    # unsigned and uploads nothing, so it needs none of its secrets, and with the tag-only rule (docs/release.md, owner
+    # checklist step 5) it can still run on main (DSK-04).
+    environment: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}
     timeout-minutes: 90
     strategy:
       fail-fast: true
@@ -330,7 +333,8 @@ jobs:
       && (needs.linux-packages.result == 'success'
       || (needs.linux-packages.result == 'skipped' && needs.prepare.outputs.linux != 'true')) }}
     runs-on: ubuntu-latest
-    environment: release
+    # As build: a dry run lays out the site without the bucket's secrets
+    environment: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}
     timeout-minutes: 30
     outputs:
       # publish.ts's result line: channel, whether latest/ and beta/ moved, files, signing key, rollout share
