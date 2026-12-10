@@ -273,7 +273,7 @@ resource "azurerm_storage_account" "site" {
   infrastructure_encryption_enabled = true
   local_user_enabled                = false
   sftp_enabled                      = false
-  public_network_access_enabled     = true
+  public_network_access             = "Enabled"
   tags                              = merge(local.tags, { "nexgile:bucket" = local.bucket_names[each.key] })
 
   identity {

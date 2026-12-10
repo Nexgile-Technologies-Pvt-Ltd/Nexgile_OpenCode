@@ -155,7 +155,7 @@ run "web_static_and_web_frames_are_sites_only_front_door_reads" {
     error_message = "web-static and web-frames are accounts of their own, named ws and wf."
   }
   assert {
-    condition     = alltrue([for k, a in azurerm_storage_account.site : one(a.network_rules).default_action == "Deny" && one(a.network_rules).ip_rules == toset(["203.0.113.7", "198.51.100.10", "198.51.100.11", "192.0.2.0/24"]) && a.public_network_access_enabled])
+    condition     = alltrue([for k, a in azurerm_storage_account.site : one(a.network_rules).default_action == "Deny" && one(a.network_rules).ip_rules == toset(["203.0.113.7", "198.51.100.10", "198.51.100.11", "192.0.2.0/24"]) && a.public_network_access == "Enabled"])
     error_message = "A site's firewall admits the deploy job's addresses alone (single addresses without /32, a /31 as its two); Front Door comes in over Private Link."
   }
   assert {
