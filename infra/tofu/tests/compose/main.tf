@@ -169,6 +169,7 @@ module "cdn_app" {
   env            = var.env
   bucket         = "web-static"
   bucket_name    = module.object_storage.bucket_names["web-static"]
+  origin         = module.object_storage.cdn_origins["web-static"]
   host_name      = local.app_host
   certificate_id = module.dns.certificate_ids[local.app_host]
   headers_file   = "apps/web/dist/_headers.json"
@@ -185,6 +186,7 @@ module "cdn_frames" {
   env            = var.env
   bucket         = "web-frames"
   bucket_name    = module.object_storage.bucket_names["web-frames"]
+  origin         = module.object_storage.cdn_origins["web-frames"]
   host_name      = local.frames_host
   certificate_id = module.dns_frames.certificate_ids[local.frames_host]
   headers_file   = "apps/web/dist-frames/_headers.json"
