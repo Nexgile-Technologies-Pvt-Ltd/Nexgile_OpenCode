@@ -566,10 +566,13 @@ export function methodChannel(method: string): string | undefined {
   return (CHANNEL_MAP as Record<string, { channel: string } | undefined>)[method]?.channel
 }
 
+/** The preload's own methods that subscribe (no channel-map entry says so). */
+const PRELOAD_LISTENERS: ReadonlySet<string> = new Set(['onTransportConnectionStateChanged', 'onTransferProgress', 'onActiveCloudWorkspaceChanged'])
+
 /** Whether the method subscribes to pushes (it returns an unsubscribe function). */
 export function isListenerMethod(method: string): boolean {
   const entry = (CHANNEL_MAP as Record<string, { type: string } | undefined>)[method]
-  return entry ? entry.type === 'listener' : method === 'onTransportConnectionStateChanged' || method === 'onTransferProgress'
+  return entry ? entry.type === 'listener' : PRELOAD_LISTENERS.has(method)
 }
 
 function withChannel(method: string, disposition: Disposition): Disposition {
