@@ -418,6 +418,9 @@ export const test = base.extend<Fixtures>({
       console.log(`[web-e2e] staging: organisation ${created.id} (${created.slug}) is kept; delete it by hand`)
       return
     }
+    // Leave the organisation's pages first: their polls (the workspace list, the unread count) would get 404 for the
+    // deleted organisation while the other fixtures close, and consoleGuard, checked last, would fail the test on them
+    await page.goto('about:blank').catch(() => {})
     await deleteOrg(created)
   },
 
