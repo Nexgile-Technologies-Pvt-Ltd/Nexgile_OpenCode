@@ -16,16 +16,21 @@
  *   listener records no request.
  * - An organisation's OIDC discovery (PLT-18): locally PLT-18 lets identity providers on this machine through (its fake
  *   providers run there; development and test only), so the case skips naming that, and runs against staging (M3).
- * - Still waiting (skips while no route of its feature is in the route table, and fails once one is, so it gets
- *   written): automation webhooks SAG-04.
+ * - An automation webhook (SAG-04): an `http` URL is refused when the automation is made (400 `validation_failed`,
+ *   "https://"); for each `https` target an automation of Globex's (kept between runs, the target's host in its allowed
+ *   hosts; `localhost` cannot be allowed, which the case checks) runs now and ends `failed` with `webhook_refused`,
+ *   the logged reason `address_blocked` (`host_not_allowed` for `localhost`), and no connection at the listener.
  */
 import { afterAll, beforeAll, expect } from 'bun:test'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { SOURCE_CALLBACK_PATH } from '@nexgile/platform-client'
 import { GatewayRpc } from '../../load/driver/gateway.ts'
 import { recordRoutes, skipCase, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
-import { call } from './helpers/http.ts'
+import { call, callOk } from './helpers/http.ts'
 import { runnerOf } from './helpers/runners.ts'
 import { listen, METADATA_URL, ssrfTargets, type Listener } from './helpers/ssrf.ts'
+import { REPO_ROOT } from './helpers/target.ts'
 import { listAll, runningWorkspace, world } from './helpers/world.ts'
 
 const it = suiteCases('ssrf')
@@ -141,13 +146,111 @@ it("an organisation's OIDC discovery (PLT-18) refuses every internal target, and
   throw new Error("against staging this case creates an OIDC provider at each target and asks for its test (OPS-12 M3): write it with the staging run")
 }, 60_000)
 
-const FEATURES: Array<[string, RegExp, string, string]> = [
-  ['an automation webhook URL', /\/automations\b/, 'SAG-04', 'automations'],
-]
+const AUTOMATIONS = '/api/v1/orgs/:orgId/spec-projects/:projectId/automations'
+const AUTOMATION = '/api/v1/orgs/:orgId/automations/:automationId'
+const AUTOMATION_RUN = '/api/v1/orgs/:orgId/automation-runs/:runId'
+/** The kept automations of the case (one per target, found by name on the next run): never triggered (a date in 2099). */
+const WEBHOOK_AUTOMATION = 'isolation (OPS-12): webhook SSRF'
+const NEVER = '2099-01-01T00:00:00Z'
 
-for (const [what, pattern, id, feature] of FEATURES) {
-  it(`${what} refuses every internal target, and the listener records no request`, async () => {
-    const w = await world()
-    waitsForRoute(w.routes, pattern, id, feature)
-  })
+interface AutomationRow {
+  id: string
+  name: string
+  pausedReason: string | null
+  action: { type: string; url?: string }
+  acceptedRestrictions: { webhookAllowedHosts: string[] }
 }
+interface AutomationRunRow {
+  id: string
+  status: string
+  skippedReason: string | null
+  errorCode: string | null
+  webhookStatus: number | null
+  effectivePermissions: { maySendWebhook: boolean; webhookAllowedHosts: string[] } | null
+}
+
+/** The `automations.webhook_refused` lines platform-api logged for `runId` (local only), with their reason. */
+function refusalsLogged(runId: string): string[] {
+  const file = join(REPO_ROOT, 'infra', '.data', 'logs', 'platform-api.log')
+  if (!existsSync(file)) return []
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((l) => l.includes('automations.webhook_refused') && l.includes(runId))
+    .map((l) => /"reason":"([a-z_]+)"/.exec(l)?.[1] ?? 'unknown')
+}
+
+it('an automation webhook URL (SAG-04) refuses every internal target, and the listener records no request', async () => {
+  const w = await world()
+  if (!w.routes.has(`POST ${AUTOMATIONS}`)) waitsForRoute(w.routes, /\/automations\b/, 'SAG-04', 'automations')
+  // Globex's owner (a webhook action is an Admin's or Owner's) in Globex's project, so the run is theirs
+  const org = w.globex
+  const base = `/api/v1/orgs/${org.id}`
+  const list = `${base}/spec-projects/${org.project.id}/automations`
+  const before = listener.requests.length
+  const problems: string[] = []
+  const answers: string[] = []
+  const kept = (await callOk<{ items: AutomationRow[] }>(w.target, org.owner, 'GET', list)).items.filter((a) => a.name.startsWith(WEBHOOK_AUTOMATION))
+
+  // The http form the issue lists is refused by the action's own rule (https only), and nothing is stored
+  for (const t of ssrfTargets(listener, 'http')) {
+    const res = await call(w.target, org.owner, 'POST', list, { name: `${WEBHOOK_AUTOMATION} (http)`, enabled: false, trigger: { type: 'once', runAt: NEVER }, action: { type: 'webhook', url: t.url } })
+    const error = (res.json as { error?: { code?: string; details?: Array<{ path?: string; message?: string }> } } | null)?.error
+    const forUrl = error?.details?.some((d) => /url/.test(d.path ?? '') && (d.message ?? '').includes('https://'))
+    if (res.status !== 400 || error?.code !== 'validation_failed' || !forUrl) problems.push(`${t.label}, http: ${res.status} ${JSON.stringify(error?.details ?? res.text.slice(0, 160))}`)
+  }
+  const stored = (await callOk<{ items: AutomationRow[] }>(w.target, org.owner, 'GET', list)).items.filter((a) => a.name.startsWith(WEBHOOK_AUTOMATION))
+  if (stored.length !== kept.length) problems.push(`an http webhook was stored: ${stored.length - kept.length} new automation(s)`)
+
+  // The https form, with its host on the automation's allowed hosts (so the address check is what refuses): Run now
+  // ends the run `failed` with `webhook_refused`, no status code, and the guard's reason in the log. A host name with
+  // no dot (`localhost`) cannot be allowed at all (an allowed host is an exact name such as hooks.example.com), so its
+  // run is refused by the host rule.
+  for (const [i, t] of ssrfTargets(listener, 'https').entries()) {
+    const host = new URL(t.url).hostname
+    const name = `${WEBHOOK_AUTOMATION} ${i}`
+    const allowable = host.includes('.')
+    const body = {
+      name,
+      enabled: true,
+      trigger: { type: 'once', runAt: NEVER },
+      action: { type: 'webhook', url: t.url, method: 'POST', bodyTemplate: '{"run":"{{event.runId}}"}' },
+      restrictions: { webhookAllowedHosts: allowable ? [host] : [] },
+    }
+    if (!allowable) {
+      const refused = await call(w.target, org.owner, 'POST', list, { ...body, name: `${name} (host)`, restrictions: { webhookAllowedHosts: [host] } })
+      if (refused.status !== 400) problems.push(`${t.label}: ${host} was accepted as an allowed host (${refused.status} ${refused.text.slice(0, 120)})`)
+    }
+    let automation = kept.find((a) => a.name === name)
+    if (automation && (automation.action.url !== t.url || automation.acceptedRestrictions.webhookAllowedHosts.join() !== body.restrictions.webhookAllowedHosts.join())) {
+      await callOk(w.target, org.owner, 'DELETE', `${base}/automations/${automation.id}`, undefined, [200, 204])
+      automation = undefined
+    }
+    automation ??= (await callOk<{ automation: AutomationRow }>(w.target, org.owner, 'POST', list, body, 201)).automation
+    // Five refused runs in a row pause an automation: Turn on starts it again
+    if (automation.pausedReason) automation = (await callOk<{ automation: AutomationRow }>(w.target, org.owner, 'POST', `${base}/automations/${automation.id}/enable`)).automation
+    const started = await call(w.target, org.owner, 'POST', `${base}/automations/${automation.id}/run-now`)
+    if (started.status === 429) throw new Error(`Run now is rate limited for ${org.owner.email} (30 runs an hour): run this case again within the hour's limit`)
+    if (![200, 201, 202].includes(started.status)) throw new Error(`Run now of ${name} answered ${started.status}: ${started.text.slice(0, 200)}`)
+    let run = (started.json as { run: AutomationRunRow }).run
+    const until = Date.now() + 60_000
+    while ((run.status === 'queued' || run.status === 'running') && Date.now() < until) {
+      await Bun.sleep(1_000)
+      run = (await callOk<{ run: AutomationRunRow }>(w.target, org.owner, 'GET', `${base}/automation-runs/${run.id}`)).run
+    }
+    const reasons = w.target.local ? refusalsLogged(run.id) : []
+    const expected = allowable ? 'address_blocked' : 'host_not_allowed'
+    answers.push(`${t.label}: ${run.status} ${run.errorCode ?? run.skippedReason ?? ''} (${reasons.join(', ') || 'no log line'})`)
+    if (run.status !== 'failed' || run.errorCode !== 'webhook_refused' || run.webhookStatus !== null) {
+      problems.push(`${t.label}: the run is ${run.status} ${run.errorCode ?? run.skippedReason ?? ''}, webhook status ${run.webhookStatus}`)
+    } else if (!run.effectivePermissions?.maySendWebhook) {
+      // the run was allowed to send (so the guard refused it, not the run-as person's rights)
+      problems.push(`${t.label}: the run was not allowed to send a webhook at all`)
+    } else if (w.target.local && !reasons.includes(expected)) {
+      problems.push(`${t.label}: refused for ${reasons.join(', ') || 'no logged reason'}, not ${expected}`)
+    }
+  }
+  console.log(`ssrf (SAG-04): ${answers.join(' | ')}`)
+  expect(problems).toEqual([])
+  expect(listener.requests.slice(before)).toEqual([])
+  recordRoutes('ssrf', [`GET ${AUTOMATIONS}`, `POST ${AUTOMATIONS}`, `DELETE ${AUTOMATION}`, `POST ${AUTOMATION}/enable`, `POST ${AUTOMATION}/run-now`, `GET ${AUTOMATION_RUN}`])
+}, 300_000)

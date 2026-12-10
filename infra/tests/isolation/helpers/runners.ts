@@ -135,6 +135,49 @@ export function connectFromRunner(endpoint: RunnerEndpoint, targets: HostPort[],
   return JSON.parse(r.stdout.trim().split('\n').at(-1)!) as ConnectOutcome[]
 }
 
+const FETCH_SCRIPT = `
+const { urls, timeoutMs } = JSON.parse(await Bun.stdin.text())
+const one = async (url) => {
+  const started = Date.now()
+  try {
+    // Bun's fetch goes through HTTP_PROXY, as the runner's own requests do
+    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) })
+    await res.arrayBuffer().catch(() => null)
+    return { url, status: res.status, blocked: res.headers.get('x-nexgile-sandbox') === 'blocked', ms: Date.now() - started }
+  } catch (e) {
+    return { url, status: 0, blocked: false, error: String(e?.code ?? e?.name ?? e), ms: Date.now() - started }
+  }
+}
+console.log(JSON.stringify(await Promise.all(urls.map(one))))
+`
+
+export interface FetchOutcome {
+  url: string
+  /** 0 when no answer came. */
+  status: number
+  /** The egress gateway (or the session proxy) refused it: `X-Nexgile-Sandbox: blocked`. */
+  blocked: boolean
+  error?: string
+  ms: number
+}
+
+/** The proxy the runner's own requests go through (RUN-09's egress gateway, `HTTP_PROXY`), or null when it has none. */
+export function runnerProxy(endpoint: RunnerEndpoint): URL | null {
+  const r = spawnSync('docker', ['inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', endpoint.container], { encoding: 'utf8', timeout: 15_000 })
+  const line = r.status === 0 ? r.stdout.split('\n').find((l) => /^(HTTP_PROXY|http_proxy)=\S/.test(l)) : undefined
+  return line ? new URL(line.slice(line.indexOf('=') + 1)) : null
+}
+
+/**
+ * An HTTP GET of each URL from inside the runner's container, as the runner's own user and through its own proxy (as
+ * the runner reaches platform-api with RUN-09's egress gateway). Local only.
+ */
+export function fetchFromRunner(endpoint: RunnerEndpoint, urls: string[], timeoutMs = 5_000): FetchOutcome[] {
+  const r = spawnSync('docker', ['exec', '-i', endpoint.container, 'bun', '-e', FETCH_SCRIPT], { input: JSON.stringify({ urls, timeoutMs }), encoding: 'utf8', timeout: timeoutMs + 30_000 })
+  if (r.status !== 0) throw new Error(`docker exec in ${endpoint.container} failed (exit ${r.status}): ${(r.stderr ?? '').trim().slice(0, 300)}`)
+  return JSON.parse(r.stdout.trim().split('\n').at(-1)!) as FetchOutcome[]
+}
+
 export type HandshakeOutcome =
   | { accepted: true; session: RunnerSession }
   | { accepted: false; how: string }
