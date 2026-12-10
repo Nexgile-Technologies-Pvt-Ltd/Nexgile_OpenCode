@@ -22,14 +22,18 @@ import {
   runnerAlertNames,
   syncRules,
   withRunbookLinks,
+  applySynthetics,
   type Endpoint,
 } from '../apply.ts'
+import { CHECKS, PROBES } from '../synthetics/checks.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 const TOKEN = 'glc_fake-access-policy-token-0001'
 const GRAFANA_TOKEN = 'glsa_fake-service-account-token-0002'
 const PAGE_URL = 'https://irm.example.test/integrations/v1/alertmanager/page-secret-0003/'
 const TICKET_URL = 'https://irm.example.test/integrations/v1/alertmanager/ticket-secret-0004/'
+const SM_TOKEN = 'sm-fake-access-token-0005'
+const STAGING_ORIGIN = 'https://app.staging.example.test'
 const SHA = 'a'.repeat(40)
 
 interface Recorded {
@@ -50,6 +54,10 @@ class FakeStack {
   hiddenFolders = new Set<string>()
   dashboards = new Map<string, { json: Record<string, unknown>; folderUid: string }>()
   annotations: Array<{ time: number; tags: string[]; text: string }> = []
+  /** Synthetic Monitoring: its public probes and the tenant's checks. */
+  probes: Array<{ id: number; name: string }> = []
+  checks: Array<Record<string, unknown> & { id: number; tenantId: number; job: string }> = []
+  nextCheckId = 100
   queryResult: Array<{ metric: Record<string, string>; value: [number, string] }> = []
   requests: Recorded[] = []
   /** Answers to give before the real ones, first matching path first. */
@@ -72,6 +80,14 @@ class FakeStack {
     this.hiddenFolders.clear()
     this.dashboards.clear()
     this.annotations = []
+    this.probes = [
+      { id: 7, name: 'Frankfurt' },
+      { id: 12, name: 'London' },
+      { id: 30, name: 'Mumbai' },
+      { id: 41, name: 'Ohio' },
+    ]
+    this.checks = []
+    this.nextCheckId = 100
     this.queryResult = []
     this.requests = []
     this.failures = []
@@ -92,6 +108,10 @@ class FakeStack {
       return new Response(failure.body, { status: failure.status })
     }
     const auth = req.headers.get('authorization') ?? ''
+    if (path.startsWith('/api/v1/check') || path.startsWith('/api/v1/probe')) {
+      if (auth !== `Bearer ${SM_TOKEN}`) return Response.json({ msg: 'invalid authentication credentials' }, { status: 401 })
+      return this.sm(req.method, path, body)
+    }
     if (path.startsWith('/api/') && !path.startsWith('/api/v1/alerts')) {
       if (auth !== `Bearer ${GRAFANA_TOKEN}`) return new Response('{"message":"Unauthorized"}', { status: 401 })
       return this.grafana(req.method, path, url, body)
@@ -134,6 +154,34 @@ class FakeStack {
       return new Response(null, { status: 202 })
     }
     return new Response('bad request', { status: 400 })
+  }
+
+  /** Synthetic Monitoring's API, as apply.ts uses it (an add with an id, or an update without the ids, is refused). */
+  private sm(method: string, path: string, body: string): Response {
+    if (method === 'GET' && path === '/api/v1/probe/list') return Response.json(this.probes)
+    if (method === 'GET' && path === '/api/v1/check/list') return Response.json(this.checks)
+    if (method === 'POST' && path === '/api/v1/check/add') {
+      const check = JSON.parse(body) as Record<string, unknown> & { job: string }
+      if ('id' in check || 'tenantId' in check) return Response.json({ msg: 'id and tenantId must not be set' }, { status: 400 })
+      if (this.checks.some((c) => c.job === check.job && c.target === check.target)) return Response.json({ msg: 'check already exists' }, { status: 409 })
+      const stored = { ...check, id: this.nextCheckId++, tenantId: 9, created: 1, modified: 1 }
+      this.checks.push(stored)
+      return Response.json(stored)
+    }
+    if (method === 'POST' && path === '/api/v1/check/update') {
+      const check = JSON.parse(body) as Record<string, unknown> & { id?: number; tenantId?: number; job: string }
+      const at = this.checks.findIndex((c) => c.id === check.id)
+      if (at < 0 || check.tenantId !== 9) return Response.json({ msg: 'check not found' }, { status: 404 })
+      this.checks[at] = { ...check, id: check.id!, tenantId: 9, created: 1, modified: 2 }
+      return Response.json(this.checks[at])
+    }
+    if (method === 'DELETE' && path.startsWith('/api/v1/check/delete/')) {
+      const id = Number(path.slice('/api/v1/check/delete/'.length))
+      if (!this.checks.some((c) => c.id === id)) return Response.json({ msg: 'check not found' }, { status: 404 })
+      this.checks = this.checks.filter((c) => c.id !== id)
+      return Response.json({ msg: 'check deleted', checkId: id })
+    }
+    return Response.json({ msg: 'not found' }, { status: 404 })
   }
 
   private grafana(method: string, path: string, url: URL, body: string): Response {
@@ -186,6 +234,9 @@ function settings(overrides: Record<string, string | undefined> = {}): Record<st
     NEXGILE_OBS_OTLP_USER: '123456',
     NEXGILE_ALERTS_PAGE_WEBHOOK_URL: PAGE_URL,
     NEXGILE_ALERTS_TICKET_WEBHOOK_URL: TICKET_URL,
+    NEXGILE_OBS_SM_URL: stack.url,
+    NEXGILE_OBS_SM_TOKEN: SM_TOKEN,
+    NEXGILE_STAGING_DOMAIN: 'staging.example.test',
     GITHUB_SHA: SHA,
     GITHUB_REPOSITORY: 'owner/repo',
     ...overrides,
@@ -401,17 +452,121 @@ describe('apply.ts dashboards and the deploy marker', () => {
   })
 })
 
+describe('apply.ts synthetics', () => {
+  const smEndpoint = (): Endpoint => ({ url: stack.url, token: SM_TOKEN, auth: 'bearer' })
+  const wanted = { checks: CHECKS, probes: PROBES, baseUrl: STAGING_ORIGIN, env: 'staging' as const }
+
+  test("adds every check with the environment's origin written in, from the named probes; a second run changes nothing", async () => {
+    const r = await run(['synthetics', '--env', 'staging'])
+    expect(r.err).toBe('')
+    expect(r.code).toBe(0)
+    expect(r.out).toContain(`synthetics → ${STAGING_ORIGIN}`)
+    expect(r.out).toContain('synthetics: 3 added, 0 updated, 0 unchanged, 0 deleted')
+    expect(stack.checks.map((c) => [c.job, c.target, c.frequency, c.probes])).toEqual([
+      ['nexgile-web', `${STAGING_ORIGIN}/`, 60_000, [7, 12, 30]],
+      ['nexgile-api', `${STAGING_ORIGIN}/api/v1/orgs`, 60_000, [7, 12, 30]],
+      ['nexgile-workspace', `${STAGING_ORIGIN}/api/v1/auth/sign-in`, 60_000, [7, 12, 30]],
+    ])
+    const browser = (stack.checks[2]!.settings as { browser: { script: string } }).browser.script
+    expect(Buffer.from(browser, 'base64').toString('utf8')).toContain(`'${STAGING_ORIGIN}'`)
+    expect(stack.requests.every((q) => q.auth === `Bearer ${SM_TOKEN}`)).toBe(true)
+    stack.requests = []
+    const again = await run(['synthetics', '--env', 'staging'])
+    expect(again.out).toContain('synthetics: 0 added, 0 updated, 3 unchanged, 0 deleted')
+    expect(stack.writes()).toEqual([])
+  })
+
+  test("updates a check that drifted with its ids, deletes a nexgile- check that left the repository, never another's", async () => {
+    await run(['synthetics', '--env', 'staging'])
+    const web = stack.checks.find((c) => c.job === 'nexgile-web')!
+    web.frequency = 300_000
+    web.probes = [41]
+    stack.checks.push({ id: 900, tenantId: 9, job: 'nexgile-old-check', target: 'https://x.test' }, { id: 901, tenantId: 9, job: 'someone-elses', target: 'https://y.test' })
+    stack.requests = []
+    const r = await run(['synthetics', '--env', 'staging'])
+    expect(r.code).toBe(0)
+    expect(r.out).toContain('synthetics: 0 added, 1 updated, 2 unchanged, 1 deleted')
+    expect(r.out).toContain('delete check nexgile-old-check (no longer in the repository)')
+    const update = stack.writes().find((w) => w.path === '/api/v1/check/update')!
+    expect(JSON.parse(update.body)).toMatchObject({ id: web.id, tenantId: 9, job: 'nexgile-web', frequency: 60_000, probes: [7, 12, 30] })
+    expect(stack.checks.map((c) => c.job).sort()).toEqual(['nexgile-api', 'nexgile-web', 'nexgile-workspace', 'someone-elses'])
+  })
+
+  test('fields Synthetic Monitoring adds to a stored check, and the order of its probes and labels, are no change', async () => {
+    await run(['synthetics', '--env', 'staging'])
+    for (const c of stack.checks) {
+      const settings = c.settings as Record<string, Record<string, unknown>>
+      for (const kind of Object.keys(settings)) settings[kind] = { ...settings[kind], scriptVersion: 2 }
+      c.probes = [...(c.probes as number[])].reverse()
+      c.labels = [...(c.labels as unknown[])].reverse()
+      c.basicMetricsOnly = true
+    }
+    const r = await run(['synthetics', '--env', 'staging'])
+    expect(r.out).toContain('synthetics: 0 added, 0 updated, 3 unchanged, 0 deleted')
+  })
+
+  test('the origin changes every target and script (a new domain)', async () => {
+    await run(['synthetics', '--env', 'staging'])
+    const r = await run(['synthetics', '--env', 'staging'], settings({ NEXGILE_STAGING_DOMAIN: 'new.example.test' }))
+    expect(r.out).toContain('synthetics: 0 added, 3 updated, 0 unchanged, 0 deleted')
+    expect(stack.checks.every((c) => String(c.target).startsWith('https://app.new.example.test'))).toBe(true)
+  })
+
+  test('an unknown probe stops the run before any write, naming the probes there are', async () => {
+    stack.probes = stack.probes.filter((p) => p.name !== 'Mumbai')
+    const r = await run(['synthetics', '--env', 'staging'])
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('Synthetic Monitoring has no probe named Mumbai (it has Frankfurt, London, Ohio)')
+    expect(stack.writes()).toEqual([])
+  })
+
+  test("without the environment's domain it stops before any request; the dry run writes nothing", async () => {
+    const r = await run(['synthetics', '--env', 'staging'], settings({ NEXGILE_STAGING_DOMAIN: undefined }))
+    expect(r.code).toBe(2)
+    expect(r.err).toContain('needs NEXGILE_STAGING_DOMAIN')
+    expect(stack.requests).toEqual([])
+    const allRun = await run(['all', '--env', 'staging'], settings({ NEXGILE_STAGING_DOMAIN: undefined }))
+    expect(allRun.code).toBe(2)
+    expect(stack.requests).toEqual([])
+    expect(kubectl).toEqual([])
+    const dry = await run(['synthetics', '--env', 'staging', '--dry-run'])
+    expect(dry.code).toBe(0)
+    expect(dry.out).toContain('[dry run]   synthetics: 3 added, 0 updated, 0 unchanged, 0 deleted')
+    expect(stack.writes()).toEqual([])
+  })
+
+  test('a wrong token fails with 401 and is never printed', async () => {
+    const r = await run(['synthetics', '--env', 'staging'], settings({ NEXGILE_OBS_SM_TOKEN: 'sm-wrong-token-0006' }))
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('GET /api/v1/probe/list answered 401')
+    expect(r.out + r.err).not.toContain('sm-wrong-token-0006')
+  })
+
+  test('applySynthetics keeps one check per job: a second check of a job is deleted', async () => {
+    const http = createHttp({ backoffMs: [] })
+    await applySynthetics(http, smEndpoint(), wanted)
+    const web = stack.checks.find((c) => c.job === 'nexgile-web')!
+    stack.checks.push({ ...web, id: 950 })
+    const s = await applySynthetics(http, smEndpoint(), wanted)
+    expect(s).toEqual({ added: [], updated: [], unchanged: ['nexgile-web', 'nexgile-api', 'nexgile-workspace'], deleted: ['nexgile-web'] })
+    expect(stack.checks.filter((c) => c.job === 'nexgile-web').map((c) => c.id)).toEqual([web.id])
+  })
+})
+
 describe('apply.ts all', () => {
-  test('the collector, rules, Alertmanager, dashboards and the marker in that order', async () => {
+  test('the collector, rules, Alertmanager, dashboards, synthetic checks and the marker in that order', async () => {
     const r = await run(['all', '--env', 'staging'])
     expect(r.err).toBe('')
     expect(r.code).toBe(0)
     expect(kubectl).toEqual(['kubectl apply', 'kubectl rollout'])
     expect(r.out.split('\n')[0]).toBe('collector → nexgile-observability')
-    const order = stack.writes().map((w) => (w.path.startsWith('/prometheus/') ? 'mimir' : w.path.startsWith('/loki/') ? 'loki' : w.path === '/api/v1/alerts' ? 'alertmanager' : w.path === '/api/annotations' ? 'marker' : 'grafana'))
-    expect([...new Set(order)]).toEqual(['mimir', 'loki', 'alertmanager', 'grafana', 'marker'])
+    const order = stack.writes().map((w) =>
+      w.path.startsWith('/prometheus/') ? 'mimir' : w.path.startsWith('/loki/') ? 'loki' : w.path === '/api/v1/alerts' ? 'alertmanager' : w.path === '/api/annotations' ? 'marker' : w.path.startsWith('/api/v1/check') ? 'synthetics' : 'grafana',
+    )
+    expect([...new Set(order)]).toEqual(['mimir', 'loki', 'alertmanager', 'grafana', 'synthetics', 'marker'])
     expect(stack.annotations).toHaveLength(1)
-    for (const secret of [TOKEN, GRAFANA_TOKEN, PAGE_URL, TICKET_URL]) expect(r.out + r.err).not.toContain(secret)
+    expect(stack.checks.map((c) => c.job)).toEqual(CHECKS.map((c) => c.job))
+    for (const secret of [TOKEN, GRAFANA_TOKEN, PAGE_URL, TICKET_URL, SM_TOKEN]) expect(r.out + r.err).not.toContain(secret)
   })
 
   test('names every missing setting and sends nothing', async () => {
@@ -486,7 +641,8 @@ describe('apply.ts arguments and helpers', () => {
   test('each command needs only its own settings', () => {
     expect(missingSettings('annotate-deploy', { NEXGILE_OBS_GRAFANA_URL: 'https://g', NEXGILE_OBS_GRAFANA_TOKEN: 't' })).toEqual([])
     expect(missingSettings('runner-alerts', {})).toEqual(['NEXGILE_OBS_MIMIR_URL', 'NEXGILE_OBS_MIMIR_USER', 'NEXGILE_OBS_TOKEN'])
-    expect(missingSettings('all', {})).toHaveLength(12)
+    expect(missingSettings('all', {})).toHaveLength(14)
+    expect(missingSettings('synthetics', {})).toEqual(['NEXGILE_OBS_SM_URL', 'NEXGILE_OBS_SM_TOKEN'])
     expect(missingSettings('collector', {})).toEqual(['NEXGILE_OBS_OTLP_URL', 'NEXGILE_OBS_OTLP_USER'])
   })
 

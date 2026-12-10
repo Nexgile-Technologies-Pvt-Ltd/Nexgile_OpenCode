@@ -21,6 +21,7 @@ export interface DrillSeries {
 const API = { job: 'nexgile-platform-api', instance: 'drill-api-1' }
 const RUNNER = { job: 'nexgile-runner', instance: 'drill-runner-1', nexgile_workspace_id: 'drill-workspace-1' }
 const BACKUP = { job: 'nexgile-backup', instance: 'drill-backup-1' }
+const SYNTHETIC = { job: 'nexgile-web', instance: 'https://app.drill.invalid/' }
 
 const counter = (name: string, labels: Record<string, string>, perMinute: number, pages: string[]): DrillSeries => ({ name, labels, kind: 'counter', value: perMinute, pages })
 const gauge = (name: string, labels: Record<string, string>, value: number, pages: string[]): DrillSeries => ({ name, labels, kind: 'gauge', value, pages })
@@ -103,6 +104,11 @@ export const DRILL_SERIES: DrillSeries[] = [
   // OPS-06's dump job: the last good dump 51 hours before the drill began, and its bucket's protection off
   gauge('backup_last_success_timestamp', { ...BACKUP, kind: 'dump' }, Math.floor(Date.now() / 1000) - 51 * 3600, ['BackupDumpMissing']),
   gauge('backup_bucket_protected', { ...BACKUP, kind: 'dump' }, 0, ['BackupBucketUnprotected']),
+
+  // OPS-04's synthetic checks: the web check fails at two of its locations (Synthetic Monitoring writes probe_success
+  // once per run; every scrape here is a failed run)
+  gauge('probe_success', { ...SYNTHETIC, probe: 'Frankfurt' }, 0, ['SyntheticCheckFailing', 'WebAppAvailabilityBudgetBurnFast', 'WebAppAvailabilityBudgetBurnSlow']),
+  gauge('probe_success', { ...SYNTHETIC, probe: 'London' }, 0, ['SyntheticCheckFailing', 'WebAppAvailabilityBudgetBurnFast', 'WebAppAvailabilityBudgetBurnSlow']),
 ]
 
 /** The log lines the drill sends to Loki: each makes one log rule true (`count_over_time` over its window). */

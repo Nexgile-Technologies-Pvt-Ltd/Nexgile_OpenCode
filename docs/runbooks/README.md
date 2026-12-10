@@ -124,8 +124,10 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-work-items-list-slow.md](specs-work-items-list-slow.md) | SPC-11 | `SpecsWorkItemsListSlow` (SPC-11); also finding a slow view's filters and plan | ticket | 2026-12-03 |
 | [sso.md](sso.md) | PLT-18 | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket | 2026-12-02 |
 | [support-escalation.md](support-escalation.md) | OPS-09 | started by people: when a support ticket becomes an incident | n/a | 2026-12-03 |
+| [synthetic-check-failing.md](synthetic-check-failing.md) | OPS-04 | `SyntheticCheckFailing` (page), `SyntheticCheckSilent` (ticket) | page, ticket | 2026-12-10 |
 | [task-durability.md](task-durability.md) | OPS-04 | `TaskDurabilityBudgetBurnFast`, `TaskDurabilityBudgetBurnSlow` (page), `TaskDurabilityBudgetBurnTicket` (ticket) | page, ticket | 2026-12-10 |
 | [task-start.md](task-start.md) | OPS-04 | `TaskStartRunningP95`, `TaskStartStoppedP95`, `TaskQueueAge` | page | 2026-12-10 |
+| [web-app-availability.md](web-app-availability.md) | OPS-04 | `WebAppAvailabilityBudgetBurnFast`, `WebAppAvailabilityBudgetBurnSlow` (page), `WebAppAvailabilityBudgetBurnTicket` (ticket) | page, ticket | 2026-12-10 |
 
 ## Reviews
 

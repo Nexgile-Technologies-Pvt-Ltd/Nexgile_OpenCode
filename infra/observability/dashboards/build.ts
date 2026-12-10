@@ -68,12 +68,13 @@ const COLLECTOR_SIGNALS = ['spans', 'metric_points', 'log_records'] as const
 const otelcolRate = (counter: string, signals: readonly string[] = COLLECTOR_SIGNALS) =>
   signals.map((signal) => `(sum(rate(otelcol_${counter}_${signal}_total[$__rate_interval])) or vector(0))`).join(' + ')
 
-/** The availability SLOs: recording rule, beta target (docs/cloud/slo.md). */
+/** The availability SLOs: recording rule, beta target (docs/cloud/slo.md), what the error ratio counts. */
 export const AVAILABILITY_SLOS = [
-  { title: 'API availability', record: 'nexgile:api_errors:ratio_rate5m', target: 0.995 },
-  { title: 'Gateway connect success', record: 'nexgile:gateway_connect_errors:ratio_rate5m', target: 0.995 },
-  { title: 'Task durability', record: 'nexgile:task_lost:ratio_rate5m', target: 0.99 },
-  { title: 'Specs MCP endpoint availability', record: 'nexgile:mcp_errors:ratio_rate5m', target: 0.995 },
+  { title: 'API availability', record: 'nexgile:api_errors:ratio_rate5m', target: 0.995, of: 'requests' },
+  { title: 'Gateway connect success', record: 'nexgile:gateway_connect_errors:ratio_rate5m', target: 0.995, of: 'connections' },
+  { title: 'Task durability', record: 'nexgile:task_lost:ratio_rate5m', target: 0.99, of: 'tasks' },
+  { title: 'Web app availability', record: 'nexgile:web_errors:ratio_rate5m', target: 0.999, of: 'synthetic runs' },
+  { title: 'Specs MCP endpoint availability', record: 'nexgile:mcp_errors:ratio_rate5m', target: 0.995, of: 'requests' },
 ] as const
 
 /** The latency SLOs over their 7-day window: the alert's expression and the beta target in seconds. */
@@ -89,11 +90,11 @@ export const LATENCY_SLOS = [
   { title: 'Specs edit propagation: p95', expr: p95('specs_collab_propagation_seconds', API, '7d'), target: 0.5 },
 ] as const
 
-/** The synthetic SLIs of M3 (OPS-10's launch check reads the same names). */
-export const SYNTHETIC_SLOS = [
-  { title: 'Web app availability', metric: 'nexgile_synthetic_web_up', target: 0.999 },
-  { title: 'Specs co-editing availability', metric: 'nexgile_synthetic_specs_collab_up', target: 0.995 },
-] as const
+/**
+ * The synthetic SLIs measured as a share of good minutes (OPS-10's launch check reads the same names). The co-editing
+ * probe is on the Specs launch page (docs/launch/specs.md) until SPC-02 runs in staging.
+ */
+export const SYNTHETIC_SLOS = [{ title: 'Specs co-editing availability', metric: 'nexgile_synthetic_specs_collab_up', target: 0.995 }] as const
 
 const httpRows = (job: string, name: string): RowDef => ({
   title: name,
@@ -170,7 +171,7 @@ export const DASHBOARDS: DashboardDef[] = [
             title: `${slo.title}: budget left`,
             kind: 'stat' as const,
             unit: 'percentunit' as Unit,
-            description: `1 minus the share of the 30-day error budget (${((1 - slo.target) * 100).toFixed(1)}% of requests) spent so far.`,
+            description: `1 minus the share of the 30-day error budget (${((1 - slo.target) * 100).toFixed(1)}% of ${slo.of}) spent so far.`,
             targets: [{ expr: `1 - avg_over_time(${slo.record}[30d]) / ${+(1 - slo.target).toFixed(4)}` }],
             threshold: 0,
             width: 6 as const,
@@ -183,7 +184,7 @@ export const DASHBOARDS: DashboardDef[] = [
         panels: LATENCY_SLOS.map((slo) => ({ title: slo.title, kind: 'stat' as const, unit: 's' as Unit, targets: [{ expr: slo.expr }], threshold: slo.target, width: 8 as const })),
       },
       {
-        title: 'Synthetic checks (M3)',
+        title: 'Synthetic probes',
         panels: SYNTHETIC_SLOS.map((slo) => ({ title: `${slo.title}: 30 days`, kind: 'stat' as const, unit: 'percentunit' as Unit, targets: [{ expr: `avg_over_time(${slo.metric}[30d])` }], threshold: slo.target, width: 12 as const })),
       },
     ],
