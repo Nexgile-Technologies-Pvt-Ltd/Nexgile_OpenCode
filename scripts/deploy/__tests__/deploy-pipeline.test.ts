@@ -20,7 +20,7 @@ const SHA_B = 'b'.repeat(40)
 const digest = (c: string) => `sha256:${c.repeat(64)}`
 const REGISTRY = '111122223333.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging'
 const PROD_REGISTRY = '444455556666.dkr.ecr.us-east-2.amazonaws.com/nexgile-production'
-const IMAGES = { 'platform-api': `${REGISTRY}/platform-api@${digest('1')}`, 'cloud-runner': `${REGISTRY}/cloud-runner@${digest('2')}` }
+const IMAGES = { 'platform-api': `${REGISTRY}/platform-api@${digest('1')}`, 'cloud-runner': `${REGISTRY}/cloud-runner@${digest('2')}`, backup: `${REGISTRY}/backup@${digest('3')}` }
 const RUNNER_STABLE = `${REGISTRY}/cloud-runner@${digest('9')}`
 
 let work: string
@@ -78,7 +78,7 @@ describe('manifest.ts (step 1)', () => {
     expect(m.frames?.staging.prefix).toBe(`frames/${SHA}/staging/`)
     expect(m.migrations).toEqual(migrationNames())
     expect(m.migrations[0]).toBe('0001_base')
-    expect(m.sbom).toEqual({ 'platform-api': 'sbom-platform-api.cdx.json', 'cloud-runner': 'sbom-cloud-runner.cdx.json' })
+    expect(m.sbom).toEqual({ 'platform-api': 'sbom-platform-api.cdx.json', 'cloud-runner': 'sbom-cloud-runner.cdx.json', backup: 'sbom-backup.cdx.json' })
     expect(manifestProblems(m)).toEqual([])
   })
 
@@ -92,14 +92,17 @@ describe('manifest.ts (step 1)', () => {
       `web.staging.publicEnv.NEXGILE_WEB_PUBLIC_RELEASE must be the manifest's sha (got "${SHA_B}")`,
     ])
     expect(manifestProblems({ ...m, migrations: ['0002_b', '0001_a'] })).toEqual(['migrations must be in order'])
-    expect(manifestProblems({ ...m, images: { ...m.images, backup: `${REGISTRY}/backup@${digest('3')}` } })).toEqual([
-      'images names unknown images: backup (add them to infra/images.json and IMAGES)',
+    expect(manifestProblems({ ...m, images: { ...m.images, 'fake-model': `${REGISTRY}/fake-model@${digest('4')}` } })).toEqual([
+      'images names unknown images: fake-model (add them to infra/images.json and IMAGES)',
     ])
+    // OPS-06's backup image is part of every release: a manifest without it is refused
+    const { backup: _, ...withoutBackup } = m.images
+    expect(manifestProblems({ ...m, images: withoutBackup })).toEqual(['images.backup must be pinned by digest: <registry>/<repository>@sha256:<64 hex> (got null)'])
   })
 
   test('sameRelease compares digests (not registries), builds and migrations', () => {
     const m = manifestFor(SHA)
-    const copied = { ...m, images: { 'platform-api': `${PROD_REGISTRY}/platform-api@${digest('1')}`, 'cloud-runner': `${PROD_REGISTRY}/cloud-runner@${digest('2')}` } }
+    const copied = { ...m, images: { 'platform-api': `${PROD_REGISTRY}/platform-api@${digest('1')}`, 'cloud-runner': `${PROD_REGISTRY}/cloud-runner@${digest('2')}`, backup: `${PROD_REGISTRY}/backup@${digest('3')}` } }
     expect(sameRelease(m, copied)).toEqual([])
     expect(sameRelease(m, { ...m, images: { ...m.images, 'cloud-runner': `${REGISTRY}/cloud-runner@${digest('7')}` } })).toEqual([`images.cloud-runner: ${digest('2')} != ${digest('7')}`])
     expect(sameRelease(m, { ...m, migrations: [...m.migrations, '9999_extra'] })).toEqual(['migrations differ'])
@@ -110,7 +113,7 @@ describe('manifest.ts (step 1)', () => {
     writeFileSync(envFile, `NEXGILE_WEB_PUBLIC_RELEASE=${SHA}\nNEXGILE_WEB_PUBLIC_SUPPORT_EMAIL=support@nexgile.com\nNEXGILE_FRAMES_APP_ORIGINS=https://app.example.test\n`)
     const out = join(work, 'deploy', 'manifests', `${SHA}.json`)
     const lines: string[] = []
-    expect(manifestMain(['build', '--sha', SHA, '--image', `platform-api=${IMAGES['platform-api']}`, '--image', `cloud-runner=${IMAGES['cloud-runner']}`,
+    expect(manifestMain(['build', '--sha', SHA, '--image', `platform-api=${IMAGES['platform-api']}`, '--image', `cloud-runner=${IMAGES['cloud-runner']}`, '--image', `backup=${IMAGES.backup}`,
       '--web-staging', webDist('cmd-staging', SHA), '--web-staging-env', envFile, '--web-production', webDist('cmd-production', SHA), '--web-production-env', envFile, '--out', out], line => lines.push(line))).toBe(0)
     const written = readManifest(out)
     expect(written.web.staging.publicEnv).toEqual({ NEXGILE_WEB_PUBLIC_RELEASE: SHA, NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL: 'support@nexgile.com' })
@@ -414,6 +417,8 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     ])
     const commands = argvs(steps)
     expect(commands[0]).toBe(`cosign verify ${IMAGES['platform-api']} --certificate-identity-regexp ^https://github\\.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/\\.github/workflows/cloud-deploy\\.yml@refs/heads/main$ --certificate-oidc-issuer https://token.actions.githubusercontent.com`)
+    // Every image of the release is verified, OPS-06's backup image included
+    expect(steps[0]!.commands.map(c => c.argv[2])).toEqual([IMAGES['platform-api'], IMAGES['cloud-runner'], IMAGES.backup])
     const job = JSON.parse(steps[1]!.commands[0]!.stdin!)
     expect(job.spec.template.spec.containers[0]).toMatchObject({ image: IMAGES['platform-api'], workingDir: '/app/apps/platform-api', command: ['bun', '../../packages/db/src/migrate.ts', 'up'] })
     expect(job.spec.template.spec.containers[0].env).toEqual([{ name: 'DATABASE_URL', valueFrom: { secretKeyRef: { name: 'platform-api-migrator', key: 'DATABASE_MIGRATOR_URL' } } }])
@@ -453,10 +458,14 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(commands[0]).toBe(`bun scripts/deploy/promotion-check.ts --commit ${MERGE} --manifest m.json`)
     expect(commands[1]).toBe('bun infra/deploy/promotion-checks/isolation-run.ts --manifest m.json')
     expect(commands[2]).toStartWith(`cosign verify ${IMAGES['platform-api']} --certificate-identity-regexp `)
-    expect(commands[4]).toBe(`oras copy --recursive ${IMAGES['platform-api']} ${PROD_REGISTRY}/platform-api`)
-    expect(commands[5]).toBe(`oras copy --recursive ${IMAGES['cloud-runner']} ${PROD_REGISTRY}/cloud-runner`)
+    // OPS-06's backup image is verified and copied with the others (its digest is production's backups.image)
+    expect(commands[4]).toStartWith(`cosign verify ${IMAGES.backup} --certificate-identity-regexp `)
+    expect(commands[5]).toBe(`oras copy --recursive ${IMAGES['platform-api']} ${PROD_REGISTRY}/platform-api`)
+    expect(commands[6]).toBe(`oras copy --recursive ${IMAGES['cloud-runner']} ${PROD_REGISTRY}/cloud-runner`)
+    expect(commands[7]).toBe(`oras copy --recursive ${IMAGES.backup} ${PROD_REGISTRY}/backup`)
     // Then the copies verify, before migrations
-    expect(commands[6]).toStartWith(`cosign verify ${PROD_REGISTRY}/platform-api@${digest('1')} `)
+    expect(commands[8]).toStartWith(`cosign verify ${PROD_REGISTRY}/platform-api@${digest('1')} `)
+    expect(commands[10]).toStartWith(`cosign verify ${PROD_REGISTRY}/backup@${digest('3')} `)
     expect(commands).toContain(`kubectl set image --namespace nexgile-platform-api deployment/platform-api platform-api=${PROD_REGISTRY}/platform-api@${digest('1')}`)
     expect(commands).toContain('bun scripts/deploy/deploy.ts check-available --namespace nexgile-platform-api --deployment platform-api --min 2')
     // No fake-model task in production
@@ -476,7 +485,7 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
 
   test('rollback: the earlier images and web entries, the runners pinned with no canary, and never migrations', () => {
     const earlier = manifestFor(SHA_B)
-    const steps = rollbackPlan({ env: 'production', manifest: earlier, settings: production, repo: 'o/r', runId: '9', manifestFile: 'earlier.json', images: { 'platform-api': productionRef(earlier.images['platform-api'], PROD_REGISTRY), 'cloud-runner': productionRef(earlier.images['cloud-runner'], PROD_REGISTRY) } })
+    const steps = rollbackPlan({ env: 'production', manifest: earlier, settings: production, repo: 'o/r', runId: '9', manifestFile: 'earlier.json', images: { 'platform-api': productionRef(earlier.images['platform-api'], PROD_REGISTRY), 'cloud-runner': productionRef(earlier.images['cloud-runner'], PROD_REGISTRY), backup: productionRef(earlier.images.backup, PROD_REGISTRY) } })
     const commands = argvs(steps)
     expect(commands.some(c => c.includes('migrate'))).toBe(false)
     expect(commands).toContain(`kubectl set image --namespace nexgile-platform-api deployment/platform-api platform-api=${PROD_REGISTRY}/platform-api@${digest('1')}`)

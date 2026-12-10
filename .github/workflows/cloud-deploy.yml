@@ -115,6 +115,9 @@ jobs:
             dockerfile: infra/Dockerfile.api
           - image: cloud-runner
             dockerfile: infra/Dockerfile.runner
+          # OPS-06: the daily dump job and the weekly drill's check (envs' backups.image takes its digest)
+          - image: backup
+            dockerfile: infra/Dockerfile.backup
     env:
       REGISTRY: ${{ vars.NEXGILE_STAGING_REGISTRY }}
       TAG: ${{ vars.NEXGILE_STAGING_REGISTRY }}/${{ matrix.image }}:${{ github.sha }}
@@ -352,10 +355,11 @@ jobs:
         run: |
           bun scripts/deploy/manifest.ts build --sha "$GITHUB_SHA" \
             --image "platform-api=$(cat images/platform-api.ref)" --image "cloud-runner=$(cat images/cloud-runner.ref)" \
+            --image "backup=$(cat images/backup.ref)" \
             --web-staging dist/web-staging --web-staging-env web-env-staging.txt \
             --web-production dist/web-production --web-production-env web-env-production.txt \
             --frames-staging dist/frames-staging --frames-production dist/frames-production \
-            --sbom platform-api=sbom-platform-api.cdx.json --sbom cloud-runner=sbom-cloud-runner.cdx.json \
+            --sbom platform-api=sbom-platform-api.cdx.json --sbom cloud-runner=sbom-cloud-runner.cdx.json --sbom backup=sbom-backup.cdx.json \
             --out "$MANIFEST"
           bun scripts/deploy/manifest.ts check "$MANIFEST"
 
