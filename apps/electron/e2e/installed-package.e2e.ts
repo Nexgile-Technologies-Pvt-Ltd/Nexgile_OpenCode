@@ -42,6 +42,11 @@
  *   test against a real site instead of the test's own server: B is published to its releases/latest/ and A to
  *   releases/<A>/, and the test moves the rollout with rollout.ts on the bucket of the NEXGILE_RELEASES_S3_* settings
  *   (docs/release.md "Rehearsing a release on the local stack").
+ * - NEXGILE_E2E_ROLLOUT_RECORD (a Markdown file) with NEXGILE_E2E_CAPTURE_ENVELOPES (the file of a running
+ *   `release-health.ts capture`, whose DSN A and B were built with) makes the rollout test DSK-16's launch rehearsal:
+ *   the install agrees to crash reports, B's numbers are read from the capture at each change and written to the
+ *   rollout record, and at 50% B reports an unhandled error, which the halt rules must turn into a halt (0%) before
+ *   the rollout goes on to 100% and back (docs/release.md "Rehearsing the launch").
  * - NEXGILE_E2E_APPARMOR=1 (an installed .deb or .rpm on a host where AppArmor stops programs without a profile from
  *   making user namespaces, as Ubuntu 24.04 does) checks the app's AppArmor profile: the app runs under it, a command
  *   it starts may make a user namespace where the test runner may not, and with NEXGILE_E2E_CHROMIUM_SANDBOX=1 the
@@ -617,6 +622,30 @@ function rollout(...args: string[]): string {
   }
 }
 
+// DSK-16's launch rehearsal: the rollout record and the capture endpoint's numbers
+const ROLLOUT_RECORD = process.env.NEXGILE_E2E_ROLLOUT_RECORD?.trim() || undefined
+const CAPTURE_ENVELOPES = process.env.NEXGILE_E2E_CAPTURE_ENVELOPES?.trim() || undefined
+
+function releaseHealthCli(...args: string[]): string {
+  try {
+    return execFileSync('bun', [join(REPO_ROOT, 'scripts', 'release', 'release-health.ts'), ...args], { cwd: REPO_ROOT, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] })
+  } catch (error) {
+    const e = error as { stdout?: string; stderr?: string }
+    throw new Error(`release-health.ts ${args.join(' ')} failed:\n${e.stdout ?? ''}${e.stderr ?? ''}`)
+  }
+}
+
+/** Appends a row for B to the rollout record, with B's numbers from the capture (nothing outside the rehearsal). */
+function recordChange(change: string[], reason: string): void {
+  if (!ROLLOUT_RECORD || !CAPTURE_ENVELOPES) return
+  console.log(releaseHealthCli('record', '--file', ROLLOUT_RECORD, '--version', UPDATE_VERSION!, ...change, '--reason', reason, '--envelopes', CAPTURE_ENVELOPES, '--source', 'capture endpoint (rehearsal)').trim())
+}
+
+/** B's release health and the halt rules' decision, read from the capture. */
+function releaseHealthNow(): { sessions: number; crashed: number; users: number; halt: boolean; reasons: string[] } {
+  return JSON.parse(releaseHealthCli('health', '--release', UPDATE_VERSION!, '--envelopes', CAPTURE_ENVELOPES!, '--json'))
+}
+
 /** What the site's releases/latest/ feed for this install serves now. */
 async function servedFeed(feed: string): Promise<{ version: string; staging: number | null }> {
   const response = await fetch(`${ROLLOUT_SITE}/releases/latest/${feed}`, { cache: 'no-store' })
@@ -646,11 +675,16 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
     // Past onboarding, with a custom endpoint, as the other update tests
     llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
     await setUpCustomEndpoint(window, llm.baseUrl)
+    if (ROLLOUT_RECORD) {
+      // The rehearsal's builds carry the capture endpoint's DSN: this install agrees to crash reports
+      await window.getByTestId('crash-reporting-consent').getByRole('button', { name: 'Send crash reports' }).click({ timeout: 60_000 })
+    }
     await openSettingsPage(window, 'App')
     let ui = updateControls(window)
 
     await test.step(`at 10% the install, at 0.3, is not offered ${UPDATE_VERSION}`, async () => {
       console.log(rollout('--percent', '10').trim())
+      recordChange(['--change', '0-10'], `published at the start share (rehearsal on ${process.platform}, ${PACKAGE_TYPE})`)
       expect(await servedFeed(pkg.feed)).toEqual({ version: UPDATE_VERSION, staging: 10 })
       await ui.checkNow()
       await expect(window.getByText("You're up to date").first()).toBeVisible({ timeout: 120_000 })
@@ -661,6 +695,7 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
 
     await test.step(`at 50% it downloads ${UPDATE_VERSION} and installs it on restart`, async () => {
       console.log(rollout('--percent', '50').trim())
+      recordChange(['--change', '10-50'], 'no halt rule met (rehearsal: no wait)')
       expect(await servedFeed(pkg.feed)).toEqual({ version: UPDATE_VERSION, staging: 50 })
       await ui.checkNow()
       await expect(ui.restart).toBeVisible({ timeout: 300_000 })
@@ -677,14 +712,32 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
       ui = updateControls(window)
     })
 
+    if (ROLLOUT_RECORD) {
+      await test.step(`the halt: ${UPDATE_VERSION} reports an unhandled error, the halt rules call a halt, and 0% offers it to no one`, async () => {
+        expect(CAPTURE_ENVELOPES, 'NEXGILE_E2E_CAPTURE_ENVELOPES').toBeTruthy()
+        await app.evaluate(() => { setTimeout(() => { void Promise.reject(new Error('rehearsal: an unhandled error in the update')) }, 0) })
+        await expect.poll(() => releaseHealthNow().crashed, { timeout: 60_000 }).toBeGreaterThan(0)
+        const health = releaseHealthNow()
+        expect(health.halt).toBe(true)
+        expect(health.reasons.join('\n')).toContain('new crash group "Error: rehearsal: an unhandled error in the update"')
+        console.log(rollout('--percent', '0').trim())
+        expect(await servedFeed(pkg.feed)).toEqual({ version: UPDATE_VERSION, staging: 0 })
+        recordChange(['--change', '50-0'], `halt rules: ${health.reasons.join('; ')}`)
+        // A halt recalls nothing: the install on the update stays on it
+        expect(installedVersionNow(pkg)).toBe(pkg.shown(UPDATE_VERSION!))
+      })
+    }
+
     await test.step('at 100% the feeds have no share left', async () => {
       console.log(rollout('--percent', '100').trim())
       expect(await servedFeed(pkg.feed)).toEqual({ version: UPDATE_VERSION, staging: null })
+      recordChange(['--change', ROLLOUT_RECORD ? '0-100' : '50-100'], ROLLOUT_RECORD ? 'rehearsal: the halt\'s cause was the rehearsal\'s own error' : 'no halt rule met')
     })
 
     await test.step(`the way back: latest/ serves ${versionA} again, and the install on ${UPDATE_VERSION} stays on it`, async () => {
       console.log(rollout('--point-latest-to', versionA).trim())
       expect((await servedFeed(pkg.feed)).version).toBe(versionA)
+      recordChange(['--point-latest-to', versionA], 'the way back (rehearsal)')
       await ui.checkNow()
       await expect(window.getByText("You're up to date").first()).toBeVisible({ timeout: 120_000 })
       await expect(window.getByRole('button', { name: /^Restart to Update/ })).toHaveCount(0)

@@ -10,6 +10,7 @@ import {
   buildCrashReportTags,
   consentGatedTransport,
   dropBreadcrumbsBeforeConsent,
+  endCrashReportingSession,
   getCrashReportingDsn,
   PRIVACY_POLICY_URL,
   readLinuxPackageType,
@@ -267,5 +268,38 @@ describe('the crash report ID (DSK-08)', () => {
 
   it('links the public privacy page', () => {
     expect(PRIVACY_POLICY_URL).toBe('https://code.nexgile.com/privacy')
+  })
+})
+
+describe('endCrashReportingSession (DSK-16)', () => {
+  it("runs Sentry's will-quit handler, which app.exit() skips, and waits for it to end the session", async () => {
+    const calls: string[] = []
+    const sentryExitHandler = async (event: { defaultPrevented: boolean; preventDefault(): void }) => {
+      if (event.defaultPrevented) return
+      event.preventDefault()
+      await new Promise(resolve => setTimeout(resolve, 20))
+      calls.push('session ended and sent')
+    }
+    await endCrashReportingSession({ listeners: () => [sentryExitHandler] })
+    expect(calls).toEqual(['session ended and sent'])
+  })
+
+  it('returns at once without a DSN (no will-quit listener)', async () => {
+    const started = Date.now()
+    await endCrashReportingSession({ listeners: () => [] }, 5_000)
+    expect(Date.now() - started).toBeLessThan(100)
+  })
+
+  it('does not hold the quit longer than its limit when the handler hangs or throws', async () => {
+    const started = Date.now()
+    await endCrashReportingSession({ listeners: () => [() => new Promise(() => {}), () => { throw new Error('boom') }] }, 50)
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+
+  it('is called before app.exit() in the before-quit handler', () => {
+    const main = readFileSync(join(import.meta.dir, '..', 'index.ts'), 'utf8')
+    const quit = main.slice(main.indexOf("app.on('before-quit'"))
+    expect(quit.indexOf('await endCrashReportingSession(app)')).toBeGreaterThan(0)
+    expect(quit.indexOf('await endCrashReportingSession(app)')).toBeLessThan(quit.indexOf('app.exit(0)'))
   })
 })
