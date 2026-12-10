@@ -79,7 +79,7 @@ describe('test accounts by name (BRW-12)', () => {
     expect(await resolveFillValue(findFillTarget(FILE, 'STAGING_ADMIN_PASSWORD')!, context)).toBe('from-process-2')
     delete process.env.NX_TEST_STAGING_PASSWORD
     await expect(resolveFillValue(findFillTarget(FILE, 'STAGING_ADMIN_OTP')!, context)).rejects.toThrow('set the environment variable NX_TEST_OTP_KEY')
-    process.env.NX_TEST_OTP_KEY = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+    process.env.NX_TEST_OTP_KEY = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(await resolveFillValue(findFillTarget(FILE, 'STAGING_ADMIN_OTP')!, context)).toMatch(/^\d{6}$/)
     delete process.env.NX_TEST_OTP_KEY
     const made = await resolveFillValue(findFillTarget(FILE, 'STAGING_BUYER_PASSWORD')!, context)
@@ -90,7 +90,7 @@ describe('test accounts by name (BRW-12)', () => {
   it('makes RFC 6238 codes, parses .env files and scrubs typed values', () => {
     // RFC 6238 test vector (SHA-1, key "12345678901234567890"): 94287082 at 59 s → last 6 digits
     expect(totpCode('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000)).toBe('287082')
-    expect(totpCode('otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000)).toBe('287082')
+    expect(totpCode('otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000)).toBe('287082') // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(parseDotEnv('A=1\nexport B = two # note\nC=\'x y\'\n#D=4')).toEqual({ A: '1', B: 'two', C: 'x y' })
     const values = new Map([['hunter2-secret', 'STAGING_ADMIN_PASSWORD']])
     expect(redactFilledValues('textbox "Password" value="hunter2-secret"', values)).toBe('textbox "Password" value="[STAGING_ADMIN_PASSWORD]"')

@@ -167,8 +167,8 @@ environment reviewer approves a deploy. Instead:
 1. Promoting a manifest that passed staging means a pull request that adds
    `deploy/promotions/production/<sha>.json` and nothing else.
 2. A ruleset on `main` requires Aryan's review of that pull request: `.github/CODEOWNERS` names him as the owner of
-   `/deploy/promotions/**` (the line waits for his GitHub account, like the other security lines), and the ruleset
-   requires a code owner's review.
+   `/deploy/promotions/**` (`@nexgileweb`, like the other security lines: the owner's decision on #436), and the
+   ruleset requires a code owner's review.
 3. The production deploy job runs only from the merge of that pull request. It reads the pull request's reviews
    through the REST API and stops when Aryan's approval of its last commit is missing, so a change to the ruleset
    alone cannot let a promotion through.

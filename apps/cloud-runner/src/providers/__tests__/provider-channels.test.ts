@@ -39,7 +39,7 @@ import { MANAGED_CONNECTION_MESSAGE, setOrgAiSettings, WORKSPACE_CONNECTIONS_OFF
 import { ConnectionTestLimiter, TOO_MANY_TESTS_MESSAGE } from '../test-limiter.ts'
 
 // A key-shaped value built from parts, so the repo holds none
-const KEY = ['sk', 'ant', 'api03', 'Zq9VbX2mT7rLkP4wN8sD1fH6jC3yE5gA'].join('-')
+const KEY = ['sk', 'ant', 'api03', 'Zq9VbX2mT7rLkP4wN8sD1fH6jC3yE5gA'].join('-') // gitleaks:allow: a test value, not a secret (OPS-05)
 
 let lines: string[] = []
 let events: Array<{ event: string; fields: Record<string, unknown>; level: string }> = []

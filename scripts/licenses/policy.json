@@ -1,5 +1,5 @@
 {
-  "status": "Partly approved (DSK-14 #441, 2026-12-03): the owner approved bun, elkjs, filter-iterator, deep-freeze, identity-function and libheif-js (as its own file, never bundled) and had curry replaced by the repository's own MIT version (packages/curry, root overrides). The Claude Agent SDK and Copilot CLI rows wait for counsel, and the libvips and duck rows (OPS-14 #475) for the owner.",
+  "status": "Partly approved (DSK-14 #441 on 2026-12-03, OPS-14 #475 on 2026-12-09): the owner approved bun, elkjs, filter-iterator, deep-freeze, identity-function and libheif-js (as its own file, never bundled), had curry replaced by the repository's own MIT version (packages/curry, root overrides), and approved the libvips and duck rows. Only the Claude Agent SDK and Copilot CLI rows wait, for counsel (#580).",
   "description": "Licences allowed in what Nexgile ships. A licence in \"deny\" fails the build; one that is in neither list is unknown and fails too. A package may ship anyway only with an exception that names it, the exact licence value it declares and a reason; release builds (scripts/build.ts --release) also need the owner's approval in \"approvedBy\" (who, and a link to the comment). How to add one: docs/release.md, \"Licences and notices\".",
   "allow": [
     "0BSD",
@@ -80,8 +80,8 @@
     {
       "package": "@img/sharp-libvips-*",
       "licence": "LGPL-3.0-or-later",
-      "reason": "libvips, the image library sharp loads as its own shared library (a separate file under node_modules/@img, unmodified, replaceable), in the cloud images through server-core's image handling (OPS-14); its licence and notices ship in the list and its source is public (github.com/libvips/libvips). Needs the owner's (or counsel's) decision.",
-      "approvedBy": ""
+      "reason": "libvips, the image library sharp loads as its own shared library (a separate file under node_modules/@img, unmodified, replaceable), in the desktop app and the cloud images through server-core's image handling (OPS-14); its licence and notices ship in the list and its source is public (github.com/libvips/libvips). Approved by the owner on #475 on 2026-12-09 as a separate, unmodified, replaceable shared library.",
+      "approvedBy": "Aryan (owner), delegated to dev209 on #475: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/475#issuecomment-7568634241"
     },
     {
       "package": "@github/copilot",
@@ -98,8 +98,8 @@
     {
       "package": "duck",
       "licence": "BSD",
-      "reason": "A helper of lop (mammoth, markitdown-js) in the cloud-runner image (OPS-14): package.json says \"BSD\" and its LICENSE is the BSD 2-Clause text (Copyright (c) 2013 Michael Williamson), which the list includes.",
-      "approvedBy": ""
+      "reason": "A helper of lop (mammoth, markitdown-js) in the cloud-runner image (OPS-14): package.json says \"BSD\" and its LICENSE is the BSD 2-Clause text (Copyright (c) 2013 Michael Williamson), which the list includes. Approved by the owner on #475 on 2026-12-09 as BSD 2-Clause.",
+      "approvedBy": "Aryan (owner), delegated to dev209 on #475: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/475#issuecomment-7568634241"
     }
   ]
 }

@@ -108,7 +108,8 @@ function decryptGcm(body: Buffer, key: Buffer): Buffer | null {
   try {
     const nonce = body.subarray(0, 12)
     const tag = body.subarray(body.length - 16)
-    const decipher = createDecipheriv('aes-256-gcm', key, nonce)
+    // The tag length is fixed, so a shortened tag never authenticates (Semgrep gcm-no-tag-length, OPS-05)
+    const decipher = createDecipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 })
     decipher.setAuthTag(tag)
     return Buffer.concat([decipher.update(body.subarray(12, body.length - 16)), decipher.final()])
   } catch {

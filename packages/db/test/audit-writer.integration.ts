@@ -45,7 +45,7 @@ describe('AuditWriter.record', () => {
 
   test('details pass redactSensitiveValues', async () => {
     const audit = createAuditWriter(t.db)
-    const id = await audit.record({ orgId: ORG_A.id, actorType: 'user', action: 'connection.create', outcome: 'success', details: { name: 'GitHub', apiKey: 'sk-live-1234567890abcdef', nested: { password: 'hunter2', keep: 'yes' } } })
+    const id = await audit.record({ orgId: ORG_A.id, actorType: 'user', action: 'connection.create', outcome: 'success', details: { name: 'GitHub', apiKey: 'sk-live-1234567890abcdef', nested: { password: 'hunter2', keep: 'yes' } } }) // gitleaks:allow: a test value, not a secret (OPS-05)
     const r = await row(id)
     expect(r!.details).toEqual({ name: 'GitHub', apiKey: '[REDACTED]', nested: { password: '[REDACTED]', keep: 'yes' } })
   })

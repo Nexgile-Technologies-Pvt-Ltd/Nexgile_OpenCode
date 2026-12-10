@@ -4,16 +4,21 @@
  * `nexgile-specs` source.
  *
  * - **Sign in** runs the loopback flow with PKCE and the first-party client `nexgile-desktop-cloud`, asking for the
- *   resources `<address>/api` and `<address>/mcp` together, so the person sees HND-06's consent page once; the
+ *   resources `<address>/api`, `<address>/mcp` and `<address>/gateway` (HND-05) together, with `specs:read`,
+ *   `specs:write` and `workspaces:connect`, so the person sees HND-06's consent page once; the
  *   source's own sign-in that follows is covered by the same grant and gets no page. The callback answer must carry
  *   this sign-in's `state` (constant time) and the discovered issuer as `iss` (RFC 9207); anything else ends the
  *   sign-in `cancelled` with "The sign-in answer did not match. Try again." and exchanges no code. The callback server
  *   closes after one answer or the 5-minute timeout.
  * - **Tokens**: one refresh token (its own family) and the `/api` access token in the encrypted credential store
  *   (type `nexgile_cloud`); the `/mcp` access token only in memory. Refreshes run one at a time (the refresh token
- *   rotates). `getApiToken(address)` gives a token for `@nexgile/platform-client` calls (SAG-03; HND-05 adds the
- *   gateway); `getProfile(address)` calls HND-01's `whoami` with a `/mcp` token from the same family, cached 10
- *   minutes.
+ *   rotates). `getApiToken(address)` gives a token for `@nexgile/platform-client` calls (SAG-03);
+ *   `getGatewayToken(address)` one for the runner gateway with its expiry (HND-05: the routed client asks on every
+ *   connect, and opens the next connection a minute before it ends); `getProfile(address)` calls HND-01's `whoami`
+ *   with a `/mcp` token from the same family, cached 10 minutes. `listWorkspaces(address)` lists, per organisation of
+ *   the profile, the cloud workspaces the person may open (`workspaces.list` with the `/api` token).
+ * - **Signed in before HND-05**: the grant lacks `/gateway` and `workspaces:connect`, so the first `getGatewayToken` or
+ *   `listWorkspaces` marks the account Needs sign-in once (`gateway` in cloud-account.json says the grant has them).
  * - **Sign out** revokes its family (RFC 7009) and, through `onSignOut`, every workspace's `nexgile-specs` source
  *   family, then deletes its credential. `<CONFIG_DIR>/cloud-account.json` keeps the address and the last profile (no
  *   secrets) so Settings shows them offline.
@@ -24,8 +29,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path'
 import type { StoredCredential } from '@nexgile/shared/credentials'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { cloudApiResource, cloudMcpResource, NEXGILE_DESKTOP_CLOUD_CLIENT_ID } from '@nexgile/shared/cloud/config'
-import type { CloudProfile } from '@nexgile/shared/cloud/types'
+import { cloudApiResource, cloudGatewayResource, cloudMcpResource, NEXGILE_DESKTOP_CLOUD_CLIENT_ID } from '@nexgile/shared/cloud/config'
+import type { CloudProfile, CloudWorkspaceList, CloudWorkspaceOrganisation } from '@nexgile/shared/cloud/types'
 import {
   buildCloudAuthorizationUrl,
   checkCloudCallback,
@@ -44,6 +49,13 @@ export const CLOUD_SIGN_IN_TIMEOUT_MS = 5 * 60_000
 export const CLOUD_PROFILE_TTL_MS = 10 * 60_000
 /** A token with less than this left is renewed first. */
 const EXPIRY_MARGIN_MS = 60_000
+/**
+ * A gateway token is handed out only with at least this long to live: the routed client opens its next connection 60 s
+ * before the token's end, so the token it gets then must be a fresh one, not the one ending (HND-05).
+ */
+export const GATEWAY_TOKEN_MIN_VALIDITY_MS = 5 * 60_000
+/** Workspaces read per organisation for the Add workspace step (one page of `workspaces.list`). */
+export const CLOUD_WORKSPACES_PAGE = 100
 
 /** The message a refused callback answer (wrong state or issuer) ends the sign-in with. */
 export const CLOUD_SIGN_IN_MISMATCH = 'The sign-in answer did not match. Try again.'
@@ -104,6 +116,8 @@ interface SavedCloudAccount {
   issuer: string
   signedInAt: string
   needsSignIn?: boolean
+  /** The grant has `/gateway` and `workspaces:connect` (signed in since HND-05). */
+  gateway?: boolean
   profile?: CloudProfile
   profileAt?: number
 }
@@ -309,7 +323,7 @@ export class NexgileCloudAccount {
       if (this.pending !== mine) throw new SignInCancelled()
       if (!tokens.refresh_token) throw new CloudOAuthError('Nexgile Cloud sent no refresh token.')
       await this.store(address, tokens, cloudApiResource(address))
-      this.writeSaved({ version: 1, address, issuer: metadata.issuer, signedInAt: new Date(this.now()).toISOString() })
+      this.writeSaved({ version: 1, address, issuer: metadata.issuer, signedInAt: new Date(this.now()).toISOString(), gateway: true })
       this.log('info', `signed in to ${address}`)
       this.changed()
       return { state: 'signed_in' }
@@ -351,10 +365,13 @@ export class NexgileCloudAccount {
     })
   }
 
-  /** An access token for `resource` of the signed-in address, refreshed (one at a time) when it is near its end. */
-  private async accessToken(address: string, resource: string): Promise<string> {
+  /**
+   * An access token for `resource` of the signed-in address, refreshed (one at a time) when it has less than
+   * `minValidityMs` left.
+   */
+  private async accessToken(address: string, resource: string, minValidityMs = EXPIRY_MARGIN_MS): Promise<string> {
     if (!this.isSignedInTo(address)) throw new CloudNotSignedInError()
-    const live = (entry: { token: string; expiresAt: number } | undefined) => entry && entry.token && entry.expiresAt - EXPIRY_MARGIN_MS > this.now() ? entry.token : null
+    const live = (entry: { token: string; expiresAt: number } | undefined) => entry && entry.token && entry.expiresAt - minValidityMs > this.now() ? entry.token : null
     const known = live(this.tokens.get(resource))
     if (known) return known
     const run = this.refreshChain.then(async () => {
@@ -411,6 +428,64 @@ export class NexgileCloudAccount {
   /** A token HND-06 verifies for `<address>/api` (platform-client calls from the desktop). */
   async getApiToken(address: string): Promise<string> {
     return this.accessToken(address, cloudApiResource(address))
+  }
+
+  /** Signed in before HND-05: the grant cannot open cloud workspaces, so the person signs in again (once). */
+  private requireGatewayGrant(address: string): void {
+    const saved = this.readSaved()
+    if (!saved || saved.address !== address || saved.needsSignIn || saved.gateway) return
+    this.log('info', `the sign-in to ${address} predates cloud workspaces: asking to sign in again`)
+    this.markNeedsSignIn()
+    throw new CloudNotSignedInError('Sign in to Nexgile Cloud again to open cloud workspaces.')
+  }
+
+  /**
+   * A token HND-05's gateway accepts (`<address>/gateway`, `workspaces:connect`) with at least
+   * GATEWAY_TOKEN_MIN_VALIDITY_MS to live, and when it ends (epoch milliseconds). The routed client asks on every
+   * connect and reconnect, and never keeps it. `fresh` drops the token held in memory first (the gateway refused it:
+   * a revoked grant then shows as Needs sign-in instead of another refused connection).
+   */
+  async getGatewayToken(address: string, options: { fresh?: boolean } = {}): Promise<{ token: string; expiresAt: number }> {
+    this.requireGatewayGrant(address)
+    const resource = cloudGatewayResource(address)
+    if (options.fresh) this.tokens.delete(resource)
+    const token = await this.accessToken(address, resource, GATEWAY_TOKEN_MIN_VALIDITY_MS)
+    return { token, expiresAt: this.tokens.get(resource)?.expiresAt ?? this.now() }
+  }
+
+  /**
+   * The organisations of the signed-in person (from the profile) and, in each, the cloud workspaces they may open
+   * (`myAccess` owner, editor or viewer; an administrator who may only manage one cannot open it).
+   */
+  async listWorkspaces(address: string): Promise<CloudWorkspaceList> {
+    try {
+      this.requireGatewayGrant(address)
+      const profile = await this.getProfile(address, { fresh: true })
+      if (!profile) return { state: 'needs_sign_in', address }
+      const { createPlatformClient, PlatformApiError } = await import('@nexgile/platform-client')
+      const client = createPlatformClient({ baseUrl: address.replace(/\/+$/, ''), auth: { type: 'token', token: () => this.getApiToken(address) }, fetch: this.fetchFn, clientName: 'desktop-cloud-workspaces' })
+      const organisations: CloudWorkspaceOrganisation[] = []
+      for (const org of profile.organisations) {
+        try {
+          const page = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: CLOUD_WORKSPACES_PAGE } })
+          const workspaces = page.items.flatMap((w) => (w.myAccess === 'manage' ? [] : [{ id: w.id, name: w.name, state: w.state, role: w.myAccess }]))
+          organisations.push({ ...org, workspaces })
+        } catch (error) {
+          if (error instanceof PlatformApiError && error.status === 401) {
+            this.markNeedsSignIn()
+            return { state: 'needs_sign_in', address }
+          }
+          if (!(error instanceof PlatformApiError) || error.code === 'network' || error.code === 'timeout') throw error
+          this.log('warn', `listing the workspaces of an organisation at ${address} refused (HTTP ${error.status} ${error.code})`)
+          organisations.push({ ...org, workspaces: [], error: error.message })
+        }
+      }
+      return { state: 'ok', address, organisations }
+    } catch (error) {
+      if (error instanceof CloudNotSignedInError) return { state: 'needs_sign_in', address, message: error.message }
+      if (isCloudUnreachable(error)) return { state: 'unreachable', address, message: `Could not reach Nexgile Cloud at ${address}.` }
+      throw error
+    }
   }
 
   /** A token for `<address>/mcp` from the account's family (its own `whoami`). */

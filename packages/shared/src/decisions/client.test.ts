@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { SystemOneClient, prepareDecisionState, validateDecisionRequest, parseSystemOneResponse, clampDecisionDeadline } from './client.ts';
 import { DecisionError, DECISION_MAX_DEADLINE_MS, DECISION_MIN_DEADLINE_MS, type DecisionFailureKind, type DecisionRequest } from './types.ts';
 
-const API_KEY = 'sk-test-SECRET-1234567890';
+const API_KEY = 'sk-test-SECRET-1234567890'; // gitleaks:allow: a test value, not a secret (OPS-05)
 
 const REQUEST: DecisionRequest = {
   state: 'My running shoes arrived in the wrong size. Can I swap them for a size 10?',

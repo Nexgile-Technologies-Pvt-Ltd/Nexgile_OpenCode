@@ -74,7 +74,7 @@ export async function authorizeRequest(deps: AuthorizeDeps, q: OAuthAuthorizeQue
   if (q.state !== undefined && q.state.length > STATE_MAX_LENGTH) return toClient('invalid_request', `state may be at most ${STATE_MAX_LENGTH} characters.`)
   const resources = resolveResources(deps.publicUrl, many(q.resource), client.allowedResources)
   if (!resources.ok) return toClient(resources.error, resources.description)
-  const scopes = resolveScopes(q.scope)
+  const scopes = resolveScopes(q.scope, client.kind)
   if (!scopes.ok) return toClient(scopes.error, scopes.description)
   if (resources.defaulted) deps.metrics.resourceDefaulted.inc({})
 

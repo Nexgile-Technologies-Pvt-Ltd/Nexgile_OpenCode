@@ -6,7 +6,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { buildSandboxPlan, buildSeatbeltProfile, seatbeltPaths, toWslPath, type SandboxPlanInput } from '../backends.ts'
+import { buildSandboxPlan, buildSeatbeltProfile, claudeSdkSupportOnLinux, seatbeltPaths, toWslPath, type SandboxPlanInput } from '../backends.ts'
 import { DEFAULT_SANDBOX_SETTINGS, isHostAllowed, normalizeDomainPattern, normalizeSandboxSettings } from '../settings.ts'
 import { inboundFolderName, statusFor, sensitivePaths } from '../session-sandbox.ts'
 import { planClaudeSdkSandbox } from '../claude-sdk.ts'
@@ -98,7 +98,7 @@ describe('Linux (bubblewrap)', () => {
     expect(plan.args).toContain('--unshare-net')
     expect(plan.args.join(' ')).toContain('--bind /tmp/nxsbx-s/bridge /tmp/.nexgile-sandbox')
     const dashdash = plan.args.lastIndexOf('--')
-    expect(plan.args.slice(dashdash + 1)).toEqual(['/opt/app/bun', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
+    expect(plan.args.slice(dashdash + 1)).toEqual(['/opt/app/bun', '--no-env-file', '--config=/dev/null', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
     expect(plan.env.HTTPS_PROXY).toBe('http://127.0.0.1:3128')
     expect(plan.env.NO_PROXY).toBe('localhost,127.0.0.1,::1')
   })
@@ -115,7 +115,7 @@ describe('Linux (bubblewrap)', () => {
     expect(plan.args).not.toContain('--unsetenv')
     // Never in the environment the host spawns with: bubblewrap sets it in the sandbox
     expect(Object.keys(plan.env)).not.toContain('NEXGILE_SANDBOX_INBOUND_SOCKET')
-    expect(plan.args.slice(plan.args.lastIndexOf('--') + 1)).toEqual(['/opt/app/bun', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
+    expect(plan.args.slice(plan.args.lastIndexOf('--') + 1)).toEqual(['/opt/app/bun', '--no-env-file', '--config=/dev/null', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
   })
 
   it('RUN-17: every other sandbox unsets the variable, and an inbound folder without the bridge is ignored', () => {
@@ -269,6 +269,47 @@ describe('Claude Agent SDK Bash', () => {
     expect(await planClaudeSdkSandbox(fakeSandbox, ['/work'], on, none)).toEqual({ disableBash: false, reason: 'no bwrap' })
     expect(await planClaudeSdkSandbox(fakeSandbox, ['/work'], { ...on, requireSandbox: true }, none)).toEqual({ disableBash: true, reason: 'no bwrap' })
     expect(await planClaudeSdkSandbox(fakeSandbox, ['/work'], normalizeSandboxSettings({}), linux)).toEqual({ disableBash: false })
+  })
+
+  describe('whether the SDK can sandbox Bash on Linux (two probes inside a working bubblewrap)', () => {
+    const ok = { ok: true, output: '' }
+    // What `unshare --user --map-root-user true` says inside bubblewrap on GitHub's ubuntu-latest (Ubuntu 26.04),
+    // where AppArmor gives a user namespace inside bubblewrap's no capabilities
+    const restricted = { ok: false, output: 'unshare: write failed /proc/self/setgroups: Permission denied' }
+
+    it('socat and a user namespace inside the sandbox: supported', () => {
+      expect(claudeSdkSupportOnLinux(ok, ok)).toEqual({ supported: true })
+    })
+
+    it('no socat: not supported, and the reason says to install it', () => {
+      const r = claudeSdkSupportOnLinux({ ok: false }, ok)
+      expect(r.supported).toBe(false)
+      expect(r.reason).toContain('also needs socat')
+    })
+
+    it('AppArmor keeps a user namespace inside the sandbox from working: not supported, and the reason names the cause', () => {
+      const r = claudeSdkSupportOnLinux(ok, restricted)
+      expect(r.supported).toBe(false)
+      expect(r.reason).toContain('(unshare: write failed /proc/self/setgroups: Permission denied)')
+      expect(r.reason).toContain('AppArmor')
+      expect(r.reason).toContain('Claude sessions have no Bash tool while the sandbox is on')
+      // Settings shows the reason as is
+      expect(statusFor(on, { ...linux, claudeSdk: r })).toMatchObject({ active: true, reason: r.reason })
+    })
+
+    it('no unshare on the system tells nothing, so the SDK keeps its Bash tool', () => {
+      for (const output of ['bwrap: execvp unshare: No such file or directory', 'unshare: not found']) {
+        expect(claudeSdkSupportOnLinux(ok, { ok: false, output })).toEqual({ supported: true })
+      }
+    })
+
+    it('socat missing wins over the namespace, since installing socat is the first step', () => {
+      expect(claudeSdkSupportOnLinux({ ok: false }, restricted).reason).toContain('also needs socat')
+    })
+
+    it('a namespace failure that says nothing still gives a reason', () => {
+      expect(claudeSdkSupportOnLinux(ok, { ok: false, output: '' }).reason).toContain('(no reason given)')
+    })
   })
 
   it('Settings explains when Claude sessions have no Bash tool', () => {

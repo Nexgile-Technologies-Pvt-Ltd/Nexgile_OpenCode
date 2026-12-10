@@ -9,7 +9,7 @@ import { describe, it, expect } from 'bun:test';
 import { buildAuthorizationHeader } from '../api-tools.ts';
 
 describe('buildAuthorizationHeader', () => {
-  const token = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test';
+  const token = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test'; // gitleaks:allow: a test value, not a secret (OPS-05)
 
   it('defaults to Bearer prefix when authScheme is undefined', () => {
     expect(buildAuthorizationHeader(undefined, token)).toBe(`Bearer ${token}`);

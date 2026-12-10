@@ -9,7 +9,7 @@ import { tmpdir } from 'os'
 import { basename, dirname, join } from 'path'
 import { materialiseAppleApiKey, withAppleApiKey } from '../build'
 
-const PEM = '-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQg\n-----END PRIVATE KEY-----'
+const PEM = '-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQg\n-----END PRIVATE KEY-----' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 let parent: string
 beforeEach(() => {

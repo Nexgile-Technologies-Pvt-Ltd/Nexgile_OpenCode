@@ -56,7 +56,6 @@ describe('scripts/storage.ts', () => {
       DATABASE_URL: 'postgres://nexgile_app:unused@db.invalid:5432/nexgile?sslmode=require',
       DATABASE_SYSTEM_URL: 'postgres://nexgile_system:unused@db.invalid:5432/nexgile?sslmode=require',
       PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
-      PLATFORM_ALLOW_LOCAL_KEYS: '1',
       PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
       OBJECT_STORAGE_DRIVER: 's3',
       OBJECT_STORAGE_ENDPOINT: 'https://s3.invalid',
@@ -64,7 +63,7 @@ describe('scripts/storage.ts', () => {
       PLATFORM_EMAIL_FROM: 'no-reply@example.com',
       PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
       PLATFORM_MAX_RUNNING_RUNNERS: '100',
-      // PLT-19: staging needs the cloud; the local key provider is set as aws-kms (PLT-20) is not built yet
+      // PLT-19: staging needs the cloud; staging may keep the local key provider (D2), production may not (PLT-20)
       NEXGILE_CLOUD: 'aws',
       PLATFORM_KEY_PROVIDER: 'local',
     }

@@ -33,6 +33,9 @@
  *   NEXGILE_LINUX_GPG_PASSPHRASE   its passphrase, if any
  */
 
+import { existsSync, readdirSync } from 'node:fs'
+import { arch as osArch } from 'node:os'
+import { win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export type Env = Record<string, string | undefined>
@@ -188,6 +191,78 @@ export function releaseSigningArgs(plan: SigningPlan): string[] {
     )
   }
   return plan.platform === 'linux' ? [] : ['-c.forceCodeSigning=true']
+}
+
+/** The Windows methods electron-builder signs with signtool.exe (Artifact Signing and Key Vault bring their own tools). */
+const SIGNTOOL_METHODS = ['certificate-file', 'certificate-store']
+
+export interface WindowsHost {
+  /** process.platform */
+  platform: string
+  env: Env
+  /** os.arch() of the process asking */
+  arch: string
+  exists?: (path: string) => boolean
+  list?: (dir: string) => string[]
+}
+
+/** True on an Arm Windows machine, also from an x64 process emulated on it (which sees PROCESSOR_ARCHITEW6432). */
+export function isArmWindows(host: WindowsHost): boolean {
+  if (host.platform !== 'win32') return false
+  return host.arch === 'arm64' || [host.env.PROCESSOR_ARCHITECTURE, host.env.PROCESSOR_ARCHITEW6432].some(a => a?.toUpperCase() === 'ARM64')
+}
+
+/**
+ * signtool.exe from the newest Windows SDK under `Windows Kits\10\bin`, for `preferred` first (arm64, x64, x86),
+ * or null. An x64 signtool runs emulated on Arm Windows.
+ */
+export function findWindowsSdkSignTool(host: WindowsHost, preferred: string[] = ['arm64', 'x64', 'x86']): string | null {
+  const exists = host.exists ?? existsSync
+  const list = host.list ?? ((dir: string) => readdirSync(dir))
+  const programFiles = host.env['ProgramFiles(x86)']?.trim() || 'C:\\Program Files (x86)'
+  const bin = win32.join(programFiles, 'Windows Kits', '10', 'bin')
+  let versions: string[]
+  try {
+    versions = list(bin).filter(v => /^\d+(\.\d+)+$/.test(v))
+  } catch {
+    return null
+  }
+  const newestFirst = versions.sort((a, b) => {
+    const x = a.split('.').map(Number), y = b.split('.').map(Number)
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0)
+    return 0
+  })
+  for (const arch of preferred) {
+    for (const version of newestFirst) {
+      const tool = win32.join(bin, version, arch, 'signtool.exe')
+      if (exists(tool)) return tool
+    }
+  }
+  return null
+}
+
+/**
+ * SIGNTOOL_PATH for electron-builder where it needs one (DSK-02). electron-builder signs with the signtool.exe of its
+ * winCodeSign 2.6.0 download, `windows-10/<process.arch>/signtool.exe`, and that download has no arm64 build: on an
+ * Arm Windows machine (GitHub's windows-11-arm) a .pfx or a certificate in the store would fail to sign. There the
+ * Windows SDK's signtool is used. Nothing changes elsewhere, or when SIGNTOOL_PATH is already set.
+ */
+export function windowsSignToolEnv(plan: SigningPlan, host: WindowsHost): Record<string, string> {
+  if (plan.platform !== 'win32' || !SIGNTOOL_METHODS.includes(plan.method)) return {}
+  if (host.env.SIGNTOOL_PATH?.trim() || !isArmWindows(host)) return {}
+  const tool = findWindowsSdkSignTool(host)
+  if (!tool) {
+    throw new Error(
+      'This is an Arm Windows machine and electron-builder has no arm64 signtool.exe, but no Windows SDK signtool.exe was found ' +
+      'under Windows Kits\\10\\bin. Install the Windows SDK or set SIGNTOOL_PATH (docs/release.md, "Windows: Authenticode").',
+    )
+  }
+  return { SIGNTOOL_PATH: tool }
+}
+
+/** The host build.ts runs on. */
+export function currentWindowsHost(env: Env = process.env): WindowsHost {
+  return { platform: process.platform, arch: osArch(), env }
 }
 
 /** One-line description for build logs (never prints secret values). */

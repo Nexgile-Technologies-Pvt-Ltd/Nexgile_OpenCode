@@ -70,7 +70,8 @@ export class CloudSecretProtector implements OsSecretProtector {
     const found = this.keys.find(parsed.keyId)
     if (!found) throw new OsProtectorKeyUnavailableError(`the credential file needs key ${parsed.keyId}, which this runner was not given`)
     try {
-      const decipher = createDecipheriv('aes-256-gcm', found.key, parsed.iv)
+      // The tag length is fixed, so a shortened tag never authenticates (Semgrep gcm-no-tag-length, OPS-05)
+      const decipher = createDecipheriv('aes-256-gcm', found.key, parsed.iv, { authTagLength: TAG_BYTES })
       decipher.setAAD(this.aad)
       decipher.setAuthTag(parsed.tag)
       return Buffer.concat([decipher.update(parsed.ciphertext), decipher.final()]).toString('utf8')

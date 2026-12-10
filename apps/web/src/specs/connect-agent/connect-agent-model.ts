@@ -48,8 +48,8 @@ export function snippetsFor(mcpUrl: string, today: string): { oauth: ConnectSnip
 }
 
 /** The values each step's text takes (`{{path}}`, `{{env}}`, `{{prompt}}`, `{{name}}`). */
-export function stepValues(snippet: Pick<ConnectSnippet, 'placement'>): Record<string, string> {
-  return { path: snippet.placement.path ?? '', env: CONNECT_TOKEN_ENV, prompt: CONNECT_TEST_PROMPT, name: CONNECT_SERVER_NAME }
+export function stepValues(snippet: Pick<ConnectSnippet, 'placement' | 'tokenEnv'>): Record<string, string> {
+  return { path: snippet.placement.path ?? '', env: snippet.tokenEnv ?? CONNECT_TOKEN_ENV, prompt: CONNECT_TEST_PROMPT, name: CONNECT_SERVER_NAME }
 }
 
 /**

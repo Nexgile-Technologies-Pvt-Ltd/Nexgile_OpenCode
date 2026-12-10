@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { describeToken, questionOf, readUnsubscribeToken, takeUnsubscribeToken, unsubscribeWithToken, type Description } from '../unsubscribe'
 import { refused, scriptedClient } from './fixtures'
 
-const TOKEN = 'v1.eyJ1IjoiYWJjIiwidCI6InRocmVhZC5mYWlsZWQifQ.c2lnbmF0dXJl'
+const TOKEN = 'v1.eyJ1IjoiYWJjIiwidCI6InRocmVhZC5mYWlsZWQifQ.c2lnbmF0dXJl' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 describe('the token in the fragment', () => {
   test('#t=<token> is read; nothing, another fragment, a long or spaced token are not tokens', () => {

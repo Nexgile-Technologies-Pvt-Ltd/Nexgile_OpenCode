@@ -5,7 +5,7 @@
  * Provides portable validation that works in both Claude and Codex contexts.
  */
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import matter from 'gray-matter';
 import { existsSync, readFileSync } from 'node:fs';
 import type { ValidationResult, ValidationIssue } from './types.ts';

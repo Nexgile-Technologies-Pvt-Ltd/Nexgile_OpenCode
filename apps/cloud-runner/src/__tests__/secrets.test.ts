@@ -15,7 +15,7 @@ import { NOBODY, unprivilegedBun } from './helpers/run-as.ts'
 
 const WS = '11111111-2222-4333-8444-555555555555'
 const RID = '66666666-7777-4888-8999-aaaaaaaaaaaa'
-const DEV_TOKEN = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4'
+const DEV_TOKEN = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 let lines: string[] = []
 let restoreLog: () => void
@@ -155,7 +155,7 @@ describe('platform credential file', () => {
 })
 
 describe('the browse listener secret (RUN-06)', () => {
-  const SECRET = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj'
+  const SECRET = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj' // gitleaks:allow: a test value, not a secret (OPS-05)
   it('is read in public mode only', () => {
     const tokenFile = file(DEV_TOKEN)
     const publicCfg = devConfig(tokenFile, { NEXGILE_EGRESS_BROWSE_MODE: 'public', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12', HTTPS_PROXY: 'http://egress:3128', NEXGILE_EGRESS_BROWSE_SECRET: SECRET })

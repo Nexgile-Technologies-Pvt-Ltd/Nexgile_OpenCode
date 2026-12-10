@@ -13,7 +13,9 @@
  *   client's grants belong to many people. Nexgile's own client cannot be turned off this way: that would sign
  *   everyone out of the desktop app until a deploy.
  *
- * Every grant revoked writes `oauth.grant_revoked` in the same transaction (no organisation: these rows are a person's).
+ * Every grant revoked writes `oauth.grant_revoked` in the same transaction (no organisation: these rows are a person's),
+ * and the trigger of migration 0077 sends `pg_notify('oauth_grant_revoked', <grant id>)` when it commits, whichever
+ * path revoked it: the runner gateway closes the grant's token connections (HND-05).
  */
 import { FIRST_PARTY_CLIENT_ID, type OAuthClientKind, type OAuthGrantItem, type OAuthGrantsList, type OAuthResourcePath, type OAuthScope } from '@nexgile/platform-client'
 import type { Db, Tx } from '@nexgile/db'
@@ -22,6 +24,9 @@ import { textArray } from './clients.ts'
 import { clientHostOf } from './consent.ts'
 import { MAX_LIVE_GRANTS, orderedResources, orderedScopes } from './store.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from './internal-agent-client.ts'
+
+/** The notification a revoked grant sends (migration 0077's trigger); the payload is the grant id. */
+export const OAUTH_GRANT_REVOKED_CHANNEL = 'oauth_grant_revoked'
 
 /** How long Connected apps tells the person about a grant ended by the 50 limit (cleanup deletes it then). */
 export const ENDED_BY_LIMIT_DAYS = 30

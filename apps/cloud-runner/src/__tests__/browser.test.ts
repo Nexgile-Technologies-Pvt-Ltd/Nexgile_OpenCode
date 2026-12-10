@@ -327,7 +327,7 @@ describe('the browser proxy and the gateway', () => {
   })
 
   it('public mode goes through the browse listener with its secret, which no log line shows', async () => {
-    const secret = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj'
+    const secret = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj' // gitleaks:allow: a test value, not a secret (OPS-05)
     const network = await started({ runnerMode: 'dev', browser: { mode: 'public', gateway: { url: 'http://127.0.0.1:1/', host: '127.0.0.1', port: 1 }, browsePort: gateway.port }, browseSecret: secret, metrics: new BrowserMetrics() })
     expect(network.describe).toBe('public hosts through the gateway\'s browse listener')
     expect((await get(network, 'http://shop.test/', credentialOf(network))).status).toBe(200)

@@ -295,7 +295,7 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
   })
 
   it('RUN-03 with the fake GitHub: register and GET workspace list the repositories, git-credentials mints a real installation token', async () => {
-    const gh = await startFakeGitHub({ port: 0 })
+    const gh = await startFakeGitHub({ port: 0, lazyRepos: true })
     let seen: Array<{ token: string; expiresAt: number }> = []
     const p = await startFakePlatform({
       github: { apiUrl: gh.apiUrl, webUrl: gh.webUrl, appId: gh.appId, appSlug: gh.appSlug, privateKeyPem: gh.privateKeyPem, installationId: 1001, repositories: ['acme-dev/hello-world'], mountRoot: '/data/workspace', tokenTtlSeconds: 360, onToken: (token, expiresAt) => seen.push({ token, expiresAt }) },
@@ -339,7 +339,7 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
   })
 
   it('RUN-19 with GitLab and generic hosts beside the fake GitHub: register lists them with provider; git-credentials answers each token, an invalid host in unavailable', async () => {
-    const gh = await startFakeGitHub({ port: 0 })
+    const gh = await startFakeGitHub({ port: 0, lazyRepos: true })
     const token = `fake-gitlab-${'t'.repeat(20)}`
     const p = await startFakePlatform({
       github: { apiUrl: gh.apiUrl, webUrl: gh.webUrl, appId: gh.appId, appSlug: gh.appSlug, privateKeyPem: gh.privateKeyPem, installationId: 1001, repositories: ['acme-dev/hello-world'] },

@@ -235,7 +235,8 @@ export const WORKSPACE_ROUTES = {
     query: WorkspacesQuery,
     response: WorkspacesPage,
     auth: 'session_or_token',
-    scopes: ['workspaces:read'],
+    // HND-05: the desktop's OAuth /api token lists the workspaces it may open with workspaces:connect
+    scopes: ['workspaces:read', 'workspaces:connect'],
     scope: 'org',
   }),
   'workspaces.get': defineRoute({

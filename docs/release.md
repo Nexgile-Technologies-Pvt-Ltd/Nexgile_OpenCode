@@ -283,6 +283,18 @@ read-only) and the app inside each `.zip` (the file macOS updates download):
 hardened runtime, a secure timestamp, `spctl` accepting it as notarized and a
 stapled ticket. A ZIP cannot carry a ticket itself, so the app's is checked.
 
+**Dry runs, while the Apple secrets wait on #580.** A dry run builds unsigned, and
+its **Check signatures** step runs without `--require-signed`. Each app (in
+`release/mac*`, inside each `.dmg` and inside each `.zip`) is then copied to a
+scratch folder and signed ad hoc there (`codesign --force --deep --sign -`). The
+check passes only if the copy verifies (`codesign --verify --deep --strict`) and the
+same copy with one byte of its `app.asar` changed does not. The log line then reads
+`Notarization: skipped, it needs a Developer ID signature`. A dry run never reports
+notarization as passed. The release's own files are never changed. An ad hoc
+signature still fails `--require-signed`, since it has no Developer ID, team or
+ticket. While no Apple secret is set, the **Build** step logs `Code signing:
+unsigned` and names each missing secret, and the dry run goes on.
+
 ### Windows: Authenticode
 
 Every installer (x64 and arm64), the uninstaller inside it and `Nexgile Code.exe`
@@ -422,6 +434,34 @@ runs `Get-AuthenticodeSignature` (one PowerShell call) on:
 
 A changed byte in a signed file gives `HashMismatch`, and the check fails.
 
+**On Arm Windows** (`windows-11-arm`, or an Arm self-hosted runner) the methods that
+run signtool (a .pfx, a certificate in the store) sign with the Windows SDK's
+`signtool.exe`: electron-builder's own download (winCodeSign 2.6.0) has x64 and ia32
+builds only, and electron-builder looks for one matching Node's architecture.
+`scripts/build.ts` sets `SIGNTOOL_PATH` to the newest SDK signtool under
+`Windows Kits\10\bin` (arm64 first, else x64, which Windows runs emulated) and fails
+with that explanation when there is none. A `SIGNTOOL_PATH` set by hand is kept.
+Artifact Signing and Key Vault bring their own tools and are unaffected.
+
+**Checking the path without the company's certificate**
+(`.github/workflows/windows-signing.yml`, by hand, Tuesdays, and on a push to `main`
+that changes the signing code). On `windows-latest` and `windows-11-arm`,
+`scripts/release/test-signing.ts cert` makes a self-signed code-signing certificate
+(`New-SelfSignedCertificate -Type CodeSigningCert`, subject
+`CN=Nexgile Code Test Signing (not for release)`, two days, key not exportable) in
+`CurrentUser\My` and trusts it in `LocalMachine\Root` of that runner only. The build
+then signs through the certificate-store method above (`NEXGILE_WIN_CERT_SHA1`), the
+release's own electron-builder path. The job runs the check above with
+`--require-signed`; `test-signing.ts check`, which runs `signtool verify /pa` on each
+installer and `Nexgile Code.exe` (each must pass), and on a copy of each with one
+byte changed (each must fail), and checks that `app-update.yml` names the publisher;
+installs the app with `/S /currentuser`, checks the installed executable's signature
+and starts it (`installed-package.e2e.ts`). The certificate cannot reach a release:
+`test-signing.ts` runs only with `NEXGILE_TEST_SIGNING=1`, on a GitHub-hosted runner,
+outside `release.yml`; `scripts/build.ts` refuses `--release` while
+`NEXGILE_TEST_SIGNING=1` is set; the workflow has no environment and no secret
+(`scripts/__tests__/test-signing.test.ts`).
+
 A signed installer shows Nexgile as the verified publisher straight away.
 SmartScreen's "Windows protected your PC" prompt is a separate reputation check
 that fades as downloads of signed builds accumulate; signing alone does not
@@ -529,6 +569,41 @@ the names below also fit another host.
 
 The access key needs read and write on that bucket only. What the public side must
 do is in the [Owner checklist](#owner-checklist).
+
+#### Rehearsing a release on the local stack
+
+Until the real host exists (#580, section A), the local stack stands in for it. Its
+S3 server (`bun run cloud:dev`, service `s3`) has the bucket `nexgile-dev-releases`
+(seed `release-site`, docs/cloud/local-stack.md "Seeds"). Anyone may read its files,
+as CloudFront serves the real site, while listing it and writing to it need the
+stack's key. `publish.ts` publishes a Release dry run there with the stack's endpoint
+and a throwaway update key. Nothing else changes: the same upload order, cache headers,
+feeds and signatures as a real release, and an empty `NEXGILE_RELEASES_S3_ENDPOINT`
+still means AWS.
+
+```bash
+# The dry run's build-* artifacts (Actions > the run > Artifacts), unpacked into one folder
+gh run download <run id> --pattern 'build-*' --dir /tmp/dry-run
+
+# A throwaway update key: its public part goes into the app's key folder (untracked), the private part to a file
+bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --private-out /tmp/update-key.pem
+
+export NEXGILE_RELEASES_S3_ENDPOINT=http://127.0.0.1:9500 NEXGILE_RELEASES_S3_BUCKET=nexgile-dev-releases
+export NEXGILE_RELEASES_S3_ACCESS_KEY_ID=nexgile NEXGILE_RELEASES_S3_SECRET_ACCESS_KEY=nexgile-dev-s3
+export NEXGILE_SITE_URL=http://127.0.0.1:9500/nexgile-dev-releases   # manifest.json links and the check after the upload
+export NEXGILE_UPDATE_SIGNING_KEY="$(cat /tmp/update-key.pem)"
+bun run release:publish --artifacts /tmp/dry-run --version <version> --channel stable --verify-url "$NEXGILE_SITE_URL"
+
+# The four feeds, manifest.json, SHA256SUMS and its signature, without a key
+for f in latest.yml latest-mac.yml latest-linux.yml latest-linux-arm64.yml manifest.json SHA256SUMS SHA256SUMS.sig; do
+  curl -fsS -o /dev/null -w "$f %{http_code}\n" "$NEXGILE_SITE_URL/releases/latest/$f"
+done
+```
+
+An app built with that key folder updates from the rehearsal when it starts with
+`NEXGILE_SITE_URL=http://127.0.0.1:9500/nexgile-dev-releases` (an http: site is allowed
+for this computer only). Delete the throwaway public key from
+`apps/electron/resources/update-keys/` afterwards. `bun run cloud:reset` empties the bucket.
 
 ### Built into the app
 

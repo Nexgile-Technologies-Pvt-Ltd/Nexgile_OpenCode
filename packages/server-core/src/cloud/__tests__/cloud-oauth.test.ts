@@ -70,13 +70,13 @@ describe('discoverCloud', () => {
 })
 
 describe('buildCloudAuthorizationUrl', () => {
-  it('asks for both resources, both scopes, PKCE S256 and the first-party client', () => {
+  it('asks for the three resources (HND-05 adds /gateway), the three scopes, PKCE S256 and the first-party client', () => {
     const url = new URL(buildCloudAuthorizationUrl({ metadata: METADATA, address: ADDRESS, redirectUri: 'http://localhost:6477/callback', state: 'st', codeChallenge: 'cc' }))
     expect(`${url.origin}${url.pathname}`).toBe(METADATA.authorization_endpoint)
-    expect(url.searchParams.getAll('resource')).toEqual([`${ADDRESS}/api`, `${ADDRESS}/mcp`])
+    expect(url.searchParams.getAll('resource')).toEqual([`${ADDRESS}/api`, `${ADDRESS}/mcp`, `${ADDRESS}/gateway`])
     expect(url.searchParams.get('response_type')).toBe('code')
     expect(url.searchParams.get('client_id')).toBe('nexgile-desktop-cloud')
-    expect(url.searchParams.get('scope')).toBe('specs:read specs:write')
+    expect(url.searchParams.get('scope')).toBe('specs:read specs:write workspaces:connect')
     expect(url.searchParams.get('code_challenge')).toBe('cc')
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')
     expect(url.searchParams.get('state')).toBe('st')

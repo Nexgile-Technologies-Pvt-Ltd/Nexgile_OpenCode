@@ -18,6 +18,8 @@ export const DEFAULT_CLOUD_ADDRESS: string | null = null
 export const CLOUD_MCP_PATH = '/mcp'
 /** The REST API's resource path (HND-06's `/api` resource). */
 export const CLOUD_API_PATH = '/api'
+/** The runner gateway's resource path (HND-05: the desktop opening cloud workspaces). */
+export const CLOUD_GATEWAY_PATH = '/gateway'
 
 /** Why an address was refused. */
 export type CloudAddressProblem = 'empty' | 'invalid' | 'not_https' | 'has_credentials'
@@ -121,11 +123,41 @@ export function cloudMcpResource(address: string): string {
   return cloudMcpUrl(address)
 }
 
+/** The runner gateway's resource identifier of a canonical address (`<address>/gateway`, HND-05). */
+export function cloudGatewayResource(address: string): string {
+  return `${address.replace(/\/+$/, '')}${CLOUD_GATEWAY_PATH}`
+}
+
+/**
+ * The runner gateway's address of a cloud workspace for a token connection (HND-05): `ws(s)://<host>[/prefix]/api/v1/
+ * orgs/<orgId>/workspaces/<workspaceId>/rpc?auth=token` (`wss://` for an `https://` address). The token itself never goes
+ * in the address: it travels in the first message. Ids that are not UUIDs are refused before any connection.
+ */
+export function cloudWorkspaceRpcUrl(address: string, orgId: string, workspaceId: string): string {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (!uuid.test(orgId) || !uuid.test(workspaceId)) throw new TypeError('cloudWorkspaceRpcUrl: the organisation and workspace must be ids')
+  const url = new URL(address)
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new TypeError('cloudWorkspaceRpcUrl: the address must be http(s)')
+  const scheme = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  const prefix = url.pathname.replace(/\/+$/, '')
+  return `${scheme}//${url.host}${prefix}/api/v1/orgs/${orgId}/workspaces/${workspaceId}/rpc?${CLOUD_GATEWAY_TOKEN_QUERY}`
+}
+
+/** What a token connection adds to the gateway's address (HND-05; platform-api's `wantsTokenConnection` reads it). */
+export const CLOUD_GATEWAY_TOKEN_QUERY = 'auth=token'
+
 /** The first-party OAuth client of the desktop app on Nexgile Cloud (HND-06, seeded by migration 0039). */
 export const NEXGILE_DESKTOP_CLOUD_CLIENT_ID = 'nexgile-desktop-cloud'
 
 /** The slug of the Specs MCP source signing in adds to a workspace. */
 export const NEXGILE_SPECS_SOURCE_SLUG = 'nexgile-specs'
 
-/** The scopes the desktop asks for (HND-06: `specs:read` and `specs:write`). */
-export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write'] as const
+/**
+ * The scopes the desktop asks for: HND-06's `specs:read` and `specs:write`, and HND-05's `workspaces:connect` (open
+ * cloud workspaces through the runner gateway; only Nexgile's own client may ask for it).
+ */
+export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect'] as const
+/** The scopes a workspace's `nexgile-specs` source asks for (its MCP sign-in; covered by the account's grant). */
+export const NEXGILE_CLOUD_SPECS_SCOPES = ['specs:read', 'specs:write'] as const
+/** The scope a gateway token needs (HND-05). */
+export const NEXGILE_CLOUD_GATEWAY_SCOPE = 'workspaces:connect'

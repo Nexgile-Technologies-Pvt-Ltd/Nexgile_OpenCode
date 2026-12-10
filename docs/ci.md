@@ -17,7 +17,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Workflow | File | Runs on | Jobs |
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
-| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `merge-reports` per OS |
+| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `windows-spaced-profile` (DSK-08); `merge-reports` per OS |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run or the nightly Tests run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
 | Runbook review | `runbook-review.yml` | the 1st of each month 06:17 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Runbooks due for review" issue, listing the runbooks whose last review is more than 90 days old (OPS-09, [`docs/runbooks/README.md`](runbooks/README.md#reviews)) |
@@ -29,7 +29,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
 | Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand (input `jobs`: `all`, or `security`, `breakout` or `kill-switch` alone) | `security`: the runner security profile on Ubuntu 24.04 with AppArmor (`infra/runner/security/README.md`); `breakout`: the break-out suite against the image (`infra/runner/breakout/run.sh`); `kill-switch`: the local stack with workspaces in containers of the image (`NEXGILE_DEV_RUNNERS=provider`) and the web app's task kill switch case in Chromium (OPS-16); `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
 | Security | `security.yml` | every pull request, nightly 02:23 UTC, by hand | `sast`, `custom-rules`, `dependencies`, `secrets`, `workflows`, `iac`; `report` (nightly and manual runs on `main`) keeps the "Security scan findings" issue; see [Security scans](#security-scans-securityyml) |
-| Web end-to-end | `web-e2e.yml` | pull requests that change the web app, the platform, the runner or their packages, every push to `main`, by hand | one job: the development-runner suite, then the local stack (`cloud:dev --detach`) and its suite, `@smoke` first, in Chromium, Firefox and WebKit; the report, traces and stack logs as an artifact; see [`apps/web/e2e/README.md`](../apps/web/e2e/README.md) |
+| Web end-to-end | `web-e2e.yml` | pull requests that change the web app, the platform, the runner or their packages, every push to `main`, by hand | `dev-runner` (the development-runner suite in Chromium, Firefox and WebKit), `stack` (one job per browser and half of the suite, `--shard`: the local stack, `cloud:dev --detach`, and its suite, `@smoke` first) and `security` (WEB-10); each job's report, traces and stack logs as an artifact; see [`apps/web/e2e/README.md`](../apps/web/e2e/README.md) |
 | Web end-to-end nightly | `web-e2e-nightly.yml` | nightly 02:00 UTC, by hand | the `@nightly` and `@smoke` journeys against real GitHub and a real model (they need the `NEXGILE_E2E_*` secrets the owner sets, see [Nightly run](../apps/web/e2e/README.md#nightly-run)) |
 | Cloud conformance | `cloud-conformance.yml` | Mondays 04:37 UTC, by hand (input `cloud`: `all`, `gcp`, `azure` or `oci`) | `conformance`, one job per cloud in the `conformance` environment: logs in with the job's OIDC token, applies `infra/tofu/envs/conformance-<cloud>`, runs the suites, destroys even after a failure, checks that the cloud lists nothing of the run and attaches the reports (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#conformance-runs) |
 | Cloud conformance clean-up | `cloud-conformance-clean-up.yml` | daily 06:17 UTC, by hand (inputs `cloud`, `dry_run`) | `clean-up`, one job per cloud in the `conformance` environment and in the conformance job's concurrency group: keeps the account's budget, then deletes what conformance runs left once their `nexgile:expires` has passed (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#the-clean-up-job) |
@@ -44,7 +44,7 @@ branch (`cancel-in-progress: true`); Release, Rollout (both in the `release` gro
 never changes a feed while a release publishes it), Update end-to-end, Main health, Cloud conformance and its clean-up (one group per cloud, shared,
 so the clean-up never runs beside a live run; a cancelled job could leave its run undestroyed) never cancel. Tests, Cloud CI,
 Cloud runner image, Web end-to-end and Security cancel only on pull requests: on `main` the running run
-finishes and the newest push waits for it (Web end-to-end takes about 30 minutes and Tests
+finishes and the newest push waits for it (Web end-to-end takes about 25 minutes and Tests
 longer, so with several people pushing a cancelling run never finished, and the trend
 report had no `main` baseline). GitHub keeps only one
 waiting run per concurrency group and cancels the older one, so Cloud CI gives each push
@@ -117,6 +117,15 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   some test files (the **e2e-files** input, for example `performance.e2e.ts`;
   the shards that get none of them pass). A failed shard uploads its
   `test-results/` (`e2e-test-results-<os>-<n>`, 14 days).
+- **`windows-spaced-profile`** (Windows, 30 minutes, DSK-08; #580 E keeps the
+  check on a real Windows 11 machine): takes the Windows `e2e-build`, makes the
+  Windows user `Asha Rao` (a random, masked password that lives only in the job)
+  and runs `privacy.e2e.ts`'s "under a Windows profile whose user name has a
+  space" as that user through a scheduled task. The app's log and crash folders
+  must be under `C:\Users\Asha Rao`, and the events of a main error, a renderer
+  error and a renderer crash must name neither the user nor `C:\Users\`. It
+  fails when the case is skipped. A failure uploads `test-results/` and the
+  task's log (`e2e-test-results-windows-spaced-profile`, 14 days).
 - **`merge-reports`** (one per OS, 10 minutes, runs unless the run was
   cancelled): downloads that OS's blobs, merges them with
   `npx playwright@<version in package.json> merge-reports --reporter html,json`

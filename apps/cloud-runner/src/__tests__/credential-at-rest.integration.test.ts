@@ -88,7 +88,7 @@ function filesHolding(root: string, key: string): string[] {
 
 describe('keyForms', () => {
   it('finds a key inside a longer base64 text at any alignment, and as hex', () => {
-    const key = 'sk-0123456789abcdefXYZ'
+    const key = 'sk-0123456789abcdefXYZ' // gitleaks:allow: a test value, not a secret (OPS-05)
     for (const prefix of ['', 'a', 'ab', 'abc']) {
       const stored = Buffer.from(Buffer.from(`{"apiKey":"${prefix}${key}"}`).toString('base64'))
       expect(keyForms(key).some(f => stored.includes(f.bytes)), prefix).toBe(true)
@@ -183,7 +183,7 @@ describe.skipIf(!platformModeRunnable)('a key saved through the form\'s RPC is e
 
   it('a removed connection\'s key is gone from the store, and still in no file', async () => {
     expect(await conn!.invoke<unknown>('LLM_Connection:delete', 'anthropic-web06')).toMatchObject({ success: true })
-    expect(await conn!.invoke<string | null>('LLM_Connection:getApiKey', 'anthropic-web06')).toBeNull()
+    expect(await conn!.invoke<string | null>('LLM_Connection:getApiKey', 'anthropic-web06')).toBeNull() // gitleaks:allow: a test value, not a secret (OPS-05)
     expect((await conn!.invoke<Array<{ slug: string }>>('LLM_Connection:list')).map(c => c.slug)).not.toContain('anthropic-web06')
     expect(filesHolding(dirs.root, ANTHROPIC_KEY)).toEqual([])
     expect(await conn!.invoke<string | null>('LLM_Connection:getApiKey', 'pi-api-key')).toEndWith(OPENAI_COMPATIBLE_KEY.slice(-4))

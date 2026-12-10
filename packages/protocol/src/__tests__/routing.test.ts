@@ -151,10 +151,10 @@ describe('work item thread channel (HND-02)', () => {
 
 describe('Nexgile Cloud channels on the desktop (HND-03)', () => {
   // The desktop's own cloud sign-in and work items: its browser, loopback callback and credential store
-  const groups = ['cloudSpecs', 'workItems'] as const
+  const groups = ['cloudSpecs', 'cloudAccount', 'workItems'] as const
   const channels = groups.flatMap((group) => Object.values((RPC_CHANNELS as Record<string, Record<string, string> | undefined>)[group] ?? {}))
 
-  test('every cloudSpecs:* and workItems:* channel is local only', () => {
+  test('every cloudSpecs:*, cloudAccount:* and workItems:* channel is local only', () => {
     expect(channels.length).toBeGreaterThan(0)
     for (const ch of channels) {
       expect(isLocalOnly(ch)).toBe(true)

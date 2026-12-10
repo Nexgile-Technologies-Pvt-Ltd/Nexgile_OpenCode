@@ -29,16 +29,17 @@
  * dry-run build A and update it to B from the same release layout. Gatekeeper and SmartScreen judge signed and
  * notarized builds only: the unsigned app's `spctl` verdict is recorded, and the signed check is #580's.
  *
- * Every step is a soft check, so one run shows every step that fails; the run's Markdown record goes to the job summary
+ * A step that fails is recorded and the walk goes on (a failed test would skip the rest of this serial file), so one
+ * run shows every step that fails; the last test fails if any did. The run's Markdown record goes to the job summary
  * ($GITHUB_STEP_SUMMARY) and is attached as install-docs-walk.md.
  */
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { extname, join, normalize, sep } from 'node:path'
-import { _electron as electron, chromium, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { _electron as electron, chromium, expect, firefox, test, webkit, type ElectronApplication, type Page } from '@playwright/test'
 import { dataFolders, installDocsPlan, installDocsWanted, type InstallArch, type InstallDocsPlan, type InstallPlatform } from '../../../scripts/ci/install-docs'
 import { INSTALLED_APP, REPO_ROOT } from './support/app'
 import { enterWithoutConnection } from './support/setup'
@@ -104,14 +105,12 @@ function sh(command: string, opts: { cwd?: string; shell?: 'bash' | 'powershell'
 function step(name: string, command: string, opts: Parameters<typeof sh>[1] & { shown?: string } = {}): Ran {
   const ran = sh(command, opts)
   note(name, opts.shown ?? command, ran.ok, ran.out)
-  expect.soft(ran.ok, `${name}: ${opts.shown ?? command}\n${clip(ran.out)}`).toBe(true)
   return ran
 }
 
 /** A check without a command (a file is there, a window opened). */
 function check(name: string, what: string, ok: boolean, output = ''): void {
   note(name, what, ok, output)
-  expect.soft(ok, `${name}: ${what}\n${output}`).toBe(true)
 }
 
 async function waitFor(what: () => boolean, timeoutMs: number): Promise<boolean> {
@@ -167,6 +166,65 @@ async function startInstalled(name: string, executable: string, opts: { args?: s
     // The app's helpers (and an AppImage's FUSE mount) end with it
     await new Promise((r) => setTimeout(r, 3_000))
   }
+}
+
+// ---- Safari, through safaridriver (WebDriver) ----
+
+/**
+ * The download page in the runner's own Safari: `sudo safaridriver --enable` (the runner has sudo without a password),
+ * a WebDriver session, the page's result, and the CSP violations Safari reported (a buffered ReportingObserver sees
+ * the reports made before it was created), and a screenshot.
+ */
+async function safariCheck(url: string, expected: string, files: string[]): Promise<void> {
+  if (!step('download page', 'sudo safaridriver --enable', { timeoutMs: 60_000 }).ok) return
+  const port = 4600 + Math.floor(Math.random() * 300)
+  const driver = spawn('safaridriver', ['-p', String(port)], { stdio: 'ignore' })
+  const base = `http://127.0.0.1:${port}`
+  const wd = async (method: string, path: string, body?: unknown): Promise<any> => {
+    const res = await fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    const json = (await res.json()) as { value: any }
+    if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${JSON.stringify(json.value).slice(0, 500)}`)
+    return json.value
+  }
+  let id = ''
+  try {
+    const up = await waitForAsync(async () => (await fetch(`${base}/status`).then((r) => r.ok, () => false)), 30_000)
+    if (!up) throw new Error('safaridriver did not answer on /status')
+    id = (await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari' } } })).sessionId
+    await wd('POST', `/session/${id}/url`, { url })
+    const loaded = await waitForAsync(async () => (await wd('POST', `/session/${id}/execute/sync`, { script: "return document.querySelector('#download')?.getAttribute('data-loaded')", args: [] })) === 'true', 30_000)
+    const seen = await wd('POST', `/session/${id}/execute/async`, {
+      script: [
+        'const done = arguments[arguments.length - 1]',
+        "const links = (sel) => Array.from(document.querySelectorAll(sel)).map((a) => a.getAttribute('href') || '')",
+        "const out = { ua: navigator.userAgent, offered: links('#recommended a'), listed: links('#download-list a'), reports: [], observer: typeof ReportingObserver === 'function' }",
+        "if (!out.observer) return done(out)",
+        "new ReportingObserver((reports) => { for (const r of reports) out.reports.push(JSON.stringify(r.body)) }, { types: ['csp-violation'], buffered: true }).observe()",
+        'setTimeout(() => done(out), 1000)',
+      ].join('\n'),
+      args: [],
+    }) as { ua: string; offered: string[]; listed: string[]; reports: string[]; observer: boolean }
+    check('download page', `Safari (${seen.ua}): the page's script ran`, loaded)
+    check('download page', 'Safari: first offered file', seen.offered[0] === `/releases/latest/${expected}`, `offered ${seen.offered.join(', ')}`)
+    check('download page', 'Safari: every file of manifest.json listed', files.every((f) => seen.listed.includes(f)), `listed ${seen.listed.join(', ')}`)
+    check('download page', 'Safari: no CSP violation (ReportingObserver, buffered)', seen.observer && seen.reports.length === 0, seen.observer ? seen.reports.join('\n') : 'ReportingObserver is missing')
+    const png = (await wd('GET', `/session/${id}/screenshot`)) as string
+    writeFileSync(test.info().outputPath('download-page-Safari.png'), Buffer.from(png, 'base64'))
+  } catch (err) {
+    check('download page', 'Safari through safaridriver', false, err instanceof Error ? err.message : String(err))
+  } finally {
+    if (id) await wd('DELETE', `/session/${id}`).catch(() => {})
+    driver.kill()
+  }
+}
+
+async function waitForAsync(what: () => Promise<boolean>, timeoutMs: number): Promise<boolean> {
+  const end = Date.now() + timeoutMs
+  while (Date.now() < end) {
+    if (await what().catch(() => false)) return true
+    await new Promise((r) => setTimeout(r, 1_000))
+  }
+  return false
 }
 
 // ---- the walk ----
@@ -226,8 +284,15 @@ test.afterAll(async () => {
 test('Download: the page offers this computer\'s installer first, and the link downloads it', async () => {
   const names = (JSON.parse(readFileSync(join(site, 'releases', 'latest', 'manifest.json'), 'utf8')).binaries ?? {}) as Record<string, { filename: string }>
   const expected = PLATFORM === 'win32' ? `Nexgile-Code-${ARCH}.exe` : PLATFORM === 'darwin' ? `Nexgile-Code-${ARCH}.dmg` : `Nexgile-Code-${ARCH}.AppImage`
+  // The criterion names Safari, Edge and Firefox: Edge is the runner's own (Windows); Firefox and WebKit (Safari's
+  // engine) are Playwright's builds, installed here on a runner; the real Safari is driven through safaridriver below
+  const onRunner = env.GITHUB_ACTIONS === 'true'
+  const extra = PLATFORM === 'darwin' ? 'firefox webkit' : 'firefox'
+  if (onRunner) step('download page', `bun x playwright install${PLATFORM === 'linux' ? ' --with-deps' : ''} ${extra}`, { cwd: REPO_ROOT, timeoutMs: 15 * 60_000 })
   const browsers: Array<{ label: string; launch: () => ReturnType<typeof chromium.launch> }> = [{ label: 'Chromium', launch: () => chromium.launch() }]
   if (PLATFORM === 'win32') browsers.push({ label: 'Edge', launch: () => chromium.launch({ channel: 'msedge' }) })
+  if (onRunner) browsers.push({ label: 'Firefox', launch: () => firefox.launch() })
+  if (onRunner && PLATFORM === 'darwin') browsers.push({ label: 'WebKit', launch: () => webkit.launch() })
   for (const { label, launch } of browsers) {
     const browser = await launch().catch((err: Error) => { check('download page', `${label} starts`, false, err.message); return null })
     if (!browser) continue
@@ -235,12 +300,13 @@ test('Download: the page offers this computer\'s installer first, and the link d
       const context = await browser.newContext({ acceptDownloads: true })
       const page = await context.newPage()
       const violations: string[] = []
-      page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) violations.push(m.text()) })
+      page.on('console', (m) => { if (/Content Security Policy|Content-Security-Policy/i.test(m.text())) violations.push(m.text()) })
       page.on('pageerror', (e) => violations.push(e.message))
       await page.goto(`${origin}/download/`)
-      await expect(page.locator('#download')).toHaveAttribute('data-loaded', 'true')
+      const loaded = await expect(page.locator('#download')).toHaveAttribute('data-loaded', 'true').then(() => true, () => false)
+      check('download page', `${label}: the page's script ran (data-loaded)`, loaded)
       const offered = await page.locator('#recommended a').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''))
-      const listed = await page.locator('#download-list a[data-release-file]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''))
+      const listed = await page.locator('#download-list a').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''))
       check('download page', `${label} (${await page.evaluate(() => navigator.userAgent)}): first offered file`, offered[0] === `/releases/latest/${expected}`, `offered ${offered.join(', ')}`)
       check('download page', `${label}: every file of manifest.json listed`, Object.values(names).every((b) => listed.includes(`/releases/latest/${b.filename}`)), `listed ${listed.join(', ')}`)
       check('download page', `${label}: no script error, no CSP violation`, violations.length === 0, violations.join('\n'))
@@ -251,10 +317,13 @@ test('Download: the page offers this computer\'s installer first, and the link d
         check('download page', `the recommended link downloads ${download.suggestedFilename()}`, download.suggestedFilename() === expected && statSync(join(downloads, expected)).size > 50_000_000, `${statSync(join(downloads, download.suggestedFilename())).size} bytes`)
       }
       await context.close()
+    } catch (err) {
+      check('download page', `${label}: the page`, false, err instanceof Error ? err.message : String(err))
     } finally {
       await browser.close()
     }
   }
+  if (PLATFORM === 'darwin' && onRunner) await safariCheck(`${origin}/download/`, expected, Object.values(names).map((b) => `/releases/latest/${b.filename}`))
   // The other files the guide's steps use, as a person downloads them from the list
   const more = PLATFORM === 'linux' ? [`Nexgile-Code-${ARCH}.deb`] : []
   for (const f of [...more, 'SHA256SUMS', ...(PLATFORM === 'win32' ? [] : ['SHA256SUMS.asc', 'nexgile-code-release-key.asc'])]) {
@@ -397,3 +466,7 @@ async function walkLinux(): Promise<void> {
   check(name, '/opt/nexgile-code and the command are gone', !existsSync('/opt/nexgile-code') && !sh('command -v nexgile-code').ok)
   check(name, 'the data stays', existsSync(folders[0]!) && existsSync(folders[1]!), `${folders[0]}, ${folders[1]}`)
 }
+
+test('Every step of the walk passed', () => {
+  expect(record.filter((r) => !r.ok).map((r) => `${r.step}: ${r.command}\n${r.output}`)).toEqual([])
+})

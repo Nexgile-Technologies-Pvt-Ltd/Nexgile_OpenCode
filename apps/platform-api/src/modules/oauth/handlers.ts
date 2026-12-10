@@ -12,7 +12,7 @@
  *
  * Connected apps (`/api/v1/me/oauth-grants`, grants.ts) lists the signed-in person's grants and revokes one.
  */
-import { OAUTH_SCOPES, type Routes } from '@nexgile/platform-client'
+import { DEFAULT_OAUTH_SCOPES, type Routes } from '@nexgile/platform-client'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -39,6 +39,7 @@ type OAuthHandlers = {
   'oauth.serverMetadata': HandlerDef<Routes['oauth.serverMetadata']>
   'oauth.resourceMetadataMcp': HandlerDef<Routes['oauth.resourceMetadataMcp']>
   'oauth.resourceMetadataApi': HandlerDef<Routes['oauth.resourceMetadataApi']>
+  'oauth.resourceMetadataGateway': HandlerDef<Routes['oauth.resourceMetadataGateway']>
   'oauth.register': HandlerDef<Routes['oauth.register']>
   'oauth.authorize': HandlerDef<Routes['oauth.authorize']>
   'oauth.token': HandlerDef<Routes['oauth.token']>
@@ -96,6 +97,15 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         return protectedResourceMetadata(config.publicUrl, '/api')
       },
     },
+    'oauth.resourceMetadataGateway': {
+      authz: { public: PUBLIC_DOCUMENT },
+      rateLimit: DOCUMENT_LIMIT,
+      audit: null,
+      async handle(ctx) {
+        ctx.responseHeaders.set('Cache-Control', METADATA_CACHE_CONTROL)
+        return protectedResourceMetadata(config.publicUrl, '/gateway')
+      },
+    },
     'oauth.register': {
       authz: { public: 'dynamic client registration (RFC 7591): an MCP client registers itself before anyone signs in' },
       rateLimit: { key: 'ip', limit: REGISTRATIONS_PER_IP_HOUR, windowSeconds: 3600 },
@@ -144,7 +154,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
           grant_types: ['authorization_code', 'refresh_token'],
           response_types: ['code'],
           token_endpoint_auth_method: 'none',
-          scope: scopeString(OAUTH_SCOPES),
+          scope: scopeString(DEFAULT_OAUTH_SCOPES),
           ...(client.clientUri ? { client_uri: client.clientUri } : {}),
           ...(client.softwareId ? { software_id: client.softwareId } : {}),
           ...(client.softwareVersion ? { software_version: client.softwareVersion } : {}),

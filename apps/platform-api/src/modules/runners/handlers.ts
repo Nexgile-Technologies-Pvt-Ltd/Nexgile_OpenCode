@@ -106,6 +106,9 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel) 
 function actorOf(ctx: RequestContext): { userId: string; tokenId: string | null; requestId: string; ip: string; userAgent: string | null } {
   const base = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
   if (ctx.principal.kind === 'api_token') return { ...base, userId: ctx.principal.userId, tokenId: ctx.principal.tokenId }
+  // HND-05: the desktop's `/api` token lists the workspaces its person may open (`workspaces:connect` reaches only
+  // `workspaces.list` here); it acts as that person.
+  if (ctx.principal.kind === 'oauth') return { ...base, userId: ctx.principal.userId, tokenId: null }
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
   return { ...base, userId: ctx.principal.userId, tokenId: null }
 }

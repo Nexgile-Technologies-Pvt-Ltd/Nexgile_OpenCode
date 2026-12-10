@@ -1413,6 +1413,20 @@ export const RPC_CHANNELS = {
     CHANGED: 'cloudSpecs:changed',
   },
   /**
+   * The computer's Nexgile Cloud account beyond Specs (HND-05, #470): the cloud workspaces the signed-in person may
+   * open from the desktop, and the gateway tokens of the connections to them. Local only: the account, its tokens and
+   * the `/api` calls stay on this computer.
+   */
+  cloudAccount: {
+    LIST_WORKSPACES: 'cloudAccount:listWorkspaces',
+    /** The account's own sign-in at the address in force (the Open a cloud workspace step) */
+    SIGN_IN: 'cloudAccount:signIn',
+    /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
+    ADD_WORKSPACE: 'cloudAccount:addWorkspace',
+    /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */
+    GET_GATEWAY_TOKEN: 'cloudAccount:getGatewayToken',
+  },
+  /**
    * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's
    * `nexgile-specs` source, and runs of them on this computer. Local only: the web app has its own work item pages.
    */

@@ -187,8 +187,10 @@ WEB-04's pages and their parts live in `src/cloud/agents/` (the person-facing gu
   `canInstallApp`, `groupWorkspaces` (Yours, Shared with you, Other), the path helpers.
 - **`agents-errors.ts`**: `agentsProblem(error, { onWorkspace })`, the words for any refused call: 404 on a workspace is
   `cloud.workspace.gone` (the row goes), `feature_disabled` is `web.flags.disabled`, `workspace_suspended`, 402 quota with
-  the limit and the usage link, `confirm_mismatch`, 429, 403, offline; anything else names the `requestId`. A 401 is
-  left to the session.
+  the limit and the usage link, 503 `capacity_full` is `cloud.capacity.full` (OPS-13), `confirm_mismatch`, 429, 403,
+  offline; anything else names the `requestId`. A 401 is left to the session. The workspace page shows a start refused
+  at capacity in the start-up view's alert (the start it asked for on opening) or, once the shared app ran, on the
+  connection watch's `capacity` screen with Retry.
 - **`state-labels.ts`**: the key of every PLT-07 state and stop reason and of every RUN-03 repository state and error.
 - **`new-workspace.ts`**: the form's rules (`checkWorkspaceName`, `RepositorySelection` of 1 to 5, the time-zone
   preset), `NewWorkspaceForm.submit` (one request per click, one idempotency key until it succeeds; `createProblem`

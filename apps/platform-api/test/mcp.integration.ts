@@ -21,7 +21,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { FIRST_PARTY_CLIENT_ID, type OAuthScope } from '@nexgile/platform-client'
+import { FIRST_PARTY_CLIENT_ID, type OAuthScope, WorkItemComment, WorkItemEvent } from '@nexgile/platform-client'
 import { SPECS_MCP_READ_TOOLS, SPECS_MCP_SERVER_NAME, SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
 import { AUDIT_ACTIONS } from '../src/audit/catalogue.ts'
 import { auditEventProblems, createAuditSink } from '../src/audit/sink.ts'
@@ -37,16 +37,20 @@ import { readItem as readFeedbackItem } from '../src/feedback/store.ts'
 import { createLegalGate } from '../src/legal/acceptance.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
+import { FIRST_PARTY_SEED } from '../src/modules/oauth/clients.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { connectRepository } from '../src/specs/store.ts'
-import { findItem, readItem, type WorkItemRow } from '../src/specs/work-items/records.ts'
+import { commentJson, eventJson, findItem, listComments, listEvents, readItem, type WorkItemRow } from '../src/specs/work-items/records.ts'
 import { updateWorkItem } from '../src/specs/work-items/service.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(30_000)
+
+/** The first-party client's registered name, which the item history and comments show its changes under (HND-01). */
+const FIRST_PARTY_CLIENT_NAME = FIRST_PARTY_SEED.clientName
 
 let w: OrgsWorld
 let dana: Person
@@ -354,8 +358,9 @@ describe('changing work items', () => {
       expect(res.structuredContent).toMatchObject({ key: K[1], status: 'in_progress', assignee: { id: P.dana.userId, name: 'Dana Editor' } })
       expect((await itemNow(K[1]!)).status).toBe('in_progress')
       const events = (await w.t.admin`
-        select source, field, new from work_item_events where item_id = ${items.items[K[1]!]!.id} and field = 'status' order by at desc limit 1`) as Array<{ source: string; field: string; new: unknown }>
-      expect(events[0]).toEqual({ source: 'mcp', field: 'status', new: 'in_progress' })
+        select source, source_ref, field, new from work_item_events where item_id = ${items.items[K[1]!]!.id} and field = 'status' order by at desc limit 1`) as Array<{ source: string; source_ref: string | null; field: string; new: unknown }>
+      // HND-01: the history names the client's registered name ("via Nexgile Code desktop app"), not what initialize said
+      expect(events[0]).toEqual({ source: 'mcp', source_ref: FIRST_PARTY_CLIENT_NAME, field: 'status', new: 'in_progress' })
       // the same call again changes nothing
       const again = await call(c, 'update_work_item_status', { item: K[1]!, status: 'in_progress' })
       expect(again.structuredContent.version).toBe(res.structuredContent.version)
@@ -383,8 +388,8 @@ describe('changing work items', () => {
       expect(got).toHaveLength(1)
       expect(got[0]!.payload).toMatchObject({ itemKey: K[3], reason: 'Needs the staging database password' })
       // the note is on the item as a comment of the client
-      const comments = (await w.t.admin`select source, body from work_item_comments where item_id = ${row.id}`) as Array<{ source: string; body: string }>
-      expect(comments).toEqual([{ source: 'mcp', body: 'Needs the staging database password' }])
+      const comments = (await w.t.admin`select source, source_ref, body from work_item_comments where item_id = ${row.id}`) as Array<{ source: string; source_ref: string | null; body: string }>
+      expect(comments).toEqual([{ source: 'mcp', source_ref: FIRST_PARTY_CLIENT_NAME, body: 'Needs the staging database password' }])
     })
   })
 
@@ -434,9 +439,41 @@ describe('changing work items', () => {
       expect(res.isError).toBeUndefined()
       expect(res.structuredContent.comment.url).toContain(`#comment-${res.structuredContent.comment.id}`)
     })
-    const comments = (await w.t.admin`select source, body from work_item_comments where item_id = ${items.items[K[1]!]!.id} order by created_at`) as Array<{ source: string; body: string }>
-    expect(comments).toEqual([{ source: 'mcp', body: 'Is the login link valid for 15 minutes or 30?' }])
+    const comments = (await w.t.admin`select source, source_ref, body from work_item_comments where item_id = ${items.items[K[1]!]!.id} order by created_at`) as Array<{ source: string; source_ref: string | null; body: string }>
+    expect(comments).toEqual([{ source: 'mcp', source_ref: FIRST_PARTY_CLIENT_NAME, body: 'Is the login link valid for 15 minutes or 30?' }])
     expect(w.lines.join('\n')).not.toContain(key)
+  })
+
+  test('HND-01: a client registered as "Claude Code" changes and comments "via Claude Code", whatever initialize says; the history and discussion pages carry the name', async () => {
+    const clientId = 'mcp-history-name-probe'
+    await w.t.admin`
+      insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources)
+      values (${clientId}, 'registered', 'Claude Code', array['http://127.0.0.1:7002/callback'], array['/mcp'])
+      on conflict (id) do nothing`
+    const id = items.items[K[1]!]!.id
+    const body = `Name check ${Date.now().toString(36)}: the model is in review.`
+    await withClient(await clientOf(P.dana, 'claude-code', { clientId }), async (c) => {
+      expect(codeOf(await call(c, 'update_work_item_status', { item: K[1]!, status: 'in_review' }))).toBeNull()
+      expect(codeOf(await call(c, 'add_comment', { item: K[1]!, body }))).toBeNull()
+      // back to In progress, as the tests after this one expect it
+      expect(codeOf(await call(c, 'update_work_item_status', { item: K[1]!, status: 'in_progress' }))).toBeNull()
+    })
+    const events = (await w.t.admin`
+      select source, source_ref, new from work_item_events where item_id = ${id} and field = 'status' order by id desc limit 2`) as Array<{ source: string; source_ref: string | null; new: unknown }>
+    expect(events).toEqual([
+      { source: 'mcp', source_ref: 'Claude Code', new: 'in_progress' },
+      { source: 'mcp', source_ref: 'Claude Code', new: 'in_review' },
+    ])
+    // what GET .../events and GET .../comments answer, as the web app reads them
+    const pages = await f.inA(async (tx) => ({ events: await listEvents(tx, id, { limit: 100 }), comments: await listComments(tx, id, { limit: 100 }) }), P.dana.userId)
+    const shown = pages.events.items.map(eventJson).filter((e) => e.field === 'status' && e.new === 'in_review')
+    expect(shown.at(-1)).toMatchObject({ source: 'mcp', sourceRef: 'Claude Code', actorUserId: P.dana.userId })
+    expect(WorkItemEvent.safeParse(shown.at(-1)).success).toBe(true)
+    const said = pages.comments.items.map(commentJson).find((x) => x.body === body)
+    expect(said).toMatchObject({ source: 'mcp', sourceRef: 'Claude Code', authorUserId: P.dana.userId })
+    expect(WorkItemComment.safeParse(said).success).toBe(true)
+    // a person's comment carries no name
+    expect(pages.comments.items.map(commentJson).filter((x) => x.source !== 'mcp').every((x) => x.sourceRef === null)).toBe(true)
   })
 
   test('add_comment twice with one requestId writes once and answers the same; the same requestId with another body answers request_id_reused', async () => {
@@ -1026,11 +1063,13 @@ describe('personal API tokens (HND-04)', () => {
       expect(codeOf(await call(c, 'add_comment', { item: K[3]!, body }))).toBeNull()
     })
     expect((await itemNow(K[3]!)).status).toBe('in_progress')
-    // the history shows the source mcp, as for an OAuth client (naming the client there is HND-01's open question);
+    // the history shows the source mcp and the token's name (HND-01: "via Dana's laptop"), the comment too;
     // the newest row by id, since the owner's reset above is timed by the real clock and the call by the world's
     const [event] = (await w.t.admin`
-      select source, actor_user_id from work_item_events where item_id = ${item.id} and field = 'status' order by id desc limit 1`) as Array<{ source: string; actor_user_id: string }>
-    expect(event).toEqual({ source: 'mcp', actor_user_id: P.dana.userId })
+      select source, source_ref, actor_user_id from work_item_events where item_id = ${item.id} and field = 'status' order by id desc limit 1`) as Array<{ source: string; source_ref: string | null; actor_user_id: string }>
+    expect(event).toEqual({ source: 'mcp', source_ref: name, actor_user_id: P.dana.userId })
+    const [said] = (await w.t.admin`select source, source_ref from work_item_comments where item_id = ${item.id} and body = ${body}`) as Array<{ source: string; source_ref: string | null }>
+    expect(said).toEqual({ source: 'mcp', source_ref: name })
     const [info] = (await w.t.admin`select last_client_info as info from api_tokens where id = ${t.id}`) as Array<{ info: unknown }>
     expect(info?.info).toEqual({ mcpClient: { name: 'Token agent', version: '1.2.3' } })
 

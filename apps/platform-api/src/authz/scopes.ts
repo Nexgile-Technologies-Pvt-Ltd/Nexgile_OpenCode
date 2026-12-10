@@ -14,13 +14,18 @@
  * `specs.search` to `specs:read`: the search route (`GET /api/v1/orgs/:orgId/specs-search`) is the one REST route the
  * scope reaches.
  *
+ * HND-05 adds the OAuth scope `workspaces:connect` (`workspace.connect`, and `workspace.list`): the desktop app opening a
+ * cloud workspace through the runner gateway, which checks the scope itself, after listing the workspaces it may open
+ * (`workspaces.list` names it). It is OAuth only (no API token connects a workspace) and
+ * first-party only (`FIRST_PARTY_ONLY_OAUTH_SCOPES`: only Nexgile's own app may ask for it).
+ *
  * A route names the scopes that reach it (`scopes` in packages/platform-client), so an action in a scope's list
  * matters only on that scope's routes:
  * - `workspaces:write` includes `workspace.list`: starting and stopping are authorised as `workspace.list` plus the
  *   workspace's own grant (PLT-07), so the scope that writes must also see the workspace;
  * - `usage:read` includes `org.read`: `plan.get` is authorised as `org.read` (every member reads the plan).
  */
-import { API_TOKEN_SCOPE_NAMES, OAUTH_SCOPES, type ApiTokenScope, type OAuthScope } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPE_NAMES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, type ApiTokenScope, type OAuthScope } from '@nexgile/platform-client'
 import { isAction, type Action } from './actions.ts'
 
 export const SCOPES = {
@@ -41,12 +46,15 @@ export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/
 
 /**
  * The OAuth scopes (HND-06): `specs:read` for HND-01's read tools, `specs:write` for status, links, comments and
- * suggestions, with the same actions as the API token scopes of those names. As with API tokens, a client's rights
- * are the intersection of its person's own rights (PLT-04, on every call) and these actions.
+ * suggestions, with the same actions as the API token scopes of those names; `workspaces:connect` (HND-05) for the
+ * runner gateway, an OAuth-only scope. As with API tokens, a client's rights are the intersection of its person's own
+ * rights (PLT-04, on every call) and these actions.
  */
 export const OAUTH_SCOPE_ACTIONS = {
   'specs:read': SCOPES['specs:read'],
   'specs:write': SCOPES['specs:write'],
+  // the desktop lists the workspaces it may open (as `workspaces:write` includes `workspace.list`)
+  'workspaces:connect': ['workspace.list', 'workspace.connect'],
 } as const satisfies Record<OAuthScope, readonly Action[]>
 
 export function isScope(value: unknown): value is ApiTokenScope {
@@ -57,11 +65,12 @@ export function isOAuthScope(value: unknown): value is OAuthScope {
   return typeof value === 'string' && Object.hasOwn(OAUTH_SCOPE_ACTIONS, value)
 }
 
-/** The actions a set of scopes allows, API token or OAuth scopes (every OAuth scope is in `SCOPES`; unknown names allow nothing). */
+/** The actions a set of scopes allows, API token or OAuth scopes (a name in both maps has the same actions; unknown names allow nothing). */
 export function actionsOfScopes(scopes: readonly string[]): ReadonlySet<Action> {
   const out = new Set<Action>()
   for (const s of scopes) {
     if (isScope(s)) for (const a of SCOPES[s]) out.add(a)
+    else if (isOAuthScope(s)) for (const a of OAUTH_SCOPE_ACTIONS[s]) out.add(a)
   }
   return out
 }
@@ -84,9 +93,10 @@ export function scopeRegistryProblems(): string[] {
   for (const name of listed) if (!Object.hasOwn(SCOPES, name)) problems.push(`API_TOKEN_SCOPES lists "${name}", which SCOPES does not have`)
   for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS) as Array<[string, readonly string[]]>) {
     if (!SCOPE_NAME.test(name)) problems.push(`OAuth scope "${name}" does not match ${SCOPE_NAME}`)
-    // actionsOfScopes reads SCOPES only: an OAuth scope is one of them, with the same actions
-    if (!Object.hasOwn(SCOPES, name)) problems.push(`OAuth scope "${name}" is not in SCOPES`)
-    else if (SCOPES[name as ApiTokenScope].join() !== actions.join()) problems.push(`OAuth scope "${name}" maps to other actions than in SCOPES`)
+    // a name in both maps has the same actions; an OAuth-only scope is one only Nexgile's own apps may ask for
+    if (!Object.hasOwn(SCOPES, name)) {
+      if (!(FIRST_PARTY_ONLY_OAUTH_SCOPES as readonly string[]).includes(name)) problems.push(`OAuth scope "${name}" is neither in SCOPES nor first-party only`)
+    } else if (SCOPES[name as ApiTokenScope].join() !== actions.join()) problems.push(`OAuth scope "${name}" maps to other actions than in SCOPES`)
     if (actions.length === 0) problems.push(`OAuth scope "${name}" maps to no action`)
     for (const a of actions) if (!isAction(a)) problems.push(`OAuth scope "${name}" maps to the unknown action "${a}"`)
   }
