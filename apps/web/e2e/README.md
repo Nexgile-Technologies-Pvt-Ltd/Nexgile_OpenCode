@@ -67,6 +67,11 @@ own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
+`support/gitlab.ts` (RUN-19) is the stack's fake GitLab (`bun run cloud:dev --gitlab=fake`, `stack.fakeGitlab`):
+`fakeGitlabAnswers()` (its health check over HTTPS, trusting the fake's own certificate in `infra/.data/fake-gitlab/tls/`;
+a test skips without it with `NEEDS_FAKE_GITLAB`), `fakeGitlabToken()` (its group token, read from
+`infra/.data/fake-gitlab/token` and never printed) and `fakeGitlabMergeRequests(token)`. `gitlab-task.e2e.ts` (`@gitlab`)
+needs it and runner containers.
 `support/notifications.ts` (WEB-15) has `devNotify(org, email, type, data)`, one notification through platform-api's
 development script (`apps/platform-api/scripts/dev-notify.ts`, PLT-12's `notify()` as a product calls it),
 `freshOwner(label)` for `test.use({ orgOwner: freshOwner('…') })` (a new person each test, for journeys that change a
