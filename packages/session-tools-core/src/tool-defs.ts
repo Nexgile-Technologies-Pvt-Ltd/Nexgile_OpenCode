@@ -11,7 +11,7 @@
  * one entry in SESSION_TOOL_DEFS.
  */
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { SessionToolContext } from './context.ts';
 import type { ToolResult } from './types.ts';
