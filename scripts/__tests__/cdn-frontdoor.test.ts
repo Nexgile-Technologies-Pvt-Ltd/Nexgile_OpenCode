@@ -230,14 +230,9 @@ describe.skipIf(!RUN_TOFU && !REQUIRED)('cdn-static-site/azure Front Door rules 
         const kept = KEPT[path]
         expect({ path: target, caching: got.caching[0] }).toEqual({ path: target, caching: kept === undefined ? { behaviour: 'Disabled', duration: null } : { behaviour: 'OverrideAlways', duration: kept } })
 
-        if (bucket === 'web-static' && path === '/.well-known/security.txt') {
-          // As on AWS: web:serve refuses every dot path, while the app host serves RFC 9116's file
-          // from its site (the contract's exception to /.well-known/*, launch check G06).
-          expect(answerStatic(site, new Request(`http://127.0.0.1${target}`)).status).toBe(404)
-          expect(got.status).toBe(200)
-          expect(got.body).toBe(s.files['.well-known/security.txt']!)
-          return
-        }
+        // As on AWS: RFC 9116's file is the one dot path both serve (the contract's exception to
+        // /.well-known/*, launch check G06); the comparison with web:serve below covers the rest.
+        if (bucket === 'web-static' && path === '/.well-known/security.txt') expect(got.status).toBe(200)
         if (bucket === 'web-frames' && path === '/') {
           // As on AWS: the frames host's / is frame.html (CloudFront's root document); web:serve
           // serves the frames build with no document at /.
