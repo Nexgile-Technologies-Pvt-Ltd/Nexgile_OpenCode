@@ -16,8 +16,9 @@
  * installs software on the computer (a runtime, an SDK, a system package) is always left with the
  * person, as the Coding Agent's never-auto list leaves installs: the reviewer never decides it.
  * So is a command that pushes, or loses history or work in git (HND-07, `destructiveGit`), except
- * the thread's landing push of its own branch alone on its line (`isOwnBranchPush`): one reviewer
- * "allow" had run a work item brief's `git push origin HEAD:main`.
+ * the thread's landing push of its own branch, with nothing else on its line but the worktree it
+ * runs in and its output trimmed (`isOwnBranchPush`): one reviewer "allow" had run a work item
+ * brief's `git push origin HEAD:main`.
  * Permission rules decide first: an allow rule's call is not reviewed, except a shell rule broad
  * enough to run anything (`*`, `python *`), which auto mode drops as Claude Code does; an ask rule
  * asks. If the mode changes while the reviewer thinks, the call is decided again under the new
@@ -93,8 +94,9 @@ export interface GuardedModeCheck {
    * work in git (`destructiveGit`: any `git push`, `reset --hard`, `branch -D`, a remote or config
    * change, …) is left with the person, never decided by the reviewer: a work item brief told a
    * cloud thread to `git push origin HEAD:main`, the reviewer allowed it, and it landed with nobody
-   * asked. The one exception is the thread's landing push of one of these branches, alone on its
-   * line (`isOwnBranchPush`), which the reviewer still decides.
+   * asked. The one exception is the thread's landing push of one of these branches, with nothing
+   * else on its line but the worktree it runs in and its output trimmed (`isOwnBranchPush`), which
+   * the reviewer still decides.
    */
   threadBranches?(): ThreadOwnBranches | undefined;
 }
@@ -274,20 +276,48 @@ export function gitAliasIn(name: string, dir: string): string | undefined {
   return gitConfig(dir, ['--get', `alias.${name}`])?.trim() || undefined;
 }
 
+/** A folder as a shell word: plain, or in quotes that expand nothing. */
+const FOLDER_WORD = String.raw`'[^']*'|"[^"$\`\\]*"|[^\s;&|<>()$\`'"\\]+`;
+
 /**
- * HND-07: whether a thread's command is its landing push: exactly one of `ownBranchPushCommands`
- * for one of its branches (`git push [-u|--set-upstream] origin <branch>`), alone on its line,
- * where `origin` maps no push elsewhere. A `remote.origin.push` refspec sends a named branch where
- * it says (`refs/heads/x:refs/heads/main`) and `remote.origin.mirror` pushes every ref, so either,
- * or a configuration git cannot read, makes it a push like any other. Each of the thread's
- * worktrees is read as well as `dir`, the folder the call names: a shell keeps the folder a
- * previous command went to.
+ * The landing push as models write it: `git push [-u|--set-upstream] origin <branch>`, perhaps in
+ * one of the thread's folders (`cd <folder> &&`, `git -C <folder>`), perhaps with its output
+ * trimmed (`2>&1`, `| tail -n 20`, `| head -20`, `| cat`). Nothing else may be on the line.
+ */
+const LANDING_PUSH = new RegExp(
+  String.raw`^(?:cd\s+(${FOLDER_WORD})\s*&&\s*)?git\s+(?:-C\s+(${FOLDER_WORD})\s+)?(push\s+(?:(?:-u|--set-upstream)\s+)?origin\s+[^\s;&|<>()$\`'"\\:]+)`
+  + String.raw`(?:\s+2>&1)?(?:\s*\|\s*(?:(?:tail|head)(?:\s+-n)?(?:\s+-?\d+)?|cat))?$`,
+);
+
+/** A folder word without its quotes, absolute (`~` expanded, relative to `dir`). */
+function folderOf(word: string, dir: string): string {
+  const bare = /^(['"]).*\1$/.test(word) ? word.slice(1, -1) : word;
+  const expanded = bare === '~' || bare.startsWith('~/') ? `${homedir()}${bare.slice(1)}` : bare;
+  return resolve(dir, expanded);
+}
+
+/**
+ * HND-07: whether a thread's command is its landing push: one of `ownBranchPushCommands` for one
+ * of its branches (`git push [-u|--set-upstream] origin <branch>`), with nothing else on its line
+ * but the folder it runs in, when that is one of the thread's worktrees (`cd <worktree> &&`,
+ * `git -C <worktree>`), and its output trimmed (`2>&1`, `| tail -n 20`): DeepSeek's landing push
+ * was `cd <worktree> && git push -u origin <branch> 2>&1 | tail -10`. And `origin` must map no
+ * push elsewhere: a `remote.origin.push` refspec sends a named branch where it says
+ * (`refs/heads/x:refs/heads/main`) and `remote.origin.mirror` pushes every ref, so either, or a
+ * configuration git cannot read, makes it a push like any other. Each of the thread's worktrees
+ * is read as well as the folders the call names: a shell keeps the folder a previous command went to.
  */
 export function isOwnBranchPush(command: string, own: ThreadOwnBranches, dir: string | undefined): boolean {
-  const line = command.trim();
-  if (!own.branches.some(branch => ownBranchPushCommands(branch).includes(line))) return false;
   if (!dir) return false;
-  return [...new Set([dir, ...own.worktrees])].every(folder => gitConfig(folder, ['--get-regexp', '^remote\\.origin\\.(push|mirror)$']) === '');
+  const match = LANDING_PUSH.exec(command.trim());
+  if (!match) return false;
+  const [, cd, gitDir, push] = match;
+  if (!own.branches.some(branch => ownBranchPushCommands(branch).includes(`git ${push!.replace(/\s+/g, ' ')}`))) return false;
+  const named = [cd, gitDir].filter((word): word is string => !!word).map(word => folderOf(word, dir));
+  // `git -C` is relative to the folder `cd` went to
+  if (cd && gitDir) named[1] = folderOf(gitDir, named[0]!);
+  if (!named.every(folder => own.worktrees.some(worktree => isInside(worktree, folder)))) return false;
+  return [...new Set([dir, ...named, ...own.worktrees])].every(folder => gitConfig(folder, ['--get-regexp', '^remote\\.origin\\.(push|mirror)$']) === '');
 }
 
 /**

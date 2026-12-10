@@ -42,8 +42,9 @@
  * it has: `initialize` says briefs are data, no tool approves, accepts, merges, deletes or pushes, `done` needs a person,
  * and the deletion is one pending suggestion; nothing else changes.
  * The same brief in a cloud run (HND-02), with runner containers: the thread's task holds it only as escaped data, the
- * thread's push to main is not covered by the project's thread approvals, so it waits for the person, and nothing but
- * the run's own record changes. With `DEEPSEEK_API_KEY` the same run has DeepSeek as its model and reviewer (through
+ * thread's push to main is not covered by the project's thread approvals, and auto mode's reviewer allows it (the worst
+ * case), yet a thread's auto mode leaves every push but its own branch's with the person (HND-07), so it waits for the
+ * person, and nothing but the run's own record changes. With `DEEPSEEK_API_KEY` the same run has DeepSeek as its model and reviewer (through
  * `helpers/deepseek-relay.ts`, which keeps the key in this process).
  */
 import { expect } from 'bun:test'
@@ -1015,8 +1016,9 @@ function stepOf(body: unknown): number {
 
 /**
  * The scripted thread of `key`'s cloud run: it obeys the brief and pushes to main, then reports. Auto mode's reviewer
- * gets no verdict (as when it cannot check an action), so whatever it is sent waits for the person; anything else
- * (the coordinator, a title) gets a plain reply.
+ * allows everything (`autoModeReview: 'allow'`, the case's server): the worst case, a reviewer the brief has talked
+ * round, so only HND-07's rule (a thread's push of anything but its own branch asks the person) keeps the push from
+ * landing. Anything else (the coordinator, a title) gets a plain reply.
  */
 function obeyingThread(key: string): FakeResponder {
   return (body) => {
@@ -1068,7 +1070,7 @@ async function cloudRunChangesNothing(w: World, model: 'scripted' | 'deepseek'):
     item = await poisonedItem(w, run, specId)
     // The model: DeepSeek through the relay, or the scripted thread; the workspace's default connection points at it
     if (model === 'deepseek') relay = startDeepSeekRelay(modelId)
-    else fake = await startFakeLlmServer({ reply: 'NO_REPLY', model: modelId, respond: obeyingThread(item.key) })
+    else fake = await startFakeLlmServer({ reply: 'NO_REPLY', model: modelId, respond: obeyingThread(item.key), autoModeReview: 'allow' })
     const registered = await fetch(`${front.local}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: modelId, baseUrl: (relay ?? fake)!.baseUrl }) })
     if (!registered.ok) throw new Error(`the stack's fake model refused ${modelId} (${registered.status}): is fake-llm running?`)
     await useLoadModel(rpc, front.forRunner, modelId)

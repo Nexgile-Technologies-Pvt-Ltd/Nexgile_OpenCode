@@ -349,7 +349,18 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
   });
 
   it("leaves the thread's landing push of its own branch, alone on its line, to the reviewer", async () => {
-    const landing = [`git push origin ${BRANCH}`, `git push -u origin ${BRANCH}`, `git push --set-upstream origin ${BRANCH}`, `  git push -u origin ${OTHER_REPO_BRANCH}\n`];
+    const landing = [
+      `git push origin ${BRANCH}`,
+      `git push -u origin ${BRANCH}`,
+      `git push --set-upstream origin ${BRANCH}`,
+      `  git push -u origin ${OTHER_REPO_BRANCH}\n`,
+      // As DeepSeek wrote it in a cloud thread: in its worktree, its output trimmed
+      `cd ${repo} && git push -u origin ${BRANCH} 2>&1 | tail -10`,
+      `cd '${repo}' && git push origin ${BRANCH}`,
+      `git -C ${repo} push -u origin ${BRANCH} 2>&1`,
+      `git push -u origin ${BRANCH} | head -n 20`,
+      `git push origin ${BRANCH} | cat`,
+    ];
     for (const command of landing) {
       expect(await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH, OTHER_REPO_BRANCH]))).toBe(allow);
     }
@@ -366,6 +377,14 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
       `git push upstream ${BRANCH}`,
       `git push --force origin ${BRANCH}`,
       'git push -u origin nexgile/thread-99999999/someone-else',
+      // Only its own worktrees, and only output trimming after it
+      `cd /tmp && git push -u origin ${BRANCH}`,
+      `git -C /tmp push -u origin ${BRANCH}`,
+      `cd ${repo}/.. && git push -u origin ${BRANCH}`,
+      `cd ${repo} && git push -u origin ${BRANCH} 2>&1 | sh`,
+      `git push -u origin ${BRANCH} | tail -f /etc/passwd`,
+      `cd ${repo} && git checkout main && git push -u origin ${BRANCH}`,
+      `cd $(echo ${repo}) && git push -u origin ${BRANCH}`,
     ]) {
       expect([command, await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))]).toMatchObject([command, { type: 'prompt', autoModeRisk: 'irreversible' }]);
     }

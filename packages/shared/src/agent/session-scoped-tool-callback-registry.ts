@@ -317,7 +317,7 @@ export function getThreadApprovals(sessionId: string): import('./core/thread-app
 
 // HND-07: the branches of a thread's session (its own, and one in each more repository, THR-13).
 // In auto mode a command that pushes or loses git history asks the person, except the landing push
-// of one of these alone on its line (`GuardedModeCheck.threadBranches`).
+// of one of these (`isOwnBranchPush`, `GuardedModeCheck.threadBranches`).
 const threadBranchNames = new Map<string, import('../threads/approvals.ts').ThreadOwnBranches>();
 
 /** Set (or, with undefined, clear) the branches of a thread's session, and the worktrees it has them in. */
