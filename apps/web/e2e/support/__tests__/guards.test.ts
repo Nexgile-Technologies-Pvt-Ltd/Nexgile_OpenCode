@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
-import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, NIGHTLY_GITHUB_ORIGINS, RequestGuard, type CspViolation } from '../guards.ts'
+import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, NIGHTLY_GITHUB_ORIGINS, OFFLINE_ERRORS, RequestGuard, type CspViolation } from '../guards.ts'
 import { stackFromEnv } from '../stack.ts'
 
 const message = (type: string, text: string, url?: string) => ({ type: () => type, text: () => text, location: () => ({ url }) })
@@ -97,6 +97,89 @@ describe('ConsoleGuard', () => {
     p.emit('pageerror', Object.assign(new TypeError('Failed to fetch dynamically imported module: http://localhost:5180/pages/SignInPage.tsx'), { name: 'TypeError' }))
     p.emit('pageerror', new TypeError('error loading dynamically imported module: http://localhost:5180/x.ts and then the app threw'))
     expect(guard.problems()).toHaveLength(3)
+  })
+
+  it('allows Firefox\'s report of an app event stream a navigation cut off, not of another site or another error', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const cut = (url: string, file = 'http://localhost:5180/@fs/repo/packages/spec-editor/src/collab/events.ts') =>
+      message('error', `[JavaScript Error: "The connection to ${url} was interrupted while the page was loading." {file: "${file}" line: 54}]`, file)
+    p.emit('console', cut('http://localhost:5180/api/v1/orgs/01a2/spec-projects/01a3/events'))
+    p.emit('console', cut('http://127.0.0.1:5180/api/v1/me/notifications/stream'))
+    expect(guard.problems()).toEqual([])
+    p.emit('console', cut('https://evil.example/api/v1/stream'))
+    p.emit('console', cut('http://localhost:5180/other/stream'))
+    p.emit('console', message('error', '[JavaScript Error: "The connection to http://localhost:5180/api/v1/x was reset." {file: "x" line: 1}]'))
+    expect(guard.problems()).toHaveLength(3)
+  })
+
+  it('allows the cancelled load Playwright\'s Firefox instrumentation logs, only from its own chrome:// file', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const juggler = 'chrome://juggler/content/content/WorkerMain.js'
+    p.emit('console', message('error', `[JavaScript Error: "NS_BINDING_ABORTED: " {file: "${juggler}" line: 6}]`, juggler))
+    expect(guard.problems()).toEqual([])
+    // the same words from the app's own code, or another error of the instrumentation, still fail
+    p.emit('console', message('error', '[JavaScript Error: "NS_BINDING_ABORTED: " {file: "http://localhost:5180/src/main.tsx" line: 6}]', 'http://localhost:5180/src/main.tsx'))
+    p.emit('console', message('error', `[JavaScript Error: "TypeError: x is undefined" {file: "${juggler}" line: 6}]`, juggler))
+    expect(guard.problems()).toHaveLength(2)
+  })
+
+  it('allows WebKit\'s report of a cancelled import of the app\'s own module, not another failure', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('pageerror', new TypeError('Importing a module script failed.'))
+    p.emit('console', message('error', 'Cannot load http://localhost:5180/@fs/repo/packages/spec-model/src/ears.ts due to access control checks.', 'http://localhost:5180/@fs/repo/packages/spec-model/src/ears.ts'))
+    expect(guard.problems()).toEqual([])
+    // another site, the cause of a real failure, or more words still fail
+    p.emit('console', message('error', 'Cannot load https://evil.example/x.js due to access control checks.'))
+    p.emit('console', message('error', 'Failed to load resource: the server responded with a status of 404 (Not Found)', 'http://localhost:5180/pages/AccountPage.tsx'))
+    p.emit('pageerror', new TypeError('Importing a module script failed. And then the app threw'))
+    expect(guard.problems()).toHaveLength(3)
+  })
+
+  it('takes React\'s error-boundary note with the error beside it: allowed next to an allowed one, else a problem', () => {
+    const note = 'The above error occurred in one of your React components:\n\nLazy\nSignedInRoute@http://localhost:5180/shell/SignedInRoute.tsx:22:5'
+    const allowedFirst = page()
+    const one = new ConsoleGuard().attach(allowedFirst)
+    allowedFirst.emit('pageerror', new TypeError('Importing a module script failed.'))
+    allowedFirst.emit('pageerror', new TypeError('Importing a module script failed.'))
+    allowedFirst.emit('console', message('error', note))
+    allowedFirst.emit('console', message('error', 'The above error occurred in the <SignedInRoute> component:\n\nSignedInRoute@…'))
+    expect(one.problems()).toEqual([])
+    // after an error the test does not allow, the note fails with it
+    const realFirst = page()
+    const two = new ConsoleGuard().attach(realFirst)
+    realFirst.emit('pageerror', new TypeError('Importing a module script failed.'))
+    realFirst.emit('pageerror', new TypeError('x is undefined'))
+    realFirst.emit('console', message('error', note))
+    expect(two.problems().map(x => x.text.split('\n')[0])).toEqual(['TypeError: x is undefined', 'The above error occurred in one of your React components:'])
+    // Firefox reports the note first and the error after it
+    const firefoxOrder = page()
+    const four = new ConsoleGuard().attach(firefoxOrder)
+    firefoxOrder.emit('console', message('error', note))
+    firefoxOrder.emit('pageerror', new TypeError('error loading dynamically imported module: http://localhost:5180/privacy/account-deleted.ts'))
+    expect(four.problems()).toEqual([])
+    const firefoxReal = page()
+    const five = new ConsoleGuard().attach(firefoxReal)
+    firefoxReal.emit('console', message('error', note))
+    firefoxReal.emit('pageerror', new TypeError('x is undefined'))
+    firefoxReal.emit('pageerror', new TypeError('error loading dynamically imported module: http://localhost:5180/privacy/account-deleted.ts'))
+    expect(five.problems()).toHaveLength(2)
+    // a note with no error beside it is a problem; a test may still allow it by its text
+    const alone = page()
+    const three = new ConsoleGuard().attach(alone)
+    alone.emit('console', message('error', note))
+    expect(three.problems()).toHaveLength(1)
+    three.allow(/^The above error occurred/)
+    expect(three.problems()).toEqual([])
+  })
+
+  it('OFFLINE_ERRORS covers Chromium\'s and WebKit\'s notes for a request made offline, not other failures', () => {
+    const offline = ['Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_NETWORK_CHANGED', 'Failed to load resource: WebKit encountered an internal error']
+    expect(offline.every(text => OFFLINE_ERRORS.test(text))).toBe(true)
+    expect(OFFLINE_ERRORS.test('Failed to load resource: the server responded with a status of 500 (Internal Server Error)')).toBe(false)
+    expect(OFFLINE_ERRORS.test('http://localhost:5180/api/v1/orgs/x/documents/y/collab-ticket')).toBe(false)
   })
 
   it('allows WebKit\'s note about the viewport key interactive-widget in every test', () => {

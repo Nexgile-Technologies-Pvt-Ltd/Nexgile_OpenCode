@@ -491,6 +491,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'skills:orgAdd': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: SAME },
   'skills:orgRemove': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: SAME },
   'skills:mcpList': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
+  'skills:publishToLibrary': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s "Publish to organisation" with its own cloud sign-in (SAG-03); the web app publishes to the Skills Library itself.' },
   'skills:mcpDecide': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Approves an MCP server a skill brings, for every member.' },
   'skills:mcpChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 

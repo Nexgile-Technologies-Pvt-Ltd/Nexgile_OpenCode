@@ -810,6 +810,8 @@ export interface ElectronAPI {
   syncOrgSkills(): Promise<import('@nexgile/shared/skills/org-skills-types').OrgSkillsState>
   addOrgSkillsRepository(input: import('@nexgile/shared/skills/org-skills-types').OrgSkillsRepositoryInput): Promise<{ ok: true; id: string } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
   removeOrgSkillsRepository(id: string): Promise<{ ok: true } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
+  /** Publish to organisation (SAG-03): the skill folder, sent to the organisation's Skills Library with the cloud account */
+  publishSkillToLibrary(workspaceId: string, request: import('@nexgile/shared/skills/library-publish-types').SkillPublishRequest): Promise<import('@nexgile/shared/skills/library-publish-types').SkillPublishResult>
   // Servers started by skills (MCP-11)
   listSkillMcpServers(workspaceId: string): Promise<import('@nexgile/shared/skills/skill-mcp-types').SkillMcpServerEntry[]>
   decideSkillMcp(decision: import('@nexgile/shared/skills/skill-mcp-types').SkillMcpDecision): Promise<number>

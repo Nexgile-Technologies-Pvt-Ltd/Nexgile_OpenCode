@@ -166,3 +166,18 @@ describe('Nexgile Cloud channels on the desktop (HND-03)', () => {
     for (const ch of channels) expect(CLOUD_CHANNELS[ch]).toMatchObject({ host: 'none', status: 'available' })
   })
 })
+
+describe('Skills Library channels (SAG-03)', () => {
+  // Publish to organisation: the desktop's own cloud sign-in sends the tar; the web app publishes from its own page
+  const channel = RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY
+
+  test('skills:publishToLibrary is local only', () => {
+    expect(channel).toBe('skills:publishToLibrary')
+    expect(isLocalOnly(channel)).toBe(true)
+    expect(isRemoteEligible(channel)).toBe(false)
+  })
+
+  test('the cloud table says the web app does not use it', () => {
+    expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'none', status: 'available', kind: 'invoke' })
+  })
+})

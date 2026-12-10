@@ -131,7 +131,9 @@ module "api" {
     cert_ref = module.secrets.secret_refs[local.internal_tls_secrets.cert]
     key_ref  = module.secrets.secret_refs[local.internal_tls_secrets.key]
   }
-  tags = local.tags
+  # Who may start which one-off task of the image (infra/deploy/task.ts).
+  task_commands = module.access.task_commands
+  tags          = local.tags
 }
 
 module "postgres" {
@@ -253,4 +255,23 @@ module "ci_access" {
   env                = var.env
   github_environment = var.env
   tags               = local.tags
+}
+
+# OPS-02 step 8: the operator and read-only support roles (Aryan names the
+# people, #580; until then only the launch-status role starts a task), the
+# one-off tasks each group may start, and the alert when someone takes the
+# break-glass role. The alert goes by email; OPS-04's paging subscribes to its
+# topic by hand, so only the recipients with an @ are passed.
+module "access" {
+  source                = "../../modules/access/${var.cloud}"
+  env                   = var.env
+  cluster_id            = module.cluster.cluster_id
+  operator_principals   = var.access.operator_principals
+  support_principals    = var.access.support_principals
+  launch_status_role_id = module.ci_access.launch_status_role_id
+  alert_recipients      = [for r in var.alert_recipients : r if strcontains(r, "@")]
+  data_key_id           = module.kms.key_ids["data"]
+  database_id           = module.postgres.identifier
+  restore_buckets       = [module.object_storage.bucket_names["objects"]]
+  tags                  = local.tags
 }

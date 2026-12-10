@@ -25,9 +25,10 @@
  *      fake-model task print what they wait for (OPS-04, OPS-08) until those exist;
  *   7. the GitHub deployment (github-deployments.ts).
  * promote (step 6) is promotion-check.ts, the pre-promotion checks other issues register in
- * infra/deploy/promotion-checks/ (each `bun <file> --manifest <file>`, exit 0 to allow), a `cosign copy` of each image
- * by digest from the staging registry to the production registry, then deploy's steps against production with the
- * copied references.
+ * infra/deploy/promotion-checks/ (each `bun <file> --manifest <file>`, exit 0 to allow), the staging images'
+ * signatures, an `oras copy --recursive` of each image by digest from the staging registry to the production registry
+ * (its signature and SBOM attestation come along as referrers), then deploy's steps against production with the
+ * copied references, the copies' signatures first.
  * rollback (step 7) puts the earlier manifest's platform-api image and web entries back and pins the runners to its
  * runner image with no canary. It never runs migrations: the expand-and-contract rules keep earlier code working on
  * the newer schema.
@@ -318,9 +319,13 @@ export function promotePlan(input: Omit<PlanInput, 'env' | 'images'> & { commit:
     checks.length
       ? { name: `Pre-promotion checks (${checks.length})`, commands: checks.map(file => ({ argv: ['bun', file, '--manifest', input.manifestFile] })) }
       : { name: 'Pre-promotion checks: none registered in infra/deploy/promotion-checks/', commands: [] },
+    // The staging images verify before anything is copied; deploy's first step verifies the copies again
+    { ...verifySignatures(input.repo, Object.values(input.manifest.images)), name: 'Verify the signatures of the staging images' },
     {
+      // `oras copy -r` brings the image's referrers (cosign v3's signature and SBOM attestation bundles) along with
+      // the digest; cosign v3's own `copy` is deprecated and its copies verified with neither (OPS-03 evidence)
       name: "Copy each image by digest to production's registry, with its signature and SBOM attestation",
-      commands: Object.entries(input.manifest.images).map(([name, ref]) => ({ argv: ['cosign', 'copy', ref, images[name as keyof typeof images].split('@')[0]!] })),
+      commands: Object.entries(input.manifest.images).map(([name, ref]) => ({ argv: ['oras', 'copy', '--recursive', ref, images[name as keyof typeof images].split('@')[0]!] })),
     },
     ...deployPlan({ ...input, env: 'production', images }),
   ]
@@ -432,7 +437,10 @@ export async function checkIndex(url: string, sha256: string, fetchImpl: typeof 
 export async function main(argv: string[], options: { env?: Record<string, string | undefined>; run?: Runner; out?: (line: string) => void; environmentsDir?: string } = {}): Promise<number> {
   const env = options.env ?? process.env
   const out = options.out ?? console.log
-  const [mode, what, ...rest] = argv
+  // `plan|apply <what> --flags…`; the one-word commands (route, check-index, check-api, check-available) take flags only
+  const [mode, ...after] = argv
+  const what = after[0] !== undefined && !after[0].startsWith('--') ? after[0] : undefined
+  const rest = what === undefined ? after : after.slice(1)
   const flags: Record<string, string> = {}
   for (let i = 0; i < rest.length; i += 2) {
     const flag = rest[i]!
@@ -486,6 +494,10 @@ export async function main(argv: string[], options: { env?: Record<string, strin
     const repo = env.GITHUB_REPOSITORY ?? ''
     const runId = flags['run-id'] ?? env.GITHUB_RUN_ID ?? 'local'
     const base = { env: target, manifest, settings, repo, runId, manifestFile }
+    // A release's images in this environment's registry: staging's, or the copies promotion made
+    const imagesIn = (where: Environment) => where === 'production'
+      ? Object.fromEntries(Object.entries(manifest.images).map(([n, ref]) => [n, productionRef(ref, settings.registry)])) as ReleaseManifest['images']
+      : manifest.images
     let steps: Step[]
     let title: string
     switch (what) {
@@ -499,16 +511,12 @@ export async function main(argv: string[], options: { env?: Record<string, strin
         title = `Promote ${manifest.sha} to production`
         break
       case 'rollback': {
-        // The earlier release's images are in this environment's registry already: staging's, or the copies promotion made
-        const images = target === 'production'
-          ? Object.fromEntries(Object.entries(manifest.images).map(([n, ref]) => [n, productionRef(ref, settings.registry)])) as ReleaseManifest['images']
-          : manifest.images
-        steps = rollbackPlan({ ...base, images })
+        steps = rollbackPlan({ ...base, images: imagesIn(target) })
         title = `Roll ${target} back to ${manifest.sha}`
         break
       }
       case 'runner-promote':
-        steps = runnerPromotePlan(base)
+        steps = runnerPromotePlan({ ...base, images: imagesIn(target) })
         title = `Every wake in ${target} on the runner image of ${manifest.sha}`
         break
       default:

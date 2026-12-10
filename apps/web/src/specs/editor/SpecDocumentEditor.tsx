@@ -562,7 +562,17 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   useEffect(() => {
     const perf = specEditorPerf()
     if (!perf || !editor) return
-    return measureInputToPaint(editor.view.dom, perf)
+    // tiptap mounts the view after the editor exists ('create' follows the mount); its element is there only then
+    let stop: (() => void) | null = null
+    const start = () => {
+      if (stop === null && !editor.isDestroyed) stop = measureInputToPaint(editor.view.dom, perf)
+    }
+    if (editor.isInitialized) start()
+    else editor.on('create', start)
+    return () => {
+      editor.off('create', start)
+      stop?.()
+    }
   }, [editor])
   useEffect(() => {
     const perf = specEditorPerf()

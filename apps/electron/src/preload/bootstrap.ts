@@ -408,7 +408,10 @@ const crafty: CraftyApi = {
   resignKey: (invocationId) => ipcRenderer.invoke('crafty:resignKey', invocationId),
   transform: (request) => ipcRenderer.invoke('crafty:transform', request),
 }
-;(api as ElectronAPI).crafty = crafty
+// Only where main registers the crafty:* IPC (initCrafty runs on macOS): elsewhere every call would reject with
+// "No handler registered", which the release-health capture reported as an error at each start (DSK-16
+// rehearsal). Without it the renderer's Crafty menus and settings render nothing.
+if (process.platform === 'darwin') (api as ElectronAPI).crafty = crafty
 ;(api as ElectronAPI).transferSessionToWorkspace = (sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number) =>
   ipcRenderer.invoke('session:transferToWorkspace', sessionId, targetWorkspaceId, sessionIndex, sessionCount)
 ;(api as ElectronAPI).onTransferProgress = (cb: (progress: { sessionIndex: number; sessionCount: number; chunkSent: number; chunkTotal: number }) => void) => {

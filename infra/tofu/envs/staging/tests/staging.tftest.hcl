@@ -119,6 +119,16 @@ mock_provider "aws" {
       arn = "arn:aws:logs:us-east-2:111111111111:log-group:/nexgile/staging/log-group"
     }
   }
+  mock_resource "aws_sns_topic" {
+    defaults = {
+      arn = "arn:aws:sns:us-east-2:111111111111:nexgile-staging-break-glass"
+    }
+  }
+  mock_resource "aws_cloudwatch_event_rule" {
+    defaults = {
+      arn = "arn:aws:events:us-east-2:111111111111:rule/nexgile-staging-break-glass-assumed"
+    }
+  }
   mock_resource "aws_secretsmanager_secret" {
     defaults = {
       arn = "arn:aws:secretsmanager:us-east-2:111111111111:secret:nexgile/staging/secret-AbCdEf"
@@ -171,6 +181,14 @@ mock_provider "kubernetes" {}
 
 # Certificates: CloudFront takes them only from us-east-1, the load balancer
 # only from the environment's region.
+# The mock gives every IAM role one ARN; access checks that the role it lets
+# into the cluster for the launch check is ci-access's.
+override_resource {
+  target = module.ci_access.aws_iam_role.launch_status
+  values = {
+    arn = "arn:aws:iam::111111111111:role/nexgile-staging-launch-status"
+  }
+}
 override_resource {
   target = module.dns.aws_acm_certificate.this
   values = {
@@ -317,6 +335,34 @@ run "staging_runs_on_aws_in_us_east_2_with_d2s_domains" {
   assert {
     condition     = length(module.budgets.alerts) == 4 && contains([for a in module.budgets.alerts : a.amount_usd], 500)
     error_message = "The budget is the one Aryan sets, with alerts at 50, 80 and 100 percent and on the forecast."
+  }
+}
+
+run "until_aryan_names_people_only_the_launch_check_starts_a_task" {
+  command = plan
+
+  assert {
+    condition     = module.access.operator_role_id == "" && module.access.support_role_id == "" && jsonencode(module.access.task_commands) == jsonencode({ "nexgile:launch-status" = [{ command = ["bun", "scripts/launch-status.ts"], args = false }] })
+    error_message = "With no operator or support named (#580), nobody takes those roles and only the launch-status role starts a task: the launch status."
+  }
+  assert {
+    condition     = module.access.break_glass_alert_id == "arn:aws:sns:us-east-2:111111111111:nexgile-staging-break-glass"
+    error_message = "Taking the break-glass role raises the alert on the environment's topic, which the ops email and OPS-04's paging take."
+  }
+}
+
+run "the_people_aryan_names_take_the_operator_and_support_roles" {
+  command = plan
+  variables {
+    access = {
+      operator_principals = ["arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/us-east-2/AWSReservedSSO_NexgileOperator_0123456789abcdef"]
+      support_principals  = ["arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/us-east-2/AWSReservedSSO_NexgileSupport_0123456789abcdef"]
+    }
+  }
+
+  assert {
+    condition     = module.access.operator_role_id != "" && module.access.support_role_id != "" && sort(keys(module.access.task_commands)) == tolist(["nexgile:launch-status", "nexgile:operators"])
+    error_message = "Operators and support get their roles; operators start the admin command and the launch status."
   }
 }
 

@@ -43,3 +43,7 @@ cluster = { kubernetes_version = "1.37", admin_identities = [] }
 
 monthly_budget_usd = null # D2 suggests 500
 alert_recipients   = []   # the ops email and the on-call channel (OPS-04)
+
+# OPS-02 step 8: the IAM roles of IAM Identity Center's permission sets for the
+# operators and the support people Aryan names (#580).
+access = { operator_principals = [], support_principals = [] }

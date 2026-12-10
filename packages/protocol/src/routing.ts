@@ -72,6 +72,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // skills — local filesystem actions (guarded for remote)
   RPC_CHANNELS.skills.OPEN_EDITOR,
   RPC_CHANNELS.skills.OPEN_FINDER,
+  // skills — Publish to organisation: this computer's skill folder, sent with this computer's cloud account (SAG-03)
+  RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY,
 
   // plugins — reveal folder in the local OS (guarded for remote)
   RPC_CHANNELS.plugins.OPEN_FOLDER,

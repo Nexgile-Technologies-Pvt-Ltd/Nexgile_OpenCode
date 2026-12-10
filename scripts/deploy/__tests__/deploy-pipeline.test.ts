@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DirectoryStore } from '../../release/store.ts'
 import { applyPlan, checkApi, checkIndex, deployPlan, main as deployMain, productionRef, promotePlan, promotionChecks, route, readEnvironment, renderPlan, rollbackPlan, runnerPromotePlan, type Command, type EnvironmentSettings } from '../deploy.ts'
-import { main as recordMain, recordDeployment, successfulDeployment, type GitHubApi } from '../github-deployments.ts'
+import { main as recordMain, currentDeployment, recordDeployment, successfulDeployment, type GitHubApi } from '../github-deployments.ts'
 import { buildManifest, main as manifestMain, manifestProblems, migrationNames, readManifest, sameRelease, type ReleaseManifest } from '../manifest.ts'
 import { checkPromotion, codeOwnersOf, codeOwnersPatternMatches } from '../promotion-check.ts'
 import { buildFiles, goLive, headerDifferences, main as webMain, stageWithList, KEEP_RELEASES, RELEASES_INDEX } from '../web-publish.ts'
@@ -348,6 +348,14 @@ describe('github-deployments.ts (step 4.8) against a fake GitHub API', () => {
       expect((state.state.deployments[0]!.payload as { manifest: { images: unknown } }).manifest.images).toEqual(IMAGES)
       expect((state.state.deployments[0]!.payload as { waiting: string[] }).waiting).toEqual([])
       expect((await successfulDeployment(api, 'o/r', 'staging', SHA))?.id).toBe(id)
+      // What staging serves now: the newest deployment whose newest status is success
+      expect((await currentDeployment(api, 'o/r', 'staging'))?.sha).toBe(SHA)
+      expect(await currentDeployment(api, 'o/r', 'production')).toBeNull()
+      const output = join(work, 'current-output.txt')
+      const said: string[] = []
+      expect(await recordMain(['current', '--environment', 'staging', '--github-output', output], { GITHUB_TOKEN: 'fake-token', GITHUB_REPOSITORY: 'o/r', GITHUB_API_URL: github.url }, undefined, l => said.push(l))).toBe(0)
+      expect(readFileSync(output, 'utf8')).toBe(`sha=${SHA}\n`)
+      expect(said).toEqual([`staging serves ${SHA} (deployment ${id})`])
       // The command records the steps that still wait; a --waiting that is not a list of names is refused
       expect(await recordMain(['record', '--manifest', writeManifest(state.manifest), '--environment', 'staging', '--state', 'success', '--waiting', '["Smoke: the fake model (waits for OPS-08)"]'], { GITHUB_TOKEN: 'fake-token', GITHUB_REPOSITORY: 'o/r', GITHUB_API_URL: github.url }, undefined, () => {})).toBe(0)
       expect((state.state.deployments.at(-1)!.payload as { waiting: string[] }).waiting).toEqual(['Smoke: the fake model (waits for OPS-08)'])
@@ -436,13 +444,17 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(() => deployPlan({ env: 'staging', manifest, settings: staging, repo: 'o/r', runnerStable: `${REGISTRY}/cloud-runner:stable`, runId: '1', manifestFile: 'm.json' })).toThrow('--runner-stable')
   })
 
-  test("production: the promotion check, a cosign copy by digest, then production's deploy with the copies and 2 pods", () => {
+  test("production: the promotion check, the staging signatures, a copy by digest with its referrers, then production's deploy with the copies and 2 pods", () => {
     const manifest = manifestFor(SHA)
     const steps = promotePlan({ manifest, settings: production, repo: 'o/r', runnerStable: `${PROD_REGISTRY}/cloud-runner@${digest('9')}`, runId: '7', manifestFile: 'm.json', commit: MERGE, promotionChecks: ['infra/deploy/promotion-checks/isolation-run.ts'] })
     const commands = argvs(steps)
     expect(commands[0]).toBe(`bun scripts/deploy/promotion-check.ts --commit ${MERGE} --manifest m.json`)
     expect(commands[1]).toBe('bun infra/deploy/promotion-checks/isolation-run.ts --manifest m.json')
-    expect(commands[2]).toBe(`cosign copy ${IMAGES['platform-api']} ${PROD_REGISTRY}/platform-api`)
+    expect(commands[2]).toStartWith(`cosign verify ${IMAGES['platform-api']} --certificate-identity-regexp `)
+    expect(commands[4]).toBe(`oras copy --recursive ${IMAGES['platform-api']} ${PROD_REGISTRY}/platform-api`)
+    expect(commands[5]).toBe(`oras copy --recursive ${IMAGES['cloud-runner']} ${PROD_REGISTRY}/cloud-runner`)
+    // Then the copies verify, before migrations
+    expect(commands[6]).toStartWith(`cosign verify ${PROD_REGISTRY}/platform-api@${digest('1')} `)
     expect(commands).toContain(`kubectl set image --namespace nexgile-platform-api deployment/platform-api platform-api=${PROD_REGISTRY}/platform-api@${digest('1')}`)
     expect(commands).toContain('bun scripts/deploy/deploy.ts check-available --namespace nexgile-platform-api --deployment platform-api --min 2')
     // No fake-model task in production
@@ -484,6 +496,17 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(lines[0]).toContain("waits for OPS-04's runner alerts; the steps after it need it, so nothing more runs")
   })
 
+  test("runner-promote and rollback in production use the copies in production's registry", async () => {
+    const file = writeManifest(manifestFor(SHA))
+    for (const what of ['runner-promote', 'rollback']) {
+      const lines: string[] = []
+      expect(await deployMain(['plan', what, '--env', 'production', '--manifest', file], { env: { ...vars, GITHUB_REPOSITORY: 'o/r' }, run: () => { throw new Error('nothing runs in a plan') }, out: l => lines.push(l) })).toBe(0)
+      const text = lines.join('\n')
+      expect(text).toContain(`${PROD_REGISTRY}/cloud-runner@${digest('2')}`)
+      expect(text).not.toContain(`${REGISTRY}/`)
+    }
+  })
+
   test('route: a push that adds only a promotion file promotes that release; anything else deploys to staging', async () => {
     expect(route([PROMOTION])).toEqual({ kind: 'promote', sha: SHA })
     expect(route(['apps/web/src/main.tsx'])).toEqual({ kind: 'staging' })
@@ -494,7 +517,7 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     const output = join(work, 'route-output.txt')
     writeFileSync(files, `${PROMOTION}\n`)
     const lines: string[] = []
-    expect(await deployMain(['route', 'x', '--files', files, '--github-output', output], { out: l => lines.push(l) })).toBe(0)
+    expect(await deployMain(['route', '--files', files, '--github-output', output], { out: l => lines.push(l) })).toBe(0)
     expect(readFileSync(output, 'utf8')).toBe(`kind=promote\nsha=${SHA}\n`)
     expect(lines).toEqual([`Promote ${SHA} to production`])
   })
@@ -541,6 +564,18 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
       expect(await checkIndex(base, '0'.repeat(64))).toContain('the manifest names')
       expect(await checkApi(`${base}/api/v1/orgs`)).toBeNull()
       expect(await checkApi(base)).toContain("not platform-api's JSON 401")
+      // As the plan runs them: the command, then its flags
+      const lines: string[] = []
+      expect(await deployMain(['check-index', '--url', base, '--sha256', createHash('sha256').update(index).digest('hex')], { out: l => lines.push(l) })).toBe(0)
+      expect(await deployMain(['check-api', '--url', `${base}/api/v1/orgs`], { out: l => lines.push(l) })).toBe(0)
+      expect(lines).toEqual([`${base} serves the release's index.html`, `${base}/api/v1/orgs: platform-api answers through the CDN`])
+      const quiet = console.error
+      console.error = () => {}
+      try {
+        expect(await deployMain(['check-index', '--url', base, '--sha256', '0'.repeat(64)], { out: () => {} })).toBe(2)
+      } finally {
+        console.error = quiet
+      }
     } finally {
       server.stop(true)
     }

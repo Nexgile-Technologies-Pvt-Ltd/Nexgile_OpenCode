@@ -413,9 +413,11 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   // WEB-09: a download of the runner file; the path with Copy path and Download
   openFile: BROWSER,
   showInFolder: BROWSER,
-  // skills (2)
+  // skills (3)
   openSkillInEditor: DESKTOP_ONLY,
   openSkillInFinder: DESKTOP_ONLY,
+  // SAG-03: the desktop's "Publish to organisation" with its own cloud sign-in; the web app publishes from its Skills Library page
+  publishSkillToLibrary: REPLACED,
   // specs (2)
   openSpecInEditor: DESKTOP_ONLY,
   openSpecInFinder: DESKTOP_ONLY,

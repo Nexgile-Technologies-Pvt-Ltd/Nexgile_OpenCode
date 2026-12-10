@@ -44,3 +44,23 @@ output "nat_egress_ips" {
   description = "Addresses to publish for customers who allow-list."
   value       = module.network.nat_egress_ips
 }
+
+output "operator_role_id" {
+  description = "The role the operators take (OPS-02 step 8); empty until Aryan names them."
+  value       = module.access.operator_role_id
+}
+
+output "support_role_id" {
+  description = "The read-only support role (OPS-02 step 8); empty until Aryan names its people."
+  value       = module.access.support_role_id
+}
+
+output "break_glass_alert_id" {
+  description = "The topic every break-glass session is announced on; OPS-04's paging subscribes to it by hand."
+  value       = module.access.break_glass_alert_id
+}
+
+output "launch_status_role_id" {
+  description = "The role the weekly Launch check takes for the launch status (the repository variable NEXGILE_LAUNCH_STATUS_ROLE_ARN, production's)."
+  value       = module.ci_access.launch_status_role_id
+}

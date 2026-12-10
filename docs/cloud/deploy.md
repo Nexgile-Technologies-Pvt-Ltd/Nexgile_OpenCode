@@ -155,7 +155,7 @@ without touching the cloud.
 |---|---|---|
 | 1 | `manifest.ts build` | the release manifest `deploy/manifests/<sha>.json`: both images by digest, both web builds (their prefix, the SHA-256 of `index.html` and the `NEXGILE_WEB_PUBLIC_*` values), the frames builds, the migration files in order, the SBOM file names |
 | 4.1 | `web-publish.ts stage` | uploads the staging and production web and frames builds into their release folders (`web/<sha>/<env>/`, `frames/<sha>/<env>/`); nothing users load changes. Promotion copies the production build; nothing is rebuilt |
-| 4.2 | cosign | keyless signing through GitHub OIDC, the CycloneDX SBOM attached as an attestation |
+| 4.2 | cosign | keyless signing through GitHub OIDC, the CycloneDX SBOM attached as an attestation (cosign and oras are built from their Go modules at pinned versions by `scripts/deploy/install-tools.sh`) |
 | 4.3 to 4.8 | `deploy.ts apply deploy --env staging` | the deploy itself, below |
 | 5 | `migrations-forward.ts` | the migrations from the previous release's schema, [below](#migrations-forward-from-the-previous-release) |
 
@@ -261,11 +261,18 @@ promotion unless:
 
 Then `deploy.ts promote` runs the pre-promotion checks other issues register in
 [`infra/deploy/promotion-checks/`](../../infra/deploy/promotion-checks/README.md) (OPS-12 adds its isolation run),
-copies each image by digest from the staging registry to production's with `cosign copy` (the signature and SBOM
-attestation come along), and runs the deploy's steps against production with the copies: signatures, migrations,
+verifies the staging images' signatures, copies each image by digest from the staging registry to production's with
+`oras copy --recursive` (the image's referrers, which are cosign's signature and SBOM attestation, come along), and
+runs the deploy's steps against production with the copies: their signatures, migrations,
 the rolling update with at least 2 pods, the production web build staged in the staging run, the runner canary,
 the smoke tests without the fake model, and the record. `deploy.ts deploy --env production` is refused: production
 is reached only through `promote`.
+
+Why not `cosign copy`: cosign v3 keeps signatures and attestations in its new bundle format, as OCI referrers of the
+image, and its own `copy` is deprecated. Between two local registries, a `cosign copy` of a signed and attested
+image kept the digest, but `cosign verify` and `cosign verify-attestation` found nothing on the copy; after
+`oras copy --recursive` both verified. A copy that loses its signature still cannot deploy: production's first step
+verifies it.
 
 ### Rollback
 
@@ -284,9 +291,28 @@ on its own. On a push to `main`, `deploy.ts route` reads the files the push chan
 The promotion job takes the release's manifest and production web build from the artefacts of the staging run of
 that commit (kept 90 days), so only a release built in the last 90 days can be promoted.
 
+No third-party action gets a deploy job's token. `scripts/deploy/aws-oidc.ts` exchanges the job's GitHub OIDC
+token for the environment's deploy role with STS (the role's trust policy names this repository, `main` and the
+environment), and `scripts/deploy/install-tools.sh` builds cosign and oras from their Go modules at pinned
+versions, checked against Go's checksum database. Until the repository variable `NEXGILE_CLOUD_DEPLOY` is `on`
+(#580 A: staging applied and its deploy role in place), a push to `main` builds nothing and the deploy jobs are
+skipped with a note, so `main` stays green.
+
 ### What waits for the owner
 
 The OIDC deploy roles per environment (OPS-02; staging's is a GitHub OIDC trust in the AWS account `nexgile-staging`),
 the GitHub environments' variables from OPS-02's outputs, GitHub Team for the promotion ruleset, the staging test
 accounts (`NEXGILE_STAGING_TEST_USERS`, on the account server) and the test GitHub organisation for SPC-18's staging
 run (#580). M4 (the nightly drift job, the staging clean-up and `docs/runbooks/deploy-and-rollback.md`) follows.
+
+What `cloud-deploy.yml` and `cloud-rollback.yml` read. All of it is GitHub variables; no job uses a secret.
+
+| Where | Variable | What |
+|---|---|---|
+| `staging` environment | `NEXGILE_STAGING_DEPLOY_ROLE` | the ARN of the GitHub OIDC deploy role in `nexgile-staging` |
+| | `NEXGILE_STAGING_REGISTRY` | the ECR registry host and prefix the images are pushed to |
+| | `NEXGILE_STAGING_WEB_BUCKET`, `NEXGILE_STAGING_FRAMES_BUCKET` | the `web-static` and `web-frames` buckets |
+| | `NEXGILE_STAGING_OPS_BUCKET` (optional) | where each release's manifest is kept besides the workflow artefact |
+| `production` environment (deployment branch `main` only) | `NEXGILE_PRODUCTION_DEPLOY_ROLE`, `NEXGILE_PRODUCTION_REGISTRY`, `NEXGILE_PRODUCTION_WEB_BUCKET`, `NEXGILE_PRODUCTION_FRAMES_BUCKET` | as staging's; production's deploy role must also pull from staging's registry, because promotion copies the images (the manifest comes from the staging run's artefact, so production needs no ops bucket) |
+| repository | `NEXGILE_STAGING_DOMAIN`, `NEXGILE_STAGING_FRAMES_DOMAIN`, `NEXGILE_PRODUCTION_DOMAIN`, `NEXGILE_PRODUCTION_FRAMES_DOMAIN` | the domains the web builds are made for (Cloud CI already reads the staging two) |
+| repository | `NEXGILE_CLOUD_DEPLOY` | `on` once the rows above are set; until then a push to `main` deploys nothing |

@@ -88,7 +88,10 @@ async function pasteImage(page: Page, name: string, bytes: Buffer): Promise<void
     const target = document.querySelector('[data-spec-editor-content]')!
     const data = new DataTransfer()
     data.items.add(new File([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], name, { type: 'image/png' }))
-    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    // Firefox's ClipboardEvent drops the clipboardData it is given: set it on the event (as pasteHtml does)
+    const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+    if (event.clipboardData !== data) Object.defineProperty(event, 'clipboardData', { value: data })
+    target.dispatchEvent(event)
   }, { name, base64: bytes.toString('base64') })
 }
 
@@ -230,7 +233,7 @@ test('AC16: an attachment URL of another organisation or project shows a placeho
 
 // ---- AC4, AC5 ----
 
-test('AC4, AC5: a Commenter replies with two images and a Viewer sees both thumbnails; an Editor attaches a log to a work item, listed and downloaded with the same bytes', async ({ browser, specsTeam }) => {
+test('AC4, AC5: a Commenter replies with two images and a Viewer sees both thumbnails; an Editor attaches a log to a work item, listed and downloaded with the same bytes', async ({ browser, browserName, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }, { email: EDITOR, orgRole: 'editor' }])
   const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter', [VIEWER]: 'viewer', [EDITOR]: 'editor' })
   const thread: SpecCommentThread = await clientOf(team, team.people[EDITOR]!).call('specs.comments.createThread', {
@@ -282,6 +285,16 @@ test('AC4, AC5: a Commenter replies with two images and a Viewer sees both thumb
   // listed for the item, and the download is the same bytes
   const listed = await clientOf(team, team.people[VIEWER]!).call('specs.attachments.listForItem', { params: { orgId: team.orgId, key: item.key } })
   expect(listed.items.map(a => [a.name, a.status, a.sizeBytes])).toEqual([['flicker.log', 'ready', log.length]])
+  if (browserName === 'webkit') {
+    // Playwright's WebKit shows a text/plain file in the tab even when it is sent as an attachment (Safari saves it):
+    // there, the response the link opened carries the same check, its Content-Disposition and its bytes
+    const opened = editor.waitForResponse(r => r.request().isNavigationRequest() && r.request().frame() === editor.mainFrame() && r.status() === 200)
+    await row.locator('[data-item-attachment-link]').click()
+    const file = await opened
+    expect(file.headers()['content-disposition']).toMatch(/^attachment;/)
+    expect(sha256(await file.body())).toBe(sha256(log))
+    return
+  }
   const download = editor.waitForEvent('download')
   await row.locator('[data-item-attachment-link]').click()
   const saved = await (await download).path()
@@ -299,6 +312,9 @@ test('AC11, AC14: storage full and uploads paused say so; storage unreachable sh
   // the refusals and the unreachable storage, as the browser logs them
   team.people[EDITOR]!.consoleGuard.allow(/\/spec-projects\/[0-9a-f-]+\/attachments$/)
   team.people[EDITOR]!.consoleGuard.allow(/ERR_CONNECTION_REFUSED/)
+  // Firefox writes the refused PUT to the object store (another origin) as a cross-origin request that did not succeed
+  const storageOrigin = new URL(stack.objectStorage).origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  team.people[EDITOR]!.consoleGuard.allow(new RegExp(`^\\[JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at ${storageOrigin}/\\S+\\. \\(Reason: CORS request did not succeed\\)`))
   await openDocument(editor, team, target, 'requirements')
   await openDocument(owner, team, target, 'requirements')
 

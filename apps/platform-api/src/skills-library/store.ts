@@ -356,8 +356,8 @@ export function libraryRevision(skills: ReadonlyArray<{ name: string; sha256: st
 export async function librarySkillList(tx: OrgTx, target: { userId: string } | { workspaceId: string }): Promise<LibrarySkillList> {
   const userId = 'userId' in target ? target.userId : null
   const workspaceId = 'workspaceId' in target ? target.workspaceId : null
-  const rows = await tx.named('skills_library.loaded')<{ name: string; version: number; sha256: string; size_bytes: number }>`
-    select s.name, v.version, v.sha256, v.size_bytes
+  const rows = await tx.named('skills_library.loaded')<{ id: string; name: string; version: number; sha256: string; size_bytes: number }>`
+    select s.id, s.name, v.version, v.sha256, v.size_bytes
     from library_skills s
       join lateral (
         select version, sha256, size_bytes from library_skill_versions v
@@ -371,6 +371,6 @@ export async function librarySkillList(tx: OrgTx, target: { userId: string } | {
           and (i.user_id = ${userId}::uuid or i.workspace_id = ${workspaceId}::uuid)))
     order by s.name
     limit ${LIBRARY_LIST_MAX}`
-  const skills = rows.map((r) => ({ name: r.name, version: r.version, sha256: r.sha256, sizeBytes: r.size_bytes }))
+  const skills = rows.map((r) => ({ skillId: r.id, name: r.name, version: r.version, sha256: r.sha256, sizeBytes: r.size_bytes }))
   return { revision: libraryRevision(skills), skills }
 }
