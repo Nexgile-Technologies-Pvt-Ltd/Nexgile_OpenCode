@@ -1,6 +1,7 @@
 /**
- * DSK-02: .github/workflows/windows-signing.yml signs with the self-signed test certificate on GitHub-hosted Windows
- * runners only, with no environment and no secret, and checks, installs and starts what it signed.
+ * .github/workflows/windows-signing.yml signs with the self-signed test certificate on GitHub-hosted Windows runners
+ * only, with no environment and no secret: `sign` checks, installs and starts what it signed (DSK-02), `update` updates
+ * it from a local release site through a staged rollout and refuses another publisher's update (DSK-05).
  */
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -13,9 +14,11 @@ const text = readFileSync(PATH, 'utf8')
 const workflow = yaml.load(text) as { on: Record<string, any>; jobs: Record<string, any> }
 /** The workflow without its comments (which explain what it never does) */
 const code = JSON.stringify(workflow)
+type Step = { name?: string; run?: string; if?: string; uses?: string; id?: string; env?: Record<string, string> }
 const job = workflow.jobs.sign
-const steps = job.steps as Array<{ name?: string; run?: string; if?: string; uses?: string; env?: Record<string, string> }>
-const index = (name: RegExp) => steps.findIndex(s => name.test(String(s.name ?? '')))
+const steps = job.steps as Step[]
+const index = (name: RegExp, list: Step[] = steps) => list.findIndex(s => name.test(String(s.name ?? '')))
+const MATRIX = [{ os: 'windows-latest', arch: 'x64' }, { os: 'windows-11-arm', arch: 'arm64' }]
 
 describe('windows-signing.yml (DSK-02)', () => {
   it('follows the workflow rules', () => {
@@ -23,22 +26,25 @@ describe('windows-signing.yml (DSK-02)', () => {
   })
 
   it('runs on GitHub-hosted windows-latest (x64) and windows-11-arm (arm64) only, with no environment', () => {
-    expect(Object.keys(workflow.jobs)).toEqual(['sign'])
-    expect(job['runs-on']).toBe('${{ matrix.os }}')
-    expect(job.strategy.matrix.include).toEqual([{ os: 'windows-latest', arch: 'x64' }, { os: 'windows-11-arm', arch: 'arm64' }])
-    expect(job.environment).toBeUndefined()
+    expect(Object.keys(workflow.jobs)).toEqual(['sign', 'update'])
+    for (const j of Object.values(workflow.jobs)) {
+      expect(j['runs-on']).toBe('${{ matrix.os }}')
+      expect(j.strategy.matrix.include).toEqual(MATRIX)
+      expect(j.environment).toBeUndefined()
+      expect(j.env.NEXGILE_TEST_SIGNING).toBe('1')
+    }
     expect(code).not.toContain('NEXGILE_WIN_RUNNER')
     expect(code).not.toContain('self-hosted')
   })
 
   it('reads no secret but the job token, and never the release signing settings', () => {
-    expect([...code.matchAll(/secrets\.(\w+)/g)].map(m => m[1])).toEqual(['GITHUB_TOKEN'])
+    expect([...new Set([...code.matchAll(/secrets\.(\w+)/g)].map(m => m[1]))]).toEqual(['GITHUB_TOKEN'])
     expect(code).not.toMatch(/vars\.|WIN_CSC_LINK|AZURE_CLIENT_SECRET/)
     expect(job.env).toEqual({ NEXGILE_TEST_SIGNING: '1' })
   })
 
   it('makes the certificate, builds without --release, checks, installs and starts the app, then removes it', () => {
-    const order = [/^Make a self-signed/, /^Build, signed/, /^Check signatures/, /^signtool verify/, /^Install \(/, /^Start the installed app/, /^Remove the test certificate/].map(index)
+    const order = [/^Make a self-signed/, /^Build, signed/, /^Check signatures/, /^signtool verify/, /^Install \(/, /^Start the installed app/, /^Remove the test certificate/].map(n => index(n))
     expect(order.every(i => i >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(steps[order[0]!]!.run).toBe('bun scripts/release/test-signing.ts cert --github-env "$GITHUB_ENV"')
@@ -51,6 +57,21 @@ describe('windows-signing.yml (DSK-02)', () => {
     expect(steps[order[5]!]!.env).toMatchObject({ NEXGILE_E2E_APP_EXECUTABLE: '${{ steps.install.outputs.executable }}', NEXGILE_E2E_PACKAGE_TYPE: 'nsis' })
     expect(steps[order[6]!]!.if).toBe("${{ always() && env.NEXGILE_WIN_CERT_SHA1 != '' }}")
     expect(code).not.toContain('--release')
+  })
+
+  it('update: signs A and B with the test certificate, publishes them to a local release site and runs the rollout and refusal tests', () => {
+    const update = workflow.jobs.update.steps as Step[]
+    const order = [/^Make a self-signed/, /^Make a throwaway update key/, /^Build version B$/, /^Build version A$/, /^Start a local release site/, /^Publish A, then B/, /^Install version A/, /^Staged rollout/, /^Uninstall/, /^Build version A expecting another publisher/, /^A refuses B/, /^Stop the release site/].map(n => index(n, update))
+    expect(order.every(i => i >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    const step = (n: RegExp) => update[index(n, update)]!
+    expect(step(/^Start a local release site/).run).toBe('bun scripts/release/local-release-site.ts start --data "$RUNNER_TEMP/release-site" --github-env "$GITHUB_ENV"')
+    expect(step(/^Publish A, then B/).run).toContain('--version "$B" --channel stable --rollout 10')
+    expect(step(/^Staged rollout/).run).toContain('-g "follows a staged rollout"')
+    expect(step(/^Staged rollout/).env).toMatchObject({ NEXGILE_E2E_PACKAGE_TYPE: 'nsis', NEXGILE_E2E_ROLLOUT_SITE: '${{ env.NEXGILE_SITE_URL }}', NEXGILE_E2E_EXPECT_PUBLISHER_CHECK: '1' })
+    expect(step(/^Build version A expecting another publisher/).run).toContain("NEXGILE_WIN_PUBLISHER_NAME='Not The Nexgile Code Publisher' bun run scripts/build.ts")
+    expect(step(/^A refuses B/).env).toMatchObject({ NEXGILE_E2E_UPDATE_EXPECT: 'refused-publisher' })
+    expect(step(/^Stop the release site/).if).toBe('${{ always() }}')
   })
 
   it('runs by hand, weekly, and when the signing code on main changes', () => {

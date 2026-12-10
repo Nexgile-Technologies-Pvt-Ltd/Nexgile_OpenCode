@@ -127,3 +127,171 @@ jobs:
           path: |
             apps/electron/e2e/test-results
             apps/electron/e2e/blob-report
+
+  # DSK-05: the same certificate signs versions A and B; a local release site (SeaweedFS, the local stack's S3 server,
+  # scripts/release/local-release-site.ts) serves them as code.nexgile.com would, published with publish.ts and moved
+  # with rollout.ts. The installed A is held at 10%, updates to B at 50%, has no share left at 100%, and stays on B
+  # after the way back (--point-latest-to A). Then a build of A that expects another publisher refuses B.
+  update:
+    name: Update from a local release site (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    # Three builds, the rollout test and the refusal test
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+          - os: windows-11-arm
+            arch: arm64
+    env:
+      NEXGILE_TEST_SIGNING: "1"
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Make a self-signed code signing certificate, trusted on this runner only
+        shell: bash
+        run: bun scripts/release/test-signing.ts cert --github-env "$GITHUB_ENV"
+
+      # DSK-15: A and B trust a throwaway update key (public part in resources/update-keys, untracked); publish.ts
+      # signs each release's SHA256SUMS with it
+      - name: Make a throwaway update key
+        shell: bash
+        run: bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --github-env "$GITHUB_ENV"
+
+      - name: Versions A and B
+        id: versions
+        shell: bash
+        run: |
+          a="$(node -p "require('./apps/electron/package.json').version")"
+          b="$(bun scripts/release/update-e2e.ts version "$a" "$GITHUB_RUN_NUMBER")"
+          echo "Version A (installed): $a, version B (the update): $b"
+          echo "a=$a" >> "$GITHUB_OUTPUT"
+          echo "b=$b" >> "$GITHUB_OUTPUT"
+
+      - name: Build version B
+        shell: bash
+        run: |
+          bun run release "$B"
+          bun run scripts/build.ts --platform=win32 --arch="$ARCH"
+          mkdir -p "$RUNNER_TEMP/build-b"
+          cp apps/electron/release/*.exe apps/electron/release/*.blockmap apps/electron/release/latest*.yml "$RUNNER_TEMP/build-b/"
+          git checkout -- .
+          git diff --exit-code
+        env:
+          B: ${{ steps.versions.outputs.b }}
+
+      - name: Build version A
+        shell: bash
+        run: |
+          bun run scripts/build.ts --platform=win32 --arch="$ARCH"
+          mkdir -p "$RUNNER_TEMP/build-a"
+          cp apps/electron/release/*.exe apps/electron/release/*.blockmap apps/electron/release/latest*.yml "$RUNNER_TEMP/build-a/"
+
+      # Writes NEXGILE_RELEASES_S3_* and NEXGILE_SITE_URL (the bucket's URL) to GITHUB_ENV
+      - name: Start a local release site
+        shell: bash
+        run: bun scripts/release/local-release-site.ts start --data "$RUNNER_TEMP/release-site" --github-env "$GITHUB_ENV"
+
+      - name: Publish A, then B to 10% of installs
+        shell: bash
+        run: |
+          bun run scripts/release/publish.ts --artifacts "$RUNNER_TEMP/build-a" --version "$A" --channel stable --verify-url "$NEXGILE_SITE_URL"
+          bun run scripts/release/publish.ts --artifacts "$RUNNER_TEMP/build-b" --version "$B" --channel stable --rollout 10 --verify-url "$NEXGILE_SITE_URL"
+        env:
+          A: ${{ steps.versions.outputs.a }}
+          B: ${{ steps.versions.outputs.b }}
+
+      - name: Install version A (per-user)
+        id: install
+        shell: pwsh
+        run: |
+          $installer = Join-Path $PWD "apps/electron/release/Nexgile-Code-$env:ARCH.exe"
+          Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser' -Wait
+          $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "Nexgile Code.exe was not installed under $env:LOCALAPPDATA\Programs" }
+          "executable=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # --retries=0: the test changes the installed app and the site
+      - name: Staged rollout, 10%, 50%, 100% and the way back (installed-package.e2e.ts)
+        shell: bash
+        timeout-minutes: 45
+        run: bun run test:e2e installed-package --retries=0 -g "follows a staged rollout"
+        env:
+          PLAYWRIGHT_LIST_PRINT_STEPS: "1"
+          NEXGILE_E2E_APP_EXECUTABLE: ${{ steps.install.outputs.executable }}
+          NEXGILE_E2E_PACKAGE_TYPE: nsis
+          NEXGILE_E2E_ROLLOUT_SITE: ${{ env.NEXGILE_SITE_URL }}
+          NEXGILE_E2E_UPDATE_VERSION: ${{ steps.versions.outputs.b }}
+          NEXGILE_E2E_EXPECT_PUBLISHER_CHECK: "1"
+
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $uninstaller = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Uninstall Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $uninstaller) { throw 'No Uninstall Nexgile Code.exe under LOCALAPPDATA\Programs' }
+          $app = Join-Path $uninstaller.DirectoryName 'Nexgile Code.exe'
+          Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S', '/currentuser' -Wait
+          # The uninstaller hands over to a copy of itself in TEMP, so wait for the app to go
+          for ($i = 0; $i -lt 60 -and (Test-Path -LiteralPath $app); $i++) { Start-Sleep -Seconds 2 }
+          if (Test-Path -LiteralPath $app) { throw "$app is still there" }
+
+      # The update site of the refusal test: B laid out as releases/latest/ (its SHA256SUMS signed with the same key)
+      - name: Build version A expecting another publisher, and install it
+        id: install-wrong
+        shell: bash
+        run: |
+          NEXGILE_WIN_PUBLISHER_NAME='Not The Nexgile Code Publisher' bun run scripts/build.ts --platform=win32 --arch="$ARCH"
+          bun run scripts/release/publish.ts --artifacts "$RUNNER_TEMP/build-b" --version "$B" --channel stable --dry-run "$RUNNER_TEMP/update-site"
+          pwsh -NoProfile -Command "Start-Process -FilePath 'apps/electron/release/Nexgile-Code-$ARCH.exe' -ArgumentList '/S', '/currentuser' -Wait"
+          exe="$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -name 'Nexgile Code.exe' | head -n 1)"
+          test -n "$exe"
+          echo "executable=$exe" >> "$GITHUB_OUTPUT"
+        env:
+          B: ${{ steps.versions.outputs.b }}
+
+      - name: A refuses B, signed by another publisher (installed-package.e2e.ts)
+        shell: bash
+        timeout-minutes: 20
+        run: bun run test:e2e installed-package --retries=0 -g "refuses an update that is not signed by the application owner"
+        env:
+          PLAYWRIGHT_LIST_PRINT_STEPS: "1"
+          NEXGILE_E2E_APP_EXECUTABLE: ${{ steps.install-wrong.outputs.executable }}
+          NEXGILE_E2E_PACKAGE_TYPE: nsis
+          NEXGILE_E2E_UPDATE_DIR: ${{ runner.temp }}/update-site/releases/latest
+          NEXGILE_E2E_UPDATE_VERSION: ${{ steps.versions.outputs.b }}
+          NEXGILE_E2E_UPDATE_EXPECT: refused-publisher
+
+      - name: Stop the release site and remove the test certificate
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          bun scripts/release/local-release-site.ts stop --data "$RUNNER_TEMP/release-site" || true
+          if [ -n "${NEXGILE_WIN_CERT_SHA1:-}" ]; then bun scripts/release/test-signing.ts remove; fi
+
+      - name: Keep the test output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-update-${{ matrix.arch }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            apps/electron/e2e/test-results
+            apps/electron/e2e/blob-report
+            ${{ runner.temp }}/release-site/weed.log
