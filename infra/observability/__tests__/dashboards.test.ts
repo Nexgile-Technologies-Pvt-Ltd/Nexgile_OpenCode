@@ -73,6 +73,7 @@ describe('dashboards', () => {
     for (const def of DASHBOARDS) {
       const json = dashboardJson(def) as { annotations: { list: Array<{ name: string; target?: { tags: string[] } }> }; templating: { list: Array<{ name: string; type: string }> }; panels: Array<{ type: string; datasource?: { uid: string }; gridPos: { x: number; w: number } }> }
       expect(json.annotations.list.find((a) => a.name === 'Deploys')?.target?.tags).toEqual(['deploy'])
+      expect(json.annotations.list.find((a) => a.name === 'Load tests')?.target?.tags).toEqual(['load'])
       expect(json.templating.list.slice(0, 2).map((v) => [v.name, v.type])).toEqual([['prometheus', 'datasource'], ['loki', 'datasource']])
       for (const panel of json.panels.filter((p) => p.type !== 'row')) {
         expect(['${prometheus}', '${loki}']).toContain(panel.datasource!.uid)

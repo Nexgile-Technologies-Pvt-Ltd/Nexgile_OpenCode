@@ -28,7 +28,20 @@ const PROD = { NEXGILE_PRODUCTION_DOMAIN: 'example.com', NEXGILE_PRODUCTION_FRAM
 function deps(over: Partial<RunDeps> = {}): RunDeps & { lines: string[] } {
   const lines: string[] = []
   let t = Date.parse('2026-12-01T03:00:00Z')
-  return { env: {}, reachable: async () => true, commit: () => 'c0ffee'.padEnd(40, '0'), localChanges: () => [], now: () => new Date((t += 1000)), print: (l) => lines.push(l), scenarios: {}, lines, ...over }
+  return {
+    env: {},
+    reachable: async () => true,
+    commit: () => 'c0ffee'.padEnd(40, '0'),
+    localChanges: () => [],
+    now: () => new Date((t += 1000)),
+    print: (l) => lines.push(l),
+    scenarios: {},
+    store: async () => ({ store: null, why: 'no store in this test' }),
+    machine: () => ({ cpus: 4, memoryGiB: 16 }),
+    sleep: async () => {},
+    lines,
+    ...over,
+  }
 }
 
 /** A stand-in L1 that reports the given metrics without sending anything. */

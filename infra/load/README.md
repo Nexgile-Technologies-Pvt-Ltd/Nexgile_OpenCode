@@ -19,8 +19,11 @@ bun run runner:image
 ```
 
 ```bash
-NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach --profile=otel
 ```
+
+`--profile=otel` starts OPS-04's local store (Prometheus and Grafana on http://127.0.0.1:3300), from which a run reads
+its server-side metrics and on which it marks itself; without it those metrics are "not checked locally".
 
 ```bash
 bun run load:run --scenario L3 --env local --scale 0.05
@@ -114,12 +117,50 @@ result shows it as "not checked locally".
 bun infra/load/fake-llm/server.ts --port 8080 --turn-seconds 2-10
 ```
 
+## Server metrics and dashboard marks
+
+A run reads its server-side metrics from OPS-04's store for its own window (`driver/store.ts`): locally the `otel`
+profile's Prometheus through Grafana's data source proxy, in staging Grafana Cloud with OPS-04's settings
+(`NEXGILE_OBS_MIMIR_URL`, `NEXGILE_OBS_MIMIR_USER`, `NEXGILE_OBS_TOKEN`). It waits for the last scrape first (15 s
+locally, 45 s in staging, `NEXGILE_LOAD_SETTLE_SECONDS`).
+
+| Scenario | Read from the store |
+|---|---|
+| L1 | the busiest API instance's CPU as a share of its vCPUs (`process_cpu_seconds_total`; the threshold), and, recorded, the API's own p95, its largest memory and the database's connections |
+| L2 | the gateway's added latency p95 (`gateway_relay_latency_seconds`; the threshold), memory per open connection (the API's resident memory with every connection open less before the first), connections held |
+| L3 | runners running at the most, the gateway's task start p95; locally also each runner container's memory and CPU from `docker stats` (`driver/containers.ts`) |
+
+A metric the store cannot give (no series, a failed query, no store) is recorded under `notCollected` with why, never as
+zero. After the check the run adds one Grafana annotation from its start to its end, tagged `load`, its scenario and
+its environment; every OPS-04 dashboard shows the `load` tag ("Load tests"). A missing annotation never fails a run.
+
 ## Result files
 
 A result names the release it ran against (`release.sha`) and the run that produced it (`run.link`: the workflow run,
 or the run's log as a `file://` URL); `check.ts` refuses a file without either, and recomputes every threshold from
-the file's metrics, so a number cannot be typed in by hand. Staging summaries are committed in `results/` as
-`<yyyy-mm-dd>-<scenario>.json` (M2).
+the file's metrics, so a number cannot be typed in by hand. A local result also names the machine it ran on
+(`environment.machine`: CPUs, memory, OS, Docker), since numbers from one machine set no capacity.
+
+Results worth keeping are committed in `results/` with the log that produced them:
+
+```bash
+bun infra/load/keep.ts infra/load/results/local/<file>.json [--label <word>]
+```
+
+It writes `results/<yyyy-mm-dd>-<scenario>-<env>[-<label>].json` and `.log` and points `run.link` at the committed log
+on GitHub (the machine's own link stays as `run.localLink`). `__tests__/results.test.ts` checks every committed file:
+its SHA and link, the log it links, and that the log is the same run's.
+
+## Regressions
+
+`check.ts --baseline <earlier result or folder>` also compares each p95 threshold metric with the median of the last
+four earlier runs of the same scenario and environment (step 7): more than 20 percent worse, and at least 5 ms worse
+(Proposed, so a 1 ms p95 becoming 1.3 ms is not a ticket), exits 1 with both values printed, even when the absolute
+budget still holds. A 100 ms sleep in a handler L1 calls passes L1's 300 ms budget but fails this.
+
+```bash
+bun run load:check infra/load/results/local/<new>.json --baseline infra/load/results/local/
+```
 
 ## Writing a scenario
 
