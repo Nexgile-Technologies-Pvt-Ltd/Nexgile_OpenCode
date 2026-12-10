@@ -182,11 +182,15 @@ async function cleanUp(org: TestOrg): Promise<void> {
   await deleteOrg(org).catch((error: unknown) => console.warn(`[golden-journey] organisation ${org.slug} not deleted:`, error))
 }
 
-/** Polls the fake GitHub until a branch other than main is on `repo`. */
-async function pushedBranch(fakeGithub: { branches(repo: string): Promise<string[]> }, repo: string, timeout: number): Promise<string> {
+/**
+ * Polls the fake GitHub until a branch that was not on `repo` before the thread started is there. The installation's
+ * copy of hello-world carries the fixture's branches as they are (another test may have pushed or merged some), so
+ * "not main" is not enough.
+ */
+async function pushedBranch(fakeGithub: { branches(repo: string): Promise<string[]> }, repo: string, before: readonly string[], timeout: number): Promise<string> {
   let branch: string | undefined
   await expect.poll(async () => {
-    branch = (await fakeGithub.branches(repo)).find(name => name !== 'main')
+    branch = (await fakeGithub.branches(repo)).find(name => !before.includes(name))
     return branch
   }, { timeout, intervals: [2_000] }).toBeTruthy()
   return branch!
@@ -207,6 +211,7 @@ test.describe('the golden journey', () => {
       // 2. New workspace: install the App for golden-<hex>, pick hello-world, create, trust
       const golden = await createWorkspace(page, org, hex)
       const { repo, workspaceUrl, projectRoute } = golden
+      const branchesBefore = await fakeGithub.branches(repo)
 
       // 3. The scripted model as the workspace's AI connection
       let closePage!: () => void
@@ -224,7 +229,7 @@ test.describe('the golden journey', () => {
       const context = page.context()
       await page.close()
       closePage()
-      const branch = await pushedBranch(fakeGithub, repo, 120_000)
+      const branch = await pushedBranch(fakeGithub, repo, branchesBefore, 120_000)
 
       const again = await context.newPage()
       await again.goto(`${workspaceUrl}?route=${encodeURIComponent(projectRoute)}`)
@@ -278,6 +283,7 @@ test.describe('with a real model @nightly', () => {
     const { org, hex } = await signUp(page, signInNew)
     try {
       const golden = await createWorkspace(page, org, hex)
+      const branchesBefore = await fakeGithub.branches(golden.repo)
       await connectModel(page, golden, realModel)
 
       const input = page.getByTestId('project-chat-input')
@@ -287,7 +293,7 @@ test.describe('with a real model @nightly', () => {
       await expect(card).toBeVisible({ timeout: 180_000 })
 
       // Up to 20 minutes for the thread, as the nightly run allows
-      const branch = await pushedBranch(fakeGithub, golden.repo, 1_200_000)
+      const branch = await pushedBranch(fakeGithub, golden.repo, branchesBefore, 1_200_000)
       await expect(card.locator('[data-thread-state]').first()).toHaveAttribute('data-thread-state', 'finished', { timeout: 600_000 })
       await card.getByRole('button').first().click()
       await expect(page.getByTestId('thread-pane')).toBeVisible()

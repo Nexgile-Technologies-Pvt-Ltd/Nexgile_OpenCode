@@ -74,11 +74,22 @@ export class UnknownMasterKeyError extends Error {
   constructor(
     readonly kekIds: string[],
     current: string,
+    provider = 'local',
   ) {
     super(
-      `The database has keys wrapped with master key ${kekIds.join(', ')}, which is neither PLATFORM_MASTER_KEY (${current}) nor in PLATFORM_MASTER_KEYS_PREVIOUS: add that key to PLATFORM_MASTER_KEYS_PREVIOUS (see docs/cloud/secrets-and-keys.md)`,
+      provider === 'local'
+        ? `The database has keys wrapped with master key ${kekIds.join(', ')}, which is neither PLATFORM_MASTER_KEY (${current}) nor in PLATFORM_MASTER_KEYS_PREVIOUS: add that key to PLATFORM_MASTER_KEYS_PREVIOUS (see docs/cloud/secrets-and-keys.md)`
+        : `The database has keys wrapped with master key ${kekIds.join(', ')}, which is neither PLATFORM_KMS_KEY_ID (${current}) nor in PLATFORM_KMS_KEY_IDS_PREVIOUS (a ${provider} key) or PLATFORM_MASTER_KEYS_PREVIOUS (a local key, 8 hex characters): add it there (see docs/cloud/secrets-and-keys.md)`,
     )
   }
+}
+
+/**
+ * A key service that cannot be used is not a row's fault: a rotation or verify run stops (its finished batches stay
+ * done, and the next run goes on from there) instead of reporting every row as failed.
+ */
+function rethrowUnavailable(err: unknown): void {
+  if (isKeyUnavailable(err) && err.reason === 'provider_unavailable') throw err
 }
 
 /** Rows not under `kekId`, by master key id (what `rotate-master` reports as left). */
@@ -137,6 +148,7 @@ export async function rotateMaster(db: Db, provider: KeyProvider, options: Rotat
             rewrapped += 1
           } catch (err) {
             if (!isKeyUnavailable(err)) throw err
+            rethrowUnavailable(err)
             failures.push({ kind: 'org_key', id: `${r.org_id}:${r.version}`, reason: err.reason === 'unknown_key' ? `unknown master key ${r.kek_id}` : 'decrypt_failed' })
           }
         }
@@ -168,6 +180,7 @@ export async function rotateMaster(db: Db, provider: KeyProvider, options: Rotat
           signingDone += 1
         } catch (err) {
           if (!isKeyUnavailable(err)) throw err
+          rethrowUnavailable(err)
           failures.push({ kind: 'signing_key', id: r.kid, reason: err.reason === 'unknown_key' ? `unknown master key ${r.kek_id}` : 'decrypt_failed' })
         }
       }
@@ -364,6 +377,7 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
         result.orgKeys += 1
       } catch (err) {
         if (!isKeyUnavailable(err)) throw err
+        rethrowUnavailable(err)
         failures.push({ kind: 'org_key', id: `${r.org_id}:${r.version}`, reason: err.reason === 'unknown_key' ? `unknown master key ${r.kek_id}` : 'decrypt_failed' })
       }
     }
@@ -384,6 +398,7 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
       result.signingKeys += 1
     } catch (err) {
       if (!isKeyUnavailable(err)) throw err
+      rethrowUnavailable(err)
       failures.push({ kind: 'signing_key', id: r.kid, reason: err.reason === 'unknown_key' ? `unknown master key ${r.kek_id}` : 'decrypt_failed' })
     }
   }
@@ -403,6 +418,7 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
               result.secrets += 1
             } catch (err) {
               if (!isKeyUnavailable(err)) throw err
+              rethrowUnavailable(err)
               failures.push({ kind: 'secret', id: s.id, reason: err.reason })
             }
           }
@@ -429,6 +445,7 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
             result.workspaceKeys += 1
           } catch (err) {
             if (!isKeyUnavailable(err)) throw err
+            rethrowUnavailable(err)
             failures.push({ kind: 'workspace_key', id: `${k.workspace_id}:${k.version}`, reason: err.reason })
           }
         }

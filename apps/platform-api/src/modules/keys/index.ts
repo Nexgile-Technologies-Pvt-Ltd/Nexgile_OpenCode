@@ -15,6 +15,7 @@ import type { PlatformConfig, PlatformSecretName } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import { OrgKeyring, type EncryptedValue, type ValueContext } from './crypto.ts'
+import { probeKeyProvider } from './kms-providers.ts'
 import { createKeyProvider, type KeyProvider } from './provider.ts'
 import { UnknownMasterKeyError, unknownMasterKeyIds } from './rotation.ts'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -43,6 +44,8 @@ export interface KeyServices {
 
 export interface KeyServicesOptions {
   config: PlatformConfig
+  /** A provider built elsewhere (tests: one on a stand-in); default `createKeyProvider(config.keys)`. */
+  provider?: KeyProvider
   db: Db
   logger: Logger
   metrics?: Pick<HttpMetrics, 'secretsDecrypt'>
@@ -55,7 +58,7 @@ export interface KeyServicesOptions {
 export function createKeyServices(options: KeyServicesOptions): KeyServices {
   const { config, db, logger } = options
   const now = options.now ?? Date.now
-  const provider = createKeyProvider(config.keys)
+  const provider = options.provider ?? createKeyProvider(config.keys)
   const keyring = new OrgKeyring({ provider, cacheSeconds: config.keys.dekCacheSeconds, now, logger, ...(options.metrics ? { decryptCounter: options.metrics.secretsDecrypt } : {}) })
   const audit = options.audit
   const secrets = new SecretsService({ db, keyring, now, logger, config, ...(audit ? { audit } : {}) })
@@ -81,19 +84,28 @@ export function createKeyServices(options: KeyServicesOptions): KeyServices {
 }
 
 /**
- * Startup with a database (main.ts): refuse to serve when rows use a master key the provider does not know, make
- * the first signing key on an empty database, and listen for `org_key_rotated`. Returns the listener's stop.
+ * Startup with a database (main.ts): with a KMS provider, check that the current key wraps and unwraps (PLT-20; a
+ * wrong key id or a missing permission stops startup naming the key and the service's code); refuse to serve when
+ * rows use a master key the provider does not know; make the first signing key on an empty database; and listen for
+ * `org_key_rotated`. Returns the listener's stop.
  */
 export async function startKeyServices(keys: KeyServices, db: Db, logger: Logger): Promise<{ stop(): Promise<void> }> {
+  const probeMs = keys.provider.id === 'local' ? null : await probeKeyProvider(keys.provider)
   const unknown = await unknownMasterKeyIds(db, keys.provider)
-  if (unknown.length > 0) throw new UnknownMasterKeyError(unknown, keys.provider.currentKekId())
+  if (unknown.length > 0) throw new UnknownMasterKeyError(unknown, keys.provider.currentKekId(), keys.provider.id)
   await keys.signing.ensureKey()
   const sub = await keys.keyring.subscribeRotations(db)
-  logger.info('Keys ready', { event: 'keys_ready', key_provider: keys.provider.id, master_key_id: keys.provider.currentKekId() })
+  logger.info('Keys ready', {
+    event: 'keys_ready',
+    key_provider: keys.provider.id,
+    master_key_id: keys.provider.currentKekId(),
+    ...(probeMs !== null ? { kms_probe_ms: Math.round(probeMs) } : {}),
+  })
   return { stop: () => sub.unlisten() }
 }
 
 export { KeyUnavailableError, isKeyUnavailable } from './provider.ts'
 export { UnknownMasterKeyError } from './rotation.ts'
+export { KeyProviderProbeError } from './kms-providers.ts'
 export type { EncryptedValue, ValueContext } from './crypto.ts'
 export type { SignOptions } from './signing.ts'

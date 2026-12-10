@@ -12,7 +12,7 @@
  * its OAuth `error` code and HTTP status) or what `fetch` threw (the server could not be reached).
  */
 import { timingSafeEqual } from 'node:crypto'
-import { NEXGILE_CLOUD_SCOPES, NEXGILE_DESKTOP_CLOUD_CLIENT_ID, cloudApiResource, cloudMcpResource } from '@nexgile/shared/cloud/config'
+import { NEXGILE_CLOUD_SCOPES, NEXGILE_DESKTOP_CLOUD_CLIENT_ID, cloudApiResource, cloudGatewayResource, cloudMcpResource } from '@nexgile/shared/cloud/config'
 
 export interface CloudAuthorizationServer {
   issuer: string
@@ -116,6 +116,7 @@ export function buildCloudAuthorizationUrl(input: {
   url.searchParams.set('code_challenge_method', 'S256')
   url.searchParams.append('resource', cloudApiResource(input.address))
   url.searchParams.append('resource', cloudMcpResource(input.address))
+  url.searchParams.append('resource', cloudGatewayResource(input.address))
   return url.toString()
 }
 

@@ -181,7 +181,7 @@ Each accepted risk needs Aryan's sign-off in a comment on #481 and is reviewed b
 
 | # | Risk | Threats | Until | Signed by | Review by |
 |---|---|---|---|---|---|
-| AR1 | Staging runs PLT-09's `local` key provider with `PLATFORM_ALLOW_LOCAL_KEYS=1` and the master key only in the secret manager. Staging only: production never runs the `local` provider | T19 | staging runs PLT-09's key provider for its cloud (`aws-kms` on AWS, D2) | Aryan (owner), delegated to dev209, 2026-12-03, for staging only ([#481](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/481#issuecomment-7363071515)) | 2027-03-01 |
+| AR1 | Staging runs PLT-09's `local` key provider with the master key only in the secret manager. Staging only: production refuses the `local` provider at startup (PLT-20, whatever `PLATFORM_ALLOW_LOCAL_KEYS` says) | T19 | staging runs PLT-20's key provider for its cloud (`aws-kms` on AWS, D2), which waits for the staging account (#580 A) | Aryan (owner), delegated to dev209, 2026-12-03, for staging only ([#481](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/481#issuecomment-7363071515)) | 2027-03-01 |
 | AR2 | Uploads are stored unscanned behind PLT-17's safeguards (size, type and hash checks, `attachment` disposition, signed links) | T16 | Aryan decides on malware scanning | waiting for Aryan | 2027-03-01 |
 
 ## Reviews

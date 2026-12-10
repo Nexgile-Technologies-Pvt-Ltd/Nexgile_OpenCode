@@ -236,6 +236,9 @@ export interface ServeDist {
   stop(): Promise<void>
 }
 
+/** Seconds without data before the app origin's server ends a connection: Bun's most (the proxied event streams). */
+export const SERVE_DIST_IDLE_TIMEOUT_S = 255
+
 export function startServeDist(options: ServeDistOptions): ServeDist {
   const hostname = options.hostname ?? '127.0.0.1'
   const app = loadSite(options.distDir ?? DIST_DIR, true)
@@ -245,6 +248,10 @@ export function startServeDist(options: ServeDistOptions): ServeDist {
   const server = Bun.serve<SocketData, never>({
     hostname,
     port: options.port,
+    // Bun ends a connection after 10 s without data by default, which cut platform-api's event streams (notifications,
+    // a project's events) in the middle of a quiet spell, and the browser logged ERR_INCOMPLETE_CHUNKED_ENCODING and
+    // reconnected. Bun's longest, as platform-api allows (its idleTimeoutSeconds).
+    idleTimeout: SERVE_DIST_IDLE_TIMEOUT_S,
     async fetch(request, srv) {
       const { pathname } = new URL(request.url)
       if (isPlatformPath(pathname)) {

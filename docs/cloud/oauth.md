@@ -66,8 +66,9 @@ Scopes, from `apps/platform-api/src/authz/scopes.ts` (`OAUTH_SCOPE_ACTIONS`):
 - `specs:read`: see projects, specs and work items the person can open;
 - `specs:write`: change the status of work items, link pull requests, comment and suggest edits, as the person;
 - `workspaces:connect` (HND-05): open the cloud workspaces the person can use through the runner gateway. Only
-  first-party clients may ask for it (`invalid_scope` for any other); it is not an API token scope, and no REST route
-  accepts it.
+  first-party clients may ask for it (`invalid_scope` for any other); it is not an API token scope. On `/api` it
+  reaches only `GET /api/v1/orgs/:orgId/workspaces` (`workspaces.list`), which the desktop reads to show the
+  workspaces the person can open.
 
 A request without `scope` gets `specs:read` and `specs:write`. Organisation access is never stored in a token: every call is authorised again
 by PLT-04, so a person removed from an organisation loses access on the next call.

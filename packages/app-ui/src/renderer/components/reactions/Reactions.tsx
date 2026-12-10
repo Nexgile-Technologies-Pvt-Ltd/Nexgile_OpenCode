@@ -35,6 +35,11 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
   const quick = React.useMemo(() => (open ? quickReactions(readRecentEmoji()) : []), [open])
+  // The popover hands focus back to this button when it closes, and focus opens a tooltip. After a pick that
+  // tooltip covered the chip the pick had just added (with a font wider than Inter, as DejaVu Sans on Linux), so
+  // focus that comes back from the popover opens none, until the pointer comes back or the focus moves on.
+  const [tooltip, setTooltip] = React.useState(false)
+  const focusFromPopover = React.useRef(false)
 
   const pick = (emoji: string) => {
     setOpen(false)
@@ -45,7 +50,7 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
+      <Tooltip open={tooltip} onOpenChange={next => setTooltip(next && !focusFromPopover.current)}>
         {/* The popover's trigger outside: it is a plain function component, so inside the tooltip's
             trigger (which hands its child a ref) React 18 drops the tooltip's anchor and warns */}
         <PopoverTrigger asChild>
@@ -56,6 +61,8 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
               data-slot="icon-button"
               data-testid="react-button"
               className={cn(ICON_BUTTON, 'select-none', className)}
+              onPointerEnter={() => { focusFromPopover.current = false }}
+              onBlur={() => { focusFromPopover.current = false }}
             >
               <SmilePlus aria-hidden />
             </button>
@@ -70,6 +77,7 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
         side="top"
         className="flex max-h-(--radix-popover-content-available-height) w-auto flex-col overflow-hidden p-0"
         onClick={e => e.stopPropagation()}
+        onCloseAutoFocus={() => { focusFromPopover.current = true }}
         data-testid="react-popover"
       >
         <div className="flex shrink-0 items-center gap-0.5 border-b border-subtle px-2 py-1.5" role="group" aria-label={t('reactions.recent')}>

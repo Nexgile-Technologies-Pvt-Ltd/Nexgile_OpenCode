@@ -26,6 +26,7 @@
     "./loading-indicator": "./src/components/ui/LoadingIndicator.tsx",
     "./artifacts": "./src/components/artifacts/index.ts",
     "./styles/artifact-theme.css": "./src/styles/artifact-theme.css",
+    "./styles/fonts.css": "./src/styles/fonts.css",
     "./artifacts/renderers": "./src/components/artifacts/renderers/index.ts",
     "./artifacts/code-extensions": "./src/components/artifacts/renderers/code-extensions.ts",
     "./artifacts/renderers/doc-and-code": "./src/components/artifacts/renderers/doc-and-code.ts",
@@ -45,6 +46,8 @@
     "./frames": "./src/components/frames/index.ts"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
     "@nexgile/core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@tiptap/extension-table": "3.30.5",

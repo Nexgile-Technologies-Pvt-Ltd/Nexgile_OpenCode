@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' http://localhost:8097 kit: nexgile-preview:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com kit: nexgile-preview:; img-src 'self' data: https: file: thumbnail: nexgile-preview:; connect-src 'self' kit: https: http://localhost:* ws://localhost:* wss://localhost:* http://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* wss:; font-src 'self' data: https://fonts.gstatic.com kit: nexgile-preview:; media-src 'self' blob: nexgile-preview:; worker-src 'self' blob:; object-src 'self' file:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' http://localhost:8097 kit: nexgile-preview:; style-src 'self' 'unsafe-inline' kit: nexgile-preview:; img-src 'self' data: https: file: thumbnail: nexgile-preview:; connect-src 'self' kit: https: http://localhost:* ws://localhost:* wss://localhost:* http://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* wss:; font-src 'self' data: kit: nexgile-preview:; media-src 'self' blob: nexgile-preview:; worker-src 'self' blob:; object-src 'self' file:;">
   <title>Nexgile Code</title>
   <script>
     // Apply the saved light/dark mode before first paint: the canvas is opaque, so waiting for
@@ -14,9 +14,6 @@
       if (dark) document.documentElement.classList.replace('light', 'dark')
     } catch (e) {}
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 </head>
 <body>
   <!-- dev-only:start -->

@@ -162,8 +162,8 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
   // The page made requests (its kit files), and none of them left this machine
   expect(log.some(entry => entry.subframe)).toBe(true)
   expect(log.filter(entry => entry.subframe && isExternal(entry.url))).toEqual([])
-  // Nothing the page names went out either way (the app shell's own font stylesheet is the only other one, blocked)
-  expect(log.filter(entry => isExternal(entry.url) && !entry.url.startsWith('https://fonts.googleapis.com/css2?family=Inter')).map(entry => entry.url)).toEqual([])
+  // Nothing the page names went out either way, and the app shell asks no font host (its fonts ship with it)
+  expect(log.filter(entry => isExternal(entry.url)).map(entry => entry.url)).toEqual([])
 
   await window.waitForTimeout(400)
   await window.screenshot({ path: test.info().outputPath('kit-page-light.png') })

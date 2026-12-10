@@ -33,14 +33,13 @@ const BASE: Record<string, string> = {
 const STAGING: Record<string, string> = {
   ...BASE,
   NEXGILE_ENV: 'staging',
-  // PLT-19: staging needs the cloud; the local key provider is set as aws-kms (PLT-20) is not built yet
+  // PLT-19: staging needs the cloud; staging may keep the local key provider (D2), production may not (PLT-20)
   NEXGILE_CLOUD: 'aws',
   PLATFORM_KEY_PROVIDER: 'local',
   DATABASE_URL: 'postgres://u:p@db.internal:5432/db?sslmode=verify-full',
   DATABASE_SYSTEM_URL: 'postgres://s:p@db.internal:5432/db?sslmode=verify-full',
   PLATFORM_PUBLIC_URL: 'https://staging.example.com',
   PLATFORM_METRICS_TOKEN: 'm'.repeat(32),
-  PLATFORM_ALLOW_LOCAL_KEYS: '1',
   RUNNER_EGRESS_PRIVATE_ALLOW: 'fake-model.internal:8443',
   PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
   PLATFORM_EMAIL_FROM: 'no-reply@example.com',

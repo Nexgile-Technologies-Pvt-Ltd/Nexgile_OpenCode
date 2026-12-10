@@ -50,6 +50,10 @@ test('pull requests link, move and show their items; unlink sticks; settings and
   await addProjectMember(team, project.id, COMMENTER, 'commenter')
   const owner = clientOf(team)
   await owner.call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: repo!.id } })
+  // SAG-06 adds its drift check to every pull request that names a work item, so the checks read Pending until it
+  // ends (about a minute on a stack without runner containers, where it cannot run). This test is about SPC-12's own
+  // checks state, so the project has drift checks off
+  await owner.call('specs.drift.updateSettings', { params: { orgId: team.orgId, projectId: project.id }, body: { checks: 'off' } })
   const keys: string[] = []
   for (const title of ['Lock the account after 5 failed sign-ins', 'Show the lockout message', 'Unlock by email']) {
     keys.push((await owner.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title, status: 'ready' } })).key)

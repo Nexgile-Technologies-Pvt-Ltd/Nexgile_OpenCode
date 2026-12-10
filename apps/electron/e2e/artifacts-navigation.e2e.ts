@@ -24,7 +24,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, closeSessionDetails } from './support/chat'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { openSettingsPage, closeSettings } from './support/settings-dialog'
+import { openSettingsPage, closeSettings, useInterFont } from './support/settings-dialog'
 import { formatViolations, scanAccessibility } from './support/axe'
 import { startThreadsWithoutAsking } from './support/project-page'
 import {
@@ -87,6 +87,8 @@ test('ART-30: the palette finds artifacts, Ctrl+] opens the latest, pins come fi
   const first = await launch()
   const { app, window } = first
   await setUpFakeModel(window, llm)
+  // Its baselines draw the app's text in Inter: pick the font the app ships, so the machine's system font does not count
+  await useInterFont(window)
   const ws = await currentWorkspace(window)
 
   // A chat makes "Launch plan", then talks on: three long answers push its card out of view
