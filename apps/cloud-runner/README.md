@@ -966,8 +966,18 @@ and hands the code to this runner (`src/sources/`).
 - **Built-in OAuth clients.** The platform's Google, Microsoft and Slack clients come in `platformEnv` ("Workspace
   secrets") and reach only the engine's sign-ins (`setBuiltInOAuthClients`), never `process.env`.
 
+- **Refresh and sign-out.** The engine refreshes an OAuth source's token before it is used when it is within 5 minutes
+  of expiry or past it (`TokenRefreshManager`; an API source's tool asks before each request), keeping a rotated refresh
+  token; a refused refresh marks the source `needs_auth`. `oauth:revoke` (owner) revokes the refresh token at the
+  source's server first (`SourceCredentialManager.revokeAtServer`: an MCP server's `revocation_endpoint`, the one a
+  generic OAuth API source discovers from `baseUrl`, or its `api.oauth.revocationUrl`; best effort), then deletes the
+  credential and pushes `sources:changed`.
+
 `source-oauth.integration.test.ts` runs it on a real runner with the fake platform and the local stack's fake OAuth MCP
-server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`).
+server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`). `source-oauth-tokens.integration.test.ts` takes an
+MCP server, an API source discovered from `baseUrl` and an API source with an `api.oauth` block through the exchange, a
+refresh before each use near expiry (rotation checked), an expired token, the owner's revoke at the server (editors and
+viewers refused) and a grant revoked at the server behind the runner's back.
 
 ## AI providers (RUN-11)
 

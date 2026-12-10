@@ -356,6 +356,11 @@ export interface ApiOAuthConfig {
    * authorization, token and refresh requests.
    */
   resource?: string;
+  /**
+   * RFC 7009 token revocation endpoint. When set, signing the source out (`oauth:revoke`) revokes its refresh token
+   * there first, so the provider ends the whole grant (WEB-16). Without it nothing is sent to the provider.
+   */
+  revocationUrl?: string;
   /** Additional parameters to include in the authorization URL */
   extraParams?: Record<string, string>;
 }
