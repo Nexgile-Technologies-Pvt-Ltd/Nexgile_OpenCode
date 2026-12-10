@@ -30,16 +30,19 @@ import { Id, Timestamp } from './common.ts'
 /**
  * What a client may ask for: `specs:read` (the read tools), `specs:write` (status, links, comments, suggestions) and,
  * for the first-party desktop client only, `workspaces:connect` (HND-05: open a cloud workspace through the runner
- * gateway with a `/gateway` token).
+ * gateway with a `/gateway` token) and `skills:read` / `skills:write` (SAG-03: the Skills Library over `/api`).
  */
-export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect'] as const
+export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'] as const
 export type OAuthScope = (typeof OAUTH_SCOPES)[number]
 
 /** The scope of a gateway token (HND-05). Only first-party clients may ask for it, and only by name. */
 export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
 
-/** Scopes only first-party clients may be given: never in a request that names no scope, never for another client. */
-export const FIRST_PARTY_ONLY_OAUTH_SCOPES: readonly OAuthScope[] = [GATEWAY_OAUTH_SCOPE]
+/**
+ * Scopes only first-party clients may be given: never in a request that names no scope, never for another client.
+ * SAG-03's `skills:read` and `skills:write` are the desktop app's Skills Library calls (publish, install for me, load).
+ */
+export const FIRST_PARTY_ONLY_OAUTH_SCOPES: readonly OAuthScope[] = [GATEWAY_OAUTH_SCOPE, 'skills:read', 'skills:write']
 
 /** What a request that names no scope gets: every scope but the first-party-only ones. */
 export const DEFAULT_OAUTH_SCOPES: readonly OAuthScope[] = OAUTH_SCOPES.filter((s) => !FIRST_PARTY_ONLY_OAUTH_SCOPES.includes(s))

@@ -304,6 +304,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.feedback_form`, then `set specs.feedback_form --enabled true`; the forms that
   are on take posts again at once. Runbook: [specs-feedback.md](specs-feedback.md).
 
+### specs.skills_library
+
+- **When**: a library skill does harm in many organisations' agents at once, publishing is abused, or the library's
+  code misbehaves. To take one skill away, an Admin deprecates it instead
+  ([specs-skills-library.md](specs-skills-library.md)).
+- **What people see**: publishing (from the desktop and from a cloud workspace) and installing answer 403
+  `feature_disabled`; what desktop apps load (`GET /api/v1/orgs/:orgId/me/library-skills`) is an empty list with
+  revision `disabled`, so each removes its library skills at its next sync (at most 6 hours, or Sync now). Cloud
+  runners do the same from SAG-03 M3. **Keeps working**: the library's pages, versions and scan reports, review,
+  deprecation, For everyone and uninstalling.
+- **Command and back on**: `kill specs.skills_library`, then `set specs.skills_library --enabled true`; the next sync
+  loads the library skills again. Runbook: [specs-skills-library.md](specs-skills-library.md).
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in

@@ -523,4 +523,12 @@ audit rows until retention or OPS-07 removes them.
 | `automations.paused` | `organization` | `canceled_runs` |  | An owner or admin pressed Pause all automations: new runs are skipped and the runs still going were canceled. |
 | `automations.resumed` | `organization` | (none) |  | An owner or admin pressed Resume: the organisation's automations run again on their next trigger. |
 | `automations.run_finished` | `automation_run` | `automationId`, `runId`, `status`, `skippedReason`, `errorCode`, `costUsd` |  | An automation run ended (actor `system`): succeeded, failed with its error code, skipped with its reason, or canceled; and what it cost. |
+| `skills.version_published` | `library_skill` | `version`, `sha256`, `fileCount`, `sizeBytes`, `review`, `source`, `from`, `workspaceId`, `highFindings` |  | A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review. |
+| `skills.version_approved` | `library_skill` | `version`, `sha256`, `selfReview`, `reactivated` |  | An Admin approved a pending version, which desktop apps and runners then load; `selfReview` when the only Admin or Owner approved their own version, `reactivated` when it made a deprecated skill active again. |
+| `skills.version_rejected` | `library_skill` | `version`, `sha256` |  | An Admin rejected a pending version (the `skills.retention` job deletes it 30 days later). |
+| `skills.deprecated` | `library_skill` | `approvedVersion` |  | An Admin deprecated a skill: desktop apps and runners stop loading it at their next sync (running workspaces are told at once); its versions stay. |
+| `skills.for_everyone_changed` | `library_skill` | `from`, `to` |  | An Admin turned For everyone on or off for a skill (on: every desktop app and cloud workspace of the organisation loads it). |
+| `skills.settings_changed` | `organization` | `from`, `to` |  | The Skills Library settings changed: whether Admins approve new skills and versions, and the scan level (loosening either needs an Owner who signed in within 10 minutes). |
+| `skills.installed` | `library_skill` | `scope`, `workspaceId` |  | A skill was installed in a cloud workspace, or for the actor's own desktop apps (`person`). |
+| `skills.uninstalled` | `library_skill` | `scope`, `workspaceId` |  | A skill was uninstalled from a cloud workspace, or from the actor's own desktop apps (`person`). |
 <!-- catalogue:end -->
