@@ -1,9 +1,9 @@
 [
   {
     "client": "claude-code",
-    "version": "2.1.335",
+    "version": "2.1.341",
     "os": "Ubuntu 24.04 (x86-64)",
-    "date": "2026-12-03",
+    "date": "2026-12-10",
     "signIn": "oauth",
     "steps": {
       "signIn": "pass",
@@ -11,15 +11,15 @@
       "listWorkItems": "pass",
       "updateStatus": "pass"
     },
-    "historyShows": "MCP",
+    "historyShows": "via Claude Code",
     "checkedBy": "dev6 (coding agent)",
-    "notes": "Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat through ANTHROPIC_BASE_URL. Signed in with claude mcp login nexgile-specs --no-browser, as its client ID metadata document; the consent page named \"Claude Code\"."
+    "notes": "Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat through ANTHROPIC_BASE_URL. Signed in with claude mcp login nexgile-specs --no-browser, as its client ID metadata document; the consent page named \"Claude Code\", and so does the history. 15 tools listed."
   },
   {
     "client": "claude-code",
-    "version": "2.1.335",
+    "version": "2.1.341",
     "os": "Ubuntu 24.04 (x86-64)",
-    "date": "2026-12-03",
+    "date": "2026-12-10",
     "signIn": "token",
     "steps": {
       "signIn": "pass",
@@ -27,15 +27,15 @@
       "listWorkItems": "pass",
       "updateStatus": "pass"
     },
-    "historyShows": "MCP",
+    "historyShows": "via Claude Code",
     "checkedBy": "dev6 (coding agent)",
-    "notes": "Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. The .mcp.json server was approved by trusting the folder, with enableAllProjectMcpServers in .claude/settings.local.json."
+    "notes": "Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. A personal token named \"Claude Code\", which the history shows. The .mcp.json server was approved by trusting the folder, with enableAllProjectMcpServers in .claude/settings.local.json. 15 tools listed."
   },
   {
     "client": "codex-cli",
-    "version": "0.173.0",
+    "version": "0.175.0",
     "os": "Ubuntu 24.04 (x86-64)",
-    "date": "2026-12-03",
+    "date": "2026-12-10",
     "signIn": "oauth",
     "steps": {
       "signIn": "pass",
@@ -43,15 +43,15 @@
       "listWorkItems": "pass",
       "updateStatus": "pass"
     },
-    "historyShows": "MCP",
+    "historyShows": "via Codex",
     "checkedBy": "dev6 (coding agent)",
-    "notes": "Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat as a provider with wire_api \"responses\". Signed in with codex mcp login nexgile-specs, as its client ID metadata document; the consent page named \"Codex\". 0.173.0 sends the resource without oauth_resource too."
+    "notes": "Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat as a provider with wire_api \"responses\". Signed in with codex mcp login nexgile-specs, as its client ID metadata document; the consent page and the history name it \"Codex\"."
   },
   {
     "client": "codex-cli",
-    "version": "0.173.0",
+    "version": "0.175.0",
     "os": "Ubuntu 24.04 (x86-64)",
-    "date": "2026-12-03",
+    "date": "2026-12-10",
     "signIn": "token",
     "steps": {
       "signIn": "pass",
@@ -59,15 +59,15 @@
       "listWorkItems": "pass",
       "updateStatus": "pass"
     },
-    "historyShows": "MCP",
+    "historyShows": "via Codex CLI",
     "checkedBy": "dev6 (coding agent)",
-    "notes": "Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. bearer_token_env_var read NEXGILE_TOKEN when codex started."
+    "notes": "Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. A personal token named \"Codex CLI\", which the history shows; bearer_token_env_var read NEXGILE_TOKEN when codex started."
   },
   {
     "client": "cursor",
     "version": "—",
     "os": "—",
-    "date": "2026-12-03",
+    "date": "2026-12-10",
     "signIn": "oauth",
     "steps": {
       "signIn": "not tried",
@@ -77,13 +77,13 @@
     },
     "historyShows": "",
     "checkedBy": "dev6 (coding agent)",
-    "notes": "not tried: no account yet (asked on #452)."
+    "notes": "not tried: no Cursor account; moved to #580 with the recording. The snippets are checked against Cursor's documented format in test/connect-snippets.format.test.ts."
   },
   {
     "client": "vscode-copilot",
     "version": "—",
     "os": "—",
-    "date": "2026-12-03",
+    "date": "2026-12-10",
     "signIn": "oauth",
     "steps": {
       "signIn": "not tried",
@@ -93,7 +93,7 @@
     },
     "historyShows": "",
     "checkedBy": "dev6 (coding agent)",
-    "notes": "not tried: no account yet: agent mode needs a GitHub Copilot seat (asked on #452)."
+    "notes": "not tried: agent mode needs a GitHub Copilot seat; moved to #580 with the recording. The snippets are checked against VS Code's documented format in test/connect-snippets.format.test.ts."
   },
   {
     "client": "windsurf",

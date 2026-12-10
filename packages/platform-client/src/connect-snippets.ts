@@ -6,8 +6,8 @@
  * Every snippet names the server `nexgile-specs` and the person's `<PLATFORM_PUBLIC_URL>/mcp`. The OAuth form has no
  * secret at all: the client signs in through HND-06 (dynamic registration or its client ID metadata document). The
  * token form reads a personal API token (PLT-14, scopes `specs:read` and `specs:write`) from the environment variable
- * `NEXGILE_TOKEN` in the client's own syntax, never a literal token; a client whose documentation shows no way to read
- * a header from the environment has no token form.
+ * `NEXGILE_TOKEN` (`tokenEnv`; Cursor's is `NEXGILE_MCP_AUTH`) in the client's own syntax, never a literal token; a
+ * client whose documentation shows no way to read a header from the environment has no token form.
  *
  * Each client's snippet was written from its documentation page (`docsUrl`) as read on `DOCS_READ_ON`. A client stays
  * `proposed` (the "Proposed" marker of the issue) until a row of the verification record
@@ -25,8 +25,15 @@ export const REQUIRED_CODING_CLIENTS: readonly CodingClient[] = ['claude-code', 
 /** The server's name in every snippet. */
 export const CONNECT_SERVER_NAME = 'nexgile-specs'
 
-/** The environment variable every token form reads. */
+/** The environment variable the token forms read (`ConnectSnippet.tokenEnv`), except Cursor's. */
 export const CONNECT_TOKEN_ENV = 'NEXGILE_TOKEN'
+
+/**
+ * Cursor's token form reads this one instead: Cursor leaves `${env:NAME}` unresolved in `mcp.json` when NAME ends in
+ * `_TOKEN`, `_KEY` or `_SECRET` (a known issue its staff confirmed on 2026-12-04 for the Agents Window on macOS and
+ * Linux; "any name that doesn't end in one of those three suffixes resolves").
+ */
+export const CURSOR_TOKEN_ENV = 'NEXGILE_MCP_AUTH'
 
 /** When the documentation pages below were read. */
 export const DOCS_READ_ON = '2026-12-03'
@@ -77,6 +84,8 @@ export interface ConnectSnippet {
   steps: string[]
   /** The client's documentation page the snippet follows. */
   docsUrl: string
+  /** The environment variable the token form reads (`{{env}}` of its steps); absent for OAuth. */
+  tokenEnv?: string
   /** True until a passing row of the verification record exists for the client. */
   proposed: boolean
   /** The newest passing row for the client and this sign-in in the last `VERIFIED_FRESH_DAYS` days, if any. */
@@ -89,6 +98,8 @@ interface ClientSetup {
   oauth: (url: string, name: string) => Pick<ConnectSnippet, 'placement' | 'format' | 'text' | 'steps'>
   /** Absent when the client's documentation shows no way to read a header from the environment. */
   token?: (url: string, name: string) => Pick<ConnectSnippet, 'placement' | 'format' | 'text' | 'steps'>
+  /** The variable the token form reads, when not `CONNECT_TOKEN_ENV`. */
+  tokenEnv?: string
 }
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2)
@@ -100,7 +111,7 @@ const EXPORT_TOKEN = 'specs.connectAgent.steps.exportToken'
 const TEST_PROMPT = 'specs.connectAgent.steps.testPrompt'
 
 const SETUPS: Record<CodingClient, ClientSetup> = {
-  // Verified with 2.1.335, both forms (connect-snippets.verified.json). Claude Code signs in as its client ID metadata
+  // Verified with 2.1.341, both forms (connect-snippets.verified.json). Claude Code signs in as its client ID metadata
   // document; `claude mcp login <name>` signs in without starting a session.
   'claude-code': {
     displayName: 'Claude Code',
@@ -118,11 +129,14 @@ const SETUPS: Record<CodingClient, ClientSetup> = {
       steps: [EXPORT_TOKEN, PROJECT_FILE, 'specs.connectAgent.steps.claudeCode.start', TEST_PROMPT],
     }),
   },
-  // Proposed until its verification row passes. Cursor's documentation pages redirected away from cursor.com on
-  // DOCS_READ_ON, so this follows the page as read on 2026-11-28 (HND-04's issue).
+  // Proposed until its verification row passes (moved to #580: no Cursor account). cursor.com/docs/mcp redirects to
+  // docs.grok.com/build/agents-window/mcp, read again on 2026-12-10: `.cursor/mcp.json`, `mcpServers`, a remote server's
+  // `url` and `headers`, `${env:NAME}` in `headers`; names ending in _TOKEN, _KEY or _SECRET are not passed
+  // (CURSOR_TOKEN_ENV). test/connect-snippets.format.test.ts checks the snippets against that page.
   cursor: {
     displayName: 'Cursor',
     docsUrl: 'https://cursor.com/docs/mcp',
+    tokenEnv: CURSOR_TOKEN_ENV,
     oauth: (url, name) => ({
       placement: { scope: 'project', path: '.cursor/mcp.json' },
       format: 'json',
@@ -132,12 +146,14 @@ const SETUPS: Record<CodingClient, ClientSetup> = {
     token: (url, name) => ({
       placement: { scope: 'project', path: '.cursor/mcp.json' },
       format: 'json',
-      text: json({ mcpServers: { [name]: { url, headers: bearer(`\${env:${CONNECT_TOKEN_ENV}}`) } } }),
-      steps: [EXPORT_TOKEN, PROJECT_FILE, 'specs.connectAgent.steps.cursor.start', TEST_PROMPT],
+      text: json({ mcpServers: { [name]: { url, headers: bearer(`\${env:${CURSOR_TOKEN_ENV}}`) } } }),
+      steps: ['specs.connectAgent.steps.cursor.exportToken', PROJECT_FILE, 'specs.connectAgent.steps.cursor.start', TEST_PROMPT],
     }),
   },
-  // Proposed until its verification row passes. VS Code's Copilot reads the portable `.mcp.json` (`mcpServers`); the
-  // editor's own `.vscode/mcp.json` (`servers`) is its older format.
+  // Proposed until its verification row passes (moved to #580: no Copilot seat). VS Code's Copilot reads the portable
+  // `.mcp.json` (`mcpServers`), with `${NAME}` for a variable; the editor's own `.vscode/mcp.json` (`servers`,
+  // `${env:NAME}`, `${input:…}`) is its older format. Read again on 2026-12-10; test/connect-snippets.format.test.ts
+  // checks the snippets against that page.
   'vscode-copilot': {
     displayName: 'VS Code with GitHub Copilot',
     docsUrl: 'https://code.visualstudio.com/docs/agents/reference/mcp-configuration',
@@ -154,7 +170,7 @@ const SETUPS: Record<CodingClient, ClientSetup> = {
       steps: [EXPORT_TOKEN, PROJECT_FILE, 'specs.connectAgent.steps.vscodeCopilot.start', TEST_PROMPT],
     }),
   },
-  // Verified with 0.173.0, both forms (connect-snippets.verified.json). Codex signs in as its client ID metadata
+  // Verified with 0.175.0, both forms (connect-snippets.verified.json). Codex signs in as its client ID metadata
   // document. `oauth_resource` makes the login send the resource HND-06 requires; 0.173.0 sends it without the line too.
   'codex-cli': {
     displayName: 'OpenAI Codex CLI',
@@ -334,6 +350,7 @@ export function connectSnippets(opts: { mcpUrl: string; serverName?: string; aut
       ...form(opts.mcpUrl, name),
       signIn: opts.auth,
       docsUrl: setup.docsUrl,
+      ...(opts.auth === 'token' ? { tokenEnv: setup.tokenEnv ?? CONNECT_TOKEN_ENV } : {}),
       proposed: latestVerification(client, undefined, rows) === null,
       ...(row ? { verified: { version: row.version, os: row.os, date: row.date } } : {}),
     })
