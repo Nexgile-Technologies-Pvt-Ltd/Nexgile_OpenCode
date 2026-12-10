@@ -197,3 +197,55 @@ tests:
               description: "19.05% of the web check's runs failed in the last hour; the beta budget allows 0.1%."
               runbook_url: docs/runbooks/web-app-availability.md
 
+  # The status page updater failing at every location: a ticket after 10 minutes, never SyntheticCheckFailing; a run
+  # failing now and then at one location is nothing.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="Frankfurt"}'
+        values: '1x4 0x30'
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="London"}'
+        values: '1x4 0x30'
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="Mumbai"}'
+        values: '1 0 1 1 1 1 0 1 1 1 1 1 0 1x20'
+    alert_rule_test:
+      - { eval_time: 12m, alertname: SyntheticCheckFailing, exp_alerts: [] }
+      - { eval_time: 12m, alertname: StatusPageUpdaterFailing, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: StatusPageUpdaterFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: synthetics }
+            exp_annotations:
+              title: Status page updater failing
+              summary: Most runs of the status page updater have failed for 10 minutes, so components no longer turn degraded by themselves.
+              description: '10 of its runs failed in the last 5 minutes.'
+              runbook_url: docs/runbooks/status-page.md
+
+  # The updater stops reporting (its check deleted, or Synthetic Monitoring stops running it): quiet for the first
+  # 30 minutes, a ticket after; a stack that never ran it (staging) stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="Frankfurt"}'
+        values: '1x10 _x60'
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="London"}'
+        values: '1x10 _x60'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.staging.example.test",probe="Frankfurt"}'
+        values: '1x70'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: StatusPageUpdaterSilent, exp_alerts: [] }
+      - { eval_time: 35m, alertname: StatusPageUpdaterSilent, exp_alerts: [] }
+      - eval_time: 45m
+        alertname: StatusPageUpdaterSilent
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: synthetics }
+            exp_annotations:
+              title: Status page updater silent
+              summary: The status page updater has reported no run from any location for 30 minutes, so components no longer turn degraded by themselves.
+              description: 'nexgile-statuspage ran in the last 3 days and has no result since.'
+              runbook_url: docs/runbooks/status-page.md
+      - { eval_time: 45m, alertname: StatusPageUpdaterFailing, exp_alerts: [] }
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-web",instance="https://app.staging.example.test",probe="Frankfurt"}'
+        values: '1x70'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: StatusPageUpdaterSilent, exp_alerts: [] }

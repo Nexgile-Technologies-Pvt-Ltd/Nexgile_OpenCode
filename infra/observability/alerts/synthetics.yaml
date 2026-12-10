@@ -24,12 +24,13 @@ groups:
       # median, as above). OPS-10's launch gate averages it over its window (scripts/launch/checks/live.ts).
       - record: nexgile_synthetic_web_up
         expr: quantile(0.5, probe_success{job="nexgile-web"})
-      # Step 4: "3 failures in 5 min from 2 locations". One location alone (its own network) never pages.
+      # Step 4: "3 failures in 5 min from 2 locations". One location alone (its own network) never pages. The status
+      # page updater (nexgile-statuspage, production only) is not a customer check: StatusPageUpdaterFailing below.
       - alert: SyntheticCheckFailing
         expr: |
-          sum by (job, instance) (nexgile:synthetic_failures:5m) >= 3
+          sum by (job, instance) (nexgile:synthetic_failures:5m{job!="nexgile-statuspage"}) >= 3
           and on (job, instance)
-          count by (job, instance) (nexgile:synthetic_failures:5m > 0) >= 2
+          count by (job, instance) (nexgile:synthetic_failures:5m{job!="nexgile-statuspage"} > 0) >= 2
         labels: { severity: page, owner: OPS-04, service: synthetics }
         annotations:
           title: Synthetic check failing
@@ -51,6 +52,30 @@ groups:
           summary: A synthetic check has reported no run from any location for 30 minutes.
           description: '{{ $labels.job }} has no result in the metrics store.'
           runbook_url: docs/runbooks/synthetic-check-failing.md#no-results
+      # The status page updater (statuspage/updater.js) runs every 60 s from each location; most of its runs failing
+      # for 10 minutes means components no longer follow the alerts (people still update the page by hand).
+      - alert: StatusPageUpdaterFailing
+        expr: sum(nexgile:synthetic_failures:5m{job="nexgile-statuspage"}) >= 8
+        for: 10m
+        labels: { severity: ticket, owner: OPS-04, service: synthetics }
+        annotations:
+          title: Status page updater failing
+          summary: Most runs of the status page updater have failed for 10 minutes, so components no longer turn degraded by themselves.
+          description: '{{ $value }} of its runs failed in the last 5 minutes.'
+          runbook_url: docs/runbooks/status-page.md
+      # Production alone runs the updater, so "no result" means "none in 15 minutes after some in the last 3 days":
+      # staging, which never had one, stays quiet.
+      - alert: StatusPageUpdaterSilent
+        expr: |
+          count(last_over_time(probe_success{job="nexgile-statuspage"}[3d]))
+          unless count(last_over_time(probe_success{job="nexgile-statuspage"}[15m]))
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, service: synthetics }
+        annotations:
+          title: Status page updater silent
+          summary: The status page updater has reported no run from any location for 30 minutes, so components no longer turn degraded by themselves.
+          description: 'nexgile-statuspage ran in the last 3 days and has no result since.'
+          runbook_url: docs/runbooks/status-page.md
 
   - name: slo-web-sli
     interval: 30s

@@ -6,9 +6,12 @@
  *
  * What the checks measure (alerts/synthetics.yaml):
  * - `probe_success{job, instance, probe}`: 1 when a run of the check passed at that location, 0 when it failed;
- * - `nexgile_synthetic_web_up`: the share of locations whose last run of `nexgile-web` passed, the "Web app
- *   availability" SLI (docs/cloud/slo.md; OPS-10's launch gate averages it over its window);
+ * - `nexgile_synthetic_web_up`: 1 when most locations' last run of `nexgile-web` passed, the "Web app availability"
+ *   SLI (docs/cloud/slo.md; OPS-10's launch gate averages it over its window), with its error-budget alerts;
  * - `SyntheticCheckFailing` pages on 3 failed runs of one check in 5 minutes seen from at least 2 locations.
+ *
+ * Production also runs the status page updater as a check of its own (`nexgile-statuspage`, statuspage/updater.js,
+ * added by apply.ts): it is not a customer check, so its failures open a ticket instead.
  *
  * The Specs co-editing probe and the MCP `initialize` check wait for SPC-02 and HND-01 to run in staging; until then
  * they are items of the Specs launch checklist (OPS-10, docs/launch/specs.md), as the issue says.
@@ -51,6 +54,10 @@ export interface SyntheticCheck {
   path: string
   frequencyMs: number
   timeoutMs: number
+  /** A script already made (the status page updater's bundle), sent as it is instead of the file of `script`. */
+  source?: string
+  /** The target when it is not the web origin and `path`. */
+  target?: string
 }
 
 export const CHECKS: SyntheticCheck[] = [
@@ -97,10 +104,10 @@ export interface SmCheck {
 
 /** The check as the API takes it: the script base64 (the API's bytes), the probes by id, the environment as a label. */
 export function smCheck(check: SyntheticCheck, options: { baseUrl: string; env: string; probeIds: number[]; dir?: string }): SmCheck {
-  const script = Buffer.from(renderScript(check, options.baseUrl, options.dir), 'utf8').toString('base64')
+  const script = Buffer.from(check.source ?? renderScript(check, options.baseUrl, options.dir), 'utf8').toString('base64')
   return {
     job: check.job,
-    target: `${options.baseUrl}${check.path}`,
+    target: check.target ?? `${options.baseUrl}${check.path}`,
     frequency: check.frequencyMs,
     timeout: check.timeoutMs,
     enabled: true,
