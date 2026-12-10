@@ -9,6 +9,7 @@ import {
   CONNECT_SERVER_NAME,
   CONNECT_TOKEN_ENV,
   CONNECT_VERIFICATIONS,
+  CURSOR_TOKEN_ENV,
   REQUIRED_CODING_CLIENTS,
   connectSnippets,
   hasTokenForm,
@@ -65,13 +66,18 @@ describe('connectSnippets', () => {
     }
   })
 
-  test('no snippet holds a token; every token form reads NEXGILE_TOKEN from the environment and the OAuth forms read none', () => {
+  test("no snippet holds a token; every token form reads its variable (NEXGILE_TOKEN, Cursor's NEXGILE_MCP_AUTH) from the environment and the OAuth forms read none", () => {
     for (const auth of AUTHS) {
       for (const s of connectSnippets({ mcpUrl: URL_, auth })) {
         expect(s.text).not.toMatch(/\b(ngp|ngs|ngat)_[A-Za-z0-9]/)
         expect(s.text).not.toMatch(/Bearer [A-Za-z0-9]/)
-        if (auth === 'token') expect(s.text).toContain(CONNECT_TOKEN_ENV)
-        else expect(s.text).not.toMatch(/Authorization|bearer|NEXGILE_TOKEN/i)
+        if (auth === 'token') {
+          expect(s.tokenEnv).toBe(s.client === 'cursor' ? CURSOR_TOKEN_ENV : CONNECT_TOKEN_ENV)
+          expect(s.text).toContain(s.tokenEnv ?? 'no tokenEnv')
+        } else {
+          expect(s.text).not.toMatch(/Authorization|bearer|NEXGILE_TOKEN|NEXGILE_MCP_AUTH/i)
+          expect(s).not.toHaveProperty('tokenEnv')
+        }
       }
     }
   })
@@ -108,7 +114,9 @@ describe('connectSnippets', () => {
           expect(strings[key]).toBeString()
         }
         expect(s.steps.at(-1)).toBe('specs.connectAgent.steps.testPrompt')
-        if (auth === 'token') expect(s.steps[0]).toBe('specs.connectAgent.steps.exportToken')
+        // Cursor's own step says why its variable has another name
+        if (auth === 'token') expect(s.steps[0]).toBe(s.client === 'cursor' ? 'specs.connectAgent.steps.cursor.exportToken' : 'specs.connectAgent.steps.exportToken')
+        if (auth === 'token') expect(strings[s.steps[0]!]).toContain('{{env}}')
         // a step that names the file has a file to name
         const usesPath = s.steps.some((key) => strings[key]!.includes('{{path}}'))
         if (usesPath) expect(s.placement.path).toBeString()

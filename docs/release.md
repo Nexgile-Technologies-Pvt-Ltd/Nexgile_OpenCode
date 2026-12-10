@@ -283,6 +283,18 @@ read-only) and the app inside each `.zip` (the file macOS updates download):
 hardened runtime, a secure timestamp, `spctl` accepting it as notarized and a
 stapled ticket. A ZIP cannot carry a ticket itself, so the app's is checked.
 
+**Dry runs, while the Apple secrets wait on #580.** A dry run builds unsigned, and
+its **Check signatures** step runs without `--require-signed`. Each app (in
+`release/mac*`, inside each `.dmg` and inside each `.zip`) is then copied to a
+scratch folder and signed ad hoc there (`codesign --force --deep --sign -`). The
+check passes only if the copy verifies (`codesign --verify --deep --strict`) and the
+same copy with one byte of its `app.asar` changed does not. The log line then reads
+`Notarization: skipped, it needs a Developer ID signature`. A dry run never reports
+notarization as passed. The release's own files are never changed. An ad hoc
+signature still fails `--require-signed`, since it has no Developer ID, team or
+ticket. While no Apple secret is set, the **Build** step logs `Code signing:
+unsigned` and names each missing secret, and the dry run goes on.
+
 ### Windows: Authenticode
 
 Every installer (x64 and arm64), the uninstaller inside it and `Nexgile Code.exe`
@@ -421,6 +433,34 @@ runs `Get-AuthenticodeSignature` (one PowerShell call) on:
   only a broken signature (anything but Valid or NotSigned) fails.
 
 A changed byte in a signed file gives `HashMismatch`, and the check fails.
+
+**On Arm Windows** (`windows-11-arm`, or an Arm self-hosted runner) the methods that
+run signtool (a .pfx, a certificate in the store) sign with the Windows SDK's
+`signtool.exe`: electron-builder's own download (winCodeSign 2.6.0) has x64 and ia32
+builds only, and electron-builder looks for one matching Node's architecture.
+`scripts/build.ts` sets `SIGNTOOL_PATH` to the newest SDK signtool under
+`Windows Kits\10\bin` (arm64 first, else x64, which Windows runs emulated) and fails
+with that explanation when there is none. A `SIGNTOOL_PATH` set by hand is kept.
+Artifact Signing and Key Vault bring their own tools and are unaffected.
+
+**Checking the path without the company's certificate**
+(`.github/workflows/windows-signing.yml`, by hand, Tuesdays, and on a push to `main`
+that changes the signing code). On `windows-latest` and `windows-11-arm`,
+`scripts/release/test-signing.ts cert` makes a self-signed code-signing certificate
+(`New-SelfSignedCertificate -Type CodeSigningCert`, subject
+`CN=Nexgile Code Test Signing (not for release)`, two days, key not exportable) in
+`CurrentUser\My` and trusts it in `LocalMachine\Root` of that runner only. The build
+then signs through the certificate-store method above (`NEXGILE_WIN_CERT_SHA1`), the
+release's own electron-builder path. The job runs the check above with
+`--require-signed`; `test-signing.ts check`, which runs `signtool verify /pa` on each
+installer and `Nexgile Code.exe` (each must pass), and on a copy of each with one
+byte changed (each must fail), and checks that `app-update.yml` names the publisher;
+installs the app with `/S /currentuser`, checks the installed executable's signature
+and starts it (`installed-package.e2e.ts`). The certificate cannot reach a release:
+`test-signing.ts` runs only with `NEXGILE_TEST_SIGNING=1`, on a GitHub-hosted runner,
+outside `release.yml`; `scripts/build.ts` refuses `--release` while
+`NEXGILE_TEST_SIGNING=1` is set; the workflow has no environment and no secret
+(`scripts/__tests__/test-signing.test.ts`).
 
 A signed installer shows Nexgile as the verified publisher straight away.
 SmartScreen's "Windows protected your PC" prompt is a separate reputation check

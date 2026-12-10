@@ -42,14 +42,14 @@ checked by Nexgile": allow it only when it is the client you just started.
 
 The four required clients come first: Claude Code, Cursor, VS Code with GitHub Copilot and Codex CLI. Each section
 has the OAuth form and, where the client's documentation shows a way to read a header from the environment, the API
-token form. The token form never holds a token: it reads `NEXGILE_TOKEN` in the client's own syntax, so the file can
-be committed. A client is written from its documentation as read on 2026-12-03 until a row of
-[Verified setups](#verified-setups) passes with the client itself; the web app then shows "Verified with …" for 90
-days.
+token form. The token form never holds a token: it reads `NEXGILE_TOKEN` (Cursor's: `NEXGILE_MCP_AUTH`) in the
+client's own syntax, so the file can be committed. A client is written from its documentation as read on 2026-12-03
+(Cursor and VS Code read again on 2026-12-10) until a row of [Verified setups](#verified-setups) passes with the
+client itself; the web app then shows "Verified with …" for 90 days.
 
 ### Claude Code
 
-Required. Verified with Claude Code 2.1.335 in both forms (see [Verified setups](#verified-setups)). Claude Code
+Required. Verified with Claude Code 2.1.341 in both forms (see [Verified setups](#verified-setups)). Claude Code
 signs in as its own client ID metadata document, so the consent page names it "Claude Code". `--scope user` makes the
 server available in every repository. `claude mcp login nexgile-specs` signs in without starting a session; over SSH,
 add `--no-browser`: it prints the address to open, then asks for the address the browser ends on. The token form's
@@ -99,9 +99,11 @@ Documentation: <https://code.claude.com/docs/en/mcp>.
 
 ### Cursor
 
-Required, not verified yet: no Cursor account was available for the check. Cursor's documentation page redirected
-to another site on 2026-12-03, so this setup follows the page as read on 2026-11-28. `${env:NEXGILE_TOKEN}` is
-Cursor's syntax for an environment variable.
+Required, not verified yet: no Cursor account was available for the check (moved to #580). Cursor's documentation
+page now redirects to <https://docs.grok.com/build/agents-window/mcp>, read again on 2026-12-10; a test checks both
+snippets against its format. `${env:NAME}` is Cursor's syntax for an environment variable. The token form reads
+`NEXGILE_MCP_AUTH`, not `NEXGILE_TOKEN`: Cursor leaves `${env:NAME}` unresolved when the name ends in `_TOKEN`, `_KEY`
+or `_SECRET` (a known issue of its Agents Window on macOS and Linux), and the server then answers 401.
 
 <!-- snippet:cursor -->
 **OAuth** (`.cursor/mcp.json` at the top of the repository):
@@ -124,7 +126,7 @@ Cursor's syntax for an environment variable.
     "nexgile-specs": {
       "url": "https://cloud.example.com/mcp",
       "headers": {
-        "Authorization": "Bearer ${env:NEXGILE_TOKEN}"
+        "Authorization": "Bearer ${env:NEXGILE_MCP_AUTH}"
       }
     }
   }
@@ -142,7 +144,8 @@ With OAuth:
 With an API token:
 
 1. Create a personal API token with the specs:read and specs:write scopes, and set it as the environment variable
-   `NEXGILE_TOKEN` where the client starts.
+   `NEXGILE_MCP_AUTH` where Cursor starts. Cursor does not read a variable whose name ends in _TOKEN, _KEY or
+   _SECRET, so it has a name of its own.
 2. Save this as `.cursor/mcp.json` at the top of your repository.
 3. Restart Cursor so it reads the file, and check that `nexgile-specs` is listed in its MCP settings.
 4. Ask the agent: "List my Nexgile work items".
@@ -151,10 +154,11 @@ Documentation: <https://cursor.com/docs/mcp>.
 
 ### VS Code with GitHub Copilot
 
-Required, not verified yet: agent mode needs a GitHub Copilot seat, which was not available for the check. VS Code
-reads the portable `.mcp.json` with `mcpServers`, which its documentation recommends; `.vscode/mcp.json` with `servers`
-is its older format, to be removed in February 2027. For every repository, add the server to
-`~/.copilot/mcp-config.json` instead (MCP: Add Server, then Copilot Global).
+Required, not verified yet: agent mode needs a GitHub Copilot seat, which was not available for the check (moved to
+#580); a test checks both snippets against the documented format, read again on 2026-12-10. VS Code reads the
+portable `.mcp.json` with `mcpServers` and `${NAME}` for a variable, which its documentation recommends;
+`.vscode/mcp.json` with `servers` is its older format, to be removed in February 2027. For every repository, add the
+server to `~/.copilot/mcp-config.json` instead (MCP: Add Server, then Copilot Global).
 
 <!-- snippet:vscode-copilot -->
 **OAuth** (`.mcp.json` at the top of the repository):
@@ -206,7 +210,7 @@ Documentation: <https://code.visualstudio.com/docs/agents/reference/mcp-configur
 
 ### OpenAI Codex CLI
 
-Required. Verified with Codex CLI 0.173.0 in both forms (see [Verified setups](#verified-setups)). Codex signs in as
+Required. Verified with Codex CLI 0.175.0 in both forms (see [Verified setups](#verified-setups)). Codex signs in as
 its own client ID metadata document, so the consent page names it "Codex". `oauth_resource` makes the sign-in name the
 endpoint it is for, as Nexgile requires; 0.173.0 does so without the line too, and the line keeps the sign-in working
 with versions that do not. With the token form, Codex reads `NEXGILE_TOKEN` when it starts.
@@ -478,7 +482,7 @@ suggest_spec_change, never by editing the spec files in the repository.
 | 401 after about an hour | The client did not refresh its access token. Sign in again (Claude Code: `claude mcp login nexgile-specs`; Codex CLI: `codex mcp login nexgile-specs`), and add the client and version to its row's notes in [Verified setups](#verified-setups). |
 | The client works on the office network but not behind a proxy | The client must reach both `/mcp` and `/.well-known/*` on the same address: the sign-in starts from `/.well-known/oauth-protected-resource/mcp`. |
 | "insufficient scope", or 403 on a change | The sign-in allowed reading only. Sign in again and allow changes; with an API token, create one with `specs:write` as well. |
-| 401 with an API token | The token expired, was revoked, or is a service token (`ngs_…`): only personal tokens (`ngp_…`) work here. |
+| 401 with an API token | The token expired, was revoked, or is a service token (`ngs_…`): only personal tokens (`ngp_…`) work here. In Cursor, check that the token is in `NEXGILE_MCP_AUTH`: Cursor does not read a variable ending in `_TOKEN`. |
 | 403 `legal_not_accepted` | Accept the current terms in the web app, then try again. |
 | 503 `mcp_disabled` | The operator turned the endpoint off for now ([kill-switches.md](../runbooks/kill-switches.md)). |
 | 429 | A limit was reached, such as 60 changes an hour per sign-in ([mcp.md](mcp.md#limits)). Wait for `Retry-After`. |
@@ -508,12 +512,12 @@ JSON file and to this table.
 
 | Client | Version | OS | Date | Sign-in | Signs in | Tools listed | `list_work_items` | `update_work_item_status` | History shows | Checked by | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Claude Code | 2.1.335 | Ubuntu 24.04 (x86-64) | 2026-12-03 | OAuth | pass | pass | pass | pass | MCP | dev6 (coding agent) | Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat through ANTHROPIC_BASE_URL. Signed in with claude mcp login nexgile-specs --no-browser, as its client ID metadata document; the consent page named "Claude Code". |
-| Claude Code | 2.1.335 | Ubuntu 24.04 (x86-64) | 2026-12-03 | API token | pass | pass | pass | pass | MCP | dev6 (coding agent) | Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. The .mcp.json server was approved by trusting the folder, with enableAllProjectMcpServers in .claude/settings.local.json. |
-| OpenAI Codex CLI | 0.173.0 | Ubuntu 24.04 (x86-64) | 2026-12-03 | OAuth | pass | pass | pass | pass | MCP | dev6 (coding agent) | Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat as a provider with wire_api "responses". Signed in with codex mcp login nexgile-specs, as its client ID metadata document; the consent page named "Codex". 0.173.0 sends the resource without oauth_resource too. |
-| OpenAI Codex CLI | 0.173.0 | Ubuntu 24.04 (x86-64) | 2026-12-03 | API token | pass | pass | pass | pass | MCP | dev6 (coding agent) | Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. bearer_token_env_var read NEXGILE_TOKEN when codex started. |
-| Cursor | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no account yet (asked on #452). |
-| VS Code with GitHub Copilot | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no account yet: agent mode needs a GitHub Copilot seat (asked on #452). |
+| Claude Code | 2.1.341 | Ubuntu 24.04 (x86-64) | 2026-12-10 | OAuth | pass | pass | pass | pass | via Claude Code | dev6 (coding agent) | Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat through ANTHROPIC_BASE_URL. Signed in with claude mcp login nexgile-specs --no-browser, as its client ID metadata document; the consent page named "Claude Code", and so does the history. 15 tools listed. |
+| Claude Code | 2.1.341 | Ubuntu 24.04 (x86-64) | 2026-12-10 | API token | pass | pass | pass | pass | via Claude Code | dev6 (coding agent) | Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. A personal token named "Claude Code", which the history shows. The .mcp.json server was approved by trusting the folder, with enableAllProjectMcpServers in .claude/settings.local.json. 15 tools listed. |
+| OpenAI Codex CLI | 0.175.0 | Ubuntu 24.04 (x86-64) | 2026-12-10 | OAuth | pass | pass | pass | pass | via Codex | dev6 (coding agent) | Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat as a provider with wire_api "responses". Signed in with codex mcp login nexgile-specs, as its client ID metadata document; the consent page and the history name it "Codex". |
+| OpenAI Codex CLI | 0.175.0 | Ubuntu 24.04 (x86-64) | 2026-12-10 | API token | pass | pass | pass | pass | via Codex CLI | dev6 (coding agent) | Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. A personal token named "Codex CLI", which the history shows; bearer_token_env_var read NEXGILE_TOKEN when codex started. |
+| Cursor | — | — | 2026-12-10 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no Cursor account; moved to #580 with the recording. The snippets are checked against Cursor's documented format in test/connect-snippets.format.test.ts. |
+| VS Code with GitHub Copilot | — | — | 2026-12-10 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: agent mode needs a GitHub Copilot seat; moved to #580 with the recording. The snippets are checked against VS Code's documented format in test/connect-snippets.format.test.ts. |
 | Windsurf | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no account yet: Cascade needs a Windsurf account. |
 | Kiro | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no account yet: Kiro needs a sign-in. |
 | Gemini CLI | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no Gemini API key or Google account for this check. |

@@ -2,10 +2,11 @@
  * Connect a coding agent, `/o/:orgSlug/specs/connect-agent` (HND-04 step 4): how to connect Claude Code, Cursor, VS
  * Code with Copilot, Codex and six other agents to the Specs MCP endpoint, with the snippet for this cloud's address
  * (`connectSnippets`, the guide's one source), **Copy**, where the snippet goes, the steps with the test prompt, the
- * sign-in note, and "Use an API token instead" (the token form, which reads `NEXGILE_TOKEN` from the environment and
- * links to the API tokens page). Under the snippet: "Verified with …" from the verification record, or "Not verified
- * yet", and "Last connected" from the person's grants (`GET /api/v1/me/oauth-grants`, read again on focus and every
- * 30 s, so a client that just signed in shows within a minute).
+ * sign-in note, and "Use an API token instead" (the token form, which reads `NEXGILE_TOKEN`, or Cursor's
+ * `NEXGILE_MCP_AUTH`, from the environment and links to the API tokens page). Under the snippet: "Verified with …"
+ * from the verification record, or "Not verified yet", and "Last connected" from the person's grants
+ * (`GET /api/v1/me/oauth-grants`, read again on focus and every 30 s, so a client that just signed in shows within a
+ * minute).
  *
  * Linked from the Specs home and from each work item ("Work on this in your editor"). The organisation does not change
  * the snippets: a token or grant is the person's, and a token belongs to the organisation it was made in.
@@ -121,7 +122,7 @@ export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsTok
       <section aria-labelledby={`${id}-setup`} className="flex flex-col gap-3" data-connect-agent-setup={`${client}:${auth}`}>
         <h2 id={`${id}-setup`} className="text-label font-semibold">{t('specs.connectAgent.setupHeading', { client: snippet.displayName })}</h2>
         <p className="text-label-sm text-foreground/80" data-connect-agent-signin="">
-          {auth === 'token' ? t('specs.connectAgent.tokenNote', { env: CONNECT_TOKEN_ENV }) : t('specs.connectAgent.oauthNote')}
+          {auth === 'token' ? t('specs.connectAgent.tokenNote', { env: snippet.tokenEnv ?? CONNECT_TOKEN_ENV }) : t('specs.connectAgent.oauthNote')}
           {auth === 'token' && (
             <>
               {' '}

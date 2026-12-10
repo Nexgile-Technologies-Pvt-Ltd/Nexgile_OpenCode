@@ -1,12 +1,14 @@
 /**
  * DSK-01: verify-signature checks the app in release/mac*, inside each .dmg and
- * inside each .zip, with the command runner stubbed (no macOS tools needed).
+ * inside each .zip, with the command runner stubbed (no macOS tools needed). An
+ * unsigned build's app is signed ad hoc in a scratch copy, which must verify, and
+ * must not once one byte of it changed.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { checkMacDmg, checkMacZip, readAuthenticode, verifyMac, type CommandResult, type CommandRunner } from '../release/verify-signature'
+import { changeOneByte, checkMacDmg, checkMacZip, readAuthenticode, tamperTarget, verifyMac, type CommandResult, type CommandRunner } from '../release/verify-signature'
 
 const SIGNED = [
   'Executable=/x/Nexgile Code.app/Contents/MacOS/Nexgile Code',
@@ -18,13 +20,29 @@ const SIGNED = [
   'TeamIdentifier=TEAM123',
 ].join('\n')
 const UNSIGNED = 'Nexgile Code.app: code object is not signed at all'
+const ADHOC = [
+  'Executable=/x/Nexgile Code.app/Contents/MacOS/Nexgile Code',
+  'CodeDirectory v=20500 size=1 flags=0x2(adhoc) hashes=1+7 location=embedded',
+  'Signature=adhoc',
+  'TeamIdentifier=not set',
+].join('\n')
+/** What every fake app's app.asar holds; a copy whose app.asar differs no longer verifies. */
+const ASAR = 'asar archive of the app'
+
+/** A fake `.app` with an app.asar, as electron-builder lays one out. */
+function makeApp(app: string): void {
+  mkdirSync(join(app, 'Contents', 'Resources'), { recursive: true })
+  writeFileSync(join(app, 'Contents', 'Resources', 'app.asar'), ASAR)
+}
 const ACCEPTED = 'Nexgile Code.app: accepted\nsource=Notarized Developer ID\norigin=Developer ID Application: Nexgile Technologies Private Limited (TEAM123)'
 
 type Where = 'release' | 'dmg' | 'zip'
 
 /** A fake macOS: hdiutil and ditto put an app where they are asked to; codesign, spctl and stapler answer per app. */
-function fakeMac(state: Partial<Record<Where, { signed?: boolean; verifies?: boolean; stapled?: boolean; accepted?: boolean }>> = {}, options: { mountFails?: boolean; detachFails?: number; emptyImage?: boolean } = {}) {
+function fakeMac(state: Partial<Record<Where, { signed?: boolean; verifies?: boolean; stapled?: boolean; accepted?: boolean }>> = {}, options: { mountFails?: boolean; detachFails?: number; emptyImage?: boolean; adhocSignFails?: boolean; tamperUnnoticed?: boolean } = {}) {
   const calls: string[] = []
+  // Copies signed with `codesign --force --deep --sign -`
+  const adhoc = new Set<string>()
   let detachFailures = options.detachFails ?? 0
   const where = (path: string): Where => (path.includes('nexgile-dmg-') ? 'dmg' : path.includes('nexgile-zip-') ? 'zip' : 'release')
   const app = (w: Where) => ({ signed: true, verifies: true, stapled: true, accepted: true, ...state[w] })
@@ -35,7 +53,7 @@ function fakeMac(state: Partial<Record<Where, { signed?: boolean; verifies?: boo
     if (cmd === 'hdiutil' && args[0] === 'attach') {
       if (options.mountFails) return { ok: false, output: 'hdiutil: attach failed - image not recognized' }
       const mountPoint = args[args.indexOf('-mountpoint') + 1]!
-      if (!options.emptyImage) mkdirSync(join(mountPoint, 'Nexgile Code.app', 'Contents'), { recursive: true })
+      if (!options.emptyImage) makeApp(join(mountPoint, 'Nexgile Code.app'))
       return ok()
     }
     if (cmd === 'hdiutil' && args[0] === 'detach') {
@@ -44,9 +62,26 @@ function fakeMac(state: Partial<Record<Where, { signed?: boolean; verifies?: boo
       mkdirSync(target, { recursive: true })
       return ok()
     }
-    if (cmd === 'ditto') {
-      mkdirSync(join(target, 'Nexgile Code.app', 'Contents'), { recursive: true })
+    if (cmd === 'ditto' && args[0] === '-x') {
+      makeApp(join(target, 'Nexgile Code.app'))
       return ok()
+    }
+    if (cmd === 'ditto') {
+      cpSync(args[0]!, target, { recursive: true })
+      return ok()
+    }
+    if (cmd === 'xattr') return ok()
+    if (cmd === 'codesign' && args[0] === '--force') {
+      if (options.adhocSignFails) return { ok: false, output: `${target}: replacing existing signature\n${target}: code object is not signed at all\nIn subcomponent: ${target}/Contents/Frameworks/x` }
+      adhoc.add(target)
+      return ok(`${target}: replacing existing signature`)
+    }
+    if (adhoc.has(target)) {
+      if (args[0] === '-dv') return ok(ADHOC)
+      const intact = readFileSync(join(target, 'Contents', 'Resources', 'app.asar'), 'utf8') === ASAR
+      return intact || options.tamperUnnoticed
+        ? ok(`${target}: valid on disk\n${target}: satisfies its Designated Requirement`)
+        : { ok: false, output: `${target}: a sealed resource is missing or invalid\nfile modified: ${target}/Contents/Resources/app.asar` }
     }
     const a = app(where(target))
     if (cmd === 'codesign' && args[0] === '-dv') return ok(a.signed ? SIGNED : UNSIGNED)
@@ -66,7 +101,7 @@ const originalLog = console.log
 beforeEach(() => {
   release = mkdtempSync(join(tmpdir(), 'verify-release-'))
   scratch = mkdtempSync(join(tmpdir(), 'verify-scratch-'))
-  mkdirSync(join(release, 'mac-arm64', 'Nexgile Code.app', 'Contents'), { recursive: true })
+  makeApp(join(release, 'mac-arm64', 'Nexgile Code.app'))
   writeFileSync(join(release, 'Nexgile-Code-arm64.dmg'), 'dmg')
   writeFileSync(join(release, 'Nexgile-Code-arm64.zip'), 'zip')
   writeFileSync(join(release, 'Nexgile-Code-arm64.dmg.blockmap'), 'map')
@@ -116,14 +151,46 @@ describe('verifyMac with the DMG and the ZIP', () => {
     expect(problems.join('\n')).toMatch(/dmg › Nexgile Code\.app: Gatekeeper does not accept it as notarized[\s\S]*dmg › Nexgile Code\.app: no stapled notarization ticket/)
   })
 
-  it('reports an unsigned local build and passes without --require-signed', () => {
+  it('an unsigned build passes without --require-signed: a copy signed ad hoc verifies, the copy with one changed byte does not, notarization is skipped', () => {
     const mac = fakeMac({ release: { signed: false }, dmg: { signed: false }, zip: { signed: false } })
     expect(verifyMac(release, false, mac.runner, scratch)).toEqual([])
+    const passed = /: unsigned\. A copy signed ad hoc \(codesign --force --deep --sign -\) verifies; with byte 11 of Contents\/Resources\/app\.asar changed it is refused \(.*: a sealed resource is missing or invalid\)\. Notarization: skipped, it needs a Developer ID signature$/
     expect(logs).toEqual([
-      expect.stringMatching(/mac-arm64[\\/]Nexgile Code\.app: unsigned \(local build\)$/),
-      'Nexgile-Code-arm64.dmg › Nexgile Code.app: unsigned (local build)',
-      'Nexgile-Code-arm64.zip › Nexgile Code.app: unsigned (local build)',
+      expect.stringMatching(new RegExp(/mac-arm64[\\/]Nexgile Code\.app/.source + passed.source)),
+      expect.stringMatching(new RegExp(/^Nexgile-Code-arm64\.dmg › Nexgile Code\.app/.source + passed.source)),
+      expect.stringMatching(new RegExp(/^Nexgile-Code-arm64\.zip › Nexgile Code\.app/.source + passed.source)),
     ])
+    // Each copy is signed with the command the ticket names, in a scratch folder, never the release's own app
+    const signs = mac.calls.filter(c => c.startsWith('codesign --force'))
+    expect(signs).toHaveLength(3)
+    for (const sign of signs) expect(sign).toMatch(/^codesign --force --deep --sign - .*nexgile-adhoc-[^ ]*[\\/]Nexgile Code\.app$/)
+    expect(mac.calls.filter(c => c.startsWith('xattr -cr ')).length).toBe(3)
+    expect(readFileSync(join(release, 'mac-arm64', 'Nexgile Code.app', 'Contents', 'Resources', 'app.asar'), 'utf8')).toBe(ASAR)
+    // Neither Gatekeeper nor a stapled ticket is asked about an ad hoc signature
+    expect(mac.calls.some(c => c.startsWith('spctl') || c.startsWith('xcrun'))).toBe(false)
+    expect(readdirSync(scratch)).toEqual([])
+  })
+
+  it('fails an unsigned build whose ad hoc copy still verifies after a byte changed', () => {
+    const problems = verifyMac(release, false, fakeMac({ release: { signed: false }, dmg: { signed: false }, zip: { signed: false } }, { tamperUnnoticed: true }).runner, scratch)
+    expect(problems).toEqual([
+      expect.stringMatching(/mac-arm64[\\/]Nexgile Code\.app: the copy signed ad hoc still verifies with byte 11 of Contents\/Resources\/app\.asar changed$/),
+      'Nexgile-Code-arm64.dmg › Nexgile Code.app: the copy signed ad hoc still verifies with byte 11 of Contents/Resources/app.asar changed',
+      'Nexgile-Code-arm64.zip › Nexgile Code.app: the copy signed ad hoc still verifies with byte 11 of Contents/Resources/app.asar changed',
+    ])
+    expect(readdirSync(scratch)).toEqual([])
+  })
+
+  it('fails an unsigned build whose app cannot be signed ad hoc', () => {
+    const problems = verifyMac(release, false, fakeMac({ release: { signed: false }, dmg: { signed: false }, zip: { signed: false } }, { adhocSignFails: true }).runner, scratch)
+    expect(problems).toHaveLength(3)
+    for (const problem of problems) expect(problem).toMatch(/Nexgile Code\.app: codesign --force --deep --sign - failed on a copy:\n[\s\S]*In subcomponent/)
+  })
+
+  it('an ad hoc signature fails a release build: it has no Developer ID, team, notarization or ticket', () => {
+    const problems = verifyMac(release, true, fakeMac({ release: { signed: false }, dmg: { signed: false }, zip: { signed: false } }).runner, scratch)
+    expect(problems.join('\n')).toMatch(/not signed with a Developer ID Application certificate/)
+    expect(logs.some(line => /Notarization/.test(line))).toBe(false)
   })
 
   it('a release build needs a DMG and a ZIP next to the app', () => {
@@ -215,5 +282,25 @@ describe('readAuthenticode', () => {
   it('reports PowerShell failing and output that is not JSON', () => {
     expect(readAuthenticode(files, () => ({ ok: false, output: 'boom\n' }), scratch)).toBe('Get-AuthenticodeSignature failed:\nboom')
     expect(readAuthenticode(files, () => ({ ok: true, output: 'WARNING: x' }), scratch)).toBe('Get-AuthenticodeSignature printed something that is not JSON:\nWARNING: x')
+  })
+})
+
+describe('the byte the ad hoc check changes', () => {
+  it('is in app.asar, else the main executable, and changing it touches that one byte only', () => {
+    const app = join(scratch, 'Nexgile Code.app')
+    mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true })
+    writeFileSync(join(app, 'Contents', 'MacOS', 'Nexgile Code'), Buffer.from([0, 1, 2, 3, 4, 5]))
+    expect(tamperTarget(app)).toBe(join(app, 'Contents', 'MacOS', 'Nexgile Code'))
+    makeApp(app)
+    const asar = join(app, 'Contents', 'Resources', 'app.asar')
+    expect(tamperTarget(app)).toBe(asar)
+    expect(tamperTarget(join(scratch, 'Empty.app'))).toBeUndefined()
+
+    const exe = join(app, 'Contents', 'MacOS', 'Nexgile Code')
+    expect(changeOneByte(exe)).toBe(3)
+    expect([...readFileSync(exe)]).toEqual([0, 1, 2, 3 ^ 0xff, 4, 5])
+    const empty = join(scratch, 'empty')
+    writeFileSync(empty, '')
+    expect(() => changeOneByte(empty)).toThrow(/empty: no byte to change/)
   })
 })
