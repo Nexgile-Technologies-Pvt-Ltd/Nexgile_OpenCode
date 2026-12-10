@@ -6,12 +6,15 @@
  * (promotion-check.ts) and the migration rules (production-releases.ts) read them back.
  *
  *   bun scripts/deploy/github-deployments.ts record --manifest <file> --environment staging|production
- *       --state success|failure [--migrations-applied <n>] [--storage-check passed|failed|skipped] [--log-url <url>]
- *       [--environment-url <url>]
+ *       --state success|failure [--migrations-applied <n>] [--storage-check passed|failed|skipped]
+ *       [--waiting <JSON list of steps>] [--log-url <url>] [--environment-url <url>]
+ *   bun scripts/deploy/github-deployments.ts current --environment staging|production [--github-output <file>]
+ *       The release the environment serves now (`sha=` in the file; empty before the first deploy).
  *
  * GITHUB_TOKEN (the job's, with `deployments: write`) and GITHUB_REPOSITORY come from the environment; the token is
  * never printed.
  */
+import { appendFileSync } from 'node:fs'
 import { readManifest, type ReleaseManifest } from './manifest.ts'
 
 export const API_VERSION = '2022-11-28'
@@ -145,6 +148,20 @@ export async function successfulDeployment(api: Pick<GitHubApi, 'get'>, repo: st
   return null
 }
 
+/**
+ * The release an environment serves now: its newest deployment whose newest status is `success` (a later deploy
+ * makes the earlier one `inactive`), or null before the first. The staging deploy checks its migrations forward from it.
+ */
+export async function currentDeployment(api: Pick<GitHubApi, 'get'>, repo: string, environment: string): Promise<Deployment | null> {
+  checkRepo(repo)
+  const deployments = await allPages<Deployment>(api, `/repos/${repo}/deployments?environment=${encodeURIComponent(environment)}`)
+  for (const deployment of deployments) {
+    const statuses = await allPages<{ state: string }>(api, `/repos/${repo}/deployments/${deployment.id}/statuses`)
+    if (statuses[0]?.state === 'success') return deployment
+  }
+  return null
+}
+
 export async function main(argv: string[], env: Record<string, string | undefined> = process.env, api?: GitHubApi, out: (line: string) => void = console.log): Promise<number> {
   const [command, ...rest] = argv
   const flags: Record<string, string> = {}
@@ -157,8 +174,21 @@ export async function main(argv: string[], env: Record<string, string | undefine
     }
     flags[flag.slice(2)] = value
   }
+  if (command === 'current' && flags.environment) {
+    try {
+      if (!api && !env.GITHUB_TOKEN) throw new Error('GITHUB_TOKEN is not set (the job needs `permissions: deployments: read`)')
+      const found = await currentDeployment(api ?? githubApi(env.GITHUB_TOKEN!, env.GITHUB_API_URL || undefined), env.GITHUB_REPOSITORY ?? '', flags.environment)
+      out(found ? `${flags.environment} serves ${found.sha} (deployment ${found.id})` : `${flags.environment} has no successful deployment yet`)
+      if (flags['github-output']) appendFileSync(flags['github-output'], `sha=${found?.sha ?? ''}\n`)
+      return 0
+    } catch (error) {
+      console.error(`error: ${(error as Error).message}`)
+      return 1
+    }
+  }
   if (command !== 'record' || !flags.manifest || !flags.environment || !flags.state) {
-    console.error('usage: bun scripts/deploy/github-deployments.ts record --manifest <file> --environment staging|production --state success|failure [--migrations-applied <n>] [--storage-check passed|failed|skipped] [--waiting <JSON list of steps>] [--log-url <url>] [--environment-url <url>]')
+    console.error('usage: bun scripts/deploy/github-deployments.ts current --environment staging|production [--github-output <file>]')
+    console.error('       bun scripts/deploy/github-deployments.ts record --manifest <file> --environment staging|production --state success|failure [--migrations-applied <n>] [--storage-check passed|failed|skipped] [--waiting <JSON list of steps>] [--log-url <url>] [--environment-url <url>]')
     return 2
   }
   try {
