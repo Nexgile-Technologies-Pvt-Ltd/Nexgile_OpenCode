@@ -127,11 +127,13 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
           }
         }
         markdown += decoder.decode()
+        // One more sample as the output ends, while the child is most likely still there: a conversion shorter than
+        // one interval has no other (a reaped child has no /proc entry, so a sample after exit reads nothing)
+        const last = await residentBytes(pid)
+        if (last !== null) peak = Math.max(peak, last)
         const code = await child.exited
         await stderrDrained
         opts.signal?.removeEventListener('abort', onAbort)
-        const last = await residentBytes(pid)
-        if (last !== null) peak = Math.max(peak, last)
         if (peak > 0) options.onPeakRss?.(peak)
         if (failure) throw new ExtractError(failure)
         if (code !== 0) throw new ExtractError('convert_error')
