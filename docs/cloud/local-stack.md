@@ -628,8 +628,8 @@ folder yet, in dependency order, in two phases. A seed with `phase: 'backing'` h
 service needs at startup: it runs right after the containers are healthy and the migrations ran,
 before any host service starts, so it may use only the containers (it names no host service and
 depends on no seed of the second phase; `cloud:dev` refuses one that does), and if it fails
-`cloud:dev` stops before starting the host services. Today that is `object-storage-buckets`:
-platform-api checks its buckets at startup (PLT-17) and stops without them. Every other seed runs
+`cloud:dev` stops before starting the host services. Today those are `object-storage-buckets`
+(platform-api checks its buckets at startup, PLT-17, and stops without them) and `release-site`. Every other seed runs
 after the host services are healthy, and may depend on a backing seed. Each runs once per data
 folder and version: `infra/.data/seeded.json` records the name and version of each seed that ran,
 so bumping a seed's `version` runs it again on existing data, and `cloud:reset` deletes the marker
@@ -648,6 +648,7 @@ with one result per seed.
 | `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world`, `acme-dev/specs-demo` and `globex-dev/secret-repo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
 | `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
 | `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below); runs before the host services (`phase: 'backing'`) | OPS-01 |
+| `release-site` | the bucket `nexgile-dev-releases`, the stand-in for code.nexgile.com: anyone reads its files at `http://127.0.0.1:9500/nexgile-dev-releases/...`, while listing it and writing to it need the stack's key (below); runs before the host services | DSK-04 |
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 | `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |
@@ -698,6 +699,17 @@ Running it again keeps the buckets and their objects. platform-api uses them thr
 ([object-storage.md](object-storage.md)); without them it stops at startup with
 `object_storage_unusable`, naming the missing bucket, which is why this seed runs before the host
 services (on a fresh data folder, and after `cloud:reset`).
+
+**`release-site`** makes the bucket `nexgile-dev-releases`. It stands in for code.nexgile.com,
+whose real host waits on the owner (#580). A release is published to it with `publish.ts` and
+`NEXGILE_RELEASES_S3_ENDPOINT`, and an installed app updates from it with `NEXGILE_SITE_URL`
+(docs/release.md "Rehearsing a release on the local stack"). As CloudFront serves the real site,
+anyone may read its files. `infra/dev/s3/s3.json` gives the identity `anonymous` the single action
+`Read:nexgile-dev-releases`, so the other buckets stay closed. Listing the bucket and writing to it
+need the stack's key, as the real bucket is private behind Origin Access Control. The seed checks
+all three with requests that carry no key (a missing file answers 404, a listing and a write 403),
+and fails with what to change when one is answered otherwise. It has a `present` check, like
+`object-storage-buckets`. Running it again keeps what was published.
 
 | Bucket | Versioning | CORS (from `PLATFORM_PUBLIC_URL`'s origin, `http://localhost:5180`, only) | Lifecycle |
 |---|---|---|---|

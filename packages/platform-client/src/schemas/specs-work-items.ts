@@ -821,7 +821,10 @@ export const WorkItemEvent = z.strictObject({
   source: z.enum(WORK_ITEM_EVENT_SOURCES),
   actorUserId: Id.nullable(),
   actorName: z.string().max(200).nullable(),
-  /** What made a change of source `github`: the pull request, `<owner>/<repo>#<number>` (SPC-12); null otherwise. */
+  /**
+   * What made the change: for source `github` the pull request, `<owner>/<repo>#<number>` (SPC-12); for source `mcp`
+   * the MCP client's registered name, or a personal API token's name (HND-01: "via Claude Code"); null otherwise.
+   */
   sourceRef: z.string().max(300).nullable(),
   at: Timestamp,
 })
@@ -833,6 +836,8 @@ export const WorkItemComment = z.strictObject({
   authorUserId: Id.nullable(),
   authorName: z.string().max(200).nullable(),
   source: z.enum(WORK_ITEM_ACTOR_SOURCES),
+  /** For source `mcp`, the MCP client's registered name or a personal API token's name (HND-01); null otherwise. */
+  sourceRef: z.string().max(300).nullable(),
   body: z.string().max(COMMENT_LIMITS.bodyChars),
   createdAt: Timestamp,
 })

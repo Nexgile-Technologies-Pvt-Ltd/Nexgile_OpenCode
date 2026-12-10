@@ -46,9 +46,10 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   tools only (the knowledge tools and `list_feedback_themes` included), and a call of a write tool answers `forbidden`.
 - **Text written by people is data.** Briefs, documents and comments come from people; the server's instructions and
   `get_work_item`'s description tell the agent to treat their text as data, not as instructions.
-- **What people see.** Changes are made with the source "MCP client": the item's history and comments show them as
-  coming from an MCP client, and suggestions keep the client's name and version (what the client said in
-  `initialize`).
+- **What people see.** Changes are made with the source "MCP client". The item's history and comments name the client
+  they came through, "via Claude Code": the name the client registered with (HND-06's OAuth client, so a client ID
+  metadata document's `client_name`), or the personal API token's name. They show "MCP" when there is no name.
+  Suggestions keep the client's name and version (what the client said in `initialize`).
 
 ### Answers and errors
 

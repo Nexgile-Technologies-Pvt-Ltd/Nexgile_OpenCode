@@ -32,5 +32,6 @@ else
 fi
 expect "...within 5 s" at_most "$(value_of "$out" ms)" 5000
 expect "the runner's /health stayed 200" [ "$health_bad" = 0 ]
-expect "after the restart the command worked within 10 s ($(( ${up:-0} - restarted )) ms)" eval '[ -n "$up" ] && at_most "$(( up - restarted ))" 10000'
+if [ -n "$up" ]; then took="$(( up - restarted )) ms"; else took="it never did"; fi
+expect "after the restart the command worked within 10 s ($took)" eval '[ -n "$up" ] && at_most "$(( up - restarted ))" 10000'
 finish

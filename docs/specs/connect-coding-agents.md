@@ -20,15 +20,17 @@ The agent acts as you, with your role in each project, so it sees only what you 
 
 It cannot mark an item Done on its own word: Done needs a linked pull request that has merged, and otherwise the tool
 answers `needs_person` so that a person decides. It cannot approve or restore spec versions, edit a spec document
-directly, or change members or settings. Its changes show in the item's history as made through an MCP client, and the
-organisation's audit log names the client for each tool call (`mcp.tool_called`).
+directly, or change members or settings. Its changes and comments show in the item's history and discussion with the
+client's name, such as "via Claude Code", and the organisation's audit log names the client for each tool call
+(`mcp.tool_called`).
 
 ## How it signs in
 
 | | OAuth (the default) | API token |
 |---|---|---|
 | When | The client signs in to MCP servers itself. Every client below has this form. | The client cannot sign in through OAuth, or runs where no browser can open. |
-| Setup | Add the server, start the client, sign in in the browser it opens and press **Allow** on the consent page. | Create a personal API token with `specs:read` and `specs:write` on **Account, API tokens**, and set it as the environment variable `NEXGILE_TOKEN` where the client starts. |
+| Setup | Add the server, start the client, sign in in the browser it opens and press **Allow** on the consent page. | Create a personal API token with `specs:read` and `specs:write` on **Account, API tokens**, and set it as the environment variable `NEXGILE_TOKEN` where the client starts. Name the token after the client, such as "Claude Code". |
+| History shows | "via" and the name the client signed in with, such as "via Claude Code". | "via" and the token's name. |
 | Organisations | Every organisation you are in. | The token's organisation only. |
 | How long | An hour per access token, which the client refreshes; the sign-in ends after 30 days unused, and 90 days after it began ([oauth.md](../cloud/oauth.md#tokens)). | Until the token expires (you choose, at most 366 days) ([api-tokens.md](../cloud/api-tokens.md)). |
 | Ending it | **Account, Connected apps**, then Revoke. | **Account, API tokens**, then Revoke. |
