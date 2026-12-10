@@ -100,8 +100,13 @@
  *
  * SAG-04: the automation shapes (trigger, action and restrictions, with their checks) and the 14 automation routes,
  * which the Automations pages and the editor call, take the own code past 252 KB minified (251,130 before them,
- * 265,933 with them; gzip 62,014 and 65,609, past 63 KB). The budgets are now 268 KB and 67 KB, which keeps the room
+ * 265,933 with them; gzip 62,014 and 65,609, past 63 KB). The budgets were then 268 KB and 67 KB, which keeps the room
  * SAG-09 left for its stream's event schema.
+ *
+ * SAG-03: the Skills Library's 16 routes and schemas (skills, versions with their scan reports, installs, settings and
+ * what desktop apps load), which the library pages and the desktop's publish and sync call, take the own code past
+ * 268 KB minified (272,839 before them, 281,222 with them; gzip 67,296 and 68,952, past 67 KB). The budgets are now
+ * 280 KB and 69 KB, room for the desktop client's binary bundle body (SAG-03 M2).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -117,7 +122,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 268 * 1024, gzipBytes: 67 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 280 * 1024, gzipBytes: 69 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

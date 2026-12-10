@@ -33,6 +33,42 @@ a link to the private record (never the record itself):
 
 A line without a name, a date or a link, a date in the future, or a date older than the window counts as missing.
 
+A row that does not pass also prints `waits for #580:` with the parts of it that wait for an owner-only item
+Aryan parked on #580 on 9 December 2026 (its section letter, then the item), and the summary says which failing rows
+wait for nothing there. These never make a row pass; on local staging they tell the failures that wait for the owner from
+the ones that do not. Rows with parked items:
+
+- G03: A, staging and production on AWS, where the drift check runs
+- G04: A, the production deployment and its rollback drill; D, the GitHub Team plan's reviewed `production` environment
+- G05: A, the production deployment whose images are checked
+- G06: D, the GitHub Team plan's required checks
+- G07: E, the threat model review
+- G08: E, the pen-test firm and contract
+- G09: A, staging, where the suites run nightly; B, OPS-12's test GitHub organisations
+- G10: A, the suspension drill on staging
+- G11: A, staging and production traffic; D, Grafana Cloud, read by the metrics key
+- G12: D, Grafana Cloud paging; E, the on-call rota with phone numbers
+- G13: D, Atlassian Statuspage
+- G14: A, production backups and the backup account; E, the two people who may read backups
+- G15: A, the staging export
+- G16: E, counsel's sign-off of the legal texts
+- G17: A, the budgets and the load-testing budget
+- G18: A, every kill switch toggled on staging
+- G19: E, the beta support mailbox and someone outside the team
+- G21: A, the production deployment and its restore drill
+- G22: A, production's email provider and domain
+- S02: A, staging and production traffic; D, Grafana Cloud, read by the metrics key
+- S03: A, staging, where the suite runs nightly; B, OPS-12's test GitHub organisations
+- S04: A, the load-testing budget
+- S05: E, the pen-test firm and contract
+- S06: A, the specs kill switches toggled on staging
+- P02: E, counsel's sign-off of the paid terms
+- GA01: A, production traffic; D, Grafana Cloud, read by the metrics key
+- GA02: A, the load-testing budget
+- GA05: A, the disaster-recovery account
+- GA06: E, the on-call rota
+- GA07: E, counsel's sign-off of the terms
+
 ## Before the first external user (`--stage closed-beta`)
 
 Cloud needs G01 to G22. Specs (`--product specs`) needs G02 to G22 and S01 to S06.

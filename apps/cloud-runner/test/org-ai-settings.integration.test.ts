@@ -15,9 +15,13 @@
  * - with the platform down the runner keeps what it applied, and applies the newer version once it is back;
  * - a connection the organisation stops sharing is removed with its key, even the workspace's only one;
  * - a restart with the platform down writes the kept policy again, with no warning; a new runner that never reached
- *   the platform starts with no organisation connection and sends `runner.warning`, then applies once it can.
+ *   the platform starts with no organisation connection and sends `runner.warning`, then applies once it can;
+ * - a shared connection whose provider refuses the key (a second fake model answering 401): the chat's error reaches the
+ *   platform as one `runner.warning` `org_ai_connection_error` with the slug, `invalid_api_key` and the version applied,
+ *   accepted by PLT-15's schema, without the provider's words; a second failing chat sends nothing more (10 minutes);
+ *   a chat on the connection that works sends nothing.
  *
- * About a minute (three runner starts).
+ * About a minute and a half (four runner starts).
  */
 import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { randomInt, randomUUID } from 'node:crypto'
@@ -27,6 +31,7 @@ import { join, relative } from 'node:path'
 import type { RunnerAiConnection, RunnerAiSettingsResponse } from '@nexgile/platform-client/internal'
 import { startFakeLlmServer, type FakeLlmServer } from '../../electron/e2e/support/fake-llm-server.ts'
 import { DataKeySet } from '../src/data-key.ts'
+import { AI_CONNECTION_ERROR_WARNING } from '@nexgile/platform-client/internal'
 import { APPLIED_STATE_FILE_NAME, MANAGED_CONNECTION_MESSAGE, UNAVAILABLE_WARNING, WORKSPACE_CONNECTIONS_OFF_MESSAGE } from '../src/providers/org-ai-settings.ts'
 import { CloudSecretProtector, CREDENTIAL_FILE_HEADER_BYTES } from '../src/secret-protector.ts'
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
@@ -404,4 +409,64 @@ describe.skipIf(!platformModeRunnable)('organisation AI settings on a running ru
       await fresh.stop()
     }
   }, 120_000)
+  step('a shared connection whose provider refuses the key: one runner.warning with its slug, the code and the version, no provider words; held back for 10 minutes; nothing for a connection that works', async () => {
+    const fresh = await startFakePlatform({ onBootstrapReissued: () => {} })
+    const providerWords = `Incorrect API key provided: web17-${randomUUID().slice(0, 8)}`
+    const refusing = await startFakeLlmServer({ reply: REPLY, model: FAKE_MODEL, respond: () => ({ error: { status: 401, message: providerWords } }) })
+    const freshDirs = runnerDirs()
+    const REFUSED = 'org-acme-refused'
+    let third: RunnerProcess | null = null
+    try {
+      fresh.setAiSettings(settings(6, {
+        connections: [connection({ slug: REFUSED, name: 'Acme refused', baseUrl: refusing.baseUrl }), connection()],
+        policy: { allowedModels: ['fake-*'], allowWorkspaceConnections: false, defaultConnectionSlug: REFUSED },
+      }))
+      third = await start(fresh, freshDirs)
+      const owner = await connect(third, fresh)
+      // Both applied (in either order), the refused one the default
+      expect((await listed(owner)).map(c => [c.slug, c.isDefault]).sort()).toEqual([[SLUG, false], [REFUSED, true]])
+      const ws = String(runnerEvents(third.output(), 'runner.engine_workspace').at(-1)?.id)
+      const reports = () => fresh.runnerEvents().filter(e => e.type === 'runner.warning' && e.data.code === AI_CONNECTION_ERROR_WARNING)
+
+      // A chat on the workspace's default, the refused connection: the person sees the error, the platform gets the code
+      const failing = (await owner.invoke<{ id: string }>('sessions:create', ws, { workingDirectory: 'none' })).id
+      const from = owner.events.length
+      await turn(owner, failing, 'WEB17 is the shared key good?')
+      expect(owner.events.slice(from).some(e => e.channel === 'session:event' && (e.args?.[0] as { type?: string; error?: { code?: string } })?.type === 'typed_error')).toBe(true)
+      expect(refusing.requests.length).toBeGreaterThan(0)
+      const sent = await until('the report', () => (reports().some(e => e.data.errorCode === 'invalid_api_key') ? reports() : null))
+      // The chat's title, made beside it, may report the general code first; the precise one is the last
+      expect(sent.at(-1)!.data).toEqual({ code: AI_CONNECTION_ERROR_WARNING, connectionSlug: REFUSED, errorCode: 'invalid_api_key', settingsVersion: 6 })
+      expect(sent.filter(e => e.data.errorCode === 'invalid_api_key')).toHaveLength(1)
+      for (const e of sent) expect([e.data.connectionSlug, ['invalid_api_key', 'provider_error'].includes(String(e.data.errorCode))]).toEqual([REFUSED, true])
+      // Accepted as PLT-15 checks it (the fake platform judges each event the same way), with none of the provider's words
+      const answered = fresh.requests.filter(r => r.path === '/internal/v1/runner/events')
+      expect(answered.length).toBeGreaterThan(0)
+      expect(JSON.stringify(fresh.runnerEvents())).not.toContain(providerWords)
+      expect(JSON.stringify(fresh.runnerEvents())).not.toContain('Incorrect API key')
+      expect(runnerEvents(third.output(), 'org_ai_settings.connection_error').filter(f => f.sent === true && f.code === 'invalid_api_key')).toEqual([expect.objectContaining({ slug: REFUSED })])
+
+      // A second failing chat: nothing more within 10 minutes
+      const count = reports().length
+      const again = (await owner.invoke<{ id: string }>('sessions:create', ws, { workingDirectory: 'none' })).id
+      await turn(owner, again, 'WEB17 and now?')
+      await Bun.sleep(1_500)
+      expect(reports()).toHaveLength(count)
+      expect(runnerEvents(third.output(), 'org_ai_settings.connection_error').some(f => f.sent === false && f.slug === REFUSED)).toBe(true)
+
+      // A chat on the connection that works: answered, nothing reported
+      const working = (await owner.invoke<{ id: string }>('sessions:create', ws, { workingDirectory: 'none', llmConnection: SLUG, model: FAKE_MODEL })).id
+      const before = llm.requests.length
+      await turn(owner, working, 'WEB17 on the working connection')
+      expect(llm.requests.length).toBeGreaterThan(before)
+      await Bun.sleep(1_500)
+      expect(reports()).toHaveLength(count)
+      expect(reports().every(e => e.data.connectionSlug === REFUSED)).toBe(true)
+    } finally {
+      await closeAll()
+      if (third && third.proc.exitCode === null) await third.stop('SIGKILL')
+      await fresh.stop()
+      await refusing.close()
+    }
+  }, 180_000)
 })

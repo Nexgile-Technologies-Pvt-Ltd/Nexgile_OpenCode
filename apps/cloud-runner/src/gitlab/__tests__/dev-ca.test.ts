@@ -44,7 +44,7 @@ describe('NEXGILE_DEV_GITLAB_HOST and NEXGILE_DEV_GITLAB_CA_FILE', () => {
       expect(read(both, environment)).toEqual({ ca: null, problems: ['NEXGILE_DEV_GITLAB_* is allowed only in development and test'] })
       expect(read({ NEXGILE_DEV_GITLAB_CA_FILE: '/x.pem' }, environment).problems).toEqual(['NEXGILE_DEV_GITLAB_* is allowed only in development and test'])
     }
-    for (const one of [{ NEXGILE_DEV_GITLAB_HOST: 'localhost:4111' }, { NEXGILE_DEV_GITLAB_CA_FILE: '/x.pem' }]) {
+    for (const one of [{ NEXGILE_DEV_GITLAB_HOST: 'localhost:4111' }, { NEXGILE_DEV_GITLAB_CA_FILE: '/x.pem' }] as Record<string, string>[]) {
       expect(read(one, 'development')).toEqual({ ca: null, problems: ['NEXGILE_DEV_GITLAB_HOST and NEXGILE_DEV_GITLAB_CA_FILE go together: set both or neither'] })
     }
   })

@@ -3,7 +3,8 @@
 This page is for Nexgile Cloud and Specs. It says how to reach us, when we answer, where to see whether something is
 down, and what to send so we can help quickly. For the desktop app, see [Get help](./get-help.md).
 
-**Screens on this page:** the **Help** menu at the top of the app.
+**Screens on this page:** the **Help** menu at the top of the app: **Documentation**, **Service status**, **Report a
+problem** and **Terms and privacy**.
 
 ## Is something down?
 
@@ -13,8 +14,15 @@ If the menu has no **Service status**, the status page is not on yet: write to u
 
 ## Writing to us
 
+- **From the app:** **Help > Report a problem** opens an email to support in your mail app, with the details we need
+  to find what happened already filled in (see [Report a problem](#report-a-problem)). Write what happened above them
+  and send it.
 - **By email:** [support@nexgile.com](mailto:support@nexgile.com).
 - **During the beta:** the shared channel named in your welcome message reaches the same people.
+
+**Help > Documentation** opens this page and the other help pages. To start with Specs, read
+[Getting started with Specs](./specs-getting-started.md); the [docs home](./index.md#cloud-and-specs) lists every
+Cloud and Specs page.
 
 Write from the email address you sign in with. For anything that changes or reveals something about your account or
 organisation, we can act only for its owner: see [Who we act for](#who-we-act-for).
@@ -30,6 +38,21 @@ organisation, we can act only for its owner: see [Who we act for](#who-we-act-fo
 
 **Never send** a password, an API key, a token, a recovery code or a one-time code. We never ask for one. If you sent
 one by mistake, replace it at once at its provider.
+
+## Report a problem
+
+**Help > Report a problem** starts an email to support in your mail app. Nothing is sent until you send it. Below a
+line it already holds:
+
+- your organisation's id and, on a workspace's page, the workspace's id;
+- the reference of the last error the app got, the same reference an error message shows;
+- your browser and the app's version.
+
+It holds nothing you wrote or worked on: no page address, no messages, no files, no documents. Write what you did and
+what went wrong above the line. If your browser has no mail app set up, nothing opens: write to
+[support@nexgile.com](mailto:support@nexgile.com) instead, with the reference from the error message.
+
+If the menu has no **Report a problem**, write to us by email.
 
 ## When we answer
 

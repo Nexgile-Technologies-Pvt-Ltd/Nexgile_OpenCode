@@ -43,6 +43,7 @@ import { startBackgroundWork } from './background-start.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
+import { connectionErrorReporter } from './providers/org-ai-connection-errors.ts'
 import { threadNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
@@ -409,7 +410,7 @@ if (sandboxForced) {
   const probe = probeSyncGit(gitSandbox!.socketPath)
   if (!probe.ok) {
     await gitSandbox!.stop()
-    fail(`the runner's Git sandbox: a synchronous \`git\` of the runner does not reach the shim (${probe.found}); start the runner with the Git sandbox's bin folder first on PATH (the image puts /run/nexgile/git-sandbox/bin there)`, 1)
+    fail(`the runner's Git sandbox: a synchronous \`git\` of the runner does not reach the shim (${probe.found}); start the runner with the Git sandbox's bin folder first on PATH (the image puts /opt/nexgile/git-sandbox/bin there)`, 1)
   }
   registerReadinessCheck('git_sandbox', () => gitSandbox?.ready() ?? false)
 }
@@ -512,7 +513,7 @@ const [
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
   { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
-  { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
+  { getWorkspaceByNameOrId, getLlmConnection, getDefaultLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
   { specTaskRunsActive },
@@ -597,6 +598,39 @@ const credentials = await installRunnerCredentials({
   required: cfg.mode === 'platform',
 })
 registerReadinessCheck('credentials', () => credentials.ready())
+
+// RUN-20: provider keys stay in this process. The agent processes (Pi, the Claude Code CLI) get a per-session token
+// and the key proxy's loopback address; the proxy checks the token, the process and the destination, and puts the key
+// from the credential store in. On wherever every command is sandboxed (staging, production), and with
+// NEXGILE_KEY_PROXY=1 in development.
+let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null
+if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
+  const [{ startRunnerKeyProxy }, { getPiProviderBaseUrls }] = await Promise.all([
+    import('./key-proxy/start.ts'),
+    import('@nexgile/shared/config'),
+  ])
+  try {
+    keyProxy = await startRunnerKeyProxy({
+      connection: getLlmConnection,
+      loadKey: slug => getCredentialManager().getLlmApiKey(slug),
+      piBaseUrls: getPiProviderBaseUrls,
+      httpHosts: cfg.devEndpointHosts,
+      onOutcome: outcome => {
+        incrementCounter('runner_key_proxy_requests_total', 1, { result: outcome.result })
+        if (outcome.result === 'forwarded' || outcome.result === 'forwarded_anonymous') {
+          if (outcome.addedMs !== undefined) metricsRegistry()?.observe('runner_key_proxy_added_seconds', undefined, outcome.addedMs / 1000)
+          return
+        }
+        // Never the token, the key, a header, the path or a body: what was refused, and for which session
+        const fields = { result: outcome.result, ...(outcome.sessionId ? { sessionId: outcome.sessionId } : {}), ...(outcome.status ? { status: outcome.status } : {}) }
+        logEvent('key_proxy.refused', fields, outcome.result === 'upstream_error' || outcome.result === 'no_key' ? 'warn' : 'error')
+      },
+    })
+  } catch (error) {
+    fail(`the runner's key proxy cannot start: ${error instanceof Error ? error.message : String(error)}`, 1)
+  }
+  logEvent('runner.key_proxy', { result: 'listening' })
+}
 
 // The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does; with a
 // platform, with one project per connected repository (RUN-03).
@@ -1126,14 +1160,27 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   }),
   // RUN-12: the session events also feed the turn metrics and session.turn_finished; RUN-07: a deleted session's
   // shell and dev servers end with it
-  setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink((channel, target, ...args) => {
-    if (channel === SESSION_EVENT_CHANNEL) {
-      const event = args[0] as { type: string; sessionId?: string }
-      usage.meter.onSessionEvent(event)
-      if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
-    }
-    sink(channel, target, ...args)
-  }),
+  setSessionEventSink: (sessionManager, sink) => {
+    // WEB-17: a chat on a shared AI connection that fails for the connection's sake tells the organisation's admins
+    const reportConnectionError = connectionErrorReporter({
+      connectionOf: (sessionId) => sessionManager.sessions.get(sessionId)?.llmConnection,
+      defaultConnection: () => getDefaultLlmConnection(),
+      settingsVersion: () => orgAi?.version ?? null,
+      emit: (events: RunnerEventEntry[]) => {
+        enqueueRunnerEvents(events)
+        eventsFlusher?.kick()
+      },
+    })
+    sessionManager.setEventSink((channel, target, ...args) => {
+      if (channel === SESSION_EVENT_CHANNEL) {
+        const event = args[0] as { type: string; sessionId?: string }
+        usage.meter.onSessionEvent(event)
+        if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
+        reportConnectionError(event)
+      }
+      sink(channel, target, ...args)
+    })
+  },
   initializeSessionManager: async (sessionManager) => {
     // RUN-12: each turn's usage, as the engine counted it, becomes one usage.ai_tokens event
     sessionManager.onTurnUsage(turn => usage.meter.onTurnUsage(turn))
@@ -1217,6 +1264,8 @@ const shutdown = createShutdown({
         setExtraCommandEnv(null)
         workspaceSecrets?.clear()
         orgAi?.stop()
+        // RUN-20: no grant outlives the agents
+        void keyProxy?.stop()
         void sandboxLauncher?.dispose()
         void gitSandbox?.stop()
         credentials.stop()

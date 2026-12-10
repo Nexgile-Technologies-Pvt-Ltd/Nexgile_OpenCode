@@ -442,11 +442,13 @@ export class NexgileCloudAccount {
   /**
    * A token HND-05's gateway accepts (`<address>/gateway`, `workspaces:connect`) with at least
    * GATEWAY_TOKEN_MIN_VALIDITY_MS to live, and when it ends (epoch milliseconds). The routed client asks on every
-   * connect and reconnect, and never keeps it.
+   * connect and reconnect, and never keeps it. `fresh` drops the token held in memory first (the gateway refused it:
+   * a revoked grant then shows as Needs sign-in instead of another refused connection).
    */
-  async getGatewayToken(address: string): Promise<{ token: string; expiresAt: number }> {
+  async getGatewayToken(address: string, options: { fresh?: boolean } = {}): Promise<{ token: string; expiresAt: number }> {
     this.requireGatewayGrant(address)
     const resource = cloudGatewayResource(address)
+    if (options.fresh) this.tokens.delete(resource)
     const token = await this.accessToken(address, resource, GATEWAY_TOKEN_MIN_VALIDITY_MS)
     return { token, expiresAt: this.tokens.get(resource)?.expiresAt ?? this.now() }
   }

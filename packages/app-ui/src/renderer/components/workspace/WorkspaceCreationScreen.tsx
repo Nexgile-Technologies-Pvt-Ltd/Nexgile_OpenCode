@@ -9,10 +9,13 @@ import { overlayTransitionIn } from "@/lib/animations"
 import { AddWorkspaceStep_Choice } from "./AddWorkspaceStep_Choice"
 import { AddWorkspaceStep_CreateNew } from "./AddWorkspaceStep_CreateNew"
 import { AddWorkspaceStep_OpenFolder } from "./AddWorkspaceStep_OpenFolder"
+import { AddWorkspaceStep_OpenCloud } from "./AddWorkspaceStep_OpenCloud"
+import { useHostCapabilities } from "@/host"
+import type { CloudWorkspaceChoice } from "@nexgile/shared/cloud/types"
 import type { Workspace } from "../../../shared/types"
 import { toast } from "sonner"
 
-type CreationStep = 'choice' | 'create' | 'open'
+type CreationStep = 'choice' | 'create' | 'open' | 'cloud'
 
 interface WorkspaceCreationScreenProps {
   /** Callback when a workspace is created successfully */
@@ -29,9 +32,12 @@ interface WorkspaceCreationScreenProps {
  * 1. Choice: Create new workspace OR Open existing folder
  * 2a. Create: Enter name + choose location (default or custom)
  * 2b. Open: Browse folder OR create new folder at location
+ * 2c. Cloud: Open a workspace that runs in Nexgile Cloud (HND-05, #470), listed
+ *     from the computer's cloud account; shown when the host offers it
  *
- * There is no "Connect to remote server" option: Nexgile Code is desktop-only
- * and every workspace is a folder on this computer (issue #7).
+ * There is no "Connect to remote server" option and no server address or token
+ * field: Nexgile Code is desktop-only (issue #7), and a cloud workspace comes
+ * from the Nexgile Cloud setting and its account.
  */
 export function WorkspaceCreationScreen({
   onWorkspaceCreated,
@@ -41,6 +47,7 @@ export function WorkspaceCreationScreen({
   const { t } = useTranslation()
   const [step, setStep] = useState<CreationStep>('choice')
   const [isCreating, setIsCreating] = useState(false)
+  const offersCloud = useHostCapabilities().isMethodAvailable('addCloudWorkspace')
 
   // Wrap onClose to prevent closing during creation
   // FullscreenOverlayBase handles ESC key, this wrapper prevents closing when busy
@@ -65,6 +72,21 @@ export function WorkspaceCreationScreen({
     }
   }, [onWorkspaceCreated])
 
+  const handleAddCloudWorkspace = useCallback(async (choice: CloudWorkspaceChoice) => {
+    setIsCreating(true)
+    try {
+      const workspace = await window.electronAPI.addCloudWorkspace(choice)
+      onWorkspaceCreated(workspace)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error'
+      toast.error(t('toast.failedToCreateWorkspace'), {
+        description: message,
+      })
+    } finally {
+      setIsCreating(false)
+    }
+  }, [onWorkspaceCreated, t])
+
   const renderStep = () => {
     switch (step) {
       case 'choice':
@@ -72,6 +94,7 @@ export function WorkspaceCreationScreen({
           <AddWorkspaceStep_Choice
             onCreateNew={() => setStep('create')}
             onOpenFolder={() => setStep('open')}
+            onOpenCloud={offersCloud ? () => setStep('cloud') : undefined}
           />
         )
 
@@ -89,6 +112,15 @@ export function WorkspaceCreationScreen({
           <AddWorkspaceStep_OpenFolder
             onBack={() => setStep('choice')}
             onCreate={handleCreateWorkspace}
+            isCreating={isCreating}
+          />
+        )
+
+      case 'cloud':
+        return (
+          <AddWorkspaceStep_OpenCloud
+            onBack={() => setStep('choice')}
+            onAdd={handleAddCloudWorkspace}
             isCreating={isCreating}
           />
         )

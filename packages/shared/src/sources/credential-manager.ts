@@ -17,6 +17,7 @@ import {
   inferSlackServiceFromUrl,
   inferMicrosoftServiceFromUrl,
   isApiOAuthProvider,
+  isGenericOAuthSource,
   hasRenewEndpoint,
   type LoadedSource,
   type GoogleService,
@@ -28,7 +29,7 @@ import type { ApiCredential } from '@nexgile/session-tools-core/api-auth';
 import { isMultiHeaderCredential, parseStoredApiCredential } from '@nexgile/session-tools-core/api-auth';
 import type { CredentialId, StoredCredential } from '../credentials/types.ts';
 import { getCredentialManager } from '../credentials/index.ts';
-import { CraftOAuth, getMcpBaseUrl, prepareMcpOAuth, exchangeMcpOAuth, revokeMcpOAuthToken, type OAuthCallbacks, type OAuthTokens } from '../auth/oauth.ts';
+import { CraftOAuth, getMcpBaseUrl, prepareMcpOAuth, exchangeMcpOAuth, revokeMcpOAuthToken, revokeOAuthToken, type OAuthCallbacks, type OAuthTokens } from '../auth/oauth.ts';
 import { type OAuthSessionContext } from '../auth/types.ts';
 import { getOAuthRelayCallbackUrl, isLoopbackCallbackUrl, wrapPreparedOAuthFlowForRelay } from '../auth/oauth-relay.ts';
 import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult, OAuthProvider } from '../auth/oauth-flow-types.ts';
@@ -246,23 +247,32 @@ export class SourceCredentialManager {
   }
 
   /**
-   * Revokes an MCP OAuth source's refresh token at its server (RFC 7009) before its credential is deleted, so the
-   * token family stops there too (HND-03). Only for MCP sources whose server publishes `revocation_endpoint`; answers
+   * Revokes an OAuth source's refresh token at its server (RFC 7009) before its credential is deleted, so the token
+   * family stops there too. MCP sources whose server publishes `revocation_endpoint` (HND-03), and generic OAuth API
+   * sources (WEB-16): one with an `api.oauth` block at its `revocationUrl` when it names one, one without at the
+   * `revocation_endpoint` discovered from `baseUrl`. Google, Slack and Microsoft sources are not revoked here. Answers
    * whether a revocation was sent. Never throws: signing out goes on when the server cannot be reached.
    */
   async revokeAtServer(source: LoadedSource): Promise<boolean> {
     const mcpUrl = source.config.type === 'mcp' && source.config.mcp?.authType === 'oauth' ? source.config.mcp.url : undefined;
-    if (!mcpUrl) return false;
+    const genericApi = isGenericOAuthSource(source) ? source.config.api : undefined;
+    if (!mcpUrl && !genericApi) return false;
+    // An explicit oauth block names its endpoints; without revocationUrl there is nothing to call
+    if (genericApi?.oauth && !genericApi.oauth.revocationUrl) return false;
     try {
       const cred = await this.load(source);
       const token = cred?.refreshToken ?? cred?.value;
-      if (!cred || !token || !cred.clientId) return false;
-      return await revokeMcpOAuthToken({
-        mcpUrl,
-        token,
-        clientId: cred.clientId,
-        tokenTypeHint: cred.refreshToken ? 'refresh_token' : 'access_token',
-      });
+      const clientId = cred?.clientId || genericApi?.oauth?.clientId;
+      if (!cred || !token || !clientId) return false;
+      const tokenTypeHint = cred.refreshToken ? 'refresh_token' : 'access_token';
+      if (genericApi?.oauth?.revocationUrl) {
+        const clientSecret = cred.clientSecret || genericApi.oauth.clientSecret;
+        await revokeOAuthToken({ revocationUrl: genericApi.oauth.revocationUrl, token, clientId, tokenTypeHint, ...(clientSecret ? { clientSecret } : {}) });
+        return true;
+      }
+      const discoverFrom = mcpUrl ?? genericApi?.baseUrl;
+      if (!discoverFrom) return false;
+      return await revokeMcpOAuthToken({ mcpUrl: discoverFrom, token, clientId, tokenTypeHint });
     } catch (error) {
       debug(`[SourceCredentialManager] Revoking ${source.config.slug} at its server failed: ${error instanceof Error ? error.message : String(error)}`);
       return false;

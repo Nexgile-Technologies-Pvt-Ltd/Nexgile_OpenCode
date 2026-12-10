@@ -94,6 +94,10 @@ run "platform_api_gets_objects_and_exports_only" {
     condition     = output.public_endpoint == "https://storage.googleapis.com"
     error_message = "Signed URLs use storage.googleapis.com."
   }
+  assert {
+    condition     = length(output.driver_settings) == 0
+    error_message = "The gcs driver needs nothing more: it signs as the metadata server's account."
+  }
 }
 
 run "without_objects_or_exports_platform_api_gets_nothing" {

@@ -94,6 +94,14 @@ jobs:
       - name: Build the Pi agent server
         run: bun run server:build:subprocess
 
+      # WEB-12: the built app against apps/web/quality/budgets.json (bundle-report.json of the build);
+      # raising a budget follows docs/quality.md
+      - name: Build the web app
+        run: bun run web:build
+
+      - name: Web bundle budgets
+        run: bun run perf:bundle:web
+
       # WEB-01's suite starts its own headless server and web dev server, and stops them when it ends.
       - name: Development-runner suite
         run: bun run test:e2e:web:dev-runner
@@ -137,6 +145,15 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
         shard: [1, 2]
+        # WEB-12: the phone projects (Pixel 7 and iPhone 13 at 390 px; accessibility.e2e.ts and touch.e2e.ts only)
+        # run in their engine's jobs
+        include:
+          - browser: chromium
+            projects: --project=chromium --project=mobile-chromium
+          - browser: firefox
+            projects: --project=firefox
+          - browser: webkit
+            projects: --project=webkit --project=mobile-webkit
     # The stack runs with infra/.env.example's PLATFORM_RATE_LIMIT_FACTOR=100: the suite signs the same seeded
     # people in from one address all run long, past the production limits.
     steps:
@@ -196,13 +213,13 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: smoke
-        run: bun run test:e2e:web -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/2 --grep @smoke --grep-invert "@nightly|@quarantine"
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep @smoke --grep-invert "@nightly|@quarantine"
 
       - name: Stack suite
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: main
-        run: bun run test:e2e:web -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/2 --grep-invert "@smoke|@nightly|@quarantine|@security" --pass-with-no-tests
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep-invert "@smoke|@nightly|@quarantine|@security" --pass-with-no-tests
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack

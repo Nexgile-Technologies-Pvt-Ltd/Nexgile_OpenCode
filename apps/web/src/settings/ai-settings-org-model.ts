@@ -1,7 +1,7 @@
 /**
  * The organisation's AI page (WEB-17 step 6), without React: who may change what, the presets an organisation can
- * share, the connection and policy forms with their checks, the bodies they send, and the words for the server's
- * refusals.
+ * share, the connection and policy forms with their checks, the bodies they send, the words for the server's refusals,
+ * and the words for the last error a workspace reported about a shared connection.
  *
  * Every check of a connection's provider fields is the shared `orgConnectionProblems`
  * (`@nexgile/shared/config/org-ai-connections`), the one platform-api runs, so the form refuses before any request with
@@ -23,6 +23,8 @@ import {
   AI_POLICY_LIST_MAX,
   roleAllows,
   type AiConnection,
+  type AiConnectionErrorCode,
+  type AiConnectionLastError,
   type AiPermissionMode,
   type AiPolicy,
   type AiProviderType,
@@ -334,6 +336,56 @@ export function keyHint(keyLast4: string | null): string {
 /** Whether another connection can be added (the 51st is refused before any request). */
 export function atConnectionLimit(count: number, limit: number = AI_CONNECTIONS_PER_ORG): boolean {
   return count >= limit
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The last error a workspace reported (WEB-17)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The words for each code a workspace's runner reports about a shared connection: what went wrong and, where the
+ * admin can fix it here, what to do. The runner sends the code only (never the provider's text), so this is all the
+ * page knows.
+ */
+export const LAST_ERROR_KEYS: Readonly<Record<AiConnectionErrorCode, string>> = {
+  invalid_api_key: 'web.settings.ai.lastErrorInvalidApiKey',
+  invalid_credentials: 'web.settings.ai.lastErrorInvalidCredentials',
+  expired_oauth_token: 'web.settings.ai.lastErrorExpired',
+  token_expired: 'web.settings.ai.lastErrorExpired',
+  billing_error: 'web.settings.ai.lastErrorBilling',
+  rate_limited: 'web.settings.ai.lastErrorRateLimited',
+  invalid_model: 'web.settings.ai.lastErrorInvalidModel',
+  model_no_tool_support: 'web.settings.ai.lastErrorNoToolSupport',
+  data_policy_error: 'web.settings.ai.lastErrorDataPolicy',
+  service_error: 'web.settings.ai.lastErrorService',
+  service_unavailable: 'web.settings.ai.lastErrorUnavailable',
+  provider_error: 'web.settings.ai.lastErrorProvider',
+  network_error: 'web.settings.ai.lastErrorNetwork',
+  proxy_error: 'web.settings.ai.lastErrorProxy',
+}
+
+export interface LastErrorView {
+  code: AiConnectionErrorCode
+  /** The words for the code. */
+  messageKey: string
+  /** The workspace's name, or null when the workspace was deleted since. */
+  workspaceName: string | null
+  /** When the runner saw it (ISO 8601). */
+  at: string
+}
+
+/**
+ * What the "Last error" column shows: null when no workspace reported one since the connection's key, provider, address
+ * or models last changed, or when the reader may not see it (the platform sends null to editors and viewers).
+ */
+export function lastErrorView(lastError: AiConnectionLastError | null): LastErrorView | null {
+  if (!lastError) return null
+  return {
+    code: lastError.code,
+    messageKey: LAST_ERROR_KEYS[lastError.code] ?? 'web.settings.ai.lastErrorProvider',
+    workspaceName: lastError.workspaceName,
+    at: lastError.at,
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

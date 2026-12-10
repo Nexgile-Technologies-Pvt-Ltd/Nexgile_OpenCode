@@ -19,6 +19,7 @@ import {
   buildCrashReportTags,
   consentGatedTransport,
   dropBreadcrumbsBeforeConsent,
+  endCrashReportingSession,
   getCrashReportingDsn,
   readLinuxPackageType,
   setCrashReportUserSink,
@@ -647,6 +648,11 @@ app.whenReady().then(async () => {
       e.returnValue = windowManager?.getWorkspaceForWindow(e.sender.id)
         ?? craftyController?.workspaceForWebContents(e.sender.id)
         ?? ''
+    })
+    // HND-05: the window's workspace when it is a cloud workspace (its target, no token), else null
+    ipcMain.on('__get-workspace-cloud', (e) => {
+      const id = windowManager?.getWorkspaceForWindow(e.sender.id)
+      e.returnValue = (id ? getWorkspaceByNameOrId(id)?.cloud : null) ?? null
     })
 
     // Sandboxed-preload bridge (issue #9): shell actions and the OAuth callback
@@ -1340,6 +1346,9 @@ app.on('before-quit', async (event) => {
   if (sessionManager) {
     event.preventDefault()
     await performQuitCleanup()
+    // app.exit() skips will-quit, where Sentry ends this run's release-health session (DSK-16): end it first, or
+    // every quit is reported as abnormal on the next start
+    await endCrashReportingSession(app)
     app.exit(0)
   }
 })

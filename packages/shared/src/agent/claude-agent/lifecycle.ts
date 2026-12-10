@@ -17,6 +17,7 @@ import { getCredentialManager } from '../../credentials/index.ts'
 import { debug } from '../../utils/debug.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { approveCoveredPermissions } from '../core/permission-manager.ts'
+import { KeyBrokerRefusal, proxyClaudeConnectionEnv } from '../key-broker.ts'
 
 /**
  * Look up the bound project (if any) and return a snapshot for system-prompt injection.
@@ -97,13 +98,12 @@ async function injectConnectionAuth(this: ClaudeAgent): Promise<PostInitResult> 
       transientRefreshError,
     });
   }
-  this.authFailure = null;
 
   // Only this agent's CLI processes start with these (buildClaudeSubprocessEnv), never
   // process.env: every process the app starts would inherit them, the Pi subprocess and the
   // shell commands its agent runs included (upstream v0.16.1, "Claude credentials stay with
   // Claude sessions").
-  this.connectionEnv = {
+  const env: Record<string, string> = {
     ...result.envVars,
     // Built-in tools like WebFetch summarize with the "Haiku" model: the connection's mini
     // model, whose id a custom provider's endpoint knows (Claude's Haiku id may not exist
@@ -111,7 +111,31 @@ async function injectConnectionAuth(this: ClaudeAgent): Promise<PostInitResult> 
     ...(this.config.miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: this.config.miniModel } : {}),
   };
 
+  // In the cloud runner (RUN-20) the CLI gets the runner's key proxy as its endpoint and a token
+  // in place of the key. The grant is kept while the connection and endpoint stay the same, since
+  // a live CLI started with its token; the desktop has no broker and keeps the key.
+  try {
+    this.keyGrant = await proxyClaudeConnectionEnv(env, {
+      sessionId: this.config.session?.id || this.keyGrantSessionId,
+      connectionSlug: slug,
+    }, undefined, this.keyGrant);
+  } catch (error) {
+    this.keyGrant = null;
+    if (error instanceof KeyBrokerRefusal) {
+      return recordAuthFailure.call(this, { kind: 'connection', warning: error.message });
+    }
+    throw error;
+  }
+
+  this.authFailure = null;
+  this.connectionEnv = env;
   return { authInjected: true };
+}
+
+/** RUN-20: ends this agent's key proxy grant (its CLI processes are gone). */
+export function releaseKeyGrant(this: ClaudeAgent): void {
+  this.keyGrant?.grant.revoke();
+  this.keyGrant = null;
 }
 
 function recordAuthFailure(this: ClaudeAgent, failure: ClaudeAuthFailure): PostInitResult {

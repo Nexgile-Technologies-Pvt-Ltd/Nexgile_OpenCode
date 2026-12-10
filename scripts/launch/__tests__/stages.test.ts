@@ -4,7 +4,7 @@
  * sections. The parser behind them is tested on its own.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseSignoffs, SIGNOFF_FILES } from '../signoffs'
 import { LAUNCH_STAGES, missingSignoffLines, readCurrentStage, signoffTemplate, stageToCheck } from '../stages'
@@ -77,6 +77,17 @@ describe('docs/launch', () => {
     expect(pausing).toContain('severity 1 incident that lasts more than 1 hour')
     expect(pausing).toContain('error budget')
     expect(pausing).toContain('bun run admin flags kill cloud.signup')
+  })
+
+  // Step 7: OPS-04's incident process links the pause rules. Its runbook comes with OPS-04 M3; once it exists, it fails
+  // here until it links them.
+  test("the incident process links cloud.md's pause rules once OPS-04 adds it", () => {
+    const linksPausing = (text: string) => /\]\((?:\.\.\/launch\/|\/?docs\/launch\/)cloud\.md#pausing\)/.test(text)
+    expect(linksPausing('Pause sign-ups by [the pause rules](../launch/cloud.md#pausing).')).toBe(true)
+    expect(linksPausing('Pause sign-ups by the pause rules in docs/launch/cloud.md.')).toBe(false)
+    expect(linksPausing('[Cloud](../launch/cloud.md)')).toBe(false)
+    const runbook = 'docs/runbooks/incident-response.md'
+    if (existsSync(join(ROOT, runbook))) expect(linksPausing(read(runbook)), `${runbook} links ../launch/cloud.md#pausing`).toBe(true)
   })
 
   test('beta-onboarding.md has the getting-started steps and the sections of step 9', () => {

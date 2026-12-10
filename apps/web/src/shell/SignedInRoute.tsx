@@ -42,6 +42,7 @@ export function SessionErrorScreen({ error, onRetry }: { error: unknown; onRetry
   return (
     <ErrorScreen
       message={requestId ? t('web.shell.sessionFailedWithId', { requestId }) : t('web.shell.sessionFailed')}
+      requestId={requestId}
       onRetry={onRetry}
     >
       {import.meta.env.DEV && (

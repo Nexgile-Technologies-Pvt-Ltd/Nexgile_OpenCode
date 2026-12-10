@@ -85,6 +85,20 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toHaveLength(2)
   })
 
+  it('allows Firefox\'s report of a lazily loaded app module a navigation cancelled, not of another site\'s or another error', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const cancelled = (url: string) => Object.assign(new TypeError(`error loading dynamically imported module: ${url}`), { name: 'TypeError' })
+    p.emit('pageerror', cancelled('http://localhost:5180/pages/SignInPage.tsx'))
+    p.emit('pageerror', cancelled('http://127.0.0.1:5180/settings/format.ts'))
+    expect(guard.problems()).toEqual([])
+    p.emit('pageerror', cancelled('https://evil.example/x.js'))
+    // Chromium's words for an import that really failed
+    p.emit('pageerror', Object.assign(new TypeError('Failed to fetch dynamically imported module: http://localhost:5180/pages/SignInPage.tsx'), { name: 'TypeError' }))
+    p.emit('pageerror', new TypeError('error loading dynamically imported module: http://localhost:5180/x.ts and then the app threw'))
+    expect(guard.problems()).toHaveLength(3)
+  })
+
   it('allows WebKit\'s note about the viewport key interactive-widget in every test', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)

@@ -11,8 +11,9 @@
  * GET    /api/v1/orgs/:orgId/ai-policy                     ai.policy.get             org.read
  * PUT    /api/v1/orgs/:orgId/ai-policy                     ai.policy.put             org.update
  *
- * The key is write-only: no answer carries it. Owners and admins see its last four characters (`keyLast4`); other
- * members see `null` there, and the name, provider, models and scope of each connection.
+ * The key is write-only: no answer carries it. Owners and admins see its last four characters (`keyLast4`) and the
+ * last error a workspace reported for the connection (`lastError`); other members see `null` there, and the name,
+ * provider, models and scope of each connection.
  *
  * Concurrent edits: `PATCH` and `PUT ai-policy` take `expectedVersion` (the `version` the page read; 0 for a policy
  * never saved). A different current version answers 409 `conflict` with `details: { reason: 'version_conflict',
@@ -51,7 +52,30 @@ export const AI_PROVIDER_TYPES = ['anthropic', 'pi', 'pi_compat'] as const
 export const AI_PERMISSION_MODES = ['safe', 'ask', 'accept-edits', 'guarded', 'allow-all'] as const
 export const AI_WORKSPACE_SCOPES = ['all', 'selected'] as const
 
+/**
+ * Why a chat on a shared connection failed, as a workspace's runner reports it (`runner.warning`
+ * `org_ai_connection_error`): the engine's error codes that are about the connection (the key, the account, the model
+ * or reaching the provider). Errors of the request itself (a large image, a refusal, a tool) are not reported.
+ */
+export const AI_CONNECTION_ERROR_CODES = [
+  'invalid_api_key',
+  'invalid_credentials',
+  'expired_oauth_token',
+  'token_expired',
+  'billing_error',
+  'rate_limited',
+  'invalid_model',
+  'model_no_tool_support',
+  'data_policy_error',
+  'service_error',
+  'service_unavailable',
+  'provider_error',
+  'network_error',
+  'proxy_error',
+] as const
+
 export type AiProviderType = (typeof AI_PROVIDER_TYPES)[number]
+export type AiConnectionErrorCode = (typeof AI_CONNECTION_ERROR_CODES)[number]
 export type AiPermissionMode = (typeof AI_PERMISSION_MODES)[number]
 export type AiWorkspaceScope = (typeof AI_WORKSPACE_SCOPES)[number]
 
@@ -76,6 +100,14 @@ export const AiPolicyGlob = z
 const AiPolicyList = z.array(AiPolicyGlob).max(AI_POLICY_LIST_MAX, `at most ${AI_POLICY_LIST_MAX} entries`)
 const ExpectedVersion = z.number().int().min(0).max(2_147_483_647)
 
+export const AiConnectionLastError = z.strictObject({
+  code: z.enum(AI_CONNECTION_ERROR_CODES),
+  at: Timestamp,
+  workspaceId: Id.nullable(),
+  workspaceName: z.string().max(200).nullable(),
+})
+export type AiConnectionLastError = z.infer<typeof AiConnectionLastError>
+
 export const AiConnection = z.strictObject({
   id: Id,
   slug: AiConnectionSlug,
@@ -93,6 +125,12 @@ export const AiConnection = z.strictObject({
   version: z.number().int().min(1),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  /**
+   * The last error a workspace reported for this connection since its key or provider settings last changed, for
+   * owners and admins (`secret.org.manage`); null when none was, and for everyone else. `workspaceId` and
+   * `workspaceName` are null once that workspace is deleted.
+   */
+  lastError: AiConnectionLastError.nullable(),
 })
 export type AiConnection = z.infer<typeof AiConnection>
 

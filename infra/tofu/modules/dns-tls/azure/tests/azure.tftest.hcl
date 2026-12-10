@@ -72,7 +72,7 @@ run "a_public_zone_with_every_record" {
 run "certificates_are_front_door_managed_and_dns_validated" {
   command = plan
   assert {
-    condition     = azurerm_cdn_frontdoor_profile.this[0].name == "nexgile-staging" && alltrue([for d in azurerm_cdn_frontdoor_custom_domain.this : one(d.tls).certificate_type == "ManagedCertificate" && one(d.tls).minimum_version == "TLS12"])
+    condition     = azurerm_cdn_frontdoor_profile.this[0].name == "nexgile-staging" && azurerm_cdn_frontdoor_profile.this[0].sku_name == "Premium_AzureFrontDoor" && alltrue([for d in azurerm_cdn_frontdoor_custom_domain.this : one(d.tls).certificate_type == "ManagedCertificate" && one(d.tls).minimum_version == "TLS12"])
     error_message = "Each certificate name is a Front Door custom domain with a managed certificate."
   }
   assert {

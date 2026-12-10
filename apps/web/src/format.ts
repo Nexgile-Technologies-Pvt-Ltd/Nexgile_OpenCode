@@ -11,6 +11,10 @@
  *   language `Intl` does not know falls back to English.
  */
 import { i18n } from '@nexgile/shared/i18n'
+import { currentZoneName, localTimeZone } from '@nexgile/shared/utils/time-zone'
+
+/** A zone's current IANA name (`Asia/Kolkata` for the `Asia/Calcutta` Chromium and WebKit answer); one table for the web and the shared app. */
+export { currentZoneName }
 
 /** The language and time zone to format in; each defaults to the person's (the active language, the browser's zone). */
 export interface FormatOptions {
@@ -64,44 +68,9 @@ export function listFormat(locale: string, options: Intl.ListFormatOptions = { s
   return cached(caches.list, locale, options, l => new Intl.ListFormat(l, options))
 }
 
-/**
- * Zones whose name the IANA database has changed while `Intl` keeps the old one (CLDR keeps its identifiers stable):
- * Chromium and WebKit answer `Asia/Calcutta` in Kolkata. Both names work everywhere; a person reads the current one.
- */
-const RENAMED_ZONES: Readonly<Record<string, string>> = {
-  'Africa/Asmera': 'Africa/Asmara',
-  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
-  'America/Catamarca': 'America/Argentina/Catamarca',
-  'America/Cordoba': 'America/Argentina/Cordoba',
-  'America/Godthab': 'America/Nuuk',
-  'America/Indianapolis': 'America/Indiana/Indianapolis',
-  'America/Jujuy': 'America/Argentina/Jujuy',
-  'America/Louisville': 'America/Kentucky/Louisville',
-  'America/Mendoza': 'America/Argentina/Mendoza',
-  'Asia/Calcutta': 'Asia/Kolkata',
-  'Asia/Katmandu': 'Asia/Kathmandu',
-  'Asia/Rangoon': 'Asia/Yangon',
-  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
-  'Atlantic/Faeroe': 'Atlantic/Faroe',
-  'Europe/Kiev': 'Europe/Kyiv',
-  'Pacific/Enderbury': 'Pacific/Kanton',
-  'Pacific/Ponape': 'Pacific/Pohnpei',
-  'Pacific/Truk': 'Pacific/Chuuk',
-}
-
-/** A zone's current IANA name: `Asia/Kolkata` for `Asia/Calcutta`; any other name as it is. */
-export function currentZoneName(zone: string): string {
-  return RENAMED_ZONES[zone] ?? zone
-}
-
 /** The browser's IANA time zone by its current name ("Asia/Kolkata"), or null when it names none. */
 export function browserTimeZone(): string | null {
-  try {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    return zone ? currentZoneName(zone) : null
-  } catch {
-    return null
-  }
+  return localTimeZone()
 }
 
 /** A time from the server (ISO string or epoch milliseconds) or the browser, or null when it does not parse. */

@@ -11,10 +11,10 @@
  * `/mcp` (some clients do not send it), counted by `oauth_resource_defaulted_total`. Rows store the path (`/mcp`), so
  * they do not change with the public URL.
  *
- * Scopes: `specs:read`, `specs:write` and `workspaces:connect` (`OAUTH_SCOPES` of src/authz/scopes.ts). A request
- * without `scope` gets `specs:read` and `specs:write` (`DEFAULT_OAUTH_SCOPES`). `workspaces:connect` (HND-05: a
- * gateway token's scope) is given only to a first-party client that names it; another client naming it is refused
- * with `invalid_scope`. The gateway resource is in the first-party client's row only (migration 0077).
+ * Scopes: `specs:read`, `specs:write`, `workspaces:connect`, `skills:read` and `skills:write` (`OAUTH_SCOPES` of
+ * src/authz/scopes.ts). A request without `scope` gets `specs:read` and `specs:write` (`DEFAULT_OAUTH_SCOPES`).
+ * `workspaces:connect` (HND-05: a gateway token's scope) and the Skills Library's two (SAG-03) are given only to a
+ * first-party client that names them; another client naming one is refused with `invalid_scope`. The gateway resource is in the first-party client's row only (migration 0077).
  */
 import { DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES, type OAuthClientKind, type OAuthResourcePath, type OAuthScope } from '@nexgile/platform-client'
 

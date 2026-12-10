@@ -10,7 +10,8 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
-import type { CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
+import type { CloudAccountSignInResult, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
+import type { Workspace } from '@nexgile/core/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { nexgileCloudAccount } from '../../cloud/cloud-account'
@@ -24,6 +25,9 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT,
   RPC_CHANNELS.cloudSpecs.SET_ADDRESS,
   RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
+  RPC_CHANNELS.cloudAccount.SIGN_IN,
+  RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
+  RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 ] as const
 
 /** Called when a workspace signed in to the cloud (the work items outbox sends what waits). */
@@ -130,4 +134,31 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
 
   // HND-05: the cloud workspaces the account may open (Settings' Cloud workspaces row, the Add workspace step)
   server.handle(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES, async (): Promise<CloudWorkspaceList> => service.listWorkspaces())
+
+  server.handle(RPC_CHANNELS.cloudAccount.SIGN_IN, async (): Promise<CloudAccountSignInResult> => service.signInAccount())
+
+  server.handle(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE, async (_ctx, choice: unknown): Promise<Workspace> =>
+    service.addCloudWorkspace(cloudWorkspaceChoiceOf(choice)))
+
+  // The routed client asks on every connect and reconnect to a cloud workspace; the token is never logged
+  server.handle(RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN, async (_ctx, apiUrl: unknown, options?: unknown): Promise<CloudGatewayToken> =>
+    service.gatewayToken(addressOf(apiUrl), { fresh: (options as { fresh?: unknown } | undefined)?.fresh === true }))
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The Open a cloud workspace step's choice, checked: ids are UUIDs, names are short text. */
+export function cloudWorkspaceChoiceOf(value: unknown): CloudWorkspaceChoice {
+  const v = (value ?? {}) as Record<string, unknown>
+  const text = (key: string, max: number): string => {
+    const raw = v[key]
+    if (typeof raw !== 'string' || !raw.trim() || raw.length > max) throw new Error(`The cloud workspace's ${key} is missing or too long`)
+    return raw.trim()
+  }
+  const id = (key: string): string => {
+    const raw = text(key, 36)
+    if (!UUID.test(raw)) throw new Error(`The cloud workspace's ${key} is not an id`)
+    return raw.toLowerCase()
+  }
+  return { orgId: id('orgId'), orgName: text('orgName', 200), workspaceId: id('workspaceId'), name: text('name', 200) }
 }

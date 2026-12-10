@@ -23,6 +23,7 @@ import type { StoredCredential } from '@nexgile/shared/credentials'
 import { getSourceCredentialManager, loadSource, loadSourceConfig, saveSourceConfig } from '@nexgile/shared/sources'
 import { CLOUD_SIGN_IN_MISMATCH, CloudNotSignedInError, CloudTokenRefusedError, NexgileCloudAccount, type CloudCallbackServer, type CloudProfile } from '../cloud-account'
 import { CloudSpecsService } from '../cloud-specs-source'
+import { cloudWorkspaceChoiceOf } from '../../handlers/rpc/cloud-specs'
 
 // ---------------------------------------------------------------- the fake cloud
 
@@ -428,6 +429,53 @@ describe('the workspaces of the account', () => {
       address: base,
       organisations: [{ id: ORG_A, slug: 'acme-dev', name: 'Acme Dev', workspaces: [{ id: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1', name: 'hello-world', state: 'running', role: 'owner' }] }],
     })
+  })
+
+  it('opening a cloud workspace (HND-05): the account signs in alone, a gateway token only for the address in force, and one local entry per cloud workspace', async () => {
+    const account = makeAccount()
+    const lines: string[] = []
+    const specs = new CloudSpecsService({ account, env: {}, notAllowed: () => null, log: { info: (m: string) => { lines.push(m) }, warn: (m: string) => { lines.push(m) } } })
+    expect(await specs.signInAccount()).toEqual({ state: 'no_address' })
+    setCloudSettings({ address: base })
+    expect(await specs.signInAccount()).toEqual({ state: 'signed_in' })
+    expect(cloud.authorizes).toHaveLength(1)
+    // No workspace source was made: the account alone
+    for (const root of Object.values(roots)) expect(loadSourceConfig(root, 'nexgile-specs')).toBeNull()
+
+    const token = await specs.gatewayToken(base)
+    expect(token.token).toMatch(/^ngat_gateway_/)
+    expect((await specs.gatewayToken(base)).token).toBe(token.token)
+    // fresh: the gateway refused it, so it is not handed out again
+    expect((await specs.gatewayToken(base, { fresh: true })).token).not.toBe(token.token)
+    await expect(specs.gatewayToken('https://other.example')).rejects.toBeInstanceOf(CloudNotSignedInError)
+    // Each one is logged under [cloud-workspace], the renewal after 4106 too, and never with its token
+    const tokenLines = lines.filter(line => line.startsWith('[cloud-workspace]'))
+    expect(tokenLines).toHaveLength(4)
+    expect(tokenLines[2]).toContain('renewed after 4106')
+    expect(tokenLines.join('\n')).not.toContain('ngat_')
+
+    const choice = { orgId: ORG_A, orgName: 'Acme Dev', workspaceId: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1', name: 'Hello World' }
+    // A folder of that name is already there (a removed workspace's): the new one gets its own
+    const parent = join(CONFIG_DIR, 'workspaces')
+    mkdirSync(join(parent, 'hello-world'), { recursive: true })
+    const added = specs.addCloudWorkspace(choice)
+    expect(added).toMatchObject({ name: 'Hello World', cloud: { apiUrl: base, orgId: ORG_A, orgName: 'Acme Dev', workspaceId: choice.workspaceId } })
+    expect(added.rootPath).toBe(join(parent, 'hello-world-2', '.nexgile'))
+    expect(statSync(added.rootPath).isDirectory()).toBe(true)
+    expect(specs.addCloudWorkspace(choice).id).toBe(added.id)
+    const saved = JSON.parse(readFileSync(configFile, 'utf-8')).workspaces.filter((w: { cloud?: unknown }) => w.cloud)
+    expect(saved).toHaveLength(1)
+    rmSync(join(parent, 'hello-world'), { recursive: true, force: true })
+    rmSync(join(parent, 'hello-world-2'), { recursive: true, force: true })
+  })
+
+  it('the Add workspace step\'s choice is checked before anything is written', () => {
+    const ok = { orgId: ORG_A.toUpperCase(), orgName: ' Acme Dev ', workspaceId: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1', name: 'hello-world' }
+    expect(cloudWorkspaceChoiceOf(ok)).toEqual({ orgId: ORG_A, orgName: 'Acme Dev', workspaceId: ok.workspaceId, name: 'hello-world' })
+    expect(() => cloudWorkspaceChoiceOf({ ...ok, workspaceId: '../x' })).toThrow('not an id')
+    expect(() => cloudWorkspaceChoiceOf({ ...ok, name: '' })).toThrow('missing')
+    expect(() => cloudWorkspaceChoiceOf({ ...ok, name: 'n'.repeat(201) })).toThrow('too long')
+    expect(() => cloudWorkspaceChoiceOf(null)).toThrow()
   })
 
   it('makes no source and opens no browser when the organisation blocks the cloud', async () => {

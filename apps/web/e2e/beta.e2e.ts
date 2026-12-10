@@ -7,7 +7,8 @@
  *   everyone on staging). The others answer the route with the platform's answer and the beta key set on or off
  *   (`page.route`), since this suite does not change a flag every other test reads.
  * - With the beta on: the badge reads "Beta" right after the product name, as plain text that is not hidden from
- *   screen readers; "Send feedback" comes after "Service status" and before "Terms and privacy", opens the feedback
+ *   screen readers; "Send feedback" comes after "Documentation", "Service status" and "Report a problem" and before
+ *   "Terms and privacy", opens the feedback
  *   address in a new tab with `rel="noopener noreferrer"`, and axe finds no violation at the failing impacts with the
  *   menu open. With it off: neither. Signed out: neither, whatever the answer would say.
  *
@@ -75,7 +76,8 @@ test.describe('the beta badge and "Send feedback" @smoke', () => {
     const ids = await helpIds(page)
     test.skip(!ids.includes('feedback'), 'the web app was started without NEXGILE_WEB_PUBLIC_FEEDBACK_URL (a reused stack): no feedback item to test')
     expect(ids.slice(ids.indexOf('feedback'))).toEqual(['feedback', 'legal'])
-    if (ids.includes('status')) expect(ids.indexOf('status')).toBe(ids.indexOf('feedback') - 1)
+    // After "Documentation", "Service status" and "Report a problem" (OPS-09), whichever the build has
+    expect(ids.slice(0, ids.indexOf('feedback'))).toEqual(['documentation', 'status', 'report'].filter(id => ids.includes(id)))
 
     await page.getByRole('button', { name: 'Help' }).click()
     const menu = page.getByRole('menu')

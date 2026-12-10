@@ -126,7 +126,8 @@ export class S3Store implements ReleaseStore {
         region: this.config.region,
         endpoint: this.config.endpoint,
         forcePathStyle: Boolean(this.config.endpoint),
-        credentials: { accessKeyId: this.config.accessKeyId, secretAccessKey: this.config.secretAccessKey },
+        // Without a key the SDK's default chain applies (OPS-03's deploy role on AWS, through GitHub OIDC)
+        credentials: this.config.accessKeyId ? { accessKeyId: this.config.accessKeyId, secretAccessKey: this.config.secretAccessKey } : undefined,
       }),
     }))
     return this.clientPromise

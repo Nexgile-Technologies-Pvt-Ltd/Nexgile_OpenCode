@@ -26,7 +26,7 @@ import {
   type SnapshotRef,
   type VolumeSnapshots,
 } from '../volume-snapshots.ts'
-import { spawnDocker, VOLUME_PREFIX, volumeName, type DockerExec } from './docker.ts'
+import { ensureWorkspaceVolume, removeWorkspaceVolume, spawnDocker, VOLUME_PREFIX, volumeName, type DockerExec } from './docker.ts'
 
 /** `infra/.data/snapshots` of this checkout. */
 export const DEFAULT_SNAPSHOT_ROOT = resolve(import.meta.dir, '../../../../../../infra/.data/snapshots')
@@ -139,8 +139,12 @@ export class DockerVolumeSnapshots implements VolumeSnapshots {
     this.restoring.add(volumeRef)
     try {
       const orgId = found.tags['nexgile:org-id'] ?? ''
-      const created = await this.exec(['volume', 'create', '--label', 'nexgile.managed=1', '--label', `nexgile.org=${orgId}`, '--label', `nexgile.workspace=${target.workspaceId}`, '--label', `nexgile.restored-from=${found.id}`, volumeRef])
-      if (created.code !== 0) throw new SnapshotError('failed', `could not create the target volume: ${firstLine(created.stderr)}`)
+      // The provider's own volume (an overlay with nosuid,nodev, RUN-09), so a restored workspace starts like a new one.
+      try {
+        await ensureWorkspaceVolume(this.exec, { orgId, workspaceId: target.workspaceId, labels: { 'nexgile.restored-from': found.id } })
+      } catch (err) {
+        throw new SnapshotError('failed', `could not create the target volume: ${err instanceof Error ? err.message : String(err)}`)
+      }
       const fd = openSync(archive, 'r')
       let result: { code: number; stderr: string }
       try {
@@ -152,7 +156,7 @@ export class DockerVolumeSnapshots implements VolumeSnapshots {
         closeSync(fd)
       }
       if (result.code !== 0) {
-        await this.exec(['volume', 'rm', volumeRef])
+        await removeWorkspaceVolume(this.exec, volumeRef).catch(() => {})
         throw new SnapshotError('failed', `restoring the snapshot failed (docker exit ${result.code}): ${firstLine(result.stderr)}`)
       }
       return { volumeRef }

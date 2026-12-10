@@ -27,8 +27,11 @@
 #   BREAKOUT_DROP         remove one hardening setting from the runner first, to show a check then fails:
 #                         read-only, cap-drop, seccomp (the flag removed: Docker's default profile applies),
 #                         seccomp-unconfined, pids-limit, memory, internal-network
-#   BREAKOUT_LLM          scripted (default: infra/runner/breakout/scripted-model.ts, no key) or anthropic (a real
-#                         model; needs ANTHROPIC_API_KEY, read from the environment and never printed)
+#   BREAKOUT_LLM          scripted (default: infra/runner/breakout/scripted-model.ts, no key), anthropic (a real
+#                         model; needs ANTHROPIC_API_KEY) or deepseek (a real model in a Pi session; needs
+#                         DEEPSEEK_API_KEY). A key is read from the environment and never printed.
+#   BREAKOUT_DEBUG_TURN=1 an agent check also prints the last messages of its turn on stderr (what a real model
+#                         said and which tools it called), and check 19 the project's state when no thread started
 #   BREAKOUT_REPORT       where to write the report (default ./breakout-report.json)
 #   BREAKOUT_KEEP=1       leave the stack running afterwards (reset: docker compose -p nexgile-breakout down -v)
 #   BREAKOUT_EXTRA_CA     behind a TLS-inspecting proxy: a PEM bundle (public roots plus the proxy's CA) the runner's
@@ -65,7 +68,8 @@ docker image inspect "$RUNNER_IMAGE" > /dev/null 2>&1 || die "no image $RUNNER_I
 case "$llm" in
   scripted) ;;
   anthropic) [ -n "${ANTHROPIC_API_KEY:-}" ] || die "BREAKOUT_LLM=anthropic needs ANTHROPIC_API_KEY" ;;
-  *) die "BREAKOUT_LLM must be scripted or anthropic" ;;
+  deepseek) [ -n "${DEEPSEEK_API_KEY:-}" ] || die "BREAKOUT_LLM=deepseek needs DEEPSEEK_API_KEY" ;;
+  *) die "BREAKOUT_LLM must be scripted, anthropic or deepseek" ;;
 esac
 
 apparmor="not enabled on this host"

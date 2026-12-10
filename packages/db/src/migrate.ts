@@ -1,6 +1,6 @@
 /**
  * Migration runner. Forward-only SQL files `migrations/NNNN_name.sql`, applied in order, each in its own transaction
- * (with `lock_timeout` 5 s), under the advisory lock 727001 so two instances never migrate at once. An applied
+ * (with `lock_timeout` 5 s and `statement_timeout` 15 min), under the advisory lock 727001 so two instances never migrate at once. An applied
  * file is recorded with its sha256; a changed applied file or a missing number stops the run (exit 2). A file whose
  * first line is `-- migrate: no-transaction` (concurrent index builds only, OPS-03) runs one statement at a time
  * outside a transaction, and is recorded once all of them succeeded.
@@ -29,6 +29,8 @@ import { checkExpandContract, isNoTransaction, noTransactionProblems, parseProdu
 export const MIGRATIONS_DIR = resolve(import.meta.dir, '../migrations')
 export const MIGRATION_LOCK_ID = 727001
 export const MIGRATION_LOCK_TIMEOUT = '5s'
+/** OPS-03 step 4.3: a statement that runs longer is cancelled (a long index build goes CONCURRENTLY, in its own file). */
+export const MIGRATION_STATEMENT_TIMEOUT = '15min'
 /** How often an instance that waits for another's migration asks for the lock again. */
 export const MIGRATION_LOCK_POLL_MS = 100
 
@@ -255,9 +257,11 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
       try {
         // Manual BEGIN/COMMIT: on Bun 1.3.10 a failing `reserved.begin()` leaves an unhandled rejection behind.
         await conn`begin`
-        // MIGRATION_LOCK_TIMEOUT is a constant of this file, not input (OPS-05 custom rules).
+        // MIGRATION_LOCK_TIMEOUT and MIGRATION_STATEMENT_TIMEOUT are constants of this file, not input (OPS-05 custom rules).
         // nosemgrep: sql-built-from-strings
         await conn.unsafe(`set local lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
+        // nosemgrep: sql-built-from-strings
+        await conn.unsafe(`set local statement_timeout = '${MIGRATION_STATEMENT_TIMEOUT}'`)
         await conn.unsafe(f.sql)
         const ms = Math.round(performance.now() - started)
         await conn`insert into schema_migrations (id, name, sha256, duration_ms) values (${f.id}, ${f.name}, ${f.sha256}, ${ms})`
@@ -291,9 +295,11 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
  */
 async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: number, report: (e: MigrationEvent) => void): Promise<boolean> {
   try {
-    // MIGRATION_LOCK_TIMEOUT is a constant of this file, not input (OPS-05 custom rules).
+    // MIGRATION_LOCK_TIMEOUT and MIGRATION_STATEMENT_TIMEOUT are constants of this file, not input (OPS-05 custom rules).
     // nosemgrep: sql-built-from-strings
     await conn.unsafe(`set lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
+    // nosemgrep: sql-built-from-strings
+    await conn.unsafe(`set statement_timeout = '${MIGRATION_STATEMENT_TIMEOUT}'`)
     for (const statement of splitStatements(f.sql)) {
       // The statements of a migration file in this repository (OPS-05 custom rules).
       // nosemgrep: sql-built-from-strings
@@ -313,6 +319,7 @@ async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: num
     return false
   } finally {
     await conn.unsafe('reset lock_timeout').catch(() => {})
+    await conn.unsafe('reset statement_timeout').catch(() => {})
   }
 }
 

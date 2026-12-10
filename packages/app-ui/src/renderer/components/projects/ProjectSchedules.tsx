@@ -16,6 +16,7 @@
  */
 
 import * as React from 'react'
+import { localTimeZone } from '@nexgile/shared/utils/time-zone'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { CalendarClock, ChevronDown, ChevronRight, History, LayoutTemplate, Link2, Pencil, Play, Plus, Trash2 } from 'lucide-react'
@@ -510,8 +511,9 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
   const [github, setGithub] = React.useState<GitHubTriggerDraft>({ on: false, trigger: DEFAULT_GITHUB_TRIGGER })
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
-  // Schedules made here run on this computer's clock
-  const timezone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
+  // Schedules made here run on this computer's clock, stored by the zone's current name (`Asia/Kolkata`, not the
+  // `Asia/Calcutta` Chromium answers)
+  const timezone = React.useMemo(() => localTimeZone() ?? undefined, [])
 
   useRegisterModal(open, onClose)
 

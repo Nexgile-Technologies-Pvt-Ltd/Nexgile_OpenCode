@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/styled-dropdown"
 import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
 import { FadingText } from "@/components/ui/fading-text"
+import { CloudWorkspaceBadge } from "./CloudWorkspaceBadge"
 import { WorkspaceCreationScreen } from "@/components/workspace"
 import { RemoveWorkspaceDialog } from "@/components/workspace/RemoveWorkspaceDialog"
 import { useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
@@ -214,6 +215,7 @@ function LocalWorkspaceSwitcher({
                 />
               </span>
               <span className="truncate min-w-0 text-left">{selectedWorkspace?.name || 'Workspace'}</span>
+              {selectedWorkspace?.cloud && <CloudWorkspaceBadge />}
               <ChevronDown data-slot="chevron" className="size-3.5 text-tertiary shrink-0" />
               {hasUnreadInOtherWorkspaces && <span className="size-1.5 rounded-full bg-accent-solid shrink-0" />}
             </button>
@@ -243,6 +245,7 @@ function LocalWorkspaceSwitcher({
                   <FadingText className="ml-1 font-sans min-w-0 text-sm" fadeWidth={36}>
                     {selectedWorkspace?.name || 'Select workspace'}
                   </FadingText>
+                  {selectedWorkspace?.cloud && <CloudWorkspaceBadge className="ml-1" />}
                   <ChevronDown className="h-3 w-3 opacity-50 shrink-0" />
                 </>
               )}
@@ -279,6 +282,7 @@ function LocalWorkspaceSwitcher({
                     fallbackClassName="rounded-full text-xs"
                   />
                   <span className="truncate">{workspace.name}</span>
+                  {workspace.cloud && <CloudWorkspaceBadge />}
                   {workspaceUnreadMap?.[workspace.id] && <span className="h-2 w-2 rounded-full bg-accent shrink-0" />}
                 </div>
                 <div className="flex items-center gap-1">

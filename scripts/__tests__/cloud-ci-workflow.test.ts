@@ -132,7 +132,10 @@ describe('cloud-ci.yml', () => {
   })
 
   test("WEB-11's workflow: the stack suite runs in one job per browser and shard; the suite jobs are named for the launch gate", () => {
-    type CalledJob = Job & { name?: string; strategy?: { 'fail-fast'?: boolean; matrix?: { browser?: string[]; shard?: number[] } } }
+    type CalledJob = Job & {
+      name?: string
+      strategy?: { 'fail-fast'?: boolean; matrix?: { browser?: string[]; shard?: number[]; include?: { browser?: string; projects?: string }[] } }
+    }
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
     expect(checkWorkflow({ path: '.github/workflows/web-e2e.yml', text: calledText })).toEqual([])
     const jobs = (yaml.load(calledText) as { jobs: Record<string, CalledJob> }).jobs
@@ -145,11 +148,23 @@ describe('cloud-ci.yml', () => {
     expect(strategy?.matrix?.browser).toEqual(['chromium', 'firefox', 'webkit'])
     const shards = strategy?.matrix?.shard ?? []
     expect(shards).toEqual(Array.from({ length: shards.length }, (_, i) => i + 1))
-    // Both steps take the job's browser and shard, so every test runs in exactly one job
+    // Both steps take the job's projects and shard, so every test runs in exactly one job. Each browser's projects
+    // (WEB-12 adds the phone projects to their engine's jobs) start with the browser's own project and name no
+    // other browser's.
     for (const name of ['Stack suite, @smoke', 'Stack suite']) {
       const run = jobs.stack!.steps!.find((s) => s.name === name)?.run ?? ''
-      expect(run, name).toContain(`--project=\${{ matrix.browser }} --shard=\${{ matrix.shard }}/${shards.length}`)
+      expect(run, name).toContain(`\${{ matrix.projects }} --shard=\${{ matrix.shard }}/${shards.length}`)
     }
+    const include = strategy?.matrix?.include ?? []
+    expect(include.map((i) => i.browser)).toEqual(strategy?.matrix?.browser ?? [])
+    const projectsOf = (i: { projects?: string }) => [...(i.projects ?? '').matchAll(/--project=(\S+)/g)].map((m) => m[1]!)
+    for (const entry of include) {
+      const projects = projectsOf(entry)
+      expect(projects[0], entry.browser).toBe(entry.browser)
+      expect(entry.projects, entry.browser).toBe(projects.map((p) => `--project=${p}`).join(' '))
+    }
+    const all = include.flatMap(projectsOf)
+    expect(new Set(all).size, 'no project runs in two browsers').toBe(all.length)
     expect(jobs.stack!.steps!.find((s) => s.name?.startsWith('Upload'))?.with?.name).toBe('web-e2e-stack-${{ matrix.browser }}-${{ matrix.shard }}-${{ github.run_attempt }}')
     expect(jobs['dev-runner']!.steps!.map((s) => s.run ?? '')).toContain('bun run test:e2e:web:dev-runner')
   })

@@ -89,7 +89,8 @@ without the ends of the keys.
 
 - **Shared connections**: a table with each connection's name and workspace slug (`org-<slug>`), provider, models,
   workspaces ("All workspaces" or how many were chosen), the key as `••••` and its last four characters (owners and
-  admins), and when it was last changed. **Add connection** opens a dialog with the name (the slug is made from it and
+  admins), the last error a workspace reported (owners and admins; see [When a shared connection
+  fails](#when-a-shared-connection-fails)), and when it was last changed. **Add connection** opens a dialog with the name (the slug is made from it and
   shown), the provider (the presets the cloud can share first; the others under "Cannot be shared" with the reason
   when picked), the API for a custom endpoint (OpenAI-compatible or Anthropic), the base URL, the models (one a line,
   with the preset's known models a click away), the default model, the API key (a password field, emptied when the
@@ -124,6 +125,35 @@ open page at the runner's next heartbeat, as the connections do. The web host of
 answers `managedSettings:get`; its OpenTelemetry section shows while the runner offers it, and the desktop's audit
 record export does not (the organisation's audit log replaces it).
 
+## When a shared connection fails
+
+A chat on a shared connection can fail because of the connection: the provider refuses the key, the account has a
+billing problem, the rate limit is reached, the model is not found or does not support tools, the provider's data
+policy refuses the request, or the provider is down or out of reach. The person in the chat sees the error as before.
+So that an admin sees why without opening the workspace, the AI page's **Last error** column shows, for owners and
+admins, the newest such error a workspace reported for each connection: what went wrong in words (for a refused key,
+"The provider refused the key. Replace the key."), in which workspace ("a deleted workspace" when it is gone since) and
+when; "None reported" otherwise. Below 768 px it shows under the connection's name.
+
+- **What is reported.** The runner reports a `typed_error` of a chat whose connection (or, without one, the workspace's
+  default) is an `org-` one, when its code is one of `AI_CONNECTION_ERROR_CODES` (`invalid_api_key`,
+  `invalid_credentials`, `expired_oauth_token`, `token_expired`, `billing_error`, `rate_limited`, `invalid_model`,
+  `model_no_tool_support`, `data_policy_error`, `service_error`, `service_unavailable`, `provider_error`,
+  `network_error`, `proxy_error`). It sends `runner.warning` with `code: 'org_ai_connection_error'`, the connection's
+  slug, the error code and the AI settings version it applied, through the events outbox
+  ([runner-control-channel.md](runner-control-channel.md)): the code only, never the error's text, which can quote the
+  provider's answer. At most one report per connection and code every 10 minutes from a runner (a refused key fails
+  every chat).
+- **What the platform keeps.** The event is kept as every runner event is (30 days). Its sink stores the code, the time
+  and the workspace on the connection when the workspace is in the connection's scope and the report is about the
+  connection as it is now: a report made with settings older than the connection's last change of key, provider,
+  address or models does not count. A later report replaces an earlier one, never the other way round; a runner's clock
+  ahead of the platform's is taken as the platform's now.
+- **What clears it.** Replace key, or an edit of the preset, provider type, base URL, models or default model. A
+  rename, a change of the workspaces or of the policy keeps it.
+- **Who sees it.** `lastError` (`{ code, at, workspaceId, workspaceName }`) is in the connection for owners and admins,
+  null for editors and viewers, whose page has no such column.
+
 ## Limits
 
 | Limit | Value | Answer |
@@ -142,7 +172,7 @@ record export does not (the organisation's audit log replaces it).
 
 | Route | Action | |
 |---|---|---|
-| `GET /api/v1/orgs/:orgId/ai-connections` | `org.read` | `{ items, limit }`; `keyLast4` is null for editors and viewers |
+| `GET /api/v1/orgs/:orgId/ai-connections` | `org.read` | `{ items, limit }`; `keyLast4` and `lastError` are null for editors and viewers |
 | `POST /api/v1/orgs/:orgId/ai-connections` | `secret.org.manage` | `{ slug, name, presetId, providerType, baseUrl?, models?, defaultModel?, apiKey, workspaceScope, workspaceIds? }` → 201; `Idempotency-Key` refused (the body holds a key); a taken slug 409 `details.reason: 'slug_taken'` |
 | `PATCH /api/v1/orgs/:orgId/ai-connections/:connectionId` | `secret.org.manage` | `expectedVersion` and any field but the slug and the key; `null` clears `baseUrl` or `defaultModel` |
 | `PUT /api/v1/orgs/:orgId/ai-connections/:connectionId/key` | `secret.org.manage` | `{ apiKey }` |
@@ -196,6 +226,9 @@ details):
 - A change reaches a running workspace at its next heartbeat (every 30 s), so within a minute. A new chat uses a new
   key at once; a chat whose agent process is already running keeps the key it started with until that process
   restarts, as when an owner replaces a key in Settings > AI.
+- A chat on a shared connection that fails because of the connection is reported to the platform as
+  `runner.warning` `org_ai_connection_error` (`apps/cloud-runner/src/providers/org-ai-connection-errors.ts`; see [When
+  a shared connection fails](#when-a-shared-connection-fails)).
 
 ## Audit
 
@@ -212,7 +245,8 @@ No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
 ## Data
 
-`org_ai_connections` (the key encrypted, its last four characters), `org_ai_connection_workspaces`, `org_ai_policies`
+`org_ai_connections` (the key encrypted, its last four characters, the last error a workspace reported: its code,
+time and workspace), `org_ai_connection_workspaces`, `org_ai_policies`
 and `org_ai_settings` (the version) belong to the organisation: row-level security keeps each organisation's rows its
 own, they go when the organisation is deleted, and the organisation's export holds the connections without key data,
 their workspaces and the policy ([`docs/privacy/data-inventory.md`](../privacy/data-inventory.md)). The provider sees a
@@ -222,8 +256,8 @@ workspace's requests as coming from the organisation's account.
 
 `org_ai_settings_deliveries_total{result}` (`ok`, `error`) counts the runner route's answers. Each runner exports
 `runner_org_ai_settings_apply_total{result}` (`ok`, `failed`) and the gauge `runner_org_ai_settings_version` (the
-version it applied), and logs `org_ai_settings.fetch`, `org_ai_settings.apply` and `org_ai_settings.restore` (versions,
-counts and slugs; never a key).
+version it applied), and logs `org_ai_settings.fetch`, `org_ai_settings.apply`, `org_ai_settings.restore` (versions,
+counts and slugs; never a key) and `org_ai_settings.connection_error` (slug, code, whether it was sent).
 
 ## Tests
 
@@ -233,17 +267,22 @@ counts and slugs; never a key).
 - `apps/platform-api/src/modules/ai-settings/__tests__/validate.test.ts`: the API's checks.
 - `apps/platform-api/test/ai-settings.integration.ts` (`bun run test:platform`): roles, isolation between
   organisations, the stored key, validation, limits, concurrent edits, the policy, the runner's answer per workspace,
-  the heartbeat version and the delivery audit.
+  the heartbeat version, the delivery audit, and the last error a workspace reported (who sees it, scope, order, the
+  clock, what clears it).
 - `apps/cloud-runner/src/providers/__tests__/org-ai-settings.test.ts`: how each preset is saved, the apply (keys,
   removal, default, policy file, refresh), the retries and the restart; `provider-channels.test.ts`: the workspace's
-  refusals.
+  refusals; `org-ai-connection-errors.test.ts`: which errors are reported, for which connection, with no text, and how
+  often.
 - `apps/cloud-runner/test/org-ai-settings.integration.test.ts`: a running runner against the fake platform and the
   fake model (applied before ready, a chat on the shared key, the refusals, a new key, an MCP server outside the
-  allowed list not contacted, the platform down, removal, restart).
+  allowed list not contacted, the platform down, removal, restart, and a provider's 401 reported once with its code and
+  no text).
 - `apps/web/src/settings/__tests__/ai-settings-org.test.ts`: the page's rules (roles, presets, the checks before
-  sending, the bodies, the policy lists, "Test a model id", the words for the server's refusals);
+  sending, the bodies, the policy lists, "Test a model id", the words for the server's refusals and for each last error);
+  `ai-connection-last-error.test.tsx`: the Last error cell;
   `apps/web/src/host/__tests__/ai-settings-roles.test.tsx`, `ai-error-keys.test.ts` and `create-web-host.test.ts`, and
   app-ui's `cloud-setup.test.ts`: the workspace's Organisation label, read-only menu, refusal words and Enterprise page.
 - `apps/web/e2e/org-ai-settings.e2e.ts` (WEB-11 suite): the page as owner, member and two admins, the checks before
   sending and the same bodies by hand, the 51st connection, axe at 1280 and 390 px; with runner containers, a shared
-  connection and the policies reaching a running workspace within 60 s and leaving it after a delete.
+  connection and the policies reaching a running workspace within 60 s and leaving it after a delete, and a provider's
+  401 in a chat showing as the last error on the admin page (and cleared by Replace key).

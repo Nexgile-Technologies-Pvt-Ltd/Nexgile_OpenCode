@@ -62,6 +62,16 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'WebKit reports a same-origin platform call that a navigation cancelled as an access control error',
   },
   {
+    // A lazily loaded module of the app that a navigation cut off (the tab sent to sign in by a 401, a test opening
+    // the next page while the last one still loads its code): Firefox reports the cancelled import as an uncaught
+    // "error loading dynamically imported module", although the page goes on and nothing failed (people.ts waits
+    // for a heading after a sign-in for the same reason). Firefox writes the same text for an import that really
+    // fails, so Chromium and WebKit, which say nothing about a cancelled import and report a failed one in their own
+    // words, still catch that. Only the app's own modules (same origin).
+    pattern: /^TypeError: error loading dynamically imported module: https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+$/,
+    reason: 'Firefox reports a lazily loaded module that a navigation cancelled as an uncaught error',
+  },
+  {
     // A signed-out visitor: the tab asks `GET /api/v1/me` once (WEB-03's session) and platform-api
     // answers 401, the normal signed-out answer. Chromium and WebKit report every 4xx response of a
     // page's request as an error of their own; the app logs nothing. Only this address and status.

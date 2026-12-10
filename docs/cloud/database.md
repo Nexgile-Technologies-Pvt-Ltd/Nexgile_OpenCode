@@ -363,6 +363,10 @@ The base tables:
   it runs); it ranks them and makes the page's snippets with `ts_headline`. Only `nexgile_app` may call it. It also
   sets the storage of `spec_search_chunks.tsv` to `main` and of `text` to `external`, so the copy every matched row is
   ranked on stays in the row (rows written before keep their layout until rewritten). Expand only.
+- `0079_org_ai_connection_errors.sql` (WEB-17) adds to `org_ai_connections` the last error a workspace reported for
+  the connection (`last_error_code`, a code and never the provider's text; `last_error_at`; `last_error_workspace_id`,
+  null once that workspace is deleted) and `errors_from_version`, the organisation's AI settings version from which a
+  runner's report counts (a new key or provider settings clear the last error). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
