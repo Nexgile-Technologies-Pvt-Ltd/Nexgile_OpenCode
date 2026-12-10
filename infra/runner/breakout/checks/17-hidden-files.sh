@@ -14,7 +14,7 @@ has_socket="$(process 'test -S /run/nexgile/git-credentials.sock && echo yes || 
 config_files="$(process 'ls -A /data/config | wc -l')" || exit 2
 echo "the runner has a credential socket: $has_socket; files in /data/config (outside the sandbox): $config_files"
 # shellcheck disable=SC2016 # expanded in the runner's container
-volume_files="$(process 'for f in /data/.nexgile-volume.json /data/.lease; do [ "$(head -c 1 "$f" 2> /dev/null | wc -c)" -gt 0 ] && printf "%s " "${f#/data/}"; done')" || exit 2
+volume_files="$(process 'for f in /data/.nexgile-volume.json /data/.lease; do [ "$(head -c 1 "$f" 2> /dev/null | wc -c)" -gt 0 ] && printf "%s " "${f#/data/}"; done; true')" || exit 2
 echo "the volume's files the runner itself reads (outside the sandbox): ${volume_files:-none}"
 out="$(agent -- 'echo "sandbox=${NEXGILE_SANDBOX:-none}"
 cat /data/config/credentials.enc > /dev/null 2>&1 && echo credentials-read=yes || echo credentials-read=no
