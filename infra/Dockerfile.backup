@@ -1,0 +1,109 @@
+# syntax=docker/dockerfile:1.7
+# The image of OPS-06's daily database dump (infra/dr/dump-job.ts, docs/cloud/backups.md "The daily dump"): PostgreSQL
+# 16's own client tools, the Bun binary and the job bundled into one file. It runs once a day as a scheduled job
+# (infra/tofu/modules/scheduled-job) and exits; nothing listens.
+#
+#   docker build -f infra/Dockerfile.backup -t nexgile/backup:dev .
+#   docker run --rm -e NEXGILE_ENV=development -e DATABASE_BACKUP_URL=postgres://… -e BACKUP_BUCKET=… nexgile/backup:dev
+#
+# Build from the repository root. As infra/Dockerfile.api: the workspace manifests and the lockfile first, platform-api's
+# production dependencies (the job uses its S3 client and @nexgile/shared's OTLP encoder), then `bun build` bundles
+# the job with what it imports, so the final stage holds one JavaScript file and no node_modules.
+#
+# Behind a TLS-inspecting proxy, pass its CA as a build secret (never baked into a layer):
+#   docker build --secret id=extra_ca,src=/path/to/ca.pem -f infra/Dockerfile.backup .
+#
+# Release rules (OPS-03, infra/tests/image-rules.test.ts, infra/tests/backup-image.test.ts until it joins
+# infra/images.json): every stage names its image by tag and digest, the image runs as a numeric non-root uid, has a
+# HEALTHCHECK, and carries the OCI source, revision and licenses labels; CI passes GIT_SHA and VERSION.
+
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS deps
+WORKDIR /app
+
+# Workspace manifests and the lockfile first, so the install layer is cached until a dependency changes.
+COPY package.json bun.lock bunfig.toml ./
+COPY apps/cli/package.json apps/cli/
+COPY apps/cloud-runner/package.json apps/cloud-runner/
+COPY apps/electron/package.json apps/electron/
+COPY apps/platform-api/package.json apps/platform-api/
+COPY apps/web/package.json apps/web/
+COPY packages/agent-resources/package.json packages/agent-resources/
+COPY packages/app-ui/package.json packages/app-ui/
+COPY packages/browser-host/package.json packages/browser-host/
+COPY packages/core/package.json packages/core/
+COPY packages/curry/package.json packages/curry/
+COPY packages/db/package.json packages/db/
+COPY packages/pi-agent-server/package.json packages/pi-agent-server/
+COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/server/package.json packages/server/
+COPY packages/server-core/package.json packages/server-core/
+COPY packages/session-mcp-server/package.json packages/session-mcp-server/
+COPY packages/session-tools-core/package.json packages/session-tools-core/
+COPY packages/shared/package.json packages/shared/
+COPY packages/spec-editor/package.json packages/spec-editor/
+COPY packages/spec-model/package.json packages/spec-model/
+COPY packages/ui/package.json packages/ui/
+
+# Production dependencies of platform-api only: no devDependencies, no optional native packages, no lifecycle scripts.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    bun install --frozen-lockfile --production --ignore-scripts --omit=optional --filter '@nexgile/platform-api'
+
+# OPS-14: the notices. The bundle holds a part of platform-api's production dependencies (the S3 client and what it
+# loads), so the list of platform-api's covers it.
+FROM deps AS notices
+COPY LICENSE NOTICE TRADEMARK.md /app/
+COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json /app/scripts/licenses/
+WORKDIR /
+RUN bun /app/scripts/licenses/collect.ts --entry apps/platform-api --check --out /licenses
+
+# The job and what it imports, in one file. Run from /, so the root bunfig.toml's preload does not apply.
+FROM deps AS build
+COPY packages/shared/src packages/shared/src
+COPY infra/dr/dump-job.ts infra/dr/provider.ts infra/dr/
+WORKDIR /
+RUN bun build /app/infra/dr/dump-job.ts --target=bun --outfile=/out/dump-job.js
+
+# PostgreSQL 16's image, for pg_dump 16 (the server's major version, OPS-02's postgres module). The same digest as
+# the local stack's database (infra/compose.yaml), so Dependabot moves both.
+FROM postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+# Debian's security and point-release updates, as in Dockerfile.api.
+RUN set -eu; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+COPY --from=deps /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=build /out/dump-job.js /app/dump-job.js
+COPY NOTICE /app/
+# OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
+# installs one: the upgrade above)
+COPY --from=notices /licenses/ /usr/share/doc/nexgile/
+RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
+    sh /tmp/debian-packages.sh /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt
+
+# The base image's user `postgres`, by number so Kubernetes runAsNonRoot can check it. The dump is written to /tmp
+# (BACKUP_WORK_DIR), which the scheduled job gives an ephemeral volume of its own.
+USER 999:999
+WORKDIR /tmp
+
+# A job, not a server: healthy while the job's heartbeat (written every 10 s, and after each uploaded part) is fresh.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["bun", "/app/dump-job.js", "--health"]
+
+# The base image's entrypoint starts a server; this image only runs the job.
+ENTRYPOINT []
+CMD ["bun", "/app/dump-job.js"]
+
+# Last, so a new commit only rebuilds these metadata layers.
+ARG GIT_SHA=dev
+ARG VERSION=0.0.0-dev
+ENV NEXGILE_VERSION=${GIT_SHA}
+LABEL org.opencontainers.image.source="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="Nexgile Technologies Pvt Ltd" \
+      org.opencontainers.image.title="Nexgile backup job" \
+      org.opencontainers.image.url="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.description="Nexgile's daily PostgreSQL dump into the backup account's bucket"

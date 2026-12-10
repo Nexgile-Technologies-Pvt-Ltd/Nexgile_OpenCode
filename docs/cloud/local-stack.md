@@ -640,7 +640,7 @@ service needs at startup: it runs right after the containers are healthy and the
 before any host service starts, so it may use only the containers (it names no host service and
 depends on no seed of the second phase; `cloud:dev` refuses one that does), and if it fails
 `cloud:dev` stops before starting the host services. Today those are `object-storage-buckets`
-(platform-api checks its buckets at startup, PLT-17, and stops without them) and `release-site`. Every other seed runs
+(platform-api checks its buckets at startup, PLT-17, and stops without them), `release-site` and `backup-bucket`. Every other seed runs
 after the host services are healthy, and may depend on a backing seed. Each runs once per data
 folder and version: `infra/.data/seeded.json` records the name and version of each seed that ran,
 so bumping a seed's `version` runs it again on existing data, and `cloud:reset` deletes the marker
@@ -660,6 +660,7 @@ with one result per seed.
 | `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
 | `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below); runs before the host services (`phase: 'backing'`) | OPS-01 |
 | `release-site` | the bucket `nexgile-dev-releases`, the stand-in for code.nexgile.com: anyone reads its files at `http://127.0.0.1:9500/nexgile-dev-releases/...`, while listing it and writing to it need the stack's key (below); runs before the host services | DSK-04 |
+| `backup-bucket` | the bucket `nexgile-dev-backups`, the stand-in for the backup account's bucket: Object Lock in compliance mode for 1 day, and `s3.json`'s identity `backup-writer` (key `nexgile-backup`) may only write to it ([backups.md](backups.md#the-daily-dump)); runs before the host services | OPS-06 |
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 | `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |

@@ -5,7 +5,7 @@ OPS-06 (#496). What the cloud product keeps copies of, how fast it comes back, a
 | Milestone | Status |
 |---|---|
 | **M1, tooling on the local stack** | On `main` (dev170): this document, `infra/dr/` (the `DrProvider` interface, the local adapter, `restore-db.ts`, `restore-volume.ts`, `restore-object.ts`, `verify-db.ts`, `tables.json`) and the volume snapshot scheduler. |
-| **M2, staging backups** | The code is dev172's, tested on mocked providers and the local stack. Applying it to staging waits on the AWS accounts (#580 A). |
+| **M2, staging backups** | The code is dev172's, tested on mocked providers and the local stack: point-in-time recovery on the local stack, the dump role, image and job ([The daily dump](#the-daily-dump)). Applying it to staging waits on the AWS accounts (#580 A), and the image joins CI with the workflow change of #580 F. |
 | **M3, drills and production** | The code and the drills' stand-ins on local staging are dev172's. The drills on staging and in the DR account, and production, wait on the same accounts (#580 A). |
 
 The recovery targets below are **confirmed**. Aryan's answers of 3 December 2026 were delegated to dev209
@@ -103,6 +103,60 @@ minutes on the worker role, once per period across instances (PLT-02), when `BAC
 - After each cycle, `backup_volumes_overdue` is the number of running workspaces without a snapshot in 7 h (the alert
   of M2 tickets on it), and `backup.snapshot.cycle` logs the counts.
 - Eight workspaces are handled at once: 500 volumes at 100 ms a provider call take about 20 s.
+
+## The daily dump
+
+`infra/dr/dump-job.ts`, in its own image `infra/Dockerfile.backup` (PostgreSQL 16's image by the local stack's digest,
+the Bun binary of the other images, and the job bundled into one file; no server, so its `HEALTHCHECK` follows a
+heartbeat the job writes every 10 s). It runs once a day, at 02:00 UTC, as OpenTofu's `scheduled-job`, and:
+
+1. checks, as the dump role, that every table with row-level security has the `backup_read` policy (a table without
+   it would be dumped short and pg_dump would still succeed);
+2. runs `pg_dump --format=custom --enable-row-security` as `nexgile_backup`, the read-only role of migration 0081
+   ([database.md](database.md#roles)), with the connection in `PG*` variables so the password is never on a command
+   line;
+3. only after pg_dump exits 0 and the file is a custom-format archive, uploads it to the backup bucket as
+   `dumps/<yyyy>/<mm>/<dd>/<database>-<yyyymmddThhmmssZ>.dump`, in 64 MiB parts each with its SHA-256 (S3 Object Lock
+   needs a checksum on every write), with the whole file's SHA-256 in the metadata `sha256`. A failed upload is
+   aborted, so the bucket never holds part of a dump;
+4. pushes `backup_last_success_timestamp{kind="dump"}` and `backup_size_bytes{kind="dump"}` after a stored dump, or
+   `backup_failures_total{kind="dump"}` after a failure, over OTLP (`service.name` `nexgile-backup`), and logs
+   `backup.dump.done` or `backup.dump.failed` (with the stage, `check`, `dump` or `upload`, and a reason code).
+
+It exits 0 when the dump is stored, 1 when it is not, 2 when a setting is wrong. Its local file is removed either way.
+
+| Setting | Value |
+|---|---|
+| `NEXGILE_ENV` | `development`, `test`, `staging` or `production` |
+| `DATABASE_BACKUP_URL` | the dump role's URL (a secret); `sslmode=require` or `verify-full` in staging and production |
+| `BACKUP_BUCKET` | `nexgile-<env>-backups` in the backup account |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_FORCE_PATH_STYLE` | the S3 endpoint (empty for AWS's own), its region (the backup region), path-style addressing (`true` locally) |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | both or neither; empty in AWS, where the job's role writes |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | the environment's collector; required in staging and production, because the alerts read what it receives |
+| `BACKUP_WORK_DIR` | where the dump is written before the upload (default the system's temporary folder) |
+| `BACKUP_DUMP_TIMEOUT_MINUTES` | pg_dump is stopped after this long, and the run fails (default 120) |
+
+The role that writes in staging and production may put objects and nothing else: it can neither read, list nor delete
+them, and the bucket's Object Lock in compliance mode refuses a delete of a version from anyone, the operators
+included, until its 35 days have passed.
+
+**Locally**, the `backup-bucket` seed makes `nexgile-dev-backups` with Object Lock (compliance mode for 1 day, so the
+disk does not fill), and `infra/dev/s3/s3.json`'s identity `backup-writer` (key `nexgile-backup`) may only write to
+it. `db:migrate` lets `nexgile_backup` log in with the local password. Build the image and run it once:
+
+```sh
+docker build -f infra/Dockerfile.backup -t nexgile/backup:dev .
+docker run --rm --network host -e NEXGILE_ENV=development \
+  -e DATABASE_BACKUP_URL=postgres://nexgile_backup:nexgile-dev@127.0.0.1:5442/nexgile \
+  -e BACKUP_BUCKET=nexgile-dev-backups -e BACKUP_S3_ENDPOINT=http://127.0.0.1:9500 -e BACKUP_S3_FORCE_PATH_STYLE=true \
+  -e BACKUP_S3_ACCESS_KEY_ID=nexgile-backup -e BACKUP_S3_SECRET_ACCESS_KEY=nexgile-dev-backup-s3 \
+  nexgile/backup:dev
+```
+
+On 10 December 2026 that stored an 822,026-byte dump in 0.7 s. `backup-writer` was refused reading, listing and deleting
+it (403), the stack's admin key was refused deleting the version, with `BypassGovernanceRetention` too (403), and the
+dump, downloaded with the admin key (SHA-256 equal to the metadata), restored into a new database whose row counts
+matched the source in every table (`verify-db.ts --source`): the read-only role with `backup_read` dumps every row.
 
 ## Restore tools
 
@@ -219,6 +273,12 @@ mistake, restore into a new database as above and copy the rows back from it
   fake providers and runners, and the local adapter's files (in `bun test`).
 - `infra/dr/__tests__/verify-db.integration.ts`, `restore-object.integration.ts`: real databases broken one way each,
   and the `objects` row check (in `bun run test:platform`).
+- `infra/dr/__tests__/dump-job.test.ts`: the dump job with a fake `pg_dump` (one that exits 1 half-way uploads nothing
+  and pushes no `last_success_timestamp`), a fake store and collector; `infra/dr/__tests__/local-pitr.test.ts`: base
+  backups, the window and the restore container with a fake runner; `infra/tests/backup-image.test.ts`: the image's
+  Dockerfile under the release rules (and, with `NEXGILE_IMAGE_TESTS=1`, the built image);
+  `infra/dev/seed/__tests__/backup-bucket.test.ts`: the local backup bucket; `scripts/__tests__/bootstrap-roles.test.ts`
+  and `packages/db/test/migrate.integration.ts`: the dump role and the `backup_read` rule.
 - `apps/platform-api/src/backups/__tests__/volume-snapshots.test.ts`: thirty simulated days of 15-minute cycles with a
   fake provider and clock, failures and backoff, 500 volumes; `apps/platform-api/test/volume-snapshots.integration.ts`:
   the workspace list across organisations and one job run.

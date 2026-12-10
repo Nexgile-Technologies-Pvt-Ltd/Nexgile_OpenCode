@@ -323,13 +323,22 @@ async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: num
   }
 }
 
-/** Development and test: let `nexgile_app` log in with the local password, when the migrating user may do that. */
+/**
+ * Development and test: let `nexgile_app` log in with the local password, when the migrating user may do that. OPS-06's
+ * dump role gets the same password and read-only transactions, so the local stack runs the dump job as it runs in
+ * staging (docs/cloud/backups.md).
+ */
 async function setDevAppPassword(conn: SQL): Promise<void> {
   const [me] = await conn`select rolsuper, rolcreaterole from pg_roles where rolname = current_user`
   if (!me?.rolsuper && !me?.rolcreaterole) return
   // Both are constants of connect.ts for development and test, not input (OPS-05 custom rules).
   // nosemgrep: sql-built-from-strings
   await conn.unsafe(`alter role ${DEV_APP_ROLE} login password '${DEV_APP_PASSWORD}'`)
+  if ((await conn`select 1 from pg_roles where rolname = ${BACKUP_ROLE}`).length === 0) return
+  // nosemgrep: sql-built-from-strings
+  await conn.unsafe(`alter role ${BACKUP_ROLE} login password '${DEV_APP_PASSWORD}'`)
+  // nosemgrep: sql-built-from-strings
+  await conn.unsafe(`alter role ${BACKUP_ROLE} set default_transaction_read_only = on`)
 }
 
 export interface StatusResult {
