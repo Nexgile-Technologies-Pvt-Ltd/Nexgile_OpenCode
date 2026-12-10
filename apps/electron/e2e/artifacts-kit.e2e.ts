@@ -225,8 +225,9 @@ test('open-source notices: the About row opens the licences folder, and shows wh
   await enterWithoutConnection(window)
   await window.setViewportSize({ width: 1280, height: 860 }).catch(() => {})
   // The folder the app opens: <resourcesPath>/licenses packaged, apps/electron/dist/licenses in development
-  const folder = await app.evaluate(({ app: electronApp }) =>
-    electronApp.isPackaged ? `${process.resourcesPath}/licenses` : `${electronApp.getAppPath()}/dist/licenses`)
+  // (joined here, with this system's separator, as the app joins it)
+  const where = await app.evaluate(({ app: electronApp }) => ({ packaged: electronApp.isPackaged, resources: process.resourcesPath, appPath: electronApp.getAppPath() }))
+  const folder = where.packaged ? join(where.resources, 'licenses') : join(where.appPath, 'dist', 'licenses')
   for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md', 'THIRD_PARTY_LICENSES.txt', 'LICENSE.electron.txt', 'LICENSES.chromium.html']) {
     expect(readFileSync(join(folder, file)).length, file).toBeGreaterThan(0)
   }
