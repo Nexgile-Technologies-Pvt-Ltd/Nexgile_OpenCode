@@ -400,6 +400,7 @@ export function applyCollector(settings: CollectorSettings, run: CommandRunner, 
   if (options.dryRun) return
   const rollout = run(['kubectl', 'rollout', 'status', `daemonset/${COLLECTOR.name}`, '--namespace', COLLECTOR.namespace, '--timeout=10m'])
   if (rollout.status !== 0) throw new BackendError(`the collector's rollout did not finish: ${rollout.output.slice(0, 500)}`)
+  for (const line of rollout.output.split('\n').filter(Boolean)) log(`  ${line}`)
 }
 
 export interface Args {

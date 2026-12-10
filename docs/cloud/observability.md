@@ -359,11 +359,18 @@ variables, never in the repository:
 Alertmanager's, Grafana's folders, dashboards, search and annotations, the query API): a second run writes nothing,
 stale groups, namespaces and dashboards go and nobody else's do, a dry run writes nothing, busy answers are retried and
 refusals are not, and no token or webhook address is ever printed. `bun run infra/observability/apply-check.ts [--report
-<file>]` is the stand-in for the stack itself while it waits on #580 D: with Docker it runs `apply.ts all` against the
-open-source services Grafana Cloud runs (Mimir's ruler, Alertmanager and query API, Loki's ruler, Grafana; pinned
-images on loopback ports), then reads back that each ruler holds exactly the loaded groups, that both evaluate every rule
-without an error, that Alertmanager runs the routing, that the six dashboards and the marker are there, that a second
-run changes nothing, and that `runner-alerts` answers.
+<file>]` is the stand-in for the stack and the cluster while they wait on #580 D and A: with Docker it runs `apply.ts all`
+against the open-source services Grafana Cloud runs (Mimir's ruler, Alertmanager and query API, Loki's ruler, Grafana)
+and a Kubernetes 1.37 API server (k3s, holding what the otel-collector module makes), all pinned images on loopback
+ports. It reads back that each ruler holds exactly the loaded groups, that both evaluate every rule without an error,
+that Alertmanager runs the routing, that the six dashboards and the marker are there, that the API server took the
+collector's four objects, that a second run changes nothing (no rule group, routing or Kubernetes object), and that
+`runner-alerts` answers. k3s's node cannot start the collector's pod (the Secrets Store CSI driver and AWS), so the
+check stands in for `kubectl rollout status` and then runs the DaemonSet's container itself, as the API server holds it
+(image, arguments, environment, user, read-only root, no capability, memory limit, mounts, service account), with
+stand-in secret files and otel-lgtm's OTLP gateway in place of Grafana Cloud's: it turns ready, discovers pods through
+the API server without an error, a span, a pod's log lines and its own metrics arrive with the environment's attributes
+and the PII masked, and after a restart a new line arrives once and no earlier one again.
 
 ## Error tracking
 
