@@ -44,7 +44,7 @@ import {
   verifySDKCopy,
   verifySubprocessServersExist,
 } from './build/common'
-import { describePlan, planSigning, releaseSigningArgs, type Env } from './release/signing'
+import { currentWindowsHost, describePlan, planSigning, releaseSigningArgs, windowsSignToolEnv, type Env } from './release/signing'
 import { editionBuilderArgs, editionChildEnv } from './build/edition'
 import { collectDesktopLicences, reportCollect } from './licenses/collect'
 import { appVersion, planSourceMapUpload, removeSourceMaps, uploadSourceMaps } from './build/sentry-sourcemaps'
@@ -141,10 +141,15 @@ async function main(): Promise<void> {
 }
 
 async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<void> {
+  // DSK-02: the self-signed certificate of windows-signing.yml signs test builds only, never a release
+  if (args.release && process.env.NEXGILE_TEST_SIGNING === '1') {
+    throw new Error('NEXGILE_TEST_SIGNING=1 is set: a build signed with the test certificate cannot be a release build (drop --release)')
+  }
   const plan = planSigning(args.platform, process.env)
   const releaseArgs = args.release ? releaseSigningArgs(plan) : []
   config.builderArgs = [...plan.builderArgs, ...releaseArgs, ...editionBuilderArgs(args.taa ? 'taa' : 'standard')]
-  Object.assign(process.env, plan.env)
+  Object.assign(process.env, plan.env, windowsSignToolEnv(plan, currentWindowsHost()))
+  if (process.env.SIGNTOOL_PATH && args.platform === 'win32') console.log(`signtool: ${process.env.SIGNTOOL_PATH}`)
 
   console.log(`=== Building Nexgile Code for ${args.platform}-${args.arch}${args.release ? ' (release)' : ''} ===`)
   console.log(`Code signing: ${describePlan(plan)}`)

@@ -15,7 +15,11 @@ export interface FakeSentryServer {
   close(): Promise<void>
 }
 
-export async function startFakeSentryServer(): Promise<FakeSentryServer> {
+/**
+ * `port` 0 (the default) takes a free port. A packaged test build has its DSN baked in at build time, so the
+ * capture check of DSK-08 (#580's stand-in for Sentry) starts the server on the port that DSN names.
+ */
+export async function startFakeSentryServer(options: { port?: number } = {}): Promise<FakeSentryServer> {
   const envelopes: string[] = []
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = []
@@ -28,7 +32,10 @@ export async function startFakeSentryServer(): Promise<FakeSentryServer> {
       res.end('{}')
     })
   })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(options.port ?? 0, '127.0.0.1', resolve)
+  })
   const { port } = server.address() as AddressInfo
   return {
     dsn: `http://e2epublickey@127.0.0.1:${port}/1`,

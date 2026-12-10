@@ -14,6 +14,7 @@
  */
 import type { Browser, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
@@ -196,6 +197,8 @@ test.describe('shell pages at each width', () => {
 })
 
 test.describe('the workspace page', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
   // The page leaves the app before its workspace's runner goes, so no read is cut off by the deletion
   test.afterEach(async ({ page, org }) => {
     await page.goto('about:blank')

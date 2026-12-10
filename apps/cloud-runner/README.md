@@ -966,8 +966,18 @@ and hands the code to this runner (`src/sources/`).
 - **Built-in OAuth clients.** The platform's Google, Microsoft and Slack clients come in `platformEnv` ("Workspace
   secrets") and reach only the engine's sign-ins (`setBuiltInOAuthClients`), never `process.env`.
 
+- **Refresh and sign-out.** The engine refreshes an OAuth source's token before it is used when it is within 5 minutes
+  of expiry or past it (`TokenRefreshManager`; an API source's tool asks before each request), keeping a rotated refresh
+  token; a refused refresh marks the source `needs_auth`. `oauth:revoke` (owner) revokes the refresh token at the
+  source's server first (`SourceCredentialManager.revokeAtServer`: an MCP server's `revocation_endpoint`, the one a
+  generic OAuth API source discovers from `baseUrl`, or its `api.oauth.revocationUrl`; best effort), then deletes the
+  credential and pushes `sources:changed`.
+
 `source-oauth.integration.test.ts` runs it on a real runner with the fake platform and the local stack's fake OAuth MCP
-server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`).
+server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`). `source-oauth-tokens.integration.test.ts` takes an
+MCP server, an API source discovered from `baseUrl` and an API source with an `api.oauth` block through the exchange, a
+refresh before each use near expiry (rotation checked), an expired token, the owner's revoke at the server (editors and
+viewers refused) and a grant revoked at the server behind the runner's back.
 
 ## AI providers (RUN-11)
 
@@ -1087,6 +1097,17 @@ set, `defaultChanged`, the `managed` keys, `allowWorkspaceConnections`; at error
 redaction. `runner_org_ai_settings_apply_total{result}` and the gauge
 `runner_org_ai_settings_version` ("Telemetry").
 
+**A shared connection that fails** (`providers/org-ai-connection-errors.ts`). The session event sink hands each session
+event to the reporter. A `typed_error` whose code is one of platform-client's `AI_CONNECTION_ERROR_CODES` (a refused
+key or credentials, an expired sign-in, billing, a rate limit, a missing model or one without tools, a data policy, the
+provider failing, down or out of reach), in a session whose connection (or, without one, the workspace's default) is an
+`org-` one, goes to the platform as `runner.warning` `{ code: 'org_ai_connection_error', connectionSlug, errorCode,
+settingsVersion }` through the events outbox, the flusher kicked at once. Never the error's text, which can quote the
+provider's answer. At most one per connection and code every 10 minutes, and none before the organisation's settings
+were first applied (no version). The platform shows it to the organisation's admins as the connection's last error
+([docs/cloud/organisation-ai.md](../../docs/cloud/organisation-ai.md), "When a shared connection fails"). Logged as
+`org_ai_settings.connection_error` (`slug`, `code`, `sent`: false when held back by the 10 minutes).
+
 ## Health
 
 On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
@@ -1201,6 +1222,49 @@ boundary: the container is the boundary (D2).
 sandbox, which answers only for connected repositories ("Git and GitHub"). Over HTTPS, Git goes through the session's
 egress proxy, so the GitHub host must be on the allow-list (`github.com` is). A commit in a thread's worktree writes
 the repository's git folders and runs the thread commit hooks (`<config>/thread-hooks`, readable only).
+
+**The runner's own Git (RUN-21).** A sandboxed command can write its checkout's `.git/config` and `.git/hooks`
+(`core.fsmonitor`, a `filter.<x>.clean` driver, `core.sshCommand`, `diff.<x>.textconv`, hooks), which Git runs as
+commands. So every `git` of the runner's own process tree also runs in bubblewrap, through the same launcher
+(`purpose: 'other'`, `src/git-sandbox/`):
+
+- **How it is reached.** A shim `git` comes first on `PATH`. In the image it is `/opt/nexgile/git-sandbox/bin/git`,
+  written at build time for the runner's Bun and `/run/nexgile/git-sandbox` (`scripts/write-git-shim.ts`), owned by
+  root and read-only, because `/run/nexgile` is mounted `noexec` in every deployment; the runner uses it when it is
+  the exact file it would write itself (`preinstalledShimDir`). Elsewhere the runner writes it into
+  `<sandbox folder>/bin`. The client it starts and the plan socket are in the sandbox folder (`/run/nexgile/git-sandbox`,
+  else `~/.nexgile/git-sandbox`), written at start. The shim sends the call to a plan socket
+  served by the runner's Git sandbox process (`host.ts`, a child of the runner holding no runner secret) and runs
+  what it answers, in the caller's folder with the caller's stdin, stdout, stderr and exit code. That process, not
+  the runner's event loop, answers, so the runner's synchronous `spawnSync('git', …)` calls (the developer context
+  of each turn, auto mode, the security scan, a thread's cleanup) work too. Bun 1.3.10 looks a synchronous spawn's
+  command up in the `PATH` the process started with, so the folder must be on `PATH` from the start: the runner
+  checks it with `git --nexgile-shim-probe` (`spawnSync` and `Bun.spawnSync`) and exits 1 when its `git` is not the shim.
+- **Which calls run where.**
+
+  | Calls | Where |
+  |---|---|
+  | RUN-03's clones, fetches and syncs; the web app's source control (status, diff, stage, commit, branches, push, pull); commit trailers; thread worktrees (add, remove, prune) and their commits; PR lookups; the code index; the developer context and auto mode; `git` run by `gh` and by the Pi subprocess | bubblewrap: the folders of the repository the call names writable (`-C`, `--git-dir`, `--work-tree`, `GIT_DIR` and its kin, the clone, init or worktree target), the rest read-only, the runner's paths hidden |
+  | Subcommands that never use the network (status, add, commit, branch, config, rev-parse, ls-files, tag, worktree list and prune, …: `OFFLINE_SUBCOMMANDS` in `plan.ts`) | the same, with no network at all |
+  | The rest (clone, fetch, pull, push, ls-remote, submodule; also diff, log, show and checkout, which read objects a partial clone fetches on demand; and unknown ones) | the same, with the network `limited`: only through the sandbox's egress proxy, within `NEXGILE_EGRESS_ALLOWED_DOMAINS`; the Git credential socket is bound in |
+  | `git --version`, `--exec-path`, `--html-path`, `--man-path`, `--info-path` | directly: they read no repository |
+  | The agent's own `git` | already in its command's sandbox; the shim's folder is hidden and dropped from its `PATH`, so it runs the real Git |
+
+  The runner keeps no Git repository outside a checkout (no bare mirror): RUN-03 clones into the workspace. A folder
+  derived from a repository's own files (a `.git` file's `gitdir:`, the linked worktree list) is made writable only
+  when it overlaps no hidden path; a thread worktree under `<config>/worktrees` stays read-only to a call made
+  elsewhere.
+- **Fail closed.** No socket, no answer within 30 s, an answer it cannot read or a refusal: the shim prints one
+  `fatal:` line, exits 128, and Git does not run. When the Git sandbox process dies it is started again (1 s, 2 s, 4 s
+  … at most 30 s apart; `runner.git_sandbox` `result: exited`); meanwhile the readiness check `git_sandbox` is false.
+  Each call counts in `runner_git_calls_total{result,network}`; a refusal logs `git.sandbox_refused`.
+- **Cost.** 40 calls each on a 4-CPU container with Bun 1.4.4, the image's (`src/__tests__/git-sandbox.test.ts`,
+  "measures the extra time"): `git status` directly p50 3.0 ms, p95 3.8 ms; through the sandbox with no network p50
+  24 ms, p95 25 ms; with the `limited` network (its own namespace and egress bridge) p50 43 ms, p95 46 ms.
+- **Tests.** The unit suite plants the settings and hooks above, then runs status, diff, add, commit, log, checkout,
+  worktree and push calls through the shim: no marker outside, the markers inside present.
+  `test/sandbox-github.integration.test.ts` does the same against a running runner with RUN-03's fake GitHub (the
+  web app's status, diff, stage, commit and push, then a sync). Break-out check 38 does it in the image.
 
 **Accepted risk (waiting on a decision).** The agent's process holds its session's provider key, so a model
 manipulated by a prompt or a repository could try to send it out through a tool that is not a file tool, such as a
@@ -1568,6 +1632,8 @@ OPS-13 adds `runner.turn_time_limit` (`minutes`, `from` `NEXGILE_RUNNER_MAX_TURN
 RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be done), `runner.sandbox` (`backend`; at error with
 `reason` when bubblewrap cannot start), `sandbox.launch_refused` (error: `purpose`, `reason`) and `sandbox.file_tool_refused`
 (warn: `tool`, `pathClass`, `sessionId`; never the path or the file's text).
+RUN-21 adds `runner.git_sandbox` (`result`: `listening`, or at error `exited` with `code`, `signal` and `restartInMs`) and
+`git.sandbox_refused` (`result`: `refused` at error with `subcommand`, or `bad_request` at warn; `reason`).
 
 RUN-07 adds `terminal.opened`, `terminal.exited`, `terminal.shared_write`, `terminal.switched_off`,
 `terminal.dev_server_host`, `dev_server.start`, `pty_host.started`, `pty_host.exited` and `pty_host.error` ("Terminal").
@@ -1579,8 +1645,8 @@ asked; once a minute for the same three), never a path, a header or a request ("
 
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
-WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply` and `org_ai_settings.restore`
-("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
+WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply`, `org_ai_settings.restore` and
+`org_ai_settings.connection_error` ("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
 
 WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
 `refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,
@@ -1637,6 +1703,7 @@ adds its metrics there and here.
 | `runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total`, `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total` | gauge, counters, histogram | `result` | RUN-08 (`src/runner-metrics.ts`) |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
 | `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
+| `runner_git_calls_total` | counter | `result` (`sandboxed`, `direct`, `refused`, `bad_request`), `network` (`limited`, `blocked`, `none`) | RUN-21: each call of the runner's own Git through the shim (`git.sandbox_refused` when refused) |
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |
 | `runner_terminals`, `runner_terminal_output_dropped_bytes_total` | gauge, counter | `kind` (`shell`, `task`) | RUN-07, read from the terminal manager at each export |
 | `runner_dev_servers_started_total`, `runner_pty_host_restarts_total` | counters | `result` (`started`, `reused`, `refused`, `error`) | RUN-07 (`dev_server.start`, `pty_host.started`) |

@@ -33,7 +33,7 @@ import { registerVertexCredentialsFileWriter } from './llm-connections.ts'
 
 export const QWEN_OAUTH_TOKEN_ENDPOINT = 'https://chat.qwen.ai/api/v1/oauth2/token'
 /** The official Qwen client's public OAuth client id (as used by the reference). */
-export const QWEN_OAUTH_CLIENT_ID = 'f0304373b74a44d2b584a3fb70ca9e56'
+export const QWEN_OAUTH_CLIENT_ID = 'f0304373b74a44d2b584a3fb70ca9e56' // gitleaks:allow: a public OAuth client ID, not a secret (OPS-05)
 const TOKEN_REFRESH_BUFFER_MS = 30_000
 
 export interface QwenOAuthCredentials {

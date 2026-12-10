@@ -13,7 +13,8 @@
  * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
  * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's; the keys
  * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
- * and the platform secrets (`GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_*`) are PLT-09's.
+ * and the platform secrets (`GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_*`) are PLT-09's, with the
+ * cloud key providers' `PLATFORM_KMS_*` (PLT-20).
  */
 import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -24,6 +25,7 @@ import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
+import { isKmsKeyId, KMS_KEY_ID_FORMS } from './modules/keys/kms-ids.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
@@ -66,10 +68,6 @@ export const CLOUD_DEFAULTS: Readonly<Record<NexgileCloud, CloudDefaults>> = {
 /** Providers the table names that are not built yet, with the issue that builds each (named in startup errors). */
 export const PENDING_PROVIDERS: Readonly<Record<string, string>> = {
   kubernetes: 'OPS-11 #437',
-  'aws-kms': 'PLT-20 #569',
-  'gcp-kms': 'PLT-20 #569',
-  'azure-key-vault': 'PLT-20 #569',
-  'oci-vault': 'PLT-20 #569',
 }
 
 /** A Kubernetes object name (RFC 1123 label): lower-case letters, digits and `-`, at most 63. */
@@ -491,22 +489,55 @@ export interface AuditConfig {
   exportPageRows?: number
 }
 
-/** Key providers. Only `local` until D2 chooses a cloud KMS (docs/cloud/secrets-and-keys.md). */
-export const KEY_PROVIDERS = ['local'] as const
+/**
+ * Key providers (PLT-09, PLT-20; docs/cloud/secrets-and-keys.md): `local` (the master key in the environment;
+ * development, test and staging) and one KMS per cloud of D2, which `NEXGILE_CLOUD` picks by default.
+ */
+export const KEY_PROVIDERS = ['local', 'aws-kms', 'gcp-kms', 'azure-key-vault', 'oci-vault'] as const
 export type KeyProviderKind = (typeof KEY_PROVIDERS)[number]
+export const KMS_KEY_PROVIDERS = ['aws-kms', 'gcp-kms', 'azure-key-vault', 'oci-vault'] as const
+/** PLATFORM_KMS_OCI_AUTH: who signs OCI Vault's requests. */
+export const OCI_KMS_AUTHS = ['workload-identity', 'config-file'] as const
+
+/** A cloud key provider's settings (PLT-20). */
+export interface KmsConfig {
+  /** PLATFORM_KMS_KEY_ID: the key that wraps new keys, in the cloud's own form (an ARN, a crypto key name, a versionless Key Vault key id, an OCID). */
+  keyId: string
+  /** PLATFORM_KMS_KEY_IDS_PREVIOUS: older keys of the same provider, used only to unwrap during a rotation. */
+  previousKeyIds: readonly string[]
+  /** PLATFORM_KMS_ENDPOINT: the key service's address (OCI Vault's crypto endpoint; elsewhere a stand-in or a private endpoint). */
+  endpoint: string | null
+  /** gcp-kms: GCE_METADATA_HOST, where the metadata server is (Google's own variable). */
+  gcpMetadataHost: string | null
+  /** azure-key-vault: AKS workload identity's variables. */
+  azure: { tenantId: string; clientId: string; federatedTokenFile: string; authorityHost: string | null } | null
+  /** oci-vault: PLATFORM_KMS_OCI_AUTH and, for `config-file`, OCI_CLI_CONFIG_FILE and OCI_CLI_PROFILE. */
+  oci: { auth: (typeof OCI_KMS_AUTHS)[number]; configFile: string; profile: string } | null
+}
 
 /** Secrets and keys (PLT-09). */
 export interface KeysConfig {
-  /** PLATFORM_KEY_PROVIDER (default `local`). */
+  /** PLATFORM_KEY_PROVIDER (default `local`, or `NEXGILE_CLOUD`'s KMS). */
   provider: KeyProviderKind
-  /** PLATFORM_MASTER_KEY (or `_FILE`): 32 bytes that wrap every organisation key and signing key. Never logged. */
+  /**
+   * PLATFORM_MASTER_KEY (or `_FILE`): 32 bytes that wrap every organisation key and signing key with `local`. Never
+   * logged. Empty with a KMS provider, which keeps its key in the cloud's HSM.
+   */
   masterKey: Uint8Array
-  /** PLATFORM_MASTER_KEYS_PREVIOUS (or `_FILE`): older master keys, used only to unwrap during a rotation. */
+  /**
+   * PLATFORM_MASTER_KEYS_PREVIOUS (or `_FILE`): older local master keys, used only to unwrap during a rotation; with a
+   * KMS provider, the local keys rows still use until `keys.ts rotate-master` moves them to the KMS.
+   */
   previousKeys: readonly Uint8Array[]
-  /** PLATFORM_ALLOW_LOCAL_KEYS: production accepts the `local` provider deliberately (until a KMS adapter exists). */
+  /**
+   * PLATFORM_ALLOW_LOCAL_KEYS: no longer has an effect. It let production run `local` until a KMS provider existed;
+   * since PLT-20 production refuses `local` whatever it says.
+   */
   allowLocalKeys: boolean
   /** PLATFORM_DEK_CACHE_SECONDS: how long an unwrapped organisation key stays in memory (default 300, 0 = never). */
   dekCacheSeconds: number
+  /** The KMS provider's settings; null with `local`. */
+  kms: KmsConfig | null
 }
 
 /**
@@ -894,6 +925,10 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_MASTER_KEYS_PREVIOUS',
   'PLATFORM_ALLOW_LOCAL_KEYS',
   'PLATFORM_DEK_CACHE_SECONDS',
+  'PLATFORM_KMS_KEY_ID',
+  'PLATFORM_KMS_KEY_IDS_PREVIOUS',
+  'PLATFORM_KMS_ENDPOINT',
+  'PLATFORM_KMS_OCI_AUTH',
   'PLATFORM_DEFAULT_MAX_WORKSPACES',
   'PLATFORM_DEFAULT_MAX_RUNNING',
   'PLATFORM_MAX_RUNNING_RUNNERS',
@@ -1018,6 +1053,12 @@ const EnvSchema = z.object({
   PLATFORM_MASTER_KEYS_PREVIOUS: z.string().max(65536).optional(),
   PLATFORM_ALLOW_LOCAL_KEYS: bool.optional(),
   PLATFORM_DEK_CACHE_SECONDS: int(0, 300).default(300),
+  PLATFORM_KMS_KEY_ID: z.string().max(256).optional(),
+  PLATFORM_KMS_KEY_IDS_PREVIOUS: z.string().max(4096).optional(),
+  PLATFORM_KMS_ENDPOINT: z.string().max(2048).optional(),
+  PLATFORM_KMS_OCI_AUTH: z.enum(OCI_KMS_AUTHS).optional(),
+  OCI_CLI_CONFIG_FILE: z.string().min(1).max(1024).optional(),
+  OCI_CLI_PROFILE: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/, 'must be a profile name').optional(),
   OBJECT_STORAGE_DRIVER: z.enum(STORAGE_DRIVERS).optional(),
   OBJECT_STORAGE_ENDPOINT: z.string().max(2048).optional(),
   OBJECT_STORAGE_PUBLIC_ENDPOINT: z.string().max(2048).optional(),
@@ -1661,22 +1702,31 @@ function parseNotifications(e: z.infer<typeof EnvSchema>, problems: string[]): N
   }
 }
 
-/** The keys section: provider, master key, previous keys and the production rule of PLT-09 step 1. */
+/**
+ * The keys section: provider, master key, previous keys, the KMS settings (PLT-20) and the production rule: production
+ * refuses `local`, whatever PLATFORM_ALLOW_LOCAL_KEYS says (PLT-20 step 4).
+ */
 function parseKeys(e: z.infer<typeof EnvSchema>, problems: string[]): KeysConfig {
   const provider = (e.PLATFORM_KEY_PROVIDER ?? 'local').trim()
-  if (!(KEY_PROVIDERS as readonly string[]).includes(provider)) {
-    problems.push(
-      `PLATFORM_KEY_PROVIDER: "${provider.slice(0, 40)}" is not a key provider; only local exists until a cloud KMS is chosen (see docs/cloud/secrets-and-keys.md)`,
-    )
+  const known = (KEY_PROVIDERS as readonly string[]).includes(provider)
+  if (!known) {
+    problems.push(`PLATFORM_KEY_PROVIDER: "${provider.slice(0, 40)}" is not a key provider (${KEY_PROVIDERS.join(', ')}; see docs/cloud/secrets-and-keys.md)`)
   }
+  const kmsProvider = known && provider !== 'local'
   const allowLocalKeys = e.PLATFORM_ALLOW_LOCAL_KEYS ?? false
-  if (e.NEXGILE_ENV === 'production' && provider === 'local' && !allowLocalKeys) {
+  if (e.NEXGILE_ENV === 'production' && provider === 'local') {
     problems.push(
-      'PLATFORM_KEY_PROVIDER: the local provider keeps the master key in the environment; production accepts it only with PLATFORM_ALLOW_LOCAL_KEYS=1, set deliberately until a cloud KMS adapter exists (see docs/cloud/secrets-and-keys.md)',
+      "PLATFORM_KEY_PROVIDER: production refuses local, which keeps the master key in the environment: use the cloud's key service (aws-kms, gcp-kms, azure-key-vault or oci-vault, which NEXGILE_CLOUD picks); PLATFORM_ALLOW_LOCAL_KEYS no longer changes this (see docs/cloud/secrets-and-keys.md)",
     )
   }
   let masterKey: Uint8Array = new Uint8Array(0)
-  if (e.PLATFORM_MASTER_KEY === undefined) problems.push(MASTER_KEY_REQUIRED)
+  if (kmsProvider) {
+    if (e.PLATFORM_MASTER_KEY !== undefined) {
+      problems.push(
+        `PLATFORM_MASTER_KEY: the ${provider} provider keeps its key in the cloud's key service; a local master key that rows still use goes in PLATFORM_MASTER_KEYS_PREVIOUS until keys.ts rotate-master has moved them (see docs/cloud/secrets-and-keys.md, "Moving from local to a KMS")`,
+      )
+    }
+  } else if (e.PLATFORM_MASTER_KEY === undefined) problems.push(MASTER_KEY_REQUIRED)
   else {
     const parsed = parseMasterKey(e.PLATFORM_MASTER_KEY)
     if ('problem' in parsed) problems.push(`PLATFORM_MASTER_KEY: ${parsed.problem}`)
@@ -1698,7 +1748,80 @@ function parseKeys(e: z.infer<typeof EnvSchema>, problems: string[]): KeysConfig
     seen.add(id)
     previousKeys.push(parsed.key)
   }
-  return { provider: provider as KeyProviderKind, masterKey, previousKeys, allowLocalKeys, dekCacheSeconds: e.PLATFORM_DEK_CACHE_SECONDS }
+  let kms: KmsConfig | null = null
+  if (kmsProvider) kms = parseKms(provider as Exclude<KeyProviderKind, 'local'>, e, problems)
+  else if (known) {
+    for (const name of ['PLATFORM_KMS_KEY_ID', 'PLATFORM_KMS_KEY_IDS_PREVIOUS', 'PLATFORM_KMS_ENDPOINT', 'PLATFORM_KMS_OCI_AUTH'] as const) {
+      if (e[name] !== undefined) problems.push(`${name}: only for a KMS key provider; PLATFORM_KEY_PROVIDER is local (unset it, or set PLATFORM_KEY_PROVIDER)`)
+    }
+  }
+  return { provider: provider as KeyProviderKind, masterKey, previousKeys, allowLocalKeys, dekCacheSeconds: e.PLATFORM_DEK_CACHE_SECONDS, kms }
+}
+
+/** PLATFORM_KMS_* for `provider` (PLT-20): the key ids in the provider's form, the endpoint and the identity. */
+function parseKms(provider: Exclude<KeyProviderKind, 'local'>, e: z.infer<typeof EnvSchema>, problems: string[]): KmsConfig {
+  const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
+  const devHosts = e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'
+  const form = KMS_KEY_ID_FORMS[provider] ?? 'the key service\'s key id'
+  const keyId = (e.PLATFORM_KMS_KEY_ID ?? '').trim()
+  if (keyId === '') problems.push(`PLATFORM_KMS_KEY_ID: required with PLATFORM_KEY_PROVIDER=${provider} (${form})`)
+  else if (!isKmsKeyId(provider, keyId, devHosts)) problems.push(`PLATFORM_KMS_KEY_ID: not a ${provider} key id; it must be ${form}`)
+  const previousKeyIds: string[] = []
+  let index = 0
+  for (const raw of (e.PLATFORM_KMS_KEY_IDS_PREVIOUS ?? '').split(',')) {
+    const id = raw.trim()
+    if (id === '') continue
+    index += 1
+    if (!isKmsKeyId(provider, id, devHosts)) {
+      problems.push(`PLATFORM_KMS_KEY_IDS_PREVIOUS: entry ${index} is not a ${provider} key id; it must be ${form}`)
+      continue
+    }
+    if (id !== keyId && !previousKeyIds.includes(id)) previousKeyIds.push(id)
+  }
+  const urlOf = (name: string, value: string | undefined): string | null => {
+    if (value === undefined) return null
+    let url: URL
+    try {
+      url = new URL(value)
+    } catch {
+      problems.push(`${name}: not a valid URL`)
+      return null
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') problems.push(`${name}: must be an http(s) URL`)
+    else if (url.username || url.password || url.search || url.hash) problems.push(`${name}: must not contain a user name, password, query or fragment`)
+    else if (url.protocol !== 'https:' && !devHosts) problems.push(`${name}: must be https in ${e.NEXGILE_ENV}`)
+    return url.origin + url.pathname.replace(/\/+$/, '')
+  }
+  let endpoint = urlOf('PLATFORM_KMS_ENDPOINT', e.PLATFORM_KMS_ENDPOINT)
+  if (provider === 'azure-key-vault' && e.PLATFORM_KMS_ENDPOINT !== undefined) {
+    problems.push('PLATFORM_KMS_ENDPOINT: not for azure-key-vault, whose key id names the vault (unset it)')
+    endpoint = null
+  }
+  if (provider === 'oci-vault' && e.PLATFORM_KMS_ENDPOINT === undefined) {
+    problems.push("PLATFORM_KMS_ENDPOINT: required with oci-vault: the vault's crypto endpoint, https://<vault>-crypto.kms.<region>.oraclecloud.com")
+  }
+  let azure: KmsConfig['azure'] = null
+  if (provider === 'azure-key-vault') {
+    // AKS workload identity sets these in a pod labelled azure.workload.identity/use=true.
+    const missing = (['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_FEDERATED_TOKEN_FILE'] as const).filter((name) => e[name] === undefined)
+    if (missing.length > 0) problems.push(`${missing.join(', ')}: required with azure-key-vault (AKS workload identity's variables; see docs/cloud/secrets-and-keys.md)`)
+    azure = {
+      tenantId: e.AZURE_TENANT_ID ?? '',
+      clientId: e.AZURE_CLIENT_ID ?? '',
+      federatedTokenFile: e.AZURE_FEDERATED_TOKEN_FILE ?? '',
+      authorityHost: urlOf('AZURE_AUTHORITY_HOST', e.AZURE_AUTHORITY_HOST),
+    }
+  }
+  let oci: KmsConfig['oci'] = null
+  if (provider === 'oci-vault') {
+    const auth = e.PLATFORM_KMS_OCI_AUTH ?? 'workload-identity'
+    if (auth === 'config-file' && e.NEXGILE_ENV === 'production') {
+      problems.push('PLATFORM_KMS_OCI_AUTH: production signs with OKE workload identity (no long-lived key in the pod); config-file is for engineers and conformance runs')
+    }
+    oci = { auth, configFile: e.OCI_CLI_CONFIG_FILE ?? '~/.oci/config', profile: e.OCI_CLI_PROFILE ?? 'DEFAULT' }
+  } else if (e.PLATFORM_KMS_OCI_AUTH !== undefined) problems.push(`PLATFORM_KMS_OCI_AUTH: only for oci-vault (PLATFORM_KEY_PROVIDER is ${provider})`)
+  if (strict && endpoint !== null && /^https?:\/\/(localhost|127\.|\[::1\])/.test(endpoint)) problems.push(`PLATFORM_KMS_ENDPOINT: a key service on this machine is for development and test, not ${e.NEXGILE_ENV}`)
+  return { keyId, previousKeyIds, endpoint, gcpMetadataHost: e.GCE_METADATA_HOST ?? null, azure, oci }
 }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0', '[::]'])
@@ -1971,7 +2094,7 @@ export function applyCloudDefaults(parsed: z.infer<typeof EnvSchema>, problems: 
   }
   if (env.PLATFORM_KEY_PROVIDER === undefined) {
     if ((KEY_PROVIDERS as readonly string[]).includes(d.keyProvider)) env.PLATFORM_KEY_PROVIDER = d.keyProvider
-    else pending('PLATFORM_KEY_PROVIDER', d.keyProvider, 'set PLATFORM_KEY_PROVIDER=local until then (production also needs PLATFORM_ALLOW_LOCAL_KEYS=1)')
+    else pending('PLATFORM_KEY_PROVIDER', d.keyProvider, 'set PLATFORM_KEY_PROVIDER until then')
   }
   return { cloud, env, pendingRunnerProvider }
 }
@@ -2268,10 +2391,12 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     activity_retention_days: config.audit.activityRetentionDays,
     // Key ids are the first 8 hex characters of each key's SHA-256: they name a key without revealing it. The field
     // names avoid "key" and "secret", which the logger's field heuristic would replace with [REDACTED].
+    // A KMS key id (an ARN, a crypto key name, a Key Vault key id, an OCID) names a key in the cloud's HSM: it is not
+    // secret and is what an operator needs to find it.
     kek_provider: config.keys.provider,
-    master_kek_id: kekIdOf(config.keys.masterKey),
-    previous_master_kek_ids: config.keys.previousKeys.map((k) => kekIdOf(k)),
-    allow_local_kek: config.keys.allowLocalKeys,
+    master_kek_id: config.keys.kms ? config.keys.kms.keyId : kekIdOf(config.keys.masterKey),
+    previous_master_kek_ids: [...(config.keys.kms?.previousKeyIds ?? []), ...config.keys.previousKeys.map((k) => kekIdOf(k))],
+    kms_endpoint: config.keys.kms?.endpoint ?? null,
     dek_cache_seconds: config.keys.dekCacheSeconds,
     // Object storage: where, never the credentials (only whether static ones are set).
     object_storage_driver: config.storage.driver,

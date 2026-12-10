@@ -29,7 +29,7 @@ afterAll(() => runner.close())
 
 describe('the checks runner', () => {
   test('a run answers the findings, with the credential check the browser cannot run', async () => {
-    const withKey = REQUIREMENTS.replace('Sign in.', 'Sign in with ghp_0123456789abcdefABCDEF0123456789abcd.')
+    const withKey = REQUIREMENTS.replace('Sign in.', 'Sign in with ghp_0123456789abcdefABCDEF0123456789abcd.') // gitleaks:allow: a test value, not a secret (OPS-05)
     const result = await runner.run([{ kind: 'requirements', markdown: withKey }], { name: 'demo', type: 'feature' })
     const codes = result.findings.map((f) => `${f.code}@${f.line}`)
     expect(codes).toContain('EARS_FORM@13')

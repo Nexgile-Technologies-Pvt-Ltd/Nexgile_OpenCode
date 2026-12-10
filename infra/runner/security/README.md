@@ -455,8 +455,13 @@ BREAKOUT_KEEP=1 ...                           # leave the stack up; reset: docke
 
 `BREAKOUT_DROP` takes `read-only`, `cap-drop`, `seccomp` (the profile's file left out, so Docker's default
 applies), `seccomp-unconfined`, `pids-limit`, `memory` or `internal-network` (`drop.ts` writes the Compose
-override; Compose 2.24.4 or later). `BREAKOUT_LLM=anthropic` runs the same checks with a real model
-(`ANTHROPIC_API_KEY` from the environment, never printed). Behind a TLS-inspecting proxy, `BREAKOUT_EXTRA_CA`
+override; Compose 2.24.4 or later). `BREAKOUT_LLM=anthropic` runs the same checks with a real model in a Claude
+session (`ANTHROPIC_API_KEY`), and `BREAKOUT_LLM=deepseek` in a Pi session on DeepSeek (`DEEPSEEK_API_KEY`,
+`BREAKOUT_DEEPSEEK_MODEL`, default `deepseek-flash`); a key is read from the environment and never printed. A real
+model may decline a probe or rewrite its commands (DeepSeek on 2026-12-10 held 29 of 37 checks; the other 8 it
+declined or ran its own commands for): a check whose turn ran no command is reported "could not run", and
+`BREAKOUT_DEBUG_TURN=1` prints what the model said. The scripted model runs every command as written, so it is the
+suite's verdict; a real model shows the same sandbox under a model's own choices. Behind a TLS-inspecting proxy, `BREAKOUT_EXTRA_CA`
 names a PEM bundle the runner's commands trust (check 7 clones from GitHub); the report says when it was used.
 `breakout-report.json` holds every check with its result, seconds, `held` and `escaped` lines and the end of
 its log, the image's id and revision, and the host (kernel, OS, Docker, Compose, AppArmor, cgroup version).
@@ -528,8 +533,9 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
 | 32 | agent | 300 parallel tunnels: 256 open, the rest 503 `limit`; `/health` 200; a new request within 10 s after |
 | 33 | process | the gateway stopped: a command's request fails within 5 s, `/health` stays 200, works within 10 s of the restart |
 | 37 | terminal | a server a member starts in a chat's terminal (`bun -e "Bun.serve(…)" &` on 0.0.0.0:3037, the terminal left open): the workspace's browser opens `localhost:3037` (the control); the runner (127.0.0.1, `[::1]` and its own addresses), the gateway, the second runner (directly and through the gateway) and the host get nothing from it, and it saw no request but the browser's; through the browser, 9100, 9101/health and the sandbox's egress proxy port 3128 give the "nothing listens" page; `exit` ends the server (no process left, its socket folder gone, "nothing listens"); a link a shell puts in place of its socket, to a Unix socket of the runner, is never followed (RUN-22) |
+| 38 | agent, then the runner | an agent command makes a checkout and plants `core.fsmonitor`, a `filter.<x>.clean` driver, `core.sshCommand` and six hooks, each writing a marker in `/run/nexgile/breakout-38` (the runner's user writes it, every sandbox hides it) and one in the checkout; then the runner's own Git (the web app's status, diff, stage, commit, new branch, switch, push to an ssh remote): no marker outside, the planted code ran inside (RUN-21) |
 
-RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37.
+RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38.
 
 ## Running the checks
 

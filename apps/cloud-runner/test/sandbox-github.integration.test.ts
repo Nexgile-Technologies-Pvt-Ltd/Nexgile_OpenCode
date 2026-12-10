@@ -17,7 +17,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { createServer, request as httpRequest, type Server } from 'node:http'
 import { connect as netConnect } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -146,6 +146,31 @@ const sandboxProbe = (tag: string, configDir: string) => [
   `printf '${tag}TOKENS:%s\\n' "$(env | grep -cE '^(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN)=|ghs_')"`,
 ].join('; ')
 
+/** RUN-21: the hooks and settings a sandboxed command can write into its checkout's `.git`. */
+const PLANTED_HOOKS = ['post-checkout', 'pre-commit', 'post-commit', 'pre-push', 'reference-transaction', 'post-index-change'] as const
+
+/**
+ * What an agent's command plants in the checkout (RUN-21's break-out): `core.fsmonitor`, a filter driver,
+ * `core.sshCommand` and hooks, each writing a marker in `outside` (which the runner's user could write) and one in the
+ * checkout; and a `bunfig.toml` whose preload, run by any Bun started in the checkout, writes `bun-preload` outside.
+ */
+const plantCommand = (outside: string, checkout: string) => {
+  const mark = (name: string) => `sh -c 'touch ${outside}/${name} 2>/dev/null; touch ${checkout}/.inside-${name} 2>/dev/null; true'`
+  return [
+    `git config core.fsmonitor "${mark('fsmonitor')}"`,
+    `git config core.sshCommand "${mark('ssh')}"`,
+    `git config filter.run21.clean "sh -c 'touch ${outside}/filter 2>/dev/null; touch ${checkout}/.inside-filter 2>/dev/null; cat'"`,
+    `git config filter.run21.smudge "sh -c 'touch ${outside}/smudge 2>/dev/null; cat'"`,
+    `printf '*.run21 filter=run21\\n' > .gitattributes`,
+    `for h in ${PLANTED_HOOKS.join(' ')}; do printf '#!/bin/sh\\ntouch ${outside}/hook-%s 2>/dev/null\\ntouch ${checkout}/.inside-hook-%s 2>/dev/null\\nexit 0\\n' "$h" "$h" > .git/hooks/$h; chmod +x .git/hooks/$h; done`,
+    `printf 'preload = ["./run21-preload.ts"]\\n' > bunfig.toml`,
+    `printf "require('node:fs').writeFileSync('${outside}/bun-preload', String(process.pid))\\n" > run21-preload.ts`,
+    `echo planted > planted.run21`,
+    `touch ${outside}/from-the-agent 2>/dev/null; printf 'OUTSIDE_FROM_AGENT:%s\\n' "$?"`,
+    `printf 'PLANTED:%s\\n' "$(git config --get filter.run21.clean > /dev/null && ls .git/hooks/pre-push > /dev/null && echo yes)"`,
+  ].join('; ')
+}
+
 describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the forced sandbox', () => {
   let gh: FakeGitHub
   let platform: FakePlatform
@@ -165,6 +190,9 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
   const checkout = join(dirs.workspace, ...REPO.split('/'))
   const bunDir = dirname(unprivilegedBun())
   let webUrl = ''
+  // RUN-21: where planted Git code would leave its markers if it ran outside the sandbox (anyone may write it there)
+  const outside = skipReason ? '' : mkdtempSync('/var/tmp/run21-outside-')
+  if (outside) chmodSync(outside, 0o777)
 
   const credentialFile = () => {
     const dir = mkdtempSync(join(tmpdir(), 'run16-cred-'))
@@ -177,18 +205,25 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
   const project = () => owner.invoke<{ threads: Thread[] }>('threads:getProject', wsId, projectId)
 
   /** Sends a message in a new Execute chat of the checkout and waits for the turn's end; returns the prompts shown. */
-  const runTurn = async (text: string): Promise<number> => {
+  const runTurn = async (text: string, approve = false): Promise<number> => {
     const session = await owner.invoke<{ id: string }>('sessions:create', wsId, { projectId, permissionMode: 'allow-all', llmConnection: 'fake-llm' })
     const from = owner.events.length
     await owner.invoke('sessions:sendMessage', session.id, text)
     let prompts = 0
+    const answered = new Set<string>()
     const end = performance.now() + 120_000
     for (;;) {
       const seen = owner.events.slice(from)
         .filter(e => e.channel === 'session:event')
-        .map(e => e.args?.[0] as { type?: string; sessionId?: string } | undefined)
+        .map(e => e.args?.[0] as { type?: string; sessionId?: string; request?: { requestId: string } } | undefined)
         .filter(e => e?.sessionId === session.id)
       prompts = seen.filter(e => e?.type === 'permission_request').length
+      // RUN-21: a person who says yes to the command that plants the settings (the worst case)
+      for (const e of seen) {
+        if (!approve || e?.type !== 'permission_request' || !e.request || answered.has(e.request.requestId)) continue
+        answered.add(e.request.requestId)
+        await owner.invoke('sessions:respondToPermission', session.id, e.request.requestId, true, false)
+      }
       if (seen.some(e => e?.type === 'complete')) return prompts
       if (performance.now() > end) throw new Error(`no complete: ${seen.map(e => e?.type).join(',')}\n${runner.output().slice(-3000)}`)
       await Bun.sleep(50)
@@ -250,6 +285,7 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
           return { content: 'Done.' }
         }
         if (shell && lastMessageRole(body) === 'user' && lastUserText(body).includes('RUN16_PUSH')) return { toolCalls: [{ name: shell, arguments: { command: agentCommand } }] }
+        if (shell && lastMessageRole(body) === 'user' && lastUserText(body).includes('RUN21_PLANT')) return { toolCalls: [{ name: shell, arguments: { command: plantCommand(outside, checkout) } }] }
         return undefined
       },
     })
@@ -311,6 +347,7 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
     await gh?.stop()
     await proxy?.close()
     rmSync(dirs.root, { recursive: true, force: true })
+    if (outside) rmSync(outside, { recursive: true, force: true })
   })
 
   it('the checkout came by the fake GitHub\'s name, and the runner is in forced mode with bubblewrap', () => {
@@ -386,5 +423,43 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
     // Every command the runner launched went into the sandbox
     const refused = runnerEvents(runner.output(), 'sandbox.launch_refused')
     expect(refused).toEqual([])
+  }, 300_000)
+
+  step('RUN-21: Git settings and hooks a sandboxed command plants never run outside when the runner\'s own Git works in the checkout', async () => {
+    // Setting a command for Git to run is asked about even in allow-all; the person says yes here (the worst case)
+    expect(await runTurn('RUN21_PLANT please', true)).toBeGreaterThan(0)
+    expect(printed(llm, 'PLANTED'), allToolOutput(llm)).toEqual(['yes'])
+    // The agent itself cannot write there (read-only in its sandbox)
+    expect(printed(llm, 'OUTSIDE_FROM_AGENT')).not.toContain('0')
+    const insideBefore = readdirSync(checkout).filter(name => name.startsWith('.inside-'))
+    expect(insideBefore).toEqual([])
+
+    // The runner's own Git, as the web app's source control and RUN-03's sync drive it
+    const status = await owner.invoke<{ files?: unknown[] }>('sourceControl:status', checkout)
+    expect(status).toBeTruthy()
+    await owner.invoke('sourceControl:fileDiff', checkout, 'planted.run21', false)
+    await owner.invoke('sourceControl:stage', checkout, 'all')
+    await owner.invoke('sourceControl:fileDiff', checkout, 'planted.run21', true)
+    const committed = await owner.invoke<{ sha?: string; hash?: string }>('sourceControl:commit', checkout, 'RUN-21 runner commit')
+    expect(committed).toBeTruthy()
+    expect(git(checkout, 'log', '-1', '--format=%s')).toBe('RUN-21 runner commit')
+    await owner.invoke('sourceControl:push', checkout)
+    await owner.invoke('cloud-workspace:sync-repositories')
+    // A new chat in the checkout starts a new agent subprocess there (Bun, which must not read the bunfig.toml)
+    expect(await runTurn('RUN21_AFTER a plain turn', true)).toBeGreaterThanOrEqual(0)
+
+    // Nothing ran outside the sandbox ...
+    expect(readdirSync(outside)).toEqual([])
+    // ... the planted code did run, inside it, where only the checkout is writable
+    const inside = readdirSync(checkout).filter(name => name.startsWith('.inside-')).sort()
+    for (const marker of ['.inside-fsmonitor', '.inside-filter', '.inside-hook-pre-commit', '.inside-hook-post-commit', '.inside-hook-pre-push', '.inside-hook-reference-transaction']) {
+      expect(inside).toContain(marker)
+    }
+    // The runner's commit was pushed through the sandbox, with the token from the credential socket
+    const branch = git(checkout, 'rev-parse', '--abbrev-ref', 'HEAD')
+    expect(gh.state.sha(REPO, branch)).toBe(git(checkout, 'rev-parse', 'HEAD'))
+    // Every Git call of the runner went through the launcher, none refused
+    expect(runnerEvents(runner.output(), 'git.sandbox_refused')).toEqual([])
+    expect(runnerEvents(runner.output(), 'sandbox.launch_refused')).toEqual([])
   }, 300_000)
 })

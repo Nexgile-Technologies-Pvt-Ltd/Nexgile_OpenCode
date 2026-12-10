@@ -377,8 +377,11 @@ test('AC11, AC14: storage full and uploads paused say so; storage unreachable sh
   await editorContent(editor).focus()
   const button = editor.locator('[data-document-action="attachments.insert-image"]')
   await expect(button).toHaveAccessibleName(en('specs.editor.attachments.insertImage'))
+  // Playwright turns on catching the chooser without waiting for the browser, so the wait starts before the focus
+  // round trips: an Enter sent at once could open a chooser nobody catches, which headless Chromium closes unseen
+  const chooser = editor.waitForEvent('filechooser', { timeout: 15_000 })
   await button.focus()
-  const chooser = editor.waitForEvent('filechooser')
+  await expect(button).toBeFocused()
   await editor.keyboard.press('Enter')
   expect((await chooser).isMultiple()).toBe(true)
 })

@@ -126,4 +126,5 @@ about them, unless the law of the country you live in gives you the right to go 
 
 ## Contact
 
-Nexgile Technologies Pvt Ltd, [TBD: registered office address]. For questions about these terms: [TBD: legal contact].
+Nexgile Technologies Pvt Ltd, [TBD: registered office address]. For questions about these terms:
+[legal@nexgile.com](mailto:legal@nexgile.com).

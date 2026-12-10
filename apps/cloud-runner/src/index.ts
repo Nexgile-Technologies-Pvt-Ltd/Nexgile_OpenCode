@@ -43,6 +43,7 @@ import { startBackgroundWork } from './background-start.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
+import { connectionErrorReporter } from './providers/org-ai-connection-errors.ts'
 import { threadNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
@@ -368,6 +369,52 @@ if (platformApi) {
 } else {
   logEvent('data_key.fetch', { result: 'skipped', reason: 'dev mode without NEXGILE_RUNNER_DEV_DATA_KEY_FILE', effect: 'saved credentials use the machine key, as on a desktop without a keychain' }, 'warn')
 }
+// RUN-21: the runner's own Git runs in bubblewrap through RUN-16's launcher, from the first clone on: the shim
+// (`git-sandbox/`) goes first on PATH before RUN-03 starts, so no `git` of the runner's process tree runs outside.
+// The plan socket and the launcher run in a process of their own, so a synchronous `git` of the runner gets an answer.
+let gitSandbox: import('./git-sandbox/start.ts').RunnerGitSandbox | null = null
+if (sandboxForced) {
+  const [{ startRunnerGitSandbox, probeSyncGit }, { defaultSocketPath }, { CLAUDE_AUTH_ENV_KEYS, MANAGED_ANTHROPIC_AUTH_ENV_KEYS }] = await Promise.all([
+    import('./git-sandbox/start.ts'),
+    import('./github/access.ts'),
+    import('@nexgile/shared/agent/connection-env-keys'),
+  ])
+  try {
+    gitSandbox = await startRunnerGitSandbox({
+      cfg,
+      ...(platformApi && session ? { gitCredentialSocket: defaultSocketPath(cfg) } : process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
+      tokenFiles: [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p),
+      limitRun: () => wrapper.argv ?? [],
+      dropped: new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']),
+      onLaunch: (outcome) => {
+        incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
+      },
+      onCall: (outcome) => {
+        if (outcome.result === 'sandboxed') incrementCounter('runner_git_calls_total', 1, { result: 'sandboxed', network: outcome.network })
+        else if (outcome.result === 'direct') incrementCounter('runner_git_calls_total', 1, { result: 'direct', network: 'none' })
+        else {
+          incrementCounter('runner_git_calls_total', 1, { result: outcome.result, network: 'none' })
+          logEvent('git.sandbox_refused', { result: outcome.result, reason: outcome.reason.slice(0, 300), ...(outcome.result === 'refused' ? { subcommand: outcome.subcommand } : {}) }, outcome.result === 'refused' ? 'error' : 'warn')
+        }
+      },
+      onExit: ({ code, signal, restartInMs }) => {
+        logEvent('runner.git_sandbox', { result: 'exited', code, signal, restartInMs, effect: 'Git calls fail until it is back' }, 'error')
+      },
+      requireNonDumpable: cfg.mode === 'platform',
+    })
+    logEvent('runner.git_sandbox', { result: 'listening' })
+  } catch (error) {
+    fail(`the runner's Git sandbox cannot start: ${error instanceof Error ? error.message : String(error)}`, 1)
+  }
+  // Bun 1.3.10 looks up a synchronous spawn's command in the PATH the process started with, so the shim must be on it
+  const probe = probeSyncGit(gitSandbox!.socketPath)
+  if (!probe.ok) {
+    await gitSandbox!.stop()
+    fail(`the runner's Git sandbox: a synchronous \`git\` of the runner does not reach the shim (${probe.found}); start the runner with the Git sandbox's bin folder first on PATH (the image puts /opt/nexgile/git-sandbox/bin there)`, 1)
+  }
+  registerReadinessCheck('git_sandbox', () => gitSandbox?.ready() ?? false)
+}
+
 // RUN-03: Git and GitHub access, before the engine loads (the clones run while it does).
 let github: GitHubAccessHandle | null = null
 if (platformApi && session) {
@@ -466,7 +513,7 @@ const [
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
   { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
-  { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
+  { getWorkspaceByNameOrId, getLlmConnection, getDefaultLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
   { specTaskRunsActive },
@@ -642,7 +689,7 @@ if (sandboxForced) {
   setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_') || dropped.has(name))
   const launcher = createSandboxLauncher({
     paths,
-    env: { dropped, workspaceSecrets: () => getExtraCommandEnv() },
+    env: { dropped, workspaceSecrets: () => getExtraCommandEnv(), pathDropped: () => (gitSandbox ? [gitSandbox.binDir] : []) },
     limitRun: () => wrapper.argv ?? [],
     onLaunch: (outcome) => {
       incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
@@ -1080,14 +1127,27 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   }),
   // RUN-12: the session events also feed the turn metrics and session.turn_finished; RUN-07: a deleted session's
   // shell and dev servers end with it
-  setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink((channel, target, ...args) => {
-    if (channel === SESSION_EVENT_CHANNEL) {
-      const event = args[0] as { type: string; sessionId?: string }
-      usage.meter.onSessionEvent(event)
-      if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
-    }
-    sink(channel, target, ...args)
-  }),
+  setSessionEventSink: (sessionManager, sink) => {
+    // WEB-17: a chat on a shared AI connection that fails for the connection's sake tells the organisation's admins
+    const reportConnectionError = connectionErrorReporter({
+      connectionOf: (sessionId) => sessionManager.sessions.get(sessionId)?.llmConnection,
+      defaultConnection: () => getDefaultLlmConnection(),
+      settingsVersion: () => orgAi?.version ?? null,
+      emit: (events: RunnerEventEntry[]) => {
+        enqueueRunnerEvents(events)
+        eventsFlusher?.kick()
+      },
+    })
+    sessionManager.setEventSink((channel, target, ...args) => {
+      if (channel === SESSION_EVENT_CHANNEL) {
+        const event = args[0] as { type: string; sessionId?: string }
+        usage.meter.onSessionEvent(event)
+        if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
+        reportConnectionError(event)
+      }
+      sink(channel, target, ...args)
+    })
+  },
   initializeSessionManager: async (sessionManager) => {
     // RUN-12: each turn's usage, as the engine counted it, becomes one usage.ai_tokens event
     sessionManager.onTurnUsage(turn => usage.meter.onTurnUsage(turn))
@@ -1172,6 +1232,7 @@ const shutdown = createShutdown({
         workspaceSecrets?.clear()
         orgAi?.stop()
         void sandboxLauncher?.dispose()
+        void gitSandbox?.stop()
         credentials.stop()
       },
     },

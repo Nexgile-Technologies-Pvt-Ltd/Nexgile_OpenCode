@@ -41,7 +41,7 @@ import { startWorker, type WorkerHandle } from './jobs/worker.ts'
 import { defaultLifecycle } from './lifecycle.ts'
 import { defaultReadiness } from './modules/health/readiness.ts'
 import { createSessionAuth, startActiveSessionSampler } from './modules/identity/wiring.ts'
-import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
+import { KeyProviderProbeError, startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
@@ -704,6 +704,7 @@ function startupFailure(err: unknown): { msg: string; fields: Record<string, unk
   if (err instanceof UnsafeDatabaseRoleError) return { msg: err.message, fields: { event: 'database_role_unsafe', reasons: err.reasons } }
   if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
   if (err instanceof UnknownMasterKeyError) return { msg: err.message, fields: { event: 'master_key_unknown', kek_ids: err.kekIds } }
+  if (err instanceof KeyProviderProbeError) return { msg: err.message, fields: { event: 'key_provider_unusable', key_provider: err.provider, kek_id: err.kekId, reason: err.reason } }
   if (err instanceof ObjectStorageUnusableError) return { msg: err.message, fields: { event: 'object_storage_unusable', problems: err.problems } }
   if (err instanceof DockerEgressWiringError) return { msg: err.message, fields: { event: 'runner_docker_egress_unavailable' } }
   if (isDbUnavailable(err)) {

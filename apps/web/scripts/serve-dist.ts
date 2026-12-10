@@ -17,8 +17,8 @@
  *   NEXGILE_FRAMES_PORT         5181
  *   NEXGILE_WEB_PLATFORM_URL    http://127.0.0.1:4100   platform-api, as the Vite config reads it
  *
- * Build files, the bundle report, source maps and dot files are never served. Nothing here sets a
- * cookie: only platform-api does, through the proxy.
+ * Build files, the bundle report, source maps and dot files (but /.well-known/security.txt, as the
+ * CDN) are never served. Nothing here sets a cookie: only platform-api does, through the proxy.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
@@ -31,6 +31,11 @@ export const DIST_FRAMES_DIR = resolve(import.meta.dir, '..', 'dist-frames')
 
 /** Files of a build that are not part of the site. */
 const NEVER_SERVED = new Set(['/_headers.json', '/bundle-report.json'])
+/**
+ * RFC 9116's file (OPS-05), the one dot path served, as the CDN serves it from the app's bucket (cdn-static-site's
+ * `DOT_PATHS_SERVED`, launch check G06); the rest of /.well-known/ is platform-api's (`isPlatformPath`).
+ */
+export const DOT_PATHS_SERVED: ReadonlySet<string> = new Set(['/.well-known/security.txt'])
 
 /** Request headers a proxy does not pass on (hop-by-hop, RFC 9110 §7.6.1), and Host (the upstream's own). */
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'host', 'proxy-authorization', 'proxy-authenticate']
@@ -62,8 +67,8 @@ function plain(status: number, text: string, site: StaticSite, pathname: string,
 export function siteFile(site: StaticSite, pathname: string): string | null {
   if (NEVER_SERVED.has(pathname) || pathname.endsWith('.map')) return null
   const segments = pathname.split('/')
-  // No dot files or folders (.vite/manifest.json), no `..`, no backslash or NUL
-  if (segments.some(segment => segment.startsWith('.')) || /[\\\0]/.test(pathname)) return null
+  // No dot files or folders (.vite/manifest.json) but security.txt, no `..`, no backslash or NUL
+  if ((!DOT_PATHS_SERVED.has(pathname) && segments.some(segment => segment.startsWith('.'))) || /[\\\0]/.test(pathname)) return null
   const file = resolve(site.dir, `.${pathname}`)
   if (file !== site.dir && !file.startsWith(site.dir + sep)) return null
   return file
@@ -150,8 +155,19 @@ export function sendableCode(code: number): number {
 }
 
 /**
+ * The status a refused upstream handshake answered, read from the message of Bun's WebSocket client
+ * error ("… failed: Expected 101 status code: 401"); 502 when the platform gave none (unreachable).
+ */
+export function refusedHandshakeStatus(message: string | undefined): number {
+  const status = Number(/Expected 101 status code: (\d{3})\b/.exec(message ?? '')?.[1])
+  return status >= 400 && status <= 599 ? status : 502
+}
+
+/**
  * The WebSocket proxy: the upstream handshake first, and the browser's only once it succeeded, so
- * a refused upstream (PLT-08's Origin check) is a refused handshake here too, never an `open`.
+ * a refused upstream (PLT-08's Origin check) is a refused handshake here too, never an `open`. The
+ * refusal keeps the platform's status (401, 403, 404, 409, 429), as the production edge passes it
+ * on: a browser never sees it, but OPS-12's isolation cases and OPS-15's internal pass read it.
  */
 async function proxyWebSocket(request: Request, server: Server<SocketData>, platformUrl: string): Promise<Response | undefined> {
   const url = new URL(request.url)
@@ -172,13 +188,17 @@ async function proxyWebSocket(request: Request, server: Server<SocketData>, plat
     if (data.socket) data.socket.send(payload)
     else data.pending.push(payload)
   })
+  let refusal: string | undefined
   const opened = await new Promise<boolean>(settle => {
     upstream.addEventListener('open', () => settle(true), { once: true })
-    upstream.addEventListener('error', () => settle(false), { once: true })
+    upstream.addEventListener('error', event => {
+      refusal = (event as ErrorEvent).message
+      settle(false)
+    }, { once: true })
     upstream.addEventListener('close', () => settle(false), { once: true })
   })
   if (!opened) {
-    return new Response('The platform refused the WebSocket', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } })
+    return new Response('The platform refused the WebSocket', { status: refusedHandshakeStatus(refusal), headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } })
   }
   upstream.addEventListener('close', event => {
     if (data.socket) data.socket.close(sendableCode(event.code), event.reason)
@@ -231,6 +251,9 @@ export interface ServeDist {
   stop(): Promise<void>
 }
 
+/** Seconds without data before the app origin's server ends a connection: Bun's most (the proxied event streams). */
+export const SERVE_DIST_IDLE_TIMEOUT_S = 255
+
 export function startServeDist(options: ServeDistOptions): ServeDist {
   const hostname = options.hostname ?? '127.0.0.1'
   const app = loadSite(options.distDir ?? DIST_DIR, true)
@@ -240,6 +263,10 @@ export function startServeDist(options: ServeDistOptions): ServeDist {
   const server = Bun.serve<SocketData, never>({
     hostname,
     port: options.port,
+    // Bun ends a connection after 10 s without data by default, which cut platform-api's event streams (notifications,
+    // a project's events) in the middle of a quiet spell, and the browser logged ERR_INCOMPLETE_CHUNKED_ENCODING and
+    // reconnected. Bun's longest, as platform-api allows (its idleTimeoutSeconds).
+    idleTimeout: SERVE_DIST_IDLE_TIMEOUT_S,
     async fetch(request, srv) {
       const { pathname } = new URL(request.url)
       if (isPlatformPath(pathname)) {

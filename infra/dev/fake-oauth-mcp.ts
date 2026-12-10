@@ -6,24 +6,37 @@
  * Written after the desktop test's `startFakeRemoteMcp()` (apps/electron/e2e/mcp-servers.e2e.ts), copied rather than
  * imported so the desktop test stays as it is; a hand-written `node:http` server, no SDK:
  * - `GET /.well-known/oauth-authorization-server`: issuer, `authorization_endpoint`, `token_endpoint`,
- *   `registration_endpoint`, `code_challenge_methods_supported: ['S256']`;
+ *   `registration_endpoint`, `revocation_endpoint`, `code_challenge_methods_supported: ['S256']`;
  * - `POST /register`: 201 with `client_id: 'fake-client'`;
  * - `GET /authorize`: a small page with **Approve** and **Deny**, so the popup step is visible. Approve redirects to
  *   `redirect_uri` with `code` and `state`, Deny with `error=access_denied` and `state` (`GET /authorize/decide`);
- * - `POST /token`: `access_token: 'fake-access-token'`, a refresh token, `expires_in: 3600`, for a code it issued, once,
- *   with the PKCE verifier of its challenge and the same `redirect_uri` (else 400 `invalid_grant`); the refresh grant
- *   answers a new access token;
- * - `POST /mcp`: 401 without `Authorization: Bearer fake-access-token`; `initialize`, and `tools/list` with one tool
- *   `search`;
- * - `GET /healthz`: `{ ok: true }`.
+ * - `POST /token`: for a code it issued, once, with the PKCE verifier of its challenge and the same `redirect_uri`
+ *   (else 400 `invalid_grant`), a new grant: its own access token (`fake-access-token-…`), its own refresh token
+ *   (`fake-refresh-token-…`) and `expires_in` (3600 unless the sign-in asked for less, below). The refresh grant
+ *   answers a new access token and rotates the refresh token: the one it replaced answers `invalid_grant` (OAuth 2.1
+ *   for public clients);
+ * - `POST /revoke` (RFC 7009): given either token of a grant, ends the whole grant (its refresh token and every access
+ *   token it issued); always 200, an unknown token included (RFC 7009 §2.2);
+ * - `POST /mcp`: 401 `invalid_token` without a live access token (unknown, expired, or of a revoked grant);
+ *   `initialize`, and `tools/list` with one tool `search`;
+ * - `GET /api/search?query=…` (WEB-16, for an API source that signs in with OAuth): JSON, with the same token rule;
+ * - `GET /healthz`: `{ ok: true }`;
+ * - development only, for tests that must see a refresh or a revoke on the stack's shared server (keyed by the sign-in's
+ *   `state`, which only the test that started the sign-in knows): `GET /_dev/sign-in?state=…` answers that sign-in's
+ *   counts (exchanges, refreshes, revocations, MCP tool calls, API calls, refused calls) and never a token, code or
+ *   state; `POST /_dev/sign-in?state=…` with `{ "tokenLifetimeSeconds": n }` (1 to 86400) gives that sign-in's tokens
+ *   that lifetime, before Approve is pressed.
+ *
+ * Tokens are per sign-in, so one test revoking its grant never signs another out of the same shared server.
  *
  * The token and registration endpoints and the issuer are named after the address the request came to (a runner
  * container reaches the server as `host.docker.internal:4130`), while the authorize page is the address a browser on
  * this computer opens (`--browser-url`, default `http://localhost:<port>`).
  *
  * Usage: bun infra/dev/fake-oauth-mcp.ts [--port 4130] [--host 127.0.0.1] [--browser-url http://localhost:4130]
- * (`--host 0.0.0.0` when runner containers must reach it without the stack's relay). Each request is logged on stdout
- * (method and path, never a code or token), so `infra/.data/logs/fake-oauth-mcp.log` is its request log.
+ * [--token-lifetime 3600] (`--host 0.0.0.0` when runner containers must reach it without the stack's relay). Each
+ * request is logged on stdout (method and path, never a code or token), so `infra/.data/logs/fake-oauth-mcp.log` is its
+ * request log.
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -31,30 +44,61 @@ import type { AddressInfo } from 'node:net'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export const FAKE_OAUTH_MCP_PORT = 4130
+/** The prefix of every access token the server issues (`fake-access-token-<random>`). */
 export const FAKE_ACCESS_TOKEN = 'fake-access-token'
+/** The prefix of every refresh token the server issues (`fake-refresh-token-<random>`). */
 export const FAKE_REFRESH_TOKEN = 'fake-refresh-token'
 export const FAKE_CLIENT_ID = 'fake-client'
 export const FAKE_TOOL = 'search'
+/** The lifetime of an access token unless the server or the sign-in says otherwise. */
+export const DEFAULT_TOKEN_LIFETIME_SECONDS = 3600
+const MAX_TOKEN_LIFETIME_SECONDS = 86_400
 
 export interface FakeOAuthMcpOptions {
   port?: number
   host?: string
   /** The authorize page's origin, as a browser on this computer opens it (default `http://localhost:<port>`). */
   browserUrl?: string
+  /** Seconds an access token lives (default 3600); a sign-in may ask for less through `/_dev/sign-in`. */
+  tokenLifetimeSeconds?: number
   log?: (line: string) => void
 }
 
+/** What a test sees of one sign-in (keyed by its `state`). The HTTP view (`/_dev/sign-in`) leaves `tokens` out. */
+export interface FakeSignIn {
+  /** `pending` until its code is exchanged, then `active`, `revoked` once a revocation ended it. */
+  status: 'pending' | 'active' | 'revoked'
+  tokenLifetimeSeconds: number
+  exchanges: number
+  refreshes: number
+  revocations: number
+  /** MCP `tools/call` requests answered with one of its tokens. */
+  toolCalls: number
+  /** `/api/*` requests answered with one of its tokens. */
+  apiCalls: number
+  /** MCP or API requests refused with one of its tokens (expired, or the grant revoked). */
+  refusedCalls: number
+  /** In process only: every access and refresh token the grant was given, oldest first. */
+  tokens: { access: string[]; refresh: string[] }
+}
+
 export interface FakeOAuthMcp {
-  /** The server's own address (`http://<host>:<port>`); the MCP endpoint is `${url}/mcp`. */
+  /** The server's own address (`http://<host>:<port>`); the MCP endpoint is `${url}/mcp`, the API `${url}/api/`. */
   url: string
   /** Authorization headers the MCP endpoint received. */
   authorizations: string[]
   /** Authorization codes the token endpoint exchanged. */
   exchangedCodes: string[]
-  /** Each `tools/call` the MCP endpoint answered with the token: the tool's name and its arguments. */
+  /** Each `tools/call` the MCP endpoint answered with a live token: the tool's name and its arguments. */
   toolCalls: Array<{ name: string; arguments: unknown }>
+  /** Each `/api/*` request answered with a live token: the path, the query and the token it carried. */
+  apiCalls: Array<{ path: string; query: Record<string, string>; authorization: string }>
+  /** Each revocation request: the hint it gave and what the token was. */
+  revocations: Array<{ tokenTypeHint: string | null; kind: 'access_token' | 'refresh_token' | 'unknown' }>
   /** `approve` or `deny`, for each answer given on the authorize page. */
   decisions: Array<'approve' | 'deny'>
+  /** The sign-in started with `state`, once its authorize page was answered; null before. */
+  signIn(state: string): FakeSignIn | null
   close(): Promise<void>
 }
 
@@ -62,6 +106,17 @@ interface IssuedCode {
   challenge: string | null
   redirectUri: string
   used: boolean
+  state: string
+}
+
+interface Grant {
+  state: string
+  lifetimeSeconds: number
+  refreshToken: string
+  /** Each access token it issued and when it expires (epoch ms). */
+  accessTokens: Map<string, number>
+  revoked: boolean
+  view: FakeSignIn
 }
 
 function readBody(req: IncomingMessage): Promise<string> {
@@ -113,21 +168,68 @@ function authorizePage(query: URLSearchParams): string {
 </body></html>`
 }
 
+const newToken = (prefix: string) => `${prefix}-${randomBytes(18).toString('base64url')}`
+
+function validLifetime(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_TOKEN_LIFETIME_SECONDS
+}
+
 export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Promise<FakeOAuthMcp> {
   const log = options.log ?? (() => {})
+  const defaultLifetime = options.tokenLifetimeSeconds ?? DEFAULT_TOKEN_LIFETIME_SECONDS
+  if (!validLifetime(defaultLifetime)) throw new Error(`tokenLifetimeSeconds must be a whole number from 1 to ${MAX_TOKEN_LIFETIME_SECONDS}`)
   const authorizations: string[] = []
   const exchangedCodes: string[] = []
   const toolCalls: FakeOAuthMcp['toolCalls'] = []
+  const apiCalls: FakeOAuthMcp['apiCalls'] = []
+  const revocations: FakeOAuthMcp['revocations'] = []
   const decisions: Array<'approve' | 'deny'> = []
   const codes = new Map<string, IssuedCode>()
+  /** Sign-ins by state: a pending one (its lifetime asked for, or its page answered) or one with its grant. */
+  const signIns = new Map<string, { lifetimeSeconds: number; grant: Grant | null; view: FakeSignIn }>()
+  const byRefreshToken = new Map<string, Grant>()
+  const byAccessToken = new Map<string, Grant>()
   let browserUrl = options.browserUrl?.replace(/\/+$/, '') ?? ''
+
+  const signInOf = (state: string) => {
+    let entry = signIns.get(state)
+    if (!entry) {
+      const view: FakeSignIn = { status: 'pending', tokenLifetimeSeconds: defaultLifetime, exchanges: 0, refreshes: 0, revocations: 0, toolCalls: 0, apiCalls: 0, refusedCalls: 0, tokens: { access: [], refresh: [] } }
+      entry = { lifetimeSeconds: defaultLifetime, grant: null, view }
+      signIns.set(state, entry)
+    }
+    return entry
+  }
+
+  const issueAccessToken = (grant: Grant) => {
+    const token = newToken(FAKE_ACCESS_TOKEN)
+    grant.accessTokens.set(token, Date.now() + grant.lifetimeSeconds * 1000)
+    byAccessToken.set(token, grant)
+    grant.view.tokens.access.push(token)
+    return token
+  }
+  const tokenAnswer = (grant: Grant, accessToken: string) => ({ access_token: accessToken, refresh_token: grant.refreshToken, token_type: 'Bearer', expires_in: grant.lifetimeSeconds })
+
+  /** The grant of a live access token in `authorization`, or why it is refused (401 `invalid_token`). */
+  const authenticate = (authorization: string | undefined): { grant: Grant } | { refused: string; grant?: Grant } => {
+    const match = /^Bearer (\S+)$/.exec(authorization ?? '')
+    if (!match) return { refused: 'Missing Authorization header' }
+    const grant = byAccessToken.get(match[1]!)
+    if (!grant) return { refused: 'The access token is unknown' }
+    if (grant.revoked) return { refused: 'The access token was revoked', grant }
+    if ((grant.accessTokens.get(match[1]!) ?? 0) <= Date.now()) return { refused: 'The access token expired', grant }
+    return { grant }
+  }
+  const refuse = (res: ServerResponse, outcome: { refused: string; grant?: Grant }) => {
+    if (outcome.grant) outcome.grant.view.refusedCalls++
+    res.setHeader('www-authenticate', `Bearer error="invalid_token", error_description="${outcome.refused}"`)
+    json(res, 401, { error: 'invalid_token', error_description: outcome.refused })
+  }
 
   const mcp = async (req: IncomingMessage, res: ServerResponse) => {
     authorizations.push(req.headers.authorization ?? '')
-    if (req.headers.authorization !== `Bearer ${FAKE_ACCESS_TOKEN}`) {
-      res.setHeader('www-authenticate', 'Bearer error="invalid_token"')
-      return json(res, 401, { error: 'invalid_token', error_description: 'Missing Authorization header' })
-    }
+    const auth = authenticate(req.headers.authorization)
+    if ('refused' in auth) return refuse(res, auth)
     if (req.method !== 'POST') {
       res.statusCode = 405
       res.end()
@@ -139,7 +241,10 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
     } catch {
       return json(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
     }
-    if (msg.method === 'tools/call') toolCalls.push({ name: String(msg.params?.name ?? ''), arguments: msg.params?.arguments ?? null })
+    if (msg.method === 'tools/call') {
+      toolCalls.push({ name: String(msg.params?.name ?? ''), arguments: msg.params?.arguments ?? null })
+      auth.grant.view.toolCalls++
+    }
     if (msg.id === undefined) {
       res.statusCode = 202
       res.end()
@@ -155,14 +260,31 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
     json(res, 200, { jsonrpc: '2.0', id: msg.id, result })
   }
 
+  const api = (req: IncomingMessage, res: ServerResponse, url: URL) => {
+    const auth = authenticate(req.headers.authorization)
+    if ('refused' in auth) return refuse(res, auth)
+    if (url.pathname !== '/api/search' || req.method !== 'GET') return json(res, 404, { error: 'not_found', error_description: 'The fake API has GET /api/search?query=… only.' })
+    const query = Object.fromEntries(url.searchParams)
+    apiCalls.push({ path: url.pathname, query, authorization: req.headers.authorization ?? '' })
+    auth.grant.view.apiCalls++
+    json(res, 200, { query: query.query ?? '', results: [], message: 'No documents match in the fake API.' })
+  }
+
   const token = async (req: IncomingMessage, res: ServerResponse) => {
     const body = new URLSearchParams(await readBody(req))
-    const grant = body.get('grant_type')
-    if (grant === 'refresh_token') {
-      if (body.get('refresh_token') !== FAKE_REFRESH_TOKEN) return json(res, 400, { error: 'invalid_grant' })
-      return json(res, 200, { access_token: FAKE_ACCESS_TOKEN, refresh_token: FAKE_REFRESH_TOKEN, token_type: 'Bearer', expires_in: 3600 })
+    const grantType = body.get('grant_type')
+    if (grantType === 'refresh_token') {
+      const grant = byRefreshToken.get(body.get('refresh_token') ?? '')
+      if (!grant || grant.revoked) return json(res, 400, { error: 'invalid_grant', error_description: 'The refresh token is unknown, was replaced or was revoked.' })
+      // Rotation: the refresh token just used stops working
+      byRefreshToken.delete(grant.refreshToken)
+      grant.refreshToken = newToken(FAKE_REFRESH_TOKEN)
+      byRefreshToken.set(grant.refreshToken, grant)
+      grant.view.tokens.refresh.push(grant.refreshToken)
+      grant.view.refreshes++
+      return json(res, 200, tokenAnswer(grant, issueAccessToken(grant)))
     }
-    if (grant !== 'authorization_code') return json(res, 400, { error: 'unsupported_grant_type' })
+    if (grantType !== 'authorization_code') return json(res, 400, { error: 'unsupported_grant_type' })
     const code = body.get('code') ?? ''
     const issued = codes.get(code)
     if (!issued || issued.used) return json(res, 400, { error: 'invalid_grant', error_description: 'The code is unknown or was used.' })
@@ -173,7 +295,55 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
       if (createHash('sha256').update(verifier).digest('base64url') !== issued.challenge) return json(res, 400, { error: 'invalid_grant', error_description: 'PKCE check failed.' })
     }
     exchangedCodes.push(code)
-    json(res, 200, { access_token: FAKE_ACCESS_TOKEN, refresh_token: FAKE_REFRESH_TOKEN, token_type: 'Bearer', expires_in: 3600 })
+    const entry = signInOf(issued.state)
+    const grant: Grant = { state: issued.state, lifetimeSeconds: entry.lifetimeSeconds, refreshToken: newToken(FAKE_REFRESH_TOKEN), accessTokens: new Map(), revoked: false, view: entry.view }
+    byRefreshToken.set(grant.refreshToken, grant)
+    entry.grant = grant
+    entry.view.status = 'active'
+    entry.view.exchanges++
+    entry.view.tokens.refresh.push(grant.refreshToken)
+    json(res, 200, tokenAnswer(grant, issueAccessToken(grant)))
+  }
+
+  const revoke = async (req: IncomingMessage, res: ServerResponse) => {
+    const body = new URLSearchParams(await readBody(req))
+    const value = body.get('token') ?? ''
+    if (!value) return json(res, 400, { error: 'invalid_request', error_description: 'token is missing.' })
+    const byRefresh = byRefreshToken.get(value)
+    const grant = byRefresh ?? byAccessToken.get(value)
+    revocations.push({ tokenTypeHint: body.get('token_type_hint'), kind: byRefresh ? 'refresh_token' : grant ? 'access_token' : 'unknown' })
+    if (grant && !grant.revoked) {
+      // The whole grant ends: its refresh token and every access token it issued (RFC 7009 §2.1)
+      grant.revoked = true
+      byRefreshToken.delete(grant.refreshToken)
+      grant.view.status = 'revoked'
+      grant.view.revocations++
+    }
+    res.statusCode = 200
+    res.setHeader('cache-control', 'no-store')
+    res.end()
+  }
+
+  const dev = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
+    const state = url.searchParams.get('state') ?? ''
+    if (url.pathname !== '/_dev/sign-in' || !state) return json(res, 404, { error: 'not_found' })
+    if (req.method === 'POST') {
+      let body: { tokenLifetimeSeconds?: unknown } = {}
+      try { body = JSON.parse(await readBody(req)) } catch { /* answered below */ }
+      if (!validLifetime(body.tokenLifetimeSeconds)) return json(res, 400, { error: 'invalid_request', error_description: `tokenLifetimeSeconds must be a whole number from 1 to ${MAX_TOKEN_LIFETIME_SECONDS}.` })
+      const entry = signInOf(state)
+      if (entry.grant) return json(res, 409, { error: 'already_exchanged', error_description: 'Set the lifetime before Approve is pressed.' })
+      entry.lifetimeSeconds = body.tokenLifetimeSeconds
+      entry.view.tokenLifetimeSeconds = body.tokenLifetimeSeconds
+      res.statusCode = 204
+      res.end()
+      return
+    }
+    if (req.method !== 'GET') return json(res, 405, { error: 'method_not_allowed' })
+    const entry = signIns.get(state)
+    if (!entry) return json(res, 404, { error: 'not_found', error_description: 'No sign-in with that state.' })
+    const { tokens: _tokens, ...counts } = entry.view
+    json(res, 200, counts)
   }
 
   const server: Server = createServer(async (req, res) => {
@@ -183,6 +353,8 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
     log(`[fake-oauth-mcp] ${req.method} ${url.pathname}`)
     try {
       if (url.pathname === '/mcp') return await mcp(req, res)
+      if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return api(req, res, url)
+      if (url.pathname.startsWith('/_dev/')) return await dev(req, res, url)
       if (url.pathname === '/healthz') return json(res, 200, { ok: true })
       if (url.pathname === '/.well-known/oauth-authorization-server') {
         return json(res, 200, {
@@ -190,10 +362,12 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
           authorization_endpoint: `${browserUrl}/authorize`,
           token_endpoint: `${base}/token`,
           registration_endpoint: `${base}/register`,
+          revocation_endpoint: `${base}/revoke`,
           response_types_supported: ['code'],
           grant_types_supported: ['authorization_code', 'refresh_token'],
           code_challenge_methods_supported: ['S256'],
           token_endpoint_auth_methods_supported: ['none'],
+          revocation_endpoint_auth_methods_supported: ['none'],
         })
       }
       if (url.pathname === '/register' && req.method === 'POST') {
@@ -214,21 +388,24 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
         const decision = url.searchParams.get('decision')
         if (!target || (decision !== 'approve' && decision !== 'deny')) return json(res, 400, { error: 'invalid_request' })
         decisions.push(decision)
+        const state = url.searchParams.get('state') ?? ''
         if (decision === 'approve') {
           const code = `fake-auth-code-${randomBytes(12).toString('base64url')}`
-          codes.set(code, { challenge: url.searchParams.get('code_challenge') || null, redirectUri: target.toString(), used: false })
+          codes.set(code, { challenge: url.searchParams.get('code_challenge') || null, redirectUri: target.toString(), used: false, state })
+          signInOf(state)
           target.searchParams.set('code', code)
         } else {
           target.searchParams.set('error', 'access_denied')
           target.searchParams.set('error_description', 'The person denied the request.')
         }
-        target.searchParams.set('state', url.searchParams.get('state') ?? '')
+        target.searchParams.set('state', state)
         res.statusCode = 302
         res.setHeader('location', target.toString())
         res.end()
         return
       }
       if (url.pathname === '/token' && req.method === 'POST') return await token(req, res)
+      if (url.pathname === '/revoke' && req.method === 'POST') return await revoke(req, res)
       json(res, 404, { error: 'not_found' })
     } catch (error) {
       if (!res.headersSent) json(res, 500, { error: 'server_error', error_description: error instanceof Error ? error.message : String(error) })
@@ -248,7 +425,13 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
     authorizations,
     exchangedCodes,
     toolCalls,
+    apiCalls,
+    revocations,
     decisions,
+    signIn: (state) => {
+      const view = signIns.get(state)?.view
+      return view ? { ...view, tokens: { access: [...view.tokens.access], refresh: [...view.tokens.refresh] } } : null
+    },
     close: () => new Promise(resolve => {
       server.closeAllConnections?.()
       server.close(() => resolve())
@@ -256,7 +439,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
   }
 }
 
-interface Args { port: number; host: string; browserUrl?: string }
+interface Args { port: number; host: string; browserUrl?: string; tokenLifetimeSeconds?: number }
 
 export function parseArgs(argv: string[], env: Record<string, string | undefined> = process.env): Args {
   const args: Args = { port: Number(env.NEXGILE_DEV_OAUTH_MCP_PORT ?? FAKE_OAUTH_MCP_PORT), host: '127.0.0.1' }
@@ -266,18 +449,26 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
       case '--port': args.port = Number(value); i++; break
       case '--host': args.host = String(value); i++; break
       case '--browser-url': args.browserUrl = String(value); i++; break
+      case '--token-lifetime': args.tokenLifetimeSeconds = Number(value); i++; break
       default: throw new Error(`unknown option ${argv[i]}`)
     }
   }
   if (!Number.isInteger(args.port) || args.port < 0 || args.port > 65535) throw new Error(`--port ${args.port} is not a port number`)
+  if (args.tokenLifetimeSeconds !== undefined && !validLifetime(args.tokenLifetimeSeconds)) throw new Error(`--token-lifetime ${args.tokenLifetimeSeconds} is not a whole number of seconds from 1 to ${MAX_TOKEN_LIFETIME_SECONDS}`)
   return args
 }
 
 async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-oauth-mcp')
   const args = parseArgs(process.argv.slice(2))
-  const server = await startFakeOAuthMcp({ port: args.port, host: args.host, ...(args.browserUrl ? { browserUrl: args.browserUrl } : {}), log: line => console.log(line) })
-  console.log(`[fake-oauth-mcp] listening on ${server.url}: MCP ${server.url}/mcp (from a runner container http://host.docker.internal:${args.port}/mcp), sign-in page ${args.browserUrl ?? `http://localhost:${args.port}`}/authorize`)
+  const server = await startFakeOAuthMcp({
+    port: args.port,
+    host: args.host,
+    ...(args.browserUrl ? { browserUrl: args.browserUrl } : {}),
+    ...(args.tokenLifetimeSeconds ? { tokenLifetimeSeconds: args.tokenLifetimeSeconds } : {}),
+    log: line => console.log(line),
+  })
+  console.log(`[fake-oauth-mcp] listening on ${server.url}: MCP ${server.url}/mcp, API ${server.url}/api/ (from a runner container http://host.docker.internal:${args.port}/mcp), sign-in page ${args.browserUrl ?? `http://localhost:${args.port}`}/authorize`)
   const stop = async () => {
     console.log(`[fake-oauth-mcp] stopping after ${server.exchangedCodes.length} sign-ins`)
     await server.close()

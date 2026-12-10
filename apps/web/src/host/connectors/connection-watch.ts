@@ -11,12 +11,14 @@
  * - `error`: `ErrorScreen` with Retry (`runner_disconnected` or unknown closes `ERROR_AFTER_CLOSES` times in a row);
  * - `protocolError`: `ErrorScreen` whose Retry loads the page again (`protocol_violation`; reported once);
  * - `failed`: the workspace failed (WEB-04's failed view, with Try again);
+ * - `capacity`: the workspace is stopped and its start was refused with 503 `capacity_full` (OPS-13: the environment
+ *   runs as many runners as it may): `cloud.capacity.full` with Retry, which starts it again;
  * - `notFound`: no such workspace for this person (the not-found page), also once the owner took their access away;
  * - `gone`: deleted (the page goes to the Agents home);
  * - `signIn`: the session ended (the page goes to sign-in). A `session_ended` close about the workspace (the owner
  *   changed the person's role, or took the access away) asks the platform instead (`workspace_access`).
  *
- * While a screen needs the person (`limited`, `error`, `failed`), and while the platform is asked what a close means,
+ * While a screen needs the person (`limited`, `error`, `failed`, `capacity`), and while the platform is asked what a close means,
  * the client is held (`CloudRpcClient.hold`): nothing reconnects behind the screen.
  *
  * Every reconnect after a close reads `workspaces.get` again (step 5) and passes it to `onWorkspace`, so a role the
@@ -37,7 +39,7 @@ import {
 } from './close-codes'
 import { isGone, mayConnect, noWorkspaceAccess } from './platform'
 
-export type WatchScreen = 'none' | 'waking' | 'wakingSlow' | 'limited' | 'error' | 'protocolError' | 'failed' | 'notFound' | 'gone' | 'signIn'
+export type WatchScreen = 'none' | 'waking' | 'wakingSlow' | 'limited' | 'error' | 'protocolError' | 'failed' | 'capacity' | 'notFound' | 'gone' | 'signIn'
 
 export interface WatchSnapshot {
   screen: WatchScreen
@@ -83,6 +85,11 @@ function isClose(state: TransportConnectionState | null): boolean {
 
 function statusOf(error: unknown): number | null {
   return error instanceof PlatformApiError ? error.status : null
+}
+
+/** OPS-13: every runner the environment may run is running (503 `capacity_full`, `Retry-After: 60`). */
+function capacityFull(error: unknown): boolean {
+  return error instanceof PlatformApiError && error.code === 'capacity_full'
 }
 
 export class ConnectionWatch {
@@ -220,7 +227,7 @@ export class ConnectionWatch {
   }
 
   /** A screen that needs the person: nothing reconnects until Retry. */
-  private holdOn(screen: 'limited' | 'error' | 'failed'): void {
+  private holdOn(screen: 'limited' | 'error' | 'failed' | 'capacity'): void {
     if (!this.held) {
       this.deps.client.hold()
       this.held = true
@@ -317,7 +324,12 @@ export class ConnectionWatch {
         return
       }
       if (ws.state === 'stopped' || ws.state === 'stopping') {
-        await this.startOnce(ws)
+        if ((await this.startOnce(ws)) === 'capacity') {
+          // Nothing will wake it: say so, and Retry starts it again
+          this.holdOn('capacity')
+          next = 'stop'
+          return
+        }
         this.startWaking()
         return
       }
@@ -350,8 +362,11 @@ export class ConnectionWatch {
     }
   }
 
-  /** `workspaces.start`, at most once per `START_AT_MOST_EVERY_MS` from this tab. */
-  private async startOnce(ws: Workspace): Promise<void> {
+  /**
+   * `workspaces.start`, at most once per `START_AT_MOST_EVERY_MS` from this tab. `capacity` when the platform refused it
+   * with 503 `capacity_full`; that start does not count, so Retry can start it again.
+   */
+  private async startOnce(ws: Workspace): Promise<'capacity' | void> {
     if (ws.state !== 'stopped') return
     const now = this.now()
     if (this.lastStartAt !== null && now - this.lastStartAt < START_AT_MOST_EVERY_MS) return
@@ -362,10 +377,14 @@ export class ConnectionWatch {
       this.set({ workspace: answer.workspace })
     } catch (error) {
       this.log('workspaces.start failed', error instanceof Error ? error.message : error)
+      if (capacityFull(error)) {
+        this.lastStartAt = null
+        return 'capacity'
+      }
     }
   }
 
-  /** Retry on `wakingSlow`, `limited`, `error` and `failed`: reconnect now and start a new run. */
+  /** Retry on `wakingSlow`, `limited`, `error`, `failed` and `capacity`: reconnect now and start a new run. */
   retry(): void {
     if (this.disposed) return
     this.run = { kind: null, count: 0 }

@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { agentTurnRequests, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from './support/chat'
 import { findSessionDirs } from './support/session-dirs'
 
@@ -113,8 +113,9 @@ test('edits a session file in the editor and sends selections and files to chat'
   await window.keyboard.type('What does this do?')
   await window.getByRole('button', { name: 'Send message' }).click()
   await expect(chip).toHaveCount(0)
-  await expect.poll(() => llm.requests.some(r => r.body?.stream && lastUserText(r.body).includes('<context provider="code"'))).toBe(true)
-  const codeRequest = llm.requests.filter(r => r.body?.stream && lastUserText(r.body).includes('What does this do?')).pop()
+  // The agent's turn: the next-message suggestion asked beside it quotes the same words, cut short
+  await expect.poll(() => agentTurnRequests(llm.requests, '<context provider="code"').length).toBeGreaterThan(0)
+  const codeRequest = agentTurnRequests(llm.requests, 'What does this do?').pop()
   const codeText = lastUserText(codeRequest!.body)
   expect(codeText).toContain('lines="2-3"')
   expect(codeText).toContain('const greeting = `Hello, ${name}`')
@@ -128,8 +129,8 @@ test('edits a session file in the editor and sends selections and files to chat'
   await window.keyboard.press('Home')
   await window.keyboard.press('Shift+End')
   await sendPrompt(window, 'Review #current and explain #code ')
-  await expect.poll(() => llm.requests.some(r => r.body?.stream && lastUserText(r.body).includes('provider="current"'))).toBe(true)
-  const tokenText = lastUserText(llm.requests.filter(r => r.body?.stream && lastUserText(r.body).includes('provider="current"')).pop()!.body)
+  await expect.poll(() => agentTurnRequests(llm.requests, 'provider="current"').length).toBeGreaterThan(0)
+  const tokenText = lastUserText(agentTurnRequests(llm.requests, 'provider="current"').pop()!.body)
   expect(tokenText).toContain('export function greet')
   expect(tokenText).toMatch(/<context provider="code"[^>]*lines="6"/)
   expect(tokenText).toContain('export const answer = 43')

@@ -14,13 +14,21 @@
  * - `signOut(workspaceId)`: revokes the source's refresh token at the server (RFC 7009), deletes its credential and
  *   turns it off (kept, so signing in again keeps its settings), then the work items outbox drops the workspace.
  * - `signOutAccount()`: the cloud account's own sign-out, which signs every workspace's source out with it.
+ * - `listWorkspaces()` (HND-05): the cloud workspaces the account may open at the address in force;
+ *   `signInAccount()`, `gatewayToken(apiUrl)` and `addCloudWorkspace(choice)` serve the Open a cloud workspace step
+ *   and the routed client.
  *
  * Nothing here holds a token; logs say `[cloud-account]` with the address and workspace, never a token.
  */
-import { getCloudSettings, setCloudSettings, getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { addWorkspace, getCloudSettings, setCloudSettings, getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { generateUniqueSlug } from '@nexgile/shared/utils'
+import type { Workspace } from '@nexgile/core/types'
 import {
   cloudMcpUrl,
-  NEXGILE_CLOUD_SCOPES,
+  NEXGILE_CLOUD_SPECS_SCOPES,
   NEXGILE_DESKTOP_CLOUD_CLIENT_ID,
   NEXGILE_SPECS_SOURCE_SLUG,
   parseCloudAddress,
@@ -38,8 +46,16 @@ import {
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { getRuntimeManagedSettings } from '@nexgile/shared/managed-settings/runtime'
 import { mcpServerNotAllowedMessage } from '@nexgile/shared/managed-settings/match'
-import type { CloudSpecsSignInResult, CloudSpecsSourceState, CloudSpecsStatus } from '@nexgile/shared/cloud/types'
-import { isCloudUnreachable, nexgileCloudAccount, type NexgileCloudAccount } from './cloud-account'
+import type {
+  CloudAccountSignInResult,
+  CloudGatewayToken,
+  CloudSpecsSignInResult,
+  CloudSpecsSourceState,
+  CloudSpecsStatus,
+  CloudWorkspaceChoice,
+  CloudWorkspaceList,
+} from '@nexgile/shared/cloud/types'
+import { CloudNotSignedInError, isCloudUnreachable, nexgileCloudAccount, type NexgileCloudAccount } from './cloud-account'
 
 export type { CloudSpecsSignInResult, CloudSpecsSourceState, CloudSpecsStatus }
 
@@ -188,7 +204,7 @@ export class CloudSpecsService {
       transport: 'http' as const,
       url: cloudMcpUrl(address),
       authType: 'oauth' as const,
-      scopes: [...NEXGILE_CLOUD_SCOPES],
+      scopes: [...NEXGILE_CLOUD_SPECS_SCOPES],
       oauthClientId: NEXGILE_DESKTOP_CLOUD_CLIENT_ID,
     }
     if (existing) {
@@ -265,6 +281,78 @@ export class CloudSpecsService {
   setAddress(workspaceId: string, address: string): Promise<CloudSpecsStatus> {
     setCloudSettings({ address })
     return this.getStatus(workspaceId)
+  }
+
+  /**
+   * The cloud workspaces the computer's account may open at the address in force (HND-05, `cloudAccount:listWorkspaces`):
+   * `no_address` without a usable address, `needs_sign_in` when the account is not signed in to it (or its grant
+   * predates cloud workspaces), otherwise the account's list.
+   */
+  async listWorkspaces(): Promise<CloudWorkspaceList> {
+    const resolved = this.resolvedAddress()
+    const address = resolved.address
+    if (!address) return { state: 'no_address', address: null, ...(resolved.problem ? { message: resolved.problem.message } : {}) }
+    const account = this.account.status()
+    if (!account.signedIn || account.address !== address) return { state: 'needs_sign_in', address }
+    return this.account.listWorkspaces(address)
+  }
+
+  /**
+   * The account's own sign-in at the address in force, with no workspace source (HND-05: the Open a cloud workspace
+   * step). One consent page in the browser, as Settings' sign-in.
+   */
+  async signInAccount(): Promise<CloudAccountSignInResult> {
+    const resolved = this.resolvedAddress()
+    if (!resolved.address) return { state: 'no_address', ...(resolved.problem ? { message: resolved.problem.message } : {}) }
+    const result = await this.account.signIn(resolved.address)
+    this.log('info', `cloud account sign-in to ${resolved.address} for cloud workspaces ended ${result.state}`)
+    return result
+  }
+
+  /**
+   * A gateway token for a cloud workspace of `apiUrl` (HND-05): only for the address the account is signed in to, which
+   * must still be the one in force; otherwise the person signs in again (CloudNotSignedInError).
+   */
+  async gatewayToken(apiUrl: string, options: { fresh?: boolean } = {}): Promise<CloudGatewayToken> {
+    const address = this.resolvedAddress().address
+    if (!address || address !== apiUrl) {
+      this.deps.log?.warn(`[cloud-workspace] no gateway token for ${apiUrl}: Nexgile Cloud is set to ${address ?? 'no address'}`)
+      throw new CloudNotSignedInError(`This cloud workspace is at ${apiUrl}, and Nexgile Cloud is set to ${address ?? 'no address'}. Change the Cloud address in Settings to open it.`)
+    }
+    // One line per connect of a cloud workspace window (`fresh` after the gateway ended a session with 4106), never the token
+    try {
+      const token = await this.account.getGatewayToken(address, options)
+      this.deps.log?.info(`[cloud-workspace] gateway token for ${address}${options.fresh ? ' (renewed after 4106)' : ''}, ends ${new Date(token.expiresAt).toISOString()}`)
+      return token
+    } catch (error) {
+      this.deps.log?.warn(`[cloud-workspace] no gateway token for ${address}: ${error instanceof Error ? error.name : 'error'}`)
+      throw error
+    }
+  }
+
+  /**
+   * Adds a cloud workspace to this computer's list (HND-05): a local entry with `cloud` (the address in force, the
+   * organisation and the workspace) and an empty folder of its own under the app's workspaces folder, which keeps
+   * only this computer's view settings. The same cloud workspace twice gives the entry it already has.
+   */
+  addCloudWorkspace(choice: CloudWorkspaceChoice): Workspace {
+    const address = this.resolvedAddress().address
+    if (!address) throw new Error('Set the Cloud address in Settings first.')
+    const existing = getWorkspaces().find(w => w.cloud?.apiUrl === address && w.cloud.workspaceId === choice.workspaceId)
+    if (existing) return existing
+    const parent = join(CONFIG_DIR, 'workspaces')
+    // Neither another workspace's slug nor a folder already there (a removed workspace's is kept)
+    const taken = new Set([...getWorkspaces().map(w => w.slug), ...(existsSync(parent) ? readdirSync(parent) : [])])
+    const slug = generateUniqueSlug(choice.name, taken, 'cloud-workspace')
+    const rootPath = join(parent, slug)
+    mkdirSync(rootPath, { recursive: true, mode: 0o700 })
+    const workspace = addWorkspace({
+      name: choice.name,
+      rootPath,
+      cloud: { apiUrl: address, orgId: choice.orgId, orgName: choice.orgName, workspaceId: choice.workspaceId },
+    })
+    this.log('info', `cloud workspace ${choice.workspaceId} of ${address} added as ${workspace.id}`)
+    return workspace
   }
 }
 

@@ -24,7 +24,10 @@ export interface GatewayConnectionRow {
   orgId: string
   workspaceId: string
   userId: string
-  sessionId: string
+  /** The web session of a cookie connection; null for a token connection (HND-05), which has `grantId`. */
+  sessionId: string | null
+  /** The OAuth grant of a token connection (HND-05); null for a cookie connection. */
+  grantId?: string | null
   instanceId: string
 }
 
@@ -57,8 +60,8 @@ export async function reserveConnection(tx: OrgTx, row: GatewayConnectionRow, li
   if (c.workspace_open >= limits.perWorkspace) return { ok: false, limit: 'workspace', open: c.workspace_open, max: limits.perWorkspace }
   if (c.org_open >= limits.perOrg) return { ok: false, limit: 'org', open: c.org_open, max: limits.perOrg }
   await tx.named('gateway.insert')`
-    insert into gateway_connections (id, org_id, workspace_id, user_id, session_id, instance_id, opened_at, last_seen_at)
-    values (${row.id}, ${row.orgId}, ${row.workspaceId}, ${row.userId}, ${row.sessionId}, ${row.instanceId}, ${now}, ${now})`
+    insert into gateway_connections (id, org_id, workspace_id, user_id, session_id, grant_id, instance_id, opened_at, last_seen_at)
+    values (${row.id}, ${row.orgId}, ${row.workspaceId}, ${row.userId}, ${row.sessionId}, ${row.grantId ?? null}, ${row.instanceId}, ${now}, ${now})`
   return { ok: true }
 }
 
@@ -111,10 +114,10 @@ export async function countWorkspaceConnections(db: Db, orgId: string, workspace
 }
 
 /** A person's open connections across organisations, read through `withUser` (the `user_own` policy). */
-export async function userOpenConnections(tx: Tx, userId: string, now: Date): Promise<Array<{ id: string; orgId: string; sessionId: string }>> {
+export async function userOpenConnections(tx: Tx, userId: string, now: Date): Promise<Array<{ id: string; orgId: string; sessionId: string | null; grantId: string | null }>> {
   const fresh = new Date(now.getTime() - STALE_AFTER_MS)
-  return tx.named('gateway.user_open')<{ id: string; orgId: string; sessionId: string }>`
-    select id, org_id as "orgId", session_id as "sessionId" from gateway_connections
+  return tx.named('gateway.user_open')<{ id: string; orgId: string; sessionId: string | null; grantId: string | null }>`
+    select id, org_id as "orgId", session_id as "sessionId", grant_id as "grantId" from gateway_connections
     where user_id = ${userId} and closed_at is null and last_seen_at > ${fresh}`
 }
 

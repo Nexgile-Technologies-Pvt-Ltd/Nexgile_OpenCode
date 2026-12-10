@@ -516,7 +516,7 @@ describe('suites', () => {
     ])
     const summaryText = readFileSync(ws.summaryFile, 'utf8')
     expect(summaryText).toStartWith('### Conformance on gcp (confab12cd)')
-    expect(summaryText).toContain("| PLT-20's key contract | skipped | waits on PLT-20 |")
+    expect(summaryText).toContain("| PLT-20's key contract (apps/platform-api/src/modules/keys/provider-contract.ts) | skipped | waits on the run's cloud account (#580 D)")
 
     await Bun.write(outputsFile, JSON.stringify({ ...OUTPUTS, env: { value: 'confother' } }))
     expect(await main(['suites', 'gcp', '--outputs', outputsFile], fake({ RUNNER_TEMP: ws.dir, NEXGILE_CONFORMANCE_ENV: 'confab12cd' }).deps)).toBe(1)

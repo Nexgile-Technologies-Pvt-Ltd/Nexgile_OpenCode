@@ -41,6 +41,11 @@ export interface SpecsActor {
   userId: string
   source: SpecsSource
   sourceRef?: string
+  /**
+   * The MCP client a call of source `mcp` came through (HND-01): its registered name (HND-06's client, or a personal
+   * API token's name). The item history and comments show it as "via <name>".
+   */
+  clientName?: string
   /** API token or agent scopes (PLT-14): `specs.<action>` names; they only narrow the role's actions. */
   scopes?: readonly string[]
   /** Set by SAG-04 on the actor of an automation run; copied to activity rows. */

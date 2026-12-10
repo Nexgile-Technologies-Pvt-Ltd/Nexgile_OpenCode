@@ -245,6 +245,9 @@ export const CHANNEL_MAP = {
   signOutCloudAccount: invoke(RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT),
   setCloudAddress: invoke(RPC_CHANNELS.cloudSpecs.SET_ADDRESS),
   onCloudSpecsChanged: listener(RPC_CHANNELS.cloudSpecs.CHANGED),
+  listCloudWorkspaces: invoke(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES),
+  signInToCloudAccount: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN),
+  addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems: invoke(RPC_CHANNELS.workItems.LIST),

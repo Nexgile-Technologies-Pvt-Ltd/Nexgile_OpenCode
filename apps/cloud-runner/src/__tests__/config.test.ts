@@ -242,7 +242,7 @@ describe('every value is checked and never printed', () => {
 })
 
 describe('the browser network (RUN-06)', () => {
-  const secret = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj'
+  const secret = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj' // gitleaks:allow: a test value, not a secret (OPS-05)
   it('defaults to the allow-list, with no gateway outside a container', () => {
     expect(readRunnerConfig(dev()).browser).toEqual({ mode: 'allowlist', gateway: null, browsePort: 3129 })
   })

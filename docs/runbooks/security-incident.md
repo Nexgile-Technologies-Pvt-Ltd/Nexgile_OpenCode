@@ -78,4 +78,8 @@ Before anything is cleaned up, restarted, redeployed or deleted:
 
 Run the "leaked secret" case on staging at least once before launch: rotate one staging secret only by following this runbook, and record the date, the secret's name and the time from declaring to the old value being revoked in OPS-04's `docs/runbooks/game-days.md`.
 
-Not run yet: it needs the staging environment (OPS-03) and the secret list of `docs/runbooks/restore-secrets.md` (OPS-06).
+OPS-04's `game-days.md` comes with OPS-04 M3; until it exists the record is kept here, as [data-breach.md](data-breach.md) keeps its tabletop. Staging (OPS-03) waits for its AWS account (#580 section A), so the first exercise ran on local staging, the stand-in the 9 December rule names: `bun run cloud:dev` in provider mode with the built web app.
+
+| Date | Environment | Secret | Declared | Old value revoked | Time taken | What was unclear or missing |
+|---|---|---|---|---|---|---|
+| 2026-12-10 | local staging | `PLATFORM_METRICS_TOKEN` (reads platform-api's `/metrics` on the internal listener) | 01:21:04 UTC | 01:23:20 UTC: the old value answers 401, the new one 200 | 2 min 16 s | Step 1: `restore-secrets.md` (OPS-06) does not exist yet, so [infrastructure.md](../cloud/infrastructure.md)'s secret table named where the value lives and how it rotates (a restart rotation, the collector given the new value in the same change). Step 3: a bearer token issues nothing, so nothing else to revoke. Step 4: from the declaration on, platform-api's access lines for `metrics.scrape` show 61 answers 200 to the two scrapers (the collector and a local Prometheus) and one 401, the exercise's own check with the old value; the internal listener writes no audit event, so the access log is the only record of its use |

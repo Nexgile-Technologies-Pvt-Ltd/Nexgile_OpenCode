@@ -56,6 +56,9 @@ const CLOUD_PAGES = [
   'cloud-admin', 'cloud-notifications', 'cloud-billing', 'cloud-sso', 'cloud-api', 'cloud-help',
 ] as const
 
+/** OPS-09's Specs help pages, step 4 of the issue. */
+const SPECS_PAGES = ['specs-getting-started', 'specs-editing', 'specs-approvals', 'specs-work-items', 'specs-agents', 'specs-mcp'] as const
+
 async function withSite<T>(fn: (outDir: string) => Promise<T>): Promise<T> {
   const outDir = mkdtempSync(join(tmpdir(), 'nexgile-site-'))
   try {
@@ -294,6 +297,25 @@ describe('buildNexgileSite', () => {
         expect({ page, intro: /^This page is for Nexgile Cloud\b/.test(intro) }).toEqual({ page, intro: true })
         if (page !== 'cloud-differences') expect({ page, screens: source.includes('**Screens on this page:**') }).toEqual({ page, screens: true })
         if (page !== 'cloud-differences' && page !== 'cloud-help') expect({ page, failures: source.includes('\n## When something goes wrong\n') }).toEqual({ page, failures: true })
+        expectLinksResolve(outDir, page)
+      }
+    })
+  })
+
+  it('publishes the six Specs help pages (OPS-09), listed on the docs home, each naming its product first, and their links and anchors resolve', async () => {
+    const specsPages = readdirSync(DOCS_SOURCE).filter(file => file.startsWith('specs-') && file.endsWith('.md')).map(file => file.slice(0, -3))
+    expect(specsPages.toSorted()).toEqual([...SPECS_PAGES].toSorted())
+    await withSite(async outDir => {
+      const { pages } = await buildNexgileSite({ outDir })
+      const home = readFileSync(join(outDir, 'docs', 'index.html'), 'utf-8')
+      for (const page of SPECS_PAGES) {
+        expect({ page, published: pages.includes(page), listed: home.includes(`href="./${page}/"`) }).toEqual({ page, published: true, listed: true })
+        const source = readFileSync(join(DOCS_SOURCE, `${page}.md`), 'utf-8')
+        const intro = source.split('\n\n').find(block => !block.startsWith('#') && !block.startsWith('<!--'))!
+        expect({ page, intro: /^This page is for Nexgile Specs\b/.test(intro) }).toEqual({ page, intro: true })
+        expect({ page, screens: source.includes('**Screens on this page:**') }).toEqual({ page, screens: true })
+        expect({ page, failures: source.includes('\n## When something goes wrong\n') }).toEqual({ page, failures: true })
+        expect({ page, reportsProblems: source.includes('**Help > Report a problem**') }).toEqual({ page, reportsProblems: true })
         expectLinksResolve(outDir, page)
       }
     })

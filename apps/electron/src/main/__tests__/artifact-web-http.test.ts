@@ -109,6 +109,9 @@ describe('the page and its files', () => {
     expect(await res.text()).toContain('<title>page</title>')
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
     expect(res.headers.get('content-security-policy')).toContain("connect-src 'self'")
+    // The app's own fonts (FND-02): no font or stylesheet from Google Fonts or any other host
+    expect(res.headers.get('content-security-policy')).toContain("font-src 'self' data:;")
+    expect(res.headers.get('content-security-policy')).toContain("style-src 'self' 'unsafe-inline';")
     expect(res.headers.get('x-frame-options')).toBe('DENY')
     expect((await get('/artifact', { 'sec-fetch-site': 'same-origin' })).status).toBe(401)
     expect((await get('/artifact', { cookie: `${cookieName}=${'W'.repeat(43)}`, 'sec-fetch-site': 'same-origin' })).status).toBe(401)

@@ -1,11 +1,13 @@
 import { useTranslation } from "react-i18next"
-import { FolderPlus, FolderOpen } from "lucide-react"
+import { Cloud, FolderPlus, FolderOpen } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { AddWorkspaceContainer, AddWorkspaceStepHeader } from "./primitives"
 
 interface AddWorkspaceStep_ChoiceProps {
   onCreateNew: () => void
   onOpenFolder: () => void
+  /** HND-05: open a workspace that runs in Nexgile Cloud; the choice is left out when the host cannot */
+  onOpenCloud?: () => void
 }
 
 interface ChoiceCardProps {
@@ -14,12 +16,14 @@ interface ChoiceCardProps {
   description: string
   onClick: () => void
   variant?: 'primary' | 'secondary'
+  testId?: string
 }
 
-function ChoiceCard({ icon, title, description, onClick, variant = 'secondary' }: ChoiceCardProps) {
+function ChoiceCard({ icon, title, description, onClick, variant = 'secondary', testId }: ChoiceCardProps) {
   return (
     <button
       onClick={onClick}
+      data-testid={testId}
       className={cn(
         "flex items-center gap-4 w-full p-4 rounded-lg text-left",
         "bg-background shadow-minimal",
@@ -49,13 +53,15 @@ function ChoiceCard({ icon, title, description, onClick, variant = 'secondary' }
 /**
  * AddWorkspaceStep_Choice - Initial step to choose creation method
  *
- * Two options:
+ * Options:
  * 1. Create new workspace - Creates a fresh workspace folder
  * 2. Open folder as workspace - Use an existing folder
+ * 3. Open a cloud workspace - A workspace that runs in Nexgile Cloud (HND-05), when the host offers it
  */
 export function AddWorkspaceStep_Choice({
   onCreateNew,
   onOpenFolder,
+  onOpenCloud,
 }: AddWorkspaceStep_ChoiceProps) {
   const { t } = useTranslation()
   return (
@@ -81,6 +87,16 @@ export function AddWorkspaceStep_Choice({
           description={t("workspace.openFolderDesc")}
           onClick={onOpenFolder}
         />
+
+        {onOpenCloud && (
+          <ChoiceCard
+            icon={<Cloud className="h-5 w-5" />}
+            title={t("workspace.cloud.choice")}
+            description={t("workspace.cloud.choiceDesc")}
+            onClick={onOpenCloud}
+            testId="add-workspace-open-cloud"
+          />
+        )}
       </div>
     </AddWorkspaceContainer>
   )

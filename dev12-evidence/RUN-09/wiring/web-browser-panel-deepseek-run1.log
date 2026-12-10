@@ -1,9 +1,0 @@
-$ playwright test --config apps/web/e2e/playwright.config.ts "browser-panel.e2e.ts" "--project=chromium" --grep "real model" --trace off "--reporter=line"
-
-Running 1 test using 1 worker
-
-[1/1] [chromium] › apps/web/e2e/browser-panel.e2e.ts:1021:3 › with a real model @nightly › the person asks the agent in words to use its browser: the Browser panel shows the page it made
-[web-e2e] owner@acme.test: 1 organisations made by this run, 0 named "E2E …" still listed
-[web-e2e] every one of the run's 1 organisations is deleted
-  1 passed (43.1s)
-exit=0

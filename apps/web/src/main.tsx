@@ -20,7 +20,7 @@ import { installCspReporter } from './security/csp-reporter'
 import { ShellApp } from './shell/ShellApp'
 import { installViewportRoot } from './viewport'
 // WEB-10: Inter and JetBrains Mono from the app's own origin (no font request to a third party)
-import './fonts.css'
+import '@nexgile/ui/styles/fonts.css'
 import './index.css'
 
 // Before any rendering, as the desktop entry does

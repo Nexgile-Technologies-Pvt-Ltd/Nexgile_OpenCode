@@ -7,6 +7,8 @@
  * - 403: `feature_disabled` (OPS-16) is `web.flags.disabled`, `workspace_suspended` (OPS-13) is
  *   `cloud.errors.workspaceSuspended`; anything else is `cloud.common.notAllowed`.
  * - 402 `quota_exceeded` (PLT-07, PLT-11): which limit, its number, and a link to the usage page.
+ * - 503 `capacity_full` (OPS-13): the environment runs as many runners as it may; `cloud.capacity.full` says to try
+ *   again in a minute (the answer's `Retry-After` is 60 s). `ProblemNotice` is an alert, so it is announced.
  * - 400 `confirm_mismatch` on delete: `cloud.workspace.delete.mismatch`.
  * - 429: the wait.
  */
@@ -47,6 +49,7 @@ export function agentsProblem(error: unknown, opts: { onWorkspace?: boolean } = 
   if (code === 'feature_disabled') return { key: 'web.flags.disabled' }
   if (code === 'workspace_suspended') return { key: 'cloud.errors.workspaceSuspended' }
   if (code === 'quota_exceeded' || status === 402) return quotaProblem(error)
+  if (code === 'capacity_full') return { key: 'cloud.capacity.full' }
   if (code === 'confirm_mismatch') return { key: 'cloud.workspace.delete.mismatch' }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   if (status === 403 || code === 'forbidden') return { key: 'cloud.common.notAllowed' }

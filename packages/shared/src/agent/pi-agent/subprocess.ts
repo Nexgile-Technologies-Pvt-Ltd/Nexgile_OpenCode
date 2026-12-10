@@ -11,6 +11,7 @@ import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { wrapChildCommand } from '../../utils/child-command-wrapper.ts'
+import { bunStartFlags } from '../../utils/bun-start-flags.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
@@ -155,6 +156,9 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   if (interceptorPath) {
     args.unshift('--require', interceptorPath);
   }
+  // The subprocess starts in the session's folder (a checkout an agent writes): Bun must not read its bunfig.toml
+  // (a preload would run outside the sandbox, with the session's credentials) nor its .env (RUN-21)
+  args.unshift(...bunStartFlags(nodePath));
 
   // Resolve credentials before spawning so we can derive AWS env vars
   // from the same fetch that produces piAuth (single source of truth).

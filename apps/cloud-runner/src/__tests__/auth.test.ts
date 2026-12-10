@@ -292,7 +292,7 @@ describe('the replay cache', () => {
 describe('dev mode', () => {
   it('accepts only the dev token, compared in constant time, and gives the dev principal', async () => {
     const cfg = readRunnerConfig({ NEXGILE_RUNNER_MODE: 'dev', NEXGILE_RUNNER_DEV_TOKEN_FILE: '/tmp/t', NEXGILE_CONFIG_DIR: '/tmp/c', NEXGILE_WORKSPACE_ROOT: '/tmp/w' })
-    const devToken = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718'
+    const devToken = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718' // gitleaks:allow: a test value, not a secret (OPS-05)
     const { verify } = createTokenVerifierHandle(cfg, { devToken })
     expect(await verify(devToken)).toEqual({ ...DEV_PRINCIPAL })
     expect(await verify(`${devToken}x`)).toBeNull()

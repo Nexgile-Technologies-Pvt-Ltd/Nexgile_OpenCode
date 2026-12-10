@@ -9,7 +9,7 @@ const entry = {
   host: '127.0.0.1:4110',
   apiUrl: 'http://127.0.0.1:4110',
   username: 'x-access-token',
-  token: 'ghs_0123456789abcdefghijABCDEFGHIJ012345',
+  token: 'ghs_0123456789abcdefghijABCDEFGHIJ012345', // gitleaks:allow: a test value, not a secret (OPS-05)
   expiresAt: '2026-11-29T12:00:00.000Z',
   repositories: ['acme-dev/hello-world'],
   botLogin: 'nexgile-dev[bot]',

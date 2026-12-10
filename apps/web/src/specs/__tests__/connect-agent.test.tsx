@@ -110,10 +110,15 @@ describe('the page', () => {
     expect(text).not.toContain('NEXGILE_TOKEN')
   })
 
-  test('the token form reads NEXGILE_TOKEN and links to the API tokens page; a client without one says so', () => {
+  test("the token form reads its variable (Cursor's NEXGILE_MCP_AUTH) and links to the API tokens page; a client without one says so", () => {
     const html = view({ client: 'cursor', wantsToken: true })
     expect(html).toContain('data-connect-agent-setup="cursor:token"')
-    expect(textOf(html)).toContain('${env:NEXGILE_TOKEN}')
+    expect(textOf(html)).toContain('${env:NEXGILE_MCP_AUTH}')
+    // the note and the first step name the variable the snippet reads, not NEXGILE_TOKEN
+    expect(textOf(html)).toContain('environment variable NEXGILE_MCP_AUTH')
+    expect(textOf(html)).toContain('Cursor does not read a variable whose name ends in _TOKEN')
+    expect(textOf(html)).not.toContain('NEXGILE_TOKEN')
+    expect(textOf(view({ client: 'claude-code', wantsToken: true }))).toContain('environment variable NEXGILE_TOKEN')
     expect(html).toContain('href="/account/api-tokens"')
     const zed = view({ client: 'zed', wantsToken: true })
     expect(zed).toContain('data-connect-agent-setup="zed:oauth"')

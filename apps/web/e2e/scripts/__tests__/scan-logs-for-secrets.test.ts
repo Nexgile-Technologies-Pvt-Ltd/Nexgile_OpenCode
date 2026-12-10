@@ -71,7 +71,7 @@ describe('the forms of a secret', () => {
 
   it('finds each long line of a multi-line value (a private key printed with other line endings)', () => {
     const body = randomBytes(96).toString('base64')
-    const pem = { name: 'NEXGILE_E2E_GITHUB_APP_PRIVATE_KEY', value: `-----BEGIN RSA PRIVATE KEY-----\n${body.slice(0, 64)}\n${body.slice(64)}\n-----END RSA PRIVATE KEY-----` }
+    const pem = { name: 'NEXGILE_E2E_GITHUB_APP_PRIVATE_KEY', value: `-----BEGIN RSA PRIVATE KEY-----\n${body.slice(0, 64)}\n${body.slice(64)}\n-----END RSA PRIVATE KEY-----` } // gitleaks:allow: a test value, not a secret (OPS-05)
     const crlf = pem.value.replace(/\n/g, '\r\n')
     const found = scanBytes('k.log', Buffer.from(`key loaded: ${crlf}`), needlesFor(pem)).map(f => f.form)
     expect(found).toContain('line 2')

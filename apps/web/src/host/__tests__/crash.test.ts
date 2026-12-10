@@ -106,7 +106,7 @@ describe('scrubWebEvent', () => {
     const out = scrub(PATH, sentryEvent(new Error(`Workspace 0f3c9a51 of acme-dev failed`))) as Record<string, any>
     expect(out.tags).toEqual({ route: '/o/:orgSlug/agents/w/:workspaceId', area: 'workspace', release: '1.2.3' })
     const text = JSON.stringify(out)
-    for (const leaked of ['acme-dev', '0f3c9a51', CSRF, AUTH, 'eyJhbGciOiJIUzI1NiJ9', '#token=', INVITE, 'someone@example.test', '203.0.113.9', 'cookie-value-123', 'tok-secret-value', 'sk-should-not-leave']) {
+    for (const leaked of ['acme-dev', '0f3c9a51', CSRF, AUTH, 'eyJhbGciOiJIUzI1NiJ9', '#token=', INVITE, 'someone@example.test', '203.0.113.9', 'cookie-value-123', 'tok-secret-value', 'sk-should-not-leave']) { // gitleaks:allow: a test value, not a secret (OPS-05)
       expect(text).not.toContain(leaked)
     }
     expect(out.user).toBeUndefined()
@@ -168,7 +168,7 @@ describe('scrubWebEvent', () => {
   })
 
   test("the unsubscribe page (WEB-15) leaves without the email link's #t= token, in its address and in any text", () => {
-    const token = 'v1.eyJ1IjoiYWJjIn0.c2lnbmF0dXJl'
+    const token = 'v1.eyJ1IjoiYWJjIn0.c2lnbmF0dXJl' // gitleaks:allow: a test value, not a secret (OPS-05)
     const out = scrub('/unsubscribe', {
       message: `Unsubscribe failed for /unsubscribe#t=${token}`,
       request: { url: `${ORIGIN}/unsubscribe#t=${token}` },

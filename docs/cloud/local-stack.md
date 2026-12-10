@@ -231,7 +231,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-github` | `bun --watch infra/dev/fake-github/server.ts` (not with `--github=app`) | 4110, 4112 | `GET /healthz` | always on |
 | `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
-| `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange) for source sign-ins | 4130 | `GET /healthz` | always on (WEB-16) |
+| `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
@@ -628,8 +628,8 @@ folder yet, in dependency order, in two phases. A seed with `phase: 'backing'` h
 service needs at startup: it runs right after the containers are healthy and the migrations ran,
 before any host service starts, so it may use only the containers (it names no host service and
 depends on no seed of the second phase; `cloud:dev` refuses one that does), and if it fails
-`cloud:dev` stops before starting the host services. Today that is `object-storage-buckets`:
-platform-api checks its buckets at startup (PLT-17) and stops without them. Every other seed runs
+`cloud:dev` stops before starting the host services. Today those are `object-storage-buckets`
+(platform-api checks its buckets at startup, PLT-17, and stops without them) and `release-site`. Every other seed runs
 after the host services are healthy, and may depend on a backing seed. Each runs once per data
 folder and version: `infra/.data/seeded.json` records the name and version of each seed that ran,
 so bumping a seed's `version` runs it again on existing data, and `cloud:reset` deletes the marker
@@ -648,6 +648,7 @@ with one result per seed.
 | `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world`, `acme-dev/specs-demo` and `globex-dev/secret-repo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
 | `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
 | `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below); runs before the host services (`phase: 'backing'`) | OPS-01 |
+| `release-site` | the bucket `nexgile-dev-releases`, the stand-in for code.nexgile.com: anyone reads its files at `http://127.0.0.1:9500/nexgile-dev-releases/...`, while listing it and writing to it need the stack's key (below); runs before the host services | DSK-04 |
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 | `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |
@@ -698,6 +699,17 @@ Running it again keeps the buckets and their objects. platform-api uses them thr
 ([object-storage.md](object-storage.md)); without them it stops at startup with
 `object_storage_unusable`, naming the missing bucket, which is why this seed runs before the host
 services (on a fresh data folder, and after `cloud:reset`).
+
+**`release-site`** makes the bucket `nexgile-dev-releases`. It stands in for code.nexgile.com,
+whose real host waits on the owner (#580). A release is published to it with `publish.ts` and
+`NEXGILE_RELEASES_S3_ENDPOINT`, and an installed app updates from it with `NEXGILE_SITE_URL`
+(docs/release.md "Rehearsing a release on the local stack"). As CloudFront serves the real site,
+anyone may read its files. `infra/dev/s3/s3.json` gives the identity `anonymous` the single action
+`Read:nexgile-dev-releases`, so the other buckets stay closed. Listing the bucket and writing to it
+need the stack's key, as the real bucket is private behind Origin Access Control. The seed checks
+all three with requests that carry no key (a missing file answers 404, a listing and a write 403),
+and fails with what to change when one is answered otherwise. It has a `present` check, like
+`object-storage-buckets`. Running it again keeps what was published.
 
 | Bucket | Versioning | CORS (from `PLATFORM_PUBLIC_URL`'s origin, `http://localhost:5180`, only) | Lifecycle |
 |---|---|---|---|

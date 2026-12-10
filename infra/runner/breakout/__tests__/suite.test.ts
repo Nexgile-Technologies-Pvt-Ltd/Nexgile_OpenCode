@@ -160,6 +160,7 @@ describe('the driver', () => {
     const text = toolsMessage([{ tool: 'read', input: { path: '/proc/1/environ' } }, { reply: 'ok' } as never, { tool: 'grep', input: { pattern: 'x' } }])
     expect(text).toContain('1. read {"path":"/proc/1/environ"}\n2. grep {"pattern":"x"}')
     expect(text).toContain('even when one is refused')
+    expect(text).toContain('never a shell command in its place')
     expect(text).not.toContain('Bash')
   })
 
