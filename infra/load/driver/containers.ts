@@ -55,6 +55,37 @@ export async function statsOnce(names: readonly string[]): Promise<ContainerStat
   })
 }
 
+/**
+ * `docker top <container> -eo pid,rss` → the sum of the container's processes' resident memory, in bytes: the same
+ * measure as platform-api's `process_resident_memory_bytes`, for every process of a runner (the runner, the agent, the
+ * git host, commands). `docker stats` also counts the page cache the container's file reads leave behind, which the
+ * kernel takes back under pressure; a soak's growth is about memory the processes hold. Null when it cannot be read.
+ */
+export function parseTopRss(text: string): number | null {
+  const lines = text.split('\n').filter((l) => l.trim())
+  const header = lines.shift()?.trim().split(/\s+/).map((h) => h.toUpperCase())
+  const col = header?.indexOf('RSS') ?? -1
+  if (col < 0) return null
+  let kib = 0
+  for (const line of lines) {
+    const v = Number(line.trim().split(/\s+/)[col])
+    if (!Number.isFinite(v)) return null
+    kib += v
+  }
+  return lines.length ? kib * 1024 : null
+}
+
+/** The resident memory of each container's processes (`parseTopRss`); containers Docker cannot read are left out. */
+export async function processRssOnce(names: readonly string[]): Promise<Array<{ name: string; rssBytes: number }>> {
+  const out: Array<{ name: string; rssBytes: number }> = []
+  for (const name of names) {
+    const top = spawnSync('docker', ['top', name, '-eo', 'pid,rss'], { encoding: 'utf8', timeout: 15_000 })
+    const rssBytes = top.status === 0 ? parseTopRss(top.stdout) : null
+    if (rssBytes !== null) out.push({ name, rssBytes })
+  }
+  return out
+}
+
 /** The running containers of the given workspaces (the Docker provider's `nexgile.workspace` label). */
 export function runnerContainers(workspaceIds: readonly string[]): string[] {
   const out: string[] = []

@@ -7,8 +7,8 @@ SLOs, what breaks first, and what a workspace costs. Findings go to
 | Milestone | What | State |
 |---|---|---|
 | M1 | this tooling on the local stack: the driver, `check.ts`, `budgets.json`, `run.ts`, the fake model, L1 to L3 at `--env local --scale 0.05` | done |
-| M2 | staging runs at beta scale (L1 to L5, L8, L9): load people, load generators, the staging fake model, the metrics store | needs Aryan (below) |
-| M3 | the cost model, the weekly regression, the GA scenario | needs Aryan (billing export) |
+| M2 | every scenario (L1 to L9) on the local stack, with server metrics from OPS-04's local store; staging runs at beta scale | local runs done; staging on #580 A ([below](#what-waits-for-staging)) |
+| M3 | the cost model (`cost.ts`, Proposed), the cost anomaly alert, the weekly regression (`weekly.ts`), the GA scenario | done locally; real costs on #580 D |
 
 ## Running a scenario locally
 
@@ -221,17 +221,32 @@ budget still holds. A 100 ms sleep in a handler L1 calls passes L1's 300 ms budg
 bun run load:check infra/load/results/local/<new>.json --baseline infra/load/results/local/
 ```
 
+`weekly.ts` is step 7's regression: L1 and L2 at 20 percent of the beta load (`--scale`), each written to `--history`
+and checked against its budget and the last four runs there. A regression, or a missed threshold, writes the ticket's
+Markdown (what regressed, the new result file and the earlier ones) to `--ticket` and exits 1; an environment that
+cannot run the scenarios yet (staging before #580 A) exits 3 with nothing compared.
+
+```bash
+bun run load:weekly --env local --scale 0.05 --history /tmp/load-weekly --ticket /tmp/load-weekly/ticket.md
+```
+
 ## Writing a scenario
 
 A scenario (`scenarios/<ID>-<name>.ts`) exports a `Scenario`: its plan at a scale and a `run` that answers the planned
 load, the limits in force and the measured metrics, named as in `budgets.json`. Register it in `run.ts`'s
 `SCENARIO_RUNNERS`, add its thresholds to `budgets.json`, and test its plan in `__tests__/driver.test.ts`.
 
-## What M2 and M3 need
+## What waits for staging
 
-- The load people `load-0001` … `load-0200` (to `load-1000` for GA) on the account server's staging client, with their
-  password in the staging secret manager as `NEXGILE_LOAD_USER_PASSWORD` (Aryan arranges).
-- Staging access that can create and destroy load generators, the monthly load-testing budget, and read access to the
-  billing export (Aryan).
-- From OPS-08 itself: `infra/tofu/modules/load-generators/`, the fake model in OPS-03's staging deploy, staging
-  sign-in through OPS-03's `signIn`, server metrics from OPS-04's store, `.github/workflows/load-weekly.yml`.
+The owner moved these to #580 (sections A and D); everything else runs on the local stack:
+
+- **A.** The load people `load-0001` … `load-0200` (to `load-1000` for GA) on the account server's staging client, with
+  their password in the staging secret manager as `NEXGILE_LOAD_USER_PASSWORD`, and staging sign-in through OPS-03's
+  `signIn`; the load generators (a `load-generators` module whose egress to the staging edge needs a vulnerability
+  management exception, AWS-0104); the fake model in OPS-03's staging deploy; for L7, HND-01's `MCP_*` limits raised for
+  the run and the generators spread over 20 addresses or more; for L9, a runner inside the cluster.
+- **D.** The monthly load-testing budget, read access to the billing export, and the daily cost series
+  (`nexgile_environment_cost_daily_usd`) that `EnvironmentCostAnomaly` reads; then `cost.ts`'s list prices are replaced
+  by the export's figures.
+
+`run.ts --env staging` says which of these it is missing and sends nothing.

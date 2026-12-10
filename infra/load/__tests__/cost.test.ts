@@ -36,7 +36,7 @@ describe('the cost model (OPS-08 step 6)', () => {
     expect(perHost).toBe(7)
     expect(apiRequestsPerSecondAt70).toBe(175)
     const by = Object.fromEntries(figures.map((f) => [f.figure, f.value]))
-    const hostHour = 0.4032 * 1.12
+    const hostHour = 0.4637 * 1.12
     expect(by['Cost per active runner-hour']).toBeCloseTo(hostHour / 7 + (10 * 0.08) / 730, 4)
     expect(by['Cost per idle (stopped) workspace per month']).toBeCloseTo(10 * 0.08 + 1 * 0.05 * 2, 2)
     expect(by['Cost per 1,000 API requests']).toBeCloseTo((((hostHour / 8) * 1) / (175 * 3600)) * 1000, 5)
@@ -49,6 +49,22 @@ describe('the cost model (OPS-08 step 6)', () => {
     const table = markdownTable(figures, prices, 'test')
     expect(table.split('\n')).toHaveLength(2 + figures.length)
     expect(table).toContain('| Cost per idle (stopped) workspace per month |')
+  })
+
+  it('counts one core for the API, whatever its vCPUs, and the step-up\'s ceiling when there is one', () => {
+    const measured = measuredFrom(
+      { metrics: { 'api.rate.achieved_per_s': 600, 'api.cpu.max_ratio': 0.56 } },
+      { metrics: { 'runners.cpu.p95_cores': 0.7, 'runners.memory.p95_mib': 460 } },
+      { where: 'test', volumeUsedGib: 1, databaseCpuCores: null },
+    )
+    const one = costModel(prices, staging, measured).apiRequestsPerSecondAt70
+    expect(one).toBe(Math.round((0.7 * 600) / 0.56))
+    // a 2-vCPU instance: 70 percent is 1.4 cores, but one Bun process uses one
+    expect(costModel(prices, { ...staging, apiVcpus: 2 }, measured).apiRequestsPerSecondAt70).toBe(Math.round(600 / 0.56))
+    // the pool ran out at 600 in the step-up
+    const capped = costModel(prices, staging, { ...measured, apiMaxRequestsPerSecond: 600 })
+    expect(capped.apiRequestsPerSecondAt70).toBe(600)
+    expect(capped.figures.find((f) => f.figure === 'Cost per 1,000 API requests')!.how).toContain('database pool ran out')
   })
 
   it('says which input a result lacks', () => {

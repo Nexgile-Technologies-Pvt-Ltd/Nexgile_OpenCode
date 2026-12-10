@@ -7,14 +7,18 @@
  * - **Memory growth**: the first hour is warm-up (a quarter of a shorter run). Each service's memory is averaged over
  *   a window just after the warm-up and over the run's last window (2 minutes each locally, 10 in staging); the growth
  *   is their difference over the first. platform-api's comes from OPS-04's store (`process_resident_memory_bytes`),
- *   each load runner's from `docker stats` every 15 s. `soak.memory_growth.max_ratio` is the largest.
+ *   each load runner's is the same measure for all its processes (`docker top`, every 15 s): what the processes hold,
+ *   not the page cache their file reads leave, which `docker stats` also counts. `soak.memory_growth.max_ratio` is
+ *   the largest. Recorded beside it: each runner's growth by `docker stats`, the runner process's own JavaScript heap
+ *   (`server:getStatus`), and the steepest runner's trend over the whole run after the warm-up (MiB an hour), which
+ *   tells a slow climb from a garbage collector's swing in a short local run.
  * - **SLO alerts**: locally a ruler with OPS-04's own rules on platform-api's metrics (`driver/ruler.ts`); the SLO
  *   alerts (rules with an `slo` label) that were firing at any point after the warm-up count. In staging, `ALERTS` of
  *   OPS-04's ruler (#580).
  * - **Runner leaks**: the load runners running at the end less those the run started; after the run stops them, how
  *   many still run 2 minutes later is recorded too.
  */
-import { runnerContainers, statsOnce } from '../driver/containers.ts'
+import { processRssOnce, runnerContainers, statsOnce } from '../driver/containers.ts'
 import { GatewayRpc } from '../driver/gateway.ts'
 import { ensureLoadPeople, ensureRunningWorkspaces, localOrgs, localStack, shareWorkspace, signInAll, startLocalModel, stopWorkspaces } from '../driver/local.ts'
 import { paced } from '../driver/pace.ts'
@@ -58,6 +62,21 @@ export function growth(samples: ReadonlyArray<{ at: number; value: number }>, fr
   const last = avg(end - w, end + 1)
   if (first === null || last === null || first <= 0) return null
   return (last - first) / first
+}
+
+/** The least-squares slope of `samples` from `from` on, in value units an hour; null with fewer than 3 samples. */
+export function slopePerHour(samples: ReadonlyArray<{ at: number; value: number }>, from: number): number | null {
+  const xs = samples.filter((s) => s.at >= from)
+  if (xs.length < 3) return null
+  const mx = xs.reduce((n, s) => n + s.at, 0) / xs.length
+  const my = xs.reduce((n, s) => n + s.value, 0) / xs.length
+  let num = 0
+  let den = 0
+  for (const s of xs) {
+    num += (s.at - mx) * (s.value - my)
+    den += (s.at - mx) ** 2
+  }
+  return den > 0 ? (num / den) * 3_600_000 : null
 }
 
 export const L5: Scenario = {
@@ -165,15 +184,23 @@ export const L5: Scenario = {
           for (let waited = 0; waited < TURN_EVERY_MS && !stop.signal.aborted; waited += 1000) await Bun.sleep(1000)
         }
       })
-      // Runner memory every 15 s
+      // Runner memory every 15 s: the processes' resident memory, docker stats, the runner process's heap
       const memory = new Map<string, Array<{ at: number; value: number }>>()
+      const container = new Map<string, Array<{ at: number; value: number }>>()
+      const heap = new Map<string, Array<{ at: number; value: number }>>()
+      const push = (m: Map<string, Array<{ at: number; value: number }>>, k: string, value: number) => {
+        const list = m.get(k) ?? []
+        list.push({ at: performance.now() - t0, value })
+        m.set(k, list)
+      }
       const sampler = (async () => {
         while (!stop.signal.aborted) {
           const names = runnerContainers(workspaces.map((w) => w.id))
-          for (const s of await statsOnce(names)) {
-            const list = memory.get(s.name) ?? []
-            list.push({ at: performance.now() - t0, value: s.memoryBytes })
-            memory.set(s.name, list)
+          for (const s of await processRssOnce(names)) push(memory, s.name, s.rssBytes)
+          for (const s of await statsOnce(names)) push(container, s.name.slice(0, 12), s.memoryBytes)
+          for (const s of sessions) {
+            const status = (await s.rpc.invoke('server:getStatus').catch(() => null)) as { memory?: { heapUsed?: number } } | null
+            if (typeof status?.memory?.heapUsed === 'number') push(heap, s.name, status.memory.heapUsed)
           }
           for (let waited = 0; waited < 15_000 && !stop.signal.aborted; waited += 1000) await Bun.sleep(1000)
         }
@@ -207,7 +234,16 @@ export const L5: Scenario = {
 
       // Memory growth after the warm-up
       const growths: Record<string, number | null> = {}
-      for (const [name, samples] of memory) growths[`runner ${name}`] = growth(samples, warmupMs, endedAt, averageMs)
+      for (const [name, samples] of memory) growths[`runner ${name.slice(0, 12)}`] = growth(samples, warmupMs, endedAt, averageMs)
+      const containerGrowths = [...container].map(([name, samples]) => [name, growth(samples, warmupMs, endedAt, averageMs)] as const)
+      const heapGrowths = [...heap].map(([name, samples]) => [name, growth(samples, warmupMs, endedAt, averageMs)] as const)
+      const slopes = [...memory].map(([name, samples]) => [name.slice(0, 12), slopePerHour(samples, warmupMs)] as const)
+      const maxOfKnown = (xs: ReadonlyArray<readonly [string, number | null]>) => {
+        const known = xs.map(([, v]) => v).filter((v): v is number => v !== null)
+        return known.length ? Math.max(...known) : null
+      }
+      const ratio = (v: number | null) => (v === null ? null : Math.round(v * 10_000) / 10_000)
+      const steepest = maxOfKnown(slopes)
       const avgApi = async (at: Date) => (ctx.server.store ? maxOf(ctx.server.store, `avg_over_time(sum(process_resident_memory_bytes{${API_JOB}})[${Math.round(averageMs / 1000)}s:15s])`, at) : null)
       await ctx.settle()
       const apiFirst = await avgApi(new Date(start.getTime() + warmupMs + averageMs))
@@ -243,6 +279,9 @@ export const L5: Scenario = {
         metrics: {
           'soak.memory_growth.max_ratio': maxGrowth === null ? null : Math.round(maxGrowth * 10_000) / 10_000,
           'soak.memory_growth.api_ratio': growths['platform-api'] === null ? null : Math.round(growths['platform-api']! * 10_000) / 10_000,
+          'soak.memory_growth.container_max_ratio': ratio(maxOfKnown(containerGrowths)),
+          'soak.runner_heap_growth.max_ratio': ratio(maxOfKnown(heapGrowths)),
+          'soak.runner_rss_trend.max_mib_per_hour': steepest === null ? null : Math.round((steepest / 2 ** 20) * 10) / 10,
           'soak.slo_alerts': fired.length,
           'soak.running_runners_diff': runningAtEnd - runningAtStart,
           'soak.runners_left_after_stop': left,
@@ -258,7 +297,7 @@ export const L5: Scenario = {
           'runners.turns_completed': turnsDone,
           'runners.turns_failed': turnsFailed,
         },
-        notes: [...problems.notes(), `largest growth: ${worst ? `${worst[0]} ${worst[1] === null ? 'not measured' : `${(worst[1] * 100).toFixed(1)}%`}` : 'none'}`, ...Object.entries(growths).map(([k, v]) => `memory growth ${k}: ${v === null ? 'not measured' : `${(v * 100).toFixed(1)}%`}`)],
+        notes: [...problems.notes(), `largest growth: ${worst ? `${worst[0]} ${worst[1] === null ? 'not measured' : `${(worst[1] * 100).toFixed(1)}%`}` : 'none'}`, ...Object.entries(growths).map(([k, v]) => `memory growth ${k}: ${v === null ? 'not measured' : `${(v * 100).toFixed(1)}%`}`), ...containerGrowths.map(([k, v]) => `docker stats growth runner ${k}: ${v === null ? 'not measured' : `${(v * 100).toFixed(1)}%`}`), ...heapGrowths.map(([k, v]) => `heap growth ${k}: ${v === null ? 'not measured' : `${(v * 100).toFixed(1)}%`}`), ...slopes.map(([k, v]) => `resident memory trend runner ${k}: ${v === null ? 'not measured' : `${(v / 2 ** 20).toFixed(1)} MiB an hour`}`)],
       }
     } finally {
       stop.abort()

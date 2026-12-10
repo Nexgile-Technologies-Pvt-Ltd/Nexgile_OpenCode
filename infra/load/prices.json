@@ -5,7 +5,7 @@
   "region": "us-east-2",
   "retrieved": "2026-12-10",
   "prices": {
-    "runnerHostHourUsd": { "value": 0.4032, "what": "m7i.2xlarge on demand, an hour (8 vCPU, 32 GiB: staging's runner host_size 8-vcpu-32-gb)", "source": "https://www.doit.com/compute/spot/us-east-2/m7i.2xlarge" },
+    "runnerHostHourUsd": { "value": 0.4637, "what": "m7a.2xlarge on demand, an hour (8 vCPU, 32 GiB: staging's runner host_size 8-vcpu-32-gb, in a family with one thread per core, so each 1-vCPU sandbox owns a core; m7i.2xlarge, 0.4032, has 4 cores for the same 8 vCPUs)", "source": "https://aws-pricing.com/m7a.2xlarge.html" },
     "autoModeFeeRatio": { "value": 0.12, "what": "EKS Auto Mode's management fee on each instance, as a share of its on-demand price (AWS's own example: c6a.2xlarge, 0.03672 USD an hour on 0.306)", "source": "https://aws.amazon.com/eks/pricing/" },
     "eksClusterHourUsd": { "value": 0.1, "what": "one EKS cluster, standard support, an hour", "source": "https://aws.amazon.com/eks/pricing/" },
     "databaseMonthUsd": { "value": 94, "what": "RDS for PostgreSQL db.t4g.large, single-AZ, on demand, a month (staging's postgres.instance_size)", "source": "https://www.bytebase.com/dbcost/rds/instance/db.t4g.large/" },

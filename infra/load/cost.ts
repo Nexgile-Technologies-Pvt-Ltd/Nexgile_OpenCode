@@ -4,7 +4,7 @@
  * environment's sizes (OPS-02's terraform.tfvars). It gives the figures of docs/cloud/capacity-and-cost.md until the
  * billing export by the `nexgile:env`, `nexgile:org-id` and `nexgile:workspace-id` tags replaces them (#580 D).
  *
- *   bun infra/load/cost.ts --l1 <L1 result> --l3 <L3 result> [--volume-used-gib <n>] [--db-cores <n>] [--env staging]
+ *   bun infra/load/cost.ts --l1 <L1 result> --l3 <L3 result> [--volume-used-gib <n>] [--db-cores <n>] [--api-max-rps <n>] [--env staging]
  *
  * - **Runners per host**: RUN-09's limits are the requests (PLT-07's `RESOURCE_CLASSES`, requests equal limits), so a
  *   host fits as many runners of a class as its vCPUs and memory less the node's own share (`HOST_RESERVED`) hold.
@@ -15,7 +15,9 @@
  *   changes nothing). The used size is measured (`--volume-used-gib`).
  * - **Cost per 1,000 API requests**: L1's CPU per request at the measured rate, so the requests one API instance serves
  *   at 70 percent CPU, over that instance's hour; and the database's share the same way when its CPU was measured
- *   (`--db-cores`, the database's cores during the same L1 run).
+ *   (`--db-cores`, the database's cores during the same L1 run). platform-api is one Bun process, whose JavaScript runs
+ *   on one core (`API_PROCESS_CORES`), so an instance of more vCPUs serves no more; and when a step-up found where an
+ *   instance stops keeping its latency (`--api-max-rps`, its database pool locally), that rate bounds it too.
  * - **Fixed monthly cost**: the cluster, the database, the minimum API instances and runner hosts, the load balancer
  *   and the NAT gateways (one per zone). Observability and other outside tools are left out (their plans, OPS-04).
  *
@@ -31,6 +33,8 @@ export const HOURS_PER_MONTH = 730
 export const HOST_RESERVED = { vcpus: 1, gib: 2 }
 /** The share of an API instance's CPU the capacity is counted at (OPS-08 step 5). */
 export const API_CPU_TARGET = 0.7
+/** platform-api runs as one Bun process: its JavaScript, and so its requests, use one core at the most. */
+export const API_PROCESS_CORES = 1
 
 export interface PriceList {
   status: string
@@ -59,6 +63,8 @@ export interface Measured {
   apiCpuCores: number
   /** The database's cores during the same L1 run, when measured. */
   databaseCpuCores: number | null
+  /** The highest rate one API instance kept its latency at in a step-up, when measured (requests a second). */
+  apiMaxRequestsPerSecond?: number | null
   /** L3: one active runner's CPU (p95, cores) and memory (p95, MiB). */
   runnerCpuCores: number
   runnerMemoryMib: number
@@ -102,7 +108,8 @@ export function costModel(prices: PriceList, sizes: EnvSizes, m: Measured): { fi
   const idle = m.volumeUsedGib === null ? null : volumeGib * price(prices, 'volumeGbMonthUsd') + m.volumeUsedGib * price(prices, 'snapshotGbMonthUsd') * 2
 
   const cpuPerRequest = m.apiCpuCores / Math.max(m.apiRequestsPerSecond, Number.MIN_VALUE)
-  const rpsAt70 = (API_CPU_TARGET * sizes.apiVcpus) / cpuPerRequest
+  const byCpu = Math.min(API_CPU_TARGET * sizes.apiVcpus, API_PROCESS_CORES) / cpuPerRequest
+  const rpsAt70 = m.apiMaxRequestsPerSecond ? Math.min(byCpu, m.apiMaxRequestsPerSecond) : byCpu
   const apiHour = sizes.apiVcpus * vcpuHour
   const databaseHour = price(prices, 'databaseMonthUsd') / HOURS_PER_MONTH
   const databaseVcpus = 2
@@ -145,7 +152,7 @@ export function costModel(prices: PriceList, sizes: EnvSizes, m: Measured): { fi
       figure: 'Cost per 1,000 API requests',
       value: round(per1000, 5),
       unit: 'USD',
-      how: `L1's ${round(cpuPerRequest * 1000, 2)} ms of API CPU a request: ${Math.round(rpsAt70)} requests a second per ${sizes.apiVcpus}-vCPU instance at 70 percent${dbShare === null ? '; the database share not measured' : `, plus the database's share at its measured CPU`}`,
+      how: `L1's ${round(cpuPerRequest * 1000, 2)} ms of API CPU a request at ${Math.round(m.apiRequestsPerSecond)} requests a second: ${Math.round(rpsAt70)} requests a second per ${sizes.apiVcpus}-vCPU instance (${rpsAt70 < byCpu ? 'where its database pool ran out in the step-up' : 'at 70 percent CPU'})${dbShare === null ? '; the database share not measured' : `, plus the database's share at its measured CPU`}`,
       target: 'recorded',
     },
     { figure: 'Model cost', value: null, unit: '', how: 'zero while customers bring their own keys (RUN-11)', target: 'n/a' },
@@ -176,7 +183,7 @@ export function sizesFrom(tfvars: string, env: string): EnvSizes {
 }
 
 /** The measured inputs from an L1 and an L3 result file. */
-export function measuredFrom(l1: { environment?: Record<string, unknown>; metrics: Record<string, number | null> }, l3: { metrics: Record<string, number | null> }, extra: { where: string; volumeUsedGib: number | null; databaseCpuCores: number | null; apiVcpus?: number }): Measured {
+export function measuredFrom(l1: { environment?: Record<string, unknown>; metrics: Record<string, number | null> }, l3: { metrics: Record<string, number | null> }, extra: { where: string; volumeUsedGib: number | null; databaseCpuCores: number | null; apiVcpus?: number; apiMaxRequestsPerSecond?: number | null }): Measured {
   const need = (r: { metrics: Record<string, number | null> }, key: string) => {
     const v = r.metrics[key]
     if (typeof v !== 'number') throw new Error(`the result has no ${key}`)
@@ -191,6 +198,7 @@ export function measuredFrom(l1: { environment?: Record<string, unknown>; metric
     runnerCpuCores: need(l3, 'runners.cpu.p95_cores'),
     runnerMemoryMib: need(l3, 'runners.memory.p95_mib'),
     volumeUsedGib: extra.volumeUsedGib,
+    apiMaxRequestsPerSecond: extra.apiMaxRequestsPerSecond ?? null,
   }
 }
 
@@ -212,7 +220,7 @@ if (import.meta.main) {
   const l1Path = get('--l1')
   const l3Path = get('--l3')
   if (!l1Path || !l3Path) {
-    console.error('Usage: bun infra/load/cost.ts --l1 <L1 result> --l3 <L3 result> [--volume-used-gib <n>] [--db-cores <n>] [--env staging] [--where <text>]')
+    console.error('Usage: bun infra/load/cost.ts --l1 <L1 result> --l3 <L3 result> [--volume-used-gib <n>] [--db-cores <n>] [--api-max-rps <n>] [--env staging] [--where <text>]')
     process.exit(2)
   }
   const env = get('--env') ?? 'staging'
@@ -222,7 +230,7 @@ if (import.meta.main) {
   const l1 = JSON.parse(readFileSync(l1Path, 'utf8'))
   const l3 = JSON.parse(readFileSync(l3Path, 'utf8'))
   const where = get('--where') ?? `${l1.env} runs`
-  const measured = measuredFrom(l1, l3, { where, volumeUsedGib: optional(get('--volume-used-gib')), databaseCpuCores: optional(get('--db-cores')) })
+  const measured = measuredFrom(l1, l3, { where, volumeUsedGib: optional(get('--volume-used-gib')), databaseCpuCores: optional(get('--db-cores')), apiMaxRequestsPerSecond: optional(get('--api-max-rps')) })
   const model = costModel(prices, sizes, measured)
   console.log(markdownTable(model.figures, prices, where))
   console.log(`\n${model.runnersPerHost} small runners per ${sizes.hostVcpus}-vCPU host; ${model.apiRequestsPerSecondAt70} requests a second per API instance at 70 percent CPU (${where}); prices ${prices.cloud} ${prices.region}, read ${prices.retrieved}.`)

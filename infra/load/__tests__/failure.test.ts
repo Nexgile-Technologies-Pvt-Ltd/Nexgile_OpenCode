@@ -64,6 +64,22 @@ describe('L5 soak', () => {
     expect(growth(samples, 10_000, 99_000, 10_000)).toBeCloseTo(0.12, 5)
     expect(growth([], 0, 10, 5)).toBeNull()
   })
+
+  test('the trend is the least-squares slope after the warm-up, an hour', async () => {
+    const { slopePerHour } = await import('../scenarios/L5-soak.ts')
+    // 2 units a minute after the warm-up, with a garbage collector's swing of 10 either side
+    const samples = Array.from({ length: 120 }, (_, i) => ({ at: i * 15_000, value: (i < 20 ? 0 : 2 * (i * 15_000) / 60_000) + (i % 2 ? 10 : -10) }))
+    const slope = slopePerHour(samples, 300_000)!
+    expect(Math.abs(slope - 120)).toBeLessThan(3)
+    expect(slopePerHour(samples.slice(0, 2), 0)).toBeNull()
+  })
+
+  test('a runner\'s memory is the sum of its processes\' resident memory, not the page cache docker stats counts', async () => {
+    const { parseTopRss } = await import('../driver/containers.ts')
+    expect(parseTopRss('PID                 RSS\n532                 50220\n32667               290240\n')).toBe((50220 + 290240) * 1024)
+    expect(parseTopRss('PID RSS\n')).toBeNull()
+    expect(parseTopRss('PID COMMAND\n1 tini\n')).toBeNull()
+  })
 })
 
 describe('the soak ruler', () => {
