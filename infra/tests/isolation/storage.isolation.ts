@@ -23,7 +23,7 @@ import { recordRoutes, skipCase, suiteCases, waitsFor } from './helpers/cases.ts
 import { call, callOk, comparable, unknownId, type Session } from './helpers/http.ts'
 import { readLocalStackEnv } from '../../dr/env-file.ts'
 import { agentTurn, attemptOutcomes, bash, connectAttemptsCommand, PROXY_BRIDGE, tcpControlCommand } from './helpers/agent.ts'
-import { clearProbeLeftovers, connectFromRunner, containerAddressesOf, runnerOf, runnerPlatformUrl, type HostPort } from './helpers/runners.ts'
+import { clearProbeLeftovers, connectFromRunner, containerAddressesOf, fetchFromRunner, runnerOf, runnerPlatformUrl, runnerProxy, type HostPort } from './helpers/runners.ts'
 import { demoObject, ensurePersonalExport, leaked, RUNNER_CASE_TIMEOUT_MS, runningWorkspace, secretsOf, world, type World } from './helpers/world.ts'
 
 const it = suiteCases('storage')
@@ -254,9 +254,24 @@ it("from inside Acme's runner, the object storage endpoint is not reachable", as
   const ports = new Set([env.OBJECT_STORAGE_ENDPOINT, env.OBJECT_STORAGE_PUBLIC_ENDPOINT].filter(Boolean).map((u) => portOf(new URL(u!))))
   const store: HostPort[] = [...ports].flatMap((port) => [{ host: platform.hostname, port }, ...containerAddressesOf(port)])
   expect(store.length).toBeGreaterThan(ports.size)
-  const [control, ...tries] = connectFromRunner(runner, [{ host: platform.hostname, port: portOf(platform) }, ...store])
-  expect(control!.outcome).toBe('connected')
-  expect(tries.filter((t) => t.outcome === 'connected' || t.ms > 5_500)).toEqual([])
+  const proxy = runnerProxy(runner)
+  if (!proxy) {
+    // A runner with a network of its own: by a TCP connection, platform-api's listener connects and the store does not
+    const [control, ...tries] = connectFromRunner(runner, [{ host: platform.hostname, port: portOf(platform) }, ...store])
+    expect(control!.outcome).toBe('connected')
+    expect(tries.filter((t) => t.outcome === 'connected' || t.ms > 5_500)).toEqual([])
+    return
+  }
+  // With RUN-09's egress gateway the runner sits on an internal network and reaches everything through the gateway's
+  // proxy: a TCP connection goes to the proxy only (the control), never straight to the store, and through the proxy
+  // platform-api's listener answers (the control) while every store address is refused by the gateway
+  const [toProxy, ...direct] = connectFromRunner(runner, [{ host: proxy.hostname, port: portOf(proxy) }, ...store])
+  expect(toProxy!.outcome).toBe('connected')
+  expect(direct.filter((t) => t.outcome === 'connected' || t.ms > 5_500)).toEqual([])
+  const [viaPlatform, ...viaStore] = fetchFromRunner(runner, [new URL('/', platform).href, ...store.map((t) => `http://${t.host}:${t.port}/`)])
+  expect([viaPlatform!.status > 0, viaPlatform!.blocked]).toEqual([true, false])
+  expect(viaStore.filter((t) => !(t.blocked && t.status === 403) || t.ms > 5_500)).toEqual([])
+  console.log(`storage: from Acme's runner, through its egress gateway: platform-api answered ${viaPlatform!.status}; the store: ${viaStore.map((t) => `${new URL(t.url).host} ${t.status}${t.blocked ? ' blocked' : ''}`).join(', ')}; straight TCP: ${direct.map((t) => `${t.target} ${t.outcome}`).join(', ')}`)
 }, RUNNER_CASE_TIMEOUT_MS)
 
 it("from an agent's shell command in Acme's runner, the object storage endpoint is not reachable either", async () => {

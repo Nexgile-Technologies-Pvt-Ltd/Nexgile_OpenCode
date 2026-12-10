@@ -491,8 +491,14 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         }
         if (rows.length < Math.min(limits.batch, budget)) break
       }
-      const [pending] = await system('email.pending', (tx) => tx.named('email.pending_count')<{ n: number }>`select count(*)::int as n from email_outbox where status in ('pending', 'sending')`)
+      const at = o.now()
+      const [pending] = await system('email.pending', (tx) =>
+        tx.named('email.pending_count')<{ n: number; oldest: number | null }>`
+          select count(*)::int as n, extract(epoch from (${at}::timestamptz - min(send_after) filter (where send_after <= ${at})))::float8 as oldest
+          from email_outbox where status in ('pending', 'sending')`,
+      )
       o.metrics?.pending.set(pending?.n ?? 0)
+      o.metrics?.oldestSeconds.set(Math.max(0, pending?.oldest ?? 0))
       return summary
     },
   }

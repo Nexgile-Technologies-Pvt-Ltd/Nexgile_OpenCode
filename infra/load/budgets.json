@@ -46,30 +46,35 @@
       "thresholds": [
         { "id": "memory-growth", "metric": "soak.memory_growth.max_ratio", "op": "<=", "value": 0.1, "unit": "ratio", "source": "server", "describe": "largest memory growth of a service after the first hour" },
         { "id": "slo-alerts", "metric": "soak.slo_alerts", "op": "==", "value": 0, "unit": "count", "source": "server", "describe": "SLO alerts fired" },
-        { "id": "runner-leaks", "metric": "soak.running_runners_diff", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "running runners minus the expected count at the end" }
-      ]
+        { "id": "runner-leaks", "metric": "soak.running_runners_diff", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "running runners minus the expected count at the end" },
+        { "id": "runners-stopped", "metric": "soak.runners_left_after_stop", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "load runners still running 2 minutes after the run stopped them" }
+      ],
+      "record": ["soak.memory_growth.api_ratio", "soak.rules_in_error", "api.latency.p95_ms", "api.errors.ratio", "api.requests", "gateway.rpc_rtt.p95_ms", "gateway.rpc_failed", "gateway.reconnects", "runners.turns", "runners.turns_completed", "runners.turns_failed"]
     },
     "L6": {
       "title": "Co-editing: 200 documents with 10 editors and 5 with 25, 1 edit/s per editor",
       "thresholds": [
         { "id": "propagation-p95", "metric": "coediting.propagation.p95_ms", "op": "<=", "value": 500, "unit": "ms", "source": "driver", "describe": "edit propagation p95" },
         { "id": "diverged", "metric": "coediting.diverged_clients", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "clients whose final document hash differs" }
-      ]
+      ],
+      "record": ["coediting.documents", "coediting.editors", "coediting.edits_sent", "coediting.edits_propagated", "coediting.edits_lost", "coediting.achieved_edits_per_second", "coediting.propagation.p50_ms", "coediting.propagation.p99_ms", "coediting.propagation.max_ms", "coediting.socket_closes", "coediting.stored_differs", "coediting.propagation_server.p95_ms", "coediting.apply_server.p95_ms", "coediting.persist_server.p95_ms", "coediting.rejected_server", "coediting.connections_server_max", "api.cpu_cores_max", "api.memory_max_bytes", "driver.loop_lag.p95_ms"]
     },
     "L7": {
       "title": "MCP: 100 clients, 2 requests/s each",
       "thresholds": [
         { "id": "mcp-p95", "metric": "mcp.latency.p95_ms", "op": "<=", "value": 300, "unit": "ms", "source": "driver", "describe": "MCP latency p95" },
         { "id": "mcp-errors", "metric": "mcp.errors.ratio", "op": "<", "value": 0.001, "unit": "ratio", "source": "driver", "describe": "MCP errors" }
-      ]
+      ],
+      "record": ["mcp.clients", "mcp.calls", "mcp.errors", "mcp.achieved_per_second", "mcp.latency.p50_ms", "mcp.latency.p99_ms", "mcp.list_work_items.p95_ms", "mcp.get_work_item.p95_ms", "mcp.update_work_item_status.p95_ms", "mcp.tool_duration_server.p95_ms", "mcp.tool_calls_server", "mcp.tool_failures_server", "api.cpu_cores_max", "driver.loop_lag.p95_ms"]
     },
     "L8": {
       "title": "Failure: L1 plus L2, then one API instance and one runner host killed",
       "thresholds": [
         { "id": "api-recovery", "metric": "failure.api_recovery_ms", "op": "<=", "value": 30000, "unit": "ms", "source": "driver", "describe": "API errors back to normal" },
-        { "id": "reconnect", "metric": "failure.reconnect_ms", "op": "<=", "value": 30000, "unit": "ms", "source": "driver", "describe": "clients reconnected" },
+        { "id": "reconnect", "metric": "failure.reconnect_ms", "op": "<=", "value": 30000, "unit": "ms", "source": "driver", "describe": "clients reconnected after the API instance kill" },
         { "id": "lost-turns", "metric": "failure.lost_turns", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "turns lost on the killed host" }
-      ]
+      ],
+      "record": ["failure.api_failed_requests", "failure.host_reconnect_ms", "failure.api_tabs_dropped", "failure.host_tabs_dropped", "failure.threads", "failure.threads_resumed", "failure.thread_finished.max_ms", "failure.runners_killed", "api.latency.p95_ms", "api.requests", "gateway.rpc_calls", "gateway.rpc_failed"]
     },
     "L9": {
       "title": "Events, mail and files: 50 runners x 2 events/s, 20 uploads/s of 1 MB",
@@ -78,8 +83,12 @@
         { "id": "notifications-p95", "metric": "notifications.created.p95_ms", "op": "<=", "value": 5000, "unit": "ms", "source": "driver", "describe": "notification within its event p95" },
         { "id": "outbox-age", "metric": "email.outbox_oldest_ms", "op": "<=", "value": 120000, "unit": "ms", "source": "server", "describe": "oldest message in the email outbox" },
         { "id": "uploads-p95", "metric": "uploads.ready.p95_ms", "op": "<=", "value": 5000, "unit": "ms", "source": "driver", "describe": "upload complete to ready p95" },
-        { "id": "usage-race", "metric": "storage_usage.diff_bytes", "op": "==", "value": 0, "unit": "bytes", "source": "driver", "describe": "storage_usage minus the sum of ready objects" }
-      ]
+        { "id": "usage-race", "metric": "storage_usage.diff_bytes", "op": "==", "value": 0, "unit": "bytes", "source": "driver", "describe": "storage_usage minus the sum of ready objects" },
+        { "id": "events-errors", "metric": "events.errors", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runner event calls that failed" },
+        { "id": "notifications-missing", "metric": "notifications.missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "notifications that never reached the stream" },
+        { "id": "uploads-failed", "metric": "uploads.failed", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "uploads that did not end ready" }
+      ],
+      "record": ["events.sent", "events.accepted", "events.rejected", "events.achieved_per_second", "events.accepted.p99_ms", "notifications.expected", "notifications.received", "notifications.created.max_ms", "email.mailpit_received", "email.sent_server", "events.stored_server", "uploads.count", "uploads.achieved_per_second", "uploads.upload.p95_ms", "uploads.attachment_ready.p95_ms", "storage_usage.grew_bytes", "storage_usage.diff_after_delete_bytes"]
     },
     "GA": {
       "title": "GA: five times L1, L2, L3 and L6",

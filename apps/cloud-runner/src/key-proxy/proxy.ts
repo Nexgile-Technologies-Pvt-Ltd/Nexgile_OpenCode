@@ -18,10 +18,26 @@
  *   their own network namespace and never reach the proxy at all.
  * - The key is read from the runner's credential store for each request (`loadKey`), so a changed key is used at once.
  *
+ * RUN-23: a grant's `credential` says what goes in place of the token.
+ * - `key` (RUN-20's, the default): the key, where the token was.
+ * - `bearer`: an access token the runner mints or refreshes (a service account's, a sign-in's), as `Authorization:
+ *   Bearer`; the token's own header or query parameter is removed.
+ * - `sigv4`: AWS access keys. The agent signs with placeholder credentials whose access key id is the token
+ *   (`sigv4.ts`); the proxy drops that signature and signs the request again for the real host.
+ * A credential the provider refused (`CredentialRefused` from `load`: a revoked key, an expired secret) is answered 401
+ * `credential_refused` with the reason as `error.message`, which the agent shows: no retry would change it. When the
+ * provider answers 401 to a minted access token, the proxy drops it and mints once more: a refusal then answers that
+ * request with its reason in place of the provider's 401 (a key revoked mid-session); a new token leaves the 401 as it
+ * was, and the agent's next request uses the new token.
+ *
  * Nothing of a request is logged but its outcome (`onOutcome`): never the token, the key, a header, the path or a body.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { awsRegionOfHost, sigV4AccessKeyId, signAwsRequest, SIGV4_REQUEST_HEADERS, type AwsCredentials } from './sigv4.ts'
+import { CredentialRefused } from './token-sources.ts'
+
+export type { AwsCredentials } from './sigv4.ts'
 
 /** Where a client puts its key: the header (or query parameter) the token was found in is where the key goes. */
 const KEY_HEADERS = ['authorization', 'x-api-key', 'api-key', 'x-goog-api-key'] as const
@@ -40,6 +56,7 @@ export type KeyProxyResult =
   | 'stolen_token'
   | 'wrong_process'
   | 'no_key'
+  | 'credential_refused'
   | 'upstream_error'
   | 'bad_request'
 
@@ -59,12 +76,29 @@ export interface KeyGrantTarget {
   paths: readonly string[]
 }
 
+/**
+ * What the proxy puts in place of a grant's token (RUN-23). Each `load` runs per request: null (or a throw) is
+ * `no_key`, a `CredentialRefused` throw is `credential_refused`.
+ */
+export type GrantCredential =
+  /** A key, put where the token was (the same header or query parameter). */
+  | { kind: 'key'; load: () => Promise<string | null> }
+  /**
+   * An access token the runner mints or refreshes, sent as `Authorization: Bearer`. `rejected` is told when the
+   * provider answers 401 to one (revoked, expired early), so the next `load` mints again.
+   */
+  | { kind: 'bearer'; load: () => Promise<string | null>; rejected?: (token: string) => void }
+  /** AWS access keys: the request is signed again for `service`, in the target host's region or else `region`. */
+  | { kind: 'sigv4'; load: () => Promise<AwsCredentials | null>; service: string; region: string }
+
 export interface KeyGrantInput {
   sessionId: string
   /** Hosts (`name` or `name:port`, lower case) this grant may reach. */
   targets: ReadonlyMap<string, KeyGrantTarget>
-  /** The real key, read when a request comes (null: the connection has none now). */
-  loadKey: () => Promise<string | null>
+  /** The real key, read when a request comes (null: the connection has none now). Shorthand for a `key` credential. */
+  loadKey?: () => Promise<string | null>
+  /** What goes in place of the token (RUN-23); `loadKey` when not given. */
+  credential?: GrantCredential
   /** The agent process, once known: looked at first when finding which process a connection comes from. */
   pid?: () => number | undefined
 }
@@ -83,6 +117,7 @@ interface Grant {
   route: string
   digest: Buffer
   input: KeyGrantInput
+  credential: GrantCredential
 }
 
 /** Which process a loopback connection from `peerPort` comes from: its environment, or null when none is found. */
@@ -111,11 +146,19 @@ export interface KeyProxy {
 
 const digestOf = (token: string): Buffer => createHash('sha256').update(token).digest()
 
-/** Where the token is in a request: the header's name (or `query:key`) and the token. */
+/**
+ * Where the token is in a request: the header's name (or `query:key`, or `sigv4` for an AWS signature whose access
+ * key id it is) and the token.
+ */
 function findToken(req: Request, url: URL): { carrier: string; token: string } | null {
   for (const name of KEY_HEADERS) {
     const value = req.headers.get(name)
     if (!value) continue
+    if (name === 'authorization' && /^AWS4-HMAC-SHA256\s/i.test(value)) {
+      const keyId = sigV4AccessKeyId(value)
+      if (keyId) return { carrier: 'sigv4', token: keyId }
+      continue
+    }
     const token = name === 'authorization' ? value.replace(/^Bearer\s+/i, '') : value
     if (token) return { carrier: name, token: token.trim() }
   }
@@ -214,10 +257,15 @@ export function procPeerEnviron(root: number = process.pid, cacheSize = 512): Pe
   }
 }
 
-/** Whether a request path (after the host) is under one of `prefixes`: no encoded dot or slash, which a server may decode. */
+/**
+ * Whether a request path (after the host) is under one of `prefixes`: no encoded dot or slash, which a server may
+ * decode, unless `/` (every path) is allowed and there is no prefix to leave (a Bedrock model id that is an ARN is
+ * one path segment with encoded slashes).
+ */
 export function pathAllowed(path: string, prefixes: readonly string[]): boolean {
+  if (prefixes.includes('/')) return path.startsWith('/')
   if (/%2e|%2f|%5c/i.test(path) || path.includes('\\')) return false
-  return prefixes.some(prefix => prefix === '/' || path === prefix || path.startsWith(`${prefix}/`))
+  return prefixes.some(prefix => path === prefix || path.startsWith(`${prefix}/`))
 }
 
 export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProxy> {
@@ -272,25 +320,21 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
           return deny(401, 'wrong_process', sessionId)
         }
       }
-      let key: string | null = null
+      const { credential } = grant
+      // A key has nowhere to go in an AWS signature: only a `sigv4` grant takes one
+      if (found?.carrier === 'sigv4' && credential.kind !== 'sigv4') return deny(400, 'bad_request', sessionId)
+      let secret: string | AwsCredentials | null = null
       if (found) {
         try {
-          key = await grant.input.loadKey()
-        } catch {
-          key = null
+          secret = await credential.load()
+        } catch (error) {
+          if (error instanceof CredentialRefused) {
+            outcome({ result: 'credential_refused', sessionId })
+            return Response.json({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: error.message } }, { status: 401 })
+          }
+          secret = null
         }
-        if (!key) return deny(502, 'no_key', sessionId)
-      }
-
-      const headers = new Headers()
-      for (const [name, value] of req.headers) {
-        if (!HOP_BY_HOP.has(name.toLowerCase())) headers.set(name, value)
-      }
-      const upstreamUrl = new URL(`${target.origin}${path}`)
-      for (const [name, value] of url.searchParams) upstreamUrl.searchParams.append(name, value)
-      if (found && key) {
-        if (found.carrier === 'query:key') upstreamUrl.searchParams.set('key', key)
-        else headers.set(found.carrier, found.carrier === 'authorization' ? `Bearer ${key}` : key)
+        if (!secret) return deny(502, 'no_key', sessionId)
       }
 
       let body: ArrayBuffer | undefined
@@ -301,12 +345,57 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
           return deny(400, 'bad_request', sessionId)
         }
       }
+
+      let headers = new Headers()
+      for (const [name, value] of req.headers) {
+        if (!HOP_BY_HOP.has(name.toLowerCase())) headers.set(name, value)
+      }
+      const upstreamUrl = new URL(`${target.origin}${path}`)
+      for (const [name, value] of url.searchParams) upstreamUrl.searchParams.append(name, value)
+      if (found && secret) {
+        if (credential.kind === 'key' && typeof secret === 'string') {
+          if (found.carrier === 'query:key') upstreamUrl.searchParams.set('key', secret)
+          else headers.set(found.carrier, found.carrier === 'authorization' ? `Bearer ${secret}` : secret)
+        } else if (credential.kind === 'bearer' && typeof secret === 'string') {
+          if (found.carrier === 'query:key') upstreamUrl.searchParams.delete('key')
+          else headers.delete(found.carrier)
+          headers.set('authorization', `Bearer ${secret}`)
+        } else if (credential.kind === 'sigv4' && typeof secret === 'object') {
+          if (found.carrier === 'query:key') upstreamUrl.searchParams.delete('key')
+          else headers.delete(found.carrier)
+          for (const name of SIGV4_REQUEST_HEADERS) headers.delete(name)
+          try {
+            headers = await signAwsRequest({ method: req.method, url: upstreamUrl, headers, ...(body ? { body } : {}) }, {
+              credentials: secret,
+              region: awsRegionOfHost(host) ?? credential.region,
+              service: credential.service,
+            })
+          } catch {
+            return deny(502, 'no_key', sessionId)
+          }
+        } else {
+          return deny(502, 'no_key', sessionId)
+        }
+      }
       const addedMs = performance.now() - arrived
       let upstream: Response
       try {
         upstream = await upstreamFetch(upstreamUrl, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', signal: req.signal })
       } catch {
         return deny(502, 'upstream_error', sessionId)
+      }
+      if (found && upstream.status === 401 && credential.kind === 'bearer' && typeof secret === 'string' && credential.rejected) {
+        // The provider refused the minted token: mint once more, so a revoked credential is named in this answer
+        credential.rejected(secret)
+        try {
+          await credential.load()
+        } catch (error) {
+          if (error instanceof CredentialRefused) {
+            await upstream.body?.cancel().catch(() => {})
+            outcome({ result: 'credential_refused', sessionId })
+            return Response.json({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: error.message } }, { status: 401 })
+          }
+        }
       }
       outcome({ result: found ? 'forwarded' : 'forwarded_anonymous', sessionId, status: upstream.status, addedMs })
       const out = new Headers()
@@ -326,9 +415,11 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
   return {
     port,
     grant(input) {
+      const credential: GrantCredential | undefined = input.credential ?? (input.loadKey ? { kind: 'key', load: input.loadKey } : undefined)
+      if (!credential) throw new Error('A key proxy grant needs a credential (loadKey or credential).')
       const route = randomBytes(16).toString('hex')
       const token = `nxkp_${randomBytes(32).toString('base64url')}`
-      grants.set(route, { route, digest: digestOf(token), input })
+      grants.set(route, { route, digest: digestOf(token), input, credential })
       return {
         token,
         baseUrl: `http://127.0.0.1:${port}/k/${route}`,

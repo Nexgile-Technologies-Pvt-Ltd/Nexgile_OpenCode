@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { parseError } from '../errors.ts'
+import { keyProxyRefusalReason, parseError } from '../errors.ts'
 
 describe('parseError proxy interception handling', () => {
   it('maps interceptor proxy marker message to proxy_error', () => {
@@ -67,5 +67,29 @@ describe('parseError tool-support classification', () => {
       const parsed = parseError(new Error(message))
       expect(parsed.code).toBe('model_no_tool_support')
     }
+  })
+})
+
+describe('parseError: a credential the cloud\'s key proxy says the provider refused (RUN-23)', () => {
+  const REASON = 'Google refused the connection\'s service account key (invalid_grant: Invalid JWT Signature.). The key may have been deleted or its account disabled: paste a current key in the connection.'
+  const body = JSON.stringify({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: REASON } })
+
+  it('shows the proxy\'s reason as invalid credentials, with no retry (not a network error, not a token to refresh)', () => {
+    // As the Pi SDK passes it on (the body), and as the Claude CLI prints it (status, then body)
+    for (const text of [body, `401 ${body}`, `API Error: 401 ${body}`]) {
+      const parsed = parseError(new Error(text))
+      expect(parsed.code, text).toBe('invalid_credentials')
+      expect(parsed.message).toBe(REASON)
+      expect(parsed.canRetry).toBe(false)
+      expect(parsed.originalError).toBe(text)
+    }
+  })
+
+  it('reads the reason with escapes, and nothing from other key proxy answers or a lookalike', () => {
+    expect(keyProxyRefusalReason(JSON.stringify({ type: 'key_proxy', code: 'credential_refused', message: 'say "no" \\ then \u00e9' }))).toBe('say "no" \\ then \u00e9')
+    expect(keyProxyRefusalReason(JSON.stringify({ error: { type: 'key_proxy', code: 'wrong_process' } }))).toBeNull()
+    expect(keyProxyRefusalReason(JSON.stringify({ type: 'key_proxy', code: 'credential_refused', message: ' ' }))).toBeNull()
+    expect(keyProxyRefusalReason('credential_refused: connection reset')).toBeNull()
+    expect(parseError(new Error(JSON.stringify({ error: { type: 'key_proxy', code: 'wrong_process' } }))).code).not.toBe('invalid_credentials')
   })
 })

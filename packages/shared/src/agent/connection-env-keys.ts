@@ -55,6 +55,9 @@ export const CLAUDE_VERTEX_ENV_KEYS = [
   'ANTHROPIC_VERTEX_PROJECT_ID',
   'CLOUD_ML_REGION',
   'GOOGLE_APPLICATION_CREDENTIALS',
+  // The cloud's key proxy (RUN-23): its address for Vertex AI, and the CLI's own Google sign-in skipped
+  'ANTHROPIC_VERTEX_BASE_URL',
+  'CLAUDE_CODE_SKIP_VERTEX_AUTH',
 ] as const
 
 /** Env the Claude Agent SDK reads for Claude on Microsoft Foundry (COW-03). */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { PiAgent } from '../pi-agent.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import { AbortReason } from '../core/session-lifecycle.ts'
+import { KeyBrokerRefusal } from '../key-broker.ts'
 
 function createConfig(): BackendConfig {
   return {
@@ -145,6 +146,23 @@ describe('PiAgent recovery state on abort', () => {
     expect(adapter.isHoldingTurn).toBe(false)
     expect(adapter.shouldCompleteQueue(true)).toBe(true)
 
+    agent.destroy()
+  })
+})
+
+describe('PiAgent: a connection the cloud cannot use (RUN-20, RUN-23)', () => {
+  it('shows the refusal\'s reason as invalid credentials, with no retry, whatever words it holds', () => {
+    const agent = new PiAgent(createConfig())
+    // "service account" once read as a service outage, "connection" as a network error
+    for (const reason of [
+      'Google refused the connection\'s service account key (invalid_grant: Invalid JWT Signature.). The key may have been deleted or its account disabled: paste a current key in the connection.',
+      'Vertex (stand-in) uses a Google key file or the Google sign-in of the computer it runs on, which the cloud does not have',
+    ]) {
+      const parsed = agent.parsePiError(new KeyBrokerRefusal(reason))
+      expect(parsed).toMatchObject({ code: 'invalid_credentials', title: 'Invalid Credentials', message: reason, canRetry: false, originalError: reason })
+    }
+    // Other errors are read as before
+    expect(agent.parsePiError(new Error('503 service unavailable')).code).toBe('service_error')
     agent.destroy()
   })
 })

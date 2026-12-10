@@ -11,6 +11,7 @@ import {
   getCatalogProvider,
   isCatalogProviderId,
   VERTEX_1M_CONTEXT_MODEL_IDS,
+  vertexEndpoint,
   vertexUses1MContext,
   parseProviderModelList,
 } from '../provider-catalog.ts'
@@ -202,5 +203,28 @@ describe('Vertex 1M context window (Beta)', () => {
     expect(vertexUses1MContext({ ...vertex, enable1MContext: false }, 'claude-sonnet-4-6')).toBe(false)
     expect(vertexUses1MContext({ ...vertex, family: 'gemini' }, 'claude-sonnet-4-6')).toBe(false)
     expect(vertexUses1MContext(undefined, 'claude-sonnet-4-6')).toBe(false)
+  })
+})
+
+describe('vertexEndpoint (RUN-23)', () => {
+  it('is the region\'s host and the project\'s location path; global has no region in its host', () => {
+    expect(vertexEndpoint('my-project-1', 'europe-west4')).toEqual({
+      host: 'europe-west4-aiplatform.googleapis.com',
+      apiBase: 'https://europe-west4-aiplatform.googleapis.com/v1',
+      locationBase: 'https://europe-west4-aiplatform.googleapis.com/v1/projects/my-project-1/locations/europe-west4',
+      projectId: 'my-project-1',
+      region: 'europe-west4',
+    })
+    expect(vertexEndpoint(' p ', 'global')).toMatchObject({ host: 'aiplatform.googleapis.com', locationBase: 'https://aiplatform.googleapis.com/v1/projects/p/locations/global' })
+    expect(vertexEndpoint('example.com:my-project', 'us-east5')?.locationBase).toBe('https://us-east5-aiplatform.googleapis.com/v1/projects/example.com:my-project/locations/us-east5')
+  })
+
+  it('is null for a project or region that could change the host or path', () => {
+    for (const region of ['us-central1.attacker.example', 'us-central1/', 'localhost', '', undefined, 'US-CENTRAL1']) {
+      expect(vertexEndpoint('p', region), String(region)).toBeNull()
+    }
+    for (const project of ['', 'a/b', '../x', 'p?x=1', 'p#x', 'P', 'p-', undefined]) {
+      expect(vertexEndpoint(project, 'us-central1'), String(project)).toBeNull()
+    }
   })
 })

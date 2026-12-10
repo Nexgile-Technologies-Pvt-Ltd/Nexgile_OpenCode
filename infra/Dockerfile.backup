@@ -73,11 +73,14 @@ RUN bun build /app/infra/dr/drill.ts --target=bun --outfile=/out/drill.js
 # PostgreSQL 16's image, for pg_dump 16 (the server's major version, OPS-02's postgres module). The same digest as
 # the local stack's database (infra/compose.yaml), so Dependabot moves both.
 FROM postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
-# Debian's security and point-release updates, as in Dockerfile.api.
+# Debian's security and point-release updates, as in Dockerfile.api. The base image's gosu goes: only its entrypoint
+# (dropped below) uses it to leave root, this image starts as the postgres user, and it is a Go binary whose
+# standard library Trivy holds to the release gate on its own schedule.
 RUN set -eu; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
-    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb; \
+    rm -f /usr/local/bin/gosu
 COPY --from=deps /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=build /out/dump-job.js /out/drill.js /app/
 # What the drill's check compares a restored copy with: the release's migrations and the tables list.

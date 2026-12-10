@@ -137,6 +137,36 @@ export interface VertexConnectionConfig {
   enable1MContext?: boolean
 }
 
+/** Google Cloud region names (`us-central1`, `northamerica-northeast2`) and `global` (the cloud setup's own rule). */
+const VERTEX_REGION_NAME = /^(?:global|[a-z]+-[a-z]+\d{1,2})$/
+/** Google Cloud project ids (`my-project-123`, a legacy `example.com:my-project`): nothing a path could carry. */
+const VERTEX_PROJECT_ID = /^(?:[a-z][a-z0-9.-]*:)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
+
+/** Where Vertex AI is called for a project and region (RUN-23). */
+export interface VertexEndpoint {
+  /** `<region>-aiplatform.googleapis.com`, or `aiplatform.googleapis.com` for `global`. */
+  host: string
+  /** `https://<host>/v1`: the Claude CLI's `ANTHROPIC_VERTEX_BASE_URL`. */
+  apiBase: string
+  /** `https://<host>/v1/projects/<project>/locations/<region>`: every model of the project in the region is under it. */
+  locationBase: string
+  projectId: string
+  region: string
+}
+
+/**
+ * RUN-23: the Vertex AI endpoint of a project in a region, as Google's clients call it, or null when the project id or
+ * region is not one Google would accept (so it cannot change the host or path).
+ */
+export function vertexEndpoint(projectId: string | undefined, region: string | undefined): VertexEndpoint | null {
+  const project = projectId?.trim() ?? ''
+  const location = region?.trim() ?? ''
+  if (!VERTEX_PROJECT_ID.test(project) || !VERTEX_REGION_NAME.test(location)) return null
+  const host = location === 'global' ? 'aiplatform.googleapis.com' : `${location}-aiplatform.googleapis.com`
+  const apiBase = `https://${host}/v1`
+  return { host, apiBase, locationBase: `${apiBase}/projects/${project}/locations/${location}`, projectId: project, region: location }
+}
+
 /** Claude models on Vertex AI with the 1M context window beta (as the reference's `VERTEX_1M_CONTEXT_MODEL_IDS`). */
 export const VERTEX_1M_CONTEXT_MODEL_IDS: readonly string[] = [
   'claude-sonnet-4@20250514',

@@ -2,12 +2,24 @@
  * RUN-20 (#571): the runner's key broker. Which hosts and paths a grant reaches, which connections are refused (their
  * credential cannot go through the proxy), the token rotating with the session's connection, and a whole Pi-style round
  * trip through the proxy to a fake provider.
+ *
+ * RUN-23 (#584): Amazon Bedrock. Access keys get a `sigv4` grant on the connection's runtime endpoint alone (its
+ * region's, or its VPC endpoint), and a round trip is signed with the real keys; a Bedrock API key is a key grant on
+ * the same endpoint; an AWS profile or the machine's environment is still refused. Vertex AI with a pasted service
+ * account key: a `bearer` grant on the project's location, whose round trip (the agent's token as Gemini's API key)
+ * reaches a Google stand-in with an access token the runner minted; a key Google refuses fails the grant with Google's
+ * reason, and a key file or sign-in on a computer is still refused.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { KeyBrokerRefusal, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
+import { generateKeyPairSync } from 'node:crypto'
+import { KeyBrokerRefusal, KEY_PROXY_PLACEHOLDER_AWS_SECRET, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
+import { GOOGLE_TOKEN_URI, startFakeGoogle, type FakeGoogle } from '../../__tests__/helpers/fake-google.ts'
+import { receivedRequest, verifySigV4, type ReceivedRequest } from '../../__tests__/helpers/sigv4-verify.ts'
 import { createRunnerKeyBroker, credentialRefusal, grantTargets } from '../broker.ts'
-import { startKeyProxy, type KeyProxy } from '../proxy.ts'
+import { startKeyProxy, type AwsCredentials, type KeyProxy } from '../proxy.ts'
+import { signAwsRequest } from '../sigv4.ts'
+import { NO_STAND_INS, withStandIns } from '../stand-ins.ts'
 
 const conn = (over: Partial<LlmConnection>): LlmConnection => ({
   slug: 'c',
@@ -46,16 +58,44 @@ describe('grant targets', () => {
   })
 })
 
+describe('provider stand-ins (RUN-23 tests)', () => {
+  it('a stood-in https host keeps its name in the grant and reaches the stand-in; http hosts and other hosts do not', async () => {
+    const standIns = new Map([['europe-west4-aiplatform.googleapis.com', 'http://127.0.0.1:1'], ['127.0.0.1:4120', 'http://127.0.0.1:2']])
+    expect(Object.fromEntries(grantTargets(['https://europe-west4-aiplatform.googleapis.com/v1/projects/p/locations/l', 'https://api.deepseek.com', 'http://127.0.0.1:4120/v1'], ['127.0.0.1:4120'], standIns))).toEqual({
+      'europe-west4-aiplatform.googleapis.com': { origin: 'http://127.0.0.1:1', paths: ['/v1/projects/p/locations/l'] },
+      'api.deepseek.com': { origin: 'https://api.deepseek.com', paths: ['/'] },
+      '127.0.0.1:4120': { origin: 'http://127.0.0.1:4120', paths: ['/v1'] },
+    })
+    const seen: string[] = []
+    const record = (async (input: string | URL | Request) => {
+      seen.push(typeof input === 'string' ? input : input instanceof URL ? input.toString() : `${input.method} ${input.url}`)
+      return new Response('ok')
+    }) as typeof fetch
+    const stood = withStandIns(record, new Map([['oauth2.googleapis.com', 'http://127.0.0.1:9']]))
+    await stood('https://oauth2.googleapis.com/token?x=1')
+    await stood(new Request('https://OAuth2.googleapis.com/token', { method: 'POST', body: 'a=b' }))
+    await stood('http://oauth2.googleapis.com/token')
+    await stood('https://api.deepseek.com/v1')
+    expect(seen).toEqual(['http://127.0.0.1:9/token?x=1', 'POST http://127.0.0.1:9/token', 'http://oauth2.googleapis.com/token', 'https://api.deepseek.com/v1'])
+    expect(withStandIns(record, NO_STAND_INS)).toBe(record)
+  })
+})
+
 describe('which connections the cloud refuses', () => {
-  it('a key connection passes; sign-ins and request-signing credentials are refused', () => {
+  it('a key connection, Bedrock\'s access keys and Vertex AI\'s pasted key pass; sign-ins and credentials the runner cannot stand in for are refused', () => {
     expect(credentialRefusal(conn({ authType: 'api_key' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'api_key_with_endpoint' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'bearer_token' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'none' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'oauth' }))).toContain('oauth sign-in')
-    expect(credentialRefusal(conn({ authType: 'iam_credentials', piAuthProvider: 'amazon-bedrock' }))).toContain('Amazon Bedrock')
-    expect(credentialRefusal(conn({ authType: 'api_key', piAuthProvider: 'amazon-bedrock' }))).toContain('Amazon Bedrock')
-    expect(credentialRefusal(conn({ authType: 'service_account_file', vertex: { projectId: 'p', family: 'gemini' } as LlmConnection['vertex'] }))).toContain('Vertex AI')
+    // RUN-23: Bedrock's access keys and API key go through the proxy; a profile or the machine's environment cannot
+    expect(credentialRefusal(conn({ authType: 'iam_credentials', piAuthProvider: 'amazon-bedrock' }))).toBeNull()
+    expect(credentialRefusal(conn({ authType: 'api_key', piAuthProvider: 'amazon-bedrock' }))).toBeNull()
+    expect(credentialRefusal(conn({ authType: 'environment', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { profile: 'dev' } } }))).toContain('AWS profile or environment')
+    expect(credentialRefusal(conn({ authType: 'iam_credentials' }))).toContain('iam credentials sign-in')
+    // RUN-23: Vertex AI's pasted service account key is minted with by the runner; a computer's key file or gcloud sign-in is not there
+    expect(credentialRefusal(conn({ authType: 'service_account_file', vertex: { projectId: 'p', family: 'gemini' } as LlmConnection['vertex'] }))).toBeNull()
+    expect(credentialRefusal(conn({ authType: 'environment', vertex: { projectId: 'p', family: 'claude' } as LlmConnection['vertex'] }))).toContain('Google key file or the Google sign-in')
     expect(credentialRefusal(conn({ authType: 'api_key', credentialsPath: '/home/u/.qwen/oauth_creds.json' }))).toContain('sign-in file')
     expect(credentialRefusal(conn({ authType: 'environment', foundry: { resource: 'r' } as LlmConnection['foundry'] }))).toContain('Entra ID')
     expect(credentialRefusal(conn({ authType: 'api_key', foundry: { resource: 'r' } as LlmConnection['foundry'] }))).toBeNull()
@@ -169,4 +209,204 @@ describe('a connection test (an unsaved connection)', () => {
     grant?.revoke()
     await expect(broker.grant(req)).rejects.toBeInstanceOf(KeyBrokerRefusal)
   })
+})
+
+describe('Amazon Bedrock grants (RUN-23)', () => {
+  let proxy: KeyProxy
+  let upstream: ReturnType<typeof Bun.serve>
+  let upHost: string
+  const seen: ReceivedRequest[] = []
+  const KEYS: AwsCredentials & { region?: string } = { accessKeyId: ['AKIA', 'BROKER23', 'EXAMPLE1'].join(''), secretAccessKey: ['broker23', 'x'.repeat(30)].join('/'), region: 'eu-central-1' }
+  const connections: Record<string, LlmConnection> = {}
+
+  beforeAll(async () => {
+    upstream = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async req => { seen.push(await receivedRequest(req)); return Response.json({ ok: true }) } })
+    upHost = `127.0.0.1:${upstream.port}`
+    connections.iam = conn({ slug: 'iam', authType: 'iam_credentials', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { region: 'us-west-2' } } })
+    connections.vpc = conn({ slug: 'vpc', authType: 'iam_credentials', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { vpcEndpoint: `http://${upHost}` } } })
+    connections.bkey = conn({ slug: 'bkey', authType: 'api_key', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { region: 'ap-northeast-1' } } })
+    connections.profile = conn({ slug: 'profile', authType: 'environment', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { profile: 'dev' } } })
+    proxy = await startKeyProxy({ peerEnviron: false })
+  })
+  afterAll(async () => {
+    await proxy.stop()
+    upstream.stop(true)
+  })
+
+  const broker = (aws?: (slug: string) => Promise<(AwsCredentials & { region?: string }) | null>) => createRunnerKeyBroker({
+    proxy,
+    connection: slug => connections[slug] ?? null,
+    loadKey: async slug => (slug === 'bkey' ? 'bedrock-api-key-0001' : null),
+    ...(aws ? { loadAwsCredentials: aws } : {}),
+    piBaseUrls: provider => (provider === 'amazon-bedrock' ? ['https://bedrock-runtime.us-east-1.amazonaws.com'] : []),
+    httpHosts: [upHost],
+  })
+
+  it('access keys: a grant on the runtime endpoint alone, in the keys\' region', async () => {
+    const b = broker(async slug => (slug === 'iam' ? KEYS : null))
+    const grant = (await b.grant({ sessionId: 'b1', connectionSlug: 'iam', backend: 'pi', piProvider: 'amazon-bedrock' }))!
+    expect(grant.hosts).toEqual(['bedrock-runtime.eu-central-1.amazonaws.com'])
+    expect(grant.proxied('https://bedrock-runtime.eu-central-1.amazonaws.com/model/m/converse-stream')).toBe(`${grant.proxyUrl}/bedrock-runtime.eu-central-1.amazonaws.com/model/m/converse-stream`)
+    expect(grant.proxied('https://bedrock-runtime.us-east-1.amazonaws.com/model/m/converse-stream')).toBeNull()
+    grant.revoke()
+  })
+
+  it('a VPC endpoint: requests signed with the real keys in the keys\' region reach it', async () => {
+    const b = broker(async () => KEYS)
+    const grant = (await b.grant({ sessionId: 'b2', connectionSlug: 'vpc', backend: 'pi', piProvider: 'amazon-bedrock' }))!
+    expect(grant.hosts).toEqual([upHost])
+    const url = new URL(grant.proxied(`http://${upHost}/model/m/converse-stream`)!)
+    const headers = await signAwsRequest({ method: 'POST', url, headers: new Headers({ 'content-type': 'application/json' }), body: new TextEncoder().encode('{}').buffer as ArrayBuffer }, {
+      credentials: { accessKeyId: grant.token, secretAccessKey: KEY_PROXY_PLACEHOLDER_AWS_SECRET }, region: 'eu-central-1', service: 'bedrock',
+    })
+    seen.length = 0
+    expect((await fetch(url, { method: 'POST', headers, body: '{}' })).status).toBe(200)
+    expect(verifySigV4(seen[0]!, { ...KEYS, region: 'eu-central-1', service: 'bedrock' })).toMatchObject({ ok: true })
+    grant.revoke()
+  })
+
+  it('a Bedrock API key is a key grant on the region\'s endpoint', async () => {
+    const grant = (await broker().grant({ sessionId: 'b3', connectionSlug: 'bkey', backend: 'pi', piProvider: 'amazon-bedrock' }))!
+    expect(grant.hosts).toEqual(['bedrock-runtime.ap-northeast-1.amazonaws.com'])
+    grant.revoke()
+  })
+
+  it('refuses a profile, keys that are not saved, and a runner that cannot read them', async () => {
+    await expect(broker(async () => KEYS).grant({ sessionId: 'b4', connectionSlug: 'profile', backend: 'pi', piProvider: 'amazon-bedrock' })).rejects.toThrow('AWS profile or environment')
+    await expect(broker(async () => null).grant({ sessionId: 'b4', connectionSlug: 'iam', backend: 'pi', piProvider: 'amazon-bedrock' })).rejects.toThrow('no AWS access keys saved')
+    await expect(broker().grant({ sessionId: 'b4', connectionSlug: 'iam', backend: 'pi', piProvider: 'amazon-bedrock' })).rejects.toThrow('cannot read')
+    expect(proxy.size()).toBe(0)
+  })
+})
+
+describe('Vertex AI grants (RUN-23)', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const EMAIL = 'broker23@my-project-1.iam.gserviceaccount.com'
+  const KEY_JSON = JSON.stringify({ type: 'service_account', project_id: 'my-project-1', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), client_email: EMAIL, token_uri: GOOGLE_TOKEN_URI })
+  const HOST = 'europe-west4-aiplatform.googleapis.com'
+  const LOCATION = `https://${HOST}/v1/projects/my-project-1/locations/europe-west4`
+  let proxy: KeyProxy
+  let google: FakeGoogle
+  const connections: Record<string, LlmConnection> = {}
+  const vertex = (over: Partial<NonNullable<LlmConnection['vertex']>>) => ({ projectId: 'my-project-1', region: 'europe-west4', family: 'gemini', ...over }) as LlmConnection['vertex']
+
+  beforeAll(async () => {
+    google = await startFakeGoogle({ clientEmail: EMAIL, publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }).toString(), projectId: 'my-project-1', location: 'europe-west4', reply: 'from vertex' })
+    connections.gemini = conn({ slug: 'gemini', authType: 'service_account_file', piAuthProvider: 'google-vertex', vertex: vertex({}) })
+    connections.claude = conn({ slug: 'claude', providerType: 'anthropic', authType: 'service_account_file', vertex: vertex({ region: 'global', family: 'claude' }) })
+    connections.nokey = conn({ slug: 'nokey', authType: 'service_account_file', piAuthProvider: 'google-vertex', vertex: vertex({}) })
+    connections.mars = conn({ slug: 'mars', authType: 'service_account_file', piAuthProvider: 'google-vertex', vertex: vertex({ region: 'Mars Base 1' }) })
+    connections.gcloud = conn({ slug: 'gcloud', authType: 'environment', piAuthProvider: 'google-vertex', vertex: vertex({}) })
+    proxy = await startKeyProxy({ peerEnviron: false })
+  })
+  afterAll(async () => {
+    await proxy.stop()
+    await google.close()
+  })
+
+  const broker = (opts: { loader?: boolean; fetch?: typeof fetch; google?: FakeGoogle } = {}) => {
+    const at = (opts.google ?? google).url
+    return createRunnerKeyBroker({
+      proxy,
+      connection: slug => connections[slug] ?? null,
+      loadKey: async () => null,
+      ...(opts.loader === false ? {} : { loadServiceAccount: async (slug: string) => (slug === 'nokey' ? null : KEY_JSON) }),
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+      piBaseUrls: () => [],
+      standIns: new Map([['oauth2.googleapis.com', at], [HOST, at], ['aiplatform.googleapis.com', at]]),
+    })
+  }
+
+  it('a grant on the project\'s location alone; the agent\'s token as Gemini\'s API key reaches Google as a minted access token', async () => {
+    const b = broker()
+    const minted = google.issued.length
+    const grant = (await b.grant({ sessionId: 'v1', connectionSlug: 'gemini', backend: 'pi', piProvider: 'google-vertex' }))!
+    // Minted when the session starts, so a refused key is known at once
+    expect(google.issued).toHaveLength(minted + 1)
+    expect(grant.hosts).toEqual([HOST])
+    const url = grant.proxied(`${LOCATION}/publishers/google/models/gemini-2.5-flash:streamGenerateContent?alt=sse`)!
+    expect(url).toBe(`${grant.proxyUrl}/${HOST}/v1/projects/my-project-1/locations/europe-west4/publishers/google/models/gemini-2.5-flash:streamGenerateContent?alt=sse`)
+    // Another project or location on the same host is not granted: the proxy refuses the path
+    for (const other of ['/v1/projects/other-project/locations/europe-west4', '/v1/projects/my-project-1/locations/us-central1']) {
+      const res = await fetch(grant.proxied(`https://${HOST}${other}/publishers/google/models/m:streamGenerateContent`)!, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })
+      expect(res.status, other).toBe(403)
+      expect(await res.json()).toEqual({ error: { type: 'key_proxy', code: 'path_not_allowed' } })
+    }
+    const body = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] })
+    for (let i = 0; i < 2; i++) {
+      const res = await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': grant.token, 'content-type': 'application/json' }, body })
+      expect(res.status).toBe(200)
+      expect(await res.text()).toContain('"text":"from "')
+    }
+    const [first, second] = google.requests.slice(-2)
+    for (const seen of [first!, second!]) {
+      expect(seen.accepted).toBe(true)
+      expect(seen.headers.authorization).toBe(`Bearer ${google.issued.at(-1)}`)
+      expect(seen.headers['x-goog-api-key']).toBeUndefined()
+      expect(JSON.stringify(seen)).not.toContain(grant.token)
+    }
+    // One token for the session start and both requests
+    expect(google.issued).toHaveLength(minted + 1)
+    grant.revoke()
+  })
+
+  it('Claude on Vertex AI: a grant on the global host\'s location', async () => {
+    const grant = (await broker().grant({ sessionId: 'v2', connectionSlug: 'claude', backend: 'claude', baseUrl: 'https://aiplatform.googleapis.com/v1/projects/my-project-1/locations/global' }))!
+    expect(grant.hosts).toEqual(['aiplatform.googleapis.com'])
+    expect(grant.proxied('https://aiplatform.googleapis.com/v1/projects/my-project-1/locations/global/publishers/anthropic/models/claude-sonnet-4-5:streamRawPredict')).not.toBeNull()
+    grant.revoke()
+  })
+
+  it('refuses a key file or sign-in on a computer, no key saved, a runner that cannot read keys, and a region Vertex AI does not have', async () => {
+    await expect(broker().grant({ sessionId: 'v3', connectionSlug: 'gcloud', backend: 'pi', piProvider: 'google-vertex' })).rejects.toThrow('Google key file or the Google sign-in')
+    await expect(broker().grant({ sessionId: 'v3', connectionSlug: 'nokey', backend: 'pi', piProvider: 'google-vertex' })).rejects.toThrow('no Vertex AI service account key saved')
+    await expect(broker({ loader: false }).grant({ sessionId: 'v3', connectionSlug: 'gemini', backend: 'pi', piProvider: 'google-vertex' })).rejects.toThrow('cannot read')
+    await expect(broker().grant({ sessionId: 'v3', connectionSlug: 'mars', backend: 'pi', piProvider: 'google-vertex' })).rejects.toThrow('project or region Vertex AI does not have')
+    expect(proxy.size()).toBe(0)
+  })
+
+  it('Google unreachable when the session starts still grants: each request asks again', async () => {
+    let down = true
+    const flaky = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (down) throw new TypeError('fetch failed')
+      return fetch(input, init)
+    }) as typeof fetch
+    const grant = (await broker({ fetch: flaky }).grant({ sessionId: 'v4', connectionSlug: 'gemini', backend: 'pi', piProvider: 'google-vertex' }))!
+    const url = grant.proxied(`${LOCATION}/publishers/google/models/gemini-2.5-flash:streamGenerateContent?alt=sse`)!
+    expect((await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })).status).toBe(502)
+    down = false
+    expect((await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })).status).toBe(200)
+    grant.revoke()
+  })
+
+  it('a key Google refuses fails the session with Google\'s reason; a key revoked mid-session is named on its next request', async () => {
+    // A Google of its own, since this one revokes the key
+    const revoking = await startFakeGoogle({ clientEmail: EMAIL, publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }).toString(), projectId: 'my-project-1', location: 'europe-west4' })
+    try {
+      await revokedMidSession(revoking)
+    } finally {
+      await revoking.close()
+    }
+  })
+
+  async function revokedMidSession(google: FakeGoogle): Promise<void> {
+    const b = broker({ google })
+    const grant = (await b.grant({ sessionId: 'v5', connectionSlug: 'gemini', backend: 'pi', piProvider: 'google-vertex' }))!
+    const url = grant.proxied(`${LOCATION}/publishers/google/models/gemini-2.5-flash:streamGenerateContent?alt=sse`)!
+    expect((await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })).status).toBe(200)
+    google.revoke()
+    const tokenRequests = google.tokenRequests.length
+    const res = await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })
+    expect(res.status).toBe(401)
+    const answer = await res.json() as { error: { code: string; message: string } }
+    expect(answer.error.code).toBe('credential_refused')
+    expect(answer.error.message).toContain('Google refused the connection\'s service account key (invalid_grant: Invalid JWT Signature.)')
+    // The refusal is kept: more requests do not ask Google again (no retry loop)
+    for (let i = 0; i < 3; i++) expect((await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })).status).toBe(401)
+    expect(google.tokenRequests.length).toBe(tokenRequests + 1)
+    grant.revoke()
+    // A new session with the revoked key is refused when it starts, with Google's reason
+    await expect(broker({ google }).grant({ sessionId: 'v6', connectionSlug: 'gemini', backend: 'pi', piProvider: 'google-vertex' })).rejects.toThrow('Invalid JWT Signature.')
+    expect(proxy.size()).toBe(0)
+  }
 })

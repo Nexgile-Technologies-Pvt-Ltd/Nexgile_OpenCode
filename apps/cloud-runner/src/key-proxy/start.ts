@@ -6,13 +6,20 @@
 import { setAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
 import { createRunnerKeyBroker } from './broker.ts'
-import { startKeyProxy, type KeyProxy, type KeyProxyOutcome, type PeerEnviron } from './proxy.ts'
+import { startKeyProxy, type AwsCredentials, type KeyProxy, type KeyProxyOutcome, type PeerEnviron } from './proxy.ts'
+import { withStandIns, type StandIns } from './stand-ins.ts'
 
 export interface RunnerKeyProxyOptions {
   connection: (slug: string) => LlmConnection | null
   loadKey: (slug: string) => Promise<string | null>
+  /** A Bedrock connection's access keys (RUN-23). */
+  loadAwsCredentials?: (slug: string) => Promise<(AwsCredentials & { region?: string }) | null>
+  /** A Vertex AI connection's pasted service account key (RUN-23). */
+  loadServiceAccount?: (slug: string) => Promise<string | null>
   piBaseUrls: (provider: string) => readonly string[]
   httpHosts?: readonly string[]
+  /** RUN-23 tests: provider hosts answered by local stand-ins (`NEXGILE_TEST_PROVIDER_STANDINS`). */
+  standIns?: StandIns
   onOutcome?: (outcome: KeyProxyOutcome) => void
   /** For tests: how a connection's process is found (default: `/proc` on Linux). */
   peerEnviron?: PeerEnviron | false
@@ -28,6 +35,7 @@ export interface RunnerKeyProxy {
 
 export async function startRunnerKeyProxy(opts: RunnerKeyProxyOptions): Promise<RunnerKeyProxy> {
   const proxy = await startKeyProxy({
+    ...(opts.standIns?.size ? { fetch: withStandIns(fetch, opts.standIns) } : {}),
     ...(opts.onOutcome ? { onOutcome: opts.onOutcome } : {}),
     ...(opts.peerEnviron !== undefined ? { peerEnviron: opts.peerEnviron } : {}),
   })
@@ -35,8 +43,11 @@ export async function startRunnerKeyProxy(opts: RunnerKeyProxyOptions): Promise<
     proxy,
     connection: opts.connection,
     loadKey: opts.loadKey,
+    ...(opts.loadAwsCredentials ? { loadAwsCredentials: opts.loadAwsCredentials } : {}),
+    ...(opts.loadServiceAccount ? { loadServiceAccount: opts.loadServiceAccount } : {}),
     piBaseUrls: opts.piBaseUrls,
     ...(opts.httpHosts ? { httpHosts: opts.httpHosts } : {}),
+    ...(opts.standIns ? { standIns: opts.standIns } : {}),
   })
   setAgentKeyBroker(broker)
   let stopped = false

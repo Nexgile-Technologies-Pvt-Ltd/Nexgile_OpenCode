@@ -218,6 +218,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` | none | WEB-16: platform-api's hosted callback for source sign-ins (`<PLATFORM_PUBLIC_URL>/api/v1/oauth/source-callback`, PLT-07 sets it). `oauth:start` accepts no other callback; unset, or not an `http(s)` address without a query, fragment or user (a `runner.config_warning` says so), every source sign-in is refused ("Source sign-ins") |
 | `NEXGILE_OAUTH_DIRECT_CALLBACK_URL` | the hosted callback | WEB-16: the callback shared `prepareOAuth` sends to the provider as it is, without the relay page's envelope. Unset, the runner sets it to `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` at start; an operator who needs the relay fallback sets it to an empty string (a `runner.config_warning` says sign-ins then go through the relay page) |
 | `NEXGILE_TEST_ENABLED_SIGNINS` | none | Tests only, with `NEXGILE_ENV=test`: a comma list of `claude`, `chatgpt` and `copilot` that the runner offers whatever the terms review says ("AI providers"); in any other environment, or with another name, it exits 78 |
+| `NEXGILE_TEST_PROVIDER_STANDINS` | none | Tests only, with `NEXGILE_ENV=test` (RUN-23): a comma list of `<provider host>=127.0.0.1:<port>`; the key proxy and the runner's token requests reach that host at the local stand-in. In any other environment, or in another form, it exits 78 |
 | `HTTPS_PROXY` (or `https_proxy`) | none | RUN-09's egress gateway, `http://host:port` (PLT-07 sets it). The agent's browser goes through it ("The agent's browser"); any other form exits 78 without printing it |
 | `NEXGILE_EGRESS_BROWSE_MODE` | `allowlist` | What the agent's browser reaches: `allowlist` (the workspace allow-list, as agent commands) or `public` (public hosts on ports 80 and 443, through the gateway's `browse` listener). `public` exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12` |
 | `NEXGILE_EGRESS_BROWSE_APPROVED` | none | `D12` once a security owner has approved decision D12 (FND-01); any other value exits 78 |
@@ -1327,17 +1328,46 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   - The connection must come from a process of the runner's own tree that started with the grant's address in its
     environment (`/proc/net/tcp`, then the `fd` folders). A token taken out of the agent and used from anywhere else
     is 401 `wrong_process`. Sandboxed commands have their own network namespace and cannot reach the port at all.
-- **Then** the proxy reads the key from the credential store, so a changed key applies at once (502 `no_key` when
-  there is none). It puts the key where the token was and passes the request on, streaming the answer back
-  unbuffered (no redirects followed). It logs only the outcome: never a header, the path, a body, the token or the
-  key.
+- **Then** the proxy reads the credential from the credential store for each request, so a changed one applies at
+  once (502 `no_key` when there is none), puts it in according to the grant's kind (RUN-23) and passes the request
+  on, streaming the answer back unbuffered (no redirects followed). It logs only the outcome: never a header, the
+  path, a body, the token or the credential.
+  - `key`: the key, where the token was.
+  - `bearer`: an access token the runner mints or refreshes, as `Authorization: Bearer`; the token's header or `?key=`
+    is removed. When the provider answers 401 to a minted token, the proxy drops it and mints once more.
+  - `sigv4`: AWS access keys (`src/key-proxy/sigv4.ts`). The agent signs with the token as its access key id; the
+    proxy drops that signature (`authorization`, `x-amz-date`, `x-amz-security-token`) and signs the request again
+    with `@smithy/signature-v4` for the target host's region (else the grant's), adding the session token of
+    temporary keys. A `key` grant refuses an AWS signature (400 `bad_request`).
+- **Amazon Bedrock (RUN-23).** Its AWS SDK does not use `fetch`, so the interceptor cannot reroute it: the runner
+  sends the Pi server the proxy's address for the connection's runtime endpoint as the Bedrock VPC endpoint
+  (`bedrockRuntimeEndpoint`: the VPC endpoint, else `bedrock-runtime.<region>.amazonaws.com` in the access keys'
+  region, else the connection's, else `us-east-1`), and the grant reaches that host alone. Access keys become
+  `AWS_ACCESS_KEY_ID` = the token and `AWS_SECRET_ACCESS_KEY` = `nexgile-key-proxy-placeholder` (no session token),
+  and get a `sigv4` grant; an API key becomes `AWS_BEARER_TOKEN_BEDROCK` = the token, a `key` grant. With every path
+  of a host allowed (`/`), a path may hold encoded slashes (an inference profile ARN as the model id).
+- **Vertex AI with a pasted service account key (RUN-23).** The runner mints the access token itself
+  (`src/key-proxy/token-sources.ts`: Google's JWT bearer grant, signed with the key, sent only to
+  `https://oauth2.googleapis.com/token`; one token per connection and key, minted again 5 minutes before it expires).
+  The grant is a `bearer` one on the project's location (`https://<region>-aiplatform.googleapis.com/v1/projects/<p>/
+  locations/<region>`, `aiplatform.googleapis.com` for `global`) alone. Gemini (Pi): the Pi server's `google-vertex`
+  provider gets that location as its base URL and the token as its API key (`x-goog-api-key`), which the proxy swaps
+  for the access token. Claude: `ANTHROPIC_VERTEX_BASE_URL` is the proxy's address for the host,
+  `CLAUDE_CODE_SKIP_VERTEX_AUTH=1`, and `ANTHROPIC_CUSTOM_HEADERS` carries `Authorization: Bearer <token>`. No key file
+  is written for the agent and `GOOGLE_APPLICATION_CREDENTIALS` is removed. A key file on a computer or its gcloud
+  sign-in is still refused.
+- **A credential the provider refuses** (a deleted service account key, an expired secret) fails the session with
+  the provider's reason, not a retry loop. The runner mints when the session starts, so a refused key stops it then
+  ("Invalid Credentials: Google refused the connection's service account key (invalid_grant: …)"). In the middle of
+  a session the proxy answers 401 `credential_refused` with the reason as `error.message`, which the agent shows the
+  same way. A refusal is kept for a minute: retries do not ask the provider again.
 - **Refused in the cloud**, because their credential would have to be in the agent:
   - Claude sign-ins and other sign-ins (`oauth`), GitHub Copilot;
-  - Amazon Bedrock (AWS credentials sign each request), Vertex AI (a service account), Microsoft Foundry with
-    Entra ID;
+  - Vertex AI with a key file on a computer or its gcloud sign-in, Microsoft Foundry with Entra ID;
+  - Amazon Bedrock with an AWS profile or the environment's credentials (the runner has none to sign with);
   - a connection that reads another client's sign-in file.
 
-  The session fails with the reason. Putting these through the proxy too is #584.
+  The session fails with the reason. #584 puts the rest of these through the proxy too.
 - **Metrics and log.** `runner_key_proxy_requests_total{result}`, `runner_key_proxy_added_seconds`;
   `runner.key_proxy` at start, `key_proxy.refused` (`result`, `sessionId`) for each refusal.
 - **Cost.** Bun 1.4.4, 4-CPU container, `scripts/key-proxy-latency.ts`, 50 turns each, process check on: the proxy
@@ -1349,7 +1379,15 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   - `packages/shared/src/agent/__tests__/key-broker.test.ts` covers the agent side.
   - `src/__tests__/key-proxy.integration.test.ts` runs a real runner with Pi and Claude sessions. The key is in
     neither agent's `/proc/<pid>/environ` nor its `gcore` dump. A token taken from the dump is refused. The control
-    without the proxy finds the key in the dump.
+    without the proxy finds the key in the dump. RUN-23 adds Bedrock with access keys and with an API key against a
+    local stand-in (`src/__tests__/helpers/fake-bedrock.ts`: LocalStack's Bedrock needs its paid plan and has no
+    ConverseStream), which checks the proxy's signature with its own SigV4 verifier
+    (`src/__tests__/helpers/sigv4-verify.ts`) and answers in AWS's event-stream encoding. It adds Gemini and Claude
+    on Vertex AI against a Google stand-in (`src/__tests__/helpers/fake-google.ts`: the token endpoint checks the JWT
+    with the account's public key; the model paths need an access token it issued), then revokes the key. A test
+    runner (`NEXGILE_ENV=test` only) reaches a provider host at a local stand-in with
+    `NEXGILE_TEST_PROVIDER_STANDINS=<host>=127.0.0.1:<port>,…`: the agent and the runner use the real host name, and
+    only the proxy's and the token requests' last hop goes to the stand-in.
   - Break-out check 39 checks the same in the image.
 
 ## Terminal (RUN-07)
@@ -1796,7 +1834,7 @@ adds its metrics there and here.
 | `runner_tasks_start_off` | gauge | | 1 while OPS-16's `cloud.tasks.start` is off for the workspace (`runner.features`); OPS-04's missed-schedule alert waits while it is |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
 | `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
-| `runner_key_proxy_requests_total` | counter | `result` (`forwarded`, `forwarded_anonymous`, `unknown_route`, `host_not_allowed`, `path_not_allowed`, `bad_token`, `stolen_token`, `wrong_process`, `no_key`, `upstream_error`, `bad_request`) | RUN-20: each request through the key proxy (`key_proxy.refused` when refused) |
+| `runner_key_proxy_requests_total` | counter | `result` (`forwarded`, `forwarded_anonymous`, `unknown_route`, `host_not_allowed`, `path_not_allowed`, `bad_token`, `stolen_token`, `wrong_process`, `no_key`, `credential_refused`, `upstream_error`, `bad_request`) | RUN-20: each request through the key proxy (`key_proxy.refused` when refused) |
 | `runner_key_proxy_added_seconds` | histogram | | RUN-20: the time the key proxy adds before a request leaves for the provider |
 | `runner_git_calls_total` | counter | `result` (`sandboxed`, `direct`, `refused`, `bad_request`), `network` (`limited`, `blocked`, `none`) | RUN-21: each call of the runner's own Git through the shim (`git.sandbox_refused` when refused) |
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |

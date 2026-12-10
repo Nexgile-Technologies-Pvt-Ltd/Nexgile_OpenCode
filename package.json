@@ -56,6 +56,8 @@
     "test:isolation": "bun scripts/run-isolation-tests.ts",
     "load:run": "bun infra/load/run.ts",
     "load:check": "bun infra/load/check.ts",
+    "load:weekly": "bun infra/load/weekly.ts",
+    "load:cost": "bun infra/load/cost.ts",
     "benchmark:artifacts": "bun scripts/benchmark-artifacts.ts",
     "perf:bundle": "bun run scripts/check-bundle-budgets.ts",
     "perf:bundle:web": "bun run scripts/check-web-bundle-budgets.ts",

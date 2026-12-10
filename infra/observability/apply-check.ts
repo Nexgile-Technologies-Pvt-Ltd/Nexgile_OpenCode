@@ -17,8 +17,8 @@
  *    pod waits for nothing but that driver;
  * 3. checks that each ruler holds exactly the groups rules.ts loads (Mimir and Loki parse each expression when it is
  *    written), that Alertmanager holds the rendered routing, that the folder holds the six dashboards, the deploy marker
- *    is there, the API server holds the collector's four objects and Synthetic Monitoring the three checks, each script
- *    one k6 parses with the environment's origin written in. Synthetic Monitoring is a Grafana Cloud service with
+ *    is there, the API server holds the collector's four objects and Synthetic Monitoring the five checks, each k6
+ *    script one k6 parses with the environment's origin written in, and the two certificate checks HTTP checks. Synthetic Monitoring is a Grafana Cloud service with
  *    nothing to run here (#580 D): `fakeSyntheticMonitoring` below stands in for its API;
  * 4. waits until both rulers have evaluated every group and checks that no rule failed to evaluate;
  * 5. runs `apply.ts all` again (no rule group, Alertmanager setting, Kubernetes object or synthetic check written) and
@@ -38,7 +38,7 @@ import { canonical, type CommandRunner, dashboardFiles, main as apply, namespace
 import { renderAlertmanagerConfig } from './alertmanager/config.ts'
 import { COLLECTOR, SECRET_FILES } from './collector/kubernetes.ts'
 import { deployableRuleFiles, type RuleGroup } from './rules.ts'
-import { CHECKS, JOB_PREFIX } from './synthetics/checks.ts'
+import { CHECKS, HTTP_SETTINGS, JOB_PREFIX, tlsChecks } from './synthetics/checks.ts'
 import { K6_IMAGE } from './synthetics/run-local.ts'
 
 export const CHECK_IMAGES = {
@@ -52,6 +52,7 @@ export const CHECK_IMAGES = {
 } as const
 /** The staging domain the checks' origin is made from (infra/deploy/environments/staging.json `appUrl`). */
 const STAGING_DOMAIN = 'staging.apply-check.invalid'
+const STAGING_FRAMES_DOMAIN = 'frames-staging.apply-check.invalid'
 export const CHECK_PORTS = {
   mimir: 19009,
   loki: 19110,
@@ -73,14 +74,15 @@ export interface FakeSmCheck {
   frequency: number
   timeout: number
   probes: number[]
-  settings: { scripted?: { script: string }; browser?: { script: string } }
+  settings: { scripted?: { script: string }; browser?: { script: string }; http?: Record<string, unknown> }
   [field: string]: unknown
 }
 
 /**
  * Synthetic Monitoring's API as apply.ts uses it (GET /api/v1/probe/list and /api/v1/check/list, POST
  * /api/v1/check/add and /api/v1/check/update, DELETE /api/v1/check/delete/:id; a bearer token), with the checks in
- * memory. It refuses a request without the token, a check without a job, a target, probes or exactly one script, an
+ * memory. It refuses a request without the token, a check without a job, a target, probes or exactly one script (or an
+ * HTTP check's settings: a URL, a known method and IP version, boolean flags), an
  * add that carries an id or a job and target it holds, and an update or delete of a check it does not hold or of
  * another tenant; `requests` counts each method and path.
  */
@@ -96,8 +98,18 @@ export function fakeSyntheticMonitoring(token: string, probes = [{ id: 7, name: 
     if (!Array.isArray(c.probes) || c.probes.length === 0 || !c.probes.every((id) => probes.some((p) => p.id === id))) return 'probes must name probes there are'
     if (typeof c.frequency !== 'number' || typeof c.timeout !== 'number' || c.timeout > c.frequency) return 'timeout must be at most the frequency'
     const kinds = Object.keys(c.settings ?? {})
+    if (kinds.length === 1 && kinds[0] === 'http') {
+      // An HTTP check (Synthetic Monitoring's own prober): a URL target, a method and IP version it knows, flags as booleans
+      const http = (c.settings as { http?: Record<string, unknown> }).http ?? {}
+      if (!/^https?:\/\/[^\s/]+(\/\S*)?$/.test(c.target)) return 'an http check targets a URL'
+      if (!['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'].includes(String(http.method))) return 'http.method must be an HTTP method'
+      if (http.ipVersion !== undefined && !['Any', 'V4', 'V6'].includes(String(http.ipVersion))) return 'http.ipVersion must be Any, V4 or V6'
+      for (const flag of ['noFollowRedirects', 'failIfSSL', 'failIfNotSSL']) if (http[flag] !== undefined && typeof http[flag] !== 'boolean') return `http.${flag} must be a boolean`
+      if (http.failIfSSL === true && http.failIfNotSSL === true) return 'failIfSSL and failIfNotSSL cannot both be set'
+      return null
+    }
     const script = (c.settings as Record<string, { script?: unknown }> | undefined)?.[kinds[0] ?? '']?.script
-    if (kinds.length !== 1 || !['scripted', 'browser'].includes(kinds[0]!) || typeof script !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(script)) return 'settings must hold one scripted or browser script, base64'
+    if (kinds.length !== 1 || !['scripted', 'browser'].includes(kinds[0]!) || typeof script !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(script)) return 'settings must hold one scripted or browser script (base64), or http settings'
     return null
   }
   const server = Bun.serve({
@@ -524,6 +536,7 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
       NEXGILE_OBS_SM_URL: sm.url,
       NEXGILE_OBS_SM_TOKEN: smToken,
       NEXGILE_STAGING_DOMAIN: STAGING_DOMAIN,
+      NEXGILE_STAGING_FRAMES_DOMAIN: STAGING_FRAMES_DOMAIN,
       GITHUB_SHA: sha,
       GITHUB_REPOSITORY: 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode',
     }
@@ -577,10 +590,13 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
     check(kubectlRuns.length === 2 && kubectlRuns[0]!.startsWith('kubectl apply --server-side') && kubectlRuns[1]!.startsWith('kubectl rollout status'), `apply.ts ran \`${kubectlRuns.map((r) => r.split(' ').slice(0, 3).join(' ')).join('`, then `')}\``)
     const origin = `https://app.${STAGING_DOMAIN}`
     const held = sm.checks.map((c) => `${c.job} ${c.target}`).sort()
-    const wantedChecks = CHECKS.map((c) => `${c.job} ${origin}${c.path}`).sort()
+    const tls = tlsChecks({ app: origin, frames: `https://frames.${STAGING_FRAMES_DOMAIN}` })
+    const wantedChecks = [...CHECKS.map((c) => `${c.job} ${origin}${c.path}`), ...tls.map((c) => `${c.job} ${c.target}`)].sort()
     check(canonical(held) === canonical(wantedChecks), `Synthetic Monitoring holds the ${wantedChecks.length} checks: ${held.join(', ')}`)
-    check(sm.checks.every((c) => c.frequency === 60_000 && canonical(c.probes) === canonical([7, 12, 30]) && c.job.startsWith(JOB_PREFIX)), 'each every 60 s from Frankfurt, London and Mumbai (probes 7, 12, 30)')
-    for (const c of sm.checks) {
+    const isTls = (c: { job: string }) => tls.some((t) => t.job === c.job)
+    check(sm.checks.every((c) => c.frequency === (isTls(c) ? 300_000 : 60_000) && canonical(c.probes) === canonical([7, 12, 30]) && c.job.startsWith(JOB_PREFIX)), 'each from Frankfurt, London and Mumbai (probes 7, 12, 30), the k6 checks every 60 s and the certificate checks every 300 s')
+    check(sm.checks.filter(isTls).every((c) => canonical(c.settings) === canonical({ http: HTTP_SETTINGS })), `the certificate checks are HTTP checks: ${canonical(HTTP_SETTINGS)}`)
+    for (const c of sm.checks.filter((x) => !isTls(x))) {
       const kind = c.settings.browser ? 'browser' : 'scripted'
       const script = Buffer.from((c.settings.browser ?? c.settings.scripted)!.script, 'base64').toString('utf8')
       const file = `${c.job}.js`
@@ -627,7 +643,7 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
     say('```')
     say('')
     check(second.code === 0 && /metrics ruler: 0 created, 0 changed, \d+ unchanged, 0 deleted/.test(second.text) && /log ruler: 0 created, 0 changed, \d+ unchanged, 0 deleted/.test(second.text) && second.text.includes('alertmanager: configuration unchanged'), 'nothing changed in either ruler or in Alertmanager')
-    check(second.text.includes(`synthetics: 0 added, 0 updated, ${CHECKS.length} unchanged, 0 deleted`) && smWrites() === smWritesBefore, `no synthetic check written (${smWrites() - smWritesBefore} writes to Synthetic Monitoring)`)
+    check(second.text.includes(`synthetics: 0 added, 0 updated, ${CHECKS.length + 2} unchanged, 0 deleted`) && smWrites() === smWritesBefore, `no synthetic check written (${smWrites() - smWritesBefore} writes to Synthetic Monitoring)`)
     const versionsAfter = versions()
     check(versionsAfter === versionsBefore, `no Kubernetes object changed, so no pod rolled (${versionsAfter})`)
     const gate = await applyRun(['runner-alerts', '--env', 'staging'])

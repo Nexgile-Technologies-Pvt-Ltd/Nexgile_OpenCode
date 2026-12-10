@@ -73,7 +73,9 @@ headers on a WebSocket upgrade; `WsRpcClient`'s `urlForAttempt`). The gateway ta
 (`upgradeTraceparent`), starts its `gateway.connection` span as that trace's child, and opens the runner connection with
 `traceparent: 00-<trace id>-<connection span id>-01`, so a workspace's runner spans hang under the gateway's connection
 span in the same trace. A malformed or all-zero value starts a new trace. The ids are random and carry nothing about the
-person or the page.
+person or the page. The gateway's own lines for a connection (`gateway_connection_opened`, `gateway_connection_closed`,
+a relay or wake failure) carry that trace's `trace_id`, the connection span's `span_id` and the upgrade's `request_id`,
+so a Loki query `| trace_id="<id>"` finds them from the trace.
 
 ## The JSON log line
 
@@ -214,8 +216,8 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.runner.handshakes` | `runner_handshakes_total`, `runner_trust_record_mismatches_total` | `result`, `reason` | on main (OPS-04 M2, from RUN-01's and RUN-05's log events) |
 | `nexgile.db.server` | `db_server_connections`, `db_server_max_connections`, `db_server_database_size_bytes`, `db_server_storage_limit_bytes`, `db_server_start_time_seconds`, `db_server_in_recovery` | none (every api instance samples the server every 30 s; rules take `max()`) | on main (OPS-04 M2) |
 | `nexgile.coediting.propagation.duration` | `specs_collab_propagation_seconds` | none | on main (SPC-02) |
-| `nexgile.mcp.requests`, `nexgile.mcp.duration` | `mcp_requests_total`, `mcp_request_duration_seconds` | `tool` | not on main (HND-01) |
-| `nexgile.email.sent`, `nexgile.email.outbox.pending` | `emails_sent_total`, `email_outbox_pending` | `template`, `result` | not on main (PLT-12) |
+| `nexgile.mcp.requests`, `nexgile.mcp.duration` | `mcp_requests_total`, `mcp_tool_calls_total`, `mcp_tool_duration_ms` | `method`, `status`; `tool`, `outcome`, `client_kind`; `tool` | on main (HND-01) |
+| `nexgile.email.sent`, `nexgile.email.outbox.pending` | `emails_sent_total`, `email_outbox_pending`, `email_outbox_oldest_seconds` | `template`, `result` | on main (PLT-12; the oldest due message's age added by OPS-08) |
 | `nexgile.storage.errors`, `nexgile.storage.bytes` | `storage_errors_total`, `storage_bytes` | `op`, `class` | on main (PLT-17) |
 | `nexgile.backup.failures` | `backup_failures_total` | `kind` (`volume`, `volume_copy`, `volume_prune` from platform-api; `dump` from the dump job, `job="nexgile-backup"`) | on main (OPS-06 M1, the dump job M2) |
 | `nexgile.backup.last_success_timestamp` | `backup_last_success_timestamp` | `kind` (`volume`, `volume_copy` from platform-api; `dump` from the dump job) | on main (OPS-06 M1, the dump job M2) |
@@ -229,6 +231,7 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.capacity.rejected` | `capacity_rejected_total` | none | on main (OPS-13) |
 | `nexgile.abuse.signals` | `abuse_signals_total` | `rule`, `action` (the alerts: mining pages, the other rules open a ticket) | on main (OPS-13) |
 | `nexgile.abuse.detector.last_run` | `abuse_detector_last_run_timestamp`, `abuse_detector_last_success_timestamp`, `abuse_detector_enabled` | none (the alerts: no cycle for 15 minutes; a source failing for 10) | on main (OPS-13) |
+| `nexgile.cost.daily` | `nexgile_environment_cost_daily_usd` | `env` (the environment's cost of the last whole day from the billing export; the ticket `EnvironmentCostAnomaly` above 150 percent of the 7 days before) | rule on main (OPS-08); the series waits for the billing export (#580 D) |
 <!-- slo-metrics:end -->
 
 ## Pipeline
@@ -337,7 +340,7 @@ environment has a Grafana Cloud stack of its own (D10, #580 D), so a staging dep
 | `alertmanager` | `alertmanager.yaml` with the two Grafana IRM addresses, into Mimir's Alertmanager (when it differs). |
 | `dashboards` | The folder `nexgile`, then each `dashboards/*.json` with `overwrite`; a `nexgile-` dashboard in that folder that left the repository is deleted. |
 | `statuspage` | Production only: the status page ([below](#status-page)): email subscriptions on, each component of `statuspage/components.js` (added when missing, its description kept), and the incident templates made from [comms-templates.md](../runbooks/comms-templates.md) (added when missing). It never deletes anything and never sets a status; a template that differs is reported, as Statuspage's API cannot change one. Two components of one name stop it before any write. |
-| `synthetics` | The checks of `synthetics/checks.ts` into Synthetic Monitoring ([below](#synthetic-checks)): each script with the environment's web origin written in; in production also `nexgile-statuspage`, the status page updater bundled with the page's id and production's Alertmanager. A check whose script, target, locations or settings changed is updated, an unchanged one is not sent, and a `nexgile-` check that left the repository is deleted. A location Synthetic Monitoring does not have stops it before any write. |
+| `synthetics` | The checks of `synthetics/checks.ts` into Synthetic Monitoring ([below](#synthetic-checks)): each script with the environment's web origin written in, and the two certificate checks of the app's and the frames site's origins; in production also `nexgile-statuspage`, the status page updater bundled with the page's id and production's Alertmanager. A check whose script, target, locations or settings changed is updated, an unchanged one is not sent, and a `nexgile-` check that left the repository is deleted. A location Synthetic Monitoring does not have stops it before any write. |
 | `annotate-deploy` | The deploy marker: an annotation tagged `deploy` and the environment, "Deploy of <commit> to <env>", which every dashboard shows. |
 | `all` | The seven above, in that order; staging has no `statuspage` (`--manifest deploy/manifests/<sha>.json` names the release; else `GITHUB_SHA`). |
 | `runner-alerts` | Exit 1 naming each rule of `alerts/runners.yaml` and `alerts/slo-runners.yaml` that fired in the last `--since` (default 24h), from the `ALERTS` series the ruler writes; exit 0 when none did. `deploy.ts runner-promote` runs it before every wake moves to the canary runner image. |
@@ -357,7 +360,7 @@ variables, never in the repository:
 | `NEXGILE_OBS_GRAFANA_URL`, `NEXGILE_OBS_GRAFANA_TOKEN` (secret) | The stack's Grafana and a service account token with the Editor role |
 | `NEXGILE_ALERTS_PAGE_WEBHOOK_URL`, `NEXGILE_ALERTS_TICKET_WEBHOOK_URL` (secrets) | The Grafana IRM integrations' webhook addresses |
 | `NEXGILE_OBS_SM_URL`, `NEXGILE_OBS_SM_TOKEN` (secret) | The stack's Synthetic Monitoring API and an access token of it |
-| `NEXGILE_STAGING_DOMAIN`, `NEXGILE_PRODUCTION_DOMAIN` | The deploy job's own: `synthetics` makes the web origin from `appUrl` of `infra/deploy/environments/<env>.json` |
+| `NEXGILE_STAGING_DOMAIN`, `NEXGILE_PRODUCTION_DOMAIN`, `NEXGILE_STAGING_FRAMES_DOMAIN`, `NEXGILE_PRODUCTION_FRAMES_DOMAIN` | The deploy job's own: `synthetics` makes the web origin from `appUrl` of `infra/deploy/environments/<env>.json`, and the frames origin from its `framesUrl` |
 | `NEXGILE_STATUSPAGE_PAGE_ID`, `NEXGILE_STATUSPAGE_TOKEN` (secret) | Production only: the page's id and a Statuspage API key (`statuspage`, and the updater `synthetics` uploads). `NEXGILE_STATUSPAGE_URL` changes the API's address, `https://api.statuspage.io/v1`, for the local check only |
 
 `infra/observability/__tests__/apply.test.ts` runs every command against a fake stack (the rulers' config API,
@@ -370,7 +373,7 @@ against the open-source services Grafana Cloud runs (Mimir's ruler, Alertmanager
 and a Kubernetes 1.37 API server (k3s, holding what the otel-collector module makes), all pinned images on loopback
 ports. It reads back that each ruler holds exactly the loaded groups, that both evaluate every rule without an error,
 that Alertmanager runs the routing, that the six dashboards and the marker are there, that the API server took the
-collector's four objects, that Synthetic Monitoring holds the three checks (a stand-in of its API in the check: Grafana
+collector's four objects, that Synthetic Monitoring holds the five checks (a stand-in of its API in the check: Grafana
 runs it as a service only) and k6 parses each script as uploaded, that a second run changes nothing (no rule group,
 routing, Kubernetes object or check), and that `runner-alerts` answers. k3s's node cannot start the collector's pod (the Secrets Store CSI driver and AWS), so the
 check stands in for `kubectl rollout status` and then runs the DaemonSet's container itself, as the API server holds it
@@ -393,10 +396,18 @@ Step 6's checks are k6 scripts in `infra/observability/synthetics/`, reviewed li
 The Specs co-editing probe and the MCP `initialize` check moved to the [Specs launch page](../launch/specs.md), as
 OPS-04's Specs criterion says while SPC-02 and HND-01 do not run in staging.
 
+Two more checks read the certificates (step 4's "TLS certificate" row): Synthetic Monitoring HTTP checks, every
+5 minutes from the same locations, of `https://app.<domain>/` (`nexgile-tls-app`: the web app, the API, the gateway and
+the MCP endpoint share it) and `https://frames.<frames_domain>/frame.html` (`nexgile-tls-frames`). Each must be https
+and must not redirect; `probe_ssl_earliest_cert_expiry` is when the served chain's first certificate expires.
+
 - **Alerts** (`alerts/synthetics.yaml`, runbook [synthetic-check-failing.md](../runbooks/synthetic-check-failing.md)):
   `SyntheticCheckFailing` pages for 3 failed runs of one check within 5 minutes from at least 2 locations (step 3), and
   `SyntheticCheckSilent` opens a ticket when a check has had no result for 15 minutes. `nexgile_synthetic_web_up`, the
-  web check's share of passed runs, is the Web app availability SLI the launch gate reads.
+  web check's share of passed runs, is the Web app availability SLI the launch gate reads. The certificates
+  ([tls-certificate.md](../runbooks/tls-certificate.md)): `TlsCertificateExpiring` opens a ticket under 21 days,
+  `TlsCertificateExpiringSoon` pages under 7, and `TlsCertificateUnknown` opens a ticket when a check has read no
+  certificate for an hour (ACM renews both certificates by itself, so any of them means its renewal is stuck).
 - **The person.** `bun run scripts/ops/synthetic-setup.ts --env <env>`, with the environment's synthetic person in
   `NEXGILE_SYNTHETIC_USER` (step 6), makes the organisation and the workspace once and prints their ids. A workspace
   needs a repository, so it stops with exit 3 until the GitHub App is installed for the organisation (by its owner, the

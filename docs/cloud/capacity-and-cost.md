@@ -92,7 +92,7 @@ once OPS-02's staging base is applied.
 | A forgotten runner | the workspace's idle stop (`idleStopMinutes`, 5 to 240, default 30) | [workspaces-and-runners.md](workspaces-and-runners.md) |
 | One runaway turn | `RUNNER_MAX_TURN_MINUTES` | this page |
 | Host pool | `runner_hosts.max_hosts` | [runner-hosting.md](runner-hosting.md) |
-| Spend alerts | `monthly_budget_usd` | `infra/tofu/modules/budgets` |
+| Spend alerts | `monthly_budget_usd`; a day that cost more than 150 percent of the 7 days before (`EnvironmentCostAnomaly`, ticket, [cost.md](../runbooks/cost.md)) | `infra/tofu/modules/budgets`; `infra/observability/alerts/cost.yaml` |
 
 ## Load tests
 

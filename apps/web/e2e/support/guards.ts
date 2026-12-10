@@ -103,6 +103,17 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Playwright\'s Firefox instrumentation (Juggler) logs a cancelled load of its own script',
   },
   {
+    // Chromium fails the requests in flight whenever a network on this machine is added or taken off, and the e2e
+    // stack does that all the time: each runner starts and stops behind RUN-09's egress gateway, whose Docker
+    // networks come and go with the workspace (support/workspace.ts), in this test's organisation or in another
+    // worker's. Chromium then logs each cut request as an error, although nothing in the app failed. A page that
+    // breaks from it still fails the test's own checks, and a lazily loaded module that it cut short is still caught
+    // ("Failed to fetch dynamically imported module"). Only this network error; a test that goes offline allows
+    // OFFLINE_ERRORS as before.
+    pattern: /^Failed to load resource: net::ERR_NETWORK_CHANGED$/,
+    reason: 'Chromium fails the requests in flight when another runner\'s Docker network comes or goes on the machine',
+  },
+  {
     // A signed-out visitor: the tab asks `GET /api/v1/me` once (WEB-03's session) and platform-api
     // answers 401, the normal signed-out answer. Chromium and WebKit report every 4xx response of a
     // page's request as an error of their own; the app logs nothing. Only this address and status.

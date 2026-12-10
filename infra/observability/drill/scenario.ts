@@ -109,6 +109,8 @@ export const DRILL_SERIES: DrillSeries[] = [
   // once per run; every scrape here is a failed run)
   gauge('probe_success', { ...SYNTHETIC, probe: 'Frankfurt' }, 0, ['SyntheticCheckFailing', 'WebAppAvailabilityBudgetBurnFast', 'WebAppAvailabilityBudgetBurnSlow']),
   gauge('probe_success', { ...SYNTHETIC, probe: 'London' }, 0, ['SyntheticCheckFailing', 'WebAppAvailabilityBudgetBurnFast', 'WebAppAvailabilityBudgetBurnSlow']),
+  // The app's certificate, as one location reads it, expires 3 days after the drill began
+  gauge('probe_ssl_earliest_cert_expiry', { job: 'nexgile-tls-app', instance: 'https://app.drill.invalid/', probe: 'Frankfurt' }, Math.floor(Date.now() / 1000) + 3 * 86400, ['TlsCertificateExpiringSoon']),
 ]
 
 /** The log lines the drill sends to Loki: each makes one log rule true (`count_over_time` over its window). */

@@ -13,6 +13,9 @@
  * - **Killed for memory**: runner containers Docker reports as killed for memory (local; staging reads OPS-11's host
  *   events in M2). Not measured when Docker cannot say, so the threshold fails rather than passes unseen. Runners not
  *   running at the end are counted apart.
+ * - **A real model** (`NEXGILE_LOAD_MODEL=deepseek`, a low rate only): DeepSeek through a local forwarder that holds
+ *   `DEEPSEEK_API_KEY` (driver/forwarder.ts); each turn asks for `git status` and a one-sentence answer, and a turn is
+ *   lost when no answer follows it in the thread.
  * - **What a runner uses** (recorded, the input of step 5's runners per host and step 6's cost per runner-hour): each
  *   runner container's memory and CPU, sampled with `docker stats` every 10 s locally (driver/containers.ts), and the
  *   runners platform-api counts as running at the most, from OPS-04's store.
@@ -33,6 +36,7 @@ export function usageMetrics(usage: UsageSummary | null): Record<string, number 
 import { spawnSync } from 'node:child_process'
 import { sampleRunners, type UsageSummary } from '../driver/containers.ts'
 import { GatewayRpc } from '../driver/gateway.ts'
+import { answeredTurns, startDeepSeekModel } from '../driver/forwarder.ts'
 import { ensureRunningWorkspaces, localOrgs, localStack, startLocalModel, stopWorkspaces } from '../driver/local.ts'
 import { trustedCheckout, useLoadModel } from '../driver/workspace.ts'
 import { metric, Samples, Tally } from '../driver/stats.ts'
@@ -101,7 +105,10 @@ export const L3: Scenario = {
     const perOrgRunning = num(stack.env.PLATFORM_DEFAULT_MAX_RUNNING, 3)
     const orgs = await localOrgs(stack.target)
     const workspaces = await ensureRunningWorkspaces(stack.target, orgs, plan.runners, perOrgRunning, ctx.log)
-    const model = await startLocalModel(stack, [2, 10])
+    // NEXGILE_LOAD_MODEL=deepseek: the low-rate run with a real provider (driver/forwarder.ts)
+    const real = process.env.NEXGILE_LOAD_MODEL === 'deepseek' ? await startDeepSeekModel(stack) : null
+    const fake = real ? null : await startLocalModel(stack, [2, 10])
+    const model = { modelId: (real ?? fake)!.modelId, runnerBaseUrl: (real ?? fake)!.runnerBaseUrl, close: () => (real ?? fake)!.close() }
     const reply = loadScripts().get('load')!.turns[0]!.reply
     const startLatency = new Samples()
     const turnTime = new Samples()
@@ -134,7 +141,7 @@ export const L3: Scenario = {
             first = true
             runner.busySince = sentAt
             runner.sent++
-            await rpc.invoke('sessions:sendMessage', runner.sessionId, `Load turn ${k} on ${runner.name}: run the load script.`)
+            await rpc.invoke('sessions:sendMessage', runner.sessionId, real ? `Load turn ${k} on ${runner.name}: run git status in the repository and say in one sentence what it shows.` : `Load turn ${k} on ${runner.name}: run the load script.`)
           },
         }
         rpc.on('session:event', (event: unknown) => {
@@ -162,7 +169,7 @@ export const L3: Scenario = {
         })
         runners.push(runner)
       }
-      ctx.log(`L3: ${runners.length} runners, a turn every ${plan.turnEverySeconds} s each, for ${ctx.durationMs / 1000} s (model ${model.modelId} -> the load fake model)`)
+      ctx.log(`L3: ${runners.length} runners, a turn every ${plan.turnEverySeconds} s each, for ${ctx.durationMs / 1000} s (model ${model.modelId} -> ${real ? real.label : 'the load fake model'})`)
 
       const windowStart = new Date()
       const usage = sampleRunners(workspaces.map((w) => w.id))
@@ -198,7 +205,8 @@ export const L3: Scenario = {
       for (const runner of runners) {
         const messages = (await runner.rpc.invoke('sessions:getMessages', runner.sessionId)) as { messages?: unknown[] } | unknown[] | null
         const list = Array.isArray(messages) ? messages : (messages?.messages ?? [])
-        const replies = list.filter((m) => messageText(m).includes(reply)).length
+        // the fake model's fixed reply; a real model's words vary, so each turn needs an answer after it
+        const replies = real ? answeredTurns(list as Array<{ role?: string; content?: unknown }>, 'Load turn ').answered : list.filter((m) => messageText(m).includes(reply)).length
         found += Math.min(replies, runner.sent)
         if (replies < runner.sent) problems.add('turns missing from the thread', `${runner.name}: ${runner.sent} sent, ${replies} replies`)
       }
@@ -220,7 +228,7 @@ export const L3: Scenario = {
       return {
         load: { ...plan, durationSeconds: ctx.durationMs / 1000 },
         limits: { perOrgRunning, runningCap: num(stack.env.PLATFORM_MAX_RUNNING_RUNNERS, 10), maxTurnMinutes: num(stack.env.RUNNER_MAX_TURN_MINUTES, 240) },
-        environment: { web: stack.target.web, runners: runners.map((r) => r.name).join(', '), model: 'fake-load (2-10 s a turn)' },
+        environment: { web: stack.target.web, runners: runners.map((r) => r.name).join(', '), model: real ? real.label : 'fake-load (2-10 s a turn)' },
         metrics: {
           'runners.count': runners.length,
           'runners.turns': sent,
@@ -236,7 +244,8 @@ export const L3: Scenario = {
           // does not load the runners as real work does
           'runners.tool_calls': toolCalls,
           'runners.tool_errors': toolErrors,
-          'model.answers': model.model.served.length,
+          ...(fake ? { 'model.answers': fake.model.served.length } : {}),
+          ...(real ? { 'model.calls': [...real.calls.values()].reduce((a, b) => a + b, 0), 'model.calls_failed': [...real.calls].filter(([status]) => status !== 200).reduce((a, [, n]) => a + n, 0) } : {}),
           ...usageMetrics(used),
         },
         notes: [...problems.notes(), ...(oom === null ? ['Docker could not say whether a runner container was killed for memory'] : [])],

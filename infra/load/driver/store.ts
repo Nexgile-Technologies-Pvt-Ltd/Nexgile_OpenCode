@@ -223,6 +223,31 @@ export const QUERIES = {
   runnersRunningMax: (w: Window) => `max(max_over_time(runners_running{${API_JOB}}[${rangeOf(w)}]))`,
   /** Refusals at the cap in the window. */
   capacityRejected: (w: Window) => `sum(increase(capacity_rejected_total{${API_JOB}}[${rangeOf(w)}]))`,
+  /** How long the oldest due email waited in the outbox, at the most in the window, in seconds (L9). */
+  emailOutboxOldest: (w: Window) => `max_over_time(max(email_outbox_oldest_seconds{${API_JOB}})[${rangeOf(w)}:5s])`,
+  /** Emails the provider accepted in the window. */
+  emailsSent: (w: Window) => `sum(increase(emails_sent_total{${API_JOB},result="sent"}[${rangeOf(w)}]))`,
+  /** Runner events stored in the window (`runner_events_total`), and rejected. */
+  runnerEvents: (w: Window) => `sum(increase(runner_events_total{${API_JOB}}[${rangeOf(w)}]))`,
+  runnerEventsRejected: (w: Window) => `sum(increase(runner_events_rejected_total{${API_JOB}}[${rangeOf(w)}]))`,
+  /** In-app notifications written in the window. */
+  notificationsCreated: (w: Window) => `sum(increase(notifications_created_total{${API_JOB}}[${rangeOf(w)}]))`,
+  /** Co-editing (L6): an update's time from its first instance to the last receiving connection, a percentile in seconds. */
+  collabPropagation: (w: Window, q: number) => `histogram_quantile(${q}, sum by (le) (increase(specs_collab_propagation_seconds_bucket{${API_JOB}}[${rangeOf(w)}])))`,
+  /** Co-editing: receiving an update to broadcasting it to the room, a percentile in seconds. */
+  collabApply: (w: Window, q: number) => `histogram_quantile(${q}, sum by (le) (increase(specs_collab_apply_latency_seconds_bucket{${API_JOB}}[${rangeOf(w)}])))`,
+  /** Co-editing: storing a batch of updates, a percentile in seconds. */
+  collabPersist: (w: Window, q: number) => `histogram_quantile(${q}, sum by (le) (increase(specs_collab_persist_latency_seconds_bucket{${API_JOB}}[${rangeOf(w)}])))`,
+  /** Co-editing updates the rooms refused (any reason), and store writes that failed. */
+  collabRejected: (w: Window) => `sum(increase(specs_collab_rejected_total{${API_JOB}}[${rangeOf(w)}]))`,
+  collabPersistFailures: (w: Window) => `sum(increase(specs_collab_persist_failures_total{${API_JOB}}[${rangeOf(w)}]))`,
+  /** Collaboration sockets open at the most in the window. */
+  collabConnectionsMax: (w: Window) => `max_over_time(sum(specs_collab_connections{${API_JOB}})[${rangeOf(w)}:5s])`,
+  /** MCP (L7): a tool call's server time, a percentile in milliseconds (`mcp_tool_duration_ms`). */
+  mcpToolDuration: (w: Window, q: number) => `histogram_quantile(${q}, sum by (le) (increase(mcp_tool_duration_ms_bucket{${API_JOB}}[${rangeOf(w)}])))`,
+  /** MCP tool calls in the window, and those whose outcome was `failure` (the server failed). */
+  mcpToolCalls: (w: Window) => `sum(increase(mcp_tool_calls_total{${API_JOB}}[${rangeOf(w)}]))`,
+  mcpToolFailures: (w: Window) => `sum(increase(mcp_tool_calls_total{${API_JOB},outcome="failure"}[${rangeOf(w)}]))`,
 } as const
 
 /**

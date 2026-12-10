@@ -63,7 +63,7 @@ import { renderAlertmanagerConfig } from './alertmanager/config.ts'
 import { COLLECTOR, collectorManifest, type CollectorSettings } from './collector/kubernetes.ts'
 import { DASHBOARDS, DASHBOARDS_DIR, fileOf } from './dashboards/build.ts'
 import { deployableRuleFiles, durationSeconds, type DeployableRuleFile, type RuleGroup } from './rules.ts'
-import { appUrlOf, CHECKS, JOB_PREFIX, PROBES, smCheck, type SmCheck, type SyntheticCheck } from './synthetics/checks.ts'
+import { appUrlOf, CHECKS, framesUrlOf, JOB_PREFIX, PROBES, smCheck, tlsChecks, type SmCheck, type SyntheticCheck } from './synthetics/checks.ts'
 import { bundleUpdater, STATUSPAGE_API, updaterCheck, type UpdaterSettings } from './statuspage/bundle.ts'
 import { COMPONENTS, type StatusComponent } from './statuspage/components.js'
 import { incidentTemplates, type IncidentTemplate } from './statuspage/templates.ts'
@@ -374,7 +374,8 @@ interface SmStoredCheck extends Partial<SmCheck> {
 
 /**
  * The parts of a check that `apply.ts` owns, in one comparable form: the order of probes and labels left out, and of
- * the settings only each kind's script (fields Synthetic Monitoring adds to a stored check do not count as a change).
+ * the settings only each kind's script, or an HTTP check's `HTTP_SETTINGS` fields (fields Synthetic Monitoring adds to
+ * a stored check do not count as a change; it leaves out a false flag).
  */
 function checkShape(c: Partial<SmCheck>): string {
   return canonical({
@@ -386,7 +387,13 @@ function checkShape(c: Partial<SmCheck>): string {
     basicMetricsOnly: c.basicMetricsOnly,
     probes: [...(c.probes ?? [])].sort((a, b) => a - b),
     labels: [...(c.labels ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
-    settings: Object.fromEntries(Object.entries(c.settings ?? {}).map(([kind, v]) => [kind, { script: (v as { script?: unknown } | null)?.script ?? null }])),
+    settings: Object.fromEntries(
+      Object.entries(c.settings ?? {}).map(([kind, v]) => {
+        const s = (v ?? {}) as Record<string, unknown>
+        if (kind !== 'http') return [kind, { script: s.script ?? null }]
+        return [kind, { method: s.method ?? null, ipVersion: s.ipVersion ?? null, noFollowRedirects: s.noFollowRedirects === true, failIfNotSSL: s.failIfNotSSL === true }]
+      }),
+    ),
   })
 }
 
@@ -722,7 +729,9 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
     const syntheticChecks: SyntheticCheck[] = [...CHECKS]
     if (steps.includes('synthetics')) {
       try {
-        syntheticsBase = appUrlOf(args.env, env, options.repoRoot ? join(options.repoRoot, 'infra', 'deploy', 'environments') : undefined)
+        const environments = options.repoRoot ? join(options.repoRoot, 'infra', 'deploy', 'environments') : undefined
+        syntheticsBase = appUrlOf(args.env, env, environments)
+        syntheticChecks.push(...tlsChecks({ app: syntheticsBase, frames: framesUrlOf(args.env, env, environments) }))
         if (args.env === 'production') {
           const updater: UpdaterSettings = {
             api: statuspageUrl,
