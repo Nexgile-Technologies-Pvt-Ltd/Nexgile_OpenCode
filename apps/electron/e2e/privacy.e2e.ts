@@ -172,3 +172,84 @@ test('turning crash reports off stops every envelope, also after a restart; repo
   expect(status).toEqual({ consent: 'denied', available: true, privacyPolicyUrl: 'https://code.nexgile.com/privacy' })
   expect(sentry.envelopes.slice(sentBeforeOff)).toEqual([])
 })
+
+/**
+ * DSK-08's capture check (#580: a local capture endpoint stands in for Sentry until the project exists). A main
+ * process error and a renderer error, each naming the home folder, an email address and two credentials, arrive
+ * scrubbed: `~` for the folder, `<email>`, `[REDACTED]`, and the user is `{ id }` alone. With crash reports turned
+ * off in Settings > App > Privacy, neither process sends anything.
+ *
+ * Development builds take the DSN at run time. A packaged test build has it baked in
+ * (`NEXGILE_SENTRY_DSN=http://e2epublickey@127.0.0.1:<port>/1 bun run build`): run this case against it with
+ * `NEXGILE_E2E_APP_EXECUTABLE=<the installed app> NEXGILE_E2E_SENTRY_PORT=<port>`.
+ */
+test.describe('the capture endpoint (DSK-08)', () => {
+  const fixedPort = Number(process.env.NEXGILE_E2E_SENTRY_PORT ?? '') || undefined
+  let capture: FakeSentryServer
+
+  test.beforeEach(async () => {
+    // The file's own server (a free port) stays up; this one listens where a baked DSN points
+    capture = fixedPort ? await startFakeSentryServer({ port: fixedPort }) : sentry
+  })
+
+  test.afterEach(async () => {
+    if (capture !== sentry) await capture.close()
+  })
+
+  const eventsIn = (marker: string): Array<Record<string, any>> => capture.envelopes
+    .filter(envelope => envelope.includes(marker))
+    .flatMap(envelope => envelope.split('\n').flatMap(line => {
+      try {
+        const item = JSON.parse(line)
+        return item && typeof item === 'object' && item.exception ? [item] : []
+      } catch {
+        return []
+      }
+    }))
+
+  test('main and renderer errors arrive scrubbed (no folder, email or token; user id only), and nothing arrives once turned off', async ({ launch, profile }) => {
+    test.setTimeout(300_000)
+    const app = await launch({ env: { NEXGILE_SENTRY_DSN: capture.dsn } })
+    await enterWithoutConnection(app.window)
+    await app.window.getByTestId('crash-reporting-consent').getByRole('button', { name: 'Send crash reports' }).click()
+    await expect.poll(() => savedConsent(profile.configDir)).toBe('granted')
+    const toggle = await openPrivacySettings(app.window)
+    const crashReportId = (await app.window.getByTestId('crash-report-id').textContent())?.trim() ?? ''
+    expect(crashReportId).toMatch(/^[0-9a-f-]{36}$/)
+
+    // Built from parts, so the repository holds no token-shaped string
+    const githubToken = ['ghp', 'Zq9VbX2mT7rLkP4wN8sD1fH6jC3yE5gA0b1c'].join('_')
+    const bearer = ['Bearer', 'e2e0bearer0value0Zq9VbX2mT7rLkP4'].join(' ')
+    const email = 'asha.rao@example.test'
+    const notes = join(profile.home, 'project', 'notes.md')
+    const message = (marker: string) => `${marker}: could not open ${notes} for ${email} with ${githubToken} (${bearer})`
+
+    // Main process: an unhandled rejection, which the SDK reports without ending the app
+    await app.app.evaluate((_electron, text) => { setTimeout(() => { void Promise.reject(new Error(text)) }, 0) }, message('e2e-main-error'))
+    // Renderer: an uncaught error
+    await app.window.evaluate((text) => { setTimeout(() => { throw new Error(text) }, 0) }, message('e2e-renderer-error'))
+
+    for (const marker of ['e2e-main-error', 'e2e-renderer-error']) {
+      await expect.poll(() => eventsIn(marker).length, { timeout: 60_000 }).toBeGreaterThan(0)
+      const [event] = eventsIn(marker)
+      expect(event!.user).toEqual({ id: crashReportId })
+      const value: string = event!.exception.values[0].value
+      expect(value).toContain(`${marker}: could not open ${['~', 'project', 'notes.md'].join(process.platform === 'win32' ? '\\' : '/')} for <email> with ghp_[REDACTED]`)
+      const sent = capture.envelopes.filter(envelope => envelope.includes(marker)).join('\n')
+      for (const gone of [profile.home, JSON.stringify(profile.home).slice(1, -1), email, githubToken, bearer.split(' ')[1]!]) {
+        expect({ marker, leaked: sent.includes(gone) ? gone : null }).toEqual({ marker, leaked: null })
+      }
+      if (hostname().length >= 4) expect(sent).not.toContain(`"${hostname()}"`)
+    }
+
+    // Turned off: neither process sends anything, no event and no session
+    await app.window.waitForTimeout(3_000)
+    await toggle.click()
+    await expect.poll(() => savedConsent(profile.configDir)).toBe('denied')
+    const before = capture.envelopes.length
+    await app.app.evaluate((_electron, text) => { setTimeout(() => { void Promise.reject(new Error(text)) }, 0) }, message('e2e-main-after-off'))
+    await throwRendererError(app.window, 'e2e-renderer-after-off')
+    await app.window.waitForTimeout(20_000)
+    expect(capture.envelopes.slice(before)).toEqual([])
+  })
+})
