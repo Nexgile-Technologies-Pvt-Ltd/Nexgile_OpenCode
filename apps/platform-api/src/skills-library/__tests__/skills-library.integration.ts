@@ -266,7 +266,7 @@ describe('publish from the desktop, review, For everyone, version 2', () => {
     expect(syncs.every((s) => s.service === 'skills' && s.wake === false && 'automation' in s.actingFor && s.actingFor.automation === 'skills-library' && s.args.length === 0)).toBe(true)
     expect(syncs.find((s) => s.target.workspaceId === WS.stopped)).toBeUndefined()
     const loads = await mine(P.viewer)
-    expect(loads.skills.find((s) => s.name === name)).toEqual({ name, version: 1, sha256: sha(tar), sizeBytes: tar.length })
+    expect(loads.skills.find((s) => s.name === name)).toEqual({ skillId: v1.skill.id, name, version: 1, sha256: sha(tar), sizeBytes: tar.length })
     expect(loads.revision).toBe(libraryRevision(loads.skills))
 
     // version 2 by an Admin: Pending, and 1 keeps loading; the Admin who published it cannot approve it, a second Admin can
@@ -280,7 +280,7 @@ describe('publish from the desktop, review, For everyone, version 2', () => {
     expect((await approve(P.admin2, v1.skill.id, 2)).status).toBe(200)
     expect(await runChanged()).toEqual([{ all: true }])
     expect(syncsSince(from).length).toBe(3)
-    expect((await mine(P.viewer)).skills.find((s) => s.name === name)).toEqual({ name, version: 2, sha256: sha(tar2), sizeBytes: tar2.length })
+    expect((await mine(P.viewer)).skills.find((s) => s.name === name)).toEqual({ skillId: v1.skill.id, name, version: 2, sha256: sha(tar2), sizeBytes: tar2.length })
     // reviewing a version twice is 409, and writes no second row
     expect(errorOf(await approve(P.admin2, v1.skill.id, 2))).toEqual([409, 'conflict'])
     const approvals = (await auditRows(w.t.admin, A, 'skills.version_approved')).filter((a) => a.target_id === v1.skill.id)

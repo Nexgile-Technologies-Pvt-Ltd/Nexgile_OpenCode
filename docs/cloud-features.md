@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-915 channels.
+916 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 715 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 146 | |
+| Not offered | 147 | |
 
 ### Planned, by issue
 
@@ -676,7 +676,7 @@ Works in the cloud:
 
 ### skills
 
-31 channels: 29 work, 2 not offered.
+32 channels: 29 work, 3 not offered.
 
 Works in the cloud:
 
@@ -718,6 +718,7 @@ Not offered:
 | --- | --- |
 | `skills:openEditor` | Opens something on the computer the app runs on. |
 | `skills:openFinder` | Opens something on the computer the app runs on. |
+| `skills:publishToLibrary` | The desktop app's "Publish to organisation" with its own cloud sign-in (SAG-03); the web app publishes to the Skills Library itself. |
 
 ### plugins
 

@@ -434,6 +434,11 @@ export const RPC_CHANNELS = {
     ORG_ADD: 'skills:orgAdd',
     /** (id) → { ok: true } | { ok: false; error }: remove one of your own and its copy */
     ORG_REMOVE: 'skills:orgRemove',
+    /**
+     * (workspaceId, SkillPublishRequest) → SkillPublishResult: Publish to organisation (SAG-03): the skill folder as a
+     * tar, sent to the organisation's Skills Library with the computer's cloud account
+     */
+    PUBLISH_TO_LIBRARY: 'skills:publishToLibrary',
     /** (workspaceId) → SkillMcpServerEntry[]: servers skills started in the workspace's sessions (MCP-11) */
     MCP_LIST: 'skills:mcpList',
     /** (SkillMcpDecision) → number: approve or decline a skill's server definition; returns the sessions it applied to */

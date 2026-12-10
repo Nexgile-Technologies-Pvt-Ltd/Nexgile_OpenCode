@@ -153,10 +153,11 @@ export const NEXGILE_DESKTOP_CLOUD_CLIENT_ID = 'nexgile-desktop-cloud'
 export const NEXGILE_SPECS_SOURCE_SLUG = 'nexgile-specs'
 
 /**
- * The scopes the desktop asks for: HND-06's `specs:read` and `specs:write`, and HND-05's `workspaces:connect` (open
- * cloud workspaces through the runner gateway; only Nexgile's own client may ask for it).
+ * The scopes the desktop asks for: HND-06's `specs:read` and `specs:write`, HND-05's `workspaces:connect` (open
+ * cloud workspaces through the runner gateway; only Nexgile's own client may ask for it), and SAG-03's `skills:read`
+ * and `skills:write` (load the organisation's Skills Library, publish a skill to it).
  */
-export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect'] as const
+export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'] as const
 /** The scopes a workspace's `nexgile-specs` source asks for (its MCP sign-in; covered by the account's grant). */
 export const NEXGILE_CLOUD_SPECS_SCOPES = ['specs:read', 'specs:write'] as const
 /** The scope a gateway token needs (HND-05). */
