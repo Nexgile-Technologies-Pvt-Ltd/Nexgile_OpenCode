@@ -45,7 +45,9 @@ module "kms" {
   # other clouds ignore them). An environment on Azure also passes its deploy
   # job's own address as allowed_cidrs.
   subnet_ids = module.network.private_subnet_ids
-  tags       = local.tags
+  # OPS-06: a replica of every key in the backup region.
+  replica_region = "us-west-2"
+  tags           = local.tags
 }
 
 module "network" {
@@ -68,6 +70,7 @@ module "secrets" {
   env        = var.env
   names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets, local.backup_secrets)
   kms_key_id = module.kms.key_ids["data"]
+  replica    = { region = "us-west-2", kms_key_id = module.kms.replica_key_ids["data"] }
   # platform-api runs as object-storage's identity, which reads its own
   # secrets and nothing else; the migrator's waits for OPS-03's task. The
   # backup jobs' secrets are read for them by their secret_reader.

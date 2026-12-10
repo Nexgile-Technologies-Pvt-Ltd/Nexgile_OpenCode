@@ -68,6 +68,8 @@ export function parseArgs(argv: string[]): RestoreArgs {
 export interface Deps {
   provider(env: DrEnvironment): DrProvider & Partial<Pick<LocalDrProvider | AwsDrProvider, 'dropRestored' | 'pitrWindow'>>
   print(line: string): void
+  /** The wall clock (the RPO's reference); the system's by default. */
+  clock?(): Date
   now(): number
 }
 
@@ -100,7 +102,8 @@ export async function main(argv: string[], deps: Deps = { provider: providerFor,
       return 0
     }
     const started = deps.now()
-    const restored: { endpoint: string; lastTransactionAt?: Date | null } = args.to
+    const startedAt = deps.clock?.() ?? new Date()
+    const restored: { endpoint: string; lastTransactionAt?: Date | null; backupsReachedAt?: Date | null } = args.to
       ? await provider.restoreDatabaseToTime(args.env, args.to, args.target)
       : await provider.restoreDatabaseFromDump(args.env, args.fromDump!, args.target)
     const { endpoint } = restored
@@ -108,8 +111,12 @@ export async function main(argv: string[], deps: Deps = { provider: providerFor,
     const kind = args.to ? 'pitr' : 'dump'
     deps.print(`restored ${args.to ? `to ${args.to.toISOString()}` : `from ${args.fromDump === 'latest' ? 'a fresh dump' : 'the dump'}`} into ${args.target} in ${seconds} s: ${safeUrl(endpoint)}`)
     if (restored.lastTransactionAt) deps.print(`the last transaction restored committed at ${restored.lastTransactionAt.toISOString()}`)
-    deps.print(`dr.restore.done kind=${kind} seconds=${seconds}`)
-    deps.print(`check it: bun infra/dr/verify-db.ts --endpoint postgres://<user>:<password>@${new URL(endpoint).host}/${args.target}`)
+    // How far the backups lagged when the restore started: what a loss at that moment would have lost (RPO)
+    const rpo = restored.backupsReachedAt ? Math.max(0, Math.round((startedAt.getTime() - restored.backupsReachedAt.getTime()) / 1000)) : null
+    if (rpo !== null) deps.print(`the backups reached ${restored.backupsReachedAt!.toISOString()} when the restore started: ${rpo} s behind (RPO)`)
+    deps.print(`dr.restore.done kind=${kind} seconds=${seconds}${rpo === null ? '' : ` rpo_seconds=${rpo}`}`)
+    const u = new URL(endpoint)
+    deps.print(`check it: bun infra/dr/verify-db.ts --endpoint postgres://<user>:<password>@${u.host}${u.pathname}`)
     return 0
   } catch (err) {
     return reportError(err, deps.print, USAGE)

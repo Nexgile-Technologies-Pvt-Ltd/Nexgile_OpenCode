@@ -95,7 +95,11 @@ module "kms" {
   # the applier's own address (the other clouds ignore both).
   subnet_ids    = module.network.private_subnet_ids
   allowed_cidrs = var.key_store_allowed_cidrs
-  tags          = local.tags
+  # OPS-06: every key has a replica in the backup region, so what it encrypts
+  # (the secrets' copies, PLT-09's organisation keys in the database's copy)
+  # stays readable when this region is lost (docs/runbooks/region-failover.md).
+  replica_region = var.backup_region
+  tags           = local.tags
 }
 
 module "network" {
@@ -119,6 +123,8 @@ module "secrets" {
   env        = var.env
   names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets, local.backup_secrets)
   kms_key_id = module.kms.key_ids["data"]
+  # OPS-06: each secret's copy in the backup region, under the data key's replica.
+  replica = { region = var.backup_region, kms_key_id = module.kms.replica_key_ids["data"] }
   # platform-api runs as object-storage's identity, which reads its own
   # secrets and nothing else; the migrator's waits for OPS-03's task. The
   # backup jobs' secrets are read by ECS for them (their secret_reader).

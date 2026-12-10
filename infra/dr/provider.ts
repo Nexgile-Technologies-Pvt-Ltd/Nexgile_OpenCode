@@ -17,8 +17,12 @@ export interface BackupEntry {
 }
 
 export interface DrProvider {
-  /** `lastTransactionAt`: when the last transaction the copy holds committed, where the provider can tell. */
-  restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string; lastTransactionAt?: Date | null }>
+  /**
+   * `lastTransactionAt`: when the last transaction the copy holds committed, where the provider can tell.
+   * `backupsReachedAt`: the newest time the backups could restore to when the restore started (RDS's latest restorable
+   * time), where the provider tells it instead: how far the backups lagged behind, the RPO of a loss at that moment.
+   */
+  restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string; lastTransactionAt?: Date | null; backupsReachedAt?: Date | null }>
   restoreDatabaseFromDump(env: string, dumpKey: string, targetName: string): Promise<{ endpoint: string }>
   /** Through OPS-11's `VolumeSnapshots` in staging and production. */
   restoreVolume(snapshotId: string, targetWorkspaceId: string): Promise<void>

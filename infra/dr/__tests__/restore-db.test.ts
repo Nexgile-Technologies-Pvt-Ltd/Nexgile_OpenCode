@@ -80,6 +80,26 @@ describe('URLs are never printed with their credentials', () => {
     expect(out).toContain('error: could not reach postgres://127.0.0.1:5442/nexgile')
   })
 
+  test('a hosted point-in-time restore prints how far the backups lagged (RPO), and the copy\'s own database', async () => {
+    const lines: string[] = []
+    const rds: DrProvider = {
+      restoreDatabaseFromDump: async () => ({ endpoint: '' }),
+      restoreDatabaseToTime: async () => ({ endpoint: 'postgres://nexgile-staging-drill-1.abc.us-east-2.rds.amazonaws.com:5432/nexgile', lastTransactionAt: null, backupsReachedAt: new Date('2026-12-10T03:58:40Z') }),
+      restoreVolume: async () => {},
+      restoreObjectVersion: async () => {},
+      listBackups: async () => [],
+    }
+    let t = 0
+    const deps: Deps = { provider: () => rds, print: (l) => lines.push(l), now: () => (t += 600_000), clock: () => new Date('2026-12-10T04:00:00Z') }
+    expect(await main(['--env', 'staging', '--to', '2026-12-10T03:55:00Z', '--target', 'drill_202612100400'], deps)).toBe(0)
+    expect(lines).toEqual([
+      'restored to 2026-12-10T03:55:00.000Z into drill_202612100400 in 600 s: postgres://nexgile-staging-drill-1.abc.us-east-2.rds.amazonaws.com:5432/nexgile',
+      'the backups reached 2026-12-10T03:58:40.000Z when the restore started: 80 s behind (RPO)',
+      'dr.restore.done kind=pitr seconds=600 rpo_seconds=80',
+      'check it: bun infra/dr/verify-db.ts --endpoint postgres://<user>:<password>@nexgile-staging-drill-1.abc.us-east-2.rds.amazonaws.com:5432/nexgile',
+    ])
+  })
+
   test('a refused target exits 1, wrong usage exits 2 with the usage', async () => {
     const lines: string[] = []
     const refuse: DrProvider = {

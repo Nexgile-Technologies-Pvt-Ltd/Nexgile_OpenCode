@@ -5,8 +5,8 @@ OPS-06 (#496). What the cloud product keeps copies of, how fast it comes back, a
 | Milestone | Status |
 |---|---|
 | **M1, tooling on the local stack** | On `main` (dev170): this document, `infra/dr/` (the `DrProvider` interface, the local adapter, `restore-db.ts`, `restore-volume.ts`, `restore-object.ts`, `verify-db.ts`, `tables.json`) and the volume snapshot scheduler. |
-| **M2, staging backups** | The code is dev172's, tested on mocked providers and the local stack: point-in-time recovery on the local stack, the dump role, image and job ([The daily dump](#the-daily-dump)). Applying it to staging waits on the AWS accounts (#580 A), and the image joins CI with the workflow change of #580 F. |
-| **M3, drills and production** | The code and the drills' stand-ins on local staging are dev172's. The drills on staging and in the DR account, and production, wait on the same accounts (#580 A). |
+| **M2, staging backups** | On `main` (dev172), tested on mocked providers and the local stack: point-in-time recovery on the local stack, the dump role, image and job ([The daily dump](#the-daily-dump)), the database's and `objects`' copies, the keys' and secrets' replicas, and the backup account in OpenTofu (`infra/tofu/envs/backup/`). Applying it to staging waits on the AWS accounts (#580 A), and the image joins CI with the workflow change of #580 F. |
+| **M3, drills and production** | On `main` (dev172): the AWS adapter of the restore tools, the weekly drill's check and clean-up ([The weekly drill](#the-weekly-drill)), the alerts ([runbook](../runbooks/backups.md)) and the runbooks; the drills' stand-ins on the local stack are in the [drill log](../runbooks/dr-drill-log.md). The drills on staging and in the DR account, and production, wait on the same accounts (#580 A); the drill workflow is a patch on #580 F. |
 
 The recovery targets below are **confirmed**. Aryan's answers of 3 December 2026 were delegated to dev209
 ([the answers on #496](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/496#issuecomment-7362963417);
@@ -67,7 +67,14 @@ The parts of steps 3 to 5 that differ by cloud (the owner's answers, item 3):
 | Database copy to the backup region | RDS cross-region automated backups | Cloud SQL cross-region replica | geo-redundant backup storage | backup copy to the backup region |
 | Compliance lock for `nexgile-<env>-backups` | S3 Object Lock, compliance mode | locked bucket retention policy | locked time-based immutability | retention rule, locked |
 | `objects` replication | S3 replication | a dual- or cross-region copy job | object replication | bucket replication policy |
+| Keys and platform secrets in the backup region | multi-Region KMS keys with replicas, Secrets Manager replicas | refused until #580 D | refused until #580 D | refused until #580 D |
 | Region-loss RPO of the database | 1 h (RDS copies snapshots and transaction logs as soon as they are ready) | 1 h (the replica follows the primary) | 1 h (Azure gives less than 1 h for a geo-restore) | 24 h: the copy is of the daily backup |
+
+A copy of the database is no use without the keys that wrapped what it holds: PLT-09's organisation keys are wrapped
+under the `workspace-secrets` key, and a region loss would take a single-Region key with it. So on AWS every key of the
+`kms` module is multi-Region with a replica in the backup region, and every platform secret has a Secrets Manager
+replica there ([region-failover.md](../runbooks/region-failover.md)). The other clouds refuse a `replica_region` for
+keys and secrets until their conformance accounts (#580 D), rather than leave the keys behind unnoticed.
 
 On OCI the database's region-loss RPO is 24 h rather than 1 h, as step 3 of #496 allows: OCI copies backups, not
 transaction logs, and Oracle states that the RPO follows the backup schedule. Every other figure above holds on every
@@ -100,8 +107,9 @@ minutes on the worker role, once per period across instances (PLT-02), when `BAC
   Then `backup_failures_total{kind}` counts it (`volume`, `volume_copy`, `volume_prune`) and `backup.snapshot.failed`
   is logged with the organisation and workspace ids, the operation, the provider's error code and the attempt; the
   cycle goes on with the other workspaces, and a failed prune is done by a later cycle.
-- After each cycle, `backup_volumes_overdue` is the number of running workspaces without a snapshot in 7 h (the alert
-  of M2 tickets on it), and `backup.snapshot.cycle` logs the counts.
+- After each cycle, `backup_volumes_overdue` is the number of running workspaces without a snapshot in 7 h, and
+  `backup_copies_overdue` the number of workspaces with a snapshot older than 26 h that no copy in the backup region
+  covers (both alerts open tickets); `backup.snapshot.cycle` logs the counts.
 - Eight workspaces are handled at once: 500 volumes at 100 ms a provider call take about 20 s.
 
 ## The daily dump
@@ -162,7 +170,11 @@ matched the source in every table (`verify-db.ts --source`): the read-only role 
 
 `infra/dr/`, one adapter per hosting provider behind `DrProvider` (`infra/dr/provider.ts`), so the commands are the
 same in every environment. `--env local` uses `providers/local.ts` on OPS-01's local stack (`bun run cloud:dev`);
-staging and production answer "no DR provider for <env> yet" until M2 adds the D2 provider's adapter. Every command
+staging and production use `providers/aws.ts` (D2) with the operator's own AWS session (`DR_REGION`, default
+`us-east-2`; `BACKUP_REGION`, default `us-west-2`): `--to` restores the RDS instance into a new one,
+`nexgile-<env>-<target>`, in the source's network, never public, tagged `nexgile:dr-restore`; `--from-dump` restores a
+dump of the backup account on the server of `DR_RESTORE_SERVER_URL`; `--cleanup` deletes only an instance with that
+tag. A volume restore there waits on OPS-11 M2's hosted snapshots and says so. Every command
 exits 0 when done, 1 when refused or failed (nothing left half-made), 2 on wrong usage, and never prints a connection
 URL with its user or password.
 
@@ -267,6 +279,38 @@ The password is the stack's (`infra/.env.local`); the tools print the URLs witho
 mistake, restore into a new database as above and copy the rows back from it
 (the `restore-database.md` runbook has the steps).
 
+## The weekly drill
+
+Staging restores itself every week and checks the copy, so the restore is known to work and to fit its RTO (step 10).
+The workflow `dr-drill.yml` (a patch on #580 F: workflow files are the owner's to push) runs on Mondays at 04:00 UTC
+and by hand, once the repository variable `NEXGILE_DR_DRILL` is `on`; `NEXGILE_DR_DRILL_ROLE_ARN` and
+`NEXGILE_DR_DRILL_JOB` come from `tofu output -json backup_jobs` of `envs/staging`:
+
+1. It signs in to staging with the OIDC role `nexgile-staging-dr-drill` (`ci-access`'s `dr_drill_permissions`): it may
+   describe the database, restore it into `nexgile-staging-drill-*` and delete only an instance tagged `nexgile:drill`.
+   It cannot read a secret, and production has no such role.
+2. `restore-db.ts --env staging --to <now minus 5 minutes> --target drill_<yyyymmddhhmm>` restores the database, times
+   it, and prints how far the backups lagged when it started (RDS's latest restorable time): the RPO of a loss at that
+   moment, which the 5-minute target is measured against.
+3. It starts the `dr-drill` scheduled job (`bun /app/drill.js` in the backup image, inside the database's network, as
+   the read-only role `nexgile_backup`) with the copy's host, the target and the timings. The job runs `verify-db.ts`'s
+   checks (migrations, tables, rows, foreign keys; no smoke start, no customer content), pushes
+   `dr_restore_seconds{kind="pitr"}` and `dr_drill_last_success_timestamp`, or `dr_drill_failures_total`, and logs
+   `dr.restore.done` or `dr.drill.failed`.
+4. `restore-db.ts --cleanup` deletes the copy, whatever the result. `infra/dr/cleanup-drill.ts` deletes any
+   `nexgile:drill` instance or snapshot older than 24 h that a failed run left (`--dry-run` lists them); the workflow
+   runs it after each drill, and the DR account's clean-up runs it hourly once that account exists (#580 A).
+
+The alerts read those metrics ([backups.md](../runbooks/backups.md)): no passing drill in 8 days, a failed drill, a
+restore over 2 h. Each drill is added to the [drill log](../runbooks/dr-drill-log.md).
+
+## Alerts
+
+`infra/observability/alerts/backups.yaml`, with promtool tests: `BackupDumpLate` (26 h, ticket), `BackupDumpMissing`
+(50 h or never, page), `BackupBucketUnprotected` (page), `BackupVolumesOverdue` and `BackupCopiesOverdue` (tickets),
+`DrDrillOverdue`, `DrDrillFailed` and `DrRestoreOverTarget` (tickets). What to do for each is in
+[the backups runbook](../runbooks/backups.md).
+
 ## Tests
 
 - `infra/dr/__tests__/restore-db.test.ts`, `restore-commands.test.ts`, `tables-list.test.ts`: the commands' rules with
@@ -279,6 +323,10 @@ mistake, restore into a new database as above and copy the rows back from it
   Dockerfile under the release rules (and, with `NEXGILE_IMAGE_TESTS=1`, the built image);
   `infra/dev/seed/__tests__/backup-bucket.test.ts`: the local backup bucket; `scripts/__tests__/bootstrap-roles.test.ts`
   and `packages/db/test/migrate.integration.ts`: the dump role and the `backup_read` rule.
+- `infra/dr/__tests__/aws-provider.test.ts`, `drill.test.ts`, `cleanup-drill.test.ts`: the AWS adapter, the drill's
+  check and the clean-up against fake AWS clients; `infra/observability/alerts/tests/backups.test.yaml`: the alerts
+  under promtool; the OpenTofu modules' and environments' `tofu test` runs: the copies, the replicas, the backup
+  account and the scheduled jobs.
 - `apps/platform-api/src/backups/__tests__/volume-snapshots.test.ts`: thirty simulated days of 15-minute cycles with a
-  fake provider and clock, failures and backoff, 500 volumes; `apps/platform-api/test/volume-snapshots.integration.ts`:
+  fake provider and clock, failures and backoff, 500 volumes, copies overdue; `apps/platform-api/test/volume-snapshots.integration.ts`:
   the workspace list across organisations and one job run.

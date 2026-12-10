@@ -85,6 +85,13 @@ infra/
 !infra/runner/security/docker-egress.ts
 # OPS-14: the Debian package listing both images append to their THIRD_PARTY_LICENSES.txt
 !infra/notices/debian-packages.sh
-# OPS-06: the daily dump job and the one file it imports, which the backup image bundles (infra/Dockerfile.backup)
+# OPS-06: the daily dump job, the drill's check and the files they import, which the backup image bundles, and the
+# tables list the check reads (infra/Dockerfile.backup)
 !infra/dr/dump-job.ts
 !infra/dr/provider.ts
+!infra/dr/drill.ts
+!infra/dr/verify-db.ts
+!infra/dr/tables.ts
+!infra/dr/tables.json
+!infra/dr/cli.ts
+!infra/dr/env-file.ts

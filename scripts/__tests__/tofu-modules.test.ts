@@ -38,12 +38,12 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   },
   // OPS-06: objects copied to the backup region (replica: where the copy is, when the cloud keeps it in another bucket)
   'object-storage': { inputs: ['buckets', 'replica_region'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity', 'replica'] },
-  'kms': { inputs: ['purposes'], outputs: ['key_ids'] },
+  'kms': { inputs: ['purposes', 'replica_region'], outputs: ['key_ids', 'replica_key_ids'] },
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
   'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'email'], outputs: ['certificate_ids'] },
   // api_load_balancer and api_edge: on AWS the CDN reaches the API's internal load balancer and enforces OPS-13's edge
   'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name', 'dns_records'] },
-  'secrets': { inputs: ['names'], outputs: ['secret_refs'] },
+  'secrets': { inputs: ['names', 'replica'], outputs: ['secret_refs'] },
   'api-service': {
     inputs: [
       'image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port',

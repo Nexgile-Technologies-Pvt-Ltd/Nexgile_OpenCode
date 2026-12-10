@@ -152,7 +152,7 @@ export class AwsDrProvider implements DrProvider {
     return { earliest: earliest ?? null, latest: source.LatestRestorableTime ? new Date(source.LatestRestorableTime) : null }
   }
 
-  async restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string; lastTransactionAt: Date | null }> {
+  async restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string; lastTransactionAt: Date | null; backupsReachedAt: Date | null }> {
     this.checkEnv(env)
     const target = this.instanceIdFor(targetName)
     const source = await this.describe(this.databaseId)
@@ -192,7 +192,7 @@ export class AwsDrProvider implements DrProvider {
     }
     try {
       const ready = await this.waitAvailable(target)
-      return { endpoint: `postgres://${ready.Endpoint.Address}:${ready.Endpoint.Port}/nexgile`, lastTransactionAt: null }
+      return { endpoint: `postgres://${ready.Endpoint.Address}:${ready.Endpoint.Port}/nexgile`, lastTransactionAt: null, backupsReachedAt: window.latest }
     } catch (err) {
       await this.deleteInstance(target).catch(() => undefined)
       throw err instanceof DrError ? err : new DrError(message(err))

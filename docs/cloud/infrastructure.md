@@ -48,8 +48,8 @@ One environment, by module. Every resource is tagged `nexgile:env`, `nexgile:ser
 | Component | Module | On AWS |
 |---|---|---|
 | Network: per zone a private, a public and a runner subnet; NAT with fixed addresses; flow logs | `network` | VPC, NAT gateways with Elastic IPs |
-| Keys `data`, `workspace-secrets`, `backups`, rotated | `kms` | KMS, `alias/nexgile-<env>-<purpose>` |
-| Secret entries, never with a value | `secrets` | Secrets Manager, `nexgile/<env>/<NAME>` |
+| Keys `data`, `workspace-secrets`, `backups`, rotated, each with a replica in the backup region (OPS-06) | `kms` | KMS, `alias/nexgile-<env>-<purpose>`; multi-Region keys with their replicas in `backup_region` under the same aliases |
+| Secret entries, never with a value, each copied to the backup region (OPS-06) | `secrets` | Secrets Manager, `nexgile/<env>/<NAME>`, with a replica in `backup_region` encrypted with the data key's replica |
 | Image repositories `platform-api`, `cloud-runner` and `cloud-backup` (OPS-06), immutable tags, scanned on push | `registry` | ECR, `nexgile-<env>/<image>` |
 | Buckets `objects`, `exports`, `web-static`, `web-frames`; `objects` copied to the backup region (OPS-06) | `object-storage` | S3, public access blocked, SSE-KMS; `objects` replicates to `nexgile-<env>-objects-replica` in `backup_region` |
 | PostgreSQL 16, no public address, 14 days of point-in-time recovery, daily snapshots kept 35 days, copies in the backup region (OPS-06) | `postgres` | RDS with automated backups replicated to `backup_region`, AWS Backup; standby and deletion protection in production |
@@ -372,7 +372,9 @@ reads. Following up an alert is [security-incident.md](../runbooks/security-inci
 ## Secrets
 
 `secrets` creates one empty entry per name, readable only by the identities listed for it, and platform-api reads each
-from a file (`<NAME>_FILE`, mounted under `/run/secrets/`). Values are set by a person, never by OpenTofu:
+from a file (`<NAME>_FILE`, mounted under `/run/secrets/`). In staging and production each entry has a replica in the
+backup region (OPS-06), which Secrets Manager keeps in step with the value, its versions and its resource policy, so a
+value is set once, in the environment's region. Values are set by a person, never by OpenTofu:
 
 | Cloud | Entry | Set a value from a file |
 |---|---|---|

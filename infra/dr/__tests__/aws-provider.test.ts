@@ -78,6 +78,7 @@ describe('AwsDrProvider.restoreDatabaseToTime', () => {
     const p = provider({ rds: rdsWithRestore() }, calls)
     const r = await p.restoreDatabaseToTime('staging', new Date('2026-12-10T11:50:00Z'), 'drill_20261210t1150')
     expect(r.endpoint).toBe('postgres://nexgile-staging-drill-20261210t1150.abc.us-east-2.rds.amazonaws.com:5432/nexgile')
+    expect(r.backupsReachedAt?.toISOString()).toBe('2026-12-10T12:00:00.000Z')
     const restore = calls.find((c) => c.name === 'RestoreDBInstanceToPointInTimeCommand')!.input
     expect(restore).toMatchObject({
       SourceDBInstanceIdentifier: 'nexgile-staging',
