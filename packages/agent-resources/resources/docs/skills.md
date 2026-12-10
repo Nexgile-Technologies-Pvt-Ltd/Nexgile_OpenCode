@@ -48,6 +48,23 @@ Skills are stored as folders:
 └── (other files)     # Optional: Additional resources
 ```
 
+## Your Organisation's Skills Library
+
+With Nexgile Cloud, a skill can be shared with your whole organisation through its **Skills Library**:
+
+- **Publish:** on a skill's page, press **Publish to organisation** (signed in to Nexgile Cloud in **Settings → Account**;
+  with several organisations, pick one). Each publish is a new version, named by the skill's folder. The library checks
+  the folder (at most 200 files and 10 MB, no symbolic links, a `SKILL.md` whose `name` is the folder's name, no
+  secrets), scans it, and usually waits for an Admin to approve it.
+- **Load:** **Settings → Skills → Organisation skills** lists one Skills Library entry per organisation of your cloud
+  account. Its approved skills that are *for everyone*, or that you installed with **Install for me** under the entry,
+  load as organisation skills (above workspace and personal skills), at start, every six hours and on **Sync now**.
+  Signing out of the cloud account stops them.
+- **Review and install for workspaces:** in the web app, **Specs → Skills library** lists every skill with its versions
+  and scan reports; Admins approve, reject and deprecate there, and mark a skill for everyone.
+
+The full guide is the Specs documentation's **Skills Library** page (`docs/specs/skills-library.md`).
+
 ## SKILL.md Format
 
 The format is identical to Claude Code SDK skills:

@@ -31,7 +31,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useTranslation } from 'react-i18next'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
-import type { Workspace } from '@nexgile/platform-client'
+import { roleAllows, type Workspace } from '@nexgile/platform-client'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
@@ -305,6 +305,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
   // WEB-08: the organisation's switches for the terminal and the browser (OPS-16)
   const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
+  // SAG-03: a skill page publishes to this organisation's Skills Library, for people who may publish
+  const libraryOrganisation = useMemo(() => (roleAllows(org.role, 'skills.publish') ? { id: org.orgId, name: org.name } : undefined), [org.orgId, org.name, org.role])
   const openApp = useCallback(() => setWantApp(true), [])
   const retry = useCallback(() => watch?.retry(), [watch])
 
@@ -378,6 +380,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
             workspaceAccess={access}
             memberId={memberId}
             featureFlags={featureFlags}
+            libraryOrganisation={libraryOrganisation}
           />
         </AppBox>
         {overlay}

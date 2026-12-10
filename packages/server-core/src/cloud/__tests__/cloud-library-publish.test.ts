@@ -14,10 +14,11 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CloudProfile } from '@nexgile/shared/cloud/types'
+import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config/trusted-folders'
 import { invalidateSkillsCache, setBuiltinSkillsDirForTests, setOrgSkillsEnvironmentForTests } from '@nexgile/shared/skills'
 import { readLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import type { SkillPublishRequest } from '@nexgile/shared/skills/library-publish-types'
-import { publishSkillToLibrary, type PublishAccount } from '../cloud-library-publish'
+import { exportSkillBundle, publishSkillToLibrary, type PublishAccount } from '../cloud-library-publish'
 
 const ORG = '01936f3c-7a2b-7c4d-8e5f-60718293a4b1'
 const OTHER = '01936f3c-7a2b-7c4d-8e5f-60718293a4b9'
@@ -208,5 +209,45 @@ describe('Publish to organisation (skills:publishToLibrary)', () => {
 
     state = { ...state, address: 'http://127.0.0.1:9' }
     expect(await publish()).toMatchObject({ ok: false, code: 'unreachable' })
+  })
+})
+
+describe('A cloud runner\'s skills:exportBundle', () => {
+  /** A folder skill in a repository's checkout, outside the workspace's own folder, as on a runner. */
+  function checkoutWithSkill(name: string): string {
+    const checkout = join(tmp, 'repos', 'hello-world')
+    const folder = join(checkout, '.agents', 'skills', name)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: The deploy checklist.\n---\nCheck it.\n`)
+    // A runner trusts each repository's checkout once its owner trusts it (RUN-05); folder skills load only then
+    addTrustedFolder(checkout)
+    trusted.push(checkout)
+    return checkout
+  }
+  const trusted: string[] = []
+  afterEach(() => {
+    for (const folder of trusted.splice(0)) removeTrustedFolder(folder)
+  })
+  const reasonOf = (error: unknown) => (error as { data?: { reason?: string } }).data?.reason
+
+  it('packs a folder skill of one of the workspace\'s projects, whose folder is outside the workspace\'s own', async () => {
+    const checkout = checkoutWithSkill('deploy-checklist')
+    const exported = await exportSkillBundle(workspaceRoot, { slug: 'deploy-checklist', source: 'project', workingDirectory: checkout }, [checkout])
+    expect(exported.name).toBe('deploy-checklist')
+    const bundle = readLibraryBundle(new Uint8Array(Buffer.from(exported.tarBase64, 'base64')))
+    expect(bundle.files.map(f => f.path)).toEqual(['SKILL.md'])
+  })
+
+  it('refuses a folder that is neither in the workspace\'s folder nor a project\'s (skill_not_found), and a project skill without its folder', async () => {
+    const checkout = checkoutWithSkill('deploy-checklist')
+    expect(reasonOf(await exportSkillBundle(workspaceRoot, { slug: 'deploy-checklist', source: 'project', workingDirectory: checkout }).catch(e => e))).toBe('skill_not_found')
+    expect(reasonOf(await exportSkillBundle(workspaceRoot, { slug: 'deploy-checklist', source: 'project', workingDirectory: checkout }, [join(tmp, 'repos', 'other')]).catch(e => e))).toBe('skill_not_found')
+    expect(reasonOf(await exportSkillBundle(workspaceRoot, { slug: 'deploy-checklist', source: 'project' }, [checkout]).catch(e => e))).toBe('skill_not_found')
+  })
+
+  it('packs a workspace skill', async () => {
+    writeSkill('release-notes', { 'templates/notes.md': '## Changes\n' })
+    const exported = await exportSkillBundle(workspaceRoot, { slug: 'release-notes', source: 'workspace' })
+    expect(readLibraryBundle(new Uint8Array(Buffer.from(exported.tarBase64, 'base64'))).files.map(f => f.path)).toEqual(['SKILL.md', 'templates/notes.md'])
   })
 })

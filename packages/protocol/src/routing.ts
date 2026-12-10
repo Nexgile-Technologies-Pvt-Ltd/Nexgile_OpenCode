@@ -74,6 +74,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.OPEN_FINDER,
   // skills — Publish to organisation: this computer's skill folder, sent with this computer's cloud account (SAG-03)
   RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY,
+  // skills — Install for me: this computer's cloud account installs a library skill for the person (SAG-03)
+  RPC_CHANNELS.skills.LIBRARY_CATALOG,
+  RPC_CHANNELS.skills.LIBRARY_INSTALL_FOR_ME,
 
   // plugins — reveal folder in the local OS (guarded for remote)
   RPC_CHANNELS.plugins.OPEN_FOLDER,

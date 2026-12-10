@@ -101,17 +101,23 @@ function isInside(root: string, child: string): boolean {
 
 /**
  * `skills:exportBundle` on a cloud runner (SAG-03 step 4): a workspace or project skill as the library's tar, for
- * platform-api's `skills` service. Refuses with `skill_not_found` (no such skill, or a project folder outside the
- * workspace's folders), `bundle_too_large` (over 10 MB: nothing is sent) or `bundle_invalid` (a bundle rule), before
- * anything is sent.
+ * platform-api's `skills` service. Refuses with `skill_not_found` (no such skill, or a project folder that is neither
+ * in the workspace's folder nor one of `projectFolders`), `bundle_too_large` (over 10 MB: nothing is sent) or
+ * `bundle_invalid` (a bundle rule), before anything is sent.
+ *
+ * `projectFolders` are the folders of the workspace's projects: on a cloud runner a repository's checkout, a project's
+ * folder, is outside the workspace's own folder.
  */
-export async function exportSkillBundle(workspaceRoot: string, request: SkillExportBundleRequest): Promise<SkillExportedBundle> {
+export async function exportSkillBundle(workspaceRoot: string, request: SkillExportBundleRequest, projectFolders: readonly string[] = []): Promise<SkillExportedBundle> {
   const { slug, source, workingDirectory } = (request ?? {}) as Partial<SkillExportBundleRequest>
   if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug) || (source !== 'workspace' && source !== 'project')) {
     throw exportRefusal('skill_not_found', 'There is no such skill here.')
   }
-  if (workingDirectory !== undefined && (typeof workingDirectory !== 'string' || !isInside(workspaceRoot, resolve(workspaceRoot, workingDirectory)))) {
-    throw exportRefusal('skill_not_found', 'The project folder is not in this workspace.')
+  if (workingDirectory !== undefined) {
+    const folder = typeof workingDirectory === 'string' ? resolve(workspaceRoot, workingDirectory) : null
+    if (!folder || ![workspaceRoot, ...projectFolders].some(root => isInside(root, folder))) {
+      throw exportRefusal('skill_not_found', 'The project folder is not in this workspace.')
+    }
   }
   if (source === 'project' && !workingDirectory) throw exportRefusal('skill_not_found', 'A project skill needs its project folder.')
   const packed = await packSkillForLibrary(workspaceRoot, { slug, source, ...(workingDirectory ? { workingDirectory: resolve(workspaceRoot, workingDirectory) } : {}) })

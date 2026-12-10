@@ -1138,7 +1138,8 @@ version of each active skill that is For everyone or installed in this workspace
   (which follow a signed-in cloud account).
 
 Log: `skills.library_sync` (below). platform-api counts the two routes in `skills_library_internal_requests_total`
-(`docs/runbooks/specs-skills-library.md`).
+(`docs/runbooks/specs-skills-library.md`). Publishing, review and installs, as people use them:
+[`docs/specs/skills-library.md`](../../docs/specs/skills-library.md).
 
 ## Health
 

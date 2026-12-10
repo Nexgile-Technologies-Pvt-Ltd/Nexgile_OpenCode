@@ -660,6 +660,8 @@ const EXPECTED_CHANNELS: string[] = [
   'skills:getFiles',
   'skills:getPolicy',
   'skills:getSettings',
+  'skills:libraryCatalog',
+  'skills:libraryInstallForMe',
   'skills:marketplaceDetail',
   'skills:marketplaceInstall',
   'skills:marketplaceInstalled',

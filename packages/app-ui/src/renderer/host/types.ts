@@ -141,6 +141,12 @@ export interface HostFeatureFlags {
   refresh?(key: HostFeatureKey): Promise<boolean>
 }
 
+/** An organisation as the host names it (SAG-03's Skills Library). */
+export interface HostOrganisation {
+  id: string
+  name: string
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -172,6 +178,12 @@ export interface AppHost {
   sourceCallbackUrl?: string
   /** OPS-16's switches for the terminal and the browser (WEB-08); not set on desktop, where both are always on. */
   featureFlags?: HostFeatureFlags
+  /**
+   * The organisation whose Skills Library a skill page publishes to (SAG-03): a cloud workspace's own organisation, set
+   * by the web host while the person may publish there. Not set on desktop, whose skill page lists the organisations
+   * of the signed-in cloud account instead.
+   */
+  libraryOrganisation?: HostOrganisation
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;
