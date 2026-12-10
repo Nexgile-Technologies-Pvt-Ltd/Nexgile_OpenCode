@@ -14,9 +14,12 @@
  *   alertmanager     alertmanager/alertmanager.yaml with the Grafana IRM webhook addresses, into Mimir's Alertmanager.
  *   dashboards       dashboards/*.json into the folder `nexgile`, each overwriting its earlier version; a `nexgile-`
  *                    dashboard in that folder that is no longer in the repository is deleted.
+ *   synthetics       the synthetic checks of synthetics/checks.ts into Synthetic Monitoring, each script with the
+ *                    environment's web origin (`appUrl` of infra/deploy/environments/<env>.json); a check that differs
+ *                    is updated, a `nexgile-` check no longer in the repository deleted, other checks left alone.
  *   annotate-deploy  the deploy marker: a Grafana annotation tagged `deploy` and the environment, which every dashboard
  *                    shows on every graph.
- *   all              the five above, in that order.
+ *   all              the six above, in that order.
  *   runner-alerts    exit 0 when no runner alert (the rules of alerts/runners.yaml and alerts/slo-runners.yaml that are
  *                    on) fired in the last `--since` (default 24h), exit 1 naming the ones that did: the gate of
  *                    deploy.ts runner-promote (OPS-03 step 4.6).
@@ -38,6 +41,8 @@
  *   NEXGILE_OBS_TOKEN                                an access policy token: metrics:read, rules:read, rules:write,
  *                                                    alerts:read, alerts:write
  *   NEXGILE_OBS_GRAFANA_URL, NEXGILE_OBS_GRAFANA_TOKEN  the stack's Grafana and a service account token (Editor)
+ *   NEXGILE_OBS_SM_URL, NEXGILE_OBS_SM_TOKEN         the stack's Synthetic Monitoring API and its access token
+ *   NEXGILE_STAGING_DOMAIN, NEXGILE_PRODUCTION_DOMAIN  the environment's domain (its web origin, for the checks)
  *   NEXGILE_ALERTS_PAGE_WEBHOOK_URL, NEXGILE_ALERTS_TICKET_WEBHOOK_URL  the Grafana IRM integrations (alertmanager/)
  *
  * No token or webhook address is ever printed: the Alertmanager configuration is compared, never shown, and an error
@@ -52,11 +57,12 @@ import { renderAlertmanagerConfig } from './alertmanager/config.ts'
 import { COLLECTOR, collectorManifest, type CollectorSettings } from './collector/kubernetes.ts'
 import { DASHBOARDS, DASHBOARDS_DIR, fileOf } from './dashboards/build.ts'
 import { deployableRuleFiles, durationSeconds, type DeployableRuleFile, type RuleGroup } from './rules.ts'
+import { appUrlOf, CHECKS, JOB_PREFIX, PROBES, smCheck, type SmCheck, type SyntheticCheck } from './synthetics/checks.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 export const ENVIRONMENTS = ['staging', 'production'] as const
 export type ObsEnvironment = (typeof ENVIRONMENTS)[number]
-export const COMMANDS = ['collector', 'rules', 'alertmanager', 'dashboards', 'annotate-deploy', 'all', 'runner-alerts'] as const
+export const COMMANDS = ['collector', 'rules', 'alertmanager', 'dashboards', 'synthetics', 'annotate-deploy', 'all', 'runner-alerts'] as const
 export type Command = (typeof COMMANDS)[number]
 /** The prefix of every ruler namespace this script owns; any other namespace is someone else's. */
 export const NAMESPACE_PREFIX = 'nexgile-'
@@ -78,11 +84,12 @@ const NEEDS: Record<Command, string[]> = {
   rules: ['NEXGILE_OBS_MIMIR_URL', 'NEXGILE_OBS_MIMIR_USER', 'NEXGILE_OBS_LOKI_URL', 'NEXGILE_OBS_LOKI_USER', 'NEXGILE_OBS_TOKEN'],
   alertmanager: ['NEXGILE_OBS_ALERTMANAGER_URL', 'NEXGILE_OBS_MIMIR_USER', 'NEXGILE_OBS_TOKEN', 'NEXGILE_ALERTS_PAGE_WEBHOOK_URL', 'NEXGILE_ALERTS_TICKET_WEBHOOK_URL'],
   dashboards: ['NEXGILE_OBS_GRAFANA_URL', 'NEXGILE_OBS_GRAFANA_TOKEN'],
+  synthetics: ['NEXGILE_OBS_SM_URL', 'NEXGILE_OBS_SM_TOKEN'],
   'annotate-deploy': ['NEXGILE_OBS_GRAFANA_URL', 'NEXGILE_OBS_GRAFANA_TOKEN'],
   all: [],
   'runner-alerts': ['NEXGILE_OBS_MIMIR_URL', 'NEXGILE_OBS_MIMIR_USER', 'NEXGILE_OBS_TOKEN'],
 }
-NEEDS.all = [...new Set([...NEEDS.collector, ...NEEDS.rules, ...NEEDS.alertmanager, ...NEEDS.dashboards])]
+NEEDS.all = [...new Set([...NEEDS.collector, ...NEEDS.rules, ...NEEDS.alertmanager, ...NEEDS.dashboards, ...NEEDS.synthetics])]
 
 /** The settings `command` needs that are missing or empty. */
 export function missingSettings(command: Command, env: Record<string, string | undefined>): string[] {
@@ -91,7 +98,7 @@ export function missingSettings(command: Command, env: Record<string, string | u
 
 /** The values never to print: every token and webhook address in the settings. */
 export function secretValues(env: Record<string, string | undefined>): string[] {
-  return ['NEXGILE_OBS_TOKEN', 'NEXGILE_OBS_GRAFANA_TOKEN', 'NEXGILE_ALERTS_PAGE_WEBHOOK_URL', 'NEXGILE_ALERTS_TICKET_WEBHOOK_URL']
+  return ['NEXGILE_OBS_TOKEN', 'NEXGILE_OBS_GRAFANA_TOKEN', 'NEXGILE_OBS_SM_TOKEN', 'NEXGILE_ALERTS_PAGE_WEBHOOK_URL', 'NEXGILE_ALERTS_TICKET_WEBHOOK_URL']
     .map((name) => env[name]?.trim() ?? '')
     .filter((v) => v.length >= 4)
 }
@@ -333,6 +340,89 @@ export async function applyDashboards(http: Http, grafana: Endpoint, dashboards:
   return summary
 }
 
+export interface SyntheticsSummary {
+  added: string[]
+  updated: string[]
+  unchanged: string[]
+  deleted: string[]
+}
+
+/** A check as Synthetic Monitoring answers it (what `smCheck` sends, with its ids and timestamps). */
+interface SmStoredCheck extends Partial<SmCheck> {
+  id: number
+  tenantId: number
+  job: string
+}
+
+/**
+ * The parts of a check that `apply.ts` owns, in one comparable form: the order of probes and labels left out, and of
+ * the settings only each kind's script (fields Synthetic Monitoring adds to a stored check do not count as a change).
+ */
+function checkShape(c: Partial<SmCheck>): string {
+  return canonical({
+    target: c.target,
+    frequency: c.frequency,
+    timeout: c.timeout,
+    enabled: c.enabled,
+    alertSensitivity: c.alertSensitivity,
+    basicMetricsOnly: c.basicMetricsOnly,
+    probes: [...(c.probes ?? [])].sort((a, b) => a - b),
+    labels: [...(c.labels ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    settings: Object.fromEntries(Object.entries(c.settings ?? {}).map(([kind, v]) => [kind, { script: (v as { script?: unknown } | null)?.script ?? null }])),
+  })
+}
+
+/**
+ * The synthetic checks into Synthetic Monitoring: the probes resolved by name (an unknown name stops the run before any
+ * write), each check added or, when it differs, updated with its ids; a check whose job starts with `nexgile-` and is
+ * no longer in the repository (or a second check of one job) deleted. Checks of other jobs are never touched.
+ */
+export async function applySynthetics(
+  http: Http,
+  sm: Endpoint,
+  wanted: { checks: SyntheticCheck[]; probes: readonly string[]; baseUrl: string; env: ObsEnvironment; dir?: string },
+  options: { secrets?: string[]; dryRun?: boolean; log?: (line: string) => void } = {},
+): Promise<SyntheticsSummary> {
+  const secrets = options.secrets ?? []
+  const log = options.log ?? (() => {})
+  const summary: SyntheticsSummary = { added: [], updated: [], unchanged: [], deleted: [] }
+  const probeList = await http.send(sm, 'GET', '/api/v1/probe/list')
+  expectOk('GET', '/api/v1/probe/list', probeList, secrets, [200])
+  const probes = JSON.parse(probeList.text) as Array<{ id: number; name: string }>
+  const unknown = wanted.probes.filter((name) => !probes.some((p) => p.name === name))
+  if (unknown.length > 0) throw new BackendError(`Synthetic Monitoring has no probe named ${unknown.join(', ')} (it has ${probes.map((p) => p.name).sort().join(', ') || 'none'}): fix PROBES in synthetics/checks.ts`)
+  const probeIds = wanted.probes.map((name) => probes.find((p) => p.name === name)!.id)
+
+  const listed = await http.send(sm, 'GET', '/api/v1/check/list')
+  expectOk('GET', '/api/v1/check/list', listed, secrets, [200])
+  const existing = JSON.parse(listed.text) as SmStoredCheck[]
+  const kept = new Set<number>()
+  for (const check of wanted.checks) {
+    const body = smCheck(check, { baseUrl: wanted.baseUrl, env: wanted.env, probeIds, ...(wanted.dir ? { dir: wanted.dir } : {}) })
+    const current = existing.find((c) => c.job === check.job)
+    if (current) kept.add(current.id)
+    if (current && checkShape(current) === checkShape(body)) {
+      summary.unchanged.push(check.job)
+      continue
+    }
+    const [path, list] = current ? (['/api/v1/check/update', summary.updated] as const) : (['/api/v1/check/add', summary.added] as const)
+    list.push(check.job)
+    log(`  ${current ? 'update' : 'add'} check ${check.job} (${check.kind}, every ${check.frequencyMs / 1000} s from ${wanted.probes.join(', ')})`)
+    if (options.dryRun) continue
+    const payload = current ? { ...body, id: current.id, tenantId: current.tenantId } : body
+    expectOk('POST', path, await http.send(sm, 'POST', path, { type: 'application/json', text: JSON.stringify(payload) }), secrets)
+  }
+  for (const c of existing) {
+    if (!c.job.startsWith(JOB_PREFIX) || kept.has(c.id)) continue
+    summary.deleted.push(c.job)
+    log(`  delete check ${c.job} (${wanted.checks.some((w) => w.job === c.job) ? 'a second check of the job' : 'no longer in the repository'})`)
+    if (options.dryRun) continue
+    const path = `/api/v1/check/delete/${c.id}`
+    expectOk('DELETE', path, await http.send(sm, 'DELETE', path), secrets)
+  }
+  return summary
+}
+
 /** The deploy marker every dashboard shows (their annotation query: tag `deploy`). */
 export async function annotateDeploy(http: Http, grafana: Endpoint, marker: { env: ObsEnvironment; sha: string; time: number }, options: { secrets?: string[]; dryRun?: boolean } = {}): Promise<{ tags: string[]; text: string }> {
   const tags = ['deploy', marker.env]
@@ -490,6 +580,7 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
   const loki = (): Endpoint => ({ url: get('NEXGILE_OBS_LOKI_URL'), user: get('NEXGILE_OBS_LOKI_USER'), token: get('NEXGILE_OBS_TOKEN'), auth: 'basic' })
   const alertmanager = (): Endpoint => ({ url: get('NEXGILE_OBS_ALERTMANAGER_URL'), user: get('NEXGILE_OBS_MIMIR_USER'), token: get('NEXGILE_OBS_TOKEN'), auth: 'basic' })
   const grafana = (): Endpoint => ({ url: get('NEXGILE_OBS_GRAFANA_URL'), token: get('NEXGILE_OBS_GRAFANA_TOKEN'), auth: 'bearer' })
+  const sm = (): Endpoint => ({ url: get('NEXGILE_OBS_SM_URL'), token: get('NEXGILE_OBS_SM_TOKEN'), auth: 'bearer' })
   const prefix = args.dryRun ? '[dry run] ' : ''
   const repository = env.GITHUB_REPOSITORY?.trim()
   const runbookBase = repository && sha ? `https://github.com/${repository}/blob/${sha}` : null
@@ -504,7 +595,17 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
       log(`None of the ${names.length} runner alerts fired in ${args.env} in the last ${args.since}.`)
       return 0
     }
-    const steps: Command[] = args.command === 'all' ? ['collector', 'rules', 'alertmanager', 'dashboards', 'annotate-deploy'] : [args.command]
+    const steps: Command[] = args.command === 'all' ? ['collector', 'rules', 'alertmanager', 'dashboards', 'synthetics', 'annotate-deploy'] : [args.command]
+    // The checks' web origin, before any step writes anything
+    let syntheticsBase = ''
+    if (steps.includes('synthetics')) {
+      try {
+        syntheticsBase = appUrlOf(args.env, env, options.repoRoot ? join(options.repoRoot, 'infra', 'deploy', 'environments') : undefined)
+      } catch (err) {
+        error(`apply.ts synthetics: ${err instanceof Error ? err.message : String(err)}`)
+        return 2
+      }
+    }
     for (const step of steps) {
       if (step === 'collector') {
         let settings: CollectorSettings
@@ -540,6 +641,10 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
         log(`${prefix}dashboards → folder ${FOLDER.uid}`)
         const s = await applyDashboards(http, grafana(), dashboardFiles(), { message: `OPS-04 deploy of ${sha?.slice(0, 12) ?? 'a local tree'} to ${args.env}`, secrets, dryRun: args.dryRun, log })
         log(`${prefix}  dashboards: folder ${s.folder}, ${s.applied.length} applied, ${s.deleted.length} deleted`)
+      } else if (step === 'synthetics') {
+        log(`${prefix}synthetics → ${syntheticsBase}`)
+        const s = await applySynthetics(http, sm(), { checks: CHECKS, probes: PROBES, baseUrl: syntheticsBase, env: args.env }, { secrets, dryRun: args.dryRun, log })
+        log(`${prefix}  synthetics: ${s.added.length} added, ${s.updated.length} updated, ${s.unchanged.length} unchanged, ${s.deleted.length} deleted`)
       } else if (step === 'annotate-deploy') {
         const marker = await annotateDeploy(http, grafana(), { env: args.env, sha: sha!, time: options.now?.() ?? Date.now() }, { secrets, dryRun: args.dryRun })
         log(`${prefix}deploy marker: "${marker.text}" tagged ${marker.tags.join(', ')}`)

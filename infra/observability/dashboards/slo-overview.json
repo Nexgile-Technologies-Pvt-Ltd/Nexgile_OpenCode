@@ -330,7 +330,7 @@
       "id": 6,
       "type": "stat",
       "title": "Gateway connect success: budget left",
-      "description": "1 minus the share of the 30-day error budget (0.5% of requests) spent so far.",
+      "description": "1 minus the share of the 30-day error budget (0.5% of connections) spent so far.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -512,7 +512,7 @@
       "id": 9,
       "type": "stat",
       "title": "Task durability: budget left",
-      "description": "1 minus the share of the 30-day error budget (1.0% of requests) spent so far.",
+      "description": "1 minus the share of the 30-day error budget (1.0% of tasks) spent so far.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -634,7 +634,7 @@
     {
       "id": 11,
       "type": "stat",
-      "title": "Specs MCP endpoint availability: 30 days",
+      "title": "Web app availability: 30 days",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -657,7 +657,7 @@
               },
               {
                 "color": "green",
-                "value": 0.995
+                "value": 0.999
               }
             ]
           },
@@ -684,7 +684,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "1 - avg_over_time(nexgile:mcp_errors:ratio_rate5m[30d])",
+          "expr": "1 - avg_over_time(nexgile:web_errors:ratio_rate5m[30d])",
           "instant": true,
           "range": false
         }
@@ -693,8 +693,8 @@
     {
       "id": 12,
       "type": "stat",
-      "title": "Specs MCP endpoint availability: budget left",
-      "description": "1 minus the share of the 30-day error budget (0.5% of requests) spent so far.",
+      "title": "Web app availability: budget left",
+      "description": "1 minus the share of the 30-day error budget (0.1% of synthetic runs) spent so far.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -744,7 +744,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "1 - avg_over_time(nexgile:mcp_errors:ratio_rate5m[30d]) / 0.005",
+          "expr": "1 - avg_over_time(nexgile:web_errors:ratio_rate5m[30d]) / 0.001",
           "instant": true,
           "range": false
         }
@@ -753,7 +753,7 @@
     {
       "id": 13,
       "type": "timeseries",
-      "title": "Specs MCP endpoint availability: error ratio",
+      "title": "Web app availability: error ratio",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -761,6 +761,188 @@
       "gridPos": {
         "x": 12,
         "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.0010000000000000009
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "nexgile:web_errors:ratio_rate5m",
+          "legendFormat": "5 min",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Specs MCP endpoint availability: 30 days",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.995
+              }
+            ]
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "1 - avg_over_time(nexgile:mcp_errors:ratio_rate5m[30d])",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Specs MCP endpoint availability: budget left",
+      "description": "1 minus the share of the 30-day error budget (0.5% of requests) spent so far.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 33,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "1 - avg_over_time(nexgile:mcp_errors:ratio_rate5m[30d]) / 0.005",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Specs MCP endpoint availability: error ratio",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 33,
         "w": 12,
         "h": 8
       },
@@ -814,20 +996,20 @@
       ]
     },
     {
-      "id": 14,
+      "id": 17,
       "type": "row",
       "title": "Latency, 7 days",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 41,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 15,
+      "id": 18,
       "type": "stat",
       "title": "API latency: p95",
       "datasource": {
@@ -836,7 +1018,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 42,
         "w": 8,
         "h": 4
       },
@@ -886,7 +1068,7 @@
       ]
     },
     {
-      "id": 16,
+      "id": 19,
       "type": "stat",
       "title": "API latency: p99",
       "datasource": {
@@ -895,7 +1077,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 34,
+        "y": 42,
         "w": 8,
         "h": 4
       },
@@ -945,7 +1127,7 @@
       ]
     },
     {
-      "id": 17,
+      "id": 20,
       "type": "stat",
       "title": "Gateway added latency: p95",
       "datasource": {
@@ -954,7 +1136,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 34,
+        "y": 42,
         "w": 8,
         "h": 4
       },
@@ -1004,7 +1186,7 @@
       ]
     },
     {
-      "id": 18,
+      "id": 21,
       "type": "stat",
       "title": "Task start, runner running: p95",
       "datasource": {
@@ -1013,7 +1195,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 50,
         "w": 8,
         "h": 4
       },
@@ -1063,7 +1245,7 @@
       ]
     },
     {
-      "id": 19,
+      "id": 22,
       "type": "stat",
       "title": "Task start, runner stopped: p95",
       "datasource": {
@@ -1072,7 +1254,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 42,
+        "y": 50,
         "w": 8,
         "h": 4
       },
@@ -1122,7 +1304,7 @@
       ]
     },
     {
-      "id": 20,
+      "id": 23,
       "type": "stat",
       "title": "Runner wake time: p50",
       "datasource": {
@@ -1131,7 +1313,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 42,
+        "y": 50,
         "w": 8,
         "h": 4
       },
@@ -1181,7 +1363,7 @@
       ]
     },
     {
-      "id": 21,
+      "id": 24,
       "type": "stat",
       "title": "Runner wake time: p95",
       "datasource": {
@@ -1190,7 +1372,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 50,
+        "y": 58,
         "w": 8,
         "h": 4
       },
@@ -1240,7 +1422,7 @@
       ]
     },
     {
-      "id": 22,
+      "id": 25,
       "type": "stat",
       "title": "Runner create time: p95",
       "datasource": {
@@ -1249,7 +1431,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 50,
+        "y": 58,
         "w": 8,
         "h": 4
       },
@@ -1299,7 +1481,7 @@
       ]
     },
     {
-      "id": 23,
+      "id": 26,
       "type": "stat",
       "title": "Specs edit propagation: p95",
       "datasource": {
@@ -1308,7 +1490,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 50,
+        "y": 58,
         "w": 8,
         "h": 4
       },
@@ -1358,79 +1540,20 @@
       ]
     },
     {
-      "id": 24,
+      "id": 27,
       "type": "row",
-      "title": "Synthetic checks (M3)",
+      "title": "Synthetic probes",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 66,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 25,
-      "type": "stat",
-      "title": "Web app availability: 30 days",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 59,
-        "w": 12,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 0.999
-              }
-            ]
-          },
-          "decimals": 3
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "avg_over_time(nexgile_synthetic_web_up[30d])",
-          "instant": true,
-          "range": false
-        }
-      ]
-    },
-    {
-      "id": 26,
+      "id": 28,
       "type": "stat",
       "title": "Specs co-editing availability: 30 days",
       "datasource": {
@@ -1438,8 +1561,8 @@
         "uid": "${prometheus}"
       },
       "gridPos": {
-        "x": 12,
-        "y": 59,
+        "x": 0,
+        "y": 67,
         "w": 12,
         "h": 4
       },

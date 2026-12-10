@@ -17,9 +17,11 @@
  *    pod waits for nothing but that driver;
  * 3. checks that each ruler holds exactly the groups rules.ts loads (Mimir and Loki parse each expression when it is
  *    written), that Alertmanager holds the rendered routing, that the folder holds the six dashboards, the deploy marker
- *    is there and the API server holds the collector's four objects;
+ *    is there, the API server holds the collector's four objects and Synthetic Monitoring the three checks, each script
+ *    one k6 parses with the environment's origin written in. Synthetic Monitoring is a Grafana Cloud service with
+ *    nothing to run here (#580 D): `fakeSyntheticMonitoring` below stands in for its API;
  * 4. waits until both rulers have evaluated every group and checks that no rule failed to evaluate;
- * 5. runs `apply.ts all` again (no rule group, Alertmanager or Kubernetes object written: everything unchanged) and
+ * 5. runs `apply.ts all` again (no rule group, Alertmanager setting, Kubernetes object or synthetic check written) and
  *    `runner-alerts` (the query parses and no runner alert fired);
  * 6. runs the collector's container from the DaemonSet the API server holds (image, arguments, environment, security
  *    context, memory limit, mounts, service account), with the secrets as stand-in files and otel-lgtm's gateway in
@@ -36,6 +38,8 @@ import { canonical, type CommandRunner, dashboardFiles, main as apply, namespace
 import { renderAlertmanagerConfig } from './alertmanager/config.ts'
 import { COLLECTOR, SECRET_FILES } from './collector/kubernetes.ts'
 import { deployableRuleFiles, type RuleGroup } from './rules.ts'
+import { CHECKS, JOB_PREFIX } from './synthetics/checks.ts'
+import { K6_IMAGE } from './synthetics/run-local.ts'
 
 export const CHECK_IMAGES = {
   mimir: 'grafana/mimir:2.17.0@sha256:614146229384e3dd3367d98cbd9ddc195dffe13fdfb88d77520148f09735fa8f',
@@ -46,6 +50,8 @@ export const CHECK_IMAGES = {
   // EKS's version (envs/*/terraform.tfvars `kubernetes_version`)
   k3s: 'rancher/k3s:v1.37.3-k3s1@sha256:80bfd663457d6bab8f12c97a6023bd681ceca2a3e9de8279e995665a33a2b956',
 } as const
+/** The staging domain the checks' origin is made from (infra/deploy/environments/staging.json `appUrl`). */
+const STAGING_DOMAIN = 'staging.apply-check.invalid'
 export const CHECK_PORTS = {
   mimir: 19009,
   loki: 19110,
@@ -58,6 +64,78 @@ export const CHECK_PORTS = {
 } as const
 
 const ROOT = resolve(import.meta.dir, '..', '..')
+
+export interface FakeSmCheck {
+  id: number
+  tenantId: number
+  job: string
+  target: string
+  frequency: number
+  timeout: number
+  probes: number[]
+  settings: { scripted?: { script: string }; browser?: { script: string } }
+  [field: string]: unknown
+}
+
+/**
+ * Synthetic Monitoring's API as apply.ts uses it (GET /api/v1/probe/list and /api/v1/check/list, POST
+ * /api/v1/check/add and /api/v1/check/update, DELETE /api/v1/check/delete/:id; a bearer token), with the checks in
+ * memory. It refuses a request without the token, a check without a job, a target, probes or exactly one script, an
+ * add that carries an id or a job and target it holds, and an update or delete of a check it does not hold or of
+ * another tenant; `requests` counts each method and path.
+ */
+export function fakeSyntheticMonitoring(token: string, probes = [{ id: 7, name: 'Frankfurt' }, { id: 12, name: 'London' }, { id: 30, name: 'Mumbai' }, { id: 41, name: 'Ohio' }]) {
+  const TENANT = 1201
+  const checks: FakeSmCheck[] = []
+  const requests: string[] = []
+  let nextId = 5001
+  const refuse = (status: number, msg: string) => Response.json({ err: msg, msg }, { status })
+  const invalid = (c: Partial<FakeSmCheck>): string | null => {
+    if (typeof c.job !== 'string' || !c.job) return 'job is required'
+    if (typeof c.target !== 'string' || !c.target) return 'target is required'
+    if (!Array.isArray(c.probes) || c.probes.length === 0 || !c.probes.every((id) => probes.some((p) => p.id === id))) return 'probes must name probes there are'
+    if (typeof c.frequency !== 'number' || typeof c.timeout !== 'number' || c.timeout > c.frequency) return 'timeout must be at most the frequency'
+    const kinds = Object.keys(c.settings ?? {})
+    const script = (c.settings as Record<string, { script?: unknown }> | undefined)?.[kinds[0] ?? '']?.script
+    if (kinds.length !== 1 || !['scripted', 'browser'].includes(kinds[0]!) || typeof script !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(script)) return 'settings must hold one scripted or browser script, base64'
+    return null
+  }
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(req) {
+      const path = new URL(req.url).pathname
+      requests.push(`${req.method} ${path}`)
+      if (req.headers.get('authorization') !== `Bearer ${token}`) return refuse(401, 'invalid authentication credentials')
+      if (req.method === 'GET' && path === '/api/v1/probe/list') return Response.json(probes)
+      if (req.method === 'GET' && path === '/api/v1/check/list') return Response.json(checks)
+      if (req.method === 'POST' && (path === '/api/v1/check/add' || path === '/api/v1/check/update')) {
+        const body = (await req.json()) as Partial<FakeSmCheck>
+        const problem = invalid(body)
+        if (problem) return refuse(400, problem)
+        if (path === '/api/v1/check/add') {
+          if (body.id !== undefined || body.tenantId !== undefined) return refuse(400, 'a new check has no id or tenantId')
+          if (checks.some((c) => c.job === body.job && c.target === body.target)) return refuse(409, 'check already exists')
+          const stored = { ...body, id: nextId++, tenantId: TENANT } as FakeSmCheck
+          checks.push(stored)
+          return Response.json(stored)
+        }
+        const at = checks.findIndex((c) => c.id === body.id)
+        if (at < 0 || body.tenantId !== TENANT) return refuse(404, 'check not found')
+        checks[at] = { ...body, id: body.id!, tenantId: TENANT } as FakeSmCheck
+        return Response.json(checks[at])
+      }
+      if (req.method === 'DELETE' && path.startsWith('/api/v1/check/delete/')) {
+        const at = checks.findIndex((c) => c.id === Number(path.slice('/api/v1/check/delete/'.length)))
+        if (at < 0) return refuse(404, 'check not found')
+        checks.splice(at, 1)
+        return Response.json({ msg: 'check deleted' })
+      }
+      return refuse(404, 'not found')
+    },
+  })
+  return { url: `http://127.0.0.1:${server.port}`, checks, requests, stop: () => server.stop(true) }
+}
 const SERVICE_ACCOUNT_DIR = '/var/run/secrets/kubernetes.io/serviceaccount'
 
 export const MIMIR_CONFIG = `multitenancy_enabled: false
@@ -387,6 +465,8 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
   const grafana = `http://127.0.0.1:${CHECK_PORTS.grafana}`
   const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim()
   const staging = JSON.parse(await Bun.file(join(ROOT, 'infra', 'deploy', 'environments', 'staging.json')).text()) as { region: string }
+  const smToken = `apply-check-sm-${crypto.randomUUID()}`
+  const sm = fakeSyntheticMonitoring(smToken)
   try {
     say(`# apply.ts against a local Mimir, Loki, Grafana and Kubernetes (${new Date().toISOString()})`)
     say('')
@@ -441,6 +521,9 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
       NEXGILE_OBS_GRAFANA_TOKEN: token.key,
       NEXGILE_ALERTS_PAGE_WEBHOOK_URL: 'http://127.0.0.1:19092/page',
       NEXGILE_ALERTS_TICKET_WEBHOOK_URL: 'http://127.0.0.1:19092/ticket',
+      NEXGILE_OBS_SM_URL: sm.url,
+      NEXGILE_OBS_SM_TOKEN: smToken,
+      NEXGILE_STAGING_DOMAIN: STAGING_DOMAIN,
       GITHUB_SHA: sha,
       GITHUB_REPOSITORY: 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode',
     }
@@ -492,6 +575,25 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
     const applied = objects.filter((o) => (o.metadata.managedFields ?? []).some((f: Json) => f.manager === 'nexgile-deploy' && f.operation === 'Apply'))
     check(applied.length === 4, `Kubernetes 1.37 holds the collector's ${applied.map((o) => o.kind).join(', ')}, applied server-side by nexgile-deploy in ${ns} (Pod Security: privileged, the module's label)`)
     check(kubectlRuns.length === 2 && kubectlRuns[0]!.startsWith('kubectl apply --server-side') && kubectlRuns[1]!.startsWith('kubectl rollout status'), `apply.ts ran \`${kubectlRuns.map((r) => r.split(' ').slice(0, 3).join(' ')).join('`, then `')}\``)
+    const origin = `https://app.${STAGING_DOMAIN}`
+    const held = sm.checks.map((c) => `${c.job} ${c.target}`).sort()
+    const wantedChecks = CHECKS.map((c) => `${c.job} ${origin}${c.path}`).sort()
+    check(canonical(held) === canonical(wantedChecks), `Synthetic Monitoring holds the ${wantedChecks.length} checks: ${held.join(', ')}`)
+    check(sm.checks.every((c) => c.frequency === 60_000 && canonical(c.probes) === canonical([7, 12, 30]) && c.job.startsWith(JOB_PREFIX)), 'each every 60 s from Frankfurt, London and Mumbai (probes 7, 12, 30)')
+    for (const c of sm.checks) {
+      const kind = c.settings.browser ? 'browser' : 'scripted'
+      const script = Buffer.from((c.settings.browser ?? c.settings.scripted)!.script, 'base64').toString('utf8')
+      const file = `${c.job}.js`
+      writeFileSync(join(dir, file), script, { mode: 0o644 })
+      const inspect = spawnSync('docker', ['run', '--rm', '--network', 'none', '--user', `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`, '-v', `${dir}/${file}:/scripts/${file}:ro`, K6_IMAGE, 'inspect', `/scripts/${file}`], { encoding: 'utf8', timeout: 120_000 })
+      const thresholds = inspect.status === 0 ? Object.keys((JSON.parse(inspect.stdout) as { thresholds?: Record<string, unknown> }).thresholds ?? {}) : []
+      check(
+        inspect.status === 0 && script.includes(`'${origin}'`) && !script.includes('{{BASE_URL}}') && canonical(thresholds) === canonical(['checks']),
+        `${c.job}'s ${kind} script, as uploaded, names ${origin} and k6 ${K6_IMAGE.split('@')[0]!.split(':')[1]} parses it (threshold ${thresholds.join(', ') || 'none'})${inspect.status === 0 ? '' : `: ${inspect.stderr.trim().slice(0, 200)}`}`,
+      )
+    }
+    const smWrites = () => sm.requests.filter((r) => !r.startsWith('GET ')).length
+    const smWritesBefore = smWrites()
     const versionsBefore = versions()
 
     say('')
@@ -525,6 +627,7 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
     say('```')
     say('')
     check(second.code === 0 && /metrics ruler: 0 created, 0 changed, \d+ unchanged, 0 deleted/.test(second.text) && /log ruler: 0 created, 0 changed, \d+ unchanged, 0 deleted/.test(second.text) && second.text.includes('alertmanager: configuration unchanged'), 'nothing changed in either ruler or in Alertmanager')
+    check(second.text.includes(`synthetics: 0 added, 0 updated, ${CHECKS.length} unchanged, 0 deleted`) && smWrites() === smWritesBefore, `no synthetic check written (${smWrites() - smWritesBefore} writes to Synthetic Monitoring)`)
     const versionsAfter = versions()
     check(versionsAfter === versionsBefore, `no Kubernetes object changed, so no pod rolled (${versionsAfter})`)
     const gate = await applyRun(['runner-alerts', '--env', 'staging'])
@@ -695,6 +798,7 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
     problems.push(err instanceof Error ? err.message : String(err))
     say(`- FAIL ${problems.at(-1)}`)
   } finally {
+    sm.stop()
     if (keep) console.log(`[apply-check] --keep: left running ${started.join(', ')}`)
     else for (const name of started) docker(['rm', '-f', name])
     try {

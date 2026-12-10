@@ -57,7 +57,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [cannot-connect.md](cannot-connect.md) | PLT-08 | started by people: a person cannot connect to their workspace; the gateway's close codes and metrics (PLT-08) | by the case | 2026-12-03 |
 | [capacity.md](capacity.md) | OPS-13 | `RunnersNearCapacity` (OPS-13) | ticket | 2026-11-30 |
 | [code-index.md](code-index.md) | SAG-07 | `CodeIndexSearchesFailing` (SAG-07); also rebuilding one workspace's index and the switch `specs.code_index` | ticket | 2026-12-02 |
-| [collector-dropping-data.md](collector-dropping-data.md) | OPS-04 | `CollectorDroppingData` | ticket | 2026-11-30 |
+| [collector-dropping-data.md](collector-dropping-data.md) | OPS-04 | `CollectorDroppingData` | ticket | 2026-12-10 |
 | [comms-templates.md](comms-templates.md) | OPS-09 | started by people: status page and email texts for an incident's start, updates, resolved, planned maintenance and a security notice | n/a | 2026-12-03 |
 | [data-breach.md](data-breach.md) | OPS-07 | started from security-incident.md when personal data may have been exposed: who decides, who is told and by when, the decision log (OPS-07) | at least SEV2 | 2026-12-03 |
 | [database.md](database.md) | OPS-04 | `DatabaseStorageCritical`, `DatabaseFailover`, `DatabasePoolWaiting` (page), `DatabaseStorageHigh`, `DatabaseConnectionsHigh`, `DatabaseCpuHigh` (ticket); `DatabasePoolWaiting` is PLT-02's, `DatabaseCpuHigh` is off until OPS-02 | page, ticket | 2026-12-10 |
@@ -124,8 +124,10 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-work-items-list-slow.md](specs-work-items-list-slow.md) | SPC-11 | `SpecsWorkItemsListSlow` (SPC-11); also finding a slow view's filters and plan | ticket | 2026-12-03 |
 | [sso.md](sso.md) | PLT-18 | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket | 2026-12-02 |
 | [support-escalation.md](support-escalation.md) | OPS-09 | started by people: when a support ticket becomes an incident | n/a | 2026-12-03 |
+| [synthetic-check-failing.md](synthetic-check-failing.md) | OPS-04 | `SyntheticCheckFailing` (page), `SyntheticCheckSilent` (ticket) | page, ticket | 2026-12-10 |
 | [task-durability.md](task-durability.md) | OPS-04 | `TaskDurabilityBudgetBurnFast`, `TaskDurabilityBudgetBurnSlow` (page), `TaskDurabilityBudgetBurnTicket` (ticket) | page, ticket | 2026-12-10 |
 | [task-start.md](task-start.md) | OPS-04 | `TaskStartRunningP95`, `TaskStartStoppedP95`, `TaskQueueAge` | page | 2026-12-10 |
+| [web-app-availability.md](web-app-availability.md) | OPS-04 | `WebAppAvailabilityBudgetBurnFast`, `WebAppAvailabilityBudgetBurnSlow` (page), `WebAppAvailabilityBudgetBurnTicket` (ticket) | page, ticket | 2026-12-10 |
 
 ## Reviews
 

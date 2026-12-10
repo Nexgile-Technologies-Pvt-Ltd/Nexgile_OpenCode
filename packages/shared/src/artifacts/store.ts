@@ -220,10 +220,39 @@ export async function writeFileAtomic(file: string, data: string, options: Store
   }
   try {
     await options.beforeCommit?.(file);
-    await fs.rename(temp, file);
+    await renameOver(temp, file);
   } catch (error) {
     await fs.rm(temp, { force: true }).catch(() => {});
     throw error;
+  }
+}
+
+/** Waits before asking Windows again to replace a file it refused to (`renameOver`) */
+export const RENAME_RETRY_MS = [10, 20, 40, 80, 160, 320] as const;
+const RENAME_REFUSED_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+/**
+ * Renames `temp` over `file`. Windows refuses to replace a file while anything has it open, such as
+ * another read of the same artifact's config.json (the agent's update, the pages watcher, a
+ * thumbnail): a comment's "sent" mark was lost that way, and the person saw no "Sent". It is asked
+ * again a few times; anything else, or a refusal that lasts, is thrown.
+ */
+export async function renameOver(
+  temp: string,
+  file: string,
+  deps: { platform?: NodeJS.Platform; rename?: (from: string, to: string) => Promise<void> } = {},
+): Promise<void> {
+  const rename = deps.rename ?? fs.rename;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(temp, file);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const retry = (deps.platform ?? process.platform) === 'win32' && !!code && RENAME_REFUSED_CODES.has(code) && attempt < RENAME_RETRY_MS.length;
+      if (!retry) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RENAME_RETRY_MS[attempt]));
+    }
   }
 }
 
