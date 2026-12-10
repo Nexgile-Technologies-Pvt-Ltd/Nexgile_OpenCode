@@ -37,7 +37,7 @@ variable "account_id" {
   default     = null
   validation {
     condition     = var.account_id != null && can(regex("^[0-9]{12}$", coalesce(var.account_id, "-")))
-    error_message = "account_id is the 12-digit id of the environment's own AWS account (nexgile-staging), which Aryan gives on #378 once the account exists."
+    error_message = "account_id is the 12-digit id of the environment's own AWS account (nexgile-staging or nexgile-production), which Aryan gives on #378 once the account exists."
   }
 }
 
@@ -98,6 +98,12 @@ variable "postgres" {
     max_storage_gb = optional(number)
     ha             = bool
   })
+  # OPS-02 step 3: production keeps a standby in a second zone (the postgres
+  # module refuses it too; this stops the plan before any module is read).
+  validation {
+    condition     = var.env != "production" || var.postgres.ha
+    error_message = "Production's database has a standby in a second zone: postgres.ha = true."
+  }
 }
 
 variable "api" {
@@ -124,6 +130,10 @@ variable "api" {
   # apply's targeted plan, which never plans platform-api. api-service refuses
   # an image that is not pinned by digest, null included, whenever
   # platform-api is planned.
+  validation {
+    condition     = var.env != "production" || (var.api.min_instances >= 2 && length(var.api.edge_allowed_cidrs) == 0)
+    error_message = "Production runs at least two platform-api instances (one in each zone), and lets no address past OPS-13's edge limit (edge_allowed_cidrs is for staging's load tests)."
+  }
 }
 
 variable "runner_hosts" {
@@ -140,6 +150,10 @@ variable "runner_hosts" {
     })
     internal_dns_zones = list(string)
   })
+  validation {
+    condition     = var.env != "production" || var.runner_hosts.min_hosts >= 2
+    error_message = "Production keeps at least two runner hosts, one in each runner subnet (OPS-11)."
+  }
 }
 
 variable "cluster" {
@@ -171,12 +185,12 @@ variable "key_store_allowed_cidrs" {
 }
 
 variable "monthly_budget_usd" {
-  description = "Monthly budget, set by Aryan (#378; D2 suggests US$500 a month for staging)."
+  description = "Monthly budget of the environment, set by Aryan (#378; D2 suggests US$500 a month for staging)."
   type        = number
   default     = null
   validation {
     condition     = var.monthly_budget_usd != null
-    error_message = "monthly_budget_usd is Aryan's to set on #378 (D2 suggests US$500 a month for staging)."
+    error_message = "monthly_budget_usd is Aryan's to set on #378 for each environment (D2 suggests US$500 a month for staging)."
   }
 }
 

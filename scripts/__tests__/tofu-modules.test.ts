@@ -281,6 +281,25 @@ describe('infra/tofu provider implementations and environments (static)', () => 
       expect({ env, locked: /use_lockfile\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend), encrypted: /encrypt\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend) }).toEqual({ env, locked: true, encrypted: true })
     }
   })
+
+  // OPS-02 step 3 and its acceptance criterion: production is made from the same modules as staging, and only
+  // terraform.tfvars (sizes, names, budgets) and the state's key differ.
+  it('envs/production is envs/staging with its own values: the same composition byte for byte, the same variables set', () => {
+    expect(envNames).toEqual(expect.arrayContaining(['staging', 'production']))
+    const shared = ['main.tf', 'variables.tf', 'outputs.tf', 'providers.tf', 'versions.tf', '.terraform.lock.hcl']
+    for (const file of shared) {
+      expect({ file, same: read(join(ENVS_DIR, 'production', file)) === read(join(ENVS_DIR, 'staging', file)) }).toEqual({ file, same: true })
+    }
+    const own = (env: string) => readdirSync(join(ENVS_DIR, env)).filter(f => f.endsWith('.tf') || f.endsWith('.tfvars') || f === '.terraform.lock.hcl').sort()
+    expect(own('production')).toEqual(own('staging'))
+    const keys = (env: string) => [...read(join(ENVS_DIR, env, 'terraform.tfvars')).matchAll(/^(\w+)\s*=/gm)].map(m => m[1]).sort()
+    expect(keys('production')).toEqual(keys('staging'))
+    for (const env of ['staging', 'production']) {
+      const tfvars = read(join(ENVS_DIR, env, 'terraform.tfvars'))
+      expect({ env, named: new RegExp(`^env\\s*=\\s*"${env}"$`, 'm').test(tfvars), cloud: /^cloud\s*=\s*"aws"$/m.test(tfvars) }).toEqual({ env, named: true, cloud: true })
+      expect(read(join(ENVS_DIR, env, 'backend.tf'))).toContain(`key          = "${env}/terraform.tfstate"`)
+    }
+  })
 })
 
 /**

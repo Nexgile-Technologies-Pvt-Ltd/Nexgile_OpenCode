@@ -1,10 +1,11 @@
 # Nexgile's own environments run on AWS (D2, ADR 0002). The person or the deploy
-# role applying this environment brings the staging account's credentials;
+# role applying this environment brings its own account's credentials;
 # nothing here names a key.
 
 provider "aws" {
   region = var.region
-  # Credentials for any other account (ops, production) never apply here.
+  # Credentials for any other account (ops, the other environment) never
+  # apply here.
   allowed_account_ids = [var.account_id]
 }
 
