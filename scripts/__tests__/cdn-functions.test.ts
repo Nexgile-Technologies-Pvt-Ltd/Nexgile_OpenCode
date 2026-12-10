@@ -95,15 +95,8 @@ describe('cdn-static-site/aws CloudFront Functions answer like web:serve', () =>
     for (const path of s.paths) {
       it(`${bucket} ${path}`, async () => {
         const got = cdn(path)
-        if (path === '/.well-known/security.txt') {
-          // The one difference, on purpose: web:serve refuses every dot path, while the app host
-          // serves RFC 9116's file from its bucket (the contract's exception to /.well-known/*,
-          // launch check G06).
-          expect(answerStatic(site, new Request(`http://127.0.0.1${path}`)).status).toBe(404)
-          expect(got.status).toBe(200)
-          expect(got.body).toBe(s.files['.well-known/security.txt']!)
-          return
-        }
+        // RFC 9116's file, the one dot path both serve (the contract's exception to /.well-known/*, launch check G06)
+        if (path === '/.well-known/security.txt') expect(got.status).toBe(200)
         const local = answerStatic(site, new Request(`http://127.0.0.1${path}`))
         expect(got.status === 400 ? 400 : got.status).toBe(local.status)
         if (local.status !== 200) return
