@@ -6,9 +6,15 @@
  * makes one version). The answer is the version and its review state, or a code the skill page words.
  *
  * The desktop never imports `apps/platform-api`: the library's rules come from `@nexgile/shared/skills/library-bundle`.
+ *
+ * A cloud runner packs the same way for platform-api's `skills` service (`skills:exportBundle`, `exportSkillBundle`):
+ * a workspace or project skill, its project folder only inside the workspace's folders.
  */
-import { randomUUID } from 'node:crypto'
-import type { SkillPublishRequest, SkillPublishResult } from '@nexgile/shared/skills/library-publish-types'
+import { createHash, randomUUID } from 'node:crypto'
+import { realpathSync } from 'node:fs'
+import { isAbsolute, relative, resolve } from 'node:path'
+import { CodedError } from '@nexgile/shared/protocol'
+import type { SkillExportBundleRequest, SkillExportedBundle, SkillPublishRequest, SkillPublishResult } from '@nexgile/shared/skills/library-publish-types'
 import { CloudNotSignedInError, type NexgileCloudAccount } from './cloud-account'
 
 const ORG_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -27,7 +33,9 @@ export interface PublishSkillOptions {
   log?: { info(message: string): void; warn(message: string): void }
 }
 
-const refused = (code: Exclude<SkillPublishResult, { ok: true }>['code'], message: string, extra: { rule?: string; file?: string; findings?: string[] } = {}): SkillPublishResult =>
+type PackRefusal = Extract<SkillPublishResult, { ok: false }>
+
+const refused = (code: PackRefusal['code'], message: string, extra: { rule?: string; file?: string; findings?: string[] } = {}): PackRefusal =>
   ({ ok: false, code, message, ...extra })
 
 /** `rule (file:line)` for each high finding of a `scan_blocked` answer. */
@@ -39,6 +47,81 @@ function findingLines(details: unknown): string[] {
     const where = typeof x.file === 'string' ? ` (${x.file}${typeof x.line === 'number' && x.line > 0 ? `:${x.line}` : ''})` : ''
     return `${typeof x.ruleId === 'string' ? x.ruleId : 'finding'}${where}`
   })
+}
+
+/**
+ * A skill of the workspace (`global`, `workspace` or `project` for the session folder `workingDirectory`) packed as the
+ * library's canonical tar and checked against the bundle rules, or why not: `not_found`, `bundle_too_large` (over
+ * 10 MB), `bundle_invalid` (`rule`, `file`) or `failed` (the folder could not be read).
+ */
+export async function packSkillForLibrary(
+  workspaceRoot: string,
+  request: { slug: string; source: SkillPublishRequest['source']; workingDirectory?: string },
+): Promise<{ ok: true; tar: Uint8Array } | PackRefusal> {
+  const { loadAllSkills } = await import('@nexgile/shared/skills')
+  const { existsSync } = await import('node:fs')
+  const { slug, source } = request
+  const workingDirectory = typeof request.workingDirectory === 'string' && request.workingDirectory && existsSync(request.workingDirectory) ? request.workingDirectory : undefined
+  const skill = loadAllSkills(workspaceRoot, workingDirectory).find(s => s.slug === slug && s.source === source)
+  if (!skill) return refused('not_found', 'There is no such skill here.')
+
+  const { LIBRARY_BUNDLE_MAX_BYTES, LibraryBundleError, packSkillFolder } = await import('@nexgile/shared/skills/library-bundle')
+  let tar: Uint8Array
+  try {
+    tar = packSkillFolder(skill.path, slug)
+  } catch (error) {
+    if (error instanceof LibraryBundleError) {
+      if (error.rule === 'too_large') return refused('bundle_too_large', error.message)
+      return refused('bundle_invalid', error.message, { rule: error.rule, ...(error.file ? { file: error.file } : {}) })
+    }
+    return refused('failed', `The skill folder could not be read: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (tar.length > LIBRARY_BUNDLE_MAX_BYTES) return refused('bundle_too_large', `The skill comes to more than ${LIBRARY_BUNDLE_MAX_BYTES / (1024 * 1024)} MB: nothing was sent.`)
+  return { ok: true, tar }
+}
+
+/** A runner's refusal of `skills:exportBundle`: platform-api reads `data.reason` (`runnerRefusalOf`). */
+function exportRefusal(reason: 'skill_not_found' | 'bundle_too_large' | 'bundle_invalid', message: string, data: Record<string, string> = {}): CodedError {
+  return new CodedError('HANDLER_ERROR', `${reason}: ${message}`, { reason, ...data })
+}
+
+/** Whether `child` is `root` or inside it, both resolved through their links. */
+function isInside(root: string, child: string): boolean {
+  let realRoot: string
+  let realChild: string
+  try {
+    realRoot = realpathSync(root)
+    realChild = realpathSync(child)
+  } catch {
+    return false
+  }
+  const rel = relative(realRoot, realChild)
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+/**
+ * `skills:exportBundle` on a cloud runner (SAG-03 step 4): a workspace or project skill as the library's tar, for
+ * platform-api's `skills` service. Refuses with `skill_not_found` (no such skill, or a project folder outside the
+ * workspace's folders), `bundle_too_large` (over 10 MB: nothing is sent) or `bundle_invalid` (a bundle rule), before
+ * anything is sent.
+ */
+export async function exportSkillBundle(workspaceRoot: string, request: SkillExportBundleRequest): Promise<SkillExportedBundle> {
+  const { slug, source, workingDirectory } = (request ?? {}) as Partial<SkillExportBundleRequest>
+  if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug) || (source !== 'workspace' && source !== 'project')) {
+    throw exportRefusal('skill_not_found', 'There is no such skill here.')
+  }
+  if (workingDirectory !== undefined && (typeof workingDirectory !== 'string' || !isInside(workspaceRoot, resolve(workspaceRoot, workingDirectory)))) {
+    throw exportRefusal('skill_not_found', 'The project folder is not in this workspace.')
+  }
+  if (source === 'project' && !workingDirectory) throw exportRefusal('skill_not_found', 'A project skill needs its project folder.')
+  const packed = await packSkillForLibrary(workspaceRoot, { slug, source, ...(workingDirectory ? { workingDirectory: resolve(workspaceRoot, workingDirectory) } : {}) })
+  if (!packed.ok) {
+    if (packed.code === 'bundle_too_large') throw exportRefusal('bundle_too_large', packed.message)
+    if (packed.code === 'bundle_invalid') throw exportRefusal('bundle_invalid', packed.message, { ...(packed.rule ? { rule: packed.rule } : {}), ...(packed.file ? { file: packed.file } : {}) })
+    if (packed.code === 'not_found') throw exportRefusal('skill_not_found', packed.message)
+    throw new CodedError('HANDLER_ERROR', packed.message)
+  }
+  return { name: slug, tarBase64: Buffer.from(packed.tar).toString('base64'), sha256: createHash('sha256').update(packed.tar).digest('hex') }
 }
 
 export async function publishSkillToLibrary(options: PublishSkillOptions): Promise<SkillPublishResult> {
@@ -60,24 +143,9 @@ export async function publishSkillToLibrary(options: PublishSkillOptions): Promi
   if (!org) return refused('not_found', 'You are not a member of that organisation.')
 
   // The skill as the page shows it: its folder, of the source the page names
-  const { loadAllSkills } = await import('@nexgile/shared/skills')
-  const { existsSync } = await import('node:fs')
-  const workingDirectory = typeof request.workingDirectory === 'string' && request.workingDirectory && existsSync(request.workingDirectory) ? request.workingDirectory : undefined
-  const skill = loadAllSkills(options.workspaceRoot, workingDirectory).find(s => s.slug === slug && s.source === source)
-  if (!skill) return refused('not_found', 'There is no such skill here.')
-
-  const { LIBRARY_BUNDLE_MAX_BYTES, LibraryBundleError, packSkillFolder } = await import('@nexgile/shared/skills/library-bundle')
-  let tar: Uint8Array
-  try {
-    tar = packSkillFolder(skill.path, slug)
-  } catch (error) {
-    if (error instanceof LibraryBundleError) {
-      if (error.rule === 'too_large') return refused('bundle_too_large', error.message)
-      return refused('bundle_invalid', error.message, { rule: error.rule, ...(error.file ? { file: error.file } : {}) })
-    }
-    return refused('failed', `The skill folder could not be read: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  if (tar.length > LIBRARY_BUNDLE_MAX_BYTES) return refused('bundle_too_large', `The skill comes to more than ${LIBRARY_BUNDLE_MAX_BYTES / (1024 * 1024)} MB: nothing was sent.`)
+  const packed = await packSkillForLibrary(options.workspaceRoot, { slug, source: source as SkillPublishRequest['source'], ...(request.workingDirectory ? { workingDirectory: request.workingDirectory } : {}) })
+  if (!packed.ok) return packed
+  const tar = packed.tar
 
   const { createPlatformClient, LIBRARY_BUNDLE_CONTENT_TYPE, PlatformApiError } = await import('@nexgile/platform-client')
   const client = createPlatformClient({

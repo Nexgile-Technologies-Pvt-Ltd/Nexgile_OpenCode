@@ -181,6 +181,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.sourceSignIns.*', 'WEB-16'],
   ['ai.*', 'WEB-17'],
   ['runner.aiSettings', 'WEB-17'],
+  ['runner.librarySkills.*', 'SAG-03'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
   ['billing.*', 'PLT-16'],

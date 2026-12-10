@@ -439,6 +439,13 @@ export const RPC_CHANNELS = {
      * tar, sent to the organisation's Skills Library with the computer's cloud account
      */
     PUBLISH_TO_LIBRARY: 'skills:publishToLibrary',
+    /**
+     * (workspaceId, SkillExportBundleRequest) → SkillExportedBundle: a cloud workspace's skill folder as the library's
+     * canonical tar, for platform-api's `skills` service publishing it (SAG-03; runner only, at most 10 MB of tar)
+     */
+    EXPORT_BUNDLE: 'skills:exportBundle',
+    /** () → { revision }: sync the organisation's Skills Library now, for platform-api's `skills` service (SAG-03; runner only) */
+    SYNC_LIBRARY: 'skills:syncLibrary',
     /** (workspaceId) → SkillMcpServerEntry[]: servers skills started in the workspace's sessions (MCP-11) */
     MCP_LIST: 'skills:mcpList',
     /** (SkillMcpDecision) → number: approve or decline a skill's server definition; returns the sessions it applied to */

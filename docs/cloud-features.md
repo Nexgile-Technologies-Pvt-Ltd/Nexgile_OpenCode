@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-916 channels.
+918 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 715 | 0 |
+| Served by runner | 717 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -676,7 +676,7 @@ Works in the cloud:
 
 ### skills
 
-32 channels: 29 work, 3 not offered.
+34 channels: 31 work, 3 not offered.
 
 Works in the cloud:
 
@@ -708,6 +708,8 @@ Works in the cloud:
 | `skills:orgSync` | Served by runner | owner and up | The organisation's skills (SAG-03 for the cloud's skills library). |
 | `skills:orgAdd` | Served by runner | owner and up | As on the desktop. |
 | `skills:orgRemove` | Served by runner | owner and up | As on the desktop. |
+| `skills:exportBundle` | Served by runner | platform services only | SAG-03: a workspace or project skill as the Skills Library's tar (at most 10 MB), from platform-api's skills service acting for the person publishing. The project folder only inside the workspace's folders. |
+| `skills:syncLibrary` | Served by runner | platform services only | SAG-03: loads the organisation's Skills Library again after a change, from platform-api's skills service (runner only). |
 | `skills:mcpList` | Served by runner | viewer and up | As on the desktop. |
 | `skills:mcpDecide` | Served by runner | owner and up | Approves an MCP server a skill brings, for every member. |
 | `skills:mcpChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |

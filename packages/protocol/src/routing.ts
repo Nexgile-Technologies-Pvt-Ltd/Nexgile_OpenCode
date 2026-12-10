@@ -737,6 +737,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.ORG_SYNC,
   RPC_CHANNELS.skills.ORG_ADD,
   RPC_CHANNELS.skills.ORG_REMOVE,
+  // the Skills Library on the cloud runner, for platform-api's skills service (SAG-03)
+  RPC_CHANNELS.skills.EXPORT_BUNDLE,
+  RPC_CHANNELS.skills.SYNC_LIBRARY,
   RPC_CHANNELS.skills.MCP_LIST,
   RPC_CHANNELS.skills.MCP_DECIDE,
   RPC_CHANNELS.skills.MCP_CHANGED,

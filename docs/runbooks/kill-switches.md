@@ -310,9 +310,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   code misbehaves. To take one skill away, an Admin deprecates it instead
   ([specs-skills-library.md](specs-skills-library.md)).
 - **What people see**: publishing (from the desktop and from a cloud workspace) and installing answer 403
-  `feature_disabled`; what desktop apps load (`GET /api/v1/orgs/:orgId/me/library-skills`) is an empty list with
-  revision `disabled`, so each removes its library skills at its next sync (at most 6 hours, or Sync now). Cloud
-  runners do the same from SAG-03 M3. **Keeps working**: the library's pages, versions and scan reports, review,
+  `feature_disabled`; what desktop apps (`GET /api/v1/orgs/:orgId/me/library-skills`) and cloud runners
+  (`GET /internal/v1/runner/library-skills`) load is an empty list with revision `disabled`, so each removes its library
+  skills at its next sync (at most 6 hours, Sync now on a desktop, or a runner's restart). **Keeps working**: the library's pages, versions and scan reports, review,
   deprecation, For everyone and uninstalling.
 - **Command and back on**: `kill specs.skills_library`, then `set specs.skills_library --enabled true`; the next sync
   loads the library skills again. Runbook: [specs-skills-library.md](specs-skills-library.md).

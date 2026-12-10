@@ -29,6 +29,7 @@ import { knowledgeHandlers } from './knowledge/routes.ts'
 import { searchHandlers } from './specs/search/routes.ts'
 import { feedbackHandlers } from './feedback/routes.ts'
 import { skillsLibraryHandlers } from './skills-library/routes.ts'
+import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { automationHandlers } from './automations/routes.ts'
 import { handoffHandlers } from './handoff/handlers.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
@@ -62,6 +63,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...searchHandlers(deps),
     ...feedbackHandlers(deps),
     ...skillsLibraryHandlers(deps),
+    ...skillsLibraryRunnerHandlers(deps),
     ...automationHandlers(deps),
     ...handoffHandlers(deps),
     ...storageHandlers(deps),

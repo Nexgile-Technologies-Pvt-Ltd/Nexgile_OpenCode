@@ -56,6 +56,7 @@ export {
   setOrgSkillsEnvironmentForTests,
   startOrgSkillsSync,
   syncLibraryEntries,
+  onLibrarySynced,
   syncLibrarySkills,
   syncOrgSkills,
   type LibrarySkillListing,

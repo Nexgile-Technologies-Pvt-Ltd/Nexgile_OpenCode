@@ -491,6 +491,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'skills:orgAdd': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: SAME },
   'skills:orgRemove': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: SAME },
   'skills:mcpList': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
+  'skills:exportBundle': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-03: a workspace or project skill as the Skills Library\'s tar (at most 10 MB), from platform-api\'s skills service acting for the person publishing. The project folder only inside the workspace\'s folders.' },
+  'skills:syncLibrary': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-03: loads the organisation\'s Skills Library again after a change, from platform-api\'s skills service (runner only).' },
   'skills:publishToLibrary': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s "Publish to organisation" with its own cloud sign-in (SAG-03); the web app publishes to the Skills Library itself.' },
   'skills:mcpDecide': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Approves an MCP server a skill brings, for every member.' },
   'skills:mcpChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },

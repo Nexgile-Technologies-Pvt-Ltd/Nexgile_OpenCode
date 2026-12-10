@@ -44,6 +44,7 @@ import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } fro
 import { setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
 import { connectionErrorReporter } from './providers/org-ai-connection-errors.ts'
+import type { RunnerLibrarySkills } from './library-skills.ts'
 import { threadNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
@@ -525,6 +526,7 @@ const [
   { setBuiltInOAuthClients },
   { engineOrgConnectionSetup, engineOrgConnectionStore },
   { refreshManagedSettings },
+  { createRunnerLibrarySkills },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -566,6 +568,7 @@ const [
   import('@nexgile/shared/auth'),
   import('./providers/org-ai-settings-engine.ts'),
   import('@nexgile/shared/managed-settings'),
+  import('./library-skills.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -965,6 +968,8 @@ const tls = cfg.tls
 // is tried again in the background (1 s doubling to 60 s), and the heartbeat's aiSettingsVersion fetches each change.
 let orgAi: OrgAiSettings | null = null
 let orgRuntimeRefresh: Promise<void> = Promise.resolve()
+// SAG-03: the organisation's Skills Library, started once the engine runs (below)
+let librarySkills: RunnerLibrarySkills | null = null
 if (platformApi && session && orgPolicyFile) {
   const api = platformApi
   const s = session
@@ -1102,6 +1107,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sessionManager,
     platform,
     oauthFlowStore,
+    // SAG-03: the Skills Library entry is the runner's own (library-skills.ts), never the desktop's cloud account's
+    skillsLibrary: 'host',
     ...(github
       ? {
         specAgentCheckouts: {
@@ -1252,6 +1259,7 @@ const shutdown = createShutdown({
         heartbeat?.stop()
         // SAG-07: the code indexes stop watching and write what changed since their last save
         codeIndex?.indexes.dispose()
+        librarySkills?.stop()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good
         await eventsFlusher?.stop()
@@ -1334,6 +1342,14 @@ const background = await startBackgroundWork({
 void background.settled.then(({ resumes }) => {
   if (resumes && (resumes.resumed.length > 0 || resumes.limited.length > 0 || resumes.notStarted.length > 0)) beatSoon?.()
 })
+// SAG-03: the organisation's Skills Library (none without a platform), in the background: one list and a sync, then
+// core's six-hourly sync and platform-api's skills:syncLibrary after each change. After the engine's own first sync
+// of organisation skills started, so the start lists once.
+if (platformApi && session) {
+  const s = session
+  librarySkills = createRunnerLibrarySkills({ api: platformApi, orgId: s.registration.workspace.orgId, token: () => s.token(), backoffMs: 500 * cfg.timeScale })
+  void librarySkills.start()
+}
 runnerState.bootstrapDone = true
 await health.refresh()
 metrics?.gauge('runner_ws_clients', () => instance!.wsServer.clientCount)
