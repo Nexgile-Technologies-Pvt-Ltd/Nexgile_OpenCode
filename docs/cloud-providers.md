@@ -18,7 +18,7 @@ with it, and the web app's provider setup (WEB-06) hides with it. The address ch
 | Vertex AI with a pasted service-account JSON | Available; a key file path on the server is refused ("Paste the service account JSON instead.") |
 | OpenAI-compatible or custom endpoint, LiteLLM, LM Studio | Available with a public `https://` base URL; the local default address is not pre-filled |
 | Amazon Bedrock with an AWS profile or the environment, Microsoft Foundry with Microsoft Entra ID | Not available: "Not available in the cloud; use an API key or access keys." |
-| Qwen Code (its token is a file on the person's computer) | Not available |
+| Qwen Code (its token is a file on the person's computer) | Not available. The runner can serve one through its key proxy (it reads and refreshes the sign-in itself, RUN-23), but there is no way yet to bring the sign-in to the cloud (#580) |
 | Claude Pro or Max, ChatGPT and GitHub Copilot sign-ins | Only once the terms review below allows them; all are off today ("This sign-in is not available in the cloud yet. Use an API key.") |
 
 Addresses. Every channel that takes an address (`settings:setupLlmConnection`, `settings:testLlmConnectionSetup`,

@@ -1334,7 +1334,8 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   path, a body, the token or the credential.
   - `key`: the key, where the token was.
   - `bearer`: an access token the runner mints or refreshes, as `Authorization: Bearer`; the token's header or `?key=`
-    is removed. When the provider answers 401 to a minted token, the proxy drops it and mints once more.
+    is removed. When the provider answers 401 to a minted token, the proxy drops it and mints once more, and sends the
+    same request again with the new token (once): a token revoked or run out early costs the agent nothing.
   - `sigv4`: AWS access keys (`src/key-proxy/sigv4.ts`). The agent signs with the token as its access key id; the
     proxy drops that signature (`authorization`, `x-amz-date`, `x-amz-security-token`) and signs the request again
     with `@smithy/signature-v4` for the target host's region (else the grant's), adding the session token of
@@ -1366,19 +1367,28 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   `CLAUDE_CODE_SKIP_FOUNDRY_AUTH=1` and `Authorization: Bearer <token>` in `ANTHROPIC_CUSTOM_HEADERS`. The principal
   needs only the Cognitive Services User role on the resource. Entra ID's refusal (an expired or deleted secret) is
   the session's reason, without Entra's trace lines. The computer's own Entra ID sign-in is still refused.
-- **A credential the provider refuses** (a deleted service account key, an expired secret) fails the session with
-  the provider's reason, not a retry loop. The runner mints when the session starts, so a refused key stops it then
-  ("Invalid Credentials: Google refused the connection's service account key (invalid_grant: …)"). In the middle of
-  a session the proxy answers 403 `credential_refused` with the reason as `error.message`, which the agent shows the
-  same way (a 403, because the Claude CLI asks again ten times over minutes after a 401). The Claude CLI wraps the
-  reason in its own advice, so the Claude backend takes it from the grant (`refusal()`). A refusal is kept for a
-  minute: retries do not ask the provider again.
+- **Qwen Code (RUN-23, mechanism only).** The connection names the Qwen client's sign-in file (`oauth_creds.json`).
+  The runner reads it and refreshes the token itself (`qwenCodeSignInMint`: the file's access token while it is good
+  for more than 5 minutes and was not refused, else the Qwen client's refresh grant at
+  `https://chat.qwen.ai/api/v1/oauth2/token`, written back to the file whole and owner-only, and kept in memory in
+  case that write fails, since Qwen replaces the refresh token). The grant is a `bearer` one on the sign-in's endpoint
+  (its `resource_url`, the connection's base URL); the agent's Pi SDK gets an empty key the token replaces and reads
+  no file (`getPiAuth`), so the runner is the only refresher. The cloud's setup still offers no Qwen Code connection
+  (`cloud.ai.localCredentialFile`): there is no way yet to bring the sign-in there (#580 section E). Any other
+  connection that reads a sign-in file is still refused.
+- **A credential the provider refuses** (a deleted service account key, an expired secret, a revoked sign-in) fails
+  the session with the provider's reason, not a retry loop. The runner mints when the session starts, so a refused
+  key stops it then ("Invalid Credentials: Google refused the connection's service account key (invalid_grant: …)").
+  In the middle of a session the proxy answers 403 `credential_refused` with the reason as `error.message`, which the
+  agent shows the same way (a 403, because the Claude CLI asks again ten times over minutes after a 401). The Claude
+  CLI wraps the reason in its own advice, so the Claude backend takes it from the grant (`refusal()`). A refusal is
+  kept for a minute: retries do not ask the provider again.
 - **Refused in the cloud**, because their credential would have to be in the agent:
   - Claude sign-ins and other sign-ins (`oauth`), GitHub Copilot;
   - Vertex AI with a key file on a computer or its gcloud sign-in, Microsoft Foundry with the computer's Entra ID
     sign-in;
   - Amazon Bedrock with an AWS profile or the environment's credentials (the runner has none to sign with);
-  - a connection that reads another client's sign-in file.
+  - a connection that reads another client's sign-in file, other than Qwen Code's.
 
   The session fails with the reason. #584 puts the rest of these through the proxy too.
 - **Metrics and log.** `runner_key_proxy_requests_total{result}`, `runner_key_proxy_added_seconds`;
@@ -1400,7 +1410,11 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
     with the account's public key; the model paths need an access token it issued), then revokes the key. It adds
     Claude on Microsoft Foundry with a service principal against an Entra ID stand-in
     (`src/__tests__/helpers/fake-entra.ts`, answering Entra's AADSTS errors), lets the secret expire (the turn fails
-    once with the reason, and a new session is refused with it), then uses the resource key. A test
+    once with the reason, and a new session is refused with it), then uses the resource key. It adds Qwen Code
+    against a Qwen stand-in (`src/__tests__/helpers/fake-qwen.ts`: a rotating refresh grant; the model paths need a
+    live access token), with the connection put in the runner's config before it starts: the sign-in is refreshed
+    when the session starts, every access token then stops working (the next turn still answers), then the sign-in is
+    revoked (the turn fails once with Qwen's reason). A test
     runner (`NEXGILE_ENV=test` only) reaches a provider host at a local stand-in with
     `NEXGILE_TEST_PROVIDER_STANDINS=<host>=127.0.0.1:<port>,…`: the agent and the runner use the real host name, and
     only the proxy's and the token requests' last hop goes to the stand-in.

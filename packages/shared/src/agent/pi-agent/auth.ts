@@ -47,6 +47,13 @@ export async function getPiAuth(this: PiAgent): Promise<{
 
     // Qwen Code (PRV-01): the token comes from the Qwen client's OAuth file, refreshed when due.
     if (connection?.credentialsPath && connection.providerPreset === 'qwen-code') {
+      // RUN-23: in the cloud the runner reads and refreshes the file itself and its key proxy sends the token; a
+      // second refresher here would use up the refresh token the runner holds. The empty key only says that a
+      // credential exists: the subprocess gets the proxy's token in its place.
+      if (getAgentKeyBroker()) {
+        this.debug('Qwen Code sign-in held by the runner\'s key proxy');
+        return { provider: piAuthProvider, credential: { type: 'api_key', key: '' } };
+      }
       const { accessToken } = await getQwenCodeAccess(connection.credentialsPath);
       this.debug(`Read Qwen Code token from ${connection.credentialsPath}`);
       return { provider: piAuthProvider, credential: { type: 'api_key', key: accessToken } };

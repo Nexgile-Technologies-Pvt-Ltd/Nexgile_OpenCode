@@ -28,8 +28,9 @@
  * `credential_refused` with the reason as `error.message`, which the agent shows: no retry would change it (the Claude
  * CLI asks again ten times over minutes after a 401, and not after a 403). When the
  * provider answers 401 to a minted access token, the proxy drops it and mints once more: a refusal then answers that
- * request with its reason in place of the provider's 401 (a key revoked mid-session); a new token leaves the 401 as it
- * was, and the agent's next request uses the new token. The grant keeps the last refusal's reason (`refusal()`) until
+ * request with its reason in place of the provider's 401 (a key revoked mid-session); a new token is sent with the same
+ * request once more (the request was buffered), so a token revoked or run out early costs the agent nothing; a second
+ * 401 goes back as it came. The grant keeps the last refusal's reason (`refusal()`) until
  * a credential loads again: the Claude CLI wraps the reason in its own advice, so the Claude backend reads it there.
  *
  * Nothing of a request is logged but its outcome (`onOutcome`): never the token, the key, a header, the path or a body.
@@ -393,14 +394,25 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         return deny(502, 'upstream_error', sessionId)
       }
       if (found && upstream.status === 401 && credential.kind === 'bearer' && typeof secret === 'string' && credential.rejected) {
-        // The provider refused the minted token: mint once more, so a revoked credential is named in this answer
+        // The provider refused the minted token: mint once more, so a revoked credential is named in this answer, and
+        // a token that was only revoked or ran out early is replaced on this same request (a 401 did nothing upstream)
         credential.rejected(secret)
+        let next: string | null = null
         try {
-          await credential.load()
+          next = await credential.load()
         } catch (error) {
           if (error instanceof CredentialRefused) {
             await upstream.body?.cancel().catch(() => {})
             return refused(grant, error)
+          }
+        }
+        if (next && next !== secret) {
+          await upstream.body?.cancel().catch(() => {})
+          headers.set('authorization', `Bearer ${next}`)
+          try {
+            upstream = await upstreamFetch(upstreamUrl, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', signal: req.signal })
+          } catch {
+            return deny(502, 'upstream_error', sessionId)
           }
         }
       }

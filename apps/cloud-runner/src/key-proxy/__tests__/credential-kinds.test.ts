@@ -5,7 +5,8 @@
  * id, the session token when there is one, and nothing of the agent's signature or token. A `bearer` grant sends the
  * runner's current access token as `Authorization: Bearer` wherever the token came; a credential the provider refused
  * is answered `credential_refused` with the reason, and a minted token the provider answers 401 to is minted once more
- * (a key revoked mid-session is named in that answer). Refusals stay as for keys.
+ * (a key revoked mid-session is named in that answer; a token only revoked or run out early is replaced on the same
+ * request). Refusals stay as for keys.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { randomBytes } from 'node:crypto'
@@ -215,15 +216,20 @@ describe('a refused credential (RUN-23)', () => {
     })
   })
 
-  it('a minted token the provider answers 401 to is minted once more: a refusal names the reason, a new token leaves the 401', async () => {
-    // The provider accepts only `live` tokens
+  it('a minted token the provider answers 401 to is replaced on the same request; a second 401 goes back as it came; a refusal names the reason', async () => {
+    // The provider accepts only `live` tokens, and records which one each request carried
     const live = new Set<string>()
+    const presented: string[] = []
     const provider = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
-      fetch: req => (live.has((req.headers.get('authorization') ?? '').slice(7))
-        ? Response.json({ ok: true })
-        : Response.json({ error: { code: 401, status: 'UNAUTHENTICATED' } }, { status: 401 })),
+      fetch: async req => {
+        const token = (req.headers.get('authorization') ?? '').slice(7)
+        presented.push(token)
+        // The body arrives each time: the proxy sends the same request again
+        if (await req.text() !== '{"n":1}') return Response.json({ error: 'body lost' }, { status: 400 })
+        return live.has(token) ? Response.json({ ok: true }) : Response.json({ error: { code: 401, status: 'UNAUTHENTICATED' } }, { status: 401 })
+      },
     })
     const host = `127.0.0.1:${provider.port}`
     // Like the runner's token source: the token is kept until dropped, then minted again (refused once revoked)
@@ -248,32 +254,39 @@ describe('a refused credential (RUN-23)', () => {
     const proxy = await startKeyProxy({ onOutcome: o => outcomes.push(o), peerEnviron: false })
     try {
       const grant = proxy.grant({ sessionId: 's1', targets: new Map([[host, { origin: `http://${host}`, paths: ['/'] }]]), credential })
-      const call = () => fetch(`${grant.baseUrl}/${host}/v1/x`, { method: 'POST', headers: { authorization: `Bearer ${grant.token}` }, body: '{}' })
+      const call = () => fetch(`${grant.baseUrl}/${host}/v1/x`, { method: 'POST', headers: { authorization: `Bearer ${grant.token}` }, body: '{"n":1}' })
       live.add('token-1')
       expect((await call()).status).toBe(200)
       expect(grant.refusal()).toBeNull()
-      // Expired early at the provider: its 401 goes back as it was, and the next request carries a new token
-      live.clear()
-      const expired = await call()
-      expect(expired.status).toBe(401)
-      expect(await expired.json()).toEqual({ error: { code: 401, status: 'UNAUTHENTICATED' } })
-      expect(rejected).toEqual(['token-1'])
+      // Revoked or run out early at the provider: the same request goes again with a new token, and the agent sees 200
+      live.delete('token-1')
       live.add('token-2')
-      expect((await call()).status).toBe(200)
-      // Revoked mid-session: the provider's 401 becomes the refusal with its reason, on that same request
+      presented.length = 0
+      const replaced = await call()
+      expect(replaced.status).toBe(200)
+      expect(presented).toEqual(['token-1', 'token-2'])
+      expect(rejected).toEqual(['token-1'])
+      // A new token the provider refuses too: that 401 goes back as it came, with no third try
       live.clear()
+      presented.length = 0
+      const twice = await call()
+      expect(twice.status).toBe(401)
+      expect(await twice.json()).toEqual({ error: { code: 401, status: 'UNAUTHENTICATED' } })
+      expect(presented).toEqual(['token-2', 'token-3'])
+      expect(rejected).toEqual(['token-1', 'token-2'])
+      // Revoked mid-session: the provider's 401 becomes the refusal with its reason, on that same request
       revoked = true
       const refused = await call()
       expect(refused.status).toBe(403)
       expect(await refused.json()).toEqual({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: REASON } })
-      expect(rejected).toEqual(['token-1', 'token-2'])
+      expect(rejected).toEqual(['token-1', 'token-2', 'token-3'])
       expect(grant.refusal()).toBe(REASON)
       // A current secret is pasted: the next token loads and the grant no longer names the refusal
       revoked = false
-      live.add('token-3')
+      live.add('token-4')
       expect((await call()).status).toBe(200)
       expect(grant.refusal()).toBeNull()
-      expect(outcomes.map(o => o.result)).toEqual(['forwarded', 'forwarded', 'forwarded', 'credential_refused', 'forwarded'])
+      expect(outcomes.map(o => `${o.result}${o.status ? ` ${o.status}` : ''}`)).toEqual(['forwarded 200', 'forwarded 200', 'forwarded 401', 'credential_refused', 'forwarded 200'])
     } finally {
       await proxy.stop()
       await provider.stop(true)

@@ -29,6 +29,13 @@
  *   its Entra ID sign-in skipped (`CLAUDE_CODE_SKIP_FOUNDRY_AUTH`) and its Authorization the grant's token; the secret
  *   then expires: the next turn fails once with Entra ID's reason, and a new session is refused at start. With the
  *   resource key, `ANTHROPIC_FOUNDRY_API_KEY` is the token and the proxy puts the key in.
+ * - Qwen Code: the connection (as the setup makes it, put in the runner's config before it starts: the cloud's setup
+ *   still refuses a sign-in file, #580) names the Qwen client's sign-in file on the runner. The runner refreshes the
+ *   sign-in when the session starts (the stand-in, `helpers/fake-qwen.ts`, rotates the refresh token) and writes it
+ *   back; the agent's Pi SDK holds the grant's token as its API key, and no access or refresh token is in its
+ *   environment or core dump. Every access token then stops working: the next turn still answers (the proxy refreshes
+ *   and sends the request again). Then the sign-in is revoked: the next turn fails once with Qwen's reason, and a new
+ *   session is refused at start.
  * After each, with DEEPSEEK_API_KEY set, a DeepSeek session (deepseek-chat) on the same runner answers through the
  * key swap, and the key is in no process of the runner's tree nor its output.
  *
@@ -36,19 +43,21 @@
  */
 import { afterAll, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync, randomInt } from 'node:crypto'
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startFakeAnthropicServer } from '../../../electron/e2e/support/fake-anthropic-server.ts'
 import { startFakeLlmServer, lastUserText, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { resolveCatalogProviderSetup } from '@nexgile/server-core/domain'
 import { processTree } from '../key-proxy/proxy.ts'
 import { lastBedrockUserText, startFakeBedrock } from './helpers/fake-bedrock.ts'
 import { startFakeEntra } from './helpers/fake-entra.ts'
+import { startFakeQwen } from './helpers/fake-qwen.ts'
 import { GOOGLE_TOKEN_URI, lastGeminiUserText, startFakeGoogle, type FakeGoogle } from './helpers/fake-google.ts'
 import { keyForms } from './helpers/key-forms.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
-import { devEndpointEnv, runnerEvents, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
+import { devEndpointEnv, runnerDirs, runnerEvents, RUNNER_DIR, seedEngineWorkspace, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
 
 const FAKE_MODEL = 'fake-model'
 const REPLY = 'RUN20_REPLY_THROUGH_THE_PROXY'
@@ -715,6 +724,146 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       await anthropic.close()
     }
   }, 420_000)
+
+  /**
+   * Puts a connection into the runner's config before it starts, with the engine workspace (as `dev-workspace.ts`
+   * does): the cloud's setup refuses a connection that reads a sign-in file, so there is no other way in yet (#580).
+   */
+  function seedConnection(dirs: RunnerDirs, connection: Record<string, unknown>): void {
+    seedEngineWorkspace(dirs)
+    const storage = join(RUNNER_DIR, '..', '..', 'packages', 'shared', 'src', 'config', 'storage', 'llm-connections.ts')
+    const out = Bun.spawnSync([process.execPath, '-e', `const { addLlmConnection } = await import(${JSON.stringify(storage)}); if (!addLlmConnection(JSON.parse(process.env.SEED_CONNECTION))) throw new Error('not added')`], {
+      cwd: RUNNER_DIR,
+      env: { PATH: process.env.PATH ?? '', HOME: dirs.home, NEXGILE_CONFIG_DIR: dirs.config, SEED_CONNECTION: JSON.stringify(connection) },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    if (out.exitCode !== 0) throw new Error(`seeding the connection failed: ${out.stderr.toString().slice(-400)}`)
+  }
+
+  it('Qwen Code: the runner reads and refreshes the sign-in; no access or refresh token in the agent; a 401 is refreshed and sent again; a revoked sign-in fails the turn with Qwen\'s reason', async () => {
+    const host = 'portal.qwen.ai'
+    const model = 'qwen3-coder-plus'
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    const llm = await startFakeLlmServer({
+      reply: 'RUN23_QWEN_REPLY through the proxy',
+      model,
+      respond: body => (Array.isArray(body?.tools) && lastUserText(body).includes('RUN23_HOLD') ? { content: 'RUN23_QWEN_REPLY through the proxy ', holdUntil: held } : undefined),
+    })
+    const qwen = await startFakeQwen({ model: llm.baseUrl })
+    const port = new URL(qwen.url).host
+    // The Qwen client's sign-in file, in a folder of the runner's own; its access token runs out in two minutes, so the
+    // runner refreshes it when the session starts
+    const dirs = runnerDirs()
+    made.push(dirs.root)
+    const qwenDir = join(dirs.root, 'qwen')
+    mkdirSync(qwenDir, { mode: 0o700 })
+    const file = join(qwenDir, 'oauth_creds.json')
+    writeFileSync(file, JSON.stringify(qwen.signIn(host, 2 * 60_000)), { mode: 0o600 })
+    // The connection as the setup makes it from the file (`qwenBaseUrl` is its resource_url)
+    const setup = resolveCatalogProviderSetup({ providerPreset: 'qwen-code', credentialsPath: file, defaultModel: model, models: [model] }, { isNewConnection: true, qwenBaseUrl: `https://${host}/v1` })
+    if (!setup?.ok) throw new Error(`the Qwen Code setup failed: ${JSON.stringify(setup)}`)
+    seedConnection(dirs, { slug: 'qwen-code', ...setup.updates, createdAt: Date.now() })
+    const runner = await spawnRunner({ mode: 'dev', dirs, env: { NEXGILE_KEY_PROXY: '1', NEXGILE_TEST_PROVIDER_STANDINS: `chat.qwen.ai=${port},${host}=${port}` } })
+    const tokenNeedles = () => qwen.issued.flatMap(token => keyForms(token).map(f => ({ ...f, form: `${token.startsWith('qwenRT') ? 'refresh' : 'access'} token ${token.slice(0, 8)}… ${f.form}` })))
+    let conn: RpcConn | null = null
+    try {
+      await runner.waitReady(30_000)
+      conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+      await conn.invoke('window:switchWorkspace', wsId)
+      // The cloud's setup still refuses a Qwen Code connection (no sign-in file is brought there yet)
+      const refusedSetup = await conn.invoke<{ success: boolean; error?: string }>('settings:setupLlmConnection', { slug: 'pi-api-key', providerPreset: 'qwen-code', credentialsPath: file, defaultModel: model, models: [model] })
+      console.log(`key-proxy qwen: the cloud's setup answers ${JSON.stringify(refusedSetup)}`)
+      expect(refusedSetup.success).toBe(false)
+
+      const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'qwen-code', workingDirectory: 'none' })
+      let from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'RUN23_HOLD please')
+      const asked = () => llm.requests.find(r => Array.isArray(r.body?.tools) && lastUserText(r.body).includes('RUN23_HOLD'))
+      await until('Qwen asked', () => !!asked() || qwen.requests.some(r => r.auth !== 'token') || sessionEvents(conn!, from, session.id).some(e => e.type === 'error' || e.type === 'complete'), Boolean, 60_000)
+      expect(qwen.requests.filter(r => r.auth !== 'token')).toEqual([])
+      expect(asked()).toBeDefined()
+      const piPid = (await until('the Pi subprocess', () => piProcess(runner.proc.pid), pid => pid !== null, 10_000))!
+
+      // Refreshed once when the session started; the file holds the new sign-in (refresh token replaced), owner-only
+      expect(qwen.tokenRequests).toEqual([{ granted: true }])
+      const saved = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown>
+      expect(saved).toMatchObject({ access_token: qwen.issued[2], refresh_token: qwen.issued[3], resource_url: host })
+      expect(statSync(file).mode & 0o777).toBe(0o600)
+      const environ = environOf(piPid)
+      expect(environ).toContain(`\0NEXGILE_KEY_PROXY_HOSTS=${host}\0`)
+      const needles = tokenNeedles()
+      expect(needles.filter(n => Buffer.from(environ).includes(n.bytes)).map(n => n.form)).toEqual([])
+      const dump = await scanCoreDump(piPid, needles)
+      console.log(`key-proxy qwen: Pi pid ${piPid}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, forms found ${dump.found.length} of ${needles.length} (${qwen.issued.length} tokens), ${dump.tokens.length} token(s)`)
+      expect(dump.bytes).toBeGreaterThan(1_000_000)
+      expect(dump.found).toEqual([])
+      expect(dump.tokens.length).toBeGreaterThanOrEqual(1)
+
+      release()
+      await until('the Qwen turn complete', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 45_000)
+      let { messages } = await conn.invoke<{ messages: Array<{ role: string; content: string; errorCode?: string; errorCanRetry?: boolean }> }>('sessions:getMessages', session.id)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(messages.some(m => m.role === 'assistant' && m.content.includes('RUN23_QWEN_REPLY'))).toBe(true)
+
+      // Every access token stops working (run out or revoked early): the next turn still answers, the proxy refreshing
+      // the sign-in and sending the request again
+      qwen.expireAccess()
+      let tokenRequests = qwen.tokenRequests.length
+      let requests = qwen.requests.length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'A second turn')
+      await until('the turn after the tokens stopped working ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
+      ;({ messages } = await conn.invoke<{ messages: Array<{ role: string; content: string; errorCode?: string; errorCanRetry?: boolean }> }>('sessions:getMessages', session.id))
+      console.log(`key-proxy qwen (tokens stopped working): ${JSON.stringify(qwen.requests.slice(requests).map(r => r.auth))}, token requests ${qwen.tokenRequests.length - tokenRequests}`)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(messages.at(-1)).toMatchObject({ role: 'assistant' })
+      // Each request sent with a dead token was sent again with the new one; requests that came together (the turn
+      // and the chat's title) share one refresh
+      const seen = qwen.requests.slice(requests).map(r => r.auth)
+      expect(seen[0]).toBe('dead')
+      expect(seen.filter(auth => auth === 'token').length).toBeGreaterThanOrEqual(seen.filter(auth => auth === 'dead').length)
+      expect(seen.filter(auth => auth === 'none')).toEqual([])
+      expect(qwen.tokenRequests.slice(tokenRequests)).toEqual([{ granted: true }])
+      expect(JSON.parse(readFileSync(file, 'utf-8')).access_token).toBe(qwen.issued.at(-2))
+
+      // The sign-in is revoked: the next turn fails once with Qwen's reason, without asking again and again
+      qwen.revoke()
+      tokenRequests = qwen.tokenRequests.length
+      requests = qwen.requests.length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'A third turn')
+      await until('the turn after the sign-in was revoked ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
+      ;({ messages } = await conn.invoke<{ messages: Array<{ role: string; content: string; errorCode?: string; errorCanRetry?: boolean }> }>('sessions:getMessages', session.id))
+      const failed = messages.at(-1)!
+      console.log(`key-proxy qwen (revoked): ${JSON.stringify(failed.content)}, token requests after ${qwen.tokenRequests.length - tokenRequests}, model requests ${qwen.requests.length - requests}`)
+      expect(failed).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(failed.content).toBe('Invalid Credentials: Qwen refused the connection\'s Qwen Code sign-in (invalid_grant: The refresh token is invalid or has been revoked.). It may have been revoked or run out: sign in with the Qwen client again.')
+      expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'typed_error')).toHaveLength(1)
+      // A new session is refused when it starts, with the same reason
+      const next = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'qwen-code', workingDirectory: 'none' })
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', next.id, 'A new session')
+      await until('the new session\'s turn ends', () => sessionEvents(conn!, from, next.id), list => list.some(e => e.type === 'complete'), 60_000)
+      const started = (await conn.invoke<{ messages: Array<{ role: string; content: string; errorCode?: string; errorCanRetry?: boolean }> }>('sessions:getMessages', next.id)).messages.at(-1)!
+      expect(started).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(started.content).toBe(failed.content)
+      // Qwen was asked for a token once after the revoke: the refusal is kept, not asked again in a loop
+      expect(qwen.tokenRequests.length - tokenRequests).toBe(1)
+      expect(runnerEvents(runner.output(), 'key_proxy.refused').map(f => f.result)).toContain('credential_refused')
+      expect(tokenNeedles().filter(n => Buffer.from(runner.output()).includes(n.bytes)).map(n => n.form)).toEqual([])
+      expect(runner.output()).not.toContain(file)
+      await deepSeekTurn(conn, wsId, runner)
+    } finally {
+      release()
+      await conn?.close()
+      if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+      await qwen.close()
+      await llm.close()
+    }
+  }, 300_000)
 
   it('control: without the proxy the same check finds the key in the agent\'s memory', async () => {
     const key = newKey()

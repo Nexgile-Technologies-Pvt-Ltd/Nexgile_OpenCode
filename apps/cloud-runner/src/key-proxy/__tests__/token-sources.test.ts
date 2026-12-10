@@ -10,11 +10,15 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from '../../../../electron/e2e/support/fake-anthropic-server.ts'
 import { startFakeEntra, type FakeEntra } from '../../__tests__/helpers/fake-entra.ts'
 import { GOOGLE_TOKEN_URI, startFakeGoogle, type FakeGoogle } from '../../__tests__/helpers/fake-google.ts'
+import { startFakeQwen, type FakeQwen } from '../../__tests__/helpers/fake-qwen.ts'
 import { withStandIns } from '../stand-ins.ts'
-import { cachedTokenSource, CredentialRefused, entraClientCredentialsMint, googleServiceAccountMint, parseGoogleServiceAccountKey, REFRESH_MARGIN_MS, REFUSAL_KEPT_MS, type MintedToken } from '../token-sources.ts'
+import { cachedTokenSource, CredentialRefused, entraClientCredentialsMint, googleServiceAccountMint, parseGoogleServiceAccountKey, qwenCodeSignInMint, REFRESH_MARGIN_MS, REFUSAL_KEPT_MS, type MintedToken } from '../token-sources.ts'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const PRIVATE_PEM = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
@@ -200,5 +204,130 @@ describe('Microsoft Foundry service principals (Entra ID)', () => {
     } finally {
       await own.close()
     }
+  })
+})
+
+describe('Qwen Code sign-ins (the Qwen client\'s OAuth file)', () => {
+  let qwen: FakeQwen
+  let qwenFetch: typeof fetch
+  let dir: string
+  let n = 0
+
+  beforeAll(async () => {
+    qwen = await startFakeQwen({ model: 'http://127.0.0.1:9/v1' })
+    qwenFetch = withStandIns(fetch, new Map([['chat.qwen.ai', qwen.url]]))
+    dir = mkdtempSync(join(tmpdir(), 'run23-qwen-'))
+  })
+
+  afterAll(async () => {
+    await qwen.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** A sign-in file whose access token runs out in `expiresInMs`. */
+  const signInFile = (expiresInMs: number) => {
+    const file = join(dir, `oauth_creds-${++n}.json`)
+    const creds = qwen.signIn('portal.qwen.ai', expiresInMs)
+    writeFileSync(file, JSON.stringify(creds), { mode: 0o600 })
+    return { file, creds }
+  }
+  const read = (file: string) => JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown>
+
+  it('hands out the file\'s access token while it is good for more than five minutes, asking Qwen nothing', async () => {
+    const { file, creds } = signInFile(REFRESH_MARGIN_MS + 60_000)
+    const asked = qwen.tokenRequests.length
+    expect(await qwenCodeSignInMint(file, { fetch: qwenFetch })()).toEqual({ token: creds.access_token, expiresAt: creds.expiry_date })
+    expect(qwen.tokenRequests.length).toBe(asked)
+  })
+
+  it('refreshes a token about to run out with the Qwen client\'s refresh grant and writes the new sign-in back (owner-only, refresh token replaced, endpoint kept)', async () => {
+    const { file, creds } = signInFile(60_000)
+    const before = Date.now()
+    const minted = await qwenCodeSignInMint(file, { fetch: qwenFetch })()
+    expect(qwen.tokenRequests.at(-1)).toEqual({ granted: true })
+    const [access, refresh] = qwen.issued.slice(-2)
+    expect(minted.token).toBe(access!)
+    expect(minted.expiresAt).toBeGreaterThanOrEqual(before + 3_599_000)
+    const saved = read(file)
+    expect(saved).toMatchObject({ access_token: access, refresh_token: refresh, token_type: 'Bearer', resource_url: 'portal.qwen.ai', expiry_date: minted.expiresAt })
+    expect(saved.refresh_token).not.toBe(creds.refresh_token)
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    // The next mint reads the refreshed file: no request
+    const asked = qwen.tokenRequests.length
+    expect((await qwenCodeSignInMint(file, { fetch: qwenFetch })()).token).toBe(access!)
+    expect(qwen.tokenRequests.length).toBe(asked)
+  })
+
+  it('refreshes a token the provider refused, even one the file says is good', async () => {
+    const { file, creds } = signInFile(3_600_000)
+    const minted = await qwenCodeSignInMint(file, { fetch: qwenFetch })(creds.access_token)
+    expect(minted.token).not.toBe(creds.access_token)
+    expect(minted.token).toBe(qwen.issued.at(-2)!)
+    expect(read(file).access_token).toBe(minted.token)
+  })
+
+  it('through the cached source: a token the provider answers 401 to is refreshed on the next request', async () => {
+    const { file, creds } = signInFile(3_600_000)
+    const source = cachedTokenSource(qwenCodeSignInMint(file, { fetch: qwenFetch }))
+    expect(await source.token()).toBe(creds.access_token)
+    source.invalidate(creds.access_token)
+    const next = await source.token()
+    expect(next).not.toBe(creds.access_token)
+    expect(read(file).access_token).toBe(next)
+  })
+
+  it('keeps a refreshed sign-in the file lost (its write failed), so the used-up refresh token is never sent again', async () => {
+    const { file, creds } = signInFile(60_000)
+    const mint = qwenCodeSignInMint(file, { fetch: qwenFetch })
+    const first = await mint()
+    // The file as it was before the refresh, as when writing it failed
+    writeFileSync(file, JSON.stringify(creds), { mode: 0o600 })
+    const second = await mint(first.token)
+    expect(second.token).not.toBe(first.token)
+    expect(qwen.tokenRequests.slice(-2)).toEqual([{ granted: true }, { granted: true }])
+    expect(read(file).access_token).toBe(second.token)
+  })
+
+  it('a revoked sign-in is refused with Qwen\'s reason, never naming a token or the file', async () => {
+    const own = await startFakeQwen({ model: 'http://127.0.0.1:9/v1' })
+    try {
+      const file = join(dir, 'revoked.json')
+      const creds = own.signIn('portal.qwen.ai', 60_000)
+      writeFileSync(file, JSON.stringify(creds), { mode: 0o600 })
+      own.revoke()
+      const error = await qwenCodeSignInMint(file, { fetch: withStandIns(fetch, new Map([['chat.qwen.ai', own.url]])) })().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(CredentialRefused)
+      const message = (error as Error).message
+      expect(message).toBe('Qwen refused the connection\'s Qwen Code sign-in (invalid_grant: The refresh token is invalid or has been revoked.). It may have been revoked or run out: sign in with the Qwen client again.')
+      for (const secret of [creds.access_token, creds.refresh_token, file, dir]) expect(message).not.toContain(secret)
+      // The file is left as it was
+      expect(read(file).refresh_token).toBe(creds.refresh_token)
+    } finally {
+      await own.close()
+    }
+  })
+
+  it('Qwen unreachable or failing is a passing error, not a refusal', async () => {
+    const { file } = signInFile(60_000)
+    const down = qwenCodeSignInMint(file, { fetch: (async () => { throw new TypeError('fetch failed') }) as unknown as typeof fetch })
+    expect(await down().catch((e: unknown) => e)).not.toBeInstanceOf(CredentialRefused)
+    const busy = qwenCodeSignInMint(file, { fetch: (async () => new Response('busy', { status: 503 })) as unknown as typeof fetch })
+    expect(await busy().catch((e: unknown) => e)).not.toBeInstanceOf(CredentialRefused)
+  })
+
+  it('a missing or unreadable file, or one without a refresh token, is refused without naming the file', async () => {
+    const missing = join(dir, 'no-such-dir', 'oauth_creds.json')
+    const notJson = join(dir, 'not-json.json')
+    writeFileSync(notJson, 'not json')
+    const noRefresh = join(dir, 'no-refresh.json')
+    writeFileSync(noRefresh, JSON.stringify({ access_token: 'qwenATold', expiry_date: Date.now() - 1000 }))
+    for (const file of [missing, notJson]) {
+      const error = await qwenCodeSignInMint(file, { fetch: qwenFetch })().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(CredentialRefused)
+      expect((error as Error).message).toBe('The connection\'s Qwen Code sign-in cannot be read. Sign in with the Qwen client again.')
+    }
+    const error = await qwenCodeSignInMint(noRefresh, { fetch: qwenFetch })().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(CredentialRefused)
+    expect((error as Error).message).toBe('The connection\'s Qwen Code sign-in has no refresh token. Sign in with the Qwen client again.')
   })
 })

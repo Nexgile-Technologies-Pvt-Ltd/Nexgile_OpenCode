@@ -11,7 +11,10 @@
  * project's location on the region's host (`vertexEndpoint`). A key file on a computer or its gcloud sign-in is refused.
  * Microsoft Foundry: a grant on the resource's endpoint alone; its key is swapped like any other, and a pasted service
  * principal gets the access token the runner asks Microsoft Entra ID for (`entraClientCredentialsMint`, checked when a
- * session starts). The Entra ID sign-in of a computer is refused.
+ * session starts). The Entra ID sign-in of a computer is refused. Qwen Code: the runner reads the Qwen client's sign-in
+ * file and refreshes its token (`qwenCodeSignInMint`, checked when a session starts); the grant sends it as
+ * `Authorization: Bearer` to the connection's endpoint. The cloud's setup still offers no Qwen Code connection (there is
+ * no such file there); this is what serves one once there is a way to bring the sign-in (#580).
  *
  * A session's grants are revoked when it asks again for another connection (its token rotates with the connection),
  * when the agent process ends (the backends call `revoke()`), and with `revokeSession`.
@@ -22,7 +25,7 @@ import { foundryEndpointUrl, parseFoundryServicePrincipal, VERTEX_DEFAULT_REGION
 import { bedrockRuntimeEndpoint } from '@nexgile/shared/config/provider-options'
 import type { AwsCredentials, GrantCredential, KeyGrantTarget, KeyProxy } from './proxy.ts'
 import { NO_STAND_INS, withStandIns, type StandIns } from './stand-ins.ts'
-import { cachedTokenSource, CredentialRefused, entraClientCredentialsMint, googleServiceAccountMint, keyDigest, parseGoogleServiceAccountKey, type MintedToken, type TokenSource } from './token-sources.ts'
+import { cachedTokenSource, CredentialRefused, entraClientCredentialsMint, googleServiceAccountMint, keyDigest, parseGoogleServiceAccountKey, qwenCodeSignInMint, type MintedToken, type TokenSource } from './token-sources.ts'
 
 export interface RunnerKeyBrokerOptions {
   proxy: KeyProxy
@@ -50,6 +53,10 @@ const KEY_AUTH_TYPES = new Set(['api_key', 'api_key_with_endpoint', 'bearer_toke
 
 const BEDROCK = 'amazon-bedrock'
 
+/** Qwen Code's sign-in file (PRV-01), whose token the runner reads and refreshes (RUN-23). */
+const qwenSignInFile = (connection: LlmConnection): string | null =>
+  connection.providerPreset === 'qwen-code' && connection.credentialsPath ? connection.credentialsPath : null
+
 /** Why a connection's credential cannot go through the proxy, or null when it can. */
 export function credentialRefusal(connection: LlmConnection): string | null {
   const name = connection.name || connection.slug
@@ -68,7 +75,7 @@ export function credentialRefusal(connection: LlmConnection): string | null {
     return `${name} uses the AWS profile or environment of the computer it runs on, which the cloud does not have`
   }
   if (connection.piAuthProvider === 'github-copilot') return `${name} uses a GitHub Copilot sign-in`
-  if (connection.credentialsPath) return `${name} reads its token from another client's sign-in file`
+  if (connection.credentialsPath && !qwenSignInFile(connection)) return `${name} reads its token from another client's sign-in file`
   if (connection.authType === 'none') return null
   if (!KEY_AUTH_TYPES.has(connection.authType)) return `${name} uses a ${connection.authType.replace(/_/g, ' ')} sign-in`
   return null
@@ -117,7 +124,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
   const mintFetch = withStandIns(opts.fetch ?? fetch, opts.standIns ?? NO_STAND_INS)
   /** Each connection's token source, for the credential it was made from (a new key or secret gets a new source). */
   const tokenSources = new Map<string, { digest: string; source: TokenSource }>()
-  const tokenSource = (slug: string, json: string, mint: (json: string) => () => Promise<MintedToken>): TokenSource => {
+  const tokenSource = (slug: string, json: string, mint: (json: string) => (refused?: string) => Promise<MintedToken>): TokenSource => {
     const digest = keyDigest(json)
     const had = tokenSources.get(slug)
     if (had?.digest === digest) return had.source
@@ -135,7 +142,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
    * A `bearer` credential minted from the connection's pasted service account, checked now: a credential the provider
    * refuses fails the session with its reason; the provider not reachable now leaves it to each request.
    */
-  const mintedCredential = async (slug: string, name: string, what: string, mint: (json: string) => () => Promise<MintedToken>): Promise<GrantCredential> => {
+  const mintedCredential = async (slug: string, name: string, what: string, mint: (json: string) => (refused?: string) => Promise<MintedToken>): Promise<GrantCredential> => {
     const load = opts.loadServiceAccount
     if (!load) throw new KeyBrokerRefusal(`${name} uses a ${what}, which this runner cannot read.`)
     const json = await load(slug)
@@ -151,6 +158,24 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
         const current = await load(slug)
         return current ? tokenSource(slug, current, mint).token() : null
       },
+      rejected: token => tokenSources.get(slug)?.source.invalidate(token),
+    }
+  }
+
+  /**
+   * Qwen Code's sign-in, read from its file by the runner (one source per connection and file), checked now: a sign-in
+   * Qwen refuses fails the session with Qwen's reason; Qwen not reachable now leaves it to each request.
+   */
+  const qwenCredential = async (slug: string, file: string): Promise<GrantCredential> => {
+    const mint = () => qwenCodeSignInMint(file, { fetch: mintFetch })
+    try {
+      await tokenSource(slug, `qwen-code:${file}`, mint).token()
+    } catch (error) {
+      if (error instanceof CredentialRefused) throw new KeyBrokerRefusal(error.message)
+    }
+    return {
+      kind: 'bearer',
+      load: () => tokenSource(slug, `qwen-code:${file}`, mint).token(),
       rejected: token => tokenSources.get(slug)?.source.invalidate(token),
     }
   }
@@ -173,7 +198,9 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
       if (refusal) {
         throw new KeyBrokerRefusal(`${refusal}, so the cloud cannot keep its credential out of the agent: use an API key connection in the cloud.`)
       }
-      if (connection.authType === 'none') return null
+      const qwenFile = qwenSignInFile(connection)
+      // Keyless, unless its token is a sign-in the runner keeps (Qwen Code's connections have no stored key)
+      if (connection.authType === 'none' && !qwenFile) return null
       const slug = req.connectionSlug
       let credential: GrantCredential = { kind: 'key', load: () => opts.loadKey(slug) }
       let urls: (string | undefined)[]
@@ -195,6 +222,10 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
           credential = await mintedCredential(slug, name, 'Microsoft Foundry service principal', entraMint)
         }
         urls = [upstream]
+      } else if (qwenFile) {
+        // The endpoint the sign-in is for (the file's `resource_url`, saved as the connection's base URL) alone
+        credential = await qwenCredential(slug, qwenFile)
+        urls = [req.baseUrl, connection.baseUrl]
       } else if (connection.piAuthProvider === BEDROCK && req.backend === 'pi') {
         // Its runtime endpoint alone (the region's, or its VPC endpoint), in the region its access keys are for
         let keyRegion: string | undefined

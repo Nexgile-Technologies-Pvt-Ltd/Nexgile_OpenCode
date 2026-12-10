@@ -11,15 +11,22 @@
  * reason, and a key file or sign-in on a computer is still refused. Microsoft Foundry: the resource key is a key grant
  * on the resource's endpoint; a pasted service principal a `bearer` grant whose round trip reaches the Foundry stand-in
  * with an access token Entra ID issued; an expired secret fails the grant with Entra ID's reason; the Entra ID sign-in
- * of a computer is still refused.
+ * of a computer is still refused. Qwen Code: the runner reads the Qwen client's sign-in file, refreshes it when due
+ * (writing it back) and the grant is a `bearer` one on the sign-in's endpoint; a token Qwen answers 401 to is refreshed
+ * and the request sent again; a revoked sign-in fails the grant with Qwen's reason; any other sign-in file is refused.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { KeyBrokerRefusal, KEY_PROXY_PLACEHOLDER_AWS_SECRET, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from '../../../../electron/e2e/support/fake-anthropic-server.ts'
+import { startFakeLlmServer, type FakeLlmServer } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import { startFakeEntra, type FakeEntra } from '../../__tests__/helpers/fake-entra.ts'
 import { GOOGLE_TOKEN_URI, startFakeGoogle, type FakeGoogle } from '../../__tests__/helpers/fake-google.ts'
+import { startFakeQwen, type FakeQwen } from '../../__tests__/helpers/fake-qwen.ts'
 import { receivedRequest, verifySigV4, type ReceivedRequest } from '../../__tests__/helpers/sigv4-verify.ts'
 import { createRunnerKeyBroker, credentialRefusal, grantTargets } from '../broker.ts'
 import { startKeyProxy, type AwsCredentials, type KeyProxy } from '../proxy.ts'
@@ -102,6 +109,8 @@ describe('which connections the cloud refuses', () => {
     expect(credentialRefusal(conn({ authType: 'service_account_file', vertex: { projectId: 'p', family: 'gemini' } as LlmConnection['vertex'] }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'environment', vertex: { projectId: 'p', family: 'claude' } as LlmConnection['vertex'] }))).toContain('Google key file or the Google sign-in')
     expect(credentialRefusal(conn({ authType: 'api_key', credentialsPath: '/home/u/.qwen/oauth_creds.json' }))).toContain('sign-in file')
+    expect(credentialRefusal(conn({ authType: 'none', providerType: 'pi_compat', credentialsPath: '/home/u/.qwen/oauth_creds.json', providerPreset: 'lmstudio' }))).toContain('sign-in file')
+    expect(credentialRefusal(conn({ authType: 'none', providerType: 'pi_compat', credentialsPath: '/home/u/.qwen/oauth_creds.json', providerPreset: 'qwen-code' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'environment', foundry: { resource: 'r', auth: 'entra_id' } }))).toContain('Microsoft Entra ID sign-in of the computer')
     expect(credentialRefusal(conn({ authType: 'api_key', foundry: { resource: 'r', auth: 'api_key' } }))).toBeNull()
     // RUN-23: a pasted service principal is signed in with by the runner
@@ -517,5 +526,138 @@ describe('Microsoft Foundry grants (RUN-23)', () => {
     } finally {
       await own.close()
     }
+  })
+})
+
+describe('Qwen Code grants (RUN-23)', () => {
+  const HOST = 'portal.qwen.ai'
+  const BASE = `https://${HOST}/v1`
+  let proxy: KeyProxy
+  let llm: FakeLlmServer
+  let qwen: FakeQwen
+  let dir: string
+  const connections: Record<string, LlmConnection> = {}
+  const qwenConn = (slug: string, file: string) => conn({ slug, providerType: 'pi_compat', authType: 'none', piAuthProvider: 'openai', baseUrl: BASE, customEndpoint: { api: 'openai-completions' }, credentialsPath: file, providerPreset: 'qwen-code' })
+
+  beforeAll(async () => {
+    llm = await startFakeLlmServer({ reply: 'from qwen', model: 'qwen3-coder-plus' })
+    qwen = await startFakeQwen({ model: llm.baseUrl })
+    dir = mkdtempSync(join(tmpdir(), 'broker23-qwen-'))
+    proxy = await startKeyProxy({ peerEnviron: false })
+  })
+  afterAll(async () => {
+    await proxy.stop()
+    await qwen.close()
+    await llm.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  const broker = (at: FakeQwen = qwen) => createRunnerKeyBroker({
+    proxy,
+    connection: slug => connections[slug] ?? null,
+    loadKey: async () => null,
+    piBaseUrls: () => [],
+    standIns: new Map([['chat.qwen.ai', at.url], [HOST, at.url]]),
+  })
+  /** A connection whose sign-in file holds a sign-in of `at` running out in `expiresInMs`. */
+  const signedIn = (slug: string, expiresInMs: number, at: FakeQwen = qwen) => {
+    const file = join(dir, `${slug}.json`)
+    const creds = at.signIn(HOST, expiresInMs)
+    writeFileSync(file, JSON.stringify(creds), { mode: 0o600 })
+    connections[slug] = qwenConn(slug, file)
+    return { file, creds }
+  }
+  const chat = (url: string, token: string) => fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ model: 'qwen3-coder-plus', messages: [{ role: 'user', content: 'hi' }] }),
+  })
+
+  it('a grant on the sign-in\'s endpoint alone; the agent\'s token reaches Qwen as the sign-in\'s access token, refreshed when due and written back', async () => {
+    const { file, creds } = signedIn('q1', 60_000)
+    const asked = qwen.tokenRequests.length
+    const grant = (await broker().grant({ sessionId: 'q1', connectionSlug: 'q1', backend: 'pi', piProvider: 'openai', baseUrl: BASE }))!
+    expect(grant.hosts).toEqual([HOST])
+    // Due within five minutes: refreshed when the session started, and the file holds the new sign-in
+    expect(qwen.tokenRequests.slice(asked)).toEqual([{ granted: true }])
+    const [access, refresh] = qwen.issued.slice(-2)
+    expect(JSON.parse(readFileSync(file, 'utf-8'))).toMatchObject({ access_token: access, refresh_token: refresh, resource_url: HOST })
+    const requests = qwen.requests.length
+    const res = await chat(grant.proxied(`${BASE}/chat/completions`)!, grant.token)
+    expect(res.status).toBe(200)
+    expect(qwen.requests.slice(requests)).toEqual([{ path: '/v1/chat/completions', auth: 'token' }])
+    expect(JSON.stringify(llm.requests.at(-1))).not.toContain(grant.token)
+    expect(creds.access_token).not.toBe(access)
+    grant.revoke()
+  })
+
+  it('a token Qwen answers 401 to (run out or revoked early) is refreshed and the same request sent again: the agent sees none of it', async () => {
+    signedIn('q2', 3_600_000)
+    const grant = (await broker().grant({ sessionId: 'q2', connectionSlug: 'q2', backend: 'pi', baseUrl: BASE }))!
+    const url = grant.proxied(`${BASE}/chat/completions`)!
+    expect((await chat(url, grant.token)).status).toBe(200)
+    qwen.expireAccess()
+    const asked = qwen.tokenRequests.length
+    const requests = qwen.requests.length
+    expect((await chat(url, grant.token)).status).toBe(200)
+    expect(qwen.requests.slice(requests).map(r => r.auth)).toEqual(['dead', 'token'])
+    expect(qwen.tokenRequests.slice(asked)).toEqual([{ granted: true }])
+    // Requests that come together with a dead token share one refresh, and each is sent again
+    qwen.expireAccess()
+    const together = qwen.tokenRequests.length
+    const statuses = await Promise.all([1, 2, 3].map(() => chat(url, grant.token).then(res => res.status)))
+    expect(statuses).toEqual([200, 200, 200])
+    expect(qwen.tokenRequests.slice(together)).toEqual([{ granted: true }])
+    grant.revoke()
+  })
+
+  it('a revoked sign-in fails the session with Qwen\'s reason; mid-session it is named on the next request, and Qwen asked once', async () => {
+    const own = await startFakeQwen({ model: llm.baseUrl })
+    try {
+      signedIn('q3', 3_600_000, own)
+      // One broker, as a runner has
+      const b = broker(own)
+      const grant = (await b.grant({ sessionId: 'q3', connectionSlug: 'q3', backend: 'pi', baseUrl: BASE }))!
+      const url = grant.proxied(`${BASE}/chat/completions`)!
+      expect((await chat(url, grant.token)).status).toBe(200)
+      own.revoke()
+      const asked = own.tokenRequests.length
+      const res = await chat(url, grant.token)
+      expect(res.status).toBe(403)
+      const answer = await res.json() as { error: { code: string; message: string } }
+      expect(answer.error.code).toBe('credential_refused')
+      expect(answer.error.message).toBe('Qwen refused the connection\'s Qwen Code sign-in (invalid_grant: The refresh token is invalid or has been revoked.). It may have been revoked or run out: sign in with the Qwen client again.')
+      expect(grant.refusal?.()).toBe(answer.error.message)
+      for (let i = 0; i < 3; i++) expect((await chat(url, grant.token)).status).toBe(403)
+      expect(own.tokenRequests.length).toBe(asked + 1)
+      grant.revoke()
+      // A new session is refused when it starts, with the same reason
+      await expect(b.grant({ sessionId: 'q4', connectionSlug: 'q3', backend: 'pi', baseUrl: BASE })).rejects.toThrow('invalid_grant')
+      expect(own.tokenRequests.length).toBe(asked + 1)
+      expect(proxy.size()).toBe(0)
+    } finally {
+      await own.close()
+    }
+  })
+
+  it('refuses a sign-in file it cannot read, without naming it; Qwen not reachable at start still grants', async () => {
+    connections.gone = qwenConn('gone', join(dir, 'no-such-file.json'))
+    const error = await broker().grant({ sessionId: 'q5', connectionSlug: 'gone', backend: 'pi', baseUrl: BASE }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(KeyBrokerRefusal)
+    expect((error as Error).message).toBe('The connection\'s Qwen Code sign-in cannot be read. Sign in with the Qwen client again.')
+    expect((error as Error).message).not.toContain(dir)
+    signedIn('q6', 60_000)
+    const down = createRunnerKeyBroker({
+      proxy,
+      connection: slug => connections[slug] ?? null,
+      loadKey: async () => null,
+      piBaseUrls: () => [],
+      fetch: (async () => { throw new TypeError('fetch failed') }) as unknown as typeof fetch,
+      standIns: new Map([['chat.qwen.ai', qwen.url], [HOST, qwen.url]]),
+    })
+    const grant = (await down.grant({ sessionId: 'q6', connectionSlug: 'q6', backend: 'pi', baseUrl: BASE }))!
+    expect(grant.hosts).toEqual([HOST])
+    grant.revoke()
+    expect(proxy.size()).toBe(0)
   })
 })
