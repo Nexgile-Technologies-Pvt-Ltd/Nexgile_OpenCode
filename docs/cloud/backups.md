@@ -114,7 +114,9 @@ URL with its user or password.
 
 | Command | What it does |
 |---|---|
-| `bun infra/dr/restore-db.ts --env <env> --to <ISO time> --target <name>` | Point-in-time restore into a new database (staging and production; locally: "PITR is not available in the local stack; use --from-dump") |
+| `bun infra/dr/restore-db.ts --env <env> --to <ISO time> --target <name>` | Point-in-time restore into a new database. Prints when the last transaction it holds committed. Locally from the stack's base backups and WAL archive ([below](#point-in-time-recovery-on-the-local-stack)) |
+| `bun infra/dr/restore-db.ts --env <env> --list` | The backups, and the times a `--to` restore can reach |
+| `bun infra/dr/backup-db.ts --env local [--keep-days <days>]` | Take a base backup of the local stack's PostgreSQL, then keep 14 days (or `--keep-days`) of base backups and WAL |
 | `bun infra/dr/restore-db.ts --env <env> --from-dump <latest\|file\|key> --target <name>` | Restore a dump into a new database. Locally `latest` first writes a fresh dump of `nexgile` to `infra/.data/dr/` |
 | `bun infra/dr/restore-db.ts --env local --cleanup [--target <name>]` | Drop a database a restore made (default `drill`); refuses one without the restore mark |
 | `bun infra/dr/verify-db.ts --endpoint <url> [--source <url>] [--release <sha>] [--smoke-env <file> \| --no-smoke]` | Check a restored database (below) |
@@ -149,19 +151,44 @@ is a count, a name or the smoke start, never customer content.
 | `tables` | every table of `infra/dr/tables.json` exists, and every table in the database is listed there |
 | `rows` | every table the list does not mark `optional` has rows |
 | `foreign keys` | no row points at a row that is not there (one `not exists` per foreign key, multi-column keys included) |
-| `row counts` | with `--source`: every table's count is within 1% of the source's |
+| `row counts` | with `--source`: every table's count is within 1% of the source's, except the tables marked `"counts": false` |
 | `smoke` | platform-api, started against the restored database with `PLATFORM_ROLE=api` on ports 4198 and 4199 and the environment of `--smoke-env` (default `infra/.env.local`), answers `GET /readyz` with 200; refused when a port is taken |
 
-`infra/dr/tables.json` lists every table of the platform database as `{ "<table>": { "optional": boolean } }`.
+`infra/dr/tables.json` lists every table of the platform database as `{ "<table>": { "optional": boolean, "counts":
+false } }`, with `counts` only where it is false. `"counts": false` marks a queue, cache or lock table whose rows come
+and go on their own within minutes, so a copy from another moment differs from the source without anything being lost
+(`jobs` gains about 30 rows a minute on an idle local stack): `jobs`, `rate_limit_windows`, `idempotency_keys`,
+`gateway_connections`, `spec_collab_tickets`, `oauth_requests`, `oauth_codes`, `sign_in_attempts`,
+`automation_debounce`, `email_outbox`, `git_install_attempts`, `sso_saml_assertions` and `audit_export_locks`. The
+`row counts` line says how many it left out. A table that holds what people made never gets the flag.
 `infra/dr/__tests__/tables-list.test.ts` reads every migration and fails when a migration adds a table the file does not
 list, or the file lists a table no migration leaves; a new table therefore needs a row in the same commit. The tables
 that must never be empty after a restore are `schema_migrations`, `organizations`, `users`, `user_identities`,
 `memberships`, `audit_events`, `audit_chain_heads`, `signing_keys`, `jobs` and `runner_capacity` (its one row from
 migration 0022 on; without it every start is refused, OPS-13).
 
+### Point-in-time recovery on the local stack
+
+The stack's PostgreSQL archives its WAL the way the cloud databases keep their transaction logs, so `--to` works
+locally too (infra/compose.yaml, `infra/dr/providers/local-pitr.ts`):
+
+- Every WAL segment is archived, gzipped, to the `pgbackup` volume (`wal/`), at the latest 5 minutes after it was
+  written (`archive_timeout = 300`, the 5-minute RPO of the first scenario).
+- `bun infra/dr/backup-db.ts --env local` takes a base backup (`pg_basebackup` inside the stack's container, with the
+  WAL it needs) into the volume's `base/<id>/`, and prunes to 14 days. A restore can reach any time from the end of
+  the oldest kept base backup to now.
+- `restore-db.ts --to` first commits one transaction and closes and archives the current WAL file, so the archive holds
+  everything up to now. It starts a throwaway PostgreSQL container from the newest base backup that ended before the
+  time: the stack's image, no network, the volume read-only, archiving off. That container replays the archive up to
+  the time and is promoted; its platform database is dumped and restored into the new target database like a dump,
+  and the container is removed. The target's restore mark names the time and the base backup.
+- A time in the future, a time before the oldest base backup ended, a stack whose PostgreSQL does not archive (one
+  started from an older checkout) and a WAL file that is not archived within a minute are refused, with nothing
+  changed.
+
 ### A local restore drill
 
-With the local stack running (`bun run cloud:dev`):
+With the local stack running (`bun run cloud:dev`), from a dump:
 
 ```bash
 bun infra/dr/restore-db.ts --env local --from-dump latest --target drill
@@ -175,9 +202,16 @@ bun infra/dr/verify-db.ts --endpoint "postgres://nexgile:<password>@127.0.0.1:54
 bun infra/dr/restore-db.ts --env local --cleanup --target drill
 ```
 
+To a time, from the WAL archive (a base backup must have ended before that time):
+
+```bash
+bun infra/dr/backup-db.ts --env local
+bun infra/dr/restore-db.ts --env local --to 2026-12-10T14:00:00Z --target drill
+```
+
 The password is the stack's (`infra/.env.local`); the tools print the URLs without it. To bring back rows deleted by
-mistake, restore into a new database as above and copy the rows back from it (M3's `restore-database.md` runbook has
-the steps for production).
+mistake, restore into a new database as above and copy the rows back from it
+(the `restore-database.md` runbook has the steps).
 
 ## Tests
 

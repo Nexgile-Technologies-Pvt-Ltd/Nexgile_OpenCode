@@ -117,7 +117,7 @@ multi-architecture index for `linux/amd64` and `linux/arm64`, so Apple silicon r
 
 | Service | Image | Data | Health check |
 |---|---|---|---|
-| `postgres` | `postgres:16` (16.16), digest `sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a` | volume `pgdata` | `pg_isready` over TCP |
+| `postgres` | `postgres:16` (16.16), digest `sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a` | volume `pgdata`; its WAL archive and base backups in volume `pgbackup` (OPS-06, [backups.md](backups.md#point-in-time-recovery-on-the-local-stack)) | `pg_isready` over TCP |
 | `mail` | Mailpit v1.34.0 (`axllent/mailpit`, MIT), digest `sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e` | none | `GET /readyz` on the UI port |
 | `s3` | SeaweedFS 4.55 (`chrislusf/seaweedfs`, Apache-2.0) in its single-process `mini` mode, digest `sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9` | volume `s3data` | `GET /healthz` on the S3 port |
 

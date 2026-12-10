@@ -21,10 +21,12 @@
     "optional": false
   },
   "audit_export_locks": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "automation_debounce": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "automation_runs": {
     "optional": true
@@ -57,7 +59,8 @@
     "optional": true
   },
   "email_outbox": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "email_suppressions": {
     "optional": true
@@ -90,10 +93,12 @@
     "optional": true
   },
   "gateway_connections": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "git_install_attempts": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "git_installations": {
     "optional": true
@@ -102,13 +107,15 @@
     "optional": true
   },
   "idempotency_keys": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "invitations": {
     "optional": true
   },
   "jobs": {
-    "optional": false
+    "optional": false,
+    "counts": false
   },
   "knowledge_chunks": {
     "optional": true
@@ -150,13 +157,15 @@
     "optional": true
   },
   "oauth_codes": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "oauth_grants": {
     "optional": true
   },
   "oauth_requests": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "oauth_tokens": {
     "optional": true
@@ -204,7 +213,8 @@
     "optional": true
   },
   "rate_limit_windows": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "repositories": {
     "optional": true
@@ -237,7 +247,8 @@
     "optional": true
   },
   "sign_in_attempts": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "signing_keys": {
     "optional": false
@@ -258,7 +269,8 @@
     "optional": true
   },
   "spec_collab_tickets": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "spec_comment_reads": {
     "optional": true
@@ -339,7 +351,8 @@
     "optional": true
   },
   "sso_saml_assertions": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "storage_usage": {
     "optional": true
