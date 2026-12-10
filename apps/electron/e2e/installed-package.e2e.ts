@@ -74,7 +74,7 @@ import { tmpdir } from 'node:os'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, join } from 'node:path'
-import type { Page, TestInfo } from '@playwright/test'
+import type { ElectronApplication, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { INSTALLED_APP, REPO_ROOT } from './support/app'
 import { setUpCustomEndpoint, sendMessage } from './support/custom-endpoint'
@@ -475,6 +475,22 @@ async function stopRelaunchedApp(): Promise<void> {
   }
 }
 
+/**
+ * Resolves once the app has quit to install an update: its window closed or its process exited. Not the app's 'close'
+ * event: Playwright sends that when the process's output pipes have closed too, and on Windows and macOS the installer
+ * the updater starts (NSIS, Squirrel's ShipIt) and the new version it starts keep them open, so it never came (update-e2e
+ * run 48439082344 on Windows and macOS, windows-signing run 48638716385). The installed version is the real check.
+ */
+async function quitForUpdate(app: ElectronApplication, window: Page, timeout = 300_000): Promise<void> {
+  const proc = app.process()
+  const exited = new Promise<boolean>(resolve => {
+    if (proc.exitCode !== null || proc.signalCode !== null) resolve(true)
+    else proc.once('exit', () => resolve(true))
+  })
+  const windowClosed = window.isClosed() ? Promise.resolve(true) : window.waitForEvent('close', { timeout }).then(() => true, () => false)
+  if (!(await Promise.race([exited, windowClosed]))) throw new Error(`The app did not quit for the update within ${timeout / 1000} s`)
+}
+
 /** The settings page's update controls (Settings > App must be open). */
 function updateControls(window: Page) {
   const dialog = window.getByRole('dialog')
@@ -601,10 +617,10 @@ test('updates itself in the package format it was installed with', async ({ laun
       // Restart: electron-updater installs the update and quits. On Linux the package manager (dpkg, dnf, zypper
       // or pacman) runs synchronously in the main process, which then answers nothing, so the click may never be
       // acknowledged; on macOS Squirrel.Mac swaps the bundle after the quit, on Windows the NSIS installer runs. The
-      // app closing and the installed version are what count.
-      const closed = app.waitForEvent('close', { timeout: 300_000 })
+      // app quitting (quitForUpdate) and the installed version are what count.
+      const quit = quitForUpdate(app, window)
       const clicked = ui.restart.click({ timeout: 300_000 }).catch(() => undefined)
-      await closed
+      await quit
       await clicked
       await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(UPDATE_VERSION!))
     })
@@ -745,9 +761,9 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
       await ui.checkNow()
       await expect(ui.restart).toBeVisible({ timeout: 300_000 })
       expect(readFileSync(logFile, 'utf-8')).toMatch(placed('0.5'))
-      const closed = app.waitForEvent('close', { timeout: 300_000 })
+      const quit = quitForUpdate(app, window)
       const clicked = ui.restart.click({ timeout: 300_000 }).catch(() => undefined)
-      await closed
+      await quit
       await clicked
       await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(UPDATE_VERSION!))
       await stopRelaunchedApp()
