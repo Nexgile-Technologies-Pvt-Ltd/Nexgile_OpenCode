@@ -8,12 +8,17 @@
  * the same endpoint; an AWS profile or the machine's environment is still refused. Vertex AI with a pasted service
  * account key: a `bearer` grant on the project's location, whose round trip (the agent's token as Gemini's API key)
  * reaches a Google stand-in with an access token the runner minted; a key Google refuses fails the grant with Google's
- * reason, and a key file or sign-in on a computer is still refused.
+ * reason, and a key file or sign-in on a computer is still refused. Microsoft Foundry: the resource key is a key grant
+ * on the resource's endpoint; a pasted service principal a `bearer` grant whose round trip reaches the Foundry stand-in
+ * with an access token Entra ID issued; an expired secret fails the grant with Entra ID's reason; the Entra ID sign-in
+ * of a computer is still refused.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { KeyBrokerRefusal, KEY_PROXY_PLACEHOLDER_AWS_SECRET, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
+import { startFakeAnthropicServer, type FakeAnthropicServer } from '../../../../electron/e2e/support/fake-anthropic-server.ts'
+import { startFakeEntra, type FakeEntra } from '../../__tests__/helpers/fake-entra.ts'
 import { GOOGLE_TOKEN_URI, startFakeGoogle, type FakeGoogle } from '../../__tests__/helpers/fake-google.ts'
 import { receivedRequest, verifySigV4, type ReceivedRequest } from '../../__tests__/helpers/sigv4-verify.ts'
 import { createRunnerKeyBroker, credentialRefusal, grantTargets } from '../broker.ts'
@@ -97,8 +102,10 @@ describe('which connections the cloud refuses', () => {
     expect(credentialRefusal(conn({ authType: 'service_account_file', vertex: { projectId: 'p', family: 'gemini' } as LlmConnection['vertex'] }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'environment', vertex: { projectId: 'p', family: 'claude' } as LlmConnection['vertex'] }))).toContain('Google key file or the Google sign-in')
     expect(credentialRefusal(conn({ authType: 'api_key', credentialsPath: '/home/u/.qwen/oauth_creds.json' }))).toContain('sign-in file')
-    expect(credentialRefusal(conn({ authType: 'environment', foundry: { resource: 'r' } as LlmConnection['foundry'] }))).toContain('Entra ID')
-    expect(credentialRefusal(conn({ authType: 'api_key', foundry: { resource: 'r' } as LlmConnection['foundry'] }))).toBeNull()
+    expect(credentialRefusal(conn({ authType: 'environment', foundry: { resource: 'r', auth: 'entra_id' } }))).toContain('Microsoft Entra ID sign-in of the computer')
+    expect(credentialRefusal(conn({ authType: 'api_key', foundry: { resource: 'r', auth: 'api_key' } }))).toBeNull()
+    // RUN-23: a pasted service principal is signed in with by the runner
+    expect(credentialRefusal(conn({ authType: 'service_account_file', foundry: { resource: 'r', auth: 'service_principal' } }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'environment' }))).toContain('environment sign-in')
     expect(credentialRefusal(conn({ authType: 'oauth', piAuthProvider: 'github-copilot' }))).toContain('GitHub Copilot')
   })
@@ -397,16 +404,118 @@ describe('Vertex AI grants (RUN-23)', () => {
     google.revoke()
     const tokenRequests = google.tokenRequests.length
     const res = await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })
-    expect(res.status).toBe(401)
+    expect(res.status).toBe(403)
     const answer = await res.json() as { error: { code: string; message: string } }
     expect(answer.error.code).toBe('credential_refused')
     expect(answer.error.message).toContain('Google refused the connection\'s service account key (invalid_grant: Invalid JWT Signature.)')
+    expect(grant.refusal?.()).toBe(answer.error.message)
     // The refusal is kept: more requests do not ask Google again (no retry loop)
-    for (let i = 0; i < 3; i++) expect((await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })).status).toBe(401)
+    for (let i = 0; i < 3; i++) expect((await fetch(url, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })).status).toBe(403)
     expect(google.tokenRequests.length).toBe(tokenRequests + 1)
     grant.revoke()
     // A new session with the revoked key is refused when it starts, with Google's reason
     await expect(broker({ google }).grant({ sessionId: 'v6', connectionSlug: 'gemini', backend: 'pi', piProvider: 'google-vertex' })).rejects.toThrow('Invalid JWT Signature.')
     expect(proxy.size()).toBe(0)
   }
+})
+
+describe('Microsoft Foundry grants (RUN-23)', () => {
+  const PRINCIPAL = { tenantId: '3d1b2c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d', clientId: '0f6a3c3e-1b2d-4c5e-8f90-123456789abc', clientSecret: ['broker23', 'Q~', 'y'.repeat(32)].join('') }
+  const PRINCIPAL_JSON = JSON.stringify(PRINCIPAL)
+  const RESOURCE_KEY = 'foundry-resource-key-0001'
+  const HOST = 'run23-res.services.ai.azure.com'
+  const UPSTREAM = `https://${HOST}/anthropic`
+  let proxy: KeyProxy
+  let anthropic: FakeAnthropicServer
+  let entra: FakeEntra
+  const connections: Record<string, LlmConnection> = {}
+
+  beforeAll(async () => {
+    anthropic = await startFakeAnthropicServer('echo unused')
+    entra = await startFakeEntra({ principal: PRINCIPAL, resourceKey: RESOURCE_KEY, anthropic })
+    connections.sp = conn({ slug: 'sp', providerType: 'anthropic', authType: 'service_account_file', foundry: { resource: 'run23-res', auth: 'service_principal' } })
+    connections.key = conn({ slug: 'key', providerType: 'anthropic', authType: 'api_key', foundry: { baseUrl: UPSTREAM, auth: 'api_key' } })
+    connections.entra = conn({ slug: 'entra', providerType: 'anthropic', authType: 'environment', foundry: { resource: 'run23-res', auth: 'entra_id' } })
+    connections.nosp = conn({ slug: 'nosp', providerType: 'anthropic', authType: 'service_account_file', foundry: { resource: 'run23-res', auth: 'service_principal' } })
+    connections.bad = conn({ slug: 'bad', providerType: 'anthropic', authType: 'service_account_file', foundry: { resource: 'run23-res', auth: 'service_principal' } })
+    proxy = await startKeyProxy({ peerEnviron: false })
+  })
+  afterAll(async () => {
+    await proxy.stop()
+    await entra.close()
+    await anthropic.close()
+  })
+
+  const broker = (at: FakeEntra = entra) => createRunnerKeyBroker({
+    proxy,
+    connection: slug => connections[slug] ?? null,
+    loadKey: async slug => (slug === 'key' ? RESOURCE_KEY : null),
+    loadServiceAccount: async slug => (slug === 'nosp' ? null : slug === 'bad' ? '{"appId":"x"}' : PRINCIPAL_JSON),
+    piBaseUrls: () => [],
+    standIns: new Map([['login.microsoftonline.com', at.url], [HOST, at.url]]),
+  })
+  const messages = (url: string, headers: Record<string, string>) => fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...headers },
+    body: JSON.stringify({ model: 'claude-dep', max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] }),
+  })
+
+  it('a service principal: a grant on the resource\'s endpoint alone; the agent\'s bearer token reaches Foundry as Entra ID\'s access token', async () => {
+    const minted = entra.issued.length
+    // The agent side asks for the endpoint it computed; the grant is the connection's own, whatever it asks
+    const grant = (await broker().grant({ sessionId: 'f1', connectionSlug: 'sp', backend: 'claude', baseUrl: 'https://elsewhere.example/anthropic' }))!
+    expect(grant.hosts).toEqual([HOST])
+    expect(entra.issued).toHaveLength(minted + 1)
+    const res = await messages(grant.proxied(`${UPSTREAM}/v1/messages`)!, { authorization: `Bearer ${grant.token}` })
+    expect(res.status).toBe(200)
+    const seen = entra.requests.at(-1)!
+    expect(seen).toMatchObject({ path: '/anthropic/v1/messages', auth: 'token' })
+    expect(seen.headers.authorization).toBe(`Bearer ${entra.issued.at(-1)}`)
+    expect(JSON.stringify(seen)).not.toContain(grant.token)
+    // Another path on the host is not granted
+    const other = await messages(grant.proxied(`https://${HOST}/openai/deployments/x/chat/completions`)!, { authorization: `Bearer ${grant.token}` })
+    expect(other.status).toBe(403)
+    grant.revoke()
+  })
+
+  it('the resource key: a key grant on the same endpoint (the CLI\'s api-key header)', async () => {
+    const grant = (await broker().grant({ sessionId: 'f2', connectionSlug: 'key', backend: 'claude', baseUrl: UPSTREAM }))!
+    expect(grant.hosts).toEqual([HOST])
+    const res = await messages(grant.proxied(`${UPSTREAM}/v1/messages`)!, { 'api-key': grant.token })
+    expect(res.status).toBe(200)
+    expect(entra.requests.at(-1)).toMatchObject({ auth: 'key' })
+    expect(entra.requests.at(-1)!.headers['api-key']).toBe(RESOURCE_KEY)
+    grant.revoke()
+  })
+
+  it('refuses the Entra ID sign-in of a computer, no principal saved, and one that cannot be read', async () => {
+    await expect(broker().grant({ sessionId: 'f3', connectionSlug: 'entra', backend: 'claude' })).rejects.toThrow('Microsoft Entra ID sign-in of the computer')
+    await expect(broker().grant({ sessionId: 'f3', connectionSlug: 'nosp', backend: 'claude' })).rejects.toThrow('has no Microsoft Foundry service principal saved')
+    await expect(broker().grant({ sessionId: 'f3', connectionSlug: 'bad', backend: 'claude' })).rejects.toThrow('needs its tenant, appId and password')
+    expect(proxy.size()).toBe(0)
+  })
+
+  it('an expired secret fails the session with Entra ID\'s reason; mid-session it is named on the next request, once', async () => {
+    const own = await startFakeEntra({ principal: PRINCIPAL, anthropic })
+    try {
+      const grant = (await broker(own).grant({ sessionId: 'f4', connectionSlug: 'sp', backend: 'claude' }))!
+      const url = grant.proxied(`${UPSTREAM}/v1/messages`)!
+      expect((await messages(url, { authorization: `Bearer ${grant.token}` })).status).toBe(200)
+      own.refuse('expired')
+      const tokenRequests = own.tokenRequests.length
+      const res = await messages(url, { authorization: `Bearer ${grant.token}` })
+      expect(res.status).toBe(403)
+      const answer = await res.json() as { error: { code: string; message: string } }
+      expect(answer.error.code).toBe('credential_refused')
+      expect(answer.error.message).toContain('AADSTS7000222: The provided client secret keys')
+      expect(grant.refusal?.()).toBe(answer.error.message)
+      for (let i = 0; i < 3; i++) expect((await messages(url, { authorization: `Bearer ${grant.token}` })).status).toBe(403)
+      expect(own.tokenRequests.length).toBe(tokenRequests + 1)
+      grant.revoke()
+      await expect(broker(own).grant({ sessionId: 'f5', connectionSlug: 'sp', backend: 'claude' })).rejects.toThrow('AADSTS7000222')
+      expect(proxy.size()).toBe(0)
+    } finally {
+      await own.close()
+    }
+  })
 })

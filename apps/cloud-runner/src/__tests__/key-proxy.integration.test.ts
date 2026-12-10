@@ -24,6 +24,11 @@
  *   revoked: the next turn fails at once with Google's reason, and Google is asked for a token once, not in a loop.
  * - Claude on Vertex AI: the Claude CLI's Vertex address is the proxy and its Authorization header the grant's token
  *   (`CLAUDE_CODE_SKIP_VERTEX_AUTH`); the Google stand-in passes its requests to the fake Anthropic server.
+ * - Claude on Microsoft Foundry: with a pasted service principal, the runner gets the access token from Entra ID (the
+ *   stand-in, `helpers/fake-entra.ts`, checks the tenant, app and secret) and the CLI's Foundry address is the proxy,
+ *   its Entra ID sign-in skipped (`CLAUDE_CODE_SKIP_FOUNDRY_AUTH`) and its Authorization the grant's token; the secret
+ *   then expires: the next turn fails once with Entra ID's reason, and a new session is refused at start. With the
+ *   resource key, `ANTHROPIC_FOUNDRY_API_KEY` is the token and the proxy puts the key in.
  * After each, with DEEPSEEK_API_KEY set, a DeepSeek session (deepseek-chat) on the same runner answers through the
  * key swap, and the key is in no process of the runner's tree nor its output.
  *
@@ -38,6 +43,7 @@ import { startFakeAnthropicServer } from '../../../electron/e2e/support/fake-ant
 import { startFakeLlmServer, lastUserText, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { processTree } from '../key-proxy/proxy.ts'
 import { lastBedrockUserText, startFakeBedrock } from './helpers/fake-bedrock.ts'
+import { startFakeEntra } from './helpers/fake-entra.ts'
 import { GOOGLE_TOKEN_URI, lastGeminiUserText, startFakeGoogle, type FakeGoogle } from './helpers/fake-google.ts'
 import { keyForms } from './helpers/key-forms.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
@@ -584,6 +590,131 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       await anthropic.close()
     }
   }, 300_000)
+
+  /** The one Claude CLI of the runner's tree whose environment holds `pattern`, once the one-off CLIs have exited. */
+  async function claudeCli(runner: RunnerProcess, pattern: RegExp): Promise<number> {
+    const withGrant = () => processTree(runner.proc.pid).filter(pid => {
+      try {
+        return pid !== runner.proc.pid && pattern.test(environOf(pid))
+      } catch {
+        return false
+      }
+    })
+    return (await until('one Claude CLI left with a grant', withGrant, list => list.length === 1, 60_000))[0]!
+  }
+
+  it.skipIf(!claudeRunnable)('Claude on Microsoft Foundry: a service principal\'s access token and the resource key go in at the proxy; an expired secret fails the turn with Entra ID\'s reason', async () => {
+    const letters = (n: number) => Array.from({ length: n }, () => KEY_LETTERS[randomInt(KEY_LETTERS.length)]).join('')
+    const principal = { tenantId: '5f3c1a2b-7d4e-4f60-8a9b-0c1d2e3f4a5b', clientId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', clientSecret: `rUn8Q~${letters(34)}` }
+    const resourceKey = letters(32)
+    const resource = 'run23-res'
+    const host = `${resource}.services.ai.azure.com`
+    const deployment = 'claude-run23'
+    const anthropic = await startFakeAnthropicServer('echo RUN23-FOUNDRY-OK')
+    const entra = await startFakeEntra({ principal, resourceKey, anthropic })
+    const port = new URL(entra.url).host
+    const runnerTmp = mkdtempSync(join(tmpdir(), 'run23-tmp-'))
+    made.push(runnerTmp)
+    giveToChild(runnerTmp)
+    const runner = await spawnRunner({ mode: 'dev', unprivileged: isRoot(), env: { NEXGILE_KEY_PROXY: '1', TMPDIR: runnerTmp, NEXGILE_TEST_PROVIDER_STANDINS: `login.microsoftonline.com=${port},${host}=${port}` } })
+    made.push(runner.dirs.root)
+    const secretNeedles = [...keyForms(principal.clientSecret).map(f => ({ ...f, form: `client secret ${f.form}` })), ...keyForms(resourceKey).map(f => ({ ...f, form: `resource key ${f.form}` }))]
+    const tokenNeedles = () => entra.issued.flatMap(token => keyForms(token).map(f => ({ ...f, form: `access token ${f.form}` })))
+    let conn: RpcConn | null = null
+    try {
+      await runner.waitReady(30_000)
+      conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+      await conn.invoke('window:switchWorkspace', wsId)
+      // What the web form sends for Foundry with a pasted service principal (az ad sp create-for-rbac's output)
+      expect(await conn.invoke<unknown>('settings:setupLlmConnection', {
+        slug: 'pi-api-key', providerPreset: 'microsoft-foundry', foundry: { resource, auth: 'service_principal' },
+        foundryServicePrincipalJson: JSON.stringify({ appId: principal.clientId, displayName: 'run23', password: principal.clientSecret, tenant: principal.tenantId }),
+        defaultModel: deployment, models: [deployment], modelSelectionMode: 'userDefined3Tier',
+      })).toEqual({ success: true })
+      const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none' })
+      let from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'Run the probe.')
+      await until('the Foundry turn complete', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 120_000)
+      let { messages } = await conn.invoke<{ messages: Array<{ role: string; content: string; errorCode?: string; errorCanRetry?: boolean }> }>('sessions:getMessages', session.id)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(anthropic.results.some(r => r.startsWith('RUN23-FOUNDRY-OK'))).toBe(true)
+      // Every request reached the resource with an access token Entra ID issued for the principal
+      expect(entra.requests.length).toBeGreaterThan(0)
+      expect(entra.requests.map(r => r.auth)).toEqual(entra.requests.map(() => 'token'))
+      expect(entra.requests.every(r => r.path.startsWith('/anthropic/v1/messages'))).toBe(true)
+      expect(entra.tokenRequests.every(t => t.granted)).toBe(true)
+
+      const cli = await claudeCli(runner, /(?:^|\0)ANTHROPIC_FOUNDRY_BASE_URL=http:\/\/127\.0\.0\.1:\d+\/k\/[0-9a-f]{32}\//)
+      const environ = environOf(cli)
+      expect(environ).toContain(`/${host}/anthropic\0`)
+      expect(environ).toContain('\0CLAUDE_CODE_SKIP_FOUNDRY_AUTH=1\0')
+      expect(environ).toMatch(/(?:^|\0)ANTHROPIC_CUSTOM_HEADERS=[^\0]*Authorization: Bearer nxkp_[A-Za-z0-9_-]{43}/)
+      expect(environ).not.toContain('ANTHROPIC_FOUNDRY_API_KEY=')
+      expect(environ).not.toContain('AZURE_CLIENT_SECRET=')
+      const needles = [...secretNeedles, ...tokenNeedles()]
+      expect(needles.filter(n => Buffer.from(environ).includes(n.bytes)).map(n => n.form)).toEqual([])
+      const dump = await scanCoreDump(cli, needles)
+      console.log(`key-proxy foundry (service principal): CLI pid ${cli}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, forms found ${dump.found.length} of ${needles.length}, ${entra.requests.length} Foundry request(s)`)
+      expect(dump.found).toEqual([])
+
+      // The secret expires: the next turn fails with Entra ID's reason, once, without asking again and again
+      entra.refuse('expired')
+      const tokenRequests = entra.tokenRequests.length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'Run the probe again.')
+      const refusedBefore = runnerEvents(runner.output(), 'key_proxy.refused').length
+      await until('the turn after the secret expired ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
+      // The CLI is not asked to retry: no "Retrying" line, and the proxy refused only the turn's own requests
+      const refusals = runnerEvents(runner.output(), 'key_proxy.refused').length - refusedBefore
+      expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'retry')).toEqual([])
+      ;({ messages } = await conn.invoke<{ messages: Array<{ role: string; content: string; errorCode?: string; errorCanRetry?: boolean }> }>('sessions:getMessages', session.id))
+      const failed = messages.at(-1)!
+      console.log(`key-proxy foundry (expired): ${JSON.stringify({ role: failed.role, content: failed.content, errorCode: failed.errorCode, errorCanRetry: failed.errorCanRetry })}, token requests after ${entra.tokenRequests.length - tokenRequests}, refusals ${refusals}`)
+      expect(refusals).toBeGreaterThan(0)
+      expect(refusals).toBeLessThanOrEqual(3)
+      expect(failed).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(failed.content).toContain(`AADSTS7000222: The provided client secret keys for app '${principal.clientId}' are expired.`)
+      // A new session with the expired secret is refused when it starts, with the same reason
+      const next = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none' })
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', next.id, 'A new session')
+      await until('the new session\'s turn ends', () => sessionEvents(conn!, from, next.id), list => list.some(e => e.type === 'complete'), 60_000)
+      const started = (await conn.invoke<{ messages: Array<{ role: string; content: string; errorCode?: string }> }>('sessions:getMessages', next.id)).messages.at(-1)!
+      console.log(`key-proxy foundry (expired, new session): ${JSON.stringify({ role: started.role, content: started.content, errorCode: started.errorCode })}`)
+      expect(started.content).toContain('AADSTS7000222')
+      expect(entra.tokenRequests.length - tokenRequests).toBe(1)
+
+      // The resource key on the same runner: the token as ANTHROPIC_FOUNDRY_API_KEY, the key put in at the proxy
+      const keyedFrom = entra.requests.length
+      expect(await conn.invoke<unknown>('settings:setupLlmConnection', {
+        slug: 'pi-api-key-2', providerPreset: 'microsoft-foundry', foundry: { resource, auth: 'api_key' }, credential: resourceKey,
+        defaultModel: deployment, models: [deployment], modelSelectionMode: 'userDefined3Tier',
+      })).toEqual({ success: true })
+      const keyed = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'pi-api-key-2', workingDirectory: 'none' })
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', keyed.id, 'Run the probe.')
+      await until('the keyed Foundry turn complete', () => sessionEvents(conn!, from, keyed.id), list => list.some(e => e.type === 'complete'), 120_000)
+      const keyedMessages = (await conn.invoke<{ messages: Array<{ role: string; content: string }> }>('sessions:getMessages', keyed.id)).messages
+      expect(keyedMessages.filter(m => m.role === 'error')).toEqual([])
+      const keyedRequests = entra.requests.slice(keyedFrom)
+      expect(keyedRequests.length).toBeGreaterThan(0)
+      expect(keyedRequests.every(r => r.auth === 'key')).toBe(true)
+      const keyCli = await claudeCli(runner, /(?:^|\0)ANTHROPIC_FOUNDRY_API_KEY=nxkp_[A-Za-z0-9_-]{43}(?:\0|$)/)
+      const keyEnviron = environOf(keyCli)
+      expect(secretNeedles.filter(n => Buffer.from(keyEnviron).includes(n.bytes)).map(n => n.form)).toEqual([])
+      const keyDump = await scanCoreDump(keyCli, secretNeedles)
+      console.log(`key-proxy foundry (resource key): CLI pid ${keyCli}, core dump ${(keyDump.bytes / 1e6).toFixed(0)} MB, forms found ${keyDump.found.length} of ${secretNeedles.length}, ${keyedRequests.length} Foundry request(s)`)
+      expect(keyDump.found).toEqual([])
+      expect([...secretNeedles, ...tokenNeedles()].filter(n => Buffer.from(runner.output()).includes(n.bytes)).map(n => n.form)).toEqual([])
+      await deepSeekTurn(conn, wsId, runner)
+    } finally {
+      await conn?.close()
+      if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+      await entra.close()
+      await anthropic.close()
+    }
+  }, 420_000)
 
   it('control: without the proxy the same check finds the key in the agent\'s memory', async () => {
     const key = newKey()

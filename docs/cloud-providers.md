@@ -14,7 +14,7 @@ with it, and the web app's provider setup (WEB-06) hides with it. The address ch
 | Provider or sign-in | In the cloud |
 |---|---|
 | API-key providers with their own public endpoint (Anthropic, OpenAI and its EU and US regions, Google AI Studio, OpenRouter, Mistral, xAI, DeepSeek, Groq, Cerebras, Hugging Face, Kimi, Moonshot AI, MiniMax, z.ai, Vercel AI Gateway, Cloudflare AI Gateway, Manifest, OpenCode Go, Requesty, Unbound, Poe, SambaNova, Fireworks AI, Baseten) | Available |
-| Azure OpenAI with a key, Amazon Bedrock with an API key or access keys, Microsoft Foundry with an API key | Available |
+| Azure OpenAI with a key, Amazon Bedrock with an API key or access keys, Microsoft Foundry with an API key or a pasted service principal (RUN-23) | Available |
 | Vertex AI with a pasted service-account JSON | Available; a key file path on the server is refused ("Paste the service account JSON instead.") |
 | OpenAI-compatible or custom endpoint, LiteLLM, LM Studio | Available with a public `https://` base URL; the local default address is not pre-filled |
 | Amazon Bedrock with an AWS profile or the environment, Microsoft Foundry with Microsoft Entra ID | Not available: "Not available in the cloud; use an API key or access keys." |

@@ -1409,6 +1409,10 @@ export async function resolveAuthEnvVars(
       if (!apiKey) return { envVars: {}, success: false, warning: `No API key found for: ${connectionSlug}` };
       foundryEnv.ANTHROPIC_FOUNDRY_API_KEY = apiKey;
     }
+    // RUN-23: a service principal stays in the cloud runner, which gets its access tokens for the key proxy
+    if (foundry.auth === 'service_principal' && !getAgentKeyBroker()) {
+      return { envVars: {}, success: false, warning: `Microsoft Foundry with a service principal runs only in the cloud: ${connectionSlug}` };
+    }
     // Models are deployment names, so the CLI's own requests on the opus, sonnet and haiku
     // aliases (e.g. memory selection on Sonnet) go to deployments too: best, balanced, fast.
     const deployments = (connection.models ?? []).map(m => typeof m === 'string' ? m : m.id).filter(Boolean);

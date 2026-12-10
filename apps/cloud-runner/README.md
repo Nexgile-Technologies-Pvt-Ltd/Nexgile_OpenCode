@@ -990,8 +990,8 @@ The provider setup is the engine's (`settings:setupLlmConnection`, `LLM_Connecti
 **Which providers.** `packages/shared/src/config/provider-availability.ts` classifies every preset, catalog id and
 sign-in for the cloud: API-key providers with a public endpoint and Vertex AI with a pasted service-account JSON work;
 OpenAI-compatible, custom, LiteLLM and LM Studio need a public `https://` address; Qwen Code's credential file, an AWS
-profile or environment credentials for Bedrock and Microsoft Entra ID for Foundry are refused ("Not available in the
-cloud; use an API key or access keys.").
+profile or environment credentials for Bedrock and the computer's Microsoft Entra ID sign-in for Foundry are refused
+("Not available in the cloud; use an API key or access keys."). Foundry with a pasted service principal works (RUN-23).
 
 **Before any request leaves the runner** (`src/providers/setup-checks.ts`, `endpoint-check.ts`), the four channels
 that take an address (`settings:setupLlmConnection`, `settings:testLlmConnectionSetup`, `LLM_Connection:save`,
@@ -1356,14 +1356,27 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   `CLAUDE_CODE_SKIP_VERTEX_AUTH=1`, and `ANTHROPIC_CUSTOM_HEADERS` carries `Authorization: Bearer <token>`. No key file
   is written for the agent and `GOOGLE_APPLICATION_CREDENTIALS` is removed. A key file on a computer or its gcloud
   sign-in is still refused.
+- **Microsoft Foundry (RUN-23).** The grant is on the resource's endpoint
+  (`https://<resource>.services.ai.azure.com/anthropic`) alone, and `ANTHROPIC_FOUNDRY_BASE_URL` is the proxy's
+  address for it. With the resource key (a `key` grant), `ANTHROPIC_FOUNDRY_API_KEY` is the token. With a pasted
+  service principal (what `az ad sp create-for-rbac` prints, kept like other cloud secrets as the connection's
+  service account file), the runner gets the access token itself with Entra ID's client credentials grant
+  (`https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, scope `https://cognitiveservices.azure.com/.default`;
+  `login.microsoftonline.com` is in the gateway's provider hosts), a `bearer` grant: the CLI gets
+  `CLAUDE_CODE_SKIP_FOUNDRY_AUTH=1` and `Authorization: Bearer <token>` in `ANTHROPIC_CUSTOM_HEADERS`. The principal
+  needs only the Cognitive Services User role on the resource. Entra ID's refusal (an expired or deleted secret) is
+  the session's reason, without Entra's trace lines. The computer's own Entra ID sign-in is still refused.
 - **A credential the provider refuses** (a deleted service account key, an expired secret) fails the session with
   the provider's reason, not a retry loop. The runner mints when the session starts, so a refused key stops it then
   ("Invalid Credentials: Google refused the connection's service account key (invalid_grant: …)"). In the middle of
-  a session the proxy answers 401 `credential_refused` with the reason as `error.message`, which the agent shows the
-  same way. A refusal is kept for a minute: retries do not ask the provider again.
+  a session the proxy answers 403 `credential_refused` with the reason as `error.message`, which the agent shows the
+  same way (a 403, because the Claude CLI asks again ten times over minutes after a 401). The Claude CLI wraps the
+  reason in its own advice, so the Claude backend takes it from the grant (`refusal()`). A refusal is kept for a
+  minute: retries do not ask the provider again.
 - **Refused in the cloud**, because their credential would have to be in the agent:
   - Claude sign-ins and other sign-ins (`oauth`), GitHub Copilot;
-  - Vertex AI with a key file on a computer or its gcloud sign-in, Microsoft Foundry with Entra ID;
+  - Vertex AI with a key file on a computer or its gcloud sign-in, Microsoft Foundry with the computer's Entra ID
+    sign-in;
   - Amazon Bedrock with an AWS profile or the environment's credentials (the runner has none to sign with);
   - a connection that reads another client's sign-in file.
 
@@ -1384,7 +1397,10 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
     ConverseStream), which checks the proxy's signature with its own SigV4 verifier
     (`src/__tests__/helpers/sigv4-verify.ts`) and answers in AWS's event-stream encoding. It adds Gemini and Claude
     on Vertex AI against a Google stand-in (`src/__tests__/helpers/fake-google.ts`: the token endpoint checks the JWT
-    with the account's public key; the model paths need an access token it issued), then revokes the key. A test
+    with the account's public key; the model paths need an access token it issued), then revokes the key. It adds
+    Claude on Microsoft Foundry with a service principal against an Entra ID stand-in
+    (`src/__tests__/helpers/fake-entra.ts`, answering Entra's AADSTS errors), lets the secret expire (the turn fails
+    once with the reason, and a new session is refused with it), then uses the resource key. A test
     runner (`NEXGILE_ENV=test` only) reaches a provider host at a local stand-in with
     `NEXGILE_TEST_PROVIDER_STANDINS=<host>=127.0.0.1:<port>,…`: the agent and the runner use the real host name, and
     only the proxy's and the token requests' last hop goes to the stand-in.

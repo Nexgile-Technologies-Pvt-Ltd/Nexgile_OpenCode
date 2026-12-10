@@ -66,6 +66,8 @@ export const CLAUDE_FOUNDRY_ENV_KEYS = [
   'ANTHROPIC_FOUNDRY_RESOURCE',
   'ANTHROPIC_FOUNDRY_BASE_URL',
   'ANTHROPIC_FOUNDRY_API_KEY',
+  // The cloud's key proxy with a service principal (RUN-23): the CLI's own Entra ID sign-in skipped
+  'CLAUDE_CODE_SKIP_FOUNDRY_AUTH',
   // Model aliases the CLI resolves for its own requests (memory selection, subagents)
   'ANTHROPIC_DEFAULT_OPUS_MODEL',
   'ANTHROPIC_DEFAULT_SONNET_MODEL',

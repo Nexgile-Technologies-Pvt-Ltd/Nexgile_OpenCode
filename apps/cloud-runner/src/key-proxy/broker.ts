@@ -9,17 +9,20 @@
  * mints the access token (`token-sources.ts`, one per connection and key, checked when a session starts so a key
  * Google refuses fails the session with Google's reason) and the grant sends it as `Authorization: Bearer` to the
  * project's location on the region's host (`vertexEndpoint`). A key file on a computer or its gcloud sign-in is refused.
+ * Microsoft Foundry: a grant on the resource's endpoint alone; its key is swapped like any other, and a pasted service
+ * principal gets the access token the runner asks Microsoft Entra ID for (`entraClientCredentialsMint`, checked when a
+ * session starts). The Entra ID sign-in of a computer is refused.
  *
  * A session's grants are revoked when it asks again for another connection (its token rotates with the connection),
  * when the agent process ends (the backends call `revoke()`), and with `revokeSession`.
  */
 import { KeyBrokerRefusal, keyProxyUrlFor, temporaryConnection, type AgentKeyBroker, type AgentKeyGrant, type AgentKeyGrantRequest } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
-import { VERTEX_DEFAULT_REGION, vertexEndpoint } from '@nexgile/shared/config/provider-catalog'
+import { foundryEndpointUrl, parseFoundryServicePrincipal, VERTEX_DEFAULT_REGION, vertexEndpoint } from '@nexgile/shared/config/provider-catalog'
 import { bedrockRuntimeEndpoint } from '@nexgile/shared/config/provider-options'
 import type { AwsCredentials, GrantCredential, KeyGrantTarget, KeyProxy } from './proxy.ts'
 import { NO_STAND_INS, withStandIns, type StandIns } from './stand-ins.ts'
-import { cachedTokenSource, CredentialRefused, googleServiceAccountMint, keyDigest, parseGoogleServiceAccountKey, type TokenSource } from './token-sources.ts'
+import { cachedTokenSource, CredentialRefused, entraClientCredentialsMint, googleServiceAccountMint, keyDigest, parseGoogleServiceAccountKey, type MintedToken, type TokenSource } from './token-sources.ts'
 
 export interface RunnerKeyBrokerOptions {
   proxy: KeyProxy
@@ -32,7 +35,10 @@ export interface RunnerKeyBrokerOptions {
   piBaseUrls: (provider: string) => readonly string[]
   /** `host:port` entries reached over http (the local stack's model, `NEXGILE_DEV_ENDPOINT_HOSTS`; never in production). */
   httpHosts?: readonly string[]
-  /** A Vertex AI connection's pasted service account key (RUN-23); without it such a connection is refused. */
+  /**
+   * A connection's pasted service account (RUN-23): Vertex AI's key, Foundry's service principal. Without it such a
+   * connection is refused.
+   */
   loadServiceAccount?: (slug: string) => Promise<string | null>
   /** The fetch the runner's own token requests use (tests). */
   fetch?: typeof fetch
@@ -51,7 +57,11 @@ export function credentialRefusal(connection: LlmConnection): string | null {
   if (connection.vertex) {
     return connection.authType === 'service_account_file' ? null : `${name} uses a Google key file or the Google sign-in of the computer it runs on, which the cloud does not have`
   }
-  if (connection.foundry && connection.authType !== 'api_key') return `${name} signs in to Microsoft Foundry with Entra ID`
+  // Foundry's key is swapped; a pasted service principal's access tokens are got by the runner
+  if (connection.foundry) {
+    if (connection.foundry.auth === 'service_principal' || connection.authType === 'api_key') return null
+    return `${name} signs in to Microsoft Foundry with the Microsoft Entra ID sign-in of the computer it runs on, which the cloud does not have`
+  }
   // Bedrock's access keys are signed with by the runner; an API key is swapped like any other
   if (connection.piAuthProvider === BEDROCK) {
     if (connection.authType === 'iam_credentials' || connection.authType === 'api_key') return null
@@ -105,15 +115,44 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
   /** Each session's grants, with the connection they are for. */
   const sessions = new Map<string, { slug: string; revokes: Set<() => void> }>()
   const mintFetch = withStandIns(opts.fetch ?? fetch, opts.standIns ?? NO_STAND_INS)
-  /** Each Vertex connection's token source, for the key it was made from (a new key gets a new source). */
-  const googleTokens = new Map<string, { digest: string; source: TokenSource }>()
-  const googleTokenSource = (slug: string, json: string): TokenSource => {
+  /** Each connection's token source, for the credential it was made from (a new key or secret gets a new source). */
+  const tokenSources = new Map<string, { digest: string; source: TokenSource }>()
+  const tokenSource = (slug: string, json: string, mint: (json: string) => () => Promise<MintedToken>): TokenSource => {
     const digest = keyDigest(json)
-    const had = googleTokens.get(slug)
+    const had = tokenSources.get(slug)
     if (had?.digest === digest) return had.source
-    const source = cachedTokenSource(googleServiceAccountMint(parseGoogleServiceAccountKey(json), { fetch: mintFetch }))
-    googleTokens.set(slug, { digest, source })
+    const source = cachedTokenSource(mint(json))
+    tokenSources.set(slug, { digest, source })
     return source
+  }
+  const googleMint = (json: string) => googleServiceAccountMint(parseGoogleServiceAccountKey(json), { fetch: mintFetch })
+  const entraMint = (json: string) => {
+    const parsed = parseFoundryServicePrincipal(json)
+    if ('error' in parsed) throw new CredentialRefused(`The connection's service principal cannot be used: ${parsed.error}`)
+    return entraClientCredentialsMint(parsed.principal, { fetch: mintFetch })
+  }
+  /**
+   * A `bearer` credential minted from the connection's pasted service account, checked now: a credential the provider
+   * refuses fails the session with its reason; the provider not reachable now leaves it to each request.
+   */
+  const mintedCredential = async (slug: string, name: string, what: string, mint: (json: string) => () => Promise<MintedToken>): Promise<GrantCredential> => {
+    const load = opts.loadServiceAccount
+    if (!load) throw new KeyBrokerRefusal(`${name} uses a ${what}, which this runner cannot read.`)
+    const json = await load(slug)
+    if (!json) throw new KeyBrokerRefusal(`${name} has no ${what} saved: paste it in the connection.`)
+    try {
+      await tokenSource(slug, json, mint).token()
+    } catch (error) {
+      if (error instanceof CredentialRefused) throw new KeyBrokerRefusal(error.message)
+    }
+    return {
+      kind: 'bearer',
+      load: async () => {
+        const current = await load(slug)
+        return current ? tokenSource(slug, current, mint).token() : null
+      },
+      rejected: token => tokenSources.get(slug)?.source.invalidate(token),
+    }
   }
 
   const revokeSession = (sessionId: string) => {
@@ -143,26 +182,19 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
         const name = connection.name || connection.slug
         const endpoint = vertexEndpoint(connection.vertex.projectId, connection.vertex.region || VERTEX_DEFAULT_REGION)
         if (!endpoint) throw new KeyBrokerRefusal(`${name} names a Google Cloud project or region Vertex AI does not have.`)
-        const loadKey = opts.loadServiceAccount
-        if (!loadKey) throw new KeyBrokerRefusal(`${name} uses a Vertex AI service account key, which this runner cannot read.`)
-        const json = await loadKey(slug)
-        if (!json) throw new KeyBrokerRefusal(`${name} has no Vertex AI service account key saved: paste the key file in the connection.`)
-        try {
-          // A key Google refuses (deleted, disabled) fails the session now, with Google's reason
-          await googleTokenSource(slug, json).token()
-        } catch (error) {
-          if (error instanceof CredentialRefused) throw new KeyBrokerRefusal(error.message)
-          // Google not reachable now: each request tries again
-        }
-        credential = {
-          kind: 'bearer',
-          load: async () => {
-            const current = await loadKey(slug)
-            return current ? googleTokenSource(slug, current).token() : null
-          },
-          rejected: token => googleTokens.get(slug)?.source.invalidate(token),
-        }
+        // A key Google refuses (deleted, disabled) fails the session now, with Google's reason
+        credential = await mintedCredential(slug, name, 'Vertex AI service account key', googleMint)
         urls = [endpoint.locationBase]
+      } else if (connection.foundry) {
+        // The resource's endpoint alone; a service principal's access token in place of the agent's token
+        const name = connection.name || connection.slug
+        const upstream = foundryEndpointUrl(connection.foundry)
+        if (!upstream) throw new KeyBrokerRefusal(`${name} names no Microsoft Foundry resource or endpoint.`)
+        if (connection.foundry.auth === 'service_principal') {
+          // A secret Entra ID refuses (expired, deleted) fails the session now, with Entra ID's reason
+          credential = await mintedCredential(slug, name, 'Microsoft Foundry service principal', entraMint)
+        }
+        urls = [upstream]
       } else if (connection.piAuthProvider === BEDROCK && req.backend === 'pi') {
         // Its runtime endpoint alone (the region's, or its VPC endpoint), in the region its access keys are for
         let keyRegion: string | undefined
@@ -220,6 +252,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
         proxyUrl: grant.baseUrl,
         hosts: [...grant.hosts],
         proxied: url => keyProxyUrlFor(url, grant.baseUrl, hosts),
+        refusal: () => grant.refusal(),
         revoke,
       }
     },

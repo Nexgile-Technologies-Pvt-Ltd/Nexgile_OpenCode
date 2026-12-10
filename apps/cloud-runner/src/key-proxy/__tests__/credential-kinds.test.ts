@@ -203,12 +203,13 @@ describe('a bearer grant (an access token the runner mints)', () => {
 describe('a refused credential (RUN-23)', () => {
   const REASON = 'Google refused the connection\'s service account key (invalid_grant: Invalid JWT Signature.). Paste a current key.'
 
-  it('is answered 401 credential_refused with the reason, and the provider is not asked', async () => {
+  it('is answered 403 credential_refused with the reason, kept on the grant, and the provider is not asked', async () => {
     await withProxy({ kind: 'bearer', load: async () => { throw new CredentialRefused(REASON) } }, async ({ grant, outcomes }) => {
       seen.length = 0
       const res = await fetch(`${grant.baseUrl}/${upHost}/v1/x`, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })
-      expect(res.status).toBe(401)
+      expect(res.status).toBe(403)
       expect(await res.json()).toEqual({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: REASON } })
+      expect(grant.refusal()).toBe(REASON)
       expect(outcomes).toEqual([{ result: 'credential_refused', sessionId: 's1' }])
       expect(seen).toHaveLength(0)
     })
@@ -250,6 +251,7 @@ describe('a refused credential (RUN-23)', () => {
       const call = () => fetch(`${grant.baseUrl}/${host}/v1/x`, { method: 'POST', headers: { authorization: `Bearer ${grant.token}` }, body: '{}' })
       live.add('token-1')
       expect((await call()).status).toBe(200)
+      expect(grant.refusal()).toBeNull()
       // Expired early at the provider: its 401 goes back as it was, and the next request carries a new token
       live.clear()
       const expired = await call()
@@ -262,10 +264,16 @@ describe('a refused credential (RUN-23)', () => {
       live.clear()
       revoked = true
       const refused = await call()
-      expect(refused.status).toBe(401)
+      expect(refused.status).toBe(403)
       expect(await refused.json()).toEqual({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: REASON } })
       expect(rejected).toEqual(['token-1', 'token-2'])
-      expect(outcomes.map(o => o.result)).toEqual(['forwarded', 'forwarded', 'forwarded', 'credential_refused'])
+      expect(grant.refusal()).toBe(REASON)
+      // A current secret is pasted: the next token loads and the grant no longer names the refusal
+      revoked = false
+      live.add('token-3')
+      expect((await call()).status).toBe(200)
+      expect(grant.refusal()).toBeNull()
+      expect(outcomes.map(o => o.result)).toEqual(['forwarded', 'forwarded', 'forwarded', 'credential_refused', 'forwarded'])
     } finally {
       await proxy.stop()
       await provider.stop(true)

@@ -251,6 +251,18 @@ describe('resolveCatalogProviderSetup', () => {
     expect(resolve({ ...base, credential: undefined, foundry: { resource: 'contoso-ai', auth: 'api_key' } }, { isNewConnection: false }).ok).toBe(true)
   })
 
+  it('Microsoft Foundry with a service principal (RUN-23): kept as a pasted credential; a new connection needs one', () => {
+    const base = { providerPreset: 'microsoft-foundry', models: ['claude-sonnet-5'], foundry: { resource: 'contoso-ai', auth: 'service_principal' as const } }
+    expect(updates({ ...base, foundryServicePrincipalJson: '{"appId":"a","password":"p","tenant":"t"}' })).toMatchObject({
+      providerType: 'anthropic',
+      authType: 'service_account_file',
+      foundry: { resource: 'contoso-ai', auth: 'service_principal' },
+    })
+    expect(resolve(base)).toEqual({ ok: false, error: 'Paste the service principal that az ad sp create-for-rbac prints.' })
+    // Editing keeps the stored principal
+    expect(resolve(base, { isNewConnection: false }).ok).toBe(true)
+  })
+
   it('other routes clear the Foundry settings', () => {
     expect(updates({ providerPreset: 'lmstudio', models: ['m'] })).toMatchObject({ foundry: undefined })
     expect(updates({ providerPreset: 'vertex', vertex: { family: 'claude', projectId: 'p', region: 'us-east5' } })).toMatchObject({ foundry: undefined })

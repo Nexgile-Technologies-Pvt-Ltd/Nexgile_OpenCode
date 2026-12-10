@@ -24,11 +24,13 @@
  *   Bearer`; the token's own header or query parameter is removed.
  * - `sigv4`: AWS access keys. The agent signs with placeholder credentials whose access key id is the token
  *   (`sigv4.ts`); the proxy drops that signature and signs the request again for the real host.
- * A credential the provider refused (`CredentialRefused` from `load`: a revoked key, an expired secret) is answered 401
- * `credential_refused` with the reason as `error.message`, which the agent shows: no retry would change it. When the
+ * A credential the provider refused (`CredentialRefused` from `load`: a revoked key, an expired secret) is answered 403
+ * `credential_refused` with the reason as `error.message`, which the agent shows: no retry would change it (the Claude
+ * CLI asks again ten times over minutes after a 401, and not after a 403). When the
  * provider answers 401 to a minted access token, the proxy drops it and mints once more: a refusal then answers that
  * request with its reason in place of the provider's 401 (a key revoked mid-session); a new token leaves the 401 as it
- * was, and the agent's next request uses the new token.
+ * was, and the agent's next request uses the new token. The grant keeps the last refusal's reason (`refusal()`) until
+ * a credential loads again: the Claude CLI wraps the reason in its own advice, so the Claude backend reads it there.
  *
  * Nothing of a request is logged but its outcome (`onOutcome`): never the token, the key, a header, the path or a body.
  */
@@ -110,6 +112,8 @@ export interface KeyGrant {
   readonly baseUrl: string
   /** The hosts of `targets`. */
   readonly hosts: readonly string[]
+  /** The reason of the last `credential_refused` answer for this grant, or null (none yet, or a credential loaded since). */
+  refusal(): string | null
   revoke(): void
 }
 
@@ -118,6 +122,7 @@ interface Grant {
   digest: Buffer
   input: KeyGrantInput
   credential: GrantCredential
+  refusal: string | null
 }
 
 /** Which process a loopback connection from `peerPort` comes from: its environment, or null when none is found. */
@@ -277,6 +282,11 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
     outcome({ result, ...(sessionId ? { sessionId } : {}) })
     return Response.json({ error: { type: 'key_proxy', code: result } }, { status })
   }
+  const refused = (grant: Grant, error: CredentialRefused) => {
+    grant.refusal = error.message
+    outcome({ result: 'credential_refused', sessionId: grant.input.sessionId })
+    return Response.json({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: error.message } }, { status: 403 })
+  }
 
   let port = 0
   const server = Bun.serve({
@@ -328,13 +338,11 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         try {
           secret = await credential.load()
         } catch (error) {
-          if (error instanceof CredentialRefused) {
-            outcome({ result: 'credential_refused', sessionId })
-            return Response.json({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: error.message } }, { status: 401 })
-          }
+          if (error instanceof CredentialRefused) return refused(grant, error)
           secret = null
         }
         if (!secret) return deny(502, 'no_key', sessionId)
+        grant.refusal = null
       }
 
       let body: ArrayBuffer | undefined
@@ -392,8 +400,7 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         } catch (error) {
           if (error instanceof CredentialRefused) {
             await upstream.body?.cancel().catch(() => {})
-            outcome({ result: 'credential_refused', sessionId })
-            return Response.json({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: error.message } }, { status: 401 })
+            return refused(grant, error)
           }
         }
       }
@@ -419,11 +426,13 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
       if (!credential) throw new Error('A key proxy grant needs a credential (loadKey or credential).')
       const route = randomBytes(16).toString('hex')
       const token = `nxkp_${randomBytes(32).toString('base64url')}`
-      grants.set(route, { route, digest: digestOf(token), input, credential })
+      const grant: Grant = { route, digest: digestOf(token), input, credential, refusal: null }
+      grants.set(route, grant)
       return {
         token,
         baseUrl: `http://127.0.0.1:${port}/k/${route}`,
         hosts: [...input.targets.keys()],
+        refusal: () => grant.refusal,
         revoke: () => { grants.delete(route) },
       }
     },

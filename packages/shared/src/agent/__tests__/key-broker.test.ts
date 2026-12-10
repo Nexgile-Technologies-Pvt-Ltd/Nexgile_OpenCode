@@ -90,7 +90,8 @@ describe('proxyClaudeConnectionEnv', () => {
     const keyless = { ANTHROPIC_API_KEY: 'not-needed', ANTHROPIC_BASE_URL: 'https://llm.example.com' }
     expect(await proxyClaudeConnectionEnv(keyless, { sessionId: 's', connectionSlug: 'c' })).toBeNull()
     expect(keyless.ANTHROPIC_BASE_URL).toBe('https://llm.example.com')
-    const refused: Record<string, string>[] = [{ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-x' }, { CLAUDE_CODE_USE_VERTEX: '1' }, { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_API_KEY: 'k' }]
+    // A sign-in, Bedrock in the CLI, and Vertex or Foundry with no project or resource
+    const refused: Record<string, string>[] = [{ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-x' }, { CLAUDE_CODE_USE_BEDROCK: '1' }, { CLAUDE_CODE_USE_VERTEX: '1' }, { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_API_KEY: 'k' }]
     for (const env of refused) {
       await expect(proxyClaudeConnectionEnv({ ...env }, { sessionId: 's', connectionSlug: 'c' })).rejects.toBeInstanceOf(KeyBrokerRefusal)
     }
@@ -119,6 +120,29 @@ describe('proxyClaudeConnectionEnv', () => {
     for (const bad of [{ ANTHROPIC_VERTEX_PROJECT_ID: 'p/x', CLOUD_ML_REGION: 'us-east5' }, { ANTHROPIC_VERTEX_PROJECT_ID: 'p1', CLOUD_ML_REGION: 'evil.example/' }]) {
       await expect(proxyClaudeConnectionEnv({ CLAUDE_CODE_USE_VERTEX: '1', ...bad }, { sessionId: 's3', connectionSlug: 'vx' })).rejects.toBeInstanceOf(KeyBrokerRefusal)
     }
+  })
+
+  it('Claude on Microsoft Foundry (RUN-23): the proxy as the Foundry base URL; the key as the token, or a service principal\'s bearer token with the CLI\'s Entra ID sign-in skipped', async () => {
+    const broker = fakeBroker()
+    setAgentKeyBroker(broker)
+    const keyed: Record<string, string> = { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_RESOURCE: 'my-res', ANTHROPIC_FOUNDRY_API_KEY: 'foundry-key', ANTHROPIC_DEFAULT_OPUS_MODEL: 'dep' }
+    const held = await proxyClaudeConnectionEnv(keyed, { sessionId: 's', connectionSlug: 'fk' })
+    expect(broker.requests).toEqual([{ sessionId: 's', connectionSlug: 'fk', backend: 'claude', baseUrl: 'https://my-res.services.ai.azure.com/anthropic' }])
+    expect(keyed).toEqual({ CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_BASE_URL: `${PROXY}/my-res.services.ai.azure.com/anthropic`, ANTHROPIC_FOUNDRY_API_KEY: TOKEN, ANTHROPIC_DEFAULT_OPUS_MODEL: 'dep' })
+    expect(() => assertNoClaudeProviderCredential(keyed)).not.toThrow()
+    // The same connection and endpoint keeps the grant
+    expect(await proxyClaudeConnectionEnv({ CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_BASE_URL: 'https://my-res.services.ai.azure.com/anthropic/v1/messages', ANTHROPIC_FOUNDRY_API_KEY: 'k2' }, { sessionId: 's', connectionSlug: 'fk' }, broker, held)).toBe(held)
+    // A service principal: no key in the environment
+    const principal: Record<string, string> = { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_BASE_URL: 'https://my-res.services.ai.azure.com/anthropic', ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer old' }
+    await proxyClaudeConnectionEnv(principal, { sessionId: 's2', connectionSlug: 'fsp' })
+    expect(principal).toEqual({
+      CLAUDE_CODE_USE_FOUNDRY: '1',
+      ANTHROPIC_FOUNDRY_BASE_URL: `${PROXY}/my-res.services.ai.azure.com/anthropic`,
+      CLAUDE_CODE_SKIP_FOUNDRY_AUTH: '1',
+      ANTHROPIC_CUSTOM_HEADERS: `Authorization: Bearer ${TOKEN}`,
+    })
+    // A resource name Azure does not allow
+    await expect(proxyClaudeConnectionEnv({ CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_RESOURCE: 'bad_res!' }, { sessionId: 's3', connectionSlug: 'fsp' })).rejects.toBeInstanceOf(KeyBrokerRefusal)
   })
 
   it('keeps the held grant for the same connection and endpoint (a live CLI holds its token), and revokes it otherwise', async () => {

@@ -4,13 +4,17 @@
  * revoked credential fails fast with its reason, no retry loop) but not a passing error, and drops a token the provider
  * answered 401 to. A Google service account key
  * is minted with the JWT bearer grant, checked by a stand-in token endpoint with the account's public key; a key Google
- * refuses, another kind of JSON and a key naming another token endpoint are refusals that say what to do.
+ * refuses, another kind of JSON and a key naming another token endpoint are refusals that say what to do. A Microsoft
+ * Foundry service principal is minted with the client credentials grant, checked by a stand-in Entra ID; an expired or
+ * deleted secret is a refusal with Entra ID's first sentence, without its trace lines or the secret.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
+import { startFakeAnthropicServer, type FakeAnthropicServer } from '../../../../electron/e2e/support/fake-anthropic-server.ts'
+import { startFakeEntra, type FakeEntra } from '../../__tests__/helpers/fake-entra.ts'
 import { GOOGLE_TOKEN_URI, startFakeGoogle, type FakeGoogle } from '../../__tests__/helpers/fake-google.ts'
 import { withStandIns } from '../stand-ins.ts'
-import { cachedTokenSource, CredentialRefused, googleServiceAccountMint, parseGoogleServiceAccountKey, REFRESH_MARGIN_MS, REFUSAL_KEPT_MS, type MintedToken } from '../token-sources.ts'
+import { cachedTokenSource, CredentialRefused, entraClientCredentialsMint, googleServiceAccountMint, parseGoogleServiceAccountKey, REFRESH_MARGIN_MS, REFUSAL_KEPT_MS, type MintedToken } from '../token-sources.ts'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const PRIVATE_PEM = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
@@ -136,5 +140,65 @@ describe('Google service account keys', () => {
     expect(refusal(keyJson({ token_uri: 'https://attacker.example/token' }))).toBe('The connection\'s service account key sends its sign-in to https://attacker.example/token, not to Google (https://oauth2.googleapis.com/token).')
     expect(refusal(keyJson())).toBeNull()
     expect(parseGoogleServiceAccountKey(keyJson({ token_uri: undefined }))).toMatchObject({ clientEmail: EMAIL, tokenUri: GOOGLE_TOKEN_URI, privateKeyId: 'k1' })
+  })
+})
+
+describe('Microsoft Foundry service principals (Entra ID)', () => {
+  const PRINCIPAL = { tenantId: '3d1b2c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d', clientId: '0f6a3c3e-1b2d-4c5e-8f90-123456789abc', clientSecret: ['run23', 'Q~', 'x'.repeat(32)].join('') }
+  let anthropic: FakeAnthropicServer
+  let entra: FakeEntra
+  let entraFetch: typeof fetch
+
+  beforeAll(async () => {
+    anthropic = await startFakeAnthropicServer('echo unused')
+    entra = await startFakeEntra({ principal: PRINCIPAL, anthropic })
+    entraFetch = withStandIns(fetch, new Map([['login.microsoftonline.com', entra.url]]))
+  })
+
+  afterAll(async () => {
+    await entra.close()
+    await anthropic.close()
+  })
+
+  it('mints an access token for Azure AI services with the client credentials grant', async () => {
+    const before = Date.now()
+    const minted = await entraClientCredentialsMint(PRINCIPAL, { fetch: entraFetch })()
+    expect(minted.token).toBe(entra.issued.at(-1)!)
+    expect(minted.expiresAt).toBeGreaterThanOrEqual(before + 3_599_000)
+    expect(entra.tokenRequests.at(-1)).toEqual({ granted: true })
+  })
+
+  it('a wrong secret, an unknown app or tenant is refused with Entra ID\'s first sentence: no trace lines, never the secret', async () => {
+    const refusal = async (principal: typeof PRINCIPAL) => {
+      const error = await entraClientCredentialsMint(principal, { fetch: entraFetch })().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(CredentialRefused)
+      const message = (error as Error).message
+      expect(message).not.toContain(principal.clientSecret)
+      expect(message).not.toContain('Trace ID')
+      return message
+    }
+    expect(await refusal({ ...PRINCIPAL, clientSecret: 'another-secret' })).toBe(`Microsoft Entra ID refused the connection's service principal (invalid_client: AADSTS7000215: Invalid client secret provided.). Its client secret may have expired or been deleted: paste a current one in the connection.`)
+    expect(await refusal({ ...PRINCIPAL, clientId: '11111111-2222-3333-4444-555555555555' })).toContain('(unauthorized_client: AADSTS700016: Application with identifier \'11111111-2222-3333-4444-555555555555\' was not found in the directory.)')
+    expect(await refusal({ ...PRINCIPAL, tenantId: 'contoso.onmicrosoft.com' })).toContain('(invalid_request: AADSTS90002: Tenant \'contoso.onmicrosoft.com\' not found.)')
+  })
+
+  it('Entra ID unreachable or failing is a passing error, not a refusal', async () => {
+    const down = entraClientCredentialsMint(PRINCIPAL, { fetch: (async () => { throw new TypeError('fetch failed') }) as unknown as typeof fetch })
+    expect(await down().catch((e: unknown) => e)).not.toBeInstanceOf(CredentialRefused)
+    const busy = entraClientCredentialsMint(PRINCIPAL, { fetch: (async () => new Response('busy', { status: 503 })) as unknown as typeof fetch })
+    expect(await busy().catch((e: unknown) => e)).not.toBeInstanceOf(CredentialRefused)
+  })
+
+  it('an expired secret: Entra ID\'s reason (last, as it changes what the stand-in answers)', async () => {
+    const own = await startFakeEntra({ principal: PRINCIPAL, anthropic })
+    try {
+      own.refuse('expired')
+      const ownFetch = withStandIns(fetch, new Map([['login.microsoftonline.com', own.url]]))
+      const error = await entraClientCredentialsMint(PRINCIPAL, { fetch: ownFetch })().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(CredentialRefused)
+      expect((error as Error).message).toBe(`Microsoft Entra ID refused the connection's service principal (invalid_client: AADSTS7000222: The provided client secret keys for app '${PRINCIPAL.clientId}' are expired.). Its client secret may have expired or been deleted: paste a current one in the connection.`)
+    } finally {
+      await own.close()
+    }
   })
 })

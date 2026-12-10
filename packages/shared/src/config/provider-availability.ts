@@ -108,7 +108,7 @@ export const CLOUD_PROVIDER_RULES: Readonly<Record<string, CloudProviderRule>> =
   sambanova: AVAILABLE,
   unbound: AVAILABLE,
   vertex: AVAILABLE, // a pasted service-account JSON; a key file path on the server is refused by the runner
-  'microsoft-foundry': AVAILABLE, // with an API key; Entra ID is refused below
+  'microsoft-foundry': AVAILABLE, // with an API key or a pasted service principal (RUN-23); Entra ID is refused below
   litellm: PUBLIC_URL,
   lmstudio: PUBLIC_URL,
   custom: PUBLIC_URL,

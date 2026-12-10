@@ -10,11 +10,15 @@
  * - `googleServiceAccountMint(key)`: the OAuth 2.0 JWT bearer grant Google documents for service accounts (RFC 7523):
  *   an RS256 assertion signed with the key's private key, for the cloud-platform scope, sent to the key's `token_uri`,
  *   which must be Google's.
+ * - `entraClientCredentialsMint(principal)`: the OAuth 2.0 client credentials grant Microsoft Entra ID documents for a
+ *   service principal with a client secret, for Azure AI services (`https://cognitiveservices.azure.com/.default`),
+ *   sent to `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`.
  *
  * Nothing here logs or returns a credential in an error: a refusal's message names the provider's error code and what
  * to do, for the person.
  */
 import { createHash, createPrivateKey, sign } from 'node:crypto'
+import type { FoundryServicePrincipal } from '@nexgile/shared/config/provider-catalog'
 
 /** The provider refused the connection's credential: not worth asking again soon. Its message is for the person. */
 export class CredentialRefused extends Error {
@@ -161,6 +165,53 @@ export function googleServiceAccountMint(key: GoogleServiceAccountKey, opts: { f
     const token = typeof body?.access_token === 'string' ? body.access_token : ''
     const expiresIn = typeof body?.expires_in === 'number' && body.expires_in > 0 ? body.expires_in : 3600
     if (!token) throw new Error('Google\'s token endpoint answered without an access token')
+    return { token, expiresAt: now() + expiresIn * 1000 }
+  }
+}
+
+/** Microsoft Entra ID's sign-in host (the global cloud). */
+export const ENTRA_AUTHORITY = 'https://login.microsoftonline.com'
+/** The scope of Azure AI services, which Foundry's Claude endpoint takes; the Cognitive Services User role suffices. */
+export const AZURE_AI_SCOPE = 'https://cognitiveservices.azure.com/.default'
+
+/** Entra ID's error description up to its first sentence (`AADSTS7000222: The provided client secret keys … are expired.`). */
+function entraReason(description: string): string {
+  const line = safeText(description, 400)
+  const sentence = /^(AADSTS\d+: .*?\.)(?:\s|$)/.exec(line)?.[1] ?? line.split(/\s+Trace ID:/)[0]!
+  return safeText(sentence, 200)
+}
+
+/** Mints a Microsoft Foundry access token for a service principal (client credentials grant with its secret). */
+export function entraClientCredentialsMint(principal: FoundryServicePrincipal, opts: { fetch?: typeof fetch; now?: () => number } = {}): () => Promise<MintedToken> {
+  const doFetch = opts.fetch ?? fetch
+  const now = opts.now ?? Date.now
+  const tokenUrl = `${ENTRA_AUTHORITY}/${encodeURIComponent(principal.tenantId)}/oauth2/v2.0/token`
+  return async () => {
+    let res: Response
+    try {
+      res = await doFetch(tokenUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: principal.clientId, client_secret: principal.clientSecret, grant_type: 'client_credentials', scope: AZURE_AI_SCOPE }),
+        signal: AbortSignal.timeout(MINT_TIMEOUT_MS),
+      })
+    } catch (error) {
+      throw new Error(`Microsoft Entra ID could not be reached (${error instanceof Error ? error.name : 'error'})`)
+    }
+    const body = await res.json().catch(() => null) as Record<string, unknown> | null
+    if (!res.ok) {
+      const code = typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`
+      const description = typeof body?.error_description === 'string' ? `: ${entraReason(body.error_description)}` : ''
+      // 400 and 401 are Entra ID's answers about the principal itself (an expired or deleted secret, an unknown app or
+      // tenant); anything else may pass
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        throw new CredentialRefused(`Microsoft Entra ID refused the connection's service principal (${safeText(code, 60)}${description}). Its client secret may have expired or been deleted: paste a current one in the connection.`)
+      }
+      throw new Error(`Microsoft Entra ID answered ${res.status}`)
+    }
+    const token = typeof body?.access_token === 'string' ? body.access_token : ''
+    const expiresIn = typeof body?.expires_in === 'number' && body.expires_in > 0 ? body.expires_in : 3600
+    if (!token) throw new Error('Microsoft Entra ID answered without an access token')
     return { token, expiresAt: now() + expiresIn * 1000 }
   }
 }

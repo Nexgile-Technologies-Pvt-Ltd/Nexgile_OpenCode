@@ -183,20 +183,72 @@ export function vertexUses1MContext(vertex: VertexConnectionConfig | undefined |
 
 export const VERTEX_GEMINI_PI_PROVIDER = 'google-vertex'
 
-/** How a Microsoft Foundry connection signs in: its resource key, or Microsoft Entra ID. */
-export type FoundryAuthMethod = 'api_key' | 'entra_id'
+/**
+ * How a Microsoft Foundry connection signs in: its resource key, Microsoft Entra ID on the computer it runs on, or
+ * (RUN-23, the cloud) a Microsoft Entra ID service principal pasted in the form.
+ */
+export type FoundryAuthMethod = 'api_key' | 'entra_id' | 'service_principal'
 
 /**
  * Microsoft Foundry settings kept on the connection (COW-03). One of `resource` and
  * `baseUrl` is set: the resource name (requests go to
  * `https://<resource>.services.ai.azure.com/anthropic`) or the endpoint as entered. The key,
  * with `auth: 'api_key'`, is in the credential store; with `entra_id` the Claude Agent SDK
- * signs in with the Azure credential chain (`az login`, environment, managed identity).
+ * signs in with the Azure credential chain (`az login`, environment, managed identity); with
+ * `service_principal` the principal is in the credential store (`{ tenantId, clientId, clientSecret }`
+ * as a service account JSON) and the cloud runner gets its access tokens (RUN-23).
  */
 export interface FoundryConnectionConfig {
   resource?: string
   baseUrl?: string
   auth: FoundryAuthMethod
+}
+
+/** RUN-23: a Microsoft Entra ID service principal (an app registration and one of its client secrets). */
+export interface FoundryServicePrincipal {
+  /** The directory (tenant) ID, or a verified domain such as `contoso.onmicrosoft.com`. */
+  tenantId: string
+  /** The application (client) ID. */
+  clientId: string
+  clientSecret: string
+}
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const TENANT_DOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i
+/** Entra ID client secrets are 40 characters; certificates and longer values are not pasted here. */
+const CLIENT_SECRET_MAX = 256
+
+/**
+ * A pasted service principal: the JSON `az ad sp create-for-rbac` prints (`appId`, `password`, `tenant`), or the
+ * same with `clientId`, `clientSecret`, `tenantId` (also in snake case). Returns the principal, or a sentence for the
+ * person that never holds the secret.
+ */
+export function parseFoundryServicePrincipal(text: string | undefined | null): { principal: FoundryServicePrincipal } | { error: string } {
+  let value: unknown
+  try {
+    value = JSON.parse(text?.trim() ?? '')
+  } catch {
+    return { error: 'The service principal is not valid JSON. Paste what az ad sp create-for-rbac prints.' }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'The service principal is not a JSON object. Paste what az ad sp create-for-rbac prints.' }
+  const record = value as Record<string, unknown>
+  const field = (...names: string[]) => {
+    for (const name of names) {
+      const found = record[name]
+      if (typeof found === 'string' && found.trim()) return found.trim()
+    }
+    return ''
+  }
+  const tenantId = field('tenant', 'tenantId', 'tenant_id')
+  const clientId = field('appId', 'clientId', 'client_id')
+  const clientSecret = field('password', 'clientSecret', 'client_secret')
+  if (!tenantId || !clientId || !clientSecret) {
+    return { error: 'The service principal needs its tenant, appId and password. Paste what az ad sp create-for-rbac prints.' }
+  }
+  if (!GUID.test(tenantId) && !(TENANT_DOMAIN.test(tenantId) && tenantId.length <= 253)) return { error: 'The service principal\'s tenant is not a directory (tenant) ID or domain.' }
+  if (!GUID.test(clientId)) return { error: 'The service principal\'s appId is not an application (client) ID.' }
+  if (clientSecret.length > CLIENT_SECRET_MAX || /\s/.test(clientSecret)) return { error: 'The service principal\'s password is not a client secret.' }
+  return { principal: { tenantId: tenantId.toLowerCase(), clientId: clientId.toLowerCase(), clientSecret } }
 }
 
 /** A Foundry resource name, as Azure allows it. */

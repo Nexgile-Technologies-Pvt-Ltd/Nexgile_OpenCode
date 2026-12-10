@@ -14,10 +14,14 @@
  * - Claude on Vertex AI (RUN-23): `ANTHROPIC_VERTEX_BASE_URL` is the proxy's address for the region's `/v1`, the CLI
  *   skips its own Google sign-in (`CLAUDE_CODE_SKIP_VERTEX_AUTH`) and sends the token as `Authorization: Bearer`
  *   (`ANTHROPIC_CUSTOM_HEADERS`); the proxy sends the access token the runner mints from the service account key.
+ * - Claude on Microsoft Foundry (RUN-23): `ANTHROPIC_FOUNDRY_BASE_URL` is the proxy's address for the resource's
+ *   endpoint. With the resource key, `ANTHROPIC_FOUNDRY_API_KEY` is the token. With a service principal, the CLI skips
+ *   its own Entra ID sign-in (`CLAUDE_CODE_SKIP_FOUNDRY_AUTH`) and sends the token as `Authorization: Bearer`; the proxy
+ *   sends the access token the runner gets for the principal.
  */
 
 import type { LlmConnection } from '../config/llm-connections.ts'
-import { vertexEndpoint } from '../config/provider-catalog.ts'
+import { foundryEndpointUrl, parseFoundryEndpoint, vertexEndpoint } from '../config/provider-catalog.ts'
 
 export type AgentKeyBackend = 'pi' | 'claude'
 
@@ -43,6 +47,12 @@ export interface AgentKeyGrant {
   hosts: string[]
   /** The proxy address standing for `url` (`https://api.anthropic.com/v1` → `<proxyUrl>/api.anthropic.com/v1`), or null for another host. */
   proxied(url: string): string | null
+  /**
+   * RUN-23: why the provider refused the connection's credential when the key proxy last answered `credential_refused`
+   * for this grant (an expired client secret, a deleted service account key), or null. The Claude CLI shows its own
+   * text for that answer, so the Claude backend names the reason from here.
+   */
+  refusal?(): string | null
   revoke(): void
 }
 
@@ -164,11 +174,12 @@ export async function proxyClaudeConnectionEnv(
     return null
   }
   if (env.CLAUDE_CODE_USE_VERTEX === '1') return proxyClaudeVertexEnv(env, req, keyBroker, held)
-  if (env.CLAUDE_CODE_OAUTH_TOKEN || env.CLAUDE_CODE_USE_FOUNDRY === '1' || env.CLAUDE_CODE_USE_BEDROCK === '1') {
+  if (env.CLAUDE_CODE_USE_FOUNDRY === '1') return proxyClaudeFoundryEnv(env, req, keyBroker, held)
+  if (env.CLAUDE_CODE_OAUTH_TOKEN || env.CLAUDE_CODE_USE_BEDROCK === '1') {
     held?.grant.revoke()
     throw new KeyBrokerRefusal(
-      'This connection cannot be used in the cloud yet: the cloud keeps provider keys out of the agent, and a Claude sign-in, '
-      + 'Microsoft Foundry or Amazon Bedrock credential cannot be swapped in by the runner. Use an Anthropic API key connection.',
+      'This connection cannot be used in the cloud yet: the cloud keeps provider keys out of the agent, and a Claude sign-in '
+      + 'or an Amazon Bedrock credential cannot be swapped in by the runner. Use an Anthropic API key connection.',
     )
   }
   const carrier = env.ANTHROPIC_AUTH_TOKEN ? 'ANTHROPIC_AUTH_TOKEN' : 'ANTHROPIC_API_KEY'
@@ -230,6 +241,49 @@ async function proxyClaudeVertexEnv(
   env.CLAUDE_CODE_SKIP_VERTEX_AUTH = '1'
   env.ANTHROPIC_CUSTOM_HEADERS = withCustomHeader(env.ANTHROPIC_CUSTOM_HEADERS, 'Authorization', `Bearer ${next.grant.token}`)
   delete env.GOOGLE_APPLICATION_CREDENTIALS
+  return next
+}
+
+/**
+ * RUN-23: Claude on Microsoft Foundry through the key proxy (`proxyClaudeConnectionEnv`): the resource key as a token,
+ * or a service principal's access token as `Authorization: Bearer`.
+ */
+async function proxyClaudeFoundryEnv(
+  env: Record<string, string>,
+  req: Omit<AgentKeyGrantRequest, 'backend' | 'baseUrl'>,
+  keyBroker: AgentKeyBroker,
+  held: HeldClaudeGrant | null,
+): Promise<HeldClaudeGrant | null> {
+  const endpoint = parseFoundryEndpoint(env.ANTHROPIC_FOUNDRY_BASE_URL?.trim() || env.ANTHROPIC_FOUNDRY_RESOURCE?.trim())
+  const upstream = endpoint ? foundryEndpointUrl(endpoint) : ''
+  if (!upstream) {
+    held?.grant.revoke()
+    throw new KeyBrokerRefusal('The cloud could not route this Microsoft Foundry connection through the runner\'s key proxy: its resource or endpoint is not one Foundry has.')
+  }
+  const key = env.ANTHROPIC_FOUNDRY_API_KEY
+  let next = held && held.connectionSlug === req.connectionSlug && held.upstream === upstream ? held : null
+  if (!next) {
+    held?.grant.revoke()
+    const grant = await keyBroker.grant({ ...req, backend: 'claude', baseUrl: upstream })
+    if (!grant) throw new KeyBrokerRefusal('The cloud runs Microsoft Foundry only with a resource key or a service principal the runner holds.')
+    next = { grant, connectionSlug: req.connectionSlug, upstream }
+  }
+  const proxied = next.grant.proxied(upstream)
+  if (!proxied) {
+    next.grant.revoke()
+    throw new KeyBrokerRefusal('The cloud could not route this connection\'s endpoint through the runner\'s key proxy.')
+  }
+  // The CLI adds `/v1/messages`: a trailing slash would double it
+  env.ANTHROPIC_FOUNDRY_BASE_URL = proxied.replace(/\/+$/, '')
+  delete env.ANTHROPIC_FOUNDRY_RESOURCE
+  if (key && !isNoCredential(key)) {
+    env.ANTHROPIC_FOUNDRY_API_KEY = next.grant.token
+  } else {
+    // A service principal: no Entra ID sign-in in the CLI, the token as its bearer token
+    delete env.ANTHROPIC_FOUNDRY_API_KEY
+    env.CLAUDE_CODE_SKIP_FOUNDRY_AUTH = '1'
+    env.ANTHROPIC_CUSTOM_HEADERS = withCustomHeader(env.ANTHROPIC_CUSTOM_HEADERS, 'Authorization', `Bearer ${next.grant.token}`)
+  }
   return next
 }
 
