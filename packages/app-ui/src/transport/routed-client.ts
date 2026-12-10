@@ -15,9 +15,9 @@
  * 1. The workspace client is made by the factory for a `CloudWorkspaceTarget` (address, organisation, workspace), not
  *    a `RemoteServerConfig`; the switch result carries `cloud`, not `remoteServer`. The factory's client asks the
  *    main process for a fresh gateway token on every connect and reconnect, and reports when that token ends.
- * 2. Routing: `isLocalOnly` first (the local server), except the terminal's channels (`FOLLOWS_CLOUD_WORKSPACE`): a
- *    session's terminal runs where the session's folder is, so in a cloud workspace it is the runner's (RUN-07), as in
- *    the web app. While a cloud workspace is active, a channel that RUN-10's table marks available on the runner
+ * 2. Routing: `isLocalOnly` first (the local server), except the terminal's and folder trust's channels
+ *    (`FOLLOWS_CLOUD_WORKSPACE`): a session's terminal runs, and its folder is trusted or not, where the session's
+ *    folder is, so in a cloud workspace both are the runner's (RUN-07, RUN-05), as in the web app. While a cloud workspace is active, a channel that RUN-10's table marks available on the runner
  *    (`isAvailableOnRunner`) goes to it; any other answers here with the runner guard's code `NOT_OFFERED_IN_CLOUD`
  *    ("Not available in a cloud workspace"), and its listeners wait for a local workspace. `__transport:*` events are
  *    the workspace client's own and always go to it.
@@ -67,10 +67,15 @@ export const CLOUD_DRAIN_MS = 30_000
 export const NOT_OFFERED_IN_CLOUD_MESSAGE = 'Not available in a cloud workspace'
 
 /**
- * HND-05: LOCAL_ONLY channels that follow the window's workspace (rule 2): the terminal's, whose PTY runs where the
- * session's folder is. Everything else LOCAL_ONLY is about this computer and stays on the local server.
+ * HND-05: LOCAL_ONLY channels that follow the window's workspace (rule 2), because they are about the session's folder
+ * and so are answered where it is: the terminal's (its PTY runs there) and folder trust's (whether the folder the
+ * agent works in is trusted; in a cloud workspace that is the runner's checkout, which only an owner trusts, at a
+ * commit). Everything else LOCAL_ONLY is about this computer and stays on the local server.
  */
-export const FOLLOWS_CLOUD_WORKSPACE: ReadonlySet<string> = new Set(Object.values(RPC_CHANNELS.terminal))
+export const FOLLOWS_CLOUD_WORKSPACE: ReadonlySet<string> = new Set([
+  ...Object.values(RPC_CHANNELS.terminal),
+  ...Object.values(RPC_CHANNELS.trust),
+])
 
 /** HND-05: whether a channel always goes to the local server, whichever workspace the window shows (rule 2). */
 export function staysLocal(channel: string): boolean {
