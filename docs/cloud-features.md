@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-912 channels.
+915 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 715 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 143 | |
+| Not offered | 146 | |
 
 ### Planned, by issue
 
@@ -1924,13 +1924,16 @@ Not offered:
 
 ### cloudAccount
 
-1 channels: 0 work, 1 not offered.
+4 channels: 0 work, 4 not offered.
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
 | `cloudAccount:listWorkspaces` | The desktop app's list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself. |
+| `cloudAccount:signIn` | The desktop app's own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in. |
+| `cloudAccount:addWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |
+| `cloudAccount:getGatewayToken` | The desktop app's token for its connection to a cloud workspace (HND-05); the web app connects with its session. |
 
 ### workItems
 

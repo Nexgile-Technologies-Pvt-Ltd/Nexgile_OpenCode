@@ -448,6 +448,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 
   // cloudAccount — the cloud workspaces this computer's Nexgile Cloud account may open, read with its `/api` token (HND-05)
   RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
+  RPC_CHANNELS.cloudAccount.SIGN_IN,
+  RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
+  RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 
   // workItems — Nexgile Cloud's work items on this computer, run in its local projects (HND-03)
   RPC_CHANNELS.workItems.LIST,

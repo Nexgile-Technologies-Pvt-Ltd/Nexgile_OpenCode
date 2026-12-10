@@ -127,3 +127,35 @@ describe('CompactWorkspaceSwitcher', () => {
     expect(html).toContain('Local folder workspace')
   })
 })
+
+// HND-05 (#470): a cloud workspace opened from the desktop is an entry of the local list with `cloud`; both switchers
+// mark it with a cloud badge, and a workspace on this computer has none
+describe('the local switchers with a cloud workspace (HND-05)', () => {
+  const CLOUD = {
+    id: 'cloud-1',
+    name: 'hello-world',
+    rootPath: '/tmp/hello-world/.nexgile',
+    createdAt: 0,
+    cloud: { apiUrl: 'http://localhost:5180', orgId: '00000000-0000-4000-8000-000000000001', orgName: 'Acme Dev', workspaceId: '00000000-0000-4000-8000-000000000002' },
+  }
+
+  for (const variant of ['topbar', 'sidebar'] as const) {
+    test(`${variant}: the trigger shows the badge for the cloud workspace, not for a local one`, () => {
+      install()
+      const cloudHtml = render(<WorkspaceSwitcher variant={variant} workspaces={[...LOCAL, CLOUD] as never} activeWorkspaceId="cloud-1" onSelect={() => {}} />)
+      expect(cloudHtml).toContain('hello-world')
+      expect(cloudHtml).toContain('data-testid="cloud-workspace-badge"')
+      expect(cloudHtml).toContain('title="workspace.cloud.badgeLabel"')
+      const localHtml = render(<WorkspaceSwitcher variant={variant} workspaces={[...LOCAL, CLOUD] as never} activeWorkspaceId="local-1" onSelect={() => {}} />)
+      expect(localHtml).not.toContain('cloud-workspace-badge')
+    })
+  }
+
+  test('compact: the trigger shows the badge for the cloud workspace, not for a local one', () => {
+    install()
+    expect(render(<CompactWorkspaceSwitcher workspaces={[...LOCAL, CLOUD] as never} activeWorkspaceId="cloud-1" onSelect={() => {}} />))
+      .toContain('data-testid="cloud-workspace-badge"')
+    expect(render(<CompactWorkspaceSwitcher workspaces={[...LOCAL, CLOUD] as never} activeWorkspaceId="local-1" onSelect={() => {}} />))
+      .not.toContain('cloud-workspace-badge')
+  })
+})

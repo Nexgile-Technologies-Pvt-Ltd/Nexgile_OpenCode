@@ -5,7 +5,10 @@
  * - `openRpc(page, target)`: a gateway connection of the page's person, kept open on the page (a sign-in belongs to
  *   the connection that started it), with the pushes it received; `engineWorkspace(rpc)` makes the runner's one
  *   engine workspace the connection's own.
- * - `createOAuthSource(rpc, engine)`: the fake's MCP server as a source that signs in with OAuth (the owner's call).
+ * - `createOAuthSource(rpc, engine)`: the fake's MCP server as a source that signs in with OAuth (the owner's call);
+ *   `createOAuthApiSource(rpc, engine, name)`: the fake's API as an API source that signs in with OAuth.
+ * - `fakeSignIn(state)`, `shortenFakeTokens(state, seconds)`: the fake's development view of one sign-in (counts of
+ *   exchanges, refreshes, revocations and calls; never a token), and its tokens' lifetime set before Approve.
  * - `decide(context, authUrl)`: the provider's page in a new tab, Approve or Deny, and where the tab ended.
  * - `allowFakeOAuth(org)`, `grant(org, workspace, userId, role)`, `sourcesOf(page, org, workspace)`.
  */
@@ -19,6 +22,8 @@ import { asOwner } from './workspace.ts'
 /** The host a runner container reaches this computer by. */
 export const FAKE_OAUTH_HOST = 'host.docker.internal'
 export const MCP_FOR_RUNNER = `http://host.docker.internal:${process.env.NEXGILE_DEV_OAUTH_MCP_PORT || '4130'}/mcp`
+/** The fake's API for an API source that signs in with OAuth (discovered from this `baseUrl`), as a runner reaches it. */
+export const API_FOR_RUNNER = `http://host.docker.internal:${process.env.NEXGILE_DEV_OAUTH_MCP_PORT || '4130'}/api/`
 export const CALLBACK = `${new URL(stack.web).origin}/api/v1/oauth/source-callback`
 
 export interface Rpc {
@@ -126,6 +131,38 @@ export async function sourcesOf(page: Page, org: TestOrg, workspace: Workspace):
 export async function createOAuthSource(rpc: Rpc, engine: string, name = 'Docs', options: { provider?: string } = {}): Promise<string> {
   const created = await rpc.call<{ slug: string }>('sources:create', engine, { name, provider: options.provider ?? 'fake-docs', type: 'mcp', mcp: { transport: 'http', url: MCP_FOR_RUNNER, authType: 'oauth' } })
   return created.slug
+}
+
+/** The fake's API added as an API source that signs in with OAuth, discovered from its `baseUrl`; resolves to its slug. */
+export async function createOAuthApiSource(rpc: Rpc, engine: string, name: string): Promise<string> {
+  const created = await rpc.call<{ slug: string }>('sources:create', engine, { name, provider: 'fake-handbook', type: 'api', api: { baseUrl: API_FOR_RUNNER, authType: 'oauth' } })
+  return created.slug
+}
+
+/** What the fake OAuth server saw of the sign-in started with `state` (its development view: counts, never a token). */
+export interface FakeSignInView {
+  status: 'pending' | 'active' | 'revoked'
+  tokenLifetimeSeconds: number
+  exchanges: number
+  refreshes: number
+  revocations: number
+  toolCalls: number
+  apiCalls: number
+  refusedCalls: number
+}
+
+const fakeSignInUrl = (state: string) => `${stack.fakeOauthMcp}/_dev/sign-in?state=${encodeURIComponent(state)}`
+
+export async function fakeSignIn(state: string): Promise<FakeSignInView> {
+  const res = await fetch(fakeSignInUrl(state))
+  if (!res.ok) throw new Error(`the fake OAuth server has no sign-in with that state (${res.status})`)
+  return await res.json() as FakeSignInView
+}
+
+/** Gives the sign-in's tokens `seconds` of life at the fake; before Approve is pressed. */
+export async function shortenFakeTokens(state: string, seconds: number): Promise<void> {
+  const res = await fetch(fakeSignInUrl(state), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tokenLifetimeSeconds: seconds }) })
+  if (res.status !== 204) throw new Error(`the fake OAuth server refused the lifetime (${res.status}): ${await res.text()}`)
 }
 
 /** A source's connection status on the runner (`cloud-workspace:list-sources`). */

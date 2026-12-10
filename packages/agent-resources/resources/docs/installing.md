@@ -76,8 +76,8 @@ Run the installer. It asks who to install for:
 For managed deployment (Intune, Group Policy, SCCM) run the installer silently:
 
 ```powershell
-Nexgile-Code-x64.exe /S /allusers        # for all users
-Nexgile-Code-x64.exe /S /currentuser     # for the signed-in user
+.\Nexgile-Code-x64.exe /S /allusers        # for all users
+.\Nexgile-Code-x64.exe /S /currentuser     # for the signed-in user
 ```
 
 Add `/D=<folder>` (last, without quotes) to choose the folder.

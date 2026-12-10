@@ -90,6 +90,13 @@ export interface WsRpcClientOptions {
   webContentsId?: number
   /** Bearer token for remote auth. */
   token?: string
+  /**
+   * Asked for the handshake's token on every connect and reconnect, before the socket opens; its answer takes the place
+   * of `token` (HND-05: a cloud workspace opened from the desktop gets a fresh gateway token each time, and nothing
+   * keeps it). A failure fails that attempt with an `auth` error, code `TOKEN_UNAVAILABLE` and the provider's message,
+   * and the client's backoff tries again, asking again.
+   */
+  tokenProvider?: () => Promise<string>
   /** Request timeout in ms. Default: 30_000 */
   requestTimeout?: number
   /** Max reconnection backoff in ms. Default: 30_000 */
@@ -149,7 +156,10 @@ export class WsRpcClient implements RpcClient {
   private readonly url: string
   private readonly workspaceId: string | undefined
   private readonly webContentsId: number | undefined
-  private readonly token: string | undefined
+  private token: string | undefined
+  private readonly tokenProvider: (() => Promise<string>) | undefined
+  /** Counts connect attempts that ask `tokenProvider`, so only the latest one's answer opens a socket. */
+  private tokenAttempt = 0
   private readonly clientCapabilities: string[]
   private readonly requestTimeout: number
   private readonly maxReconnectDelay: number
@@ -164,6 +174,7 @@ export class WsRpcClient implements RpcClient {
     this.workspaceId = opts?.workspaceId
     this.webContentsId = opts?.webContentsId
     this.token = opts?.token
+    this.tokenProvider = opts?.tokenProvider
     this.clientCapabilities = opts?.clientCapabilities ?? []
     this.requestTimeout = opts?.requestTimeout ?? REQUEST_TIMEOUT_MS
     this.maxReconnectDelay = opts?.maxReconnectDelay ?? 30_000
@@ -402,6 +413,39 @@ export class WsRpcClient implements RpcClient {
       try { oldWs.close() } catch { /* best effort */ }
     }
 
+    if (this.tokenProvider) {
+      const attempt = ++this.tokenAttempt
+      this.tokenProvider().then(
+        (token) => {
+          if (this.destroyed || attempt !== this.tokenAttempt) return
+          this.token = token
+          this.openSocket()
+        },
+        (error: unknown) => {
+          if (this.destroyed || attempt !== this.tokenAttempt) return
+          this.tokenUnavailable(error)
+        },
+      )
+      return
+    }
+    this.openSocket()
+  }
+
+  /** The attempt's token could not be had (`tokenProvider` failed): the attempt fails, and the backoff tries again. */
+  private tokenUnavailable(error: unknown): void {
+    const message = error instanceof Error && error.message ? error.message : 'No token for this connection'
+    const err = this.createConnectionError('auth', message, 'TOKEN_UNAVAILABLE')
+    this.connectError = err
+    this.failReady(err)
+    this.setConnectionState({
+      status: 'failed',
+      lastError: this.toErrorState(err),
+      attempt: this.reconnectAttempt,
+    })
+    if (!this.permanentlyClosed && this.autoReconnect) this.scheduleReconnect()
+  }
+
+  private openSocket(): void {
     this.connectTimer = setTimeout(() => {
       if (!this.connected) {
         const err = this.createConnectionError('timeout', `Connection timeout after ${this.connectTimeout}ms`, 'HANDSHAKE_TIMEOUT')

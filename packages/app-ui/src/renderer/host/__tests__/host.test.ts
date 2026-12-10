@@ -5,7 +5,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { getAppHost, hostOffersMethod, hostShowsSavedFiles, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities, useWorkspaceAccess } from '../index'
 import { createConsoleLogger, NOOP_CRASH_REPORTER } from '../console'
-import { CLOUD_LIVE_VIEW_METHODS, createDesktopHost, DESKTOP_CAPABILITIES, desktopFilesPlatform } from '../desktop'
+import { CLOUD_LIVE_VIEW_METHODS, createDesktopCapabilities, createDesktopHost, DESKTOP_CAPABILITIES, desktopFilesPlatform, isMethodOfferedInCloud } from '../desktop'
+import { CHANNEL_MAP } from '../../../transport/channel-map'
+import { isLocalOnly } from '@nexgile/shared/protocol'
+import { isAvailableOnRunner } from '@nexgile/shared/protocol/cloud-availability'
 import { createTestHost, TEST_CAPABILITIES } from '../test'
 import { BROWSER_PAGE_CAPABILITIES, createBrowserPageHost } from '../browser-page'
 import type { AppHost, HostCapabilities, HostCapabilityFlag, HostLogger } from '../types'
@@ -264,7 +267,9 @@ describe('the desktop host', () => {
     g.window = { electronAPI: api }
     const host = createDesktopHost()
     expect(host.api).toBe(api as unknown as ElectronAPI)
-    expect(host.capabilities).toBe(DESKTOP_CAPABILITIES)
+    // HND-05: they follow the window's workspace; with a local one (here no cloud workspace) every capability
+    for (const flag of FLAGS) expect(host.capabilities[flag]).toBe(true)
+    expect(host.capabilities.providerHost).toBe('desktop')
     expect('hotkeyDefaults' in host).toBe(false)
     expect(host.hotkeyDefaults).toBeUndefined()
   })
@@ -336,5 +341,51 @@ describe('the test host', () => {
     off()
     host.rpc.emit('session:event', { type: 'y' })
     expect(seen).toEqual([[{ type: 'x' }]])
+  })
+})
+
+describe('the desktop in a cloud workspace (HND-05)', () => {
+  const CLOUD = { apiUrl: 'https://cloud.example', orgId: 'o', orgName: 'Acme', workspaceId: 'w' }
+
+  test('with a local workspace the capabilities are the desktop ones', () => {
+    const caps = createDesktopCapabilities(() => null)
+    for (const flag of FLAGS) expect(caps[flag]).toBe(DESKTOP_CAPABILITIES[flag])
+    expect(caps.providerHost).toBe('desktop')
+    for (const method of Object.keys(CHANNEL_MAP)) expect([method, caps.isMethodAvailable(method as never)]).toEqual([method, DESKTOP_CAPABILITIES.isMethodAvailable(method as never)])
+    expect(Object.isFrozen(caps)).toBe(true)
+  })
+
+  test('the hidden methods are derived from RUN-10\'s table: LOCAL_ONLY or offered on the runner', () => {
+    let cloud: typeof CLOUD | null = CLOUD
+    const caps = createDesktopCapabilities(() => cloud)
+    const hidden: string[] = []
+    for (const [method, entry] of Object.entries(CHANNEL_MAP)) {
+      const offered = isLocalOnly(entry.channel) || isAvailableOnRunner(entry.channel)
+      expect([method, isMethodOfferedInCloud(method as never)]).toEqual([method, offered])
+      expect([method, caps.isMethodAvailable(method as never)]).toEqual([method, offered && !CLOUD_LIVE_VIEW_METHODS.has(method as never)])
+      if (!offered) hidden.push(method)
+    }
+    expect(hidden.length).toBeGreaterThan(0)
+    // A method the preload answers itself is not hidden
+    expect(caps.isMethodAvailable('performOAuth')).toBe(true)
+    // The flags about this computer are off and the agent runs in the cloud; they come back with a local workspace
+    expect([caps.localFolders, caps.nativeDialogs, caps.languageServers, caps.debugger, caps.editorExtensions, caps.officeAddins, caps.computerUse, caps.localOAuthCallback]).toEqual(Array(8).fill(false))
+    expect(caps.terminal).toBe(isAvailableOnRunner('terminal:open'))
+    expect([caps.windowControls, caps.appUpdates, caps.osNotifications, caps.browserPane]).toEqual([true, true, true, true])
+    expect(caps.providerHost).toBe('cloud')
+    cloud = null
+    expect(caps.localFolders).toBe(true)
+    expect(caps.providerHost).toBe('desktop')
+    expect(caps.isMethodAvailable(hidden[0] as never)).toBe(true)
+  })
+
+  test('createDesktopHost reads the window\'s cloud workspace from the preload', () => {
+    let cloud: typeof CLOUD | null = null
+    g.window = { electronAPI: { getActiveCloudWorkspace: () => cloud } }
+    const host = createDesktopHost()
+    expect(host.capabilities.providerHost).toBe('desktop')
+    cloud = CLOUD
+    expect(host.capabilities.providerHost).toBe('cloud')
+    expect(host.capabilities.localFolders).toBe(false)
   })
 })

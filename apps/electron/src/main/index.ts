@@ -648,6 +648,11 @@ app.whenReady().then(async () => {
         ?? craftyController?.workspaceForWebContents(e.sender.id)
         ?? ''
     })
+    // HND-05: the window's workspace when it is a cloud workspace (its target, no token), else null
+    ipcMain.on('__get-workspace-cloud', (e) => {
+      const id = windowManager?.getWorkspaceForWindow(e.sender.id)
+      e.returnValue = (id ? getWorkspaceByNameOrId(id)?.cloud : null) ?? null
+    })
 
     // Sandboxed-preload bridge (issue #9): shell actions and the OAuth callback
     // server run here because the main window's preload is sandboxed.

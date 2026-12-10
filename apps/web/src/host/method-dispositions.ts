@@ -112,8 +112,10 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   signOutCloudAccount: REPLACED,
   setCloudAddress: REPLACED,
   onCloudSpecsChanged: REPLACED,
-  // cloudAccount (1): the cloud workspaces the desktop may open (HND-05); the web app lists them itself
+  // cloudAccount (3): the cloud workspaces the desktop may open (HND-05); the web app lists them itself
   listCloudWorkspaces: REPLACED,
+  signInToCloudAccount: REPLACED,
+  addCloudWorkspace: REPLACED,
   // workItems (8): the desktop's Work items view runs items on this computer (HND-03); the web app has SPC-10's pages
   listWorkItems: REPLACED,
   getWorkItem: REPLACED,
@@ -538,6 +540,9 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   removeWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', until: 'WEB-04', note: 'Cloud workspaces are removed in the workspace list.' },
   transferSessionToWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'Moving a session between workspaces on the computer.' },
   onTransferProgress: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'Moving a session between workspaces on the computer.' },
+  // HND-05: which of the desktop's workspaces is a cloud workspace opened from Nexgile Cloud; the web app is always in one
+  getActiveCloudWorkspace: { kind: 'hidden', reason: 'desktop-only', note: 'Whether the desktop window shows a cloud workspace.' },
+  onActiveCloudWorkspaceChanged: { kind: 'hidden', reason: 'desktop-only', note: 'Whether the desktop window shows a cloud workspace.' },
 } as const satisfies Record<PreloadOnlyMethod, Disposition>
 
 /**

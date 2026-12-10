@@ -9,8 +9,8 @@
  * through a `SessionSandbox` with the forced settings (`NEXGILE_SANDBOX_REQUIRED=1`): the command's folder (and a
  * thread's worktree) writable, the config folder and credential folders hidden as on the desktop, and the runner's
  * own files hidden too (`runnerHiddenPaths`): `/run/nexgile` (a small tmpfs, the Git credential socket bound back
- * into it), `/run/nexgile-bootstrap`, `/run/nexgile-dev`, the volume's identity and lease files and the Claude CLI's
- * folder. A command gets its own PID and network namespace; in `limited` mode the session's egress proxy, through
+ * into it), `/run/nexgile-bootstrap`, `/run/nexgile-dev`, the image's Git shim folder (RUN-21), the volume's
+ * identity and lease files and the Claude CLI's folder. A command gets its own PID and network namespace; in `limited` mode the session's egress proxy, through
  * a Unix-socket bridge, is its only way out.
  *
  * The environment a command gets: the one it would have had, without any `NEXGILE_RUNNER_*` variable, a GitHub
@@ -52,6 +52,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
   const inFolder = (file: string) => folders.some(folder => file.startsWith(`${folder}/`))
   return [
     ...folders,
+    // The image's Git shim (RUN-21): a command's own `git` is the real one, not a shim whose socket it cannot reach
+    '/opt/nexgile/git-sandbox',
     posix.join(paths.dataDir, '.nexgile-volume.json'),
     posix.join(paths.dataDir, '.lease'),
     posix.join(paths.homeDir, '.claude'),

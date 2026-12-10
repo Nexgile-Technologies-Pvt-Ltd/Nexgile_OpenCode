@@ -297,9 +297,10 @@ export const TABLE_FILES: Record<string, TableFile> = {
   },
   // WEB-17: the shared AI connections (never the key or its last characters), their workspaces and the policy.
   org_ai_connections: {
-    columns: ['id', 'org_id', 'slug', 'name', 'provider_type', 'preset_id', 'base_url', 'models', 'default_model', 'workspace_scope', 'version', 'created_by', 'updated_by', 'created_at', 'updated_at'],
+    columns: ['id', 'org_id', 'slug', 'name', 'provider_type', 'preset_id', 'base_url', 'models', 'default_model', 'workspace_scope', 'version', 'created_by', 'updated_by', 'created_at', 'updated_at', 'last_error_code', 'last_error_at', 'last_error_workspace_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_org_ai_connections')<Row>`
-      select id, org_id, slug, name, provider_type, preset_id, base_url, models, default_model, workspace_scope, version, created_by, updated_by, created_at, updated_at
+      select id, org_id, slug, name, provider_type, preset_id, base_url, models, default_model, workspace_scope, version, created_by, updated_by, created_at, updated_at,
+        last_error_code, last_error_at, last_error_workspace_id
       from org_ai_connections where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },

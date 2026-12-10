@@ -1,6 +1,7 @@
 /** HND-05: the pure parts of token connections (token.ts); the sockets are in test/gateway-token.integration.ts. */
 import { describe, expect, test } from 'bun:test'
 import { PROTOCOL_VERSION } from '@nexgile/shared/protocol'
+import { cloudWorkspaceRpcUrl } from '@nexgile/shared/cloud/config'
 import { VERIFY_OUTCOMES } from '../oauth/metrics.ts'
 import { TOKEN_HANDSHAKE_FAILURES } from './metrics.ts'
 import { hasTokenInQuery, msUntilExpiry, readTokenHandshake, TOKEN_HANDSHAKE_MAX_BYTES, tokenFailure, wantsTokenConnection } from './token.ts'
@@ -71,4 +72,17 @@ test('msUntilExpiry: the token expiry in seconds, from now in milliseconds; neve
   expect(msUntilExpiry(1_000, 940_000)).toBe(60_000)
   expect(msUntilExpiry(1_000, 1_000_000)).toBe(0)
   expect(msUntilExpiry(1_000, 2_000_000)).toBe(0)
+})
+
+describe("the desktop's gateway address (HND-05)", () => {
+  test('asks for a token connection, carries no token, and is the cookie path with the marker', () => {
+    const orgId = '01936f3c-7a2b-7c4d-8e5f-60718293a4b1'
+    const workspaceId = '01936f3c-7a2b-7c4d-8e5f-60718293a4c1'
+    const url = new URL(cloudWorkspaceRpcUrl('https://cloud.example/', orgId, workspaceId))
+    expect(url.href).toBe(`wss://cloud.example/api/v1/orgs/${orgId}/workspaces/${workspaceId}/rpc?auth=token`)
+    expect(wantsTokenConnection(url)).toBe(true)
+    expect(hasTokenInQuery(url)).toBe(false)
+    expect(cloudWorkspaceRpcUrl('http://localhost:5180', orgId, workspaceId)).toStartWith('ws://localhost:5180/api/v1/')
+    expect(() => cloudWorkspaceRpcUrl('https://cloud.example', '../x', workspaceId)).toThrow('ids')
+  })
 })

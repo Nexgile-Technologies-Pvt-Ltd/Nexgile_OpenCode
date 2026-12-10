@@ -17,9 +17,9 @@ import { pathWithout, type LaunchOutcome, type RunnerSandboxPaths } from '../san
 import type { GitSandboxHostConfig, GitSandboxHostMessage } from './host.ts'
 import { PLAN_SOCKET_NAME, type GitCallOutcome } from './server.ts'
 import { SHIM_PROBE_FLAG } from './shim.ts'
-import { findRealGit, gitSandboxDir } from './settings.ts'
+import { findRealGit, gitSandboxDir, preinstalledShimDir } from './settings.ts'
 
-export { findRealGit, gitSandboxDir, gitSandboxSettings } from './settings.ts'
+export { findRealGit, gitSandboxDir, gitSandboxSettings, IMAGE_SHIM_DIR, preinstalledShimDir, RUN_GIT_SANDBOX_DIR } from './settings.ts'
 
 const HOST_ENTRY = join(import.meta.dir, 'host.ts')
 /** How long the sandbox process may take to answer `ready`. */
@@ -56,6 +56,8 @@ export interface StartRunnerGitSandboxOptions {
   dir?: string
   /** Default: this process's runtime. */
   runtime?: string
+  /** Where a shim written at build time may be (default `IMAGE_SHIM_DIR`): used when it matches `dir` and `runtime`. */
+  imageShimDir?: string
   /** The runner's `platform` mode: the sandbox process must be non-dumpable too. */
   requireNonDumpable?: boolean
 }
@@ -74,10 +76,10 @@ export function hostEnvironment(env: NodeJS.ProcessEnv, dropped: ReadonlySet<str
 export async function startRunnerGitSandbox(opts: StartRunnerGitSandboxOptions): Promise<RunnerGitSandbox> {
   const env = opts.env ?? process.env
   const dir = opts.dir ?? gitSandboxDir(opts.cfg.homeDir)
-  const binDir = join(dir, 'bin')
-  const socketPath = join(dir, PLAN_SOCKET_NAME)
   const runtime = opts.runtime ?? process.execPath
-  const realGit = findRealGit(env.PATH, [binDir])
+  const binDir = preinstalledShimDir(dir, runtime, opts.imageShimDir) ?? join(dir, 'bin')
+  const socketPath = join(dir, PLAN_SOCKET_NAME)
+  const realGit = findRealGit(env.PATH, [binDir, join(dir, 'bin')])
   if (!realGit) throw new Error('git is not on PATH, so the runner\'s Git cannot run')
   const paths: RunnerSandboxPaths = {
     dataDir: opts.cfg.dataDir,
@@ -92,6 +94,7 @@ export async function startRunnerGitSandbox(opts: StartRunnerGitSandboxOptions):
   const config = (): GitSandboxHostConfig => ({
     v: 1,
     dir,
+    binDir,
     realGit,
     runtime,
     paths,
