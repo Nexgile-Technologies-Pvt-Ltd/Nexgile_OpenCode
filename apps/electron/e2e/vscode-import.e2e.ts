@@ -168,7 +168,8 @@ test('imports VS Code settings and keybindings, and they apply in the editor, te
   await expect.poll(() => editorText(window)).toMatch(/^const a = 1\s+const b = 2\s*$/)
 
   // editor.tabSize 2 with spaces, and files.trimTrailingWhitespace on save
-  await window.keyboard.press(`${MOD}+End`)
+  // The document's end: Ctrl+End, on macOS Cmd+Down (Cmd+End does nothing there: macOS e2e, run 48471393456)
+  await window.keyboard.press(isMac ? 'Meta+ArrowDown' : 'Control+End')
   await window.keyboard.press('Tab')
   await window.keyboard.type('x   ')
   await window.keyboard.press(`${MOD}+s`)

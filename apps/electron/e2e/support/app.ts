@@ -173,7 +173,8 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   // The app asks for 1400 x 900, which Linux's 1440 x 900 xvfb screen gives. The macOS and Windows runner screens are
   // 1024 x 768 (work areas 1024 x 677 and 1024 x 720) and the window was cut to that, so side panels covered the chat
   // and its buttons there (DSK-12, branch runs 46649632011 and 46655890748). A size set after the window opens is
-  // kept (on macOS the width; the height stays within the work area).
+  // kept on Windows; macOS 26 cuts it to the screen unless the window may be larger than the screen, which the app
+  // allows under NEXGILE_E2E (window-manager.ts, run 48471393456).
   await app.evaluate(({ BrowserWindow, screen }) => {
     const win = BrowserWindow.getAllWindows()[0]
     const area = screen.getPrimaryDisplay().workAreaSize
