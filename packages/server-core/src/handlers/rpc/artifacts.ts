@@ -79,6 +79,7 @@ import { ArtifactAiRateLimiter } from '@nexgile/shared/artifacts/ai'
 import { ArtifactCapabilityRateLimiter, isArtifactCapability, isCapabilityDecision } from '@nexgile/shared/artifacts/capabilities'
 import { getArtifactCapabilitiesEnabled, getArtifactsPolicyState, getArtifactsSettings, setArtifactsSettings } from '@nexgile/shared/config/storage'
 import { getManagedSettings } from '@nexgile/shared/managed-settings'
+import { claudeArtifactKeyGrant } from './claude-artifact-key-grant'
 import {
   artifactsSettingsRefusal,
   normalizeKeepVersions,
@@ -791,15 +792,23 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     if (!auth.success) throw new ClaudeArtifactError('ARTIFACT_AUTH_REQUIRED', CLAUDE_ARTIFACT_AUTH_REQUIRED_MESSAGE)
 
     const html = await artifactStandaloneHtml({ workspace, service }, config, read.version.n, content)
-    const published = await publishHtmlAsClaudeArtifact({
-      html,
-      fileStem: config.id,
-      title: config.name,
-      ...(config.description ? { description: config.description } : {}),
-      ...(config.claudeArtifact ? { existingUrl: config.claudeArtifact.url } : {}),
-      model: getMiniModel(connection) ?? getDefaultSummarizationModel(),
-      authEnv: auth.envVars,
-    })
+    // In the cloud runner the CLI gets the key proxy and a token, revoked when the publish ends (RUN-20)
+    const authEnv = { ...auth.envVars }
+    const releaseKeyGrant = await claudeArtifactKeyGrant(authEnv, 'artifacts', connection.slug)
+    let published: Awaited<ReturnType<typeof publishHtmlAsClaudeArtifact>>
+    try {
+      published = await publishHtmlAsClaudeArtifact({
+        html,
+        fileStem: config.id,
+        title: config.name,
+        ...(config.description ? { description: config.description } : {}),
+        ...(config.claudeArtifact ? { existingUrl: config.claudeArtifact.url } : {}),
+        model: getMiniModel(connection) ?? getDefaultSummarizationModel(),
+        authEnv,
+      })
+    } finally {
+      releaseKeyGrant()
+    }
     const now = new Date().toISOString()
     return service.changeRecord(workspace, config.id, (current) => ({
       ...current,

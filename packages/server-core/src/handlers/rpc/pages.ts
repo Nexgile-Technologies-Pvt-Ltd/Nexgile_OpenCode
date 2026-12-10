@@ -7,6 +7,7 @@ import type { HandlerDeps } from '../handler-deps'
 import type { PageActionRequest } from '@nexgile/shared/pages'
 import type { PageActionBroker, PageActionExecutors } from '@nexgile/shared/pages'
 import { assertPageSourceUsable } from '../../pages/source-gate'
+import { claudeArtifactKeyGrant } from './claude-artifact-key-grant'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.pages.GET,
@@ -441,12 +442,20 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
       log.warn(`[pages] Claude artifact auth for ${connection.slug} failed: ${auth.warning}`)
       throw new ClaudeArtifactError('ARTIFACT_AUTH_REQUIRED', CLAUDE_ARTIFACT_AUTH_REQUIRED_MESSAGE)
     }
-    const updated = await publishPageAsClaudeArtifact({
-      workspaceRootPath: workspace.rootPath,
-      pageSlug,
-      model: getMiniModel(connection) ?? getDefaultSummarizationModel(),
-      authEnv: auth.envVars,
-    })
+    // In the cloud runner the CLI gets the key proxy and a token, revoked when the publish ends (RUN-20)
+    const authEnv = { ...auth.envVars }
+    const releaseKeyGrant = await claudeArtifactKeyGrant(authEnv, 'pages', connection.slug)
+    let updated: Awaited<ReturnType<typeof publishPageAsClaudeArtifact>>
+    try {
+      updated = await publishPageAsClaudeArtifact({
+        workspaceRootPath: workspace.rootPath,
+        pageSlug,
+        model: getMiniModel(connection) ?? getDefaultSummarizationModel(),
+        authEnv,
+      })
+    } finally {
+      releaseKeyGrant()
+    }
     log.info(`[pages] published ${pageSlug} as Claude artifact ${updated.claudeArtifact?.url}`)
     deps.sessionManager.notifyConfigFileChange(workspace.rootPath, `artifacts/${pageSlug}/page.json`)
     await broadcastChanged(workspaceId, workspace.rootPath)

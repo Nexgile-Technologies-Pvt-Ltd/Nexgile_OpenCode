@@ -123,6 +123,8 @@ export type RunnerLogEvent =
   | 'sandbox.launch_refused'
   | 'runner.git_sandbox'
   | 'git.sandbox_refused'
+  | 'runner.key_proxy'
+  | 'key_proxy.refused'
   | 'sandbox.file_tool_refused'
   // The artifact pages (artifacts.ts, RUN-15): kinds, results, times and sizes, never a name, a document or a page's content
   | 'runner.artifact_pages'

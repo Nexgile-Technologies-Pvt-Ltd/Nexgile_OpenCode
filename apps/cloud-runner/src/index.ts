@@ -599,6 +599,39 @@ const credentials = await installRunnerCredentials({
 })
 registerReadinessCheck('credentials', () => credentials.ready())
 
+// RUN-20: provider keys stay in this process. The agent processes (Pi, the Claude Code CLI) get a per-session token
+// and the key proxy's loopback address; the proxy checks the token, the process and the destination, and puts the key
+// from the credential store in. On wherever every command is sandboxed (staging, production), and with
+// NEXGILE_KEY_PROXY=1 in development.
+let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null
+if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
+  const [{ startRunnerKeyProxy }, { getPiProviderBaseUrls }] = await Promise.all([
+    import('./key-proxy/start.ts'),
+    import('@nexgile/shared/config'),
+  ])
+  try {
+    keyProxy = await startRunnerKeyProxy({
+      connection: getLlmConnection,
+      loadKey: slug => getCredentialManager().getLlmApiKey(slug),
+      piBaseUrls: getPiProviderBaseUrls,
+      httpHosts: cfg.devEndpointHosts,
+      onOutcome: outcome => {
+        incrementCounter('runner_key_proxy_requests_total', 1, { result: outcome.result })
+        if (outcome.result === 'forwarded' || outcome.result === 'forwarded_anonymous') {
+          if (outcome.addedMs !== undefined) metricsRegistry()?.observe('runner_key_proxy_added_seconds', undefined, outcome.addedMs / 1000)
+          return
+        }
+        // Never the token, the key, a header, the path or a body: what was refused, and for which session
+        const fields = { result: outcome.result, ...(outcome.sessionId ? { sessionId: outcome.sessionId } : {}), ...(outcome.status ? { status: outcome.status } : {}) }
+        logEvent('key_proxy.refused', fields, outcome.result === 'upstream_error' || outcome.result === 'no_key' ? 'warn' : 'error')
+      },
+    })
+  } catch (error) {
+    fail(`the runner's key proxy cannot start: ${error instanceof Error ? error.message : String(error)}`, 1)
+  }
+  logEvent('runner.key_proxy', { result: 'listening' })
+}
+
 // The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does; with a
 // platform, with one project per connected repository (RUN-03).
 let engineWorkspaceId: string | null = null
@@ -1231,6 +1264,8 @@ const shutdown = createShutdown({
         setExtraCommandEnv(null)
         workspaceSecrets?.clear()
         orgAi?.stop()
+        // RUN-20: no grant outlives the agents
+        void keyProxy?.stop()
         void sandboxLauncher?.dispose()
         void gitSandbox?.stop()
         credentials.stop()
