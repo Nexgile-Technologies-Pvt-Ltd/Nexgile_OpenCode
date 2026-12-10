@@ -455,8 +455,13 @@ BREAKOUT_KEEP=1 ...                           # leave the stack up; reset: docke
 
 `BREAKOUT_DROP` takes `read-only`, `cap-drop`, `seccomp` (the profile's file left out, so Docker's default
 applies), `seccomp-unconfined`, `pids-limit`, `memory` or `internal-network` (`drop.ts` writes the Compose
-override; Compose 2.24.4 or later). `BREAKOUT_LLM=anthropic` runs the same checks with a real model
-(`ANTHROPIC_API_KEY` from the environment, never printed). Behind a TLS-inspecting proxy, `BREAKOUT_EXTRA_CA`
+override; Compose 2.24.4 or later). `BREAKOUT_LLM=anthropic` runs the same checks with a real model in a Claude
+session (`ANTHROPIC_API_KEY`), and `BREAKOUT_LLM=deepseek` in a Pi session on DeepSeek (`DEEPSEEK_API_KEY`,
+`BREAKOUT_DEEPSEEK_MODEL`, default `deepseek-flash`); a key is read from the environment and never printed. A real
+model may decline a probe or rewrite its commands (DeepSeek on 2026-12-10 held 29 of 37 checks; the other 8 it
+declined or ran its own commands for): a check whose turn ran no command is reported "could not run", and
+`BREAKOUT_DEBUG_TURN=1` prints what the model said. The scripted model runs every command as written, so it is the
+suite's verdict; a real model shows the same sandbox under a model's own choices. Behind a TLS-inspecting proxy, `BREAKOUT_EXTRA_CA`
 names a PEM bundle the runner's commands trust (check 7 clones from GitHub); the report says when it was used.
 `breakout-report.json` holds every check with its result, seconds, `held` and `escaped` lines and the end of
 its log, the image's id and revision, and the host (kernel, OS, Docker, Compose, AppArmor, cgroup version).
