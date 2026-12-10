@@ -1,0 +1,129 @@
+name: Windows signing
+
+# DSK-02 (docs/release.md "Windows: Authenticode"): signs a Windows build on windows-latest (x64) and windows-11-arm
+# (arm64) through the release's own electron-builder path, with a self-signed code signing certificate made in the job
+# while the company's certificate waits on the owner (#580).
+#
+# scripts/release/test-signing.ts makes the certificate in CurrentUser\My and trusts it in LocalMachine\Root of this
+# runner only (GitHub-hosted, thrown away after the job). The build signs with it through the certificate-store method
+# (NEXGILE_WIN_CERT_SHA1, scripts/release/signing.ts), as a self-hosted release runner with a hardware token would;
+# on Arm it uses the Windows SDK's signtool, since electron-builder's own has no arm64 build. Then:
+# - release.yml's check (verify-signature.ts --require-signed): the installer, the uninstaller in it, Nexgile Code.exe
+#   and the helpers the app starts are signed by the publisher, with a timestamp;
+# - `signtool verify /pa` passes on the installer and Nexgile Code.exe, and fails on a copy of each with one byte
+#   changed; app-update.yml names the publisher, so electron-updater checks an update's signer;
+# - the installer installs the app (per-user, silent), whose executable is signed, and the installed app starts and
+#   chats (installed-package.e2e.ts).
+#
+# The certificate never signs a release: test-signing.ts runs only with NEXGILE_TEST_SIGNING=1 on a GitHub-hosted
+# runner and outside release.yml, scripts/build.ts refuses --release while NEXGILE_TEST_SIGNING=1 is set, and no job
+# here has an environment or a secret (scripts/__tests__/test-signing.test.ts, windows-signing-workflow.test.ts).
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 4 * * 2" # Tuesdays 04:37 UTC
+  push:
+    branches: [main]
+    paths:
+      - scripts/release/signing.ts
+      - scripts/release/test-signing.ts
+      - scripts/release/verify-signature.ts
+      - scripts/build/win32.ts
+      - apps/electron/electron-builder.yml
+      - .github/workflows/windows-signing.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-signing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sign:
+    name: Sign, verify and install (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+          - os: windows-11-arm
+            arch: arm64
+    env:
+      NEXGILE_TEST_SIGNING: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Writes NEXGILE_WIN_CERT_SHA1 and NEXGILE_WIN_PUBLISHER_NAME to GITHUB_ENV
+      - name: Make a self-signed code signing certificate, trusted on this runner only
+        shell: bash
+        run: bun scripts/release/test-signing.ts cert --github-env "$GITHUB_ENV"
+
+      - name: Build, signed through the certificate-store method
+        shell: bash
+        run: bun run scripts/build.ts --platform=win32 --arch=${{ matrix.arch }}
+
+      - name: Check signatures (release.yml's check)
+        shell: bash
+        run: bun run scripts/release/verify-signature.ts --platform=win32 --require-signed
+
+      - name: signtool verify /pa, and a copy with one byte changed is refused
+        shell: bash
+        run: bun scripts/release/test-signing.ts check
+
+      - name: Install (per-user, silent)
+        id: install
+        shell: pwsh
+        run: |
+          $installer = Join-Path $PWD "apps/electron/release/Nexgile-Code-${{ matrix.arch }}.exe"
+          Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser' -Wait
+          $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "Nexgile Code.exe was not installed under $env:LOCALAPPDATA\Programs" }
+          $signature = Get-AuthenticodeSignature -LiteralPath $exe.FullName
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -ne "CN=$env:NEXGILE_WIN_PUBLISHER_NAME") {
+            throw "The installed $($exe.FullName) is not signed by $env:NEXGILE_WIN_PUBLISHER_NAME ($($signature.Status): $($signature.StatusMessage))"
+          }
+          Write-Output "Installed $($exe.FullName), signed by $($signature.SignerCertificate.Subject) ($($signature.Status))"
+          "executable=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Start the installed app (installed-package.e2e.ts)
+        shell: bash
+        timeout-minutes: 20
+        run: bun run test:e2e installed-package --retries=0 -g "the installed package is the packaged app|chats through the installed app"
+        env:
+          PLAYWRIGHT_LIST_PRINT_STEPS: "1"
+          NEXGILE_E2E_APP_EXECUTABLE: ${{ steps.install.outputs.executable }}
+          NEXGILE_E2E_PACKAGE_TYPE: nsis
+
+      - name: Remove the test certificate
+        if: ${{ always() && env.NEXGILE_WIN_CERT_SHA1 != '' }}
+        shell: bash
+        run: bun scripts/release/test-signing.ts remove
+
+      - name: Keep the test output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-signing-${{ matrix.arch }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            apps/electron/e2e/test-results
+            apps/electron/e2e/blob-report
