@@ -20,7 +20,9 @@ If the menu has no **Service status**, the status page is not on yet: write to u
 - **By email:** [support@nexgile.com](mailto:support@nexgile.com).
 - **During the beta:** the shared channel named in your welcome message reaches the same people.
 
-**Help > Documentation** opens this page and the other help pages.
+**Help > Documentation** opens this page and the other help pages. To start with Specs, read
+[Getting started with Specs](./specs-getting-started.md); the [docs home](./index.md#cloud-and-specs) lists every
+Cloud and Specs page.
 
 Write from the email address you sign in with. For anything that changes or reveals something about your account or
 organisation, we can act only for its owner: see [Who we act for](#who-we-act-for).
