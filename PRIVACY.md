@@ -10,7 +10,7 @@ This policy explains what data the Nexgile Code desktop app ("the app"), publish
 - Your API keys and sign-in tokens are stored encrypted on your computer, with the key kept in your OS keychain (macOS Keychain, Windows DPAPI, or the Linux Secret Service) when one is available.
 - The app talks to the AI provider **you** choose. Your prompts and the files you share with the agent go to that provider, under that provider's terms.
 - Crash reports are **off** until you turn them on. Apart from them, the app contacts Nexgile only to check for updates (and to load the online help pages you open).
-- Two requests go to Google that you did not choose: the app's fonts and, on Linux and Windows, a spell check dictionary. See [Requests to Google](#requests-to-google).
+- One request goes to Google that you did not choose: on Linux and Windows, a spell check dictionary. See [Requests to Google](#requests-to-google).
 - Nexgile does not sell data, show ads, or run analytics in the app.
 
 ## Data stored on your computer
@@ -35,10 +35,11 @@ The app is a client for AI models and tools that you connect:
 
 ## Requests to Google
 
-Electron, the framework the app is built on, and the app's windows make two requests to Google that you do not choose. Neither carries your work, your settings or an ID of your installation; Google sees your IP address, as any web server does.
+Electron, the framework the app is built on, makes one request to Google that you do not choose. It carries none of your work, your settings or an ID of your installation; Google sees your IP address, as any web server does.
 
-- **Fonts.** The app's windows load the Inter and JetBrains Mono fonts from Google Fonts (`fonts.googleapis.com` and `fonts.gstatic.com`), unless they are already cached.
 - **Spell check dictionary.** On Linux and Windows, Electron downloads the spell check dictionary for your language from Google's servers (`redirector.gvt1.com`) into the `Dictionaries` folder of the OS app-data folder, when it does not have it yet. macOS uses its own spell checker.
+
+The app's fonts (Inter and JetBrains Mono) ship with the app, so its windows ask no font host for them.
 
 ## Crash reports (opt-in)
 

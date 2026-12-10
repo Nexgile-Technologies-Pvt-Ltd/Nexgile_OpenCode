@@ -1,7 +1,7 @@
 /**
- * The self-hosted fonts (WEB-10 step 5, src/fonts.css): the same faces as the desktop's Google
- * Fonts link, each file from the pinned packages with the package's own unicode-range, and no
- * third-party URL; plus the licence notice the build ships beside them.
+ * The self-hosted fonts (WEB-10 step 5, packages/ui's styles/fonts.css, which the desktop's windows
+ * load too): Inter and JetBrains Mono, each file from the pinned packages with the package's own
+ * unicode-range, and no third-party URL; plus the licence notice the build ships beside them.
  */
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -11,7 +11,8 @@ import { cssExternalUrls } from '../../build/csp-plugin'
 import { fontNotices } from '../../build/font-notices'
 
 const SRC = resolve(import.meta.dir, '..')
-const css = readFileSync(join(SRC, 'fonts.css'), 'utf8')
+const FONTS_CSS = resolve(SRC, '../../../packages/ui/src/styles/fonts.css')
+const css = readFileSync(FONTS_CSS, 'utf8')
 const require = createRequire(join(SRC, 'noop.js'))
 const packageDir = (name: string) => dirname(require.resolve(`${name}/package.json`))
 
@@ -78,8 +79,9 @@ describe('fonts.css', () => {
     expect(cssExternalUrls(css)).toEqual([])
   })
 
-  test('the shell entry imports it', () => {
-    expect(readFileSync(join(SRC, 'main.tsx'), 'utf8')).toContain("import './fonts.css'")
+  test('the shell entry imports it, through the package export that names this file', () => {
+    expect(readFileSync(join(SRC, 'main.tsx'), 'utf8')).toContain("import '@nexgile/ui/styles/fonts.css'")
+    expect(require.resolve('@nexgile/ui/styles/fonts.css')).toBe(FONTS_CSS)
   })
 })
 
