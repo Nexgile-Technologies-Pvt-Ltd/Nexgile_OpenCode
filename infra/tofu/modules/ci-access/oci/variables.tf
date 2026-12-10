@@ -48,6 +48,30 @@ variable "max_session_seconds" {
   }
 }
 
+variable "dr_drill_permissions" {
+  description = "OPS-06: what the role of the DR drill workflow (.github/workflows/dr-drill.yml, GitHub environment <env>-dr-drill) may do: the drill job's starter_permissions (scheduled-job), which start that job and read its log, and nothing else. Empty: no such role. Staging only (production's drills are run from the DR account). On AWS IAM statements."
+  type = list(object({
+    sid       = string
+    actions   = list(string)
+    resources = list(string)
+    effect    = optional(string, "Allow")
+    conditions = optional(list(object({
+      test     = string
+      variable = string
+      values   = list(string)
+    })), [])
+  }))
+  default = []
+  validation {
+    condition     = var.env == "staging" || length(var.dr_drill_permissions) == 0
+    error_message = "Only staging has a DR drill workflow role; production's drills run from the DR account (docs/cloud/backups.md)."
+  }
+  validation {
+    condition     = alltrue([for p in var.dr_drill_permissions : can(regex("^[A-Za-z0-9]+$", p.sid)) && length(p.actions) > 0 && length(p.resources) > 0 && !contains(p.actions, "*") && !contains(p.resources, "*") && contains(["Allow", "Deny"], p.effect)])
+    error_message = "Each dr_drill_permissions statement needs a sid of letters and digits, actions and resources (never *), and Allow or Deny."
+  }
+}
+
 variable "oci" {
   description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
   type = object({

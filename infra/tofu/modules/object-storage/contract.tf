@@ -8,6 +8,9 @@ locals {
   conformance = can(regex("^conf[a-z0-9]{1,6}$", var.env))
 
   bucket_names = { for k, b in var.buckets : k => "${var.name_prefix}-${var.env}-${k}" }
+  # OPS-06: the objects bucket's replica in replica_region, where the cloud
+  # replicates between buckets.
+  replica_name = "${var.name_prefix}-${var.env}-objects-replica"
 
   # The settings an implementation applies and `storage.ts check` (PLT-17) reads back.
   bucket_settings = { for k, b in var.buckets : k => {

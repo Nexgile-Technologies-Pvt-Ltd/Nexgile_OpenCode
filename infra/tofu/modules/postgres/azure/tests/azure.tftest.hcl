@@ -54,7 +54,8 @@ variables {
     "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-staging/providers/Microsoft.Network/virtualNetworks/nexgile-staging/subnets/nexgile-staging-private-eastus2-1",
     "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-staging/providers/Microsoft.Network/virtualNetworks/nexgile-staging/subnets/nexgile-staging-private-eastus2-2",
   ]
-  allowed_from = ["/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-staging/providers/Microsoft.Network/applicationSecurityGroups/nexgile-staging-api"]
+  allowed_from  = ["/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-staging/providers/Microsoft.Network/applicationSecurityGroups/nexgile-staging-api"]
+  backup_region = "centralus"
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "cloud"
@@ -72,8 +73,8 @@ run "private_encrypted_and_recoverable" {
     error_message = "Storage and backups use the data key, and the server's identity may use that key alone."
   }
   assert {
-    condition     = azurerm_postgresql_flexible_server.this.backup_retention_days == 14 && length(azurerm_postgresql_flexible_server.this.high_availability) == 0 && azurerm_postgresql_flexible_server.this.storage_mb == 65536
-    error_message = "Staging keeps 14 days of point-in-time recovery, has no standby, and 50 GB rounds up to 64 GiB."
+    condition     = azurerm_postgresql_flexible_server.this.backup_retention_days == 35 && length(azurerm_postgresql_flexible_server.this.high_availability) == 0 && azurerm_postgresql_flexible_server.this.storage_mb == 65536
+    error_message = "Staging keeps 35 days of backups and point-in-time recovery (OPS-06), has no standby, and 50 GB rounds up to 64 GiB."
   }
   assert {
     condition     = azurerm_postgresql_flexible_server_configuration.this["azure.extensions"].value == "CITEXT" && azurerm_postgresql_flexible_server_configuration.this["require_secure_transport"].value == "on" && azurerm_postgresql_flexible_server_configuration.this["ssl_min_protocol_version"].value == "TLSv1.2"
@@ -152,5 +153,14 @@ run "ids_known_only_after_apply_still_plan" {
   command = plan
   module {
     source = "./tests/unknown-ids"
+  }
+}
+
+# OPS-06 step 3 (docs/cloud/backups.md)
+run "backups_kept_35_days_in_geo_redundant_storage" {
+  command = plan
+  assert {
+    condition     = azurerm_postgresql_flexible_server.this.backup_retention_days == 35 && azurerm_postgresql_flexible_server.this.geo_redundant_backup_enabled
+    error_message = "35 days of backups and point-in-time restores, copied to the paired region."
   }
 }

@@ -47,3 +47,8 @@ alert_recipients   = []   # the ops email and the on-call channel (OPS-04)
 # OPS-02 step 8: the IAM roles of IAM Identity Center's permission sets for the
 # operators and the support people Aryan names (#580).
 access = { operator_principals = [], support_principals = [] }
+
+# OPS-06: image set in M3 to the cloud-backup image by digest (then OPS-03's
+# pipeline); otlp_endpoint is the environment's collector (OPS-04), whose
+# headers are the secret OTEL_EXPORTER_OTLP_HEADERS. dr_drill: the monthly DR drill's job and its workflow role (OPS-06 step 9).
+backups = { image = null, otlp_endpoint = null, dr_drill = true }

@@ -126,3 +126,45 @@ run "a_token_exchange_without_a_client_id_is_refused" {
   }
   expect_failures = [var.oci_token_exchange]
 }
+
+# OPS-06: the staging DR drill workflow's own role.
+run "staging_dr_drill_role_trusts_only_the_dr_drill_environment" {
+  command = plan
+  variables {
+    dr_drill_permissions = [{ sid = "RunDrDrill", actions = ["ecs:RunTask"], resources = ["stub-job:nexgile-staging-dr-drill"] }]
+  }
+  assert {
+    condition     = output.dr_drill_oidc_subject == "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:staging-dr-drill" && output.dr_drill_role_id != ""
+    error_message = "The DR drill role trusts exactly the staging-dr-drill environment of this repository."
+  }
+  assert {
+    condition     = output.dr_drill_role_id != output.deploy_role_id && output.dr_drill_role_id != output.launch_status_role_id
+    error_message = "The DR drill role is its own role, never the deploy or launch-status role."
+  }
+}
+
+run "no_dr_drill_role_by_default" {
+  command = plan
+  assert {
+    condition     = output.dr_drill_role_id == ""
+    error_message = "Without dr_drill_permissions there is no DR drill role."
+  }
+}
+
+run "production_dr_drill_role_is_refused" {
+  command = plan
+  variables {
+    env                  = "production"
+    github_environment   = "production"
+    dr_drill_permissions = [{ sid = "RunDrDrill", actions = ["ecs:RunTask"], resources = ["stub-job:nexgile-production-dr-drill"] }]
+  }
+  expect_failures = [var.dr_drill_permissions]
+}
+
+run "dr_drill_wildcard_is_refused" {
+  command = plan
+  variables {
+    dr_drill_permissions = [{ sid = "All", actions = ["ecs:*", "*"], resources = ["*"] }]
+  }
+  expect_failures = [var.dr_drill_permissions]
+}

@@ -6,7 +6,8 @@
 # explicitly denied reading a secret's value, changing IAM, scheduling a key's
 # deletion and deleting the database or a bucket. OPS-10's launch-status role
 # trusts only <env>-launch-status and may only reach the cluster and read the
-# task's log.
+# task's log. OPS-06's DR drill role (staging only) trusts only <env>-dr-drill
+# and may only start the drill's job and read its log.
 
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
@@ -26,10 +27,10 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 
 data "aws_iam_policy_document" "trust" {
-  for_each = {
+  for_each = merge({
     deploy        = local.oidc_subject
     launch-status = local.launch_status_oidc_subject
-  }
+  }, local.dr_drill ? { dr-drill = local.dr_drill_oidc_subject } : {})
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
@@ -133,10 +134,47 @@ resource "aws_iam_role_policy" "launch_status" {
   policy = data.aws_iam_policy_document.launch_status.json
 }
 
+resource "aws_iam_role" "dr_drill" {
+  count                = local.dr_drill ? 1 : 0
+  name                 = "nexgile-${var.env}-dr-drill"
+  assume_role_policy   = data.aws_iam_policy_document.trust["dr-drill"].json
+  max_session_duration = 3600
+  tags                 = local.tags
+}
+
+data "aws_iam_policy_document" "dr_drill" {
+  count = local.dr_drill ? 1 : 0
+  dynamic "statement" {
+    for_each = var.dr_drill_permissions
+    content {
+      sid       = statement.value.sid
+      effect    = statement.value.effect
+      actions   = statement.value.actions
+      resources = statement.value.resources
+      dynamic "condition" {
+        for_each = statement.value.conditions
+        content {
+          test     = condition.value.test
+          variable = condition.value.variable
+          values   = condition.value.values
+        }
+      }
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "dr_drill" {
+  count  = local.dr_drill ? 1 : 0
+  name   = "dr-drill"
+  role   = aws_iam_role.dr_drill[0].id
+  policy = data.aws_iam_policy_document.dr_drill[0].json
+}
+
 locals {
   outputs = {
     deploy_role_id        = aws_iam_role.deploy.arn
     deploy_principal_id   = aws_iam_role.deploy.arn
     launch_status_role_id = aws_iam_role.launch_status.arn
+    dr_drill_role_id      = local.dr_drill ? aws_iam_role.dr_drill[0].arn : ""
   }
 }

@@ -4,6 +4,7 @@ mock_provider "aws" {
   mock_resource "aws_db_instance" {
     defaults = {
       address = "nexgile-staging-postgres.abc123.us-east-2.rds.amazonaws.com"
+      arn     = "arn:aws:rds:us-east-2:111111111111:db:nexgile-staging-postgres"
       port    = 5432
       master_user_secret = [{
         secret_arn    = "arn:aws:secretsmanager:us-east-2:111111111111:secret:rds!db-0000-AbCdEf"
@@ -22,6 +23,27 @@ mock_provider "aws" {
       region = "us-east-2"
     }
   }
+  mock_resource "aws_kms_key" {
+    defaults = {
+      arn    = "arn:aws:kms:us-west-2:111111111111:key/backup-copies"
+      key_id = "backup-copies"
+    }
+  }
+  mock_resource "aws_backup_vault" {
+    defaults = {
+      arn = "arn:aws:backup:us-west-2:111111111111:backup-vault:nexgile-staging-postgres-copies"
+    }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::111111111111:role/nexgile-staging-postgres-backup"
+    }
+  }
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
 }
 
 variables {
@@ -31,6 +53,7 @@ variables {
   kms_key_id    = "arn:aws:kms:us-east-2:111111111111:key/data"
   subnet_ids    = ["subnet-aaaa", "subnet-bbbb"]
   allowed_from  = ["sg-0aaaaaaaaaaaaaaaa"]
+  backup_region = "us-west-2"
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "cloud"
@@ -87,7 +110,7 @@ run "an_address_range_is_refused" {
   expect_failures = [aws_security_group.this]
 }
 
-run "production_has_a_standby_and_longer_retention" {
+run "production_has_a_standby_and_the_same_retention" {
   command = plan
   variables {
     env            = "production"
@@ -96,9 +119,51 @@ run "production_has_a_standby_and_longer_retention" {
     max_storage_gb = 500
   }
   assert {
-    condition     = aws_db_instance.this.multi_az && aws_db_instance.this.backup_retention_period == 35 && aws_db_instance.this.max_allocated_storage == 500
-    error_message = "Production: Multi-AZ, 35 days of point-in-time recovery, storage autoscaling."
+    condition     = aws_db_instance.this.multi_az && aws_db_instance.this.backup_retention_period == 14 && aws_db_instance.this.max_allocated_storage == 500
+    error_message = "Production: Multi-AZ, 14 days of point-in-time recovery (OPS-06; daily snapshots keep 35), storage autoscaling."
   }
+}
+
+# OPS-06 step 3 (docs/cloud/backups.md)
+run "backups_are_copied_to_the_backup_region_and_kept_35_days" {
+  command = plan
+
+  assert {
+    condition     = aws_db_instance_automated_backups_replication.this[0].region == "us-west-2" && aws_db_instance_automated_backups_replication.this[0].retention_period == 14
+    error_message = "The automated backups and transaction logs are replicated to the backup region for the 14 days of point-in-time recovery."
+  }
+  assert {
+    condition     = aws_kms_key.backup_copies[0].region == "us-west-2" && aws_kms_key.backup_copies[0].enable_key_rotation && aws_kms_key.backup_copies[0].deletion_window_in_days == 30
+    error_message = "The copies are encrypted with a rotated key in the backup region, deleted only after 30 days."
+  }
+  assert {
+    condition     = one(aws_backup_plan.this.rule).schedule == "cron(0 3 * * ? *)" && one(one(aws_backup_plan.this.rule).lifecycle).delete_after == 35
+    error_message = "A daily snapshot at 03:00 UTC, kept 35 days."
+  }
+  assert {
+    condition     = length(one(aws_backup_plan.this.rule).copy_action) == 1 && one(one(one(aws_backup_plan.this.rule).copy_action).lifecycle).delete_after == 35 && aws_backup_vault.copies[0].region == "us-west-2"
+    error_message = "Each daily snapshot is copied to the backup region's vault and kept 35 days there."
+  }
+  assert {
+    condition     = aws_backup_vault.this.kms_key_arn == var.kms_key_id && aws_backup_vault_lock_configuration.this[0].max_retention_days == 35 && aws_backup_vault_lock_configuration.copies[0].min_retention_days == 7
+    error_message = "The vaults use the environment's key and are locked: kept at least 7 and at most 35 days."
+  }
+}
+
+run "the_backup_region_must_be_another_region" {
+  command = plan
+  variables {
+    backup_region = "us-east-2"
+  }
+  expect_failures = [aws_kms_key.backup_copies]
+}
+
+run "staging_needs_a_backup_region" {
+  command = plan
+  variables {
+    backup_region = null
+  }
+  expect_failures = [var.backup_region]
 }
 
 run "outputs_name_the_endpoint_and_the_admin_secret" {
@@ -138,5 +203,23 @@ run "a_conformance_run_leaves_no_snapshot_or_backup" {
   assert {
     condition     = aws_db_instance.this.tags["nexgile:env"] == "conformance"
     error_message = "The database says conformance."
+  }
+  assert {
+    condition     = length(aws_backup_vault_lock_configuration.this) == 0 && aws_backup_vault.this.force_destroy
+    error_message = "A conformance run's vault is not locked, so it can be destroyed."
+  }
+}
+
+run "a_conformance_run_may_skip_the_copies" {
+  command = plan
+  variables {
+    env                 = "confab12cd"
+    deletion_protection = false
+    backup_region       = null
+  }
+
+  assert {
+    condition     = length(aws_db_instance_automated_backups_replication.this) == 0 && length(aws_backup_vault.copies) == 0 && length(one(aws_backup_plan.this.rule).copy_action) == 0
+    error_message = "Without a backup region nothing is copied."
   }
 }

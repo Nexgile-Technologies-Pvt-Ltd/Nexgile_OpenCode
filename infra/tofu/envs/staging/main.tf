@@ -34,6 +34,58 @@ locals {
   internal_tls_secrets = { cert = "INTERNAL_TLS_CERT", key = "INTERNAL_TLS_KEY" }
   # Read only by OPS-03's migration task, never by the api-service.
   migration_secrets = ["DATABASE_MIGRATOR_URL"]
+  # OPS-06: read only by the backup jobs (the dump role's URL, and the
+  # collector's headers).
+  backup_secrets = ["DATABASE_BACKUP_URL", "OTEL_EXPORTER_OTLP_HEADERS"]
+  backup_bucket  = "nexgile-${var.env}-backups"
+  backup_settings = merge({
+    NEXGILE_ENV = var.env
+    }, var.backups.otlp_endpoint == null ? {} : {
+    OTEL_EXPORTER_OTLP_ENDPOINT = var.backups.otlp_endpoint
+  })
+
+  # What the DR drill workflow's role may do to the database (infra/dr/
+  # providers/aws.ts): restore it into nexgile-<env>-drill-*, in its own
+  # subnet group and parameter group, and delete only such an instance that
+  # carries the nexgile:drill tag. None without the drill (staging only).
+  database_arn = "arn:aws:rds:${var.region}:${coalesce(var.account_id, "000000000000")}:db:${module.postgres.identifier}"
+  drill_arns   = "arn:aws:rds:${var.region}:${coalesce(var.account_id, "000000000000")}:db:${module.postgres.identifier}-drill-*"
+  dr_drill_restore_permissions = var.backups.dr_drill ? [
+    {
+      sid        = "SeeTheDatabase"
+      effect     = "Allow"
+      actions    = ["rds:DescribeDBInstances", "rds:DescribeDBInstanceAutomatedBackups", "rds:DescribeDBSnapshots", "rds:ListTagsForResource"]
+      resources  = [local.database_arn, local.drill_arns, "arn:aws:rds:${var.region}:${coalesce(var.account_id, "000000000000")}:auto-backup:*", "arn:aws:rds:${var.region}:${coalesce(var.account_id, "000000000000")}:snapshot:*"]
+      conditions = []
+    },
+    {
+      sid     = "RestoreIntoADrillInstance"
+      effect  = "Allow"
+      actions = ["rds:RestoreDBInstanceToPointInTime", "rds:AddTagsToResource"]
+      resources = [
+        local.database_arn,
+        local.drill_arns,
+        "arn:aws:rds:${var.region}:${coalesce(var.account_id, "000000000000")}:subgrp:${module.postgres.identifier}",
+        "arn:aws:rds:${var.region}:${coalesce(var.account_id, "000000000000")}:pg:${module.postgres.identifier}-16",
+        "arn:aws:rds:${var.region}:${coalesce(var.account_id, "000000000000")}:og:default:postgres-16",
+      ]
+      conditions = []
+    },
+    {
+      sid        = "DeleteOnlyADrillInstance"
+      effect     = "Allow"
+      actions    = ["rds:DeleteDBInstance"]
+      resources  = [local.drill_arns]
+      conditions = [{ test = "StringEquals", variable = "rds:db-tag/nexgile:drill", values = ["true"] }]
+    },
+    {
+      sid        = "UseTheDataKeyThroughRds"
+      effect     = "Allow"
+      actions    = ["kms:CreateGrant", "kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKeyWithoutPlaintext", "kms:ReEncryptFrom", "kms:ReEncryptTo"]
+      resources  = [module.kms.key_ids["data"]]
+      conditions = [{ test = "StringEquals", variable = "kms:ViaService", values = ["rds.${var.region}.amazonaws.com"] }]
+    },
+  ] : []
 }
 
 module "kms" {
@@ -55,21 +107,26 @@ module "network" {
 }
 
 module "registry" {
-  source     = "../../modules/registry/${var.cloud}"
-  env        = var.env
-  kms_key_id = module.kms.key_ids["data"]
-  tags       = local.tags
+  source       = "../../modules/registry/${var.cloud}"
+  env          = var.env
+  repositories = ["platform-api", "cloud-runner", "cloud-backup"]
+  kms_key_id   = module.kms.key_ids["data"]
+  tags         = local.tags
 }
 
 module "secrets" {
   source     = "../../modules/secrets/${var.cloud}"
   env        = var.env
-  names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets)
+  names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets, local.backup_secrets)
   kms_key_id = module.kms.key_ids["data"]
   # platform-api runs as object-storage's identity, which reads its own
-  # secrets and nothing else; the migrator's waits for OPS-03's task.
-  readers = { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => [module.object_storage.platform_api_identity] }
-  tags    = local.tags
+  # secrets and nothing else; the migrator's waits for OPS-03's task. The
+  # backup jobs' secrets are read by ECS for them (their secret_reader).
+  readers = merge(
+    { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => [module.object_storage.platform_api_identity] },
+    { for name in local.backup_secrets : name => concat([module.backup_dump.secret_reader], [for d in module.dr_drill : d.secret_reader]) },
+  )
+  tags = local.tags
 }
 
 module "object_storage" {
@@ -78,6 +135,8 @@ module "object_storage" {
   tags   = local.tags
   # The deploy job's own address, where a site's bucket has a firewall (Azure).
   allowed_cidrs = var.key_store_allowed_cidrs
+  # OPS-06 step 5: objects is copied to the backup region (docs/cloud/backups.md).
+  replica_region = var.backup_region
   buckets = {
     objects = {
       versioning = true
@@ -93,7 +152,8 @@ module "object_storage" {
     }
     web-static = { versioning = true, kms_key_id = module.kms.key_ids["data"] }
     web-frames = { versioning = true, kms_key_id = module.kms.key_ids["data"] }
-    backups    = { versioning = true, kms_key_id = module.kms.key_ids["backups"] }
+    # The dumps' bucket nexgile-<env>-backups is in the backup account
+    # (envs/backup, OPS-06 step 4), not here.
   }
 }
 
@@ -115,7 +175,14 @@ module "api" {
   certificate_id              = module.dns.certificate_ids[local.api_origin_host]
   # driver_settings: what the cloud's storage driver needs besides the buckets
   # (the region on AWS, the account on Azure).
-  env_vars = merge(var.api.settings, module.object_storage.driver_settings, {
+  # replica: OPS-06's copy of objects in the backup region, where PLT-17's
+  # deletion hooks repeat every deletion (none where the bucket keeps its own
+  # second copy).
+  env_vars = merge(var.api.settings, module.object_storage.driver_settings, module.object_storage.replica == null ? tomap({}) : tomap({
+    OBJECT_STORAGE_REPLICA_BUCKET   = module.object_storage.replica.bucket
+    OBJECT_STORAGE_REPLICA_ENDPOINT = module.object_storage.replica.endpoint
+    OBJECT_STORAGE_REPLICA_REGION   = module.object_storage.replica.region
+    }), {
     # PLT-19: required in staging and production; it fills the cloud's defaults.
     NEXGILE_CLOUD                  = var.cloud
     PLATFORM_PUBLIC_URL            = local.public_url
@@ -145,8 +212,13 @@ module "postgres" {
   ha             = var.postgres.ha
   kms_key_id     = module.kms.key_ids["data"]
   subnet_ids     = module.network.private_subnet_ids
-  allowed_from   = [module.api.service_identity]
-  tags           = local.tags
+  # platform-api, the daily dump and the staging drill (which restores next
+  # to it, in the same subnets and groups).
+  allowed_from = concat([module.api.service_identity, module.backup_dump.network_identity], [for d in module.dr_drill : d.network_identity])
+  # OPS-06: 14 days of point-in-time recovery, daily snapshots kept 35 days,
+  # copies in the backup region (docs/cloud/backups.md)
+  backup_region = var.backup_region
+  tags          = local.tags
 }
 
 module "dns" {
@@ -254,7 +326,73 @@ module "ci_access" {
   source             = "../../modules/ci-access/${var.cloud}"
   env                = var.env
   github_environment = var.env
-  tags               = local.tags
+  # OPS-06: the staging DR drill workflow may restore the database into a
+  # drill instance and delete it, start the drill's check job and read its
+  # log, and nothing else.
+  dr_drill_permissions = concat(local.dr_drill_restore_permissions, flatten([for d in module.dr_drill : d.starter_permissions]))
+  tags                 = local.tags
+}
+
+# OPS-06 step 6: the daily dump of the platform database, at 02:00 UTC, by
+# the read-only role nexgile_backup, to nexgile-<env>-backups in the backup
+# account (envs/backup), whose policy lets this job's role write and nothing
+# else (docs/cloud/backups.md).
+module "backup_dump" {
+  source          = "../../modules/scheduled-job/${var.cloud}"
+  env             = var.env
+  name            = "backup-dump"
+  image           = var.backups.image
+  command         = ["bun", "/app/dump-job.js"]
+  schedule        = "0 2 * * *"
+  scratch_gb      = min(200, max(50, var.postgres.storage_gb))
+  timeout_minutes = 180
+  subnet_ids      = module.network.private_subnet_ids
+  env_vars = merge(local.backup_settings, {
+    BACKUP_BUCKET    = local.backup_bucket
+    BACKUP_S3_REGION = var.backup_region
+    BACKUP_WORK_DIR  = "/scratch"
+  })
+  secret_refs = { for name in local.backup_secrets : name => module.secrets.secret_refs[name] }
+  permissions = [
+    {
+      sid       = "WriteDumps"
+      actions   = ["s3:PutObject", "s3:AbortMultipartUpload"]
+      resources = ["arn:aws:s3:::${local.backup_bucket}/dumps/*"]
+    },
+    {
+      # A multipart upload under the backup account's key (SSE-KMS).
+      sid       = "EncryptDumps"
+      actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
+      resources = ["arn:aws:kms:${var.backup_region}:*:key/*"]
+      conditions = [
+        { test = "StringEquals", variable = "kms:ViaService", values = ["s3.${var.backup_region}.amazonaws.com"] },
+        { test = "StringEquals", variable = "kms:EncryptionContext:aws:s3:arn", values = ["arn:aws:s3:::${local.backup_bucket}"] },
+      ]
+    },
+  ]
+  tags = local.tags
+}
+
+# OPS-06 step 10: staging's weekly DR drill. Its workflow (#580 F), signed
+# in with ci_access's dr-drill role, restores the database to a point in time
+# into nexgile-staging-drill-<time> (infra/dr/restore-db.ts), starts this job
+# in the private subnets to check the copy with verify-db as nexgile_backup
+# and report the timings (infra/dr/drill.ts), then deletes the copy. The job
+# itself has no AWS rights: it reads its two secrets and reaches the copy.
+module "dr_drill" {
+  source          = "../../modules/scheduled-job/${var.cloud}"
+  count           = var.backups.dr_drill ? 1 : 0
+  env             = var.env
+  name            = "dr-drill"
+  image           = var.backups.image
+  command         = ["bun", "/app/drill.js"]
+  schedule        = null
+  timeout_minutes = 60
+  scratch_gb      = 21
+  subnet_ids      = module.network.private_subnet_ids
+  env_vars        = local.backup_settings
+  secret_refs     = { for name in local.backup_secrets : name => module.secrets.secret_refs[name] }
+  tags            = local.tags
 }
 
 # OPS-02 step 8: the operator and read-only support roles (Aryan names the

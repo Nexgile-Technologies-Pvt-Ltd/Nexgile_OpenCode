@@ -32,10 +32,12 @@ const MODULES_DIR = join(TOFU_DIR, 'modules')
 const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'network': { inputs: ['env', 'cidr', 'zones'], outputs: ['network_id', 'private_subnet_ids', 'public_subnet_ids', 'runner_subnet_ids', 'runner_subnet_cidrs', 'nat_egress_ips'] },
   'postgres': {
-    inputs: ['env', 'engine_version', 'instance_size', 'storage_gb', 'ha', 'pitr_enabled', 'kms_key_id', 'subnet_ids', 'allowed_from'],
+    // OPS-06: point-in-time recovery and snapshots kept, and the copies in the backup region
+    inputs: ['env', 'engine_version', 'instance_size', 'storage_gb', 'ha', 'pitr_enabled', 'kms_key_id', 'subnet_ids', 'allowed_from', 'pitr_retention_days', 'snapshot_retention_days', 'backup_region'],
     outputs: ['endpoint', 'port', 'admin_secret_ref', 'ca_bundle'],
   },
-  'object-storage': { inputs: ['buckets'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity'] },
+  // OPS-06: objects copied to the backup region (replica: where the copy is, when the cloud keeps it in another bucket)
+  'object-storage': { inputs: ['buckets', 'replica_region'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity', 'replica'] },
   'kms': { inputs: ['purposes'], outputs: ['key_ids'] },
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
   'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'email'], outputs: ['certificate_ids'] },
@@ -51,7 +53,8 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   // OPS-10 adds the launch-status role of the weekly Launch check workflow
-  'ci-access': { inputs: ['repository', 'github_environment'], outputs: ['deploy_role_id', 'launch_status_role_id'] },
+  // OPS-06 adds the role of the staging DR drill workflow, which may only start the drill's job
+  'ci-access': { inputs: ['repository', 'github_environment', 'dr_drill_permissions'], outputs: ['deploy_role_id', 'launch_status_role_id', 'dr_drill_role_id', 'dr_drill_oidc_subject'] },
   // D2: the environment's managed Kubernetes cluster, shared by api-service and runner-hosts.
   'cluster': { inputs: ['kubernetes_version', 'subnet_ids', 'kms_key_id', 'admin_identities', 'deployer_identities', 'api_allowed_cidrs'], outputs: ['cluster_id', 'api_endpoint', 'ca_certificate', 'namespaces'] },
   // OPS-11 step 3: the runner hosts, on the cluster's node pool of their own.
@@ -64,6 +67,11 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'access': {
     inputs: ['cluster_id', 'operator_principals', 'support_principals', 'launch_status_role_id', 'break_glass_role_name', 'alert_recipients', 'data_key_id', 'database_id', 'restore_buckets'],
     outputs: ['operator_role_id', 'support_role_id', 'kubernetes_groups', 'task_commands', 'break_glass_alert_id'],
+  },
+  // OPS-06 step 3: a container run to completion on a schedule or by hand (the daily dump, the DR drill, its cleanup).
+  'scheduled-job': {
+    inputs: ['name', 'image', 'command', 'schedule', 'cpu', 'memory_mb', 'scratch_gb', 'timeout_minutes', 'env_vars', 'secret_refs', 'subnet_ids', 'permissions'],
+    outputs: ['job_id', 'job_cluster_id', 'identity', 'secret_reader', 'network_identity', 'starter_permissions', 'log_id'],
   },
 }
 
