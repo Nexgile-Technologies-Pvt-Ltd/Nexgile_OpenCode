@@ -14,6 +14,6 @@
   },
   "dependencies": {
     "@nexgile/shared": "workspace:*",
-    "postgres": "3.4.7"
+    "postgres": "4.2.0"
   }
 }
