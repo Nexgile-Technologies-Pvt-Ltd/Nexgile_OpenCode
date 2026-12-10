@@ -126,7 +126,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   let identity: GitHubAccess['commitIdentity'] | null = null
   const sshHostOf = (e: HostToken) => e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
   const gitConfig = () =>
-    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, sshHost: sshHostOf(e) })) })
+    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, sshHost: sshHostOf(e) })), devGitLabCa: cfg.devGitLabCa })
 
   /** RUN-19: the chat chip's watcher reads the GitLab connections' remotes. */
   const remoteHosts = (h: GitHubHostHooks) =>
@@ -206,6 +206,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     stateFile: join(cfg.configDir, 'cloud-repositories.json'),
     helpersDir: cfg.gitHelpersDir,
     allowHttp,
+    devGitLabCa: cfg.devGitLabCa,
     cloneTimeoutMs: cfg.cloneTimeoutMs,
     env: () => env,
     hostTokens,
@@ -313,7 +314,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       syncListeners.push(listener)
       if (checkouts.ready() && !checkouts.syncing()) listener()
     },
-    gitTransportArgs: () => runnerGitTransportArgs({ helpersDir: cfg.gitHelpersDir, allowHttp }),
+    gitTransportArgs: () => runnerGitTransportArgs({ helpersDir: cfg.gitHelpersDir, allowHttp, devGitLabCa: cfg.devGitLabCa }),
     async stop() {
       clearInterval(timer)
       setCloudWorkspaceService(null)

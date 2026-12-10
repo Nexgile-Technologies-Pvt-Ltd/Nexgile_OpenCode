@@ -200,6 +200,7 @@ host service and to `docker compose`. Rules:
 | `GITHUB_APP_CLIENT_SECRET` | generated | PLT-05 |
 | `NEXGILE_DEV_GITHUB_SETUP_URL` | `http://localhost:5180/api/v1/git/github/callback` | PLT-05, WEB-04 |
 | `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` | `localhost:4112` and `infra/.data/fake-github/tls/cert.pem` (absolute path); `host.docker.internal:4112` and the mounted copy in provider mode | RUN-03 |
+| `NEXGILE_DEV_GITLAB_HOST`, `NEXGILE_DEV_GITLAB_CA_FILE` | With `--gitlab=fake` only: `localhost:4111` and `infra/.data/fake-gitlab/tls/cert.pem` (absolute path); `host.docker.internal:4111` and the mounted copy in provider mode | RUN-19 |
 | `RUNNER_PROVIDER`, `RUNNER_IMAGE`, `RUNNER_DOCKER_PLATFORM_URL`, `RUNNER_DOCKER_NETWORK` | unset in the default host mode; with `NEXGILE_DEV_RUNNERS=provider`: `docker`, `nexgile/cloud-runner:dev`, `http://host.docker.internal:4101` and `nexgile-runners` | PLT-07 |
 | `SPECS_AGENT_MCP_URL` | unset; `http://host.docker.internal:4100/mcp` in provider mode | SAG-09 |
 | `SPECS_AGENT_CHAT_MAX_COST_USD`, `SPECS_AGENT_CHAT_TIMEOUT_MS`, `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, `SPECS_AGENT_CHAT_RETENTION_DAYS` | `0.50`, `180000`, `60`, `180`: the cap and wall time of one Ask the agent turn, the turns a person starts in an organisation in a UTC day, and the days a chat not updated is kept | SAG-09 |
@@ -580,9 +581,15 @@ fixtures).
 - platform-api gets `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS=127.0.0.1/32` (added to yours) and
   `NODE_EXTRA_CA_CERTS` set to the fake's certificate (unless you set one), so a connection to
   `https://localhost:4111` passes PLT-06's checks. The host runner gets the same `NODE_EXTRA_CA_CERTS`
-  for its GitLab calls, and Git trusts the certificate for that address only
-  (`GIT_CONFIG_COUNT`, `http.https://localhost:4111/.sslCAInfo`). A shell that sets `GIT_SSL_CAINFO`
-  overrides that, so unset it for the runner.
+  for its GitLab calls, and `NEXGILE_DEV_GITLAB_HOST=localhost:4111` with `NEXGILE_DEV_GITLAB_CA_FILE`, so
+  its Git trusts the certificate for that address only (`http.https://localhost:4111/.sslCAInfo`, in the
+  runner's `~/.gitconfig` and on its own Git commands). A shell that sets `GIT_SSL_CAINFO` overrides that,
+  so unset it for the runner.
+- With `NEXGILE_DEV_RUNNERS=provider`, runner containers get the same through PLT-07's Docker provider:
+  a read-only mount of the certificate, `NEXGILE_DEV_GITLAB_HOST=host.docker.internal:4111`,
+  `NEXGILE_DEV_GITLAB_CA_FILE` and `NODE_EXTRA_CA_CERTS` (`RUNNER_DOCKER_DEV_GITLAB_CA_FILE`, in
+  [platform-api.md](platform-api.md)). The connection still says `https://localhost:4111`: a runner
+  container is handed `host.docker.internal:4111` for its clone URL, credentials and egress list.
 
 Connect the project as an owner of Acme Dev (Settings, Git, or PLT-06's route), reading the token from the
 file rather than pasting it anywhere else:
