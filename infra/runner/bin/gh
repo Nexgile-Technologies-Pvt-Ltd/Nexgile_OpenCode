@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // The `gh` of the cloud runner (RUN-03 step 4), first on PATH: gets the GitHub token from the runner's credential
 // socket (NEXGILE_GIT_CREDENTIAL_SOCKET) and runs the real gh (NEXGILE_REAL_GH, else the next `gh` on PATH, else
 // /usr/bin/gh) with the token in that one process's environment: GH_TOKEN for github.com and *.ghe.com, or
@@ -11,6 +11,9 @@
 // GH_HOST becomes its number with GH_REPO set (gh drops the URL's port).
 //
 // Without the socket (not on a runner) the real gh runs unchanged. The token is never printed.
+//
+// RUN-21: Bun starts with `--no-env-file --config=/dev/null` (the first line): this runs in a checkout, whose
+// `bunfig.toml` preload and `.env` (`NEXGILE_REAL_GH`, `NEXGILE_GIT_CREDENTIAL_SOCKET`) an agent can write.
 import { spawn, spawnSync } from 'node:child_process'
 import { accessSync, constants, realpathSync } from 'node:fs'
 import { createConnection } from 'node:net'

@@ -98,7 +98,7 @@ describe('Linux (bubblewrap)', () => {
     expect(plan.args).toContain('--unshare-net')
     expect(plan.args.join(' ')).toContain('--bind /tmp/nxsbx-s/bridge /tmp/.nexgile-sandbox')
     const dashdash = plan.args.lastIndexOf('--')
-    expect(plan.args.slice(dashdash + 1)).toEqual(['/opt/app/bun', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
+    expect(plan.args.slice(dashdash + 1)).toEqual(['/opt/app/bun', '--no-env-file', '--config=/dev/null', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
     expect(plan.env.HTTPS_PROXY).toBe('http://127.0.0.1:3128')
     expect(plan.env.NO_PROXY).toBe('localhost,127.0.0.1,::1')
   })
@@ -115,7 +115,7 @@ describe('Linux (bubblewrap)', () => {
     expect(plan.args).not.toContain('--unsetenv')
     // Never in the environment the host spawns with: bubblewrap sets it in the sandbox
     expect(Object.keys(plan.env)).not.toContain('NEXGILE_SANDBOX_INBOUND_SOCKET')
-    expect(plan.args.slice(plan.args.lastIndexOf('--') + 1)).toEqual(['/opt/app/bun', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
+    expect(plan.args.slice(plan.args.lastIndexOf('--') + 1)).toEqual(['/opt/app/bun', '--no-env-file', '--config=/dev/null', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
   })
 
   it('RUN-17: every other sandbox unsets the variable, and an inbound folder without the bridge is ignored', () => {

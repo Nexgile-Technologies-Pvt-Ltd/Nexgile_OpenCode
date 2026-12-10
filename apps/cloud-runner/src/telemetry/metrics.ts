@@ -113,6 +113,8 @@ export const METRICS = {
   runner_egress_open_tunnels: { kind: 'gauge', help: 'Open connections through the egress gateway.', unit: '{connection}' },
   // RUN-16 (src/index.ts, the sandbox launcher and the file tools' guard)
   runner_sandbox_launch_total: { kind: 'counter', help: 'Commands started through the sandbox launcher, by purpose and result.', unit: '{command}', labels: { purpose: ['hook', 'setup', 'mcp', 'terminal', 'lsp', 'other'], result: ['sandboxed', 'unavailable', 'error'] } },
+  // RUN-21 (git-sandbox/): every `git` of the runner's processes, by how it ran
+  runner_git_calls_total: { kind: 'counter', help: "Git commands the runner's own processes started, by how they ran (in the sandbox, with which network).", unit: '{command}', labels: { result: ['sandboxed', 'direct', 'refused', 'bad_request'], network: ['limited', 'blocked', 'none'] } },
   runner_file_tool_refused_total: { kind: 'counter', help: "Agent file tool calls refused for a runner path, by the path's class.", unit: '{call}', labels: { path_class: ['proc', 'sys', 'run', 'config', 'volume', 'home'] } },
   // RUN-07 (src/terminal.ts and the pty host)
   runner_terminals: { kind: 'gauge', help: 'Terminals the runner holds (running or ended, as the 16-terminal limit counts them), by kind.', unit: '{terminal}', labels: { kind: ['shell', 'task'] } },
