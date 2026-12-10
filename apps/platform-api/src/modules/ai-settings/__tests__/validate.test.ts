@@ -73,7 +73,7 @@ describe('helpers', () => {
 describe('the bodies the binder checks first (the issue\'s examples)', () => {
   const create = AI_SETTINGS_ROUTES['ai.connections.create'].body
   const policy = AI_SETTINGS_ROUTES['ai.policy.put'].body
-  const connection = { slug: 'acme-openai', name: 'Acme OpenAI', presetId: 'openai', providerType: 'pi', apiKey: 'sk-test-12345678', workspaceScope: 'all' }
+  const connection = { slug: 'acme-openai', name: 'Acme OpenAI', presetId: 'openai', providerType: 'pi', apiKey: 'sk-test-12345678', workspaceScope: 'all' } // gitleaks:allow: a test value, not a secret (OPS-05)
   const unmanaged = { expectedVersion: 0, allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: true, defaultConnectionSlug: null }
 
   test('a 7-character key, 101 globs and a 201-character glob are refused; 8 characters, 100 globs and 200 characters pass', () => {

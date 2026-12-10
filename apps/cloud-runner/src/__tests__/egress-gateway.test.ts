@@ -186,7 +186,7 @@ describe('gateway configuration', () => {
   })
 
   it('reads the browse listener (RUN-06) only with its secret, and never prints the secret', () => {
-    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab'
+    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab' // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(readGatewayConfig({}).config!.browse).toBeUndefined()
     expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: secret }).config!.browse).toEqual({ port: BROWSE_PORT, secret })
     expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: secret, NEXGILE_EGRESS_BROWSE_PORT: '4129' }).config!.browse!.port).toBe(4129)
@@ -554,7 +554,7 @@ describe('the gateway on real sockets', () => {
   })
 
   describe('the browse listener (RUN-06)', () => {
-    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab'
+    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab' // gitleaks:allow: a test value, not a secret (OPS-05)
     const auth = (value: string) => `Proxy-Authorization: Basic ${Buffer.from(value).toString('base64')}\r\n`
     const browseLines = () => decisions().filter(line => line.listener === 'browse')
 

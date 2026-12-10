@@ -158,7 +158,7 @@ test('imports VS Code settings and keybindings, and they apply in the editor, te
   // editor.fontSize
   await expect.poll(() => editorFontSize(window)).toBe(19)
 
-  // VS Code editor keybindings: Cmd/Ctrl+Shift+D copies the line down ...
+  // VS Code editor keybindings: Cmd/Ctrl+Shift+D copies the line down ... (gitleaks:allow: prose, not a secret)
   await workbench.locator('.view-line').first().click()
   await window.keyboard.press(`${MOD}+Shift+d`)
   await expect.poll(() => editorText(window)).toMatch(/const a = 1\s+const a = 1\s+const b = 2/)

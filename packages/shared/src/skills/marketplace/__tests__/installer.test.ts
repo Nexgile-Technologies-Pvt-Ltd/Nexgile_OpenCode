@@ -41,7 +41,7 @@ let project: string;
 const savedEnv: Record<string, string | undefined> = {};
 
 const PDF: MarketplaceSkill = {
-  key: 'anthropic/skills/pdf',
+  key: 'anthropic/skills/pdf', // gitleaks:allow: a test value, not a secret (OPS-05)
   id: 'skills/pdf',
   sourceId: 'anthropic',
   sourceName: 'Anthropic',
@@ -190,7 +190,7 @@ describe('installMarketplaceSkill', () => {
   });
 
   it('refuses unknown keys and scopes', async () => {
-    const unknown = await installMarketplaceSkill({ key: 'anthropic/skills/nope', scope: 'global' }, ctx);
+    const unknown = await installMarketplaceSkill({ key: 'anthropic/skills/nope', scope: 'global' }, ctx); // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(!unknown.ok && unknown.error.code).toBe('not_found');
     const scope = await installMarketplaceSkill({ key: PDF.key, scope: 'workspace' as never }, ctx);
     expect(!scope.ok && scope.error.code).toBe('validation');

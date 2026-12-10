@@ -46,7 +46,7 @@ describe('errorText', () => {
   })
 
   test('redacts secrets in the message', () => {
-    const text = errorText(new Error('connect postgres://app:hunter22@db.internal/x failed, token=abcdef123456'))
+    const text = errorText(new Error('connect postgres://app:hunter22@db.internal/x failed, token=abcdef123456')) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(text).not.toContain('hunter22')
     expect(text).not.toContain('abcdef123456')
     expect(text).toContain('[REDACTED]')

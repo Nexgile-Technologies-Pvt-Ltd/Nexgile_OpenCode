@@ -25,7 +25,7 @@ import {
   type RecorderPage,
 } from '../recording'
 
-const SECRET = 'Fixture-Stg-Pass-7731'
+const SECRET = 'Fixture-Stg-Pass-7731' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 class FakeTimers {
   at = 1_700_000_000_000

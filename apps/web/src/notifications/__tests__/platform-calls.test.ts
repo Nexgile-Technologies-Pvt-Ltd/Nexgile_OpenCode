@@ -14,7 +14,7 @@ import { InboxStore } from '../inbox-store'
 import { describeToken, unsubscribeWithToken } from '../unsubscribe'
 import { fakeCenter, item, itemId } from './fixtures'
 
-const TOKEN = 'v1.eyJ1IjoiYWJjIn0.c2lnbmF0dXJl'
+const TOKEN = 'v1.eyJ1IjoiYWJjIn0.c2lnbmF0dXJl' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 function client(handler: (request: RecordedRequest) => Answer | null) {
   const { fetch, requests } = fakeFetch(request => handler(request) ?? { status: 404, body: { error: { code: 'not_found', message: 'no', requestId: 'req_1' } } })
