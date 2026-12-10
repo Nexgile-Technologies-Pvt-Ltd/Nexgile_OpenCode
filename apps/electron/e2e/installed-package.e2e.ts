@@ -8,7 +8,8 @@
  *   xvfb-run -a bun run test:e2e installed-package
  *
  * Checks the app is the packaged build for this machine's architecture, knows
- * which package format it was installed from (so updates keep that format), and
+ * which package format it was installed from (so updates keep that format), that
+ * it carries its licences and notices and Settings opens them (DSK-14), and
  * that a chat works end to end through the bundled Bun, Pi agent server and
  * network interceptor. With DEEPSEEK_API_KEY set the chat goes to DeepSeek,
  * otherwise to a local fake model. Nothing may be written inside the install
@@ -77,7 +78,9 @@ import { INSTALLED_APP, REPO_ROOT } from './support/app'
 import { setUpCustomEndpoint, sendMessage } from './support/custom-endpoint'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { openSettingsPage } from './support/settings-dialog'
-import { transcriptMessage } from './support/setup'
+import { enterWithoutConnection, transcriptMessage } from './support/setup'
+import { NOTICE_FILES, THIRD_PARTY_FILE, parseThirdPartyList } from '../../../scripts/licenses/collect'
+import { REQUIRED_NAMES } from '../../../scripts/release/check-notices'
 
 test.skip(!INSTALLED_APP, 'Set NEXGILE_E2E_APP_EXECUTABLE to the installed app to run these tests')
 
@@ -128,6 +131,39 @@ test('the installed package is the packaged app for this machine and knows its f
   }
   const updateConfig = readFileSync(join(info.resourcesPath, 'app-update.yml'), 'utf-8')
   expect(updateConfig).toContain('url: https://code.nexgile.com/releases/latest')
+  expect(pageErrors).toEqual([])
+})
+
+// DSK-14 (#441): every package carries the licences folder, and Settings > App > About > Open-source notices
+// opens it, checked on the installed app rather than the build output. linux-packages.yml runs this file on each
+// supported distribution after installing with its package manager; windows-signing.yml (windows-latest and
+// windows-11-arm, installed with the NSIS installer) and linux-packages.yml's AppArmor job pick it by its title's
+// start, "the installed package is the packaged app".
+test('the installed package is the packaged app with its licences and notices, and Settings opens them (DSK-14)', async ({ launch }) => {
+  const { app, window, pageErrors } = await launch()
+  const { resourcesPath, electronVersion } = await app.evaluate(() =>
+    ({ resourcesPath: process.resourcesPath, electronVersion: process.versions.electron }))
+  const folder = join(resourcesPath, 'licenses')
+  for (const file of NOTICE_FILES) expect(statSync(join(folder, file)).size, `licenses/${file}`).toBeGreaterThan(0)
+  expect(readFileSync(join(folder, 'NOTICE'), 'utf-8')).toContain(THIRD_PARTY_FILE)
+
+  const sections = parseThirdPartyList(readFileSync(join(folder, THIRD_PARTY_FILE), 'utf-8'))
+  const names = new Set(sections.map(section => section.name))
+  const programs = (JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'licenses', 'binaries.json'), 'utf-8')) as Array<{ name: string }>)
+    .map(program => program.name)
+  expect([...REQUIRED_NAMES, ...programs].filter(name => !names.has(name))).toEqual([])
+  // The list describes this build: its Electron is the one running
+  expect(sections.find(section => section.name === 'electron')?.version).toBe(electronVersion)
+
+  await enterWithoutConnection(window)
+  await openSettingsPage(window, 'App')
+  const button = window.getByTestId('open-source-notices-show')
+  await button.scrollIntoViewIfNeeded()
+  await expect(window.getByText('Open-source notices', { exact: true })).toBeVisible()
+  // In end-to-end runs the handler checks the folder instead of opening a file manager window
+  await button.click()
+  await expect(button).toBeEnabled()
+  await expect(window.getByTestId('open-source-notices-error')).toHaveCount(0)
   expect(pageErrors).toEqual([])
 })
 
