@@ -809,8 +809,9 @@ test.describe('several tabs and several people', () => {
     consoleGuard.allow(/the server responded with a status of 403/)
     // The gateway ends the connection when the owner changes the access (4106): a project read in flight then fails
     // (in Firefox it often is: the change also reloads the project), as calls cut off by any close do; the page
-    // then loads again with the new role, or shows not found
-    consoleGuard.allow(/^(Connection lost|\[ProjectInfoPage\] Failed to load project: Error(: Connection lost)?)$/)
+    // then loads again with the new role, or shows not found. Chromium's text goes on with the error's stack, one
+    // line per frame, so the first line is matched whole and the rest left out
+    consoleGuard.allow(/^(Connection lost|\[ProjectInfoPage\] Failed to load project: Error(: Connection lost)?)(\n|$)/)
     test.setTimeout(300_000)
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     // An editor of the organisation and a viewer of the workspace (an organisation viewer could not be made a
@@ -850,6 +851,9 @@ test.describe('several tabs and several people', () => {
     await page.getByTestId('project-threads-button').click()
     await expect(page.getByTestId('threads-panel')).toBeVisible()
     await page.getByTestId('project-threads-button').click()
+    // Closed as a person would: at 390 px toasts are top-center (design D10), over the top bar's bell until they go
+    await toasts.getByRole('button', { name: 'Close toast' }).click()
+    await expect(toasts).toHaveCount(0)
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await expect(banner).toBeVisible()
