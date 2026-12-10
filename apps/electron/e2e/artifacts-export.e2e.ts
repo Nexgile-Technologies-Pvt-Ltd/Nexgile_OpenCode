@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
-import { clipboardImageSize } from './support/clipboard'
+import { clipboardImageSize, clipboardText } from './support/clipboard'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { sendPrompt, setUpFakeModel } from './support/chat'
@@ -240,7 +240,7 @@ test('ART-36: Export menu to the Library and a folder, Copy, and a version with 
 
   // Copy: the Markdown
   await view.getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(artifactFixture('doc').content)
+  await expect.poll(() => clipboardText(app)).toBe(artifactFixture('doc').content)
 
   // Copy of a visual type: a PNG
   const board = await seedArtifact(window, ws, 'whiteboard')
