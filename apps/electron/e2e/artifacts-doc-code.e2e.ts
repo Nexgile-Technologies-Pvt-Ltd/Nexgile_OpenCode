@@ -127,6 +127,11 @@ async function screenshot(window: Page, name: string): Promise<void> {
   if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
 }
 
+/** The clipboard's text, with Windows' CRLF line ends read as LF (Windows turns LF into CRLF on the clipboard). */
+async function clipboardText(app: ElectronApplication): Promise<string> {
+  return (await app.evaluate(({ clipboard }) => clipboard.readText())).replace(/\r\n/g, '\n')
+}
+
 test('ART-17: the agent makes a doc and a code artifact; the doc opens fast with contents, both copy and download', async ({ launch }) => {
   test.setTimeout(240_000)
   const { app, window, pageErrors } = await launch()
@@ -165,7 +170,7 @@ test('ART-17: the agent makes a doc and a code artifact; the doc opens fast with
 
   // Copy: the raw Markdown. Download: <name>.md with the same text.
   await window.getByTestId('artifact-view').getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(BRIEF)
+  await expect.poll(() => clipboardText(app)).toBe(BRIEF)
   const folder = mkdtempSync(join(tmpdir(), 'art17-'))
   await answerSaveDialog(app, join(folder, 'Mobile banking brief.md'))
   await window.getByTestId('artifact-view').getByRole('button', { name: 'Download', exact: true }).click()
@@ -198,7 +203,7 @@ test('ART-17: the agent makes a doc and a code artifact; the doc opens fast with
   await screenshot(window, 'art17-code')
 
   await window.getByTestId('artifact-view').getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(SCRIPT)
+  await expect.poll(() => clipboardText(app)).toBe(SCRIPT)
   await answerSaveDialog(app, join(folder, 'Documents backup script.sh'))
   await window.getByTestId('artifact-view').getByRole('button', { name: 'Download', exact: true }).click()
   await expect.poll(() => savedAs(app)).toEqual([expect.stringMatching(/\.sh$/)])

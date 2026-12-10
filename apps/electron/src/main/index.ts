@@ -22,6 +22,7 @@ import {
   endCrashReportingSession,
   getCrashReportingDsn,
   readLinuxPackageType,
+  refreshCrashReportTags,
   setCrashReportUserSink,
 } from './crash-reporting'
 import { rememberPick, withStartFolder } from './dialog-start-folder'
@@ -39,6 +40,8 @@ const crashRedaction: EventRedactionContext = {
   userName: (() => { try { return userInfo().username } catch { return undefined } })(),
   caseInsensitive: process.platform !== 'linux',
 }
+// DSK-08: reads the tags again for each report, once config can be read (set where the tags are first set below)
+let currentCrashReportTags: (() => Record<string, string>) | null = null
 Sentry.init({
   dsn: sentryDsn,
   environment: app.isPackaged ? 'production' : 'development',
@@ -68,6 +71,9 @@ Sentry.init({
         }
       }
     }
+
+    // DSK-08: the connection as it is now; onboarding and Settings change it after the tags were set
+    refreshCrashReportTags(event, currentCrashReportTags)
 
     // DSK-08: the home folder, the user name, credentials in text and the person's words, everywhere
     // in the event (renderer events pass here too, after the renderer's own redaction)
@@ -1078,13 +1084,17 @@ app.whenReady().then(async () => {
     // Derives values from the default LLM connection instead of legacy config fields.
     try {
       const { getLlmConnection, getDefaultLlmConnection, getUpdateChannel } = await import('@nexgile/shared/config')
-      const defaultConnSlug = getDefaultLlmConnection()
-      Sentry.setTags(buildCrashReportTags({
-        ...crashReportPlatform,
-        updateChannel: getUpdateChannel(),
-        connection: defaultConnSlug ? getLlmConnection(defaultConnSlug) : null,
-        workspaceCount: getWorkspaces().length,
-      }))
+      const tagsNow = () => {
+        const defaultConnSlug = getDefaultLlmConnection()
+        return buildCrashReportTags({
+          ...crashReportPlatform,
+          updateChannel: getUpdateChannel(),
+          connection: defaultConnSlug ? getLlmConnection(defaultConnSlug) : null,
+          workspaceCount: getWorkspaces().length,
+        })
+      }
+      Sentry.setTags(tagsNow())
+      currentCrashReportTags = tagsNow
     } catch (err) {
       mainLog.warn('Failed to set Sentry context tags:', err)
     }
