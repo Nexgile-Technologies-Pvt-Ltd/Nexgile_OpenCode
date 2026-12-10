@@ -129,6 +129,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [synthetic-check-failing.md](synthetic-check-failing.md) | OPS-04 | `SyntheticCheckFailing` (page), `SyntheticCheckSilent` (ticket) | page, ticket | 2026-12-10 |
 | [task-durability.md](task-durability.md) | OPS-04 | `TaskDurabilityBudgetBurnFast`, `TaskDurabilityBudgetBurnSlow` (page), `TaskDurabilityBudgetBurnTicket` (ticket) | page, ticket | 2026-12-10 |
 | [task-start.md](task-start.md) | OPS-04 | `TaskStartRunningP95`, `TaskStartStoppedP95`, `TaskQueueAge` | page | 2026-12-10 |
+| [tls-certificate.md](tls-certificate.md) | OPS-04 | `TlsCertificateExpiringSoon` (page), `TlsCertificateExpiring`, `TlsCertificateUnknown` (tickets) | page, ticket | 2026-12-10 |
 | [web-app-availability.md](web-app-availability.md) | OPS-04 | `WebAppAvailabilityBudgetBurnFast`, `WebAppAvailabilityBudgetBurnSlow` (page), `WebAppAvailabilityBudgetBurnTicket` (ticket) | page, ticket | 2026-12-10 |
 
 ## Reviews

@@ -249,3 +249,80 @@ tests:
         values: '1x70'
     alert_rule_test:
       - { eval_time: 60m, alertname: StatusPageUpdaterSilent, exp_alerts: [] }
+
+  # The certificate checks run every 5 minutes; probe_ssl_earliest_cert_expiry is a Unix time, and promtool's clock
+  # starts at 0. The app's certificate expires at 7 days and 1 hour, as Frankfurt reads it (London already reads the
+  # renewed one: the soonest counts). The ticket fires 15 minutes in, the page 15 minutes after under 7 days are left;
+  # once Frankfurt reads the renewed certificate (minute 120) both resolve. The frames site's is 90 days away.
+  - interval: 5m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="nexgile-tls-app",instance="https://app.example.test/",probe="Frankfurt"}'
+        values: '608400x23 7776000x12'
+      - series: 'probe_ssl_earliest_cert_expiry{job="nexgile-tls-app",instance="https://app.example.test/",probe="London"}'
+        values: '7776000x36'
+      - series: 'probe_ssl_earliest_cert_expiry{job="nexgile-tls-frames",instance="https://frames.example.test/frame.html",probe="Frankfurt"}'
+        values: '7776000x36'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: TlsCertificateExpiring, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: TlsCertificateExpiring
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: synthetics, job: nexgile-tls-app, instance: 'https://app.example.test/' }
+            exp_annotations:
+              title: TLS certificate
+              summary: A certificate people's browsers are served expires in under 21 days.
+              description: 'https://app.example.test/: its certificate expires in 7d 0h 40m 0s.'
+              runbook_url: docs/runbooks/tls-certificate.md
+      - { eval_time: 70m, alertname: TlsCertificateExpiringSoon, exp_alerts: [] }
+      - eval_time: 80m
+        alertname: TlsCertificateExpiringSoon
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, service: synthetics, job: nexgile-tls-app, instance: 'https://app.example.test/' }
+            exp_annotations:
+              title: TLS certificate
+              summary: A certificate people's browsers are served expires in under 7 days.
+              description: 'https://app.example.test/: its certificate expires in 6d 23h 40m 0s.'
+              runbook_url: docs/runbooks/tls-certificate.md
+      - { eval_time: 130m, alertname: TlsCertificateExpiringSoon, exp_alerts: [] }
+      - { eval_time: 130m, alertname: TlsCertificateExpiring, exp_alerts: [] }
+      - { eval_time: 130m, alertname: TlsCertificateUnknown, exp_alerts: [] }
+
+  # Frankfurt stops reading the app's certificate after minute 115 (it expired, or the handshake fails): the page keeps
+  # the last date it had, and an hour and a quarter later the check's certificate is unknown. The frames site's is read
+  # all along, so only the app's is unknown.
+  - interval: 5m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="nexgile-tls-app",instance="https://app.example.test/",probe="Frankfurt"}'
+        values: '608400x23 _x30'
+      - series: 'probe_ssl_earliest_cert_expiry{job="nexgile-tls-frames",instance="https://frames.example.test/frame.html",probe="Frankfurt"}'
+        values: '7776000x53'
+    alert_rule_test:
+      - eval_time: 150m
+        alertname: TlsCertificateExpiringSoon
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, service: synthetics, job: nexgile-tls-app, instance: 'https://app.example.test/' }
+            exp_annotations:
+              title: TLS certificate
+              summary: A certificate people's browsers are served expires in under 7 days.
+              description: 'https://app.example.test/: its certificate expires in 6d 22h 30m 0s.'
+              runbook_url: docs/runbooks/tls-certificate.md
+      - { eval_time: 185m, alertname: TlsCertificateUnknown, exp_alerts: [] }
+      - eval_time: 195m
+        alertname: TlsCertificateUnknown
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: synthetics, job: nexgile-tls-app }
+            exp_annotations:
+              title: TLS certificate unknown
+              summary: A certificate check has read no certificate from any location for 75 minutes.
+              description: nexgile-tls-app has no certificate date in the metrics store.
+              runbook_url: docs/runbooks/tls-certificate.md
+
+  # A certificate check that fails three runs in 5 minutes at every location never pages as a synthetic check.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-tls-frames",instance="https://frames.example.test/frame.html",probe="Frankfurt"}'
+        values: '0x20'
+      - series: 'probe_success{job="nexgile-tls-frames",instance="https://frames.example.test/frame.html",probe="London"}'
+        values: '0x20'
+    alert_rule_test:
+      - { eval_time: 15m, alertname: SyntheticCheckFailing, exp_alerts: [] }

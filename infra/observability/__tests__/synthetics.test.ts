@@ -1,7 +1,8 @@
 /**
  * The synthetic checks (OPS-04 step 6, infra/observability/synthetics/): the scripts are what apply.ts uploads (the web
  * origin written in once), they name the same organisation, workspace and protocol as the rest of the repository, the
- * silent-check rule names every check, and no script carries a secret. With Docker and the pinned k6 image, k6 parses
+ * silent-check rule names every check, and no script carries a secret. The certificate checks are HTTP checks of the
+ * app's and the frames site's origins, each named by the certificate rules. With Docker and the pinned k6 image, k6 parses
  * every rendered script (`k6 inspect`, no network).
  */
 import { describe, expect, test } from 'bun:test'
@@ -12,7 +13,7 @@ import { join, resolve } from 'node:path'
 import { PROTOCOL_VERSION } from '@nexgile/shared/protocol'
 import { ORG_SLUG as SETUP_ORG, WORKSPACE_NAME as SETUP_WORKSPACE } from '../../../scripts/ops/synthetic-setup.ts'
 import { deployableRuleFiles } from '../rules.ts'
-import { appUrlOf, BASE_URL_PLACEHOLDER, CHECKS, JOB_PREFIX, PROBES, renderScript, smCheck, SYNTHETICS_DIR } from '../synthetics/checks.ts'
+import { appUrlOf, BASE_URL_PLACEHOLDER, CHECKS, framesUrlOf, HTTP_SETTINGS, JOB_PREFIX, PROBES, renderScript, smCheck, SYNTHETICS_DIR, tlsChecks } from '../synthetics/checks.ts'
 import { failureReason, K6_IMAGE, parseOptions } from '../synthetics/run-local.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
@@ -109,6 +110,45 @@ describe('the checks', () => {
     expect(() => appUrlOf('staging', {})).toThrow(/NEXGILE_STAGING_DOMAIN/)
     expect(() => appUrlOf('staging', { NEXGILE_STAGING_DOMAIN: 'x.test/evil' })).toThrow(/not an https origin/)
     expect(() => appUrlOf('nowhere', {})).toThrow(/not found/)
+    expect(framesUrlOf('production', { NEXGILE_PRODUCTION_FRAMES_DOMAIN: 'frames.test' })).toBe('https://frames.frames.test')
+    expect(() => framesUrlOf('staging', { NEXGILE_STAGING_DOMAIN: 'staging.example.test' })).toThrow('the staging frames origin needs NEXGILE_STAGING_FRAMES_DOMAIN')
+  })
+})
+
+describe('the certificate checks', () => {
+  const tls = tlsChecks({ app: BASE, frames: 'https://frames.staging.example.test' })
+  const rules = () => deployableRuleFiles(ROOT).find((f) => f.name === 'synthetics.yaml')!.groups.flatMap((g) => g.rules)
+
+  test("one HTTP check of each https origin, every 5 minutes, jobs of ours that no k6 check has", () => {
+    expect(tls.map((c) => [c.job, c.kind, c.target, c.frequencyMs])).toEqual([
+      ['nexgile-tls-app', 'http', `${BASE}/`, 300_000],
+      ['nexgile-tls-frames', 'http', 'https://frames.staging.example.test/frame.html', 300_000],
+    ])
+    for (const c of tls) {
+      expect(c.job.startsWith(JOB_PREFIX)).toBe(true)
+      expect(CHECKS.some((k) => k.job === c.job)).toBe(false)
+      expect(c.timeoutMs).toBeLessThan(c.frequencyMs)
+    }
+  })
+
+  test('as the API takes it: no script, https required, no redirect followed, the same probes and labels as the rest', () => {
+    const body = smCheck(tls[1]!, { baseUrl: BASE, env: 'staging', probeIds: [30, 7, 12] })
+    expect(body).toMatchObject({ job: 'nexgile-tls-frames', target: 'https://frames.staging.example.test/frame.html', frequency: 300_000, probes: [7, 12, 30], alertSensitivity: 'none' })
+    expect(body.settings).toEqual({ http: { method: 'GET', ipVersion: 'V4', noFollowRedirects: true, failIfNotSSL: true } })
+    expect(body.settings).toEqual({ http: HTTP_SETTINGS })
+    expect(body.labels).toEqual([{ name: 'env', value: 'staging' }, { name: 'owner', value: 'OPS-04' }])
+  })
+
+  test('TlsCertificateUnknown names every certificate check; the expiry rules read them all; SyntheticCheckFailing none', () => {
+    const unknown = String(rules().find((r) => r.alert === 'TlsCertificateUnknown')!.expr)
+    expect([...unknown.matchAll(/job="([^"]+)"/g)].map((m) => m[1]).sort()).toEqual(tls.map((c) => c.job).sort())
+    for (const name of ['TlsCertificateExpiring', 'TlsCertificateExpiringSoon']) {
+      const expr = String(rules().find((r) => r.alert === name)!.expr)
+      expect(expr).toContain('probe_ssl_earliest_cert_expiry{job=~"nexgile-tls-.+"}')
+      for (const c of tls) expect(new RegExp('^nexgile-tls-.+$').test(c.job)).toBe(true)
+    }
+    const failing = String(rules().find((r) => r.alert === 'SyntheticCheckFailing')!.expr)
+    expect(failing.match(/job!~"nexgile-statuspage\|nexgile-tls-\.\+"/g)).toHaveLength(2)
   })
 })
 

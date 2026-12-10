@@ -966,6 +966,86 @@ describe('OPS-04: traces and task starts', () => {
     ws.close(1000)
     await ws.waitClose()
   }, 20_000)
+  test("task start in the project chat: threads:sendMessage to the first session:event of the project's coordinator session, learned from the next threads:getProject answer when it had none; another session's event does not end it; after Restart the wait moves to the new session; a refused send counts nothing", async () => {
+    const r = await runnerFor()
+    extraRunners.push(r)
+    let coordinator: string | undefined
+    r.handle('threads:getProject', (_workspaceId, project) => ({ projectId: 'p-ops04', projectSlug: 'golden', chat: [], threads: [], folderTrusted: true, folder: null, asked: project, ...(coordinator ? { coordinatorSessionId: coordinator } : {}) }))
+    r.handle('threads:sendMessage', (_workspaceId, project) => (project === 'refused' ? Promise.reject(new Error('Project not found')) : { id: 'entry-1' }))
+    const id = await runningWorkspace(A(), [], r.endpoint())
+    const { ws } = await connect(gwA, ctx.members.A.owner, A(), id)
+    const conn = gwA.gateway.connections().at(-1)!
+    const event = async (sessionId: string) => {
+      r.push('session:event', { type: 'text_delta', sessionId, delta: 'x' })
+      await ws.until((m) => m.type === 'event' && m.args?.[0]?.sessionId === sessionId)
+    }
+    const before = { count: startCount(gwA, 'running'), sum: startSum(gwA, 'running') }
+
+    // The project's first message: its coordinator has no session yet, so the page's read names none
+    expect((await call(ws, 'threads:getProject', ['engine-ws', 'golden'])).result.coordinatorSessionId).toBeUndefined()
+    expect((await call(ws, 'threads:sendMessage', ['engine-ws', 'golden', MARKER])).result).toEqual({ id: 'entry-1' })
+    await event('s-thread-busy')
+    await Bun.sleep(300)
+    coordinator = 'coord-1'
+    await event('coord-1')
+    await Bun.sleep(500)
+    expect(startCount(gwA, 'running')).toBe(before.count)
+    // the page reads the project again (threads:changed) and learns the session, by the id the browser did not use
+    expect((await call(ws, 'threads:getProject', ['engine-ws', 'p-ops04'])).result.coordinatorSessionId).toBe('coord-1')
+    expect(startCount(gwA, 'running')).toBe(before.count + 1)
+    const first = startSum(gwA, 'running') - before.sum
+    expect(first).toBeGreaterThanOrEqual(0.3)
+    expect(first).toBeLessThan(0.75)
+
+    // Known now: the next message waits for that session alone
+    await call(ws, 'threads:sendMessage', ['engine-ws', 'golden', 'and again'])
+    expect(conn.oldestTaskStartMs).not.toBeNull()
+    await event('s-thread-busy')
+    expect(startCount(gwA, 'running')).toBe(before.count + 1)
+    await event('coord-1')
+    expect(startCount(gwA, 'running')).toBe(before.count + 2)
+    expect(conn.oldestTaskStartMs).toBeNull()
+
+    // Restart while a message waits: the read names no session, then the new one, whose first event ends it
+    await call(ws, 'threads:sendMessage', ['engine-ws', 'p-ops04', 'once more'])
+    coordinator = undefined
+    await call(ws, 'threads:getProject', ['engine-ws', 'golden'])
+    expect(conn.oldestTaskStartMs).toBeNull()
+    await event('coord-1')
+    coordinator = 'coord-2'
+    await call(ws, 'threads:getProject', ['engine-ws', 'golden'])
+    expect(conn.oldestTaskStartMs).not.toBeNull()
+    expect(startCount(gwA, 'running')).toBe(before.count + 2)
+    await event('coord-2')
+    expect(startCount(gwA, 'running')).toBe(before.count + 3)
+
+    // A message the runner refused started nothing
+    const refused = await call(ws, 'threads:sendMessage', ['engine-ws', 'refused', 'x'])
+    expect(refused.type === 'error' || refused.error !== undefined).toBe(true)
+    await call(ws, 'threads:getProject', ['engine-ws', 'refused'])
+    await event('coord-2')
+    expect(startCount(gwA, 'running')).toBe(before.count + 3)
+    expect(conn.oldestTaskStartMs).toBeNull()
+    ws.close(1000)
+    await ws.waitClose()
+  }, 20_000)
+
+  test("the connection's log lines carry its trace (the web app's, continued), its span and the upgrade's request id", async () => {
+    const r = await runnerFor()
+    extraRunners.push(r)
+    const id = await runningWorkspace(A(), [], r.endpoint())
+    const ws = await openWith(`${rpcPath(A(), id)}?traceparent=00-${TRACE_ID}-${BROWSER_SPAN}-01`, ctx.members.A.owner)
+    await call(ws, 'sessions:get', ['t'])
+    const conn = gwA.gateway.connections().at(-1)!
+    ws.close(1000)
+    await ws.waitClose()
+    await gwA.gateway.idle()
+    const upgrade = events(gwA, 'websocket_upgraded').at(-1)!
+    for (const name of ['gateway_connection_opened', 'gateway_connection_closed']) {
+      const line = events(gwA, name).filter((e) => e.connection_id === conn.id).at(-1)
+      expect(line).toMatchObject({ trace_id: TRACE_ID, span_id: conn.span.spanId, request_id: upgrade.request_id, connection_id: conn.id })
+    }
+  })
 })
 
 describe('the probe script (scripts/gateway-probe.ts)', () => {

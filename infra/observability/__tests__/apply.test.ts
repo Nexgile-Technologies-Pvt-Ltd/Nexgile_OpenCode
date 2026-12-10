@@ -32,6 +32,9 @@ import { FakeStatuspage } from '../statuspage/fake.ts'
 import { incidentTemplates } from '../statuspage/templates.ts'
 import { CHECKS, PROBES } from '../synthetics/checks.ts'
 
+/** Every check staging gets: the k6 checks, then the two certificate checks. */
+const JOBS = [...CHECKS.map((c) => c.job), 'nexgile-tls-app', 'nexgile-tls-frames']
+
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 const TOKEN = 'glc_fake-access-policy-token-0001'
 const GRAFANA_TOKEN = 'glsa_fake-service-account-token-0002'
@@ -243,6 +246,7 @@ function settings(overrides: Record<string, string | undefined> = {}): Record<st
     NEXGILE_OBS_SM_URL: stack.url,
     NEXGILE_OBS_SM_TOKEN: SM_TOKEN,
     NEXGILE_STAGING_DOMAIN: 'staging.example.test',
+    NEXGILE_STAGING_FRAMES_DOMAIN: 'frames-staging.example.test',
     GITHUB_SHA: SHA,
     GITHUB_REPOSITORY: 'owner/repo',
     ...overrides,
@@ -253,6 +257,7 @@ function settings(overrides: Record<string, string | undefined> = {}): Record<st
 function production(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
   return settings({
     NEXGILE_PRODUCTION_DOMAIN: 'cloud.example.test',
+    NEXGILE_PRODUCTION_FRAMES_DOMAIN: 'frames.example.test',
     NEXGILE_STATUSPAGE_URL: statuspage.url,
     NEXGILE_STATUSPAGE_PAGE_ID: statuspage.pageId,
     NEXGILE_STATUSPAGE_TOKEN: statuspage.token,
@@ -485,19 +490,37 @@ describe('apply.ts synthetics', () => {
     expect(r.err).toBe('')
     expect(r.code).toBe(0)
     expect(r.out).toContain(`synthetics → ${STAGING_ORIGIN}`)
-    expect(r.out).toContain('synthetics: 3 added, 0 updated, 0 unchanged, 0 deleted')
+    expect(r.out).toContain('synthetics: 5 added, 0 updated, 0 unchanged, 0 deleted')
     expect(stack.checks.map((c) => [c.job, c.target, c.frequency, c.probes])).toEqual([
       ['nexgile-web', `${STAGING_ORIGIN}/`, 60_000, [7, 12, 30]],
       ['nexgile-api', `${STAGING_ORIGIN}/api/v1/orgs`, 60_000, [7, 12, 30]],
       ['nexgile-workspace', `${STAGING_ORIGIN}/api/v1/auth/sign-in`, 60_000, [7, 12, 30]],
+      ['nexgile-tls-app', `${STAGING_ORIGIN}/`, 300_000, [7, 12, 30]],
+      ['nexgile-tls-frames', 'https://frames.frames-staging.example.test/frame.html', 300_000, [7, 12, 30]],
     ])
     const browser = (stack.checks[2]!.settings as { browser: { script: string } }).browser.script
     expect(Buffer.from(browser, 'base64').toString('utf8')).toContain(`'${STAGING_ORIGIN}'`)
+    // The certificate checks are HTTP checks: no script, https required, no redirect followed
+    for (const c of stack.checks.slice(3)) expect(c.settings).toEqual({ http: { method: 'GET', ipVersion: 'V4', noFollowRedirects: true, failIfNotSSL: true } })
+    expect(r.out).toContain('add check nexgile-tls-frames (http, every 300 s from Frankfurt, London, Mumbai)')
     expect(stack.requests.every((q) => q.auth === `Bearer ${SM_TOKEN}`)).toBe(true)
     stack.requests = []
     const again = await run(['synthetics', '--env', 'staging'])
-    expect(again.out).toContain('synthetics: 0 added, 0 updated, 3 unchanged, 0 deleted')
+    expect(again.out).toContain('synthetics: 0 added, 0 updated, 5 unchanged, 0 deleted')
     expect(stack.writes()).toEqual([])
+  })
+
+  test("a certificate check whose HTTP settings drifted is updated; flags Synthetic Monitoring leaves out when false are no change", async () => {
+    await run(['synthetics', '--env', 'staging'])
+    const tls = stack.checks.find((c) => c.job === 'nexgile-tls-app')!
+    tls.settings = { http: { method: 'GET', ipVersion: 'V4', noFollowRedirects: true } }
+    const frames = stack.checks.find((c) => c.job === 'nexgile-tls-frames')!
+    frames.settings = { http: { method: 'GET', ipVersion: 'V4', noFollowRedirects: true, failIfNotSSL: true, failIfSSL: false, validStatusCodes: [], headers: [] } }
+    stack.requests = []
+    const r = await run(['synthetics', '--env', 'staging'])
+    expect(r.out).toContain('synthetics: 0 added, 1 updated, 4 unchanged, 0 deleted')
+    const update = stack.writes().find((w) => w.path === '/api/v1/check/update')!
+    expect(JSON.parse(update.body)).toMatchObject({ id: tls.id, job: 'nexgile-tls-app', settings: { http: { failIfNotSSL: true } } })
   })
 
   test("updates a check that drifted with its ids, deletes a nexgile- check that left the repository, never another's", async () => {
@@ -509,11 +532,11 @@ describe('apply.ts synthetics', () => {
     stack.requests = []
     const r = await run(['synthetics', '--env', 'staging'])
     expect(r.code).toBe(0)
-    expect(r.out).toContain('synthetics: 0 added, 1 updated, 2 unchanged, 1 deleted')
+    expect(r.out).toContain('synthetics: 0 added, 1 updated, 4 unchanged, 1 deleted')
     expect(r.out).toContain('delete check nexgile-old-check (no longer in the repository)')
     const update = stack.writes().find((w) => w.path === '/api/v1/check/update')!
     expect(JSON.parse(update.body)).toMatchObject({ id: web.id, tenantId: 9, job: 'nexgile-web', frequency: 60_000, probes: [7, 12, 30] })
-    expect(stack.checks.map((c) => c.job).sort()).toEqual(['nexgile-api', 'nexgile-web', 'nexgile-workspace', 'someone-elses'])
+    expect(stack.checks.map((c) => c.job).sort()).toEqual(['nexgile-api', 'nexgile-tls-app', 'nexgile-tls-frames', 'nexgile-web', 'nexgile-workspace', 'someone-elses'])
   })
 
   test('fields Synthetic Monitoring adds to a stored check, and the order of its probes and labels, are no change', async () => {
@@ -526,14 +549,17 @@ describe('apply.ts synthetics', () => {
       c.basicMetricsOnly = true
     }
     const r = await run(['synthetics', '--env', 'staging'])
-    expect(r.out).toContain('synthetics: 0 added, 0 updated, 3 unchanged, 0 deleted')
+    expect(r.out).toContain('synthetics: 0 added, 0 updated, 5 unchanged, 0 deleted')
   })
 
-  test('the origin changes every target and script (a new domain)', async () => {
+  test('the origin changes every target and script (a new domain); the frames domain only its certificate check', async () => {
     await run(['synthetics', '--env', 'staging'])
     const r = await run(['synthetics', '--env', 'staging'], settings({ NEXGILE_STAGING_DOMAIN: 'new.example.test' }))
-    expect(r.out).toContain('synthetics: 0 added, 3 updated, 0 unchanged, 0 deleted')
-    expect(stack.checks.every((c) => String(c.target).startsWith('https://app.new.example.test'))).toBe(true)
+    expect(r.out).toContain('synthetics: 0 added, 4 updated, 1 unchanged, 0 deleted')
+    expect(stack.checks.filter((c) => c.job !== 'nexgile-tls-frames').every((c) => String(c.target).startsWith('https://app.new.example.test/'))).toBe(true)
+    const frames = await run(['synthetics', '--env', 'staging'], settings({ NEXGILE_STAGING_DOMAIN: 'new.example.test', NEXGILE_STAGING_FRAMES_DOMAIN: 'other.example.test' }))
+    expect(frames.out).toContain('synthetics: 0 added, 1 updated, 4 unchanged, 0 deleted')
+    expect(stack.checks.find((c) => c.job === 'nexgile-tls-frames')!.target).toBe('https://frames.other.example.test/frame.html')
   })
 
   test('an unknown probe stops the run before any write, naming the probes there are', async () => {
@@ -551,11 +577,14 @@ describe('apply.ts synthetics', () => {
     expect(stack.requests).toEqual([])
     const allRun = await run(['all', '--env', 'staging'], settings({ NEXGILE_STAGING_DOMAIN: undefined }))
     expect(allRun.code).toBe(2)
+    const noFrames = await run(['synthetics', '--env', 'staging'], settings({ NEXGILE_STAGING_FRAMES_DOMAIN: undefined }))
+    expect(noFrames.code).toBe(2)
+    expect(noFrames.err).toContain('the staging frames origin needs NEXGILE_STAGING_FRAMES_DOMAIN')
     expect(stack.requests).toEqual([])
     expect(kubectl).toEqual([])
     const dry = await run(['synthetics', '--env', 'staging', '--dry-run'])
     expect(dry.code).toBe(0)
-    expect(dry.out).toContain('[dry run]   synthetics: 3 added, 0 updated, 0 unchanged, 0 deleted')
+    expect(dry.out).toContain('[dry run]   synthetics: 5 added, 0 updated, 0 unchanged, 0 deleted')
     expect(stack.writes()).toEqual([])
   })
 
@@ -678,12 +707,12 @@ describe('apply.ts statuspage (production only)', () => {
 })
 
 describe('apply.ts synthetics in production: the status page updater', () => {
-  test("adds nexgile-statuspage beside the three checks, its script the bundle with production's page and Alertmanager; a second run changes nothing", async () => {
+  test("adds nexgile-statuspage beside the other checks, its script the bundle with production's page and Alertmanager; a second run changes nothing", async () => {
     stack.probes = stack.probes.filter((p) => p.name !== 'Ohio')
     const r = await run(['synthetics', '--env', 'production'], production())
     expect(r.err).toBe('')
     expect(r.code).toBe(0)
-    expect(stack.checks.map((c) => c.job)).toEqual([...CHECKS.map((c) => c.job), 'nexgile-statuspage'])
+    expect(stack.checks.map((c) => c.job)).toEqual([...JOBS, 'nexgile-statuspage'])
     const updater = stack.checks.find((c) => c.job === 'nexgile-statuspage')!
     expect(updater.target).toBe(`${statuspage.url}/pages/${statuspage.pageId}`)
     expect(updater.frequency).toBe(60_000)
@@ -697,12 +726,13 @@ describe('apply.ts synthetics in production: the status page updater', () => {
     expect(script).toContain(JSON.stringify(statuspage.pageId))
     for (const secret of [TOKEN, SM_TOKEN, statuspage.token, GRAFANA_TOKEN]) expect(script + r.out).not.toContain(secret)
     for (const c of CHECKS) expect(stack.checks.find((x) => x.job === c.job)!.target).toBe(`https://app.cloud.example.test${c.path}`)
+    expect(stack.checks.find((x) => x.job === 'nexgile-tls-frames')!.target).toBe('https://frames.frames.example.test/frame.html')
 
     stack.requests = []
     const again = await run(['synthetics', '--env', 'production'], production())
     expect(again.code).toBe(0)
     expect(stack.writes()).toEqual([])
-    expect(again.out).toContain('0 added, 0 updated, 4 unchanged, 0 deleted')
+    expect(again.out).toContain('0 added, 0 updated, 6 unchanged, 0 deleted')
   })
 
   test("staging uploads no updater; production's needs the page id and Alertmanager, checked before any request", async () => {
@@ -717,7 +747,7 @@ describe('apply.ts synthetics in production: the status page updater', () => {
     expect(stack.requests).toEqual([])
     const staging = await run(['synthetics', '--env', 'staging'], production())
     expect(staging.code).toBe(0)
-    expect(stack.checks.map((c) => c.job)).toEqual(CHECKS.map((c) => c.job))
+    expect(stack.checks.map((c) => c.job)).toEqual(JOBS)
   })
 
   test('production all: the status page after the dashboards and before the synthetic checks; it needs every setting of both', async () => {
@@ -727,7 +757,7 @@ describe('apply.ts synthetics in production: the status page updater', () => {
     const steps = r.out.split('\n').filter((l) => /^\S+ → /.test(l)).map((l) => l.split(' ')[0])
     expect(steps).toEqual(['collector', 'rules', 'rules', 'dashboards', 'statuspage', 'synthetics'])
     expect(statuspage.components).toHaveLength(7)
-    expect(stack.checks).toHaveLength(4)
+    expect(stack.checks).toHaveLength(6)
     const needs = missingSettings('all', {}, 'production')
     expect(needs).toHaveLength(16)
     expect(needs).toEqual(expect.arrayContaining(['NEXGILE_STATUSPAGE_PAGE_ID', 'NEXGILE_STATUSPAGE_TOKEN']))
@@ -747,7 +777,7 @@ describe('apply.ts all', () => {
     )
     expect([...new Set(order)]).toEqual(['mimir', 'loki', 'alertmanager', 'grafana', 'synthetics', 'marker'])
     expect(stack.annotations).toHaveLength(1)
-    expect(stack.checks.map((c) => c.job)).toEqual(CHECKS.map((c) => c.job))
+    expect(stack.checks.map((c) => c.job)).toEqual(JOBS)
     for (const secret of [TOKEN, GRAFANA_TOKEN, PAGE_URL, TICKET_URL, SM_TOKEN]) expect(r.out + r.err).not.toContain(secret)
   })
 
