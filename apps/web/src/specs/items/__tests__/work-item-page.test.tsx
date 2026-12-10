@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
 import type { WorkItem, WorkItemComment } from '@nexgile/platform-client'
 import { WorkItemView, type WorkItemViewProps } from '../WorkItemPage'
-import { historyWords, newTaskLineCount, parseAcceptance, parseLabels, reapply, taskOwned } from '../model'
+import { historyWords, newTaskLineCount, parseAcceptance, parseLabels, reapply, sourceWords, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
 import { event, ME, OTHER, workItem } from './fixtures'
 
@@ -159,15 +159,41 @@ describe('the item page', () => {
   })
 
   test('comments are Markdown drawn as text, with an agent badge', () => {
-    const comment: WorkItemComment = { id: '00000000-0000-4000-8000-00000000c0c0', authorUserId: ME, authorName: 'Dana Owner', source: 'agent', body: '**Done** <img src=x onerror=alert(1)>', createdAt: '2026-12-01T11:00:00.000Z' }
+    const comment: WorkItemComment = { id: '00000000-0000-4000-8000-00000000c0c0', authorUserId: ME, authorName: 'Dana Owner', source: 'agent', sourceRef: null, body: '**Done** <img src=x onerror=alert(1)>', createdAt: '2026-12-01T11:00:00.000Z' }
     const html = page({ comments: [comment] })
     expect(html).toContain('<strong>Done</strong>')
     expect(html).not.toContain('<img')
     expect(textOf(html)).toContain(en('specs.workItems.source.agent'))
   })
+
+  test('HND-01: a change and a comment through an MCP client name it ("via Claude Code"); without a name they say MCP', () => {
+    const comment = (id: string, sourceRef: string | null): WorkItemComment => ({ id, authorUserId: ME, authorName: 'Dana Owner', source: 'mcp', sourceRef, body: 'Started on the model', createdAt: '2026-12-01T11:00:00.000Z' })
+    const html = page({
+      events: [
+        event({ field: 'status', old: 'ready', new: 'in_progress', source: 'mcp', sourceRef: 'Claude Code' }),
+        event({ field: 'status', old: 'in_progress', new: 'in_review', source: 'mcp', sourceRef: null }),
+      ],
+      comments: [comment('00000000-0000-4000-8000-00000000c0c1', 'Codex CLI'), comment('00000000-0000-4000-8000-00000000c0c2', null)],
+    })
+    const text = textOf(html)
+    expect(en('specs.workItems.source.mcpClient', { client: 'Claude Code' })).toBe('via Claude Code')
+    expect(text).toContain('Dana Owner via Claude Code changed Status from Ready to In progress')
+    expect(text).toContain(`Dana Owner ${en('specs.workItems.source.mcp')} changed Status from In progress to In review`)
+    expect(text).toContain('Dana Owner via Codex CLI')
+    expect(html.match(/data-item-comment-source="mcp"/g)).toHaveLength(2)
+    expect(text).toContain(`Dana Owner ${en('specs.workItems.source.mcp')}`)
+  })
 })
 
 describe('the model', () => {
+  test("HND-01: a source's words name the MCP client when it is known, and only for source mcp", () => {
+    expect(sourceWords({ source: 'mcp', sourceRef: 'Claude Code' })).toEqual({ key: 'specs.workItems.source.mcpClient', values: { client: 'Claude Code' } })
+    expect(sourceWords({ source: 'mcp', sourceRef: null })).toEqual({ key: 'specs.workItems.source.mcp', values: {} })
+    expect(sourceWords({ source: 'mcp', sourceRef: '  ' })).toEqual({ key: 'specs.workItems.source.mcp', values: {} })
+    expect(sourceWords({ source: 'github', sourceRef: 'octo-org/alpha#7' })).toEqual({ key: 'specs.workItems.source.github', values: {} })
+    expect(sourceWords({ source: 'agent' })).toEqual({ key: 'specs.workItems.source.agent', values: {} })
+  })
+
   test('new task lines: no key, a malformed key, an unknown key and a second use of a key count', () => {
     const known = new Set(['NEX-1', 'NEX-2'])
     expect(newTaskLineCount([{ id: '1', itemKey: 'NEX-1' }, { id: '2', itemKey: 'NEX-2' }], known)).toBe(0)

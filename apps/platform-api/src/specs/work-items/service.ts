@@ -98,6 +98,14 @@ async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'
   }
 }
 
+/**
+ * The `source_ref` of a history row or comment an actor makes: for source `mcp`, the MCP client's name (HND-01), so
+ * the history says "via Claude Code"; null otherwise (and for a client without a name, shown as "MCP").
+ */
+function clientRefOf(actor: Pick<SpecsActor, 'source' | 'clientName'> | null | undefined, source: WorkItemEventSource | SpecsActor['source'] = actor?.source ?? 'system'): string | null {
+  return actor && actor.source === 'mcp' && source === 'mcp' ? (actor.clientName ?? null) : null
+}
+
 type ItemVerb = 'specs.work_item.created' | 'specs.work_item.updated' | 'specs.work_item.canceled' | 'specs.work_item.restored' | 'specs.work_item.deleted'
 
 /** The activity and audit row of a change: the key, the field names, a status change's words. */
@@ -275,8 +283,8 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (k === 'description') return (['purpose', 'acceptance', 'outOfScope'] as const).filter((s) => d[s] !== undefined)
     return [k as WorkItemField]
   })
-  await writeEvents(tx, row, source, actor.userId, [{ field: 'created', old: null, new: { key: keyOf(row), title: row.title, status: row.status } }], at, opts.sourceRef ?? null)
-  if (opts.copiedFrom) await writeEvents(tx, row, source, actor.userId, [{ field: 'copiedFrom', old: opts.copiedFrom, new: keyOf(row) }], at)
+  await writeEvents(tx, row, source, actor.userId, [{ field: 'created', old: null, new: { key: keyOf(row), title: row.title, status: row.status } }], at, opts.sourceRef ?? clientRefOf(actor, source))
+  if (opts.copiedFrom) await writeEvents(tx, row, source, actor.userId, [{ field: 'copiedFrom', old: opts.copiedFrom, new: keyOf(row) }], at, clientRefOf(actor, source))
   await recordItem(tx, c, 'specs.work_item.created', row, { source, userId: actor.userId, actor: source === actor.source ? actor : undefined }, fields, { to: status })
   // an item of a spec made on the record gets its task line (sync.ts writes it after this commits)
   if (body.specId && !opts.taskRef) await enqueueReconcile(tx, body.specId, { itemId: id, version: row.version })
@@ -410,7 +418,7 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (row.status === 'canceled') await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
     await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
   }
-  await writeEvents(tx, row, source, actor.userId, changes, at)
+  await writeEvents(tx, row, source, actor.userId, changes, at, clientRefOf(actor, source))
   const after = (await readItem(tx, row.id)) as WorkItemRow
   const verb: ItemVerb = statusChanged && to === 'canceled' ? 'specs.work_item.canceled' : statusChanged && row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
   const fields = changes.map((ch) => ch.field as WorkItemField)
@@ -667,7 +675,7 @@ export async function addDependency(tx: OrgTx, c: WorkItemsContext, actor: WorkI
     values (${tx.orgId}, ${row.projectId}, ${row.id}, ${otherId}, ${origin}, ${actor?.userId ?? null}::uuid, ${at})`
   const otherKey = (await keysOf(tx, [otherId])).get(otherId) as string
   const source = opts.source ?? actor?.source ?? 'system'
-  await writeEvents(tx, row, source, actor?.userId ?? null, [{ field: 'dependencies', old: null, new: { waitsFor: otherKey, origin } }], at)
+  await writeEvents(tx, row, source, actor?.userId ?? null, [{ field: 'dependencies', old: null, new: { waitsFor: otherKey, origin } }], at, clientRefOf(actor, source))
   await recordItem(tx, c, 'specs.work_item.updated', row, { source, userId: actor?.userId ?? null, actor: actor && source === actor.source ? actor : undefined }, ['dependencies'])
 }
 
@@ -685,7 +693,7 @@ export async function removeDependency(tx: OrgTx, c: WorkItemsContext, actor: Wo
   const at = new Date(c.now())
   const otherKey = (await keysOf(tx, [other.id])).get(other.id) as string
   const source = opts.source ?? actor?.source ?? 'system'
-  await writeEvents(tx, row, source, actor?.userId ?? null, [{ field: 'dependencies', old: { waitsFor: otherKey, origin: gone[0].origin }, new: null }], at)
+  await writeEvents(tx, row, source, actor?.userId ?? null, [{ field: 'dependencies', old: { waitsFor: otherKey, origin: gone[0].origin }, new: null }], at, clientRefOf(actor, source))
   await recordItem(tx, c, 'specs.work_item.updated', row, { source, userId: actor?.userId ?? null, actor: actor && source === actor.source ? actor : undefined }, ['dependencies'])
 }
 
@@ -732,7 +740,7 @@ export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAct
     throw new ApiError('conflict')
   }
   const link: LinkRow = { id, itemId: row.id, kind: body.kind, ref, origin, createdBy: actor.userId, createdAt: at }
-  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'links', old: null, new: linkSummary(link) }], at)
+  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'links', old: null, new: linkSummary(link) }], at, clientRefOf(actor))
   await recordLink(tx, c, 'specs.work_item.linked', row, actor, link)
   return { link, created: true }
 }
@@ -748,7 +756,7 @@ export async function removeLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
     returning id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt"`
   const link = rows[0]
   if (!link) throw new ApiError('not_found')
-  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'links', old: linkSummary(link), new: null }], at)
+  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'links', old: linkSummary(link), new: null }], at, clientRefOf(actor))
   await recordLink(tx, c, 'specs.work_item.unlinked', row, actor, link)
 }
 
@@ -814,8 +822,8 @@ export async function addComment(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
   const id = Bun.randomUUIDv7()
   const at = new Date(c.now())
   await tx.named('specs.work_items.comment_insert')`
-    insert into work_item_comments (id, org_id, project_id, item_id, author_user_id, source, body, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, ${actor.userId}::uuid, ${actor.source}, ${body}, ${at}, ${at})`
+    insert into work_item_comments (id, org_id, project_id, item_id, author_user_id, source, source_ref, body, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, ${actor.userId}::uuid, ${actor.source}, ${clientRefOf(actor)}, ${body}, ${at}, ${at})`
   await recordSpecsEvent(tx, c, {
     projectId: row.projectId,
     verb: 'specs.work_item.commented',
@@ -827,7 +835,7 @@ export async function addComment(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
     meta: actor.meta,
   })
   const names = await tx.named('specs.work_items.comment_author')<{ name: string | null }>`select display_name as name from users where id = ${actor.userId}`
-  return { id, authorUserId: actor.userId, authorName: names[0]?.name ?? null, source: actor.source, body, createdAt: at }
+  return { id, authorUserId: actor.userId, authorName: names[0]?.name ?? null, source: actor.source, sourceRef: clientRefOf(actor), body, createdAt: at }
 }
 
 function limitReachedComments(c: WorkItemsContext): ApiError {
