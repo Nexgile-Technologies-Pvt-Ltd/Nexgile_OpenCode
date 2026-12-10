@@ -364,6 +364,9 @@ test('document Contents scrolls independently without a scrollbar in normal and 
     expect(dimensions.scrollable).toBe(true)
     expect(dimensions.bottom).toBeLessThanOrEqual(dimensions.previewBottom)
     expect(dimensions.scrollbar).toBe('none')
+    // Fonts first: one that arrives late lays the document out again and scroll anchoring moves it (Linux CI has no
+    // Inter, the app's first font: 126 and 110 instead of 150 there, run 48471393456)
+    await preview.evaluate(async el => { await el.ownerDocument.fonts.ready })
     const documentScroll = await preview.evaluate(el => { el.scrollTop = 150; return el.scrollTop })
     expect(Math.abs(documentScroll - 150)).toBeLessThan(1)
     await contents.hover()

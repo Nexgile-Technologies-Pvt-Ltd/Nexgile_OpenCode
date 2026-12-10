@@ -136,6 +136,9 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   const app = await electron.launch({
     executablePath: INSTALLED_APP ?? electronBinary(),
     args,
+    // Playwright itself adds --no-sandbox on Linux unless chromiumSandbox is true, so the switch above is not the
+    // only one to leave out (the AppArmor job on 7daa8c307 found the app with --no-sandbox all the same)
+    chromiumSandbox: process.platform === 'linux' && process.env.NEXGILE_E2E_CHROMIUM_SANDBOX === '1',
     // An unpackaged app resolves its helper processes (Pi agent server,
     // interceptor) from the working directory, as `bun run electron:start` does.
     cwd: REPO_ROOT,

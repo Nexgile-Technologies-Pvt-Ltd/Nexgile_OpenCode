@@ -132,26 +132,20 @@ export function planWindowsSigning(env: Env): SigningPlan {
     if (publisher) plan.builderArgs.push(`-c.win.azureSignOptions.publisherName=${publisher}`)
   } else if (keyVaultVars.some(name => has(env, name))) {
     // The key never leaves the HSM: AzureSignTool sends Key Vault the file's digest to sign. electron-builder
-    // calls the hook once per file, with SHA-256 only (a SHA-1 signature would be a second Key Vault call
-    // that Windows no longer needs).
+    // calls the hook once per file, with SHA-256 only (electron-builder.yml's win.signtoolOptions: a SHA-1
+    // signature would be a second Key Vault call that Windows no longer needs).
     plan.method = 'azure-key-vault'
     plan.missing.push(...unset(env, [...keyVaultVars, 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET']))
-    plan.builderArgs.push(
-      `-c.win.signtoolOptions.sign=${AZURE_KEY_VAULT_SIGN_HOOK}`,
-      '-c.win.signtoolOptions.signingHashAlgorithms=sha256',
-    )
+    plan.builderArgs.push(`-c.win.signtoolOptions.sign=${AZURE_KEY_VAULT_SIGN_HOOK}`)
     if (publisher) plan.builderArgs.push(`-c.win.signtoolOptions.publisherName=${publisher}`)
   } else if (has(env, 'WIN_CSC_LINK')) {
-    // SHA-256 only, as the other methods: electron-builder's extra SHA-1 signature passes signtool no /fd, which
-    // the Windows SDK's signtool (the one Arm Windows uses, test-signing.ts) refuses, and Windows no longer needs it
+    // SHA-256 only, as every method (electron-builder.yml's win.signtoolOptions)
     plan.method = 'certificate-file'
     if (!has(env, 'WIN_CSC_KEY_PASSWORD')) plan.missing.push('WIN_CSC_KEY_PASSWORD')
-    plan.builderArgs.push('-c.win.signtoolOptions.signingHashAlgorithms=sha256')
     if (publisher) plan.builderArgs.push(`-c.win.signtoolOptions.publisherName=${publisher}`)
   } else if (has(env, 'NEXGILE_WIN_CERT_SHA1')) {
     plan.method = 'certificate-store'
     plan.builderArgs.push(`-c.win.signtoolOptions.certificateSha1=${env.NEXGILE_WIN_CERT_SHA1!.trim()}`)
-    plan.builderArgs.push('-c.win.signtoolOptions.signingHashAlgorithms=sha256')
     if (publisher) plan.builderArgs.push(`-c.win.signtoolOptions.publisherName=${publisher}`)
   } else {
     plan.missing.push('a Windows signing method: Artifact Signing, formerly Azure Trusted Signing (NEXGILE_AZURE_SIGNING_*), a certificate in Azure Key Vault (NEXGILE_AZURE_KEY_VAULT_*), WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD, or NEXGILE_WIN_CERT_SHA1')
