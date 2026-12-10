@@ -29,13 +29,14 @@ import { L1 } from './scenarios/L1-api.ts'
 import { L2 } from './scenarios/L2-gateway.ts'
 import { L3 } from './scenarios/L3-runners.ts'
 import { L4 } from './scenarios/L4-wake-storm.ts'
+import { L9 } from './scenarios/L9-events-files.ts'
 import { NOT_COLLECTED_LOCALLY, type Scenario } from './scenarios/types.ts'
 
 export const RUN_USAGE = 'Usage: bun infra/load/run.ts --scenario <L1..L9|GA> --env <local|staging> [--scale <n>] [--duration <n>s|m|h] [--out <dir>]'
 export const REPO_ROOT = resolve(LOAD_DIR, '..', '..')
 export const LOCAL_RESULTS = join(LOAD_DIR, 'results', 'local')
 
-export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3, L4 }
+export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3, L4, L9 }
 
 /** Why a scenario cannot run yet, for the ones M1 does not run. */
 export const NOT_YET: Partial<Record<ScenarioId, string>> = {
@@ -43,7 +44,6 @@ export const NOT_YET: Partial<Record<ScenarioId, string>> = {
   L6: 'L6 (co-editing) arrives with OPS-08 M2; its staging run waits for SPC-02 there',
   L7: 'L7 (MCP) waits for HND-01 (the specs MCP endpoint) and OPS-08 M2',
   L8: 'L8 (failure) arrives with OPS-08 M2: it kills an API instance and a runner host in staging',
-  L9: 'L9 (events, mail and files) arrives with OPS-08 M2',
   GA: 'GA arrives with OPS-08 M3 (at --scale 0.2 first)',
 }
 

@@ -79,7 +79,8 @@ toward PLT-08's limits for 90 s, so a run started within that time is refused 42
 | L2 Gateway | 2,000 WebSockets to 100 runners from 200 people, 1 RPC/s each | 100 to 5 runners from 10 people | round trip p95 ≤ 50 ms, no unexpected disconnect, RPC errors < 0.1%, added latency p95 ≤ 50 ms (staging) |
 | L3 Runners | 100 runners, a scripted turn every 30 s | 5 runners | task start p95 ≤ 5 s, no runner killed for memory, no lost turn |
 | L4 Wake storm | 100 stopped workspaces woken within 60 s; then the cap lowered to admit half | 5 woken within 3 s; cap admits 2 | wake p50 ≤ 20 s, p95 ≤ 45 s, every wake connects, refusals at the cap `capacity_full` in < 1 s |
-| L5 to L9, GA | soak, co-editing, MCP, failure, events and files, GA | M2 and M3 | see `budgets.json` |
+| L9 Events, mail and files | 50 runners × 2 events/s; 20 uploads/s of 1 MB | 3 runners; 1 upload/s | events accepted p95 ≤ 200 ms, notification on the person's stream p95 ≤ 5 s, none missing, oldest email in the outbox ≤ 2 min, upload ready p95 ≤ 5 s, none failed, storage use equal to its objects |
+| L5 to L8, GA | soak, co-editing, MCP, failure, GA | M2 and M3 | see `budgets.json` |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -107,6 +108,15 @@ result shows it as "not checked locally".
   supervisor with `PLATFORM_MAX_RUNNING_RUNNERS`; in staging `kubectl set env` on the deployment), opens all of them
   at once, and times the refusals (4102 `workspace_capacity`). The cap is put back whatever happens. Locally this
   needs Linux (the service's environment comes from `/proc`).
+- **L9** gives each running load workspace's runner instance a session credential of its own for the run (a
+  `runner_credentials` row written with the stack's administrator URL, revoked at the end; the token stays in
+  memory) and sends runner events one call each, as the runner's outbox does, to the internal listener: turn usage,
+  thread notices and `thread.needs_you` (in-app and email). Each workspace owner's notification stream is open, and a
+  notification is timed from its event's call to its arrival there. Meanwhile the owners upload 1 MB work item
+  attachments (project `LOADF`, work items made per run): signed PUT, `objects.complete`, then the object read until
+  `ready`. Afterwards `storage.usage` must equal the sum of the counted objects, before and after the run's
+  attachments and work items are deleted. In staging the internal listener is not public, so L9 runs from inside the
+  cluster (#580 A).
 
 ## The fake model
 

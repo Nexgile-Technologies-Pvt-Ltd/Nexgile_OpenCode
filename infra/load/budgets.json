@@ -78,8 +78,12 @@
         { "id": "notifications-p95", "metric": "notifications.created.p95_ms", "op": "<=", "value": 5000, "unit": "ms", "source": "driver", "describe": "notification within its event p95" },
         { "id": "outbox-age", "metric": "email.outbox_oldest_ms", "op": "<=", "value": 120000, "unit": "ms", "source": "server", "describe": "oldest message in the email outbox" },
         { "id": "uploads-p95", "metric": "uploads.ready.p95_ms", "op": "<=", "value": 5000, "unit": "ms", "source": "driver", "describe": "upload complete to ready p95" },
-        { "id": "usage-race", "metric": "storage_usage.diff_bytes", "op": "==", "value": 0, "unit": "bytes", "source": "driver", "describe": "storage_usage minus the sum of ready objects" }
-      ]
+        { "id": "usage-race", "metric": "storage_usage.diff_bytes", "op": "==", "value": 0, "unit": "bytes", "source": "driver", "describe": "storage_usage minus the sum of ready objects" },
+        { "id": "events-errors", "metric": "events.errors", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runner event calls that failed" },
+        { "id": "notifications-missing", "metric": "notifications.missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "notifications that never reached the stream" },
+        { "id": "uploads-failed", "metric": "uploads.failed", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "uploads that did not end ready" }
+      ],
+      "record": ["events.sent", "events.accepted", "events.rejected", "events.achieved_per_second", "events.accepted.p99_ms", "notifications.expected", "notifications.received", "notifications.created.max_ms", "email.mailpit_received", "email.sent_server", "events.stored_server", "uploads.count", "uploads.achieved_per_second", "uploads.upload.p95_ms", "uploads.attachment_ready.p95_ms", "storage_usage.grew_bytes", "storage_usage.diff_after_delete_bytes"]
     },
     "GA": {
       "title": "GA: five times L1, L2, L3 and L6",

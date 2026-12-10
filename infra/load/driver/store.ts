@@ -223,6 +223,15 @@ export const QUERIES = {
   runnersRunningMax: (w: Window) => `max(max_over_time(runners_running{${API_JOB}}[${rangeOf(w)}]))`,
   /** Refusals at the cap in the window. */
   capacityRejected: (w: Window) => `sum(increase(capacity_rejected_total{${API_JOB}}[${rangeOf(w)}]))`,
+  /** How long the oldest due email waited in the outbox, at the most in the window, in seconds (L9). */
+  emailOutboxOldest: (w: Window) => `max_over_time(max(email_outbox_oldest_seconds{${API_JOB}})[${rangeOf(w)}:5s])`,
+  /** Emails the provider accepted in the window. */
+  emailsSent: (w: Window) => `sum(increase(emails_sent_total{${API_JOB},result="sent"}[${rangeOf(w)}]))`,
+  /** Runner events stored in the window (`runner_events_total`), and rejected. */
+  runnerEvents: (w: Window) => `sum(increase(runner_events_total{${API_JOB}}[${rangeOf(w)}]))`,
+  runnerEventsRejected: (w: Window) => `sum(increase(runner_events_rejected_total{${API_JOB}}[${rangeOf(w)}]))`,
+  /** In-app notifications written in the window. */
+  notificationsCreated: (w: Window) => `sum(increase(notifications_created_total{${API_JOB}}[${rangeOf(w)}]))`,
 } as const
 
 /**

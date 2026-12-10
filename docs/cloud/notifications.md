@@ -302,6 +302,7 @@ turns email back on.
 | `notifications_created_total{type}` | In-app notifications written. |
 | `emails_sent_total{template,result}` | Send attempts by result: `sent`, `retry`, `failed`, `suppressed`, `cancelled`, `deferred`. |
 | `email_outbox_pending` | Rows waiting to be sent (each run of `email.send` sets it). |
+| `email_outbox_oldest_seconds` | How long the oldest due row has waited past its send time, 0 when none is due (each run of `email.send` sets it; OPS-08's L9 holds it under 2 minutes). |
 | `email_send_seconds` | Time the provider took to accept a message. |
 | `email_suppressed_total{reason}` | Addresses added to the suppression list. |
 | `notification_streams_open` | Open streams of the instance. |
