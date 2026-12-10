@@ -439,6 +439,13 @@ export const RPC_CHANNELS = {
      * tar, sent to the organisation's Skills Library with the computer's cloud account
      */
     PUBLISH_TO_LIBRARY: 'skills:publishToLibrary',
+    /** (orgId) → LibraryCatalogResult: the active skills of a Skills Library entry's organisation, for Install for me (SAG-03) */
+    LIBRARY_CATALOG: 'skills:libraryCatalog',
+    /**
+     * (orgId, skillId, installed) → LibraryInstallForMeResult: install a library skill for this person's desktop apps,
+     * or uninstall it, with the computer's cloud account; the library entries sync after it (SAG-03)
+     */
+    LIBRARY_INSTALL_FOR_ME: 'skills:libraryInstallForMe',
     /**
      * (workspaceId, SkillExportBundleRequest) → SkillExportedBundle: a cloud workspace's skill folder as the library's
      * canonical tar, for platform-api's `skills` service publishing it (SAG-03; runner only, at most 10 MB of tar)

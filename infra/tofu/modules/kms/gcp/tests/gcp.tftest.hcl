@@ -73,3 +73,11 @@ run "ids_known_only_after_apply_still_plan" {
     source = "./tests/unknown-ids"
   }
 }
+
+run "a_replica_region_is_refused_for_now" {
+  command = plan
+  variables {
+    replica_region = "us-east1"
+  }
+  expect_failures = [terraform_data.replica_region]
+}

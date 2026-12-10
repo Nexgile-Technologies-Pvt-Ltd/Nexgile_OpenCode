@@ -7,6 +7,7 @@ import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, S
 import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
 import type { OrgSkillsRepositoryInput } from '@nexgile/shared/skills/org-skills-types'
 import type { SkillExportBundleRequest, SkillExportedBundle, SkillPublishRequest, SkillPublishResult } from '@nexgile/shared/skills/library-publish-types'
+import type { LibraryCatalogResult, LibraryInstallForMeResult } from '@nexgile/shared/skills/library-install-types'
 import type { SkillMcpDecision } from '@nexgile/shared/skills/skill-mcp-types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -40,6 +41,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.ORG_ADD,
   RPC_CHANNELS.skills.ORG_REMOVE,
   RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY,
+  RPC_CHANNELS.skills.LIBRARY_CATALOG,
+  RPC_CHANNELS.skills.LIBRARY_INSTALL_FOR_ME,
   RPC_CHANNELS.skills.EXPORT_BUNDLE,
   RPC_CHANNELS.skills.SYNC_LIBRARY,
   RPC_CHANNELS.skills.MCP_LIST,
@@ -240,6 +243,33 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     })
   })
 
+  // Install for me (SAG-03): an organisation's active library skills, and installing one for this person with this
+  // computer's cloud account; after a change the library entries sync, so it loads (or stops) at once
+  const libraryInstallOptions = async () => {
+    const [{ nexgileCloudAccount }, { cloudLibrarySkills }] = await Promise.all([
+      import('../../cloud/cloud-account'),
+      import('../../cloud/cloud-library-skills'),
+    ])
+    const logger = deps.platform.logger
+    return {
+      account: nexgileCloudAccount(),
+      log: { info: (message: string) => logger.info(message), warn: (message: string) => logger.warn(message) },
+      afterChange: async () => {
+        await cloudLibrarySkills()?.sync()
+      },
+    }
+  }
+
+  server.handle(RPC_CHANNELS.skills.LIBRARY_CATALOG, async (_ctx, orgId: string): Promise<LibraryCatalogResult> => {
+    const { libraryCatalog } = await import('../../cloud/cloud-library-install')
+    return libraryCatalog(await libraryInstallOptions(), orgId)
+  })
+
+  server.handle(RPC_CHANNELS.skills.LIBRARY_INSTALL_FOR_ME, async (_ctx, orgId: string, skillId: string, installed: boolean): Promise<LibraryInstallForMeResult> => {
+    const { setLibraryInstallForMe } = await import('../../cloud/cloud-library-install')
+    return setLibraryInstallForMe(await libraryInstallOptions(), orgId, skillId, installed === true)
+  })
+
   // The Skills Library on a cloud runner (SAG-03), for platform-api's skills service only (the cloud table's callers):
   // a workspace or project skill as the library's tar for a person publishing it, and a sync after a change
   server.handle(RPC_CHANNELS.skills.EXPORT_BUNDLE, async (_ctx, workspaceId: string, request: SkillExportBundleRequest): Promise<SkillExportedBundle> => {
@@ -249,7 +279,10 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
       const { CodedError } = await import('@nexgile/shared/protocol')
       throw new CodedError('HANDLER_ERROR', 'skill_not_found: There is no such workspace.', { reason: 'skill_not_found' })
     }
-    return exportSkillBundle(workspace.rootPath, request)
+    // A project's folder (a repository's checkout on a runner) is outside the workspace's own folder
+    const { loadWorkspaceProjects } = await import('@nexgile/shared/projects')
+    const projectFolders = loadWorkspaceProjects(workspace.rootPath).flatMap(p => (p.config.workingDirectory ? [p.config.workingDirectory] : []))
+    return exportSkillBundle(workspace.rootPath, request, projectFolders)
   })
 
   server.handle(RPC_CHANNELS.skills.SYNC_LIBRARY, async (): Promise<{ revision: string | null }> => {

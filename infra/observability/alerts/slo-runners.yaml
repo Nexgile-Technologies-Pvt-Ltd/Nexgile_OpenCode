@@ -1,0 +1,72 @@
+# Alerts as code (OPS-04 step 4): the runner SLOs (docs/cloud/slo.md, "Runner wake time" and "Runner create time"), the
+# "Runner start failures" row and PLT-07's crash loop. Prometheus rule format; checked like every file here.
+#
+# Wake time is what a person waits for: `gateway_wake_seconds`, from the first wake a connection asked for to the
+# workspace running (PLT-08). Create time is platform-api's `runner_start_seconds` (a workspace's first runner instance to
+# `running`, PLT-07); the runner exports a series of the same name for its own process, so every query selects the job.
+# Latency SLOs page at p95 over the target for 15 minutes; the p50 target opens a ticket.
+#
+# Start failures: workspaces that ended `failed` while starting (`start_timeout`, `provider_error`; a blocked image pull
+# ends as one of these) among those plus the starts and wakes that reached `running`. `crash_loop` is a runner that ran
+# and kept crashing (PLT-07's own ticket below); `quota` is a plan limit, not a failure.
+
+groups:
+  - name: slo-runner-latency
+    rules:
+      - alert: RunnerWakeP95
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(gateway_wake_seconds_bucket{job="nexgile-platform-api"}[30m]))) > 45
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: runner-wake, service: nexgile-platform-api }
+        annotations:
+          title: Runner wake time
+          summary: The p95 time to wake a stopped workspace has been over 45 s for 15 minutes.
+          description: 'p95 is {{ $value | humanizeDuration }} (target 45 s).'
+          runbook_url: docs/runbooks/runner-start.md
+      - alert: RunnerWakeP50
+        expr: |
+          histogram_quantile(0.5, sum by (le) (rate(gateway_wake_seconds_bucket{job="nexgile-platform-api"}[30m]))) > 20
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, slo: runner-wake, service: nexgile-platform-api }
+        annotations:
+          title: Runner wake time
+          summary: The median time to wake a stopped workspace has been over 20 s for 15 minutes.
+          description: 'p50 is {{ $value | humanizeDuration }} (target 20 s).'
+          runbook_url: docs/runbooks/runner-start.md
+      - alert: RunnerCreateP95
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(runner_start_seconds_bucket{job="nexgile-platform-api"}[1h]))) > 90
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: runner-create, service: nexgile-platform-api }
+        annotations:
+          title: Runner create time
+          summary: The p95 time from creating a workspace to its runner running has been over 90 s for 15 minutes.
+          description: 'p95 is {{ $value | humanizeDuration }} (target 90 s, the clone left out).'
+          runbook_url: docs/runbooks/runner-start.md
+
+  - name: runner-starts
+    rules:
+      - alert: RunnerStartFailures
+        expr: |
+          sum(increase(runner_failures_total{job="nexgile-platform-api",reason=~"start_timeout|provider_error"}[10m]))
+          / (
+            sum(increase(runner_failures_total{job="nexgile-platform-api",reason=~"start_timeout|provider_error"}[10m]))
+            + (sum(increase(runner_start_seconds_count{job="nexgile-platform-api"}[10m])) or vector(0))
+            + (sum(increase(runner_wake_seconds_count{job="nexgile-platform-api"}[10m])) or vector(0))
+          ) > 0.05
+        for: 1m
+        labels: { severity: page, owner: OPS-04, service: nexgile-platform-api }
+        annotations:
+          title: Runner start failures
+          summary: More than 5% of workspace creates and wakes failed in the last 10 minutes.
+          description: '{{ $value | humanizePercentage }} of starts ended failed (start_timeout or provider_error).'
+          runbook_url: docs/runbooks/runner-start.md
+      # PLT-07's crash loop: a runner that ran and crashed more often than RUNNER_MAX_RESTARTS (default 3) in 10 minutes
+      - alert: RunnerCrashLoop
+        expr: sum(increase(runner_failures_total{job="nexgile-platform-api",reason="crash_loop"}[15m])) > 0
+        labels: { severity: ticket, owner: PLT-07, service: nexgile-platform-api }
+        annotations:
+          title: Runner crash loop
+          summary: A workspace's runner crashed repeatedly and the workspace ended failed (crash_loop).
+          description: 'Workspaces that entered crash_loop in the last 15 minutes: {{ $value | humanize }}.'
+          runbook_url: docs/runbooks/runner-start.md#runner-crash-loop

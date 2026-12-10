@@ -8,7 +8,8 @@
  *   xvfb-run -a bun run test:e2e installed-package
  *
  * Checks the app is the packaged build for this machine's architecture, knows
- * which package format it was installed from (so updates keep that format), and
+ * which package format it was installed from (so updates keep that format), that
+ * it carries its licences and notices and Settings opens them (DSK-14), and
  * that a chat works end to end through the bundled Bun, Pi agent server and
  * network interceptor. With DEEPSEEK_API_KEY set the chat goes to DeepSeek,
  * otherwise to a local fake model. Nothing may be written inside the install
@@ -63,7 +64,9 @@
  *   update, refuse it, delete it and stay on its version (Linux and Windows; macOS's Squirrel.Mac takes the update
  *   before the check ends, and its code signature is what protects it). refused-hash runs the same test for a package
  *   changed after its list was signed, with its feed's sha512 changed to match (what someone who can change the release
- *   host's files could do): electron-updater accepts the download and the app's check refuses it.
+ *   host's files could do): electron-updater accepts the download and the app's check refuses it. refused-copied-list
+ *   runs it for another release's installers with that release's own signed list, served as this version (a replay of
+ *   an older package): every hash matches, the signed version does not. scripts/ci/update-variants.ts makes both folders.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -77,7 +80,9 @@ import { INSTALLED_APP, REPO_ROOT } from './support/app'
 import { setUpCustomEndpoint, sendMessage } from './support/custom-endpoint'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { openSettingsPage } from './support/settings-dialog'
-import { transcriptMessage } from './support/setup'
+import { enterWithoutConnection, transcriptMessage } from './support/setup'
+import { NOTICE_FILES, THIRD_PARTY_FILE, parseThirdPartyList } from '../../../scripts/licenses/collect'
+import { REQUIRED_NAMES } from '../../../scripts/release/check-notices'
 
 test.skip(!INSTALLED_APP, 'Set NEXGILE_E2E_APP_EXECUTABLE to the installed app to run these tests')
 
@@ -128,6 +133,39 @@ test('the installed package is the packaged app for this machine and knows its f
   }
   const updateConfig = readFileSync(join(info.resourcesPath, 'app-update.yml'), 'utf-8')
   expect(updateConfig).toContain('url: https://code.nexgile.com/releases/latest')
+  expect(pageErrors).toEqual([])
+})
+
+// DSK-14 (#441): every package carries the licences folder, and Settings > App > About > Open-source notices
+// opens it, checked on the installed app rather than the build output. linux-packages.yml runs this file on each
+// supported distribution after installing with its package manager; windows-signing.yml (windows-latest and
+// windows-11-arm, installed with the NSIS installer) and linux-packages.yml's AppArmor job pick it by its title's
+// start, "the installed package is the packaged app".
+test('the installed package is the packaged app with its licences and notices, and Settings opens them (DSK-14)', async ({ launch }) => {
+  const { app, window, pageErrors } = await launch()
+  const { resourcesPath, electronVersion } = await app.evaluate(() =>
+    ({ resourcesPath: process.resourcesPath, electronVersion: process.versions.electron }))
+  const folder = join(resourcesPath, 'licenses')
+  for (const file of NOTICE_FILES) expect(statSync(join(folder, file)).size, `licenses/${file}`).toBeGreaterThan(0)
+  expect(readFileSync(join(folder, 'NOTICE'), 'utf-8')).toContain(THIRD_PARTY_FILE)
+
+  const sections = parseThirdPartyList(readFileSync(join(folder, THIRD_PARTY_FILE), 'utf-8'))
+  const names = new Set(sections.map(section => section.name))
+  const programs = (JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'licenses', 'binaries.json'), 'utf-8')) as Array<{ name: string }>)
+    .map(program => program.name)
+  expect([...REQUIRED_NAMES, ...programs].filter(name => !names.has(name))).toEqual([])
+  // The list describes this build: its Electron is the one running
+  expect(sections.find(section => section.name === 'electron')?.version).toBe(electronVersion)
+
+  await enterWithoutConnection(window)
+  await openSettingsPage(window, 'App')
+  const button = window.getByTestId('open-source-notices-show')
+  await button.scrollIntoViewIfNeeded()
+  await expect(window.getByText('Open-source notices', { exact: true })).toBeVisible()
+  // In end-to-end runs the handler checks the folder instead of opening a file manager window
+  await button.click()
+  await expect(button).toBeEnabled()
+  await expect(window.getByTestId('open-source-notices-error')).toHaveCount(0)
   expect(pageErrors).toEqual([])
 })
 
@@ -215,7 +253,11 @@ const EXPECT_REFUSED_PUBLISHER = process.env.NEXGILE_E2E_UPDATE_EXPECT === 'refu
 const EXPECT_PUBLISHER_CHECK = process.env.NEXGILE_E2E_EXPECT_PUBLISHER_CHECK === '1'
 /** DSK-15: why the installed app must refuse the update: its list is signed with a key it does not hold, or the package
  * no longer matches its signed list. */
-const REFUSED_CHECK_REASONS: Record<string, string> = { 'refused-signature': 'signature-invalid', 'refused-hash': 'hash-mismatch' }
+const REFUSED_CHECK_REASONS: Record<string, string> = {
+  'refused-signature': 'signature-invalid',
+  'refused-hash': 'hash-mismatch',
+  'refused-copied-list': 'signature-invalid',
+}
 const EXPECT_REFUSED_CHECK = REFUSED_CHECK_REASONS[process.env.NEXGILE_E2E_UPDATE_EXPECT ?? '']
 /** DSK-15: an http: update host that is not this computer: the installed app must ignore it (never resolves). */
 const IGNORED_UPDATE_URL = 'http://update-host.invalid/releases'
@@ -778,7 +820,7 @@ async function pendingDownloads(app: import('@playwright/test').ElectronApplicat
 
 test('refuses an update that fails its check against the signed SHA256SUMS (DSK-15)', async ({ launch }, testInfo) => {
   test.skip(!EXPECT_REFUSED_CHECK || !UPDATE_DIR || !UPDATE_VERSION || !PACKAGE_TYPE,
-    'Set NEXGILE_E2E_UPDATE_EXPECT=refused-signature (the update is signed with a key the installed app does not hold) or refused-hash (its package changed after its list was signed)')
+    'Set NEXGILE_E2E_UPDATE_EXPECT=refused-signature (the update is signed with a key the installed app does not hold), refused-hash (its package changed after its list was signed) or refused-copied-list (another release\'s package and signed list, served as this version)')
   test.skip(process.platform === 'darwin', 'macOS: Squirrel.Mac takes the update before the check ends; the code signature protects it')
   test.setTimeout(600_000)
   const pkg = packageUpdate(PACKAGE_TYPE!)

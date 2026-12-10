@@ -32,16 +32,18 @@ const MODULES_DIR = join(TOFU_DIR, 'modules')
 const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'network': { inputs: ['env', 'cidr', 'zones'], outputs: ['network_id', 'private_subnet_ids', 'public_subnet_ids', 'runner_subnet_ids', 'runner_subnet_cidrs', 'nat_egress_ips'] },
   'postgres': {
-    inputs: ['env', 'engine_version', 'instance_size', 'storage_gb', 'ha', 'pitr_enabled', 'kms_key_id', 'subnet_ids', 'allowed_from'],
+    // OPS-06: point-in-time recovery and snapshots kept, and the copies in the backup region
+    inputs: ['env', 'engine_version', 'instance_size', 'storage_gb', 'ha', 'pitr_enabled', 'kms_key_id', 'subnet_ids', 'allowed_from', 'pitr_retention_days', 'snapshot_retention_days', 'backup_region'],
     outputs: ['endpoint', 'port', 'admin_secret_ref', 'ca_bundle'],
   },
-  'object-storage': { inputs: ['buckets'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity'] },
-  'kms': { inputs: ['purposes'], outputs: ['key_ids'] },
+  // OPS-06: objects copied to the backup region (replica: where the copy is, when the cloud keeps it in another bucket)
+  'object-storage': { inputs: ['buckets', 'replica_region'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity', 'replica'] },
+  'kms': { inputs: ['purposes', 'replica_region'], outputs: ['key_ids', 'replica_key_ids'] },
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
   'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'email'], outputs: ['certificate_ids'] },
   // api_load_balancer and api_edge: on AWS the CDN reaches the API's internal load balancer and enforces OPS-13's edge
   'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name', 'dns_records'] },
-  'secrets': { inputs: ['names'], outputs: ['secret_refs'] },
+  'secrets': { inputs: ['names', 'replica'], outputs: ['secret_refs'] },
   'api-service': {
     inputs: [
       'image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port',
@@ -51,7 +53,8 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   // OPS-10 adds the launch-status role of the weekly Launch check workflow
-  'ci-access': { inputs: ['repository', 'github_environment'], outputs: ['deploy_role_id', 'launch_status_role_id'] },
+  // OPS-06 adds the role of the staging DR drill workflow, which may only start the drill's job
+  'ci-access': { inputs: ['repository', 'github_environment', 'dr_drill_permissions'], outputs: ['deploy_role_id', 'launch_status_role_id', 'dr_drill_role_id', 'dr_drill_oidc_subject'] },
   // D2: the environment's managed Kubernetes cluster, shared by api-service and runner-hosts.
   'cluster': { inputs: ['kubernetes_version', 'subnet_ids', 'kms_key_id', 'admin_identities', 'deployer_identities', 'api_allowed_cidrs'], outputs: ['cluster_id', 'api_endpoint', 'ca_certificate', 'namespaces'] },
   // OPS-11 step 3: the runner hosts, on the cluster's node pool of their own.
@@ -64,6 +67,16 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'access': {
     inputs: ['cluster_id', 'operator_principals', 'support_principals', 'launch_status_role_id', 'break_glass_role_name', 'alert_recipients', 'data_key_id', 'database_id', 'restore_buckets'],
     outputs: ['operator_role_id', 'support_role_id', 'kubernetes_groups', 'task_commands', 'break_glass_alert_id'],
+  },
+  // OPS-06 step 3: a container run to completion on a schedule or by hand (the daily dump, the DR drill, its cleanup).
+  'scheduled-job': {
+    inputs: ['name', 'image', 'command', 'schedule', 'cpu', 'memory_mb', 'scratch_gb', 'timeout_minutes', 'env_vars', 'secret_refs', 'subnet_ids', 'permissions'],
+    outputs: ['job_id', 'job_cluster_id', 'identity', 'secret_reader', 'network_identity', 'starter_permissions', 'log_id'],
+  },
+  // OPS-04 step 2: the environment's collector, beyond what the deploy applies (infra/observability/apply.ts collector).
+  'otel-collector': {
+    inputs: ['cluster_id', 'secret_refs'],
+    outputs: ['namespace', 'service_account', 'identity', 'otlp_host', 'otlp_port', 'otlp_endpoint'],
   },
 }
 

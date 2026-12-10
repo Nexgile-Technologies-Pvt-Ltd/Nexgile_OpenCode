@@ -48,25 +48,51 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [ai-provider-outage.md](ai-provider-outage.md) | OPS-09 | started by people: tasks fail with an AI provider's errors; telling a provider's outage from ours, one person's key | by the case | 2026-12-03 |
 | [api-availability.md](api-availability.md) | OPS-04 | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket | 2026-11-30 |
 | [api-latency.md](api-latency.md) | OPS-04 | `ApiLatencyP95` (page), `ApiLatencyP99` (ticket) | page, ticket | 2026-11-30 |
+| [api-token-guessing.md](api-token-guessing.md) | PLT-14 | `ApiTokenGuessing` (PLT-14) | page | 2026-12-10 |
+| [audit-chain.md](audit-chain.md) | PLT-10 | `AuditChainBroken`, `AuditUnsealedRows`, `AuditChainBrokenLine` (page), `AuditSealLag` (ticket) (PLT-10) | page, ticket | 2026-12-10 |
+| [backups.md](backups.md) | OPS-06 | `BackupDumpMissing`, `BackupBucketUnprotected` (page), `BackupDumpLate`, `BackupVolumesOverdue`, `BackupCopiesOverdue`, `DrDrillOverdue`, `DrDrillFailed`, `DrRestoreOverTarget` (ticket) (OPS-06) | page, ticket | 2026-12-10 |
+| [billing-events.md](billing-events.md) | PLT-16 | `BillingEventsFailed` (page), `BillingWebhooksRejected`, `BillingUsageReportFailures` (ticket) (PLT-16); `BillingEventsFailed` pages in business hours only | page, ticket | 2026-12-10 |
 | [cannot-connect.md](cannot-connect.md) | PLT-08 | started by people: a person cannot connect to their workspace; the gateway's close codes and metrics (PLT-08) | by the case | 2026-12-03 |
 | [capacity.md](capacity.md) | OPS-13 | `RunnersNearCapacity` (OPS-13) | ticket | 2026-11-30 |
 | [code-index.md](code-index.md) | SAG-07 | `CodeIndexSearchesFailing` (SAG-07); also rebuilding one workspace's index and the switch `specs.code_index` | ticket | 2026-12-02 |
 | [collector-dropping-data.md](collector-dropping-data.md) | OPS-04 | `CollectorDroppingData` | ticket | 2026-11-30 |
 | [comms-templates.md](comms-templates.md) | OPS-09 | started by people: status page and email texts for an incident's start, updates, resolved, planned maintenance and a security notice | n/a | 2026-12-03 |
 | [data-breach.md](data-breach.md) | OPS-07 | started from security-incident.md when personal data may have been exposed: who decides, who is told and by when, the decision log (OPS-07) | at least SEV2 | 2026-12-03 |
+| [database.md](database.md) | OPS-04 | `DatabaseStorageCritical`, `DatabaseFailover`, `DatabasePoolWaiting` (page), `DatabaseStorageHigh`, `DatabaseConnectionsHigh`, `DatabaseCpuHigh` (ticket); `DatabasePoolWaiting` is PLT-02's, `DatabaseCpuHigh` is off until OPS-02 | page, ticket | 2026-12-10 |
+| [dr-drill-log.md](dr-drill-log.md) | OPS-06 | started by people: every restore drill and real restore, with the RPO and RTO achieved (OPS-06) | n/a | 2026-12-10 |
 | [email-delivery.md](email-delivery.md) | PLT-12 | started by people: an email that did not arrive, an outbox backlog, bounces and suppressions (PLT-12) | by the case | 2026-12-03 |
+| [email-outbox.md](email-outbox.md) | PLT-12 | `EmailOutboxBacklog` (page), `EmailSendFailures`, `EmailComplaints` (ticket) (PLT-12) | page, ticket | 2026-12-10 |
+| [gateway-connect.md](gateway-connect.md) | OPS-04 | `GatewayConnectBudgetBurnFast`, `GatewayConnectBudgetBurnSlow` (page), `GatewayConnectBudgetBurnTicket`, `GatewayRunnerDisconnects` (ticket); `GatewayRunnerDisconnects` is PLT-08's | page, ticket | 2026-12-10 |
+| [gateway-latency.md](gateway-latency.md) | OPS-04 | `GatewayAddedLatencyP95` | page | 2026-12-10 |
 | [gateway-token.md](gateway-token.md) | HND-05 | `GatewayTokenHandshakeFailuresHigh` (ticket) (HND-05): the desktop app's token connections to cloud workspaces | ticket | 2026-12-10 |
+| [gateway-upgrade-errors.md](gateway-upgrade-errors.md) | PLT-08 | `GatewayUpgradeErrors` (PLT-08) | page | 2026-12-10 |
 | [github-app.md](github-app.md) | PLT-05 | started by people: rotating the App's private key, webhook secret and client secret; redelivering lost webhooks (PLT-05) | by the case | 2026-12-03 |
 | [github-outage.md](github-outage.md) | PLT-05 | started by people: GitHub is down or degraded; what still works, the status page, catching up (PLT-05) | by the case | 2026-12-03 |
 | [handoff-cloud-runs.md](handoff-cloud-runs.md) | HND-02 | `HandoffCloudRunsFailing`, `HandoffRunnerUnavailable` (HND-02) | ticket | 2026-12-03 |
+| [jobs-dead.md](jobs-dead.md) | PLT-02 | `JobsDeadPrivacy` (page), `JobsDead` (ticket) (PLT-02) | page, ticket | 2026-12-10 |
 | [keys.md](keys.md) | PLT-09 | started by people: rotating the master key, a suspected key leak, decrypt failures (PLT-09) | at least SEV2 for a leak | 2026-12-03 |
 | [kill-switches.md](kill-switches.md) | OPS-16 | `KillSwitchChanged`, `FlagRulesUnreadable` (OPS-16); also how to turn a feature off during any incident | ticket | 2026-12-03 |
 | [oauth.md](oauth.md) | HND-06 | `OAuthVerifyErrors` (page), `OAuthRegistrationsHigh`, `OAuthRefreshReuseHigh` (ticket) (HND-06); also revoking an OAuth client's grants | page, ticket | 2026-12-02 |
+| [object-storage-errors.md](object-storage-errors.md) | PLT-17 | `ObjectStorageErrors` (PLT-17) | page | 2026-12-10 |
 | [object-storage.md](object-storage.md) | PLT-17 | started by people: `storage.ts check` failures, stuck uploads, quota disputes, restoring an object version (PLT-17) | by the case | 2026-12-03 |
+| [platform-tickets.md](platform-tickets.md) | OPS-04 | `PlatformNotReady`, `JobsQueueDeep`, `GitHubWebhookSignatures`, `GitHubRateLimitLow`, `GitInvalidConnections`, `KeyRotationOverdue`, `AuditDetailsInvalid`, `UsageRecordingBehind`, `UsageRollupDrift`, `RunnerRegistrationFailures`, `RunnerEventsRejected`, `RunnerPlatformCallTimeouts`, `RunnerCredentialsRefused`, `DeployFailed`, `DriftOrCleanupFailed`, `CspViolationNewGroup`, `PermissionProbing`, `GitSsrfProbing`, `RevokedTokenInUse`, `StorageUsageDrift`: one section per alert (`DeployFailed`, `DriftOrCleanupFailed` off until OPS-03; `CspViolationNewGroup` raised by the error tracker) | ticket | 2026-12-10 |
 | [privacy-requests.md](privacy-requests.md) | OPS-07 | `PrivacyDeletionOverdue`, `PrivacyDeletionStepFailing`, `PrivacyExportsFailing` (OPS-07); also requests that arrive by email: deleting an account, "what do you hold about me", content inside an organisation | ticket | 2026-12-02 |
+| [quota-stops.md](quota-stops.md) | PLT-11 | `QuotaStopsHigh` (PLT-11) | page | 2026-12-10 |
+| [region-failover.md](region-failover.md) | OPS-06 | started by people: bringing an environment back in its backup region after a region loss (OPS-06) | SEV1 | 2026-12-10 |
+| [restore-database.md](restore-database.md) | OPS-06 | started by people: rows deleted or changed by mistake, a corrupted database; point in time or a dump into a new database (OPS-06) | by the case | 2026-12-10 |
+| [restore-object.md](restore-object.md) | OPS-06 | started by people: an object in `objects` deleted or overwritten by mistake, back to its previous version (OPS-06) | by the case | 2026-12-10 |
+| [restore-secrets.md](restore-secrets.md) | OPS-06 | started by people: a platform secret lost, overwritten or leaked, a key scheduled for deletion (OPS-06) | by the case | 2026-12-10 |
+| [restore-workspace.md](restore-workspace.md) | OPS-06 | started by people: a workspace volume lost or corrupted, restored from its snapshot (OPS-06) | by the case | 2026-12-10 |
 | [runner-failed.md](runner-failed.md) | PLT-07 | started by people: a workspace stuck in `failed`; restoring a deleted workspace within its retention time (PLT-07) | by the case | 2026-12-03 |
+| [runner-metadata-address.md](runner-metadata-address.md) | RUN-09 | `RunnerMetadataAddress` (RUN-09) | page | 2026-12-10 |
+| [runner-sandbox.md](runner-sandbox.md) | RUN-16 | `RunnerSandboxUnavailable` (RUN-16) | page | 2026-12-10 |
+| [runner-start.md](runner-start.md) | OPS-04 | `RunnerWakeP95`, `RunnerCreateP95`, `RunnerStartFailures` (page), `RunnerWakeP50`, `RunnerCrashLoop` (ticket); `RunnerCrashLoop` is PLT-07's | page, ticket | 2026-12-10 |
+| [runner-tickets.md](runner-tickets.md) | OPS-04 | `RunnerHandshakeKeyFailures`, `RunnerTrustRecordMismatch`, `RunnerCannotPush`, `RunnerCloneFailures`, `RunnerGitLabRequestsFailing`, `RunnerCredentialsLocked`, `RunnerDiskFull`, `RunnerBrowserCrashLoop`, `RunnerBrowserPrivateAddresses`, `RunnerBrowserFramesDropped`, `RunnerTerminalHostRestarts`, `RunnerChannelErrors`, `RunnerLanguageServerRestarts`, `RunnerArtifactJobsFailing`, `RunnerMissedSchedule`, `RunnerAutoResumeLimit`, `RunnerSilent`, `RunnerEgressProbing`, `RunnerOutOfMemory`, `RunnerFileToolRefusals`, `RunnerProviderSetupsFailing`, `RunnerSignInReplay`, `RunnerNotReady`, `RunnerUnhandledRejections`, `RunnerEventLoopLag`, `RunnerTelemetryDropped`, `RunnerUsageNotMetered`, `RunnerExits`: one section per alert | ticket | 2026-12-10 |
+| [runner-volume-claim.md](runner-volume-claim.md) | RUN-04 | `RunnerVolumeOfAnotherWorkspace` (RUN-04) | page | 2026-12-10 |
 | [runner-wake.md](runner-wake.md) | RUN-08 | started by people: a runner that does not wake, scheduled times missed, threads resumed too often (RUN-08) | by the case | 2026-12-03 |
+| [secret-decryption.md](secret-decryption.md) | PLT-09 | `SecretDecryptionFailures` (PLT-09) | page | 2026-12-10 |
 | [security-incident.md](security-incident.md) | OPS-05 | started from other runbooks (OPS-05) | at least SEV2 | 2026-12-03 |
+| [sign-in-failures.md](sign-in-failures.md) | PLT-03 | `SignInFailuresHigh` (PLT-03) | page | 2026-12-10 |
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | WEB-16 | `SourceSignInMisuse` (WEB-16) | ticket | 2026-12-01 |
 | [specs-automations.md](specs-automations.md) | SAG-04 | `SpecsAutomationsSchedulerLag`, `SpecsAutomationRunsFailing` (SAG-04); also finding a run, pausing one organisation, the switch `specs.automations` and webhook refusals | ticket | 2026-12-04 |
 | [specs-attachment-jobs.md](specs-attachment-jobs.md) | SPC-17 | `SpecsAttachmentJobsDead` (SPC-17); also an attachment stuck in "Still checking this file" | ticket | 2026-12-03 |
@@ -75,11 +101,13 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-checks-stopped.md](specs-checks-stopped.md) | SPC-08 | `SpecsChecksStopped` (SPC-08) | ticket | 2026-12-02 |
 | [specs-collab-not-syncing.md](specs-collab-not-syncing.md) | SPC-02 | `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`, `SpecsCollabSchemaRejections` (ticket) (SPC-02); also for "documents not syncing" reports from people (SPC-02's runbook item for OPS-09) | page, ticket | 2026-11-30 |
 | [specs-collab-persist-slow.md](specs-collab-persist-slow.md) | SPC-02 | `SpecsCollabPersistSlow`, `SpecsCollabBufferHigh` (SPC-02) | page | 2026-11-30 |
+| [specs-mcp-availability.md](specs-mcp-availability.md) | OPS-04 | `SpecsMcpAvailabilityBudgetBurnFast`, `SpecsMcpAvailabilityBudgetBurnSlow` (page), `SpecsMcpAvailabilityBudgetBurnTicket` (ticket) | page, ticket | 2026-12-10 |
 | [specs-mcp.md](specs-mcp.md) | HND-01 | `SpecsMcpToolFailures` (page), `SpecsMcpRateLimitedHigh` (ticket) (HND-01) | page, ticket | 2026-12-03 |
 | [specs-pr-sync.md](specs-pr-sync.md) | SPC-12 | `SpecsPrSyncDeliveriesLost`, `SpecsPrSyncGraphqlErrors`, `SpecsPrSyncJobsDead` (SPC-12) | ticket | 2026-12-03 |
 | [specs-drift-checks.md](specs-drift-checks.md) | SAG-06 | `SpecsDriftChecksCouldNotRun`, `SpecsDriftGitHubErrors` (SAG-06); also finding a pull request's checks and retrying stale ones | ticket | 2026-12-03 |
 | [specs-feedback.md](specs-feedback.md) | SAG-05 | `SpecsFeedbackFormSpam`, `SpecsFeedbackFormErrors` (SAG-05); also rotating a form's link, the switch `specs.feedback_form` and removing spam | ticket | 2026-12-03 |
 | [specs-link-checks.md](specs-link-checks.md) | SPC-09 | `SpecsLinkChecksFailing` (SPC-09); also what people see while checks fail | ticket | 2026-12-03 |
+| [specs-propagation.md](specs-propagation.md) | OPS-04 | `SpecsEditPropagationP95` | page | 2026-12-10 |
 | [specs-search-index.md](specs-search-index.md) | SPC-14 | `SpecsSearchIndexBehind` (SPC-14); also rebuilding a project's search index | ticket | 2026-12-04 |
 | [specs-search-slow.md](specs-search-slow.md) | SPC-14 | `SpecsSearchSlow` (SPC-14) | ticket | 2026-12-04 |
 | [specs-skills-library.md](specs-skills-library.md) | SAG-03 | `SpecsSkillsLibraryRunnerBundlesFailing` (SAG-03); also started by people: a bad library skill, finding a version by its SHA-256, forcing a sync, the switch `specs.skills_library` | ticket | 2026-12-10 |
@@ -91,6 +119,8 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-work-items-list-slow.md](specs-work-items-list-slow.md) | SPC-11 | `SpecsWorkItemsListSlow` (SPC-11); also finding a slow view's filters and plan | ticket | 2026-12-03 |
 | [sso.md](sso.md) | PLT-18 | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket | 2026-12-02 |
 | [support-escalation.md](support-escalation.md) | OPS-09 | started by people: when a support ticket becomes an incident | n/a | 2026-12-03 |
+| [task-durability.md](task-durability.md) | OPS-04 | `TaskDurabilityBudgetBurnFast`, `TaskDurabilityBudgetBurnSlow` (page), `TaskDurabilityBudgetBurnTicket` (ticket) | page, ticket | 2026-12-10 |
+| [task-start.md](task-start.md) | OPS-04 | `TaskStartRunningP95`, `TaskStartStoppedP95`, `TaskQueueAge` | page | 2026-12-10 |
 
 ## Reviews
 

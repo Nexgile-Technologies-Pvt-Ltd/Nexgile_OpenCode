@@ -36,6 +36,7 @@ import { ApiError, toErrorResponse } from '../../http/errors.ts'
 import { requireLegalAcceptance } from '../../legal/acceptance.ts'
 import { deniedError } from '../../authz/authorize.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { parseTraceparent } from '../../observability/tracing.ts'
 import type { WebSocketRoute } from '../../server.ts'
 import { nextIdleExpiry, sessionState, shouldTouch } from '../identity/session-expiry.ts'
 import { OAUTH_GRANT_REVOKED_CHANNEL } from '../oauth/grants.ts'
@@ -81,6 +82,15 @@ export const PENDING_OPEN_MS = 30_000
 const RECHECK_CONCURRENCY = 8
 /** A wake older than this no longer counts toward `gateway_wake_seconds`. */
 const WAKE_METRIC_MAX_AGE_MS = 15 * 60_000
+
+/**
+ * OPS-04: the upgrade's W3C trace context: its `traceparent` header, else the web app's `traceparent` query parameter
+ * (a browser cannot set headers on a WebSocket upgrade). Null when absent or malformed: the connection starts a trace.
+ */
+export function upgradeTraceparent(req: Request, url: URL): string | null {
+  const parent = parseTraceparent(req.headers.get('traceparent')) ?? parseTraceparent(url.searchParams.get('traceparent'))
+  return parent ? `00-${parent.traceId}-${parent.parentSpanId}-01` : null
+}
 
 export interface GatewayOptions {
   /** This instance in `gateway_connections.instance_id` (default: host, process id and a random part). */
@@ -137,6 +147,15 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
   const instanceId = (options.instanceId ?? `${hostname().replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 60)}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`).slice(0, 128)
   const log = logger.child({ component: 'gateway', instance_id: instanceId })
   const conns = new Map<string, GatewayConnection>()
+  // OPS-04 "Task queue age": the oldest task start any connection of this instance still waits on
+  metrics.taskStartPendingOldest.collect(() => {
+    let oldest: number | null = null
+    for (const conn of conns.values()) {
+      const at = conn.oldestTaskStartMs
+      if (at !== null && (oldest === null || at < oldest)) oldest = at
+    }
+    return oldest === null ? 0 : Math.max(0, (Date.now() - oldest) / 1000)
+  })
   const pendingOpen = new Map<string, { orgId: string; timer: ReturnType<typeof setTimeout> }>()
   const orgsUsed = new Set<string>()
   const users = new UserBuckets()
@@ -192,6 +211,8 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         return running
       }
       if (!waiting()) return null
+      // OPS-04: a task this connection starts first counts as one started with the runner stopped (connection.ts)
+      conn.wokeRunner = true
       try {
         await deps.runners.wake(orgId, workspaceId, 'connect', { actor: { type: 'user', id: userId } })
       } catch (err) {
@@ -225,6 +246,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     },
     opened(conn) {
       const d = conn.data
+      metrics.connects.inc({ result: 'opened' })
       conn.log.info('Gateway connection opened', { event: 'gateway_connection_opened', runner_instance_id: conn.runnerInstanceId, role: d.role })
       const runnerInstanceId = conn.runnerInstanceId
       if (!runnerInstanceId) return
@@ -262,6 +284,9 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         expiryTimers.delete(d.connectionId)
       }
       metrics.closes.inc({ kind: d.connectionKind, code: closeLabel(code) })
+      // OPS-04's connect SLI: a handshake that never reached the runner's answer because the runner failed it (4103) or
+      // the gateway did (1011); a stopped or starting workspace (4101, 4102), the browser leaving and refusals are not
+      if (!conn.reachedOpen && (code === CLOSE.runnerDisconnected || code === INTERNAL_ERROR)) metrics.connects.inc({ result: 'failed' })
       if (d.connectionKind === 'token') conn.log.info('Gateway token connection closed', { event: 'gateway.token_closed', close_code: code, reason, grant_id: d.grantId ?? undefined })
       const durationMs = Date.now() - conn.openedAtMs
       conn.log.info('Gateway connection closed', {
@@ -436,7 +461,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
   }
 
   /** The data of a socket before its person is known: a token connection until its handshake (`admitToken`). */
-  const tokenSocketData = (connectionId: string, orgId: string, workspaceId: string): GatewayData => ({
+  const tokenSocketData = (connectionId: string, orgId: string, workspaceId: string, traceparent: string | null): GatewayData => ({
     connectionId,
     connectionKind: 'token',
     userId: '',
@@ -448,6 +473,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     workspaceId,
     role: 'viewer',
     displayName: '',
+    traceparent,
   })
 
   /** HND-05: the upgrade of a token connection (`?auth=token`; see the module comment and token.ts). */
@@ -465,7 +491,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     const limited = await upgradeRateRefusal([['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${clientIp}`]])
     if (limited) return refuseToken(limited, 'rate_limited')
     metrics.upgrades.inc({ kind: 'token', outcome: 'accepted' })
-    return { data: tokenSocketData(Bun.randomUUIDv7(), orgId.toLowerCase(), workspaceId.toLowerCase()) }
+    return { data: tokenSocketData(Bun.randomUUIDv7(), orgId.toLowerCase(), workspaceId.toLowerCase(), upgradeTraceparent(req, new URL(req.url))) }
   }
 
   const upgrade: WebSocketRoute<GatewayData>['upgrade'] = async (req, _server, meta) => {
@@ -564,6 +590,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
           workspaceId,
           role: v.role,
           displayName: v.displayName,
+          traceparent: upgradeTraceparent(req, url),
         },
       }
     } catch (err) {
@@ -710,7 +737,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
   const connOf = (ws: GatewaySocket): GatewayConnection | undefined => conns.get(ws.data.connectionId)
 
   const startConnection = (ws: GatewaySocket): GatewayConnection => {
-    const conn = new GatewayConnection(ws, ctx, users.acquire(ws.data.userId), deps.tracer.startRequestSpan('gateway.connection', null))
+    const conn = new GatewayConnection(ws, ctx, users.acquire(ws.data.userId), deps.tracer.startRequestSpan('gateway.connection', ws.data.traceparent ?? null))
     conns.set(conn.id, conn)
     metrics.connectionsOpen.inc()
     if (shuttingDown) conn.close(CLOSE.gatewayRestarting, 'gateway_restarting')

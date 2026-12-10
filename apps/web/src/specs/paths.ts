@@ -9,6 +9,10 @@
  *                                        key matches ^[A-Z][A-Z0-9]{1,5}$, so it can never be one
  *   'search?q=<words>'                   search the documents, comments and work items of every project the person
  *                                        can view (SPC-14)
+ *   'skills-library'                     the organisation's Skills Library (SAG-03): its skills, and the library's
+ *                                        settings for Admins and Owners
+ *   'skills-library/<skillId>'           a skill of the library: its versions with their scan reports, review and
+ *                                        installs
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05)
@@ -58,6 +62,9 @@ export type SpecsRoute =
   | { page: 'connectAgent' }
   /** Search in Specs (SPC-14): the words are the address's `?q=`. */
   | { page: 'search' }
+  /** The organisation's Skills Library (SAG-03), and one skill of it (a UUID). */
+  | { page: 'skillsLibrary' }
+  | { page: 'librarySkill'; skillId: string }
   | { page: 'project'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
@@ -114,6 +121,9 @@ function isTab(value: string): value is SettingsTab {
 
 const NOT_FOUND: SpecsRoute = { page: 'notFound' }
 
+/** The Skills Library's part of the address (SAG-03); a project key is upper case, so it can never be one. */
+const SKILLS_LIBRARY_SEGMENT = 'skills-library'
+
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -131,6 +141,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
   if (first === 'connect-agent' && parts.length === 1) return { page: 'connectAgent' }
   if (first === 'search' && parts.length === 1) return { page: 'search' }
+  if (first === SKILLS_LIBRARY_SEGMENT) {
+    if (second === undefined) return { page: 'skillsLibrary' }
+    return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
+  }
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
@@ -196,6 +210,16 @@ export function connectAgentPath(orgSlug: string, client?: string): string {
 /** Search in Specs (SPC-14), with the words when given. */
 export function searchPath(orgSlug: string, q = ''): string {
   return `${specsHomePath(orgSlug)}/search${q ? `?q=${enc(q)}` : ''}`
+}
+
+/** The organisation's Skills Library (SAG-03); the desktop's Settings links here too (`cloudLibraryAddress`). */
+export function skillsLibraryPath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/${SKILLS_LIBRARY_SEGMENT}`
+}
+
+/** A skill of the organisation's Skills Library (SAG-03). */
+export function librarySkillPath(orgSlug: string, skillId: string): string {
+  return `${skillsLibraryPath(orgSlug)}/${enc(skillId)}`
 }
 
 export function myWorkPath(orgSlug: string): string {

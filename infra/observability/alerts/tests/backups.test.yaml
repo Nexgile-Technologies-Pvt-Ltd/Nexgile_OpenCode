@@ -1,0 +1,182 @@
+# promtool unit tests of ../backups.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present. The dump job and the drill push once per run, so their
+# series hold one sample per run (`_` is no sample).
+rule_files:
+  - ../backups.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # A dump every day at 02:00 and a protected bucket: nothing fires.
+  - interval: 1h
+    input_series:
+      - series: 'backup_last_success_timestamp{job="nexgile-backup",kind="dump"}'
+        values: '_ _ 7200 _x23 93600 _x23 180000 _x23'
+      - series: 'backup_bucket_protected{job="nexgile-backup",kind="dump"}'
+        values: '_ _ 1 _x23 1 _x23 1 _x23'
+    alert_rule_test:
+      - { eval_time: 60h, alertname: BackupDumpLate, exp_alerts: [] }
+      - { eval_time: 60h, alertname: BackupDumpMissing, exp_alerts: [] }
+      - { eval_time: 60h, alertname: BackupBucketUnprotected, exp_alerts: [] }
+
+  # The job stops after its 02:00 run on day one: the ticket after 26 h (and 15 minutes), the page after 50 h.
+  - interval: 1h
+    input_series:
+      - series: 'backup_last_success_timestamp{job="nexgile-backup",kind="dump"}'
+        values: '_ _ 7200 _x60'
+    alert_rule_test:
+      - { eval_time: 28h, alertname: BackupDumpLate, exp_alerts: [] }
+      - eval_time: 28h30m
+        alertname: BackupDumpLate
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-06, service: nexgile-backup }
+            exp_annotations:
+              title: Daily dump late
+              summary: 'No dump of the platform database has been stored for more than 26 hours.'
+              description: 'The last dump was stored 1d 2h 30m 0s ago. The job runs at 02:00 UTC; point-in-time recovery and snapshots are not affected.'
+              runbook_url: docs/runbooks/backups.md#backupdumplate
+      - { eval_time: 28h30m, alertname: BackupDumpMissing, exp_alerts: [] }
+      - { eval_time: 52h, alertname: BackupDumpMissing, exp_alerts: [] }
+      - eval_time: 52h30m
+        alertname: BackupDumpMissing
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-06, service: nexgile-backup }
+            exp_annotations:
+              title: Daily dump missing for two days
+              summary: 'No dump of the platform database has been stored for more than 50 hours: two runs missed.'
+              description: 'The copy that does not depend on the provider is now two days old or missing. Find why the job does not finish before the next run.'
+              runbook_url: docs/runbooks/backups.md
+
+  # An environment whose job has never stored a dump pages too.
+  - interval: 1h
+    input_series:
+      - series: 'backup_volumes_overdue{job="nexgile-platform-api",instance="worker"}'
+        values: '0x3'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: BackupDumpMissing
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-06, service: nexgile-backup, job: nexgile-backup, kind: dump }
+            exp_annotations:
+              title: Daily dump missing for two days
+              summary: 'No dump of the platform database has been stored for more than 50 hours: two runs missed.'
+              description: 'The copy that does not depend on the provider is now two days old or missing. Find why the job does not finish before the next run.'
+              runbook_url: docs/runbooks/backups.md
+
+  # The bucket loses its protection after day one's run, and pages at once; it clears when a later run finds it again.
+  - interval: 1h
+    input_series:
+      - series: 'backup_bucket_protected{job="nexgile-backup",kind="dump"}'
+        values: '_ _ 1 _x23 0 _x23 1 _x10'
+    alert_rule_test:
+      - { eval_time: 25h, alertname: BackupBucketUnprotected, exp_alerts: [] }
+      - eval_time: 27h
+        alertname: BackupBucketUnprotected
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-06, service: nexgile-backup }
+            exp_annotations:
+              title: Backup bucket unprotected
+              summary: 'The dump bucket no longer keeps versions under Object Lock in compliance mode for 35 days.'
+              description: 'The dump job found versioning or the compliance lock off, or shorter than required, after its last run. A dump stored now could be deleted.'
+              runbook_url: docs/runbooks/backups.md
+      - { eval_time: 51h, alertname: BackupBucketUnprotected, exp_alerts: [] }
+
+  # Three running workspaces without a snapshot in 7 hours, for 30 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'backup_volumes_overdue{job="nexgile-platform-api",instance="worker"}'
+        values: '0x10 3x60'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: BackupVolumesOverdue, exp_alerts: [] }
+      - eval_time: 45m
+        alertname: BackupVolumesOverdue
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-06, service: nexgile-platform-api }
+            exp_annotations:
+              title: Workspace volumes without a snapshot
+              summary: 'Running workspaces have had no volume snapshot for 7 hours.'
+              description: '3 running workspaces have no snapshot in 7 hours; their RPO (6 h while running) is missed.'
+              runbook_url: docs/runbooks/backups.md#backupvolumesoverdue
+
+  # Two workspaces miss their daily copy from 5 h, for 30 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'backup_copies_overdue{job="nexgile-platform-api",instance="worker"}'
+        values: '0x300 2x60'
+    alert_rule_test:
+      - { eval_time: 5h20m, alertname: BackupCopiesOverdue, exp_alerts: [] }
+      - eval_time: 5h45m
+        alertname: BackupCopiesOverdue
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-06, service: nexgile-platform-api }
+            exp_annotations:
+              title: Volume copies to the backup region overdue
+              summary: 'Workspaces have a volume snapshot older than 26 hours that no copy in the backup region covers.'
+              description: '2 workspaces miss their daily copy; a region loss now would lose more than a day of their volumes.'
+              runbook_url: docs/runbooks/backups.md#backupcopiesoverdue
+
+  # The weekly drill passes on day one and then not again: the ticket after 8 days.
+  - interval: 1d
+    input_series:
+      - series: 'dr_drill_last_success_timestamp{job="nexgile-backup",kind="pitr"}'
+        values: '_ 86400 _x12'
+    alert_rule_test:
+      - { eval_time: 8d, alertname: DrDrillOverdue, exp_alerts: [] }
+      - eval_time: 9d1h
+        alertname: DrDrillOverdue
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-06, service: nexgile-backup }
+            exp_annotations:
+              title: Restore drill overdue
+              summary: 'The weekly database restore drill has not passed for more than 8 days.'
+              description: 'The last passing drill was 8d 1h 0m 0s ago. Until one passes, nobody knows the restore still works.'
+              runbook_url: docs/runbooks/backups.md#drdrilloverdue
+
+  # A drill fails at 10 h after one passed at 5 h: the ticket; the next pass at 14 h clears it.
+  - interval: 1h
+    input_series:
+      - series: 'dr_drill_failures_total{job="nexgile-backup",kind="pitr"}'
+        values: '_x10 1 _x20'
+      - series: 'dr_drill_last_success_timestamp{job="nexgile-backup",kind="pitr"}'
+        values: '_x5 18000 _x8 50400 _x15'
+      - series: 'dr_restore_seconds{job="nexgile-backup",kind="pitr"}'
+        values: '_x5 1500 _x8 1700 _x15'
+    alert_rule_test:
+      - { eval_time: 9h, alertname: DrDrillFailed, exp_alerts: [] }
+      - eval_time: 12h
+        alertname: DrDrillFailed
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-06, service: nexgile-backup }
+            exp_annotations:
+              title: Restore drill failed
+              summary: 'The last database restore drill of the past 8 days failed its checks.'
+              description: 'The copy did not pass verify-db. The dr.drill.failed and dr.drill.check log lines name the check.'
+              runbook_url: docs/runbooks/backups.md#drdrillfailed
+      - { eval_time: 15h, alertname: DrDrillFailed, exp_alerts: [] }
+      - { eval_time: 15h, alertname: DrRestoreOverTarget, exp_alerts: [] }
+
+  # A restore that took 2 h 30 min.
+  - interval: 1h
+    input_series:
+      - series: 'dr_restore_seconds{job="nexgile-backup",kind="pitr"}'
+        values: '_ 9000 _x10'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: DrRestoreOverTarget
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-06, service: nexgile-backup }
+            exp_annotations:
+              title: Restore slower than its target
+              summary: 'The last restore drill took longer than the 2-hour RTO of a bad delete.'
+              description: 'The restore took 2h 30m 0s. The recovery target in docs/cloud/backups.md is not met.'
+              runbook_url: docs/runbooks/backups.md#drrestoreovertarget
+
+  # Production has no drill: no dr_* series, and none of the drill rules fires.
+  - interval: 1h
+    input_series:
+      - series: 'backup_last_success_timestamp{job="nexgile-backup",kind="dump"}'
+        values: '_ _ 7200 _x23 93600 _x23'
+    alert_rule_test:
+      - { eval_time: 30h, alertname: DrDrillOverdue, exp_alerts: [] }
+      - { eval_time: 30h, alertname: DrDrillFailed, exp_alerts: [] }
+      - { eval_time: 30h, alertname: DrRestoreOverTarget, exp_alerts: [] }

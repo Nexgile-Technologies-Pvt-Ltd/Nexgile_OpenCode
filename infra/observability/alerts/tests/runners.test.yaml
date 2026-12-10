@@ -1,0 +1,506 @@
+# promtool unit tests of ../runners.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present. Series are per minute. Runner series carry `instance` and
+# `nexgile_workspace_id` (the collector's `transform/runner_ids`); r-1 (w-1) is healthy throughout, r-2 (w-2) is the one
+# in trouble, so the per-runner alerts name w-2 only.
+rule_files:
+  - ../runners.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Healthy: a runner whose handshakes, Git, browser, terminals, language servers, jobs, egress, sandbox and telemetry
+  # work, with the odd refusal and an expired handshake (not a key problem), its /tmp full (only /data counts), and
+  # heartbeats 20 s old. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'runner_handshakes_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",result="accepted",reason="none"}'
+        values: '0+20x90'
+      - series: 'runner_handshakes_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",result="refused",reason="expired"}'
+        values: '0+1x90'
+      - series: 'runner_trust_record_mismatches_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0x90'
+      - series: 'runner_github_token_refresh_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",result="ok"}'
+        values: '0+1x90'
+      - series: 'runner_git_credential_requests_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",result="ok"}'
+        values: '0+2x90'
+      - series: 'runner_clone_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",result="ok"}'
+        values: '0+5x90'
+      - series: 'runner_gitlab_requests_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",op="merge_requests",result="ok"}'
+        values: '0+10x90'
+      - series: 'runner_volume_claim_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",result="ok"}'
+        values: '1x90'
+      - series: 'runner_credentials_locked{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0x90'
+      - series: 'runner_disk_used_ratio{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",mount="/data"}'
+        values: '0.5x90'
+      - series: 'runner_disk_used_ratio{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",mount="/tmp"}'
+        values: '0.95x90'
+      - series: 'runner_browser_crashes_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0x90'
+      - series: 'runner_browser_refused_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",reason="private_address"}'
+        values: '0+1x90'
+      - series: 'runner_browser_frames_sent_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0+100x90'
+      - series: 'runner_browser_frames_dropped_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0+5x90'
+      - series: 'runner_pty_host_restarts_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0x90'
+      - series: 'runner_rpc_requests_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",channel_group="files",code="OK"}'
+        values: '0+100x90'
+      - series: 'runner_rpc_requests_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",channel_group="files",code="HANDLER_ERROR"}'
+        values: '0+1x90'
+      - series: 'runner_lsp_restarts_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",language="typescript"}'
+        values: '0x90'
+      - series: 'runner_artifact_jobs_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",kind="render_check",result="ok"}'
+        values: '0+5x90'
+      - series: 'runner_schedule_missed_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0x90'
+      - series: 'runner_tasks_start_off{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0x90'
+      - series: 'runner_auto_resume_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",result="resumed"}'
+        values: '0+1x90'
+      - series: 'runner_heartbeat_age_seconds{job="nexgile-platform-api",instance="api-1"}'
+        values: '20x90'
+      - series: 'runner_egress_decisions_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",allowed="true",reason="none"}'
+        values: '0+50x90'
+      - series: 'runner_egress_decisions_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",allowed="false",reason="private_address"}'
+        values: '0+1x90'
+      - series: 'runner_oom_kills_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0x90'
+      - series: 'runner_sandbox_launch_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",purpose="hook",result="sandboxed"}'
+        values: '0+3x90'
+      - series: 'runner_file_tool_refused_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",path_class="proc"}'
+        values: '0x90'
+      - series: 'runner_provider_setup_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",provider="openai",result="ok"}'
+        values: '0+1x90'
+      - series: 'runner_signin_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",kind="claude",result="ok"}'
+        values: '0+1x90'
+      - series: 'runner_ready{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '1x90'
+      - series: 'runner_unhandled_rejections_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0x90'
+      - series: 'runner_event_loop_lag_seconds{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0.02x90'
+      - series: 'runner_up{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '1x90'
+      - series: 'runner_telemetry_dropped_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",signal="metrics"}'
+        values: '0x90'
+      - series: 'runner_usage_events_dropped_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",reason="rejected"}'
+        values: '0x90'
+    alert_rule_test:
+      - { eval_time: 80m, alertname: RunnerHandshakeKeyFailures, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerTrustRecordMismatch, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerCannotPush, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerCloneFailures, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerGitLabRequestsFailing, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerVolumeOfAnotherWorkspace, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerCredentialsLocked, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerDiskFull, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerBrowserCrashLoop, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerBrowserPrivateAddresses, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerBrowserFramesDropped, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerTerminalHostRestarts, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerChannelErrors, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerLanguageServerRestarts, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerArtifactJobsFailing, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerMissedSchedule, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerAutoResumeLimit, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerSilent, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerMetadataAddress, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerEgressProbing, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerOutOfMemory, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerSandboxUnavailable, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerFileToolRefusals, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerProviderSetupsFailing, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerSignInReplay, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerNotReady, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerUnhandledRejections, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerEventLoopLag, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerTelemetryDropped, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerUsageNotMetered, exp_alerts: [] }
+
+  # One event at minute 5 on r-2: each "any increase" rule fires at once for w-2 (a key refusal across runners, a trust
+  # record mismatch, another workspace's volume, a missed schedule, a resume at its limit, the metadata address, the
+  # sandbox unavailable, dropped usage events). w-3 also misses a schedule, but cloud.tasks.start is off for it, so it
+  # is not a failed wake. r-4 fails token refreshes while Git asks for nothing: no push ticket.
+  - interval: 1m
+    input_series:
+      - series: 'runner_handshakes_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",result="refused",reason="signature"}'
+        values: '0x4 1x20'
+      - series: 'runner_trust_record_mismatches_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0x4 1x20'
+      - series: 'runner_volume_claim_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",result="other_workspace"}'
+        values: '0x4 1x20'
+      - series: 'runner_schedule_missed_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0x4 1x20'
+      - series: 'runner_tasks_start_off{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0x25'
+      - series: 'runner_schedule_missed_total{job="nexgile-runner",instance="r-3",nexgile_workspace_id="w-3"}'
+        values: '0x4 1x20'
+      - series: 'runner_tasks_start_off{job="nexgile-runner",instance="r-3",nexgile_workspace_id="w-3"}'
+        values: '1x25'
+      - series: 'runner_auto_resume_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",result="limit"}'
+        values: '0x4 1x20'
+      - series: 'runner_egress_decisions_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",allowed="false",reason="metadata"}'
+        values: '0x4 1x20'
+      - series: 'runner_sandbox_launch_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",purpose="hook",result="unavailable"}'
+        values: '0x4 1x20'
+      - series: 'runner_usage_events_dropped_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",reason="rejected"}'
+        values: '0x4 1x20'
+      - series: 'runner_github_token_refresh_total{job="nexgile-runner",instance="r-4",nexgile_workspace_id="w-4",result="error"}'
+        values: '0+1x25'
+      - series: 'runner_git_credential_requests_total{job="nexgile-runner",instance="r-4",nexgile_workspace_id="w-4",result="ok"}'
+        values: '0x25'
+    alert_rule_test:
+      - { eval_time: 4m, alertname: RunnerTrustRecordMismatch, exp_alerts: [] }
+      - { eval_time: 4m, alertname: RunnerMissedSchedule, exp_alerts: [] }
+      - { eval_time: 4m, alertname: RunnerAutoResumeLimit, exp_alerts: [] }
+      - { eval_time: 4m, alertname: RunnerUsageNotMetered, exp_alerts: [] }
+      - { eval_time: 4m, alertname: RunnerVolumeOfAnotherWorkspace, exp_alerts: [] }
+      - { eval_time: 4m, alertname: RunnerMetadataAddress, exp_alerts: [] }
+      - { eval_time: 4m, alertname: RunnerSandboxUnavailable, exp_alerts: [] }
+      - eval_time: 6m
+        alertname: RunnerHandshakeKeyFailures
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-01, service: nexgile-runner }
+            exp_annotations:
+              title: 'Runner handshake keys'
+              summary: 'Runners refused handshakes for a bad signature or issuer in the last 10 minutes.'
+              description: 'Refusals across runners in 10 minutes: 1; if every connection fails, the gateway connect SLO pages.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#runner-handshake-keys'
+      - eval_time: 6m
+        alertname: RunnerTrustRecordMismatch
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-05, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Trust record mismatch'
+              summary: 'The runner of workspace w-2 logged trust.record_mismatch.'
+              description: 'Mismatches in 15 minutes: 1.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#trust-record-mismatch'
+      - eval_time: 6m
+        alertname: RunnerVolumeOfAnotherWorkspace
+        exp_alerts:
+          - exp_labels: { severity: page, owner: RUN-04, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Volume of another workspace'
+              summary: 'The runner of workspace w-2 was given another workspace''s volume.'
+              description: 'The runner refused it; find out how the volume was attached.'
+              runbook_url: 'docs/runbooks/runner-volume-claim.md'
+      - eval_time: 6m
+        alertname: RunnerMissedSchedule
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-08, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Missed schedule'
+              summary: 'A scheduled task of workspace w-2 missed its time while task starts were on.'
+              description: 'Runs missed in 15 minutes: 1.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#missed-schedule'
+      - eval_time: 6m
+        alertname: RunnerAutoResumeLimit
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-08, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Auto-resume limit'
+              summary: 'A thread of workspace w-2 reached the automatic resume limit.'
+              description: 'It will not start again by itself.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#auto-resume-limit'
+      - eval_time: 6m
+        alertname: RunnerMetadataAddress
+        exp_alerts:
+          - exp_labels: { severity: page, owner: RUN-09, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Metadata address'
+              summary: 'Something in workspace w-2 tried to reach the cloud metadata address.'
+              description: 'The egress gateway refused it; start the security-incident runbook.'
+              runbook_url: 'docs/runbooks/runner-metadata-address.md'
+      - eval_time: 6m
+        alertname: RunnerSandboxUnavailable
+        exp_alerts:
+          - exp_labels: { severity: page, owner: RUN-16, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Sandbox unavailable'
+              summary: 'The command sandbox of workspace w-2 is unavailable.'
+              description: 'Hooks, setup, MCP servers and terminals there are refused until it works.'
+              runbook_url: 'docs/runbooks/runner-sandbox.md'
+      - eval_time: 6m
+        alertname: RunnerUsageNotMetered
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-12, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Usage not metered'
+              summary: 'The runner of workspace w-2 dropped usage events.'
+              description: 'Usage events that will not be counted or billed: 1; the runner''s lines say why.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#usage-not-metered'
+      - { eval_time: 20m, alertname: RunnerCannotPush, exp_alerts: [] }
+
+  # Sustained trouble on r-2, per minute: token refreshes fail while Git asks for credentials; 20% of clones and 30% of
+  # GitLab calls fail; its credentials stay locked; /data is 95% full; Chromium crashes, is refused private addresses
+  # and drops 60% of its frames; the pty host restarts; 10% of calls end HANDLER_ERROR; a language server restarts
+  # twice a minute; 30% of artifact jobs fail; egress, file tools and provider sign-ins are refused; processes are
+  # killed for memory; provider setups fail twice in three; it is not ready, rejects promises and lags 1.5 s; it drops
+  # telemetry (one runner of two). platform-api's oldest heartbeat is 2 minutes old.
+  - interval: 1m
+    input_series:
+      - series: 'runner_github_token_refresh_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",result="error"}'
+        values: '0+1x60'
+      - series: 'runner_git_credential_requests_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",result="unavailable"}'
+        values: '0+1x60'
+      - series: 'runner_clone_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",result="ok"}'
+        values: '0+8x60'
+      - series: 'runner_clone_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",result="error"}'
+        values: '0+2x60'
+      - series: 'runner_gitlab_requests_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",op="merge_requests",result="ok"}'
+        values: '0+7x60'
+      - series: 'runner_gitlab_requests_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",op="merge_requests",result="server_error"}'
+        values: '0+3x60'
+      - series: 'runner_credentials_locked{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '1x60'
+      - series: 'runner_disk_used_ratio{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",mount="/data"}'
+        values: '0.95x60'
+      - series: 'runner_browser_crashes_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0+1x60'
+      - series: 'runner_browser_refused_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",reason="private_address"}'
+        values: '0+5x60'
+      - series: 'runner_browser_frames_sent_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0+40x60'
+      - series: 'runner_browser_frames_dropped_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0+60x60'
+      - series: 'runner_pty_host_restarts_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0+1x60'
+      - series: 'runner_rpc_requests_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",channel_group="files",code="OK"}'
+        values: '0+90x60'
+      - series: 'runner_rpc_requests_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",channel_group="files",code="HANDLER_ERROR"}'
+        values: '0+10x60'
+      - series: 'runner_lsp_restarts_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",language="python"}'
+        values: '0+2x60'
+      - series: 'runner_artifact_jobs_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",kind="render_check",result="ok"}'
+        values: '0+7x60'
+      - series: 'runner_artifact_jobs_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",kind="render_check",result="error"}'
+        values: '0+3x60'
+      - series: 'runner_egress_decisions_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",allowed="false",reason="private_address"}'
+        values: '0+10x60'
+      - series: 'runner_oom_kills_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0+1x60'
+      - series: 'runner_file_tool_refused_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",path_class="run"}'
+        values: '0+5x60'
+      - series: 'runner_provider_setup_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",provider="openai",result="error"}'
+        values: '0+2x60'
+      - series: 'runner_provider_setup_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",provider="openai",result="ok"}'
+        values: '0+1x60'
+      - series: 'runner_signin_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",kind="claude",result="state_mismatch"}'
+        values: '0+5x60'
+      - series: 'runner_ready{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0x60'
+      - series: 'runner_unhandled_rejections_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '0+2x60'
+      - series: 'runner_event_loop_lag_seconds{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '1.5x60'
+      - series: 'runner_up{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2"}'
+        values: '1x60'
+      - series: 'runner_up{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '1x60'
+      - series: 'runner_telemetry_dropped_total{job="nexgile-runner",instance="r-2",nexgile_workspace_id="w-2",signal="metrics"}'
+        values: '0+10x60'
+      - series: 'runner_telemetry_dropped_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",signal="metrics"}'
+        values: '0x60'
+      - series: 'runner_heartbeat_age_seconds{job="nexgile-platform-api",instance="api-1"}'
+        values: '120x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RunnerCannotPush
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-03, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Workspace cannot push'
+              summary: 'Workspace w-2 cannot refresh its GitHub token while Git asks for credentials.'
+              description: 'Pushes and fetches from that workspace fail.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#workspace-cannot-push'
+      - eval_time: 45m
+        alertname: RunnerCloneFailures
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-03, service: nexgile-runner }
+            exp_annotations:
+              title: 'Clone failures'
+              summary: 'More than 10% of clones across runners have failed for 30 minutes.'
+              description: '20% of clones failed.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#clone-failures'
+      - eval_time: 45m
+        alertname: RunnerGitLabRequestsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-19, service: nexgile-runner }
+            exp_annotations:
+              title: 'GitLab requests failing'
+              summary: 'More than 20% of the runners'' GitLab requests have failed for 30 minutes.'
+              description: '30% failed; runner_gitlab_requests_total by result says how.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#gitlab-requests-failing'
+      - eval_time: 10m
+        alertname: RunnerCredentialsLocked
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-04, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Credentials locked'
+              summary: 'The credentials of workspace w-2 have stayed locked for 5 minutes.'
+              description: 'The runner could not get its data key; sign-ins and keys are unusable there.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#credentials-locked'
+      - eval_time: 10m
+        alertname: RunnerDiskFull
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-09, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Runner disk'
+              summary: 'The /data volume of workspace w-2 is more than 90% full.'
+              description: '95% used.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#runner-disk'
+      - eval_time: 10m
+        alertname: RunnerBrowserCrashLoop
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-06, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Browser crash loop'
+              summary: 'The browser of workspace w-2 crashed often enough to pause browser calls.'
+              description: '10 crashes in 10 minutes.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#browser-crash-loop'
+      - eval_time: 10m
+        alertname: RunnerBrowserPrivateAddresses
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-06, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Browser probing private addresses'
+              summary: 'The browser of workspace w-2 was refused more than 20 private addresses in 10 minutes.'
+              description: '50 refusals.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#browser-probing-private-addresses'
+      - eval_time: 25m
+        alertname: RunnerBrowserFramesDropped
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-14, service: nexgile-runner }
+            exp_annotations:
+              title: 'Browser frames dropped'
+              summary: 'The browser live view has dropped more than half of its frames across runners for 15 minutes.'
+              description: '60% of frames dropped.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#browser-frames-dropped'
+      - eval_time: 10m
+        alertname: RunnerTerminalHostRestarts
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-07, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Terminal host restarts'
+              summary: 'The terminal host of workspace w-2 restarted more than 3 times in 10 minutes.'
+              description: '10 restarts.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#terminal-host-restarts'
+      - eval_time: 25m
+        alertname: RunnerChannelErrors
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-10, service: nexgile-runner }
+            exp_annotations:
+              title: 'Channel errors'
+              summary: 'More than 5% of runner calls across runners have ended in HANDLER_ERROR for 15 minutes.'
+              description: '10% of calls failed.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#channel-errors'
+      - eval_time: 20m
+        alertname: RunnerLanguageServerRestarts
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-13, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Language server restarts'
+              summary: 'Language servers of workspace w-2 restarted more than 20 times in 30 minutes.'
+              description: '40 restarts.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#language-server-restarts'
+      - eval_time: 20m
+        alertname: RunnerArtifactJobsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-15, service: nexgile-runner }
+            exp_annotations:
+              title: 'Artifact jobs failing'
+              summary: 'More than 20% of artifact jobs across runners failed in 30 minutes.'
+              description: '30% failed.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#artifact-jobs-failing'
+      - eval_time: 5m
+        alertname: RunnerSilent
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-08, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Silent runner'
+              summary: 'A runner the platform shows as running has not sent a heartbeat for more than 90 s.'
+              description: 'The oldest heartbeat is 2m 0s old.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#silent-runner'
+      - eval_time: 10m
+        alertname: RunnerEgressProbing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-09, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Egress probing'
+              summary: 'Workspace w-2 was refused more than 50 private addresses in 10 minutes.'
+              description: '100 refusals.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#egress-probing'
+      - eval_time: 10m
+        alertname: RunnerOutOfMemory
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-09, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Out of memory'
+              summary: 'Processes in workspace w-2 were killed for memory 3 times in 10 minutes.'
+              description: '10 OOM kills.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#out-of-memory'
+      - eval_time: 10m
+        alertname: RunnerFileToolRefusals
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-16, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'File tool refusals'
+              summary: 'File tools in workspace w-2 were refused more than 20 paths in 10 minutes.'
+              description: '50 refusals; the sandbox.file_tool_refused lines say which kind of path.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#file-tool-refusals'
+      - eval_time: 15m
+        alertname: RunnerProviderSetupsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-11, service: nexgile-runner, provider: openai }
+            exp_annotations:
+              title: 'Provider setups failing'
+              summary: 'More than half of the openai setups across runners failed in 30 minutes.'
+              description: '66.67% failed.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#provider-setups-failing'
+      - eval_time: 10m
+        alertname: RunnerSignInReplay
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-11, service: nexgile-runner }
+            exp_annotations:
+              title: 'Sign-in replay'
+              summary: 'More than 20 provider sign-ins across runners came back with a state that did not match in 10 minutes.'
+              description: '50 mismatches.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#sign-in-replay'
+      - eval_time: 10m
+        alertname: RunnerNotReady
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-12, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Runner not ready'
+              summary: 'The runner of workspace w-2 has not been ready for 5 minutes.'
+              description: 'Connections to it are refused until it is.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#runner-not-ready'
+      - eval_time: 10m
+        alertname: RunnerUnhandledRejections
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-12, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Unhandled rejections'
+              summary: 'The runner of workspace w-2 had more than 10 unhandled rejections in 10 minutes.'
+              description: '20 rejections; their stack traces are in the error tracker.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#unhandled-rejections'
+      - eval_time: 15m
+        alertname: RunnerEventLoopLag
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-12, service: nexgile-runner, instance: r-2, nexgile_workspace_id: w-2 }
+            exp_annotations:
+              title: 'Event loop lag'
+              summary: 'The runner of workspace w-2 has had event loop lag over 1 s for 10 minutes.'
+              description: 'Lag is 1.5s.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#event-loop-lag'
+      - eval_time: 25m
+        alertname: RunnerTelemetryDropped
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: RUN-12, service: nexgile-runner }
+            exp_annotations:
+              title: 'Runner telemetry dropped'
+              summary: 'More than 10% of runners have been dropping telemetry for 15 minutes.'
+              description: '50% of runners dropped spans, metrics or logs.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#runner-telemetry-dropped'

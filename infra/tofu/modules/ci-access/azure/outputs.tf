@@ -21,6 +21,16 @@ output "launch_status_oidc_subject" {
   value       = local.launch_status_oidc_subject
 }
 
+output "dr_drill_role_id" {
+  description = "Identifier of the DR drill role (OPS-06): it may only start the drill's scheduled-job and read its log. Empty when dr_drill_permissions is."
+  value       = local.outputs.dr_drill_role_id
+}
+
+output "dr_drill_oidc_subject" {
+  description = "Exact subject the DR drill role trusts: repo:<owner>/<name>:environment:<env>-dr-drill."
+  value       = local.dr_drill_oidc_subject
+}
+
 output "oidc_issuer" {
   description = "Issuer the role trusts: GitHub Actions."
   value       = local.oidc_issuer

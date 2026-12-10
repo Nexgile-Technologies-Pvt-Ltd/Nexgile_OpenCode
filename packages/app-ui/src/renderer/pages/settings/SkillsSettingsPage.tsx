@@ -58,6 +58,7 @@ import { navigate, routes } from '@/lib/navigate'
 import { openFileInWorkbench, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
+import { LibraryInstallList, libraryOrgId } from './LibraryInstallList'
 import SkillsMarketplacePage from './SkillsMarketplacePage'
 import { useCustomModes } from '@/hooks/useCustomModes'
 import { useModeText } from '@/components/app-shell/input/mode-text'
@@ -550,10 +551,11 @@ function namesLine(t: Translate, names: string[]): string {
   return names.length > 5 ? t('settings.skills.org.changeMore', { names: shown, count: names.length - 5 }) : shown
 }
 
-function OrgRepository({ repo, onRemove }: { repo: OrgSkillsRepositoryState; onRemove: (repo: OrgSkillsRepositoryState) => void }) {
+function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepositoryState; onRemove: (repo: OrgSkillsRepositoryState) => void; onReload: () => Promise<void> }) {
   const { t } = useTranslation()
-  // A Skills Library entry (SAG-03): its organisation, no branch or commit to show
+  // A Skills Library entry (SAG-03): its organisation, no branch or commit to show, and Install for me
   const library = repo.kind === 'library'
+  const libraryOrg = library && repo.setBy === 'account' ? libraryOrgId(repo.id) : null
   const synced = repo.sha && repo.syncedAt
     ? library
       ? t('settings.skills.library.syncedAt', { time: new Date(repo.syncedAt).toLocaleString() })
@@ -605,6 +607,7 @@ function OrgRepository({ repo, onRemove }: { repo: OrgSkillsRepositoryState; onR
             {repo.change.removed.length > 0 && <div>{t('settings.skills.org.changeRemoved', { names: namesLine(t, repo.change.removed) })}</div>}
           </div>
         )}
+        {libraryOrg && repo.status !== 'notAllowed' && <LibraryInstallList orgId={libraryOrg} orgName={repo.orgName ?? ''} onChanged={onReload} />}
       </div>
       {repo.setBy === 'you' && (
         <IconButton
@@ -700,7 +703,7 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
           </div>
         ) : (
           <ul aria-label={t('settings.skills.org.title')} className="divide-y divide-separator" data-testid="org-skills-repositories">
-            {org.repositories.map((repo) => <OrgRepository key={repo.id} repo={repo} onRemove={setRemoving} />)}
+            {org.repositories.map((repo) => <OrgRepository key={repo.id} repo={repo} onRemove={setRemoving} onReload={onReload} />)}
           </ul>
         )}
       </SettingsCard>

@@ -53,6 +53,7 @@ import { keybindingMethods } from './methods/keybindings'
 import { createWebNotifications } from './methods/notifications'
 import { openUrlMethods } from './methods/open-url'
 import { runtimeMethods } from './methods/runtime'
+import { createSkillPublish } from './methods/skill-publish'
 import { systemThemeMethods } from './methods/system-theme'
 import { transportMethods } from './methods/transport'
 import { updateInfoMethods } from './methods/update-info'
@@ -70,10 +71,12 @@ import { createFileOpener, type LargeFileDownload } from './files/open-file'
 import { createLimitedReads, type FileBreadcrumb } from './files/read-limits'
 import { downloadWithNotice } from './files/transfer-notices'
 import { platform as tabPlatform } from '../shell/platform'
+import { sessionStore } from '../shell/session'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
 import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
 import { AI_RESULT_METHODS, aiErrorCode, aiFailureCode, aiRoleRefusalKey, isAiConnectionChannel, wordAiError, wordAiResult } from './ai-error-keys'
+import { withTraceparentParam } from '../shell/traceparent'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
 export interface RunnerConnection {
@@ -136,7 +139,7 @@ export interface CreateWebHostDeps {
   download?: (bytes: Uint8Array, fileName: string) => void
   /** WEB-14's download of a file over the read limit (default: through storage when `conn.platform` is set) */
   largeFileDownload?: () => LargeFileDownload | undefined
-  /** The platform's client for WEB-14's transfers (default: the tab's, `shell/platform.ts`) */
+  /** The platform's client for WEB-14's transfers and Publish to organisation (default: the tab's, `shell/platform.ts`) */
   platform?: Pick<PlatformClient, 'call'>
   /** WEB-14's transfers, made from the connection (a test passes its own) */
   largeFiles?: LargeFiles
@@ -148,6 +151,8 @@ export interface CreateWebHostDeps {
   origin?: () => string
   /** Overrides of the transfers' parts (a test passes its PUT, hash and clock) */
   largeFileDeps?: Partial<LargeFilesDeps>
+  /** An organisation's name for Publish to organisation's answer (default: the session's memberships; SAG-03) */
+  orgName?: (orgId: string) => string
 }
 
 function browserEnvironment(): WebHostEnvironment {
@@ -191,6 +196,8 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     autoReconnect: true,
     mode: 'remote',
     clientCapabilities: [...WEB_CLIENT_CAPABILITIES],
+    // OPS-04: each connect to a cloud workspace starts a trace the gateway and the runner continue (traceparent.ts)
+    ...(conn.kind === 'cloud-runner' ? { urlForAttempt: (url: string) => withTraceparentParam(url) } : {}),
   }
   const client = (deps.createClient ?? ((url, opts) => new WsRpcClient(url, opts)))(conn.url, options)
   const page = deps.page ?? browserPage()
@@ -356,6 +363,13 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     fileMethods(files),
     exportMethods({ download, breadcrumb }),
     () => ({ performOAuth: sourceOAuth.performOAuth, submitOAuthCode: sourceOAuth.submitOAuthCode }),
+    // Publish to organisation (SAG-03 step 4): the platform's route for the page's own workspace and organisation
+    () => createSkillPublish({
+      platform: deps.platform ?? tabPlatform,
+      target: () => conn.platform ?? null,
+      orgName: deps.orgName ?? (orgId => sessionStore.snapshot().session?.memberships.find(m => m.orgId === orgId)?.name ?? ''),
+      t: (key, values) => i18n.t(key, values),
+    }),
   ]
   const browserMethods = new Set<string>()
   for (const group of groups) {

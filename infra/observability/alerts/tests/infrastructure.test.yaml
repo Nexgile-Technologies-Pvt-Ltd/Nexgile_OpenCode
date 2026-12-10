@@ -1,0 +1,323 @@
+# promtool unit tests of ../infrastructure.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts
+# when Docker and the otel profile's pinned image are present. Series are per minute. The rules that are off
+# (`enabled: "false"`) are loaded here too: the tests show their expressions work once their metrics exist.
+rule_files:
+  - ../infrastructure.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Healthy: two api instances sample the same server (60% of its storage, 40 of 100 connections, up since the start,
+  # not in recovery), nobody waits for a pool connection, jobs succeed, storage and sign-ins work. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'db_server_database_size_bytes{job="nexgile-platform-api",instance="api-1"}'
+        values: '60x60'
+      - series: 'db_server_database_size_bytes{job="nexgile-platform-api",instance="api-2"}'
+        values: '60x60'
+      - series: 'db_server_storage_limit_bytes{job="nexgile-platform-api",instance="api-1"}'
+        values: '100x60'
+      - series: 'db_server_storage_limit_bytes{job="nexgile-platform-api",instance="api-2"}'
+        values: '100x60'
+      - series: 'db_server_connections{job="nexgile-platform-api",instance="api-1"}'
+        values: '40x60'
+      - series: 'db_server_max_connections{job="nexgile-platform-api",instance="api-1"}'
+        values: '100x60'
+      - series: 'db_server_start_time_seconds{job="nexgile-platform-api",instance="api-1"}'
+        values: '1000x60'
+      - series: 'db_server_in_recovery{job="nexgile-platform-api",instance="api-1"}'
+        values: '0x60'
+      - series: 'db_pool_waiting{job="nexgile-platform-api",instance="api-1",pool="app"}'
+        values: '0x60'
+      - series: 'jobs_dead_total{job="nexgile-platform-api",instance="worker-1",kind="email.send"}'
+        values: '0x60'
+      - series: 'storage_operation_seconds_count{job="nexgile-platform-api",instance="api-1",op="put"}'
+        values: '0+1000x60'
+      - series: 'storage_errors_total{job="nexgile-platform-api",instance="api-1",op="put"}'
+        values: '0+1x60'
+      - series: 'auth_sign_in_total{job="nexgile-platform-api",instance="api-1",outcome="succeeded"}'
+        values: '0+20x60'
+      - series: 'auth_sign_in_total{job="nexgile-platform-api",instance="api-1",outcome="denied"}'
+        values: '0+1x60'
+      - series: 'runner_credentials_refused_total{job="nexgile-platform-api",instance="api-1",reason="expired"}'
+        values: '0x60'
+    alert_rule_test:
+      - { eval_time: 50m, alertname: DatabaseStorageHigh, exp_alerts: [] }
+      - { eval_time: 50m, alertname: DatabaseStorageCritical, exp_alerts: [] }
+      - { eval_time: 50m, alertname: DatabaseConnectionsHigh, exp_alerts: [] }
+      - { eval_time: 50m, alertname: DatabaseFailover, exp_alerts: [] }
+      - { eval_time: 50m, alertname: DatabasePoolWaiting, exp_alerts: [] }
+      - { eval_time: 50m, alertname: JobsDead, exp_alerts: [] }
+      - { eval_time: 50m, alertname: JobsDeadPrivacy, exp_alerts: [] }
+      - { eval_time: 50m, alertname: ObjectStorageErrors, exp_alerts: [] }
+      - { eval_time: 50m, alertname: SignInFailuresHigh, exp_alerts: [] }
+      - { eval_time: 50m, alertname: RunnerCredentialsRefused, exp_alerts: [] }
+      - { eval_time: 50m, alertname: CspViolationNewGroup, exp_alerts: [] }
+
+  # No storage limit configured (DATABASE_STORAGE_LIMIT_BYTES unset, the gauge at 0): no storage alert at any size.
+  - interval: 1m
+    input_series:
+      - series: 'db_server_database_size_bytes{job="nexgile-platform-api",instance="api-1"}'
+        values: '1000x30'
+      - series: 'db_server_storage_limit_bytes{job="nexgile-platform-api",instance="api-1"}'
+        values: '0x30'
+    alert_rule_test:
+      - { eval_time: 25m, alertname: DatabaseStorageHigh, exp_alerts: [] }
+      - { eval_time: 25m, alertname: DatabaseStorageCritical, exp_alerts: [] }
+
+  # Storage at 85% opens the ticket after 15 minutes; at minute 30 it reaches 95% and pages after 5 more.
+  - interval: 1m
+    input_series:
+      - series: 'db_server_database_size_bytes{job="nexgile-platform-api",instance="api-1"}'
+        values: '85x29 95x20'
+      - series: 'db_server_storage_limit_bytes{job="nexgile-platform-api",instance="api-1"}'
+        values: '100x50'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: DatabaseStorageHigh, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: DatabaseStorageHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: postgresql }
+            exp_annotations:
+              title: 'Database storage'
+              summary: 'The platform database uses more than 80% of the server''s storage.'
+              description: '85% of DATABASE_STORAGE_LIMIT_BYTES is used.'
+              runbook_url: 'docs/runbooks/database.md'
+      - { eval_time: 20m, alertname: DatabaseStorageCritical, exp_alerts: [] }
+      - eval_time: 40m
+        alertname: DatabaseStorageCritical
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, service: postgresql }
+            exp_annotations:
+              title: 'Database storage'
+              summary: 'The platform database uses more than 90% of the server''s storage; writes stop when it is full.'
+              description: '95% of DATABASE_STORAGE_LIMIT_BYTES is used.'
+              runbook_url: 'docs/runbooks/database.md'
+
+  # 90 of 100 connections for 10 minutes: the ticket.
+  - interval: 1m
+    input_series:
+      - series: 'db_server_connections{job="nexgile-platform-api",instance="api-1"}'
+        values: '90x20'
+      - series: 'db_server_max_connections{job="nexgile-platform-api",instance="api-1"}'
+        values: '100x20'
+    alert_rule_test:
+      - { eval_time: 5m, alertname: DatabaseConnectionsHigh, exp_alerts: [] }
+      - eval_time: 15m
+        alertname: DatabaseConnectionsHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: postgresql }
+            exp_annotations:
+              title: 'Database connections'
+              summary: 'The database server has held more than 80% of its max_connections for 10 minutes.'
+              description: '90 client connections are open.'
+              runbook_url: 'docs/runbooks/database.md#database-connections'
+
+  # The server restarts at minute 10 (a new start time): the page at once, gone 10 minutes later.
+  - interval: 1m
+    input_series:
+      - series: 'db_server_start_time_seconds{job="nexgile-platform-api",instance="api-1"}'
+        values: '1000x9 1600x30'
+      - series: 'db_server_in_recovery{job="nexgile-platform-api",instance="api-1"}'
+        values: '0x40'
+    alert_rule_test:
+      - { eval_time: 9m, alertname: DatabaseFailover, exp_alerts: [] }
+      - eval_time: 11m
+        alertname: DatabaseFailover
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, service: postgresql }
+            exp_annotations:
+              title: 'Database failover'
+              summary: 'The database server restarted or failed over in the last 10 minutes, or platform-api reaches a standby.'
+              description: 'Check that writes work and that every instance reconnected.'
+              runbook_url: 'docs/runbooks/database.md'
+      - { eval_time: 25m, alertname: DatabaseFailover, exp_alerts: [] }
+
+  # An instance connected to a standby (in recovery): the page while it lasts.
+  - interval: 1m
+    input_series:
+      - series: 'db_server_start_time_seconds{job="nexgile-platform-api",instance="api-1"}'
+        values: '1000x20'
+      - series: 'db_server_in_recovery{job="nexgile-platform-api",instance="api-1"}'
+        values: '0x4 1x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: DatabaseFailover
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, service: postgresql }
+            exp_annotations:
+              title: 'Database failover'
+              summary: 'The database server restarted or failed over in the last 10 minutes, or platform-api reaches a standby.'
+              description: 'Check that writes work and that every instance reconnected.'
+              runbook_url: 'docs/runbooks/database.md'
+
+  # The managed database's CPU at 90% for 15 minutes (the rule is off until OPS-02 exports the metric).
+  - interval: 1m
+    input_series:
+      - series: 'aws_rds_cpuutilization_average{dimension_DBInstanceIdentifier="nexgile-production"}'
+        values: '90x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DatabaseCpuHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: postgresql, enabled: 'false', waits_for: OPS-02 }
+            exp_annotations:
+              title: 'Database CPU'
+              summary: 'The database server''s CPU has been above 85% for 15 minutes.'
+              description: 'CPU is at 90%.'
+              runbook_url: 'docs/runbooks/database.md#database-cpu'
+
+  # Three transactions wait for a connection on one instance for 5 minutes: PLT-02's page.
+  - interval: 1m
+    input_series:
+      - series: 'db_pool_waiting{job="nexgile-platform-api",instance="api-1",pool="app"}'
+        values: '0 3x20'
+      - series: 'db_pool_waiting{job="nexgile-platform-api",instance="api-2",pool="app"}'
+        values: '0x20'
+    alert_rule_test:
+      - { eval_time: 3m, alertname: DatabasePoolWaiting, exp_alerts: [] }
+      - eval_time: 8m
+        alertname: DatabasePoolWaiting
+        exp_alerts:
+          - exp_labels: { severity: page, owner: PLT-02, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Database pool waiting'
+              summary: 'Transactions have waited for a free database connection for 5 minutes.'
+              description: '3 transactions are waiting on the busiest instance.'
+              runbook_url: 'docs/runbooks/database.md'
+
+  # An email job and a deletion job die at minute 5: a ticket for the email kind, a page for the privacy kind.
+  - interval: 1m
+    input_series:
+      - series: 'jobs_dead_total{job="nexgile-platform-api",instance="worker-1",kind="email.send"}'
+        values: '0x4 1x20'
+      - series: 'jobs_dead_total{job="nexgile-platform-api",instance="worker-1",kind="privacy.deletion"}'
+        values: '0x4 1x20'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: JobsDead
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PLT-02, service: nexgile-platform-api, kind: email.send }
+            exp_annotations:
+              title: 'Dead jobs'
+              summary: 'Jobs of kind email.send ran out of attempts and are dead.'
+              description: 'Jobs of kind email.send that died in the last 15 minutes: 1.'
+              runbook_url: 'docs/runbooks/jobs-dead.md'
+      - eval_time: 6m
+        alertname: JobsDeadPrivacy
+        exp_alerts:
+          - exp_labels: { severity: page, owner: PLT-02, service: nexgile-platform-api, kind: privacy.deletion }
+            exp_annotations:
+              title: 'Dead jobs'
+              summary: 'A privacy job (privacy.deletion) ran out of attempts and is dead: a deletion or export is late.'
+              description: 'Jobs of kind privacy.deletion that died in the last 15 minutes: 1.'
+              runbook_url: 'docs/runbooks/jobs-dead.md'
+      - { eval_time: 22m, alertname: JobsDead, exp_alerts: [] }
+
+  # 5% of object storage calls fail for 10 minutes: PLT-17's page.
+  - interval: 1m
+    input_series:
+      - series: 'storage_operation_seconds_count{job="nexgile-platform-api",instance="api-1",op="get"}'
+        values: '0+100x30'
+      - series: 'storage_errors_total{job="nexgile-platform-api",instance="api-1",op="get"}'
+        values: '0+5x30'
+    alert_rule_test:
+      - { eval_time: 5m, alertname: ObjectStorageErrors, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: ObjectStorageErrors
+        exp_alerts:
+          - exp_labels: { severity: page, owner: PLT-17, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Object storage errors'
+              summary: 'More than 1% of object storage operations have failed for 10 minutes.'
+              description: '5% of operations failed.'
+              runbook_url: 'docs/runbooks/object-storage-errors.md'
+
+  # Half of 20 sign-ins a minute end at provider_unavailable for 15 minutes: PLT-03's page. At night, 2 of 3 sign-ins
+  # failing in 15 minutes is not enough sign-ins to page.
+  - interval: 1m
+    input_series:
+      - series: 'auth_sign_in_total{job="nexgile-platform-api",instance="api-1",outcome="succeeded"}'
+        values: '0+10x40'
+      - series: 'auth_sign_in_total{job="nexgile-platform-api",instance="api-1",outcome="provider_unavailable"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: SignInFailuresHigh, exp_alerts: [] }
+      - eval_time: 35m
+        alertname: SignInFailuresHigh
+        exp_alerts:
+          - exp_labels: { severity: page, owner: PLT-03, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Sign-in failures'
+              summary: 'More than 20% of sign-ins have failed for 15 minutes.'
+              description: '50% of sign-ins did not succeed.'
+              runbook_url: 'docs/runbooks/sign-in-failures.md'
+  - interval: 5m
+    input_series:
+      - series: 'auth_sign_in_total{job="nexgile-platform-api",instance="api-1",outcome="succeeded"}'
+        values: '0x2 1x20'
+      - series: 'auth_sign_in_total{job="nexgile-platform-api",instance="api-1",outcome="token_invalid"}'
+        values: '0x2 1 2x20'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SignInFailuresHigh, exp_alerts: [] }
+
+  # A runner credential refused at minute 5: PLT-15's ticket.
+  - interval: 1m
+    input_series:
+      - series: 'runner_credentials_refused_total{job="nexgile-platform-api",instance="api-1",reason="expired"}'
+        values: '0x4 1x20'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: RunnerCredentialsRefused
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PLT-15, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Refused runner credentials'
+              summary: 'The runner routes refused a runner''s credential in the last 10 minutes.'
+              description: 'Refusals in the last 10 minutes: 1; the reason in the runner routes'' lines says which check.'
+              runbook_url: 'docs/runbooks/platform-tickets.md#refused-runner-credentials'
+
+  # OPS-03's deploy and nightly results (off until OPS-03 reports them): a failed production deploy, and drift found.
+  - interval: 1m
+    input_series:
+      - series: 'nexgile_ci_job_runs_total{job_name="deploy-production",conclusion="failure"}'
+        values: '0x4 1x20'
+      - series: 'nexgile_ci_job_runs_total{job_name="drift",conclusion="drift"}'
+        values: '0x4 1x20'
+      - series: 'nexgile_ci_job_runs_total{job_name="deploy-staging",conclusion="success"}'
+        values: '0x4 1x20'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DeployFailed
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-03, service: ci, enabled: 'false', waits_for: OPS-03, job_name: deploy-production }
+            exp_annotations:
+              title: 'Deploy failed'
+              summary: 'The OPS-03 job deploy-production failed.'
+              description: 'Open the workflow run; the deploy did not reach its environment.'
+              runbook_url: 'docs/runbooks/platform-tickets.md#deploy-failed'
+      - eval_time: 6m
+        alertname: DriftOrCleanupFailed
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-03, service: ci, enabled: 'false', waits_for: OPS-03, job_name: drift }
+            exp_annotations:
+              title: 'Drift or staging clean-up'
+              summary: 'OPS-03''s drift job found drift or failed.'
+              description: 'Open the workflow run; the infrastructure differs from infra/tofu, or staging kept what it should have removed.'
+              runbook_url: 'docs/runbooks/platform-tickets.md#drift-or-staging-clean-up'
+
+  # The break-glass role assumed (off until OPS-02 sends the cloud provider's audit events, delivered there).
+  - interval: 1m
+    input_series:
+      - series: 'aws_events_break_glass_assumed_total'
+        values: '0x4 1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: BreakGlassRoleUsed
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-02, service: aws, enabled: 'false', waits_for: OPS-02, delivered_by: cloudwatch }
+            exp_annotations:
+              title: 'Break-glass role used'
+              summary: 'Someone assumed the break-glass role; the page names the person.'
+              description: 'Confirm the use with that person; unexplained use starts the security-incident runbook.'
+              runbook_url: 'docs/runbooks/break-glass.md'

@@ -75,3 +75,18 @@ locals {
     secret_refs = { for n in var.names : n => oci_vault_secret.this[n].id }
   }
 }
+
+# OPS-06's copies of the secrets in another region come with this cloud's
+# conformance account (#580 D); until then a replica is refused rather than
+# ignored.
+resource "terraform_data" "replica" {
+  count = var.replica == null ? 0 : 1
+  input = var.replica.region
+
+  lifecycle {
+    precondition {
+      condition     = var.replica == null
+      error_message = "replica is not supported on Oracle Cloud yet: copies of the secrets in another region come with its conformance account (OPS-06, #580 D)."
+    }
+  }
+}

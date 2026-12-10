@@ -50,7 +50,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 | `signInNew(page, email)` | Signs in someone who is not seeded (`new-<hex>@example.test`) by typing the email on the provider page. |
 | `org` | A fresh organisation for this test (`E2E <worker> <hex>`), owned by `owner@acme.test` (`test.use({ orgOwner: … })` for another owner), deleted when the test ends. Never write to the seeded Acme Dev. |
 | `addMember(org, email, role)` | Invites the person as `role` and accepts in their own browser context; returns their `userId`. |
-| `fakeGithub` | The stack's fake GitHub: `branches(repo)`, `pullRequests(repo)`, `sendWebhook(event, payload, { repo })`, `mergePullRequest(repo, number)` (SPC-12's route). A test that uses it skips in the nightly run, where the stack talks to real GitHub. |
+| `fakeGithub` | The stack's fake GitHub: `branches(repo)`, `pullRequests(repo)`, `openPullRequestsFrom(repo, branch)` and `pullRequestFiles(repo, number)` (GitHub's own `?head=<owner>:<branch>&state=open` and `/files` reads), `sendWebhook(event, payload, { repo })`, `mergePullRequest(repo, number)` (SPC-12's route). A test that uses it skips in the nightly run, where the stack talks to real GitHub. |
 | `fakeModel` | The stack's fake model (`fake-model`, a fixed reply): `baseUrl`, `model`, `requests()` (this test's requests, from its `/_dev/requests` log, keys redacted). |
 | `scriptedModel(respond)` | A model this test scripts with a function (`startFakeLlmServer`'s `respond`), reached through the stack's fake model as `model: 'scripted-<hex>'` at `baseUrl` (`stack.fakeLlmForRunner`, the address a runner reaches): an ordinary "OpenAI compatible" connection. `requests` and `close()`; removed when the test ends. |
 | `consoleGuard` (automatic) | Fails the test on any `console.error`, uncaught exception or unhandled rejection of its page. `consoleGuard.allow(textOrRegExp)` for one the test expects. |
@@ -207,6 +207,17 @@ needs these repository Actions secrets, set by the repository owner:
 
 The run fails at its first step, naming each missing secret. Its cost is recorded here after its
 first week.
+
+The golden journey's `@nightly` tests on the fake GitHub (`golden-journey.nightly.e2e.ts`, WEB-05) skip in that job
+and run on the local stack with runner containers and a real model key, which the shell gives and nothing writes down:
+
+```bash
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach --web=dist
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_PROVIDER=deepseek NEXGILE_E2E_MODEL_API_KEY="$DEEPSEEK_API_KEY" \
+  bun run test:e2e:web -- golden-journey.nightly.e2e.ts --project=chromium
+```
+
+Without the key they skip. Each run makes its own organisation and repository on the fake and deletes them.
 
 ## Against staging
 

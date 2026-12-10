@@ -37,6 +37,7 @@ variables {
   kms_key_id    = "projects/nexgile-staging/locations/us-central1/keyRings/nexgile-staging/cryptoKeys/nexgile-staging-data"
   subnet_ids    = ["projects/nexgile-staging/regions/us-central1/subnetworks/nexgile-staging-private-us-central1-a", "projects/nexgile-staging/regions/us-central1/subnetworks/nexgile-staging-private-us-central1-b"]
   allowed_from  = ["serviceAccount:nexgile-staging-api@nexgile-staging.iam.gserviceaccount.com"]
+  backup_region = "us-east1"
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "cloud"
@@ -104,4 +105,26 @@ run "ids_known_only_after_apply_still_plan" {
   module {
     source = "./tests/unknown-ids"
   }
+}
+
+# OPS-06 step 3 (docs/cloud/backups.md)
+run "backups_kept_35_days_and_a_replica_in_the_backup_region" {
+  command = plan
+
+  assert {
+    condition     = one(one(google_sql_database_instance.this.settings).backup_configuration).transaction_log_retention_days == 7 && one(one(one(google_sql_database_instance.this.settings).backup_configuration).backup_retention_settings).retained_backups == 35
+    error_message = "Seven days of transaction logs (the edition's most; 14 asked) and 35 daily backups."
+  }
+  assert {
+    condition     = google_sql_database_instance.copy[0].region == "us-east1" && google_kms_key_ring.backup_copies[0].location == "us-east1" && one(one(google_sql_database_instance.copy[0].settings).ip_configuration).ipv4_enabled == false
+    error_message = "A private replica in the backup region, encrypted with a key there."
+  }
+}
+
+run "the_backup_region_must_be_another_region" {
+  command = plan
+  variables {
+    backup_region = "us-central1"
+  }
+  expect_failures = [google_sql_database_instance.copy]
 }

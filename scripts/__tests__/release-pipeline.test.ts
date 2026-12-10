@@ -467,8 +467,13 @@ describe('signing configuration', () => {
     expect(describePlan(azure)).toBe('win32: azure-trusted-signing, publisher "Nexgile Technologies Private Limited"')
 
     const pfx = planWindowsSigning({ WIN_CSC_LINK: 'x', WIN_CSC_KEY_PASSWORD: 'p', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' })
-    expect(pfx).toMatchObject({ method: 'certificate-file', missing: [], builderArgs: ['-c.win.signtoolOptions.publisherName=Nexgile'] })
-    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs[0]).toBe('-c.win.signtoolOptions.certificateSha1=ABC')
+    // SHA-256 only: the Windows SDK's signtool (Arm Windows) refuses electron-builder's SHA-1 pass, which has no /fd
+    expect(pfx).toMatchObject({ method: 'certificate-file', missing: [], builderArgs: ['-c.win.signtoolOptions.signingHashAlgorithms=sha256', '-c.win.signtoolOptions.publisherName=Nexgile'] })
+    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs).toEqual([
+      '-c.win.signtoolOptions.certificateSha1=ABC',
+      '-c.win.signtoolOptions.signingHashAlgorithms=sha256',
+      '-c.win.signtoolOptions.publisherName=Nexgile',
+    ])
 
     const none = planWindowsSigning({})
     expect(none.method).toBe('unsigned')
@@ -2429,6 +2434,18 @@ describe('the workflows and the update key (DSK-15)', () => {
     expect(step.env.NEXGILE_UPDATE_SIGNING_KEY).toBe('${{ secrets.NEXGILE_UPDATE_SIGNING_KEY }}')
     expect(step.run).toContain('--require-signed-checksums')
     expect(workflow.jobs.publish.environment).toBeDefined()
+  })
+
+  it('release.yml takes the release environment for a real release only: a dry run uses none, so it runs on main under the tag-only rule (DSK-04)', () => {
+    const workflow = releaseWorkflow()
+    const realReleaseOnly = "${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}"
+    const withEnvironment = Object.entries(workflow.jobs as Record<string, any>).filter(([, job]) => job.environment !== undefined).map(([name, job]) => [name, job.environment])
+    expect(withEnvironment).toEqual([['build', realReleaseOnly], ['publish', realReleaseOnly]])
+    // What the expression gives for each way the workflow starts
+    const environmentFor = (event: string, dryRun: boolean | null) => ((event === 'push' || dryRun === false) && 'release') || ''
+    expect(environmentFor('push', null)).toBe('release')
+    expect(environmentFor('workflow_dispatch', false)).toBe('release')
+    expect(environmentFor('workflow_dispatch', true)).toBe('')
     const readers = Object.entries(workflow.jobs as Record<string, any>).filter(([, job]) => JSON.stringify(job).includes('NEXGILE_UPDATE_SIGNING_KEY')).map(([name]) => name)
     expect(readers).toEqual(['publish'])
   })
@@ -2478,6 +2495,6 @@ describe('the workflows and the update key (DSK-15)', () => {
     expect(install.env.CELL_UPDATE_EXPECT).toBe("${{ inputs.release-artifacts && 'refused-signature' || '' }}")
     const cell = read('scripts', 'ci', 'linux-package-cell.sh')
     expect(cell).toContain('NEXGILE_E2E_UPDATE_EXPECT="$update_expect"')
-    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash) ;;")
+    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash|refused-copied-list) ;;")
   })
 })

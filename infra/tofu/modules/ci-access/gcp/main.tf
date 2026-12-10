@@ -104,5 +104,18 @@ locals {
     deploy_role_id        = google_service_account.deploy.email
     deploy_principal_id   = google_service_account.deploy.email
     launch_status_role_id = google_service_account.launch_status.email
+    dr_drill_role_id      = ""
+  }
+}
+
+# OPS-06's DR drill role exists on AWS only: the drill restores through the
+# AWS adapter (infra/dr/providers/aws.ts). This cloud's is tracked on #580 D.
+resource "terraform_data" "dr_drill" {
+  count = local.dr_drill ? 1 : 0
+  lifecycle {
+    precondition {
+      condition     = !local.dr_drill
+      error_message = "dr_drill_permissions: the DR drill role exists on AWS only so far (#580 D); leave it empty on this cloud."
+    }
   }
 }
