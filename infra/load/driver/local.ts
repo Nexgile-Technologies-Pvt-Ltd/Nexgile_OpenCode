@@ -61,6 +61,26 @@ export async function ensureLoadPeople(stack: LocalStack, count: number, log: (l
   return emails
 }
 
+/**
+ * How many members each organisation has. A runner event that notifies checks every member of its organisation
+ * (PLT-12's `notify()` with workspace recipients), so L9's times depend on it and its result records it.
+ */
+export async function membersOf(stack: LocalStack, orgIds: readonly string[]): Promise<number[]> {
+  const url = stack.env.DATABASE_URL
+  if (!url) throw new Error('infra/.env.local has no DATABASE_URL: start the stack (bun run cloud:dev)')
+  const sql = new SQL(url, { max: 1 })
+  try {
+    const out: number[] = []
+    for (const id of orgIds) {
+      const [row] = await sql`select count(*)::int as n from memberships where org_id = ${id}`
+      out.push(Number(row?.n ?? 0))
+    }
+    return out
+  } finally {
+    await sql.close()
+  }
+}
+
 /** Signs everyone in, a few at a time. */
 export async function signInAll(target: IsolationTarget, emails: readonly string[], concurrency = 5): Promise<Session[]> {
   const out: Session[] = new Array(emails.length)

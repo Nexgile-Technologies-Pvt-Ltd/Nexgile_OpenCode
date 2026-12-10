@@ -18,10 +18,14 @@
  *   `storage.usage` must equal the sum of its counted objects (`usageDiff`), before and after the run's attachments
  *   and work items are deleted.
  *
+ * A notifying event checks every member of its organisation (PLT-12's `notify()` with workspace recipients, #593), so
+ * the result records the largest organisation's members (`limits.membersPerOrganisation`): beta's load organisations
+ * have 20 people each, and with 455 members locally the notifying events took 150 to 250 ms each.
+ *
  * Staging needs the internal listener, which is not public: L9 runs there from inside the cluster (#580 A).
  */
 import { countingClasses } from '../../../apps/platform-api/src/modules/storage/quota.ts'
-import { ensureRunningWorkspaces, localOrgs, localStack, stopWorkspaces, type OrgRef } from '../driver/local.ts'
+import { ensureRunningWorkspaces, localOrgs, localStack, membersOf, stopWorkspaces, type OrgRef } from '../driver/local.ts'
 import { paced, type PaceOutcome } from '../driver/pace.ts'
 import { eventTypeAt, loadEvent, localInternalUrl, mintLocalRunnerTokens, NOTIFYING, postEvents, revokeLocalRunnerTokens, type LoadRunnerToken } from '../driver/runner-events.ts'
 import { openNotificationStream, type NotificationStream } from '../driver/sse.ts'
@@ -70,6 +74,7 @@ export const L9: Scenario = {
     if (!databaseUrl) throw new Error('infra/.env.local has no DATABASE_URL: start the stack (bun run cloud:dev)')
     const perOrgRunning = num(stack.env.PLATFORM_DEFAULT_MAX_RUNNING, 3)
     const orgs = await localOrgs(stack.target)
+    const members = await membersOf(stack, orgs.map((o) => o.id))
     const workspaces = await ensureRunningWorkspaces(stack.target, orgs, plan.runners, perOrgRunning, ctx.log)
     const internal = localInternalUrl(stack.env)
     const counting = countingClasses()
@@ -209,7 +214,7 @@ export const L9: Scenario = {
       const achieved = eventPaces.reduce((sum, p) => sum + p.achievedPerSecond, 0)
       return {
         load: { ...plan, uploads },
-        limits: { perOrgRunning, attachmentsPerItem: ATTACHMENTS_PER_ITEM, uploadsPerPersonHour: 60 * num(stack.env.PLATFORM_RATE_LIMIT_FACTOR, 1) },
+        limits: { perOrgRunning, attachmentsPerItem: ATTACHMENTS_PER_ITEM, uploadsPerPersonHour: 60 * num(stack.env.PLATFORM_RATE_LIMIT_FACTOR, 1), membersPerOrganisation: Math.max(...members) },
         environment: { web: stack.target.web, internal, runners: workspaces.map((w) => `${w.org.slug}/${w.name}`).join(', '), notificationStreams: owners.length, uploadProject: 'LOADF' },
         metrics: {
           'events.sent': sent,
