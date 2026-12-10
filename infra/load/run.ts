@@ -19,24 +19,26 @@
  */
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { cpus, totalmem, release as osRelease, platform as osPlatform } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runCheck } from './check.ts'
+import { annotateRun, reachable as storeReachable, ServerMetrics, storeFor, type StoreChoice } from './driver/store.ts'
 import { LOAD_DIR, SCENARIOS, type LoadResult, type ScenarioId } from './result.ts'
 import { L1 } from './scenarios/L1-api.ts'
 import { L2 } from './scenarios/L2-gateway.ts'
 import { L3 } from './scenarios/L3-runners.ts'
-import type { Scenario } from './scenarios/types.ts'
+import { L4 } from './scenarios/L4-wake-storm.ts'
+import { NOT_COLLECTED_LOCALLY, type Scenario } from './scenarios/types.ts'
 
 export const RUN_USAGE = 'Usage: bun infra/load/run.ts --scenario <L1..L9|GA> --env <local|staging> [--scale <n>] [--duration <n>s|m|h] [--out <dir>]'
 export const REPO_ROOT = resolve(LOAD_DIR, '..', '..')
 export const LOCAL_RESULTS = join(LOAD_DIR, 'results', 'local')
 
-export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3 }
+export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3, L4 }
 
 /** Why a scenario cannot run yet, for the ones M1 does not run. */
 export const NOT_YET: Partial<Record<ScenarioId, string>> = {
-  L4: 'L4 (wake storm) arrives with OPS-08 M2',
   L5: 'L5 (24-hour soak) arrives with OPS-08 M2',
   L6: 'L6 (co-editing) arrives with OPS-08 M2; its staging run waits for SPC-02 there',
   L7: 'L7 (MCP) waits for HND-01 (the specs MCP endpoint) and OPS-08 M2',
@@ -182,6 +184,38 @@ export interface RunDeps {
   now(): Date
   print(line: string): void
   scenarios: Partial<Record<ScenarioId, Scenario>>
+  /** OPS-04's metrics store for the run, and whether it answers (driver/store.ts). */
+  store(env: 'local' | 'staging'): Promise<StoreChoice>
+  /** The machine a local run ran on (its result is labelled with it: numbers from one machine set no capacity). */
+  machine(): Record<string, string | number>
+  sleep(ms: number): Promise<void>
+}
+
+/** The store `env` reads, if it answers; a local stack without the `otel` profile has none. */
+export async function defaultStore(env: 'local' | 'staging', settings: Record<string, string | undefined> = process.env): Promise<StoreChoice> {
+  const choice = storeFor(env, settings)
+  if (!choice.store) return choice
+  if (await storeReachable(choice.store)) return choice
+  return { store: null, why: env === 'local' ? NOT_COLLECTED_LOCALLY : `${choice.store.label} does not answer` }
+}
+
+/** The size of the machine a local run used: CPUs, memory, OS and Docker. */
+export function machineInfo(): Record<string, string | number> {
+  const docker = spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf8', timeout: 10_000 })
+  return {
+    cpus: cpus().length,
+    cpuModel: cpus()[0]?.model.trim() ?? 'unknown',
+    memoryGiB: Math.round((totalmem() / 2 ** 30) * 10) / 10,
+    os: `${osPlatform()} ${osRelease()}`,
+    docker: docker.status === 0 ? docker.stdout.trim() : 'none',
+    bun: Bun.version,
+  }
+}
+
+/** Seconds to wait after a run before reading the store (a scrape, the collector's batch): 15 locally, 45 in staging. */
+export function settleSeconds(env: 'local' | 'staging', settings: Record<string, string | undefined>): number {
+  const set = Number(settings.NEXGILE_LOAD_SETTLE_SECONDS)
+  return Number.isFinite(set) && set >= 0 && settings.NEXGILE_LOAD_SETTLE_SECONDS?.trim() ? set : env === 'local' ? 15 : 45
 }
 
 export const defaultRunDeps: RunDeps = {
@@ -198,6 +232,9 @@ export const defaultRunDeps: RunDeps = {
   now: () => new Date(),
   print: (line) => console.log(line),
   scenarios: SCENARIO_RUNNERS,
+  store: (env) => defaultStore(env),
+  machine: machineInfo,
+  sleep: (ms) => Bun.sleep(ms),
 }
 
 export async function runLoad(argv: readonly string[], deps: RunDeps = defaultRunDeps): Promise<{ code: number; resultFile?: string }> {
@@ -250,31 +287,44 @@ export async function runLoad(argv: readonly string[], deps: RunDeps = defaultRu
   }
   const durationSeconds = args.durationSeconds ?? scenario.defaultDurationSeconds[args.env]
   log(`load:run ${args.scenario} (${scenario.title}) --env ${args.env} --scale ${args.scale} for ${durationSeconds} s against ${target} at ${sha.slice(0, 12)}${changed.length ? ` with local changes to ${changed.join(', ')}` : ''}`)
+  const choice = await deps.store(args.env)
+  const server = new ServerMetrics(choice.store, choice.why)
+  log(choice.store ? `server metrics: ${choice.store.label}` : `server metrics: not collected (${choice.why})`)
+  const settleMs = settleSeconds(args.env, deps.env) * 1000
   let run
   try {
-    run = await scenario.run({ env: args.env, scale: args.scale, durationMs: durationSeconds * 1000, log })
+    run = await scenario.run({ env: args.env, scale: args.scale, durationMs: durationSeconds * 1000, log, server, settle: () => deps.sleep(settleMs) })
   } catch (error) {
     log(`the run failed: ${error instanceof Error ? error.message : String(error)}`)
     return { code: 1 }
   }
+  const finished = deps.now()
+  // What the scenario read from the store replaces its placeholders; what it could not read says why
+  const metrics = { ...run.metrics, ...server.metrics }
+  const notCollected: Record<string, string> = { ...(run.notCollected ?? {}) }
+  for (const name of Object.keys(server.metrics)) delete notCollected[name]
+  Object.assign(notCollected, server.notCollected)
+  for (const [name, value] of Object.entries(metrics)) if (value === null && !notCollected[name] && !choice.store) notCollected[name] = choice.why ?? NOT_COLLECTED_LOCALLY
   const result: LoadResult = {
     scenario: args.scenario,
     env: args.env,
     scale: args.scale,
     durationSeconds,
     release: { sha, manifest: 'local checkout', ...(changed.length ? { localChanges: changed } : {}) },
-    run: { link: pathToFileURL(logFile).href, startedAt: started.toISOString(), finishedAt: deps.now().toISOString() },
-    environment: run.environment,
+    run: { link: pathToFileURL(logFile).href, startedAt: started.toISOString(), finishedAt: finished.toISOString() },
+    environment: { ...run.environment, ...(args.env === 'local' ? { machine: deps.machine() } : {}), metricsStore: choice.store?.label ?? `none (${choice.why})` },
     limits: run.limits,
     load: run.load,
-    metrics: run.metrics,
-    ...(run.notCollected ? { notCollected: run.notCollected } : {}),
+    metrics,
+    ...(Object.keys(notCollected).length ? { notCollected } : {}),
     notes: run.notes,
   }
   writeFileSync(resultFile, `${JSON.stringify(result, null, 2)}\n`)
   for (const note of run.notes) log(`note: ${note}`)
   log(`result: ${relative(REPO_ROOT, resultFile)}`)
   const code = runCheck([resultFile], (line) => log(line))
+  const marked = await annotateRun(choice.store, { scenario: args.scenario, env: args.env, scale: args.scale, sha, start: started, end: finished, passed: code === 0 })
+  log(marked.id !== null ? `annotated on OPS-04's dashboards (Grafana annotation ${marked.id}, tags load, ${args.scenario}, ${args.env})` : `not annotated: ${marked.why}`)
   return { code, resultFile }
 }
 

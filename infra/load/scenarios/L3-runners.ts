@@ -13,12 +13,30 @@
  * - **Killed for memory**: runner containers Docker reports as killed for memory (local; staging reads OPS-11's host
  *   events in M2). Not measured when Docker cannot say, so the threshold fails rather than passes unseen. Runners not
  *   running at the end are counted apart.
+ * - **What a runner uses** (recorded, the input of step 5's runners per host and step 6's cost per runner-hour): each
+ *   runner container's memory and CPU, sampled with `docker stats` every 10 s locally (driver/containers.ts), and the
+ *   runners platform-api counts as running at the most, from OPS-04's store.
  */
+
+/** The usage figures of a run, as result metrics (MiB and cores). */
+export function usageMetrics(usage: UsageSummary | null): Record<string, number | null> {
+  return {
+    'runners.memory.p50_mib': usage?.memoryMiB.p50 ?? null,
+    'runners.memory.p95_mib': usage?.memoryMiB.p95 ?? null,
+    'runners.memory.max_mib': usage?.memoryMiB.max ?? null,
+    'runners.cpu.p50_cores': usage?.cpuCores.p50 ?? null,
+    'runners.cpu.p95_cores': usage?.cpuCores.p95 ?? null,
+    'runners.cpu.max_cores': usage?.cpuCores.max ?? null,
+    'runners.usage_samples': usage?.samples ?? 0,
+  }
+}
 import { spawnSync } from 'node:child_process'
+import { sampleRunners, type UsageSummary } from '../driver/containers.ts'
 import { GatewayRpc } from '../driver/gateway.ts'
 import { ensureRunningWorkspaces, localOrgs, localStack, startLocalModel, stopWorkspaces } from '../driver/local.ts'
 import { trustedCheckout, useLoadModel } from '../driver/workspace.ts'
 import { metric, Samples, Tally } from '../driver/stats.ts'
+import { QUERIES } from '../driver/store.ts'
 import { loadScripts } from '../fake-llm/model.ts'
 import { callOk } from '../../tests/isolation/helpers/http.ts'
 import type { Scenario, ScenarioContext, ScenarioRun } from './types.ts'
@@ -146,6 +164,8 @@ export const L3: Scenario = {
       }
       ctx.log(`L3: ${runners.length} runners, a turn every ${plan.turnEverySeconds} s each, for ${ctx.durationMs / 1000} s (model ${model.modelId} -> the load fake model)`)
 
+      const windowStart = new Date()
+      const usage = sampleRunners(workspaces.map((w) => w.id))
       const end = performance.now() + ctx.durationMs
       await Promise.all(
         runners.map(async (runner, i) => {
@@ -170,6 +190,8 @@ export const L3: Scenario = {
       // The last turns finish
       const deadline = performance.now() + 60_000
       while (runners.some((r) => r.busySince !== null) && performance.now() < deadline) await Bun.sleep(250)
+      const used = await usage.stop()
+      const window = { start: windowStart, end: new Date() }
 
       // Every turn that completed has its reply in the thread
       let found = 0
@@ -192,6 +214,9 @@ export const L3: Scenario = {
       const oom = oomKilledContainers(workspaces.map((w) => w.id))
       const s = startLatency.summary()
       const t = turnTime.summary()
+      await ctx.settle()
+      await ctx.server.read('runners.running.server_max', QUERIES.runnersRunningMax(window), window.end)
+      await ctx.server.read('runners.task_start.server_p95_ms', `histogram_quantile(0.95, sum by (le) (increase(gateway_task_start_seconds_bucket{job="nexgile-platform-api"}[${Math.max(60, Math.round((window.end.getTime() - window.start.getTime()) / 1000))}s])))`, window.end, (v) => v * 1000)
       return {
         load: { ...plan, durationSeconds: ctx.durationMs / 1000 },
         limits: { perOrgRunning, runningCap: num(stack.env.PLATFORM_MAX_RUNNING_RUNNERS, 10), maxTurnMinutes: num(stack.env.RUNNER_MAX_TURN_MINUTES, 240) },
@@ -212,6 +237,7 @@ export const L3: Scenario = {
           'runners.tool_calls': toolCalls,
           'runners.tool_errors': toolErrors,
           'model.answers': model.model.served.length,
+          ...usageMetrics(used),
         },
         notes: [...problems.notes(), ...(oom === null ? ['Docker could not say whether a runner container was killed for memory'] : [])],
       }

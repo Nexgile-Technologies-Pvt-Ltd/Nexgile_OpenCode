@@ -36,18 +36,21 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Web end-to-end nightly | `web-e2e-nightly.yml` | nightly 02:00 UTC, by hand | the `@nightly` and `@smoke` journeys against real GitHub and a real model (they need the `NEXGILE_E2E_*` secrets the owner sets, see [Nightly run](../apps/web/e2e/README.md#nightly-run)) |
 | Cloud conformance | `cloud-conformance.yml` | Mondays 04:37 UTC, by hand (input `cloud`: `all`, `gcp`, `azure` or `oci`) | `conformance`, one job per cloud in the `conformance` environment: logs in with the job's OIDC token, applies `infra/tofu/envs/conformance-<cloud>`, runs the suites, destroys even after a failure, checks that the cloud lists nothing of the run and attaches the reports (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#conformance-runs) |
 | Cloud conformance clean-up | `cloud-conformance-clean-up.yml` | daily 06:17 UTC, by hand (inputs `cloud`, `dry_run`) | `clean-up`, one job per cloud in the `conformance` environment and in the conformance job's concurrency group: keeps the account's budget, then deletes what conformance runs left once their `nexgile:expires` has passed (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#the-clean-up-job) |
+| DR drill | `dr-drill.yml` | Mondays 04:00 UTC, by hand; nothing runs until the repository variable `NEXGILE_DR_DRILL` is `on` (#580 A) | `drill`, in the `staging-dr-drill` environment: restores staging's database to 5 minutes ago into a new instance, the in-network `dr-drill` job checks the copy and pushes `dr_restore_seconds`, then the copy is deleted (OPS-06, [`docs/cloud/backups.md`](cloud/backups.md#the-weekly-drill)) |
+| DR clean-up | `dr-cleanup.yml` | hourly at :17, by hand (input `dry_run`); nothing runs until the repository variable `NEXGILE_DR_CLEANUP` is `on` (#580 A) | `cleanup`, in the `dr-cleanup` environment: deletes the DR account's `nexgile:drill` database copies and snapshots older than 24 hours (OPS-06, [`docs/cloud/backups.md`](cloud/backups.md#the-dr-accounts-clean-up)) |
 
 Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; Flag expiry and Runbook review add `issues: write`; in Security only `sast` adds
 `security-events: write` and `report` adds `issues: write`; in Release `github-release` adds `contents: write`
-and `update-e2e` has only `actions: write`, to start Update end-to-end; the jobs of Cloud conformance and its clean-up add `id-token: write`, and so do the deploy jobs of Cloud deploy and
+and `update-e2e` has only `actions: write`, to start Update end-to-end; the jobs of Cloud conformance and its clean-up add `id-token: write`, and so do the jobs of DR drill and DR clean-up and the deploy jobs of Cloud deploy and
 Cloud rollback (`images`, `staging`, `promote`, `runner-promote`, `rollback`, which also add `deployments: write`
 or `actions: read` as they need): the only jobs that ask for an OIDC token, to log in to the clouds without a stored key) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
 branch (`cancel-in-progress: true`); Release, Rollout (both in the `release` group, so a rollout
 never changes a feed while a release publishes it), the deploy jobs of Cloud deploy and Cloud rollback (one
 `deploy-<environment>` group each, shared, so a rollback never runs beside a deploy), Update end-to-end, Main health, Cloud conformance and its clean-up (one group per cloud, shared,
-so the clean-up never runs beside a live run; a cancelled job could leave its run undestroyed) never cancel. Tests, Cloud CI,
+so the clean-up never runs beside a live run; a cancelled job could leave its run undestroyed), DR drill and DR clean-up
+(a cancelled drill could leave its copy behind) never cancel. Tests, Cloud CI,
 Cloud runner image, Web end-to-end and Security cancel only on pull requests: on `main` the running run
 finishes and the newest push waits for it (Web end-to-end takes about 25 minutes and Tests
 longer, so with several people pushing a cancelling run never finished, and the trend

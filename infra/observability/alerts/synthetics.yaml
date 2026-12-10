@@ -1,0 +1,142 @@
+# Alerts as code for the synthetic checks (OPS-04 step 6, infra/observability/synthetics/). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and
+# infra/observability/alerts/tests/synthetics.test.yaml.
+#
+# Grafana Synthetic Monitoring writes probe_success{job, instance, probe} into the stack once per run of a check at a
+# location (every 60 s): 1 when the run passed, 0 when it failed. `job` is the check (nexgile-web, nexgile-api,
+# nexgile-workspace), `instance` its target, `probe` the location. A failed run is a sample of 0, so the failures of a
+# window are its samples less their sum.
+#
+# The "Web app availability" SLO (docs/cloud/slo.md, beta 99.9% over 30 days: the error budget is 0.001) counts what
+# most locations see: in each window, each location's share of failed runs, and of those the middle one (the median;
+# with two locations, their mean). One location's own network never spends the budget, as it never pages. Burn rates
+# as in slo-api.yaml.
+
+groups:
+  - name: synthetics
+    rules:
+      - record: nexgile:synthetic_failures:5m
+        expr: |
+          sum by (job, instance, probe) (
+            count_over_time(probe_success{job=~"nexgile-.+"}[5m]) - sum_over_time(probe_success{job=~"nexgile-.+"}[5m])
+          )
+      # The "Web app availability" SLI at each moment: 1 when most locations' last run of the web check passed (the
+      # median, as above). OPS-10's launch gate averages it over its window (scripts/launch/checks/live.ts).
+      - record: nexgile_synthetic_web_up
+        expr: quantile(0.5, probe_success{job="nexgile-web"})
+      # Step 4: "3 failures in 5 min from 2 locations". One location alone (its own network) never pages. The status
+      # page updater (nexgile-statuspage, production only) is not a customer check: StatusPageUpdaterFailing below.
+      - alert: SyntheticCheckFailing
+        expr: |
+          sum by (job, instance) (nexgile:synthetic_failures:5m{job!="nexgile-statuspage"}) >= 3
+          and on (job, instance)
+          count by (job, instance) (nexgile:synthetic_failures:5m{job!="nexgile-statuspage"} > 0) >= 2
+        labels: { severity: page, owner: OPS-04, service: synthetics }
+        annotations:
+          title: Synthetic check failing
+          summary: A synthetic check failed at least 3 times in 5 minutes, seen from at least 2 locations.
+          description: '{{ $labels.job }} ({{ $labels.instance }}) failed {{ $value }} runs in the last 5 minutes.'
+          runbook_url: docs/runbooks/synthetic-check-failing.md
+      # A check that stopped reporting at every location (deleted, turned off, or Synthetic Monitoring itself is down)
+      # would otherwise leave the checks above silent. One line per check of synthetics/checks.ts (a test keeps them
+      # equal).
+      - alert: SyntheticCheckSilent
+        expr: |
+          absent_over_time(probe_success{job="nexgile-web"}[15m])
+          or absent_over_time(probe_success{job="nexgile-api"}[15m])
+          or absent_over_time(probe_success{job="nexgile-workspace"}[15m])
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, service: synthetics }
+        annotations:
+          title: Synthetic check silent
+          summary: A synthetic check has reported no run from any location for 30 minutes.
+          description: '{{ $labels.job }} has no result in the metrics store.'
+          runbook_url: docs/runbooks/synthetic-check-failing.md#no-results
+      # The status page updater (statuspage/updater.js) runs every 60 s from each location; most of its runs failing
+      # for 10 minutes means components no longer follow the alerts (people still update the page by hand).
+      - alert: StatusPageUpdaterFailing
+        expr: sum(nexgile:synthetic_failures:5m{job="nexgile-statuspage"}) >= 8
+        for: 10m
+        labels: { severity: ticket, owner: OPS-04, service: synthetics }
+        annotations:
+          title: Status page updater failing
+          summary: Most runs of the status page updater have failed for 10 minutes, so components no longer turn degraded by themselves.
+          description: '{{ $value }} of its runs failed in the last 5 minutes.'
+          runbook_url: docs/runbooks/status-page.md
+      # Production alone runs the updater, so "no result" means "none in 15 minutes after some in the last 3 days":
+      # staging, which never had one, stays quiet.
+      - alert: StatusPageUpdaterSilent
+        expr: |
+          count(last_over_time(probe_success{job="nexgile-statuspage"}[3d]))
+          unless count(last_over_time(probe_success{job="nexgile-statuspage"}[15m]))
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, service: synthetics }
+        annotations:
+          title: Status page updater silent
+          summary: The status page updater has reported no run from any location for 30 minutes, so components no longer turn degraded by themselves.
+          description: 'nexgile-statuspage ran in the last 3 days and has no result since.'
+          runbook_url: docs/runbooks/status-page.md
+
+  - name: slo-web-sli
+    interval: 30s
+    rules:
+      - record: nexgile:web_errors:ratio_rate5m
+        labels: { slo: web-availability }
+        expr: |
+          quantile(0.5,
+            (count_over_time(probe_success{job="nexgile-web"}[5m]) - sum_over_time(probe_success{job="nexgile-web"}[5m]))
+              / count_over_time(probe_success{job="nexgile-web"}[5m]))
+      - record: nexgile:web_errors:ratio_rate30m
+        labels: { slo: web-availability }
+        expr: |
+          quantile(0.5,
+            (count_over_time(probe_success{job="nexgile-web"}[30m]) - sum_over_time(probe_success{job="nexgile-web"}[30m]))
+              / count_over_time(probe_success{job="nexgile-web"}[30m]))
+      - record: nexgile:web_errors:ratio_rate1h
+        labels: { slo: web-availability }
+        expr: |
+          quantile(0.5,
+            (count_over_time(probe_success{job="nexgile-web"}[1h]) - sum_over_time(probe_success{job="nexgile-web"}[1h]))
+              / count_over_time(probe_success{job="nexgile-web"}[1h]))
+      - record: nexgile:web_errors:ratio_rate6h
+        labels: { slo: web-availability }
+        expr: |
+          quantile(0.5,
+            (count_over_time(probe_success{job="nexgile-web"}[6h]) - sum_over_time(probe_success{job="nexgile-web"}[6h]))
+              / count_over_time(probe_success{job="nexgile-web"}[6h]))
+      - record: nexgile:web_errors:ratio_rate3d
+        labels: { slo: web-availability }
+        expr: |
+          quantile(0.5,
+            (count_over_time(probe_success{job="nexgile-web"}[3d]) - sum_over_time(probe_success{job="nexgile-web"}[3d]))
+              / count_over_time(probe_success{job="nexgile-web"}[3d]))
+
+  - name: slo-web
+    rules:
+      - alert: WebAppAvailabilityBudgetBurnFast
+        expr: nexgile:web_errors:ratio_rate1h > (14.4 * 0.001) and nexgile:web_errors:ratio_rate5m > (14.4 * 0.001)
+        for: 2m
+        labels: { severity: page, owner: OPS-04, slo: web-availability, service: synthetics }
+        annotations:
+          title: Web app availability
+          summary: The web app fails to load from most locations often enough to spend 2% of its 30-day error budget in an hour.
+          description: '{{ $value | humanizePercentage }} of the web check''s runs failed in the last hour; the beta budget allows 0.1%.'
+          runbook_url: docs/runbooks/web-app-availability.md
+      - alert: WebAppAvailabilityBudgetBurnSlow
+        expr: nexgile:web_errors:ratio_rate6h > (6 * 0.001) and nexgile:web_errors:ratio_rate30m > (6 * 0.001)
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: web-availability, service: synthetics }
+        annotations:
+          title: Web app availability
+          summary: The web app fails to load from most locations often enough to spend 5% of its 30-day error budget in 6 hours.
+          description: '{{ $value | humanizePercentage }} of the web check''s runs failed in the last 6 hours.'
+          runbook_url: docs/runbooks/web-app-availability.md
+      - alert: WebAppAvailabilityBudgetBurnTicket
+        expr: nexgile:web_errors:ratio_rate3d > (1 * 0.001) and nexgile:web_errors:ratio_rate6h > (1 * 0.001)
+        for: 1h
+        labels: { severity: ticket, owner: OPS-04, slo: web-availability, service: synthetics }
+        annotations:
+          title: Web app availability
+          summary: The web app has spent its error budget at the SLO's rate for 3 days (10% of the 30-day budget).
+          description: '{{ $value | humanizePercentage }} of the web check''s runs failed over 3 days.'
+          runbook_url: docs/runbooks/web-app-availability.md

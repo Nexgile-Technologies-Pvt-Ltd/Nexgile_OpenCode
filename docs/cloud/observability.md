@@ -336,8 +336,10 @@ environment has a Grafana Cloud stack of its own (D10, #580 D), so a staging dep
 | `rules` | Every group `rules.ts` loads, into the metrics ruler (Mimir) for `alerts/*.yaml` and the log ruler (Loki) for `alerts/logs/*.yaml`, one namespace per file (`nexgile-slo-api`, `nexgile-platform-logs`). A group that left its file and the namespace of a file that is gone are deleted after the others are written; namespaces not starting `nexgile-` are left alone. Each `runbook_url` becomes a link to the runbook at the deployed commit. An unchanged group is not sent again. |
 | `alertmanager` | `alertmanager.yaml` with the two Grafana IRM addresses, into Mimir's Alertmanager (when it differs). |
 | `dashboards` | The folder `nexgile`, then each `dashboards/*.json` with `overwrite`; a `nexgile-` dashboard in that folder that left the repository is deleted. |
+| `statuspage` | Production only: the status page ([below](#status-page)): email subscriptions on, each component of `statuspage/components.js` (added when missing, its description kept), and the incident templates made from [comms-templates.md](../runbooks/comms-templates.md) (added when missing). It never deletes anything and never sets a status; a template that differs is reported, as Statuspage's API cannot change one. Two components of one name stop it before any write. |
+| `synthetics` | The checks of `synthetics/checks.ts` into Synthetic Monitoring ([below](#synthetic-checks)): each script with the environment's web origin written in; in production also `nexgile-statuspage`, the status page updater bundled with the page's id and production's Alertmanager. A check whose script, target, locations or settings changed is updated, an unchanged one is not sent, and a `nexgile-` check that left the repository is deleted. A location Synthetic Monitoring does not have stops it before any write. |
 | `annotate-deploy` | The deploy marker: an annotation tagged `deploy` and the environment, "Deploy of <commit> to <env>", which every dashboard shows. |
-| `all` | The five above, in that order (`--manifest deploy/manifests/<sha>.json` names the release; else `GITHUB_SHA`). |
+| `all` | The seven above, in that order; staging has no `statuspage` (`--manifest deploy/manifests/<sha>.json` names the release; else `GITHUB_SHA`). |
 | `runner-alerts` | Exit 1 naming each rule of `alerts/runners.yaml` and `alerts/slo-runners.yaml` that fired in the last `--since` (default 24h), from the `ALERTS` series the ruler writes; exit 0 when none did. `deploy.ts runner-promote` runs it before every wake moves to the canary runner image. |
 
 `--dry-run` reads the backend and prints what would change, writing nothing (the collector's objects go to `kubectl apply
@@ -354,9 +356,13 @@ variables, never in the repository:
 | `NEXGILE_OBS_TOKEN` (secret) | An access policy token with `metrics:read`, `rules:read`, `rules:write`, `alerts:read`, `alerts:write` |
 | `NEXGILE_OBS_GRAFANA_URL`, `NEXGILE_OBS_GRAFANA_TOKEN` (secret) | The stack's Grafana and a service account token with the Editor role |
 | `NEXGILE_ALERTS_PAGE_WEBHOOK_URL`, `NEXGILE_ALERTS_TICKET_WEBHOOK_URL` (secrets) | The Grafana IRM integrations' webhook addresses |
+| `NEXGILE_OBS_SM_URL`, `NEXGILE_OBS_SM_TOKEN` (secret) | The stack's Synthetic Monitoring API and an access token of it |
+| `NEXGILE_STAGING_DOMAIN`, `NEXGILE_PRODUCTION_DOMAIN` | The deploy job's own: `synthetics` makes the web origin from `appUrl` of `infra/deploy/environments/<env>.json` |
+| `NEXGILE_STATUSPAGE_PAGE_ID`, `NEXGILE_STATUSPAGE_TOKEN` (secret) | Production only: the page's id and a Statuspage API key (`statuspage`, and the updater `synthetics` uploads). `NEXGILE_STATUSPAGE_URL` changes the API's address, `https://api.statuspage.io/v1`, for the local check only |
 
 `infra/observability/__tests__/apply.test.ts` runs every command against a fake stack (the rulers' config API,
-Alertmanager's, Grafana's folders, dashboards, search and annotations, the query API): a second run writes nothing,
+Alertmanager's, Grafana's folders, dashboards, search and annotations, Synthetic Monitoring, the query API) and a fake
+Statuspage (`statuspage/fake.ts`): a second run writes nothing,
 stale groups, namespaces and dashboards go and nobody else's do, a dry run writes nothing, busy answers are retried and
 refusals are not, and no token or webhook address is ever printed. `bun run infra/observability/apply-check.ts [--report
 <file>]` is the stand-in for the stack and the cluster while they wait on #580 D and A: with Docker it runs `apply.ts all`
@@ -364,13 +370,78 @@ against the open-source services Grafana Cloud runs (Mimir's ruler, Alertmanager
 and a Kubernetes 1.37 API server (k3s, holding what the otel-collector module makes), all pinned images on loopback
 ports. It reads back that each ruler holds exactly the loaded groups, that both evaluate every rule without an error,
 that Alertmanager runs the routing, that the six dashboards and the marker are there, that the API server took the
-collector's four objects, that a second run changes nothing (no rule group, routing or Kubernetes object), and that
-`runner-alerts` answers. k3s's node cannot start the collector's pod (the Secrets Store CSI driver and AWS), so the
+collector's four objects, that Synthetic Monitoring holds the three checks (a stand-in of its API in the check: Grafana
+runs it as a service only) and k6 parses each script as uploaded, that a second run changes nothing (no rule group,
+routing, Kubernetes object or check), and that `runner-alerts` answers. k3s's node cannot start the collector's pod (the Secrets Store CSI driver and AWS), so the
 check stands in for `kubectl rollout status` and then runs the DaemonSet's container itself, as the API server holds it
 (image, arguments, environment, user, read-only root, no capability, memory limit, mounts, service account), with
 stand-in secret files and otel-lgtm's OTLP gateway in place of Grafana Cloud's: it turns ready, discovers pods through
 the API server without an error, a span, a pod's log lines and its own metrics arrive with the environment's attributes
 and the PII masked, and after a restart a new line arrives once and no earlier one again.
+
+## Synthetic checks
+
+Step 6's checks are k6 scripts in `infra/observability/synthetics/`, reviewed like code. Grafana Synthetic Monitoring
+(D10) runs each every 60 s from Frankfurt, London and Mumbai, outside AWS where the platform runs (`checks.ts`):
+
+| Check (job) | Kind | It passes when |
+|---|---|---|
+| `nexgile-web` | scripted | `index.html` answers 200 with the app's HTML, and the first module script it names answers 200 JavaScript (a deploy that left `index.html` pointing at assets the CDN does not have fails too) |
+| `nexgile-api` | scripted | `GET /api/v1/orgs` without a session answers 401 `unauthenticated` with a request id, which only platform-api answers. The CDN routes only `/api/*`, `/mcp` and `/.well-known/*` to it, so step 6's `/healthz` cannot be asked from outside |
+| `nexgile-workspace` | browser | it signs in as the synthetic person through the real sign-in page, finds the workspace `synthetic-ping` of `nexgile-synthetic`, opens its WebSocket through the gateway, handshakes and makes one round trip (`server:getStatus`: a browser cannot send a WebSocket ping), waking a stopped workspace for up to 45 s, and signs out. A 401 on the way signs in again and tries once more |
+
+The Specs co-editing probe and the MCP `initialize` check moved to the [Specs launch page](../launch/specs.md), as
+OPS-04's Specs criterion says while SPC-02 and HND-01 do not run in staging.
+
+- **Alerts** (`alerts/synthetics.yaml`, runbook [synthetic-check-failing.md](../runbooks/synthetic-check-failing.md)):
+  `SyntheticCheckFailing` pages for 3 failed runs of one check within 5 minutes from at least 2 locations (step 3), and
+  `SyntheticCheckSilent` opens a ticket when a check has had no result for 15 minutes. `nexgile_synthetic_web_up`, the
+  web check's share of passed runs, is the Web app availability SLI the launch gate reads.
+- **The person.** `bun run scripts/ops/synthetic-setup.ts --env <env>`, with the environment's synthetic person in
+  `NEXGILE_SYNTHETIC_USER` (step 6), makes the organisation and the workspace once and prints their ids. A workspace
+  needs a repository, so it stops with exit 3 until the GitHub App is installed for the organisation (by its owner, the
+  synthetic person); `NEXGILE_SYNTHETIC_REPOSITORY` (`owner/name`) names the repository when the App gives several. The
+  check reads the person's email and password from Synthetic Monitoring's secret store (`nexgile-synthetic-email`,
+  `nexgile-synthetic-password`), set there by hand (#580 D): they are in no file and no deploy setting.
+- **Locally:** `bun run cloud:dev`; `bun run scripts/ops/synthetic-setup.ts --env local` (install the development
+  GitHub App for `nexgile-synthetic` when it asks, then run it again); `bun infra/observability/synthetics/run-local.ts
+  [--checks web,api,workspace] [--rounds <n> --every <seconds>]` runs the same scripts in k6's pinned image against
+  `http://localhost:5180` and exits 1 when a run failed.
+
+## Status page
+
+The public page is Atlassian Statuspage at `status.cloud.nexgile.com` (D10; the account is #580 D), outside AWS like
+the checks. The web app's Help menu links it (`NEXGILE_WEB_PUBLIC_STATUS_URL` in `infra/deploy/web-env/`), and the
+launch gate reads its seven components there. Runbook: [status-page.md](../runbooks/status-page.md).
+
+- **Components** (`infra/observability/statuspage/components.js`, the launch gate's `STATUS_COMPONENTS`, kept equal by
+  a test): Web app, Sign-in, API, Agent tasks, Git integration, Specs editing, MCP endpoint, each with the alerts that
+  turn it degraded: the synthetic checks' (`SyntheticCheckFailing` of its job), the fast SLO burns and the
+  service-wide alerts of the same service, never an alert about one organisation or workspace. Each one's shortest
+  window and `for` are at most 15 minutes (a test holds this), so the page follows what customers feel now: a slow
+  burn would hold a component degraded for half an hour after a fix, or turn it degraded after a short outage ended.
+  Git integration has no such alert (clone failures are measured over 30 minutes), so people alone set it.
+- **The updater** (`statuspage/updater.js`, its rules in `plan.js`): Synthetic Monitoring runs it as production's
+  check `nexgile-statuspage`, every 60 s from each location. Each run reads production's Alertmanager and sets a
+  component "Degraded performance" while one of its alerts fires and "Operational" when none does. Silenced and
+  inhibited alerts do not count; one held for business hours does. It only switches between those two statuses: a
+  component a person set to partial or major outage or maintenance, and every component an open incident or
+  maintenance names, is left alone. A read that fails changes nothing. `apply.ts synthetics` bundles it with
+  `plan.js` and `components.js` into one script (`bundle.ts`, the same bytes from any directory) with the page's id
+  and Alertmanager's address written in. Its two keys are secrets of Synthetic Monitoring's store, set there by hand
+  (#580 D): `nexgile-statuspage-token` (a Statuspage API key) and `nexgile-alerts-read-token` (an access policy token
+  with `alerts:read`). Its failures are not a customer check's: `StatusPageUpdaterFailing` and
+  `StatusPageUpdaterSilent` open tickets.
+- **Incident templates**: "Incident start", "Incident update", "Resolved" and "Planned maintenance", made from the
+  texts of [comms-templates.md](../runbooks/comms-templates.md) by `statuspage/templates.ts`.
+- **Checks:** `infra/observability/__tests__/statuspage.test.ts` (the components against the gate and the alert
+  rules, the updater's plan, the templates, the bundle, and with Docker the bundle run in k6 against a fake
+  Alertmanager and a fake Statuspage) and `apply.test.ts`. `bun run infra/observability/statuspage/updater-check.ts
+  [--report <file>]` is the stand-in while the page and the stack wait on #580 D: `apply.ts statuspage` against a fake
+  Statuspage, then the bundled updater every 60 s in k6 against Prometheus with the deploy's rules, Alertmanager with
+  its routing and a stand-in for Synthetic Monitoring's results, through failing checks, a silence, an open incident,
+  a person's status and the recovery, then watches that no slow alert moves the page after the fix (about 30
+  minutes).
 
 ## Error tracking
 

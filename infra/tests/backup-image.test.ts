@@ -2,10 +2,8 @@
  * OPS-06 (#496): infra/Dockerfile.backup, the image of the daily dump job and the drill's check, under the release rules of OPS-03
  * (infra/image-rules.ts) and OPS-14 (infra/image-notices.ts).
  *
- * The image joins infra/images.json, and with it cloud-ci.yml's `images` job and cloud-deploy.yml, when the workflow
- * change on the owner-deferred tracker (#580, section F) lands; cloud-ci-workflow.test.ts requires the workflow and
- * the list to change together, and workflow files are the owner's to change. Until then this test holds the
- * Dockerfile to the same rules, so adding the entry is all that is left.
+ * The image is in infra/images.json, so cloud-ci.yml's `images` job builds it, holds it to the release rules and its
+ * size budget, and makes its SBOM (cloud-ci-workflow.test.ts requires the workflow and the list to change together).
  *
  *   docker build -f infra/Dockerfile.backup --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/backup:dev .
  *   NEXGILE_IMAGE_TESTS=1 bun test ./infra/tests/backup-image.test.ts
@@ -74,8 +72,8 @@ describe(FILE, () => {
     expect(text).toContain('COPY infra/dr/tables.json /app/tables.json')
   })
 
-  test('not in infra/images.json yet: it joins with the workflow change of #580 F', () => {
-    expect(readImageList().map((i) => i.name)).not.toContain('backup')
+  test('in infra/images.json, so cloud-ci.yml builds it and holds it to the release rules and its budget', () => {
+    expect(readImageList().find((i) => i.name === 'backup')).toMatchObject({ dockerfile: 'infra/Dockerfile.backup', imageEnv: 'NEXGILE_IMAGE_BACKUP', defaultImage: 'nexgile/backup:dev' })
   })
 })
 

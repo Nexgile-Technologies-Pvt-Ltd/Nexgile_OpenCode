@@ -91,10 +91,20 @@ abstract class LabeledMetric<T> implements Metric {
 
 export class Counter extends LabeledMetric<{ value: number }> {
   protected readonly kind = 'counter' as const
+  private collector: (() => number) | null = null
 
   inc(labels?: Labels, value = 1): void {
     if (!Number.isFinite(value) || value < 0) return
     this.entry(labels, () => ({ value: 0 })).value += value
+  }
+
+  /**
+   * Read a total that something else keeps (unlabelled counters only), when /metrics is scraped; the value only ever
+   * rises, so a reading below the last one (it cannot happen for the process's CPU time) is ignored.
+   */
+  collect(fn: () => number): this {
+    this.collector = fn
+    return this
   }
 
   get(labels?: Labels): number {
@@ -103,6 +113,11 @@ export class Counter extends LabeledMetric<{ value: number }> {
   }
 
   render(): string {
+    if (this.collector) {
+      const total = this.collector()
+      const state = this.entry(undefined, () => ({ value: 0 }))
+      if (Number.isFinite(total) && total >= state.value) state.value = total
+    }
     const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} counter`]
     for (const { values, state } of this.series.values()) {
       lines.push(`${this.name}${formatLabels(this.labelNames, values)} ${formatNumber(state.value)}`)
@@ -435,6 +450,8 @@ export interface HttpMetrics {
   /** SPC-14: searches stopped at the 3 s statement timeout, by where they were asked. */
   specsSearchTimeouts: Counter
   residentMemory: Gauge
+  /** OPS-08: the process's user and system CPU seconds, read at each scrape. */
+  cpuSeconds: Counter
 }
 
 /** SAG-07: a code search is one or two runner calls; the runner answers within 30 s at most. */
@@ -648,6 +665,11 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     skillsLibraryBundleBytes: registry.histogram('skills_library_bundle_bytes', 'Bytes of each stored Skills Library bundle, its canonical tar (SAG-03).', [], SKILL_BUNDLE_BYTES_BUCKETS),
     skillsLibraryInternalRequests: registry.counter('skills_library_internal_requests_total', 'Answers of the Skills Library runner routes, by route (list or bundle) and HTTP status (SAG-03).', ['route', 'status']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
+    // OPS-08: the API's CPU in a load run (`api.cpu.max_ratio`), the same on every host (no container metrics needed)
+    cpuSeconds: registry.counter('process_cpu_seconds_total', 'User and system CPU time of the process in seconds.').collect(() => {
+      const { user, system } = process.cpuUsage()
+      return (user + system) / 1e6
+    }),
   }
 }
 

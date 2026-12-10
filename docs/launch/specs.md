@@ -22,6 +22,11 @@ dev209), as the History table records.
   ([kill-switches.md](../runbooks/kill-switches.md)).
 - The limits are counted the same way, from the launch status. Until Specs has an allow-list of its own, the closed
   beta's organisations are the Cloud beta's: `specs.enabled` is the switch that turns Specs off for everyone.
+- Two synthetic checks moved here from OPS-04 (#463), as its Specs criterion says while SPC-02 and HND-01 do not run
+  in staging: the two-client co-editing probe (minutes in which it connects and sees its own edit relayed, as the
+  series `nexgile_synthetic_specs_collab_up`, which S02 reads) and an MCP `initialize`. They go live with their SLIs
+  once both run in staging, beside the Cloud checks of `infra/observability/synthetics/`
+  ([observability.md](../cloud/observability.md#synthetic-checks)). Until the first does, S02 cannot pass.
 - To pause Specs alone, turn it off with `bun run admin flags kill specs.enabled --reason "<incident>" --operator <email>`
   instead of pausing sign-ups. Pausing sign-ups, as [cloud.md](cloud.md#pausing) says, stops both products.
 

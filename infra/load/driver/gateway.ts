@@ -28,6 +28,16 @@ export class RpcError extends Error {
   }
 }
 
+/**
+ * The gateway closed the connection before the handshake answered: 4101 `workspace_starting` (the wake goes on; try
+ * again), 4102 `workspace_unavailable` with its reason (`workspace_capacity` at the cap, OPS-13), and the like.
+ */
+export class GatewayClosed extends Error {
+  constructor(readonly close: WsClose) {
+    super(`the gateway closed the connection before the handshake: ${describeGatewayClose(close)}`)
+  }
+}
+
 /** `4106 session_ended` and the like. */
 export const describeGatewayClose = (close: WsClose) => {
   const info = gatewayCloseInfo(close.code)
@@ -80,7 +90,13 @@ export class GatewayRpc {
       throw new GatewayRefused(opened.status, code)
     }
     const rpc = new GatewayRpc(opened, timeoutMs)
-    const ack = await rpc.handshake()
+    let ack: { registeredChannels?: unknown }
+    try {
+      ack = await rpc.handshake()
+    } catch (error) {
+      if (opened.closed) throw new GatewayClosed(opened.closed)
+      throw error
+    }
     rpc.registered = Array.isArray(ack.registeredChannels) ? (ack.registeredChannels as string[]) : []
     // Messages that arrived after the ack, before onMessage was set; from now on each is handled as it arrives and
     // RawWs's list is emptied, so a long run (L5's 24 hours) does not keep every message

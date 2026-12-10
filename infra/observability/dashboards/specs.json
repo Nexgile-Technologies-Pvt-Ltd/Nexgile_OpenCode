@@ -46,6 +46,23 @@
           "limit": 100,
           "matchAny": false
         }
+      },
+      {
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "iconColor": "orange",
+        "name": "Load tests",
+        "target": {
+          "type": "tags",
+          "tags": [
+            "load"
+          ],
+          "limit": 100,
+          "matchAny": false
+        }
       }
     ]
   },

@@ -1,0 +1,251 @@
+# promtool unit tests of ../synthetics.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present. Each check runs once a minute at each location, so a series
+# holds one sample a minute: 1 passed, 0 failed.
+rule_files:
+  - ../synthetics.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Two locations fail every run from minute 10 on: 3 failures in 5 minutes from 2 locations pages at once (no `for`).
+  # Before, every run passed: nothing; the web SLI is 1, then 0 while two of three locations fail (most see it down).
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Frankfurt"}'
+        values: '1x9 0x20'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="London"}'
+        values: '1x9 0x20'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Mumbai"}'
+        values: '1x30'
+      - series: 'probe_success{job="nexgile-api",instance="https://app.example.test/api/v1/orgs",probe="Frankfurt"}'
+        values: '1x30'
+      - series: 'probe_success{job="nexgile-workspace",instance="https://app.example.test/api/v1/auth/sign-in",probe="Frankfurt"}'
+        values: '1x30'
+    promql_expr_test:
+      - expr: nexgile_synthetic_web_up
+        eval_time: 5m
+        exp_samples:
+          - labels: nexgile_synthetic_web_up
+            value: 1
+      - expr: nexgile_synthetic_web_up
+        eval_time: 15m
+        exp_samples:
+          - labels: nexgile_synthetic_web_up
+            value: 0
+    alert_rule_test:
+      - { eval_time: 9m, alertname: SyntheticCheckFailing, exp_alerts: [] }
+      # minute 11: two failed runs at each location (minutes 10 and 11), 4 in all, from 2 locations
+      - eval_time: 11m
+        alertname: SyntheticCheckFailing
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, service: synthetics, job: nexgile-web, instance: 'https://app.example.test/' }
+            exp_annotations:
+              title: Synthetic check failing
+              summary: A synthetic check failed at least 3 times in 5 minutes, seen from at least 2 locations.
+              description: nexgile-web (https://app.example.test/) failed 4 runs in the last 5 minutes.
+              runbook_url: docs/runbooks/synthetic-check-failing.md
+      - { eval_time: 20m, alertname: SyntheticCheckSilent, exp_alerts: [] }
+
+  # One location fails every run (its own network): never a page, however long it lasts.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-api",instance="https://app.example.test/api/v1/orgs",probe="Frankfurt"}'
+        values: '0x30'
+      - series: 'probe_success{job="nexgile-api",instance="https://app.example.test/api/v1/orgs",probe="London"}'
+        values: '1x30'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: SyntheticCheckFailing, exp_alerts: [] }
+
+  # Two locations with one failed run each, and a second failure at one of them: 3 in 5 minutes from 2 locations pages;
+  # two single failures (2 in all) do not.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-workspace",instance="https://app.example.test/api/v1/auth/sign-in",probe="Frankfurt"}'
+        values: '1x9 0 1 0 1x10'
+      - series: 'probe_success{job="nexgile-workspace",instance="https://app.example.test/api/v1/auth/sign-in",probe="London"}'
+        values: '1x9 0 1x12'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: SyntheticCheckFailing, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: SyntheticCheckFailing
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, service: synthetics, job: nexgile-workspace, instance: 'https://app.example.test/api/v1/auth/sign-in' }
+            exp_annotations:
+              title: Synthetic check failing
+              summary: A synthetic check failed at least 3 times in 5 minutes, seen from at least 2 locations.
+              description: nexgile-workspace (https://app.example.test/api/v1/auth/sign-in) failed 3 runs in the last 5 minutes.
+              runbook_url: docs/runbooks/synthetic-check-failing.md
+      # minute 17: the failures of minutes 10 and 12 are out of the window
+      - { eval_time: 17m, alertname: SyntheticCheckFailing, exp_alerts: [] }
+
+  # The API check stops reporting at minute 10 (deleted, or Synthetic Monitoring is down): a ticket once it has been
+  # absent 15 minutes and that lasted 15 more; the other checks keep reporting.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Frankfurt"}'
+        values: '1x60'
+      - series: 'probe_success{job="nexgile-api",instance="https://app.example.test/api/v1/orgs",probe="Frankfurt"}'
+        values: '1x9 _x51'
+      - series: 'probe_success{job="nexgile-workspace",instance="https://app.example.test/api/v1/auth/sign-in",probe="Frankfurt"}'
+        values: '1x60'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: SyntheticCheckSilent, exp_alerts: [] }
+      - eval_time: 45m
+        alertname: SyntheticCheckSilent
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: synthetics, job: nexgile-api }
+            exp_annotations:
+              title: Synthetic check silent
+              summary: A synthetic check has reported no run from any location for 30 minutes.
+              description: nexgile-api has no result in the metrics store.
+              runbook_url: docs/runbooks/synthetic-check-failing.md#no-results
+
+  # The web app down at two of three locations from the start: most locations see every run fail. The fast burn pages
+  # after its 2 minutes, the slow one after 15, the ticket after an hour.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Frankfurt"}'
+        values: '0x80'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="London"}'
+        values: '0x80'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Mumbai"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: nexgile:web_errors:ratio_rate1h
+        eval_time: 30m
+        exp_samples:
+          - labels: 'nexgile:web_errors:ratio_rate1h{slo="web-availability"}'
+            value: 1
+    alert_rule_test:
+      - { eval_time: 1m, alertname: WebAppAvailabilityBudgetBurnFast, exp_alerts: [] }
+      - eval_time: 3m
+        alertname: WebAppAvailabilityBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: web-availability, service: synthetics }
+            exp_annotations:
+              title: Web app availability
+              summary: The web app fails to load from most locations often enough to spend 2% of its 30-day error budget in an hour.
+              description: "100% of the web check's runs failed in the last hour; the beta budget allows 0.1%."
+              runbook_url: docs/runbooks/web-app-availability.md
+      - { eval_time: 14m, alertname: WebAppAvailabilityBudgetBurnSlow, exp_alerts: [] }
+      - eval_time: 16m
+        alertname: WebAppAvailabilityBudgetBurnSlow
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: web-availability, service: synthetics }
+            exp_annotations:
+              title: Web app availability
+              summary: The web app fails to load from most locations often enough to spend 5% of its 30-day error budget in 6 hours.
+              description: "100% of the web check's runs failed in the last 6 hours."
+              runbook_url: docs/runbooks/web-app-availability.md
+      - { eval_time: 59m, alertname: WebAppAvailabilityBudgetBurnTicket, exp_alerts: [] }
+      - eval_time: 61m
+        alertname: WebAppAvailabilityBudgetBurnTicket
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, slo: web-availability, service: synthetics }
+            exp_annotations:
+              title: Web app availability
+              summary: The web app has spent its error budget at the SLO's rate for 3 days (10% of the 30-day budget).
+              description: "100% of the web check's runs failed over 3 days."
+              runbook_url: docs/runbooks/web-app-availability.md
+
+  # One location fails every run for hours (its own network): the budget is not spent, nothing pages or opens a ticket.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Frankfurt"}'
+        values: '0x200'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="London"}'
+        values: '1x200'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Mumbai"}'
+        values: '1x200'
+    promql_expr_test:
+      - expr: nexgile:web_errors:ratio_rate1h
+        eval_time: 200m
+        exp_samples:
+          - labels: 'nexgile:web_errors:ratio_rate1h{slo="web-availability"}'
+            value: 0
+    alert_rule_test:
+      - { eval_time: 200m, alertname: WebAppAvailabilityBudgetBurnFast, exp_alerts: [] }
+      - { eval_time: 200m, alertname: WebAppAvailabilityBudgetBurnSlow, exp_alerts: [] }
+      - { eval_time: 200m, alertname: WebAppAvailabilityBudgetBurnTicket, exp_alerts: [] }
+      - { eval_time: 200m, alertname: SyntheticCheckFailing, exp_alerts: [] }
+
+  # Two locations fail one run in every five, in the same minute: never 3 failures in 5 minutes, so SyntheticCheckFailing
+  # stays quiet, but most locations see a fifth of the runs fail and the fast burn pages.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Frankfurt"}'
+        values: '1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="London"}'
+        values: '1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Mumbai"}'
+        values: '1x30'
+    promql_expr_test:
+      - expr: nexgile:web_errors:ratio_rate5m
+        eval_time: 20m
+        exp_samples:
+          - labels: 'nexgile:web_errors:ratio_rate5m{slo="web-availability"}'
+            value: 0.2
+    alert_rule_test:
+      - { eval_time: 20m, alertname: SyntheticCheckFailing, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: WebAppAvailabilityBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: web-availability, service: synthetics }
+            exp_annotations:
+              title: Web app availability
+              summary: The web app fails to load from most locations often enough to spend 2% of its 30-day error budget in an hour.
+              description: "19.05% of the web check's runs failed in the last hour; the beta budget allows 0.1%."
+              runbook_url: docs/runbooks/web-app-availability.md
+
+  # The status page updater failing at every location: a ticket after 10 minutes, never SyntheticCheckFailing; a run
+  # failing now and then at one location is nothing.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="Frankfurt"}'
+        values: '1x4 0x30'
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="London"}'
+        values: '1x4 0x30'
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="Mumbai"}'
+        values: '1 0 1 1 1 1 0 1 1 1 1 1 0 1x20'
+    alert_rule_test:
+      - { eval_time: 12m, alertname: SyntheticCheckFailing, exp_alerts: [] }
+      - { eval_time: 12m, alertname: StatusPageUpdaterFailing, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: StatusPageUpdaterFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: synthetics }
+            exp_annotations:
+              title: Status page updater failing
+              summary: Most runs of the status page updater have failed for 10 minutes, so components no longer turn degraded by themselves.
+              description: '10 of its runs failed in the last 5 minutes.'
+              runbook_url: docs/runbooks/status-page.md
+
+  # The updater stops reporting (its check deleted, or Synthetic Monitoring stops running it): quiet for the first
+  # 30 minutes, a ticket after; a stack that never ran it (staging) stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="Frankfurt"}'
+        values: '1x10 _x60'
+      - series: 'probe_success{job="nexgile-statuspage",instance="https://api.statuspage.io/v1/pages/abc123",probe="London"}'
+        values: '1x10 _x60'
+      - series: 'probe_success{job="nexgile-web",instance="https://app.staging.example.test",probe="Frankfurt"}'
+        values: '1x70'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: StatusPageUpdaterSilent, exp_alerts: [] }
+      - { eval_time: 35m, alertname: StatusPageUpdaterSilent, exp_alerts: [] }
+      - eval_time: 45m
+        alertname: StatusPageUpdaterSilent
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: synthetics }
+            exp_annotations:
+              title: Status page updater silent
+              summary: The status page updater has reported no run from any location for 30 minutes, so components no longer turn degraded by themselves.
+              description: 'nexgile-statuspage ran in the last 3 days and has no result since.'
+              runbook_url: docs/runbooks/status-page.md
+      - { eval_time: 45m, alertname: StatusPageUpdaterFailing, exp_alerts: [] }
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="nexgile-web",instance="https://app.staging.example.test",probe="Frankfurt"}'
+        values: '1x70'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: StatusPageUpdaterSilent, exp_alerts: [] }
