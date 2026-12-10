@@ -1879,7 +1879,10 @@ mode that asks only while untrusted, and the reconcile after `cloud-trust.json` 
 one JSON line per push and a summary, exit 1 when a push failed, used a stale token or a token reached the log.
 `infra/runner/github-smoke.sh` runs the image against a real test App (`GITHUB_TEST_APP_ID`,
 `GITHUB_TEST_APP_PRIVATE_KEY_FILE`, `GITHUB_TEST_INSTALLATION_ID`, `GITHUB_TEST_REPO`, `GITHUB_TEST_UNCONNECTED_REPO`) and
-prints `skipped: <the first one missing> is not set` without them.
+prints `skipped: <the first one missing> is not set` without them. Against OPS-01's fake GitHub on the same host (its
+header lists the values) the runner reaches the fake at `host.docker.internal` through the dev relay, as a
+provider-mode runner of the local stack does: since RUN-21 the runner's own Git runs in the sandbox, whose network
+cannot reach the container's `127.0.0.1`.
 
 RUN-06: `browser.test.ts` (no Chromium: the runner-side refusals, the allow-list of the direct mode, the four
 network modes, the browser proxy's credential and the gateway's refusals kept and expired against a fake
