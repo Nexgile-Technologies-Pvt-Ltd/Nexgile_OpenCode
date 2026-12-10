@@ -44,6 +44,9 @@ import {
   GIT_PROVIDERS,
   INVITABLE_ROLES,
   LEGAL_VERSION_PATTERN,
+  LIBRARY_PUBLISH_SOURCES,
+  LIBRARY_PUBLISHED_FROM_KINDS,
+  LIBRARY_SCAN_LEVELS,
   OAUTH_CLIENT_KINDS,
   OAUTH_DONE_RESULTS,
   OAUTH_RESOURCE_PATHS,
@@ -225,6 +228,9 @@ const PlanId = z.string().max(40).regex(/^[a-z0-9-]{1,40}$/)
 const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incomplete'] as const
 /** A size in bytes (objects of up to 5 GiB and more). */
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+/** SAG-03: a Skills Library bundle's SHA-256, and its settings as `skills.settings_changed` records them. */
+const LibrarySha256 = z.string().max(64).regex(/^[0-9a-f]{64}$/)
+const LibrarySettingsDetails = z.strictObject({ reviewRequired: z.boolean(), scanLevel: z.enum(LIBRARY_SCAN_LEVELS) })
 /** PLT-17: an object class (`knowledge`, `export`, …). */
 const ObjectClassCode = z.string().max(40).regex(/^[a-z_]{1,40}$/)
 /** SPC-17: an attachment, what it belongs to, its type and size. */
@@ -2315,6 +2321,67 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'An automation run ended (actor `system`): succeeded, failed with its error code, skipped with its reason, or canceled; and what it cost.',
     sample: { automationId: '01a2273d-97a2-7000-9e62-918f72541c92', runId: '01a2273d-97a2-7000-9e62-918f72541c94', status: 'skipped', skippedReason: 'daily_limit', errorCode: null, costUsd: null },
+  },
+
+  // SAG-03: the organisation Skills Library (ids, versions, hashes, counts and settings; never a file, its text or a
+  // skill's description). The target is the skill; the settings' target is the organisation.
+  'skills.version_published': {
+    targetType: 'library_skill',
+    details: z.strictObject({
+      version: Count,
+      sha256: LibrarySha256,
+      fileCount: Count,
+      sizeBytes: Bytes,
+      review: z.enum(['pending', 'approved']),
+      source: z.enum(LIBRARY_PUBLISH_SOURCES),
+      from: z.enum(LIBRARY_PUBLISHED_FROM_KINDS),
+      workspaceId: Uuid.nullable(),
+      highFindings: Count,
+    }),
+    description: 'A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review.',
+    sample: { version: 2, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', fileCount: 3, sizeBytes: 6_144, review: 'pending', source: 'project', from: 'cloud_workspace', workspaceId: '01a2273d-97a2-7000-9e62-918f72541c90', highFindings: 0 },
+  },
+  'skills.version_approved': {
+    targetType: 'library_skill',
+    details: z.strictObject({ version: Count, sha256: LibrarySha256, selfReview: z.boolean(), reactivated: z.boolean() }),
+    description: 'An Admin approved a pending version, which desktop apps and runners then load; `selfReview` when the only Admin or Owner approved their own version, `reactivated` when it made a deprecated skill active again.',
+    sample: { version: 2, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', selfReview: false, reactivated: false },
+  },
+  'skills.version_rejected': {
+    targetType: 'library_skill',
+    details: z.strictObject({ version: Count, sha256: LibrarySha256 }),
+    description: 'An Admin rejected a pending version (the `skills.retention` job deletes it 30 days later).',
+    sample: { version: 2, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
+  },
+  'skills.deprecated': {
+    targetType: 'library_skill',
+    details: z.strictObject({ approvedVersion: Count.nullable() }),
+    description: 'An Admin deprecated a skill: desktop apps and runners stop loading it at their next sync (running workspaces are told at once); its versions stay.',
+    sample: { approvedVersion: 1 },
+  },
+  'skills.for_everyone_changed': {
+    targetType: 'library_skill',
+    details: z.strictObject({ from: z.boolean(), to: z.boolean() }),
+    description: 'An Admin turned For everyone on or off for a skill (on: every desktop app and cloud workspace of the organisation loads it).',
+    sample: { from: false, to: true },
+  },
+  'skills.settings_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ from: LibrarySettingsDetails, to: LibrarySettingsDetails }),
+    description: 'The Skills Library settings changed: whether Admins approve new skills and versions, and the scan level (loosening either needs an Owner who signed in within 10 minutes).',
+    sample: { from: { reviewRequired: true, scanLevel: 'block-high' }, to: { reviewRequired: false, scanLevel: 'block-high' } },
+  },
+  'skills.installed': {
+    targetType: 'library_skill',
+    details: z.strictObject({ scope: z.enum(['workspace', 'person']), workspaceId: Uuid.nullable() }),
+    description: "A skill was installed in a cloud workspace, or for the actor's own desktop apps (`person`).",
+    sample: { scope: 'workspace', workspaceId: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'skills.uninstalled': {
+    targetType: 'library_skill',
+    details: z.strictObject({ scope: z.enum(['workspace', 'person']), workspaceId: Uuid.nullable() }),
+    description: "A skill was uninstalled from a cloud workspace, or from the actor's own desktop apps (`person`).",
+    sample: { scope: 'person', workspaceId: null },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

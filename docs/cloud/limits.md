@@ -145,6 +145,22 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `secrets.workspace.delete` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.put` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
+| `skills.library.approve` (POST /api/v1/orgs/:orgId/skills/:skillId/versions/:version/approve) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.bundle` (GET /api/v1/orgs/:orgId/skills/:skillId/versions/:version/bundle) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.deprecate` (POST /api/v1/orgs/:orgId/skills/:skillId/deprecate) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.get` (GET /api/v1/orgs/:orgId/skills/:skillId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.list` (GET /api/v1/orgs/:orgId/skills) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.meInstall` (POST /api/v1/orgs/:orgId/me/skills/:skillId/install) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.meUninstall` (DELETE /api/v1/orgs/:orgId/me/skills/:skillId/install) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.mine` (GET /api/v1/orgs/:orgId/me/library-skills) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.publish` (POST /api/v1/orgs/:orgId/skills) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.publishFromWorkspace` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/skills/publish) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.reject` (POST /api/v1/orgs/:orgId/skills/:skillId/versions/:version/reject) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.settings.get` (GET /api/v1/orgs/:orgId/skills-library/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.settings.update` (PATCH /api/v1/orgs/:orgId/skills-library/settings) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.update` (PATCH /api/v1/orgs/:orgId/skills/:skillId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.workspaceInstall` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/skills/:skillId/install) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-03 |
+| `skills.library.workspaceUninstall` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/skills/:skillId/install) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `sourceSignIns.callback` (GET /api/v1/oauth/source-callback) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `sourceSignIns.callback` (GET /api/v1/oauth/source-callback) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `sourceSignIns.listSources` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
@@ -491,6 +507,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.sourceSignIns.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-16 |
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
+| A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
 | A request body of `specs.agentChats.apply` | request | 1 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.create` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.send` | request | 64 KiB | — | 413 `payload_too_large` | SAG-09 |
@@ -593,6 +610,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `knowledge` | object | 50 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-02 |
 | One object of class `spec_attachment` | object | 10 MiB, kept until deleted | — | 413 `payload_too_large` | SPC-17 |
 | One object of class `feedback_attachment` | object | 10 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-05 |
+| One object of class `skill_bundle` | object | 10,641 KiB, kept until deleted | — | 413 `payload_too_large` | SAG-03 |
 
 ## Notifications and email
 

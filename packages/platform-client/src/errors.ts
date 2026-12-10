@@ -88,6 +88,14 @@ export const ERROR_CODES = {
   invalid_action: { status: 422, i18nKey: 'specs.automations.errors.invalidAction' },
   /** SAG-04: a webhook run was refused before any connection (scheme, host not allowed, a private address); a run's `errorCode`. */
   webhook_refused: { status: 422, i18nKey: 'specs.automations.errors.webhookRefused' },
+  /** SAG-03: a skill bundle breaks a rule (`details.rule`: symlink, path, skill_md, name_mismatch, too_many_files, too_large, secret…; `details.file`). */
+  bundle_invalid: { status: 422, i18nKey: 'specs.skillsLibrary.errors.bundleInvalid' },
+  /** SAG-03: the scan found high findings and the organisation's scan level is `block-high` (`details.findings`). */
+  scan_blocked: { status: 422, i18nKey: 'specs.skillsLibrary.errors.scanBlocked' },
+  /** SAG-03: a cloud workspace's skill folder makes a bundle past 10 MB (the runner refuses it before sending). */
+  bundle_too_large: { status: 422, i18nKey: 'specs.skillsLibrary.errors.bundleTooLarge' },
+  /** SAG-03: the person who published a version cannot approve it (unless they are the organisation's only Admin or Owner). */
+  self_review_not_allowed: { status: 403, i18nKey: 'specs.skillsLibrary.errors.selfReviewNotAllowed' },
   // SPC-04: tracked suggestions.
   /** The suggestion's anchor is not in the document's current text. */
   anchor_not_found: { status: 409, i18nKey: 'specs.suggestions.errors.anchorNotFound' },

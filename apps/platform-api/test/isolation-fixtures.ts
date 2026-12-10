@@ -35,6 +35,8 @@ import { createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackE
 import { insertLink } from '../src/feedback/store.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
+import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
+import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
 
 export interface FixtureRequest {
   params?: Record<string, string>
@@ -1065,6 +1067,47 @@ function knowledgeLinkFixture(make: (l: { key: string; documentId: string; fileI
   }
 }
 
+/** SAG-03: a skill of A's Skills Library (version 1, pending), published by A's owner through the service. */
+async function aLibrarySkill(ctx: TwoOrgContext): Promise<{ skillId: string; ids: string[] }> {
+  const owner = ctx.members.A.owner
+  const name = `a-secret-skill-${++n}`
+  const tar = packLibraryBundle(name, [{ path: 'SKILL.md', bytes: new TextEncoder().encode(`---\nname: ${name}\ndescription: A secret skill of A\n---\nOnly A knows this.\n`) }])
+  const deps = ctx.world.deps
+  const env: LibraryEnv = {
+    db: ctx.world.t.db,
+    objects: deps.objects,
+    audit: deps.auditSink,
+    metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes },
+    log: deps.logger,
+  }
+  const actor = { userId: owner.userId, reviewer: true, auditActor: { type: 'user' as const, id: owner.userId }, meta: { requestId: null, ip: null, userAgent: null } }
+  const out = await publishVersion(env, actor, { orgId: A(ctx), tar, from: { kind: 'desktop', source: 'workspace' } })
+  return { skillId: out.skill.id, ids: [out.skill.id, name, out.version.sha256] }
+}
+
+/** A fixture of a route that names A's library skill in its path. */
+function librarySkillFixture(make: (skillId: string, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aLibrarySkill(ctx)
+      return { input: make(s.skillId, A(ctx)), ids: s.ids, mixed: make(s.skillId, B(ctx)) }
+    },
+  }
+}
+
+/** A fixture of a route that names A's running workspace and A's library skill in its path. */
+function libraryWorkspaceFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+      const s = await aLibrarySkill(ctx)
+      const params = (orgId: string) => ({ orgId, workspaceId: ws.id, skillId: s.skillId })
+      return { input: { params: params(A(ctx)) }, ids: [...s.ids, ws.id, ws.name], mixed: { params: params(B(ctx)) } }
+    },
+  }
+}
+
 const KNOWLEDGE_UPLOAD_BODY = { files: [{ name: 'added-by-b.md', contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }] }
 
 export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
@@ -1974,6 +2017,41 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const id = await aOAuthGrant(ctx)
       return { input: { params: { grantId: id } }, ids: [id] }
+    },
+  },
+  // SAG-03: A's Skills Library, by B's members: 404 for A's organisation, and for A's skills and workspaces under B's
+  // (nothing published, reviewed, installed or read; no skill id, name or SHA-256 of A in any answer)
+  'skills.library.publish': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { source: 'workspace' } }, ids: [] }) },
+  'skills.library.publishFromWorkspace': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+      const body = { slug: 'b-skill', source: 'workspace' }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'skills.library.list': {
+    setup: async (ctx) => {
+      const s = await aLibrarySkill(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: s.ids }
+    },
+  },
+  'skills.library.get': librarySkillFixture((skillId, orgId) => ({ params: { orgId, skillId } })),
+  'skills.library.update': librarySkillFixture((skillId, orgId) => ({ params: { orgId, skillId }, body: { forEveryone: true } })),
+  'skills.library.bundle': librarySkillFixture((skillId, orgId) => ({ params: { orgId, skillId, version: '1' } })),
+  'skills.library.approve': librarySkillFixture((skillId, orgId) => ({ params: { orgId, skillId, version: '1' } })),
+  'skills.library.reject': librarySkillFixture((skillId, orgId) => ({ params: { orgId, skillId, version: '1' } })),
+  'skills.library.deprecate': librarySkillFixture((skillId, orgId) => ({ params: { orgId, skillId } })),
+  'skills.library.settings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'skills.library.settings.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { reviewRequired: true } }, ids: [] }) },
+  'skills.library.workspaceInstall': libraryWorkspaceFixture(),
+  'skills.library.workspaceUninstall': libraryWorkspaceFixture(),
+  'skills.library.meInstall': librarySkillFixture((skillId, orgId) => ({ params: { orgId, skillId } })),
+  'skills.library.meUninstall': librarySkillFixture((skillId, orgId) => ({ params: { orgId, skillId } })),
+  'skills.library.mine': {
+    setup: async (ctx) => {
+      const s = await aLibrarySkill(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: s.ids }
     },
   },
 }
