@@ -1,12 +1,12 @@
 /**
  * The migration runner against PostgreSQL 16: from zero, idempotent, checksum guard, two processes at once,
- * a file failing part-way, the 5 s lock timeout, `status`, and the `verify` lint on bad test migrations.
+ * a file failing part-way, the 5 s lock timeout and 15 min statement timeout, `status`, and the `verify` lint on bad test migrations.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { SQL } from 'bun'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLATFORM_ROLES_POLICY_SQL, readMigrationFiles } from '../src/migrate.ts'
+import { MIGRATION_STATEMENT_TIMEOUT, PLATFORM_ROLES_POLICY_SQL, readMigrationFiles } from '../src/migrate.ts'
 import { dropDatabase } from '../src/testing.ts'
 import { ADMIN_URL, databaseUrl, emptyDatabase, migrateCli, migrationsWith, testDb } from './helpers.ts'
 
@@ -476,6 +476,19 @@ describe('OPS-03: no-transaction files and the expand-and-contract rules', () =>
     expect((await e.admin`select indisvalid, indisunique from pg_index where indexrelid = to_regclass('ops03_items_code_key')`) as unknown).toEqual([{ indisvalid: true, indisunique: true }])
     const again = await migrateCli(['up', '--dir', m.dir], e.url)
     expect(again.stdout).toContain('nothing to apply')
+  })
+
+  test('a file runs with statement_timeout 15 min, so a statement stuck on a big table cannot hold the deploy for ever', async () => {
+    const e = await emptyDatabase()
+    cleanups.push(e.drop)
+    // A no-transaction file may hold only index statements, so only the transaction case can record the setting;
+    // applyWithoutTransaction sets the same constant on its connection.
+    const table = "create table ops03_timeouts (kind text primary key, value text);\ninsert into ops03_timeouts select 'transaction', current_setting('statement_timeout');\n"
+    const m = migrationsWith({ [`${NEXT}_timeouts.sql`]: table }, { globalTables: `${globals}| \`ops03_timeouts\` | test |\n` })
+    cleanups.push(m.cleanup)
+    const run = await migrateCli(['up', '--dir', m.dir], e.url)
+    expect(run.code).toBe(0)
+    expect((await e.admin`select kind, value from ops03_timeouts`) as unknown).toEqual([{ kind: 'transaction', value: MIGRATION_STATEMENT_TIMEOUT }])
   })
 
   test('verify applies a no-transaction file in its scratch database and passes', async () => {

@@ -10,6 +10,8 @@ export const OAUTH_SCOPE_KEYS: Readonly<Record<OAuthScope, string>> = {
   'specs:read': 'web.oauth.scope.specsRead',
   'specs:write': 'web.oauth.scope.specsWrite',
   'workspaces:connect': 'web.oauth.scope.workspacesConnect',
+  'skills:read': 'web.oauth.scope.skillsRead',
+  'skills:write': 'web.oauth.scope.skillsWrite',
 }
 
 /** The error page's message for each `code`. */

@@ -364,4 +364,6 @@ LABEL org.opencontainers.image.source="https://github.com/Nexgile-Technologies-P
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.vendor="Nexgile Technologies Pvt Ltd" \
-      org.opencontainers.image.title="Nexgile cloud runner"
+      org.opencontainers.image.title="Nexgile cloud runner" \
+      org.opencontainers.image.url="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.description="Nexgile cloud runner, the sandbox in which a Nexgile Cloud workspace runs its agents"

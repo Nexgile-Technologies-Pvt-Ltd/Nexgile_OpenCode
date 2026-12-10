@@ -38,6 +38,12 @@ export const ROLE_ACTION_NAMES = [
   'specs.search',
   // SAG-04: Pause all automations of the organisation, and resume them (owners and admins).
   'automations.pause',
+  // SAG-03: the organisation's Skills Library: read it and install a skill for yourself (every member), publish
+  // (editors and above), review (owners and admins).
+  'skills.read',
+  'skills.publish',
+  'skills.review',
+  'skills.install',
 ] as const
 
 /**

@@ -95,7 +95,9 @@ test('#codebase adds relevant code from the local index of the session folder, a
   await window.getByRole('button', { name: 'Send message' }).click()
 
   // The model got the relevant code from the index, and nothing from ignored files.
-  const streamed = (marker: string) => llm.requests.find(r => r.body?.stream === true && lastUserText(r.body).includes(marker))
+  // (The chat's own request: the reaction prompt, sent beside it, quotes the message cut short, and on Windows it
+  // can come first.)
+  const streamed = (marker: string) => llm.requests.find(r => r.body?.stream === true && lastUserText(r.body).includes(marker) && !lastUserText(r.body).includes('Your reaction:'))
   await expect.poll(() => !!streamed('applyDiscountCode'), { timeout: 90_000 }).toBe(true)
   const firstText = lastUserText(streamed('applyDiscountCode')!.body)
   expect(firstText).toContain('#codebase how is a discount code applied to the cart?')

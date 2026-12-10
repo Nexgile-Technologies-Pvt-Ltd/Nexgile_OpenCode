@@ -3,6 +3,7 @@ import { homedir, hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { openSettingsPage } from './support/settings-dialog'
 import { enterWithoutConnection } from './support/setup'
 import { startFakeSentryServer, type FakeSentryServer } from './support/fake-sentry-server'
 
@@ -134,6 +135,8 @@ test('a quit ends the release-health session as exited, so the next start report
 
   const second = await launch({ env })
   await expect(second.window.getByRole('button', { name: /^New/ }).first()).toBeVisible()
+  // Settings > App, as the launch rehearsal opens it: it asks for Crafty's status
+  await openSettingsPage(second.window, 'App')
   await second.window.waitForTimeout(3_000)
   await quit(second)
   await expect.poll(() => sessionUpdates(sentry.envelopes).length, { timeout: 30_000 }).toBeGreaterThan(1)
@@ -141,6 +144,9 @@ test('a quit ends the release-health session as exited, so the next start report
   // The first run's session is never sent again as abnormal; each run ends exited
   expect(updates.filter(u => u.sid === ended!.sid).map(u => u.status)).toEqual(['exited'])
   expect(updates.map(u => u.status)).toEqual(['exited', 'exited'])
+  // A start with crash reports on reports no error: on Linux and Windows, Settings > App once asked for Crafty's
+  // status, whose IPC only macOS registers, and the session counted that as an error (DSK-16's rehearsal)
+  expect(updates.map(u => u.errors)).toEqual([0, 0])
 })
 
 test('a build without a DSN never asks and cannot send', async ({ launch }) => {

@@ -28,6 +28,19 @@ test.afterEach(async () => {
   await llm.close()
 })
 
+/**
+ * A file the sync replaces (it removes the folder, then copies it): read while that happens, it is missing for a
+ * moment, and on Windows a file whose folder is being removed cannot be opened at all (EPERM). Both read as "".
+ */
+function readWhileSyncing(file: string): string {
+  try {
+    return readFileSync(file, 'utf-8')
+  } catch (e) {
+    if (['ENOENT', 'EPERM', 'EBUSY'].includes((e as NodeJS.ErrnoException).code ?? '')) return ''
+    throw e
+  }
+}
+
 function write(path: string, content: string): void {
   mkdirSync(join(path, '..'), { recursive: true })
   writeFileSync(path, content)
@@ -116,13 +129,13 @@ test('syncs skills and plugins with Claude Code both ways while running (CW-32)'
   // Edit the skill in the workspace: the change is written back to Claude Code.
   writeFileSync(workspaceSkill!, '---\nname: Commit Helper\ndescription: Write conventional commit messages\n---\nUse feat/fix prefixes.\n')
   const claudeSkill = join(claudeDir, 'skills', 'commit-helper', 'SKILL.md')
-  await expect.poll(() => readFileSync(claudeSkill, 'utf-8'), { timeout: 30_000 }).toContain('conventional commit messages')
+  await expect.poll(() => readWhileSyncing(claudeSkill), { timeout: 30_000 }).toContain('conventional commit messages')
 
   // Edit a plugin command in the workspace: written back where Claude Code loads the plugin.
   const workspaceCommand = findUnder(profile.configDir, join('plugins', 'release-helper', 'commands', 'notes.md'))
   expect(workspaceCommand).not.toBeNull()
   writeFileSync(workspaceCommand!, '---\ndescription: Draft notes\n---\nDraft short notes for $1.\n')
-  await expect.poll(() => readFileSync(join(pluginPath, 'commands', 'notes.md'), 'utf-8'), { timeout: 30_000 }).toContain('short notes')
+  await expect.poll(() => readWhileSyncing(join(pluginPath, 'commands', 'notes.md')), { timeout: 30_000 }).toContain('short notes')
 
   // A skill added to Claude Code while the app runs shows up without a restart.
   write(join(claudeDir, 'skills', 'review-pr', 'SKILL.md'), '---\nname: Review PR\ndescription: Review a pull request\n---\nCheck the diff.\n')

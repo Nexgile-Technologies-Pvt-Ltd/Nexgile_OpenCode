@@ -12,7 +12,7 @@
  * The app runs the Pi backend against the fake model.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -105,7 +105,8 @@ test('session-folder previews stay out of the project until Save to folder', asy
   const designRequest = llm.requests.find(r => Array.isArray(r.body?.tools) && r.body.tools.length > 0 && lastUserText(r.body).includes('DESIGN_CARD'))
   const sessionFolder = /<session_folder>\n([^\n]+?)\/?\n/.exec(lastUserText(designRequest?.body))?.[1]
   expect(sessionFolder).toBeTruthy()
-  expect(sessionFolder!.startsWith(profile.configDir)).toBe(true)
+  // (The block gives the path with forward slashes, on Windows too: compare the folders themselves.)
+  expect(realpathSync.native(sessionFolder!).startsWith(realpathSync.native(profile.configDir))).toBe(true)
   const written = join(sessionFolder!, 'ui-preview', 'pricing-card.html')
   expect(readFileSync(written, 'utf8')).toBe(CARD_HTML)
   expect(git('status', '--porcelain')).toBe('')
