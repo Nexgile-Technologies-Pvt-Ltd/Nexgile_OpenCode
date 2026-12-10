@@ -373,6 +373,12 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
   an archived notification, or one of an organisation they left, is not sent.
 - The listener is checked every second (a ping of its own). When it is lost, or its connection is replaced, every
   stream gets `event: resync`, and until it works again each stream polls every second.
+- Notifications reach the stream in commit order, not id order: an id is taken inside its transaction, and a
+  transaction that started later may commit first. A stream therefore remembers the ids it sent (the last 1,000) and
+  skips only those, and its catch-up reads from 60 seconds before the newest id it sent, never below where it started.
+  So `id:` values are not always increasing; a client keeps the last one it got for `Last-Event-ID` and drops an id it
+  has already seen. (Before this, a stream skipped every id below the last one sent: OPS-08's load test L9 lost 4 of
+  144 notifications that way at 6 runner events a second.)
 - Limits:
   - 5 open streams a person (a sixth answers 429 `rate_limited`);
   - 30 new streams a minute a person;
