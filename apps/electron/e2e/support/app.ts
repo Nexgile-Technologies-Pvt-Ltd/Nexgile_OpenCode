@@ -124,8 +124,10 @@ export const INSTALLED_APP = process.env.NEXGILE_E2E_APP_EXECUTABLE?.trim() || n
 export async function launchApp(profile: AppProfile, options: LaunchOptions = {}): Promise<RunningApp> {
   const args = [...(INSTALLED_APP ? [] : [APP_DIR]), `--user-data-dir=${profile.userDataDir}`]
   // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox. NEXGILE_E2E_CHROMIUM_SANDBOX=1
-  // keeps it, for an installed package whose AppArmor profile lets it make user namespaces (DSK-03).
-  if (process.platform === 'linux' && process.env.NEXGILE_E2E_CHROMIUM_SANDBOX !== '1') args.push('--no-sandbox')
+  // keeps it, for an installed package whose AppArmor profile lets it make user namespaces (DSK-03). Playwright adds
+  // --no-sandbox to every Electron it starts on Linux unless it is given chromiumSandbox, so that is passed as well.
+  const chromiumSandbox = process.platform === 'linux' && process.env.NEXGILE_E2E_CHROMIUM_SANDBOX === '1'
+  if (process.platform === 'linux' && !chromiumSandbox) args.push('--no-sandbox')
   // macOS: the unsigned development build asks the Keychain for its encryption key at start (cookies, and the
   // credential store's safeStorage check), and the Keychain answers with a dialog nobody can click on a runner, so
   // the window never shows and electron.launch times out (DSK-12). Chromium's mock keychain answers at once, as in
@@ -136,6 +138,7 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   const app = await electron.launch({
     executablePath: INSTALLED_APP ?? electronBinary(),
     args,
+    ...(chromiumSandbox ? { chromiumSandbox: true } : {}),
     // An unpackaged app resolves its helper processes (Pi agent server,
     // interceptor) from the working directory, as `bun run electron:start` does.
     cwd: REPO_ROOT,

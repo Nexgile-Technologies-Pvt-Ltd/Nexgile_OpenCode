@@ -192,6 +192,11 @@ describe('linux-packages.yml matrix and wiring', () => {
     const test = (job.steps as Array<{ run?: string; env?: Record<string, string> }>).find(s => s.run?.includes('test:e2e installed-package'))!
     expect(test.run).toContain('-g "AppArmor|')
     expect(test.env).toMatchObject({ NEXGILE_E2E_APPARMOR: '1', NEXGILE_E2E_CHROMIUM_SANDBOX: '1', NEXGILE_E2E_PACKAGE_TYPE: 'deb', NEXGILE_E2E_APP_EXECUTABLE: '/opt/nexgile-code/nexgile-code' })
+    // Playwright starts every Electron on Linux with --no-sandbox unless it is given chromiumSandbox: the launcher must
+    // pass it when NEXGILE_E2E_CHROMIUM_SANDBOX=1, or the app never runs with Chromium's sandbox here
+    const launcher = readFileSync(join(ROOT, 'apps/electron/e2e/support/app.ts'), 'utf-8')
+    expect(launcher).toContain("const chromiumSandbox = process.platform === 'linux' && process.env.NEXGILE_E2E_CHROMIUM_SANDBOX === '1'")
+    expect(launcher).toContain('...(chromiumSandbox ? { chromiumSandbox: true } : {}),')
   })
 
   it('the update-refusals job (DSK-15) installs A and checks it refuses B with a changed byte and with a list copied from another release', () => {
