@@ -568,6 +568,9 @@ builds only, and electron-builder looks for one matching Node's architecture.
 `Windows Kits\10\bin` (arm64 first, else x64, which Windows runs emulated) and fails
 with that explanation when there is none. A `SIGNTOOL_PATH` set by hand is kept.
 Artifact Signing and Key Vault bring their own tools and are unaffected.
+Every method signs with SHA-256 only (`signingHashAlgorithms=sha256`): the SDK's
+signtool refuses electron-builder's extra SHA-1 signature, which it asks for without
+`/fd`, and no supported Windows needs a SHA-1 signature.
 
 **Checking the path without the company's certificate**
 (`.github/workflows/windows-signing.yml`, by hand, Tuesdays, and on a push to `main`
