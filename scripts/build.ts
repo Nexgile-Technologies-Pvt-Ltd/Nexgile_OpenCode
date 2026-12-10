@@ -199,10 +199,6 @@ async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<vo
   if (reportCollect(licences) !== 0) {
     throw new Error('the licences and notices are incomplete, or a licence fails scripts/licenses/policy.json (see above; docs/release.md, "Licences and notices")')
   }
-  // TEST BRANCH ONLY (DSK-14 criterion 3): NOTICE is deleted from dist/licenses before packaging, so
-  // "Check licences and notices" must fail in every build job of release.yml. Never merge this commit.
-  rmSync(join(config.electronDir, 'dist', 'licenses', 'NOTICE'), { force: true })
-  console.log('DSK-14 test branch: deleted dist/licenses/NOTICE before packaging')
 
   let artifact: string
   switch (args.platform) {
