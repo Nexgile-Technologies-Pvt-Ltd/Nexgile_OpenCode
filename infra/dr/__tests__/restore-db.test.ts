@@ -143,9 +143,12 @@ describe('the local adapter, without a database', () => {
     await expect(p.resolveDump(join(dir, 'plain.sql'))).rejects.toThrow('is not a pg_dump custom-format file')
   })
 
-  test('PITR is not available in the local stack', async () => {
-    const p = new LocalDrProvider({ adminUrl: URL_WITH_PASSWORD, drDir: tempDir(), run: dumpRunner('').run })
-    await expect(p.restoreDatabaseToTime()).rejects.toThrow('PITR is not available in the local stack; use --from-dump')
+  test('a point-in-time restore refuses a target that exists, before it touches a backup', async () => {
+    const { run, calls } = dumpRunner('')
+    const p = new LocalDrProvider({ adminUrl: URL_WITH_PASSWORD, drDir: tempDir(), run, query: async (q) => (q.includes('pg_database') ? [{ '?column?': 1 }] : []) })
+    await expect(p.restoreDatabaseToTime('local', new Date('2026-12-01T10:00:00Z'), 'drill')).rejects.toThrow('--target drill already exists; nothing was changed')
+    await expect(p.restoreDatabaseToTime('staging', new Date('2026-12-01T10:00:00Z'), 'drill')).rejects.toThrow('restores only --env local')
+    expect(calls).toEqual([])
   })
 
   test('a local volume snapshot and restore copy the folder, keep links as links, and never overwrite', async () => {

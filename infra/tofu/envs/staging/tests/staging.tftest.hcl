@@ -103,9 +103,26 @@ mock_provider "aws" {
       repository_url = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/image"
     }
   }
+  mock_resource "aws_ecs_cluster" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:111111111111:cluster/nexgile-staging-job"
+    }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = {
+      arn                  = "arn:aws:ecs:us-east-2:111111111111:task-definition/nexgile-staging-job:1"
+      arn_without_revision = "arn:aws:ecs:us-east-2:111111111111:task-definition/nexgile-staging-job"
+    }
+  }
+  mock_resource "aws_backup_vault" {
+    defaults = {
+      arn = "arn:aws:backup:us-west-2:111111111111:backup-vault:nexgile-staging-postgres-copies"
+    }
+  }
   mock_resource "aws_db_instance" {
     defaults = {
       address = "nexgile-staging-postgres.abcdefghijkl.us-east-2.rds.amazonaws.com"
+      arn     = "arn:aws:rds:us-east-2:111111111111:db:nexgile-staging-postgres"
       port    = 5432
       master_user_secret = [{
         secret_arn    = "arn:aws:secretsmanager:us-east-2:111111111111:secret:rds!db-0000-AbCdEf"
@@ -269,6 +286,11 @@ variables {
   }
   monthly_budget_usd = 500
   alert_recipients   = ["ops@example.invalid"]
+  backups = {
+    image         = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-backup@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+    otlp_endpoint = "https://otlp.example.invalid"
+    dr_drill      = true
+  }
 }
 
 run "the_committed_values_wait_for_aryan" {
@@ -308,7 +330,7 @@ run "the_first_apply_creates_the_base_without_the_image" {
   }
 
   assert {
-    condition     = output.cluster_id == "nexgile-staging" && length(output.registry_urls) == 2
+    condition     = output.cluster_id == "nexgile-staging" && length(output.registry_urls) == 3
     error_message = "The first apply gives the cluster and the registry PLT-01's image is pushed to."
   }
 }
@@ -483,4 +505,38 @@ run "an_account_id_is_twelve_digits" {
     account_id = "nexgile-staging"
   }
   expect_failures = [var.account_id]
+}
+
+# OPS-06: the daily dump at 02:00 UTC to the backup account's bucket, and the
+# monthly drill's job and its workflow role.
+run "the_database_is_dumped_daily_and_the_drill_can_be_started" {
+  command = plan
+
+  assert {
+    condition     = module.backup_dump.job_id == "nexgile-staging-backup-dump" && module.backup_dump.log_id == "/nexgile/staging/backup-dump"
+    error_message = "The dump job is nexgile-staging-backup-dump."
+  }
+  assert {
+    condition     = output.backup_jobs.drill_job == "nexgile-staging-dr-drill" && output.backup_jobs.drill_role_arn != ""
+    error_message = "Staging has the DR drill's job and the role its workflow takes."
+  }
+  assert {
+    condition     = length(module.ci_access.dr_drill_oidc_subject) > 0 && endswith(module.ci_access.dr_drill_oidc_subject, ":environment:staging-dr-drill")
+    error_message = "Only the staging-dr-drill GitHub environment gets the drill role."
+  }
+  assert {
+    condition     = contains(keys(module.secrets.secret_refs), "DATABASE_BACKUP_URL") && contains(keys(module.secrets.secret_refs), "OTEL_EXPORTER_OTLP_HEADERS")
+    error_message = "The dump role's URL and the collector's headers are secrets."
+  }
+}
+
+run "a_backup_image_needs_the_collector" {
+  command = plan
+  variables {
+    backups = {
+      image    = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-backup@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      dr_drill = true
+    }
+  }
+  expect_failures = [var.backups]
 }

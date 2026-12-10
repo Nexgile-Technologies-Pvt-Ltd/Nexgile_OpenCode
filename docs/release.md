@@ -97,7 +97,7 @@ started on the tag (Run workflow > Use workflow from > the tag), or `prepare` st
 
 | Input | What it does |
 |---|---|
-| **dry run** (on by default) | Builds unsigned, uploads nothing, skips the release gate and only warns about the published versions. The would-be site folder is the artifact `release-site-dry-run` (7 days), and `github-release` checks it and prints the `gh` commands it would run |
+| **dry run** (on by default) | Builds unsigned, uploads nothing, skips the release gate and only warns about the published versions. It uses no environment, so it runs on `main` under the tag-only rule too. The would-be site folder is the artifact `release-site-dry-run` (7 days), and `github-release` checks it and prints the `gh` commands it would run |
 | **only** (`all`, `darwin`, `win32`, `linux`) | Builds that platform only. Such a run publishes nothing and makes no GitHub Release unless it is a dry run, where `publish` requires only that platform's files |
 | **notes** | The one line for `versions.json`; empty takes the notes file's titles |
 | **edition** | `standard`, or `taa` ([TAA edition](#taa-edition)) |
@@ -828,8 +828,8 @@ and where.
    those tags. There are no environment reviewers, since a private repository needs
    Enterprise for them. With that rule every job that uses the environment runs only
    on a `v*` tag: run Rollout and Update end-to-end by hand with `--ref v<version>`
-   (Run workflow > Use workflow from > the tag), and a Release dry run from a tag too
-   (on `main` its `build` job stops at the environment). Until Team is bought,
+   (Run workflow > Use workflow from > the tag). A Release dry run uses no environment
+   (the owner's decision of 9 December on #428), so it still runs on `main`. Until Team is bought,
    GitHub Free gives a private repository no environment rules or rulesets (the
    rulesets API answered 403 "Upgrade to GitHub Pro or make this repository public"
    on 2026-11-28). The release gate (only commits of `main` or `release/*` that

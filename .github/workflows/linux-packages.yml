@@ -252,6 +252,65 @@ jobs:
       - name: Starts with FUSE and with --appimage-extract-and-run
         run: bash scripts/ci/linux-appimage-check.sh "$RUNNER_TEMP/pkgs/a/Nexgile-Code-${{ matrix.arch }}.AppImage" >> "$GITHUB_STEP_SUMMARY"
 
+  # Ubuntu 24.04 desktops let only programs with an AppArmor profile make unprivileged user namespaces, which Chromium's
+  # sandbox and the agent sandbox (bubblewrap) need; the .deb installs and loads the app's profile
+  # (apps/electron/build/linux/apparmor-profile). Here on the host, not in a container: AppArmor is the host's.
+  apparmor:
+    name: AppArmor (ubuntu-24.04, ${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies (the e2e test runs from this checkout)
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-packages-${{ matrix.arch }}
+          path: ${{ runner.temp }}/pkgs
+
+      - name: Block user namespaces for programs without a profile, as an Ubuntu 24.04 desktop does
+        run: |
+          sudo aa-status --enabled
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+
+      - name: Install the .deb, which loads the app's profile
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb "$RUNNER_TEMP/pkgs/a/Nexgile-Code-${{ matrix.arch }}.deb"
+          sudo aa-status | grep -E '^\s+nexgile-code$'
+
+      - name: The app runs in its profile, with Chromium's sandbox (installed-package.e2e.ts)
+        run: xvfb-run -a bun run test:e2e installed-package --retries=0 -g "AppArmor|the installed package is the packaged app|chats through the installed app"
+        env:
+          PLAYWRIGHT_LIST_PRINT_STEPS: "1"
+          NEXGILE_E2E_APP_EXECUTABLE: /opt/nexgile-code/nexgile-code
+          NEXGILE_E2E_PACKAGE_TYPE: deb
+          NEXGILE_E2E_APPARMOR: "1"
+          NEXGILE_E2E_CHROMIUM_SANDBOX: "1"
+
+      - name: AppArmor refusals (on failure)
+        if: ${{ failure() }}
+        run: sudo journalctl -k --no-pager | grep -i 'apparmor="DENIED"' | tail -n 50 || echo "(none logged)"
+
   signatures:
     name: Tamper and wrong-key checks
     needs: build

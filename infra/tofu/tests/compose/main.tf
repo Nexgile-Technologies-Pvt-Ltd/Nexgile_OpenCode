@@ -34,6 +34,8 @@ locals {
   internal_tls_secrets = { cert = "INTERNAL_TLS_CERT", key = "INTERNAL_TLS_KEY" }
   # Read only by OPS-03's migration task, never by the api-service.
   migration_secrets = ["DATABASE_MIGRATOR_URL"]
+  # OPS-06: read only by the backup jobs.
+  backup_secrets = ["DATABASE_BACKUP_URL", "OTEL_EXPORTER_OTLP_HEADERS"]
 }
 
 module "kms" {
@@ -64,18 +66,23 @@ module "registry" {
 module "secrets" {
   source     = "../../modules/secrets"
   env        = var.env
-  names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets)
+  names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets, local.backup_secrets)
   kms_key_id = module.kms.key_ids["data"]
   # platform-api runs as object-storage's identity, which reads its own
-  # secrets and nothing else; the migrator's waits for OPS-03's task.
-  readers = { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => [module.object_storage.platform_api_identity] }
-  tags    = local.tags
+  # secrets and nothing else; the migrator's waits for OPS-03's task. The
+  # backup jobs' secrets are read for them by their secret_reader.
+  readers = merge(
+    { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => [module.object_storage.platform_api_identity] },
+    { for name in local.backup_secrets : name => [module.backup_dump.secret_reader] },
+  )
+  tags = local.tags
 }
 
 module "object_storage" {
-  source = "../../modules/object-storage"
-  env    = var.env
-  tags   = local.tags
+  source         = "../../modules/object-storage"
+  env            = var.env
+  tags           = local.tags
+  replica_region = "us-west-2"
   buckets = {
     objects = {
       versioning = true
@@ -91,7 +98,6 @@ module "object_storage" {
     }
     web-static = { versioning = true, kms_key_id = module.kms.key_ids["data"] }
     web-frames = { versioning = true, kms_key_id = module.kms.key_ids["data"] }
-    backups    = { versioning = true, kms_key_id = module.kms.key_ids["backups"] }
   }
 }
 
@@ -142,7 +148,8 @@ module "postgres" {
   ha             = var.postgres.ha
   kms_key_id     = module.kms.key_ids["data"]
   subnet_ids     = module.network.private_subnet_ids
-  allowed_from   = [module.api.service_identity]
+  allowed_from   = [module.api.service_identity, module.backup_dump.network_identity]
+  backup_region  = "us-west-2"
   tags           = local.tags
 }
 
@@ -249,6 +256,26 @@ module "ci_access" {
   env                = var.env
   github_environment = var.env
   tags               = local.tags
+}
+
+# OPS-06 step 6: the daily dump at 02:00 UTC to the backup account's bucket.
+module "backup_dump" {
+  source     = "../../modules/scheduled-job"
+  env        = var.env
+  name       = "backup-dump"
+  image      = replace(var.api.image, "/platform-api@", "/cloud-backup@")
+  command    = ["bun", "/app/dump-job.js"]
+  schedule   = "0 2 * * *"
+  subnet_ids = module.network.private_subnet_ids
+  env_vars = {
+    NEXGILE_ENV      = var.env
+    BACKUP_BUCKET    = "nexgile-${var.env}-backups"
+    BACKUP_S3_REGION = "us-west-2"
+    BACKUP_WORK_DIR  = "/scratch"
+  }
+  secret_refs = { for name in local.backup_secrets : name => module.secrets.secret_refs[name] }
+  permissions = [{ sid = "WriteDumps", actions = ["s3:PutObject", "s3:AbortMultipartUpload"], resources = ["arn:aws:s3:::nexgile-${var.env}-backups/dumps/*"] }]
+  tags        = local.tags
 }
 
 # OPS-02 step 8: the operator and read-only support roles (Aryan names the

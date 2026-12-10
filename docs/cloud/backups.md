@@ -4,11 +4,13 @@ OPS-06 (#496). What the cloud product keeps copies of, how fast it comes back, a
 
 | Milestone | Status |
 |---|---|
-| **M1, tooling on the local stack** | On `main`: this document (data stores and Proposed targets), `infra/dr/` (the `DrProvider` interface, the local adapter, `restore-db.ts`, `restore-volume.ts`, `restore-object.ts`, `verify-db.ts`, `tables.json`) and the volume snapshot scheduler. |
-| M2, staging backups | Waits on Aryan: the backup account in the backup region, the operator roles, OPS-02 and OPS-11 applied to staging. Adds PITR and dumps on staging, the dump image and job, object replication, the D2 provider's adapter and the alerts. |
-| M3, drills and production | Waits on M2 and the DR account. Adds the runbooks, the drill schedule and log, and production. |
+| **M1, tooling on the local stack** | On `main` (dev170): this document, `infra/dr/` (the `DrProvider` interface, the local adapter, `restore-db.ts`, `restore-volume.ts`, `restore-object.ts`, `verify-db.ts`, `tables.json`) and the volume snapshot scheduler. |
+| **M2, staging backups** | The code is dev172's, tested on mocked providers and the local stack: point-in-time recovery on the local stack, the dump role, image and job ([The daily dump](#the-daily-dump)). Applying it to staging waits on the AWS accounts (#580 A), and the image joins CI with the workflow change of #580 F. |
+| **M3, drills and production** | The code and the drills' stand-ins on local staging are dev172's. The drills on staging and in the DR account, and production, wait on the same accounts (#580 A). |
 
-Every number below is **Proposed** until Aryan confirms it on #496.
+The recovery targets below are **confirmed**. Aryan's answers of 3 December 2026 were delegated to dev209
+([the answers on #496](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/496#issuecomment-7362963417);
+[the delegation](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164)).
 
 ## Data stores
 
@@ -27,7 +29,8 @@ One row per store. A new data store needs a row here (OPS-05's review checklist)
 
 ## Recovery targets
 
-Proposed; Aryan confirms them in a comment on #496.
+Confirmed as written in step 2 of #496, for every scenario
+([the owner's answers](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/496#issuecomment-7362963417), item 1).
 
 | Scenario | RPO (data loss at most) | RTO (back in service within) |
 |---|---|---|
@@ -40,8 +43,39 @@ Proposed; Aryan confirms them in a comment on #496.
 | Production account compromised or deleted | 24 h | 24 h |
 | Organisation deleted by its owner | restorable for 7 days (soft delete, OPS-07), not after | 1 h |
 
-If the D2 provider cannot copy WAL-based backups to the backup region at least hourly, the database copy is the daily
-snapshot and its region-loss RPO becomes 24 h; M2 records which one it is here.
+### Accounts and regions
+
+Backups live in a separate account in the backup region, and restore drills run in another isolated account
+(the owner's answers, item 2). Each environment's `terraform.tfvars` names its `backup_region`.
+
+| Cloud | Backup account | DR account | Primary region | Backup region |
+|---|---|---|---|---|
+| AWS (Nexgile's own environments) | `nexgile-backup` (AWS Organizations account) | `nexgile-dr` | `us-east-2` | `us-west-2` |
+| GCP | project `nexgile-backup` | project `nexgile-dr` | the environment's | `us-east1` |
+| Azure | subscription `nexgile-backup` | subscription `nexgile-dr` | the environment's | `centralus` |
+| OCI | compartment `nexgile-backup` | compartment `nexgile-dr` | the environment's | `us-phoenix-1` |
+
+The two people who may read the backup account for a restore are Aryan and dev170, until Aryan names someone else;
+every read is logged. Granting them access waits on the accounts (#580 E).
+
+### Each cloud's copies
+
+The parts of steps 3 to 5 that differ by cloud (the owner's answers, item 3):
+
+| | AWS | GCP | Azure | OCI |
+|---|---|---|---|---|
+| Database copy to the backup region | RDS cross-region automated backups | Cloud SQL cross-region replica | geo-redundant backup storage | backup copy to the backup region |
+| Compliance lock for `nexgile-<env>-backups` | S3 Object Lock, compliance mode | locked bucket retention policy | locked time-based immutability | retention rule, locked |
+| `objects` replication | S3 replication | a dual- or cross-region copy job | object replication | bucket replication policy |
+| Region-loss RPO of the database | 1 h (RDS copies snapshots and transaction logs as soon as they are ready) | 1 h (the replica follows the primary) | 1 h (Azure gives less than 1 h for a geo-restore) | 24 h: the copy is of the daily backup |
+
+On OCI the database's region-loss RPO is 24 h rather than 1 h, as step 3 of #496 allows: OCI copies backups, not
+transaction logs, and Oracle states that the RPO follows the backup schedule. Every other figure above holds on every
+cloud.
+
+A delete of one object version is not replicated on AWS (S3 documents it), so PLT-17's deletion hooks repeat every
+delete in the replica (`OBJECT_STORAGE_REPLICA_*`, [object-storage.md](object-storage.md)). That stays the rule on
+every cloud, and each cloud's own behaviour is checked when its conformance account exists (#580 D).
 
 ## Workspace volumes
 
@@ -70,6 +104,60 @@ minutes on the worker role, once per period across instances (PLT-02), when `BAC
   of M2 tickets on it), and `backup.snapshot.cycle` logs the counts.
 - Eight workspaces are handled at once: 500 volumes at 100 ms a provider call take about 20 s.
 
+## The daily dump
+
+`infra/dr/dump-job.ts`, in its own image `infra/Dockerfile.backup` (PostgreSQL 16's image by the local stack's digest,
+the Bun binary of the other images, and the job bundled into one file; no server, so its `HEALTHCHECK` follows a
+heartbeat the job writes every 10 s). It runs once a day, at 02:00 UTC, as OpenTofu's `scheduled-job`, and:
+
+1. checks, as the dump role, that every table with row-level security has the `backup_read` policy (a table without
+   it would be dumped short and pg_dump would still succeed);
+2. runs `pg_dump --format=custom --enable-row-security` as `nexgile_backup`, the read-only role of migration 0081
+   ([database.md](database.md#roles)), with the connection in `PG*` variables so the password is never on a command
+   line;
+3. only after pg_dump exits 0 and the file is a custom-format archive, uploads it to the backup bucket as
+   `dumps/<yyyy>/<mm>/<dd>/<database>-<yyyymmddThhmmssZ>.dump`, in 64 MiB parts each with its SHA-256 (S3 Object Lock
+   needs a checksum on every write), with the whole file's SHA-256 in the metadata `sha256`. A failed upload is
+   aborted, so the bucket never holds part of a dump;
+4. pushes `backup_last_success_timestamp{kind="dump"}` and `backup_size_bytes{kind="dump"}` after a stored dump, or
+   `backup_failures_total{kind="dump"}` after a failure, over OTLP (`service.name` `nexgile-backup`), and logs
+   `backup.dump.done` or `backup.dump.failed` (with the stage, `check`, `dump` or `upload`, and a reason code).
+
+It exits 0 when the dump is stored, 1 when it is not, 2 when a setting is wrong. Its local file is removed either way.
+
+| Setting | Value |
+|---|---|
+| `NEXGILE_ENV` | `development`, `test`, `staging` or `production` |
+| `DATABASE_BACKUP_URL` | the dump role's URL (a secret); `sslmode=require` or `verify-full` in staging and production |
+| `BACKUP_BUCKET` | `nexgile-<env>-backups` in the backup account |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_FORCE_PATH_STYLE` | the S3 endpoint (empty for AWS's own), its region (the backup region), path-style addressing (`true` locally) |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | both or neither; empty in AWS, where the job's role writes |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | the environment's collector; required in staging and production, because the alerts read what it receives |
+| `BACKUP_WORK_DIR` | where the dump is written before the upload (default the system's temporary folder) |
+| `BACKUP_DUMP_TIMEOUT_MINUTES` | pg_dump is stopped after this long, and the run fails (default 120) |
+
+The role that writes in staging and production may put objects and nothing else: it can neither read, list nor delete
+them, and the bucket's Object Lock in compliance mode refuses a delete of a version from anyone, the operators
+included, until its 35 days have passed.
+
+**Locally**, the `backup-bucket` seed makes `nexgile-dev-backups` with Object Lock (compliance mode for 1 day, so the
+disk does not fill), and `infra/dev/s3/s3.json`'s identity `backup-writer` (key `nexgile-backup`) may only write to
+it. `db:migrate` lets `nexgile_backup` log in with the local password. Build the image and run it once:
+
+```sh
+docker build -f infra/Dockerfile.backup -t nexgile/backup:dev .
+docker run --rm --network host -e NEXGILE_ENV=development \
+  -e DATABASE_BACKUP_URL=postgres://nexgile_backup:nexgile-dev@127.0.0.1:5442/nexgile \
+  -e BACKUP_BUCKET=nexgile-dev-backups -e BACKUP_S3_ENDPOINT=http://127.0.0.1:9500 -e BACKUP_S3_FORCE_PATH_STYLE=true \
+  -e BACKUP_S3_ACCESS_KEY_ID=nexgile-backup -e BACKUP_S3_SECRET_ACCESS_KEY=nexgile-dev-backup-s3 \
+  nexgile/backup:dev
+```
+
+On 10 December 2026 that stored an 822,026-byte dump in 0.7 s. `backup-writer` was refused reading, listing and deleting
+it (403), the stack's admin key was refused deleting the version, with `BypassGovernanceRetention` too (403), and the
+dump, downloaded with the admin key (SHA-256 equal to the metadata), restored into a new database whose row counts
+matched the source in every table (`verify-db.ts --source`): the read-only role with `backup_read` dumps every row.
+
 ## Restore tools
 
 `infra/dr/`, one adapter per hosting provider behind `DrProvider` (`infra/dr/provider.ts`), so the commands are the
@@ -80,7 +168,9 @@ URL with its user or password.
 
 | Command | What it does |
 |---|---|
-| `bun infra/dr/restore-db.ts --env <env> --to <ISO time> --target <name>` | Point-in-time restore into a new database (staging and production; locally: "PITR is not available in the local stack; use --from-dump") |
+| `bun infra/dr/restore-db.ts --env <env> --to <ISO time> --target <name>` | Point-in-time restore into a new database. Prints when the last transaction it holds committed. Locally from the stack's base backups and WAL archive ([below](#point-in-time-recovery-on-the-local-stack)) |
+| `bun infra/dr/restore-db.ts --env <env> --list` | The backups, and the times a `--to` restore can reach |
+| `bun infra/dr/backup-db.ts --env local [--keep-days <days>]` | Take a base backup of the local stack's PostgreSQL, then keep 14 days (or `--keep-days`) of base backups and WAL |
 | `bun infra/dr/restore-db.ts --env <env> --from-dump <latest\|file\|key> --target <name>` | Restore a dump into a new database. Locally `latest` first writes a fresh dump of `nexgile` to `infra/.data/dr/` |
 | `bun infra/dr/restore-db.ts --env local --cleanup [--target <name>]` | Drop a database a restore made (default `drill`); refuses one without the restore mark |
 | `bun infra/dr/verify-db.ts --endpoint <url> [--source <url>] [--release <sha>] [--smoke-env <file> \| --no-smoke]` | Check a restored database (below) |
@@ -115,19 +205,44 @@ is a count, a name or the smoke start, never customer content.
 | `tables` | every table of `infra/dr/tables.json` exists, and every table in the database is listed there |
 | `rows` | every table the list does not mark `optional` has rows |
 | `foreign keys` | no row points at a row that is not there (one `not exists` per foreign key, multi-column keys included) |
-| `row counts` | with `--source`: every table's count is within 1% of the source's |
+| `row counts` | with `--source`: every table's count is within 1% of the source's, except the tables marked `"counts": false` |
 | `smoke` | platform-api, started against the restored database with `PLATFORM_ROLE=api` on ports 4198 and 4199 and the environment of `--smoke-env` (default `infra/.env.local`), answers `GET /readyz` with 200; refused when a port is taken |
 
-`infra/dr/tables.json` lists every table of the platform database as `{ "<table>": { "optional": boolean } }`.
+`infra/dr/tables.json` lists every table of the platform database as `{ "<table>": { "optional": boolean, "counts":
+false } }`, with `counts` only where it is false. `"counts": false` marks a queue, cache or lock table whose rows come
+and go on their own within minutes, so a copy from another moment differs from the source without anything being lost
+(`jobs` gains about 30 rows a minute on an idle local stack): `jobs`, `rate_limit_windows`, `idempotency_keys`,
+`gateway_connections`, `spec_collab_tickets`, `oauth_requests`, `oauth_codes`, `sign_in_attempts`,
+`automation_debounce`, `email_outbox`, `git_install_attempts`, `sso_saml_assertions` and `audit_export_locks`. The
+`row counts` line says how many it left out. A table that holds what people made never gets the flag.
 `infra/dr/__tests__/tables-list.test.ts` reads every migration and fails when a migration adds a table the file does not
 list, or the file lists a table no migration leaves; a new table therefore needs a row in the same commit. The tables
 that must never be empty after a restore are `schema_migrations`, `organizations`, `users`, `user_identities`,
 `memberships`, `audit_events`, `audit_chain_heads`, `signing_keys`, `jobs` and `runner_capacity` (its one row from
 migration 0022 on; without it every start is refused, OPS-13).
 
+### Point-in-time recovery on the local stack
+
+The stack's PostgreSQL archives its WAL the way the cloud databases keep their transaction logs, so `--to` works
+locally too (infra/compose.yaml, `infra/dr/providers/local-pitr.ts`):
+
+- Every WAL segment is archived, gzipped, to the `pgbackup` volume (`wal/`), at the latest 5 minutes after it was
+  written (`archive_timeout = 300`, the 5-minute RPO of the first scenario).
+- `bun infra/dr/backup-db.ts --env local` takes a base backup (`pg_basebackup` inside the stack's container, with the
+  WAL it needs) into the volume's `base/<id>/`, and prunes to 14 days. A restore can reach any time from the end of
+  the oldest kept base backup to now.
+- `restore-db.ts --to` first commits one transaction and closes and archives the current WAL file, so the archive holds
+  everything up to now. It starts a throwaway PostgreSQL container from the newest base backup that ended before the
+  time: the stack's image, no network, the volume read-only, archiving off. That container replays the archive up to
+  the time and is promoted; its platform database is dumped and restored into the new target database like a dump,
+  and the container is removed. The target's restore mark names the time and the base backup.
+- A time in the future, a time before the oldest base backup ended, a stack whose PostgreSQL does not archive (one
+  started from an older checkout) and a WAL file that is not archived within a minute are refused, with nothing
+  changed.
+
 ### A local restore drill
 
-With the local stack running (`bun run cloud:dev`):
+With the local stack running (`bun run cloud:dev`), from a dump:
 
 ```bash
 bun infra/dr/restore-db.ts --env local --from-dump latest --target drill
@@ -141,9 +256,16 @@ bun infra/dr/verify-db.ts --endpoint "postgres://nexgile:<password>@127.0.0.1:54
 bun infra/dr/restore-db.ts --env local --cleanup --target drill
 ```
 
+To a time, from the WAL archive (a base backup must have ended before that time):
+
+```bash
+bun infra/dr/backup-db.ts --env local
+bun infra/dr/restore-db.ts --env local --to 2026-12-10T14:00:00Z --target drill
+```
+
 The password is the stack's (`infra/.env.local`); the tools print the URLs without it. To bring back rows deleted by
-mistake, restore into a new database as above and copy the rows back from it (M3's `restore-database.md` runbook has
-the steps for production).
+mistake, restore into a new database as above and copy the rows back from it
+(the `restore-database.md` runbook has the steps).
 
 ## Tests
 
@@ -151,6 +273,12 @@ the steps for production).
   fake providers and runners, and the local adapter's files (in `bun test`).
 - `infra/dr/__tests__/verify-db.integration.ts`, `restore-object.integration.ts`: real databases broken one way each,
   and the `objects` row check (in `bun run test:platform`).
+- `infra/dr/__tests__/dump-job.test.ts`: the dump job with a fake `pg_dump` (one that exits 1 half-way uploads nothing
+  and pushes no `last_success_timestamp`), a fake store and collector; `infra/dr/__tests__/local-pitr.test.ts`: base
+  backups, the window and the restore container with a fake runner; `infra/tests/backup-image.test.ts`: the image's
+  Dockerfile under the release rules (and, with `NEXGILE_IMAGE_TESTS=1`, the built image);
+  `infra/dev/seed/__tests__/backup-bucket.test.ts`: the local backup bucket; `scripts/__tests__/bootstrap-roles.test.ts`
+  and `packages/db/test/migrate.integration.ts`: the dump role and the `backup_read` rule.
 - `apps/platform-api/src/backups/__tests__/volume-snapshots.test.ts`: thirty simulated days of 15-minute cycles with a
   fake provider and clock, failures and backoff, 500 volumes; `apps/platform-api/test/volume-snapshots.integration.ts`:
   the workspace list across organisations and one job run.

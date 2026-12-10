@@ -181,6 +181,19 @@ describe('linux-packages.yml matrix and wiring', () => {
     expect(JSON.stringify(jobs.appimage.steps)).toContain('libfuse2t64')
   })
 
+  it('the AppArmor job installs build A\'s .deb on the ubuntu-24.04 host with user namespaces blocked, and runs the app with its sandbox', () => {
+    const job = jobs.apparmor
+    expect(job.needs).toBe('build')
+    expect(job.strategy.matrix.include).toEqual([{ arch: 'x64', runner: 'ubuntu-24.04' }, { arch: 'arm64', runner: 'ubuntu-24.04-arm' }])
+    const runs = (job.steps as Array<{ run?: string; env?: Record<string, string> }>).map(s => s.run ?? '').join('\n')
+    expect(runs).toContain('sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1')
+    expect(runs).toContain('"$RUNNER_TEMP/pkgs/a/Nexgile-Code-${{ matrix.arch }}.deb"')
+    expect(runs).not.toContain('docker run')
+    const test = (job.steps as Array<{ run?: string; env?: Record<string, string> }>).find(s => s.run?.includes('test:e2e installed-package'))!
+    expect(test.run).toContain('-g "AppArmor|')
+    expect(test.env).toMatchObject({ NEXGILE_E2E_APPARMOR: '1', NEXGILE_E2E_CHROMIUM_SANDBOX: '1', NEXGILE_E2E_PACKAGE_TYPE: 'deb', NEXGILE_E2E_APP_EXECUTABLE: '/opt/nexgile-code/nexgile-code' })
+  })
+
   it('runs weekly, by hand and from the Release workflow, and never cancels a run halfway', () => {
     expect(Object.keys(workflow.on).sort()).toEqual(['schedule', 'workflow_call', 'workflow_dispatch'])
     expect(workflow.on.workflow_call.inputs['release-artifacts'].type).toBe('boolean')

@@ -1,6 +1,8 @@
 /**
- * `infra/dr/tables.json`: every table of the platform database, and whether a restored copy may hold none of its rows
- * (`optional`). `verify-db.ts` checks a restore against it; `__tests__/tables-list.test.ts` checks it against
+ * `infra/dr/tables.json`: every table of the platform database, whether a restored copy may hold none of its rows
+ * (`optional`), and whether its row count is compared with the source's (`counts`, default true). `"counts": false`
+ * marks a queue, cache or heartbeat table whose rows come and go on their own within minutes (`jobs` gains about 30 a
+ * minute on an idle local stack), so a copy from another moment differs from the source without anything being lost. `verify-db.ts` checks a restore against it; `__tests__/tables-list.test.ts` checks it against
  * `packages/db/migrations/`, so a migration that adds a table fails until the table has a row here.
  */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -9,7 +11,7 @@ import { join, resolve } from 'node:path'
 export const TABLES_FILE = resolve(import.meta.dir, 'tables.json')
 export const MIGRATIONS_DIR = resolve(import.meta.dir, '../../packages/db/migrations')
 
-export type TablesList = Record<string, { optional: boolean }>
+export type TablesList = Record<string, { optional: boolean; counts?: boolean }>
 
 export function readTablesList(file = TABLES_FILE): TablesList {
   const data = JSON.parse(readFileSync(file, 'utf8')) as unknown
@@ -19,6 +21,9 @@ export function readTablesList(file = TABLES_FILE): TablesList {
     if (!entry || typeof entry !== 'object' || typeof (entry as { optional?: unknown }).optional !== 'boolean') {
       throw new Error(`${file}: ${name} needs { "optional": true | false }`)
     }
+    const extra = Object.keys(entry).filter((k) => k !== 'optional' && k !== 'counts')
+    if (extra.length > 0) throw new Error(`${file}: ${name} has unknown keys ${extra.join(', ')} (only "optional" and "counts")`)
+    if ('counts' in entry && typeof (entry as { counts?: unknown }).counts !== 'boolean') throw new Error(`${file}: ${name}.counts must be true or false`)
   }
   return data as TablesList
 }

@@ -7,6 +7,8 @@
 
 data "aws_region" "current" {}
 
+data "aws_partition" "current" {}
+
 data "aws_subnet" "first" {
   id = var.subnet_ids[0]
 }
@@ -92,9 +94,10 @@ resource "aws_db_instance" "this" {
   parameter_group_name   = aws_db_parameter_group.this.name
   ca_cert_identifier     = "rds-ca-rsa2048-g1"
 
-  # Point-in-time recovery: automated backups with transaction logs. OPS-06 owns
-  # retention and the copies in the backup region.
-  backup_retention_period  = var.env == "production" ? 35 : 14
+  # Point-in-time recovery: automated backups with transaction logs, kept
+  # pitr_retention_days (OPS-06: 14). The daily snapshots kept 35 days and the
+  # copies in the backup region are below.
+  backup_retention_period  = var.pitr_retention_days
   backup_window            = "06:00-06:30"
   maintenance_window       = "sun:07:00-sun:08:00"
   copy_tags_to_snapshot    = true
@@ -113,6 +116,131 @@ resource "aws_db_instance" "this" {
   enabled_cloudwatch_logs_exports       = ["postgresql", "upgrade"]
 
   tags = merge(local.tags, { Name = local.identifier })
+}
+
+# OPS-06 step 3 (docs/cloud/backups.md). Copies in the backup region: RDS
+# replicates the automated backups and transaction logs there as they are made,
+# so a restore to a point in time works in that region too (the region-loss RPO
+# of 1 h). They are encrypted with a key of this module in that region, since a
+# key never leaves its region.
+resource "aws_kms_key" "backup_copies" {
+  count                   = var.backup_region == null ? 0 : 1
+  region                  = var.backup_region
+  description             = "nexgile ${var.env}: the database's backup copies in ${coalesce(var.backup_region, "-")} (OPS-06)"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+  tags                    = merge(local.tags, { Name = "${local.identifier}-backup-copies" })
+
+  lifecycle {
+    precondition {
+      condition     = var.backup_region != data.aws_region.current.region
+      error_message = "backup_region must be another region than the database's: a copy in the same region does not survive losing it."
+    }
+  }
+}
+
+resource "aws_kms_alias" "backup_copies" {
+  count         = var.backup_region == null ? 0 : 1
+  region        = var.backup_region
+  name          = "alias/${local.identifier}-backup-copies"
+  target_key_id = aws_kms_key.backup_copies[0].key_id
+}
+
+resource "aws_db_instance_automated_backups_replication" "this" {
+  count                  = var.backup_region == null ? 0 : 1
+  region                 = var.backup_region
+  source_db_instance_arn = aws_db_instance.this.arn
+  kms_key_id             = aws_kms_key.backup_copies[0].arn
+  retention_period       = var.pitr_retention_days
+}
+
+# Daily snapshots kept snapshot_retention_days (35), by AWS Backup at 03:00 UTC
+# (after the 02:00 dump, before RDS's own 06:00 window), each copied to a vault
+# in the backup region and kept as long there. Both vaults are locked in
+# governance mode: a recovery point lives at least 7 and at most 35 days.
+resource "aws_backup_vault" "this" {
+  name          = local.identifier
+  kms_key_arn   = var.kms_key_id
+  force_destroy = local.conformance
+  tags          = local.tags
+}
+
+resource "aws_backup_vault" "copies" {
+  count         = var.backup_region == null ? 0 : 1
+  region        = var.backup_region
+  name          = "${local.identifier}-copies"
+  kms_key_arn   = aws_kms_key.backup_copies[0].arn
+  force_destroy = local.conformance
+  tags          = local.tags
+}
+
+resource "aws_backup_vault_lock_configuration" "this" {
+  count              = local.conformance ? 0 : 1
+  backup_vault_name  = aws_backup_vault.this.name
+  min_retention_days = 7
+  max_retention_days = 35
+}
+
+resource "aws_backup_vault_lock_configuration" "copies" {
+  count              = local.conformance || var.backup_region == null ? 0 : 1
+  region             = var.backup_region
+  backup_vault_name  = aws_backup_vault.copies[0].name
+  min_retention_days = 7
+  max_retention_days = 35
+}
+
+resource "aws_iam_role" "backup" {
+  name = "${local.identifier}-backup"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "backup.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+  tags = local.tags
+}
+
+resource "aws_iam_role_policy_attachment" "backup" {
+  role       = aws_iam_role.backup.name
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup"
+}
+
+resource "aws_backup_plan" "this" {
+  name = local.identifier
+
+  rule {
+    rule_name           = "daily"
+    target_vault_name   = aws_backup_vault.this.name
+    schedule            = "cron(0 3 * * ? *)"
+    start_window        = 60
+    completion_window   = 180
+    recovery_point_tags = local.tags
+
+    lifecycle {
+      delete_after = var.snapshot_retention_days
+    }
+
+    dynamic "copy_action" {
+      for_each = var.backup_region == null ? [] : [aws_backup_vault.copies[0].arn]
+      content {
+        destination_vault_arn = copy_action.value
+        lifecycle {
+          delete_after = var.snapshot_retention_days
+        }
+      }
+    }
+  }
+
+  tags = local.tags
+}
+
+resource "aws_backup_selection" "this" {
+  name         = local.identifier
+  plan_id      = aws_backup_plan.this.id
+  iam_role_arn = aws_iam_role.backup.arn
+  resources    = [aws_db_instance.this.arn]
 }
 
 locals {
