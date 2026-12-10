@@ -14,6 +14,7 @@ import {
   getCrashReportingDsn,
   PRIVACY_POLICY_URL,
   readLinuxPackageType,
+  refreshCrashReportTags,
 } from '../crash-reporting'
 
 function fakeTransport() {
@@ -159,6 +160,41 @@ describe('buildCrashReportTags (DSK-08)', () => {
     expect(buildCrashReportTags({ ...build, connection: null, workspaceCount: 0 })).toMatchObject({
       authType: 'unknown', providerType: 'unknown', hasCustomEndpoint: 'false', model: 'default', workspaceCount: '0',
     })
+  })
+})
+
+describe('refreshCrashReportTags (DSK-08)', () => {
+  const build = { edition: 'standard', arch: 'x64', platform: 'linux', packageType: 'deb', updateChannel: 'stable' }
+  // The tags of a first start: no connection yet
+  const atStart = () => buildCrashReportTags({ ...build, connection: null, workspaceCount: 1 })
+
+  it('tags a report with the connection set up after start: a custom endpoint is model custom', () => {
+    const event: { tags?: { [key: string]: unknown } } = { tags: { ...atStart(), extra: 'kept' } }
+    refreshCrashReportTags(event, () => buildCrashReportTags({
+      ...build,
+      connection: { authType: 'api_key', providerType: 'openai_compat', baseUrl: 'http://127.0.0.1:4000/v1', defaultModel: 'acme-finance-gpt-prod' },
+      workspaceCount: 1,
+    }))
+    expect(event.tags).toEqual({
+      edition: 'standard', arch: 'x64', packageType: 'deb', updateChannel: 'stable',
+      authType: 'api_key', providerType: 'openai_compat', hasCustomEndpoint: 'true', model: 'custom', workspaceCount: '1', extra: 'kept',
+    })
+    expect(JSON.stringify(event)).not.toContain('acme')
+  })
+
+  it('gives an event without tags the current ones', () => {
+    const event: { tags?: { [key: string]: unknown } } = {}
+    refreshCrashReportTags(event, atStart)
+    expect(event.tags).toEqual(atStart())
+  })
+
+  it('keeps the tags set at start before config is read, or when reading it fails', () => {
+    const before = { ...atStart() }
+    const event: { tags?: { [key: string]: unknown } } = { tags: { ...before } }
+    refreshCrashReportTags(event, null)
+    expect(event.tags).toEqual(before)
+    refreshCrashReportTags(event, () => { throw new Error('config.json is being written') })
+    expect(event.tags).toEqual(before)
   })
 })
 
