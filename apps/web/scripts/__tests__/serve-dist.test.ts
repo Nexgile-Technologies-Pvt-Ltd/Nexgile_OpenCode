@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Server } from 'bun'
 import { ASSET_CACHE_CONTROL, webHeadersTable, webSecurityHeaders } from '../../build/security-headers'
-import { builtFramesOrigin, sendableCode, startServeDist, type ServeDist } from '../serve-dist'
+import { builtFramesOrigin, refusedHandshakeStatus, sendableCode, startServeDist, type ServeDist } from '../serve-dist'
 
 const OPTIONS = { framesOrigin: 'http://127.0.0.1:5181', inlineScriptHashes: ['sha256-AAAA'], production: false }
 /** Longer than Bun's default idle timeout (10 s; it ends a quiet connection after about 12 s), which cut event streams through web:serve (SPC-18 local staging). */
@@ -70,6 +70,8 @@ beforeAll(async () => {
       if (url.pathname.endsWith('/rpc')) {
         // PLT-08's check: only the app origin may open the gateway
         if (headers.origin !== 'http://localhost:5180') return new Response('origin_not_allowed', { status: 403 })
+        // and a workspace the person cannot see answers as one that does not exist
+        if (url.pathname.includes('/workspaces/missing/')) return new Response('not_found', { status: 404 })
         seen.push({ method: 'UPGRADE', path: url.pathname + url.search, headers, body: '' })
         return server.upgrade(request, { data: { origin: headers.origin }, headers: { 'Sec-WebSocket-Protocol': 'nexgile.v1' } }) ? undefined : new Response('no', { status: 400 })
       }
@@ -302,6 +304,40 @@ describe('the gateway WebSocket through the proxy', () => {
     expect(events).not.toContain('open')
   })
 
+  test("a refused handshake keeps the gateway's status, as the production edge does; an unreachable platform is 502", async () => {
+    const status = async (base: string, path: string, origin: string) => {
+      const url = new URL(path, base)
+      const request = [`GET ${url.pathname} HTTP/1.1`, `Host: ${url.host}`, 'Connection: Upgrade', 'Upgrade: websocket', 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', `Origin: ${origin}`, '', ''].join('\r\n')
+      return await new Promise<string>((resolve, reject) => {
+        let data = ''
+        void Bun.connect({
+          hostname: url.hostname,
+          port: Number(url.port),
+          socket: {
+            open: socket => void socket.write(request),
+            data: (socket, chunk) => {
+              data += Buffer.from(chunk).toString('latin1')
+              const line = /^HTTP\/1\.1 (\d{3})/.exec(data)
+              if (line) {
+                socket.end()
+                resolve(line[1]!)
+              }
+            },
+            error: (_socket, error) => reject(error),
+          },
+        })
+      })
+    }
+    expect(await status(served.url, '/api/v1/orgs/o1/workspaces/w1/rpc', 'http://localhost:5199')).toBe('403')
+    expect(await status(served.url, '/api/v1/orgs/o1/workspaces/missing/rpc', 'http://localhost:5180')).toBe('404')
+    const down = startServeDist({ distDir: DIST, framesDir: FRAMES, platformUrl: 'http://127.0.0.1:9', port: 0, framesPort: 0 })
+    try {
+      expect(await status(down.url, '/api/v1/orgs/o1/workspaces/w1/rpc', 'http://localhost:5180')).toBe('502')
+    } finally {
+      await down.stop()
+    }
+  })
+
   test('the browser closing goes to the gateway', async () => {
     const { socket, done } = open({ Origin: 'http://localhost:5180' })
     await new Promise<void>(resolve => socket.addEventListener('open', () => resolve(), { once: true }))
@@ -324,6 +360,13 @@ describe('the frames site', () => {
 })
 
 describe('helpers', () => {
+  test("refusedHandshakeStatus: the status in Bun's client error, else 502", () => {
+    const failed = (status: string) => `WebSocket connection to 'ws://127.0.0.1:4100/api/v1/orgs/o/workspaces/w/rpc' failed: Expected 101 status code: ${status}`
+    expect(['401', '403', '404', '409', '429', '503'].map(code => refusedHandshakeStatus(failed(code)))).toEqual([401, 403, 404, 409, 429, 503])
+    // not a refusal status, no status, or no answer at all
+    expect([failed('200'), failed('302'), failed('4011'), 'connect ECONNREFUSED 127.0.0.1:4100', undefined].map(refusedHandshakeStatus)).toEqual([502, 502, 502, 502, 502])
+  })
+
   test('sendableCode: report-only codes become 1011', () => {
     expect([1000, 1001, 1008, 1011, 4001, 3000].map(sendableCode)).toEqual([1000, 1001, 1008, 1011, 4001, 3000])
     expect([1005, 1006, 1004, 1015, 999, 2000, 5000].map(sendableCode)).toEqual([1011, 1011, 1011, 1011, 1011, 1011, 1011])
