@@ -514,7 +514,7 @@ run "an_account_id_is_twelve_digits" {
 }
 
 # OPS-06: the daily dump at 02:00 UTC to the backup account's bucket, and the
-# monthly drill's job and its workflow role.
+# weekly drill's job and its workflow role.
 run "the_database_is_dumped_daily_and_the_drill_can_be_started" {
   command = plan
 
