@@ -2490,6 +2490,6 @@ describe('the workflows and the update key (DSK-15)', () => {
     expect(install.env.CELL_UPDATE_EXPECT).toBe("${{ inputs.release-artifacts && 'refused-signature' || '' }}")
     const cell = read('scripts', 'ci', 'linux-package-cell.sh')
     expect(cell).toContain('NEXGILE_E2E_UPDATE_EXPECT="$update_expect"')
-    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash) ;;")
+    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash|refused-copied-list) ;;")
   })
 })
