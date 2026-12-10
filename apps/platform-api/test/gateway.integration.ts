@@ -32,7 +32,7 @@ import type { AppDeps } from '../src/http/deps.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
 import { startPlatform } from '../src/main.ts'
 import { createGateway, type Gateway, type GatewayOptions } from '../src/modules/gateway/index.ts'
-import { cleanupGatewayConnections, countWorkspaceConnections } from '../src/modules/gateway/registry.ts'
+import { cleanupGatewayConnections, countWorkspaceConnections, STALE_AFTER_MS, TOUCH_INTERVAL_MS } from '../src/modules/gateway/registry.ts'
 import { registerWorkspaceActivitySource } from '../src/modules/runners/idle.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
 import type { RunnerEndpoint } from '../src/modules/runners/provider.ts'
@@ -435,7 +435,12 @@ describe('connection limits across two instances', () => {
     const open: RawWs[] = []
     for (let i = 0; i < 10; i++) {
       open.push(await opened(i % 2 ? gwB : gwA, owner, A(), i < 5 ? ws1 : ws2))
-      if (i === 4) w.clock.now += 61_000 // the per-person upgrade rate is 30 a minute; the clock moves, rows stay fresh
+      if (i === 4) {
+        // the per-person upgrade rate is 30 a minute; the clock moves, and the instances touch their rows as they do
+        // every TOUCH_INTERVAL_MS, so the rows stay fresh
+        w.clock.now += 61_000
+        for (const s of served) await s.gateway.touchTick()
+      }
     }
     const r = await refusedWith(gwB, owner, A(), ws1)
     expect([r.status, JSON.parse(r.body).error.details.reason, JSON.parse(r.body).error.details.limit]).toEqual([429, 'too_many_connections', 'user'])
@@ -454,6 +459,7 @@ describe('connection limits across two instances', () => {
     expect([full.status, JSON.parse(full.body).error.details.limit]).toEqual([429, 'workspace'])
     const other = await runningWorkspace(A(), [[ctx.members.A.editor, 'editor']])
     w.clock.now += 61_000
+    for (const s of served) await s.gateway.touchTick()
     open.push(await opened(gwB, ctx.members.A.editor, A(), other))
     open.push(await opened(gwA, ctx.members.A.editor, A(), other))
     const org = await refusedWith(gwB, ctx.members.A.editor, A(), other)
@@ -464,7 +470,7 @@ describe('connection limits across two instances', () => {
     await closeAll([...open, b])
   })
 
-  test("rows of an instance that stopped updating them (killed) stop counting 90 s after their last_seen_at", async () => {
+  test('rows of an instance that stopped updating them (killed) stop counting 25 s after their last_seen_at (OPS-08 L8: reconnect within 30 s)', async () => {
     const owner = ctx.members.A.owner
     const wsId = await runningWorkspace()
     const now = new Date(w.clock.now)
@@ -475,7 +481,11 @@ describe('connection limits across two instances', () => {
     }
     expect((await refusedWith(gwA, owner, A(), wsId)).status).toBe(429)
     expect(await countWorkspaceConnections(w.t.db, A(), wsId, new Date(w.clock.now))).toBe(10)
-    w.clock.now += 90_001
+    w.clock.now += 24_000
+    expect(await countWorkspaceConnections(w.t.db, A(), wsId, new Date(w.clock.now))).toBe(10)
+    expect(STALE_AFTER_MS).toBe(25_000)
+    expect(TOUCH_INTERVAL_MS * 2).toBeLessThan(STALE_AFTER_MS)
+    w.clock.now += 1_001
     expect(await countWorkspaceConnections(w.t.db, A(), wsId, new Date(w.clock.now))).toBe(0)
     const ok = await opened(gwA, owner, A(), wsId)
     // the daily clean-up closes them with 1006 at their last_seen_at
@@ -1180,7 +1190,7 @@ describe('lifecycle', () => {
     o = await ownOrg('life')
   })
 
-  test('an open connection keeps the workspace from the idle stop (rows touched every 30 s); once closed, the idle stop applies', async () => {
+  test('an open connection keeps the workspace from the idle stop (rows touched every 10 s); once closed, the idle stop applies', async () => {
     const id = await runningWorkspace(o.org.id, [], undefined, o.owner)
     const { ws } = await connect(gwA, o.owner, o.org.id, id)
     const conn = gwA.gateway.connections().find((c) => c.data.workspaceId === id)!
@@ -1241,7 +1251,7 @@ describe('lifecycle', () => {
     expect(activity[0].summary).toMatchObject({ connectionId: conn.id, closeCode: 1000, reason: 'browser_closed' })
   })
 
-  test('the daily clean-up deletes rows closed more than 30 days ago and closes rows no instance touched for 90 s with 1006', async () => {
+  test('the daily clean-up deletes rows closed more than 30 days ago and closes rows no instance touched for 25 s with 1006', async () => {
     const id = await runningWorkspace(o.org.id, [], undefined, o.owner)
     const at = w.clock.now
     const old = `gw-old-${++n}`
