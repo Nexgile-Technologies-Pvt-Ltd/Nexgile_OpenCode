@@ -59,6 +59,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [code-index.md](code-index.md) | SAG-07 | `CodeIndexSearchesFailing` (SAG-07); also rebuilding one workspace's index and the switch `specs.code_index` | ticket | 2026-12-02 |
 | [collector-dropping-data.md](collector-dropping-data.md) | OPS-04 | `CollectorDroppingData` | ticket | 2026-12-10 |
 | [comms-templates.md](comms-templates.md) | OPS-09 | started by people: status page and email texts for an incident's start, updates, resolved, planned maintenance and a security notice | n/a | 2026-12-03 |
+| [cost.md](cost.md) | OPS-08 | `EnvironmentCostAnomaly` (OPS-08): a day's cost over 150 percent of the week before, next to OPS-02's budget alerts | ticket | 2026-12-10 |
 | [data-breach.md](data-breach.md) | OPS-07 | started from security-incident.md when personal data may have been exposed: who decides, who is told and by when, the decision log (OPS-07) | at least SEV2 | 2026-12-03 |
 | [database.md](database.md) | OPS-04 | `DatabaseStorageCritical`, `DatabaseFailover`, `DatabasePoolWaiting` (page), `DatabaseStorageHigh`, `DatabaseConnectionsHigh`, `DatabaseCpuHigh` (ticket); `DatabasePoolWaiting` is PLT-02's, `DatabaseCpuHigh` is off until OPS-02 | page, ticket | 2026-12-10 |
 | [dr-drill-log.md](dr-drill-log.md) | OPS-06 | started by people: every restore drill and real restore, with the RPO and RTO achieved (OPS-06) | n/a | 2026-12-10 |

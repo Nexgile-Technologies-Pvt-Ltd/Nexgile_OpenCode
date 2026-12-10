@@ -1,0 +1,29 @@
+# Alerts as code for an environment's daily cost (OPS-08 step 6, docs/cloud/capacity-and-cost.md "Cost model"), next to
+# OPS-02's budget alerts (infra/tofu/modules/budgets: actual and forecast spend against the monthly budget, sent by the
+# provider). Prometheus rule format, as slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and, with
+# Docker, by promtool and infra/observability/alerts/tests/cost.test.yaml.
+#
+# `nexgile_environment_cost_daily_usd{env}` is the environment's cost of the last whole UTC day in US dollars, from the
+# provider's billing export filtered by the `nexgile:env` tag, written to the store about every hour (the value stays
+# the same all day). Until the billing export reaches the store (#580 D) the series does not exist and the rule has no
+# data, so it never fires.
+#
+# A day that cost more than 150 percent of the 7 days before it opens a ticket. An environment with less than a week
+# of history is left out (`last_over_time(...[1d] offset 7d)` must hold a value), so a new environment does not ticket
+# on its second day.
+
+groups:
+  - name: cost
+    rules:
+      - alert: EnvironmentCostAnomaly
+        expr: |
+          max by (env) (last_over_time(nexgile_environment_cost_daily_usd[1d]))
+            > 1.5 * max by (env) (avg_over_time(nexgile_environment_cost_daily_usd[7d] offset 1d))
+          and on (env) max by (env) (last_over_time(nexgile_environment_cost_daily_usd[1d] offset 7d)) >= 0
+        for: 1h
+        labels: { severity: ticket, owner: OPS-08, service: billing }
+        annotations:
+          title: Environment cost anomaly
+          summary: "Yesterday's cost of {{ $labels.env }} was more than 150 percent of its average over the 7 days before."
+          description: "{{ $labels.env }} cost {{ $value | printf \"%.2f\" }} US dollars yesterday. Find the service or tag that grew in the billing export before the monthly budget alert does."
+          runbook_url: docs/runbooks/cost.md

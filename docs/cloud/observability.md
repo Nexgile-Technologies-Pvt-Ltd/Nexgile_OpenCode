@@ -214,8 +214,8 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.runner.handshakes` | `runner_handshakes_total`, `runner_trust_record_mismatches_total` | `result`, `reason` | on main (OPS-04 M2, from RUN-01's and RUN-05's log events) |
 | `nexgile.db.server` | `db_server_connections`, `db_server_max_connections`, `db_server_database_size_bytes`, `db_server_storage_limit_bytes`, `db_server_start_time_seconds`, `db_server_in_recovery` | none (every api instance samples the server every 30 s; rules take `max()`) | on main (OPS-04 M2) |
 | `nexgile.coediting.propagation.duration` | `specs_collab_propagation_seconds` | none | on main (SPC-02) |
-| `nexgile.mcp.requests`, `nexgile.mcp.duration` | `mcp_requests_total`, `mcp_request_duration_seconds` | `tool` | not on main (HND-01) |
-| `nexgile.email.sent`, `nexgile.email.outbox.pending` | `emails_sent_total`, `email_outbox_pending` | `template`, `result` | not on main (PLT-12) |
+| `nexgile.mcp.requests`, `nexgile.mcp.duration` | `mcp_requests_total`, `mcp_tool_calls_total`, `mcp_tool_duration_ms` | `method`, `status`; `tool`, `outcome`, `client_kind`; `tool` | on main (HND-01) |
+| `nexgile.email.sent`, `nexgile.email.outbox.pending` | `emails_sent_total`, `email_outbox_pending`, `email_outbox_oldest_seconds` | `template`, `result` | on main (PLT-12; the oldest due message's age added by OPS-08) |
 | `nexgile.storage.errors`, `nexgile.storage.bytes` | `storage_errors_total`, `storage_bytes` | `op`, `class` | on main (PLT-17) |
 | `nexgile.backup.failures` | `backup_failures_total` | `kind` (`volume`, `volume_copy`, `volume_prune` from platform-api; `dump` from the dump job, `job="nexgile-backup"`) | on main (OPS-06 M1, the dump job M2) |
 | `nexgile.backup.last_success_timestamp` | `backup_last_success_timestamp` | `kind` (`volume`, `volume_copy` from platform-api; `dump` from the dump job) | on main (OPS-06 M1, the dump job M2) |
@@ -229,6 +229,7 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.capacity.rejected` | `capacity_rejected_total` | none | on main (OPS-13) |
 | `nexgile.abuse.signals` | `abuse_signals_total` | `rule`, `action` (the alerts: mining pages, the other rules open a ticket) | on main (OPS-13) |
 | `nexgile.abuse.detector.last_run` | `abuse_detector_last_run_timestamp`, `abuse_detector_last_success_timestamp`, `abuse_detector_enabled` | none (the alerts: no cycle for 15 minutes; a source failing for 10) | on main (OPS-13) |
+| `nexgile.cost.daily` | `nexgile_environment_cost_daily_usd` | `env` (the environment's cost of the last whole day from the billing export; the ticket `EnvironmentCostAnomaly` above 150 percent of the 7 days before) | rule on main (OPS-08); the series waits for the billing export (#580 D) |
 <!-- slo-metrics:end -->
 
 ## Pipeline
