@@ -204,6 +204,7 @@ const EXPECTED_CHANNELS: string[] = [
   'cloud-workspace:sync-repositories',
   'cloud-workspace:trust-repository',
   'cloud-workspace:untrust-repository',
+  'cloudAccount:listWorkspaces',
   'cloudSpecs:cancelSignIn',
   'cloudSpecs:changed',
   'cloudSpecs:getStatus',

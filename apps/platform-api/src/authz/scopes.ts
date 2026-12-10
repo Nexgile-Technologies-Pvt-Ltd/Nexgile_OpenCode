@@ -14,10 +14,10 @@
  * `specs.search` to `specs:read`: the search route (`GET /api/v1/orgs/:orgId/specs-search`) is the one REST route the
  * scope reaches.
  *
- * HND-05 adds the OAuth scope `workspaces:connect` (`workspace.connect`): the desktop app opening a cloud workspace
- * through the runner gateway. It is OAuth only (no API token connects a workspace) and first-party only
- * (`FIRST_PARTY_ONLY_OAUTH_SCOPES`: only Nexgile's own app may ask for it), and the gateway checks it itself; no
- * REST route names it.
+ * HND-05 adds the OAuth scope `workspaces:connect` (`workspace.connect`, and `workspace.list`): the desktop app opening a
+ * cloud workspace through the runner gateway, which checks the scope itself, after listing the workspaces it may open
+ * (`workspaces.list` names it). It is OAuth only (no API token connects a workspace) and
+ * first-party only (`FIRST_PARTY_ONLY_OAUTH_SCOPES`: only Nexgile's own app may ask for it).
  *
  * A route names the scopes that reach it (`scopes` in packages/platform-client), so an action in a scope's list
  * matters only on that scope's routes:
@@ -53,7 +53,8 @@ export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/
 export const OAUTH_SCOPE_ACTIONS = {
   'specs:read': SCOPES['specs:read'],
   'specs:write': SCOPES['specs:write'],
-  'workspaces:connect': ['workspace.connect'],
+  // the desktop lists the workspaces it may open (as `workspaces:write` includes `workspace.list`)
+  'workspaces:connect': ['workspace.list', 'workspace.connect'],
 } as const satisfies Record<OAuthScope, readonly Action[]>
 
 export function isScope(value: unknown): value is ApiTokenScope {

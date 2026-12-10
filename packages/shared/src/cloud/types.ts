@@ -43,3 +43,29 @@ export interface CloudSpecsStatus {
 export type CloudSpecsSignInResult =
   | { state: 'source_ready'; sourceSlug: string }
   | { state: 'blocked' | 'unreachable' | 'cancelled'; message?: string }
+
+/** The state of a cloud workspace as the desktop lists it (PLT-07's states, as `@nexgile/platform-client` names them). */
+export type CloudWorkspaceState = string
+
+/** A cloud workspace the signed-in person may open from the desktop (HND-05: `myAccess` owner, editor or viewer). */
+export interface CloudWorkspaceItem {
+  id: string
+  name: string
+  state: CloudWorkspaceState
+  role: 'owner' | 'editor' | 'viewer'
+}
+
+/** One organisation of the signed-in person with the cloud workspaces they may open (`cloudAccount:listWorkspaces`). */
+export interface CloudWorkspaceOrganisation {
+  id: string
+  slug: string
+  name: string
+  workspaces: CloudWorkspaceItem[]
+  /** The list could not be read for this organisation (for example its single sign-on is enforced): its message. */
+  error?: string
+}
+
+/** What `cloudAccount:listWorkspaces` answers: the address in force and each organisation's workspaces. */
+export type CloudWorkspaceList =
+  | { state: 'ok'; address: string; organisations: CloudWorkspaceOrganisation[] }
+  | { state: 'needs_sign_in' | 'unreachable' | 'no_address'; address: string | null; message?: string }

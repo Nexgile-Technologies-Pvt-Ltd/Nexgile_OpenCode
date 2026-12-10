@@ -112,6 +112,8 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   signOutCloudAccount: REPLACED,
   setCloudAddress: REPLACED,
   onCloudSpecsChanged: REPLACED,
+  // cloudAccount (1): the cloud workspaces the desktop may open (HND-05); the web app lists them itself
+  listCloudWorkspaces: REPLACED,
   // workItems (8): the desktop's Work items view runs items on this computer (HND-03); the web app has SPC-10's pages
   listWorkItems: REPLACED,
   getWorkItem: REPLACED,

@@ -358,6 +358,22 @@ describe('a token connection', () => {
   })
 })
 
+describe("the desktop's /api token (HND-05 step 7)", () => {
+  test('with workspaces:connect it lists the workspaces (myAccess tells which it may open); without it, 403 naming the scopes', async () => {
+    const person = await newEditor()
+    const wsId = await runningWorkspace([[person, 'editor']])
+    const withScope = await tokenFor(person, { resource: '/api', scopes: ['specs:read', 'workspaces:connect'] })
+    const list = await w.call(null, 'GET', `/api/v1/orgs/${A()}/workspaces?kind=interactive&limit=100`, undefined, { authorization: `Bearer ${withScope.token}` })
+    expect(list.status).toBe(200)
+    expect(list.body.items.find((x: any) => x.id === wsId)).toMatchObject({ id: wsId, myAccess: 'editor' })
+    const other = await newEditor()
+    const without = await tokenFor(other, { resource: '/api', scopes: ['specs:read'] })
+    const refused = await w.call(null, 'GET', `/api/v1/orgs/${A()}/workspaces`, undefined, { authorization: `Bearer ${without.token}` })
+    expect([refused.status, refused.body.error.code]).toEqual([403, 'forbidden'])
+    expect(refused.body.error.details.requiredScopes).toEqual(['workspaces:read', 'workspaces:connect'])
+  })
+})
+
 describe('the end of a token connection', () => {
   test('revoking the grant on Connected apps closes its connections with 4106 within 5 s; the next handshake with its token is refused', async () => {
     const person = await newEditor()

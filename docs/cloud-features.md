@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-911 channels.
+912 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 715 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 142 | |
+| Not offered | 143 | |
 
 ### Planned, by issue
 
@@ -1921,6 +1921,16 @@ Not offered:
 | `cloudSpecs:signOutAccount` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
 | `cloudSpecs:setAddress` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
 | `cloudSpecs:changed` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+
+### cloudAccount
+
+1 channels: 0 work, 1 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `cloudAccount:listWorkspaces` | The desktop app's list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself. |
 
 ### workItems
 

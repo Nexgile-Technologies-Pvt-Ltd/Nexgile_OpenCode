@@ -3274,12 +3274,14 @@
         "security": [
           {
             "bearerAuth": [
-              "workspaces:read"
+              "workspaces:read",
+              "workspaces:connect"
             ]
           }
         ],
         "x-required-scopes": [
-          "workspaces:read"
+          "workspaces:read",
+          "workspaces:connect"
         ],
         "parameters": [
           {

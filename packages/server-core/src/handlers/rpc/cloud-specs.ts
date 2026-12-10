@@ -1,6 +1,7 @@
 /**
  * Settings → Account → Nexgile Cloud (HND-03, #435): the `cloudSpecs:*` channels, all local only. The cloud account of
  * this computer (`cloud/cloud-account.ts`) and each workspace's `nexgile-specs` source (`cloud/cloud-specs-source.ts`).
+ * HND-05 (#470) adds `cloudAccount:listWorkspaces`, the cloud workspaces the account may open.
  *
  * Every change pushes `cloudSpecs:changed` (the workspace's id, or null for the account) and, when a workspace's
  * sources changed, `sources:changed`, so Settings, the sources list and Work items reload.
@@ -9,7 +10,7 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
-import type { CloudSpecsSignInResult, CloudSpecsStatus } from '@nexgile/shared/cloud/types'
+import type { CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { nexgileCloudAccount } from '../../cloud/cloud-account'
@@ -22,6 +23,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudSpecs.SIGN_OUT,
   RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT,
   RPC_CHANNELS.cloudSpecs.SET_ADDRESS,
+  RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
 ] as const
 
 /** Called when a workspace signed in to the cloud (the work items outbox sends what waits). */
@@ -125,4 +127,7 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
     pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, null)
     return status
   })
+
+  // HND-05: the cloud workspaces the account may open (Settings' Cloud workspaces row, the Add workspace step)
+  server.handle(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES, async (): Promise<CloudWorkspaceList> => service.listWorkspaces())
 }
