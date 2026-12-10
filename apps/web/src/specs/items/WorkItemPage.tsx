@@ -56,6 +56,7 @@ import {
   PRIORITY_KEYS,
   reapply,
   SOURCE_KEYS,
+  sourceWords,
   STATUS_KEYS,
   taskOwned,
   type ItemChange,
@@ -454,16 +455,19 @@ export function WorkItemView(props: WorkItemViewProps) {
         <h2 id={id('talk-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.discussion')}</h2>
         {comments.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.noComments')}</p>}
         <ol className="flex flex-col gap-3">
-          {comments.map(c => (
-            <li key={c.id} className="flex flex-col gap-1 rounded-md border border-border p-3" data-item-comment={c.id}>
-              <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
-                <span className="font-medium text-foreground" {...nameProps(c.authorName ?? t('specs.workItems.formerMember'))} />
-                {c.source !== 'person' && <span className="rounded bg-accent/10 px-1">{t(SOURCE_KEYS[c.source])}</span>}
-                <time dateTime={c.createdAt}>{relativeTime(c.createdAt, now, locale) ?? ''}</time>
-              </p>
-              <CommentMarkdown body={c.body} mentionLabel={name => name} />
-            </li>
-          ))}
+          {comments.map((c) => {
+            const commentSource = sourceWords(c)
+            return (
+              <li key={c.id} className="flex flex-col gap-1 rounded-md border border-border p-3" data-item-comment={c.id}>
+                <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
+                  <span className="font-medium text-foreground" {...nameProps(c.authorName ?? t('specs.workItems.formerMember'))} />
+                  {c.source !== 'person' && <span className="rounded bg-accent/10 px-1" data-item-comment-source={c.source}>{t(commentSource.key, commentSource.values)}</span>}
+                  <time dateTime={c.createdAt}>{relativeTime(c.createdAt, now, locale) ?? ''}</time>
+                </p>
+                <CommentMarkdown body={c.body} mentionLabel={name => name} />
+              </li>
+            )
+          })}
         </ol>
         {rights.comment && (
           <form
@@ -488,11 +492,12 @@ export function WorkItemView(props: WorkItemViewProps) {
           {events.map(event => {
             const words = historyWords(event, t, person)
             const pr = githubSourceRef(event)
-            const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) ?? t('specs.workItems.formerMember') : pr ? t('specs.prs.historySource', { pr }) : t(SOURCE_KEYS[event.source])
+            const source = sourceWords(event)
+            const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) ?? t('specs.workItems.formerMember') : pr ? t('specs.prs.historySource', { pr }) : t(source.key, source.values)
             return (
               <li key={event.id} className="flex flex-wrap items-baseline gap-x-2" data-item-event={event.field} data-item-event-source={event.source}>
                 <span className="font-medium" {...nameProps(who)} />
-                {event.actorUserId && event.source !== 'person' && <span className="rounded bg-accent/10 px-1">{t(SOURCE_KEYS[event.source])}</span>}
+                {event.actorUserId && event.source !== 'person' && <span className="rounded bg-accent/10 px-1" data-item-event-via={event.source}>{t(source.key, source.values)}</span>}
                 <span className="min-w-0 break-words">{t(words.key, words.values)}</span>
                 <time dateTime={event.at} className="text-foreground/70">{relativeTime(event.at, now, locale) ?? ''}</time>
               </li>

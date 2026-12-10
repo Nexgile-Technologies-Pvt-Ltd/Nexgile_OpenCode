@@ -9998,6 +9998,7 @@
   "specs.workItems.source.automation": "Automation",
   "specs.workItems.source.github": "GitHub",
   "specs.workItems.source.mcp": "MCP",
+  "specs.workItems.source.mcpClient": "via {{client}}",
   "specs.workItems.source.person": "Person",
   "specs.workItems.source.system": "Nexgile",
   "specs.workItems.source.tasksMd": "tasks.md",
