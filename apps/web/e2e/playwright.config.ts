@@ -12,7 +12,9 @@
  *   `cloud:status`. Stopping sends SIGTERM, so cloud:dev stops its host services.
  * - Tests isolate by organisation (the `org` fixture), so two workers in CI share one stack.
  * - Tags: `@smoke` (runs first), `@nightly` (real GitHub and a real model only), `@slow`,
- *   `@phase4` (SPC-18's journey), `@quarantine` (flaky, kept out of the required job).
+ *   `@phase4` (SPC-18's journey), `@quarantine` (flaky, kept out of the required job), `@perf` (a runtime
+ *   budget: CI runs these on the built app in Chromium, in the security job's built-app stack, not on the stack
+ *   jobs' development server).
  * - Projects: `chromium`, `firefox` and `webkit` (desktop, 1280 px) run every file but `touch.e2e.ts`;
  *   `mobile-chromium` (Pixel 7 at 390 × 844) and `mobile-webkit` (iPhone 13) run `accessibility.e2e.ts` and
  *   `touch.e2e.ts` (WEB-12); `edge` (Microsoft Edge) only with `NEXGILE_E2E_EDGE=1`, in the nightly run.

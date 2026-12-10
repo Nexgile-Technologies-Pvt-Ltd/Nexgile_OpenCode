@@ -13,8 +13,9 @@
  * - Details are text: an `img` tag with `onerror` in an event's `details` (by `page.route`: no PLT-10 action records
  *   a name) and in the real user agent of a rename (the organisation renamed to the same tag through the platform
  *   client) shows literally in the list and the details; the test fails on any `dialog`.
- * - A new organisation lists only its own creation; 10,000 events (`page.route`, 25 a page) page with each page
- *   shown within 300 ms of its answer.
+ * - A new organisation lists only its own creation; 10,000 events (`page.route`, 25 a page) page by cursor, each row
+ *   once and in order. `@perf`: each page shows within 300 ms of its answer, on the built app in Chromium (CI's
+ *   built-app step; the development server's unbundled modules are not what the budget is for).
  * - Tenant isolation: as a member of this organisation, Globex Dev's settings pages are the not-found page, and its
  *   `usage.summary`, `audit.list`, `audit.export` and service-token list answer 404 with no data.
  * - An editor does not see the page. axe on the page and the details at 1280 px and 390 px.
@@ -307,13 +308,11 @@ test('details are text: an img tag in details and in a real user agent shows lit
   await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') }).locator('p')).toHaveText(XSS)
 })
 
-test('a new organisation lists only its own creation; 10,000 events page with each page shown within 300 ms', async ({ page, org }, testInfo) => {
-  await page.goto(auditPage(org))
-  await expect(rows(page)).toHaveCount(1)
-  expect(await shownActions(page)).toEqual(['org.created'])
-  await expect(rows(page).locator('[data-audit-actor]')).toHaveText('Olivia Owner')
-
-  // 10,000 generated events, 25 a page by cursor
+/**
+ * 10,000 generated events behind the audit route, 25 a page by cursor: the page reloads on them and "Load more" reads
+ * 40 pages. Each entry of the answer is the time in ms from that page's answer to its rows on screen.
+ */
+async function pageThroughGeneratedEvents(page: Page, org: TestOrg): Promise<{ pages: number; msAfterAnswer: number[] }> {
   const total = 10_000
   const base = Date.parse('2026-11-30T12:00:00Z')
   const event = (i: number) => ({
@@ -339,7 +338,7 @@ test('a new organisation lists only its own creation; 10,000 events page with ea
   await page.reload()
   await expect(rows(page)).toHaveCount(25)
   const pages = 40
-  const times: number[] = []
+  const msAfterAnswer: number[] = []
   const more = page.getByRole('button', { name: en('web.settings.table.loadMore') })
   for (let p = 2; p <= pages; p++) {
     const answered = page.waitForResponse(r => new URL(r.url()).pathname === `/api/v1/orgs/${org.id}/audit-events` && new URL(r.url()).searchParams.get('cursor') === String((p - 1) * 25))
@@ -347,12 +346,36 @@ test('a new organisation lists only its own creation; 10,000 events page with ea
     await answered
     const start = Date.now()
     await page.waitForFunction(n => document.querySelectorAll('[data-settings-table="audit"] tbody tr').length >= n, p * 25, { polling: 'raf' })
-    times.push(Date.now() - start)
+    msAfterAnswer.push(Date.now() - start)
   }
-  await writeFile(testInfo.outputPath('audit-paging-ms.json'), JSON.stringify({ pages, rows: pages * 25, msAfterAnswer: times }))
-  expect(Math.max(...times), `ms from each answer to its rows: ${times.join(', ')}`).toBeLessThan(300)
+  return { pages, msAfterAnswer }
+}
+
+test('a new organisation lists only its own creation; 10,000 events page by cursor, each row once and in order', async ({ page, org }) => {
+  await page.goto(auditPage(org))
+  await expect(rows(page)).toHaveCount(1)
+  expect(await shownActions(page)).toEqual(['org.created'])
+  await expect(rows(page).locator('[data-audit-actor]')).toHaveText('Olivia Owner')
+
+  const { pages } = await pageThroughGeneratedEvents(page, org)
   await expect(rows(page)).toHaveCount(pages * 25)
+  await expect(rows(page).first().locator('[data-audit-summary]')).toHaveText('{"n":0}')
   await expect(rows(page).last().locator('[data-audit-summary]')).toHaveText(`{"n":${pages * 25 - 1}}`)
+})
+
+// The budget is the built app's (the production bundle people get): CI runs @perf against `cloud:dev --web=dist` in
+// Chromium, not on the stack jobs' Vite development server, whose unbundled modules are not what the budget measures;
+// on a development server (Vite's client script in the page) it skips
+test('@perf 10,000 events: each page of 25 shows within 300 ms of its answer', async ({ page, org, browserName }, testInfo) => {
+  test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
+  await page.goto(auditPage(org))
+  test.skip(await page.locator('script[src="/@vite/client"]').count() > 0, 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  await expect(rows(page)).toHaveCount(1)
+  const { pages, msAfterAnswer } = await pageThroughGeneratedEvents(page, org)
+  await writeFile(testInfo.outputPath('audit-paging-ms.json'), JSON.stringify({ pages, rows: pages * 25, msAfterAnswer }))
+  console.log(`[web-18] audit paging (${testInfo.project.name}): slowest page ${Math.max(...msAfterAnswer)} ms after its answer over ${pages - 1} pages`)
+  expect(Math.max(...msAfterAnswer), `ms from each answer to its rows: ${msAfterAnswer.join(', ')}`).toBeLessThan(300)
+  await expect(rows(page)).toHaveCount(pages * 25)
 })
 
 test('tenant isolation: Globex Dev\'s pages are the not-found page, and its calls answer 404 with no data', async ({ page, org }) => {
