@@ -8,7 +8,7 @@
 f78077472a1d11a8527bdd3cb5c557dd4e860de5:apps/web/src/specs/__tests__/paths.test.ts:generic-api-key:40
 # A made-up signed-link token of the subprocessor list test (OPS-14); gitleaks:allow since.
 c0cb96d988741321bcbb114924b96d625b77d68a:apps/web/src/legal/__tests__/subprocessor-list.test.ts:generic-api-key:10
-# `key_algorithm = "EC_prime256v1"`, a certificate's algorithm name, not a key; OPS-02 moved it to a local in 7e17ce8.
+# The key_algorithm value EC_prime256v1, a certificate's algorithm name, not a key; OPS-02 moved it to a local in 7e17ce8.
 7fddda8bee8fdce4e586421e23644f783ff3cc42:infra/tofu/modules/dns-tls/aws/main.tf:generic-api-key:58
 a2350bf56c6dc3052fd42909338dedf5c4355b20:infra/tofu/modules/dns-tls/aws/main.tf:generic-api-key:39
 # `password_type = "VAULT_SECRET"`, the name of where the password is read from, not a password; moved to a local in 7e17ce8.
@@ -24,3 +24,6 @@ f69212e60bc7f2ec2bb6e6bade8640ab777e40dc:apps/platform-api/src/specs/checks/__te
 # `'sk-0123456789abcdefXYZ'` and a call that names getApiKey, in the credential-at-rest test of the runner (WEB-06); gitleaks:allow since.
 4144af6128417a22394ee33f535df524dfbceab7:apps/cloud-runner/src/__tests__/credential-at-rest.integration.test.ts:generic-api-key:91
 4144af6128417a22394ee33f535df524dfbceab7:apps/cloud-runner/src/__tests__/credential-at-rest.integration.test.ts:generic-api-key:186
+# This file's own line 11 in 9cf5b98 quoted that assignment in its comment, which the generic rule reads as a key; the
+# comment no longer quotes it.
+9cf5b98c2efe47b1b49b69739010c1cbfd08abe7:.gitleaksignore:generic-api-key:11
