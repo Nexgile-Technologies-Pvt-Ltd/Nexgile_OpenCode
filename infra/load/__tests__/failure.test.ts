@@ -44,3 +44,48 @@ describe('tabs', () => {
     expect(slowestReconnect([])).toBe(0)
   })
 })
+
+describe('L5 soak', () => {
+  test('30% of L1, L2 and L3, at most 8 tabs a person', async () => {
+    const { planL5 } = await import('../scenarios/L5-soak.ts')
+    expect(planL5(1)).toMatchObject({ ratePerSecond: 60, runners: 30, tabs: 600, tabPeople: 75, turnEverySeconds: 30 })
+    expect(planL5(0.05)).toMatchObject({ ratePerSecond: 3, runners: 2, tabs: 30, tabPeople: 4 })
+  })
+
+  test('warm-up is the first hour, or a quarter of a shorter run; averages over 10 minutes at 24 h', async () => {
+    const { soakWindows } = await import('../scenarios/L5-soak.ts')
+    expect(soakWindows(86_400_000)).toEqual({ warmupMs: 3_600_000, averageMs: 600_000 })
+    expect(soakWindows(1_800_000)).toEqual({ warmupMs: 450_000, averageMs: 120_000 })
+  })
+
+  test('growth compares the average after the warm-up with the average at the end', async () => {
+    const { growth } = await import('../scenarios/L5-soak.ts')
+    const samples = Array.from({ length: 100 }, (_, i) => ({ at: i * 1000, value: i < 50 ? 100 : 112 }))
+    expect(growth(samples, 10_000, 99_000, 10_000)).toBeCloseTo(0.12, 5)
+    expect(growth([], 0, 10, 5)).toBeNull()
+  })
+})
+
+describe('the soak ruler', () => {
+  test('counts SLO alerts only: the alerting rules with an slo label', async () => {
+    const { sloAlertNames, rulerConfig } = await import('../driver/ruler.ts')
+    const names = sloAlertNames()
+    expect(names).toContain('ApiAvailabilityBudgetBurnFast')
+    expect(names).not.toContain('ApiServerErrors')
+    const config = rulerConfig('127.0.0.1:4101')
+    expect(config).toContain('job_name: nexgile-platform-api')
+    expect(config).toContain('credentials_file: /etc/ruler/token')
+    expect(config).not.toMatch(/credentials: /)
+  })
+
+  test('an alert that was firing at any point of the window counts once', async () => {
+    const { firedSloAlerts } = await import('../driver/ruler.ts')
+    let asked = ''
+    const fake = (async (url: string) => {
+      asked = new URL(url).searchParams.get('query') ?? ''
+      return new Response(JSON.stringify({ data: { result: [{ metric: { alertname: 'ApiLatencyP95' } }] } }))
+    }) as unknown as typeof fetch
+    expect(await firedSloAlerts('http://r', { start: new Date(0), end: new Date(60_000) }, fake)).toEqual(['ApiLatencyP95'])
+    expect(asked).toContain('ALERTS{alertstate="firing", slo!=""}')
+  })
+})

@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { LoadResult } from '../result.ts'
-import { isProductionHost, NOT_YET, parseDuration, parseRunArgs, productionRefusal, runLoad, SCENARIO_RUNNERS, withGenerators, type Generator, type GeneratorProvisioner, type RunDeps } from '../run.ts'
+import { SCENARIOS } from '../result.ts'
+import { isProductionHost, parseDuration, parseRunArgs, productionRefusal, runLoad, SCENARIO_RUNNERS, withGenerators, type Generator, type GeneratorProvisioner, type RunDeps } from '../run.ts'
 import type { Scenario } from '../scenarios/types.ts'
 
 const dirs: string[] = []
@@ -89,21 +90,13 @@ describe('production is refused', () => {
   })
 })
 
-describe('what M1 does not run yet', () => {
-  it('staging says what it needs; L5 to L7 and GA say when they arrive', async () => {
+describe('what runs where', () => {
+  it('staging says what it needs from #580; every scenario runs locally', async () => {
     const d = deps({ env: PROD })
     expect((await runLoad(['--scenario', 'L1', '--env', 'staging'], d)).code).toBe(1)
-    expect(d.lines[0]).toContain('staging runs arrive with OPS-08 M2; they need:')
+    expect(d.lines[0]).toContain('staging runs wait for #580 A; they need:')
     expect(d.lines[0]).toContain('NEXGILE_LOAD_USER_PASSWORD')
-    for (const id of ['L4', 'L8', 'L9'] as const) {
-      expect(NOT_YET[id]).toBeUndefined()
-      expect(SCENARIO_RUNNERS[id]).toBeDefined()
-    }
-    for (const id of ['L5', 'L6', 'L7', 'GA']) {
-      const x = deps()
-      expect((await runLoad(['--scenario', id, '--env', 'local'], x)).code).toBe(1)
-      expect(x.lines[0]).toMatch(/OPS-08 M[23]|HND-01/)
-    }
+    for (const id of SCENARIOS) expect(SCENARIO_RUNNERS[id]).toBeDefined()
   })
 })
 

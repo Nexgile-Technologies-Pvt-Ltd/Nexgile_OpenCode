@@ -81,7 +81,10 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | L4 Wake storm | 100 stopped workspaces woken within 60 s; then the cap lowered to admit half | 5 woken within 3 s; cap admits 2 | wake p50 ≤ 20 s, p95 ≤ 45 s, every wake connects, refusals at the cap `capacity_full` in < 1 s |
 | L9 Events, mail and files | 50 runners × 2 events/s; 20 uploads/s of 1 MB | 3 runners; 1 upload/s | events accepted p95 ≤ 200 ms, notification on the person's stream p95 ≤ 5 s, none missing, oldest email in the outbox ≤ 2 min, upload ready p95 ≤ 5 s, none failed, storage use equal to its objects |
 | L8 Failure | L1's rate and 1,600 tabs; one API instance killed, then one runner host with a thread turn on each runner | 10 requests/s, 80 tabs on 5 runners | API errors back to normal ≤ 30 s and tabs reconnected ≤ 30 s after the API kill; no turn lost on the killed host |
-| L5 to L7, GA | soak, co-editing, MCP, GA | M2 and M3 | see `budgets.json` |
+| L5 Soak | 30% of L1, L2 and L3 together for 24 h | 30 min: 3 requests/s, 30 tabs, 2 runners | after the warm-up no service's memory grows > 10%, no SLO alert fires, no runner leaks, none still running 2 min after the stop |
+| L6 Co-editing | 200 documents with 10 editors and 5 with 25, 1 edit/s each | 10 documents of 10 and 1 of 25 (125 editors) | edit propagation p95 ≤ 500 ms, every client's final document equal to the server's |
+| L7 MCP | 100 clients, 2 requests/s each (list, get, update status of work items) | 5 clients | p95 ≤ 300 ms, errors < 0.1% |
+| GA | five times L1, L2, L3 and L6 | M3 | see `budgets.json` |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -126,6 +129,30 @@ result shows it as "not checked locally".
   `ready`. Afterwards `storage.usage` must equal the sum of the counted objects, before and after the run's
   attachments and work items are deleted. In staging the internal listener is not public, so L9 runs from inside the
   cluster (#580 A).
+- **L5** runs L1's mix at 30% of its rate, 30% of L2's tabs (each reopening as the web app does) and 30% of L3's
+  runners with a turn every 30 s, together. The first hour (a quarter of a shorter run) is warm-up; each service's
+  memory is averaged over a window just after it and over the run's last window (2 minutes locally, 10 in staging),
+  platform-api's from the store and each load runner's from `docker stats`. Locally the SLO alerts are OPS-04's own
+  rules evaluated by a ruler the run starts (`driver/ruler.ts`: the alert drill's pinned Prometheus image, every PromQL
+  rule the deploy loads, scraping platform-api's internal `/metrics` with the metrics token from a file of mode 0600);
+  an alerting rule with an `slo` label that fired at any point after the warm-up fails the run. At the end the run
+  closes every tab, stops its workspaces and checks 2 minutes later that none of the load runners still runs.
+- **L6** opens each editor as the web app does: `@nexgile/spec-editor`'s own collaboration provider on a socket with
+  the person's cookie and the web origin, a new single-use ticket per connection (`driver/coediting.ts`). Every editor
+  owns one line of its document (project `LOADC`, a spec per document made per run) and rewrites it once a second, so
+  the document keeps its size. An edit is timed from the moment it is made to the moment the last other editor of the
+  document holds it; one that has not reached them all 15 s after the load is lost, and the percentiles are then not
+  measured. At the end a fresh client per document syncs the server's copy, and every editor's Markdown and state
+  vector must hash like it; the stored Markdown (SPC-02's materializer) is compared too. People hold at most 10
+  sockets each (SPC-02 allows 20 per person and instance), never two in one document.
+- **L7** gives each client a load person, a personal API token of its own for the run (`specs:read`, `specs:write`,
+  revoked at the end; it stays in memory) and 4 work items assigned to that person in project `LOADM`. It calls
+  `/mcp` as a stateless MCP client (`driver/mcp.ts`: `initialize`, then `tools/call`) in a fixed mix: lists, reads
+  and one status change in five, flipping between in progress and in review. HND-01's limits are far under L7's rate
+  (600 tool calls and 60 changes an hour per token, 1,200 requests an hour per person, 600 a minute per address, against
+  7,200 an hour per client): the run refuses to start where they would be measured instead of the endpoint. Locally
+  `PLATFORM_RATE_LIMIT_FACTOR` (100) lifts them; staging needs the `MCP_*` settings raised for the run and the
+  generators spread over 20 addresses or more (#580 A).
 
 ## The fake model
 
@@ -158,6 +185,9 @@ locally, 45 s in staging, `NEXGILE_LOAD_SETTLE_SECONDS`).
 | L1 | the busiest API instance's CPU as a share of its vCPUs (`process_cpu_seconds_total`; the threshold), and, recorded, the API's own p95, its largest memory and the database's connections |
 | L2 | the gateway's added latency p95 (`gateway_relay_latency_seconds`; the threshold), memory per open connection (the API's resident memory with every connection open less before the first), connections held |
 | L3 | runners running at the most, the gateway's task start p95; locally also each runner container's memory and CPU from `docker stats` (`driver/containers.ts`) |
+| L5 | platform-api's memory over the two windows (`process_resident_memory_bytes`; the growth threshold with each runner's from `docker stats`), and locally the ruler's `ALERTS` |
+| L6 | the server's propagation p95 (`specs_collab_propagation_seconds`), apply and store p95, refused updates, store failures, sockets held, the API's CPU and memory |
+| L7 | the server's tool call p95 (`mcp_tool_duration_ms`), tool calls and those that failed (`mcp_tool_calls_total`), the API's CPU and memory |
 
 A metric the store cannot give (no series, a failed query, no store) is recorded under `notCollected` with why, never as
 zero. After the check the run adds one Grafana annotation from its start to its end, tagged `load`, its scenario and

@@ -46,22 +46,26 @@
       "thresholds": [
         { "id": "memory-growth", "metric": "soak.memory_growth.max_ratio", "op": "<=", "value": 0.1, "unit": "ratio", "source": "server", "describe": "largest memory growth of a service after the first hour" },
         { "id": "slo-alerts", "metric": "soak.slo_alerts", "op": "==", "value": 0, "unit": "count", "source": "server", "describe": "SLO alerts fired" },
-        { "id": "runner-leaks", "metric": "soak.running_runners_diff", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "running runners minus the expected count at the end" }
-      ]
+        { "id": "runner-leaks", "metric": "soak.running_runners_diff", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "running runners minus the expected count at the end" },
+        { "id": "runners-stopped", "metric": "soak.runners_left_after_stop", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "load runners still running 2 minutes after the run stopped them" }
+      ],
+      "record": ["soak.memory_growth.api_ratio", "soak.rules_in_error", "api.latency.p95_ms", "api.errors.ratio", "api.requests", "gateway.rpc_rtt.p95_ms", "gateway.rpc_failed", "gateway.reconnects", "runners.turns", "runners.turns_completed", "runners.turns_failed"]
     },
     "L6": {
       "title": "Co-editing: 200 documents with 10 editors and 5 with 25, 1 edit/s per editor",
       "thresholds": [
         { "id": "propagation-p95", "metric": "coediting.propagation.p95_ms", "op": "<=", "value": 500, "unit": "ms", "source": "driver", "describe": "edit propagation p95" },
         { "id": "diverged", "metric": "coediting.diverged_clients", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "clients whose final document hash differs" }
-      ]
+      ],
+      "record": ["coediting.documents", "coediting.editors", "coediting.edits_sent", "coediting.edits_propagated", "coediting.edits_lost", "coediting.achieved_edits_per_second", "coediting.propagation.p50_ms", "coediting.propagation.p99_ms", "coediting.propagation.max_ms", "coediting.socket_closes", "coediting.stored_differs", "coediting.propagation_server.p95_ms", "coediting.apply_server.p95_ms", "coediting.persist_server.p95_ms", "coediting.rejected_server", "coediting.connections_server_max", "api.cpu_cores_max", "api.memory_max_bytes", "driver.loop_lag.p95_ms"]
     },
     "L7": {
       "title": "MCP: 100 clients, 2 requests/s each",
       "thresholds": [
         { "id": "mcp-p95", "metric": "mcp.latency.p95_ms", "op": "<=", "value": 300, "unit": "ms", "source": "driver", "describe": "MCP latency p95" },
         { "id": "mcp-errors", "metric": "mcp.errors.ratio", "op": "<", "value": 0.001, "unit": "ratio", "source": "driver", "describe": "MCP errors" }
-      ]
+      ],
+      "record": ["mcp.clients", "mcp.calls", "mcp.errors", "mcp.achieved_per_second", "mcp.latency.p50_ms", "mcp.latency.p99_ms", "mcp.list_work_items.p95_ms", "mcp.get_work_item.p95_ms", "mcp.update_work_item_status.p95_ms", "mcp.tool_duration_server.p95_ms", "mcp.tool_calls_server", "mcp.tool_failures_server", "api.cpu_cores_max", "driver.loop_lag.p95_ms"]
     },
     "L8": {
       "title": "Failure: L1 plus L2, then one API instance and one runner host killed",
