@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { hostname } from 'node:os'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { homedir, hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -251,5 +251,77 @@ test.describe('the capture endpoint (DSK-08)', () => {
     await throwRendererError(app.window, 'e2e-renderer-after-off')
     await app.window.waitForTimeout(20_000)
     expect(capture.envelopes.slice(before)).toEqual([])
+  })
+
+  /**
+   * DSK-08's Windows check on CI (#580 E keeps the check on a real Windows 11 machine): the `windows-spaced-profile`
+   * job of test.yml makes the Windows user named in NEXGILE_E2E_SPACED_USER ("Asha Rao") and runs this case as that
+   * user, with the real profile (`C:\Users\Asha Rao`) as the app's home. The log and crash folders are under that
+   * profile and main.log is written there; the events a main error, a renderer error and a renderer crash send name
+   * neither the user nor `C:\Users\` (the JSON parts; a minidump is binary and Sentry reads it server-side).
+   */
+  test('under a Windows profile whose user name has a space, logs and crash dumps go to its folders and events name neither', async ({ launch, profile }) => {
+    const spacedUser = process.env.NEXGILE_E2E_SPACED_USER ?? ''
+    test.skip(process.platform !== 'win32' || !spacedUser, 'the windows-spaced-profile job of test.yml runs this as a Windows user whose name has a space')
+    test.setTimeout(300_000)
+    expect(spacedUser).toContain(' ')
+    expect(userInfo().username).toBe(spacedUser)
+    const realHome = homedir()
+    expect(realHome.toLowerCase().endsWith(`\\users\\${spacedUser.toLowerCase()}`)).toBe(true)
+
+    // The real profile is the app's home here (the fixture's stand-in home would hide the name from the redaction)
+    const app = await launch({ env: { NEXGILE_SENTRY_DSN: capture.dsn, USERPROFILE: realHome, HOME: realHome } })
+    await enterWithoutConnection(app.window)
+    await app.window.getByTestId('crash-reporting-consent').getByRole('button', { name: 'Send crash reports' }).click()
+    await expect.poll(() => savedConsent(profile.configDir)).toBe('granted')
+    await openPrivacySettings(app.window)
+    const crashReportId = (await app.window.getByTestId('crash-report-id').textContent())?.trim() ?? ''
+
+    const folders = await app.app.evaluate(({ app: electronApp }) => ({
+      home: electronApp.getPath('home'),
+      userData: electronApp.getPath('userData'),
+      logs: electronApp.getPath('logs'),
+      crashDumps: electronApp.getPath('crashDumps'),
+    }))
+    console.log(`[DSK-08] Windows user "${userInfo().username}", home ${realHome}, folders ${JSON.stringify(folders)}`)
+    for (const [name, folder] of Object.entries({ userData: folders.userData, logs: folders.logs, crashDumps: folders.crashDumps })) {
+      expect({ name, spaced: folder.includes(spacedUser) }).toEqual({ name, spaced: true })
+    }
+
+    const notes = `${realHome}\\project\\notes.md`
+    await app.app.evaluate((_electron, text) => { setTimeout(() => { void Promise.reject(new Error(text)) }, 0) }, `e2e-spaced-main: could not open ${notes}`)
+    await app.window.evaluate((text) => { setTimeout(() => { throw new Error(text) }, 0) }, `e2e-spaced-renderer: could not open ${notes}`)
+
+    const jsonParts = (envelope: string) => envelope.split('\n').filter(line => { try { JSON.parse(line); return true } catch { return false } }).join('\n')
+    const named = (text: string) => [spacedUser, JSON.stringify(realHome).slice(1, -1), realHome, 'C:\\\\Users\\\\', 'C:\\Users\\', 'C:/Users/']
+      .filter(needle => text.toLowerCase().includes(needle.toLowerCase()))
+    for (const marker of ['e2e-spaced-main', 'e2e-spaced-renderer']) {
+      await expect.poll(() => eventsIn(marker).length, { timeout: 60_000 }).toBeGreaterThan(0)
+      const [event] = eventsIn(marker)
+      expect(event!.user).toEqual({ id: crashReportId })
+      expect(event!.exception.values[0].value).toBe(`${marker}: could not open ~\\project\\notes.md`)
+      const sent = capture.envelopes.filter(envelope => envelope.includes(marker)).map(jsonParts).join('\n')
+      expect({ marker, named: named(sent) }).toEqual({ marker, named: [] })
+    }
+
+    // main.log is written in the profile's folders and holds no secret; it may name paths, which PRIVACY.md says
+    const logs = [folders.logs, folders.userData].flatMap(dir => {
+      const found: string[] = []
+      const walk = (d: string) => { if (existsSync(d)) for (const e of readdirSync(d, { withFileTypes: true })) { const full = join(d, e.name); if (e.isDirectory()) walk(full); else if (e.name === 'main.log') found.push(full) } }
+      walk(dir)
+      return found
+    })
+    expect(logs.length).toBeGreaterThan(0)
+    expect(logs.every(file => file.includes(spacedUser))).toBe(true)
+    expect(logs.map(file => readFileSync(file, 'utf-8')).join('\n').length).toBeGreaterThan(0)
+
+    // A renderer crash: Crashpad writes the minidump under the spaced crash folder and the app sends it as an event
+    const before = capture.envelopes.length
+    await app.app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer() })
+    await expect.poll(() => capture.envelopes.slice(before).filter(envelope => envelope.includes('event.minidump')).length, { timeout: 90_000 }).toBeGreaterThan(0)
+    const crash = capture.envelopes.slice(before).find(envelope => envelope.includes('event.minidump'))!
+    const crashEvent = crash.split('\n').map(line => { try { return JSON.parse(line) } catch { return null } }).find(item => item && typeof item === 'object' && 'event_id' in item && 'platform' in item)
+    expect(crashEvent?.user).toEqual({ id: crashReportId })
+    expect({ marker: 'renderer crash', named: named(jsonParts(crash)) }).toEqual({ marker: 'renderer crash', named: [] })
   })
 })
