@@ -212,6 +212,7 @@ before the script path):
 
 ```bash
 cd apps/platform-api && bun --env-file=../../infra/.env.local scripts/storage.ts check
+cd apps/platform-api && bun --env-file=../../infra/.env.local scripts/storage.ts check --replication   # and the copy in the backup region (OPS-06)
 ```
 
 It reads both buckets' settings with the service's own credentials and prints one line per setting and bucket:
@@ -276,6 +277,30 @@ with the API key of the OCI CLI's config file (`OCI_CLI_CONFIG_FILE`, default `~
 | `encryption` | a Vault key (`kmsKeyId`) | the same |
 | `lifecycle` | `ABORT` of `multipart-uploads` after 1 day; `DELETE` of `previous-object-versions` after 35 days | `ABORT` after 1 day; `DELETE` of `objects` after 8 days |
 | `cors` | OCI has no CORS setting in either API: the check sends the S3 Compatibility endpoint the preflight a browser sends before an upload (`OPTIONS`, `PUT`, `content-type`, from `PLATFORM_PUBLIC_URL`'s origin) and reports whether it is allowed | the same, with `GET` |
+
+### The replica: `check --replication`
+
+`storage.ts check --replication` also reads OPS-06's copy of `objects` in the backup region
+([backups.md](backups.md#each-clouds-copies)), with the same credentials
+(`apps/platform-api/src/modules/storage/replication-check.ts`). OPS-03 runs it after each staging and production deploy.
+
+| Bucket | Setting | Expected |
+|---|---|---|
+| `objects` | `replication` | an enabled rule for the whole bucket (no prefix, tag or size filter) copies every new version and its delete markers to `OBJECT_STORAGE_REPLICA_BUCKET` |
+| the replica | `versioning` | `Enabled` |
+| the replica | `lifecycle` | non-current versions expire after 35 days at most, as in `objects` |
+
+Without `OBJECT_STORAGE_REPLICA_BUCKET` the one line is an error in staging and production, and a warning in
+development. The local server has no replication API, so in development a missing rule and a missing lifecycle rule
+are warnings too; a replica that does not answer is an error everywhere. On AWS, platform-api's role may read objects'
+replication rule and the replica's versioning and lifecycle (`ReadTheReplicationRule`, `ReadTheReplicaSettings` in
+`infra/tofu/modules/object-storage/aws`), and no object of the replica. The GCS, Azure and OCI copies (a dual-region
+bucket, geo-redundant storage, a replication policy) are checked by OpenTofu's tests; there the command prints a
+warning that it did not read them (#580 D).
+
+Against the local stack, with a versioned bucket carrying the 35-day rule as `OBJECT_STORAGE_REPLICA_BUCKET`, it
+printed `ok` for the replica's versioning and lifecycle, a warning for the replication rule (none locally), and exited
+0 (10 December 2026).
 
 ## Scanning uploads
 

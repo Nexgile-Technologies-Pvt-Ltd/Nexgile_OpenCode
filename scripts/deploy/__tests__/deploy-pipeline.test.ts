@@ -428,6 +428,8 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(canary.slice(0, 9)).toEqual(['kubectl', 'exec', '--namespace', 'nexgile-platform-api', 'deployment/platform-api', '--container', 'platform-api', '--', 'bun'])
     expect(JSON.parse(canary[canary.indexOf('runner_image') + 1]!)).toEqual({ image: RUNNER_STABLE, canaryImage: IMAGES['cloud-runner'], canaryPercent: 10 })
     expect(steps.filter(s => s.waitsFor).map(s => s.waitsFor)).toEqual(['OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)', "OPS-08's staging fake model"])
+    // PLT-17's bucket settings and OPS-06's copy of objects in the backup region, with the service's own identity
+    expect(commands.filter(c => c.includes('scripts/storage.ts'))).toEqual(['kubectl exec --namespace nexgile-platform-api deployment/platform-api --container platform-api -- bun scripts/storage.ts check --replication'])
     const record = steps.at(-1)!.commands[0]!.argv
     expect(record.slice(0, record.indexOf('--waiting')).join(' ')).toBe('bun scripts/deploy/github-deployments.ts record --manifest m.json --environment staging --state success --storage-check passed --environment-url https://app.staging.nexgile.example')
     // The steps that wait go into the record, which keeps promotion blocked until they run

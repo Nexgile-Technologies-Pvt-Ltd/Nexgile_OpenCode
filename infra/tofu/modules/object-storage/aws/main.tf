@@ -211,6 +211,25 @@ data "aws_iam_policy_document" "platform_api" {
     actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:ReEncrypt*", "kms:DescribeKey"]
     resources = distinct([for k, b in local.app_access : b.kms_key_id])
   }
+  # OPS-06: `storage.ts check --replication` (after each deploy) reads the
+  # copy's settings back: objects' replication rule, and the replica's
+  # versioning and lifecycle. Settings only, never an object of the replica.
+  dynamic "statement" {
+    for_each = local.replicate ? [1] : []
+    content {
+      sid       = "ReadTheReplicationRule"
+      actions   = ["s3:GetReplicationConfiguration"]
+      resources = [aws_s3_bucket.this["objects"].arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = local.replicate ? [1] : []
+    content {
+      sid       = "ReadTheReplicaSettings"
+      actions   = ["s3:GetBucketVersioning", "s3:GetLifecycleConfiguration"]
+      resources = [aws_s3_bucket.replica[0].arn]
+    }
+  }
   # OPS-06: PLT-17's deletion hooks repeat every deletion in the replica, every
   # version; nothing else (no read, no write).
   dynamic "statement" {

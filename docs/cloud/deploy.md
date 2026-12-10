@@ -184,7 +184,8 @@ without touching the cloud.
    (OPS-04); until those alerts exist it stops at that check and changes nothing.
 6. **Smoke tests.** `/healthz` and `/readyz` inside a platform-api pod (the CDN routes only `/api/*`, `/mcp` and
    `/.well-known/*` to the API), the web app's `index.html` through the CDN, `/api/v1/orgs` answering a JSON 401
-   (the API is behind the CDN), and `bun scripts/storage.ts check` in a pod (PLT-17). The synthetic workspace
+   (the API is behind the CDN), and `bun scripts/storage.ts check --replication` in a pod (PLT-17's bucket settings and
+   OPS-06's copy of `objects` in the backup region). The synthetic workspace
    (OPS-04) and staging's fake-model task (OPS-08) print what they wait for until those exist.
 7. **Record.** A GitHub deployment of the commit to the environment, with the manifest, the number of migrations
    applied, the storage check's result and the steps that still wait for other work in its payload

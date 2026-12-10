@@ -83,6 +83,8 @@ cloud.
 A delete of one object version is not replicated on AWS (S3 documents it), so PLT-17's deletion hooks repeat every
 delete in the replica (`OBJECT_STORAGE_REPLICA_*`, [object-storage.md](object-storage.md)). That stays the rule on
 every cloud, and each cloud's own behaviour is checked when its conformance account exists (#580 D).
+`storage.ts check --replication`, after each deploy, reads the copy back: the replication rule, and the replica's
+versioning and 35-day rule ([object-storage.md](object-storage.md#the-replica-check---replication)).
 
 ## Workspace volumes
 

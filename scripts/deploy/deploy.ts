@@ -21,7 +21,7 @@
  *   4. web and frames: the release's staged builds go live (web-publish.ts), then the CDN's headers are checked;
  *   5. runner image: PLT-07's `runner_image` setting starts the canary (10% of wakes on the new image), set from a pod
  *      of the new platform-api (it has the service's settings);
- *   6. smoke tests: /healthz and /readyz, the web app's index, `storage.ts check`; the synthetic workspace and the
+ *   6. smoke tests: /healthz and /readyz, the web app's index, `storage.ts check --replication`; the synthetic workspace and the
  *      fake-model task print what they wait for (OPS-04, OPS-08) until those exist;
  *   7. the GitHub deployment (github-deployments.ts).
  * promote (step 6) is promotion-check.ts, the pre-promotion checks other issues register in
@@ -251,7 +251,10 @@ function smokeSteps(input: PlanInput, staging: boolean): Step[] {
         { argv: ['bun', 'scripts/deploy/deploy.ts', 'check-api', '--url', `${s.appUrl}/api/v1/orgs`] },
       ],
     },
-    { name: 'Smoke: storage.ts check (PLT-17: encryption, versioning, lifecycle, CORS)', commands: [inServicePod(s, ['bun', 'scripts/storage.ts', 'check'])] },
+    {
+      name: "Smoke: storage.ts check (PLT-17: encryption, versioning, lifecycle, CORS; OPS-06: objects' copy in the backup region)",
+      commands: [inServicePod(s, ['bun', 'scripts/storage.ts', 'check', '--replication'])],
+    },
     { name: 'Smoke: the synthetic workspace wakes and answers ping', commands: [], waitsFor: input.waits?.synthetic ?? 'OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)' },
   ]
   if (staging) steps.push({ name: 'Smoke: one task end to end with the fake model', commands: [], waitsFor: input.waits?.fakeModel ?? "OPS-08's staging fake model" })

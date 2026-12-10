@@ -12,6 +12,11 @@
  *       buckets through OCI's own Object Storage API, signed with an API key of the OCI CLI's config file
  *       (OCI_CLI_CONFIG_FILE, default ~/.oci/config; OCI_CLI_PROFILE, default DEFAULT). PLT-19.
  *
+ *   bun --env-file=../../infra/.env.local scripts/storage.ts check --replication
+ *       The same, and OPS-06's copy of `objects` in the backup region (src/modules/storage/replication-check.ts):
+ *       the replication rule to OBJECT_STORAGE_REPLICA_BUCKET, and the replica's versioning and 35-day rule. Read on
+ *       S3 (AWS, D2); the other clouds' copies are checked by OpenTofu's tests until #580 D, and say so as a warning.
+ *
  *   bun --env-file=../../infra/.env.local scripts/storage.ts demo --org <slug or id> [--as <email>]
  *       Development and test only. Uploads `demo.txt` ("hello from storage.ts demo") as a `dev_demo` object the way a
  *       browser does (createUpload, a PUT to the signed URL, complete), runs the storage.verify check directly (no
@@ -28,6 +33,7 @@ import { ConfigError, loadConfig, type PlatformConfig } from '../src/config.ts'
 import { checkBuckets, checkGcsBuckets, formatCheckLine, type CheckLine } from '../src/modules/storage/bucket-check.ts'
 import { AZURE_ARM_SCOPE, checkAzureBuckets } from '../src/modules/storage/bucket-check-azure.ts'
 import { checkOciBuckets, readOciApiKey } from '../src/modules/storage/bucket-check-oci.ts'
+import { checkReplication } from '../src/modules/storage/replication-check.ts'
 import { connectDatabase } from '../src/database.ts'
 import { demoTarget } from '../src/modules/storage/demo.ts'
 import { classPrefix } from '../src/modules/storage/keys.ts'
@@ -36,7 +42,7 @@ import { createObjectsService } from '../src/modules/storage/objects-service.ts'
 import { createLogger } from '../src/observability/logger.ts'
 
 export const STORAGE_USAGE = `Usage (from apps/platform-api):
-  bun scripts/storage.ts check
+  bun scripts/storage.ts check [--replication]
   bun scripts/storage.ts demo --org <slug or id> [--as <email>]`
 
 export const DEMO_TEXT = 'hello from storage.ts demo'
@@ -45,7 +51,7 @@ export class StorageUsageError extends Error {
   override readonly name = 'StorageUsageError'
 }
 
-export type StorageArgs = { command: 'check' } | { command: 'demo'; org: string; as?: string }
+export type StorageArgs = { command: 'check'; replication?: true } | { command: 'demo'; org: string; as?: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/
@@ -54,7 +60,8 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/
 export function parseStorageArgs(argv: readonly string[]): StorageArgs {
   const [command, ...rest] = argv
   if (command === 'check') {
-    if (rest.length > 0) throw new StorageUsageError('check takes no arguments')
+    if (rest.length === 1 && rest[0] === '--replication') return { command, replication: true }
+    if (rest.length > 0) throw new StorageUsageError('check takes only --replication')
     return { command }
   }
   if (command !== 'demo') throw new StorageUsageError(command ? `unknown command "${command.slice(0, 40)}"` : 'name a command')
@@ -101,7 +108,7 @@ export async function runStorage(
     }
     throw e
   }
-  if (args.command === 'check') return runCheck(config, env, io)
+  if (args.command === 'check') return runCheck(config, env, io, args.replication === true)
   if (config.env !== 'development' && config.env !== 'test') {
     io.err(`storage.ts: demo runs only with NEXGILE_ENV development or test (this is ${config.env})`)
     return 1
@@ -169,8 +176,8 @@ export async function runStorage(
   }
 }
 
-/** `check`: the settings of both buckets, read with the service's own credentials (never printed). */
-async function runCheck(config: PlatformConfig, env: Record<string, string | undefined>, io: { out(line: string): void; err(line: string): void }): Promise<number> {
+/** `check`: the settings of both buckets, and with `--replication` the copy of `objects`, read with the service's own credentials (never printed). */
+async function runCheck(config: PlatformConfig, env: Record<string, string | undefined>, io: { out(line: string): void; err(line: string): void }, replication: boolean): Promise<number> {
   const s = config.storage
   const publicOrigin = new URL(config.publicUrl).origin
   let lines: CheckLine[]
@@ -192,12 +199,11 @@ async function runCheck(config: PlatformConfig, env: Record<string, string | und
     const apiKey = await readOciApiKey(env.OCI_CLI_CONFIG_FILE || '~/.oci/config', env.OCI_CLI_PROFILE || 'DEFAULT')
     lines = await checkOciBuckets({ buckets: s.buckets, s3Endpoint: s.endpoint, publicEndpoint: s.publicEndpoint, publicOrigin, env: config.env, apiKey })
   } else if (s.driver === 's3') {
-    const client = new S3Client({
-      ...(s.endpoint ? { endpoint: s.endpoint } : {}),
-      region: s.region,
-      forcePathStyle: s.forcePathStyle,
-      ...(s.accessKeyId && s.secretAccessKey ? { credentials: { accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey } } : {}),
-    })
+    const credentials = s.accessKeyId && s.secretAccessKey ? { credentials: { accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey } } : {}
+    const client = new S3Client({ ...(s.endpoint ? { endpoint: s.endpoint } : {}), region: s.region, forcePathStyle: s.forcePathStyle, ...credentials })
+    const replicaEndpoint = s.replica ? (s.replica.endpoint ?? s.endpoint) : null
+    const replicaClient =
+      replication && s.replica ? new S3Client({ ...(replicaEndpoint ? { endpoint: replicaEndpoint } : {}), region: s.replica.region, forcePathStyle: s.forcePathStyle, ...credentials }) : null
     try {
       lines = await checkBuckets({
         client,
@@ -206,12 +212,18 @@ async function runCheck(config: PlatformConfig, env: Record<string, string | und
         publicOrigin,
         env: config.env,
       })
+      if (replication) lines.push(...(await checkReplication({ client, replicaClient, bucket: s.buckets.objects, replicaBucket: s.replica?.bucket ?? null, env: config.env })))
     } finally {
       client.destroy()
+      replicaClient?.destroy()
     }
   } else {
     io.err(`storage.ts: check reads the settings of S3, GCS, Azure Blob or OCI buckets; OBJECT_STORAGE_DRIVER is ${s.driver}`)
     return 1
+  }
+  if (replication && !(s.driver === 's3' && config.cloud !== 'oci')) {
+    // GCS dual-region buckets, Azure geo-redundant storage and OCI replication policies: OpenTofu's tests (#580 D).
+    lines.push({ level: 'warning', bucket: s.buckets.objects, setting: 'replication', detail: `not read on ${config.cloud === 'oci' ? 'OCI' : s.driver} yet: the copy in the backup region is checked by OpenTofu's tests (#580 D)` })
   }
   for (const l of lines) io.out(formatCheckLine(l))
   const errors = lines.filter((l) => l.level === 'error').length
