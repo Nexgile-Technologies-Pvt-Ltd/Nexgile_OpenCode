@@ -1,0 +1,275 @@
+/**
+ * Status sync (HND-02 step 7): the runner's `work_item_thread.changed` events move the run and its item.
+ *
+ * `registerHandoffEventSink` adds PLT-15's sink for that type. It runs in the transaction that stores the event, with
+ * the organisation and workspace of the runner's credential (never the event's): the run is found by `runId` and must
+ * be a run of that workspace, else the event is ignored and logged (`handoff.event_ignored`, reason `unknown_run` or
+ * `wrong_workspace`); a change the run has already seen (the same state, pull request and branch, or an older event) is
+ * `duplicate`. `applyThreadChange` is also what `handoff.resync` applies after re-reading a thread whose events were lost.
+ *
+ * What a change does:
+ * - the run takes the thread's state, branch, pull request and what it spent; Working is `running`, Needs you and
+ *   Blocked are `needs_you`, Finished and Resolved end it `finished`, Failed `failed` (`thread_failed`), Stopped
+ *   `stopped` (`budget_reached` at its budget, `stopped_by_person`, else `thread_stopped`). A final run stays final;
+ * - the item gets SPC-10's changes of `workItemSyncFor` (step 1's table) as the run acting for the person who asked
+ *   (`source: 'agent'`, `sourceRef: 'cloud-run:<runId>'`): the status, the pull request link, a comment. A person who
+ *   changed the item's status since the run started turns the run's status sync off (`status_sync = 'off'`): links and
+ *   comments go on, the status is theirs. A Done or Canceled item keeps its status.
+ * - the runner reports Finished first and the branch's pull request a moment later (it looks the pull request up after
+ *   the thread's report). So an open or draft pull request that arrives after Finished is the move to In review, and
+ *   the comment "finished without a pull request" waits `NO_PR_GRACE_MS` for it: the change keeps the summary as the
+ *   run's `error_message` and enqueues `handoff.resync` with `noPr`, which comments only when the run still has none.
+ * - a pull request whose address names the run's repository (`/<owner>/<name>/pull/<n>`) is linked by its GitHub
+ *   address, `https://github.com/<owner>/<name>/pull/<n>`, the address SPC-10 keeps for a pull request link.
+ * - a cloud task's run (`startCloudTask`, no item) takes the run's changes only; a finish without a pull request keeps
+ *   the summary as its `error_message`, with no comment to wait for.
+ * Text from the thread (the summary, a blocked reason, a comment, the run's message) is masked and cut to 2,000
+ * characters (`workItemSyncText`). A refusal of SPC-10 (a comment that looks like a secret, an item assigned to someone
+ * else meanwhile) is logged and leaves the rest of the change applied.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { CloudRunStatus } from '@nexgile/platform-client'
+import { workItemNoPrComment, workItemStopReasonWords, workItemSyncFor, type WorkItemSync } from '@nexgile/shared/threads/work-items'
+import type { ThreadState } from '@nexgile/shared/threads/state'
+import { ApiError } from '../http/errors.ts'
+import { registerRunnerEventSink } from '../modules/runners/event-sinks.ts'
+import { readItem } from '../specs/work-items/records.ts'
+import { addComment, addLink, updateWorkItem } from '../specs/work-items/service.ts'
+import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_JOB, runActor, runText, type FinishInput, type HandoffEnv } from './service.ts'
+import { isFinal, isUuid, itemKeyOf, readRun, type RunRow } from './store.ts'
+
+/** A thread's change as the event (or a re-read) gives it. */
+export interface ThreadChangeInput {
+  runId: string
+  threadId: string
+  state: ThreadState
+  pr?: { url: string; number: number; state: 'open' | 'draft' | 'merged' | 'closed' }
+  branch?: string
+  summary?: string
+  stopReason?: string
+  spentUsd: number
+  at: string
+}
+
+export type SyncResult = 'applied' | 'unknown_run' | 'wrong_workspace' | 'duplicate'
+
+/** How long a run that finished without a pull request waits for one before the item is told (`handoff.resync`, `noPr`). */
+export const NO_PR_GRACE_MS = 60_000
+
+const PR_PATH = /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)\/?$/
+
+/**
+ * The address a run links for its thread's pull request: `https://github.com/<repository>/pull/<number>` when the
+ * reported address's path is that pull request of the run's repository (case aside), else the address as reported
+ * (SPC-10 then accepts it only on github.com).
+ */
+export function prLinkUrl(repository: string | null, pr: { url: string; number: number }): string {
+  if (!repository) return pr.url
+  let path: string
+  try {
+    const u = new URL(pr.url)
+    if (u.protocol !== 'https:') return pr.url
+    path = u.pathname
+  } catch {
+    return pr.url
+  }
+  const m = PR_PATH.exec(path)
+  if (!m || `${m[1]}/${m[2]}`.toLowerCase() !== repository.toLowerCase() || Number(m[3]) !== pr.number) return pr.url
+  return `https://github.com/${repository}/pull/${pr.number}`
+}
+
+/** The run's status for a thread state. */
+export function runStatusFor(state: ThreadState): CloudRunStatus {
+  switch (state) {
+    case 'working':
+    case 'queued':
+      return 'running'
+    case 'needs_you':
+    case 'blocked':
+      return 'needs_you'
+    case 'finished':
+    case 'resolved':
+      return 'finished'
+    case 'failed':
+      return 'failed'
+    case 'stopped':
+      return 'stopped'
+  }
+}
+
+/** The final status, code and message a thread's change ends a run with, or null when it does not end it. */
+export function runEndFor(change: Pick<ThreadChangeInput, 'state' | 'summary' | 'stopReason'>): FinishInput | null {
+  const status = runStatusFor(change.state)
+  if (status === 'finished') return { status }
+  if (status === 'failed') return { status, errorCode: 'thread_failed', errorMessage: change.summary || workItemStopReasonWords(change.stopReason) || null }
+  if (status === 'stopped') {
+    const code = change.stopReason === 'cost_limit' ? 'budget_reached' : change.stopReason === 'person' ? 'stopped_by_person' : 'thread_stopped'
+    return { status, errorCode: code, errorMessage: workItemStopReasonWords(change.stopReason) || change.summary || null }
+  }
+  return null
+}
+
+/** What makes two changes the same for a run (the event is idempotent by run, state and pull request). */
+export function changeKey(c: Pick<ThreadChangeInput, 'state' | 'pr' | 'branch' | 'stopReason'>): string {
+  return [c.state, c.pr?.url ?? '', c.pr?.state ?? '', c.branch ?? '', c.stopReason ?? ''].join('|').slice(0, 2100)
+}
+
+const THREAD_STATES: ReadonlySet<string> = new Set(['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'])
+
+/** Whether a person changed the item's status since `since` (SPC-10's history, source `person`). */
+async function personChangedStatus(tx: OrgTx, itemId: string, since: Date): Promise<boolean> {
+  const rows = await tx.named('handoff.person_status')<{ id: string }>`
+    select id from work_item_events
+    where org_id = ${tx.orgId} and item_id = ${itemId} and field = 'status' and source = 'person' and at > ${since} limit 1`
+  return rows.length > 0
+}
+
+function refusedChange(env: HandoffEnv, run: RunRow, what: string, err: unknown): void {
+  if (!(err instanceof ApiError)) throw err
+  env.logger.info('Cloud run: a change of the item was refused', { event: 'handoff.item_change_refused', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), change: what, code: err.code })
+}
+
+/** SPC-10's changes of one sync, as the run acting for its requester (a cloud task's run has no item to change). */
+async function applyToItem(env: HandoffEnv, tx: OrgTx, run: RunRow, sync: WorkItemSync): Promise<void> {
+  const actor = runActor(run)
+  const itemId = run.workItemId
+  if (!actor || !itemId) return
+  if (sync.linkPr) {
+    try {
+      await addLink(tx, env.work, actor, itemId, { kind: 'pull_request', url: sync.linkPr }, 'thread')
+    } catch (err) {
+      refusedChange(env, run, 'link', err)
+    }
+  }
+  if (sync.status && run.statusSync === 'on') {
+    if (await personChangedStatus(tx, itemId, run.startedAt ?? run.createdAt)) {
+      await tx.named('handoff.runs.status_sync_off')`update work_item_runs set status_sync = 'off', updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId}`
+      env.logger.info('Cloud run: a person set the status, the run no longer does', { event: 'handoff.status_sync_off', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run) })
+    } else {
+      const item = await readItem(tx, itemId)
+      if (item && item.status !== 'done' && item.status !== 'canceled') {
+        try {
+          await updateWorkItem(tx, env.work, actor, itemId, { status: sync.status, ...(sync.blockedReason ? { blockedReason: sync.blockedReason } : {}) }, { ignoreVersion: true })
+        } catch (err) {
+          refusedChange(env, run, 'status', err)
+        }
+      }
+    }
+  }
+  if (sync.comment) {
+    try {
+      await addComment(tx, env.work, actor, itemId, { body: sync.comment })
+    } catch (err) {
+      refusedChange(env, run, 'comment', err)
+    }
+  }
+}
+
+/**
+ * Applies a thread's change in `tx` (a transaction of the run's organisation), for the runner of `workspaceId`.
+ * Returns what it did and the run it ended (call `observeFinished` for it after the commit).
+ */
+export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId: string, change: ThreadChangeInput): Promise<{ result: SyncResult; run: RunRow | null; ended: RunRow | null }> {
+  if (!isUuid(change.runId) || !THREAD_STATES.has(change.state)) return { result: 'unknown_run', run: null, ended: null }
+  const run = await readRun(tx, change.runId, { lock: true })
+  if (!run) return { result: 'unknown_run', run: null, ended: null }
+  if (run.workspaceId.toLowerCase() !== workspaceId.toLowerCase()) return { result: 'wrong_workspace', run, ended: null }
+  if (run.threadId && run.threadId !== change.threadId) return { result: 'unknown_run', run, ended: null }
+  const atMs = Date.parse(change.at)
+  const at = new Date(Number.isFinite(atMs) ? atMs : env.now())
+  const spent = Number.isFinite(change.spentUsd) ? Math.max(0, Math.round(change.spentUsd * 10_000) / 10_000) : null
+  const key = changeKey(change)
+  if ((run.lastEventAt && at.getTime() < run.lastEventAt.getTime()) || key === run.syncKey) {
+    // the same change again (or an older one): what it spent may still be newer
+    if (spent !== null && (!run.lastEventAt || at.getTime() >= run.lastEventAt.getTime())) {
+      await tx.named('handoff.runs.spent')`update work_item_runs set spent_usd = ${spent}, last_event_at = ${at}, updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId}`
+    }
+    return { result: 'duplicate', run, ended: null }
+  }
+
+  const seen = run.threadState && THREAD_STATES.has(run.threadState) ? (run.threadState as ThreadState) : null
+  const pr = change.pr ? { url: prLinkUrl(run.repository, change.pr), state: change.pr.state } : undefined
+  // The pull request the runner reports after Finished: In review, as if it had come with Finished
+  const prAfterFinish = change.state === 'finished' && !!pr && (pr.state === 'open' || pr.state === 'draft') && !run.prUrl && (seen === 'finished' || seen === 'resolved')
+  const sync = workItemSyncFor(prAfterFinish ? 'working' : seen, {
+    state: change.state,
+    ...(pr ? { pr } : {}),
+    ...(change.summary ? { summary: change.summary } : {}),
+    ...(change.stopReason ? { stopReason: change.stopReason } : {}),
+  })
+  const final = isFinal(run.status)
+  const next = final ? run.status : runStatusFor(change.state)
+  const end = final ? null : runEndFor(change)
+  // "Finished without a pull request" waits for the pull request's report (`handoff.resync` with `noPr` says it)
+  const finishedWithoutPr = change.state === 'finished' && !pr && sync.comment !== undefined
+  if (finishedWithoutPr) delete sync.comment
+  const noPrCheck = finishedWithoutPr && !run.prUrl && (end?.status === 'finished' || run.status === 'finished')
+  const nowAt = new Date(env.now())
+  await tx.named('handoff.runs.thread_change')`
+    update work_item_runs set
+      thread_state = ${change.state}, thread_id = coalesce(thread_id, ${change.threadId}), branch = coalesce(${change.branch ?? null}, branch),
+      pr_url = coalesce(${pr?.url ?? null}, pr_url), spent_usd = coalesce(${spent}::numeric, spent_usd), last_event_at = ${at}, sync_key = ${key},
+      status = ${end ? run.status : next}, started_at = coalesce(started_at, ${nowAt}), updated_at = ${nowAt}
+    where id = ${run.id} and org_id = ${tx.orgId}`
+  if (noPrCheck) {
+    await tx.named('handoff.runs.no_pr_summary')`update work_item_runs set error_message = ${runText(change.summary)} where id = ${run.id} and org_id = ${tx.orgId}`
+    // a cloud task's run keeps the summary (its automation reads it) but has no item to comment on
+    if (run.workItemId) await IN_TX.enqueue({ kind: RESYNC_JOB, payload: { runId: run.id, noPr: true }, dedupeKey: `handoff-no-pr:${run.id}:${at.getTime()}`, maxAttempts: 3, runAt: new Date(nowAt.getTime() + NO_PR_GRACE_MS) }, tx)
+  } else if (prAfterFinish && run.status === 'finished') {
+    // the summary kept for the comment that is no longer said
+    await tx.named('handoff.runs.pr_after_finish')`update work_item_runs set error_message = null where id = ${run.id} and org_id = ${tx.orgId}`
+  }
+  let current = (await readRun(tx, run.id)) as RunRow
+  let ended: RunRow | null = null
+  if (end) {
+    ended = await finishRun(env, tx, current, { ...end, errorMessage: runText(end.errorMessage) })
+    current = ended
+  }
+  await applyToItem(env, tx, current, sync)
+  return { result: 'applied', run: current, ended }
+}
+
+/**
+ * `handoff.resync` with `noPr`, `NO_PR_GRACE_MS` after a run finished without a pull request: the item gets the comment
+ * "The cloud run finished without a pull request: <summary>" unless the run has one by now, or its thread works again.
+ * Returns whether it commented.
+ */
+export async function commentFinishedWithoutPr(env: HandoffEnv, tx: OrgTx, runId: string): Promise<boolean> {
+  const run = await readRun(tx, runId, { lock: true })
+  if (!run || run.status !== 'finished' || run.prUrl || (run.threadState !== 'finished' && run.threadState !== 'resolved')) return false
+  const actor = runActor(run)
+  if (!actor || !run.workItemId) return false
+  try {
+    await addComment(tx, env.work, actor, run.workItemId, { body: workItemNoPrComment(run.errorMessage) })
+  } catch (err) {
+    refusedChange(env, run, 'comment', err)
+    return false
+  }
+  return true
+}
+
+/**
+ * Registers the sink of `work_item_thread.changed` (main.ts, once per process). Without a configured environment (an
+ * app built without main.ts) the events are only stored.
+ */
+export function registerHandoffEventSink(): () => void {
+  return registerRunnerEventSink(['work_item_thread.changed'], async (event, ctx) => {
+    const env = configuredHandoffEnv()
+    if (!env) return
+    const data = event.data as unknown as ThreadChangeInput
+    const { result, run, ended } = await applyThreadChange(env, ctx.tx, ctx.workspaceId, data)
+    env.metrics.syncEvents.inc({ result })
+    if (result !== 'applied') {
+      env.logger.info('Cloud run event ignored', {
+        event: 'handoff.event_ignored',
+        reason: result,
+        event_id: event.id,
+        org_id: ctx.orgId,
+        workspace_id: ctx.workspaceId,
+        run_id: isUuid(String(data.runId ?? '')) ? data.runId : null,
+        ...(run ? { item: itemKeyOf(run) } : {}),
+      })
+    }
+    if (ended) observeFinished(env, ended)
+  })
+}

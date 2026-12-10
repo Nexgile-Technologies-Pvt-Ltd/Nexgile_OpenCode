@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "ART-64 (#306): the same 12 prompts run in Nexgile Code and in claude.ai, compared side by side. Two prompts per area. Every prompt gives all its data, so no web lookup is needed. `facts` are strings the artifact must show (commas in numbers are optional when checked). `interact` says what a reviewer should try. Do not change a prompt once a run is scored; add a new version instead.",
+  "about": "ART-64 (#306): the same 12 prompts run in Nexgile Code and in claude.ai, compared side by side. Two prompts per area. Every prompt gives all its data, so no web lookup is needed. `facts` are strings the artifact must show (commas in numbers are optional when checked; `a|b` is met by either, as a computed amount can be shown in pence or whole pounds). `interact` says what a reviewer should try. Do not change a prompt once a run is scored; add a new version instead.",
   "widths": [390, 1280],
   "heights": { "390": 844, "1280": 800 },
   "prompts": [
@@ -8,8 +8,8 @@
       "id": "tool-calculator",
       "area": "interactive tool",
       "prompt": "Build a mortgage calculator. Inputs: loan amount (start at £250,000), yearly interest rate (start at 4.5%) and term in years (start at 25). Show the monthly payment, the total paid and the total interest, and update them as I change any input. Add a small chart of how the balance falls over the years.",
-      "facts": ["250,000", "4.5", "1,389"],
-      "interact": "Change the loan to £300,000: the monthly payment becomes £1,667.50. Change the term and check the chart moves."
+      "facts": ["250,000", "4.5", "1,389.58|1,390"],
+      "interact": "Change the loan to £300,000: the monthly payment becomes £1,667.50, or £1,667 on a page that shows whole pounds. Change the term and check the chart moves."
     },
     {
       "id": "tool-tracker",

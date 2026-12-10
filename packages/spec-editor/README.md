@@ -281,6 +281,14 @@ by itself with `Last-Event-ID`; after an error answer (signed out, 429, a restar
 nothing is missed. An event that does not read as one is ignored. `close()` ends it (status
 `closed`).
 
+The subscribers of one project on a page share one `EventSource`: it opens with the first one's
+options and closes with the last, a later subscriber hears its status at once and gets the events
+from then on, and one that throws does not keep an event from the others. A subscriber with its own
+`lastEventId` keeps a stream of its own. Chrome allows six open HTTP/1.1 connections per host; a
+spec page used to subscribe four times, and with the notifications stream and an agent chat's
+answer the chat's Cancel request waited behind them and was never sent (SAG-09).
+`sharedProjectStreams(EventSource)` counts the shared streams (tests).
+
 ## Limits
 
 - 512 KB (UTF-8 bytes) per document; one byte more throws `SpecDocTooLarge`, whose message holds

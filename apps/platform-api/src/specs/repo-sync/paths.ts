@@ -1,0 +1,66 @@
+/**
+ * The paths an export may write (SPC-13 step 1), checked for every file before any call to the Git host, so a
+ * document can never write a CI workflow or a file outside the spec folders:
+ *
+ * - a relative POSIX path of at most 400 characters: no leading `/`, no `..`, `.` or empty segment, no backslash or
+ *   control character, no `.git` segment, nothing under `.github/` (or, RUN-19, GitLab's `.gitlab/`: CI includes,
+ *   templates and `CODEOWNERS`);
+ * - and either a `.md` file under the specs root or the steering root, or a spec's `workflow.json`
+ *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09, a `.md` file outside
+ *   the specs root), or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
+ *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder.
+ *
+ * Anything else is 422 `path_not_allowed` naming the path.
+ */
+import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
+import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { ApiError } from '../../http/errors.ts'
+import { attachmentIdOfAssetPath } from '../attachment-names.ts'
+
+export interface ExportRoots {
+  specsRoot: string
+  steeringRoot: string
+  /** The export paths of the project's system design documents (SPC-09), each already one of the allowed shapes. */
+  designPaths?: ReadonlySet<string>
+}
+
+/** Why `path` is not a safe relative path, or null. */
+export function unsafePathReason(path: string): string | null {
+  if (path.length === 0 || path.length > REPO_SYNC_LIMITS.pathChars) return `is not 1 to ${REPO_SYNC_LIMITS.pathChars} characters`
+  if (path.startsWith('/')) return 'starts with /'
+  if (/[\\\x00-\x1f\x7f]/.test(path)) return 'holds a backslash or a control character'
+  const segments = path.split('/')
+  if (segments.some((s) => s === '' || s === '.' || s === '..')) return 'has an empty, . or .. segment'
+  if (segments.some((s) => s.toLowerCase() === '.git')) return 'has a .git segment'
+  if (segments[0]!.toLowerCase() === '.github') return 'is under .github/'
+  if (segments[0]!.toLowerCase() === '.gitlab') return 'is under .gitlab/'
+  return null
+}
+
+const under = (root: string, path: string) => path.startsWith(`${root}/`)
+
+/** Whether `path` is one an export may write (see the file comment). */
+export function exportPathAllowed(path: string, roots: ExportRoots): boolean {
+  if (unsafePathReason(path) !== null) return false
+  for (const root of [roots.specsRoot, roots.steeringRoot]) {
+    if (unsafePathReason(root) !== null) return false
+  }
+  if (roots.designPaths?.has(path) && path.endsWith('.md') && !under(roots.specsRoot, path)) return true
+  if (under(roots.specsRoot, path)) {
+    const rest = path.slice(roots.specsRoot.length + 1).split('/')
+    if (!SPEC_NAME_REGEX.test(rest[0]!)) return false
+    // <specs root>/<slug>/assets/<id>-<safe name>: an image of the spec's documents (SPC-17)
+    if (rest.length === 3 && rest[1] === 'assets') return attachmentIdOfAssetPath(`assets/${rest[2]}`) !== null
+    // <specs root>/<slug>/<file>: the spec's Markdown files and its workflow.json
+    return rest.length === 2 && (rest[1]!.endsWith('.md') || rest[1] === 'workflow.json')
+  }
+  if (under(roots.steeringRoot, path)) return path.endsWith('.md')
+  return false
+}
+
+/** Throws 422 `path_not_allowed` naming `path` when an export may not write it. */
+export function assertExportPath(path: string, roots: ExportRoots): void {
+  if (!exportPathAllowed(path, roots)) {
+    throw new ApiError('path_not_allowed', `An export cannot write ${JSON.stringify(path.slice(0, REPO_SYNC_LIMITS.pathChars))}.`, { details: { path: path.slice(0, REPO_SYNC_LIMITS.pathChars), reason: unsafePathReason(path) ?? 'is outside the spec and steering folders' } })
+  }
+}

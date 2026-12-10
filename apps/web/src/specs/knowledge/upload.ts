@@ -1,0 +1,90 @@
+/**
+ * Uploading knowledge files from the browser (SAG-02 steps 1 and 10), through PLT-17's storage as WEB-14's large files
+ * go: the page hashes each file (`hash.ts`, in a worker), asks for the uploads in one request (the project's or the
+ * organisation's `…/knowledge`, one `Idempotency-Key` per pick, so a retried request makes no second version), PUTs
+ * each file to its signed URL with `XMLHttpRequest` (upload progress), and calls `objects.complete`. Storage then checks
+ * the object, and SAG-02's ready hook starts the conversion: the list shows Processing, then Ready.
+ *
+ * Names and URLs are never logged. A failure throws the platform's error (the page words it with `knowledgeProblem`)
+ * or a `KnowledgePickError` for a file refused before any request.
+ */
+import { createIdempotencyKey, KNOWLEDGE_FILES_PER_REQUEST, knowledgeNameProblem, type KnowledgeFile, type KnowledgeUploadResult, type PlatformClient } from '@nexgile/platform-client'
+import { hashInWorker } from '../../host/files/hash'
+import { xhrPut, type PutOptions, type UploadFile } from '../../host/files/large-files'
+import { knowledgeContentTypeOf, type KnowledgeScope } from './model'
+
+/** Why a picked file is refused before anything is sent. */
+export type KnowledgePickReason = 'type' | 'empty' | 'name' | 'count'
+
+export class KnowledgePickError extends Error {
+  constructor(
+    readonly reason: KnowledgePickReason,
+    /** The picked file's position (0 for `count`). */
+    readonly index: number,
+  ) {
+    super(`knowledge pick refused: ${reason}`)
+    this.name = 'KnowledgePickError'
+  }
+}
+
+export interface KnowledgeUploadDeps {
+  client: Pick<PlatformClient, 'call'>
+  hash?: (file: UploadFile) => Promise<string>
+  put?: (url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => Promise<void>
+  newKey?: () => string
+}
+
+export interface PickedFile extends UploadFile {
+  name: string
+  type: string
+}
+
+/** The phase of the whole pick and the percent of the bytes sent so far. */
+export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent: number }
+
+/** Refuses a pick SAG-02 would refuse (a type it does not take, an empty file, a name it does not accept, too many). */
+export function checkPick(files: readonly PickedFile[]): void {
+  if (files.length > KNOWLEDGE_FILES_PER_REQUEST) throw new KnowledgePickError('count', 0)
+  files.forEach((file, index) => {
+    if (!knowledgeContentTypeOf(file)) throw new KnowledgePickError('type', index)
+    if (file.size === 0) throw new KnowledgePickError('empty', index)
+    if (knowledgeNameProblem(file.name.trim())) throw new KnowledgePickError('name', index)
+  })
+}
+
+/** Uploads `files` to the scope; answers their rows as the platform made them (status `uploading`). */
+export async function uploadKnowledgeFiles(
+  deps: KnowledgeUploadDeps,
+  scope: KnowledgeScope,
+  files: readonly PickedFile[],
+  options: { onProgress?: (progress: KnowledgeUploadProgress) => void; signal?: AbortSignal } = {},
+): Promise<KnowledgeFile[]> {
+  checkPick(files)
+  const hash = deps.hash ?? ((file: UploadFile) => hashInWorker(file))
+  const put = deps.put ?? ((url, headers, file, putOptions) => xhrPut(url, headers, file, putOptions))
+  const total = files.reduce((sum, f) => sum + f.size, 0)
+  options.onProgress?.({ phase: 'hashing', percent: 0 })
+  const sha256: string[] = []
+  for (const file of files) sha256.push(await hash(file))
+  const body = {
+    files: files.map((file, i) => ({ name: file.name.trim(), contentType: knowledgeContentTypeOf(file)!, sizeBytes: file.size, sha256: sha256[i]! })),
+  }
+  const idempotencyKey = (deps.newKey ?? createIdempotencyKey)()
+  const answer: KnowledgeUploadResult =
+    scope.projectId === null
+      ? await deps.client.call('specs.knowledge.org.upload', { params: { orgId: scope.orgId }, body }, { idempotencyKey, signal: options.signal })
+      : await deps.client.call('specs.knowledge.project.upload', { params: { orgId: scope.orgId, projectId: scope.projectId }, body }, { idempotencyKey, signal: options.signal })
+  let sent = 0
+  options.onProgress?.({ phase: 'uploading', percent: 0 })
+  for (const [i, upload] of answer.uploads.entries()) {
+    const file = files[i]!
+    await put(upload.url, upload.headers, file, {
+      signal: options.signal,
+      onProgress: (done) => options.onProgress?.({ phase: 'uploading', percent: total > 0 ? Math.min(100, Math.floor(((sent + done) / total) * 100)) : 100 }),
+    })
+    sent += file.size
+    await deps.client.call('objects.complete', { params: { orgId: scope.orgId, objectId: upload.objectId } }, { signal: options.signal })
+  }
+  options.onProgress?.({ phase: 'uploading', percent: 100 })
+  return answer.files
+}

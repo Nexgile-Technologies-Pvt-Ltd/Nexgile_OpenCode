@@ -344,6 +344,21 @@ describe('an exported page (ART-36) shows its rows read-only', () => {
     expect(files?.code).toBe('unavailable')
   })
 
+  it('#550: Compare holds the same rows with its own read-only words, and counts them', async () => {
+    const { pageWithKeptRows, COMPARED_ROWS_READ_ONLY } = await import('../capabilities')
+    const id = await makeTracker()
+    await tool(chat, 'write_rows', { id, ops: [{ set: { collection: 'bugs', id: 'b1', data: { title: 'Crash' } } }, { set: { collection: 'bugs', id: 'b2', data: { title: 'Hang' } } }] })
+    const kept = await pageWithKeptRows(workspace, { id, type: 'html' }, TRACKER, service, COMPARED_ROWS_READ_ONLY)
+    expect(kept.rows).toBe(2)
+    const nexgile = await openExport(kept.html)
+    expect((await nexgile.db.list('bugs')).length).toBe(2)
+    const write = await nexgile.db.add('bugs', {}).then(() => null, (error: Error & { code?: string }) => error)
+    expect({ code: write?.code, message: write?.message }).toEqual({ code: 'read_only', message: COMPARED_ROWS_READ_ONLY })
+    // A page that declares nothing: as it is, no rows held
+    const plain = TRACKER.replace('<meta name="nexgile-capabilities" content="db files">', '')
+    expect(await pageWithKeptRows(workspace, { id, type: 'html' }, plain, service, COMPARED_ROWS_READ_ONLY)).toEqual({ html: plain, rows: 0 })
+  })
+
   it('leaves a page that declares nothing, and other types, as they are', async () => {
     const { pageHtmlForExport } = await import('../capabilities')
     const plain = TRACKER.replace('<meta name="nexgile-capabilities" content="db files">', '')

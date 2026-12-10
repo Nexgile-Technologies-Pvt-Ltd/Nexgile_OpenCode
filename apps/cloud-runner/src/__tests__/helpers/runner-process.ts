@@ -12,6 +12,7 @@ import net from 'node:net'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { giveToChild, unprivilegedBunCommand } from './run-as.ts'
+import { gitSandboxDir } from '../../git-sandbox/settings.ts'
 
 export const RUNNER_DIR = join(import.meta.dir, '..', '..', '..')
 const PI_AGENT_SERVER_DIR = join(RUNNER_DIR, '..', '..', 'packages', 'pi-agent-server')
@@ -28,22 +29,25 @@ let agentBundleBuilt = false
  */
 export function ensureAgentBundle(): void {
   if (agentBundleBuilt) return
-  // Its `build` script (`bun build src/index.ts --outdir=dist …`), into a folder of its own
+  // Its `build` script (`bun run build.ts`, upstream's since v0.16.2), into a folder of its own
   const script = (JSON.parse(readFileSync(join(PI_AGENT_SERVER_DIR, 'package.json'), 'utf8')) as { scripts: { build: string } }).scripts.build
-  const words = script.trim().split(/\s+/)
-  if (words[0] !== 'bun' || words[1] !== 'build' || !words.includes('--outdir=dist')) throw new Error(`pi-agent-server's build script is not "bun build … --outdir=dist …" any more: ${script}`)
+  if (script.trim() !== 'bun run build.ts') throw new Error(`pi-agent-server's build script is not "bun run build.ts" any more: ${script}`)
   const dist = join(PI_AGENT_SERVER_DIR, 'dist')
   mkdirSync(dist, { recursive: true })
   const out = mkdtempSync(join(dist, '.build-'))
   try {
-    const args = words.slice(1).map(w => (w === '--outdir=dist' ? `--outdir=${out}` : w))
-    const build = Bun.spawnSync([process.execPath, ...args], { cwd: PI_AGENT_SERVER_DIR, stdout: 'pipe', stderr: 'pipe' })
+    const build = Bun.spawnSync([process.execPath, '--eval', buildInto(out)], { cwd: PI_AGENT_SERVER_DIR, stdout: 'pipe', stderr: 'pipe' })
     if (build.exitCode !== 0) throw new Error(`building pi-agent-server failed: ${build.stderr.toString() || build.stdout.toString()}`)
     for (const name of readdirSync(out)) renameSync(join(out, name), join(dist, name))
   } finally {
     rmSync(out, { recursive: true, force: true })
   }
   agentBundleBuilt = true
+}
+
+/** The script that runs build.ts's `buildPiAgentServer` with `outDir` set to `out`. */
+function buildInto(out: string): string {
+  return `const { buildPiAgentServer } = await import(${JSON.stringify(join(PI_AGENT_SERVER_DIR, 'build.ts'))}); await buildPiAgentServer(undefined, { outDir: ${JSON.stringify(out)} })`
 }
 
 export interface RunnerDirs {
@@ -190,6 +194,8 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
     ...opts.env,
   }
   for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v
+  // RUN-21: as the image's ENV PATH, the Git shim's folder first from the start (the runner checks it and stops otherwise)
+  if (env.NEXGILE_SANDBOX_REQUIRED === '1') env.PATH = [join(gitSandboxDir(dirs.home), 'bin'), env.PATH].filter(Boolean).join(':')
 
   const entry = opts.imageEntry ? join(RUNNER_DIR, 'src', 'index.ts') : 'src/index.ts'
   let cmd = [process.execPath, 'run', entry]
@@ -353,6 +359,14 @@ async function codeOnceDead(proc: Subprocess, signal: NodeJS.Signals, announced:
 /** Spawns the runner with a configuration that must fail; returns the exit code, the output and the time. */
 export async function runnerMustExit(env: Record<string, string | undefined>, opts: { unprivileged?: boolean } = {}): Promise<{ code: number; output: string; ms: number }> {
   const clean: Record<string, string> = { PATH: process.env.PATH ?? '' }
+  // Free ports, as spawnRunner picks: a configuration error found after the listeners open (the config folder) must
+  // still exit 78 on a machine whose 9100 or 9101 is taken, by the local stack's runner for one
+  if (env.NEXGILE_RPC_PORT === undefined) clean.NEXGILE_RPC_PORT = String(await freePort())
+  if (env.NEXGILE_HEALTH_PORT === undefined) {
+    let port = await freePort()
+    while (String(port) === clean.NEXGILE_RPC_PORT) port = await freePort()
+    clean.NEXGILE_HEALTH_PORT = String(port)
+  }
   for (const [k, v] of Object.entries(env)) if (v !== undefined) clean[k] = v
   const cmd = opts.unprivileged ? unprivilegedBunCommand(['run', 'src/index.ts']) : [process.execPath, 'run', 'src/index.ts']
   if (!cmd) throw new Error('cannot run the runner without root here (no setpriv)')

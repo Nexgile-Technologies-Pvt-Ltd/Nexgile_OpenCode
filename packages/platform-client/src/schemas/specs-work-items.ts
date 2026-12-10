@@ -1,0 +1,1061 @@
+/**
+ * Work items (SPC-10): records with a key people can say aloud (`NEX-12`), made from the task lines of `tasks.md` or
+ * on their own (a project's backlog), with assignee, status, priority, type, parent, phase, dates, labels, a
+ * description, the requirement ids they cover, dependencies, links to pull requests and cloud threads, a history and a
+ * discussion. SPC-11 adds the views, saved views and phases; SPC-12 the pull request status (`specs-prs.ts`); HND-01/02/03
+ * work on them.
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/work-items            specs.workItems.list              specs.project.view
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/work-items            specs.workItems.create            specs.workItem.write
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/groups     specs.workItems.groups            specs.project.view
+ * PATCH  /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/bulk       specs.workItems.bulk              specs.workItem.write
+ * GET    /api/v1/orgs/:orgId/work-items                                     specs.workItems.myWork            a member (projects they can view)
+ * POST   /api/v1/orgs/:orgId/work-items/:key/move                           specs.workItems.move              specs.workItem.write
+ * GET    /api/v1/orgs/:orgId/work-items/:key                                specs.workItems.get               specs.project.view
+ * PATCH  /api/v1/orgs/:orgId/work-items/:key                                specs.workItems.update            specs.workItem.write
+ * POST   /api/v1/orgs/:orgId/work-items/:key/cancel                         specs.workItems.cancel            specs.workItem.write
+ * POST   /api/v1/orgs/:orgId/work-items/:key/restore                        specs.workItems.restore           specs.workItem.write
+ * DELETE /api/v1/orgs/:orgId/work-items/:key                                specs.workItems.delete            specs.workItem.delete
+ * POST   /api/v1/orgs/:orgId/work-items/:key/dependencies                   specs.workItems.addDependency     specs.workItem.write
+ * DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey         specs.workItems.removeDependency  specs.workItem.write
+ * POST   /api/v1/orgs/:orgId/work-items/:key/links                          specs.workItems.addLink           specs.workItem.write
+ * DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId                  specs.workItems.removeLink        specs.workItem.write
+ * GET    /api/v1/orgs/:orgId/work-items/:key/events                         specs.workItems.events            specs.project.view
+ * GET    /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comments          specs.project.view
+ * POST   /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comment           specs.document.comment
+ * POST   /api/v1/orgs/:orgId/specs/:specId/work-items/generate              specs.workItems.generate          specs.workItem.write
+ *
+ * SPC-11's views query the list (and "My work") with `WorkItemQuery`: filters, one or two sort keys, the columns to
+ * return and cursor pages of up to 200 items; the groups route counts the same filters by a field; bulk edit and move
+ * change many items, or one item's place, in one transaction.
+ *
+ * `:key` is an item's key (`NEX-12`) or its id. A key of another organisation, or of a project the caller cannot see,
+ * answers 404 on every route. Writes name the `version` they read (409 `version_conflict` with the current item).
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { COMMENT_LIMITS } from './specs-comments.ts'
+
+/** Statuses, in the order of the board (SPC-11). */
+export const WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
+export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number]
+export const WORK_ITEM_PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const
+export type WorkItemPriority = (typeof WORK_ITEM_PRIORITIES)[number]
+export const WORK_ITEM_TYPES = ['feature', 'bug', 'chore', 'test', 'docs'] as const
+export type WorkItemType = (typeof WORK_ITEM_TYPES)[number]
+/** Who acts: a person, or a program acting for one. */
+export const WORK_ITEM_ACTOR_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api'] as const
+export type WorkItemActorSource = (typeof WORK_ITEM_ACTOR_SOURCES)[number]
+/** Where a change in an item's history came from: an actor, the task line in `tasks.md`, GitHub (SPC-12) or the platform. */
+export const WORK_ITEM_EVENT_SOURCES = [...WORK_ITEM_ACTOR_SOURCES, 'tasks_md', 'github', 'system'] as const
+export type WorkItemEventSource = (typeof WORK_ITEM_EVENT_SOURCES)[number]
+export const WORK_ITEM_LINK_KINDS = ['pull_request', 'thread'] as const
+export type WorkItemLinkKind = (typeof WORK_ITEM_LINK_KINDS)[number]
+/** `manual`: added on the item; `mention`: SPC-12 found the key in a pull request; `thread`: HND-02's cloud run; `mcp`: HND-01. */
+export const WORK_ITEM_LINK_ORIGINS = ['manual', 'mention', 'thread', 'mcp'] as const
+export type WorkItemLinkOrigin = (typeof WORK_ITEM_LINK_ORIGINS)[number]
+/** `tasks`: the task's `_Depends:_` line (follows the document); `record`: added on the item. */
+export const WORK_ITEM_DEPENDENCY_ORIGINS = ['tasks', 'record'] as const
+export type WorkItemDependencyOrigin = (typeof WORK_ITEM_DEPENDENCY_ORIGINS)[number]
+
+/** A thread pull request's states (packages/shared `threadPrSchema`), which SPC-12 fills in. */
+export const WORK_ITEM_PR_STATES = ['open', 'draft', 'merged', 'closed'] as const
+export const WORK_ITEM_PR_CHECKS = ['none', 'pending', 'passing', 'failing'] as const
+export const WORK_ITEM_PR_REVIEWS = ['none', 'review_required', 'changes_requested', 'approved'] as const
+
+/** The fields of an item, as `fields` of the activity rows and the `field` of a history event names them. */
+export const WORK_ITEM_FIELDS = [
+  'title',
+  'status',
+  'priority',
+  'type',
+  'assignee',
+  'parent',
+  'phase',
+  'startDate',
+  'dueDate',
+  'labels',
+  'purpose',
+  'acceptance',
+  'outOfScope',
+  'requirementIds',
+  'blockedReason',
+  'spec',
+  'dependencies',
+  'links',
+  'detached',
+  // SPC-11: the item's place in the manual order (an activity field only; history rows are not written for it)
+  'order',
+] as const
+export type WorkItemField = (typeof WORK_ITEM_FIELDS)[number]
+
+/** Limits of SPC-10 step 9. */
+export const WORK_ITEM_LIMITS = {
+  itemsPerProject: 20_000,
+  dependenciesPerItem: 50,
+  linksPerItem: 50,
+  /** Characters (code points), as PostgreSQL's `length()` counts them. */
+  titleChars: 300,
+  /** UTF-8 bytes of each description section (`purpose`, `outOfScope`, and all of `acceptance` together). */
+  sectionBytes: 16_384,
+  acceptanceLines: 100,
+  blockedReasonChars: 2000,
+  requirementIds: 100,
+  labelsPerItem: 20,
+  labelsPerProject: 500,
+  labelChars: 50,
+  /** Writes per minute: a person (each route counts its own), and an MCP client or API token once routes take them (HND-01). */
+  personWritesPerMinute: 120,
+  programWritesPerMinute: 300,
+  /** The Markdown brief for agents (`?include=brief`), UTF-8 bytes; each registered section has this long. */
+  briefBytes: 65_536,
+  briefSectionMs: 2000,
+  /** Items, events and comments one list page holds. */
+  pageMax: 100,
+  /** Characters of a list's `q`. */
+  queryChars: 200,
+} as const
+
+/** A work item's key: the project's key, a dash and its number (`NEX-12`). */
+export const WORK_ITEM_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/
+/** An item named in a path or a body: its key or its id. */
+export const WORK_ITEM_REF_PATTERN = /^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/
+
+/** True when `value` is a work item key (`NEX-12`). */
+export function isWorkItemKey(value: string): boolean {
+  return WORK_ITEM_KEY_PATTERN.test(value)
+}
+
+/** The key of item `number` of the project with key `projectKey`. */
+export function workItemKey(projectKey: string, number: number): string {
+  return `${projectKey}-${number}`
+}
+
+export const WorkItemKey = z.string().max(16).regex(WORK_ITEM_KEY_PATTERN, { message: 'is not a work item key such as NEX-12' })
+/** A key or an id. */
+export const WorkItemRef = z.string().max(36).regex(WORK_ITEM_REF_PATTERN, { message: 'is not a work item key or id' })
+
+/** Text on one line: no control characters. */
+const ONE_LINE = /^[^\p{Cc}]*$/u
+/** Text that may hold line breaks and tabs, but no other control characters. */
+const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
+const codePoints = (s: string) => [...s].length
+const utf8Bytes = (s: string) => new TextEncoder().encode(s).length
+
+/** A title: 1 to 300 characters on one line (trimmed). */
+export const WorkItemTitle = z
+  .string()
+  .trim()
+  .min(1)
+  .max(WORK_ITEM_LIMITS.titleChars * 4)
+  .regex(ONE_LINE, { message: 'must not contain control characters' })
+  .refine((s) => codePoints(s) <= WORK_ITEM_LIMITS.titleChars, { message: `must be at most ${WORK_ITEM_LIMITS.titleChars} characters` })
+
+/** One section of a description: Markdown of at most 16 KB. */
+const Section = z
+  .string()
+  .max(WORK_ITEM_LIMITS.sectionBytes)
+  .regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
+  .refine((s) => utf8Bytes(s) <= WORK_ITEM_LIMITS.sectionBytes, { message: `must be at most ${WORK_ITEM_LIMITS.sectionBytes} bytes` })
+
+const AcceptanceLine = z.string().trim().min(1).max(2000).regex(ONE_LINE, { message: 'must not contain control characters' })
+const Acceptance = z
+  .array(AcceptanceLine)
+  .max(WORK_ITEM_LIMITS.acceptanceLines)
+  .refine((lines) => utf8Bytes(lines.join('\n')) <= WORK_ITEM_LIMITS.sectionBytes, { message: `must be at most ${WORK_ITEM_LIMITS.sectionBytes} bytes together` })
+
+/** The description: `purpose` and `outOfScope` (Markdown) and the item's own acceptance lines. */
+export const WorkItemDescription = z.strictObject({
+  purpose: Section,
+  acceptance: Acceptance,
+  outOfScope: Section,
+})
+export type WorkItemDescription = z.infer<typeof WorkItemDescription>
+
+/** A criterion id of the spec's requirements (`1.2`) or bugfix (`E1`, `C1`) document. */
+export const RequirementId = z.string().min(1).max(32).regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,31}$/, { message: 'is not a criterion id such as 1.2' })
+const RequirementIds = z
+  .array(RequirementId)
+  .max(WORK_ITEM_LIMITS.requirementIds)
+  .refine((ids) => new Set(ids).size === ids.length, { message: 'must not repeat an id' })
+
+export const LabelName = z.string().trim().min(1).max(WORK_ITEM_LIMITS.labelChars).regex(ONE_LINE, { message: 'must not contain control characters' })
+const LabelNames = z
+  .array(LabelName)
+  .max(WORK_ITEM_LIMITS.labelsPerItem)
+  .refine((names) => new Set(names.map((n) => n.toLowerCase())).size === names.length, { message: 'must not repeat a label' })
+
+export const BlockedReason = z.string().trim().min(1).max(WORK_ITEM_LIMITS.blockedReasonChars).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
+
+/** A calendar date, `2026-12-03`. */
+export const WorkItemDate = z.iso.date()
+
+export const WorkItemLabel = z.strictObject({
+  id: Id,
+  name: z.string().max(WORK_ITEM_LIMITS.labelChars),
+  colour: z.string().regex(/^#[0-9a-f]{6}$/),
+})
+export type WorkItemLabel = z.infer<typeof WorkItemLabel>
+
+export const WorkItemTaskRef = z.strictObject({
+  specId: Id,
+  documentId: Id,
+  /** The task's id as written in `tasks.md` (`2.1`); it may change when tasks are renumbered (the key does not). */
+  taskId: z.string().max(32),
+})
+export type WorkItemTaskRef = z.infer<typeof WorkItemTaskRef>
+
+/** One work item. */
+export const WorkItem = z.strictObject({
+  id: Id,
+  key: WorkItemKey,
+  number: z.number().int().min(1),
+  projectId: Id,
+  specId: Id.nullable(),
+  title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4),
+  status: z.enum(WORK_ITEM_STATUSES),
+  priority: z.enum(WORK_ITEM_PRIORITIES),
+  type: z.enum(WORK_ITEM_TYPES),
+  assigneeId: Id.nullable(),
+  assigneeName: z.string().max(200).nullable(),
+  /** The assignee is no longer a member of the organisation ("Former member" until someone changes it). */
+  assigneeFormer: z.boolean(),
+  parentId: Id.nullable(),
+  parentKey: WorkItemKey.nullable(),
+  phaseId: Id.nullable(),
+  startDate: WorkItemDate.nullable(),
+  dueDate: WorkItemDate.nullable(),
+  labels: z.array(WorkItemLabel).max(WORK_ITEM_LIMITS.labelsPerItem),
+  description: WorkItemDescription,
+  requirementIds: z.array(z.string().max(32)).max(WORK_ITEM_LIMITS.requirementIds),
+  blockedReason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars).nullable(),
+  /** Who set Blocked and through what (an agent's badge on the reason). */
+  blockedBy: z.strictObject({ userId: Id.nullable(), source: z.enum([...WORK_ITEM_ACTOR_SOURCES, 'system']) }).nullable(),
+  taskRef: WorkItemTaskRef.nullable(),
+  orderKey: z.string().max(64).nullable(),
+  /** The linked task line was removed from `tasks.md`. */
+  detachedAt: Timestamp.nullable(),
+  /** Made by generation, its `_Item:` line not written yet. */
+  pendingLink: z.boolean(),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  version: z.number().int().min(1),
+})
+export type WorkItem = z.infer<typeof WorkItem>
+
+/** Another item, as a dependency, the parent or a child shows it. */
+export const WorkItemRefView = z.strictObject({
+  id: Id,
+  key: WorkItemKey,
+  title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4),
+  status: z.enum(WORK_ITEM_STATUSES),
+})
+export const WorkItemDependency = WorkItemRefView.extend({ origin: z.enum(WORK_ITEM_DEPENDENCY_ORIGINS) })
+export type WorkItemDependency = z.infer<typeof WorkItemDependency>
+
+export const PullRequestRef = z.strictObject({
+  /** `owner/name` of a repository connected to the project. */
+  repo: z.string().max(512),
+  number: z.number().int().min(1),
+  url: z.string().max(2048),
+  title: z.string().max(1024).nullable(),
+  state: z.enum(WORK_ITEM_PR_STATES).nullable(),
+  checks: z.enum(WORK_ITEM_PR_CHECKS).nullable(),
+  review: z.enum(WORK_ITEM_PR_REVIEWS).nullable(),
+  /** SPC-12, absent until the pull request is first read: its head branch, author, GitHub's last change and merge time. */
+  headRef: z.string().max(255).nullable().optional(),
+  author: z.string().max(100).nullable().optional(),
+  updatedAt: Timestamp.nullable().optional(),
+  mergedAt: Timestamp.nullable().optional(),
+  /** GitHub stopped returning the pull request, or its installation went, at this time ("Not reachable"); the fields above are the last read. */
+  staleSince: Timestamp.nullable().optional(),
+})
+export const ThreadRef = z.strictObject({
+  workspaceId: Id,
+  threadId: z.string().min(1).max(200),
+  url: z.string().max(2048).nullable(),
+})
+
+export const WorkItemLink = z.discriminatedUnion('kind', [
+  z.strictObject({ id: Id, kind: z.literal('pull_request'), ref: PullRequestRef, origin: z.enum(WORK_ITEM_LINK_ORIGINS), createdBy: Id.nullable(), createdAt: Timestamp }),
+  z.strictObject({ id: Id, kind: z.literal('thread'), ref: ThreadRef, origin: z.enum(WORK_ITEM_LINK_ORIGINS), createdBy: Id.nullable(), createdAt: Timestamp }),
+])
+export type WorkItemLink = z.infer<typeof WorkItemLink>
+
+/** A linked criterion and its text in the requirements document now (null when the document no longer has it). */
+export const WorkItemCriterion = z.strictObject({
+  id: z.string().max(32),
+  text: z.string().max(4000).nullable(),
+})
+
+/** An item with what its page shows: dependencies both ways, links, children, linked criteria, and the brief when asked. */
+export const WorkItemDetail = WorkItem.extend({
+  waitsFor: z.array(WorkItemDependency).max(WORK_ITEM_LIMITS.dependenciesPerItem),
+  blocks: z.array(WorkItemDependency).max(1000),
+  links: z.array(WorkItemLink).max(WORK_ITEM_LIMITS.linksPerItem),
+  children: z.array(WorkItemRefView).max(1000),
+  criteria: z.array(WorkItemCriterion).max(WORK_ITEM_LIMITS.requirementIds),
+  /** `?include=brief`: the Markdown brief agents are handed (HND-01, HND-02). */
+  brief: z.string().max(WORK_ITEM_LIMITS.briefBytes * 2).optional(),
+})
+export type WorkItemDetail = z.infer<typeof WorkItemDetail>
+
+export const WorkItemsPage = Page(WorkItem)
+
+// ---- SPC-11: the query of the views (table, board, roadmap, "My work", saved views) ----
+
+/** SPC-11's limits of a query, a page and a bulk edit. */
+export const WORK_ITEM_QUERY_LIMITS = {
+  /** Items one page of `GET …/work-items` holds (25 when `limit` is left out). */
+  pageMax: 200,
+  pageDefault: 25,
+  /** Values one filter (`status`, `label`, …) may list. */
+  valuesPerFilter: 50,
+  /** Sort keys one query may name. */
+  sortKeys: 2,
+  /** Characters of a cursor. */
+  cursorChars: 2048,
+  /** Items one bulk edit changes. */
+  bulkItems: 200,
+} as const
+
+/** What a list can be sorted by (`sort=priority,-due_date`: a `-` sorts that key from last to first). */
+export const WORK_ITEM_SORT_KEYS = ['key', 'title', 'status', 'priority', 'assignee', 'due_date', 'start_date', 'updated_at', 'order'] as const
+export type WorkItemSortKey = (typeof WORK_ITEM_SORT_KEYS)[number]
+
+/** What the groups route counts by (board columns, table group rows). */
+export const WORK_ITEM_GROUP_FIELDS = ['status', 'assignee', 'priority', 'phase', 'type', 'label'] as const
+export type WorkItemGroupField = (typeof WORK_ITEM_GROUP_FIELDS)[number]
+
+/** `due=`: past due and not finished, due this week (Monday to Sunday, UTC), or before or after a date. */
+export const WORK_ITEM_DUE_PATTERN = /^(?:overdue|this_week|(?:before|after):\d{4}-\d{2}-\d{2})$/
+
+/** The columns every listed item carries, whatever `fields` asks for. */
+export const WORK_ITEM_ALWAYS_FIELDS = ['id', 'key', 'number', 'projectId', 'version', 'updatedAt'] as const
+
+/**
+ * The columns `fields=` may ask for: an item's other fields, and two the item itself does not hold: `pullRequests`
+ * (its linked pull requests, SPC-12) and `waitsFor` (the items it waits for, with their status).
+ */
+export const WORK_ITEM_QUERY_FIELDS = [
+  'specId',
+  'title',
+  'status',
+  'priority',
+  'type',
+  'assigneeId',
+  'assigneeName',
+  'assigneeFormer',
+  'parentId',
+  'parentKey',
+  'phaseId',
+  'startDate',
+  'dueDate',
+  'labels',
+  'description',
+  'requirementIds',
+  'blockedReason',
+  'blockedBy',
+  'taskRef',
+  'orderKey',
+  'detachedAt',
+  'pendingLink',
+  'createdBy',
+  'createdAt',
+  'pullRequests',
+  'waitsFor',
+] as const
+export type WorkItemQueryField = (typeof WORK_ITEM_QUERY_FIELDS)[number]
+
+const SORT_TERM = new RegExp(`^-?(?:${WORK_ITEM_SORT_KEYS.join('|')})$`)
+
+/** One sort term: its key and its direction. */
+export interface WorkItemSortTerm {
+  key: WorkItemSortKey
+  desc: boolean
+}
+
+/** `sort` as terms (`['priority', '-due_date']`). */
+export function sortTerms(sort: readonly string[] | undefined): WorkItemSortTerm[] {
+  return (sort ?? []).map((t) => ({ key: t.replace(/^-/, '') as WorkItemSortKey, desc: t.startsWith('-') }))
+}
+
+/**
+ * The positions a cursor holds: one value for each sort key (two for `key`: the project's key and the number), then
+ * the item's key when the sort does not end with it (the order is then that of keys among equal values).
+ */
+export function cursorShape(sort: readonly string[] | undefined): Array<{ key: WorkItemSortKey; part: 'value' | 'projectKey' | 'number' }> {
+  const terms = sortTerms(sort && sort.length > 0 ? sort : ['key'])
+  const out: Array<{ key: WorkItemSortKey; part: 'value' | 'projectKey' | 'number' }> = []
+  for (const t of terms) {
+    if (t.key === 'key') out.push({ key: 'key', part: 'projectKey' }, { key: 'key', part: 'number' })
+    else out.push({ key: t.key, part: 'value' })
+  }
+  if (!terms.some((t) => t.key === 'key')) out.push({ key: 'key', part: 'projectKey' }, { key: 'key', part: 'number' })
+  return out
+}
+
+const CURSOR_VALUE: Record<WorkItemSortKey, { test: (v: string) => boolean; nullable: boolean }> = {
+  key: { test: (v) => /^[A-Z][A-Z0-9]{1,5}$|^[1-9][0-9]{0,8}$/.test(v), nullable: false },
+  title: { test: (v) => v.length <= WORK_ITEM_LIMITS.titleChars * 4, nullable: false },
+  status: { test: (v) => /^[1-9]$/.test(v), nullable: false },
+  priority: { test: (v) => /^[1-9]$/.test(v), nullable: false },
+  assignee: { test: (v) => v.length <= 400, nullable: true },
+  due_date: { test: (v) => /^\d{4}-\d{2}-\d{2}$/.test(v), nullable: true },
+  start_date: { test: (v) => /^\d{4}-\d{2}-\d{2}$/.test(v), nullable: true },
+  updated_at: { test: (v) => /^-?\d{1,19}$/.test(v), nullable: false },
+  order: { test: (v) => /^[0-9a-z]{1,64}$/.test(v), nullable: true },
+}
+
+/** A decoded cursor: the sort it was made for, and the last item's values (`cursorShape`). */
+export interface WorkItemCursor {
+  sort: string
+  values: Array<string | null>
+}
+
+/** FNV-1a (32 bits): any one changed character of a cursor changes it, so a changed cursor is refused. */
+function checksum(text: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(36)
+}
+
+const B64 = /^[A-Za-z0-9_-]+$/
+
+function toBase64Url(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function fromBase64Url(text: string): string | null {
+  if (!B64.test(text)) return null
+  try {
+    const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/'))
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
+  } catch {
+    return null
+  }
+}
+
+/** The cursor of the page after an item with these values (the server makes it; a client passes it back as it is). */
+export function encodeWorkItemCursor(c: WorkItemCursor): string {
+  const body = toBase64Url(JSON.stringify([1, c.sort, c.values]))
+  return `${body}.${checksum(body)}`
+}
+
+/** The cursor `text` holds, or null when it is not one this service made (or it was changed). */
+export function decodeWorkItemCursor(text: string): WorkItemCursor | null {
+  const dot = text.lastIndexOf('.')
+  if (dot <= 0 || text.length > WORK_ITEM_QUERY_LIMITS.cursorChars) return null
+  const body = text.slice(0, dot)
+  if (checksum(body) !== text.slice(dot + 1)) return null
+  const json = fromBase64Url(body)
+  if (json === null) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(json)
+  } catch {
+    return null
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 3 || parsed[0] !== 1 || typeof parsed[1] !== 'string' || !Array.isArray(parsed[2])) return null
+  const values = parsed[2] as unknown[]
+  if (!values.every((v) => v === null || typeof v === 'string')) return null
+  return { sort: parsed[1], values: values as Array<string | null> }
+}
+
+/** True when a cursor's values fit the shape of `sort` (`cursorShape`). */
+export function cursorFits(c: WorkItemCursor, sort: readonly string[] | undefined): boolean {
+  if (c.sort !== (sort ?? []).join(',')) return false
+  const shape = cursorShape(sort)
+  if (c.values.length !== shape.length) return false
+  return shape.every((s, i) => {
+    const v = c.values[i]
+    const rule = CURSOR_VALUE[s.key]
+    if (v === null || v === undefined) return s.part === 'value' && rule.nullable
+    if (s.part === 'projectKey') return /^[A-Z][A-Z0-9]{1,5}$/.test(v)
+    if (s.part === 'number') return /^[1-9][0-9]{0,8}$/.test(v)
+    return rule.test(v)
+  })
+}
+
+const many = (what: string) => `must list at most ${WORK_ITEM_QUERY_LIMITS.valuesPerFilter} ${what}`
+
+/**
+ * A filter of several values: `status=ready,in_progress`, the parameter repeated, or an array (saved views, typed
+ * calls). `split: false` keeps commas (label names may hold them; several labels repeat the parameter).
+ */
+function valuesOf<T extends z.ZodType<unknown, string>>(item: T, what: string, opts: { split?: boolean } = {}) {
+  return z
+    .union([z.string(), z.array(z.string()).max(WORK_ITEM_QUERY_LIMITS.valuesPerFilter * 2)])
+    .transform((v) => (Array.isArray(v) ? v : [v]).flatMap((s) => (opts.split === false ? [s] : s.split(','))))
+    .pipe(
+      z
+        .array(item)
+        .min(1)
+        .max(WORK_ITEM_QUERY_LIMITS.valuesPerFilter, { message: many(what) })
+        .refine((vs) => new Set(vs.map((x) => String(x).toLowerCase())).size === vs.length, { message: 'must not repeat a value' }),
+    )
+}
+
+const Flag = z.union([z.boolean(), z.enum(['true', 'false'])]).transform((v) => v === true || v === 'true')
+
+const DateRange = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/, { message: 'must be two dates such as 2026-12-01..2027-03-31' })
+  .refine((v) => {
+    const [from, to] = v.split('..') as [string, string]
+    return WorkItemDate.safeParse(from).success && WorkItemDate.safeParse(to).success && from <= to
+  }, { message: 'must be two real dates, the first not after the second' })
+
+const DueFilter = z
+  .string()
+  .regex(WORK_ITEM_DUE_PATTERN, { message: 'must be overdue, this_week, before:<date> or after:<date>' })
+  .refine((v) => !v.includes(':') || WorkItemDate.safeParse(v.slice(v.indexOf(':') + 1)).success, { message: 'must name a real date' })
+
+const SortValue = z
+  .union([z.string(), z.array(z.string()).max(WORK_ITEM_QUERY_LIMITS.sortKeys * 2)])
+  .transform((v) => (Array.isArray(v) ? v : [v]).flatMap((s) => s.split(',')))
+  .pipe(
+    z
+      .array(z.string().regex(SORT_TERM, { message: `must be one of ${WORK_ITEM_SORT_KEYS.join(', ')}, with - to reverse` }))
+      .min(1)
+      .max(WORK_ITEM_QUERY_LIMITS.sortKeys, { message: `must name at most ${WORK_ITEM_QUERY_LIMITS.sortKeys} keys` })
+      .refine((ts) => new Set(ts.map((t) => t.replace(/^-/, ''))).size === ts.length, { message: 'must not name a key twice' }),
+  )
+
+/** The filters, the sort and the columns of a query: what the URL, a saved view and the API share. */
+export const workItemFilterShape = {
+  status: valuesOf(z.enum(WORK_ITEM_STATUSES), 'statuses').optional(),
+  priority: valuesOf(z.enum(WORK_ITEM_PRIORITIES), 'priorities').optional(),
+  type: valuesOf(z.enum(WORK_ITEM_TYPES), 'types').optional(),
+  /** `me`, `none` (unassigned) or people's ids. */
+  assignee: valuesOf(z.union([z.literal('me'), z.literal('none'), Id]), 'people').optional(),
+  /** Label names (any of them; case does not matter). */
+  label: valuesOf(LabelName, 'labels', { split: false }).optional(),
+  /** Items with at least one label (true) or none (false): the table's "No label" group. */
+  labeled: Flag.optional(),
+  /** Phases' ids, or `none` for items without a phase. */
+  phase: valuesOf(z.union([z.literal('none'), Id]), 'phases').optional(),
+  specId: valuesOf(Id, 'specs').optional(),
+  /** Items under these items (keys or ids), or `none` for items without a parent. */
+  parent: valuesOf(z.union([z.literal('none'), WorkItemRef]), 'items').optional(),
+  /** Items with these ids: the views read again the items an event of the project stream named. */
+  id: valuesOf(Id, 'items').optional(),
+  /** Items with (true) or without (false) a linked pull request. */
+  hasPullRequest: Flag.optional(),
+  /** Blocked, or waiting for an item that is not Done or Canceled (true); neither (false). */
+  blocked: Flag.optional(),
+  due: DueFilter.optional(),
+  /** Items whose dates touch this range (`2026-12-01..2027-03-31`; the roadmap's visible part). */
+  dates: DateRange.optional(),
+  /** Items with a start or due date (true), or neither (false): the roadmap's "Unscheduled" list. */
+  dated: Flag.optional(),
+  /** Words of the title, or a key (`NEX-12`) or number. */
+  q: z.string().trim().min(1).max(WORK_ITEM_LIMITS.queryChars).regex(ONE_LINE, { message: 'must not contain control characters' }).optional(),
+  updatedSince: Timestamp.optional(),
+  sort: SortValue.optional(),
+  fields: valuesOf(z.enum(WORK_ITEM_QUERY_FIELDS), 'columns').optional(),
+}
+
+/** The query a saved view stores: the filters, sort and columns, without a page position. */
+export const WorkItemViewQuery = z.strictObject(workItemFilterShape)
+export type WorkItemViewQuery = z.output<typeof WorkItemViewQuery>
+export type WorkItemViewQueryInput = z.input<typeof WorkItemViewQuery>
+
+/**
+ * `GET …/spec-projects/:projectId/work-items` and "My work": `WorkItemViewQuery` with a page size (1 to 200) and the
+ * `nextCursor` of the previous page. Strict: an unknown key, a `q` over 200 characters, more than 50 values in one
+ * filter, a `limit` over 200, a sort or column not in the fixed lists, or a cursor this service did not make for this
+ * sort answers 400 `validation_failed` naming the field, before anything is read.
+ */
+export const WorkItemQuery = z
+  .strictObject({
+    ...workItemFilterShape,
+    limit: z.coerce.number().int().min(1).max(WORK_ITEM_QUERY_LIMITS.pageMax).default(WORK_ITEM_QUERY_LIMITS.pageDefault),
+    cursor: z.string().min(1).max(WORK_ITEM_QUERY_LIMITS.cursorChars).optional(),
+  })
+  .superRefine((q, ctx) => {
+    // a cursor over the length was refused above (zod 4 runs this refinement after that issue too)
+    if (q.cursor === undefined || q.cursor.length > WORK_ITEM_QUERY_LIMITS.cursorChars) return
+    const c = decodeWorkItemCursor(q.cursor)
+    if (!c || !cursorFits(c, q.sort)) ctx.addIssue({ code: 'custom', path: ['cursor'], message: 'is not a cursor of this list' })
+  })
+export type WorkItemQuery = z.output<typeof WorkItemQuery>
+export type WorkItemQueryInput = z.input<typeof WorkItemQuery>
+
+/** SPC-10's name of the list's query. */
+export const WorkItemListQuery = WorkItemQuery
+export type WorkItemListQuery = WorkItemQueryInput
+
+/** An item that waits for another, as `fields=waitsFor` lists it. */
+export const WorkItemWaitsFor = z.strictObject({ key: WorkItemKey, status: z.enum(WORK_ITEM_STATUSES), dueDate: WorkItemDate.nullable() })
+
+/**
+ * An item as a list answers it: every column without `fields`, else the columns asked for and the ones every item
+ * carries (`WORK_ITEM_ALWAYS_FIELDS`).
+ */
+export const WorkItemListItem = WorkItem.partial()
+  .required({ id: true, key: true, number: true, projectId: true, version: true, updatedAt: true })
+  .extend({
+    pullRequests: z.array(PullRequestRef).max(WORK_ITEM_LIMITS.linksPerItem).optional(),
+    waitsFor: z.array(WorkItemWaitsFor).max(WORK_ITEM_LIMITS.dependenciesPerItem).optional(),
+  })
+export type WorkItemListItem = z.infer<typeof WorkItemListItem>
+
+/** The items of a page asked for without `fields`: each has every column. */
+export function fullWorkItems(items: readonly WorkItemListItem[]): WorkItem[] {
+  return items as WorkItem[]
+}
+
+export const WorkItemQueryPage = z.strictObject({
+  items: z.array(WorkItemListItem).max(WORK_ITEM_QUERY_LIMITS.pageMax),
+  nextCursor: z.string().min(1).max(WORK_ITEM_QUERY_LIMITS.cursorChars).nullable(),
+})
+export type WorkItemQueryPage = z.infer<typeof WorkItemQueryPage>
+
+/** `GET …/work-items/groups?groupBy=`: `WorkItemViewQuery`'s filters and the field to count by. */
+export const WorkItemGroupsQuery = z.strictObject({
+  ...workItemFilterShape,
+  groupBy: z.enum(WORK_ITEM_GROUP_FIELDS),
+})
+export type WorkItemGroupsQuery = z.input<typeof WorkItemGroupsQuery>
+
+/** One group: the field's value (null: unassigned, no phase, no label), its name where it has one, and the count. */
+export const WorkItemGroup = z.strictObject({
+  value: z.string().max(200).nullable(),
+  name: z.string().max(200).nullable(),
+  count: z.number().int().min(0),
+})
+export type WorkItemGroup = z.infer<typeof WorkItemGroup>
+
+export const WorkItemGroups = z.strictObject({
+  groupBy: z.enum(WORK_ITEM_GROUP_FIELDS),
+  /** Items that match the filters (an item with two labels counts once here and in both label groups). */
+  total: z.number().int().min(0),
+  /** Statuses, priorities and types in their order (empty groups too); people, phases and labels by name, then none. */
+  groups: z.array(WorkItemGroup).max(1001),
+  /** More than 1,000 people, phases or labels had items: the 1,000 with most items are listed. */
+  truncated: z.boolean(),
+})
+export type WorkItemGroups = z.infer<typeof WorkItemGroups>
+
+/**
+ * `PATCH …/work-items/bulk`: up to 200 items (key or id, with the `version` read) and what to set on all of them. All
+ * or none: 409 `version_conflict` naming the items read at an older version (`details.stale`), and any other refusal
+ * names its item (`details.item`). The rules of a single change apply (Blocked needs `blockedReason`).
+ */
+export const BulkUpdateWorkItemsBody = z.strictObject({
+  items: z
+    .array(z.strictObject({ key: WorkItemRef, version: z.number().int().min(1) }))
+    .min(1)
+    .max(WORK_ITEM_QUERY_LIMITS.bulkItems)
+    .refine((items) => new Set(items.map((i) => i.key.toUpperCase())).size === items.length, { message: 'must not name an item twice' }),
+  set: z
+    .strictObject({
+      status: z.enum(WORK_ITEM_STATUSES).exclude(['canceled']).optional(),
+      blockedReason: BlockedReason.optional(),
+      assignee: Id.nullable().optional(),
+      priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+      phase: Id.nullable().optional(),
+      labelsAdd: LabelNames.min(1).optional(),
+      labelsRemove: LabelNames.min(1).optional(),
+      dueDate: WorkItemDate.nullable().optional(),
+    })
+    .refine((s) => Object.keys(s).some((k) => k !== 'blockedReason'), { message: 'must change at least one field' }),
+})
+export type BulkUpdateWorkItemsBody = z.infer<typeof BulkUpdateWorkItemsBody>
+
+export const BulkUpdateWorkItemsResult = z.strictObject({
+  /** Items whose fields changed (an item that already had the values is left as it was). */
+  changed: z.number().int().min(0),
+  items: z.array(WorkItem).max(WORK_ITEM_QUERY_LIMITS.bulkItems),
+})
+export type BulkUpdateWorkItemsResult = z.infer<typeof BulkUpdateWorkItemsResult>
+
+/**
+ * `POST …/work-items/:key/move`: place the item after `after` and before `before` (items of its project; give one or
+ * both) and, when it moved to another column, the grouped field's new value. With neither, its place stays.
+ * `status: 'canceled'` cancels it (with `children: true` for the open sub-tasks of its task line).
+ */
+export const MoveWorkItemBody = z
+  .strictObject({
+    version: z.number().int().min(1),
+    before: WorkItemRef.optional(),
+    after: WorkItemRef.optional(),
+    status: z.enum(WORK_ITEM_STATUSES).optional(),
+    blockedReason: BlockedReason.optional(),
+    children: z.boolean().optional(),
+    priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+    type: z.enum(WORK_ITEM_TYPES).optional(),
+    assigneeId: Id.nullable().optional(),
+    phaseId: Id.nullable().optional(),
+  })
+  .refine((b) => ['status', 'priority', 'type', 'assigneeId', 'phaseId'].filter((k) => (b as Record<string, unknown>)[k] !== undefined).length <= 1, {
+    message: 'must change at most one grouped field',
+  })
+export type MoveWorkItemBody = z.infer<typeof MoveWorkItemBody>
+
+const DescriptionInput = z.strictObject({ purpose: Section.optional(), acceptance: Acceptance.optional(), outOfScope: Section.optional() })
+
+/** The fields a create or an update may set. */
+const fields = {
+  title: WorkItemTitle,
+  status: z.enum(WORK_ITEM_STATUSES),
+  priority: z.enum(WORK_ITEM_PRIORITIES),
+  type: z.enum(WORK_ITEM_TYPES),
+  assigneeId: Id.nullable(),
+  /** Another item of the project, by key or id; null removes it. */
+  parent: WorkItemRef.nullable(),
+  phaseId: Id.nullable(),
+  startDate: WorkItemDate.nullable(),
+  dueDate: WorkItemDate.nullable(),
+  labels: LabelNames,
+  description: DescriptionInput,
+  requirementIds: RequirementIds,
+  /** Required with status `blocked` (422 `blocked_reason_required` without one). */
+  blockedReason: BlockedReason.nullable(),
+}
+
+/** `POST …/work-items`: a backlog item of the project, or (with `specId`) an item of one of its specs. */
+export const CreateWorkItemBody = z.strictObject({
+  title: fields.title,
+  specId: Id.nullable().optional(),
+  status: z.enum(WORK_ITEM_STATUSES).exclude(['canceled']).optional(),
+  priority: fields.priority.optional(),
+  type: fields.type.optional(),
+  assigneeId: fields.assigneeId.optional(),
+  parent: fields.parent.optional(),
+  phaseId: fields.phaseId.optional(),
+  startDate: fields.startDate.optional(),
+  dueDate: fields.dueDate.optional(),
+  labels: fields.labels.optional(),
+  description: fields.description.optional(),
+  requirementIds: fields.requirementIds.optional(),
+  blockedReason: fields.blockedReason.optional(),
+})
+export type CreateWorkItemBody = z.infer<typeof CreateWorkItemBody>
+
+/** `PATCH …/work-items/:key`: the fields to change and the `version` they were read at. */
+export const UpdateWorkItemBody = z
+  .strictObject({
+    version: z.number().int().min(1),
+    title: fields.title.optional(),
+    status: fields.status.optional(),
+    priority: fields.priority.optional(),
+    type: fields.type.optional(),
+    assigneeId: fields.assigneeId.optional(),
+    parent: fields.parent.optional(),
+    phaseId: fields.phaseId.optional(),
+    startDate: fields.startDate.optional(),
+    dueDate: fields.dueDate.optional(),
+    labels: fields.labels.optional(),
+    description: fields.description.optional(),
+    requirementIds: fields.requirementIds.optional(),
+    blockedReason: fields.blockedReason.optional(),
+    /** An agent setting In progress on an item assigned to someone else takes it over (SPC-10 step 6's claims). */
+    takeOver: z.boolean().optional(),
+  })
+  .refine((b) => Object.keys(b).some((k) => k !== 'version' && k !== 'takeOver'), { message: 'must change at least one field' })
+export type UpdateWorkItemBody = z.infer<typeof UpdateWorkItemBody>
+
+/** `POST …/restore`: the `version` read (optional: without it the change applies to the current item). */
+export const WorkItemStateBody = z.strictObject({ version: z.number().int().min(1).optional() })
+
+/**
+ * `POST …/cancel`: the `version` read, and `children: true` once the person confirmed that the open sub-tasks of its
+ * task line are canceled with it (without it, an item with such sub-tasks answers 409 `conflict`, reason
+ * `has_children`, with their keys).
+ */
+export const CancelWorkItemBody = z.strictObject({ version: z.number().int().min(1).optional(), children: z.boolean().optional() })
+
+/** `POST …/specs/:specId/work-items/generate`: the keys of the items made and how many lines were linked to items a stopped run had made. */
+export const GenerateWorkItemsResult = z.strictObject({
+  created: z.array(WorkItemKey).max(WORK_ITEM_LIMITS.itemsPerProject),
+  linked: z.number().int().min(0),
+})
+export type GenerateWorkItemsResult = z.infer<typeof GenerateWorkItemsResult>
+
+export const AddWorkItemDependencyBody = z.strictObject({
+  /** The item this one waits for: a key or an id of the same project. */
+  waitsFor: WorkItemRef,
+})
+
+const PULL_REQUEST_URL = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/pull\/([1-9][0-9]{0,9})\/?(?:[?#].*)?$/
+
+/** `owner/name` and the number of a GitHub pull request address, or null. */
+export function parsePullRequestUrl(url: string): { repo: string; number: number } | null {
+  const m = PULL_REQUEST_URL.exec(url)
+  if (!m) return null
+  return { repo: `${m[1]}/${m[2]}`, number: Number(m[3]) }
+}
+
+export const AddWorkItemLinkBody = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('pull_request'),
+    /** `https://github.com/<owner>/<name>/pull/<number>` of a repository connected to the project. */
+    url: z.string().max(2048).refine((u) => parsePullRequestUrl(u) !== null, { message: 'is not a GitHub pull request address' }),
+  }),
+  z.strictObject({
+    kind: z.literal('thread'),
+    workspaceId: Id,
+    threadId: z.string().min(1).max(200).regex(ONE_LINE, { message: 'must not contain control characters' }),
+    url: z.url({ protocol: /^https$/ }).max(2048).optional(),
+  }),
+])
+export type AddWorkItemLinkBody = z.infer<typeof AddWorkItemLinkBody>
+
+/** One change in an item's history. */
+export const WorkItemEvent = z.strictObject({
+  id: Id,
+  field: z.string().max(40),
+  /** The values before and after (null for description sections, which are recorded without their text). */
+  old: z.unknown(),
+  new: z.unknown(),
+  source: z.enum(WORK_ITEM_EVENT_SOURCES),
+  actorUserId: Id.nullable(),
+  actorName: z.string().max(200).nullable(),
+  /**
+   * What made the change: for source `github` the pull request, `<owner>/<repo>#<number>` (SPC-12); for source `mcp`
+   * the MCP client's registered name, or a personal API token's name (HND-01: "via Claude Code"); null otherwise.
+   */
+  sourceRef: z.string().max(300).nullable(),
+  at: Timestamp,
+})
+export type WorkItemEvent = z.infer<typeof WorkItemEvent>
+export const WorkItemEventsPage = Page(WorkItemEvent)
+
+export const WorkItemComment = z.strictObject({
+  id: Id,
+  authorUserId: Id.nullable(),
+  authorName: z.string().max(200).nullable(),
+  source: z.enum(WORK_ITEM_ACTOR_SOURCES),
+  /** For source `mcp`, the MCP client's registered name or a personal API token's name (HND-01); null otherwise. */
+  sourceRef: z.string().max(300).nullable(),
+  body: z.string().max(COMMENT_LIMITS.bodyChars),
+  createdAt: Timestamp,
+})
+export type WorkItemComment = z.infer<typeof WorkItemComment>
+export const WorkItemCommentsPage = Page(WorkItemComment)
+
+/** Markdown of at most 4,000 characters (SPC-05's limit); a body that looks like a credential is refused (422 `secret_in_comment`). */
+export const CreateWorkItemCommentBody = z.strictObject({
+  body: z
+    .string()
+    .max(COMMENT_LIMITS.bodyChars)
+    .regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
+    .refine((b) => b.trim().length > 0, { message: 'must not be empty' }),
+})
+
+export const WorkItemGetQuery = z.strictObject({ include: z.literal('brief').optional() })
+
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const ItemParams = z.strictObject({ orgId: Id, key: WorkItemRef })
+
+export const SPECS_WORK_ITEM_ROUTES = {
+  'specs.workItems.list': defineRoute({
+    id: 'specs.workItems.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items',
+    params: ProjectParams,
+    query: WorkItemQuery,
+    response: WorkItemQueryPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.groups': defineRoute({
+    id: 'specs.workItems.groups',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items/groups',
+    params: ProjectParams,
+    query: WorkItemGroupsQuery,
+    response: WorkItemGroups,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.bulk': defineRoute({
+    id: 'specs.workItems.bulk',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items/bulk',
+    params: ProjectParams,
+    body: BulkUpdateWorkItemsBody,
+    response: BulkUpdateWorkItemsResult,
+    auth: 'session',
+    scope: 'org',
+    // a retry after a lost answer replays the first answer instead of failing on the versions it changed
+    idempotency: 'supported',
+  }),
+  'specs.workItems.myWork': defineRoute({
+    id: 'specs.workItems.myWork',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items',
+    params: z.strictObject({ orgId: Id }),
+    query: WorkItemQuery,
+    response: WorkItemQueryPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.create': defineRoute({
+    id: 'specs.workItems.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items',
+    params: ProjectParams,
+    body: CreateWorkItemBody,
+    response: WorkItemDetail,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.workItems.get': defineRoute({
+    id: 'specs.workItems.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key',
+    params: ItemParams,
+    query: WorkItemGetQuery,
+    response: WorkItemDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.update': defineRoute({
+    id: 'specs.workItems.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/work-items/:key',
+    params: ItemParams,
+    body: UpdateWorkItemBody,
+    response: WorkItemDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.cancel': defineRoute({
+    id: 'specs.workItems.cancel',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/cancel',
+    params: ItemParams,
+    body: CancelWorkItemBody,
+    response: WorkItemDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.restore': defineRoute({
+    id: 'specs.workItems.restore',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/restore',
+    params: ItemParams,
+    body: WorkItemStateBody,
+    response: WorkItemDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.delete': defineRoute({
+    id: 'specs.workItems.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/work-items/:key',
+    params: ItemParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.move': defineRoute({
+    id: 'specs.workItems.move',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/move',
+    params: ItemParams,
+    body: MoveWorkItemBody,
+    response: WorkItem,
+    auth: 'session',
+    scope: 'org',
+    // a retry after a lost answer replays the first answer instead of failing on the version it changed
+    idempotency: 'supported',
+  }),
+  'specs.workItems.addDependency': defineRoute({
+    id: 'specs.workItems.addDependency',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/dependencies',
+    params: ItemParams,
+    body: AddWorkItemDependencyBody,
+    response: WorkItemDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.removeDependency': defineRoute({
+    id: 'specs.workItems.removeDependency',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey',
+    params: z.strictObject({ orgId: Id, key: WorkItemRef, otherKey: WorkItemRef }),
+    response: WorkItemDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.addLink': defineRoute({
+    id: 'specs.workItems.addLink',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/links',
+    params: ItemParams,
+    body: AddWorkItemLinkBody,
+    // 201 with a new link; 200 with the link already there (the same pull request or thread)
+    response: WorkItemLink,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.workItems.removeLink': defineRoute({
+    id: 'specs.workItems.removeLink',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/work-items/:key/links/:linkId',
+    params: z.strictObject({ orgId: Id, key: WorkItemRef, linkId: Id }),
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.events': defineRoute({
+    id: 'specs.workItems.events',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key/events',
+    params: ItemParams,
+    query: PageQuery,
+    response: WorkItemEventsPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.comments': defineRoute({
+    id: 'specs.workItems.comments',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key/comments',
+    params: ItemParams,
+    query: PageQuery,
+    response: WorkItemCommentsPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.comment': defineRoute({
+    id: 'specs.workItems.comment',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/comments',
+    params: ItemParams,
+    body: CreateWorkItemCommentBody,
+    response: WorkItemComment,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.workItems.generate': defineRoute({
+    id: 'specs.workItems.generate',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/specs/:specId/work-items/generate',
+    params: z.strictObject({ orgId: Id, specId: Id }),
+    response: GenerateWorkItemsResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

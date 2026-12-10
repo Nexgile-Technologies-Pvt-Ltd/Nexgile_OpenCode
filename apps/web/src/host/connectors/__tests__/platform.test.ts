@@ -158,6 +158,7 @@ describe('connectToCloudWorkspace', () => {
 
   const notFoundCases: Array<[string, Answer]> = [
     ['a 404', apiError(404, 'not_found')],
+    ['a 403 forbidden (a member of the organisation who was not added, or whose access was taken away)', apiError(403, 'forbidden')],
     ['manage access (an admin’s other workspaces row)', workspace({ state: 'running', myAccess: 'manage' as Workspace['myAccess'] })],
     ['a workspace being deleted', workspace({ state: 'deleting', desiredState: 'deleted' })],
     ['a running workspace whose delete was asked for', workspace({ state: 'running', desiredState: 'deleted' })],
@@ -175,6 +176,16 @@ describe('connectToCloudWorkspace', () => {
       expect(platform.ids()).toEqual(['workspaces.get'])
     })
   }
+
+  test('another 403 (feature_disabled) on the read is not "no access": said, and read again', async () => {
+    const id = workspace().id
+    const running = workspace({ id, state: 'running', desiredState: 'running' })
+    const platform = fakePlatform([apiError(403, 'feature_disabled'), running])
+    const { result, statuses } = await connect(platform, running)
+    await result
+    expect(statuses.map(s => s.kind)).toEqual(['failed', 'ready'])
+    expect(statuses[0]).toMatchObject({ code: 'feature_disabled' })
+  })
 
   test('a 404 on start is not found', async () => {
     const stopped = workspace({ state: 'stopped' })

@@ -1,0 +1,89 @@
+/**
+ * WEB-15 step 6: the link registry. The longest prefix wins, every part is percent-encoded (a `projectSlug` of
+ * `../../evil` stays under the workspace's path), a page that is not built yet gives null, and a prefix registers once.
+ */
+import { describe, expect, test } from 'bun:test'
+import { linkFor, pageExists, payloadString, registerNotificationLink } from '../links'
+import { item, WS } from './fixtures'
+
+const ORG = { slug: 'acme-dev' }
+
+describe('linkFor', () => {
+  test('a thread opens the workspace page on its project; without a project, the workspace page', () => {
+    expect(linkFor(item(1), ORG)).toBe(`/o/acme-dev/agents/w/${WS}?route=projects%2Fproject%2Fweb`)
+    expect(linkFor(item(1, { payload: { workspaceId: WS, projectSlug: null, threadId: 't', title: 'x' } }), ORG)).toBe(`/o/acme-dev/agents/w/${WS}`)
+    expect(linkFor(item(1, { type: 'workspace.failed', payload: { workspaceId: WS } }), ORG)).toBe(`/o/acme-dev/agents/w/${WS}`)
+  })
+
+  test('a projectSlug of ../../evil, or a workspace id with a slash, stays under /o/<slug>/agents/w/<id> (encoded)', () => {
+    const link = linkFor(item(1, { payload: { workspaceId: WS, projectSlug: '../../evil', threadId: 't', title: 'x' } }), ORG)!
+    expect(link).toBe(`/o/acme-dev/agents/w/${WS}?route=projects%2Fproject%2F..%2F..%2Fevil`)
+    expect(new URL(link, 'https://app.example.test').pathname).toBe(`/o/acme-dev/agents/w/${WS}`)
+    const odd = linkFor(item(1, { payload: { workspaceId: '../x', projectSlug: null, threadId: 't', title: 'x' } }), ORG)!
+    expect(new URL(odd, 'https://app.example.test').pathname).toBe('/o/acme-dev/agents/w/..%2Fx')
+  })
+
+  test('a payload URL is never used; a payload without the id gives no link', () => {
+    expect(linkFor(item(1, { payload: { url: 'https://evil.example/x', title: 'x' } }), ORG)).toBeNull()
+    expect(linkFor(item(1, { payload: { workspaceId: 42 } as never }), ORG)).toBeNull()
+  })
+
+  test('pages that exist get their link (WEB-18 adds usage, billing and the service tokens page)', () => {
+    expect(linkFor(item(1, { type: 'api_token.expiring', payload: {} }), ORG)).toBe('/account/api-tokens')
+    expect(linkFor(item(1, { type: 'api_token.expiring', payload: { kind: 'personal' } }), ORG)).toBe('/account/api-tokens')
+    expect(linkFor(item(1, { type: 'api_token.expiring', payload: { kind: 'service' } }), ORG)).toBe('/o/acme-dev/settings/api-tokens')
+    expect(linkFor(item(1, { type: 'member.joined', payload: {} }), ORG)).toBe('/o/acme-dev/settings/members')
+    expect(linkFor(item(1, { type: 'git.token_invalid', payload: {} }), ORG)).toBe('/o/acme-dev/settings/git')
+    expect(linkFor(item(1, { type: 'org.suspended', payload: {} }), ORG)).toBe('/o/acme-dev/agents')
+    expect(linkFor(item(1, { type: 'quota.warning', payload: {} }), ORG)).toBe('/o/acme-dev/settings/usage')
+    expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')
+  })
+
+  test('no organisation (the person left it), or a type nobody registered: no link', () => {
+    expect(linkFor(item(1), null)).toBeNull()
+    expect(linkFor(item(1, { type: 'nobody_registered.this' }), ORG)).toBeNull()
+  })
+})
+
+describe('registerNotificationLink', () => {
+  test('the longest prefix wins, and a builder that throws gives no link', () => {
+    registerNotificationLink('test_links.', () => '/inbox')
+    registerNotificationLink('test_links.deep.', () => '/account/notifications')
+    registerNotificationLink('test_links.deep.boom', () => {
+      throw new Error('boom')
+    })
+    expect(linkFor(item(1, { type: 'test_links.one' }), ORG)).toBe('/inbox')
+    expect(linkFor(item(1, { type: 'test_links.deep.two' }), ORG)).toBe('/account/notifications')
+    expect(linkFor(item(1, { type: 'test_links.deep.boom' }), ORG)).toBeNull()
+  })
+
+  test('a prefix registers once and must be a type or a family ending in a dot', () => {
+    expect(() => registerNotificationLink('thread.', () => null)).toThrow('registered twice')
+    expect(() => registerNotificationLink('Thread/', () => null)).toThrow('not a type')
+    expect(() => registerNotificationLink('', () => null)).toThrow('not a type')
+  })
+})
+
+describe('pageExists and payloadString', () => {
+  test('only built pages of this origin', () => {
+    expect(pageExists('/inbox')).toBe(true)
+    expect(pageExists('/account/api-tokens')).toBe(true)
+    expect(pageExists('/o/acme-dev/settings/members')).toBe(true)
+    expect(pageExists('/o/acme-dev/settings/usage')).toBe(true)
+    expect(pageExists('/o/acme-dev/settings/sso')).toBe(true)
+    // SPC-16's Specs area, OPS-14's legal pages and SAG-05's feedback form are built (their own pages decide what is
+    // not found)
+    expect(pageExists('/o/acme-dev/specs/NEX')).toBe(true)
+    expect(pageExists('/legal/terms')).toBe(true)
+    expect(pageExists('/f/00000000-0000-4000-8000-000000000001/token')).toBe(true)
+    expect(pageExists('/nowhere')).toBe(false)
+    expect(pageExists('//evil.example/x')).toBe(false)
+    expect(pageExists('https://evil.example/')).toBe(false)
+  })
+
+  test('a non-empty string field, else null', () => {
+    expect(payloadString(item(1), 'title')).toBe('Thread 1')
+    expect(payloadString(item(1, { payload: { title: '' } }), 'title')).toBeNull()
+    expect(payloadString(item(1, { payload: { title: 3 } }), 'title')).toBeNull()
+  })
+})

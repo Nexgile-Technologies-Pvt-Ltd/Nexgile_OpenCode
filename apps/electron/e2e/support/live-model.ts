@@ -69,9 +69,11 @@ export function textOf(ws: WorkspaceRef, id: string, content: string): string {
     .replace(/\s+/g, ' ')
 }
 
+/** The facts the text does not show. Commas in numbers are optional, and `a|b` is met by either. */
 export function missingFacts(text: string, facts: string[]): string[] {
   const plain = text.replace(/(\d),(\d)/g, '$1$2').toLowerCase()
-  return facts.filter(f => !text.includes(f) && !plain.includes(f.replace(/(\d),(\d)/g, '$1$2').toLowerCase()))
+  const shows = (f: string) => text.includes(f) || plain.includes(f.replace(/(\d),(\d)/g, '$1$2').toLowerCase())
+  return facts.filter(f => !f.split('|').some(shows))
 }
 
 export async function startLive(launch: () => Promise<{ app: ElectronApplication; window: Page; pageErrors: Error[] }>): Promise<{ app: ElectronApplication; window: Page; pageErrors: Error[]; proxy: RealModelProxy; ws: WorkspaceRef }> {

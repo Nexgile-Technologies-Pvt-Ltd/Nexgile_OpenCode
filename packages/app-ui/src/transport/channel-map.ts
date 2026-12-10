@@ -22,6 +22,7 @@ export const CHANNEL_MAP = {
   getUnreadSummary: invoke(RPC_CHANNELS.sessions.GET_UNREAD_SUMMARY),
   markAllSessionsRead: invoke(RPC_CHANNELS.sessions.MARK_ALL_READ),
   getSessionMessages: invoke(RPC_CHANNELS.sessions.GET_MESSAGES),
+  getSessionMetadata: invoke(RPC_CHANNELS.sessions.GET_METADATA),
   createSession: invoke(RPC_CHANNELS.sessions.CREATE),
   deleteSession: invoke(RPC_CHANNELS.sessions.DELETE),
   sendMessage: invoke(RPC_CHANNELS.sessions.SEND_MESSAGE),
@@ -178,6 +179,7 @@ export const CHANNEL_MAP = {
 
   // ChatGPT OAuth
   startChatGptOAuth: invoke(RPC_CHANNELS.chatgpt.START_OAUTH),
+  completeChatGptOAuthFromUrl: invoke(RPC_CHANNELS.chatgpt.COMPLETE_OAUTH_FROM_URL),
   cancelChatGptOAuth: invoke(RPC_CHANNELS.chatgpt.CANCEL_OAUTH),
   getChatGptAuthStatus: invoke(RPC_CHANNELS.chatgpt.GET_AUTH_STATUS),
   chatGptLogout: invoke(RPC_CHANNELS.chatgpt.LOGOUT),
@@ -234,6 +236,28 @@ export const CHANNEL_MAP = {
   cancelNexgileSignIn: invoke(RPC_CHANNELS.account.CANCEL_SIGN_IN),
   signOutNexgileAccount: invoke(RPC_CHANNELS.account.SIGN_OUT),
   checkNexgileLicense: invoke(RPC_CHANNELS.account.CHECK_LICENSE),
+
+  // Nexgile Cloud sign-in of this computer and its workspaces (HND-03)
+  getCloudSpecsStatus: invoke(RPC_CHANNELS.cloudSpecs.GET_STATUS),
+  signInToCloudSpecs: invoke(RPC_CHANNELS.cloudSpecs.SIGN_IN),
+  cancelCloudSpecsSignIn: invoke(RPC_CHANNELS.cloudSpecs.CANCEL_SIGN_IN),
+  signOutCloudSpecs: invoke(RPC_CHANNELS.cloudSpecs.SIGN_OUT),
+  signOutCloudAccount: invoke(RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT),
+  setCloudAddress: invoke(RPC_CHANNELS.cloudSpecs.SET_ADDRESS),
+  onCloudSpecsChanged: listener(RPC_CHANNELS.cloudSpecs.CHANGED),
+  listCloudWorkspaces: invoke(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES),
+  signInToCloudAccount: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN),
+  addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),
+
+  // Work items from Nexgile Cloud, run on this computer (HND-03)
+  listWorkItems: invoke(RPC_CHANNELS.workItems.LIST),
+  getWorkItem: invoke(RPC_CHANNELS.workItems.GET),
+  setWorkItemStatus: invoke(RPC_CHANNELS.workItems.SET_STATUS),
+  startWorkItemThread: invoke(RPC_CHANNELS.workItems.START_THREAD),
+  startWorkItemSpecTask: invoke(RPC_CHANNELS.workItems.START_SPEC_TASK),
+  getWorkItemLocalTargets: invoke(RPC_CHANNELS.workItems.LOCAL_TARGETS),
+  retryWorkItem: invoke(RPC_CHANNELS.workItems.RETRY),
+  onWorkItemsChanged: listener(RPC_CHANNELS.workItems.CHANGED),
 
   // OpenTelemetry export (#80)
   getManagedSettings: invoke(RPC_CHANNELS.managedSettings.GET),
@@ -335,6 +359,10 @@ export const CHANNEL_MAP = {
 
   // OAuth (server-owned credentials)
   oauthRevoke: invoke(RPC_CHANNELS.oauth.REVOKE),
+  // Cloud runner only (WEB-16): the network allow-list's answer for a source's hosts
+  checkEgress: invoke(RPC_CHANNELS.cloudWorkspace.CHECK_EGRESS),
+  // Cloud runner only (WEB-06): the sign-ins offered now and whether members add the workspace's own AI connections
+  getCloudProviderPolicy: invoke(RPC_CHANNELS.cloudWorkspace.GET_PROVIDER_POLICY),
 
   // Sources change listener
   onSourcesChanged: listener(RPC_CHANNELS.sources.CHANGED),
@@ -357,6 +385,9 @@ export const CHANNEL_MAP = {
   syncOrgSkills: invoke(RPC_CHANNELS.skills.ORG_SYNC),
   addOrgSkillsRepository: invoke(RPC_CHANNELS.skills.ORG_ADD),
   removeOrgSkillsRepository: invoke(RPC_CHANNELS.skills.ORG_REMOVE),
+  publishSkillToLibrary: invoke(RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY),
+  getLibraryCatalog: invoke(RPC_CHANNELS.skills.LIBRARY_CATALOG),
+  setLibraryInstallForMe: invoke(RPC_CHANNELS.skills.LIBRARY_INSTALL_FOR_ME),
   listSkillMcpServers: invoke(RPC_CHANNELS.skills.MCP_LIST),
   decideSkillMcp: invoke(RPC_CHANNELS.skills.MCP_DECIDE),
   onSkillMcpChanged: listener(RPC_CHANNELS.skills.MCP_CHANGED),
@@ -792,6 +823,13 @@ export const CHANNEL_MAP = {
   'browserPane.onStateChanged': listener(RPC_CHANNELS.browserPane.STATE_CHANGED),
   'browserPane.onRemoved': listener(RPC_CHANNELS.browserPane.REMOVED),
   'browserPane.onInteracted': listener(RPC_CHANNELS.browserPane.INTERACTED),
+  // The live view of a cloud browser (RUN-14), for the web app's Browser panel (WEB-08); the desktop answers none
+  'browserPane.watch': invoke(RPC_CHANNELS.browserPane.WATCH),
+  'browserPane.unwatch': invoke(RPC_CHANNELS.browserPane.UNWATCH),
+  'browserPane.frameAck': invoke(RPC_CHANNELS.browserPane.FRAME_ACK),
+  'browserPane.input': invoke(RPC_CHANNELS.browserPane.INPUT),
+  'browserPane.setViewSize': invoke(RPC_CHANNELS.browserPane.SET_VIEW_SIZE),
+  'browserPane.onFrame': listener(RPC_CHANNELS.browserPane.FRAME),
 
   // Cookie import into the built-in browser
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),

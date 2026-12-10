@@ -25,6 +25,7 @@ export const NON_API_PUBLIC_PATHS: Readonly<Record<string, string>> = {
   '/.well-known/oauth-authorization-server': 'RFC 8414 fixes this path (HND-06)',
   '/.well-known/oauth-protected-resource/mcp': 'RFC 9728 fixes this path (HND-06)',
   '/.well-known/oauth-protected-resource/api': 'RFC 9728 fixes this path (HND-06)',
+  '/.well-known/oauth-protected-resource/gateway': 'RFC 9728 fixes this path (HND-05)',
 }
 
 export interface RouteRuleExemptions {

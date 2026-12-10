@@ -18,6 +18,8 @@ describe('stackFromEnv', () => {
       fakeLlmForRunner: 'http://127.0.0.1:4120/v1',
       objectStorage: 'http://127.0.0.1:9500',
       fakeOauthMcp: 'http://127.0.0.1:4130',
+      mail: 'http://127.0.0.1:8025',
+      fakeGitlab: 'https://localhost:4111',
     })
   })
 
@@ -30,12 +32,14 @@ describe('stackFromEnv', () => {
   })
 
   it('moves a default with its NEXGILE_DEV_*_PORT', () => {
-    const urls = stackFromEnv({ NEXGILE_DEV_WEB_PORT: '6180', NEXGILE_DEV_LLM_PORT: '4999', NEXGILE_DEV_PLATFORM_PORT: '4200', NEXGILE_DEV_FRAMES_PORT: '6181' })
+    const urls = stackFromEnv({ NEXGILE_DEV_WEB_PORT: '6180', NEXGILE_DEV_LLM_PORT: '4999', NEXGILE_DEV_PLATFORM_PORT: '4200', NEXGILE_DEV_FRAMES_PORT: '6181', NEXGILE_DEV_MAIL_UI_PORT: '9025', NEXGILE_DEV_GITLAB_PORT: '4211' })
+    expect(urls.fakeGitlab).toBe('https://localhost:4211')
     expect(urls.web).toBe('http://localhost:6180')
     expect(urls.fakeLlm).toBe('http://127.0.0.1:4999')
     expect(urls.fakeLlmForRunner).toBe('http://127.0.0.1:4999/v1')
     expect(urls.api).toBe('http://127.0.0.1:4200')
     expect(urls.frames).toBe('http://127.0.0.1:6181')
+    expect(urls.mail).toBe('http://127.0.0.1:9025')
   })
 
   it('points the runner at host.docker.internal for runner containers', () => {

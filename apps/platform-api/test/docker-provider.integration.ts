@@ -382,6 +382,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('the reconciler with the Docker 
       expect(second).not.toBe(first)
       expect(second).toBe(containerName(String((await w.t.admin`select id from runner_instances where workspace_id = ${id} and provider_ref = ${second}`)[0]?.id)))
       expect((await docker('container', 'exec', second, 'cat', '/data/workspace/manual.txt')).stdout).toBe('hi\n')
+      // RUN-09 check 2: the woken runner's /data is the workspace overlay, nosuid and nodev (profile.json's volume options).
+      expect((await docker('container', 'exec', second, 'grep', ' /data ', '/proc/mounts')).stdout).toMatch(/^overlay \/data overlay rw,nosuid,nodev,/)
       expect((await docker('container', 'inspect', first)).code).not.toBe(0)
       // Delete removes the container at once and keeps the volume for the retention time.
       expect((await app.call(ctx.members.A.owner, 'DELETE', `/api/v1/orgs/${ctx.orgA.id}/workspaces/${id}`, { confirmName: (await row(id)).name })).status).toBe(202)

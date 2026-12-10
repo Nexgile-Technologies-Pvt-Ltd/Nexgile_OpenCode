@@ -1,0 +1,123 @@
+/**
+ * What the spec page says about the connection (SPC-03 step 6): one line per SPC-02 provider status, each an i18n
+ * key under `specs.editor.status.*`, plus the reason a document is read-only. Also the label colours of other
+ * people's carets and the paste limits. Pure, so it is tested without a browser.
+ */
+import { documentByteLimit, SPECS_MAX_DOCUMENT_BYTES, utf8Length, type CollabReadOnlyReason, type CollabStatus, type SpecDocumentKind } from '@nexgile/spec-editor'
+
+export type StatusTone = 'neutral' | 'busy' | 'warning' | 'danger'
+
+export interface StatusLine {
+  /** `specs.editor.status.*`, or OPS-16's `web.flags.disabled` for the kill switch. */
+  key: string
+  tone: StatusTone
+  /** `data-collab-status` on the page: the provider's own status word (tests wait on it). */
+  status: CollabStatus | 'saving'
+}
+
+/** True for the documents of a project's Product area (SPC-08): 256 KB, front matter, steering export. */
+export function isProjectDocKind(kind: SpecDocumentKind | null | undefined): kind is 'product' | 'steering' {
+  return kind === 'product' || kind === 'steering'
+}
+
+/**
+ * The line for a provider status; `pending` is the number of local edits the server has not been sent yet. `kind`
+ * names the size limit of `too-large` (256 KB for product and steering documents, SPC-08).
+ */
+export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | null, pending: number, kind?: SpecDocumentKind): StatusLine {
+  switch (status) {
+    case 'connecting':
+    case 'connected':
+      return { key: 'specs.editor.status.connecting', tone: 'busy', status }
+    case 'synced':
+      return pending > 0 ? { key: 'specs.editor.status.saving', tone: 'busy', status: 'saving' } : { key: 'specs.editor.status.saved', tone: 'neutral', status }
+    case 'offline':
+      return { key: 'specs.editor.status.offline', tone: 'warning', status }
+    case 'read-only':
+      return reason === 'feature_disabled'
+        ? { key: 'web.flags.disabled', tone: 'warning', status }
+        : { key: 'specs.editor.status.readOnly', tone: 'neutral', status }
+    case 'denied':
+      return { key: 'specs.editor.status.noAccess', tone: 'danger', status }
+    case 'too-large':
+      return { key: isProjectDocKind(kind) ? 'specs.productDocs.status.tooLarge' : 'specs.editor.status.tooLarge', tone: 'danger', status }
+    case 'signed-out':
+      return { key: 'specs.editor.status.signedOut', tone: 'warning', status }
+    case 'offline-stale':
+      return { key: 'specs.editor.status.offlineStale', tone: 'warning', status }
+  }
+}
+
+/** Why a document is read-only for this person, as a sentence key (null when it is not, or for the kill switch, which the status line says). */
+export function readOnlyReasonKey(reason: CollabReadOnlyReason | null): string | null {
+  switch (reason) {
+    case 'role': return 'specs.editor.readOnly.role'
+    case 'locked': return 'specs.editor.readOnly.locked'
+    case 'rights_changed': return 'specs.editor.readOnly.rightsChanged'
+    default: return null
+  }
+}
+
+// ── Caret labels ────────────────────────────────────────────────────────────────────────────────────────────────
+
+function channel(value: number): number {
+  const c = value / 255
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+function luminance(hex: string): number {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if (!m) return 0
+  return 0.2126 * channel(parseInt(m[1]!, 16)) + 0.7152 * channel(parseInt(m[2]!, 16)) + 0.0722 * channel(parseInt(m[3]!, 16))
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+const DARK_TEXT = '#111827'
+const LIGHT_TEXT = '#ffffff'
+
+function darken(hex: string, amount: number): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if (!m) return '#374151'
+  return `#${[m[1], m[2], m[3]].map(part => Math.round(parseInt(part!, 16) * (1 - amount)).toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * The colours of a caret's name label: the person's colour (the server picks it) behind dark or white text, whichever
+ * contrasts more; a colour where neither reaches 4.5:1 is darkened until white does. A colour that is not `#rrggbb`
+ * becomes grey (the label never takes CSS from someone else's awareness state).
+ */
+export function caretLabelColours(color: string): { background: string; text: string } {
+  let background = /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : '#4b5563'
+  for (let step = 0; step < 10; step++) {
+    const dark = contrastRatio(background, DARK_TEXT)
+    const light = contrastRatio(background, LIGHT_TEXT)
+    if (Math.max(dark, light) >= 4.5) return { background, text: dark >= light ? DARK_TEXT : LIGHT_TEXT }
+    background = darken(background, 0.12)
+  }
+  return { background: '#374151', text: LIGHT_TEXT }
+}
+
+// ── Paste limits ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The most one paste may add (256 KB). */
+export const PASTE_MAX_BYTES = 256 * 1024
+
+/**
+ * Why a paste is refused (`pasteTooLarge`), or null: over 256 KB, or the document would pass its limit (`maxBytes`:
+ * 512 KB, or `documentByteLimit(kind)`, 256 KB for product and steering documents).
+ */
+export function pasteRefusal(pastedText: string, documentBytes: number, maxBytes: number = SPECS_MAX_DOCUMENT_BYTES): 'pasteTooLarge' | null {
+  const bytes = utf8Length(pastedText)
+  if (bytes > PASTE_MAX_BYTES) return 'pasteTooLarge'
+  if (documentBytes + bytes > maxBytes) return 'pasteTooLarge'
+  return null
+}
+
+/** The sentence of a refused paste in a document of `kind` (it names that document's limit). */
+export function pasteRefusalKey(kind: SpecDocumentKind): string {
+  return documentByteLimit(kind) < SPECS_MAX_DOCUMENT_BYTES ? 'specs.productDocs.pasteTooLarge' : 'specs.editor.pasteTooLarge'
+}

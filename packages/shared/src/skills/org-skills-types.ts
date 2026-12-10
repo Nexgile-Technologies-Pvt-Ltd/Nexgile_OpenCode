@@ -24,7 +24,10 @@ export interface OrgSkillsError {
     | 'alreadyListed'
     | 'noSuchRepository'
     | 'setByPolicy'
-    | 'duplicateName';
+    | 'duplicateName'
+    | 'library'
+    | 'checksum'
+    | 'libraryOff';
   values?: Record<string, string>;
 }
 
@@ -39,13 +42,18 @@ export interface OrgSkillsChange {
 
 export interface OrgSkillsRepositoryState {
   id: string;
-  /** Without credentials. */
+  /** `library`: an organisation's Skills Library (SAG-03), from the signed-in cloud account; absent: a git repository. */
+  kind?: 'library';
+  /** A library entry's organisation. */
+  orgName?: string;
+  /** Without credentials. A library entry: the organisation's library address. */
   url: string;
   ref: string;
   path: string;
   requireSignedCommits: boolean;
   allowedSigners?: string;
-  setBy: 'policy' | 'you';
+  /** `account`: a library entry, there while the cloud account is signed in (it cannot be removed here). */
+  setBy: 'policy' | 'you' | 'account';
   /** `ok`: a commit is in use. `never`: not synced yet. `error`: the last sync failed (a commit may still be in use). */
   status: 'ok' | 'never' | 'error' | 'notAllowed' | 'invalid';
   /** The commit in use. */

@@ -2,11 +2,11 @@
 # implementation keeps this file byte for byte.
 
 variable "env" {
-  description = "Environment: staging, production or ops."
+  description = "Environment: staging, production or ops, or conf<run> for an OPS-17 conformance run (conf and up to 6 lowercase letters and digits, so no name is longer than production's)."
   type        = string
   validation {
-    condition     = contains(["staging", "production", "ops"], var.env)
-    error_message = "env must be staging, production or ops."
+    condition     = contains(["staging", "production", "ops"], var.env) || can(regex("^conf[a-z0-9]{1,6}$", var.env))
+    error_message = "env must be staging, production or ops, or conf and up to 6 lowercase letters and digits (an OPS-17 conformance run)."
   }
 }
 
@@ -99,6 +99,21 @@ variable "buckets" {
   }
 }
 
+variable "allowed_cidrs" {
+  description = "Public IPv4 addresses that may reach the buckets a CDN serves (web-static and web-frames) where the provider filters them by network: on Azure each is the website of an account whose firewall admits only these and the CDN's private connection, so this is the deploy job's own address (/32), which uploads the build and sets the website while it applies. The other clouds ignore this. Empty: no address is admitted."
+  type        = list(string)
+  default     = []
+  validation {
+    condition = alltrue([for c in var.allowed_cidrs : try(
+      !strcontains(c, ":") && tonumber(split("/", c)[1]) >= 24 && tonumber(split("/", c)[1]) <= 32 &&
+      !anytrue([for r in ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"] :
+      cidrhost("${cidrhost(c, 0)}/${split("/", r)[1]}", 0) == cidrhost(r, 0)]),
+      false
+    )])
+    error_message = "allowed_cidrs must list public IPv4 ranges of /24 or narrower (the deploy job's own /32), never a private, link-local or open range."
+  }
+}
+
 variable "deletion_protection" {
   description = "Refuse to delete a bucket that holds objects. Required in production."
   type        = bool
@@ -106,5 +121,34 @@ variable "deletion_protection" {
   validation {
     condition     = var.env != "production" || var.deletion_protection
     error_message = "Production needs deletion_protection = true."
+  }
+}
+
+variable "oci" {
+  description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
+  type = object({
+    tenancy_id     = string
+    compartment_id = string
+    region         = string
+  })
+  default = null
+  validation {
+    condition = var.oci == null || try(
+      can(regex("^ocid1\\.tenancy\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.tenancy_id)) &&
+      can(regex("^ocid1\\.(compartment|tenancy)\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.compartment_id)) &&
+      can(regex("^[a-z]+-[a-z]+-[0-9]+$", var.oci.region)),
+      false
+    )
+    error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
+  }
+}
+
+variable "replica_region" {
+  description = "Region the objects bucket is copied to (OPS-06 step 5; docs/cloud/backups.md, Each cloud's copies): a replica bucket where the cloud replicates between buckets (AWS), the second region of the bucket where the cloud keeps one bucket in two (a dual-region bucket on Google Cloud, geo-zone-redundant storage on Azure, which copies to the region's pair). Staging and production set it to their backup_region; null copies nothing."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.replica_region == null || can(regex("^[a-z]+(-[a-z]+)*-?[0-9]+$", var.replica_region)) || can(regex("^[a-z]+[a-z0-9]*$", var.replica_region))
+    error_message = "replica_region must be a region name, such as us-west-2, us-east1, centralus or us-phoenix-1."
   }
 }

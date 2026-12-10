@@ -7,7 +7,8 @@
  * - `isSettingsPageAvailable(id)`: a page is offered while the method it is built on is; the
  *   pages of `HIDDEN_PAGE_METHODS` therefore come back by themselves with their channels;
  * - the flags take their web values: `osNotifications` when the browser has `Notification`, every
- *   other one off. WEB-05, WEB-06 and WEB-08 add the fields they add to `HostCapabilities`.
+ *   other one off, and `providerHost` is `'cloud'` (WEB-06: the provider screens hide what a hosted runner cannot use);
+ * - `browserPageView` is `'stream'` (WEB-08): the Browser panel shows the runner's browser as RUN-14's live view.
  */
 import type { SettingsSubpage } from '@nexgile/app-ui/shared/settings-registry'
 import type { HostCapabilities } from '@/host/types'
@@ -31,8 +32,9 @@ export const HIDDEN_PAGE_METHODS = {
   account: 'getNexgileAccountStatus',
   // The runner's logs are RUN-12's
   output: 'listOutputLogs',
-  // Audit export, OpenTelemetry and managed policies of one machine; the cloud's are WEB-18 and OPS-04
-  enterprise: 'exportAuditRecord',
+  // The organisation's policies the runner applied (WEB-17); the page leaves out audit export (PLT-10's) and shows
+  // OpenTelemetry only while the runner offers it
+  enterprise: 'getManagedSettings',
 } as const satisfies Partial<Record<SettingsSubpage, string>>
 
 export interface WebHostCapabilityOptions {
@@ -58,6 +60,10 @@ export function createWebHostCapabilities(availability: WebHostAvailability, opt
     localOAuthCallback: false,
     // Its model would come from huggingface.co: the web app requests no third-party host (WEB-10)
     localSpeechModel: false,
+    // The agent runs on the workspace's runner, which cannot reach the person's computer (WEB-06)
+    providerHost: 'cloud',
+    // The Browser panel draws the runner's browser from RUN-14's pictures (WEB-08)
+    browserPageView: 'stream',
     isMethodAvailable: name => availability.isMethodAvailable(name),
     isSettingsPageAvailable: id => {
       const method = (HIDDEN_PAGE_METHODS as Partial<Record<SettingsSubpage, string>>)[id]

@@ -243,7 +243,10 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     })
     const id = await manager.createForSessionAsync('chat-error-page')
     for (let round = 0; round < 3; round++) {
-      await expect(manager.navigate(id, `http://127.0.0.1:${closed}/`)).rejects.toThrow(/ERR_CONNECTION_REFUSED/)
+      // Not `expect(…).rejects`: while Bun 1.4.4 waits on it, Playwright's calls to Chromium (the first navigation
+      // opens the page) answer only about once a second, and the test runs out of time
+      const failed = await manager.navigate(id, `http://127.0.0.1:${closed}/`).then(() => null, (error: Error) => error)
+      expect(failed?.message).toMatch(/ERR_CONNECTION_REFUSED/)
       expect(await manager.navigate(id, `${origin}/second`)).toEqual({ url: `${origin}/second`, title: 'Second' })
     }
     manager.destroyForSession('chat-error-page')
@@ -612,13 +615,13 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     await expect(manager.browserPageToolAsync('chat-1', undefined, { op: 'drop', ref: file, paths: ['/etc/shadow'] })).rejects.toThrow(/Access denied/)
   })
 
-  test('a test account\'s name is refused, never typed', async () => {
+  test('a test account\'s name is refused while the project file is not approved, never typed (RUN-18: the desktop\'s check)', async () => {
     const id = await manager.createForSessionAsync('chat-1')
     await manager.navigate(id, `${origin}/`)
     const snapshot = await manager.getAccessibilitySnapshot(id)
     const name = snapshot.nodes.find(node => node.role === 'textbox' && node.name === 'Name')!.ref
     await manager.fillElement(id, name, '')
-    await expect(manager.fillElement(id, name, 'LOCAL_ADMIN_PASSWORD')).rejects.toThrow('LOCAL_ADMIN_PASSWORD is a test account of this project\'s .nexgile/browser.json. Test accounts are not available in the cloud yet. Nothing was typed.')
+    await expect(manager.fillElement(id, name, 'LOCAL_ADMIN_PASSWORD')).rejects.toThrow('LOCAL_ADMIN_PASSWORD is a test account of this project\'s .nexgile/browser.json, which the user has not approved (or which changed since they did). Nothing was typed. The user approves it in Settings > Browser.')
     await expect(manager.typeText(id, 'LOCAL_ADMIN_EMAIL')).rejects.toThrow(/Nothing was typed/)
     expect(await manager.evaluate(id, `document.getElementById('name').value`)).toBe('')
   })
@@ -650,7 +653,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     expect(failed.thumbnail?.data.length).toBeGreaterThan(100)
   })
 
-  test('the cloud has no window and no recording; a security check waits for a member (RUN-14)', async () => {
+  test('the cloud has no window; a security check waits for a member (RUN-14)', async () => {
     const id = await manager.createForSessionAsync('chat-1')
     expect(() => manager.focus(id)).toThrow(/no window to show/)
     expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'gate', call: { command: 'click' } })).toEqual({ exists: true, takeover: null, ended: null, pause: { paused: false, held: null }, gate: { pass: true } })
@@ -661,7 +664,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     expect((await manager.browserTakeoverAsync('chat-1', undefined, { op: 'status' })).takeover).toBeNull()
     expect(await manager.browserTakeoverAsync('nobody', undefined, { op: 'gate', call: { command: 'click' } })).toMatchObject({ exists: false, gate: { pass: true } })
     expect(await manager.pageCardsAsync('chat-1', undefined, { op: 'status' })).toEqual({ exists: true, card: null })
-    await expect(manager.browserRecordingAsync('chat-1', undefined, { op: 'start', kind: 'gif' } as never)).rejects.toThrow('Recording is not available in the cloud yet.')
+    // Recordings are RUN-18's (browser-features.integration.test.ts)
   })
 
   test('named sessions keep their own cookies; main\'s profile is saved for the member, owner only', async () => {

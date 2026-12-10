@@ -84,6 +84,22 @@ describe('buildSystemInfo', () => {
       { slug: 'linear', type: 'mcp', transport: 'http', enabled: true, connectionStatus: 'connected' },
       { slug: 'local', type: 'mcp', transport: 'stdio', command: 'npx', enabled: false, connectionStatus: 'failed', connectionError: 'token=[REDACTED] rejected' },
     ])
+    expect(info.workItems).toBeUndefined()
+  })
+
+  it("HND-03: carries the Work items' counts, no keys or text", () => {
+    const info = buildSystemInfo({
+      appVersion: '1.0.0',
+      versions: process.versions,
+      isPackaged: false,
+      isDebugMode: false,
+      locale: 'en-US',
+      updateInfo: null,
+      workspaces: [],
+      loadSources: () => [],
+      workItems: { syncCalls: 7, outboxSize: 2, outboxSends: 3, activeRuns: 1 },
+    })
+    expect(info.workItems).toEqual({ syncCalls: 7, outboxSize: 2, outboxSends: 3, activeRuns: 1 })
   })
 })
 

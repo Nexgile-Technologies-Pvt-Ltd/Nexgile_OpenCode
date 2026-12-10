@@ -70,8 +70,12 @@ describe('executePromptAutomation with a project', () => {
     expect(created).toHaveLength(0)
     // The history line is written in the background
     const historyPath = join(tmpRoot, 'automations-history.jsonl')
-    for (let i = 0; i < 50 && !existsSync(historyPath); i++) await new Promise(r => setTimeout(r, 10))
-    const history = readFileSync(historyPath, 'utf-8')
+    // (the file can exist before its line is in it)
+    let history = ''
+    for (let i = 0; i < 50 && !history.includes('project archived'); i++) {
+      await new Promise(r => setTimeout(r, 10))
+      history = existsSync(historyPath) ? readFileSync(historyPath, 'utf-8') : ''
+    }
     expect(history).toContain('project archived')
   })
 

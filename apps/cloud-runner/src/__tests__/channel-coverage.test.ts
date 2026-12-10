@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 
-const TABLE_FILE = 'packages/shared/src/protocol/cloud-availability.ts'
+const TABLE_FILE = 'packages/protocol/src/cloud-availability.ts'
 const configDir = mkdtempSync(join(tmpdir(), 'nexgile-coverage-'))
 const previousConfigDir = process.env.NEXGILE_CONFIG_DIR
 
@@ -121,6 +121,60 @@ for (const [label, get] of [['the runner', () => plain], ['the runner with test 
     })
   })
 }
+
+describe('channel coverage: Settings > Browser roles (RUN-18 step 2)', () => {
+  /** The roles RUN-18 sets: viewer reads, editor changes, the owner approves a project file (D11). */
+  const ROLES: Record<string, 'viewer' | 'editor' | 'owner'> = {
+    'browser-settings:get': 'viewer',
+    'browser-settings:check-browser': 'viewer',
+    'browser-settings:get-project-file': 'viewer',
+    'browser-settings:get-saved-secrets': 'viewer',
+    'browser-settings:list-sign-ins': 'viewer',
+    'browser-settings:set': 'editor',
+    'browser-settings:set-secret': 'editor',
+    'browser-settings:delete-secret': 'editor',
+    'browser-settings:forget-sign-in': 'editor',
+    'browser-settings:forget-all-sign-ins': 'editor',
+    'browser-settings:create-project-file': 'editor',
+    'browser-settings:open-project-file': 'editor',
+    'browser-settings:approve-project-file': 'owner',
+    'browser-settings:revoke-project-file': 'owner',
+    'settings:getBrowserSitePolicy': 'viewer',
+    'settings:setBrowserSitePolicy': 'owner',
+  }
+  const as = (role: Principal['role']): RequestContext => ({ ...ctx, clientId: `coverage-${role}`, principal: { ...owner, sub: `${role}-1`, role } })
+  const RANK = { viewer: 0, editor: 1, owner: 2 } as const
+
+  it('serves every channel with the role the issue sets', () => {
+    const { table, server } = plain
+    for (const [channel, role] of Object.entries(ROLES)) {
+      expect(table[channel], channel).toMatchObject({ host: 'runner', status: 'available', kind: 'invoke' })
+      expect((table[channel] as { minRole?: string }).minRole, channel).toBe(role)
+      expect(server.getHandler(channel), channel).toBeDefined()
+    }
+    expect(table['browser-settings:changed']).toMatchObject({ host: 'runner', status: 'available', kind: 'push' })
+  })
+
+  it('a viewer token gets FORBIDDEN_ROLE on SET_SECRET, an editor on APPROVE_PROJECT_FILE, before the handler runs', async () => {
+    const { server } = plain
+    const code = async (channel: string, role: 'viewer' | 'editor') => {
+      try {
+        await server.getHandler(channel)!(as(role), 'w', 'staging-admin', 'Stg-Value-42')
+        return 'answered'
+      } catch (error) {
+        return (error as { code?: string }).code ?? String(error)
+      }
+    }
+    expect(await code('browser-settings:set-secret', 'viewer')).toBe('FORBIDDEN_ROLE')
+    expect(await code('browser-settings:approve-project-file', 'editor')).toBe('FORBIDDEN_ROLE')
+    // Every channel above a role refuses it
+    for (const [channel, role] of Object.entries(ROLES)) {
+      for (const caller of ['viewer', 'editor'] as const) {
+        if (RANK[caller] < RANK[role]) expect(`${channel} as ${caller}: ${await code(channel, caller)}`).toBe(`${channel} as ${caller}: FORBIDDEN_ROLE`)
+      }
+    }
+  })
+})
 
 describe('channel coverage: counts', () => {
   it('registers core\'s handlers and the test handlers only when asked', () => {

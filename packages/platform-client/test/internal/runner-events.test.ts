@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
+  AI_CONNECTION_ERROR_WARNING,
   RUNNER_EVENT_DATA_MAX_BYTES,
   RUNNER_EVENT_TYPES,
   RunnerEventsBody,
@@ -33,6 +34,15 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'runner.warning': { code: 'disk_low' },
   'llm_connection.saved': { slug: 'pi-api-key', providerType: 'pi', authType: 'api_key', host: 'api.deepseek.com' },
   'llm_connection.deleted': { slug: 'anthropic-api', providerType: 'anthropic', authType: 'api_key' },
+  'browser_secret.set': { testAccount: 'staging-admin' },
+  'browser_secret.deleted': { testAccount: 'staging.admin_2' },
+  'browser_project_file.approved': { repository: 'acme/app', path: '.nexgile/browser.json', contentHash: 'a'.repeat(64) },
+  'browser_project_file.revoked': { path: 'web/.nexgile/browser.json', contentHash: '0'.repeat(64) },
+  'work_item_thread.changed': {
+    runId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', threadId: 'thr_abc123', state: 'finished',
+    pr: { url: 'https://github.com/acme/app/pull/7', number: 7, state: 'open' }, branch: 'nexgile/thread-abcd1234/nex-3-fix-login',
+    summary: 'Fixed the login page and opened PR #7.', spentUsd: 0.4213, at: '2026-12-02T12:00:00.000Z',
+  },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({
@@ -110,6 +120,36 @@ describe('RUNNER_EVENT_TYPES', () => {
     }
   })
 
+  test('RUN-18: a test account is its key name only, a project file its path and content hash', () => {
+    // A value, a key with a slash or over 100 characters, the file's content: refused
+    expect(runnerEventRejection(event('browser_secret.set', { testAccount: 'staging-admin', value: 'hunter2' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_secret.set', { testAccount: 'staging/admin' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_secret.set', { testAccount: 'k'.repeat(101) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_secret.deleted', { testAccount: 'k'.repeat(100) }))).toBeNull()
+    expect(runnerEventRejection(event('browser_secret.deleted', {}))).toBe('invalid_data')
+    const file = SAMPLES['browser_project_file.approved']
+    expect(runnerEventRejection(event('browser_project_file.approved', { ...file, content: '{"environments":{}}' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_project_file.approved', { ...file, contentHash: 'A'.repeat(64) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_project_file.approved', { ...file, contentHash: 'a'.repeat(40) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_project_file.revoked', { contentHash: 'a'.repeat(64) }))).toBeNull()
+    expect(runnerEventRejection(event('browser_project_file.revoked', { path: '.nexgile/browser.json' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_project_file.revoked', { path: 'p'.repeat(201), contentHash: 'a'.repeat(64) }))).toBe('invalid_data')
+  })
+
+  test('HND-02: work_item_thread.changed takes a state, the PR, the branch, a summary of at most 2,000 characters and a stop code', () => {
+    const base = { runId: 'run_1', threadId: 'thr_1', state: 'working', spentUsd: 0, at: '2026-12-02T12:00:00.000Z' }
+    expect(runnerEventRejection(event('work_item_thread.changed', base))).toBeNull()
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, state: 'stopped', stopReason: 'cost_limit' }))).toBeNull()
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, state: 'sleeping' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, summary: 's'.repeat(2_001) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, stopReason: 'Stopped at its budget' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, spentUsd: -1 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, pr: { url: 'not a url', number: 7, state: 'open' } }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, task: 'the whole task' }))).toBe('invalid_data')
+    const { runId: _r, ...noRun } = base
+    expect(runnerEventRejection(event('work_item_thread.changed', noRun))).toBe('invalid_data')
+  })
+
   test('the thread, task and warning events take counts and codes only', () => {
     expect(runnerEventRejection(event('thread.finished', {}))).toBeNull()
     expect(runnerEventRejection(event('thread.finished', { messages: -1 }))).toBe('invalid_data')
@@ -123,6 +163,16 @@ describe('RUNNER_EVENT_TYPES', () => {
     expect(runnerEventRejection(event('task.finished', { taskId: 't', outcome: 'maybe' }))).toBe('invalid_data')
     expect(runnerEventRejection(event('runner.warning', {}))).toBe('invalid_data')
     expect(runnerEventRejection(event('session.turn_finished', { model: '' }))).toBe('invalid_data')
+  })
+
+  test("WEB-17's warning about a shared AI connection: its org- slug, a known error code and the settings version; never text", () => {
+    const warning = { code: AI_CONNECTION_ERROR_WARNING, connectionSlug: 'org-acme-openai', errorCode: 'invalid_api_key', settingsVersion: 4 }
+    expect(runnerEventRejection(event('runner.warning', warning))).toBeNull()
+    expect(runnerEventRejection(event('runner.warning', { ...warning, connectionSlug: 'acme-openai' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', { ...warning, connectionSlug: 'org-Acme' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', { ...warning, errorCode: 'image_too_large' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', { ...warning, settingsVersion: -1 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', { ...warning, message: '401 Incorrect API key' }))).toBe('invalid_data')
   })
 
   test('usage.ai_tokens needs every count, never a negative one, and a finite cost', () => {

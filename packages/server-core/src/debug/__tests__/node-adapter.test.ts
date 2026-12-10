@@ -13,10 +13,12 @@ import type { CdpLike } from '../cdp-connection'
 import type { DapEvent, DapMessage, DapResponse } from '../dap-protocol'
 import { NodeDebugAdapter, scriptUrlToPath, urlRegexForPath } from '../node-adapter'
 
-const BUN_IGNORES_WINDOWS_URL_OPTION = Bun.semver.order(Bun.version, '1.4.0') < 0
-if (BUN_IGNORES_WINDOWS_URL_OPTION) {
-  console.warn(`node-adapter.test.ts: skipping the Windows script URL test: Bun ${Bun.version} ignores fileURLToPath's windows option (fixed in 1.4.0)`)
-}
+// A script as Node names it on this OS, read by this OS's rules
+const HOST: NodeJS.Platform = process.platform === 'win32' ? 'win32' : 'linux'
+const APP = HOST === 'win32'
+  ? { url: 'file:///C:/work/app.js', path: 'C:\\work\\app.js' }
+  : { url: 'file:///work/app.js', path: '/work/app.js' }
+
 
 class FakeCdp implements CdpLike {
   calls: Array<{ method: string; params: Record<string, unknown> }> = []
@@ -52,7 +54,7 @@ class FakeChild extends EventEmitter {
   }
 }
 
-function setup() {
+function setup(platform: NodeJS.Platform = 'linux') {
   const cdp = new FakeCdp()
   const child = new FakeChild()
   let spawned: { command: string; args: string[]; env: NodeJS.ProcessEnv } | null = null
@@ -66,7 +68,7 @@ function setup() {
       expect(url).toBe('ws://127.0.0.1:9229/abc')
       return cdp
     },
-    platform: 'linux',
+    platform,
   })
   const messages: DapMessage[] = []
   adapter.onMessage(m => messages.push(m))
@@ -96,8 +98,8 @@ const frame = (id: string, name: string, line: number, scriptId = '7') => ({
   ],
 })
 
-async function launched(stopOnEntry = false) {
-  const t = setup()
+async function launched(stopOnEntry = false, platform?: NodeJS.Platform) {
+  const t = setup(platform)
   expect((await t.request('initialize', { adapterID: 'node' })).body).toMatchObject({ supportsConfigurationDoneRequest: true })
   const launch = await t.request('launch', { program: '/work/app.js', args: ['--flag'], cwd: '/work', env: { FOO: 'bar' }, runtimeExecutable: '/usr/bin/node', runtimeArgs: ['--x'], stopOnEntry })
   expect(launch.success).toBe(true)
@@ -232,8 +234,8 @@ describe('NodeDebugAdapter', () => {
   })
 
   it('reports a breakpoint stop with the stack, scopes and expandable variables', async () => {
-    const t = await launched()
-    t.cdp.emit('Debugger.scriptParsed', { scriptId: '7', url: 'file:///work/app.js' })
+    const t = await launched(false, HOST)
+    t.cdp.emit('Debugger.scriptParsed', { scriptId: '7', url: APP.url })
     t.cdp.emit('Debugger.scriptParsed', { scriptId: '1', url: 'node:internal/modules/cjs/loader' })
     t.cdp.emit('Debugger.paused', { reason: 'other', hitBreakpoints: ['bp1'], callFrames: [frame('f0', 'add', 3), frame('f1', '', 9), frame('f2', 'Module._compile', 100, '1')] })
     expect(t.events('stopped')[0]!.body).toMatchObject({ reason: 'breakpoint', threadId: 1, allThreadsStopped: true })
@@ -242,7 +244,7 @@ describe('NodeDebugAdapter', () => {
     expect(threads.body).toEqual({ threads: [{ id: 1, name: 'Main Thread' }] })
     const trace = (await t.request('stackTrace', { threadId: 1 })).body as { stackFrames: Array<Record<string, unknown>>; totalFrames: number }
     expect(trace.totalFrames).toBe(3)
-    expect(trace.stackFrames[0]).toMatchObject({ id: 1, name: 'add', line: 3, column: 3, source: { name: 'app.js', path: '/work/app.js' } })
+    expect(trace.stackFrames[0]).toMatchObject({ id: 1, name: 'add', line: 3, column: 3, source: { name: 'app.js', path: APP.path } })
     expect(trace.stackFrames[1]).toMatchObject({ name: '(anonymous)' })
     expect(trace.stackFrames[2]).toMatchObject({ presentationHint: 'subtle', source: { name: 'node:internal/modules/cjs/loader' } })
 
@@ -374,9 +376,7 @@ describe('Node adapter paths', () => {
     expect(scriptUrlToPath('')).toBeNull()
   })
 
-  // Off Windows this needs fileURLToPath's `windows` option, which Bun before 1.4.0 ignores
-  // (docs/ci.md). The app runs it in Electron, on the platform it reads.
-  it.skipIf(BUN_IGNORES_WINDOWS_URL_OPTION)('turns a Windows script URL into a Windows path', () => {
+  it('turns a Windows script URL into a Windows path', () => {
     expect(scriptUrlToPath('file:///C:/work/a%20b.js', 'win32')).toBe('C:\\work\\a b.js')
   })
 })

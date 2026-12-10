@@ -19,13 +19,17 @@
  *          release key (NEXGILE_LINUX_GPG_PRIVATE_KEY, issue #88). The .deb, .pacman
  *          and AppImage are covered by the signed SHA256SUMS (release:publish).
  *
- * Without --require-signed an unsigned build is reported and passes (local builds).
+ * Without --require-signed an unsigned build passes (local builds, Release dry runs). On macOS
+ * its app is then signed ad hoc in a scratch copy (`codesign --force --deep --sign -`), for the
+ * app in release/mac*, in each .dmg and in each .zip: that copy must verify, the same copy with
+ * one byte of its app.asar changed must not, and notarization is reported as skipped, since
+ * it needs a Developer ID signature (DSK-01's check while the Apple secrets wait on #580).
  */
 
 import { spawnSync } from 'child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync, writeSync } from 'fs'
 import { tmpdir } from 'os'
-import { basename, join, resolve } from 'path'
+import { basename, join, relative, resolve, sep } from 'path'
 import type { BuildPlatform } from './signing'
 import { checkRpmSignature, exportPublicKey, hasLinuxSigningKey, openGpgSession } from './linux-signing'
 
@@ -36,6 +40,8 @@ export interface CodesignDetails {
   teamId: string | null
   runtime: boolean
   timestamped: boolean
+  /** Signed ad hoc (`codesign --sign -`): no certificate, so no team, Gatekeeper or notarization */
+  adhoc: boolean
 }
 
 /** Parse `codesign -dv --verbose=4` output (it prints to stderr). */
@@ -47,6 +53,7 @@ export function parseCodesignDetails(output: string): CodesignDetails {
     teamId: team && team !== 'not set' ? team : null,
     runtime: /flags=.*\bruntime\b/.test(output),
     timestamped: /^Timestamp=/m.test(output),
+    adhoc: /^Signature=adhoc$/m.test(output) || /flags=0x[0-9a-f]+\([^)]*\badhoc\b/.test(output),
   }
 }
 
@@ -130,6 +137,77 @@ export interface MacCheckOptions {
   /** Shown instead of the app's path, e.g. `Nexgile-Code-arm64.dmg › Nexgile Code.app`. */
   label?: string
   log?: (line: string) => void
+  /** Where the ad hoc copy of an unsigned app is made (default: the system temp folder) */
+  scratch?: string
+}
+
+/** The file of an app bundle whose byte the ad hoc check changes: app.asar, else the main executable. */
+export function tamperTarget(app: string): string | undefined {
+  const asar = join(app, 'Contents', 'Resources', 'app.asar')
+  if (existsSync(asar)) return asar
+  const macos = join(app, 'Contents', 'MacOS')
+  if (!existsSync(macos)) return undefined
+  const exe = readdirSync(macos).sort().find(name => statSync(join(macos, name)).isFile())
+  return exe ? join(macos, exe) : undefined
+}
+
+/** Changes one byte in the middle of `file` in place (without reading the whole file); returns its offset. */
+export function changeOneByte(file: string): number {
+  const size = statSync(file).size
+  if (size === 0) throw new Error(`${file} is empty: no byte to change`)
+  const offset = Math.floor(size / 2)
+  const fd = openSync(file, 'r+')
+  try {
+    const byte = Buffer.alloc(1)
+    readSync(fd, byte, 0, 1, offset)
+    byte[0] = byte[0]! ^ 0xff
+    writeSync(fd, byte, 0, 1, offset)
+  } finally {
+    closeSync(fd)
+  }
+  return offset
+}
+
+/** First line of a command's output, for a log line. */
+function firstLine(output: string): string {
+  return output.trim().split('\n').map(line => line.trim()).find(Boolean) ?? ''
+}
+
+/**
+ * DSK-01, an unsigned build (a dry run without the Developer ID certificate): a scratch copy of the app is signed ad
+ * hoc with `codesign --force --deep --sign -`. The copy must verify (`codesign --verify --deep --strict`), and the same
+ * copy with one byte of its app.asar (else its main executable) changed must not. Notarization needs a Developer ID
+ * signature, so it is reported as skipped, never as passed. The release's own files are never changed.
+ */
+export function checkMacAdhoc(app: string, options: MacCheckOptions): string[] {
+  const exec = options.runner ?? run
+  const log = options.log ?? console.log
+  const name = options.label ?? app
+  const dir = mkdtempSync(join(options.scratch ?? tmpdir(), 'nexgile-adhoc-'))
+  const copy = join(dir, basename(app))
+  try {
+    const copied = exec('ditto', [app, copy])
+    if (!copied.ok) return [`${name}: could not be copied for the ad hoc signature:\n${copied.output.trim()}`]
+    // codesign refuses extended attributes such as Finder info ("detritus not allowed"); the copy needs none
+    exec('xattr', ['-cr', copy])
+    const signed = exec('codesign', ['--force', '--deep', '--sign', '-', copy])
+    if (!signed.ok) return [`${name}: codesign --force --deep --sign - failed on a copy:\n${signed.output.trim()}`]
+    const details = parseCodesignDetails(exec('codesign', ['-dv', '--verbose=4', copy]).output)
+    if (!details.adhoc || details.authorities.length > 0) return [`${name}: the copy signed with --sign - is not signed ad hoc`]
+    const verify = exec('codesign', ['--verify', '--deep', '--strict', '--verbose=2', copy])
+    if (!verify.ok) return [`${name}: the copy signed ad hoc fails codesign --verify:\n${verify.output.trim()}`]
+    const target = tamperTarget(copy)
+    if (!target) return [`${name}: neither Contents/Resources/app.asar nor a main executable to change a byte of`]
+    // The path inside the bundle, written as macOS writes it
+    const where = relative(copy, target).split(sep).join('/')
+    const offset = changeOneByte(target)
+    const tampered = exec('codesign', ['--verify', '--deep', '--strict', '--verbose=2', copy])
+    if (tampered.ok) return [`${name}: the copy signed ad hoc still verifies with byte ${offset} of ${where} changed`]
+    log(`${name}: unsigned. A copy signed ad hoc (codesign --force --deep --sign -) verifies; with byte ${offset} of ${where} changed it is refused (${firstLine(tampered.output)}). Notarization: skipped, it needs a Developer ID signature`)
+    return []
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 /**
@@ -141,10 +219,8 @@ export function checkMacApp(app: string, options: MacCheckOptions): string[] {
   const log = options.log ?? console.log
   const name = options.label ?? app
   const details = parseCodesignDetails(exec('codesign', ['-dv', '--verbose=4', app]).output)
-  if (details.authorities.length === 0 && !options.requireSigned) {
-    log(`${name}: unsigned (local build)`)
-    return []
-  }
+  // Unsigned, or ad hoc as the linker leaves an arm64 executable: the copy signed ad hoc stands in (DSK-01)
+  if (details.authorities.length === 0 && !options.requireSigned) return checkMacAdhoc(app, options)
   const problems: string[] = []
   const verify = exec('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app])
   if (!verify.ok) problems.push(`${name}: codesign --verify failed:\n${verify.output.trim()}`)
@@ -157,7 +233,7 @@ export function checkMacApp(app: string, options: MacCheckOptions): string[] {
 }
 
 /** Mount each .dmg read-only and check the app inside, then detach (also after a failure). */
-export function checkMacDmg(dmg: string, options: MacCheckOptions & { scratch?: string }): string[] {
+export function checkMacDmg(dmg: string, options: MacCheckOptions): string[] {
   const exec = options.runner ?? run
   const mountPoint = mkdtempSync(join(options.scratch ?? tmpdir(), 'nexgile-dmg-'))
   const name = basename(dmg)
@@ -185,7 +261,7 @@ export function checkMacDmg(dmg: string, options: MacCheckOptions & { scratch?: 
  * symlinks and extended attributes) and check the app inside. A ZIP cannot carry
  * a stapled ticket itself, so the ticket checked is the app's (Apple TN3147).
  */
-export function checkMacZip(zip: string, options: MacCheckOptions & { scratch?: string }): string[] {
+export function checkMacZip(zip: string, options: MacCheckOptions): string[] {
   const exec = options.runner ?? run
   const target = mkdtempSync(join(options.scratch ?? tmpdir(), 'nexgile-zip-'))
   const name = basename(zip)
@@ -204,7 +280,7 @@ export function checkMacZip(zip: string, options: MacCheckOptions & { scratch?: 
 export function verifyMac(dir: string, requireSigned: boolean, runner: CommandRunner = run, scratch?: string): string[] {
   const apps = findApps(dir)
   if (apps.length === 0) return [`No .app found under ${dir}/mac*`]
-  const options: MacCheckOptions & { scratch?: string } = { requireSigned, runner, scratch, teamId: process.env.APPLE_TEAM_ID?.trim() || undefined }
+  const options: MacCheckOptions = { requireSigned, runner, scratch, teamId: process.env.APPLE_TEAM_ID?.trim() || undefined }
   const problems = apps.flatMap(app => checkMacApp(app, options))
   const files = readdirSync(dir).sort()
   const dmgs = files.filter(name => name.endsWith('.dmg'))

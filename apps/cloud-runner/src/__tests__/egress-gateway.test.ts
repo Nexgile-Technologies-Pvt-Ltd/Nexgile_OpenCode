@@ -186,7 +186,7 @@ describe('gateway configuration', () => {
   })
 
   it('reads the browse listener (RUN-06) only with its secret, and never prints the secret', () => {
-    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab'
+    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab' // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(readGatewayConfig({}).config!.browse).toBeUndefined()
     expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: secret }).config!.browse).toEqual({ port: BROWSE_PORT, secret })
     expect(readGatewayConfig({ NEXGILE_EGRESS_BROWSE_SECRET: secret, NEXGILE_EGRESS_BROWSE_PORT: '4129' }).config!.browse!.port).toBe(4129)
@@ -234,7 +234,21 @@ describe('gateway configuration', () => {
 
 interface Target { server: Server; port: number; hits: string[] }
 
-async function startTarget(port = 0): Promise<Target | null> {
+/**
+ * A loopback address other than 127.0.0.1 where the system has one (Linux answers on all of 127.0.0.0/8), so the
+ * development ports are free there while the local stack holds them on 127.0.0.1; else 127.0.0.1.
+ */
+async function spareLoopback(): Promise<string> {
+  const probe = net.createServer()
+  const bound = await new Promise<boolean>((resolve) => {
+    probe.once('error', () => resolve(false))
+    probe.listen(0, '127.0.0.2', () => resolve(true))
+  })
+  if (bound) await new Promise<void>(resolve => probe.close(() => resolve()))
+  return bound ? '127.0.0.2' : '127.0.0.1'
+}
+
+async function startTarget(port = 0, host = '127.0.0.1'): Promise<Target | null> {
   const hits: string[] = []
   const server = createServer((req, res) => {
     let body = ''
@@ -245,7 +259,7 @@ async function startTarget(port = 0): Promise<Target | null> {
     })
   })
   try {
-    await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
+    await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve) })
   } catch {
     return null
   }
@@ -462,14 +476,15 @@ describe('the gateway on real sockets', () => {
   it('in development, reaches host.docker.internal on the listed development ports and refuses 5442 with private_address', async () => {
     const targets: Target[] = []
     const skipped: number[] = []
+    const host = await spareLoopback()
     for (const port of [4101, 4110, 4112, 4120, 4130, 5442]) {
-      const started = await startTarget(port)
+      const started = await startTarget(port, host)
       if (started) targets.push(started)
       else skipped.push(port)
     }
-    if (skipped.length) console.log(`egress-gateway: ports ${skipped.join(', ')} are taken here, so those are not checked`)
+    if (skipped.length) console.log(`egress-gateway: ports ${skipped.join(', ')} are taken on ${host} here, so those are not checked`)
     try {
-      answers['host.docker.internal'] = [['127.0.0.1']]
+      answers['host.docker.internal'] = [[host]]
       const gw = await start({ NEXGILE_ENV: 'development', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'host.docker.internal:4101,host.docker.internal:4110,host.docker.internal:4112,host.docker.internal:4120,host.docker.internal:4130,host.docker.internal:5442' })
       for (const t of targets) {
         const result = await viaGateway(gw.port, `GET http://host.docker.internal:${t.port}/dev HTTP/1.1\r\nHost: host.docker.internal:${t.port}\r\nConnection: close\r\n\r\n`)
@@ -554,7 +569,7 @@ describe('the gateway on real sockets', () => {
   })
 
   describe('the browse listener (RUN-06)', () => {
-    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab'
+    const secret = 'b7f3c9e1a2d4f6081357acebdf024689ab' // gitleaks:allow: a test value, not a secret (OPS-05)
     const auth = (value: string) => `Proxy-Authorization: Basic ${Buffer.from(value).toString('base64')}\r\n`
     const browseLines = () => decisions().filter(line => line.listener === 'browse')
 

@@ -74,6 +74,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | Variable | Default | Rules |
 |---|---|---|
 | `NEXGILE_ENV` | `development` | `development`, `test`, `staging` or `production` |
+| `NEXGILE_CLOUD` | unset; required in `staging` and `production` | The cloud the deployment runs on (PLT-19, D2): `aws`, `gcp`, `azure`, `oci`, or `local` (development and test only). It only fills the defaults of the table below ([Cloud defaults](#cloud-defaults)); a setting that is set always wins. Shown as `cloud` in the startup line |
 | `NEXGILE_VERSION` | `dev` | 1–100 of `A–Z a–z 0–9 . _ + -`; shown by `/healthz` and in every log line |
 | `PLATFORM_ROLE` | `api,worker` | `api`, `worker` or both, comma-separated. `api` serves the route table; `worker` runs background jobs. A worker-only process still serves `/healthz`, `/readyz` and `/metrics` |
 | `PLATFORM_HOST` | `127.0.0.1` | Public listener address (`0.0.0.0` in the image) |
@@ -96,13 +97,15 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_VALIDATE_RESPONSES` | on outside `production` | `1/0`, `true/false`, `yes/no`, `on/off`. Checks every JSON answer against its route's `response` schema |
 | `OTEL_SERVICE_NAME` | `nexgile-platform-api` | Service name in logs, metrics and traces |
 | `NEXGILE_OTEL_ENABLED` and the `OTEL_EXPORTER_OTLP_*` variables | off | OTLP traces, as in [OpenTelemetry](../opentelemetry.md) |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | unset; `NEXGILE_ENV`; `nexgile-platform-api@<version>` | The error tracker's DSN (OPS-04 step 7): unexpected exceptions of requests go there scrubbed ([observability.md](observability.md#error-tracking)). https only (http on a loopback address); a DSN that cannot be used logs `error_tracking_misconfigured` and reports nothing. Never logged; `error_tracking_on` at startup says it is set |
 | `DATABASE_URL` (or `DATABASE_URL_FILE`) | required | `postgres://` URL of the app role `nexgile_app` (subject to row-level security). A secret: never logged; problems name the variable only. `sslmode=require` or `sslmode=verify-full` in `staging` and `production`. In `development` and `test` a superuser URL (the local container's) is accepted: tenant queries then run as `nexgile_app` with the local password |
-| `DATABASE_SYSTEM_URL` (or `DATABASE_SYSTEM_URL_FILE`) | `DATABASE_URL` in `development` and `test` | URL of `nexgile_system` (`BYPASSRLS`), used only by `Db.system()`. Required in `staging` and `production`, with `sslmode` as above, and different from `DATABASE_URL` |
+| `DATABASE_SYSTEM_URL` (or `DATABASE_SYSTEM_URL_FILE`) | `DATABASE_URL` in `development` and `test` | URL of `nexgile_system` (sees every row through the `platform_roles` policy, no `BYPASSRLS`), used only by `Db.system()`. Required in `staging` and `production`, with `sslmode` as above, and different from `DATABASE_URL` |
 | `DATABASE_POOL_MAX` | `20` | 1–1000 connections per pool (the app pool and the system pool each; plus one for `/readyz` and one for LISTEN). Bun opens connections ahead of need, so size PostgreSQL's `max_connections` for 2 × this + 2 per instance |
 | `DATABASE_STATEMENT_TIMEOUT_MS` | `15000` | 100–3600000; a statement running longer is cancelled and the request answers 503 `unavailable` (`db_statement_timeout`) |
 | `DATABASE_ACQUIRE_TIMEOUT_MS` | `5000` | 1–600000; how long a request waits for a free connection before 503 `unavailable` (`db_pool_timeout`) |
 | `PLATFORM_RATE_LIMIT_STORE` | `memory`; `postgres` in `staging` and `production` | `memory` (one instance, sliding window) or `postgres` (shared by every instance, fixed windows); `memory` is refused in `staging` and `production` |
 | `PLATFORM_RATE_LIMIT_FACTOR` | `1` | 1–1000; every rate limit is multiplied by it, the `RateLimit-Limit` header included. The local stack sets `100` (`infra/.env.example`), because the web end-to-end suite (WEB-11) signs in and creates organisations far more often than a person does; set `1` in `infra/.env.local` to try the real limits. Anything but `1` is refused in `staging` and `production` |
+| `PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS` | `0` | 0–400; the privacy jobs (`privacy.deletion`, `privacy.retention`) and the restore deadline see the clock this many days ahead, so a deletion's 7-day grace period and the retention rules can be tried without waiting (OPS-07, `docs/privacy/data-inventory.md`). Refused in `staging` and `production` |
 | `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
 | `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
 | `PLATFORM_JOBS_LOCK_SECONDS` | `300` | 1–86400; a claimed job's lock, extended every third of it while the job runs. A job whose worker died is claimed again when it passes |
@@ -112,12 +115,17 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_SESSION_IDLE_DAYS` | `7` | 1–365; a session not used for this long ends. At most `PLATFORM_SESSION_MAX_DAYS` |
 | `PLATFORM_SESSION_MAX_DAYS` | `30` | 1–365; a session ends this long after sign-in, however often it is used |
 | `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` | unset (every domain) | Comma-separated domains such as `acme.com`; only a verified email of one of them may sign in (`/sign-in?error=domain_not_allowed`) |
+| `PLATFORM_STAFF_EMAIL_DOMAINS` | unset (none) | Comma-separated domains of the company's own email addresses. The launch status (OPS-10, `GET /internal/v1/ops/launch-status`) does not count an organisation whose owners all have such an email, or a person with such an email, as external ([../launch/checklist.md](../launch/checklist.md)) |
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
 | `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation on the `default` plan (`members.max`; [usage-and-quotas.md](usage-and-quotas.md)) |
-| `PLATFORM_KEY_PROVIDER` | `local` | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until D2 chooses a cloud KMS; any other value stops startup |
-| `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required | Base64 of 32 random bytes (`openssl rand -base64 32`); wraps every organisation key and signing key. Missing: `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`; there is no built-in development key. A secret: never logged (`master_kek_id` in the startup line is the first 8 hex characters of its SHA-256) |
+| `PLATFORM_KEY_PROVIDER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); `local` without it | The key provider: `local`, `aws-kms`, `gcp-kms`, `azure-key-vault` or `oci-vault` ([secrets-and-keys.md](secrets-and-keys.md#key-providers-plt-20)). `production` refuses `local` |
+| `PLATFORM_KMS_KEY_ID` | required with a KMS provider | The current master key in the cloud's key service, in the provider's form (AWS key ARN, Cloud KMS crypto key name, versionless Key Vault key identifier, OCI key OCID). Startup wraps and unwraps with it and stops with `key_provider_unusable` when it cannot |
+| `PLATFORM_KMS_KEY_IDS_PREVIOUS` | empty | Comma-separated earlier KMS keys of the same provider, used only to unwrap during a key change |
+| `PLATFORM_KMS_ENDPOINT` | the cloud's own | Another address for the key service (a private endpoint, LocalStack); required with `oci-vault` (the vault's crypto endpoint), refused with `azure-key-vault`; `https` outside `development` and `test` |
+| `PLATFORM_KMS_OCI_AUTH` | `workload-identity` | `oci-vault` only: `workload-identity` (OKE) or `config-file` (`OCI_CLI_CONFIG_FILE`, `OCI_CLI_PROFILE`; refused in `production`) |
+| `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required with `local`; refused with a KMS provider | Base64 of 32 random bytes (`openssl rand -base64 32`); wraps every organisation key and signing key. Missing: `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`; there is no built-in development key. A secret: never logged (`master_kek_id` in the startup line is the first 8 hex characters of its SHA-256) |
 | `PLATFORM_MASTER_KEYS_PREVIOUS` (or `PLATFORM_MASTER_KEYS_PREVIOUS_FILE`) | empty | Comma-separated base64 keys used only to unwrap, during a master key rotation (`previous_master_kek_ids` in the startup line). Startup stops with `master_key_unknown` when rows use a key that is in neither variable |
-| `PLATFORM_ALLOW_LOCAL_KEYS` | unset | `production` only: the `local` provider is refused unless this is on (`1`, `true`, `yes`, `on`), set deliberately until a KMS adapter exists |
+| `PLATFORM_ALLOW_LOCAL_KEYS` | unset | No longer has an effect: `production` refuses `local` whatever it says (PLT-20). Accepted so older settings still load; remove it |
 | `PLATFORM_DEK_CACHE_SECONDS` | `300` | 0–300; how long an unwrapped organisation key stays in memory (0 = never cached) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET` (each also `_FILE`) | unset | Platform secrets passed to runners for hosted source sign-in (PLT-15, WEB-16); never logged (`platform_env_set` in the startup line names the ones that are set) |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub's REST API ([github-app.md](github-app.md)); `http` or `https`, no user name, query or fragment, a trailing slash dropped; `https` in `staging` and `production`. The fake GitHub's address in the local stack and tests |
@@ -128,7 +136,19 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `GITHUB_APP_WEBHOOK_SECRET` (or `_FILE`) | unset | The webhook secret; at least 32 characters in `staging` and `production`. Never logged |
 | `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS` (or `_FILE`) | unset | The previous webhook secret, also accepted while it is rotated (`github_webhook_rotation` in the startup line); not the same as the current one |
 | `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` | empty | Comma list of CIDRs (`10.0.0.0/8,fd00::/8`) whose addresses GitLab and generic Git connections may call although they are private, loopback or link-local; for single-tenant deployments only. A value that is not a CIDR stops startup naming the variable ([git-hosts.md](git-hosts.md)) |
-| `RUNNER_PROVIDER` | `docker` in `development`, `fake` in `test`; unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07, [workspaces-and-runners.md](workspaces-and-runners.md)): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
+| `PLATFORM_SSO_DNS_RESOLVER` | `system` | How verified domains are looked up (PLT-18, [single-sign-on.md](single-sign-on.md)): `system` (DNS through `node:dns`) or `dev-test-tld`, which answers the expected TXT record for any domain under `.test` and nothing else, so the local stack and the end-to-end tests verify `acme.test` without DNS. `dev-test-tld` stops startup outside `development` and `test` |
+| `PLATFORM_SSO_DNS_SERVERS` | empty (the system's resolvers) | Comma list of DNS servers for `system` (`1.1.1.1,[2606:4700:4700::1111]:53`): an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. Anything else, or a list with `dev-test-tld`, stops startup naming the variable |
+| `PLATFORM_SSO_ENFORCEMENT_OFF` | `0` | `1` turns single sign-on enforcement off for every organisation (PLT-18's kill switch, [single-sign-on.md](single-sign-on.md#enforcement)): members who signed in through the default provider get in again while each organisation's `enforced` setting stays as it is, and single sign-on itself keeps working. platform-api logs `sso_enforcement_off` at `warn` when it starts with it |
+| `OAUTH_ACCESS_TOKEN_TTL_SECONDS` | `3600` | 60–86400; how long an OAuth access token for `/mcp` or `/api` works (HND-06, [oauth.md](oauth.md)) |
+| `OAUTH_REFRESH_IDLE_DAYS` | `30` | 1–365; an OAuth refresh token unused this long stops working |
+| `OAUTH_REFRESH_ABSOLUTE_DAYS` | `90` | 1–365 and at least `OAUTH_REFRESH_IDLE_DAYS`; a token family ends this long after its code exchange, used or not |
+| `OAUTH_EXTRA_REDIRECT_SCHEMES` | empty | Comma list of private-use redirect URI schemes in reverse domain form (`com.example.app`) that OAuth clients may register besides https and loopback http (RFC 8252 §7.1), for a client whose setup guide shows it needs one. Anything else stops startup naming the variable |
+| `MCP_ALLOWED_ORIGINS` | empty | Comma list of browser origins besides `PLATFORM_ALLOWED_ORIGINS` that may call `/mcp` (a browser-based MCP client such as the MCP Inspector); https in production. A request without `Origin` (command-line and desktop clients) is always allowed (HND-01, [mcp.md](../specs/mcp.md)) |
+| `MCP_CALLS_PER_HOUR_PER_GRANT` | `600` | Tool calls of one OAuth grant in an hour |
+| `MCP_WRITES_PER_HOUR_PER_GRANT` | `60` | Write tool calls of one OAuth grant in an hour; at most `MCP_CALLS_PER_HOUR_PER_GRANT` |
+| `MCP_CALLS_PER_HOUR_PER_USER` | `1200` | Requests of one person to `/mcp` in an hour, across clients |
+| `RUNNER_PROVIDER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); without it `docker` in `development`, `fake` in `test`, unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07, [workspaces-and-runners.md](workspaces-and-runners.md)): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
+| `RUNNER_K8S_RUNTIME_CLASS` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); unset otherwise | The Kubernetes runtime class of runner pods (a microVM per pod), for OPS-11's `kubernetes` provider; a Kubernetes name (lower-case letters, digits and `-`, at most 63). Shown as `runner_runtime_class` |
 | `RUNNER_IMAGE` | `nexgile/cloud-runner:dev` | The runner image while the `runner_image` platform setting is absent. An image reference (`registry/name:tag` or `name@sha256:<64 hex>`); pinned by digest in `staging` and `production` once a provider is set |
 | `RUNNER_START_TIMEOUT_SECONDS` | `120` | 1–3600; a start not ready by then ends `failed` (`start_timeout`, or `provider_error` when provider calls kept failing) |
 | `RUNNER_TLS_CA_FILE` | unset | A PEM file of the authority that signs the runners' RPC certificates (OPS-11). PLT-15's `callRunner` checks a `wss://` runner endpoint against it, else against the system's authorities; the check is never turned off. Read at startup, relative to the folder platform-api runs from; a file that cannot be read or holds no `BEGIN CERTIFICATE` block stops startup. Unset in development and test (the Docker provider gives `ws://`). The startup line shows only `runner_tls_ca_file_set` |
@@ -155,7 +175,8 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `RUNNER_DOCKER_NETWORK` | `nexgile-runners` | The Docker provider's network, created when missing. A Docker name |
 | `RUNNER_DOCKER_PLATFORM_URL` | `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>` | platform-api's internal listener as a runner container reaches it (the runner's `NEXGILE_PLATFORM_URL`; `http://host.docker.internal:4101` in the local stack). On Linux, `host.docker.internal` is the bridge network's gateway, so the internal listener must listen there too (`PLATFORM_INTERNAL_HOST`) |
 | `RUNNER_DOCKER_BOOTSTRAP_DIR` | `.data/runner-bootstrap` | Where the Docker provider writes each runner's bootstrap token file before it starts (created with mode 0700), relative to the folder platform-api runs from (`apps/platform-api/.data/runner-bootstrap`, ignored by git). No comma |
-| `RUNNER_DOCKER_DEV_GH_CA_FILE` | `../../infra/.data/fake-github/tls/cert.pem` | In `development` only: the fake GitHub's public certificate (OPS-01). When the file exists, runners get `NEXGILE_DEV_GH_HOST=host.docker.internal:4112`, `NEXGILE_DEV_GH_CA_FILE` and a read-only mount of it; when it is missing, `runner_dev_gh_ca_missing` is logged once. No comma |
+| `RUNNER_DOCKER_DEV_GH_CA_FILE` | `../../infra/.data/fake-github/tls/cert.pem` | In `development` only: the fake GitHub's public certificate (OPS-01). When the file exists, runners get `NEXGILE_DEV_GH_HOST=host.docker.internal:4112`, `NEXGILE_DEV_GH_CA_FILE` and a read-only mount of it, and the fake's `host:port`s as the runner reaches them (`:4110`, `:4112`) join `NEXGILE_EGRESS_ALLOWED_DOMAINS`, so a thread's sandboxed `git push` and `gh` reach it; when it is missing, `runner_dev_gh_ca_missing` is logged once. No comma |
+| `RUNNER_DOCKER_DEV_GITLAB_CA_FILE` | `../../infra/.data/fake-gitlab/tls/cert.pem` | In `development` only: RUN-19's fake GitLab's public certificate (`cloud:dev --gitlab=fake`). When the file exists, runners get a read-only mount of it, `NEXGILE_DEV_GITLAB_HOST=host.docker.internal:4111` and `NEXGILE_DEV_GITLAB_CA_FILE` (their Git trusts it for that address only) and `NODE_EXTRA_CA_CERTS` (their GitLab calls). The connection's `localhost:4111` reaches their clone URL, credentials and `NEXGILE_EGRESS_ALLOWED_DOMAINS` as `host.docker.internal:4111`. A missing file (no fake GitLab) adds nothing and logs nothing. No comma |
 | `RUNNER_DOCKER_SECURITY_DIR` | this checkout's `infra/runner/security` | RUN-09's folder (`profile.json`, `seccomp-runner.json`) whose profile every runner container gets: uid 10001, a read-only root, no capability, `no-new-privileges`, RUN-09's seccomp and AppArmor profiles and an unmasked `/proc`, which bubblewrap needs (since RUN-16 a runner without a working sandbox never becomes ready). A relative value is read against the folder platform-api runs from. Startup refuses a folder without RUN-09's files or with a weaker profile. On a host with AppArmor, load the profile once per boot (`sudo infra/runner/security/load-apparmor.sh`); otherwise a runner's start fails with that instruction |
 | `GATEWAY_MAX_CONNECTIONS_PER_USER` | `10` | 1–10000 open runner gateway connections of one person, across organisations and instances; the next upgrade answers 429 `rate_limited` (`details.reason: 'too_many_connections'`, [runner-gateway.md](runner-gateway.md)) |
 | `GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE` | `20` | 1–100000 open gateway connections to one workspace (`details.limit: 'workspace'`) |
@@ -170,15 +191,25 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project's live specs (`details.limit: 'documents_per_project'`) |
 | `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
 | `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
-| `OBJECT_STORAGE_DRIVER` | `s3`; `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `fs` or `memory`. `staging` and `production` accept only `s3`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
-| `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default) | The S3 endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
+| `SPECS_MAX_PENDING_SUGGESTIONS` | `500` | 1–500 pending suggestions in one document (SPC-04); one more answers 422 `limit_reached` (`details.limit: 'pending_suggestions'`) |
+| `OBJECT_STORAGE_DRIVER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); without it `s3`, `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `gcs` (Google Cloud Storage with workload identity, PLT-19), `azure-blob` (Azure Blob Storage with Entra Workload ID, PLT-19), `fs` or `memory`. `staging` and `production` accept `s3`, `gcs` and `azure-blob`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
+| `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default; `https://storage.googleapis.com` for `gcs`, `https://<account>.blob.core.windows.net` for `azure-blob`) | The endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
 | `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `OBJECT_STORAGE_ENDPOINT` | The endpoint in signed URLs, reachable from browsers. https outside `development` and `test` |
-| `OBJECT_STORAGE_REGION` | `us-east-1` | The signing region |
-| `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET` | `nexgile-dev-objects`, `nexgile-dev-exports` (`nexgile-test-objects`, `nexgile-test-exports` in `test`) | The two buckets: lasting objects (versioned) and short-lived ones. S3 bucket names; not the same bucket. The test names keep the local database password (`nexgile-dev`) out of test output |
-| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` (or `_FILE`) | unset (the provider's default credentials) | Static keys; both or neither. Never logged (`object_storage_access` in the startup line: `static` or `provider_default`) |
+| `OBJECT_STORAGE_REGION` | `us-east-1` | The signing region (`s3`) |
+| `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET` | `nexgile-dev-objects`, `nexgile-dev-exports` (`nexgile-test-objects`, `nexgile-test-exports` in `test`) | The two buckets (containers with `azure-blob`): lasting objects (versioned) and short-lived ones. Not the same bucket. The test names keep the local database password (`nexgile-dev`) out of test output |
+| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` (or `_FILE`) | unset (the provider's default credentials) | Static keys; both or neither, and neither with `gcs` or `azure-blob` (no account key). Never logged (`object_storage_access` in the startup line: `static`, `provider_default`, or `workload_identity` with `gcs` and `azure-blob`) |
 | `OBJECT_STORAGE_FORCE_PATH_STYLE` | `true` when an endpoint is set | Path-style URLs (`<endpoint>/<bucket>/<key>`) |
 | `OBJECT_STORAGE_FS_DIR` | `./.data/objects` | The `fs` driver's folder, relative to the folder platform-api runs in (`apps/platform-api`, ignored by git) |
-| `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where every delete of the sweep and of OPS-07's deletion hooks is repeated with every version ([object-storage.md](object-storage.md), "The replica") |
+| `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where every delete of the sweep and of OPS-07's deletion hooks is repeated with every version ([object-storage.md](object-storage.md), "The replica"). `s3` only: `gcs` refuses it (a dual-region bucket keeps the second copy), and so does `azure-blob` (geo-redundant storage) |
+| `OBJECT_STORAGE_GCS_SERVICE_ACCOUNT` | the metadata server's default account | `gcs` only (PLT-19): the service account that signs URLs through IAM `signBlob` ([object-storage.md](object-storage.md), "The `gcs` driver") |
+| `OBJECT_STORAGE_GCS_IAM_ENDPOINT` | `https://iamcredentials.googleapis.com` | `gcs` only: where `signBlob` is called (a Private Service Connect endpoint, or a stand-in in development). https outside `development` and `test` |
+| `GCE_METADATA_HOST` | `metadata.google.internal` | `gcs` only: where the GKE metadata server is (`host` or `host:port`, Google's own variable). Tests point it at a stand-in |
+| `OBJECT_STORAGE_AZURE_ACCOUNT` | unset; required by `azure-blob` | `azure-blob` only (PLT-19): the storage account (3 to 24 lower-case letters and digits) ([object-storage.md](object-storage.md), "The `azure-blob` driver"). Another driver refuses every `OBJECT_STORAGE_AZURE_*` setting |
+| `OBJECT_STORAGE_AZURE_RESOURCE_ID` | unset | `azure-blob` only: the account's Azure Resource Manager id (`/subscriptions/…/resourceGroups/…/providers/Microsoft.Storage/storageAccounts/<account>`), which `storage.ts check` reads the account's settings through; it must name `OBJECT_STORAGE_AZURE_ACCOUNT`. Without it the check reports an error for each container, naming the setting |
+| `OBJECT_STORAGE_AZURE_ARM_ENDPOINT` | `https://management.azure.com` | `azure-blob` only: Azure Resource Manager (another cloud's, or a stand-in in development). https outside `development` and `test` |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_FEDERATED_TOKEN_FILE` | unset; required by `azure-blob` | Entra Workload ID's own variables, which AKS sets in a pod labelled `azure.workload.identity/use=true`: the tenant, the managed identity's client id (GUIDs) and the projected service account token, read again for each new Entra token. Never logged |
+| `AZURE_AUTHORITY_HOST` | `https://login.microsoftonline.com/` | Where Entra tokens are asked for (set by AKS too; a sovereign cloud's, or a stand-in in development). https outside `development` and `test` |
+| `OCI_CLI_CONFIG_FILE`, `OCI_CLI_PROFILE` | `~/.oci/config`, `DEFAULT` | Read by `storage.ts check` only, with `NEXGILE_CLOUD=oci`: the OCI CLI config and profile whose API key signs the reads of the bucket settings through OCI's native API ([object-storage.md](object-storage.md), "Checking the bucket settings"). The service itself uses the S3 Compatibility API's keys |
 | `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes of counted objects one organisation may store on the `default` plan (`storage.bytes.max`; [usage-and-quotas.md](usage-and-quotas.md), [object-storage.md](object-storage.md), "Limits and quota") |
 | `PLATFORM_EMAIL_PROVIDER` | `log` in `development`, `memory` in `test`, `smtp` in `staging` and `production` | Where notification emails go (PLT-12, [notifications.md](notifications.md)): `log` writes each email as a file to `PLATFORM_EMAIL_DIR`, `memory` keeps them in the process, `smtp` sends them. `production` accepts only `smtp`. The local stack sets `smtp` with Mailpit |
 | `PLATFORM_SMTP_URL` (or `_FILE`) | unset; required with `smtp` | `smtp://host:port` or `smtps://host:port`, with the user name and password of a production provider (a secret: the startup line shows only `email_smtp_host`). Outside `development` and `test` TLS is required: `smtps://`, or `smtp://…?requireTLS=true` for STARTTLS; a server without STARTTLS is then refused. `smtp://127.0.0.1:1025` (Mailpit) in the local stack |
@@ -201,6 +232,24 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_COLLAB_OFFLINE_MAX_DAYS` | `14` | Offline edits older than this wait for the person to send or discard them (the ticket's `offlineMaxDays`) |
 | `SPECS_VERSIONS_AUTO_IDLE_SECONDS` | `120` | 1–86400 seconds without a change after which an open document gets an `auto` version (SPC-02) |
 | `SPECS_VERSIONS_AUTO_MAX_SECONDS` | `1800` | 1–86400; a document that keeps changing gets an `auto` version at least this often |
+| `SPECS_VERSIONS_KEEP_ALL_DAYS` | `30` | 1–3650 days every version of a document is kept (SPC-06's hourly `specs.versions.prune`) |
+| `SPECS_VERSIONS_KEEP_HOURLY_DAYS` | `90` | 1–3650, at least `SPECS_VERSIONS_KEEP_ALL_DAYS`: after that, the last unnamed `auto` version of each hour is kept until this age, then the last of each day. Named versions, `named`, `approval`, `import`, `export` and `restore` versions, a version a restore copied and a document's newest version are never pruned |
+| `SPECS_MAX_VERSIONS_PER_DOCUMENT` | `5000` | 10–1000000 versions of one document; past it the oldest prunable versions are deleted first, whatever their age |
+| `SPECS_AGENT_JOB_MAX_COST_USD` | `1` | Above 0 and at most 100 USD, up to 4 decimals: the model cost one agent job (SAG-01) may reach; the runner stops the turn past it and the job ends `failed` / `cost_limit` |
+| `SPECS_AGENT_JOB_TIMEOUT_MS` | `600000` | 10000–3600000 ms an agent job may run; the job ends `failed` / `timeout`, and the watchdog ends one still running 60 s later `lost` |
+| `SPECS_AGENT_ORG_DAILY_COST_USD` | `25` | Above 0 and at most 100000 USD: one organisation's agent job cost in a UTC day (finished jobs' cost plus the cap of each job not final); the next request answers 402 `quota_exceeded` (`details.limitKey: 'specs.agent.daily_cost'`) |
+| `SPECS_AGENT_ORG_CONCURRENT_JOBS` | `3` | 1–100 agent jobs of one organisation running at once; the next stays `queued` and is looked at again 10 s later |
+| `SPECS_AGENT_PERSON_JOBS_PER_HOUR` | `30` | 1–10000 agent jobs one person starts in an hour (an automation's do not count); the next answers 429 `rate_limited` with `Retry-After` |
+| `SPECS_AGENT_MCP_URL` | `${PLATFORM_PUBLIC_URL}/mcp` | An http(s) address without a user name, password, query or fragment: the Specs MCP address an Ask the agent turn's runner session calls (SAG-09); its host is on the egress allow list of `specs_agent` workspaces only |
+| `SPECS_AGENT_CHAT_MAX_COST_USD` | `0.5` | Above 0 and at most 100 USD, up to 4 decimals: the model cost one Ask the agent answer may reach (the runner stops the turn and it ends `failed` / `cost_limit`), and what a streaming answer reserves in the organisation's daily agent cost |
+| `SPECS_AGENT_CHAT_TIMEOUT_MS` | `180000` | 10000–3600000 ms an Ask the agent answer may run; it ends `failed` / `timeout` |
+| `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY` | `60` | 1–100000 Ask the agent answers one person asks for in an organisation in a UTC day (deleted chats count); the next answers 429 `rate_limited` with `Retry-After` |
+| `SPECS_AGENT_CHAT_RETENTION_DAYS` | `180` | 1–3650 days a chat not used is kept before the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat) |
+| `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` | `5` | Above 0 and at most 10000 USD, at most `HND_CLOUD_RUN_MAX_BUDGET_USD`: a cloud run's budget when Run in cloud names none (HND-02); the runner stops the thread at it and the run ends `stopped` / `budget_reached` |
+| `HND_CLOUD_RUN_MAX_BUDGET_USD` | `50` | Above 0 and at most 10000 USD: the largest budget of one cloud run; above it the request answers 422 `budget_invalid` |
+| `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR` | `20` | 1–10000 cloud runs one person starts in an hour; the next answers 429 `rate_limited` with `Retry-After` |
+| `HND_CLOUD_RUNS_ACTIVE_PER_ORG` | `20` | 1–10000 cloud runs of one organisation not final at once; the next answers 402 `quota_exceeded` (`details.limitKey: 'handoff.cloud_run.active_runs'`) |
+| `HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD` | `200` | Above 0 and at most 1000000 USD (Proposed): what one organisation's cloud runs may spend in a UTC day (what finished runs spent plus the budget of each run not final); the next answers 402 `quota_exceeded` (`details.limitKey: 'handoff.cloud_run.daily_budget'`) |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
@@ -209,7 +258,7 @@ Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_T
 the `_FILE` form of each platform secret above and of the GitHub App's secrets hold a path whose content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
 line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`,
-`kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`,
+`kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `kms_endpoint`, `dek_cache_seconds`, `platform_env_set`,
 `github_api_url`, `github_web_url`, `github_app_id`, `github_app_slug`, `github_app_client_id`,
 `github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings, the workspace limits,
 `runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, the `gateway_*` limits, the
@@ -227,6 +276,28 @@ Without a runner provider (`RUNNER_PROVIDER` unset in `staging` and `production`
 workspace routes that need one answer 503 `unavailable` (`details.reason: 'runner_provider_not_configured'`), the
 runner jobs are not registered, and everything else runs.
 
+### Cloud defaults
+
+`NEXGILE_CLOUD` (PLT-19) fills these settings when they are not set; a setting that is set always wins, and is checked
+as before (`RUNNER_PROVIDER=docker` is still refused in production, whatever the cloud). The table is the owner's D2
+decision of 2026-12-03 (ADR 0002); `CLOUD_DEFAULTS` in `apps/platform-api/src/config.ts` holds it.
+
+| | `aws` | `gcp` | `azure` | `oci` | `local` |
+| --- | --- | --- | --- | --- | --- |
+| `RUNNER_PROVIDER` | `kubernetes` | `kubernetes` | `kubernetes` | `kubernetes` | `docker` |
+| `RUNNER_K8S_RUNTIME_CLASS` | `isolated-sandbox` (EKS Auto Mode, a Firecracker microVM per pod) | `microvm` (GKE Sandbox; OPS-11 confirms the name) | `kata-vm-isolation` (AKS Pod Sandboxing) | `kata` (Kata Containers on OKE bare metal) | none |
+| `OBJECT_STORAGE_DRIVER` | `s3` | `gcs` | `azure-blob` | `s3` (OCI's S3 Compatibility API) | `s3` |
+| `PLATFORM_KEY_PROVIDER` | `aws-kms` | `gcp-kms` | `azure-key-vault` | `oci-vault` | `local` |
+
+A default that is not built yet is never replaced by something else:
+
+- `kubernetes` (OPS-11 #437): the runner provider stays unset, as before PLT-19, so the workspace routes answer 503
+  `unavailable`; the startup line shows `runner_provider_pending: "kubernetes"`.
+
+The key providers `aws-kms`, `gcp-kms`, `azure-key-vault` and `oci-vault` exist (PLT-20 #569): they need
+`PLATFORM_KMS_KEY_ID` (and `PLATFORM_KMS_ENDPOINT` for `oci-vault`), see
+[secrets-and-keys.md](secrets-and-keys.md#key-providers-plt-20).
+
 ## Routes
 
 Routes are declared once in `@nexgile/platform-client` (`packages/platform-client/src/routes.ts`) with
@@ -241,7 +312,7 @@ export const thingsCreate = defineRoute({
   body: z.strictObject({ name: z.string().min(1).max(100) }),
   response: z.strictObject({ id: z.uuid() }),
   status: 201,
-  auth: 'session',                     // public | session | session_or_token | runner | operator | webhook
+  auth: 'session',                     // public | session | session_or_token | oauth | runner | operator | webhook
   scope: 'org',                        // org | user | none: whose data it is about
   idempotency: 'supported',            // every POST answering 201 or 202 declares it ('supported' or { refuse })
 })
@@ -273,6 +344,12 @@ const handler: HandlerDef<typeof thingsCreate> = {
 public (see [Organisation routes](#organisation-routes)), a rule function `(ctx, input) => 'allow' | 'deny' |
 'not_found'` on `user` and `none` routes, and `{ public: '<reason>' }` on public routes.
 
+A `session` route answers 401 to a caller without a usable session, before its handler. The one exception is a `GET`
+redirect route whose handler sets `signedOut: { handler: '<reason>' }`: a navigation back from another site (WEB-16's
+source callback, [sources.md](sources.md)), where the person must land on a page that says they are signed out. Such a
+caller reaches the handler as `anonymous` (a refused session cookie is still cleared), and the handler decides where to
+send them. Its rate limits count such a caller by address.
+
 `bindRoutes` checks the whole table at startup and refuses to start, naming the route, when:
 
 - a route has no handler, or a handler has no route;
@@ -283,6 +360,7 @@ public (see [Organisation routes](#organisation-routes)), a rule function `(ctx,
   not in `src/authz/actions.ts`, or is a redirect, stream, SSE or HTML route without `transaction: 'authz-only'`;
   a `user` or `none` route has `{ action, orgFrom }`;
 - a route has no `rateLimit`, or `{ exempt }` on a route whose id does not start with `health.`;
+- a handler sets `signedOut` on a route that is not a `session` `GET` redirect, or without a reason;
 - an unsafe route (`POST`, `PUT`, `PATCH`, `DELETE`) has `audit: null` (give an action of the audit catalogue, or
   `{ none: '<reason>' }` for one that changes nothing or whose module records its own event);
 - an audit action is not in the audit catalogue (`src/audit/catalogue.ts`, PLT-10); the type `AuditAction` is the
@@ -309,6 +387,9 @@ the startup log shows every exception.
    - A route that API tokens may call is `auth: 'session_or_token'` with `scopes` from `src/authz/scopes.ts` (the
      binder refuses one without, and one whose scopes do not cover its action; [API tokens](api-tokens.md)). Token
      management, sign-out, secrets, billing and anything that would let a token make tokens stay `session`.
+   - A route that MCP clients call with an OAuth access token (HND-06) is `auth: 'oauth'` with OAuth `scopes`
+     (`specs:read`, `specs:write`); a `session_or_token` route may list OAuth scopes too, for the desktop app's `/api`
+     token ([OAuth](oauth.md#checking-a-token)).
    - Taking a route away: give it `deprecated: { since, sunset, link }` (at least 180 days for a token route) and keep
      it working until the sunset ([REST conventions](rest-api.md#versioning-and-deprecation)).
    - `bun scripts/openapi.ts` updates `test/__snapshots__/openapi.json` for a `session_or_token` route; commit it.
@@ -483,7 +564,8 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
   and returns a `Response` to refuse or `{ data }` to upgrade. Kinds are unique; a second route with the same kind
   throws at startup.
 - **Internal** (`PLATFORM_INTERNAL_HOST:PLATFORM_INTERNAL_PORT`): `/metrics` (bearer token outside development),
-  runner routes under `/internal/v1/runner/`, operator routes under `/internal/v1/ops/`, and the platform's signing
+  runner routes under `/internal/v1/runner/`, operator routes under `/internal/v1/ops/` (OPS-10's launch status,
+  `GET /internal/v1/ops/launch-status`, [../launch/checklist.md](../launch/checklist.md)), and the platform's signing
   keys at `GET /internal/v1/jwks.json` (`keys.jwks`, cacheable for 5 minutes; runners verify their tokens with it,
   [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens)). It is never exposed on a
   public address; metrics and the JWKS are never on the public port (every `/internal/` path answers 404 there). It
@@ -497,7 +579,8 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
   failure or timeout answers 503 with the check's state (`failed` or `timeout`). `database` runs `select 1` on a
   connection of its own, so a busy pool does not make the instance look down.
 - SIGTERM or SIGINT: `/readyz` answers 503 at once (`checks.shutdown: failed`), the listeners stop accepting new
-  connections, answers on open connections carry `Connection: close`, running requests get
+  connections and close idle keep-alive ones (Bun 1.4, as Node), answers on busy connections carry `Connection: close`,
+  running requests get
   `PLATFORM_SHUTDOWN_GRACE_MS`, then the `onShutdown(name, fn)` hooks run (the worker claims nothing new and waits
   for its running jobs; PLT-08's gateway), remaining sockets close with 1001, the database pools close, and the
   process exits 0. A second signal exits 1 at once.

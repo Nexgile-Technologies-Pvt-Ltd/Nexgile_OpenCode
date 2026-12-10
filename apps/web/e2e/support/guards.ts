@@ -62,6 +62,58 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'WebKit reports a same-origin platform call that a navigation cancelled as an access control error',
   },
   {
+    // A lazily loaded module of the app that a navigation cut off (the tab sent to sign in by a 401, a test opening
+    // the next page while the last one still loads its code): Firefox reports the cancelled import as an uncaught
+    // "error loading dynamically imported module", although the page goes on and nothing failed (people.ts waits
+    // for a heading after a sign-in for the same reason). Firefox writes the same text for an import that really
+    // fails, so Chromium and WebKit, which say nothing about a cancelled import and report a failed one in their own
+    // words, still catch that. Only the app's own modules (same origin).
+    pattern: /^TypeError: error loading dynamically imported module: https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+$/,
+    reason: 'Firefox reports a lazily loaded module that a navigation cancelled as an uncaught error',
+  },
+  {
+    // The same in WebKit: a navigation (the `signInNew` fixture opening its page again, a reload, a 401 sending the
+    // tab to sign in) cancels the lazy imports still loading ("Load request cancelled") and WebKit rejects each with
+    // "Importing a module script failed.". WebKit says nothing else about a cancelled load, and always logs the
+    // cause of a real failure as well (`Failed to load resource: …` with the status or network error, a
+    // SyntaxError), which stays caught; Chromium reports every failed import in its own words.
+    pattern: /^(?:TypeError: )?Importing a module script failed\.$/,
+    reason: 'WebKit reports a lazily loaded module that a navigation cancelled as an uncaught error',
+  },
+  {
+    // WebKit also writes a module load of the app's own origin that a navigation cut off as "Cannot load … due to
+    // access control checks", although a same-origin load has none (as for `fetch` above). Only the app's own
+    // origin (the dev server serves the packages' sources under /@fs/).
+    pattern: /^Cannot load https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+ due to access control checks\.$/,
+    reason: 'WebKit reports a same-origin module load that a navigation cancelled as an access control error',
+  },
+  {
+    // An event stream of the app (`EventSource`: notifications, a spec project's events) still open when the page
+    // navigates or closes: Firefox reports the cut stream as an error, "The connection to … was interrupted while
+    // the page was loading", although the app closes it on its own next page and nothing failed. Chromium and
+    // WebKit say nothing. Only the app's own /api/v1/ streams (same origin), with Firefox's own wrapper.
+    pattern: /^\[JavaScript Error: "The connection to https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/\S+ was interrupted while the page was loading\." \{file: "[^"]*" line: \d+\}\]$/,
+    reason: 'Firefox reports an app event stream that a navigation cut off as an error',
+  },
+  {
+    // Playwright's own Firefox instrumentation (Juggler) logs a cancelled load of its worker script into the page's
+    // console when a page or worker goes away mid-load. It is not the app's code: only that file under chrome://juggler/.
+    pattern: /^\[JavaScript Error: "NS_BINDING_ABORTED: ?" \{file: "chrome:\/\/juggler\/[^"]+" line: \d+\}\]$/,
+    where: /^chrome:\/\/juggler\//,
+    reason: 'Playwright\'s Firefox instrumentation (Juggler) logs a cancelled load of its own script',
+  },
+  {
+    // Chromium fails the requests in flight whenever a network on this machine is added or taken off, and the e2e
+    // stack does that all the time: each runner starts and stops behind RUN-09's egress gateway, whose Docker
+    // networks come and go with the workspace (support/workspace.ts), in this test's organisation or in another
+    // worker's. Chromium then logs each cut request as an error, although nothing in the app failed. A page that
+    // breaks from it still fails the test's own checks, and a lazily loaded module that it cut short is still caught
+    // ("Failed to fetch dynamically imported module"). Only this network error; a test that goes offline allows
+    // OFFLINE_ERRORS as before.
+    pattern: /^Failed to load resource: net::ERR_NETWORK_CHANGED$/,
+    reason: 'Chromium fails the requests in flight when another runner\'s Docker network comes or goes on the machine',
+  },
+  {
     // A signed-out visitor: the tab asks `GET /api/v1/me` once (WEB-03's session) and platform-api
     // answers 401, the normal signed-out answer. Chromium and WebKit report every 4xx response of a
     // page's request as an error of their own; the app logs nothing. Only this address and status.
@@ -69,9 +121,32 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     where: /^https?:\/\/[^/]+\/api\/v1\/me$/,
     reason: 'the browser reports the signed-out answer (401) of GET /api/v1/me',
   },
+  {
+    // Someone signed in for the first time (or after a terms change that asks for it) has not
+    // accepted the legal documents: `GET /api/v1/me` answers 403 legal_not_accepted and the app
+    // shows the acceptance screen (OPS-14). The browser reports the 403 itself; the app logs nothing.
+    pattern: /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/,
+    where: /^https?:\/\/[^/]+\/api\/v1\/me$/,
+    reason: 'the browser reports the 403 legal_not_accepted of GET /api/v1/me before the acceptance screen',
+  },
 ]
 
 export type Pattern = string | RegExp
+
+/**
+ * What browsers log for the page's requests while the test holds the context offline (`context.setOffline(true)`):
+ * Chromium names the network error; WebKit says "internal error" for each request it refused. Firefox logs nothing.
+ * A test that goes offline allows these (`consoleGuard.allow(OFFLINE_ERRORS)`).
+ */
+export const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED|^Failed to load resource: WebKit encountered an internal error$/
+
+/**
+ * React's note about an error an error boundary caught ("The above error occurred in the <X> component" or "in one of
+ * your React components", with the component stack). The browser reports that error right next to it, so the note
+ * is allowed when the error beside it is: a boundary that caught an allowed error (a cancelled import) is not a
+ * problem of its own, and the error of any other crash still fails the test.
+ */
+const REACT_BOUNDARY_NOTE = /^The above error occurred in (?:the <[^>]+> component|one of your React components):/
 
 interface ConsoleMessageLike {
   type(): string
@@ -131,9 +206,21 @@ export class ConsoleGuard {
 
   /** The problems no allowed pattern covers. */
   problems(): ConsoleProblem[] {
-    return this.seen.filter(p =>
-      !this.allowed.some(a => matches(a, p.text) || (p.where !== undefined && matches(a, p.where)))
-      && !this.allowedAt.some(a => a.pattern.test(p.text) && p.where !== undefined && a.where!.test(p.where)))
+    const isAllowed = (p: ConsoleProblem) =>
+      this.allowed.some(a => matches(a, p.text) || (p.where !== undefined && matches(a, p.where)))
+      || this.allowedAt.some(a => a.pattern.test(p.text) && p.where !== undefined && a.where!.test(p.where))
+    const isNote = (p: ConsoleProblem) => p.kind === 'console.error' && REACT_BOUNDARY_NOTE.test(p.text)
+    // React's note goes with the error next to it: WebKit reports that error first, Firefox after the note
+    const errorAllowed = (i: number | undefined) => i !== undefined && i >= 0 && i < this.seen.length && isAllowed(this.seen[i]!)
+    const neighbour = (i: number, step: 1 | -1): number | undefined => {
+      for (let j = i + step; j >= 0 && j < this.seen.length; j += step) if (!isNote(this.seen[j]!)) return j
+      return undefined
+    }
+    return this.seen.filter((p, i) => {
+      if (isAllowed(p)) return false
+      if (isNote(p)) return !errorAllowed(neighbour(i, -1)) && !errorAllowed(neighbour(i, 1))
+      return true
+    })
   }
 
   /** Throws naming every problem that was not allowed. */

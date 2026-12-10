@@ -50,6 +50,8 @@ test('MCP-11: a skill\'s server starts in the session that loads it, after appro
   const releaseSkill = writeSkillWithServer(join(project, '.nexgile', 'skills'), 'release-tools', 'release')
 
   llm = await startToolCallLlmServer({
+    // Auto, the default permission level, has its reviewer check each action: allow the ones asked for
+    autoModeReview: 'allow',
     rules: [
       { match: 'load the db skill', tool: 'read', arguments: { path: dbSkill } },
       { match: 'load the release skill', tool: 'read', arguments: { path: releaseSkill } },
@@ -155,6 +157,8 @@ test('MCP-11: a configured server a skill claims is offered only once a session 
   const TEAM_TOOL = 'mcp__team-db__fast'
 
   llm = await startToolCallLlmServer({
+    // Auto, the default permission level, has its reviewer check each action: allow the ones asked for
+    autoModeReview: 'allow',
     rules: [
       { match: 'load the claim skill', tool: 'read', arguments: { path: claimSkill } },
       { match: 'call the team tool', tool: TEAM_TOOL, arguments: { q: 'rows' } },

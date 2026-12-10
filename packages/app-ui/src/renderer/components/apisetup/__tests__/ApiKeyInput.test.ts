@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test'
+import { API_KEY_PRESETS, CATALOG_PRESETS } from '@config/provider-presets'
 import {
+  getPresetForUrl,
   resolveCustomEndpointPayload,
   resolvePiAuthProviderForSubmit,
   resolvePresetStateForBaseUrlChange,
@@ -96,6 +98,28 @@ describe('resolvePresetStateForBaseUrlChange', () => {
       activePreset: 'custom',
       lastNonCustomPreset: 'openrouter',
     })
+  })
+})
+
+describe('getPresetForUrl', () => {
+  const presets = [...API_KEY_PRESETS, ...CATALOG_PRESETS]
+
+  it('names the preset whose fixed address was typed', () => {
+    const openRouter = API_KEY_PRESETS.find(p => p.key === 'openrouter')!
+    expect(getPresetForUrl(openRouter.url, presets)).toBe('openrouter')
+  })
+
+  it('names custom for any other address, and for an emptied field (never a preset without a fixed address, WEB-06)', () => {
+    expect(API_KEY_PRESETS.some(p => p.key !== 'custom' && p.url === '')).toBe(true)
+    expect(getPresetForUrl('', presets)).toBe('custom')
+    expect(getPresetForUrl('   ', presets)).toBe('custom')
+    expect(getPresetForUrl('https://llm.example.com/v1', presets)).toBe('custom')
+  })
+
+  it('never guesses a catalog provider from its address', () => {
+    const lmStudio = CATALOG_PRESETS.find(p => p.key === 'lmstudio')
+    expect(lmStudio?.url).toBeTruthy()
+    expect(getPresetForUrl(lmStudio!.url, presets)).toBe('custom')
   })
 })
 

@@ -168,6 +168,8 @@ test('PRV-04: the agent stops after the error limit of failed tool calls in a ro
   const PROMPT = 'keep-failing-please'
   llm = await startFakeLlmServer({
     reply: 'OK',
+    // Auto, the default permission level, has its reviewer check each action: allow the ones asked for
+    autoModeReview: 'allow',
     respond: (body) => {
       if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
       if (!mentions(body, PROMPT)) return undefined

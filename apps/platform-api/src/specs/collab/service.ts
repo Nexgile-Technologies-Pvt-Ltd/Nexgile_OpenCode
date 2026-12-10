@@ -17,7 +17,9 @@
  *   (`specs_collab_fanout_connected`). After the listener subscribes again every room reads what it missed.
  * - Rights (step 10, `rights.ts`): a project's rights notification checks its rooms' connections within 2 s.
  */
-import type { Db } from '@nexgile/db'
+import type { Db, OrgTx } from '@nexgile/db'
+import { yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import type * as Y from 'yjs'
 import { encodeAwarenessUpdate } from 'y-protocols/awareness'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
 import type { SpecsCollabConfig } from '../../config.ts'
@@ -40,6 +42,12 @@ import { runMaterializedHandlers } from './materialize.ts'
 import { latestStoredIds, loadDocument } from './persistence.ts'
 import { COLLAB_RIGHTS_CHANNEL, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
 import { dbRoomStorage, Room, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomRights, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
+import type { DocumentVersionKind } from './versions.ts'
+
+export interface ServerChangeOptions {
+  /** Runs in the change's transaction, under its lock, before the change; throwing refuses it. */
+  precondition?: (tx: OrgTx) => Promise<void>
+}
 
 /** The document id of the listener's ping (no document has it). */
 const PING_DOCUMENT = '00000000-0000-4000-8000-000000000000'
@@ -72,6 +80,8 @@ export interface CollabServiceDeps {
     fanoutLatency?(ms: number): void
     fanoutConnected?(up: boolean): void
     bufferedBytes?(n: number): void
+    /** A room wrote a version (SPC-06's `specs_versions_written_total{kind}`). */
+    versionWritten?(kind: DocumentVersionKind): void
   }
 }
 
@@ -123,7 +133,7 @@ export class CollabService {
       propagated: (ms) => m.propagated?.(ms),
     }
     this.host = {
-      storage: deps.storage ?? dbRoomStorage(deps.db, deps.events, deps.config.maxDocumentBytes, this.instanceId),
+      storage: deps.storage ?? dbRoomStorage(deps.db, deps.events, deps.config.maxDocumentBytes, this.instanceId, deps.metrics?.versionWritten),
       config: deps.config,
       log: deps.logger,
       now: () => this.now(),
@@ -494,31 +504,58 @@ export class CollabService {
    * Changes a live document from the server (SPC-04 accept, SPC-06 restore, SPC-07, SPC-10, SPC-13, SAG-01): one
    * CRDT transaction, stored as `source = 'server'`, broadcast to the open connections and materialized at once.
    * Throws 404 `not_found` for a document that is gone. Resolves with the revision after the change.
+   * `options.precondition` runs in the change's transaction once its lock is held, before the room is touched: what
+   * it throws refuses the change (SPC-06 checks that a restore's revision is still the document's).
    */
-  async applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number }> {
+  async applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate, options: ServerChangeOptions = {}): Promise<{ revision: number }> {
     if (this.closed) throw new ApiError('unavailable', 'The co-editing service is shutting down.')
     return this.deps.db.withOrg(
       orgId,
       async (tx) => {
         // one server change of a document at a time, across instances (released when this transaction ends)
         await tx.named('specs.collab.server_change.lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.collab.server-change:${documentId}`}, 0))`
+        await options.precondition?.(tx)
         const room = await this.roomFor(orgId, documentId)
         if (!room) throw new ApiError('not_found', 'The document does not exist.')
+        // no idle unload while the change runs (a room without connections would otherwise unload under it)
+        room.hold()
         try {
           const out = await room.applyServer(source, mutate)
           this.log.info('Server change applied', { event: 'specs.collab.server_change', document_id: documentId, kind: source.kind, changed: out.changed, revision: out.revision })
           return { revision: out.revision }
         } finally {
-          room.releaseIfUnused()
+          room.release()
         }
       },
       { name: 'specs.collab.server_change' },
     )
   }
 
+  /**
+   * Reads a live document as this instance holds it, without changing it (SPC-04 reads its suggestion marks after a
+   * materialization). Loads the room when it is not loaded; resolves with what `read` returns, or null when the
+   * document is gone.
+   */
+  async readLiveDocument<T>(orgId: string, documentId: string, read: (ctx: { doc: Y.Doc; adapter: CollabDocAdapter; kind: SpecDocumentKind }) => T): Promise<T | null> {
+    if (this.closed) throw new ApiError('unavailable', 'The co-editing service is shutting down.')
+    const room = await this.roomFor(orgId, documentId)
+    if (!room) return null
+    room.hold()
+    try {
+      return read({ doc: room.doc, adapter: yjsAdapter, kind: room.kind })
+    } finally {
+      room.release()
+    }
+  }
+
   private reportCounts(): void {
     this.deps.metrics?.connections?.(this.attached.size)
     this.deps.metrics?.rooms?.(this.rooms.size)
+  }
+
+  /** Whether this service is open and stores its documents in `db`. */
+  serves(db: Db): boolean {
+    return !this.closed && this.deps.db === db
   }
 
   /** Stores what every room holds and closes every connection with 4503. */
@@ -569,11 +606,25 @@ export function setActiveCollabService(service: CollabService | null): void {
 }
 
 /**
+ * This process's co-editing service when it is open and on `db`, otherwise null (SPC-10's standalone generation starts
+ * one of its own then; in tests each file has its own database and a closed service may still be the active one).
+ */
+export function activeCollabService(db: Db): CollabService | null {
+  return active?.serves(db) ? active : null
+}
+
+/**
  * SPC-02 step 9 for other modules: changes a live document through this process's co-editing service (the api and
  * worker roles start one; the fan-out carries the change to the instances whose people have it open). Throws 503
  * `unavailable` in a process without one.
  */
-export function applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number }> {
+export function applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate, options?: ServerChangeOptions): Promise<{ revision: number }> {
   if (!active) return Promise.reject(new ApiError('unavailable', 'Live documents cannot be changed from this process.'))
-  return active.applyServerChange(orgId, documentId, source, mutate)
+  return active.applyServerChange(orgId, documentId, source, mutate, options)
+}
+
+/** `CollabService.readLiveDocument` of this process's co-editing service; 503 `unavailable` in a process without one. */
+export function readLiveDocument<T>(orgId: string, documentId: string, read: (ctx: { doc: Y.Doc; adapter: CollabDocAdapter; kind: SpecDocumentKind }) => T): Promise<T | null> {
+  if (!active) return Promise.reject(new ApiError('unavailable', 'Live documents cannot be read from this process.'))
+  return active.readLiveDocument(orgId, documentId, read)
 }

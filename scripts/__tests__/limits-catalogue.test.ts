@@ -15,6 +15,7 @@ import { bytes, defaultPlanLimits, driftLines, duration, edgeDefaults, LIMITS_DO
 /** Configuration variables named like limits that no client meets. */
 const NOT_CLIENT_LIMITS: Readonly<Record<string, string>> = {
   DATABASE_POOL_MAX: 'connections one platform-api instance opens to PostgreSQL; no request is refused by it',
+  DATABASE_STORAGE_LIMIT_BYTES: "the database server's disk size, which the storage alerts (OPS-04) compare its size with; no request is refused by it",
   PLATFORM_RATE_LIMIT_STORE: 'where the rate limit counters are kept (memory or PostgreSQL), not a limit',
   PLATFORM_RATE_LIMIT_FACTOR: 'multiplies every rate limit in development and test only; the page says so above its first table',
   SPECS_VERSIONS_AUTO_MAX_SECONDS: 'how often an open document that keeps changing gets an automatic version (SPC-02); a schedule, not a limit anyone meets',
@@ -93,7 +94,7 @@ describe('docs/cloud/limits.md', () => {
 
   test('the limits of later issues are not on main yet (move one into its area when it lands)', () => {
     expect(CONFIG_VARIABLES.filter((v) => NOT_ON_MAIN.some((p) => matchesVariable(v, p.variables)))).toEqual([])
-    expect(NOT_ON_MAIN.map((p) => p.owner)).toEqual(['SPC-04', 'SPC-06', 'SPC-17', 'SAG-01', 'SAG-09', 'SAG-02', 'SAG-05', 'HND-01', 'HND-02'])
+    expect(NOT_ON_MAIN.map((p) => p.owner)).toEqual(['SPC-17'])
     expect(matchesVariable('MCP_CALLS_PER_HOUR_PER_USER', ['MCP_*_PER_HOUR_*'])).toBe(true)
     expect(matchesVariable('SPECS_COLLAB_MAX_EDITORS', ['SPECS_COLLAB_*'])).toBe(true)
     expect(matchesVariable('HND_CLOUD_RUNS_PER_DAY', ['HND_CLOUD_RUN*'])).toBe(true)

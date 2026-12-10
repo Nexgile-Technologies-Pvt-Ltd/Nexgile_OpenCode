@@ -8,7 +8,9 @@ report that shows every number against its budget and against `main` in each
 run's summary (DSK-10). The numbers are in
 [`apps/electron/quality/budgets.json`](../apps/electron/quality/budgets.json).
 How the CI jobs that check them run (shards, caches, reports, required checks)
-is in [`docs/ci.md`](ci.md).
+is in [`docs/ci.md`](ci.md). The web app's targets and budgets (WEB-12) are in
+[Web app](#web-app) below, with their numbers in
+[`apps/web/quality/budgets.json`](../apps/web/quality/budgets.json).
 
 ## Accessibility targets
 
@@ -108,26 +110,40 @@ before the budgets are checked, so a run over budget still has its numbers.
 
 ### Per-OS runtime numbers
 
-Medians of three runs of `performance.e2e.ts` per OS in CI (29 Nov 2026),
-started by hand with **e2e-files** `performance.e2e.ts`:
+Medians of three runs of `performance.e2e.ts` per OS in CI, started by hand
+with **e2e-files** `performance.e2e.ts`. Linux (29 Nov 2026):
 [46275527534](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46275527534), [46282027692](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46282027692) and
 [46285194814](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46285194814). The first ran on a commit that differed from
 the other two only in the `installer` numbers of `budgets.json`, which
 `performance.e2e.ts` does not read.
+Windows (1 Dec 2026), three green runs on one commit (the tree of `main` at
+c6972c9a): [46589326749](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46589326749),
+[46593884151](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46593884151) and
+[46602552725](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46602552725). The percentages are of the
+common budget; an override (below) is named in the cell.
 
 | Number | Budget | Linux (`ubuntu-latest`) | Windows (`windows-latest`) | macOS (`macos-latest`) |
 |---|---:|---|---|---|
-| Cold start to onboarding | 10,000 ms | 4,191 ms (42%; 3,525 to 5,206) | pending DSK-06 | pending DSK-12 |
-| Warm start to composer | 10,000 ms | 2,996 ms (30%; 2,948 to 3,819) | pending DSK-06 | pending DSK-12 |
-| Send to first reply | 6,000 ms | 1,815 ms (30%; 1,675 to 1,997) | pending DSK-06 | pending DSK-12 |
-| Open the code editor | 3,000 ms | 434 ms (14%; 412 to 558) | pending DSK-06 | pending DSK-12 |
-| Open the search palette | 1,000 ms | 90 ms (9%; 85 to 269) | pending DSK-06 | pending DSK-12 |
-| Keystroke to paint (p95) | 50 ms | 12 ms (24%; 12 to 15) | pending DSK-06 | pending DSK-12 |
-| Memory of all app processes | 1,400 MB | 994 MB (71%; 988 to 995) | pending DSK-06 | pending DSK-12 |
+| Cold start to onboarding | 10,000 ms | 4,191 ms (42%; 3,525 to 5,206) | 7,040 ms (70%; 6,835 to 8,948), override 18,000 ms | pending DSK-12 |
+| Warm start to composer | 10,000 ms | 2,996 ms (30%; 2,948 to 3,819) | 3,461 ms (35%; 3,400 to 3,534) | pending DSK-12 |
+| Send to first reply | 6,000 ms | 1,815 ms (30%; 1,675 to 1,997) | 2,572 ms (43%; 2,477 to 2,717) | pending DSK-12 |
+| Open the code editor | 3,000 ms | 434 ms (14%; 412 to 558) | 472 ms (16%; 413 to 495) | pending DSK-12 |
+| Open the search palette | 1,000 ms | 90 ms (9%; 85 to 269) | 260 ms (26%; 236 to 291) | pending DSK-12 |
+| Keystroke to paint (p95) | 50 ms | 12 ms (24%; 12 to 15) | 14 ms (28%; 11 to 14) | pending DSK-12 |
+| Memory of all app processes | 1,400 MB | 994 MB (71%; 988 to 995) | 842 MB (60.1%; 793 to 849), override 1,700 MB | pending DSK-12 |
 
-- **Windows:** the test fails in all three runs before its second number: the
-  Session details panel, drawn as an overlay, covers the Send button, so the
-  first prompt is never sent (reported on DSK-06, #456).
+- **Windows:** on 29 Nov the test failed in all three runs (the Session
+  details overlay covered Send, reported on DSK-06, #456). With DSK-06's
+  Windows fixes and c6972c9a (the editor's title row is checked by Close
+  editor, which stays when a narrow window folds Open file into the row's
+  ⋯ menu) it passes. Two medians are above 60% of the common budget, so
+  `runtime.byPlatform.win32` sets them at about 2 to 3 times the median, with
+  the reason in its `"$reason"` key: cold start to onboarding 18,000 ms
+  (7,040 ms median, 2.6 times; Windows starts Electron and its first window
+  more slowly than Linux on the shared runners, 6,835 to 8,948 ms here against
+  3,525 to 5,206 ms), and memory 1,700 MB (842 MB median, 2.0 times; just over
+  60%, and below Linux's own 994 MB, so this one follows the rule rather than
+  a Windows problem). The run's log marks both `(byPlatform.win32)`.
 - **macOS:** the test fails in all three runs at `electron.launch` (90 s
   timeout; no window), like every other e2e test there (reported on DSK-12,
   #417).
@@ -135,9 +151,8 @@ the other two only in the `installer` numbers of `budgets.json`, which
   Linux measurements (issue #92), so this is not a difference between systems
   and gets no `byPlatform` override; the trend report shows it on every run.
   Changing it is a budget change like any other (see "Changing a budget").
-- No override is set yet. Once DSK-06 and DSK-12 make the test pass, measure
-  Windows and macOS the same way and add an override where the rule below asks
-  for one.
+- Once DSK-12 makes the test pass on macOS, measure it the same way and add a
+  `darwin` override where the rule below asks for one.
 
 To measure them, start **Actions > Tests > Run workflow** three times on the
 same commit with **e2e-files** set to `performance.e2e.ts` (only that file
@@ -266,11 +281,117 @@ bun run perf:bundle --json > bundle.json
 bun run scripts/perf-report.ts --current bundle.json [--current performance.json] [--baseline-dir <main's files>]
 ```
 
+## Web app
+
+The web app (`apps/web`, the shell and the shared app on a cloud workspace)
+has the same accessibility target as the desktop app, checked in Chromium,
+Firefox and WebKit at 1280 px and on two phones at 390 px, and budgets of its
+own for its bundle and its speed (WEB-12, #482). Which browsers it supports is
+in [`docs/cloud/supported-browsers.md`](cloud/supported-browsers.md), with the
+manual checks run before each release.
+
+### Accessibility targets
+
+**Target: WCAG 2.2 level AA**, with the desktop's axe tags and failing impacts
+(`accessibility` in `apps/electron/quality/budgets.json`, the one source).
+
+| Check | How | Where |
+|---|---|---|
+| No serious or critical violation on every screen below | axe-core, put into the page by Playwright (the app's policy blocks `eval`) | `apps/web/e2e/accessibility.e2e.ts` |
+| No raw `web.…`, `cloud.…` or `specs.…` key shown on those screens | the same scan reads `document.body.innerText` | same file (`support/axe-report.ts`) |
+| The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
+| A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
+| No sideways scroll at 320 to 1280 px, headings whole at 200% text | layout measured in the page | `apps/web/e2e/responsive.e2e.ts` |
+
+Projects (`apps/web/e2e/playwright.config.ts`): `chromium`, `firefox` and
+`webkit` at 1280 px; `mobile-chromium` (Pixel 7 at 390 × 844) and
+`mobile-webkit` (iPhone 13), which run only the accessibility and touch files;
+`edge` (Microsoft Edge) only in the nightly run (`NEXGILE_E2E_EDGE=1`). Firefox
+has no mobile mode in Playwright: its narrow checks set 390 px with
+`page.setViewportSize`.
+
+Screens scanned, each a line of the attached `accessibility-report.txt`:
+
+- signed out: sign-in, sign-up, an invitation (signed out and as the invited
+  person), welcome, new organisation, and the unsupported-browser page (its
+  details open too);
+- the shell: every account tab, the inbox empty and with items, the
+  notification menu open, the Agents home with no workspace, the not-found page,
+  and `/unsubscribe` from an email's link, before and after confirming;
+- every organisation settings page, the Secrets page's add dialog (with a
+  message) and replace dialog (asking first), and a workspace's Secrets tab;
+- the Agents and a workspace: New workspace with the installation's
+  repositories, the start-up view at the trust step, the project page, a new
+  chat and a chat with a reply, the search and command palettes, the project
+  chat with a thread card, the thread pane, Review changes, every Settings page
+  the web shows and an AI connection's form, a creation in a tab of its own,
+  the Agents home with the workspace, its delete dialog, and the waking overlay.
+
+Keyboard journey (the three desktop browsers): the first Tab reaches "Skip to
+main content", shown while focused, and Enter moves into `main`; New workspace
+with Tab, type-ahead, Space and Enter, then the trust step; New Chat with
+Alt+N (the web's key: Ctrl+N belongs to the browser), Enter sends and the reply
+arrives; the search palette (Ctrl/Cmd+K, arrows) and Settings (Ctrl/Cmd+,) keep
+Tab inside and close with Escape; an invalid form sends the focus to its first
+invalid field.
+
+Conventions for web pages, on top of the desktop's above:
+
+- **No fixed waits.** `scanAccessibility` waits for the page's finite
+  animations to end (`document.getAnimations()`), not for a time.
+- **A modal surface is scanned on its own.** An open menu or popover makes the
+  rest of the page inert, so the scan names it (`{ include: '[data-notification-menu]' }`).
+- **No literal UI text** under `apps/web/src`: the `no-literal-ui-text` lint
+  rule flags JSX text and literal `aria-label`, `title`, `placeholder`, `alt`
+  and `label` values. Dates, numbers and money come from `apps/web/src/format.ts`.
+- **Text fields are 16 px below 768 px**, so phones do not zoom into them, and
+  every target is at least 24 × 24 px.
+
+Screen readers, real phones, the shortcut table, text spacing and contrast in
+custom themes are checked by hand before each release (the checklist in
+`docs/cloud/supported-browsers.md`).
+
+### Bundle budgets (`bun run perf:bundle:web`)
+
+`bun run web:build` writes `apps/web/dist/bundle-report.json` (WEB-01);
+`scripts/check-web-bundle-budgets.ts` reads it against `bundle` in
+`apps/web/quality/budgets.json` and prints a table (`--json` for a machine).
+The Web end-to-end workflow runs both before its browser tests, so a pull
+request over a budget fails with the table.
+
+| Budget | Value | Measured (Dec 2026) |
+|---|---|---|
+| Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~183 KB |
+| Locale chunk (FND-08's English strings), gzip, on its own line | 230 KB | ~200 KB |
+| Shell initial CSS | 300 KB | ~101 KB |
+| Workspace page: the shell plus the lazy `@/App` group, gzip | 2,800 KB | ~2,074 KB |
+
+The locale chunk's budget was proposed at 160 KB and raised to 230 KB in
+WEB-12: the chunk is the whole of `packages/shared/src/i18n/locales/en.json`
+(about 11,800 strings, the desktop's and the web's in one file), which already
+came to 197 to 200 KB gzip. Splitting it by surface is a change to FND-08's loading,
+not to the web shell; until then the budget keeps about 15% room above the
+measured size, so a large addition still fails.
+
+### Runtime budgets (`apps/web/e2e/performance.e2e.ts`, Chromium)
+
+| Budget | Value |
+|---|---|
+| Sign-in page, navigation start to the Continue button on screen | 3,000 ms |
+| A running workspace's page, navigation start to a project chat box that takes text | 10,000 ms (the desktop's warm start to a ready composer) |
+| Keystroke to paint in a chat composer, 95th percentile | 50 ms |
+
+Each page time is the median of three loads after one warm-up load (CI runs
+the stack's development server, whose first load compiles modules). The test
+attaches `performance.json` and logs each number.
+
 ## Changing a budget
 
 1. Find out why the number moved. Run `bun run perf:bundle` or
    `bun run test:e2e performance.e2e.ts` on `main` and on your branch, and
-   compare them.
+   compare them. For the web app: `bun run web:build && bun run perf:bundle:web`,
+   or `bun run test:e2e:web -- performance.e2e.ts --project=chromium`; its
+   numbers are in `apps/web/quality/budgets.json`.
 2. Prefer fixing the cause. For example, move a large dependency behind
    `React.lazy` or a dynamic `import()`, or add a `lazyOnly` marker so it
    can't come back.

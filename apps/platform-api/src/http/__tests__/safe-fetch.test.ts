@@ -1,6 +1,8 @@
 /**
  * safeFetch (PLT-06 step 2): every refused range (IPv4, IPv6, IPv4-mapped and NAT64 forms), the allowed CIDRs, a host
- * name with one bad address among good ones, schemes and user info, redirects, the size cap and the timeout.
+ * name with one bad address among good ones, schemes and user info, redirects (refused by default; followed and
+ * checked hop by hop when the caller allows them, HND-06), the size cap and the timeout; SAG-04's PUT,
+ * `sensitiveHeaders` and `readBody: false`.
  */
 import { describe, expect, test } from 'bun:test'
 import { blockedRange, checkTarget, embeddedIpv4, parseCidr, safeFetch, SafeFetchError } from '../safe-fetch.ts'
@@ -135,7 +137,114 @@ describe('checkTarget and safeFetch', () => {
     for (const status of [301, 302, 303, 307, 308]) {
       expect(await reason(safeFetch('https://gitlab.example.com', { resolve: resolveTo('8.8.8.8'), fetch: answer(status, null, { location: 'https://169.254.169.254/' }) }))).toBe(`redirect:${status}`)
     }
-    expect(() => safeFetch('https://x.example', { maxRedirects: 1 as 0 })).toThrow(TypeError)
+    for (const maxRedirects of [-1, 6, 1.5]) await expect(safeFetch('https://x.example', { maxRedirects })).rejects.toThrow(TypeError)
+  })
+
+  describe('redirects, when the caller allows them (HND-06: client metadata documents allow 3)', () => {
+    /** A fake web: each URL answers from the table; every call is recorded with its method, body and headers. */
+    function web(table: Record<string, () => Response>) {
+      const calls: Array<{ url: string; method: string; body: unknown; headers: Record<string, string> }> = []
+      const fetch = async (u: string, init: RequestInit) => {
+        calls.push({ url: u, method: String(init.method), body: init.body, headers: { ...(init.headers as Record<string, string> | undefined) } })
+        const make = table[u]
+        return make ? make() : new Response('missing', { status: 404 })
+      }
+      return { fetch, calls }
+    }
+    const to = (status: number, location: string) => () => new Response(null, { status, headers: { location } })
+    const resolve = async (host: string) => (host === 'inside.example' ? ['10.0.0.5'] : ['8.8.8.8'])
+
+    test('followed up to maxRedirects, each hop checked; relative locations resolve against the hop', async () => {
+      const w = web({
+        'https://a.example/doc': to(302, 'https://b.example/doc'),
+        'https://b.example/doc': to(301, '/moved'),
+        'https://b.example/moved': to(308, 'https://c.example/final'),
+        'https://c.example/final': () => new Response('{"ok":true}', { status: 200 }),
+      })
+      const r = await safeFetch('https://a.example/doc', { resolve, fetch: w.fetch, maxRedirects: 3 })
+      expect([r.status, r.json()]).toEqual([200, { ok: true }])
+      expect(w.calls.map((c) => c.url)).toEqual(['https://a.example/doc', 'https://b.example/doc', 'https://b.example/moved', 'https://c.example/final'])
+      expect(await reason(safeFetch('https://a.example/doc', { resolve, fetch: w.fetch, maxRedirects: 2 }))).toBe('redirect:308')
+      expect(await reason(safeFetch('https://a.example/doc', { resolve, fetch: w.fetch }))).toBe('redirect:302')
+    })
+
+    test('a redirect to a refused address, scheme or user info is refused before it is called', async () => {
+      for (const [location, expected] of [
+        ['https://10.0.0.5/x', 'address_blocked:private'],
+        ['https://127.0.0.1/x', 'address_blocked:loopback'],
+        ['https://[::1]/x', 'address_blocked:loopback'],
+        ['https://169.254.169.254/latest/meta-data', 'address_blocked:link-local'],
+        ['https://inside.example/x', 'address_blocked:private'],
+        ['http://b.example/x', 'scheme'],
+        ['https://u:p@b.example/x', 'userinfo'],
+        ['https://[nope/', 'invalid_url'],
+      ] as const) {
+        const w = web({ 'https://a.example/doc': to(302, location) })
+        expect([location, await reason(safeFetch('https://a.example/doc', { resolve, fetch: w.fetch, maxRedirects: 3 }))]).toEqual([location, expected])
+        expect(w.calls.length).toBe(1)
+      }
+      const w = web({ 'https://a.example/doc': () => new Response(null, { status: 302 }) })
+      expect(await reason(safeFetch('https://a.example/doc', { resolve, fetch: w.fetch, maxRedirects: 3 }))).toBe('redirect:302')
+    })
+
+    test('303 (and 301/302 after a POST) continue as GET without a body; 307 keeps both; another origin loses Authorization and Cookie', async () => {
+      const w = web({
+        'https://a.example/post': to(307, 'https://a.example/again'),
+        'https://a.example/again': to(303, 'https://b.example/get'),
+        'https://b.example/get': () => new Response('done'),
+      })
+      await safeFetch('https://a.example/post', { resolve, fetch: w.fetch, maxRedirects: 3, method: 'POST', body: 'x=1', headers: { authorization: 'Bearer t', cookie: 'c=1', accept: 'application/json' } })
+      expect(w.calls.map((c) => [c.method, c.body ?? null, Object.keys(c.headers).sort().join(',')])).toEqual([
+        ['POST', 'x=1', 'accept,authorization,cookie'],
+        ['POST', 'x=1', 'accept,authorization,cookie'],
+        ['GET', null, 'accept'],
+      ])
+      const w2 = web({ 'https://a.example/post': to(302, 'https://a.example/get'), 'https://a.example/get': () => new Response('done') })
+      await safeFetch('https://a.example/post', { resolve, fetch: w2.fetch, maxRedirects: 1, method: 'POST', body: 'x=1' })
+      expect(w2.calls.map((c) => [c.method, c.body ?? null])).toEqual([
+        ['POST', 'x=1'],
+        ['GET', null],
+      ])
+    })
+
+    test('SAG-04: PUT keeps its method and body through a 302; sensitiveHeaders are dropped on another origin; readBody false reads nothing', async () => {
+      const w = web({
+        'https://a.example/put': to(302, 'https://a.example/same'),
+        'https://a.example/same': to(307, 'https://b.example/other'),
+        'https://b.example/other': () => new Response(new Uint8Array(65_537), { status: 201 }),
+      })
+      const r = await safeFetch('https://a.example/put', {
+        resolve,
+        fetch: w.fetch,
+        maxRedirects: 3,
+        method: 'PUT',
+        body: '{}',
+        headers: { 'X-Api-Key': 'k', 'X-Plain': 'p' },
+        sensitiveHeaders: ['x-api-key'],
+        maxBytes: 1024,
+        readBody: false,
+      })
+      expect([r.status, r.body.byteLength, r.text()]).toEqual([201, 0, ''])
+      expect(w.calls.map((c) => [c.method, c.body ?? null, Object.keys(c.headers).sort().join(',')])).toEqual([
+        ['PUT', '{}', 'X-Api-Key,X-Plain'],
+        ['PUT', '{}', 'X-Api-Key,X-Plain'],
+        ['PUT', '{}', 'X-Plain'],
+      ])
+    })
+
+    test('the size cap and the timeout cover the final answer and every hop together', async () => {
+      const big = web({ 'https://a.example/doc': to(302, 'https://b.example/doc'), 'https://b.example/doc': () => new Response(new Uint8Array(65_537)) })
+      expect(await reason(safeFetch('https://a.example/doc', { resolve, fetch: big.fetch, maxRedirects: 3, maxBytes: 65_536 }))).toBe('too_large')
+      let hops = 0
+      const slow = async (u: string, init: RequestInit) => {
+        hops += 1
+        await new Promise((r) => setTimeout(r, 40))
+        if (init.signal?.aborted) throw new Error('aborted')
+        return new Response(null, { status: 302, headers: { location: `${u}x` } })
+      }
+      expect(await reason(safeFetch('https://a.example/', { resolve, fetch: slow, maxRedirects: 5, timeoutMs: 100 }))).toBe('timeout')
+      expect(hops).toBeLessThan(5)
+    })
   })
 
   test('the size cap: by Content-Length and while streaming', async () => {

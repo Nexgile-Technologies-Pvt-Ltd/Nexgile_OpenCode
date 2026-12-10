@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { ComposerAttachButton, ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
 import { SendButton } from '@/components/app-shell/input/SendButton'
+import { NoConnectionNotice } from '@/components/app-shell/input/NoConnectionNotice'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
 import { INLINE_MENU_ITEM, INLINE_MENU_ITEM_SELECTED, INLINE_MENU_LIST, INLINE_MENU_SECTION_LABEL, INLINE_MENU_SURFACE } from '@/components/ui/inline-menu-styles'
@@ -31,7 +32,7 @@ import { cn } from '@/lib/utils'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { parseProjectCommand, projectCommandSends, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from './project-chat-menu'
-import { FEATURE_DISABLED_KEY, isFeatureDisabled } from '@/lib/feature-disabled'
+import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
 
 const NO_SKILLS: LoadedSkill[] = []
@@ -222,7 +223,9 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       setCommandsDismissed(false)
       if (reply && replyKey) setReplyDrafts(drafts => (drafts[replyKey] === reply ? withReplyDraft(drafts, replyKey, null) : drafts))
     } catch (err) {
-      // Turned off in the cloud (WEB-05): said as such; the text and files stay in the box either way
+      // Turned off in the cloud (WEB-05): said as such; the text and files stay in the box either way. A viewer's
+      // send refused by the runner: the web host already said so (cloud.workspace.viewOnlyRefused)
+      if (isForbiddenRole(err)) return
       if (isFeatureDisabled(err)) toast.error(t(FEATURE_DISABLED_KEY))
       else toast.error(t('threads.chat.sendFailed'), { description: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -353,6 +356,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           </div>
         )}
       >
+        {/* A cloud workspace without an AI connection: the coordinator needs one (WEB-06) */}
+        <NoConnectionNotice className="mx-1.5 mt-1.5" />
         {replyTo && (
           <div className="px-1.5 pt-2.5">
             <ReplyComposerBar replyTo={replyTo} onCancel={cancelReply} />

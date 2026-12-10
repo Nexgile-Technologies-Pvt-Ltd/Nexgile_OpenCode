@@ -14,8 +14,24 @@ import type { Browser } from 'playwright'
 const SHARED = Symbol.for('nexgile.tests.sharedChromium')
 type Holder = { [SHARED]?: Promise<Browser> }
 
+/**
+ * Under Bun on Windows, Playwright's `chromium.launch()` never connects to the Chromium it starts and waits out
+ * its 3-minute timeout, so each file that draws in Chromium timed out in its `beforeAll` (DSK-06; the cloud
+ * runner's and browser-host's probes do the same off Linux). There the launch fails at once and those tests
+ * return early, as where no Chromium is installed. The app's own pages are drawn in Electron's Chromium.
+ */
+const NO_LAUNCH_REASON = process.platform === 'win32' && typeof Bun !== 'undefined'
+  ? "Playwright's Chromium launch never connects under Bun on Windows"
+  : null
+let warned = false
+
 /** Chromium for this test file: the process's browser, launched by the first file that asks. Throws as `chromium.launch()` does. */
 export async function launchTestBrowser(): Promise<Browser> {
+  if (NO_LAUNCH_REASON) {
+    if (!warned) console.warn(`test-browser: skipping the Chromium tests: ${NO_LAUNCH_REASON}`)
+    warned = true
+    throw new Error(NO_LAUNCH_REASON)
+  }
   const holder = globalThis as Holder
   const running = holder[SHARED]
   if (running) {

@@ -77,6 +77,14 @@ variable "runner_hosts" {
   })
 }
 
+variable "cluster" {
+  description = "The environment's Kubernetes cluster: its version and the identities with cluster-admin rights (the break-glass role and the engineers' role)."
+  type = object({
+    kubernetes_version = string
+    admin_identities   = list(string)
+  })
+}
+
 variable "monthly_budget_usd" {
   description = "Monthly budget set by Aryan."
   type        = number
@@ -85,4 +93,13 @@ variable "monthly_budget_usd" {
 variable "alert_recipients" {
   description = "Ops email and on-call channel (OPS-04)."
   type        = list(string)
+}
+
+variable "access" {
+  description = "Who takes the operator and support roles (OPS-02 step 8)."
+  type = object({
+    operator_principals = list(string)
+    support_principals  = list(string)
+  })
+  default = { operator_principals = [], support_principals = [] }
 }

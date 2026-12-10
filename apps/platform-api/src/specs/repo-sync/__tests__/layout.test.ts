@@ -1,0 +1,146 @@
+/**
+ * SPC-13 step 1: what a project's documents export to, and the paths an export may write.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createWorkflowState } from '@nexgile/spec-model'
+import { ApiError } from '../../../http/errors.ts'
+import { layoutOf, LayoutClashError, projectDocumentPath, specFiles, workflowJson, type LayoutDocument, type LayoutSpec } from '../layout.ts'
+import { assertExportPath, exportPathAllowed, unsafePathReason } from '../paths.ts'
+
+const ROOTS = { specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering' }
+
+const doc = (id: string, kind: LayoutDocument['kind'], markdown: string, name: string | null = null, revision = 3): LayoutDocument => ({ id, kind, name, markdown, revision })
+
+const feature = (over: Partial<LayoutSpec> = {}): LayoutSpec => ({
+  id: 'spec-1',
+  slug: 'login',
+  title: 'Login',
+  type: 'feature',
+  workflow: { ...createWorkflowState('requirements-first', { now: '2026-12-01T10:00:00.000Z' }), sessionId: 'a-desktop-session' },
+  documents: [doc('d-req', 'requirements', '# Requirements\n'), doc('d-des', 'design', '# Design\n'), doc('d-tasks', 'tasks', '# Tasks\n')],
+  ...over,
+})
+
+describe('the layout', () => {
+  test("a feature spec: requirements, design, tasks and workflow.json in <specsRoot>/<slug>/, each with its document and revision", () => {
+    expect(specFiles(ROOTS, feature()).map((f) => [f.path, f.documentId, f.revision])).toEqual([
+      ['.nexgile/specs/login/requirements.md', 'd-req', 3],
+      ['.nexgile/specs/login/design.md', 'd-des', 3],
+      ['.nexgile/specs/login/tasks.md', 'd-tasks', 3],
+      ['.nexgile/specs/login/workflow.json', null, null],
+    ])
+  })
+
+  test('a bugfix spec exports bugfix.md, not requirements.md; a kind its type does not have is left out', () => {
+    const spec = feature({ type: 'bugfix', slug: 'crash', documents: [doc('d-bug', 'bugfix', '# Bug\n'), doc('d-req', 'requirements', '# stray\n'), doc('d-tasks', 'tasks', '# Tasks\n')] })
+    expect(specFiles(ROOTS, spec).map((f) => f.path)).toEqual(['.nexgile/specs/crash/bugfix.md', '.nexgile/specs/crash/tasks.md', '.nexgile/specs/crash/workflow.json'])
+  })
+
+  test("a file's text is the document's Markdown byte for byte", () => {
+    const md = '# Requirements\r\n\nÜnïcödé — and a trailing space \n'
+    const files = specFiles(ROOTS, feature({ documents: [doc('d', 'requirements', md)] }))
+    expect(files[0]!.content).toBe(md)
+  })
+
+  test('workflow.json is the stored state without sessionId, two-space JSON and a newline, as the desktop writes it', () => {
+    const text = workflowJson(feature().workflow)
+    expect(text.endsWith('}\n')).toBe(true)
+    const parsed = JSON.parse(text)
+    expect(parsed.sessionId).toBeUndefined()
+    expect(parsed.flow).toBe('requirements-first')
+    expect(text).toBe(`${JSON.stringify(parsed, null, 2)}\n`)
+    // a state the parser refuses is written as stored, still without sessionId
+    expect(JSON.parse(workflowJson({ odd: true, sessionId: 'x' }))).toEqual({ odd: true })
+  })
+
+  test('product and steering documents go to <steeringRoot>/<name>.md, system design documents to design-<name>.md', () => {
+    expect(projectDocumentPath(ROOTS, { kind: 'product', name: 'product' })).toBe('.nexgile/steering/product.md')
+    expect(projectDocumentPath(ROOTS, { kind: 'steering', name: 'tech' })).toBe('.nexgile/steering/tech.md')
+    expect(projectDocumentPath(ROOTS, { kind: 'system_design', name: 'billing' })).toBe('.nexgile/steering/design-billing.md')
+    expect(projectDocumentPath(ROOTS, { kind: 'requirements', name: null })).toBeNull()
+  })
+
+  test('SPC-09: a system design document goes to its export path, and an export writes only that path', () => {
+    expect(projectDocumentPath(ROOTS, { kind: 'system_design', name: 'billing', exportPath: 'docs/design/billing.md' })).toBe('docs/design/billing.md')
+    const files = layoutOf(ROOTS, [], [{ ...doc('d', 'system_design', '# Billing\n', 'billing'), exportPath: 'docs/design/billing.md' }])
+    expect(files.map((f) => [f.path, f.documentId])).toEqual([['docs/design/billing.md', 'd']])
+    // an export path under the specs root is never written, whatever a row holds
+    expect(() => layoutOf(ROOTS, [], [{ ...doc('d', 'system_design', '# B\n', 'b'), exportPath: '.nexgile/specs/b.md' }])).toThrow(ApiError)
+    expect(() => layoutOf(ROOTS, [], [{ ...doc('d', 'system_design', '# B\n', 'b'), exportPath: '.github/workflows/b.md' }])).toThrow(ApiError)
+  })
+
+  test('layoutOf: every file sorted by path, with custom roots', () => {
+    const roots = { specsRoot: 'docs/specs', steeringRoot: 'docs/steering' }
+    const files = layoutOf(roots, [feature({ slug: 'zeta', id: 'z' }), feature({ slug: 'alpha', id: 'a' })], [doc('p', 'product', '# Product\n', 'product')])
+    expect(files.map((f) => f.path)).toEqual([
+      'docs/specs/alpha/design.md',
+      'docs/specs/alpha/requirements.md',
+      'docs/specs/alpha/tasks.md',
+      'docs/specs/alpha/workflow.json',
+      'docs/specs/zeta/design.md',
+      'docs/specs/zeta/requirements.md',
+      'docs/specs/zeta/tasks.md',
+      'docs/specs/zeta/workflow.json',
+      'docs/steering/product.md',
+    ])
+  })
+
+  test('two documents on one path are a clash naming it', () => {
+    const docs = [doc('s', 'steering', '# a\n', 'design-x'), doc('d', 'system_design', '# b\n', 'x')]
+    const err = (() => {
+      try {
+        layoutOf(ROOTS, [], docs)
+      } catch (e) {
+        return e
+      }
+    })()
+    expect(err).toBeInstanceOf(LayoutClashError)
+    expect((err as LayoutClashError).path).toBe('.nexgile/steering/design-x.md')
+  })
+
+  test('a root outside the allowed shapes is refused before anything is written', () => {
+    expect(() => layoutOf({ specsRoot: '.github/workflows', steeringRoot: '.nexgile/steering' }, [feature()], [])).toThrow(ApiError)
+    // RUN-19: GitLab reads .gitlab/ (CI includes, templates, CODEOWNERS)
+    expect(() => layoutOf({ specsRoot: '.gitlab/specs', steeringRoot: '.nexgile/steering' }, [feature()], [])).toThrow(ApiError)
+    expect(() => layoutOf({ specsRoot: '.nexgile/specs', steeringRoot: '.GitLab/steering' }, [feature()], [{ ...doc('d', 'steering', '# S\n', 's') }])).toThrow(ApiError)
+  })
+})
+
+describe('the paths an export may write', () => {
+  test.each([
+    ['.nexgile/specs/login/requirements.md', true],
+    ['.nexgile/specs/login/workflow.json', true],
+    ['.nexgile/steering/product.md', true],
+    ['.nexgile/steering/sub/notes.md', true],
+    ['.nexgile/specs/login/other.json', false],
+    ['.nexgile/specs/login/nested/tasks.md', false],
+    ['.nexgile/specs/Login/tasks.md', false],
+    ['.nexgile/steering/product.txt', false],
+    ['README.md', false],
+    ['.github/workflows/ci.yml', false],
+    ['.GitHub/workflows/x.md', false],
+    ['.nexgile/specs/../../.github/workflows/x.md', false],
+    ['.nexgile/specs/login/.git/config.md', false],
+    ['/etc/passwd.md', false],
+    ['.nexgile\\specs\\login\\tasks.md', false],
+    ['.nexgile/specs/login/ta\u0000sks.md', false],
+    ['.nexgile/specs//login/tasks.md', false],
+  ])('%s → %p', (path, allowed) => {
+    expect(exportPathAllowed(path, ROOTS)).toBe(allowed)
+  })
+
+  test('a path longer than 400 characters is refused', () => {
+    expect(unsafePathReason(`.nexgile/steering/${'a'.repeat(400)}.md`)).toContain('400')
+  })
+
+  test('422 path_not_allowed names the path and the reason', () => {
+    try {
+      assertExportPath('.github/workflows/x.md', ROOTS)
+      throw new Error('not refused')
+    } catch (e) {
+      expect(e).toBeInstanceOf(ApiError)
+      expect((e as ApiError).code).toBe('path_not_allowed')
+      expect((e as ApiError).details).toEqual({ path: '.github/workflows/x.md', reason: 'is under .github/' })
+    }
+  })
+})

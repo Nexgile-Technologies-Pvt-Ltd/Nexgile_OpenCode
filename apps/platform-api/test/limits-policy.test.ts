@@ -53,7 +53,7 @@ export const BOUNDS: readonly Bound[] = [
     applies: (r) => UNSAFE_METHODS.includes(r.method) && (r.auth === 'session' || r.auth === 'session_or_token'),
     actions: [],
   },
-  { kind: 'exports', text: 'data exports, per organisation: 5 per day or stricter', key: 'org', limit: 5, windowSeconds: 86_400, applies: (r) => isExport(r.id) && r.scope === 'org', actions: ['audit_exports'] },
+  { kind: 'exports', text: 'data exports, per organisation: 5 per day or stricter', key: 'org', limit: 5, windowSeconds: 86_400, applies: (r) => isExport(r.id) && r.scope === 'org', actions: ['audit_exports', 'data_exports'] },
   { kind: 'exports', text: 'data exports of one person, per person: 5 per day or stricter', key: 'user', limit: 5, windowSeconds: 86_400, applies: (r) => isExport(r.id) && r.scope !== 'org', actions: ['audit_exports'] },
   { kind: 'workspace_create', text: 'workspace create, per organisation: 20 per hour or stricter', key: 'org', limit: 20, windowSeconds: 3600, applies: (r) => r.id === 'workspaces.create', actions: ['workspace_creates'] },
   {

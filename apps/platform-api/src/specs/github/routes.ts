@@ -1,0 +1,198 @@
+/**
+ * The pull request routes (SPC-12 step 8, `packages/platform-client/src/schemas/specs-prs.ts`): an item's linked pull
+ * requests, a project's settings (the pull request switches, the last delivery, and per connected repository whether
+ * the PR comment can be posted and when it was re-scanned), and a repository's re-scan.
+ *
+ * - Viewers read (`specs.project.view`); the switches need `specs.project.manage`; a re-scan needs
+ *   `specs.repositories.manage`. A project or item the caller cannot see answers 404 (`authorize()`'s resolvers).
+ * - A re-scan queues the backfill job of the repository (`specs.pr_sync.backfill`: its open pull requests and those
+ *   merged in the last 30 days, status rules for open ones only). One per 10 minutes per repository, across the
+ *   projects it is connected to: the connections' rows are locked, so two re-scans at once give one job and one 429
+ *   `rescan_too_soon` (`Retry-After`).
+ * - Both writes record their activity and audit row (`specs.pr_sync.settings_changed`, `specs.pr_sync.rescanned`) in
+ *   their transaction, so the routes declare `audit: { none }`.
+ */
+import { PR_RESCAN_MINUTES, WORK_ITEM_LIMITS, type ProjectSettings, type PullRequestLink, type SPECS_PRS_ROUTES } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
+import type { z } from 'zod'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers } from '../../http/bind-routes.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import { permissionProblem, permissionsOf } from '../../modules/git/github/permission-sets.ts'
+import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
+import { touchProject } from '../store.ts'
+import { itemResource, linkJson, linksOf, requireItem } from '../work-items/records.ts'
+import { enqueueBackfill } from './pr-sync.ts'
+import { prSyncSettingsOf, type PrSyncSettings } from './status-rules.ts'
+
+type R = typeof SPECS_PRS_ROUTES
+
+const RESCAN_MS = PR_RESCAN_MINUTES * 60_000
+const SETTING_KEYS = ['moveItems', 'doneOnMerge', 'commentOnPr'] as const satisfies readonly (keyof PrSyncSettings)[]
+const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+/** The project's settings row (404 when it is archived or not this organisation's). */
+async function projectSettingsRow(tx: OrgTx, projectId: string, forUpdate = false): Promise<{ settings: unknown }> {
+  const rows = forUpdate
+    ? await tx.named('specs.pr_sync.settings_lock')<{ settings: unknown }>`select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+    : await tx.named('specs.pr_sync.settings')<{ settings: unknown }>`select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
+  const row = rows[0]
+  if (!row) throw new ApiError('not_found')
+  return row
+}
+
+/** The settings answer: the switches, the last delivery, and each connected repository. */
+export async function projectSettingsJson(tx: OrgTx, projectId: string, settings: unknown): Promise<z.input<typeof ProjectSettings>> {
+  // one query at a time on the transaction's connection (see work-items/routes.ts `detailJson`)
+  const repositories = await tx.named('specs.pr_sync.settings_repositories')<{
+      id: string
+      fullName: string
+      repositoryRemoved: boolean
+      installationGone: boolean
+      permissions: Record<string, string> | null
+      rescannedAt: Date | null
+      backfilledAt: Date | null
+      lastRescan: Date | null
+    }>`
+      select c.id, r.full_name as "fullName", r.removed_at is not null as "repositoryRemoved",
+        (i.id is null or i.removed_at is not null or i.suspended_at is not null) as "installationGone", i.permissions,
+        c.pr_rescanned_at as "rescannedAt", c.pr_backfilled_at as "backfilledAt",
+        (select max(o.pr_rescanned_at) from spec_project_repositories o where o.org_id = c.org_id and o.git_repository_id = c.git_repository_id) as "lastRescan"
+      from spec_project_repositories c
+      join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
+      left join git_installations i on i.org_id = r.org_id and i.id = r.installation_id
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
+      order by lower(r.full_name), c.id
+      limit 100`
+  const deliveries = await tx.named('specs.pr_sync.last_delivery')<{ at: Date | null }>`
+      select max(d.received_at) as at
+      from spec_github_deliveries d
+      join spec_project_repositories c on c.org_id = d.org_id and c.git_repository_id = d.repository_id
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId}`
+  return {
+    prSync: prSyncSettingsOf(settings),
+    pullRequests: {
+      lastDeliveryAt: iso(deliveries[0]?.at ?? null),
+      repositories: repositories.map((r) => {
+        const removed = r.repositoryRemoved || r.installationGone
+        return {
+          id: r.id,
+          fullName: r.fullName,
+          removed,
+          canComment: !removed && permissionProblem(permissionsOf('spec_pr_sync_comment'), { granted: r.permissions ?? {} }) === null,
+          rescannedAt: iso(r.rescannedAt),
+          backfilledAt: iso(r.backfilledAt),
+          rescanAvailableAt: r.lastRescan ? new Date(r.lastRescan.getTime() + RESCAN_MS).toISOString() : null,
+        }
+      }),
+    },
+  }
+}
+
+export function prSyncHandlers(deps: AppDeps): Handlers<R> {
+  return {
+    'specs.workItems.pullRequests': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const loc = await requireItem(tx, params.key)
+        traceProject(ctx, loc.projectId)
+        const items: z.input<typeof PullRequestLink>[] = []
+        for (const link of (await linksOf(tx, loc.id)).filter((l) => l.kind === 'pull_request').slice(0, WORK_ITEM_LIMITS.linksPerItem)) {
+          const json = linkJson(link)
+          if (json.kind === 'pull_request') items.push({ id: json.id, ref: json.ref, origin: json.origin, createdBy: json.createdBy, createdAt: json.createdAt })
+        }
+        return { items }
+      },
+    },
+
+    'specs.projects.settings': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const row = await projectSettingsRow(tx, params.projectId)
+        return projectSettingsJson(tx, params.projectId, row.settings)
+      },
+    },
+
+    'specs.projects.updateSettings': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const actor = actorOf(ctx)
+        const row = await projectSettingsRow(tx, params.projectId, true)
+        const current = prSyncSettingsOf(row.settings)
+        const next: PrSyncSettings = { ...current, ...body.prSync }
+        const changed = SETTING_KEYS.filter((k) => next[k] !== current[k])
+        if (changed.length === 0) return projectSettingsJson(tx, params.projectId, row.settings)
+        const at = new Date(deps.now())
+        const updated = await tx.named('specs.pr_sync.settings_update')<{ settings: unknown }>`
+          update spec_projects set settings = jsonb_set(settings, '{prSync}', ${JSON.stringify(next)}::text::jsonb), updated_at = greatest(updated_at, ${at})
+          where id = ${params.projectId} and org_id = ${tx.orgId}
+          returning settings`
+        await recordSpecsEvent(tx, specsContext(deps, ctx), {
+          projectId: params.projectId,
+          verb: 'specs.pr_sync.settings_changed',
+          objectType: 'spec_project',
+          objectId: params.projectId,
+          ...eventActor(actor),
+          data: { project_id: params.projectId, changed, ...next },
+          meta: actor.meta,
+        })
+        ctx.log.info('Pull request settings changed', { event: 'specs.pr_sync.settings_changed', project_id: params.projectId, changed: changed.join(','), ...next })
+        return projectSettingsJson(tx, params.projectId, updated[0]?.settings ?? row.settings)
+      },
+    },
+
+    'specs.repositories.rescan': {
+      authz: { action: 'specs.repositories.manage', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const actor = actorOf(ctx)
+        await projectSettingsRow(tx, params.projectId)
+        const found = await tx.named('specs.pr_sync.rescan_repository')<{ gitRepositoryId: string }>`
+          select c.git_repository_id as "gitRepositoryId"
+          from spec_project_repositories c
+          where c.org_id = ${tx.orgId} and c.project_id = ${params.projectId} and c.id = ${params.repositoryId}`
+        const connection = found[0]
+        if (!connection) throw new ApiError('not_found')
+        // every connection of the repository, locked: the 10 minutes count across the projects that use it
+        const rows = await tx.named('specs.pr_sync.rescan_lock')<{ rescannedAt: Date | null }>`
+          select pr_rescanned_at as "rescannedAt" from spec_project_repositories
+          where org_id = ${tx.orgId} and git_repository_id = ${connection.gitRepositoryId}
+          order by id for update`
+        const now = deps.now()
+        const last = Math.max(0, ...rows.map((r) => r.rescannedAt?.getTime() ?? 0))
+        if (last > 0 && now - last < RESCAN_MS) {
+          const seconds = Math.max(1, Math.ceil((last + RESCAN_MS - now) / 1000))
+          throw new ApiError('rescan_too_soon', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
+        }
+        const at = new Date(now)
+        await tx.named('specs.pr_sync.rescanned')`update spec_project_repositories set pr_rescanned_at = ${at} where org_id = ${tx.orgId} and id = ${params.repositoryId}`
+        await enqueueBackfill({ db: deps.db }, tx, connection.gitRepositoryId)
+        await recordSpecsEvent(tx, specsContext(deps, ctx), {
+          projectId: params.projectId,
+          verb: 'specs.pr_sync.rescanned',
+          objectType: 'spec_project_repository',
+          objectId: params.repositoryId,
+          ...eventActor(actor),
+          data: { project_id: params.projectId, git_repository_id: connection.gitRepositoryId },
+          meta: actor.meta,
+        })
+        await touchProject(tx, params.projectId, at)
+        ctx.log.info('A repository\'s pull requests are read again', { event: 'specs.pr_sync.rescanned', project_id: params.projectId, repository_id: connection.gitRepositoryId })
+        return { repositoryId: params.repositoryId, rescannedAt: at.toISOString(), rescanAvailableAt: new Date(now + RESCAN_MS).toISOString() }
+      },
+    },
+  }
+}

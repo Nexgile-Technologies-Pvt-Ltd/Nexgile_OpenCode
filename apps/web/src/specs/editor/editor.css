@@ -1,0 +1,409 @@
+/*
+ * The spec editor's document (SPC-03): headings, lists, task lines, meta chips, monospace blocks, the duplicate-id
+ * chip and remote carets. Colours come from the shared tokens, so light and dark themes both work; caret label colours
+ * are set per person in script (status.ts, `caretLabelColours`).
+ */
+.spec-editor .spec-editor-content {
+  min-height: 16rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  padding: 1rem 1.25rem;
+  line-height: 1.6;
+  outline: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.spec-editor .spec-editor-content:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-solid);
+}
+
+.spec-editor .spec-editor-content[contenteditable="false"] {
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
+}
+
+.spec-editor .spec-editor-content h1 { font-size: 1.5rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+.spec-editor .spec-editor-content h2 { font-size: 1.25rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+.spec-editor .spec-editor-content h3 { font-size: 1.1rem; font-weight: 600; margin: 0.75rem 0 0.25rem; }
+.spec-editor .spec-editor-content h4,
+.spec-editor .spec-editor-content h5,
+.spec-editor .spec-editor-content h6 { font-weight: 600; margin: 0.5rem 0 0.25rem; }
+.spec-editor .spec-editor-content p { margin: 0.25rem 0; }
+.spec-editor .spec-editor-content ul:not([data-type]) { list-style: disc; padding-inline-start: 1.5rem; }
+.spec-editor .spec-editor-content ol { list-style: decimal; padding-inline-start: 1.5rem; }
+.spec-editor .spec-editor-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 0.75rem; }
+.spec-editor .spec-editor-content code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.9em; }
+.spec-editor .spec-editor-content a { color: var(--accent-text); text-decoration: underline; }
+.spec-editor .spec-editor-content pre {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.85rem;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  white-space: pre-wrap;
+}
+
+/* Task lines: the box, id and labels sit before the title, indented by level */
+.spec-editor ul[data-type="spec-task-list"] { list-style: none; padding: 0; margin: 0.25rem 0; }
+.spec-editor li.spec-task,
+.spec-editor li.spec-meta,
+.spec-editor li[data-type="spec-line"] {
+  margin-inline-start: calc(var(--spec-task-level, 0) * 1.5rem);
+}
+.spec-editor li.spec-task { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.125rem 0; }
+.spec-editor li.spec-line { display: flex; gap: 0.5rem; padding: 0.125rem 0 0.125rem 1.6rem; }
+.spec-editor .spec-line-bullet { flex-shrink: 0; user-select: none; color: color-mix(in srgb, var(--foreground) 75%, transparent); }
+.spec-editor .spec-line-text { flex: 1; min-width: 0; }
+.spec-editor .spec-task-gutter { display: inline-flex; gap: 0.375rem; align-items: baseline; flex-shrink: 0; user-select: none; }
+.spec-editor .spec-task-gutter > [hidden] { display: none; }
+.spec-editor .spec-task-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1.5px solid color-mix(in srgb, var(--foreground) 60%, transparent);
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1;
+  align-self: center;
+}
+.spec-editor .spec-task-box[aria-checked="true"] { background: var(--accent-solid); border-color: var(--accent-solid); color: #ffffff; }
+.spec-editor .spec-task-box[aria-checked="mixed"] { border-color: var(--accent-solid); color: var(--accent-text); }
+.spec-editor .spec-task-box[aria-disabled="true"] { cursor: default; }
+.spec-editor .spec-task-id { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8rem; color: color-mix(in srgb, var(--foreground) 75%, transparent); }
+.spec-editor .spec-task-optional,
+.spec-editor .spec-task-queued {
+  font-size: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 0.375rem;
+}
+.spec-editor .spec-task-title { flex: 1; min-width: 0; }
+.spec-editor li.spec-task[data-task-state="x"] .spec-task-title,
+.spec-editor li.spec-task[data-task-state="X"] .spec-task-title { color: color-mix(in srgb, var(--foreground) 75%, transparent); }
+
+/* Meta lines as chips */
+.spec-editor li.spec-meta { padding: 0.125rem 0 0.125rem 1.6rem; }
+.spec-editor .spec-meta-chip {
+  font-size: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.spec-editor li.spec-meta.is-selected .spec-meta-chip { box-shadow: 0 0 0 2px var(--accent-solid); }
+.spec-editor .spec-meta-input { font-size: 0.8rem; border: 1px solid var(--accent-solid); border-radius: 0.25rem; padding: 0.05rem 0.375rem; min-width: 12rem; background: var(--background); }
+
+/* Raw blocks and front matter: text, labelled */
+.spec-editor .spec-text-block { position: relative; margin: 0.5rem 0; }
+.spec-editor .spec-text-block-label { display: block; font-size: 0.7rem; color: color-mix(in srgb, var(--foreground) 75%, transparent); user-select: none; }
+
+/* Duplicate task ids */
+.spec-editor li.spec-task-duplicate .spec-task-id { color: var(--destructive-text); }
+.spec-editor .spec-duplicate-chip {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin-inline-start: 0.5rem;
+  font-size: 0.75rem;
+  border: 1px solid var(--destructive);
+  color: var(--destructive-text);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  user-select: none;
+}
+.spec-editor .spec-duplicate-fix { text-decoration: underline; color: var(--foreground); }
+.spec-editor .spec-duplicate-fix[aria-disabled="true"] { display: none; }
+
+/* Remote carets (TipTap's CollaborationCaret) */
+.spec-editor .collaboration-carets__caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline-start: 2px solid;
+  pointer-events: none;
+  word-break: normal;
+}
+.spec-editor .collaboration-carets__label {
+  position: absolute;
+  top: -1.35em;
+  left: -2px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem 0.25rem 0.25rem 0;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/*
+ * Suggestions (SPC-04): an insertion is underlined, a deletion struck through, in the colour of who proposed it
+ * (`--spec-suggest-colour`, set per run by `suggestions/marks-view.ts`), and a block holding one has a bar in the margin,
+ * so none of it rests on colour alone. Without that view the marks still show underlined and struck through.
+ */
+.spec-editor ins[data-suggestion-id] {
+  text-decoration: underline 2px var(--accent-solid);
+  text-underline-offset: 0.2em;
+}
+.spec-editor del[data-suggestion-id] {
+  text-decoration: line-through 2px var(--accent-solid);
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
+.spec-editor [data-suggest-view] ins[data-suggestion-id],
+.spec-editor [data-suggest-view] del[data-suggestion-id] { text-decoration: none; }
+/*
+ * A whole-block suggestion (SAG-01's agent jobs): its text is marked as above, and the block itself carries
+ * `data-suggestion-block`, so a block whose text takes no marks (a code block, a table, a horizontal rule) still shows
+ * a bar in the margin, and a proposed deletion is struck through as a whole.
+ */
+.spec-editor [data-suggestion-block] {
+  box-shadow: inset 3px 0 0 var(--spec-suggest-colour, var(--accent-solid));
+  padding-inline-start: 0.5rem;
+}
+.spec-editor [data-suggestion-block="delete"] {
+  text-decoration: line-through 2px var(--accent-solid);
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
+.spec-editor .spec-suggest-part {
+  --spec-suggest-line: var(--spec-suggest-colour, var(--accent-solid));
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--spec-suggest-line);
+  text-underline-offset: 0.2em;
+}
+.spec-editor .spec-suggest-part[data-suggest-part="insert"] {
+  text-decoration-line: underline;
+  background: color-mix(in srgb, var(--spec-suggest-line) 12%, transparent);
+}
+.spec-editor .spec-suggest-part[data-suggest-part="delete"] {
+  text-decoration-line: line-through;
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
+.spec-editor .spec-suggest-part[data-suggest-part="both"] { text-decoration-line: underline line-through; }
+.spec-editor .spec-suggest-block { position: relative; }
+.spec-editor .spec-suggest-block::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.1em;
+  inset-inline-start: -0.75rem;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent-solid);
+  pointer-events: none;
+}
+
+/* A draft of someone who may only suggest, until the server has applied it */
+.spec-editor .spec-suggest-draft-delete {
+  text-decoration: line-through 2px dashed var(--accent-solid);
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
+.spec-editor .spec-suggest-draft-insert {
+  text-decoration: underline 2px dashed var(--accent-solid);
+  text-underline-offset: 0.2em;
+}
+.spec-editor .spec-suggest-draft-status {
+  margin-inline-start: 0.375rem;
+  font-size: 0.75rem;
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+  user-select: none;
+}
+.spec-editor .spec-suggest-draft[data-suggest-draft="refused"] .spec-suggest-draft-status { color: var(--destructive-text); }
+.spec-editor .spec-suggest-draft-button {
+  margin-inline-start: 0.375rem;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  color: var(--foreground);
+  user-select: none;
+}
+
+/*
+ * Checks (SPC-08): the text of each finding is underlined in its severity's colour and style (an error wavy, a
+ * warning dashed, an info dotted), so the severity never rests on colour alone; the words are the underline's title
+ * and are shown under the editor while the caret is in it (`checks/ChecksPanel.tsx`, `CheckAtCaret`).
+ */
+.spec-editor .spec-check {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+.spec-editor .spec-check-error { text-decoration-style: wavy; text-decoration-color: var(--destructive-solid); }
+.spec-editor .spec-check-warning { text-decoration-style: dashed; text-decoration-color: var(--info-solid); }
+.spec-editor .spec-check-info { text-decoration-style: dotted; text-decoration-color: var(--accent-solid); }
+/* a finding on part of a text another finding underlines (a placeholder in a line that is not EARS): its line below */
+.spec-editor .spec-check .spec-check { text-underline-offset: 0.55em; }
+.spec-check-badge {
+  display: inline-block;
+  border-radius: 0.25rem;
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.spec-check-badge-error { background: var(--destructive-tint); color: var(--destructive-text); }
+.spec-check-badge-warning { background: var(--info-tint); color: var(--info-text); }
+.spec-check-badge-info { background: var(--accent-tint); color: var(--accent-text); }
+
+/**
+ * Comments (SPC-05, `comments/CommentHighlights.ts`): commented text has a light background and a solid line under it,
+ * and a marker button in the margin beside where it starts (Tab reaches it, Enter opens the thread), so it never rests
+ * on colour alone. The open thread's text is drawn stronger. The marker keeps the line it starts on (absolute, with no
+ * top) and sits in the document's left padding, or just left of a labelled or suggested block that holds it.
+ */
+.spec-editor .spec-editor-content { position: relative; }
+.spec-editor .spec-comment-range {
+  background: color-mix(in srgb, var(--accent-solid) 12%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--accent-solid) 70%, transparent);
+}
+.spec-editor .spec-comment-range-active {
+  background: color-mix(in srgb, var(--accent-solid) 26%, transparent);
+  border-bottom-color: var(--accent-solid);
+}
+.spec-editor .spec-comment-marker {
+  position: absolute;
+  inset-inline-start: 0.2rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-top: 0.4em;
+  padding: 0;
+  border: 1px solid var(--accent-solid);
+  border-radius: 0.2rem 0.2rem 0.2rem 0;
+  background: color-mix(in srgb, var(--accent-solid) 35%, var(--background));
+  cursor: pointer;
+  user-select: none;
+}
+.spec-editor .spec-text-block .spec-comment-marker,
+.spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.05rem; }
+.spec-editor .spec-comment-marker[aria-pressed="true"] { background: var(--accent-solid); }
+.spec-editor .spec-comment-marker:hover { background: var(--accent-solid); }
+.spec-editor .spec-comment-marker:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--accent-solid);
+}
+
+/* SPC-17: images of the document, and the placeholder of an image being uploaded (seen by its uploader only) */
+.spec-editor .spec-editor-content .spec-image {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.spec-editor .spec-editor-content .spec-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.25rem;
+}
+
+.spec-editor .spec-editor-content .spec-image.ProseMirror-selectednode img,
+.spec-editor .spec-editor-content .spec-image.ProseMirror-selectednode .spec-image__placeholder {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+
+.spec-editor .spec-editor-content .spec-image__placeholder,
+.spec-editor .spec-editor-content .spec-image-upload {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+  white-space: normal;
+}
+
+.spec-editor .spec-editor-content .spec-image-upload[data-state="failed"] {
+  border-style: solid;
+  border-color: var(--destructive);
+  color: var(--foreground);
+}
+
+.spec-editor .spec-editor-content .spec-image__retry,
+.spec-editor .spec-editor-content .spec-image-upload__button {
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.spec-editor .spec-editor-content .spec-image__retry:focus-visible,
+.spec-editor .spec-editor-content .spec-image-upload__button:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 1px;
+}
+
+/*
+ * System design documents (SPC-09). A ```mermaid fence: its source and its preview side by side, the preview under it
+ * on narrow screens; the preview is drawn by the node view (`design-docs/MermaidNodeView.ts`) and is not editable.
+ */
+.spec-editor .spec-mermaid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+@media (min-width: 48rem) {
+  .spec-editor .spec-mermaid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.spec-editor .spec-mermaid .spec-mermaid-source { margin: 0; }
+.spec-editor .spec-mermaid-preview {
+  margin: 0;
+  min-height: 3rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  padding: 0.5rem;
+  user-select: none;
+}
+.spec-editor .spec-mermaid-drawing svg { max-width: 100%; height: auto; }
+.spec-editor .spec-mermaid-message { font-size: 0.75rem; color: var(--foreground-70, inherit); }
+.spec-editor .spec-mermaid[data-mermaid-state="error"] .spec-mermaid-message { color: var(--destructive-text); }
+.spec-editor .spec-mermaid-message:empty { display: none; }
+
+/*
+ * Code link statuses: found links get a file mark after them, missing ones their words ("Not on main at abc1234", or
+ * "New file" in a feature design's Modules and Files), so a status never rests on colour alone.
+ */
+.spec-editor .spec-link-badge {
+  display: inline-block;
+  margin-left: 0.25rem;
+  vertical-align: baseline;
+  font-size: 0.75rem;
+  font-weight: 500;
+  user-select: none;
+}
+.spec-editor .spec-link-badge-ok {
+  width: 0.75rem;
+  height: 0.875rem;
+  background-color: currentColor;
+  opacity: 0.7;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M1 1h6l4 4v8H1z' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M1 1h6l4 4v8H1z' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.spec-editor .spec-link-badge-notOnMain { color: var(--destructive-text); }
+.spec-editor .spec-link-badge-newFile {
+  border-radius: 0.25rem;
+  padding: 0 0.25rem;
+  background: var(--foreground-5, transparent);
+}
+.spec-editor .spec-link-notOnMain { text-decoration: underline wavy var(--destructive-solid); text-underline-offset: 0.25em; }
+
+/*
+ * SPC-14: a search result opened in the document. Its block and the words it matched stay highlighted for 3 s
+ * (`search/jump.ts`), as decorations: nothing is written to the document.
+ */
+.spec-editor .spec-search-block {
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-solid) 14%, transparent);
+  background: color-mix(in srgb, var(--accent-solid) 6%, transparent);
+}
+.spec-editor mark.spec-search-hit {
+  color: inherit;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent-solid) 30%, transparent);
+}

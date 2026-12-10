@@ -3,6 +3,9 @@
  * `beforeSend` applies the desktop's scrubbing (`apps/electron/src/main/index.ts`: `redactSensitiveHeadersInPlace` on
  * request headers, `redactSensitiveKeysInPlace` on breadcrumb data) and OPS-04's stricter rules:
  * - no request body, cookies, query string or client address: the URL keeps its path only;
+ * - no query string anywhere else either (OPS-07 step 7): the `Referer` header and a breadcrumb's `url`, `from` and
+ *   `to` are cut before `?` or `#`, and a breadcrumb's `query`, `http.query`, `http.fragment` and `query_string` go;
+ * - no local variables (OPS-07 step 7): every stack frame's `vars` goes, in exceptions and threads;
  * - the user is `{ id }` (the account id) and nothing else: no email, name, username or IP address;
  * - free text (messages, exception values, breadcrumb messages, extra data) passes the logger's `redactText`, so tokens
  *   and email addresses become markers, and values under credential-looking keys become `[REDACTED]`.
@@ -30,9 +33,21 @@ export interface ErrorEventBreadcrumb {
   [key: string]: unknown
 }
 
+export interface ErrorEventFrame {
+  /** The frame's local variables, which the tracker's SDK may attach: always dropped. */
+  vars?: unknown
+  [key: string]: unknown
+}
+
+export interface ErrorEventStacktrace {
+  frames?: ErrorEventFrame[]
+  [key: string]: unknown
+}
+
 export interface ErrorEventException {
   type?: string
   value?: string
+  stacktrace?: ErrorEventStacktrace
   [key: string]: unknown
 }
 
@@ -42,6 +57,7 @@ export interface ErrorEvent {
   user?: Record<string, unknown>
   breadcrumbs?: ErrorEventBreadcrumb[]
   exception?: { values?: ErrorEventException[] }
+  threads?: { values?: Array<{ stacktrace?: ErrorEventStacktrace; [key: string]: unknown }> }
   extra?: Record<string, unknown>
   [key: string]: unknown
 }
@@ -62,6 +78,28 @@ export function pathOnly(url: string): string | null {
   }
 }
 
+/** A URL in a header or a breadcrumb, cut before its query string or fragment, its text redacted. */
+export function withoutQuery(value: string): string {
+  const cut = value.search(/[?#]/)
+  return redactText(cut === -1 ? value : value.slice(0, cut))
+}
+
+/** Breadcrumb data keys that hold a URL (cut before `?`), and those that hold a query string (dropped). */
+const CRUMB_URL_KEYS = new Set(['url', 'from', 'to'])
+const CRUMB_QUERY_KEYS = new Set(['query', 'http.query', 'http.fragment', 'query_string'])
+
+/** A stack trace without the frames' local variables. */
+function withoutLocals(stacktrace: ErrorEventStacktrace | undefined): ErrorEventStacktrace | undefined {
+  if (!stacktrace || !Array.isArray(stacktrace.frames)) return stacktrace
+  return {
+    ...stacktrace,
+    frames: stacktrace.frames.map((frame) => {
+      const { vars: _vars, ...rest } = frame
+      return rest
+    }),
+  }
+}
+
 function scrubRequest(request: ErrorEventRequest): ErrorEventRequest {
   const out: ErrorEventRequest = {}
   if (typeof request.method === 'string') out.method = request.method
@@ -75,7 +113,7 @@ function scrubRequest(request: ErrorEventRequest): ErrorEventRequest {
     for (const [name, value] of Object.entries(headers)) {
       // The client's address and anything forwarded for it are personal data
       if (/^(x-forwarded-for|x-real-ip|forwarded|cf-connecting-ip|true-client-ip)$/i.test(name)) delete headers[name]
-      else if (typeof value === 'string') headers[name] = redactText(value)
+      else if (typeof value === 'string') headers[name] = /^referer$/i.test(name) ? withoutQuery(value) : redactText(value)
     }
     out.headers = headers
   }
@@ -110,15 +148,26 @@ export function beforeSend<E extends ErrorEvent>(event: E): E | null {
     if (event.exception?.values) {
       out.exception = {
         ...event.exception,
-        values: event.exception.values.map((v) => ({ ...v, ...(typeof v.value === 'string' ? { value: redactText(v.value) } : {}) })),
+        values: event.exception.values.map((v) => {
+          const value: ErrorEventException = { ...v, ...(typeof v.value === 'string' ? { value: redactText(v.value) } : {}) }
+          if (v.stacktrace) value.stacktrace = withoutLocals(v.stacktrace)
+          return value
+        }),
       }
+    }
+    if (event.threads?.values) {
+      out.threads = { ...event.threads, values: event.threads.values.map((t) => (t.stacktrace ? { ...t, stacktrace: withoutLocals(t.stacktrace) } : t)) }
     }
     if (event.breadcrumbs) {
       out.breadcrumbs = event.breadcrumbs.map((b) => {
         const crumb: ErrorEventBreadcrumb = { ...b }
         if (typeof b.message === 'string') crumb.message = redactText(b.message)
         if (b.data && typeof b.data === 'object') {
-          const data = { ...b.data }
+          const data: Record<string, unknown> = {}
+          for (const [key, value] of Object.entries(b.data)) {
+            if (CRUMB_QUERY_KEYS.has(key)) continue
+            data[key] = CRUMB_URL_KEYS.has(key) && typeof value === 'string' ? withoutQuery(value) : value
+          }
           redactSensitiveKeysInPlace(data)
           crumb.data = deepRedact(data) as Record<string, unknown>
         }

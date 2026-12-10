@@ -47,8 +47,8 @@ const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../mcp/__test
 let tmp: string
 
 beforeEach(() => {
-  // The real path: on macOS the temp folder is reached through a link (/var is /private/var), and a folder approval is keyed by the real path
-  tmp = realpathSync(mkdtempSync(join(tmpdir(), 'mcp11-')))
+  // The real path: on macOS the temp folder is reached through a link (/var is /private/var), on Windows by a short name (RUNNER~1), and a folder approval is keyed by the real path
+  tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'mcp11-')))
   rmSync(skillMcpApprovalsPath(), { force: true })
   resetSkillMcpRegistryForTests()
 })

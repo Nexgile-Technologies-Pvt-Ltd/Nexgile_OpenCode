@@ -1,7 +1,13 @@
+---
+owner: OPS-16
+last_reviewed: 2026-12-03
+alerts: [KillSwitchChanged, FlagRulesUnreadable]
+---
 # Kill switches
 
 Status: Draft (OPS-16, #494). Alerts: `KillSwitchChanged` and `FlagRulesUnreadable` (ticket), in
-`infra/observability/alerts/flags.yaml`. How flags work and how a feature adds one: [feature-flags.md](../cloud/feature-flags.md).
+`infra/observability/alerts/flags.yaml`, evaluated by Grafana Cloud and posted to the on-call channel through Grafana
+IRM (decision D10) once that account exists. How flags work and how a feature adds one: [feature-flags.md](../cloud/feature-flags.md).
 
 A kill switch turns one Cloud or Specs feature off for everyone, or for some organisations, within seconds and
 without a deploy. Every change is made with `bun run admin flags …`, needs a reason, and is kept with who made it
@@ -177,36 +183,176 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.mcp
 
-- **When**: the MCP endpoint (HND-01) is abused or broken.
+- **When**: the MCP endpoint (HND-01) is abused or broken. Runbook: [specs-mcp.md](specs-mcp.md).
 - **What people see**: the MCP endpoint answers 503 `mcp_disabled` with `Retry-After: 60`; the desktop app shows it as
   turned off for now. **Keeps working**: Specs in the web app.
 - **Command and back on**: `kill specs.mcp`, then `set specs.mcp --enabled true`.
+
+### specs.oauth_registration
+
+- **When**: a flood of OAuth client registrations (the `OAuthRegistrationsHigh` ticket of
+  [oauth.md](oauth.md)), or a client ID metadata document host abused to make platform-api fetch documents.
+- **What people see**: `POST /api/v1/oauth/register` answers 503 `temporarily_unavailable` ("Client registration is
+  turned off for now"), so an MCP client that was never set up cannot sign in; a client ID metadata document that is
+  not stored yet gets the error page `registration_disabled` ("New apps cannot sign in for now"). **Keeps working**:
+  the desktop app (`nexgile-desktop-cloud`), every client already registered or stored, their grants, refreshes and
+  token checks, so nobody is signed out.
+- **Command and back on**: `kill specs.oauth_registration`, then `set specs.oauth_registration --enabled true`. To end
+  one client's access instead, `bun run admin oauth revoke-client` ([oauth.md](oauth.md#revoke-a-clients-grants)).
 
 ### specs.agent_drafting, specs.run_in_cloud, specs.automations
 
 - **When**: agent drafting and checks (SAG-01), "Run in cloud" from a work item (HND-02) or cloud automation runs
   (SAG-04) misbehave or cost too much.
 - **What people see**: the action answers `feature_disabled`; automations skip new runs and cancel running ones.
-  **Keeps working**: editing specs by hand.
+  For `specs.agent_drafting`: "Draft with agent" and "Ask agent" answer 403 `feature_disabled`, a queued agent job
+  ends `refused` without reaching a runner, a running one is stopped and ends `canceled` / `feature_disabled` within
+  10 seconds, and agents' suggestions are refused. Suggestions already made stay for people to accept or reject.
+  **Keeps working**: editing specs by hand, and suggestions from people.
+  For `specs.run_in_cloud`: Run in cloud (`POST /api/v1/orgs/<org>/work-items/<key>/cloud-runs`) answers 403
+  `feature_disabled`, `startCloudTask` refuses with `feature_disabled` (SAG-04 skips that run), and a queued run ends
+  `refused` / `feature_disabled` without reaching a runner. Running threads
+  keep running (they are people's work) and their changes still move the items; a person stops them with Stop on the
+  run ([handoff-cloud-runs.md](handoff-cloud-runs.md#mitigations)). **Keeps working**: reading runs, Stop, and work
+  items by hand.
+  For `specs.automations`: create, turn on and Run now answer 403 `feature_disabled`; every new run is skipped
+  `feature_disabled`, and queued and running runs are canceled with their agent jobs canceled and cloud runs stopped
+  within a minute; nothing missed is replayed when it is back on. `AUTOMATIONS_DISABLED=true` in platform-api's
+  environment does the same without the database. **Keeps working**: reading automations and their runs, editing,
+  turning off and deleting them ([specs-automations.md](specs-automations.md#the-switch)).
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
-### specs.pr_sync, specs.repo_sync
+### specs.agent_chat
 
-- **When**: GitHub pull request sync (SPC-12) or the repository export, import and apply (SPC-13) hammer GitHub or write
-  wrong data.
-- **What people see**: PR links keep their last state; export, import and apply answer 403 `feature_disabled`.
-  **Keeps working**: downloads, and everything else in Specs.
-- **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+- **When**: Ask the agent (SAG-09) misbehaves, answers with text it should not, or costs too much.
+- **What people see**: starting a chat and sending a message answer 403 `feature_disabled` ("Ask the agent is turned
+  off for now"); an answer still streaming ends `canceled` within 30 seconds. **Keeps working**: reading chats,
+  Suggest this change and Create on answers already given (each checks the person's own permission), and Delete chat.
+  `specs.mcp` off leaves the chat on, but its answers come from the documents in the prompt only ("tools were not
+  reachable"); `specs.agent_drafting` off refuses Suggest this change, since those suggestions have source `agent`.
+- **Command and back on**: `kill specs.agent_chat`, then `set specs.agent_chat --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md).
+
+### specs.pr_sync
+
+- **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.
+- **What people see**: GitHub deliveries are still recorded (`specs_pr_sync_deliveries_total{result="disabled"}`,
+  logged `specs.pr_sync.disabled`) but read nothing; queued reads, backfills and PR comments do nothing; the
+  reconciliation skips the organisation. Pull request links keep their last state and no work item moves.
+  **Keeps working**: linking a pull request by hand (it stays unread until the switch is back on), and everything else
+  in Specs.
+- **Command and back on**: `kill specs.pr_sync`, then `set specs.pr_sync --enabled true`; the next delivery of each
+  pull request, or the next reconciliation (every 6 hours), applies what GitHub shows then, once. Runbook:
+  [specs-pr-sync.md](specs-pr-sync.md).
+
+### specs.repo_sync
+
+- **When**: the repository export, import and apply (SPC-13), or the code link checks and path picker (SPC-09), hammer
+  GitHub or write wrong data.
+- **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
+  `feature_disabled` before it calls GitHub. "Check again" and the path search answer 403 `feature_disabled`, a queued
+  link check does nothing, and documents' links keep their last status with checks shown as paused. **Keeps working**:
+  downloads (a document's Markdown and the spec and project zips), reading an import's preview, reading links and
+  backlinks, and everything else in Specs.
+- **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`; the next change to a
+  document, or "Check again", checks its links again. Runbook for link checks:
+  [specs-link-checks.md](specs-link-checks.md).
+
+### specs.code_index
+
+- **When**: the hosted code index (SAG-07) misbehaves: refreshes overload runners, searches return wrong or unwanted
+  code in agent prompts, or a leak is suspected.
+- **What people see**: a push to a default branch no longer refreshes any workspace's index (logged
+  `code_index.refresh_skipped`), a queued refresh does nothing, **Rebuild index** answers 403 `feature_disabled`, and
+  agent design drafts go on without code snippets. **Keeps working**: the code index status (as last kept or as the
+  runner has it), `#codebase` in cloud sessions (the session's own folder), and everything else in Specs. Runners
+  keep their index and move it to the default branch at their next start.
+- **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
+  brings each index up to date. Runbook: [code-index.md](code-index.md).
+
+### specs.drift_checks
+
+- **When**: drift checks on pull requests (SAG-06) misbehave: check runs pile up or say wrong things, GitHub writes
+  fail in bulk, the agent part costs too much, or what reaches GitHub has to stop at once.
+- **What people see**: a new pull request event creates no check run (no "Nexgile drift check" on GitHub), and a check
+  already queued completes `neutral` with "Drift checks are turned off for now" without its agent job. **Keeps
+  working**: the project's drift settings and its "Drift checks" list, suggestions already made (a person still
+  accepts or rejects them), and SPC-12's pull request links. `specs.agent_drafting` off stops the agent part only:
+  checks complete `neutral` with `feature_disabled`.
+- **Command and back on**: `kill specs.drift_checks`, then `set specs.drift_checks --enabled true`; the next pull
+  request event (or **Re-run** on GitHub) checks again. Runbook: [specs-drift-checks.md](specs-drift-checks.md).
+
+### specs.knowledge
+
+- **When**: project knowledge (SAG-02) misbehaves: the converter endangers the service, files show up in search that
+  should not, or a leak of file text is suspected.
+- **What people see**: adding a file or a note and Retry answer 403 `feature_disabled` ("This feature is turned off
+  for now."); files waiting for conversion stay Processing (the ingest job looks again every 10 minutes and logs
+  `knowledge.ingest_waiting`). **Keeps working**: the file lists, search over the files already ready, downloads,
+  renaming, moving and deleting, so people can still remove a file; deleted files are still purged.
+- **Command and back on**: `kill specs.knowledge`, then `set specs.knowledge --enabled true`; waiting files are
+  converted at the job's next look, within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md).
+
+### specs.feedback_form
+
+- **When**: a public feedback form (SAG-05) draws a spam wave that rotating its link does not stop, the form routes
+  misbehave, or every public form has to close at once.
+- **What people see**: both public form routes (`GET` and `POST /api/v1/orgs/:orgId/feedback-forms/:token`) answer 403
+  `feature_disabled`, and the form page says "This form is closed for now". **Keeps working**: feedback from members in
+  the app, from the API (`feedback:write` tokens) and from MCP (`submit_feedback`), the inbox, triage, themes and the
+  form settings (a form can still be turned off or its link rotated).
+- **Command and back on**: `kill specs.feedback_form`, then `set specs.feedback_form --enabled true`; the forms that
+  are on take posts again at once. Runbook: [specs-feedback.md](specs-feedback.md).
+
+### specs.skills_library
+
+- **When**: a library skill does harm in many organisations' agents at once, publishing is abused, or the library's
+  code misbehaves. To take one skill away, an Admin deprecates it instead
+  ([specs-skills-library.md](specs-skills-library.md)).
+- **What people see**: publishing (from the desktop and from a cloud workspace) and installing answer 403
+  `feature_disabled`; what desktop apps (`GET /api/v1/orgs/:orgId/me/library-skills`) and cloud runners
+  (`GET /internal/v1/runner/library-skills`) load is an empty list with revision `disabled`, so each removes its library
+  skills at its next sync (at most 6 hours, Sync now on a desktop, or a runner's restart). **Keeps working**: the library's pages, versions and scan reports, review,
+  deprecation, For everyone and uninstalling.
+- **Command and back on**: `kill specs.skills_library`, then `set specs.skills_library --enabled true`; the next sync
+  loads the library skills again. Runbook: [specs-skills-library.md](specs-skills-library.md).
 
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in
   trouble; email (PLT-12) is going out wrong or the provider is failing.
 - **What people see**: new uploads answer 403 `feature_disabled` (in the web app, a file over the message limit cannot
-  be added to a workspace; smaller files still go through the workspace connection); email stays in the outbox
+  be added to a workspace; smaller files still go through the workspace connection; spec attachments (SPC-17) and
+  files of feedback items (SAG-05) cannot be added); email stays in the outbox
   (mandatory emails too) and goes out when the switch is back on. **Keeps working**: downloads, including large
   workspace files (`file_transfers` downloads are not gated); everything that does not send email.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+
+### cloud.desktop_workspaces
+
+- **When**: the desktop app's cloud workspaces (HND-05) are abused, or token connections of the runner gateway
+  misbehave (the `GatewayTokenHandshakeFailuresHigh` ticket of [gateway-token.md](gateway-token.md)).
+- **Command**: `bun run admin flags kill cloud.desktop_workspaces …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: a token upgrade of the gateway answers 403 `feature_disabled`, and open token connections close
+  with 4102 within 30 seconds; the desktop shows "Workspace unavailable" and retries later.
+- **What keeps working**: the web app's connections to the same workspaces (session cookie), local workspaces in the
+  desktop app, the desktop's Specs and MCP sign-in.
+- **Back on**: `bun run admin flags set cloud.desktop_workspaces --enabled true …`; the desktop reconnects by itself.
+
+### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
+
+Not a flag key: an environment variable of platform-api (PLT-18), so it takes a restart of the instances and no
+`admin flags` command.
+
+- **When**: an enforcing organisation's identity provider is down or unreachable and its owners cannot turn enforcement
+  off themselves, or a bug of ours refuses members of many enforcing organisations (sso.md).
+- **Command**: set `PLATFORM_SSO_ENFORCEMENT_OFF=1` on every platform-api instance and restart them (deploy.md).
+- **What people see**: members of an enforcing organisation get in with their default sign-in again; nobody is answered
+  403 `sso_required` and no break-glass is recorded. Each organisation's own setting stays on and works again when the
+  variable goes.
+- **What keeps working**: single sign-on itself (sign-in through an organisation's provider, just-in-time membership,
+  test sign-ins), and everything else.
+- **Back on**: remove the variable and restart the instances once the provider (or the release) is fixed.
 
 ### The rules cannot be read
 
@@ -219,6 +365,6 @@ instance cannot read the rules either and falls back to the defaults, which turn
 - A kill switch changed that nobody on call can explain: SEV2, security incident (security-incident.md), and tell the
   owner of the flag (`owner` in `apps/platform-api/src/flags/registry.ts`).
 - Turning a feature off did not stop the problem within 5 minutes: the cause is elsewhere; raise the incident's
-  severity and page the second person (OPS-04 M3).
+  severity and page the second person ([incident-response.md](incident-response.md)).
 - `FlagRulesUnreadable` for more than 30 minutes, or together with an availability page: escalate with the database
   incident; the owner of this alert is OPS-16.

@@ -32,8 +32,9 @@ import { ThreadWorktrees } from './worktrees'
 
 type Script = (tools: ThreadsToolCallbacks, wake: string) => Promise<string>
 
-// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms elsewhere
-if (process.platform === 'win32') setDefaultTimeout(30_000)
+// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms on Linux. On the hosted macOS
+// runner the first test of "a thread that finishes with nothing left" takes 1 to 2 s and once passed 5 s (DSK-12)
+if (process.platform !== 'linux') setDefaultTimeout(30_000)
 
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
@@ -348,6 +349,38 @@ describe('the person\'s message to a resolved thread (as Claude\'s project threa
     expect(existsSync(started.worktree!)).toBe(true)
     expect(record(project.slug, id!).worktreeRemovedAt).toBeUndefined()
     expect(record(project.slug, id!).setup).toMatchObject({ state: 'done' })
+  }, 15_000)
+
+  it('words written while it is still being resolved wait for its worktree to go, then bring it back before the thread reads them', async () => {
+    const project = createAutoStartProject()
+    const [id] = await startThreads(project.id, [{ title: 'Review checkout', task: 'Say what is wrong with checkout.', mode: 'reviewer' }])
+    await until(() => !!record(project.slug, id!).sessionId)
+    const started = record(project.slug, id!)
+    const sessionId = started.sessionId!
+    // Removing the worktree takes a moment, as Git does on Windows (DSK-06: the Windows e2e reopened the thread before
+    // its worktree went, then the worktree went from under it and its agent could not start there)
+    const worktrees = service.runner.worktrees
+    const remove = worktrees.remove.bind(worktrees)
+    let removing = false
+    worktrees.remove = (async (request: Parameters<typeof remove>[0]) => {
+      removing = true
+      await new Promise(r => setTimeout(r, 300))
+      return remove(request)
+    }) as typeof remove
+    const before = sessions.sentTo(sessionId).length
+    await finish(sessionId)
+    await until(() => removing)
+    expect(record(project.slug, id!).resolvedBy).toBe('auto')
+    expect(record(project.slug, id!).worktreeRemovedAt).toBeUndefined()
+
+    expect(await service.sendToThread('ws', project.id, id!, 'Also check the cart.')).toBe('resumed')
+    await until(() => sessions.sentTo(sessionId).length > before && sessions.sentTo(sessionId).at(-1)!.includes('Also check the cart.'), 10_000)
+    // Longer than the removal takes: nothing goes from under the reopened thread
+    await new Promise(r => setTimeout(r, 600))
+    const reopened = record(project.slug, id!)
+    expect(reopened.resolvedAt).toBeUndefined()
+    expect(reopened.worktreeRemovedAt).toBeUndefined()
+    expect(existsSync(started.worktree!)).toBe(true)
   }, 15_000)
 
   it('reopens one the person resolved, with the change it had made, and one a merged pull request resolved', async () => {

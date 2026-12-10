@@ -13,6 +13,7 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { BRIDGE_KEEP_PREFIX, bridgeAsideScript, detectSandboxBackend, SANDBOX_BRIDGE_DIR } from '../backends.ts'
 import { BRIDGE_SCRIPT_SOURCE } from '../bridge-script.ts'
+import { bunStartFlags } from '../../utils/bun-start-flags.ts'
 import {
   BRIDGE_ASIDE_ENV,
   PRLIMIT_PATHS,
@@ -66,7 +67,11 @@ function withEnv<T>(value: string | undefined, body: () => Promise<T>): Promise<
   })
 }
 
-describe('NEXGILE_SANDBOX_BRIDGE_RUNTIME', () => {
+// The bridge runtime is the cloud runner's (Linux) and the limited sandbox's (bubblewrap): a POSIX path, a POSIX
+// shell and /var/tmp, none of which a Windows host has
+const posixHost = describe.skipIf(process.platform === 'win32')
+
+posixHost('NEXGILE_SANDBOX_BRIDGE_RUNTIME', () => {
   it('names an absolute path to an executable file; unset or empty means this process; anything else is refused', () => {
     expect(sandboxBridgeRuntimeFromEnv({})).toBeUndefined()
     expect(sandboxBridgeRuntimeFromEnv({ [SANDBOX_BRIDGE_RUNTIME_ENV]: ' ' })).toBeUndefined()
@@ -88,7 +93,7 @@ describe('NEXGILE_SANDBOX_BRIDGE_RUNTIME', () => {
   })
 })
 
-describe('setting aside what Node.js reads at its start', () => {
+posixHost('setting aside what Node.js reads at its start', () => {
   it('moves each variable that is set (even to nothing) aside, value untouched, and leaves unset ones unset', async () => {
     const marker = join(temp('nx-bridge-aside-'), 'evaluated')
     const value = `--max-old-space-size=64 "quoted" 'single' $(touch ${marker}) \`touch ${marker}\` * \\ end`
@@ -139,7 +144,7 @@ describe('setting aside what Node.js reads at its start', () => {
   })
 })
 
-describe('the runtime a limited sandbox runs its bridge on', () => {
+posixHost('the runtime a limited sandbox runs its bridge on', () => {
   const plan = async (runtimePath?: string) => {
     const sandbox = new SessionSandbox({
       sessionId: 'bridge-plan',
@@ -154,11 +159,13 @@ describe('the runtime a limited sandbox runs its bridge on', () => {
     return wrapped.args.slice(wrapped.args.indexOf('--') + 1)
   }
   const bridge = `${SANDBOX_BRIDGE_DIR}/bridge.cjs`
+  // RUN-21: a Bun bridge starts with neither the command folder's bunfig.toml nor its .env
+  const self = [process.execPath, ...bunStartFlags(process.execPath, 'linux'), bridge]
 
   it('is this process without the variable (the desktop), with nothing set aside', async () => {
     await withEnv(undefined, async () => {
       const inner = await plan()
-      expect(inner.slice(0, 2)).toEqual([process.execPath, bridge])
+      expect(inner.slice(0, self.length)).toEqual(self)
       expect(inner.slice(-3)).toEqual(['bash', '-c', 'true'])
     })
   })
@@ -174,10 +181,10 @@ describe('the runtime a limited sandbox runs its bridge on', () => {
 
   it('needs no set-aside step when the variable names this process, and a runtime given to the sandbox wins', async () => {
     await withEnv(process.execPath, async () => {
-      expect((await plan()).slice(0, 2)).toEqual([process.execPath, bridge])
+      expect((await plan()).slice(0, self.length)).toEqual(self)
     })
     await withEnv('/bin/sh', async () => {
-      expect((await plan(process.execPath)).slice(0, 2)).toEqual([process.execPath, bridge])
+      expect((await plan(process.execPath)).slice(0, self.length)).toEqual(self)
     })
   })
 

@@ -80,6 +80,7 @@ import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
 import { FolderTrustBanner } from './FolderTrustBanner'
 import { HookReviewBanner } from './HookReviewBanner'
+import { NoConnectionNotice } from './NoConnectionNotice'
 import { getModelContextWindow } from '@config/models'
 import {
   isCompatProvider,
@@ -111,6 +112,7 @@ import { useModeText } from './mode-text'
 import { getAllModes, listedModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
 import type { SpecType } from '@nexgile/shared/specs/types'
+import { CraftyComposerChip } from '@/components/crafty/CraftyComposerChip'
 import { ComposerModelMenu } from './ComposerModelMenu'
 import { ComposerModeChip } from './ComposerModeChip'
 import { ContextUsageChip } from './ContextUsageChip'
@@ -279,7 +281,7 @@ export interface FreeFormInputProps {
   /** Current LLM connection slug (locked after first message) */
   currentConnection?: string
   /** Callback when connection changes (only works when session is empty) */
-  onConnectionChange?: (connectionSlug: string) => void
+  onConnectionChange?: (connectionSlug: string, switchAccount?: boolean) => void
   /** When true, the session's locked connection has been removed */
   connectionUnavailable?: boolean
   /**
@@ -719,7 +721,8 @@ export function FreeFormInput({
     const request = () => {
       void dispatcher.request().catch(error => {
         const message = error instanceof Error ? error.message : String(error)
-        if (!/Connection closed|Client disconnected|transport|socket/.test(message)) {
+        // Not while the connection is down or the page is going away: the next mount or idle asks again
+        if (!/Connection closed|Connection lost|Not connected|Client destroyed|Client disconnected|transport|socket/.test(message)) {
           console.error('[FreeFormInput] Failed to resume pending plan execution:', error)
         }
       })
@@ -2193,6 +2196,8 @@ export function FreeFormInput({
             className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'}
           />
         )}
+        {/* A cloud workspace without an AI connection: a chat needs one (WEB-06) */}
+        <NoConnectionNotice className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'} />
         {/* Project hooks run only once approved (MSH-15) */}
         {workspaceId && folderTrusted && (
           <HookReviewBanner
@@ -2397,6 +2402,9 @@ export function FreeFormInput({
               project={scheduleProject}
             />
           )}
+
+          {/* Crafty chip — only in the session Crafty sends to (macOS) */}
+          <CraftyComposerChip sessionId={sessionId} workspaceId={workspaceId} />
           </div>
 
           {/* Spacer — doubles as a tap / hover target while the input is
@@ -2448,6 +2456,7 @@ export function FreeFormInput({
                 onThinkingLevelChange={onThinkingLevelChange}
                 isEmptySession={isEmptySession}
                 connectionUnavailable={connectionUnavailable}
+                disableAccountSwitch={isProcessing}
                 contextStatus={contextStatus}
               />
             )
@@ -2457,6 +2466,7 @@ export function FreeFormInput({
               open={modelDropdownOpen}
               onOpenChange={setModelDropdownOpen}
               connectionUnavailable={connectionUnavailable}
+              disableAccountSwitch={isProcessing}
               currentModel={currentModel}
               isEmptySession={isEmptySession}
               onModelChange={onModelChange}

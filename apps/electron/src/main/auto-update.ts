@@ -20,16 +20,24 @@
  *
  * All platforms support download-progress events (electron-updater v6.8.0+).
  * quitAndInstall() handles restart natively — no external scripts.
+ *
+ * Every download is checked against its release's signed SHA256SUMS before it can be installed
+ * (DSK-15, update-verify.ts): "Restart to Update" appears only after the check passed. On Linux,
+ * where the package is installed as root, quitting installs an update only once it passed
+ * (autoInstallOnAppQuit stays off until then); on macOS and Windows the OS's own signing check
+ * protects the install and a failed check also turns install-on-quit off. A download that fails
+ * the check is deleted, reported (stage `verify`) and shown in Settings > App > About.
  */
 
 import { autoUpdater } from 'electron-updater'
 import { app, BrowserWindow } from 'electron'
+import * as electron from 'electron'
 import { platform } from 'os'
 import * as path from 'path'
 import * as fs from 'fs'
 import { mainLog, autoUpdateLog } from './logger'
 import { getAppVersion, listPublishedVersions, compareVersions, type PublishedVersion } from '@nexgile/shared/version'
-import { getNexgileUpdateFeedUrl, getNexgileVersionFeedUrl } from '@nexgile/shared/nexgile-services'
+import { getNexgileReleasesUrl, getNexgileUpdateFeedUrl, getNexgileVersionFeedUrl, ignoredServiceUrlOverrides } from '@nexgile/shared/nexgile-services'
 import {
   getDismissedUpdateVersion,
   clearDismissedUpdateVersion,
@@ -47,6 +55,8 @@ import type { UpdateChannel } from '@nexgile/shared/managed-settings/types'
 // Registers the managed settings loader, so the update channel an organization sets applies (issue #79)
 import '@nexgile/shared/managed-settings'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
+import { reportUpdateError, reportUpdateVerifyFailure, updateErrorStage, type UpdateErrorReporter } from './update-error-report'
+import { verifyDownloadedUpdate, type VerifyResult } from './update-verify'
 import { RPC_CHANNELS, type UpdateInfo } from '@nexgile/app-ui/shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
 
@@ -57,6 +67,21 @@ export const DOWNLOADED_UPDATE_EXTENSIONS = ['.zip', '.exe', '.AppImage', '.deb'
 const PLATFORM = platform()
 const IS_MAC = PLATFORM === 'darwin'
 const IS_WINDOWS = PLATFORM === 'win32'
+const IS_LINUX = PLATFORM === 'linux'
+
+/**
+ * What Settings shows (in the user's language, key settings.about.updateNotVerified) when a download
+ * fails the check; this English copy is the state's `error` for logs and older windows.
+ */
+export const UPDATE_NOT_VERIFIED_TEXT = 'This update could not be verified, so it was not installed. Try again later or download it from code.nexgile.com.'
+
+/** Thrown where a caller waits for an update that failed the check (installVersion, installUpdate). */
+export class UpdateNotVerifiedError extends Error {
+  constructor() {
+    super(UPDATE_NOT_VERIFIED_TEXT)
+    this.name = 'UpdateNotVerifiedError'
+  }
+}
 
 // Get the update cache directory path (for file watcher fallback on macOS)
 // electron-updater uses these paths:
@@ -87,6 +112,21 @@ let updateInfo: UpdateInfo = {
 }
 
 let eventSink: EventSink | null = null
+
+// Where update failures are reported (DSK-05): index.ts installs Sentry's captureException
+let updateErrorReporter: UpdateErrorReporter | null = null
+
+// The version electron-updater is fetching (from update-available), for the error report's update.version tag
+let fetchingVersion: string | null = null
+
+// The download that passed the check against the signed SHA256SUMS (DSK-15): only it can be installed
+let verifiedUpdate: { version: string; file: string } | null = null
+
+// Bumped by each update-available and each download, so the result of a check that a newer one overtook is dropped
+let verifyGeneration = 0
+
+// The check of the latest download (installVersion waits for it)
+let pendingVerification: Promise<boolean> | null = null
 
 // Flag to indicate update is in progress — used to prevent force exit during quitAndInstall
 let __isUpdating = false
@@ -140,6 +180,14 @@ export function setInstallQuitFailedHook(fn: () => void): void {
  */
 export function isUpdating(): boolean {
   return __isUpdating
+}
+
+/**
+ * Report updater errors (check, download, checksum or signature, install) to the team. index.ts passes Sentry's
+ * captureException; the error is scrubbed first (update-error-report.ts).
+ */
+export function setUpdateErrorReporter(reporter: UpdateErrorReporter | null): void {
+  updateErrorReporter = reporter
 }
 
 /**
@@ -217,8 +265,9 @@ function broadcastDownloadProgress(progress: number): void {
 // Auto-download updates in the background after detection
 autoUpdater.autoDownload = true
 
-// Install on app quit (if update is downloaded but user hasn't clicked "Restart")
-autoUpdater.autoInstallOnAppQuit = true
+// Install on app quit (if update is downloaded but user hasn't clicked "Restart"). On Linux only
+// once the download passed the check against the signed SHA256SUMS (DSK-15): see update-downloaded.
+autoUpdater.autoInstallOnAppQuit = !IS_LINUX
 
 /**
  * Point electron-updater at the newest Nexgile release of the update channel
@@ -247,6 +296,125 @@ export function setUpdateChannelPreference(channel: UpdateChannel): UpdateChanne
 }
 
 applyLatestReleaseFeed()
+
+// Which host updates come from, and any override the app ignored (DSK-15): an override must be https:,
+// or http: to this computer (tests). Names only: a value may hold a query string.
+{
+  const feed = getNexgileUpdateFeedUrl(getUpdateChannel())
+  mainLog.info(`[auto-update] Update feed: ${feed}`)
+  autoUpdateLog.info(`Update feed: ${feed}`)
+  for (const name of ignoredServiceUrlOverrides()) {
+    autoUpdateLog.warn(`${name} is ignored: a service URL override must be https:, or http: to 127.0.0.1, localhost or [::1]`)
+  }
+}
+
+// ─── The check of each download (DSK-15) ─────────────────────────────────────
+
+/**
+ * The public keys updates are checked with: resources/update-keys, which build:copy puts next to the main
+ * bundle (dist/resources, in the installed app's own folder when packaged); never a folder found through the working directory.
+ * An unpackaged run (end-to-end tests) may name another folder with NEXGILE_UPDATE_KEYS_DIR; a packaged app
+ * never reads that variable.
+ */
+export function updateKeysDir(): string {
+  const override = process.env.NEXGILE_UPDATE_KEYS_DIR
+  if (!app.isPackaged && override) return override
+  return path.join(__dirname, 'resources', 'update-keys')
+}
+
+/** electron-updater's own session (system proxy, no cache), so the list comes the way the download came. */
+function updaterFetch(): typeof fetch {
+  try {
+    const updaterSession = electron.session?.fromPartition('electron-updater', { cache: false })
+    if (updaterSession?.fetch) return updaterSession.fetch.bind(updaterSession) as unknown as typeof fetch
+  } catch (error) {
+    mainLog.warn('[auto-update] electron-updater session unavailable, checking with fetch', error)
+  }
+  return fetch
+}
+
+/** electron-updater's record of the downloaded file (internal API; undefined before the first download). */
+function downloadedUpdateHelper(): { file: string | null; clear(): Promise<void> } | undefined {
+  return (autoUpdater as unknown as { downloadedUpdateHelper?: { file: string | null; clear(): Promise<void> } | null }).downloadedUpdateHelper ?? undefined
+}
+
+/** True when the download electron-updater holds for `version` is the one that passed the check. */
+function isVerifiedDownload(version: string | null | undefined): boolean {
+  if (!version || !verifiedUpdate || verifiedUpdate.version !== version) return false
+  const helper = downloadedUpdateHelper()
+  return helper === undefined || helper.file === verifiedUpdate.file
+}
+
+/** Delete a download that failed the check: electron-updater's pending folder and the file itself. */
+async function discardDownloadedUpdate(file: string | undefined): Promise<void> {
+  try {
+    await downloadedUpdateHelper()?.clear()
+  } catch (error) {
+    autoUpdateLog.warn('Could not clear the updater cache', error)
+  }
+  if (file) {
+    try {
+      await fs.promises.rm(file, { force: true })
+    } catch (error) {
+      autoUpdateLog.warn('Could not delete the download that failed the check', error)
+    }
+  }
+}
+
+/**
+ * Check a finished download against its release's signed SHA256SUMS. Passed: the update may be installed
+ * (on Linux, install-on-quit is turned on now). Failed: the file is deleted, install-on-quit turned off, the
+ * failure logged, reported and shown. False also when a newer download overtook this check.
+ */
+async function checkDownloadedUpdate(info: { version: string; downloadedFile?: string }): Promise<boolean> {
+  const generation = ++verifyGeneration
+  const file = info.downloadedFile
+  const started = Date.now()
+  const result: VerifyResult = file
+    ? await verifyDownloadedUpdate({
+        downloadedFile: file,
+        fileName: path.basename(file),
+        version: info.version,
+        releasesUrl: getNexgileReleasesUrl(),
+        keysDir: updateKeysDir(),
+        fetch: updaterFetch(),
+      })
+    : { ok: false, reason: 'hash-mismatch', detail: 'electron-updater named no downloaded file' }
+  if (generation !== verifyGeneration) {
+    autoUpdateLog.info(`The check of ${info.version} was overtaken by a newer download; its result is not used`)
+    return false
+  }
+  if (result.ok) {
+    verifiedUpdate = { version: info.version, file: file! }
+    const line = `Update ${info.version} verified: ${path.basename(file!)} matches the signed SHA256SUMS (key ${result.keyId}, ${Date.now() - started} ms)`
+    mainLog.info(`[auto-update] ${line}`)
+    autoUpdateLog.info(line)
+    if (IS_LINUX) {
+      autoUpdater.autoInstallOnAppQuit = true
+      // electron-updater adds its quit handler only when install-on-quit is on as a download finishes, which on
+      // Linux it was not; it reads the flag again at quit, so the handler installs only while it stays on.
+      ;(autoUpdater as unknown as { addQuitHandler?: () => void }).addQuitHandler?.()
+    }
+    return true
+  }
+
+  verifiedUpdate = null
+  autoUpdater.autoInstallOnAppQuit = false
+  autoUpdateLog.warn(`Update ${info.version} was not verified (${result.reason}): ${result.detail}. The download was deleted and will not be installed.`)
+  await discardDownloadedUpdate(file)
+  reportUpdateVerifyFailure(updateErrorReporter, { version: info.version, reason: result.reason })
+  updateInfo = {
+    ...updateInfo,
+    available: true,
+    latestVersion: info.version,
+    downloadState: 'error',
+    downloadProgress: 0,
+    error: UPDATE_NOT_VERIFIED_TEXT,
+    errorCode: 'not-verified',
+  }
+  broadcastUpdateInfo()
+  return false
+}
 
 // Unpackaged runs (dev, end-to-end tests) skip updates unless NEXGILE_FORCE_DEV_UPDATES=1.
 // A packaged app reads its updater cache settings from app-update.yml (written by
@@ -277,17 +445,22 @@ autoUpdater.on('checking-for-update', () => {
   mainLog.info('[auto-update] Checking for updates...')
   // A new check starts clean: an earlier failure is no longer what the user should see
   if (updateInfo.downloadState === 'error' || updateInfo.error) {
-    updateInfo = { ...updateInfo, downloadState: 'idle', error: undefined }
+    updateInfo = { ...updateInfo, downloadState: 'idle', error: undefined, errorCode: undefined }
     broadcastUpdateInfo()
   }
 })
 
 autoUpdater.on('update-available', (info) => {
   autoUpdateLog.info(`Update available: ${updateInfo.currentVersion} → ${info.version}`)
+  fetchingVersion = info.version
+  // A check still running is about an earlier download (DSK-15). Until this version's download passed the
+  // check, quitting installs nothing on Linux; on macOS and Windows install-on-quit is on again after a failure.
+  verifyGeneration++
+  autoUpdater.autoInstallOnAppQuit = !IS_LINUX || isVerifiedDownload(info.version)
 
-  // First, check electron-updater's internal state (most reliable)
+  // First, check electron-updater's internal state (most reliable); ready only once it passed the check
   const internalState = checkElectronUpdaterState()
-  if (internalState.ready) {
+  if (internalState.ready && isVerifiedDownload(info.version)) {
     mainLog.info(`[auto-update] electron-updater reports download ready`)
     updateInfo = {
       ...updateInfo,
@@ -300,9 +473,10 @@ autoUpdater.on('update-available', (info) => {
     return
   }
 
-  // Fallback: check if file exists in cache directory
+  // Fallback: check if file exists in cache directory (a download from an earlier launch is checked
+  // again when electron-updater reports it downloaded)
   const existing = checkForExistingDownload()
-  if (existing.exists) {
+  if (existing.exists && isVerifiedDownload(info.version)) {
     mainLog.info(`[auto-update] Update already downloaded (file check), setting state to ready`)
     updateInfo = {
       ...updateInfo,
@@ -328,6 +502,7 @@ autoUpdater.on('update-available', (info) => {
 
 autoUpdater.on('update-not-available', (info) => {
   mainLog.info(`[auto-update] Already up to date (${info.version})`)
+  fetchingVersion = null
 
   updateInfo = {
     ...updateInfo,
@@ -345,7 +520,13 @@ autoUpdater.on('download-progress', (progress) => {
 })
 
 autoUpdater.on('update-downloaded', async (info) => {
+  // Until the check passes, quitting installs nothing on Linux (DSK-15)
+  if (IS_LINUX) autoUpdater.autoInstallOnAppQuit = false
   autoUpdateLog.info(`Update downloaded: v${info.version}`)
+
+  const check = checkDownloadedUpdate(info)
+  pendingVerification = check
+  if (!(await check)) return
 
   updateInfo = {
     ...updateInfo,
@@ -353,6 +534,8 @@ autoUpdater.on('update-downloaded', async (info) => {
     latestVersion: info.version,
     downloadState: 'ready',
     downloadProgress: 100,
+    error: undefined,
+    errorCode: undefined,
   }
   broadcastUpdateInfo()
 
@@ -363,11 +546,15 @@ autoUpdater.on('update-downloaded', async (info) => {
 
 autoUpdater.on('error', (error) => {
   autoUpdateLog.error('electron-updater error', error)
+  // electron-updater emits every failure here once: a check, a download, its checksum or signature, an install
+  const stage = updateErrorStage(error, updateInfo.downloadState)
+  reportUpdateError(updateErrorReporter, error, { stage, version: stage === 'check' ? null : fetchingVersion ?? updateInfo.latestVersion })
 
   updateInfo = {
     ...updateInfo,
     downloadState: 'error',
     error: error.message,
+    errorCode: undefined,
   }
   broadcastUpdateInfo()
 })
@@ -490,10 +677,10 @@ export async function checkForUpdates(options: CheckOptions = {}): Promise<Updat
       // Give electron-updater time to fire update-downloaded if file exists
       await new Promise(resolve => setTimeout(resolve, 500))
 
-      // Double-check: if we're still showing 'downloading' but file exists, update state
+      // Double-check: if we're still showing 'downloading' but the download is there and passed the check
       if (updateInfo.downloadState === 'downloading') {
         const existing = checkForExistingDownload()
-        if (existing.exists) {
+        if (existing.exists && isVerifiedDownload(updateInfo.latestVersion)) {
           mainLog.info('[auto-update] Update already downloaded, updating state to ready')
           updateInfo = {
             ...updateInfo,
@@ -510,6 +697,7 @@ export async function checkForUpdates(options: CheckOptions = {}): Promise<Updat
       ...updateInfo,
       downloadState: 'error',
       error: error instanceof Error ? error.message : 'Check failed',
+      errorCode: undefined,
     }
     broadcastUpdateInfo()
   } finally {
@@ -531,6 +719,11 @@ export async function checkForUpdates(options: CheckOptions = {}): Promise<Updat
 export async function installUpdate(): Promise<void> {
   if (updateInfo.downloadState !== 'ready') {
     throw new Error('No update ready to install')
+  }
+  // Only a download that passed the check against the signed SHA256SUMS (DSK-15)
+  if (!isVerifiedDownload(updateInfo.latestVersion)) {
+    autoUpdateLog.warn(`Not installing ${updateInfo.latestVersion}: its download has not passed the check`)
+    throw new UpdateNotVerifiedError()
   }
 
   autoUpdateLog.info('Installing update and restarting...')
@@ -579,6 +772,7 @@ export async function installUpdate(): Promise<void> {
   } catch (error) {
     __isUpdating = false
     autoUpdateLog.error('quitAndInstall failed', error)
+    reportUpdateError(updateErrorReporter, error, { stage: 'install', version: updateInfo.latestVersion })
     updateInfo = { ...updateInfo, downloadState: 'error' }
     broadcastUpdateInfo()
     // beforeUpdateInstallHook already tore the app down — recover via the
@@ -683,12 +877,17 @@ export async function installVersion(version: string): Promise<UpdateInfo> {
   autoUpdater.autoDownload = true
   autoUpdater.allowDowngrade = true
   autoUpdater.setFeedURL({ provider: 'generic', url: getNexgileVersionFeedUrl(target) })
+  pendingVerification = null
   try {
     const result = await autoUpdater.checkForUpdates()
     if (!result?.isUpdateAvailable || result.updateInfo.version !== target) {
       throw new Error(`The ${target} release could not be found on the update server`)
     }
     await result.downloadPromise
+    // The same check as every update (DSK-15), against that version's own signed list
+    if (!(await (pendingVerification ?? Promise.resolve(false))) || !isVerifiedDownload(target)) {
+      throw new UpdateNotVerifiedError()
+    }
     if (compareVersions(target, newest) < 0) {
       setUpdateHoldVersion(newest)
     } else {
@@ -699,6 +898,7 @@ export async function installVersion(version: string): Promise<UpdateInfo> {
       ...updateInfo,
       downloadState: 'error',
       error: error instanceof Error ? error.message : String(error),
+      errorCode: error instanceof UpdateNotVerifiedError ? 'not-verified' : undefined,
     }
     broadcastUpdateInfo()
     throw error

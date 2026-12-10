@@ -37,6 +37,8 @@ export const SIDES = [
 const SHOTS = ['1280-light', '1280-dark', '390-light', '390-dark'] as const
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+/** A fact as a reviewer reads it: `1,389.58|1,390` is met by either. */
+const factText = (f: string) => f.split('|').join(' or ')
 const readJson = <T>(path: string): T | undefined => {
   try { return JSON.parse(readFileSync(path, 'utf8')) as T } catch { return undefined }
 }
@@ -107,7 +109,7 @@ function sidePanel(run: string, side: (typeof SIDES)[number], p: BenchPrompt): s
       facts = `<dl class="meta">
         <div><dt>Result</dt><dd>${esc(r.verdict === 'artifact' ? `${r.type} artifact` : 'no artifact')}</dd></div>
         <div><dt>Turn</dt><dd>${esc(r.seconds)} s, ${esc((r.calls ?? []).length)} tool calls</dd></div>
-        <div><dt>Facts</dt><dd class="${missing.length ? 'warn' : 'ok'}">${missing.length ? `missing ${esc(missing.join(', '))}` : `all ${esc(p.facts.length)} present`}</dd></div>
+        <div><dt>Facts</dt><dd class="${missing.length ? 'warn' : 'ok'}">${missing.length ? `missing ${esc(missing.map(factText).join(', '))}` : `all ${esc(p.facts.length)} present`}</dd></div>
         <div><dt>Render check</dt><dd>${esc(check)}</dd></div>
         ${r.contentFile ? `<div><dt>Content</dt><dd><a href="nexgile/${esc(p.id)}/${esc(r.contentFile)}">${esc(r.contentFile)}</a></dd></div>` : ''}
         <div><dt>Chat</dt><dd><a href="nexgile/${esc(p.id)}/chat.png">chat.png</a></dd></div>
@@ -158,7 +160,7 @@ export function buildComparison(run: string, bench: BenchFile): string {
     <header>
       <p class="area">${i + 1}. ${esc(p.area)} · <code>${esc(p.id)}</code></p>
       <blockquote>${esc(p.prompt)}</blockquote>
-      <p class="meta"><b>Facts:</b> ${p.facts.map(f => `<span class="chip">${esc(f)}</span>`).join(' ')}</p>
+      <p class="meta"><b>Facts:</b> ${p.facts.map(f => `<span class="chip">${esc(factText(f))}</span>`).join(' ')}</p>
       <p class="meta"><b>Try:</b> ${esc(p.interact)}</p>
     </header>
     <div class="pair">${SIDES.map(s => sidePanel(run, s, p)).join('')}</div>

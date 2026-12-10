@@ -3,7 +3,7 @@
  * reaches the target with GitHub's headers, and its `X-Hub-Signature-256` verifies with the
  * configured secret.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,6 +11,10 @@ import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github
 import { sendDevWebhook } from '../webhook.ts'
 
 const SECRET = 'test-webhook-secret-0123456789abcdef'
+
+// The fake GitHub builds its fixture repositories with git, slow on Windows (DSK-06): starting it in beforeAll went over
+// the 5 s default there
+setDefaultTimeout(30_000)
 
 interface Received { headers: Record<string, string>; body: string }
 
@@ -64,7 +68,7 @@ describe('cloud:dev webhook', () => {
     expect(verifies(last.body, last.headers['x-hub-signature-256'], 'another-secret')).toBe(false)
     const payload = JSON.parse(last.body)
     expect(payload).toMatchObject({ action: 'created', installation: { id: 1001, account: { login: 'acme-dev' } } })
-    expect(payload.repositories.map((r: { full_name: string }) => r.full_name)).toEqual(['acme-dev/hello-world', 'acme-dev/specs-demo'])
+    expect(payload.repositories.map((r: { full_name: string }) => r.full_name)).toEqual(['acme-dev/hello-world', 'acme-dev/specs-demo', 'acme-dev/poisoned'])
   })
 
   it('builds push from the newest commit of the default branch, or of --repo', async () => {

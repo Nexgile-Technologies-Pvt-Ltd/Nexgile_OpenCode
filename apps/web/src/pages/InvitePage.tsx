@@ -11,6 +11,7 @@
  *   organisation's Agents home; each refusal has its own message (`invite.ts`).
  * - Names (organisation, inviter) are React text, cut to 80 characters, the whole value in `title`.
  */
+import { dateTimeFormat } from '../format'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { InvitableRole } from '@nexgile/platform-client'
@@ -22,7 +23,7 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
-import { SessionErrorScreen } from '../shell/SignedInRoute'
+import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
 import { InvitationAccept, lookupProblem, problemKey, type InviteProblem } from './invite'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from './page-parts'
 import { signInStartUrl } from './SignInPage'
@@ -86,7 +87,7 @@ export default function InvitePage() {
   const expires = useMemo(() => {
     if (lookup.status !== 'done') return ''
     try {
-      return new Intl.DateTimeFormat(i18n.language || 'en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(lookup.invitation.expiresAt))
+      return dateTimeFormat(i18n.language || 'en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(lookup.invitation.expiresAt))
     } catch {
       return lookup.invitation.expiresAt
     }
@@ -141,6 +142,8 @@ export default function InvitePage() {
   }
   if (state === 'error') return <SessionErrorScreen error={error} onRetry={() => void refresh()} />
   if (state === 'loading') return <LoadingScreen />
+  // OPS-14: someone new accepts the legal documents first; the invitation is looked up once they have
+  if (state === 'legal') return <AcceptScreen />
   if (state === 'signed-out') {
     return (
       <PageColumn>

@@ -1,0 +1,194 @@
+[
+  {
+    "client": "claude-code",
+    "version": "2.1.341",
+    "os": "Ubuntu 24.04 (x86-64)",
+    "date": "2026-12-10",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "pass",
+      "toolsListed": "pass",
+      "listWorkItems": "pass",
+      "updateStatus": "pass"
+    },
+    "historyShows": "via Claude Code",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat through ANTHROPIC_BASE_URL. Signed in with claude mcp login nexgile-specs --no-browser, as its client ID metadata document; the consent page named \"Claude Code\", and so does the history. 15 tools listed."
+  },
+  {
+    "client": "claude-code",
+    "version": "2.1.341",
+    "os": "Ubuntu 24.04 (x86-64)",
+    "date": "2026-12-10",
+    "signIn": "token",
+    "steps": {
+      "signIn": "pass",
+      "toolsListed": "pass",
+      "listWorkItems": "pass",
+      "updateStatus": "pass"
+    },
+    "historyShows": "via Claude Code",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. A personal token named \"Claude Code\", which the history shows. The .mcp.json server was approved by trusting the folder, with enableAllProjectMcpServers in .claude/settings.local.json. 15 tools listed."
+  },
+  {
+    "client": "codex-cli",
+    "version": "0.175.0",
+    "os": "Ubuntu 24.04 (x86-64)",
+    "date": "2026-12-10",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "pass",
+      "toolsListed": "pass",
+      "listWorkItems": "pass",
+      "updateStatus": "pass"
+    },
+    "historyShows": "via Codex",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat as a provider with wire_api \"responses\". Signed in with codex mcp login nexgile-specs, as its client ID metadata document; the consent page and the history name it \"Codex\"."
+  },
+  {
+    "client": "codex-cli",
+    "version": "0.175.0",
+    "os": "Ubuntu 24.04 (x86-64)",
+    "date": "2026-12-10",
+    "signIn": "token",
+    "steps": {
+      "signIn": "pass",
+      "toolsListed": "pass",
+      "listWorkItems": "pass",
+      "updateStatus": "pass"
+    },
+    "historyShows": "via Codex CLI",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. A personal token named \"Codex CLI\", which the history shows; bearer_token_env_var read NEXGILE_TOKEN when codex started."
+  },
+  {
+    "client": "cursor",
+    "version": "—",
+    "os": "—",
+    "date": "2026-12-10",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "not tried",
+      "toolsListed": "not tried",
+      "listWorkItems": "not tried",
+      "updateStatus": "not tried"
+    },
+    "historyShows": "",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "not tried: no Cursor account; moved to #580 with the recording. The snippets are checked against Cursor's documented format in test/connect-snippets.format.test.ts."
+  },
+  {
+    "client": "vscode-copilot",
+    "version": "—",
+    "os": "—",
+    "date": "2026-12-10",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "not tried",
+      "toolsListed": "not tried",
+      "listWorkItems": "not tried",
+      "updateStatus": "not tried"
+    },
+    "historyShows": "",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "not tried: agent mode needs a GitHub Copilot seat; moved to #580 with the recording. The snippets are checked against VS Code's documented format in test/connect-snippets.format.test.ts."
+  },
+  {
+    "client": "windsurf",
+    "version": "—",
+    "os": "—",
+    "date": "2026-12-03",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "not tried",
+      "toolsListed": "not tried",
+      "listWorkItems": "not tried",
+      "updateStatus": "not tried"
+    },
+    "historyShows": "",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "not tried: no account yet: Cascade needs a Windsurf account."
+  },
+  {
+    "client": "kiro",
+    "version": "—",
+    "os": "—",
+    "date": "2026-12-03",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "not tried",
+      "toolsListed": "not tried",
+      "listWorkItems": "not tried",
+      "updateStatus": "not tried"
+    },
+    "historyShows": "",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "not tried: no account yet: Kiro needs a sign-in."
+  },
+  {
+    "client": "gemini-cli",
+    "version": "—",
+    "os": "—",
+    "date": "2026-12-03",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "not tried",
+      "toolsListed": "not tried",
+      "listWorkItems": "not tried",
+      "updateStatus": "not tried"
+    },
+    "historyShows": "",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "not tried: no Gemini API key or Google account for this check."
+  },
+  {
+    "client": "zed",
+    "version": "—",
+    "os": "—",
+    "date": "2026-12-03",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "not tried",
+      "toolsListed": "not tried",
+      "listWorkItems": "not tried",
+      "updateStatus": "not tried"
+    },
+    "historyShows": "",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "not tried: a desktop editor, and this check ran in a container without a display."
+  },
+  {
+    "client": "jetbrains",
+    "version": "—",
+    "os": "—",
+    "date": "2026-12-03",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "not tried",
+      "toolsListed": "not tried",
+      "listWorkItems": "not tried",
+      "updateStatus": "not tried"
+    },
+    "historyShows": "",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "not tried: needs a JetBrains AI licence."
+  },
+  {
+    "client": "cline",
+    "version": "—",
+    "os": "—",
+    "date": "2026-12-03",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "not tried",
+      "toolsListed": "not tried",
+      "listWorkItems": "not tried",
+      "updateStatus": "not tried"
+    },
+    "historyShows": "",
+    "checkedBy": "dev6 (coding agent)",
+    "notes": "not tried: not installed for this check; its command line could run here with DeepSeek, later."
+  }
+]

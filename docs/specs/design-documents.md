@@ -1,0 +1,160 @@
+# System design documents
+
+The documents a project keeps about its system as a whole, one service or one module: what it is made of, what each
+part owns and depends on, and diagrams of how they fit. They sit next to the project's specs and its
+[product and steering documents](product-documents.md), are edited together like specs, and the repository export
+(SPC-13) writes each one to a file of its own, where the desktop agent reads it as a steering file. The API is the
+"System design documents" section of
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#system-design-documents) (SPC-09); the web side is
+`apps/web/src/specs/design-docs/`.
+
+## Scopes and templates
+
+A system design document has a scope, chosen when it is made, which picks the text it starts with:
+
+| Scope | Sections |
+|---|---|
+| Overview | Context, Services (a table), Data stores, Outside systems, Diagram (a Mermaid flowchart), Decisions |
+| Service | Responsibility, Interfaces (APIs and events), Data it owns, Depends on, Running it (deploy, scale, alerts), Diagram |
+| Module | Responsibility, Public interface, Where it lives (code links), Used by, Tests |
+
+Every template starts with this front matter:
+
+```markdown
+---
+inclusion: manual
+kind: system-design
+scope: service
+---
+```
+
+`inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
+`auto` once a description is set in the document's Front matter tab. `kind` and `scope` tell an import that the file
+is a system design document. The templates are `DESIGN_TEMPLATES` in `packages/spec-model/src/project-docs.ts`, so
+the desktop can offer the same ones. The scope can be changed later; the text stays as it is.
+
+## Where it is exported
+
+Each document belongs to one of the project's connected repositories (the first one connected, unless another is
+picked; none while no repository is connected) and has an **export path**, the file the export writes:
+`<steering folder>/design-<name>.md` unless another is given, such as `docs/architecture/overview.md`.
+
+An export path must be a relative path of at most 400 characters naming a `.md` file, without `..`, `.` or empty
+folders, a backslash or a control character, a `.git` folder, and not under `.github/` or the repository's specs
+folder (that is where specs go). Any other path is refused when the document is made or changed
+(`path_not_allowed`, naming the path and the reason), so an export never meets it.
+
+Two documents cannot write the same file: an export path is unique among the system design documents of a repository
+(a document of no repository is exported to every repository, so it clashes with all of them), and cannot be the file
+of a product or steering document (`export_path_taken`). A deleted document keeps its path for the 30 days it can be
+restored.
+
+Once a document has been exported, its export path, repository and name are fixed: the repository has the file, and
+a later import finds the document by it (`export_path_locked`, `name_locked`). Its title, scope and text can change.
+
+An export to a repository writes the system design documents of that repository and those of none, each to its export
+path only. An import of a file in the steering folder whose front matter says `kind: system-design` makes a system
+design document of it (see [repository](repository.md#import)).
+
+## Links
+
+The links in any document of a project (spec documents included) are read after each change, so the project knows
+what each document points at:
+
+- **Code links**: a path to a file or folder of the repository. A Markdown link such as
+  `[invoice.ts](../../src/billing/invoice.ts)` is read from the document's own file in the repository (its export path,
+  or its spec's folder), or from the repository root when it starts with `/`; a steering reference such as
+  `#[[file:src/billing/invoice.ts]]` or `#[[folder:src/billing]]` is a path from the repository root, as the desktop
+  reads it. A line anchor (`#L10` or `#L10-L20`) is kept with the link.
+- **Document links**: a relative path to the file of another document of the project (a spec's `design.md`, a
+  steering document, a system design document). They are always `ok`, and the target lists them as backlinks.
+- **Outside links**: an address with a scheme (`https://…`, `mailto:`) or starting `//`. They are listed but never
+  opened by the service.
+- A path that climbs above the repository root is `outside_repo`.
+
+Links inside code blocks, front matter and images are not read. A document's first 1,000 distinct links are kept.
+When a document is made, moved to another path, or deleted, the links that point at its file change with it: they
+become document links, or code links again.
+
+**Backlinks.** A document's backlinks are the documents of the project whose links point at it, by its id or by its
+file's path, with each link as written.
+
+## Checking code links
+
+Code links are checked against the default branch of the repository they point into: a system design document's own
+repository, else the project's first connected one. The service reads the branch's file list (once per commit, kept
+10 minutes) and gives each of a document's first 500 code links a status:
+
+- **`ok`**: the file or folder is on the branch, and a line anchor is within the file's lines.
+- **`missing`**: it is not ("Not on main at `<commit>`"), the anchor is past the file's last line, or an anchor points
+  at a folder.
+- **`unchecked`**: not checked yet; GitHub's file list stopped early (over 100,000 entries) and does not list it; the
+  anchor is on a file over 1 MB (never read); or the link is past the 500th.
+- **`outside_repo`**: set when the link is stored, and never sent to GitHub. Outside links are never opened.
+
+A line anchor reads the file once to count its lines; the file's text is never stored, logged or returned.
+
+**When.** A change to a document whose links changed and hold a code link queues a check for the end of that minute,
+so a document is checked at most once a minute. **Check again** (`POST …/documents/:documentId/links/check`, anyone who
+can read the document, Viewers included) queues one now and answers 202 with the last check; asking again within the
+minute queues nothing more. The links route gives each link's commit and time, and the document's last check: its
+commit, when it ran, an error when the last try failed, and when the next queued check runs (`nextCheckAt`), so an
+open page reads the statuses again once it has run.
+
+**When GitHub fails.** The links keep their last status and the check records why: `github_unavailable` (an error or
+timeout: tried again with backoff, 5 attempts), `rate_limited` (tried again at GitHub's reset time),
+`installation_suspended` or `installation_removed` (the GitHub App was suspended or removed: no retry, nothing sent to
+GitHub), `repository_removed` (the repository or its default branch is gone), or `no_repository` (the project has none
+connected). The runbook is [specs-link-checks.md](../runbooks/specs-link-checks.md).
+
+**Turned off.** While the `specs.repo_sync` kill switch is off for the organisation, Check again and the path search
+answer 403 `feature_disabled`, a queued check does nothing, the links keep their last status, and the links route says
+`paused`.
+
+## Finding a path
+
+`GET …/spec-projects/:projectId/repositories/:repositoryId/paths?q=…` searches the files and folders of one of the
+project's connected repositories at its default branch head, for anyone who can view the project. It answers the 50
+best matches, best first: a file or folder whose name starts with the last word of the query (`billing inv` finds
+`src/billing/invoice.ts` first), then the shorter name, then the app's fuzzy match. A query is 1 to 200 characters.
+The file list is the one the link checks read, and the branch head is asked at most every 30 seconds while someone
+types. Another project's repository answers 404.
+
+## In the web app
+
+**The Design page** (`/o/<org>/specs/<KEY>/design`, the project's Design tab) lists the system design documents by
+scope (Overview, Service, Module), each with its title, how many of its code links were found, missing or not checked
+yet, when they were last checked, and Show links (its links, each with its status). **New design document** asks for
+the scope (which picks the template), a name, a title, the repository (when one is connected) and the
+export path (the default is shown). A document opens at `…/design/<name>`, in the same editor as specs.
+
+**Diagrams.** A ```` ```mermaid ```` fence is drawn beside its source as it is typed (300 ms after the last key),
+and under it on narrow screens. Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
+other type (a gantt, a pie) says it has no preview. While the text has an error, the last drawing stays and the error
+is shown under it. A fence over 50 KB is not drawn. The drawing is cleaned before it is shown (no script,
+`foreignObject`, event attribute or `javascript:` address), and the fence is stored exactly as typed.
+
+**Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or Link to code in the toolbar or on a selection,
+opens the path picker: it searches the repository's files and folders as you type, and the one chosen becomes a
+relative link from the document's own file, as the repository and GitHub read it (from the repository root while the
+document has no file). Link to a design document picks a system design document the same way. After a check, a code
+link found on the default branch gets a file mark, and a missing one "Not on main at `<commit>`". In a spec's
+`design.md`, a missing link under **Modules and Files** says **New file** instead: that section names the files the
+feature adds. An address that is not safe to open (`javascript:`, `data:` …) stays text everywhere: in the editor, the
+Links tab, Linked from and the Design page; it is stored as written.
+
+**The side panel** of every document has a **Links** tab (the check's state, when it last ran, Check again, and each
+link with its status) and a **Linked from** tab (the documents whose links point here). A spec's `design.md` also has
+a **Design level** tab: the level the document is written at, read from its headings; **Add low-level sections** adds
+the `##` headings of the low-level template it lacks, at its end in the template's order, as one change (one
+suggestion in Suggesting); **Add to Affects** picks a system design document and links it at the end of the
+`## Affects` section, which is added when there is none. The spec's own design level is still its setting.
+
+## Limits
+
+- 200 system design documents a project (not counting deleted ones).
+- 256 KB of Markdown each, like product and steering documents.
+- 1,000 links a document; a link over 2,048 characters is not kept.
+- 500 code links checked a document; the rest stay `unchecked`.
+- 6 "Check again" requests and 60 path searches a minute per person (429 `rate_limited` with `Retry-After`).
+- A Mermaid fence over 50 KB is not drawn in the editor.

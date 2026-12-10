@@ -5,6 +5,7 @@
  * stack (decision D10) changes only `observability/`.
  */
 import { randomBytes } from 'node:crypto'
+import { appendFileSync } from 'node:fs'
 import { OtlpExporter, msToNanos, resolveOtelConfig, type OtlpAttributes } from '@nexgile/shared/telemetry/otlp'
 
 export interface SpanContext {
@@ -34,6 +35,25 @@ export function parseTraceparent(header: string | null): { traceId: string; pare
   const [, traceId, parentSpanId] = match as unknown as [string, string, string]
   if (/^0+$/.test(traceId) || /^0+$/.test(parentSpanId)) return null
   return { traceId, parentSpanId }
+}
+
+/**
+ * OPS-07 step 6: with NEXGILE_ENV=test, every span the tracer ends is also appended to this file, one JSON object per
+ * line, whether export is on or not. `bun run test:platform` sets it for the integration suite and keeps the file in
+ * `infra/.data/logs/test-platform/`, where `scan-logs.ts --source local` reads it with the logs. Ignored outside test.
+ */
+export const TRACE_CAPTURE_FILE_VAR = 'NEXGILE_TRACE_CAPTURE_FILE'
+
+function traceCapture(options: TracerOptions): ((span: Record<string, unknown>) => void) | null {
+  const file = options.env === 'test' ? (options.otelEnv ?? process.env)[TRACE_CAPTURE_FILE_VAR] : undefined
+  if (!file) return null
+  return (span) => {
+    try {
+      appendFileSync(file, `${JSON.stringify(span)}\n`)
+    } catch {
+      // The scan reads what it can; a capture that cannot be written never fails a request.
+    }
+  }
 }
 
 const SPAN_KIND_SERVER = 2
@@ -68,6 +88,7 @@ export function createTracer(options: TracerOptions): Tracer {
           { onError: options.onError },
         )
       : null
+  const capture = traceCapture(options)
 
   return {
     enabled: exporter !== null,
@@ -82,17 +103,29 @@ export function createTracer(options: TracerOptions): Tracer {
         spanId,
         parentSpanId: parent?.parentSpanId,
         end(attributes, statusCode) {
-          if (ended || !exporter) return
+          if (ended || (!exporter && !capture)) return
           ended = true
-          exporter.emitSpan({
+          const endMs = Date.now()
+          const spanAttributes = { ...attributes, 'http.response.status_code': statusCode }
+          capture?.({
+            ts: new Date(endMs).toISOString(),
+            service: options.serviceName,
+            trace_id: traceId,
+            span_id: spanId,
+            ...(parent?.parentSpanId ? { parent_span_id: parent.parentSpanId } : {}),
+            name,
+            duration_ms: endMs - startMs,
+            attributes: spanAttributes,
+          })
+          exporter?.emitSpan({
             traceId,
             spanId,
             parentSpanId: parent?.parentSpanId,
             name,
             kind: SPAN_KIND_SERVER,
             startTimeUnixNano: msToNanos(startMs),
-            endTimeUnixNano: msToNanos(Date.now()),
-            attributes: { ...attributes, 'http.response.status_code': statusCode },
+            endTimeUnixNano: msToNanos(endMs),
+            attributes: spanAttributes,
             status: statusCode >= 500 ? { code: STATUS_ERROR } : undefined,
           })
         },

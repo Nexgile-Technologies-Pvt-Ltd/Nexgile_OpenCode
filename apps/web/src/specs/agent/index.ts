@@ -1,0 +1,99 @@
+/**
+ * SAG-01 on the spec page: registers **Draft with agent** and **Refine with agent** in the document toolbar, **Ask
+ * agent** in the selection menu (SPC-03's `registerSpecDocumentAction`), and the Agent tab of the side panel
+ * (`registerSpecSidePanel`). The buttons show to people who may edit the document and are not only viewing
+ * (`agentActionsShown`), on a spec's four documents and a project's product, tech and structure steering documents.
+ *
+ * SAG-09 adds the **Ask the agent** tab on every document (`chat/AskAgentPanel.tsx`): the person's chats started on it.
+ *
+ * SAG-08 adds **Analyze requirements** in the toolbar of a spec's requirements and bugfix documents, with its own
+ * Analyze tab (`AnalyzePanel.tsx`); **Check against code** is on the project's work item list (`CheckPanel.tsx`).
+ *
+ * Draft with agent starts a job at once; Refine with agent and Ask agent open the instruction box in the Agent tab
+ * (Ask agent with the selected passage). Imported once by the spec page and the project document page, in the
+ * browser only; a hot reload removes the registrations before the module runs again.
+ */
+import { createElement } from 'react'
+import { platform } from '../../shell/platform'
+import { registerSpecDocumentAction, registerSpecSidePanel, showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
+import { AgentJobPanel } from './AgentJobPanel'
+import { AnalyzePanel, analyzeStoreFor, startAnalysis } from './AnalyzePanel'
+import { analyzeActionShown, analyzePanelVisible, ANALYZE_PANEL_ID } from './checks-model'
+import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, targetBody } from './model'
+import { agentJobStoreFor, resetAgentJobStores } from './store'
+import { AskAgentPanel, CHAT_PANEL_ID } from './chat/AskAgentPanel'
+import { resetChatStores } from './chat/store'
+
+const deps = { client: platform }
+
+function draft(ctx: SpecDocumentContext): void {
+  const body = targetBody(ctx)
+  if (!body) return
+  showSpecSidePanel(AGENT_PANEL_ID)
+  void agentJobStoreFor(platform, ctx).start({ kind: 'draft', ...body })
+}
+
+function refine(ctx: SpecDocumentContext): void {
+  if (!targetBody(ctx)) return
+  agentJobStoreFor(platform, ctx).compose({ selection: null })
+  showSpecSidePanel(AGENT_PANEL_ID)
+}
+
+function ask(ctx: SpecDocumentContext): void {
+  if (!targetBody(ctx) || !ctx.editor || !ctx.selection) return
+  const store = agentJobStoreFor(platform, ctx)
+  const quote = selectionQuote(ctx.editor.state.doc, ctx.selection)
+  showSpecSidePanel(AGENT_PANEL_ID)
+  if (!quote.ok) {
+    store.showProblem({ key: quote.reason === 'tooLong' ? 'specs.agent.errors.selectionTooLong' : 'specs.agent.errors.selectionEmpty' })
+    return
+  }
+  store.compose({ selection: quote.selection })
+}
+
+/** SAG-08: Analyze requirements runs the checks at once and the agent after them; the Analyze tab shows both. */
+function analyze(ctx: SpecDocumentContext): void {
+  if (!analyzeActionShown(ctx)) return
+  showSpecSidePanel(ANALYZE_PANEL_ID)
+  startAnalysis(analyzeStoreFor(platform, ctx), ctx)
+}
+
+if (typeof window !== 'undefined') {
+  const removals = [
+    registerSpecDocumentAction({ id: 'agent.draft', labelKey: 'specs.agent.actions.draft', placement: 'toolbar', visible: agentActionsShown, run: draft }),
+    registerSpecDocumentAction({ id: 'agent.refine', labelKey: 'specs.agent.actions.refine', placement: 'toolbar', visible: agentActionsShown, run: refine }),
+    registerSpecDocumentAction({ id: 'agent.ask', labelKey: 'specs.agent.actions.ask', placement: 'selection', visible: agentActionsShown, run: ask }),
+    // SAG-08, after Draft and Refine with agent
+    registerSpecDocumentAction({ id: 'agent.analyze', labelKey: 'specs.agent.analyze.run', placement: 'toolbar', visible: analyzeActionShown, run: analyze }),
+    registerSpecSidePanel({
+      id: ANALYZE_PANEL_ID,
+      titleKey: 'specs.agent.analyze.tab',
+      // after the Agent tab
+      order: 115,
+      component: ({ ctx }) => createElement(AnalyzePanel, { ctx, deps }),
+      visible: analyzePanelVisible,
+    }),
+    registerSpecSidePanel({
+      id: AGENT_PANEL_ID,
+      titleKey: 'specs.agent.panel.title',
+      // after SPC-04's Suggestions, which stays the tab that opens first
+      order: 110,
+      component: ({ ctx }) => createElement(AgentJobPanel, { ctx, deps }),
+      visible: (ctx) => agentTargetOf(ctx) !== null,
+    }),
+    // SAG-09: everyone with a role on the project may ask, in every mode
+    registerSpecSidePanel({
+      id: CHAT_PANEL_ID,
+      titleKey: 'specs.agent.chat.tab',
+      order: 120,
+      component: ({ ctx }) => createElement(AskAgentPanel, { ctx }),
+      visible: () => true,
+    }),
+  ]
+  if (import.meta.hot)
+    import.meta.hot.dispose(() => {
+      for (const remove of removals) remove()
+      resetAgentJobStores()
+      resetChatStores()
+    })
+}

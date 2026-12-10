@@ -28,6 +28,25 @@ describe('security headers and CORS', () => {
     }
   })
 
+  test('a credentialed answer keeps a Cache-Control of its own only when it says no-store', async () => {
+    const { applySecurityHeaders } = await import('./security-headers.ts')
+    const config = buildTestApp().config
+    const cases: Array<[string | null, boolean, string]> = [
+      ['private, no-store', true, 'private, no-store'],
+      ['No-Store', true, 'No-Store'],
+      ['private, max-age=300', true, 'no-store'],
+      ['no-storefront', true, 'no-store'],
+      ['public, max-age=60', false, 'public, max-age=60'],
+      [null, true, 'no-store'],
+      [null, false, 'no-store'],
+    ]
+    for (const [given, credentialed, sent] of cases) {
+      const headers = new Headers(given === null ? {} : { 'Cache-Control': given })
+      applySecurityHeaders(headers, { config, origin: null, credentialed })
+      expect({ given, credentialed, sent: headers.get('cache-control') }).toEqual({ given, credentialed, sent })
+    }
+  })
+
   test('an allowed origin other than the public one gets exact-origin CORS with credentials; evil.example gets none', async () => {
     const t = buildTestApp({ config: { allowedOrigins: ['http://localhost:8080', 'http://localhost:5180'] } })
     const ok = await t.request('/healthz', { headers: { Origin: 'http://localhost:5180' } })
@@ -53,5 +72,17 @@ describe('security headers and CORS', () => {
     expect(evil.headers.get('access-control-allow-origin')).toBeNull()
     expect(evil.headers.get('access-control-allow-methods')).toBeNull()
     expect((await t.request('/nope', { method: 'OPTIONS', headers: { Origin: 'http://localhost:5180' } })).status).toBe(404)
+  })
+
+  test("a cors 'any' route (HND-06's OAuth documents): every origin, the allowed ones too, gets * and never credentials", async () => {
+    const t = buildTestApp({ config: { allowedOrigins: ['http://localhost:8080', 'http://localhost:5180'] } })
+    for (const origin of ['http://localhost:5180', 'https://evil.example', 'null']) {
+      const res = await t.request('/.well-known/oauth-authorization-server', { headers: { Origin: origin } })
+      expect([origin, res.headers.get('access-control-allow-origin'), res.headers.get('access-control-allow-credentials')]).toEqual([origin, '*', null])
+      expect(res.headers.get('access-control-expose-headers')).toContain('Retry-After')
+      const pre = await t.request('/api/v1/oauth/register', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' } })
+      expect([origin, pre.headers.get('access-control-allow-origin'), pre.headers.get('access-control-allow-credentials')]).toEqual([origin, '*', null])
+      expect(pre.headers.get('access-control-allow-headers')).not.toContain('X-CSRF-Token')
+    }
   })
 })

@@ -3,11 +3,14 @@
  * (`.env.local`, or the environment of the deployment): `cd apps/platform-api && bun scripts/keys.ts <command>`, with
  * `--env-file=../../infra/.env.local` before the script path against the local stack.
  *
- *   bun scripts/keys.ts rotate-master --new-key-file <path> [--batch-size 500] [--pause-ms 0]
- *       Re-wraps every organisation key and signing key under the new master key, in batches; safe to stop and run
- *       again. The file holds the new key (base64 of 32 bytes), which must already be PLATFORM_MASTER_KEY, with the
- *       old key in PLATFORM_MASTER_KEYS_PREVIOUS (docs/cloud/secrets-and-keys.md, "Rotating the master key"). When it
- *       reports 0 rows left, the old key can be removed from PLATFORM_MASTER_KEYS_PREVIOUS.
+ *   bun scripts/keys.ts rotate-master [--new-key-file <path>] [--batch-size 500] [--pause-ms 0]
+ *       Re-wraps every organisation key and signing key under the current master key, in batches; safe to stop and
+ *       run again. With `local`, the file holds the new key (base64 of 32 bytes), which must already be
+ *       PLATFORM_MASTER_KEY, with the old key in PLATFORM_MASTER_KEYS_PREVIOUS (docs/cloud/secrets-and-keys.md,
+ *       "Rotating the master key"). With a KMS provider (PLT-20) there is no file: the new key is PLATFORM_KMS_KEY_ID,
+ *       and the old ones are in PLATFORM_KMS_KEY_IDS_PREVIOUS (or, moving from `local`, PLATFORM_MASTER_KEYS_PREVIOUS).
+ *       When it reports 0 rows left, the old keys can be removed from those settings. A key service that cannot be
+ *       used stops the run (exit 1); what it finished stays done.
  *   bun scripts/keys.ts rotate-org --org <id> [--batch-size 500]
  *       A new data key for one organisation; its secrets and workspace keys are re-encrypted, the old key retired.
  *   bun scripts/keys.ts rotate-signing [--immediate]
@@ -26,13 +29,13 @@ import { createAuditSink } from '../src/audit/sink.ts'
 import { ConfigError, loadConfig, parseMasterKey } from '../src/config.ts'
 import { connectDatabase } from '../src/database.ts'
 import { OrgKeyring } from '../src/modules/keys/crypto.ts'
-import { kekIdOf, LocalKeyProvider, createKeyProvider } from '../src/modules/keys/provider.ts'
+import { isKeyUnavailable, kekIdOf, LocalKeyProvider, createKeyProvider, type KeyProvider } from '../src/modules/keys/provider.ts'
 import { rotateMaster, rotateOrg, verifyKeys, ROTATION_BATCH_SIZE, type KeyFailure } from '../src/modules/keys/rotation.ts'
 import { SigningKeys } from '../src/modules/keys/signing.ts'
 import { createLogger } from '../src/observability/logger.ts'
 
 export const KEYS_USAGE = `Usage (from apps/platform-api):
-  bun scripts/keys.ts rotate-master --new-key-file <path> [--batch-size <n>] [--pause-ms <n>]
+  bun scripts/keys.ts rotate-master [--new-key-file <path>] [--batch-size <n>] [--pause-ms <n>]   (the file: local only)
   bun scripts/keys.ts rotate-org --org <organisation id> [--batch-size <n>]
   bun scripts/keys.ts rotate-signing [--immediate]
   bun scripts/keys.ts verify [--batch-size <n>]`
@@ -91,7 +94,6 @@ export function parseKeysArgs(argv: readonly string[]): KeysArgs {
         throw new KeysUsageError(`unknown option "${String(flag).slice(0, 40)}"`)
     }
   }
-  if (args.command === 'rotate-master' && !args.newKeyFile) throw new KeysUsageError('rotate-master needs --new-key-file <path>')
   if (args.command === 'rotate-org' && !args.org) throw new KeysUsageError('rotate-org needs --org <organisation id>')
   if (args.immediate && args.command !== 'rotate-signing') throw new KeysUsageError('--immediate is an option of rotate-signing')
   return args
@@ -139,27 +141,43 @@ export async function runKeys(argv: readonly string[], env: Record<string, strin
     const audit = createAuditSink({ db, env: config.env, logger })
     switch (args.command) {
       case 'rotate-master': {
-        let text: string
-        try {
-          text = readFileSync(args.newKeyFile as string, 'utf8')
-        } catch (e) {
-          io.err(`keys.ts: cannot read --new-key-file (${(e as NodeJS.ErrnoException).code ?? 'unreadable'})`)
-          return 1
+        let rotation: KeyProvider
+        let newId: string
+        if (config.keys.provider !== 'local') {
+          if (args.newKeyFile) {
+            io.err(`keys.ts: --new-key-file is for the local provider; with ${config.keys.provider} the new key is PLATFORM_KMS_KEY_ID (${provider.currentKekId()})`)
+            return 2
+          }
+          rotation = provider
+          newId = provider.currentKekId()
+        } else {
+          if (!args.newKeyFile) {
+            io.err('keys.ts: rotate-master needs --new-key-file <path> with the local provider')
+            io.err(KEYS_USAGE)
+            return 2
+          }
+          let text: string
+          try {
+            text = readFileSync(args.newKeyFile, 'utf8')
+          } catch (e) {
+            io.err(`keys.ts: cannot read --new-key-file (${(e as NodeJS.ErrnoException).code ?? 'unreadable'})`)
+            return 1
+          }
+          const parsed = parseMasterKey(text)
+          if ('problem' in parsed) {
+            io.err(`keys.ts: the new key ${parsed.problem}`)
+            return 1
+          }
+          newId = kekIdOf(parsed.key)
+          if (newId !== provider.currentKekId()) {
+            io.err(
+              `keys.ts: the new key (${newId}) is not PLATFORM_MASTER_KEY (${provider.currentKekId()}). Run every instance with PLATFORM_MASTER_KEY set to the new key ` +
+                'and the old key in PLATFORM_MASTER_KEYS_PREVIOUS first, so they can read what this command re-wraps (docs/cloud/secrets-and-keys.md, "Rotating the master key").',
+            )
+            return 1
+          }
+          rotation = new LocalKeyProvider(parsed.key, [config.keys.masterKey, ...config.keys.previousKeys])
         }
-        const parsed = parseMasterKey(text)
-        if ('problem' in parsed) {
-          io.err(`keys.ts: the new key ${parsed.problem}`)
-          return 1
-        }
-        const newId = kekIdOf(parsed.key)
-        if (newId !== provider.currentKekId()) {
-          io.err(
-            `keys.ts: the new key (${newId}) is not PLATFORM_MASTER_KEY (${provider.currentKekId()}). Run every instance with PLATFORM_MASTER_KEY set to the new key ` +
-              'and the old key in PLATFORM_MASTER_KEYS_PREVIOUS first, so they can read what this command re-wraps (docs/cloud/secrets-and-keys.md, "Rotating the master key").',
-          )
-          return 1
-        }
-        const rotation = new LocalKeyProvider(parsed.key, [config.keys.masterKey, ...config.keys.previousKeys])
         const r = await rotateMaster(db, rotation, { batchSize: args.batchSize, pauseMs: args.pauseMs, logger, audit })
         const leftOrg = Object.entries(r.left.orgKeys)
         const leftSigning = Object.entries(r.left.signingKeys)
@@ -168,7 +186,7 @@ export async function runKeys(argv: readonly string[], env: Record<string, strin
         for (const line of describeFailures(r.failures)) io.out(line)
         io.out(
           leftTotal === 0
-            ? `0 rows left under other master keys: the old key can be removed from PLATFORM_MASTER_KEYS_PREVIOUS`
+            ? `0 rows left under other master keys: the old key can be removed from ${config.keys.provider === 'local' ? 'PLATFORM_MASTER_KEYS_PREVIOUS' : 'PLATFORM_KMS_KEY_IDS_PREVIOUS (and PLATFORM_MASTER_KEYS_PREVIOUS)'}`
             : `${leftTotal} rows left under other master keys (${[...leftOrg, ...leftSigning].map(([id, n]) => `${id}: ${n}`).join(', ')}): run rotate-master again`,
         )
         io.out(`${r.failures.length} failures`)
@@ -203,6 +221,13 @@ export async function runKeys(argv: readonly string[], env: Record<string, strin
         return r.failures.length === 0 ? 0 : 1
       }
     }
+  } catch (err) {
+    // The key service did not answer or refused (PLT-20): what finished stays done; run the command again later.
+    if (isKeyUnavailable(err) && err.reason === 'provider_unavailable') {
+      io.err(`keys.ts: the key service cannot be used now (${err.code ?? 'error'}, key ${err.kekId ?? '?'}); what finished stays done, run the command again`)
+      return 1
+    }
+    throw err
   } finally {
     await db.close()
   }

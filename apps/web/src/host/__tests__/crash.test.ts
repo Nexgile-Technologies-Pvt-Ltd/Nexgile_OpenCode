@@ -106,7 +106,7 @@ describe('scrubWebEvent', () => {
     const out = scrub(PATH, sentryEvent(new Error(`Workspace 0f3c9a51 of acme-dev failed`))) as Record<string, any>
     expect(out.tags).toEqual({ route: '/o/:orgSlug/agents/w/:workspaceId', area: 'workspace', release: '1.2.3' })
     const text = JSON.stringify(out)
-    for (const leaked of ['acme-dev', '0f3c9a51', CSRF, AUTH, 'eyJhbGciOiJIUzI1NiJ9', '#token=', INVITE, 'someone@example.test', '203.0.113.9', 'cookie-value-123', 'tok-secret-value', 'sk-should-not-leave']) {
+    for (const leaked of ['acme-dev', '0f3c9a51', CSRF, AUTH, 'eyJhbGciOiJIUzI1NiJ9', '#token=', INVITE, 'someone@example.test', '203.0.113.9', 'cookie-value-123', 'tok-secret-value', 'sk-should-not-leave']) { // gitleaks:allow: a test value, not a secret (OPS-05)
       expect(text).not.toContain(leaked)
     }
     expect(out.user).toBeUndefined()
@@ -165,6 +165,18 @@ describe('scrubWebEvent', () => {
     expect(JSON.stringify(out)).not.toContain('tok-5e5e5e5e')
     expect(JSON.stringify(out)).not.toContain('org-77aa')
     expect(out.message).toBe('Form :token of :orgId did not load')
+  })
+
+  test("the unsubscribe page (WEB-15) leaves without the email link's #t= token, in its address and in any text", () => {
+    const token = 'v1.eyJ1IjoiYWJjIn0.c2lnbmF0dXJl' // gitleaks:allow: a test value, not a secret (OPS-05)
+    const out = scrub('/unsubscribe', {
+      message: `Unsubscribe failed for /unsubscribe#t=${token}`,
+      request: { url: `${ORIGIN}/unsubscribe#t=${token}` },
+      breadcrumbs: [{ category: 'navigation', data: { from: `/unsubscribe#t=${token}`, to: '/unsubscribe' } }, { category: 'console', message: `opened ${ORIGIN}/unsubscribe#x=1&t=${token}` }],
+    }) as Record<string, any>
+    expect(out.tags.route).toBe('/unsubscribe')
+    expect(JSON.stringify(out)).not.toContain(token)
+    expect(JSON.stringify(out)).not.toContain('#t=')
   })
 
   test('values shorter than three characters are left alone, so words are not mangled', () => {

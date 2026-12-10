@@ -13,9 +13,9 @@ import { port } from './ports.ts'
 import { containerPorts } from './runners-mode.ts'
 import { otelProfileOn, platformApiOtelEnv, runnerOtelEnv } from './otel-profile.ts'
 
-export type DevServiceId = 'fake-github' | 'fake-llm' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
+export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
 
-export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-llm', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
 
 export interface DevContext {
   paths: StackPaths
@@ -92,6 +92,36 @@ export function platformApiWithheld(repoRoot: string, env: Record<string, string
 
 const localhost = (p: number, path = '') => `http://127.0.0.1:${p}${path}`
 
+/** RUN-19: the fake GitLab's development certificate (made by `infra/dev/fake-gitlab/server.ts` on its first start). */
+export const fakeGitLabCaFile = (ctx: Pick<DevContext, 'paths'>): string => join(ctx.paths.dataDir, 'fake-gitlab', 'tls', 'cert.pem')
+
+/**
+ * RUN-19, `--gitlab=fake`: what platform-api needs to connect `https://localhost:<port>` (PLT-06 refuses a host on a
+ * private address unless `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` names it, and must trust the fake's certificate).
+ */
+export function platformApiGitLabEnv(ctx: DevContext): Record<string, string> {
+  if (ctx.flags.gitlab !== 'fake') return {}
+  return {
+    PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: [ctx.env.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS, '127.0.0.1/32'].filter(Boolean).join(','),
+    NODE_EXTRA_CA_CERTS: ctx.env.NODE_EXTRA_CA_CERTS || fakeGitLabCaFile(ctx),
+  }
+}
+
+/**
+ * RUN-19, `--gitlab=fake`: the host runner trusts the fake's certificate for its GitLab calls (`NODE_EXTRA_CA_CERTS`)
+ * and, for that address only, for Git (`NEXGILE_DEV_GITLAB_*`: its `~/.gitconfig` and its own Git commands), as
+ * PLT-07's Docker provider tells a runner container.
+ */
+export function runnerGitLabEnv(ctx: DevContext): Record<string, string> {
+  if (ctx.flags.gitlab !== 'fake') return {}
+  const ca = fakeGitLabCaFile(ctx)
+  return {
+    NODE_EXTRA_CA_CERTS: ctx.env.NODE_EXTRA_CA_CERTS || ca,
+    NEXGILE_DEV_GITLAB_HOST: `localhost:${port(ctx.env, 'NEXGILE_DEV_GITLAB_PORT')}`,
+    NEXGILE_DEV_GITLAB_CA_FILE: ca,
+  }
+}
+
 /** smee-client's command (root devDependency). */
 export const SMEE_BIN = 'node_modules/smee-client/bin/smee.js'
 
@@ -119,6 +149,7 @@ export function runnerEnv(ctx: DevContext): Record<string, string> {
     NEXGILE_DEV_ENDPOINT_HOSTS: `127.0.0.1:${port(ctx.env, 'NEXGILE_DEV_LLM_PORT')}`,
     // --profile=otel (OPS-04): operator metrics and spans to the local collector (RUN-12)
     ...(otelProfileOn(ctx.flags.profiles) ? runnerOtelEnv(ctx.env) : {}),
+    ...runnerGitLabEnv(ctx),
   }
 }
 
@@ -154,6 +185,22 @@ export const DEV_SERVICES: DevService[] = [
     },
   },
   {
+    // RUN-19 step 8: the fake GitLab, over HTTPS because PLT-06 connects https:// hosts only
+    id: 'fake-gitlab',
+    command: ctx => ['bun', '--watch', 'infra/dev/fake-gitlab/server.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_GITLAB_PORT')), '--data-dir', ctx.paths.dataDir],
+    requires: 'infra/dev/fake-gitlab/server.ts',
+    addedBy: 'RUN-19',
+    logPrefix: '[gitlab]',
+    port: env => port(env, 'NEXGILE_DEV_GITLAB_PORT'),
+    url: env => `https://localhost:${port(env, 'NEXGILE_DEV_GITLAB_PORT')} (project acme/platform/api)`,
+    // over TLS on 127.0.0.1 (probeStatus); it exits at once when it cannot make its certificate
+    health: env => ({ url: `https://127.0.0.1:${port(env, 'NEXGILE_DEV_GITLAB_PORT')}/healthz`, expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+    disabledBy: flags => (flags.gitlab !== 'fake' ? 'without --gitlab=fake' : null),
+    secretFiles: ctx => [join(ctx.paths.dataDir, 'fake-gitlab', 'token')],
+  },
+  {
     id: 'fake-llm',
     command: ctx => ['bun', 'infra/dev/fake-llm.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_LLM_PORT'))],
     requires: 'infra/dev/fake-llm.ts',
@@ -162,6 +209,20 @@ export const DEV_SERVICES: DevService[] = [
     port: env => port(env, 'NEXGILE_DEV_LLM_PORT'),
     url: env => localhost(port(env, 'NEXGILE_DEV_LLM_PORT'), '/v1'),
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_LLM_PORT'), '/v1/models'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+  },
+  {
+    // WEB-16: an MCP server that signs in with OAuth (Approve/Deny page); runner containers reach it at
+    // host.docker.internal:4130 through the relay, in development only, when their allow-list names it
+    id: 'fake-oauth-mcp',
+    command: ctx => ['bun', 'infra/dev/fake-oauth-mcp.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_OAUTH_MCP_PORT'))],
+    requires: 'infra/dev/fake-oauth-mcp.ts',
+    addedBy: 'WEB-16',
+    logPrefix: '[oauth-mcp]',
+    port: env => port(env, 'NEXGILE_DEV_OAUTH_MCP_PORT'),
+    url: env => localhost(port(env, 'NEXGILE_DEV_OAUTH_MCP_PORT'), '/mcp'),
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_OAUTH_MCP_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
     dependsOn: [],
     env: () => ({}),
   },
@@ -192,6 +253,7 @@ export const DEV_SERVICES: DevService[] = [
       PLATFORM_INTERNAL_PORT: String(port(ctx.env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT')),
       // --profile=otel (OPS-04): request spans to the local collector, JSON lines for its file reader
       ...(otelProfileOn(ctx.flags.profiles) ? platformApiOtelEnv(ctx.env) : {}),
+      ...platformApiGitLabEnv(ctx),
     }),
     withheldEnv: (ctx, env) => ({ keys: platformApiWithheld(ctx.paths.repoRoot, env), reason: 'platform-api does not read them yet; the issue that adds one to KNOWN_PLATFORM_VARIABLES gets it' }),
   },
@@ -229,7 +291,7 @@ export const DEV_SERVICES: DevService[] = [
       if (ctx.flags.web !== 'dist') return null
       const scripts = rootScripts(ctx.paths.repoRoot)
       if (!scripts['web:build'] || !scripts['web:serve']) return { kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' }
-      return { kind: 'command', cwd: ctx.paths.repoRoot, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'] }
+      return { kind: 'command', cwd: ctx.paths.repoRoot, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS }
     },
   },
   {
@@ -244,8 +306,11 @@ export const DEV_SERVICES: DevService[] = [
     logPrefix: '[runner]',
     port: env => port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT'),
     otherPorts: env => [port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT')],
-    url: env => `ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')} (health ${localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/health')})`,
-    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/health'), expectStatus: 200, timeoutMs: 120_000 }),
+    url: env => `ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')} (ready ${localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/ready')})`,
+    // `/ready`, not `/health`: the health listener answers /health from process start, seconds before the
+    // engine's WebSocket listens (about 3.5 s since FND-07), and the seeds that follow (runner-fake-llm)
+    // connect to that socket. /ready answers 200 only once bootstrap and the session manager are done.
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/ready'), expectStatus: 200, timeoutMs: 120_000 }),
     dependsOn: ['fake-llm'],
     env: runnerEnv,
     secretFiles: ctx => [ctx.paths.runnerTokenFile],
@@ -313,9 +378,25 @@ export function devScript(repoRoot: string, packageDir: string): string | undefi
 
 export type Plan =
   | { kind: 'package'; cwd: string; command: string[] }
-  | { kind: 'command'; cwd: string; command: string[] }
+  /** `startTimeoutMs`: how long its first health check may take, when not the service's own `timeoutMs`. */
+  | { kind: 'command'; cwd: string; command: string[]; startTimeoutMs?: number }
   | { kind: 'stand-in'; cwd: string; command: string[]; prepare: string[][]; note: string }
   | { kind: 'skip'; reason: string }
+
+/**
+ * `--web=dist` builds the app before it serves it: `vite build` of about 7,900 modules plus the frames site
+ * takes 90 to 115 s on a 4-core machine (GitHub's Linux runners, a cloud container), more than the dev
+ * server's 90 s, which every Cloud CI security job ran into from 2026-12-02. A failed build ends the wait
+ * at once (the command exits), so only a build that hangs waits this long.
+ */
+export const WEB_DIST_START_TIMEOUT_MS = 360_000
+
+/** The health check that ends a service's start: its own, with the plan's start timeout when it has one. */
+export function startHealth(service: DevService, plan: Plan, env: Record<string, string>): Health | null {
+  const health = service.health(env)
+  if (!health || plan.kind !== 'command' || plan.startTimeoutMs === undefined) return health
+  return { ...health, timeoutMs: plan.startTimeoutMs }
+}
 
 /** How a service starts on this checkout (or why it does not). */
 export function planService(service: DevService, ctx: DevContext): Plan {

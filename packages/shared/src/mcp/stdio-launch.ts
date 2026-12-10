@@ -6,6 +6,10 @@
  * MCP servers, pages). In the cloud they start through the runner's command launcher (bubblewrap, the runner's
  * files hidden, no `NEXGILE_RUNNER_*` variable), in a folder of their own; with the forced mode on and no launcher
  * they do not start at all. On the desktop (no launcher, no forced mode) the spec comes back as it was.
+ *
+ * In the sandbox the home folder is read only and `/tmp` is the sandbox's own, so a server that installs its package
+ * on first start (`uvx`, `npx`) keeps its cache and tools there (`SANDBOX_TOOL_CACHE_ENV`, WEB-16 step 8) unless its
+ * own environment says otherwise.
  */
 
 import { mkdtempSync } from 'node:fs';
@@ -22,6 +26,21 @@ export interface StdioSpec {
 }
 
 export const MCP_NO_LAUNCHER_MESSAGE = 'Local MCP servers run only in the sandbox in the cloud, and the sandbox is not set up.';
+
+/**
+ * Where package runners keep their cache and tools inside the sandbox: its private `/tmp`, writable for the server
+ * and gone with the sandbox. `uv` and `uvx` follow the XDG folders; npm has its own variable.
+ */
+export const SANDBOX_TOOL_CACHE_ENV: Readonly<Record<string, string>> = {
+  XDG_CACHE_HOME: '/tmp/.cache',
+  XDG_DATA_HOME: '/tmp/.local/share',
+  npm_config_cache: '/tmp/.npm',
+};
+
+/** `env` with `SANDBOX_TOOL_CACHE_ENV` for each variable it does not set itself. */
+export function withSandboxToolCache(env: Record<string, string>): Record<string, string> {
+  return { ...SANDBOX_TOOL_CACHE_ENV, ...env };
+}
 
 let launchFolder: string | null = null;
 
@@ -46,7 +65,7 @@ export async function launchStdioServer(spec: StdioSpec, opts: { cwd?: string; s
     command: spec.command,
     args: spec.args,
     cwd: opts.cwd || ownFolder(),
-    env: spec.env,
+    env: withSandboxToolCache(spec.env),
     purpose: 'mcp',
     ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),
     // The transports put the process limits in front themselves

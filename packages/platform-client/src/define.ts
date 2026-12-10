@@ -17,13 +17,20 @@ export const HTTP_METHODS: readonly HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH
 /** Methods that change state: they need an audit action (or a reason why they change nothing) and CSRF checks. */
 export const UNSAFE_METHODS: readonly HttpMethod[] = ['POST', 'PUT', 'PATCH', 'DELETE']
 
-export type RouteAuth = 'public' | 'session' | 'session_or_token' | 'runner' | 'webhook' | 'operator'
+/**
+ * `oauth` (HND-06): only an OAuth access token for the route's resource (`/mcp` for a path under `/mcp`, else `/api`)
+ * holding one of the route's `scopes`; `session_or_token` routes also take one for `/api` (first-party clients).
+ */
+export type RouteAuth = 'public' | 'session' | 'session_or_token' | 'runner' | 'webhook' | 'operator' | 'oauth'
 
-export const ROUTE_AUTH_KINDS: readonly RouteAuth[] = ['public', 'session', 'session_or_token', 'runner', 'webhook', 'operator']
+export const ROUTE_AUTH_KINDS: readonly RouteAuth[] = ['public', 'session', 'session_or_token', 'runner', 'webhook', 'operator', 'oauth']
 
 /** Responses that are not one JSON body. Later issues use these kinds instead of inventing their own. */
 export type NonJsonResponse =
-  /** Handler returns `{ location }`; answered 302 after the binder checks the target (no open redirects). */
+  /**
+   * Handler returns `{ location }`; answered 302 (or the route's `status`, 303 for a redirect that must turn into a
+   * GET) after the binder checks the target (no open redirects).
+   */
   | { kind: 'redirect' }
   /** Handler returns `{ body: ReadableStream, contentType }` with one of these content types. */
   | { kind: 'stream'; contentTypes: readonly string[] }
@@ -69,14 +76,14 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   body?: z.ZodType<B>
   /** One JSON body by default; the other kinds are `NonJsonResponse`. */
   response: z.ZodType<R> | NonJsonResponse
-  /** Success status; 200 when not set (302 for redirects). */
-  status?: 200 | 201 | 202 | 204 | 302
+  /** Success status; 200 when not set (302 for redirects, which may give 303 instead). */
+  status?: 200 | 201 | 202 | 204 | 302 | 303
   auth: RouteAuth
   /** Whose data the route is about; `org` routes live under `/api/v1/orgs/:orgId`. */
   scope: RouteScope
   /** `Idempotency-Key` support: required on every `POST` answering 201 or 202. */
   idempotency?: RouteIdempotency
-  /** API token scopes (PLT-14). */
+  /** API token scopes (PLT-14) of a `session_or_token` route, or OAuth scopes (HND-06) of an `oauth` route or a `session_or_token` one. */
   scopes?: readonly string[]
   /**
    * A route on its way out (PLT-14 step 12): answers carry `Deprecation: @<unix seconds of since>` (RFC 9745),
@@ -88,6 +95,13 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   maxBodyBytes?: number
   /** Streamed raw body instead of JSON (no `body` schema): allowed content types and the time limit that replaces the 30 s default. */
   rawBody?: { contentTypes: readonly string[]; timeoutSeconds: number }
+  /**
+   * `'any'`: every origin may call it from a browser. Answers carry `Access-Control-Allow-Origin: *` without
+   * credentials, and the preflight answers any origin. Only for `auth: 'public'` routes, which read no cookie (the
+   * OAuth protocol endpoints and discovery documents of HND-06, which browser-based MCP clients call). Other routes
+   * answer CORS only to the exact origins of PLATFORM_ALLOWED_ORIGINS.
+   */
+  cors?: 'any'
 }
 
 export type AnyRouteDef = RouteDef<any, any, any, any>

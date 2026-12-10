@@ -8,17 +8,28 @@
 #   bash scripts/ci/linux-package-cell.sh <deb|rpm|pacman> <folder of build A> <folder of build B>
 #
 # Each folder holds Nexgile-Code-<arch>.<format> and a VERSION file; B also holds its
-# latest-linux*.yml. A folder may hold signing-key.asc, the public key of the key
-# that signed the .rpm: it is imported and `rpm -K` must pass.
+# latest-linux*.yml, and SHA256SUMS and SHA256SUMS.sig (DSK-15: signed with the run's
+# throwaway update key, which build A trusts unless it is the Release run's build). A
+# folder may hold signing-key.asc, the public key of the key that signed the .rpm: it is
+# imported and `rpm -K` must pass.
 #
 # Runs as root, with the repository (and its node_modules, installed on the same
 # architecture) as the current folder, `bun` on PATH and Node 22 in /opt/node/bin
 # (the workflow mounts both from the runner).
 #   CELL_E2E=auto|yes|no   auto (default): run the e2e test unless this
-#                          distribution has no Xvfb package (UBI), and say so
+#                          distribution has no Xvfb package, and say so
 #   CELL_SUMMARY           where to write the summary (default ./cell-summary.md)
 #   CELL_START_REPORT      where the e2e test writes packaged-start.json, the installed
 #                          app's cold start time (DSK-10; default: not written)
+#   CELL_UPDATE_EXPECT     empty (default): A updates itself to B; refused-signature: A
+#                          is the Release run's build, which holds only the release's
+#                          update keys, so it must refuse B (signed with a throwaway key)
+#                          and stay A; refused-hash: B's package was changed after its
+#                          SHA256SUMS was signed (and its feed with it), so A must refuse
+#                          it and stay A; refused-copied-list: the folder serves another
+#                          release's package with that release's own signed SHA256SUMS as
+#                          B, so A must refuse it and stay A (DSK-15; the job update-refusals
+#                          makes both folders with scripts/ci/update-variants.ts)
 #
 # docs/release.md "Linux packages" shows how to run one cell locally with Docker.
 set -euo pipefail
@@ -28,6 +39,8 @@ dir_a="${2:?folder of build A}"
 dir_b="${3:?folder of build B}"
 summary="${CELL_SUMMARY:-cell-summary.md}"
 want_e2e="${CELL_E2E:-auto}"
+update_expect="${CELL_UPDATE_EXPECT:-}"
+case "$update_expect" in ''|refused-signature|refused-hash|refused-copied-list) ;; *) echo "Unknown CELL_UPDATE_EXPECT $update_expect" >&2; exit 2 ;; esac
 export PATH="/opt/node/bin:$PATH"
 
 arch_name() { case "$(uname -m)" in x86_64) echo x64 ;; aarch64) echo arm64 ;; *) uname -m ;; esac; }
@@ -117,16 +130,58 @@ installed_version() {
 # as ~ into a .deb or .rpm and as _ into a .pacman (0.15.12-test.7 → 0.15.12~test.7)
 pm_version() { if [ "$format" = pacman ]; then echo "${1//-/_}"; else echo "${1//-/\~}"; fi; }
 
-say "$image ($(uname -m)): $format with $manager, A=$version_a, B=$version_b"
-if ! refresh; then
+# The mirrors failed, not the package: the summary says the cell was not tested, and it exits 3
+not_tested() {
   {
     echo "### $format on $image ($(uname -m))"
     echo
-    echo "**Not tested:** the distribution's package mirrors could not be reached, so nothing was installed (not a problem with the package; re-run the job)."
+    echo "**Not tested:** $1 (not a problem with the package; re-run the job)."
     echo
   } >> "$summary"
-  echo "The package lists could not be refreshed: the mirrors are unreachable" >&2
+  echo "Not tested: $1" >&2
   exit 3
+}
+
+# What apt, dnf and zypper print when a mirror fails while they download packages
+MIRROR_ERRORS='Failed to fetch|Unable to connect to|Temporary failure resolving|Could not resolve host|Curl error|Cannot download|Download \(curl\) error|Status code: 5[0-9][0-9]'
+
+# Install a package file with its dependencies. A mirror failing during the download is
+# retried twice (the lists refreshed between tries); returns 3 when it still fails.
+install_with_retry() {
+  local file="$1" attempt out
+  for attempt in 1 2 3; do
+    if out="$(install_package "$file" 2>&1)"; then printf '%s\n' "$out"; return 0; fi
+    printf '%s\n' "$out"
+    grep -qE "$MIRROR_ERRORS" <<<"$out" || return 1
+    echo "A mirror failed while the dependencies downloaded (try $attempt of 3)" >&2
+    if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); refresh || true; fi
+  done
+  return 3
+}
+
+say "$image ($(uname -m)): $format with $manager, A=$version_a, B=$version_b"
+refresh || not_tested "the distribution's package mirrors could not be reached, so nothing was installed"
+
+# UBI holds only part of RHEL's repositories: libnotify and xdg-utils, which the package needs
+# and every RHEL desktop has, are missing, and so is Xvfb. They come from AlmaLinux's BaseOS and
+# AppStream for the same RHEL release (rebuilt from RHEL's sources), ranked below UBI's own
+# repositories (a higher priority number), so a package UBI has still comes from UBI.
+if [ "$manager" = dnf ] && [ -f /etc/yum.repos.d/ubi.repo ]; then
+  rhel="$(. /etc/os-release && echo "${VERSION_ID%%.*}")"
+  say "UBI $rhel: AlmaLinux $rhel for the RHEL packages UBI leaves out"
+  for repo in BaseOS AppStream; do
+    cat <<REPO
+[almalinux-$repo]
+name=AlmaLinux $rhel $repo (RHEL $rhel packages that UBI leaves out)
+baseurl=https://repo.almalinux.org/almalinux/$rhel/$repo/\$basearch/os/
+gpgcheck=1
+gpgkey=https://repo.almalinux.org/almalinux/RPM-GPG-KEY-AlmaLinux-$rhel
+priority=100
+
+REPO
+  done > /etc/yum.repos.d/almalinux.repo
+  refresh || not_tested "AlmaLinux's repositories, which supply the RHEL packages UBI leaves out, could not be reached"
+  notes+=("UBI $rhel lacks libnotify, xdg-utils and Xvfb, which RHEL $rhel has: AlmaLinux $rhel supplied them")
 fi
 
 # The .rpm signature, checked the way a user installing by hand would
@@ -134,11 +189,17 @@ if [ "$format" = rpm ] && [ -f "$dir_a/signing-key.asc" ]; then
   say "rpm --import and rpm -K"
   rpm --import "$dir_a/signing-key.asc"
   [ -f "$dir_b/signing-key.asc" ] && rpm --import "$dir_b/signing-key.asc"
-  if out="$(rpm -K "$pkg_a" 2>&1)" && ! grep -q "NOT OK" <<<"$out"; then echo "$out"; notes+=("\`rpm -K\`: $out"); else fail "rpm -K: $out"; fi
+  # "digests OK" alone means this rpm sees no signature at all (rpm 4 and a package signed only in rpm 6's
+  # OPENPGP tag): an install by hand would not check it, and zypper refuses it
+  if out="$(rpm -K "$pkg_a" 2>&1)" && ! grep -q "NOT OK" <<<"$out" && grep -q "signatures OK" <<<"$out"; then echo "$out"; notes+=("\`rpm -K\`: $out")
+  else fail "rpm -K does not find a good signature on this distribution: $out"; fi
 fi
 
 say "Install $(basename "$pkg_a")"
-install_package "$pkg_a" || fail "the package manager could not install $(basename "$pkg_a")"
+install_rc=0
+install_with_retry "$pkg_a" || install_rc=$?
+[ "$install_rc" -ne 3 ] || not_tested "a mirror failed three times while the package's dependencies downloaded"
+[ "$install_rc" -eq 0 ] || fail "the package manager could not install $(basename "$pkg_a")"
 got="$(installed_version 2>/dev/null || true)"
 got_a="${got:-none}"
 [ "$got" = "$(pm_version "$version_a")" ] || fail "the package manager reports version '$got', expected '$(pm_version "$version_a")'"
@@ -149,7 +210,7 @@ installed_size="$(du -sh /opt/nexgile-code 2>/dev/null | cut -f1 || echo '?')"
 # electron-builder's after-install script adds the AppArmor profile only where AppArmor
 # runs (not in a container), so its removal is checked only when it was there
 if [ -e /etc/apparmor.d/nexgile-code ]; then apparmor="installed"; else apparmor="not installed (AppArmor is not running here)"; fi
-[ -e /usr/bin/nexgile-code ] || [ -L /usr/bin/nexgile-code ] || notes+=("no /usr/bin/nexgile-code command after the install")
+if [ -e /usr/bin/nexgile-code ]; then has_command=yes; else has_command=no; notes+=("no /usr/bin/nexgile-code command after the install"); fi
 
 # The e2e test needs Xvfb and the checkout's node_modules
 run_e2e=no
@@ -167,6 +228,25 @@ if [ "$want_e2e" != no ]; then
   fi
 fi
 
+# Chromium aborts at its first text ("SkFontMgr_FontConfigInterface ... Not implemented") when
+# fontconfig finds no font. A desktop always has fonts; a minimal image may have none (openSUSE
+# Leap's GTK pulls in no font), so the cell installs one there, as a desktop would have it.
+if [ "$run_e2e" = yes ] && command -v fc-list >/dev/null && [ -z "$(fc-list 2>/dev/null | head -n 1)" ]; then
+  say "A font for the e2e test (this image has none)"
+  font=""
+  case "$manager" in
+    apt) candidates="fonts-dejavu-core" ;;
+    zypper) candidates="dejavu-fonts noto-sans-fonts liberation-fonts" ;;
+    dnf|yum) candidates="dejavu-sans-fonts google-noto-sans-fonts liberation-sans-fonts" ;;
+    pacman) candidates="ttf-dejavu" ;;
+  esac
+  for candidate in $candidates; do
+    if install_tools "$candidate"; then font="$candidate"; break; fi
+  done
+  if [ -n "$font" ]; then notes+=("$image has no font: the cell installed $font before the e2e test, as a desktop has fonts")
+  else fail "$image has no font and none of $candidates could be installed, so the app cannot start"; fi
+fi
+
 e2e_result="not run"
 if [ "$run_e2e" = yes ]; then
   say "installed-package e2e test (with the update to $version_b)"
@@ -177,15 +257,23 @@ if [ "$run_e2e" = yes ]; then
      NEXGILE_E2E_PACKAGE_TYPE="$format" \
      NEXGILE_E2E_UPDATE_DIR="$dir_b" \
      NEXGILE_E2E_UPDATE_VERSION="$version_b" \
+     NEXGILE_E2E_UPDATE_EXPECT="$update_expect" \
      NEXGILE_PACKAGED_START_REPORT="${CELL_START_REPORT:-}" \
      bun run test:e2e installed-package --retries=0; then
     got="$(installed_version 2>/dev/null || true)"
-    e2e_result="passed, the package manager reports ${got:-no version} after the update"
-    [ "$got" = "$(pm_version "$version_b")" ] || fail "after the update the package manager reports '$got', expected '$(pm_version "$version_b")'"
+    if [ -n "$update_expect" ]; then
+      e2e_result="passed: the update was refused ($update_expect), the package manager still reports ${got:-no version}"
+      [ "$got" = "$(pm_version "$version_a")" ] || fail "after the refused update the package manager reports '$got', expected '$(pm_version "$version_a")'"
+    else
+      e2e_result="passed, the package manager reports ${got:-no version} after the update"
+      [ "$got" = "$(pm_version "$version_b")" ] || fail "after the update the package manager reports '$got', expected '$(pm_version "$version_b")'"
+    fi
   else
     e2e_result="failed"
     fail "the installed-package e2e test failed"
   fi
+  # rpm runs the old version's after-remove script after the new version's after-install
+  if [ "$has_command" = yes ] && [ ! -e /usr/bin/nexgile-code ]; then fail "/usr/bin/nexgile-code is gone after the update"; fi
   kill "$xvfb_pid" 2>/dev/null || true
 fi
 

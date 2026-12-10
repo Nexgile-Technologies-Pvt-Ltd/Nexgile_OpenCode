@@ -4,7 +4,8 @@
  * Displays user messages with right-aligned styling (spec §7.4 "User bubble"):
  * - bubble fill (5.5% foreground), radius 16, copy 15/24, 9/14px padding
  * - Max width 82% (90% in compact layouts)
- * - Markdown rendering for links and code
+ * - Markdown rendering for links and code; HTML the person typed shows as text, never as elements
+ *   (`rawHtml={false}`, WEB-05: in the cloud others read the same chat)
  * - Optional file attachments with thumbnails
  * - Content badges for @mentions (sources, skills)
  * - Pending/queued states (Electron only)
@@ -287,6 +288,7 @@ function renderContentWithBadges(
     return (
       <Markdown
         mode="minimal"
+        rawHtml={false}
         onUrlClick={onUrlClick}
         onFileClick={onFileClick}
         className={BUBBLE_MARKDOWN}
@@ -311,6 +313,7 @@ function renderContentWithBadges(
           <Markdown
             key={`text-${i}`}
             mode="minimal"
+            rawHtml={false}
             onUrlClick={onUrlClick}
             onFileClick={onFileClick}
             className={cn(BUBBLE_MARKDOWN, "inline [&_p]:inline")}
@@ -347,6 +350,7 @@ function renderContentWithBadges(
         <Markdown
           key="text-end"
           mode="minimal"
+          rawHtml={false}
           onUrlClick={onUrlClick}
           onFileClick={onFileClick}
           className={cn(BUBBLE_MARKDOWN, "inline [&_p]:inline")}
@@ -357,8 +361,9 @@ function renderContentWithBadges(
     }
   }
 
-  // Use <p> to match Markdown's block-level line-height behavior
-  return <p>{elements}</p>
+  // A block like Markdown's own; a <div>, since each text segment is a Markdown (a <div> holding <p>s), and a <p>
+  // may hold neither (React warns, and the HTML is invalid). The bubble's [&_p]:m-0 left the <p> no margin either.
+  return <div>{elements}</div>
 }
 
 export interface UserMessageBubbleProps {
@@ -629,6 +634,7 @@ export function UserMessageBubble({
               : (
                 <Markdown
                   mode="minimal"
+                  rawHtml={false}
                   onUrlClick={onUrlClick}
                   onFileClick={onFileClick}
                   className={BUBBLE_MARKDOWN}

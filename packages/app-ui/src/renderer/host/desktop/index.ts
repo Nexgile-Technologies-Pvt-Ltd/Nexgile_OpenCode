@@ -7,11 +7,11 @@
  */
 import type { ElectronAPI } from '../../../shared/types'
 import type { AppHost } from '../types'
-import { DESKTOP_CAPABILITIES, desktopFilesPlatform } from './capabilities'
+import { createDesktopCapabilities, desktopFilesPlatform } from './capabilities'
 import { createDesktopCrashReporter } from './crash'
 import { createDesktopLogger } from './logger'
 
-export { DESKTOP_CAPABILITIES, desktopFilesPlatform } from './capabilities'
+export { CLOUD_LIVE_VIEW_METHODS, DESKTOP_CAPABILITIES, createDesktopCapabilities, desktopFilesPlatform, isMethodOfferedInCloud } from './capabilities'
 export { createDesktopCrashReporter } from './crash'
 export { createDesktopLogger } from './logger'
 
@@ -20,7 +20,8 @@ export function createDesktopHost(): AppHost {
   if (!api) throw new Error('The desktop preload did not expose window.electronAPI')
   return {
     api,
-    capabilities: DESKTOP_CAPABILITIES,
+    // HND-05: they follow the window's workspace (a cloud workspace offers what RUN-10's table puts on the runner)
+    capabilities: createDesktopCapabilities(() => api.getActiveCloudWorkspace?.() ?? null),
     logger: createDesktopLogger(),
     crash: createDesktopCrashReporter(),
     filesPlatform: desktopFilesPlatform(),

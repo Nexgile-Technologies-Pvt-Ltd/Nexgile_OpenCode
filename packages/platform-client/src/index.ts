@@ -2,49 +2,102 @@
  * @nexgile/platform-client: the route table and typed client of apps/platform-api (browser-safe).
  *
  * - `ROUTES`, `RouteId` and the route definitions (`defineRoute`, `RouteDef`, PLT-01), with the route rules;
- * - `createPlatformClient` (`call` for JSON routes, `download` for streamed files), `PlatformApiError`, `paginate`;
+ * - `createPlatformClient` (`call` for JSON routes, `download` for streamed files, `events` for event streams), `PlatformApiError`, `paginate`;
  * - the common schemas (`Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`);
  * - organisation roles and what each may do (`ORG_ROLES`, `ROLE_ACTIONS`, PLT-04);
  * - `workspaceRpcUrl` and `GATEWAY_CLOSE_CODES` of the runner gateway (PLT-08);
  * - secrets and their name rules (`SECRET_ROUTES`, `secretNameProblem`) and the platform's public keys (`Jwks`, PLT-09);
  * - GitHub App installations and repositories (`GIT_ROUTES`, `REPOSITORY_ROUTES`, `GIT_INSTALL_ERRORS`, PLT-05);
  * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07);
+ * - the code index of a workspace's repositories (`CODE_INDEX_ROUTES`, `CODE_INDEX_STATES`, SAG-07);
  * - spec projects, members, repositories, specs, documents and activity (`SPECS_ROUTES`, `SPECS_ROLES`, SPC-01);
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
- * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14).
+ * - tracked suggestions on spec documents (`SPECS_SUGGESTIONS_ROUTES`, `SUGGESTION_LIMITS`, SPC-04);
+ * - agent jobs that draft or refine a spec document as suggestions (`SPECS_AGENT_JOB_ROUTES`, `AGENT_JOB_ERRORS`, SAG-01);
+ * - Ask the agent: a person's chats with the project's agent, with cited answers and proposals (`SPECS_AGENT_CHAT_ROUTES`, SAG-09);
+ * - the checks of a spec or a product document (`SPECS_CHECKS_ROUTES`, SPC-08);
+ * - threaded comments on spec documents (`SPECS_COMMENTS_ROUTES`, `COMMENT_LIMITS`, `commentMentions`, SPC-05);
+ * - approvals of a spec's phases (`SPECS_APPROVAL_ROUTES`, `ApprovalPolicy`, `APPROVAL_LIMITS`, SPC-07);
+ * - work items (`SPECS_WORK_ITEM_ROUTES`, `WorkItem`, `WORK_ITEM_LIMITS`, `WORK_ITEM_KEY_PATTERN`, SPC-10);
+ * - Run in cloud: a work item's cloud run as a thread in a workspace (`HANDOFF_ROUTES`, `CloudRun`, `CLOUD_RUN_ERRORS`, HND-02);
+ * - versions of spec documents: history, timeline and names (`SPECS_VERSIONS_ROUTES`, `VERSION_LIMITS`, SPC-06);
+ * - export of specs to a connected repository and downloads in its layout (`SPECS_REPO_ROUTES`, `REPO_SYNC_LIMITS`, SPC-13);
+ * - pull requests that follow work items: an item's pull requests, a project's settings, a re-scan (`SPECS_PRS_ROUTES`, SPC-12);
+ * - drift checks on pull requests: a project's drift settings, its checks and Retry (`SPECS_DRIFT_ROUTES`, SAG-06);
+ * - feedback and themes: a project's inbox, its public form, themes, links and Suggest themes' proposals (`SPECS_FEEDBACK_ROUTES`, SAG-05);
+ * - automations: a project's automations, their runs and the organisation's pause (`SPECS_AUTOMATIONS_ROUTES`, SAG-04);
+ * - the organisation's Skills Library: publish, review, install and what a desktop app loads (`SKILLS_LIBRARY_ROUTES`, `LibrarySkillList`, SAG-03);
+ * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
+ * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
+ * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
+ * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
+ * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
+ * - the Specs MCP endpoint (`MCP_ROUTES`, HND-01); its tools' schemas are in `@nexgile/platform-client/mcp-tools`.
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
 export * from './client.ts'
 export * from './define.ts'
 export * from './errors.ts'
 export * from './gateway.ts'
+export * from './legal.ts'
 export * from './pagination.ts'
 export * from './route-rules.ts'
 export * from './routes.ts'
 export * from './schemas/activity.ts'
+export * from './schemas/ai-settings.ts'
 export * from './schemas/audit.ts'
 export * from './schemas/auth.ts'
 export * from './schemas/billing.ts'
+export * from './schemas/code-index.ts'
 export * from './schemas/common.ts'
 export * from './schemas/file-transfers.ts'
 export * from './schemas/flags.ts'
 export * from './schemas/git.ts'
 export * from './schemas/git-connections.ts'
+export * from './schemas/handoff.ts'
 export * from './schemas/health.ts'
 export * from './schemas/invitations.ts'
 export * from './schemas/keys.ts'
+export * from './schemas/legal.ts'
 export * from './schemas/me.ts'
+export * from './schemas/mcp.ts'
 export * from './schemas/members.ts'
 export * from './schemas/notifications.ts'
 export * from './schemas/usage.ts'
 export * from './schemas/api-tokens.ts'
+export * from './schemas/oauth.ts'
 export * from './schemas/openapi.ts'
 export * from './schemas/objects.ts'
 export * from './schemas/orgs.ts'
+export * from './schemas/privacy.ts'
 export * from './schemas/repositories.ts'
 export * from './schemas/roles.ts'
 export * from './schemas/secrets.ts'
+export * from './schemas/source-sign-ins.ts'
 export * from './schemas/specs.ts'
 export * from './schemas/specs-collab.ts'
+export * from './schemas/specs-suggestions.ts'
+export * from './schemas/specs-project-docs.ts'
+export * from './schemas/specs-design-docs.ts'
+export * from './schemas/specs-agent-jobs.ts'
+export * from './schemas/specs-agent-chat.ts'
+export * from './schemas/specs-status-proposals.ts'
+export * from './schemas/specs-drift.ts'
+export * from './schemas/specs-feedback.ts'
+export * from './automations.ts'
+export * from './schemas/specs-automations.ts'
+export * from './schemas/specs-checks.ts'
+export * from './schemas/specs-comments.ts'
+export * from './schemas/specs-approvals.ts'
+export * from './schemas/specs-work-items.ts'
+export * from './schemas/specs-versions.ts'
+export * from './schemas/specs-repo.ts'
+export * from './schemas/specs-prs.ts'
+export * from './schemas/specs-views.ts'
+export * from './schemas/specs-attachments.ts'
+export * from './schemas/specs-knowledge.ts'
+export * from './skills-library.ts'
+export * from './schemas/specs-search.ts'
+export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

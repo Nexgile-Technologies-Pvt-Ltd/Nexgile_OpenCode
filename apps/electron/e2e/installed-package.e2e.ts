@@ -8,7 +8,8 @@
  *   xvfb-run -a bun run test:e2e installed-package
  *
  * Checks the app is the packaged build for this machine's architecture, knows
- * which package format it was installed from (so updates keep that format), and
+ * which package format it was installed from (so updates keep that format), that
+ * it carries its licences and notices and Settings opens them (DSK-14), and
  * that a chat works end to end through the bundled Bun, Pi agent server and
  * network interceptor. With DEEPSEEK_API_KEY set the chat goes to DeepSeek,
  * otherwise to a local fake model. Nothing may be written inside the install
@@ -20,22 +21,68 @@
  * it writes the same JSON to that file, which scripts/perf-report.ts shows in the job summary.
  * It has no budget until three releases have numbers (docs/quality.md "Trend report").
  *
- * With NEXGILE_E2E_UPDATE_DIR (a folder holding a newer build's packages and its
- * latest-linux*.yml) and NEXGILE_E2E_UPDATE_VERSION, it also updates the installed
+ * With NEXGILE_E2E_UPDATE_DIR (a folder holding a newer build's installers and its
+ * feeds, laid out like releases/latest/) and NEXGILE_E2E_UPDATE_VERSION, it also updates the installed
  * app from a local release server: the app must download the file of its own
- * package format and install it with the package manager (run as root, or with
- * sudo/pkexec available).
+ * package format and install it. NEXGILE_E2E_PACKAGE_TYPE names the format:
+ * deb, rpm or pacman (installed with the package manager: run as root, or with
+ * sudo/pkexec available; DSK-03), mac-zip (the app in ~/Applications, updated from
+ * latest-mac.yml's zip) or nsis (a Windows install, updated from latest.yml's
+ * installer) (DSK-05).
+ *
+ * DSK-05 (.github/workflows/update-e2e.yml, signed builds on macOS and Windows):
+ * - NEXGILE_E2E_UPDATE_CHECKS=1 also checks, on the installed version A, that a download failing its
+ *   checksum is refused, an unreachable release server is an error and a download cut off half-way installs
+ *   nothing (A after a restart), then that the chat made on A is still there on B and a new message goes
+ *   through the same endpoint without asking for the key.
+ * - NEXGILE_E2E_EXPECT_PUBLISHER_CHECK=1 (a signed Windows build) expects electron-updater's publisher check in
+ *   main.log ("Verifying signature"); the updater's lines of main.log are attached to every update test.
+ * - NEXGILE_E2E_UPDATE_EXPECT=refused-publisher runs only the DSK-05 refusal test: the installed app expects another
+ *   publisher than the one that signed the update, so the update is refused.
+ * - NEXGILE_E2E_ROLLOUT_SITE (a release site's URL, such as the local stack's release bucket) runs the staged rollout
+ *   test against a real site instead of the test's own server: B is published to its releases/latest/ and A to
+ *   releases/<A>/, and the test moves the rollout with rollout.ts on the bucket of the NEXGILE_RELEASES_S3_* settings
+ *   (docs/release.md "Rehearsing a release on the local stack").
+ * - NEXGILE_E2E_ROLLOUT_RECORD (a Markdown file) with NEXGILE_E2E_CAPTURE_ENVELOPES (the file of a running
+ *   `release-health.ts capture`, whose DSN A and B were built with) makes the rollout test DSK-16's launch rehearsal:
+ *   the install agrees to crash reports, B's numbers are read from the capture at each change and written to the
+ *   rollout record, and at 50% B reports an unhandled error, which the halt rules must turn into a halt (0%) before
+ *   the rollout goes on to 100% and back (docs/release.md "Rehearsing the launch").
+ * - NEXGILE_E2E_APPARMOR=1 (an installed .deb or .rpm on a host where AppArmor stops programs without a profile from
+ *   making user namespaces, as Ubuntu 24.04 does) checks the app's AppArmor profile: the app runs under it, a command
+ *   it starts may make a user namespace where the test runner may not, and with NEXGILE_E2E_CHROMIUM_SANDBOX=1 the
+ *   renderer runs in Chromium's sandbox, in a user namespace of its own (DSK-03).
+ * - NEXGILE_E2E_PACKAGE_TYPE=AppImage updates an AppImage (NEXGILE_E2E_APP_EXECUTABLE is the .AppImage file; without
+ *   FUSE, set APPIMAGE_EXTRACT_AND_RUN=1): electron-updater replaces the file with the new one.
+ *
+ * DSK-15: the update folder also holds SHA256SUMS and SHA256SUMS.sig, served from releases/latest/ and
+ * releases/<version>/; the app checks the download against them before it can be installed, and main.log must say the
+ * check passed. The update test also sets NEXGILE_UPDATE_URL to an http: host, which the installed app must ignore
+ * (and name in main.log), or it could not update from the local server.
+ * - NEXGILE_E2E_UPDATE_EXPECT=refused-signature runs only the DSK-15 refusal test: the installed app holds none of the
+ *   keys the update's list is signed with (a Release run's build against a test build B), so it must download the
+ *   update, refuse it, delete it and stay on its version (Linux and Windows; macOS's Squirrel.Mac takes the update
+ *   before the check ends, and its code signature is what protects it). refused-hash runs the same test for a package
+ *   changed after its list was signed, with its feed's sha512 changed to match (what someone who can change the release
+ *   host's files could do): electron-updater accepts the download and the app's check refuses it. refused-copied-list
+ *   runs it for another release's installers with that release's own signed list, served as this version (a replay of
+ *   an older package): every hash matches, the signed version does not. scripts/ci/update-variants.ts makes both folders.
  */
-import { execFileSync } from 'node:child_process'
-import { createReadStream, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { INSTALLED_APP } from './support/app'
+import { INSTALLED_APP, REPO_ROOT } from './support/app'
 import { setUpCustomEndpoint, sendMessage } from './support/custom-endpoint'
-import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { openSettingsPage } from './support/settings-dialog'
+import { enterWithoutConnection, transcriptMessage } from './support/setup'
+import { NOTICE_FILES, THIRD_PARTY_FILE, parseThirdPartyList } from '../../../scripts/licenses/collect'
+import { REQUIRED_NAMES } from '../../../scripts/release/check-notices'
 
 test.skip(!INSTALLED_APP, 'Set NEXGILE_E2E_APP_EXECUTABLE to the installed app to run these tests')
 
@@ -80,12 +127,45 @@ test('the installed package is the packaged app for this machine and knows its f
   expect(info.version).toBe(pkg.version)
 
   const expectedType = process.env.NEXGILE_E2E_PACKAGE_TYPE
-  if (expectedType) {
-    // electron-updater reads this to update with the same package manager
+  if (expectedType && expectedType !== 'mac-zip' && expectedType !== 'nsis') {
+    // electron-updater reads this to update a Linux install with the same package manager
     expect(readFileSync(join(info.resourcesPath, 'package-type'), 'utf-8').trim()).toBe(expectedType)
   }
   const updateConfig = readFileSync(join(info.resourcesPath, 'app-update.yml'), 'utf-8')
   expect(updateConfig).toContain('url: https://code.nexgile.com/releases/latest')
+  expect(pageErrors).toEqual([])
+})
+
+// DSK-14 (#441): every package carries the licences folder, and Settings > App > About > Open-source notices
+// opens it, checked on the installed app rather than the build output. linux-packages.yml runs this file on each
+// supported distribution after installing with its package manager; windows-signing.yml (windows-latest and
+// windows-11-arm, installed with the NSIS installer) and linux-packages.yml's AppArmor job pick it by its title's
+// start, "the installed package is the packaged app".
+test('the installed package is the packaged app with its licences and notices, and Settings opens them (DSK-14)', async ({ launch }) => {
+  const { app, window, pageErrors } = await launch()
+  const { resourcesPath, electronVersion } = await app.evaluate(() =>
+    ({ resourcesPath: process.resourcesPath, electronVersion: process.versions.electron }))
+  const folder = join(resourcesPath, 'licenses')
+  for (const file of NOTICE_FILES) expect(statSync(join(folder, file)).size, `licenses/${file}`).toBeGreaterThan(0)
+  expect(readFileSync(join(folder, 'NOTICE'), 'utf-8')).toContain(THIRD_PARTY_FILE)
+
+  const sections = parseThirdPartyList(readFileSync(join(folder, THIRD_PARTY_FILE), 'utf-8'))
+  const names = new Set(sections.map(section => section.name))
+  const programs = (JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'licenses', 'binaries.json'), 'utf-8')) as Array<{ name: string }>)
+    .map(program => program.name)
+  expect([...REQUIRED_NAMES, ...programs].filter(name => !names.has(name))).toEqual([])
+  // The list describes this build: its Electron is the one running
+  expect(sections.find(section => section.name === 'electron')?.version).toBe(electronVersion)
+
+  await enterWithoutConnection(window)
+  await openSettingsPage(window, 'App')
+  const button = window.getByTestId('open-source-notices-show')
+  await button.scrollIntoViewIfNeeded()
+  await expect(window.getByText('Open-source notices', { exact: true })).toBeVisible()
+  // In end-to-end runs the handler checks the folder instead of opening a file manager window
+  await button.click()
+  await expect(button).toBeEnabled()
+  await expect(window.getByTestId('open-source-notices-error')).toHaveCount(0)
   expect(pageErrors).toEqual([])
 })
 
@@ -112,6 +192,82 @@ test('chats through the installed app without writing into the install folder', 
   expect(changed).toEqual([])
 })
 
+
+// ─── AppArmor's user namespace rule (Ubuntu 24.04+, DSK-03) ─────────────────────────────────────────────────────────
+
+const APPARMOR = process.env.NEXGILE_E2E_APPARMOR === '1'
+
+/** `unshare --user --map-root-user true`: whether this process (and so its AppArmor profile) may make a user namespace. */
+function userNamespaceAllowed(run: (cmd: string, args: string[]) => { status: number | null }): boolean {
+  return run('unshare', ['--user', '--map-root-user', 'true']).status === 0
+}
+
+test('under AppArmor\'s user namespace rule the installed app runs in its profile, and its sandboxes start (DSK-03)', async ({ launch }) => {
+  test.skip(!APPARMOR || process.platform !== 'linux', 'Set NEXGILE_E2E_APPARMOR=1 on Linux with AppArmor (Ubuntu 24.04+) and an installed .deb or .rpm')
+  // The host blocks user namespaces for programs without a profile, and the test runner has none
+  expect(readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf-8').trim()).toBe('1')
+  expect(userNamespaceAllowed((cmd, args) => spawnSync(cmd, args, { stdio: 'ignore' }))).toBe(false)
+
+  const { app, pageErrors } = await launch()
+  const inApp = await app.evaluate(({ app, BrowserWindow }) => {
+    const cp = process.getBuiltinModule('node:child_process') as typeof import('node:child_process')
+    const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs')
+    const window = BrowserWindow.getAllWindows()[0]!
+    const renderer = window.webContents.getOSProcessId()
+    return {
+      label: fs.readFileSync('/proc/self/attr/current', 'utf-8').replace(/\0/g, '').trim(),
+      exe: process.execPath,
+      unshare: cp.spawnSync('unshare', ['--user', '--map-root-user', 'true'], { stdio: 'ignore' }).status,
+      noSandboxSwitch: app.commandLine.hasSwitch('no-sandbox'),
+      mainUserNs: fs.readlinkSync('/proc/self/ns/user'),
+      rendererUserNs: fs.readlinkSync(`/proc/${renderer}/ns/user`),
+    }
+  })
+  // The package's profile (apps/electron/build/linux/apparmor-profile), attached by its path
+  expect(inApp.label).toBe('nexgile-code (unconfined)')
+  // What the app starts stays under it, so the agent sandbox (bubblewrap) may make its namespaces
+  expect(inApp.unshare).toBe(0)
+  if (process.env.NEXGILE_E2E_CHROMIUM_SANDBOX === '1') {
+    // Chromium's own sandbox: the renderer is in a user namespace of its own
+    expect(inApp.noSandboxSwitch).toBe(false)
+    expect(inApp.rendererUserNs).not.toBe(inApp.mainUserNs)
+  }
+  console.log(`AppArmor: ${inApp.exe} runs as "${inApp.label}"; unshare --user from the app: allowed, from the test runner: refused; renderer user namespace ${inApp.rendererUserNs}, main ${inApp.mainUserNs}`)
+  expect(pageErrors).toEqual([])
+})
+
+// ─── Updates: Linux packages (DSK-03), the macOS zip and the Windows installer (DSK-05) ──────────
+
+const UPDATE_DIR = process.env.NEXGILE_E2E_UPDATE_DIR?.trim()
+const UPDATE_VERSION = process.env.NEXGILE_E2E_UPDATE_VERSION?.trim()
+const PACKAGE_TYPE = process.env.NEXGILE_E2E_PACKAGE_TYPE?.trim()
+/**
+ * DSK-05 (update-e2e.yml): before updating, the installed app refuses a download that fails its checksum, reports an
+ * unreachable release server as an error and survives a download cut off half-way; it chats before the update, and
+ * after it the chat is still there and a new message goes through the same endpoint.
+ */
+const UPDATE_CHECKS = process.env.NEXGILE_E2E_UPDATE_CHECKS === '1'
+/** DSK-05: the installed app expects another publisher than the one that signed the update (Windows), so it refuses it. */
+const EXPECT_REFUSED_PUBLISHER = process.env.NEXGILE_E2E_UPDATE_EXPECT === 'refused-publisher'
+/** DSK-05: the installed app has a publisherName (a signed Windows build), so the updater log shows the check. */
+const EXPECT_PUBLISHER_CHECK = process.env.NEXGILE_E2E_EXPECT_PUBLISHER_CHECK === '1'
+/** DSK-15: why the installed app must refuse the update: its list is signed with a key it does not hold, or the package
+ * no longer matches its signed list. */
+const REFUSED_CHECK_REASONS: Record<string, string> = {
+  'refused-signature': 'signature-invalid',
+  'refused-hash': 'hash-mismatch',
+  'refused-copied-list': 'signature-invalid',
+}
+const EXPECT_REFUSED_CHECK = REFUSED_CHECK_REASONS[process.env.NEXGILE_E2E_UPDATE_EXPECT ?? '']
+/** DSK-15: an http: update host that is not this computer: the installed app must ignore it (never resolves). */
+const IGNORED_UPDATE_URL = 'http://update-host.invalid/releases'
+
+const API_KEY = 'sk-e2e-test-key'
+const PROMPT_ON_A = 'This message was sent before the update.'
+const ANSWER_ON_A = 'ANSWERED-BEFORE-THE-UPDATE'
+const PROMPT_ON_B = 'This message was sent after the update.'
+const ANSWER_ON_B = 'ANSWERED-AFTER-THE-UPDATE'
+
 /** Version of the installed nexgile-code package, from the system package database. */
 function installedPackageVersion(type: string): string {
   switch (type) {
@@ -131,56 +287,596 @@ function packageManagerVersion(version: string, type: string): string {
   return version.replace(/-/g, type === 'pacman' ? '_' : '~')
 }
 
-const UPDATE_DIR = process.env.NEXGILE_E2E_UPDATE_DIR?.trim()
-const UPDATE_VERSION = process.env.NEXGILE_E2E_UPDATE_VERSION?.trim()
+/** An AppImage's version: X-AppImage-Version of the desktop entry inside it (electron-builder writes the full version). */
+function appImageVersion(appImage: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'nexgile-appimage-'))
+  try {
+    execFileSync(appImage, ['--appimage-extract', '*.desktop'], { cwd: dir, stdio: 'ignore' })
+    const root = join(dir, 'squashfs-root')
+    const desktop = readdirSync(root).find(name => name.endsWith('.desktop'))
+    const version = desktop ? /^X-AppImage-Version=(.+)$/m.exec(readFileSync(join(root, desktop), 'utf-8'))?.[1]?.trim() : undefined
+    if (!version) throw new Error(`${appImage} has no X-AppImage-Version`)
+    return version
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
 
-test('updates itself in the package format it was installed with', async ({ launch }) => {
-  test.skip(!UPDATE_DIR || !UPDATE_VERSION || !process.env.NEXGILE_E2E_PACKAGE_TYPE, 'Set NEXGILE_E2E_UPDATE_DIR, NEXGILE_E2E_UPDATE_VERSION and NEXGILE_E2E_PACKAGE_TYPE')
-  const type = process.env.NEXGILE_E2E_PACKAGE_TYPE!
-  test.setTimeout(600_000)
+/** macOS: CFBundleShortVersionString of the installed bundle (electron-builder writes the full version there). */
+function bundleVersion(): string {
+  const plist = join(dirname(dirname(INSTALLED_APP!)), 'Info.plist')
+  return execFileSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', plist], { encoding: 'utf-8' }).trim()
+}
 
-  // A local stand-in for code.nexgile.com: releases/latest/ serves UPDATE_DIR.
-  const requests: string[] = []
-  const server = createServer((req, res) => {
+/**
+ * Windows: DisplayVersion of the uninstall entry of this install (the NSIS installer writes `${VERSION}` there,
+ * under HKCU for a per-user install), else the executable's product version.
+ */
+function windowsInstalledVersion(): string {
+  const script = [
+    "$dir = $env:NEXGILE_E2E_INSTALL_DIR.TrimEnd('\\')",
+    "$keys = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*')",
+    "$entries = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Nexgile Code*' })",
+    "$own = @($entries | Where-Object { $_.InstallLocation -and ($_.InstallLocation.Trim('\"').TrimEnd('\\') -ieq $dir) })",
+    '$entry = if ($own.Count) { $own[0] } elseif ($entries.Count) { $entries[0] } else { $null }',
+    'if ($entry -and $entry.DisplayVersion) { $entry.DisplayVersion } else { (Get-Item -LiteralPath $env:NEXGILE_E2E_APP_EXECUTABLE).VersionInfo.ProductVersion }',
+  ].join('; ')
+  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf-8',
+    env: { ...process.env, NEXGILE_E2E_INSTALL_DIR: dirname(INSTALLED_APP!) },
+  }).trim()
+}
+
+/** What an install of one package format reads and downloads, and how it reports its version. */
+interface PackageUpdate {
+  /** The feed this architecture reads in releases/latest/. */
+  feed: string
+  /** The one installer it may download. */
+  installer: string
+  /** The installed version, as the system reports it. */
+  installedVersion(): string
+  /** `version` in the form installedVersion() gives it. */
+  shown(version: string): string
+}
+
+const LINUX_PACKAGE_TYPES = ['deb', 'rpm', 'pacman']
+
+function packageUpdate(type: string): PackageUpdate {
+  const arch = process.arch
+  if (LINUX_PACKAGE_TYPES.includes(type)) {
+    return {
+      feed: arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${arch}.yml`,
+      installer: `Nexgile-Code-${arch}.${type}`,
+      installedVersion: () => installedPackageVersion(type),
+      shown: version => packageManagerVersion(version, type),
+    }
+  }
+  // electron-updater downloads the new AppImage and puts it in place of the running one ($APPIMAGE)
+  if (type === 'AppImage') {
+    return {
+      feed: arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${arch}.yml`,
+      installer: `Nexgile-Code-${arch}.AppImage`,
+      installedVersion: () => appImageVersion(INSTALLED_APP!),
+      shown: version => version,
+    }
+  }
+  // macOS updates from the zip (Squirrel.Mac swaps the bundle), never the .dmg
+  if (type === 'mac-zip') return { feed: 'latest-mac.yml', installer: `Nexgile-Code-${arch}.zip`, installedVersion: bundleVersion, shown: v => v }
+  // Windows runs the NSIS installer of its own architecture, in the install mode it was installed with
+  if (type === 'nsis') return { feed: 'latest.yml', installer: `Nexgile-Code-${arch}.exe`, installedVersion: windowsInstalledVersion, shown: v => v }
+  throw new Error(`Unknown package type ${type}: deb, rpm, pacman, AppImage, mac-zip or nsis`)
+}
+
+/** The installed version, or why it could not be read (a package manager or installer may be half-way). */
+function installedVersionNow(pkg: PackageUpdate): string {
+  try {
+    return pkg.installedVersion()
+  } catch (error) {
+    return `unreadable: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`
+  }
+}
+
+/** How the release server answers a download of the installer. */
+type ServeMode = 'whole' | 'corrupt' | 'cut'
+
+interface UpdateServer {
+  url: string
+  /** Paths requested so far (without query strings). */
+  requests: string[]
+  /** How each download of the installer was answered. */
+  installerServes: ServeMode[]
+  /** whole; corrupt: one byte changed (same size, wrong sha512); cut: the connection drops after half of it. */
+  mode: ServeMode
+  /** Stop answering: the release host is unreachable. */
+  stop(): Promise<void>
+  /** Answer again, on the same port. */
+  start(): Promise<void>
+}
+
+/**
+ * A local stand-in for code.nexgile.com: releases/latest/ and releases/<version>/ (where the app reads the signed
+ * SHA256SUMS of the version it installs, DSK-15) serve `dir`.
+ */
+async function startUpdateServer(dir: string, installer: string, version: string): Promise<UpdateServer> {
+  let http: Server | null = null
+  let port = 0
+  const folders = ['/releases/latest/', `/releases/${version}/`]
+  const handle = (req: IncomingMessage, res: ServerResponse) => {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]!)
-    requests.push(path)
-    const name = path.startsWith('/releases/latest/') ? path.slice('/releases/latest/'.length) : ''
-    const file = name && !name.includes('/') ? join(UPDATE_DIR!, name) : ''
+    server.requests.push(path)
+    const folder = folders.find(prefix => path.startsWith(prefix))
+    const name = folder ? path.slice(folder.length) : ''
+    const file = name && !/[\\/]/.test(name) ? join(dir, name) : ''
     let size = 0
     try { size = file ? statSync(file).size : 0 } catch { size = 0 }
     if (!size) { res.writeHead(404); res.end('not found'); return }
+    const mode: ServeMode = name === installer ? server.mode : 'whole'
+    if (name === installer) server.installerServes.push(mode)
     res.writeHead(200, { 'content-length': String(size) })
-    createReadStream(file).pipe(res)
-  })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  const siteUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    if (mode === 'corrupt') {
+      const data = readFileSync(file)
+      data[data.length - 2] = data[data.length - 2]! ^ 0x01
+      res.end(data)
+    } else if (mode === 'cut') {
+      // The connection drops half-way, as on a train or a flaky Wi-Fi
+      const half = createReadStream(file, { end: Math.floor(size / 2) - 1 })
+      half.on('end', () => setTimeout(() => res.socket?.destroy(), 100))
+      half.pipe(res, { end: false })
+    } else {
+      createReadStream(file).pipe(res)
+    }
+  }
+  const server: UpdateServer = {
+    url: '',
+    requests: [],
+    installerServes: [],
+    mode: 'whole',
+    stop: () => new Promise<void>(resolve => {
+      const running = http
+      http = null
+      if (!running) { resolve(); return }
+      running.closeAllConnections()
+      running.close(() => resolve())
+    }),
+    start: () => new Promise<void>((resolve, reject) => {
+      const next = createServer(handle)
+      next.once('error', reject)
+      next.listen(port, '127.0.0.1', () => {
+        port = (next.address() as AddressInfo).port
+        http = next
+        resolve()
+      })
+    }),
+  }
+  await server.start()
+  server.url = `http://127.0.0.1:${port}`
+  return server
+}
+
+/**
+ * Stop every running copy of the installed app. After installing, the updater starts the new version itself: on macOS
+ * and Windows with the user's own profile, on Linux (app.relaunch) with the test's; the test starts it on its profile.
+ */
+function stopInstalledApp(): void {
+  try {
+    if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/T', '/IM', basename(INSTALLED_APP!)], { stdio: 'ignore' })
+    else execFileSync('pkill', ['-KILL', '-f', INSTALLED_APP!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')], { stdio: 'ignore' })
+  } catch {
+    // None was running (taskkill exits 128, pkill 1)
+  }
+}
+
+/** The updater starts the new version a moment after installing it: keep stopping it for a while. */
+async function stopRelaunchedApp(): Promise<void> {
+  const until = Date.now() + 20_000
+  while (Date.now() < until) {
+    stopInstalledApp()
+    await new Promise(resolve => setTimeout(resolve, 2_000))
+  }
+}
+
+/** The settings page's update controls (Settings > App must be open). */
+function updateControls(window: Page) {
+  const dialog = window.getByRole('dialog')
+  return {
+    checkNow: () => dialog.getByRole('button', { name: 'Check Now' }).click(),
+    restart: window.getByRole('button', { name: `Restart to Update to v${UPDATE_VERSION}` }),
+    failed: dialog.getByRole('alert').filter({ hasText: 'Update failed:' }),
+    notVerified: dialog.getByRole('alert').filter({ hasText: 'This update could not be verified, so it was not installed.' }),
+  }
+}
+
+/**
+ * Attach the updater's lines of main.log (electron-updater writes there, not to the console) and print its signature
+ * lines and the app's check of the download (DSK-15: its result and how long it took).
+ */
+async function attachUpdaterLog(testInfo: TestInfo, file: string): Promise<string> {
+  const text = file && existsSync(file) ? readFileSync(file, 'utf-8') : ''
+  const lines = text.split(/\r?\n/).filter(line => /updat|signature|publisher|sha512|checksum|NEXGILE_\w+_URL/i.test(line))
+  await testInfo.attach('updater-main.log', { body: lines.slice(-500).join('\n') || '(no updater lines)', contentType: 'text/plain' })
+  for (const line of lines.filter(l => /signature|publisher|verified/i.test(l))) console.log(`[main.log] ${line}`)
+  return text
+}
+
+/** The fake model answers each prompt with its own marker, so a test sees which message was answered. */
+function answerByPrompt(body: unknown) {
+  const prompt = lastUserText(body)
+  if (prompt.includes(PROMPT_ON_A)) return { content: ANSWER_ON_A }
+  if (prompt.includes(PROMPT_ON_B)) return { content: ANSWER_ON_B }
+  return undefined
+}
+
+test('updates itself in the package format it was installed with', async ({ launch }, testInfo) => {
+  test.skip(!UPDATE_DIR || !UPDATE_VERSION || !PACKAGE_TYPE, 'Set NEXGILE_E2E_UPDATE_DIR, NEXGILE_E2E_UPDATE_VERSION and NEXGILE_E2E_PACKAGE_TYPE')
+  test.skip(EXPECT_REFUSED_PUBLISHER, 'NEXGILE_E2E_UPDATE_EXPECT=refused-publisher: this update must be refused (DSK-05 refusal test)')
+  test.skip(!!EXPECT_REFUSED_CHECK, `NEXGILE_E2E_UPDATE_EXPECT=${process.env.NEXGILE_E2E_UPDATE_EXPECT}: this update must be refused (DSK-15 refusal test)`)
+  test.setTimeout(UPDATE_CHECKS ? 1_500_000 : 600_000)
+  const pkg = packageUpdate(PACKAGE_TYPE!)
+  const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
+  // With the checks, the launch's own update check must not fetch a good copy first (a cached download is reused)
+  server.mode = UPDATE_CHECKS ? 'corrupt' : 'whole'
+  // DSK-15: the packaged app ignores an http: update host that is not this computer, so it updates from the site
+  const env = { NEXGILE_SITE_URL: server.url, NEXGILE_UPDATE_URL: IGNORED_UPDATE_URL }
+  let logFile = ''
+  let sentinel = ''
 
   try {
-    const { app, window } = await launch({ env: { NEXGILE_SITE_URL: siteUrl } })
+    let { app, window } = await launch({ env })
+    const versionA = await app.evaluate(({ app }) => app.getVersion())
+    logFile = join(await app.evaluate(({ app }) => app.getPath('logs')), 'main.log')
+    llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model', respond: answerByPrompt })
+    await setUpCustomEndpoint(window, llm.baseUrl, 'fake-model', API_KEY)
+
+    if (UPDATE_CHECKS) {
+      expect(installedVersionNow(pkg)).toBe(pkg.shown(versionA))
+      await test.step('on version A: a chat with one answered message', async () => {
+        await sendMessage(window, PROMPT_ON_A)
+        await expect(transcriptMessage(window, ANSWER_ON_A)).toBeVisible({ timeout: 120_000 })
+      })
+      if (process.platform === 'win32') {
+        // The uninstaller an update runs must keep the app's data folder (deleteAppDataOnUninstall skips updates)
+        const appData = await app.evaluate(({ app }) => ({ root: app.getPath('appData'), name: app.getName() }))
+        mkdirSync(join(appData.root, appData.name), { recursive: true })
+        sentinel = join(appData.root, appData.name, 'update-e2e-sentinel.txt')
+        writeFileSync(sentinel, 'kept across updates')
+      }
+    }
+
+    await openSettingsPage(window, 'App')
+    let ui = updateControls(window)
+
+    if (UPDATE_CHECKS) {
+      await test.step('a download that fails its checksum is never installed', async () => {
+        await ui.checkNow()
+        await expect.poll(() => server.installerServes, { timeout: 120_000 }).toContain('corrupt')
+        await expect(ui.failed).toContainText(/sha512|checksum/i, { timeout: 180_000 })
+        await expect(ui.restart).toHaveCount(0)
+      })
+
+      await test.step('an unreachable release server is an error, not "up to date"', async () => {
+        await server.stop()
+        await ui.checkNow()
+        await expect(window.getByText('Failed to check for updates').first()).toBeVisible({ timeout: 60_000 })
+        await expect(window.getByText("You're up to date")).toHaveCount(0)
+        await expect(ui.restart).toHaveCount(0)
+      })
+
+      await test.step('a download cut off half-way is an error, and quitting installs nothing', async () => {
+        server.mode = 'cut'
+        await server.start()
+        const served = server.installerServes.length
+        await ui.checkNow()
+        await expect.poll(() => server.installerServes.slice(served), { timeout: 120_000 }).toContain('cut')
+        await expect(ui.failed).toBeVisible({ timeout: 180_000 })
+        await expect(ui.failed).not.toContainText('ERR_CONNECTION_REFUSED')
+        await expect(ui.restart).toHaveCount(0)
+        await app.close()
+        // Nothing complete was downloaded, so the quit (autoInstallOnAppQuit) installs nothing
+        await new Promise(resolve => setTimeout(resolve, 10_000))
+        expect(installedVersionNow(pkg)).toBe(pkg.shown(versionA))
+      })
+
+      await test.step('the next launch is still version A', async () => {
+        ;({ app, window } = await launch({ env }))
+        expect(await app.evaluate(({ app }) => app.getVersion())).toBe(versionA)
+        await openSettingsPage(window, 'App')
+        ui = updateControls(window)
+      })
+      server.mode = 'whole'
+    }
+
+    await test.step(`Check Now downloads ${UPDATE_VERSION}`, async () => {
+      await ui.checkNow()
+      await expect(ui.restart).toBeVisible({ timeout: 300_000 })
+    })
+
+    // It fetched this architecture's feed and the installer of its own format, nothing else
+    expect(server.requests).toContain(`/releases/latest/${pkg.feed}`)
+    const downloads = server.requests.filter(r => /\.(AppImage|deb|rpm|pacman|zip|exe|dmg)$/.test(r))
+    expect([...new Set(downloads)]).toEqual([`/releases/latest/${pkg.installer}`])
+    // and checked it against the version's signed SHA256SUMS before offering it (DSK-15)
+    expect(server.requests).toEqual(expect.arrayContaining([`/releases/${UPDATE_VERSION}/SHA256SUMS`, `/releases/${UPDATE_VERSION}/SHA256SUMS.sig`]))
+
+    await test.step(`Restart to Update installs ${UPDATE_VERSION}`, async () => {
+      // Restart: electron-updater installs the update and quits. On Linux the package manager (dpkg, dnf, zypper
+      // or pacman) runs synchronously in the main process, which then answers nothing, so the click may never be
+      // acknowledged; on macOS Squirrel.Mac swaps the bundle after the quit, on Windows the NSIS installer runs. The
+      // app closing and the installed version are what count.
+      const closed = app.waitForEvent('close', { timeout: 300_000 })
+      const clicked = ui.restart.click({ timeout: 300_000 }).catch(() => undefined)
+      await closed
+      await clicked
+      await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(UPDATE_VERSION!))
+    })
+
+    if (UPDATE_CHECKS) {
+      await stopRelaunchedApp()
+      await test.step(`the restarted app is ${UPDATE_VERSION}, keeps A's chat and answers through the same endpoint`, async () => {
+        const b = await launch({ env })
+        expect(await b.app.evaluate(({ app }) => app.getVersion())).toBe(UPDATE_VERSION)
+        await expect(b.window.getByRole('heading', { name: 'Choose your provider' })).toHaveCount(0)
+        await b.window.locator('[data-session-id] > button').first().click()
+        await expect(transcriptMessage(b.window, PROMPT_ON_A)).toBeVisible()
+        await expect(transcriptMessage(b.window, ANSWER_ON_A)).toBeVisible()
+        const before = llm!.requests.length
+        await sendMessage(b.window, PROMPT_ON_B)
+        await expect(transcriptMessage(b.window, ANSWER_ON_B)).toBeVisible({ timeout: 120_000 })
+        await expect(b.window.locator('#api-key')).toHaveCount(0)
+        const onB = llm!.requests.slice(before).find(r => r.body?.stream === true && lastUserText(r.body).includes(PROMPT_ON_B))
+        expect(onB?.headers.authorization).toBe(`Bearer ${API_KEY}`)
+        if (sentinel) expect(existsSync(sentinel)).toBe(true)
+        expect(b.pageErrors).toEqual([])
+      })
+    }
+
+    const log = await attachUpdaterLog(testInfo, logFile)
+    if (EXPECT_PUBLISHER_CHECK && process.platform === 'win32') {
+      // electron-updater checked the installer's Authenticode publisher against app-update.yml's publisherName
+      expect(log).toContain('Verifying signature')
+    }
+    // DSK-15: the app's own check passed, and the http: update host was ignored by name
+    expect(log).toContain(`Update ${UPDATE_VERSION} verified: ${pkg.installer} matches the signed SHA256SUMS`)
+    expect(log).toContain('NEXGILE_UPDATE_URL is ignored')
+    expect(log).not.toContain('update-host.invalid')
+  } finally {
+    if (!testInfo.attachments.some(a => a.name === 'updater-main.log')) await attachUpdaterLog(testInfo, logFile).catch(() => '')
+    if (sentinel) rmSync(sentinel, { force: true })
+    await server.stop()
+  }
+})
+
+// ─── A staged rollout on a real release site (DSK-05) ─────────────────────────────────────────────────────────────
+
+const ROLLOUT_SITE = process.env.NEXGILE_E2E_ROLLOUT_SITE?.trim().replace(/\/+$/, '')
+/** electron-updater places an install by the last four bytes of <userData>/.updaterId: 0x4ccccccd is just past 0.3 */
+const STAGING_ID_AT_30 = '6c2f1a0e-5d7b-4e0a-8f00-00004ccccccd'
+
+/** rollout.ts, as the Rollout workflow runs it, on the bucket of the NEXGILE_RELEASES_S3_* settings. */
+function rollout(...args: string[]): string {
+  const summary = join(tmpdir(), `nexgile-rollout-summary-${process.pid}.md`)
+  try {
+    return execFileSync('bun', [join(REPO_ROOT, 'scripts', 'release', 'rollout.ts'), UPDATE_VERSION!, ...args, '--summary', summary], { cwd: REPO_ROOT, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] })
+  } catch (error) {
+    const e = error as { stdout?: string; stderr?: string }
+    throw new Error(`rollout.ts ${args.join(' ')} failed:\n${e.stdout ?? ''}${e.stderr ?? ''}`)
+  } finally {
+    rmSync(summary, { force: true })
+  }
+}
+
+// DSK-16's launch rehearsal: the rollout record and the capture endpoint's numbers
+const ROLLOUT_RECORD = process.env.NEXGILE_E2E_ROLLOUT_RECORD?.trim() || undefined
+const CAPTURE_ENVELOPES = process.env.NEXGILE_E2E_CAPTURE_ENVELOPES?.trim() || undefined
+
+function releaseHealthCli(...args: string[]): string {
+  try {
+    return execFileSync('bun', [join(REPO_ROOT, 'scripts', 'release', 'release-health.ts'), ...args], { cwd: REPO_ROOT, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] })
+  } catch (error) {
+    const e = error as { stdout?: string; stderr?: string }
+    throw new Error(`release-health.ts ${args.join(' ')} failed:\n${e.stdout ?? ''}${e.stderr ?? ''}`)
+  }
+}
+
+/** Appends a row for B to the rollout record, with B's numbers from the capture (nothing outside the rehearsal). */
+function recordChange(change: string[], reason: string): void {
+  if (!ROLLOUT_RECORD || !CAPTURE_ENVELOPES) return
+  console.log(releaseHealthCli('record', '--file', ROLLOUT_RECORD, '--version', UPDATE_VERSION!, ...change, '--reason', reason, '--envelopes', CAPTURE_ENVELOPES, '--source', 'capture endpoint (rehearsal)').trim())
+}
+
+/** B's release health and the halt rules' decision, read from the capture. */
+function releaseHealthNow(): { sessions: number; crashed: number; users: number; halt: boolean; reasons: string[] } {
+  return JSON.parse(releaseHealthCli('health', '--release', UPDATE_VERSION!, '--envelopes', CAPTURE_ENVELOPES!, '--json'))
+}
+
+/** What the site's releases/latest/ feed for this install serves now. */
+async function servedFeed(feed: string): Promise<{ version: string; staging: number | null }> {
+  const response = await fetch(`${ROLLOUT_SITE}/releases/latest/${feed}`, { cache: 'no-store' })
+  expect(response.status).toBe(200)
+  const text = await response.text()
+  const staging = /^stagingPercentage:\s*(\d+)/m.exec(text)?.[1]
+  return { version: /^version:\s*['"]?([^'"\s]+)/m.exec(text)?.[1] ?? '', staging: staging === undefined ? null : Number(staging) }
+}
+
+test('follows a staged rollout on the release site: held at 10%, updated at 50%; 100% and the way back leave it on the update (DSK-05)', async ({ launch, profile }, testInfo) => {
+  test.skip(!ROLLOUT_SITE || !UPDATE_VERSION || !PACKAGE_TYPE, 'Set NEXGILE_E2E_ROLLOUT_SITE, NEXGILE_E2E_UPDATE_VERSION, NEXGILE_E2E_PACKAGE_TYPE and the NEXGILE_RELEASES_S3_* settings')
+  test.setTimeout(1_200_000)
+  const pkg = packageUpdate(PACKAGE_TYPE!)
+  // DSK-15: the packaged app ignores an http: update host that is not this computer, so it updates from the site
+  const env = { NEXGILE_SITE_URL: ROLLOUT_SITE!, NEXGILE_UPDATE_URL: IGNORED_UPDATE_URL }
+  mkdirSync(profile.userDataDir, { recursive: true })
+  writeFileSync(join(profile.userDataDir, '.updaterId'), STAGING_ID_AT_30)
+  const placed = (share: string) => new RegExp(`Staging percentage: ${share.replace('.', '\\.')}, percentage: 0\\.3\\d*, user id: ${STAGING_ID_AT_30}`)
+  let logFile = ''
+
+  try {
+    let { app, window } = await launch({ env })
+    const versionA = await app.evaluate(({ app }) => app.getVersion())
+    expect(versionA).not.toBe(UPDATE_VERSION)
+    expect(installedVersionNow(pkg)).toBe(pkg.shown(versionA))
+    logFile = join(await app.evaluate(({ app }) => app.getPath('logs')), 'main.log')
+    // Past onboarding, with a custom endpoint, as the other update tests
+    llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
+    if (ROLLOUT_RECORD) {
+      // The rehearsal's builds carry the capture endpoint's DSN, so the crash-report question opens as onboarding
+      // ends, over its last screen: this install agrees to crash reports
+      await window.addLocatorHandler(window.getByTestId('crash-reporting-consent'), async consent => {
+        await consent.getByRole('button', { name: 'Send crash reports' }).click()
+      }, { times: 1 })
+    }
+    await setUpCustomEndpoint(window, llm.baseUrl)
+    await openSettingsPage(window, 'App')
+    let ui = updateControls(window)
+
+    await test.step(`at 10% the install, at 0.3, is not offered ${UPDATE_VERSION}`, async () => {
+      console.log(rollout('--percent', '10').trim())
+      recordChange(['--change', '0-10'], `published at the start share (rehearsal on ${process.platform}, ${PACKAGE_TYPE})`)
+      expect(await servedFeed(pkg.feed)).toEqual({ version: UPDATE_VERSION, staging: 10 })
+      await ui.checkNow()
+      await expect(window.getByText("You're up to date").first()).toBeVisible({ timeout: 120_000 })
+      await expect(ui.restart).toHaveCount(0)
+      await expect.poll(() => (existsSync(logFile) ? readFileSync(logFile, 'utf-8') : ''), { timeout: 30_000 }).toMatch(placed('0.1'))
+      expect(installedVersionNow(pkg)).toBe(pkg.shown(versionA))
+    })
+
+    await test.step(`at 50% it downloads ${UPDATE_VERSION} and installs it on restart`, async () => {
+      console.log(rollout('--percent', '50').trim())
+      recordChange(['--change', '10-50'], 'no halt rule met (rehearsal: no wait)')
+      expect(await servedFeed(pkg.feed)).toEqual({ version: UPDATE_VERSION, staging: 50 })
+      await ui.checkNow()
+      await expect(ui.restart).toBeVisible({ timeout: 300_000 })
+      expect(readFileSync(logFile, 'utf-8')).toMatch(placed('0.5'))
+      const closed = app.waitForEvent('close', { timeout: 300_000 })
+      const clicked = ui.restart.click({ timeout: 300_000 }).catch(() => undefined)
+      await closed
+      await clicked
+      await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(UPDATE_VERSION!))
+      await stopRelaunchedApp()
+      ;({ app, window } = await launch({ env }))
+      expect(await app.evaluate(({ app }) => app.getVersion())).toBe(UPDATE_VERSION)
+      await openSettingsPage(window, 'App')
+      ui = updateControls(window)
+    })
+
+    if (ROLLOUT_RECORD) {
+      await test.step(`the halt: ${UPDATE_VERSION} reports an unhandled error, the halt rules call a halt, and 0% offers it to no one`, async () => {
+        expect(CAPTURE_ENVELOPES, 'NEXGILE_E2E_CAPTURE_ENVELOPES').toBeTruthy()
+        await app.evaluate(() => { setTimeout(() => { void Promise.reject(new Error('rehearsal: an unhandled error in the update')) }, 0) })
+        await expect.poll(() => releaseHealthNow().crashed, { timeout: 60_000 }).toBeGreaterThan(0)
+        const health = releaseHealthNow()
+        expect(health.halt).toBe(true)
+        expect(health.reasons.join('\n')).toContain('new crash group "Error: rehearsal: an unhandled error in the update"')
+        console.log(rollout('--percent', '0').trim())
+        expect(await servedFeed(pkg.feed)).toEqual({ version: UPDATE_VERSION, staging: 0 })
+        recordChange(['--change', '50-0'], `halt rules: ${health.reasons.join('; ')}`)
+        // A halt recalls nothing: the install on the update stays on it
+        expect(installedVersionNow(pkg)).toBe(pkg.shown(UPDATE_VERSION!))
+      })
+    }
+
+    await test.step('at 100% the feeds have no share left', async () => {
+      console.log(rollout('--percent', '100').trim())
+      expect(await servedFeed(pkg.feed)).toEqual({ version: UPDATE_VERSION, staging: null })
+      recordChange(['--change', ROLLOUT_RECORD ? '0-100' : '50-100'], ROLLOUT_RECORD ? 'rehearsal: the halt\'s cause was the rehearsal\'s own error' : 'no halt rule met')
+    })
+
+    await test.step(`the way back: latest/ serves ${versionA} again, and the install on ${UPDATE_VERSION} stays on it`, async () => {
+      console.log(rollout('--point-latest-to', versionA).trim())
+      expect((await servedFeed(pkg.feed)).version).toBe(versionA)
+      recordChange(['--point-latest-to', versionA], 'the way back (rehearsal)')
+      await ui.checkNow()
+      await expect(window.getByText("You're up to date").first()).toBeVisible({ timeout: 120_000 })
+      await expect(window.getByRole('button', { name: /^Restart to Update/ })).toHaveCount(0)
+      expect(installedVersionNow(pkg)).toBe(pkg.shown(UPDATE_VERSION!))
+      expect(app.process().exitCode).toBeNull()
+    })
+
+    const log = await attachUpdaterLog(testInfo, logFile)
+    expect(log).toContain(`Update ${UPDATE_VERSION} verified: ${pkg.installer} matches the signed SHA256SUMS`)
+    expect(log).toContain('NEXGILE_UPDATE_URL is ignored')
+    expect(log).not.toContain('update-host.invalid')
+    // A signed Windows install checked the installer's Authenticode publisher against app-update.yml's publisherName
+    if (EXPECT_PUBLISHER_CHECK && process.platform === 'win32') expect(log).toContain('Verifying signature')
+  } finally {
+    if (!testInfo.attachments.some(a => a.name === 'updater-main.log')) await attachUpdaterLog(testInfo, logFile).catch(() => '')
+  }
+})
+
+/** Installers left in electron-updater's pending folder (Linux: <cache>/<name>-updater/pending; Windows: %LOCALAPPDATA%). */
+async function pendingDownloads(app: import('@playwright/test').ElectronApplication, installer: string): Promise<string[]> {
+  const roots = await app.evaluate(({ app }) => [
+    process.env.XDG_CACHE_HOME || `${app.getPath('home')}/.cache`,
+    process.env.LOCALAPPDATA ?? '',
+  ].filter(Boolean))
+  const found: string[] = []
+  for (const root of roots) {
+    if (!existsSync(root)) continue
+    for (const dir of readdirSync(root).filter(name => name.endsWith('-updater'))) {
+      const pending = join(root, dir, 'pending')
+      if (existsSync(pending) && readdirSync(pending).includes(installer)) found.push(join(pending, installer))
+    }
+  }
+  return found
+}
+
+test('refuses an update that fails its check against the signed SHA256SUMS (DSK-15)', async ({ launch }, testInfo) => {
+  test.skip(!EXPECT_REFUSED_CHECK || !UPDATE_DIR || !UPDATE_VERSION || !PACKAGE_TYPE,
+    'Set NEXGILE_E2E_UPDATE_EXPECT=refused-signature (the update is signed with a key the installed app does not hold), refused-hash (its package changed after its list was signed) or refused-copied-list (another release\'s package and signed list, served as this version)')
+  test.skip(process.platform === 'darwin', 'macOS: Squirrel.Mac takes the update before the check ends; the code signature protects it')
+  test.setTimeout(600_000)
+  const pkg = packageUpdate(PACKAGE_TYPE!)
+  const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
+  let logFile = ''
+  try {
+    const { app, window } = await launch({ env: { NEXGILE_SITE_URL: server.url } })
+    const versionA = await app.evaluate(({ app }) => app.getVersion())
+    logFile = join(await app.evaluate(({ app }) => app.getPath('logs')), 'main.log')
     llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
     await setUpCustomEndpoint(window, llm.baseUrl)
     await openSettingsPage(window, 'App')
-    await window.getByRole('dialog').getByRole('button', { name: 'Check Now' }).click()
-    const restart = window.getByRole('button', { name: `Restart to Update to v${UPDATE_VERSION}` })
-    await expect(restart).toBeVisible({ timeout: 300_000 })
-
-    // It fetched this architecture's feed and the package of its own format, nothing else
-    const feedName = process.arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${process.arch}.yml`
-    expect(requests).toContain(`/releases/latest/${feedName}`)
-    const downloads = requests.filter(r => /\.(AppImage|deb|rpm|pacman)$/.test(r))
-    expect([...new Set(downloads)]).toEqual([`/releases/latest/Nexgile-Code-${process.arch}.${type}`])
-
-    // Restart: electron-updater installs the package with the system package manager
-    // (dpkg, dnf, zypper or pacman, run synchronously in the main process) and quits.
-    // While the package manager runs the main process answers nothing, so the click may
-    // never be acknowledged; the app closing and the installed version are what count.
-    const closed = app.waitForEvent('close', { timeout: 300_000 })
-    const clicked = restart.click({ timeout: 300_000 }).catch(() => undefined)
-    await closed
-    await clicked
-    await expect.poll(() => installedPackageVersion(type), { timeout: 300_000, intervals: [2_000] }).toBe(packageManagerVersion(UPDATE_VERSION!, type))
+    const ui = updateControls(window)
+    await ui.checkNow()
+    // Downloaded (it passed electron-updater's sha512 check), then refused by the app's own check
+    await expect.poll(() => server.requests, { timeout: 300_000 }).toContain(`/releases/latest/${pkg.installer}`)
+    await expect(ui.notVerified).toBeVisible({ timeout: 300_000 })
+    await expect(ui.restart).toHaveCount(0)
+    expect(server.requests).toContain(`/releases/${UPDATE_VERSION}/SHA256SUMS.sig`)
+    expect(await pendingDownloads(app, pkg.installer)).toEqual([])
+    await app.close()
+    await new Promise(resolve => setTimeout(resolve, 10_000))
+    expect(installedVersionNow(pkg)).toBe(pkg.shown(versionA))
+    const log = await attachUpdaterLog(testInfo, logFile)
+    expect(log).toContain(`Update ${UPDATE_VERSION} was not verified (${EXPECT_REFUSED_CHECK})`)
   } finally {
-    server.closeAllConnections()
-    await new Promise(resolve => server.close(resolve))
+    if (!testInfo.attachments.some(a => a.name === 'updater-main.log')) await attachUpdaterLog(testInfo, logFile).catch(() => '')
+    await server.stop()
+  }
+})
+
+test('refuses an update that is not signed by the application owner (DSK-05)', async ({ launch }, testInfo) => {
+  test.skip(!EXPECT_REFUSED_PUBLISHER || !UPDATE_DIR || !UPDATE_VERSION || !PACKAGE_TYPE,
+    'Set NEXGILE_E2E_UPDATE_EXPECT=refused-publisher with an installed app that expects another publisher than the update\'s')
+  test.setTimeout(600_000)
+  const pkg = packageUpdate(PACKAGE_TYPE!)
+  const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
+  let logFile = ''
+  try {
+    const { app, window } = await launch({ env: { NEXGILE_SITE_URL: server.url } })
+    const versionA = await app.evaluate(({ app }) => app.getVersion())
+    logFile = join(await app.evaluate(({ app }) => app.getPath('logs')), 'main.log')
+    llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
+    await setUpCustomEndpoint(window, llm.baseUrl)
+    await openSettingsPage(window, 'App')
+    const ui = updateControls(window)
+    await ui.checkNow()
+    await expect(ui.failed).toContainText('not signed by the application owner', { timeout: 300_000 })
+    await expect(ui.restart).toHaveCount(0)
+    await app.close()
+    await new Promise(resolve => setTimeout(resolve, 10_000))
+    expect(installedVersionNow(pkg)).toBe(pkg.shown(versionA))
+    const log = await attachUpdaterLog(testInfo, logFile)
+    expect(log).toContain('Verifying signature')
+  } finally {
+    if (!testInfo.attachments.some(a => a.name === 'updater-main.log')) await attachUpdaterLog(testInfo, logFile).catch(() => '')
+    await server.stop()
   }
 })

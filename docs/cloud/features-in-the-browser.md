@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (630 of the app's 859 client methods go to it). Another 63 are answered by the browser tab itself:
+run on the cloud runner (671 of the app's 892 client methods go to it). Another 67 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -20,6 +20,14 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   files (a slide per picture, a sheet per CSV) downloads each file. Save as PDF prints on the cloud runner and downloads the
   PDF; it is offered only where the runner prints.
 - **Links open in a new tab.** If the browser blocks a tab the runner asked for, a notice offers to open it.
+- **Addresses inside the workspace open in the Browser panel.** A `localhost`, `127.0.0.1`, `[::1]` or `0.0.0.0` address (a
+  dev server printed in the terminal or a chat, a thread app's Open) names a server on the runner, which your browser cannot
+  reach: it opens in the chat's Browser panel. Where the runner has no Browser panel, a notice says the address is inside the
+  workspace. Only `http:` and `https:` links in the terminal open.
+- **The terminal runs on the runner.** It shows only where the runner offers terminals. After a reconnect it shows the
+  runner's copy of its screen, so nothing printed meanwhile is lost or shown twice. Your browser keeps some shortcuts for
+  itself and never passes them to the page: Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac). While the terminal
+  has the keyboard and its shell runs, closing the tab asks first.
 - **Files on the runner open in the app or download.** Pictures, PDFs, Office documents, Markdown and code open in the app's
   previews; other files download under their own name. "Show in folder" names the file's path on the runner, with Copy path
   and Download. A file larger than one message can carry (about 11.7 MB) shows "Too large to preview" with its size and is
@@ -45,9 +53,13 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   in light / Show in dark switches the page itself. A web page cannot tell a frame from another site that, so in the browser
   a creation follows your browser's light or dark setting (`prefers-color-scheme`, measured in Chromium; Firefox and Safari
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
+- **AI connections are kept on the runner.** Only the workspace's owner adds or changes them, a saved key is shown only
+  masked, and providers a hosted runner cannot reach (a model on your computer, a local key file) are under
+  "Only in the desktop app". Signing in with a Claude, ChatGPT or GitHub Copilot account is offered only once the cloud
+  allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (166 methods)
+## What is not in the browser (154 methods)
 
 The controls for these are not shown in the web app.
 
@@ -57,6 +69,8 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 
 | Area | Feature | Why | Comes with |
 |---|---|---|---|
+| app | `getActiveCloudWorkspace` | Whether the desktop window shows a cloud workspace. |  |
+| app | `onActiveCloudWorkspaceChanged` | Whether the desktop window shows a cloud workspace. |  |
 | app | `revealSessionPopup` | Session pop-up windows of the desktop app. |  |
 | app | `setDefaultZoomLevel` | The browser's own zoom applies to the page. |  |
 | background | `getBackgroundSettings` | Running in the background on the computer. |  |
@@ -65,7 +79,6 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | badge | `onBadgeDrawWindows` | The desktop app's dock or taskbar badge. |  |
 | browser-cookies | `browserCookies.import` | Browser profiles and the Chrome of the person's computer. |  |
 | browser-cookies | `browserCookies.listSources` | Browser profiles and the Chrome of the person's computer. |  |
-| browser-settings | `browserSettings.openProjectFile` | Opens the runner's browser project file in a desktop editor. |  |
 | chrome-browser | `chromeBrowser.getStatus` | Browser profiles and the Chrome of the person's computer. |  |
 | chrome-browser | `chromeBrowser.resetConnectionCode` | Browser profiles and the Chrome of the person's computer. |  |
 | chrome-browser | `chromeBrowser.setAgentBrowser` | Browser profiles and the Chrome of the person's computer. |  |
@@ -144,6 +157,7 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | settings | `setNetworkProxySettings` | The runner's way out is RUN-09's egress gateway. |  |
 | skills | `openSkillInEditor` | Opens something on the computer the app runs on. |  |
 | skills | `openSkillInFinder` | Opens something on the computer the app runs on. |  |
+| sources | `startSourceOAuth` | Deprecated: core answers that oauth:start replaces it, and the web app signs in through oauth:start (WEB-16). |  |
 | specs | `openSpecInEditor` | Opens the runner's spec file in a desktop editor. |  |
 | specs | `openSpecInFinder` | Shows the runner's spec folder in a desktop file manager. |  |
 | threads | `threads.getWakeLink` | A nexgilecode:// wake link only the desktop app opens, for scripts on the person's computer; a hosted wake address is not planned. |  |
@@ -180,52 +194,40 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | account | `startNexgileSignIn` | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. | WEB-03 |
 | app | `onTransferProgress` | Moving a session between workspaces on the computer. |  |
 | app | `removeWorkspace` | Cloud workspaces are removed in the workspace list. | WEB-04 |
+| app | `showBrowserPanelMenu` | The Browser panel draws its own menu in the web app (WEB-08): reload, copy link, and open a public address in a new tab. |  |
 | app | `transferSessionToWorkspace` | Moving a session between workspaces on the computer. |  |
 | audit | `exportAuditRecord` | The cloud's audit log is platform-api's. | PLT-10 |
 | audit | `verifyAuditRecord` | The cloud's audit log is platform-api's. | PLT-10 |
 | auth | `logout` | The desktop app's "Reset": deleting a workspace is WEB-04's and signing out WEB-03's. |  |
 | auth | `showLogoutConfirmation` | The desktop app's "Reset" question. |  |
+| cloudAccount | `addCloudWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |  |
+| cloudAccount | `listCloudWorkspaces` | The desktop app's list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself. |  |
+| cloudAccount | `signInToCloudAccount` | The desktop app's own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in. |  |
+| cloudSpecs | `cancelCloudSpecsSignIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
+| cloudSpecs | `getCloudSpecsStatus` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
+| cloudSpecs | `onCloudSpecsChanged` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
+| cloudSpecs | `setCloudAddress` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
+| cloudSpecs | `signInToCloudSpecs` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
+| cloudSpecs | `signOutCloudAccount` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
+| cloudSpecs | `signOutCloudSpecs` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
 | file | `grantHtmlPreviewFolder` | A folder grant for the desktop's own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09). |  |
 | output | `exportLogs` | The runner's own log is the platform's (RUN-12, OPS-04); the workspace's output is in output:list. |  |
 | output | `getLogsInfo` | The runner writes no log file: its JSON log lines go to the platform's log store, which operators read (RUN-12, OPS-04). |  |
 | output | `onOutputLogsAppended` | Not pushed in the cloud: a push reaches every member, and the output is the owner's. The Output panel lists again when opened (output:list). |  |
 | releaseNotes | `getLatestReleaseVersion` | The desktop app's release notes; the web app's changes are announced by OPS-09. |  |
 | releaseNotes | `getReleaseNotes` | The desktop app's release notes; the web app's changes are announced by OPS-09. |  |
+| skills | `getLibraryCatalog` | The desktop app's Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill's Skills Library page installs it for the person. |  |
+| skills | `setLibraryInstallForMe` | The desktop app's Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill's Skills Library page installs it for the person. |  |
+| workItems | `getWorkItem` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
+| workItems | `getWorkItemLocalTargets` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
+| workItems | `listWorkItems` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
+| workItems | `onWorkItemsChanged` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
+| workItems | `retryWorkItem` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
+| workItems | `setWorkItemStatus` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
+| workItems | `startWorkItemSpecTask` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
+| workItems | `startWorkItemThread` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
 | workspaces | `checkWorkspaceSlug` | RUN-03 creates the one engine workspace of a cloud workspace. |  |
 | workspaces | `createWorkspace` | RUN-03 creates the one engine workspace of a cloud workspace. |  |
-
-### Coming once the cloud runner offers it
-
-These run on the cloud runner, which does not offer them yet. They appear by themselves once it does; the issue named is the one that adds them.
-
-| Area | Feature | Why | Comes with |
-|---|---|---|---|
-| browser-pane | `browserPane.record` | Recordings of the runner's browser. | RUN-18 |
-| browser-pane | `browserPane.signIn` | Saved sign-ins of the runner's browser. | RUN-18 |
-| browser-settings | `browserSettings.approveProjectFile` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.checkBrowser` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.createProjectFile` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.deleteSecret` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.forgetAllSignIns` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.forgetSignIn` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.get` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.getProjectFile` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.getSavedSecrets` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.listSignIns` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.onChanged` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.revokeProjectFile` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.set` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.setSecret` | The runner's browser settings. | RUN-18 |
-| browser-workflow | `browserWorkflow.save` | Recorded browser workflows. | RUN-18 |
-| browser-workflow | `browserWorkflow.saveTest` | Recorded browser workflows. | RUN-18 |
-| browser-workflow | `browserWorkflow.start` | Recorded browser workflows. | RUN-18 |
-| browser-workflow | `browserWorkflow.status` | Recorded browser workflows. | RUN-18 |
-| browser-workflow | `browserWorkflow.stop` | Recorded browser workflows. | RUN-18 |
-| oauth | `oauthRevoke` | Source sign-ins with hosted callbacks. | WEB-16 |
-| settings | `getBrowserSitePolicy` | The runner's browser site policy. | RUN-18 |
-| settings | `setBrowserSitePolicy` | A setting for every member of the workspace. | RUN-18 |
-| sources | `saveSourceCredentials` | Stores a source's credentials for the workspace. | WEB-16 |
-| sources | `startSourceOAuth` | Source sign-in with a hosted callback. | WEB-16 |
 
 ### Coming in a later release
 
@@ -233,14 +235,5 @@ The web app adds these in the release named.
 
 | Area | Feature | Why | Comes with |
 |---|---|---|---|
-| about | `openNotices` | Opens the desktop app's licence notices; the web app's notices are OPS-14's. | OPS-14 |
-| app | `performOAuth` | Source sign-ins need a callback the cloud hosts. | WEB-16 |
-| app | `showBrowserPanelMenu` | The browser panel's menu comes with the panel. | WEB-08 |
-| app | `submitOAuthCode` | Source sign-ins need a callback the cloud hosts. | WEB-16 |
-| chatgpt | `startChatGptOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
-| copilot | `onCopilotDeviceCode` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
-| copilot | `startCopilotOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
 | feedback | `getFeedbackStatus` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
 | feedback | `submitFeedback` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
-| onboarding | `exchangeClaudeCode` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
-| onboarding | `startClaudeOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |

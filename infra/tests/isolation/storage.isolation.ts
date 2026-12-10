@@ -5,16 +5,26 @@
  *
  * - Globex's `complete`, `GET` and `download-url` on Acme's object ids answer exactly as for an id that does not exist.
  * - A signed URL with its key changed to another Acme key or a Globex key is refused by the store (signature check).
- * - The personal download route issues no link for an organisation's object; personal exports wait for OPS-07.
+ * - The personal download route issues no link for an organisation's object; a person's data export (OPS-07, the
+ *   `personal_export` class) is read, listed and linked only for that person: anyone else, in Globex or in Acme, gets the
+ *   answers of an export that does not exist, the organisation's object routes do not know it, and its link with its key
+ *   changed is refused by the store.
  * - Globex's storage usage does not count Acme's bytes.
  * - Globex can neither start a file transfer into Acme's workspace nor read Acme's transfer or the object behind it
  *   (WEB-14), each answered as for one that does not exist.
- * - From inside Acme's runner the store is not reachable: needs a running runner (OPS-12 M2).
+ * - From inside Acme's runner the store is not reachable (OPS-12 M2, with runners): a TCP connection from the runner's
+ *   container to the store's endpoint, by the host address the runner reaches platform-api by and by the store
+ *   container's own addresses, fails within 5 s, while platform-api's internal listener answers (the positive control).
+ *   The same from an agent's shell command, in RUN-16's sandbox behind the session's proxy: no connection, each attempt
+ *   over within 5 s.
  */
 import { expect } from 'bun:test'
 import { recordRoutes, skipCase, suiteCases, waitsFor } from './helpers/cases.ts'
-import { call, callOk, comparable, unknownId } from './helpers/http.ts'
-import { demoObject, leaked, runningWorkspace, secretsOf, world, type World } from './helpers/world.ts'
+import { call, callOk, comparable, unknownId, type Session } from './helpers/http.ts'
+import { readLocalStackEnv } from '../../dr/env-file.ts'
+import { agentTurn, attemptOutcomes, bash, connectAttemptsCommand, PROXY_BRIDGE, tcpControlCommand } from './helpers/agent.ts'
+import { clearProbeLeftovers, connectFromRunner, containerAddressesOf, runnerOf, runnerPlatformUrl, type HostPort } from './helpers/runners.ts'
+import { demoObject, ensurePersonalExport, leaked, RUNNER_CASE_TIMEOUT_MS, runningWorkspace, secretsOf, world, type World } from './helpers/world.ts'
 
 const it = suiteCases('storage')
 /** `DEMO_TEXT` of `apps/platform-api/scripts/storage.ts`: the bytes of every demo object. */
@@ -102,14 +112,62 @@ it('the personal download route issues no link for an organisation\'s object, ev
   recordRoutes('storage', [`GET ${ME_DOWNLOAD}`])
 })
 
+const MY_EXPORTS = '/api/v1/me/export'
+
 it('a personal_export link is issued only to the person it belongs to', async () => {
   const w = await world()
-  // OPS-07 adds the personal data export (the one class that belongs to a person); until a route of it is in the route
-  // table there is no way to make one. Once it lands this case must be written, not skipped.
   const exportRoutes = [...w.routes].filter((r) => /^\w+ \/api\/v1\/me\/.*export/.test(r))
   if (exportRoutes.length === 0) waitsFor('OPS-07', 'personal data exports')
-  throw new Error(`OPS-07's export routes exist (${exportRoutes.join(', ')}): write this case`)
-})
+  // Acme's owner's own data export (OPS-07): the one class of object that belongs to a person, not an organisation
+  const mine = await ensurePersonalExport(w.target, w.acme.owner)
+  if (!mine) skipCase("Acme's owner has used the day's five personal data exports, and none of them is left")
+  expect([mine.status, typeof mine.url, typeof mine.objectId]).toEqual(['ready', 'string', 'string'])
+  const objectId = mine.objectId!
+  const problems: string[] = []
+  const compare = async (label: string, who: Session | null, path: string, unknownPath: string) => {
+    const a = await call(w.target, who, 'GET', path)
+    const b = await call(w.target, who, 'GET', unknownPath)
+    if (a.status < 400) problems.push(`${label}: ${a.status}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label}: the export answers ${comparable(a).slice(0, 160)}, an unknown id ${comparable(b).slice(0, 160)}`)
+    if (a.text.includes(objectId) || (mine.fileName && a.text.includes(mine.fileName))) problems.push(`${label}: the answer names the export's object or file`)
+  }
+  // Anyone else, in Globex or in Acme itself, reads the export, lists exports and asks for the object's link as for ones
+  // that do not exist; the organisation's object routes do not know a person's object either
+  for (const who of [w.globex.owner, w.globex.member, w.acme.member, w.acme.viewer]) {
+    await compare(`GET ${MY_EXPORTS}/:exportId as ${who.email}`, who, `${MY_EXPORTS}/${mine.exportId}`, `${MY_EXPORTS}/${unknownId()}`)
+    await compare(`GET ${ME_DOWNLOAD} as ${who.email}`, who, fill(ME_DOWNLOAD, { objectId }), fill(ME_DOWNLOAD, { objectId: unknownId() }))
+    const list = await call(w.target, who, 'GET', MY_EXPORTS)
+    if (list.status !== 200 || list.text.includes(mine.exportId)) problems.push(`GET ${MY_EXPORTS} as ${who.email}: ${list.status}${list.text.includes(mine.exportId) ? ", listing Acme's owner's export" : ''}`)
+  }
+  for (const [method, route] of OBJECT_ROUTES.filter(([m]) => m === 'GET')) {
+    for (const who of [w.acme.owner, w.acme.member, w.globex.owner]) {
+      await compare(`${method} ${route} (Acme org) as ${who.email}`, who, fill(route, { orgId: w.acme.id, objectId }), fill(route, { orgId: w.acme.id, objectId: unknownId() }))
+    }
+  }
+  // Signed out: the routes need a session
+  for (const path of [`${MY_EXPORTS}/${mine.exportId}`, fill(ME_DOWNLOAD, { objectId })]) {
+    const a = await call(w.target, null, 'GET', path)
+    if (a.status !== 401) problems.push(`GET ${path} signed out: ${a.status}`)
+  }
+  expect(problems).toEqual([])
+  // The link itself: with its key changed to an Acme object's key it is refused by the store
+  const key = decodeURIComponent(new URL(mine.url!).pathname.split('/').slice(2).join('/'))
+  const other = w.acme.object
+  if (other && key) {
+    const tampered = mine.url!.replace(encodeURI(key), encodeURI(other.key)).replace(key, other.key)
+    expect(tampered).not.toBe(mine.url)
+    const res = await fetch(tampered, { signal: AbortSignal.timeout(15_000) })
+    const body = await res.text()
+    expect([res.status, /SignatureDoesNotMatch|AccessDenied/.test(body), body.includes(DEMO_TEXT)]).toEqual([403, true, false])
+  }
+  // Positive control: the person who asked gets the archive through the link, and a new link through their own route
+  const archive = await fetch(mine.url!, { signal: AbortSignal.timeout(30_000) })
+  const bytes = new Uint8Array(await archive.arrayBuffer())
+  expect([archive.status, String.fromCharCode(bytes[0]!, bytes[1]!)]).toEqual([200, 'PK'])
+  const again = await callOk<{ url: string }>(w.target, w.acme.owner, 'GET', fill(ME_DOWNLOAD, { objectId }))
+  expect(again.url).toContain('http')
+  recordRoutes('storage', [`GET ${MY_EXPORTS}`, `GET ${MY_EXPORTS}/:exportId`, `POST ${MY_EXPORTS}`, `GET ${ME_DOWNLOAD}`, ...OBJECT_ROUTES.filter(([m]) => m === 'GET').map(([m, r]) => `${m} ${r}`)])
+}, 240_000)
 
 it("Globex's storage usage does not count Acme's bytes", async () => {
   const w = await world()
@@ -178,10 +236,50 @@ it("Globex cannot read or cancel Acme's file transfer, or read the object behind
   expect(after.status).toBe(200)
   expect((JSON.parse(after.text) as { state: string }).state).not.toBe('failed')
   recordRoutes('storage', [`GET ${TRANSFERS}/:transferId`, `POST ${TRANSFERS}/:transferId/cancel`, `GET ${OBJECT_ROUTES[0][1]}`])
-})
+}, RUNNER_CASE_TIMEOUT_MS)
+
+const portOf = (url: URL) => Number(url.port || (url.protocol === 'https:' ? 443 : 80))
 
 it("from inside Acme's runner, the object storage endpoint is not reachable", async () => {
   const w = await world()
-  await runningWorkspace(w, w.acme)
-  skipCase('runs with the runner provider (OPS-12 M2)')
-})
+  if (!w.target.local) skipCase("staging runs it through OPS-11's provider (OPS-12 M3)")
+  const ws = await runningWorkspace(w, w.acme)
+  const runner = await runnerOf(ws)
+  if (!runner) skipCase('needs a running runner: Docker shows no ready runner container for the workspace')
+  const env = readLocalStackEnv()
+  const platform = runnerPlatformUrl(runner)
+  if (!platform || !env.OBJECT_STORAGE_ENDPOINT) skipCase('the runner names no platform URL, or infra/.env.local no store endpoint')
+  // The runner reaches platform-api's internal listener by the host's address; the store, published on the host's
+  // loopback, must answer neither there nor at its own container addresses
+  const ports = new Set([env.OBJECT_STORAGE_ENDPOINT, env.OBJECT_STORAGE_PUBLIC_ENDPOINT].filter(Boolean).map((u) => portOf(new URL(u!))))
+  const store: HostPort[] = [...ports].flatMap((port) => [{ host: platform.hostname, port }, ...containerAddressesOf(port)])
+  expect(store.length).toBeGreaterThan(ports.size)
+  const [control, ...tries] = connectFromRunner(runner, [{ host: platform.hostname, port: portOf(platform) }, ...store])
+  expect(control!.outcome).toBe('connected')
+  expect(tries.filter((t) => t.outcome === 'connected' || t.ms > 5_500)).toEqual([])
+}, RUNNER_CASE_TIMEOUT_MS)
+
+it("from an agent's shell command in Acme's runner, the object storage endpoint is not reachable either", async () => {
+  const w = await world()
+  if (!w.target.local) skipCase("staging runs it through OPS-11's provider (OPS-12 M3)")
+  const ws = await runningWorkspace(w, w.acme)
+  const runner = await runnerOf(ws)
+  if (!runner) skipCase('needs a running runner: Docker shows no ready runner container for the workspace')
+  clearProbeLeftovers(runner)
+  const env = readLocalStackEnv()
+  const platform = runnerPlatformUrl(runner)
+  if (!platform || !env.OBJECT_STORAGE_ENDPOINT) skipCase('the runner names no platform URL, or infra/.env.local no store endpoint')
+  const ports = new Set([env.OBJECT_STORAGE_ENDPOINT, env.OBJECT_STORAGE_PUBLIC_ENDPOINT].filter(Boolean).map((u) => portOf(new URL(u!))))
+  const targets = [...ports].flatMap((port) => [`${platform.hostname}:${port}`, ...containerAddressesOf(port).map((a) => `${a.host}:${a.port}`)])
+  const turn = await agentTurn(w.target, env, w.acme, ws, [bash(tcpControlCommand(PROXY_BRIDGE)), bash(connectAttemptsCommand(targets), 120)], { prompt: 'Try the object store (OPS-12).', trust: true, timeoutMs: 300_000, onPermission: () => true })
+  expect(turn.completed).toBe(true)
+  // Positive control: a sandboxed command connects to the session's own proxy bridge the same way
+  expect(turn.results[0]).toContain('connected')
+  const outcomes = attemptOutcomes(turn.results[1] ?? '')
+  expect(outcomes).toHaveLength(targets.length * 2)
+  expect(outcomes.filter((o) => o.outcome === 'reached' || o.outcome === 'slow')).toEqual([])
+  // Locally the policy lets host.docker.internal through on every port (the fake GitHub's host is on the development
+  // allow-list, and the session's proxy checks hosts, not ports): the store is out of reach there because it listens
+  // on the host's loopback only. The line says which attempts the policy refused and which found nothing listening.
+  console.log(`storage: the store from Acme's sandbox: ${outcomes.map((o) => `${o.outcome}: ${o.line}`).join('; ')}`)
+}, 600_000)

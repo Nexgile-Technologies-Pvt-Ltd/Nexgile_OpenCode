@@ -45,7 +45,7 @@ import { getWorkbenchAllowedDirs } from './workbench'
 import type { HandlerDeps } from '../handler-deps'
 import { getArtifactService, type ArtifactWorkspace, type ArtifactWriter } from '../../artifacts/service'
 import { artifactPaths, readArtifactPageContent, readArtifactVersion } from '@nexgile/shared/artifacts/store'
-import { isPageType, type ArtifactPageResult } from '@nexgile/shared/artifacts/page-types'
+import { isPageType, type ArtifactPageOptions, type ArtifactPageResult } from '@nexgile/shared/artifacts/page-types'
 import type { ArtifactRunCheckResult } from '@nexgile/shared/artifacts/render-check'
 import { RENDER_CHECKED_TYPES, runVersionRenderCheck, sheetFormulaFinding } from '../../artifacts/render-check'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
@@ -74,11 +74,12 @@ import {
   type ArtifactCommentsSentTo,
 } from '@nexgile/shared/artifacts/comments'
 import type { ArtifactComment } from '@nexgile/core/types'
-import { ArtifactAiUnavailableError, callArtifactCapability, type ArtifactCapabilityCallRequest, type ArtifactCapabilityCallResult } from '../../artifacts/capabilities'
+import { ArtifactAiUnavailableError, COMPARED_ROWS_READ_ONLY, callArtifactCapability, pageWithKeptRows, type ArtifactCapabilityCallRequest, type ArtifactCapabilityCallResult } from '../../artifacts/capabilities'
 import { ArtifactAiRateLimiter } from '@nexgile/shared/artifacts/ai'
 import { ArtifactCapabilityRateLimiter, isArtifactCapability, isCapabilityDecision } from '@nexgile/shared/artifacts/capabilities'
 import { getArtifactCapabilitiesEnabled, getArtifactsPolicyState, getArtifactsSettings, setArtifactsSettings } from '@nexgile/shared/config/storage'
 import { getManagedSettings } from '@nexgile/shared/managed-settings'
+import { claudeArtifactKeyGrant } from './claude-artifact-key-grant'
 import {
   artifactsSettingsRefusal,
   normalizeKeepVersions,
@@ -257,18 +258,22 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   // ART-68: the page a version shows in the viewer, the side panel and the card: an app's built page
   // (built again here if it is missing), an html version's own content
-  server.handle(RPC_CHANNELS.artifacts.GET_PAGE, async (_ctx, workspaceId: string, id: string, n?: number): Promise<ArtifactPageResult> => {
+  server.handle(RPC_CHANNELS.artifacts.GET_PAGE, async (_ctx, workspaceId: string, id: string, n?: number, options?: ArtifactPageOptions): Promise<ArtifactPageResult> => {
     const workspace = workspaceOf(workspaceId)
     const read = await service.getVersion(workspace, id, n ?? undefined)
     if ('error' in read) return { ok: false, n: read.version, problem: 'unreadable', error: `Version ${read.version} of "${read.config.name}" cannot be read.` }
     const shown = read.version.n
     if (!isPageType(read.config.type)) return { ok: false, n: shown, problem: 'not_a_page', error: `A ${read.config.type} artifact is not a page.` }
+    let html: string
     try {
-      const html = await readArtifactPageContent(workspace.rootPath, read.config, { n: shown, content: read.content })
-      return { ok: true, n: shown, html }
+      html = await readArtifactPageContent(workspace.rootPath, read.config, { n: shown, content: read.content })
     } catch (error) {
       return { ok: false, n: shown, problem: 'not_built', error: error instanceof Error ? error.message : String(error) }
     }
+    if (options?.rows !== 'kept') return { ok: true, n: shown, html }
+    // #550: Compare draws each version with the rows the page keeps now, read-only (no live bridge)
+    const kept = await pageWithKeptRows(workspace, read.config, html, service, COMPARED_ROWS_READ_ONLY)
+    return { ok: true, n: shown, html: kept.html, keptRows: kept.rows }
   })
 
   // ART-20: a render check picture of a version, for the Checks tab (only `<width>-<theme>.jpg` in its check/ folder)
@@ -787,15 +792,23 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     if (!auth.success) throw new ClaudeArtifactError('ARTIFACT_AUTH_REQUIRED', CLAUDE_ARTIFACT_AUTH_REQUIRED_MESSAGE)
 
     const html = await artifactStandaloneHtml({ workspace, service }, config, read.version.n, content)
-    const published = await publishHtmlAsClaudeArtifact({
-      html,
-      fileStem: config.id,
-      title: config.name,
-      ...(config.description ? { description: config.description } : {}),
-      ...(config.claudeArtifact ? { existingUrl: config.claudeArtifact.url } : {}),
-      model: getMiniModel(connection) ?? getDefaultSummarizationModel(),
-      authEnv: auth.envVars,
-    })
+    // In the cloud runner the CLI gets the key proxy and a token, revoked when the publish ends (RUN-20)
+    const authEnv = { ...auth.envVars }
+    const releaseKeyGrant = await claudeArtifactKeyGrant(authEnv, 'artifacts', connection.slug)
+    let published: Awaited<ReturnType<typeof publishHtmlAsClaudeArtifact>>
+    try {
+      published = await publishHtmlAsClaudeArtifact({
+        html,
+        fileStem: config.id,
+        title: config.name,
+        ...(config.description ? { description: config.description } : {}),
+        ...(config.claudeArtifact ? { existingUrl: config.claudeArtifact.url } : {}),
+        model: getMiniModel(connection) ?? getDefaultSummarizationModel(),
+        authEnv,
+      })
+    } finally {
+      releaseKeyGrant()
+    }
     const now = new Date().toISOString()
     return service.changeRecord(workspace, config.id, (current) => ({
       ...current,

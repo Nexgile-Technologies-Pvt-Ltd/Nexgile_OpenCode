@@ -8,7 +8,7 @@
  * - the name matches `^[a-z_]+(\.[a-z_]+)+$`;
  * - `details` is a `z.strictObject`; ids, codes, counts and hashes only: never a person's name, email address,
  *   secret or token (no key named `email`, `name`, `displayName`, `token`, `secret`, `password`, `key` or `value`);
- *   every string has a `max()` of at most 200 (host names: 253, the length of a DNS name);
+ *   every string has a `max()` of at most 200 (host names and domains: 253, the length of a DNS name);
  * - `sample` passes the schema and comes through `redactSensitiveValues` unchanged;
  * - `activity` (optional) puts a successful event in the activity feed every member reads (activity.ts, M4).
  *
@@ -18,16 +18,50 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
+import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import {
+  ACCEPTED_DOCUMENTS,
+  AI_PERMISSION_MODES,
+  AI_POLICY_GLOB_MAX,
+  AI_POLICY_LIST_MAX,
+  AI_PROVIDER_TYPES,
+  AI_WORKSPACE_SCOPES,
   AuditExportFilters as AuditExportFiltersSchema,
+  AUTOMATION_ACTION_TYPES,
+  AUTOMATION_EDIT_FIELDS,
+  AUTOMATION_FINAL_RUN_STATUSES,
+  AUTOMATION_PAUSED_REASONS,
+  AUTOMATION_RUN_STATUSES,
+  AUTOMATION_SKIP_REASONS,
+  AUTOMATION_TRIGGER_TYPES,
+  CLOUD_RUN_MODES,
+  CLOUD_RUN_STATUSES,
+  FEEDBACK_LINK_FROM_KINDS,
+  FEEDBACK_LINK_TO_KINDS,
+  FEEDBACK_SOURCES,
+  FEEDBACK_STATUSES,
   GIT_INSTALL_ERRORS,
   GIT_PROVIDERS,
   INVITABLE_ROLES,
+  LEGAL_VERSION_PATTERN,
+  LIBRARY_PUBLISH_SOURCES,
+  LIBRARY_PUBLISHED_FROM_KINDS,
+  LIBRARY_SCAN_LEVELS,
+  OAUTH_CLIENT_KINDS,
+  OAUTH_DONE_RESULTS,
+  OAUTH_RESOURCE_PATHS,
+  OAUTH_SCOPES,
   ORG_ROLES,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
+  SPEC_EXPORT_STEPS,
+  THEME_STATUSES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
+  WORK_ITEM_FIELDS,
+  WORK_ITEM_LINK_KINDS,
+  WORK_ITEM_LINK_ORIGINS,
+  WORK_ITEM_STATUSES,
   WORKSPACE_STATES,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -49,18 +83,165 @@ export interface AuditActionSpec {
 
 const Uuid = z.uuid()
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
+/** An `authorize()` action (authz/actions.ts): lower-case words, and camelCase ones such as SPC-01's `specs.workItem.write`. */
+const ActionName = z.string().max(64).regex(/^[a-z][a-zA-Z0-9_.:-]{0,63}$/)
 const Role = z.enum(ORG_ROLES)
 const InvitableRole = z.enum(INVITABLE_ROLES)
 /** SPC-01: spec project roles and visibility. */
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+const ProjectDocKind = z.enum(['product', 'steering'])
+const DesignScope = z.enum(['overview', 'service', 'module'])
+/** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
+export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
+/** SPC-05: what every comment thread event says about it. */
+const CommentThreadDetails = z.strictObject({
+  project_id: z.uuid(),
+  document_id: z.uuid(),
+  thread_id: z.uuid(),
+  anchor: z.enum(['range', 'document']),
+})
+/** SPC-05: a comment's event also names the comment, its source and sizes (never its text). */
+const CommentDetails = CommentThreadDetails.extend({
+  comment_id: z.uuid(),
+  source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
+  body_chars: Count,
+  mentions: Count,
+})
+
+/** SPC-04: what every suggestion event says about it. */
+/** SPC-07: a spec's phases and the approvals a phase needs. */
+const SpecPhase = z.enum(['requirements', 'bugfix', 'design', 'tasks'])
+const ApprovalsRequired = z.number().int().min(1).max(5)
+/**
+ * SPC-10: what every work item event says: the item's key as `item` (a detail whose name holds `key` is redacted as a
+ * secret), the fields a change touched (never their values), and a status change's words (`statusFrom`, `statusTo`:
+ * SAG-04's status trigger matches them).
+ */
+const WorkItemStatus = z.enum(WORK_ITEM_STATUSES)
+const WorkItemDetails = z.strictObject({
+  item: z.string().max(20).regex(/^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/),
+  fields: z.array(z.enum(WORK_ITEM_FIELDS)).max(WORK_ITEM_FIELDS.length),
+  statusFrom: WorkItemStatus.optional(),
+  statusTo: WorkItemStatus.optional(),
+})
+const SavedViewDetails = z.strictObject({ viewId: Uuid, kind: z.enum(['table', 'board', 'roadmap']), shared: z.boolean() })
+const PhaseDetails = z.strictObject({ phaseId: Uuid, fields: z.array(z.enum(['name', 'position', 'startDate', 'targetDate'])).max(4) })
+const WorkItemLinkDetails = WorkItemDetails.extend({ linkId: Uuid, linkKind: z.enum(WORK_ITEM_LINK_KINDS), origin: z.enum(WORK_ITEM_LINK_ORIGINS) })
+const SuggestionDetails = z.strictObject({
+  project_id: z.uuid(),
+  document_id: z.uuid(),
+  source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
+  kind: z.enum(['insert', 'delete', 'replace']),
+  before_bytes: Count,
+  after_bytes: Count,
+})
+/** SAG-01: what every agent job event says about the job: ids, kind, target, status, codes, counts and cost; never its instruction, document or answer. */
+const AgentJobDetails = z.strictObject({
+  project_id: Uuid,
+  spec_id: Uuid.optional(),
+  document_id: Uuid.optional(),
+  kind: z.string().max(40).regex(/^[a-z][a-z0-9_]{0,39}$/),
+  target: z.enum(['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure']).optional(),
+  source: z.enum(['person', 'automation']),
+  status: z.enum(['queued', 'dispatched', 'running', 'succeeded', 'failed', 'canceled', 'refused']),
+  error_code: Code.optional(),
+  has_instruction: z.boolean().optional(),
+  has_selection: z.boolean().optional(),
+  max_cost_usd: z.number().min(0).max(1_000_000),
+  cost_usd: z.number().min(0).max(1_000_000).optional(),
+  /** The model's input and output tokens (named units: keys holding `token` are redacted as secrets). */
+  input_units: Count.optional(),
+  output_units: Count.optional(),
+  suggestion_count: Count.optional(),
+  skipped_count: Count.optional(),
+  duration_ms: Count.optional(),
+})
+/** SAG-09: what every Ask the agent event says (ids, codes, counts and cost; never a question, an answer or a token). */
+const AgentChatDetails = z.strictObject({
+  project_id: Uuid,
+  chat_id: Uuid,
+  message_id: Uuid.optional(),
+  status: z.enum(['done', 'failed', 'canceled']).optional(),
+  error_code: Code.optional(),
+  cost_usd: z.number().min(0).max(1_000_000).optional(),
+  tool_calls: Count.optional(),
+  tools_unreachable: z.boolean().optional(),
+  citation_count: Count.optional(),
+  proposal_count: Count.optional(),
+  duration_ms: Count.optional(),
+  proposal_id: z.string().max(3).regex(/^p[0-9]{1,2}$/).optional(),
+  kind: z.enum(['suggestion', 'work_items']).optional(),
+  document_id: Uuid.optional(),
+  count: Count.optional(),
+  skipped_count: Count.optional(),
+  message_count: Count.optional(),
+})
+/** SAG-08: a status proposal decided (ids, the state, the commit; never the evidence). */
+const StatusProposalDetails = z.strictObject({
+  project_id: Uuid,
+  spec_id: Uuid.optional(),
+  job_id: Uuid,
+  proposal_id: Uuid,
+  work_item_id: Uuid,
+  state: z.enum(['accepted', 'rejected', 'stale']),
+  base_commit: z.string().max(64).regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
+})
+/**
+ * HND-02: what every cloud run event says about the run: its id, the item's key, status, source, codes and amounts
+ * (`item`, not `itemKey`: a key named `…key…` is masked as a secret). Never the brief, the task or the thread's text.
+ */
+const CloudRunDetails = z.strictObject({
+  runId: Uuid,
+  /** The work item's key; absent for a cloud task's run (`startCloudTask` without an item), which has no target either. */
+  item: WorkItemDetails.shape.item.optional(),
+  status: z.enum(CLOUD_RUN_STATUSES),
+  source: z.enum(['person', 'automation']),
+  workspaceId: Uuid.optional(),
+  repositoryId: Uuid.optional(),
+  budgetUsd: z.number().min(0).max(1_000_000).optional(),
+  mode: z.enum(CLOUD_RUN_MODES).optional(),
+  /** How many items it waits for were not done when the person started it anyway. */
+  forcedWaits: Count.optional(),
+  errorCode: Code.optional(),
+  spentUsd: z.number().min(0).max(1_000_000).optional(),
+  durationMs: Count.optional(),
+})
+/** SPC-06: what a version name event says about it: ids, the version's kind and revision, and the name's length (never the name). */
+const VersionNameDetails = z.strictObject({
+  project_id: Uuid,
+  document_id: Uuid,
+  kind: z.enum(['auto', 'named', 'approval', 'import', 'export', 'restore']),
+  revision: z.number().int().min(0).nullable(),
+  name_chars: z.number().int().min(0).max(100),
+})
+/** HND-06: the client an OAuth action is about, and what it was given or why it lost it. */
+const OAuthDetails = z.strictObject({
+  client_id: z.string().min(1).max(200),
+  client_kind: z.enum(OAUTH_CLIENT_KINDS),
+  scopes: z.array(z.enum(OAUTH_SCOPES)).max(OAUTH_SCOPES.length).optional(),
+  resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).max(OAUTH_RESOURCE_PATHS.length).optional(),
+  reason: Code.optional(),
+})
 const PlanId = z.string().max(40).regex(/^[a-z0-9-]{1,40}$/)
 const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incomplete'] as const
 /** A size in bytes (objects of up to 5 GiB and more). */
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+/** SAG-03: a Skills Library bundle's SHA-256, and its settings as `skills.settings_changed` records them. */
+const LibrarySha256 = z.string().max(64).regex(/^[0-9a-f]{64}$/)
+const LibrarySettingsDetails = z.strictObject({ reviewRequired: z.boolean(), scanLevel: z.enum(LIBRARY_SCAN_LEVELS) })
 /** PLT-17: an object class (`knowledge`, `export`, …). */
 const ObjectClassCode = z.string().max(40).regex(/^[a-z_]{1,40}$/)
+/** SPC-17: an attachment, what it belongs to, its type and size. */
+const AttachmentDetails = z.strictObject({
+  project_id: Uuid,
+  attachment_id: Uuid,
+  target_type: z.enum(['document', 'comment', 'work_item']),
+  target_id: Uuid,
+  content_type: z.string().max(100).regex(/^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}$/),
+  size_bytes: Bytes,
+})
 const IsoTime = z.iso.datetime({ offset: false })
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
@@ -68,7 +249,7 @@ const Host = z.string().max(253)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -96,6 +277,11 @@ const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as `url-normalise.ts` writes it: a name or a bracketed IPv6 address, and a port other than 443. */
 const GitHost = z.string().max(253).regex(/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/)
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
+/** WEB-17: an organisation AI connection by its slug (never its key, name or address). */
+const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
+const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
+const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'workspace_scope', 'workspaces'] as const
+const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_workspace_connections', 'default_connection_slug'] as const
 
 export const AUDIT_ACTIONS = {
   // PLT-03: identity and sessions (platform rows: no organisation).
@@ -134,6 +320,41 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({}),
     description: 'A person signed out.',
     sample: {},
+  },
+  'legal.accepted': {
+    targetType: 'user',
+    details: z.strictObject({ document: z.enum(ACCEPTED_DOCUMENTS), version: z.string().max(10).regex(LEGAL_VERSION_PATTERN) }),
+    description: 'A person accepted a version of the terms of service, the acceptable use policy or the privacy notice; one event per document (OPS-14).',
+    sample: { document: 'terms', version: '2026-12-02' },
+  },
+  // OPS-14: the email list of subprocessor changes (legal/subprocessor-list.ts). Addresses appear only as their hash.
+  'legal.subprocessor_list_requested': {
+    targetType: null,
+    details: z.strictObject({}),
+    description:
+      "Someone sent the subprocessors page's form to join the email list of subprocessor changes (OPS-14). Every address is answered the same way; a new or unconfirmed one is sent a confirmation email, at most one an hour.",
+    sample: {},
+  },
+  'legal.subprocessor_list_confirmed': {
+    targetType: 'email_address',
+    details: z.strictObject({}),
+    description:
+      'An address on the email list of subprocessor changes was confirmed through the link of its confirmation email (OPS-14), so it gets the notices from now on. The target id is the SHA-256 of the lower-cased address, never the address.',
+    sample: {},
+  },
+  'legal.subprocessor_list_unsubscribed': {
+    targetType: 'email_address',
+    details: z.strictObject({ via: z.enum(['one_click', 'page']) }),
+    description:
+      "An address left the email list of subprocessor changes (OPS-14) through an unsubscribe link: a mail client's RFC 8058 one-click request or the unsubscribe page. Its entry is deleted. The target id is the SHA-256 of the address.",
+    sample: { via: 'page' },
+  },
+  'legal.subprocessor_notice_sent': {
+    targetType: 'subprocessor_notice',
+    details: z.strictObject({ provider: z.string().max(200), starts_on: z.string().max(10).regex(/^\d{4}-\d{2}-\d{2}$/), recipients: Count }),
+    description:
+      'An operator sent the notice of a new subprocessor to every confirmed address of the list (`bun run admin subprocessors notify`, OPS-14), at least 30 days before the date it starts processing customer data. The emails go out through the `legal.subprocessor_email` job.',
+    sample: { provider: 'Example Mail Ltd', starts_on: '2027-01-15', recipients: 12 },
   },
   'auth.session.revoked': {
     targetType: 'session',
@@ -177,7 +398,7 @@ export const AUDIT_ACTIONS = {
   // PLT-04: organisations, members, invitations and refusals.
   'authz.denied': {
     targetType: null,
-    details: z.strictObject({ action: Code, reason: Code }),
+    details: z.strictObject({ action: ActionName, reason: Code }),
     description: 'A request was refused by authorize(): the action asked for and why (not a member, role, resource).',
     sample: { action: 'audit.read', reason: 'role' },
   },
@@ -444,7 +665,7 @@ export const AUDIT_ACTIONS = {
   'workspace.started': {
     targetType: 'workspace',
     details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
-    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, platform_call).',
+    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, platform_call).',
     sample: { reason: 'api_start', from_state: 'stopped' },
   },
   'workspace.stopped': {
@@ -490,6 +711,12 @@ export const AUDIT_ACTIONS = {
     description: "A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first.",
     sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c81', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c82', spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83' },
   },
+  'workspace.repositories_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({ spec_project_id: Uuid, added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100), repositories: Count }),
+    description: "A project agent's workspace took its spec project's connected repositories (SAG-01): the ones added and removed, and how many it has now.",
+    sample: { spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83', added: ['01a2273d-97a2-7000-9e62-918f72541c84'], removed: [], repositories: 1 },
+  },
   // PLT-08: a person's browser connected to a workspace's runner through the gateway (written once the runner
   // accepted the handshake). The disconnect is an activity row only (`workspace.disconnected`), not audited.
   'workspace.connected': {
@@ -497,6 +724,15 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ connection_id: z.string().max(64).regex(/^[A-Za-z0-9-]{1,64}$/), runner_instance_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']) }),
     description: "A person's browser connected to the workspace's runner through the gateway, with their workspace role.",
     sample: { connection_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', role: 'editor' },
+  },
+  // HND-05: the desktop app opened a cloud workspace through the gateway with an OAuth token (a token connection),
+  // written once the gateway accepted the token and reserved the connection. Its close is logged
+  // (`gateway.token_closed`), not audited; `workspace.connected` follows once the runner accepts the handshake.
+  'gateway.token_connected': {
+    targetType: 'workspace',
+    details: z.strictObject({ workspace_id: Uuid, grant_id: Uuid, client_id: z.string().min(1).max(200) }),
+    description: "A person's desktop app opened the workspace through the gateway with an OAuth token: the workspace, the OAuth grant and its client (HND-05).",
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c84', grant_id: '01a2273d-97a2-7000-9e62-918f72541c87', client_id: 'nexgile-desktop-cloud' },
   },
   // WEB-14: a large file reached the workspace from a person's browser, or a workspace file was stored for a person
   // to download, through object storage (never the file's name or path). The actor is the person.
@@ -511,6 +747,17 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ transfer_id: Uuid, size_bytes: Bytes }),
     description: 'A workspace file a person asked to download was stored in object storage for them (the transfer and the size).',
     sample: { transfer_id: '01a2273d-97a2-7000-9e62-918f72541c86', size_bytes: 314_572_800 },
+  },
+  'source.signed_in': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      source_slug: z.string().max(100).regex(/^[a-z0-9-]{1,100}$/),
+      result: z.enum(OAUTH_DONE_RESULTS),
+      provider_error: z.string().max(64).regex(/^[a-z_]{1,64}$/).optional(),
+    }),
+    description:
+      "A person came back from a source's OAuth sign-in through the hosted callback (WEB-16): the source, how it ended (ok, denied, error, expired, workspace_unavailable) and the provider's standard OAuth error code when it gave one; never the code, the state or a token.",
+    sample: { source_slug: 'google-drive', result: 'ok' },
   },
   'runner.failed': {
     targetType: 'workspace',
@@ -651,11 +898,61 @@ export const AUDIT_ACTIONS = {
     description: 'An operator lifted the suspension of a person, an organisation or a workspace (OPS-13), with the reason.',
     sample: { target_kind: 'organization', org_id: '01a2273d-97a2-7000-9e62-918f72541c93', reason: 'reviewed with the customer, false positive' },
   },
+  // OPS-07 step 8: an operator sent the breach notice (`bun run admin breach-notice --send`) to the organisation's
+  // owners, in the organisation's own transaction, so its owners and admins see it in their audit log. The incident's
+  // reference, how many owners were told and the kinds of data; never a name or an email.
+  'admin.breach_notice_sent': {
+    targetType: 'organization',
+    details: z.strictObject({
+      incident: z.string().max(64),
+      owners: Count,
+      data: z.array(z.enum(['personal', 'customer-content', 'credential'])).max(3),
+    }),
+    description: "An operator told the organisation's owners that a security incident affected its data (OPS-07, data-breach.md): the incident's reference, how many owners and which kinds of data.",
+    sample: { incident: 'INC-2026-12-01', owners: 2, data: ['personal', 'credential'] },
+  },
   'waitlist.joined': {
     targetType: null,
     details: z.strictObject({}),
     description: 'Someone sent the beta waitlist form (OPS-16); the entry is in the waitlist table, and a repeated address is answered the same way.',
     sample: {},
+  },
+
+  // OPS-07: deletion requests. The target is the organisation, the workspace or the person; the details hold the
+  // request id and never a name or an email. An organisation's own rows go with it at its hard deletion, so a request's
+  // completion is its tombstone in deletion_requests and the `privacy.deletion.done` log line, not an audit row.
+  'privacy.deletion_requested': {
+    targetType: null,
+    details: z.strictObject({
+      request_id: Uuid,
+      subject_type: z.enum(['user', 'org', 'workspace']),
+      source: z.enum(['api', 'retention', 'operator', 'account']),
+      hard_delete_after: IsoTime,
+      /** The support ticket of an operator's request (`bun run admin delete --reason`). */
+      reason: z.string().max(200).optional(),
+    }),
+    description: 'Deleting an organisation, a workspace or an account was requested; its data goes after hard_delete_after (OPS-07). An operator\'s request carries its ticket as the reason.',
+    sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541ca1', subject_type: 'org', source: 'api', hard_delete_after: '2026-12-08T10:00:00.000Z' },
+  },
+  'privacy.deletion_cancelled': {
+    targetType: null,
+    details: z.strictObject({ request_id: Uuid, subject_type: z.enum(['user', 'org', 'workspace']) }),
+    description: 'A deletion request was cancelled before its data went: an owner restored the organisation (OPS-07).',
+    sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541ca1', subject_type: 'org' },
+  },
+  // OPS-07: data exports. The target is the organisation (kind org) or the person (kind personal); the details hold the
+  // export id, never a name or an email. A personal export's rows are in the person's own log (no organisation).
+  'privacy.export_requested': {
+    targetType: null,
+    details: z.strictObject({ export_id: Uuid, kind: z.enum(['org', 'personal']) }),
+    description: "An export of an organisation's data (owners and admins) or of a person's own data was requested; the privacy.export job builds it (OPS-07).",
+    sample: { export_id: '01a2273d-97a2-7000-9e62-918f72541ca2', kind: 'org' },
+  },
+  'privacy.export_downloaded': {
+    targetType: null,
+    details: z.strictObject({ export_id: Uuid, kind: z.enum(['org', 'personal']), object_id: Uuid }),
+    description: 'A download link of an export was issued to the person who requested it (valid 24 hours; OPS-07).',
+    sample: { export_id: '01a2273d-97a2-7000-9e62-918f72541ca2', kind: 'org', object_id: '01a2273d-97a2-7000-9e62-918f72541ca3' },
   },
 
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
@@ -687,6 +984,33 @@ export const AUDIT_ACTIONS = {
     details: RunnerEventDetails.extend({ slug: z.string().max(100).optional(), provider_type: Code.optional(), access_method: Code.optional(), host: Host.optional() }),
     description: "A cloud workspace's AI connection was removed with its credentials (RUN-11).",
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c80', runner_instance_id: 'ri_1', slug: 'anthropic-api', provider_type: 'anthropic', access_method: 'api_key' },
+  },
+  // RUN-18: the cloud browser's test accounts and project file (PLT-15 runner events, auditRunnerEventSink).
+  // actor = { type: 'runner', id: the member }; never a value or the file's content. Field names avoid "key" and
+  // "secret", which the audit writer would redact: the test account's key name is `test_account`.
+  'browser_secret.set': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ test_account: z.string().max(100).optional() }),
+    description: "A member saved the value of a cloud workspace's browser test account (`secret:<key>` of a project's .nexgile/browser.json): its key name, never the value (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c81', runner_instance_id: 'ri_1', test_account: 'staging-admin' },
+  },
+  'browser_secret.deleted': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ test_account: z.string().max(100).optional() }),
+    description: "A member deleted the value of a cloud workspace's browser test account (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c82', runner_instance_id: 'ri_1', test_account: 'staging-admin' },
+  },
+  'browser_project_file.approved': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), content_hash: z.string().max(64).optional() }),
+    description: "The workspace owner approved a project's .nexgile/browser.json, so its sites open in the cloud browser for every member: the file's path in its repository and the SHA-256 the approval is bound to (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: 'ri_1', repository: 'acme/app', path: '.nexgile/browser.json', content_hash: 'a'.repeat(64) },
+  },
+  'browser_project_file.revoked': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), content_hash: z.string().max(64).optional() }),
+    description: "The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c84', runner_instance_id: 'ri_1', repository: 'acme/app', path: '.nexgile/browser.json', content_hash: 'a'.repeat(64) },
   },
 
   // SPC-01: spec projects, members, connected repositories and specs (apps/platform-api/src/specs). The same event is
@@ -782,6 +1106,743 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, revision: z.number().int().min(1), size_bytes: Count, previous_size_bytes: Count }),
     description: "A document's Markdown copy has a new revision (live editing or a server change; never its text).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', revision: 7, size_bytes: 2048, previous_size_bytes: 1990 },
+  },
+
+  // SPC-04: tracked suggestions (ids, source, kind and byte counts; never their text).
+  'specs.suggestion.created': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'A suggestion was proposed on a document (by a person, an agent, an automation, an MCP client or an API token).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.accepted': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'A suggestion was accepted: its change is now in the document.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.rejected': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'A suggestion was rejected: the document keeps its text.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.withdrawn': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'The author took their suggestion back.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.outdated': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'The text a suggestion changed is gone from the document, so it can no longer be decided.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+
+  // SPC-08: product and steering documents (ids, kinds and field names; never a name, title, text or front matter value).
+  'specs.project_document.created': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, from_template: z.boolean(), size_bytes: Count }),
+    description: 'A product or steering document was created (its kind, whether from a starter template, and its size).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', from_template: true, size_bytes: 312 },
+  },
+  'specs.project_document.renamed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, fields: z.array(z.enum(['name', 'title'])).min(1).max(2) }),
+    description: "A product or steering document's name (its file name in a repository) or title changed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'product', fields: ['title'] },
+  },
+  'specs.project_document.deleted': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind }),
+    description: 'A product or steering document was deleted; it is purged after 30 days and its name stays taken until then.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering' },
+  },
+  'specs.steering.front_matter_changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, revision: z.number().int().min(1), fields: z.array(z.enum(FRONT_MATTER_FIELDS)).min(1).max(FRONT_MATTER_FIELDS.length) }),
+    description: "A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', revision: 4, fields: ['inclusion', 'fileMatchPattern'] },
+    },
+
+  // SPC-09: system design documents (ids, scope and field names; never a name, title, export path or text).
+  'specs.design_document.created': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, scope: DesignScope, repository_id: Uuid.nullable(), default_export_path: z.boolean(), size_bytes: Count }),
+    description: 'A system design document was created from its scope\'s template (its scope, repository, whether it exports to the default path, and its size).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'service', repository_id: '01a2273d-97a2-7000-9e62-918f72541c92', default_export_path: true, size_bytes: 702 },
+  },
+  'specs.design_document.updated': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'title', 'scope', 'export_path', 'repository'])).min(1).max(5) }),
+    description: "A system design document's name, title, scope, export path or repository changed (the field names only).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['title', 'scope'] },
+  },
+  'specs.design_document.export_path_changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, repository_id: Uuid.nullable(), repository_changed: z.boolean() }),
+    description: 'The file a system design document is exported to changed: another path, or another connected repository (never the path itself).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', repository_id: '01a2273d-97a2-7000-9e62-918f72541c92', repository_changed: false },
+  },
+  'specs.design_document.deleted': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, scope: DesignScope }),
+    description: 'A system design document was deleted; it is purged after 30 days and its name and export path stay taken until then.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'module' },
+  },
+
+  // SPC-05: threaded comments (ids, source and counts; never their text).
+  'specs.comment.thread_created': {
+    targetType: 'spec_comment_thread',
+    details: CommentDetails,
+    description: 'A comment thread was started on a document (by a person, an agent, an MCP client or an API token).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.comment.replied': {
+    targetType: 'spec_comment',
+    details: CommentDetails,
+    description: 'A reply was added to a comment thread.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.comment.edited': {
+    targetType: 'spec_comment',
+    details: CommentDetails,
+    description: 'The author changed their comment.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.comment.deleted': {
+    targetType: 'spec_comment',
+    details: CommentDetails,
+    description: 'A comment was deleted: its text and mentions are gone, its author and time stay.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 0, mentions: 0 },
+  },
+  'specs.comment.resolved': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails,
+    description: 'A comment thread was resolved.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  'specs.comment.reopened': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails,
+    description: 'A resolved comment thread was opened again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  'specs.comment.orphaned': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails,
+    description: 'The text a comment thread was on was removed from the document; the thread stays listed with its quote.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  // SPC-07: approvals of a spec's phases (ids, phases, codes and counts; never a note or a reason).
+  'specs.phase.approval_added': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, versionId: Uuid, count: Count, required: ApprovalsRequired }),
+    description: "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', count: 1, required: 2 },
+  },
+  'specs.phase.approved': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, versionId: Uuid }),
+    description: "A spec's phase is approved (its open approvals reached the policy's count): the document is locked at the version named.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', versionId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+  },
+  'specs.phase.approval_withdrawn': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, reason: z.enum(['withdrawn', 'reopened', 'approver_removed']), count: Count, required: ApprovalsRequired }),
+    description: 'An approval of a phase was withdrawn: by the approver, by a reopen, or because the approver may no longer approve.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', reason: 'approver_removed', count: 0, required: 2 },
+  },
+  'specs.phase.reopened': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, reopenId: Uuid, cause: z.enum(['person', 'suggestion']), withdrawn: Count, phases: z.array(SpecPhase).max(4) }),
+    description: 'A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', reopenId: '01a2273d-97a2-7000-9e62-918f72541c9a', cause: 'person', withdrawn: 2, phases: ['requirements', 'design'] },
+  },
+  'specs.phase.review_requested': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, requestId: Uuid, recipients: Count }),
+    description: 'Someone asked people who may approve to review a phase.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'design', requestId: '01a2273d-97a2-7000-9e62-918f72541c9b', recipients: 2 },
+  },
+  'specs.approval_policy.changed': {
+    targetType: 'approval',
+    details: z.strictObject({
+      specId: Uuid,
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions'])).min(1).max(5),
+      approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
+      approvers: Count,
+      required: ApprovalsRequired,
+      withdrawn: Count,
+    }),
+    description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals of people it no longer lets approve.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
+  },
+  // SPC-10: work items (the key, field names and status words; never a title, a description or a reason).
+  'specs.work_item.created': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'Someone made a work item (on its own, for a spec, or from a task line of `tasks.md`); `fields` names those set besides the title.',
+    sample: { item: 'NEX-12', fields: ['title', 'status', 'assignee'], statusTo: 'ready' },
+  },
+  'specs.work_item.updated': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: "A work item's fields changed (`fields`); a status change also names the status before and after.",
+    sample: { item: 'NEX-12', fields: ['status', 'blockedReason'], statusFrom: 'in_progress', statusTo: 'blocked' },
+  },
+  'specs.work_item.canceled': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'A work item was canceled (its task line leaves `tasks.md`, so the Conductor does not run it).',
+    sample: { item: 'NEX-5', fields: ['status'], statusFrom: 'ready', statusTo: 'canceled' },
+  },
+  'specs.work_item.restored': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'A canceled work item was restored to the status it had.',
+    sample: { item: 'NEX-5', fields: ['status'], statusFrom: 'canceled', statusTo: 'ready' },
+  },
+  'specs.work_item.deleted': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'An admin deleted a work item (one with no linked pull request or thread); its key is never used again.',
+    sample: { item: 'NEX-7', fields: [] },
+  },
+  'specs.work_item.linked': {
+    targetType: 'work_item',
+    details: WorkItemLinkDetails,
+    description: 'A pull request or a cloud thread was linked to a work item.',
+    sample: { item: 'NEX-12', fields: ['links'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', linkKind: 'pull_request', origin: 'manual' },
+  },
+  'specs.work_item.unlinked': {
+    targetType: 'work_item',
+    details: WorkItemLinkDetails,
+    description: 'A pull request or a cloud thread was unlinked from a work item.',
+    sample: { item: 'NEX-12', fields: ['links'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', linkKind: 'thread', origin: 'thread' },
+  },
+  'specs.work_item.commented': {
+    targetType: 'work_item',
+    details: z.strictObject({ item: WorkItemDetails.shape.item, commentId: Uuid, source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']), body_chars: Count }),
+    description: "Someone wrote in a work item's discussion (the comment's id, source and length; never its text).",
+    sample: { item: 'NEX-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42 },
+  },
+  // SPC-17: attachments of spec documents, comments and work items (ids, type and size; never a file name or bytes).
+  'specs.attachment.added': {
+    targetType: 'spec_attachment',
+    details: AttachmentDetails,
+    description: 'An image or a file was attached to a spec document, a comment or a work item, and passed its checks (ids, type and size).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', attachment_id: '01a2273d-97a2-7000-9e62-918f72541c94', target_type: 'document', target_id: '01a2273d-97a2-7000-9e62-918f72541c91', content_type: 'image/png', size_bytes: 48213 },
+  },
+  'specs.attachment.deleted': {
+    targetType: 'spec_attachment',
+    details: AttachmentDetails,
+    description: 'An attachment was deleted; a document image a version still uses stays readable until no version uses it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', attachment_id: '01a2273d-97a2-7000-9e62-918f72541c94', target_type: 'work_item', target_id: '01a2273d-97a2-7000-9e62-918f72541c95', content_type: 'text/plain', size_bytes: 1204 },
+  },
+  // SPC-11: the views of work items (bulk edits, saved views, phases; ids, kinds, field names and counts, never a
+  // view's name or query, a phase's name or an item's title).
+  'specs.work_items.bulk_updated': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      count: Count,
+      changed: Count,
+      fields: z.array(z.enum(['status', 'blockedReason', 'assignee', 'priority', 'phase', 'labelsAdd', 'labelsRemove', 'dueDate'])).max(8),
+    }),
+    description: 'Someone changed many work items at once from a view (how many were named, how many changed, which fields); each item also has its own `specs.work_item.updated` row.',
+    sample: { count: 150, changed: 148, fields: ['assignee', 'priority'] },
+  },
+  'specs.view.created': {
+    targetType: 'saved_view',
+    details: SavedViewDetails,
+    description: 'Someone saved a view of work items (table, board or roadmap), for themselves or shared with the project.',
+    sample: { viewId: '01a2273d-97a2-7000-9e62-918f72541cb0', kind: 'board', shared: false },
+  },
+  'specs.view.shared': {
+    targetType: 'saved_view',
+    details: SavedViewDetails,
+    description: 'A saved view was shared with the project (`shared: true`) or made personal again (`shared: false`).',
+    sample: { viewId: '01a2273d-97a2-7000-9e62-918f72541cb0', kind: 'table', shared: true },
+  },
+  'specs.view.deleted': {
+    targetType: 'saved_view',
+    details: SavedViewDetails,
+    description: 'A saved view was deleted (by its owner, or a shared one by an admin).',
+    sample: { viewId: '01a2273d-97a2-7000-9e62-918f72541cb0', kind: 'roadmap', shared: true },
+  },
+  'specs.phase.created': {
+    targetType: 'phase',
+    details: PhaseDetails,
+    description: "Someone added a phase to a project's work items (which fields were set; never its name).",
+    sample: { phaseId: '01a2273d-97a2-7000-9e62-918f72541cb1', fields: ['name', 'position', 'startDate', 'targetDate'] },
+  },
+  'specs.phase.updated': {
+    targetType: 'phase',
+    details: PhaseDetails,
+    description: 'A phase was renamed, moved among the others or given other dates (which fields).',
+    sample: { phaseId: '01a2273d-97a2-7000-9e62-918f72541cb1', fields: ['targetDate'] },
+  },
+  'specs.phase.deleted': {
+    targetType: 'phase',
+    details: z.strictObject({ phaseId: Uuid, items: Count }),
+    description: 'A phase was deleted; `items` work items moved to "No phase".',
+    sample: { phaseId: '01a2273d-97a2-7000-9e62-918f72541cb1', items: 12 },
+  },
+  // SPC-12: pull requests that follow work items (links and status moves are SPC-10's verbs, with source github).
+  'specs.pr_sync.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, changed: z.array(z.enum(['moveItems', 'doneOnMerge', 'commentOnPr'])).min(1).max(3), moveItems: z.boolean(), doneOnMerge: z.boolean(), commentOnPr: z.boolean() }),
+    description: "A project's pull request settings changed: which switches, and all three as they are now.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['commentOnPr'], moveItems: true, doneOnMerge: true, commentOnPr: true },
+  },
+  'specs.pr_sync.rescanned': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
+    description: "Someone asked for a connected repository's open and recently merged pull requests to be read again (Re-scan).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  // HND-02: Run in cloud (ids, the item's key, status, codes and amounts; never the brief, task, prompt or thread text).
+  'work_item.cloud_run_requested': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: 'Someone asked for a cloud run of a work item (Run in cloud, or an automation), or an automation started a cloud task (no item, so no target): its workspace, repository, budget and mode.',
+    sample: {
+      runId: '01a2273d-97a2-7000-9e62-918f72541cb1',
+      item: 'NEX-12',
+      status: 'queued',
+      source: 'person',
+      workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2',
+      repositoryId: '01a2273d-97a2-7000-9e62-918f72541cb3',
+      budgetUsd: 5,
+      mode: 'code',
+    },
+  },
+  'work_item.cloud_run_started': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: "A cloud run's thread started on the workspace's runner (durationMs: from the request).",
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'running', source: 'person', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', durationMs: 4200 },
+  },
+  'work_item.cloud_run_finished': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: 'A cloud run ended: finished, failed, stopped, or refused (by the runner, the kill switch or the plan), with its error code and what it spent.',
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'finished', source: 'person', spentUsd: 1.2345, durationMs: 1260000 },
+  },
+  'work_item.cloud_run_stopped': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: 'Someone stopped a cloud run (the person who asked, the workspace owner or a project Admin); its thread is told to stop.',
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'stopped', source: 'person', errorCode: 'stopped_by_person', spentUsd: 0.42 },
+  },
+  'work_item.cloud_run_taken_over': {
+    targetType: 'work_item',
+    details: z.strictObject({ runId: Uuid, item: WorkItemDetails.shape.item, previousAssigneeId: Uuid }),
+    description: 'A cloud run took over a work item assigned to someone else, who was told.',
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-4', previousAssigneeId: '01a2273d-97a2-7000-9e62-918f72541cb4' },
+  },
+  // SAG-07: Rebuild index (ids only).
+  'code_index.rebuild_requested': {
+    targetType: 'workspace',
+    details: z.strictObject({ workspace_id: Uuid, repository_id: Uuid }),
+    description: "Someone asked a workspace's runner to read every file of a repository's code index again (Rebuild index).",
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c95', repository_id: '01a2273d-97a2-7000-9e62-918f72541c96' },
+  },
+  // SAG-01: agent jobs (ids, kind, target, status, codes, counts and cost; never the instruction, the document or the answer).
+  'specs.agent_job.requested': {
+    targetType: 'spec_agent_job',
+    details: AgentJobDetails,
+    description: "Someone asked the project's agent to draft or refine a spec document (its answer becomes suggestions).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c92', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'draft', target: 'requirements', source: 'person', status: 'queued', has_instruction: false, has_selection: false, max_cost_usd: 1 },
+  },
+  'specs.agent_job.canceled': {
+    targetType: 'spec_agent_job',
+    details: AgentJobDetails,
+    description: 'Someone cancelled an agent job before it ended; it made no suggestion.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'refine', target: 'design', source: 'person', status: 'canceled', error_code: 'canceled', max_cost_usd: 1 },
+  },
+  'specs.agent_job.finished': {
+    targetType: 'spec_agent_job',
+    details: AgentJobDetails,
+    description: 'An agent job ended: succeeded with its suggestions, failed, cancelled, or refused by the kill switch.',
+    sample: {
+      project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
+      spec_id: '01a2273d-97a2-7000-9e62-918f72541c92',
+      document_id: '01a2273d-97a2-7000-9e62-918f72541c91',
+      kind: 'draft',
+      target: 'requirements',
+      source: 'person',
+      status: 'succeeded',
+      max_cost_usd: 1,
+      cost_usd: 0.0123,
+      input_units: 5400,
+      output_units: 1200,
+      suggestion_count: 3,
+      skipped_count: 0,
+      duration_ms: 42000,
+    },
+  },
+  // SAG-09: Ask the agent (ids, codes, counts and cost; never a question, an answer, a citation or a token).
+  'specs.agent_chat.turn_finished': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description: "An Ask the agent answer ended: done, failed (error_code) or cancelled, with what it cost and how many sources and proposals it carried.",
+    sample: {
+      project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
+      chat_id: '01a2273d-97a2-7000-9e62-918f72541c97',
+      message_id: '01a2273d-97a2-7000-9e62-918f72541c98',
+      status: 'done',
+      cost_usd: 0.0312,
+      tool_calls: 4,
+      tools_unreachable: false,
+      citation_count: 3,
+      proposal_count: 1,
+      duration_ms: 21000,
+    },
+  },
+  'specs.agent_chat.proposal_applied': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description: 'Someone turned a proposal of an Ask the agent answer into suggestions (Suggest this change) or work items (Create); count is how many were made.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'suggestion', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2, skipped_count: 0 },
+  },
+  'specs.agent_chat.deleted': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description: 'Someone deleted one of their Ask the agent chats (its messages are removed within 24 hours).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_count: 6 },
+  },
+  // SAG-08: status proposals of a check against code (ids, the state and the commit; never the evidence).
+  'specs.status_proposal.accepted': {
+    targetType: 'work_item_status_proposal',
+    details: StatusProposalDetails,
+    description: 'Someone accepted a status proposal of an agent check: its work item moved to Done.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c93', proposal_id: '01a2273d-97a2-7000-9e62-918f72541c94', work_item_id: '01a2273d-97a2-7000-9e62-918f72541c95', state: 'accepted', base_commit: '0123456789abcdef0123456789abcdef01234567' },
+  },
+  'specs.status_proposal.rejected': {
+    targetType: 'work_item_status_proposal',
+    details: StatusProposalDetails,
+    description: 'Someone rejected a status proposal of an agent check; its work item did not change.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c93', proposal_id: '01a2273d-97a2-7000-9e62-918f72541c94', work_item_id: '01a2273d-97a2-7000-9e62-918f72541c95', state: 'rejected', base_commit: '0123456789abcdef0123456789abcdef01234567' },
+  },
+  'specs.status_proposals.accepted_all': {
+    targetType: 'spec_agent_job',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid.optional(), job_id: Uuid, count: Count, base_commit: z.string().max(64).regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).optional() }),
+    description: "Someone accepted every open done proposal of an agent check at once (Accept all done); count is how many moved to Done.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c93', count: 2, base_commit: '0123456789abcdef0123456789abcdef01234567' },
+  },
+  // SAG-06: drift checks on pull requests (ids, settings, numbers and codes; never pull request text, paths or evidence).
+  'specs.drift.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      project_id: Uuid,
+      changes: z
+        .strictObject({
+          checks: z.strictObject({ from: z.enum(['off', 'linked_prs']), to: z.enum(['off', 'linked_prs']) }).optional(),
+          conclusionOnDifference: z.strictObject({ from: z.enum(['neutral', 'failure']), to: z.enum(['neutral', 'failure']) }).optional(),
+          comment: z.strictObject({ from: z.boolean(), to: z.boolean() }).optional(),
+          forkPullRequests: z.strictObject({ from: z.boolean(), to: z.boolean() }).optional(),
+          responsible: z.strictObject({ from: Uuid.nullable(), to: Uuid }).optional(),
+        })
+        .refine((c) => Object.keys(c).length > 0, 'at least one change'),
+    }),
+    description: "A project's drift check settings changed: each changed setting from and to, including the person drift checks are attributed to (who saved them).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changes: { conclusionOnDifference: { from: 'neutral', to: 'failure' }, responsible: { from: null, to: '01a2273d-97a2-7000-9e62-918f72541c96' } } },
+  },
+  'specs.drift.retry_requested': {
+    targetType: 'drift_check',
+    details: z.strictObject({ project_id: Uuid, drift_check_id: Uuid, repository_id: Uuid, pr_number: z.number().int().min(1) }),
+    description: "Someone asked for a stale drift check's GitHub writes again (Retry).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', drift_check_id: '01a2273d-97a2-7000-9e62-918f72541c97', repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', pr_number: 12 },
+  },
+  'specs.drift.check_completed': {
+    targetType: 'drift_check',
+    details: z.strictObject({
+      driftCheckId: Uuid,
+      repositoryId: Uuid,
+      prNumber: z.number().int().min(1),
+      conclusion: z.enum(['success', 'neutral', 'failure', 'cancelled', 'skipped']),
+      itemCount: Count,
+    }),
+    description: 'A drift check of a pull request completed on GitHub (actor system): its conclusion and how many work items it read.',
+    sample: { driftCheckId: '01a2273d-97a2-7000-9e62-918f72541c97', repositoryId: '01a2273d-97a2-7000-9e62-918f72541c91', prNumber: 12, conclusion: 'neutral', itemCount: 3 },
+  },
+  // SAG-05: feedback and themes (ids, numbers, sources, statuses and field names; never a title, a body, a submitter's
+  // name or email, or an address). Keys avoid "key" and "token", which the audit writer would replace with [REDACTED].
+  'specs.feedback.created': {
+    targetType: 'feedback_item',
+    details: z.strictObject({ itemId: Uuid, projectId: Uuid, source: z.enum(FEEDBACK_SOURCES) }),
+    description: "A feedback item arrived in a project's inbox (the activity event SAG-04's `feedback_created` trigger reads): its id and source only.",
+    sample: { itemId: '01a2273d-97a2-7000-9e62-918f72541c97', projectId: '01a2273d-97a2-7000-9e62-918f72541c90', source: 'web_form' },
+  },
+  'feedback.item_created': {
+    targetType: 'feedback_item',
+    details: z.strictObject({ project_id: Uuid, number: Count, source: z.enum(FEEDBACK_SOURCES) }),
+    description: 'A feedback item was stored (`FB-<number>`): actor `anonymous` for the public form, `api_token` for a token, `user` for a member or an MCP client acting for one.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 12, source: 'api' },
+  },
+  'feedback.item_updated': {
+    targetType: 'feedback_item',
+    details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['status', 'theme', 'duplicateOf'])).min(1).max(3), status: z.enum(FEEDBACK_STATUSES) }),
+    description: "A feedback item was triaged: the names of the fields that changed and the item's status after the change.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 12, fields: ['status', 'theme'], status: 'triaged' },
+  },
+  'feedback.theme_created': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count }),
+    description: 'A feedback theme was created (`THM-<number>`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3 },
+  },
+  'feedback.theme_updated': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['title', 'description', 'status'])).min(1).max(3), status: z.enum(THEME_STATUSES) }),
+    description: "A feedback theme changed: the names of the fields that changed and the theme's status after the change.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['status'], status: 'planned' },
+  },
+  'feedback.proposals_accepted': {
+    targetType: 'spec_agent_job',
+    details: z.strictObject({ project_id: Uuid, jobId: Uuid, count: Count }),
+    description:
+      'Someone accepted theme proposals of a Suggest themes agent job (`group_feedback`): once for one Accept and once per Accept all, count is how many items got their theme. The themes it made and the items it triaged have their own rows.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', jobId: '01a2273d-97a2-7000-9e62-918f72541c93', count: 12 },
+  },
+  'feedback.proposal_rejected': {
+    targetType: 'feedback_theme_proposal',
+    details: z.strictObject({ project_id: Uuid, jobId: Uuid, item_id: Uuid }),
+    description: 'Someone rejected a theme proposal of a Suggest themes agent job; its item did not change.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', jobId: '01a2273d-97a2-7000-9e62-918f72541c93', item_id: '01a2273d-97a2-7000-9e62-918f72541c97' },
+  },
+  'feedback.attachment_added': {
+    targetType: 'feedback_attachment',
+    details: z.strictObject({ project_id: Uuid, item_id: Uuid, content_type: AttachmentDetails.shape.content_type, size_bytes: Bytes }),
+    description:
+      'A file attached to a feedback item passed its checks and shows on the item: the item, its type and size (never its name or bytes). Actor `user` for a person, `api_token` for an upload through the API.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', item_id: '01a2273d-97a2-7000-9e62-918f72541c97', content_type: 'image/png', size_bytes: 48_213 },
+  },
+  'feedback.link_added': {
+    targetType: 'feedback_link',
+    details: z.strictObject({ project_id: Uuid, from_kind: z.enum(FEEDBACK_LINK_FROM_KINDS), from_id: Uuid, to_kind: z.enum(FEEDBACK_LINK_TO_KINDS), to_id: Uuid }),
+    description: 'A feedback item or theme was linked to a spec or a work item (also when Create work item or Create spec made the target).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_kind: 'theme', from_id: '01a2273d-97a2-7000-9e62-918f72541c97', to_kind: 'work_item', to_id: '01a2273d-97a2-7000-9e62-918f72541c98' },
+  },
+  'feedback.link_removed': {
+    targetType: 'feedback_link',
+    details: z.strictObject({ project_id: Uuid, from_kind: z.enum(FEEDBACK_LINK_FROM_KINDS), from_id: Uuid, to_kind: z.enum(FEEDBACK_LINK_TO_KINDS), to_id: Uuid }),
+    description: 'A link of a feedback item or theme to a spec or a work item was removed.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_kind: 'item', from_id: '01a2273d-97a2-7000-9e62-918f72541c97', to_kind: 'spec', to_id: '01a2273d-97a2-7000-9e62-918f72541c98' },
+  },
+  'feedback.form_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, enabled: z.boolean(), allowAnonymous: z.boolean(), introChanged: z.boolean() }),
+    description: "A project's public feedback form was changed: whether it is on and takes anonymous posts after the change, and whether its intro text changed (never the text).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', enabled: true, allowAnonymous: true, introChanged: false },
+  },
+  'feedback.form_rotated': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: "A project's public feedback form got a new link (Rotate link): the old link answers 404 at once.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'feedback.submitter_erased': {
+    targetType: null,
+    details: z.strictObject({ items: Count, reason: z.string().max(200) }),
+    description: "Support removed an outsider's name and email from the organisation's feedback items for a deletion request (`bun run admin feedback-find --erase`; actor the operator, reason the ticket); never the address.",
+    sample: { items: 2, reason: 'PRIV-1234' },
+  },
+  // SPC-06: document versions (ids, kinds, revisions, counts and bytes; never a name or the text).
+  'specs.version.named': {
+    targetType: 'spec_document_version',
+    details: VersionNameDetails,
+    description: "A version of a document was given a name: the document's current state named, or an existing version named.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'named', revision: 12, name_chars: 22 },
+  },
+  'specs.version.renamed': {
+    targetType: 'spec_document_version',
+    details: VersionNameDetails,
+    description: "A version's name was changed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'auto', revision: 9, name_chars: 14 },
+  },
+  'specs.version.unnamed': {
+    targetType: 'spec_document_version',
+    details: VersionNameDetails,
+    description: "A version's name was removed (an unnamed automatic version may then be pruned).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'auto', revision: 9, name_chars: 0 },
+  },
+  'specs.version.restored': {
+    targetType: 'spec_document_version',
+    details: z.strictObject({
+      project_id: Uuid,
+      document_id: Uuid,
+      revision: z.number().int().min(0),
+      before_version_id: Uuid,
+      restore_version_id: Uuid,
+      size_bytes: Bytes,
+      spec_restore: z.boolean(),
+    }),
+    description: 'A document was restored to this version for everyone: a "Before restore" version of the text before it, then a `restore` version of the result.',
+    sample: {
+      project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
+      document_id: '01a2273d-97a2-7000-9e62-918f72541c91',
+      revision: 14,
+      before_version_id: '01a2273d-97a2-7000-9e62-918f72541c92',
+      restore_version_id: '01a2273d-97a2-7000-9e62-918f72541c93',
+      size_bytes: 18_204,
+      spec_restore: false,
+    },
+  },
+  'specs.version.restore_failed': {
+    targetType: 'spec_document_version',
+    details: z.strictObject({
+      project_id: Uuid,
+      document_id: Uuid,
+      before_version_id: Uuid,
+      expected_sha256: z.string().regex(/^[0-9a-f]{64}$/).max(64),
+      actual_sha256: z.string().regex(/^[0-9a-f]{64}$/).max(64),
+    }),
+    description: "A restore did not give the version's text byte for byte and was undone (the text before it was applied back): a defect of the document codec.",
+    sample: {
+      project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
+      document_id: '01a2273d-97a2-7000-9e62-918f72541c91',
+      before_version_id: '01a2273d-97a2-7000-9e62-918f72541c92',
+      expected_sha256: 'a'.repeat(64),
+      actual_sha256: 'b'.repeat(64),
+    },
+  },
+  'specs.spec.restored_to': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, at: IsoTime, documents: Count, unchanged: Count }),
+    description: 'Every document of a spec that differed was restored to its version at a point in time (each also has its own `specs.version.restored`); the workflow is unchanged.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', at: '2026-11-30T09:00:00.000Z', documents: 2, unchanged: 1 },
+  },
+  'specs.versions.pruned': {
+    targetType: 'organization',
+    details: z.strictObject({ deleted: Count, states_dropped: Count, bytes_freed: Bytes, versions: Count, version_bytes: Bytes }),
+    description: "The hourly retention job deleted unnamed automatic versions of the organisation's documents and dropped the editing state of old ones; what the versions hold after it.",
+    sample: { deleted: 120, states_dropped: 40, bytes_freed: 1_048_576, versions: 5_000, version_bytes: 52_428_800 },
+  },
+
+  // SPC-14: the search index rebuilt by an operator (counts only, never a word).
+  'specs.search.reindexed': {
+    targetType: 'organization',
+    details: z.strictObject({ project_id: Uuid.nullable(), documents: Count, threads: Count, work_items: Count, chunks: Count, chunks_inserted: Count, chunks_updated: Count, chunks_deleted: Count }),
+    description: "The search index of the organisation (or of one project) was rebuilt from its documents, comments and work items (specs:search:reindex); the chunks it holds after it and what was written.",
+    sample: { project_id: null, documents: 120, threads: 40, work_items: 300, chunks: 2_400, chunks_inserted: 2_400, chunks_updated: 0, chunks_deleted: 0 },
+  },
+
+  // SPC-13: exports to a repository, imports from it and downloads in its layout (ids, statuses, codes, counts and bytes;
+  // never a path's text).
+  'specs.repo.exported': {
+    targetType: 'spec_export',
+    details: z.strictObject({
+      repository_id: Uuid,
+      status: z.enum(['opened', 'updated']),
+      files: Count,
+      specs: Count,
+      pr_number: z.number().int().min(1).max(1_000_000_000),
+      findings: Count,
+    }),
+    description: "Specs were exported to a connected repository: a pull request was opened, or the commit was added to the project's open export pull request (`updated`).",
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', status: 'opened', files: 8, specs: 2, pr_number: 42, findings: 1 },
+  },
+  'specs.repo.export_failed': {
+    targetType: 'spec_export',
+    details: z.strictObject({
+      repository_id: Uuid,
+      step: z.enum(SPEC_EXPORT_STEPS),
+      error: Code,
+      github_status: z.number().int().min(100).max(599).nullable(),
+      paths: Count,
+    }),
+    description: "An export stopped before its pull request: the step it reached, the error code (`repository_changed`, `secret_in_export`, `feature_disabled`, …), GitHub's status, and how many paths the error names.",
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', step: 'checked', error: 'repository_changed', github_status: null, paths: 1 },
+  },
+  'specs.repo.import_previewed': {
+    targetType: 'spec_import',
+    details: z.strictObject({ repository_id: Uuid, files: Count, conflicts: Count, refused: Count }),
+    description: 'A branch or commit of a connected repository was read and an import planned: how many files, how many conflict and how many were refused. Nothing changed yet.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', files: 6, conflicts: 1, refused: 0 },
+  },
+  'specs.repo.imported': {
+    targetType: 'spec_import',
+    details: z.strictObject({ repository_id: Uuid, files: Count, specs_created: Count, approvals: Count }),
+    description: "An import was applied: the files applied, the specs it made and the phases approved from the repository's workflow.json (as the importing person, source import).",
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', files: 6, specs_created: 1, approvals: 2 },
+  },
+  'specs.repo.import_failed': {
+    targetType: 'spec_import',
+    details: z.strictObject({ repository_id: Uuid, error: Code, applied: Count }),
+    description: 'Applying an import stopped at a file: the error code (`stale_revision`, `document_locked`, `unresolved_conflicts`, a GitHub refusal, …) and how many files were applied before it (they stay; applying again continues).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', error: 'stale_revision', applied: 3 },
+  },
+  'specs.repo.downloaded': {
+    targetType: null,
+    details: z.strictObject({ what: z.enum(['spec', 'project']), files: Count, bytes: Bytes }),
+    description: "A spec's or a whole project's files were downloaded as a zip in the repository layout (the target is the spec or the project).",
+    sample: { what: 'spec', files: 4, bytes: 12_288 },
+  },
+
+  // SAG-02: knowledge files of a project or of the organisation (ids, versions, sizes, types and reason codes; never a
+  // file name, a note's text or a chunk's text, which can hold personal data).
+  'specs.knowledge.file_added': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_CONTENT_TYPES) }),
+    description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 1, kind: 'file', size_bytes: 3_145_728, content_type: 'application/pdf' },
+  },
+  'specs.knowledge.file_renamed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'A knowledge file was renamed (neither name is recorded).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.file_moved': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ from_project_id: Uuid.nullable(), to_project_id: Uuid.nullable() }),
+    description: "A knowledge file was moved between a project and the organisation's own files (null: the organisation).",
+    sample: { from_project_id: '01a2273d-97a2-7000-9e62-918f72541c90', to_project_id: null },
+  },
+  'specs.knowledge.file_deleted': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), versions: Count }),
+    description: 'A knowledge file left search and its links at once; the `knowledge.purge` job deletes its stored versions within minutes.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
+  },
+  'specs.knowledge.ingest_retried': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count }),
+    description: 'A person asked to convert a failed knowledge file again.',
+    sample: { version: 2 },
+  },
+  'specs.knowledge.file_downloaded': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, size_bytes: Bytes }),
+    description: 'A download link of one version of a knowledge file was handed out (5 minutes, as an attachment).',
+    sample: { version: 1, size_bytes: 3_145_728 },
+  },
+  'specs.knowledge.file_refused': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, rule: Code, line: Count }),
+    description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable.',
+    sample: { version: 1, rule: 'secret.aws-access-key', line: 12 },
+  },
+  'specs.knowledge.file_failed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error']) }),
+    description: 'The ingest job could not convert a version: it took too long, its text or memory was over the limit, or the converter could not read it. The file stays downloadable.',
+    sample: { version: 1, reason: 'timeout' },
+  },
+  'specs.knowledge.link_added': {
+    targetType: 'knowledge_link',
+    details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),
+    description: "A knowledge file was linked to a work item or a spec document: its text comes first in that target's agent snippets.",
+    sample: { file_id: '01a2273d-97a2-7000-9e62-918f72541c90', target_type: 'work_item', target_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.knowledge.link_removed': {
+    targetType: 'knowledge_link',
+    details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),
+    description: 'A link between a knowledge file and a work item or a spec document was removed.',
+    sample: { file_id: '01a2273d-97a2-7000-9e62-918f72541c90', target_type: 'document', target_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
 
   // PLT-10: the audit log itself.
@@ -936,6 +1997,391 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ objects: Count, versions: Count, replica_versions: Count, rows: Count }),
     description: "OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts).",
     sample: { objects: 3, versions: 6, replica_versions: 6, rows: 3 },
+  },
+  // PLT-18: verified domains of single sign-on (the domain is the organisation's, never a person's address).
+  'sso.domain.added': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host }),
+    description: 'An owner added an email domain to verify for single sign-on (PLT-18); it is pending until its TXT record is found.',
+    sample: { domain: 'acme.com' },
+  },
+  'sso.domain.verified': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host, previous_state: z.enum(['pending', 'lapsed']) }),
+    description: "An owner's Verify found the domain's TXT record: the organisation owns the domain (PLT-18).",
+    sample: { domain: 'acme.com', previous_state: 'pending' },
+  },
+  'sso.domain.lapsed': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host, missing_days: Count, missing_since: z.iso.datetime({ offset: true }) }),
+    description: "The daily re-check missed a verified domain's TXT record 7 days in a row; the domain is no longer verified and its owners were told (PLT-18).",
+    sample: { domain: 'acme.com', missing_days: 7, missing_since: '2026-11-24T03:00:00.000Z' },
+  },
+  'sso.domain.removed': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host, state: z.enum(['pending', 'verified', 'lapsed']), reason: z.enum(['removed', 'org_deleted']) }),
+    description: 'An email domain left single sign-on, in the state it was in: an owner removed it (`removed`) or its organisation was deleted (`org_deleted`, actor `system`) (PLT-18).',
+    sample: { domain: 'acme.com', state: 'verified', reason: 'removed' },
+  },
+  // PLT-18 M2: an organisation's identity providers (never the client secret, a token or a claim's value).
+  'sso.provider.created': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ kind: z.enum(['oidc', 'saml']), host: Host }),
+    description: "An owner added an identity provider for single sign-on, as a draft, with the host of its issuer (OIDC) or SSO URL (SAML) (PLT-18).",
+    sample: { kind: 'oidc', host: 'acme.okta.com' },
+  },
+  'sso.provider.updated': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ fields: z.array(Code).max(10), reset: z.boolean() }),
+    description:
+      'An owner changed an identity provider: the names of the fields; `reset` when a new issuer, client id or secret, or SAML entity id, SSO URL or certificates, made it a draft again (PLT-18).',
+    sample: { fields: ['oidc_client_secret'], reset: true },
+  },
+  'sso.provider.tested': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ reason: Code.nullable() }),
+    description: "An owner's test sign-in through an identity provider; on success a draft becomes tested, otherwise the sign-in error code (PLT-18).",
+    sample: { reason: null },
+  },
+  'sso.provider.activated': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({}),
+    description: "An owner activated a tested identity provider; sign-ins of the organisation's verified domains go to it (PLT-18).",
+    sample: {},
+  },
+  'sso.provider.disabled': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ previous_state: z.enum(['draft', 'tested', 'active']) }),
+    description: 'An owner disabled an identity provider; the sessions it made are revoked (PLT-18).',
+    sample: { previous_state: 'active' },
+  },
+  'sso.provider.removed': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ kind: z.enum(['oidc', 'saml']), state: z.enum(['draft', 'tested', 'active', 'disabled']), reason: z.enum(['removed', 'org_deleted']) }),
+    description: 'An owner removed an identity provider, or its organisation was deleted (`reason`); the sessions it made are revoked (PLT-18).',
+    sample: { kind: 'oidc', state: 'disabled', reason: 'removed' },
+  },
+  'auth.sso.sign_in.succeeded': {
+    targetType: 'session',
+    details: z.strictObject({
+      provider_id: Uuid,
+      user_id: Uuid,
+      created: z.boolean(),
+      linked: z.boolean(),
+      jit: z.enum(['added', 'member', 'off', 'skipped']),
+      jit_skipped: z.enum(['removed']).optional(),
+    }),
+    description:
+      "A person signed in through the organisation's identity provider: whether the account was made or linked by its verified email, and what just-in-time membership did (PLT-18).",
+    sample: { provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d', user_id: '01a2273d-97a2-7000-9e62-918f72541c7c', created: true, linked: false, jit: 'added' },
+  },
+  'auth.sso.sign_in.failed': {
+    targetType: 'user',
+    details: z.strictObject({ provider_id: Uuid, reason: Code }),
+    description:
+      "A sign-in through the organisation's identity provider was refused, with the sign-in error code, or for SAML the check that refused it (signature_invalid, audience_mismatch, expired, replayed, not_in_response_to, attribute_missing); the person is named when known (PLT-18).",
+    sample: { provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d', reason: 'token_invalid' },
+  },
+  'sso.member.jit_added': {
+    targetType: 'user',
+    details: z.strictObject({ role: z.enum(['editor', 'viewer']), provider_id: Uuid }),
+    activity: { verb: 'member.joined', visibility: 'org' },
+    description: "Just-in-time membership added a person who signed in through the organisation's identity provider, with its default role (PLT-18).",
+    sample: { role: 'viewer', provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d' },
+  },
+  // PLT-18 M4: enforcement.
+  'sso.settings.changed': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ fields: z.array(Code).max(4), enforced: z.boolean() }),
+    description:
+      "An owner changed the single sign-on settings of the active identity provider: the names of the fields, and whether enforcement is on afterwards (PLT-18).",
+    sample: { fields: ['enforced'], enforced: true },
+  },
+  'sso.break_glass_used': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ via: z.enum(['session', 'api_token', 'oauth']) }),
+    description:
+      "An owner reached the organisation without its enforced identity provider (the default sign-in, a personal API token or an OAuth token): recorded once per session, token or grant, and the other owners are told (PLT-18, HND-06).",
+    sample: { via: 'session' },
+  },
+
+  // HND-06: the OAuth authorization server. These rows belong to a person or to no one, never to an organisation
+  // (`orgId` null); the details name the client and what it was given, never a token, a code or a redirect URI.
+  'oauth.client_registered': {
+    targetType: 'oauth_client',
+    details: OAuthDetails,
+    description: 'An app registered itself as an OAuth client (RFC 7591), anonymously from the address in the row; it may ask for the MCP endpoint only (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', resources: ['/mcp'] },
+  },
+  'oauth.grant_created': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: 'A person allowed an OAuth client to act for them on the consent page: the scopes and resources it got (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', scopes: ['specs:read'], resources: ['/mcp'] },
+  },
+  'oauth.grant_extended': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: "A person allowed an OAuth client more than its grant had: the grant's scopes and resources after the change (HND-06).",
+    sample: { client_id: 'nexgile-desktop-cloud', client_kind: 'first_party', scopes: ['specs:read', 'specs:write'], resources: ['/mcp', '/api'] },
+  },
+  'oauth.grant_revoked': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description:
+      'An OAuth grant and every token of it stopped working: `reason` person (Connected apps), refresh_reuse, grant_limit (the 51st grant of a person ended the one used longest ago), admin (an operator revoked the client) or account_deleted (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', reason: 'refresh_reuse' },
+  },
+  'oauth.refresh_reuse': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: 'A refresh token that had already been used came back more than 10 seconds later, so it may have been stolen: the grant was revoked (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered' },
+  },
+  'oauth.client_changed': {
+    targetType: 'oauth_client',
+    details: z.strictObject({
+      client_id: z.string().min(1).max(200),
+      client_kind: z.enum(OAUTH_CLIENT_KINDS),
+      /** Whether the client is turned off after the change. */
+      disabled: z.boolean(),
+      /** Live grants revoked by the change (each also has its `oauth.grant_revoked`). */
+      grants_revoked: Count,
+      /** The operator's reason (`--reason`, a ticket or incident). */
+      reason: z.string().max(200),
+    }),
+    description:
+      'An operator revoked every grant of an OAuth client, and may have turned it off or back on (`bun run admin oauth revoke-client` or `enable-client`, docs/runbooks/oauth.md) (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', disabled: true, grants_revoked: 12, reason: 'INC-42: client leaks tokens' },
+  },
+  'mcp.tool_called': {
+    targetType: null,
+    details: z.strictObject({
+      /** The tool (`SPECS_MCP_TOOLS`). */
+      tool: z.string().max(64).regex(/^[a-z_]{1,64}$/),
+      /** `ok`, or the tool error's code (`not_found`, `forbidden`, `insufficient_scope`, `needs_person`, …, `internal`). */
+      code: Code,
+      durationMs: Count,
+      /** The OAuth client's id, or `api_token` for a personal API token (HND-04; the actor is then the token). */
+      clientId: z.string().min(1).max(200),
+      /** The client's name and version as its `initialize` gave them (the OAuth client's or the token's name before one did). */
+      clientName: z.string().max(200),
+      clientVersion: z.string().max(200).nullable(),
+      /** The OAuth grant; null for a personal API token. */
+      grantId: Uuid.nullable(),
+      /** The project the call acted in, when it found one. */
+      projectId: Uuid.optional(),
+    }),
+    description:
+      'An MCP client called a tool of the Specs MCP endpoint for the person (HND-01), through an OAuth grant or a personal API token (HND-04, actor api_token): the tool, its outcome and code, the client and the grant; the target is the item key, document or project named, never the arguments.',
+    sample: {
+      tool: 'update_work_item_status',
+      code: 'ok',
+      durationMs: 42,
+      clientId: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA',
+      clientName: 'Claude Code',
+      clientVersion: '2.1.0',
+      grantId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
+      projectId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c',
+    },
+  },
+  'oauth.consent_denied': {
+    targetType: 'oauth_client',
+    details: OAuthDetails,
+    description: 'A person chose Cancel on the consent page of an OAuth client (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', scopes: ['specs:read', 'specs:write'], resources: ['/mcp'] },
+  },
+
+  // WEB-17: the organisation's AI connections and policies for its cloud workspaces (docs/cloud/organisation-ai.md).
+  // Never the key, its last characters, a base URL or a connection's name; field names avoid "key", which the audit
+  // writer would replace with [REDACTED].
+  'ai_connection.created': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({
+      slug: AiSlug,
+      preset_id: Code,
+      provider_type: z.enum(AI_PROVIDER_TYPES),
+      workspace_scope: z.enum(AI_WORKSPACE_SCOPES),
+      workspaces: Count,
+      models: Count,
+    }),
+    description: 'An admin added a shared AI connection for the organisation\'s cloud workspaces (its slug, preset and scope; never the API key).',
+    sample: { slug: 'acme-openai', preset_id: 'openai', provider_type: 'pi', workspace_scope: 'all', workspaces: 0, models: 2 },
+  },
+  'ai_connection.updated': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({ slug: AiSlug, changed: z.array(z.enum(AI_CONNECTION_FIELDS)).max(AI_CONNECTION_FIELDS.length), workspace_scope: z.enum(AI_WORKSPACE_SCOPES), workspaces: Count }),
+    description: 'An admin changed a shared AI connection (which fields, and its scope after the change; never the API key).',
+    sample: { slug: 'acme-openai', changed: ['models', 'workspace_scope', 'workspaces'], workspace_scope: 'selected', workspaces: 2 },
+  },
+  'ai_connection.key_rotated': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({ slug: AiSlug }),
+    description: "An admin replaced a shared AI connection's API key (never the key).",
+    sample: { slug: 'acme-openai' },
+  },
+  'ai_connection.deleted': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({ slug: AiSlug }),
+    description: 'An admin deleted a shared AI connection; runners remove it from their workspaces at their next heartbeat.',
+    sample: { slug: 'acme-openai' },
+  },
+  'ai_connection.delivered': {
+    targetType: 'workspace',
+    details: z.strictObject({ runner_instance_id: Uuid, version: Count, connection_ids: z.array(Uuid).max(50), count: Count }),
+    description: "A workspace's runner received the organisation's AI settings with the keys of these connections (once per runner instance and version).",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c81', version: 4, connection_ids: ['01a2273d-97a2-7000-9e62-918f72541c82'], count: 1 },
+  },
+  'ai_policy.updated': {
+    targetType: ORG,
+    details: z.strictObject({
+      changed: z.array(z.enum(AI_POLICY_FIELDS)).max(AI_POLICY_FIELDS.length),
+      allowed_models: AiGlobs.optional(),
+      allowed_mcp_servers: AiGlobs.optional(),
+      default_permission_mode: z.enum(AI_PERMISSION_MODES).nullable().optional(),
+      allow_workspace_connections: z.boolean().optional(),
+      default_connection_slug: AiSlug.nullable().optional(),
+    }),
+    description: "An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values.",
+    sample: { changed: ['allowed_models', 'allow_workspace_connections'], allowed_models: ['gpt-4.1*'], allow_workspace_connections: false },
+  },
+  // SAG-04: cloud automations (docs/specs/automations.md). Ids, types, field names, states and codes; never the prompt,
+  // instruction, body template, header values or the webhook URL.
+  'automations.created': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, trigger: z.enum(AUTOMATION_TRIGGER_TYPES), action: z.enum(AUTOMATION_ACTION_TYPES), run_as_user_id: Uuid, enabled: z.boolean() }),
+    description: 'A person created an automation in a spec project: its trigger and action types and the person it runs as.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', trigger: 'schedule', action: 'webhook', run_as_user_id: '01a2273d-97a2-7000-9e62-918f72541c91', enabled: true },
+  },
+  'automations.updated': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(AUTOMATION_EDIT_FIELDS)).min(1).max(AUTOMATION_EDIT_FIELDS.length), awaiting_take_over: z.boolean() }),
+    description:
+      'A person changed an automation: the names of the fields that changed, and whether a new run-as person or wider restrictions now wait for Take over (never the prompt, body template, headers or URL).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['name', 'restrictions'], awaiting_take_over: true },
+  },
+  'automations.deleted': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A person deleted an automation; its run history went with it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'automations.enabled': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, was_paused: z.enum(AUTOMATION_PAUSED_REASONS).nullable() }),
+    description: 'A person turned an automation on (which also ends an automatic pause, named here).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', was_paused: null },
+  },
+  'automations.disabled': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A person turned an automation off: its triggers start no runs until it is turned on.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'automations.run_requested': {
+    targetType: 'automation_run',
+    details: z.strictObject({ project_id: Uuid, automation_id: Uuid, status: z.enum(AUTOMATION_RUN_STATUSES), skipped_reason: z.enum(AUTOMATION_SKIP_REASONS).nullable() }),
+    description: 'A person pressed Run now on an automation: the run it made, queued or skipped with its reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', automation_id: '01a2273d-97a2-7000-9e62-918f72541c92', status: 'queued', skipped_reason: null },
+  },
+  'automations.run_as_requested': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, requested_user_id: Uuid, reason: z.enum(['new_person', 'wider_restrictions']) }),
+    description:
+      'A person asked a member to run an automation as themselves, or the run-as person to agree to wider restrictions; nothing changes until that member presses Take over.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', requested_user_id: '01a2273d-97a2-7000-9e62-918f72541c93', reason: 'new_person' },
+  },
+  'automations.run_as_accepted': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, previous_user_id: Uuid.nullable() }),
+    description: 'A member pressed Take over: the automation now runs as them, with the restrictions they agreed to.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', previous_user_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'automations.paused': {
+    targetType: ORG,
+    details: z.strictObject({ canceled_runs: Count }),
+    description: "An owner or admin pressed Pause all automations: new runs are skipped and the runs still going were canceled.",
+    sample: { canceled_runs: 2 },
+  },
+  'automations.resumed': {
+    targetType: ORG,
+    details: z.strictObject({}),
+    description: "An owner or admin pressed Resume: the organisation's automations run again on their next trigger.",
+    sample: {},
+  },
+  'automations.run_finished': {
+    targetType: 'automation_run',
+    details: z.strictObject({
+      automationId: Uuid,
+      runId: Uuid,
+      status: z.enum(AUTOMATION_FINAL_RUN_STATUSES),
+      skippedReason: z.enum(AUTOMATION_SKIP_REASONS).nullable(),
+      errorCode: Code.nullable(),
+      costUsd: z.number().min(0).max(1_000_000).nullable(),
+    }),
+    description: 'An automation run ended (actor `system`): succeeded, failed with its error code, skipped with its reason, or canceled; and what it cost.',
+    sample: { automationId: '01a2273d-97a2-7000-9e62-918f72541c92', runId: '01a2273d-97a2-7000-9e62-918f72541c94', status: 'skipped', skippedReason: 'daily_limit', errorCode: null, costUsd: null },
+  },
+
+  // SAG-03: the organisation Skills Library (ids, versions, hashes, counts and settings; never a file, its text or a
+  // skill's description). The target is the skill; the settings' target is the organisation.
+  'skills.version_published': {
+    targetType: 'library_skill',
+    details: z.strictObject({
+      version: Count,
+      sha256: LibrarySha256,
+      fileCount: Count,
+      sizeBytes: Bytes,
+      review: z.enum(['pending', 'approved']),
+      source: z.enum(LIBRARY_PUBLISH_SOURCES),
+      from: z.enum(LIBRARY_PUBLISHED_FROM_KINDS),
+      workspaceId: Uuid.nullable(),
+      highFindings: Count,
+    }),
+    description: 'A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review.',
+    sample: { version: 2, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', fileCount: 3, sizeBytes: 6_144, review: 'pending', source: 'project', from: 'cloud_workspace', workspaceId: '01a2273d-97a2-7000-9e62-918f72541c90', highFindings: 0 },
+  },
+  'skills.version_approved': {
+    targetType: 'library_skill',
+    details: z.strictObject({ version: Count, sha256: LibrarySha256, selfReview: z.boolean(), reactivated: z.boolean() }),
+    description: 'An Admin approved a pending version, which desktop apps and runners then load; `selfReview` when the only Admin or Owner approved their own version, `reactivated` when it made a deprecated skill active again.',
+    sample: { version: 2, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', selfReview: false, reactivated: false },
+  },
+  'skills.version_rejected': {
+    targetType: 'library_skill',
+    details: z.strictObject({ version: Count, sha256: LibrarySha256 }),
+    description: 'An Admin rejected a pending version (the `skills.retention` job deletes it 30 days later).',
+    sample: { version: 2, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
+  },
+  'skills.deprecated': {
+    targetType: 'library_skill',
+    details: z.strictObject({ approvedVersion: Count.nullable() }),
+    description: 'An Admin deprecated a skill: desktop apps and runners stop loading it at their next sync (running workspaces are told at once); its versions stay.',
+    sample: { approvedVersion: 1 },
+  },
+  'skills.for_everyone_changed': {
+    targetType: 'library_skill',
+    details: z.strictObject({ from: z.boolean(), to: z.boolean() }),
+    description: 'An Admin turned For everyone on or off for a skill (on: every desktop app and cloud workspace of the organisation loads it).',
+    sample: { from: false, to: true },
+  },
+  'skills.settings_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ from: LibrarySettingsDetails, to: LibrarySettingsDetails }),
+    description: 'The Skills Library settings changed: whether Admins approve new skills and versions, and the scan level (loosening either needs an Owner who signed in within 10 minutes).',
+    sample: { from: { reviewRequired: true, scanLevel: 'block-high' }, to: { reviewRequired: false, scanLevel: 'block-high' } },
+  },
+  'skills.installed': {
+    targetType: 'library_skill',
+    details: z.strictObject({ scope: z.enum(['workspace', 'person']), workspaceId: Uuid.nullable() }),
+    description: "A skill was installed in a cloud workspace, or for the actor's own desktop apps (`person`).",
+    sample: { scope: 'workspace', workspaceId: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'skills.uninstalled': {
+    targetType: 'library_skill',
+    details: z.strictObject({ scope: z.enum(['workspace', 'person']), workspaceId: Uuid.nullable() }),
+    description: "A skill was uninstalled from a cloud workspace, or from the actor's own desktop apps (`person`).",
+    sample: { scope: 'person', workspaceId: null },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

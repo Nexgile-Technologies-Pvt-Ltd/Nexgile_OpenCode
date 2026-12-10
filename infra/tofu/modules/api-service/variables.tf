@@ -83,6 +83,47 @@ variable "subnet_ids" {
   }
 }
 
+variable "cluster_id" {
+  description = "The cluster module's cluster_id: the service runs on the environment's shared Kubernetes cluster (D2), on a node pool of its own."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.cluster_id)) > 0
+    error_message = "cluster_id must name the environment's cluster (the cluster module's cluster_id)."
+  }
+}
+
+variable "identity" {
+  description = "Workload identity the service runs as when another module made it: { id = object-storage's platform_api_identity }, which may read and write the buckets (on AWS an IAM role that trusts EKS Pod Identity). The module adds the reads of secret_refs to it. Null: the module makes an identity of its own. An object, so the plan knows one is given while its id does not exist yet."
+  type = object({
+    id = string
+  })
+  default = null
+  validation {
+    condition     = var.identity == null || try(length(trimspace(var.identity.id)) > 0 && var.identity.id != "*", false)
+    error_message = "identity must be null or { id = <one workload identity> }, never empty or *."
+  }
+}
+
+variable "origin_host_name" {
+  description = "Host name the CDN reaches the public load balancer by, with certificate_id's certificate: public_url is then https://<origin_host_name>. Needed where the load balancer serves the CDN with a managed certificate (AWS); null for a service that is not public."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.origin_host_name == null || can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$", coalesce(var.origin_host_name, "x")))
+    error_message = "origin_host_name must be a lower-case host name such as api-origin.example.com."
+  }
+}
+
+variable "certificate_id" {
+  description = "dns-tls's managed certificate for origin_host_name (certificate_ids[origin_host_name]), in the service's own region."
+  type        = string
+  default     = null
+  validation {
+    condition     = (var.certificate_id == null) == (var.origin_host_name == null)
+    error_message = "Set origin_host_name and certificate_id together, or neither."
+  }
+}
+
 variable "port" {
   description = "Public listener of the service (PLATFORM_PORT; platform-api's default 8080)."
   type        = number
@@ -164,7 +205,7 @@ variable "edge_max_body_mb" {
 }
 
 variable "edge_allowed_cidrs" {
-  description = "OPS-13 step 5, staging only: the load-test generators' addresses (OPS-08) the per-IP limit does not apply to. The body limit still applies. Production allows none."
+  description = "OPS-13 step 5, staging only: the load-test generators' addresses (OPS-08), and the penetration testers' addresses during their window (OPS-15, removed within 24 hours after it), that the per-IP limit does not apply to. The body limit still applies. Production allows none."
   type        = list(string)
   default     = []
   validation {
@@ -175,7 +216,7 @@ variable "edge_allowed_cidrs" {
   }
   validation {
     condition     = var.env == "staging" || length(var.edge_allowed_cidrs) == 0
-    error_message = "edge_allowed_cidrs is for staging's load tests only (OPS-08): production lets no address past the edge limit."
+    error_message = "edge_allowed_cidrs is for staging only (OPS-08's load tests, OPS-15's penetration test): production lets no address past the edge limit."
   }
 }
 
@@ -210,6 +251,27 @@ variable "secret_refs" {
     condition     = length(setintersection(toset(keys(var.secret_refs)), toset(keys(var.env_vars)))) == 0
     error_message = "A name cannot be both a plain setting (env_vars) and a secret (secret_refs)."
   }
+  validation {
+    condition     = length(setintersection(toset(keys(var.secret_refs)), toset(["INTERNAL_TLS_CERT", "INTERNAL_TLS_KEY"]))) == 0
+    error_message = "INTERNAL_TLS_CERT and INTERNAL_TLS_KEY are the mounts of internal_tls; secret_refs cannot use those names."
+  }
+}
+
+variable "internal_tls" {
+  description = "D2: the internal listener's certificate and its key (PEM), issued by the environment's internal CA, as references in the secrets module. They are mounted as files at /run/secrets/INTERNAL_TLS_CERT and /run/secrets/INTERNAL_TLS_KEY, which PLATFORM_INTERNAL_TLS_CERT and PLATFORM_INTERNAL_TLS_KEY name, since platform-api reads those two as paths. Null: the internal listener serves plain HTTP, which D2 allows in neither staging nor production for platform-api."
+  type = object({
+    cert_ref = string
+    key_ref  = string
+  })
+  default = null
+  validation {
+    condition     = var.internal_tls == null || try(length(trimspace(var.internal_tls.cert_ref)) > 0 && length(trimspace(var.internal_tls.key_ref)) > 0 && var.internal_tls.cert_ref != var.internal_tls.key_ref, false)
+    error_message = "internal_tls needs two different secret references, the certificate's and the key's."
+  }
+  validation {
+    condition     = var.internal_tls != null || var.name != "platform-api"
+    error_message = "platform-api's internal listener uses TLS in staging and production (D2): set internal_tls."
+  }
 }
 
 variable "public" {
@@ -237,5 +299,40 @@ variable "allowed_callers" {
   validation {
     condition     = var.public || length(var.allowed_callers) >= 1
     error_message = "A service that is not public must name the identities allowed to call it."
+  }
+}
+
+variable "task_commands" {
+  description = "One-off tasks of the service's image (OPS-02 step 8; the access module's task_commands): Kubernetes group to the commands its members may start. A task is a Job in the service's namespace that the cluster admits only as the service's own pod (its image, identity, environment, secrets and hosts) with one of these commands; args true lets arguments follow. Empty: nobody starts a task."
+  type = map(list(object({
+    command = list(string)
+    args    = bool
+  })))
+  default = {}
+  validation {
+    condition = alltrue([for g, cs in var.task_commands : (
+      can(regex("^[a-z0-9][a-z0-9:._-]{0,62}$", g)) && !startswith(g, "system:") && !startswith(g, "eks:") && length(cs) >= 1 &&
+      alltrue([for c in cs : length(c.command) >= 1 && alltrue([for a in c.command : can(regex("^[A-Za-z0-9_./:=-]+$", a))])])
+    )])
+    error_message = "task_commands maps a Kubernetes group (never system: or eks:) to at least one command, each a list of plain words (letters, digits and _./:=-)."
+  }
+}
+
+variable "oci" {
+  description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
+  type = object({
+    tenancy_id     = string
+    compartment_id = string
+    region         = string
+  })
+  default = null
+  validation {
+    condition = var.oci == null || try(
+      can(regex("^ocid1\\.tenancy\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.tenancy_id)) &&
+      can(regex("^ocid1\\.(compartment|tenancy)\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.compartment_id)) &&
+      can(regex("^[a-z]+-[a-z]+-[0-9]+$", var.oci.region)),
+      false
+    )
+    error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
   }
 }

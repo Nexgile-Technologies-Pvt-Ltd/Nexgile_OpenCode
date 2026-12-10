@@ -204,7 +204,9 @@ bun scripts/usage.ts reconcile --days 3
   overrides not given are removed. It is audited `plan.assigned`, or `plan.overrides_changed` when only overrides
   change, with the operator's name. An identical assignment writes nothing.
 - **`test/fixtures/plans/dev-plans.json`** holds `team-test`, with the fake provider's price `fake_price_team_test`
-  shown as 20.00 USD a month. Its values are for tests, not prices or a product decision.
+  shown as 20.00 USD a month, and `sso-test` (PLT-18): `team-test`'s limits with `"features": { "sso": true }` and no
+  price, for single sign-on ([single-sign-on.md](single-sign-on.md)). Its values are for tests, not prices or a product
+  decision.
 - **`runner-seconds`** takes a closed, whole UTC hour.
 - **`reconcile`** takes 1 to 400 days.
 

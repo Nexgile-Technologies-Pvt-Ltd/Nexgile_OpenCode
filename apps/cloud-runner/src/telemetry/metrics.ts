@@ -34,6 +34,8 @@ const START_SECONDS = [0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120] as const
 const CLONE_SECONDS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600] as const
 const FETCH_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60] as const
 export const BROWSER_CALL_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] as const
+const CODE_INDEX_SECONDS = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600] as const
+const KEY_PROXY_SECONDS = [0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1] as const
 const PORT_ROUTER_SECONDS = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
 
 export const THREAD_STATE_LABELS = ['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'] as const
@@ -57,7 +59,13 @@ export const METRICS = {
   runner_rpc_duration_seconds: { kind: 'histogram', help: 'RPC request duration, from arrival to the answer.', unit: 's', labels: { channel_group: 'code' }, buckets: RPC_SECONDS },
   runner_ws_clients: { kind: 'gauge', help: 'Open client connections.', unit: '{connection}' },
   runner_rpc_refused_total: { kind: 'counter', help: 'Requests the channel guard refused (RUN-10), by code.', unit: '{request}', labels: { code: 'code' } },
+  // OPS-04: RUN-01's handshakes and RUN-05's trust records, from their log events (alerts "Runner handshake keys", "Trust record mismatch")
+  runner_handshakes_total: { kind: 'counter', help: 'Connection handshakes by result and, for a refusal, its reason (RUN-01).', unit: '{handshake}', labels: { result: ['accepted', 'refused'], reason: ['none', 'expired', 'audience', 'issuer', 'signature', 'lifetime', 'malformed', 'runner_id', 'replay', 'jwks_unavailable', 'platform_service_unknown', 'dev_token'] } },
+  runner_trust_record_mismatches_total: { kind: 'counter', help: 'Times the two trust records disagreed or one could not be read (RUN-05).', unit: '{mismatch}', labels: { reason: ['unreadable', 'mismatch'] } },
   runner_sessions_processing: { kind: 'gauge', help: 'Sessions with a turn running.', unit: '{session}' },
+  // OPS-04: task durability (turn-ledger.ts)
+  runner_turns_started_total: { kind: 'counter', help: 'Turns started (OPS-04 task durability).', unit: '{turn}' },
+  runner_turns_lost_total: { kind: 'counter', help: 'Turns an earlier process left open that no later turn of their session ended within 24 hours.', unit: '{turn}' },
   runner_turns_total: { kind: 'counter', help: 'Finished turns by backend and outcome.', unit: '{turn}', labels: { backend: ['claude', 'pi', 'unknown'], outcome: ['ok', 'error', 'interrupted'] } },
   runner_turn_seconds: { kind: 'histogram', help: 'Turn duration, from its start to complete or interrupted.', unit: 's', labels: { backend: ['claude', 'pi', 'unknown'] }, buckets: TURN_SECONDS },
   runner_threads: { kind: 'gauge', help: 'Project threads by state.', unit: '{thread}', labels: { state: THREAD_STATE_LABELS } },
@@ -78,6 +86,9 @@ export const METRICS = {
   runner_git_credential_requests_total: { kind: 'counter', help: 'Git credential helper requests by result.', unit: '{request}', labels: { result: 'code' } },
   runner_clone_total: { kind: 'counter', help: 'Repository clones by result.', unit: '{clone}', labels: { result: RESULT } },
   runner_clone_seconds: { kind: 'histogram', help: 'Repository clone duration.', unit: 's', buckets: CLONE_SECONDS },
+  // RUN-19
+  runner_gitlab_requests_total: { kind: 'counter', help: 'GitLab API calls by operation and result (each try counted).', unit: '{request}', labels: { op: 'code', result: ['ok', 'rate_limited', 'server_error', 'refused', 'timeout', 'unreachable'] } },
+  runner_gitlab_request_seconds: { kind: 'histogram', help: 'GitLab API call duration (each try).', unit: 's', buckets: RPC_SECONDS },
   // RUN-04
   runner_volume_claim_total: { kind: 'counter', help: 'Volume claims by result.', unit: '{claim}', labels: { result: ['first_start', 'ok', 'other_workspace', 'no_identity', 'unreadable_identity', 'in_use', 'lease_taken_over', 'lease_lost', 'lease_refresh_failed'] } },
   runner_data_key_fetch_seconds: { kind: 'histogram', help: 'Time to fetch the data keys at start.', unit: 's', buckets: FETCH_SECONDS },
@@ -93,10 +104,14 @@ export const METRICS = {
   runner_browser_frames_dropped_total: { kind: 'counter', help: 'Live-view frames dropped for a slow watcher (RUN-14).', unit: '{frame}' },
   runner_browser_input_total: { kind: 'counter', help: 'Live-view input calls by result (RUN-14).', unit: '{call}', labels: { result: 'code' } },
   runner_browser_takeovers_total: { kind: 'counter', help: 'Browser takeovers by reason (RUN-14).', unit: '{takeover}', labels: { reason: 'code' } },
+  runner_browser_secret_types_total: { kind: 'counter', help: 'Test accounts typed by name, by result (RUN-18).', unit: '{typing}', labels: { result: ['typed', 'not_approved', 'wrong_environment', 'locked', 'unknown', 'no_value', 'not_in_cloud'] } },
+  runner_browser_signin_restores_total: { kind: 'counter', help: 'Saved sign-ins handed to a new browser session, by result (RUN-18).', unit: '{restore}', labels: { result: ['restored', 'failed'] } },
+  runner_browser_recordings_total: { kind: 'counter', help: 'Browser recordings that ended, by format and result (RUN-18).', unit: '{recording}', labels: { format: ['gif', 'webm'], result: ['saved', 'time_limit', 'size_limit', 'failed', 'discarded'] } },
   // RUN-08 (src/runner-metrics.ts feeds these)
   runner_busy: { kind: 'gauge', help: '1 while the runner has work that keeps it from its idle stop.', unit: '{state}' },
   runner_idle_stop_total: { kind: 'counter', help: 'Idle stops the runner made.', unit: '{stop}' },
   runner_auto_resume_total: { kind: 'counter', help: 'Threads resumed after a wake, by result.', unit: '{thread}', labels: { result: ['resumed', 'limit', 'not_started', 'refused', 'unreadable', 'held', 'counts_unreadable'] } },
+  runner_tasks_start_off: { kind: 'gauge', help: "1 while OPS-16's cloud.tasks.start is off for this workspace (scheduled runs and resumes wait), from runner.features.", unit: '{state}' },
   runner_schedule_missed_total: { kind: 'counter', help: 'Scheduled runs that passed while the runner was stopped (not run late).', unit: '{run}' },
   runner_wake_seconds: { kind: 'histogram', help: 'From process start to serving after a wake.', unit: 's', buckets: START_SECONDS },
   runner_heartbeat_failures_total: { kind: 'counter', help: 'Heartbeats the platform did not answer.', unit: '{heartbeat}' },
@@ -106,6 +121,11 @@ export const METRICS = {
   runner_egress_open_tunnels: { kind: 'gauge', help: 'Open connections through the egress gateway.', unit: '{connection}' },
   // RUN-16 (src/index.ts, the sandbox launcher and the file tools' guard)
   runner_sandbox_launch_total: { kind: 'counter', help: 'Commands started through the sandbox launcher, by purpose and result.', unit: '{command}', labels: { purpose: ['hook', 'setup', 'mcp', 'terminal', 'lsp', 'other'], result: ['sandboxed', 'unavailable', 'error'] } },
+  // RUN-21 (git-sandbox/): every `git` of the runner's processes, by how it ran
+  runner_git_calls_total: { kind: 'counter', help: "Git commands the runner's own processes started, by how they ran (in the sandbox, with which network).", unit: '{command}', labels: { result: ['sandboxed', 'direct', 'refused', 'bad_request'], network: ['limited', 'blocked', 'none'] } },
+  // RUN-20 (key-proxy/): every request an agent process makes to its provider through the runner's key proxy
+  runner_key_proxy_requests_total: { kind: 'counter', help: "Requests through the runner's key proxy to an AI provider, by result (forwarded, or why it was refused).", unit: '{request}', labels: { result: ['forwarded', 'forwarded_anonymous', 'unknown_route', 'host_not_allowed', 'path_not_allowed', 'bad_token', 'stolen_token', 'wrong_process', 'no_key', 'upstream_error', 'bad_request'] } },
+  runner_key_proxy_added_seconds: { kind: 'histogram', help: 'Time the key proxy adds to a forwarded request before it leaves for the provider.', unit: 's', buckets: KEY_PROXY_SECONDS },
   runner_file_tool_refused_total: { kind: 'counter', help: "Agent file tool calls refused for a runner path, by the path's class.", unit: '{call}', labels: { path_class: ['proc', 'sys', 'run', 'config', 'volume', 'home'] } },
   // RUN-07 (src/terminal.ts and the pty host)
   runner_terminals: { kind: 'gauge', help: 'Terminals the runner holds (running or ended, as the 16-terminal limit counts them), by kind.', unit: '{terminal}', labels: { kind: ['shell', 'task'] } },
@@ -120,7 +140,12 @@ export const METRICS = {
   runner_provider_setup_total: { kind: 'counter', help: 'Connections set up or saved, by provider and result.', unit: '{setup}', labels: { provider: 'code', result: RESULT } },
   runner_signin_total: { kind: 'counter', help: 'Subscription sign-in steps, by sign-in and result (state_mismatch: a pasted address or code of another sign-in).', unit: '{step}', labels: { kind: ['claude', 'chatgpt', 'copilot'], result: 'code' } },
   runner_provider_endpoint_refused_total: { kind: 'counter', help: 'Provider addresses refused before any request, by reason.', unit: '{request}', labels: { reason: 'code' } },
+  // WEB-16 (src/sources: source.signin)
+  runner_source_oauth_total: { kind: 'counter', help: 'Hosted source sign-in steps, by step and result (start: recorded, joined, refused, record_failed; complete: ok or the failure).', unit: '{step}', labels: { step: ['start', 'complete'], result: 'code' } },
   runner_connection_tests_running: { kind: 'gauge', help: 'Connection tests running (at most 2).', unit: '{test}' },
+  // WEB-17 (src/providers/org-ai-settings.ts: org_ai_settings.apply)
+  runner_org_ai_settings_apply_total: { kind: 'counter', help: "Applies of the organisation's AI settings (shared connections and policies), by result.", unit: '{apply}', labels: { result: ['ok', 'failed'] } },
+  runner_org_ai_settings_version: { kind: 'gauge', help: "The organisation's AI settings version applied (0: none changed yet).", unit: '{version}' },
   // RUN-15 (src/artifacts.ts: the artifact.job line, the sealed pages' refusals and queues)
   runner_artifact_jobs_total: { kind: 'counter', help: 'Render checks, drawn exports and posters on sealed pages, by kind and result.', unit: '{job}', labels: { kind: ARTIFACT_JOB_KINDS, result: ['ok', 'error', 'busy', 'refused', 'empty', 'dropped', 'skipped'] } },
   runner_artifact_job_seconds: { kind: 'histogram', help: 'Duration of a render check, a drawn export or a poster capture.', unit: 's', labels: { kind: ARTIFACT_JOB_KINDS }, buckets: ARTIFACT_JOB_SECONDS },
@@ -131,6 +156,11 @@ export const METRICS = {
   runner_lsp_restarts_total: { kind: 'counter', help: 'Language servers started again after one failed (a crash loop shows here), by language.', unit: '{restart}', labels: { language: EDITOR_LANGUAGES } },
   runner_debug_sessions_total: { kind: 'counter', help: 'Debug sessions, by type and result (stopped_unattended: paused 30 minutes with no client attached).', unit: '{session}', labels: { type: ['node', 'python'], result: ['started', 'failed', 'refused', 'ended', 'stopped_unattended'] } },
   runner_debug_sessions: { kind: 'gauge', help: 'Debug sessions that have not ended (at most 2).', unit: '{session}' },
+  // SAG-07 (src/code-index.ts: code_index.refresh; the gauge reads the indexes)
+  runner_code_index_build_seconds: { kind: 'histogram', help: 'A repository\'s code index built (at start, or a Rebuild index), from the job\'s start to its save.', unit: 's', buckets: CODE_INDEX_SECONDS },
+  runner_code_index_refresh_seconds: { kind: 'histogram', help: 'A code index moved to a new commit (changed paths, or the whole tree after a force push or more than 1,000 changes).', unit: 's', labels: { mode: ['incremental', 'full'] }, buckets: CODE_INDEX_SECONDS },
+  runner_code_index_errors_total: { kind: 'counter', help: 'Code index jobs that failed, by code (the previous index kept).', unit: '{job}', labels: { code: ['unknown_repository', 'no_checkout', 'worktree_failed', 'fetch_failed', 'commit_not_found', 'checkout_failed', 'index_failed'] } },
+  runner_code_index_files: { kind: 'gauge', help: 'Files in the code indexes of the connected repositories.', unit: '{file}' },
 } as const satisfies Record<string, MetricDef>
 
 export type MetricName = keyof typeof METRICS
@@ -322,8 +352,15 @@ type EventMetrics = (m: MetricsRegistry, fields: Record<string, unknown>) => voi
 
 export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   'rpc.refused': (m, f) => m.inc('runner_rpc_refused_total', { code: f.code }),
+  'runner.handshake': (m, f) => m.inc('runner_handshakes_total', { result: f.result === 'accepted' ? 'accepted' : 'refused', reason: f.result === 'accepted' ? 'none' : f.reason }),
+  'runner.features': (m, f) => m.set('runner_tasks_start_off', undefined, Array.isArray(f.disabled) && f.disabled.includes('cloud.tasks.start') ? 1 : 0),
+  'trust.record_mismatch': (m, f) => m.inc('runner_trust_record_mismatches_total', { reason: f.reason === 'unreadable' ? 'unreadable' : 'mismatch' }),
   'github.token_refresh': (m, f) => m.inc('runner_github_token_refresh_total', { result: f.result }),
   'git.credential_request': (m, f) => m.inc('runner_git_credential_requests_total', { result: f.result }),
+  'gitlab.request': (m, f) => {
+    m.inc('runner_gitlab_requests_total', { op: f.op, result: f.result })
+    if (typeof f.seconds === 'number') m.observe('runner_gitlab_request_seconds', undefined, f.seconds)
+  },
   'github.checkout': (m, f) => {
     if (f.action !== 'clone') return
     m.inc('runner_clone_total', { result: f.result })
@@ -348,7 +385,24 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   },
   'provider.setup': (m, f) => m.inc('runner_provider_setup_total', { provider: f.provider, result: f.result }),
   'provider.signin': (m, f) => m.inc('runner_signin_total', { kind: f.kind, result: f.result }),
+  'source.signin': (m, f) => m.inc('runner_source_oauth_total', { step: f.step, result: f.result }),
   'provider.endpoint_refused': (m, f) => m.inc('runner_provider_endpoint_refused_total', { reason: f.reason }),
+  'org_ai_settings.apply': (m, f) => {
+    m.inc('runner_org_ai_settings_apply_total', { result: f.result })
+    if (f.result === 'ok' && typeof f.settings_version === 'number') m.set('runner_org_ai_settings_version', undefined, f.settings_version)
+  },
+  'org_ai_settings.restore': (m, f) => {
+    if (typeof f.settings_version === 'number') m.set('runner_org_ai_settings_version', undefined, f.settings_version)
+  },
+  'code_index.refresh': (m, f) => {
+    if (f.result === 'error') {
+      m.inc('runner_code_index_errors_total', { code: f.code })
+      return
+    }
+    if (typeof f.seconds !== 'number') return
+    if (f.mode === 'build' || f.mode === 'rebuild') m.observe('runner_code_index_build_seconds', undefined, f.seconds)
+    else if (f.mode === 'incremental' || f.mode === 'full') m.observe('runner_code_index_refresh_seconds', { mode: f.mode }, f.seconds)
+  },
   'artifact.job': (m, f) => {
     m.inc('runner_artifact_jobs_total', { kind: f.kind, result: f.result })
     if (typeof f.seconds === 'number') m.observe('runner_artifact_job_seconds', { kind: f.kind }, f.seconds)

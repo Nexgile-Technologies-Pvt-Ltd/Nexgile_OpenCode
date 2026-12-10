@@ -112,8 +112,16 @@ export function takeGoneNotice(
   return true
 }
 
-export function newWorkspacePath(orgSlug: string): string {
-  return `/o/${encodeURIComponent(orgSlug)}/agents/new`
+/**
+ * WEB-04's new workspace page. `repository` (`owner/name`) is chosen when the page opens, and `returnTo` (a path of
+ * this app) is where Create goes instead of the workspace's page (HND-02's Run in cloud dialog comes back that way).
+ */
+export function newWorkspacePath(orgSlug: string, opts: { repository?: string; returnTo?: string } = {}): string {
+  const params = new URLSearchParams()
+  if (opts.repository) params.set('repository', opts.repository)
+  if (opts.returnTo) params.set('returnTo', opts.returnTo)
+  const query = params.toString()
+  return `/o/${encodeURIComponent(orgSlug)}/agents/new${query ? `?${query}` : ''}`
 }
 
 /** WEB-18's usage page (WEB-01's placeholder until it lands), where a quota refusal links to. */

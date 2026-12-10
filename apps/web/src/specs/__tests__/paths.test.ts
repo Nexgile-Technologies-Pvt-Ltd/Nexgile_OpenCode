@@ -1,0 +1,140 @@
+/**
+ * SPC-16 step 1: the Specs area's addresses. WEB-01's shell hands the rest of `/o/:orgSlug/specs/*` to
+ * `matchSpecsRoute`; an address that cannot exist is the not-found page without a request; built paths are encoded.
+ */
+import { describe, expect, test } from 'bun:test'
+import { matchShellRoute } from '../../shell/router'
+import { askPath, automationPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, specPath, specsHomePath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+
+describe('matchSpecsRoute', () => {
+  test.each([
+    ['', { page: 'home' }],
+    ['new', { page: 'newProject' }],
+    ['NEX', { page: 'project', key: 'NEX' }],
+    ['NC', { page: 'project', key: 'NC' }],
+    ['NEX/settings', { page: 'settings', key: 'NEX', tab: null }],
+    ['NEX/settings/general', { page: 'settings', key: 'NEX', tab: 'general' }],
+    ['NEX/settings/members', { page: 'settings', key: 'NEX', tab: 'members' }],
+    ['NEX/settings/repositories', { page: 'settings', key: 'NEX', tab: 'repositories' }],
+    ['NEX/settings/pull-requests', { page: 'settings', key: 'NEX', tab: 'pull-requests' }],
+    ['NEX/settings/drift-checks', { page: 'settings', key: 'NEX', tab: 'drift-checks' }],
+    ['NEX/settings/feedback-form', { page: 'settings', key: 'NEX', tab: 'feedback-form' }],
+    ['NEX/s/dark-mode-toggle', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: null }],
+    ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
+    ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],
+    ['NEX/s/demo/tasks', { page: 'spec', key: 'NEX', specSlug: 'demo', documentKind: 'tasks' }],
+    ['NEX/items', { page: 'items', key: 'NEX' }],
+    ['NEX/items/board', { page: 'items', key: 'NEX', view: 'board' }],
+    ['NEX/items/roadmap', { page: 'items', key: 'NEX', view: 'roadmap' }],
+    ['NEX/items/NEX-12', { page: 'item', key: 'NEX', itemKey: 'NEX-12' }],
+    // SPC-08: product and steering documents by name
+    ['NEX/product', { page: 'product', key: 'NEX' }],
+    ['NEX/product/tech', { page: 'projectDoc', key: 'NEX', name: 'tech' }],
+    ['NEX/product/api-rules', { page: 'projectDoc', key: 'NEX', name: 'api-rules' }],
+    [`NEX/product/0${'a'.repeat(63)}`, { page: 'projectDoc', key: 'NEX', name: `0${'a'.repeat(63)}` }],
+    // SPC-06: the project's history
+    ['NEX/history', { page: 'history', key: 'NEX' }],
+    // SAG-05: the feedback inbox, an item, the themes and a theme
+    ['NEX/feedback', { page: 'feedback', key: 'NEX' }],
+    ['NEX/feedback/FB-12', { page: 'feedbackItem', key: 'NEX', itemKey: 'FB-12' }],
+    ['NEX/feedback/FB-123456789', { page: 'feedbackItem', key: 'NEX', itemKey: 'FB-123456789' }], // gitleaks:allow: a test value, not a secret (OPS-05)
+    ['NEX/feedback/themes', { page: 'themes', key: 'NEX' }],
+    ['NEX/feedback/themes/THM-3', { page: 'theme', key: 'NEX', themeKey: 'THM-3' }],
+    // SAG-02: the project's knowledge files
+    ['NEX/knowledge', { page: 'knowledge', key: 'NEX' }],
+    // SAG-09: Ask the agent
+    ['NEX/ask', { page: 'ask', key: 'NEX' }],
+    // SAG-04: the project's automations, a new one, one automation and one run (ids in lower case)
+    ['NEX/automations', { page: 'automations', key: 'NEX' }],
+    ['NEX/automations/new', { page: 'automation', key: 'NEX', automationId: null }],
+    ['NEX/automations/00000000-0000-4000-8000-00000000a001', { page: 'automation', key: 'NEX', automationId: '00000000-0000-4000-8000-00000000a001' }],
+    ['NEX/automations/00000000-0000-4000-8000-00000000A001', { page: 'automation', key: 'NEX', automationId: '00000000-0000-4000-8000-00000000a001' }],
+    ['NEX/automations/runs/00000000-0000-4000-8000-00000000a001', { page: 'automationRun', key: 'NEX', runId: '00000000-0000-4000-8000-00000000a001' }],
+    // SPC-14: search (the words are the query string)
+    ['search', { page: 'search' }],
+  ])('%p', (rest, route) => {
+    expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
+  })
+
+  test.each([
+    'nex', 'N', 'NEXGILE', '1AB', 'NE-X', 'new/x', 'NEX/', 'NEX/unknown', 'NEX/settings/billing', 'NEX/settings/general/x',
+    'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
+    'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
+    'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
+    'NEX/history/', 'NEX/history/x', 'nex/history',
+    'NEX/feedback/', 'NEX/feedback/FB-0', 'NEX/feedback/fb-1', 'NEX/feedback/NEX-1', 'NEX/feedback/FB-1234567890', 'NEX/feedback/FB-1/edit',
+    'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
+    'NEX/knowledge/', 'NEX/knowledge/x', 'nex/knowledge',
+    'NEX/ask/', 'NEX/ask/x', 'nex/ask',
+    'NEX/automations/', 'NEX/automations/x', 'NEX/automations/new/x', 'NEX/automations/runs', 'NEX/automations/runs/', 'NEX/automations/runs/new',
+    'NEX/automations/00000000-0000-4000-8000-00000000a001/x', 'NEX/automations/runs/00000000-0000-4000-8000-00000000a001/x', 'NEX/automations/00000000-0000-4000-8000-00000000a001a', 'nex/automations',
+    'search/', 'search/x', 'Search',
+  ])('%p is not found', (rest) => {
+    expect(matchSpecsRoute(rest)).toEqual({ page: 'notFound' })
+  })
+
+  test("the shell's specs row gives the area everything after /specs", () => {
+    expect(matchShellRoute('/o/acme-dev/specs')).toMatchObject({ name: 'specs', params: { orgSlug: 'acme-dev', '*': '' } })
+    expect(matchShellRoute('/o/acme-dev/specs/NEX/s/demo/tasks')).toMatchObject({ name: 'specs', params: { '*': 'NEX/s/demo/tasks' } })
+    expect(matchSpecsRoute(matchShellRoute('/o/acme-dev/specs/NEX/settings').params['*']!)).toEqual({ page: 'settings', key: 'NEX', tab: null })
+  })
+})
+
+describe('paths', () => {
+  test('the pages and the organisation pages the area links to', () => {
+    expect(specsHomePath('acme-dev')).toBe('/o/acme-dev/specs')
+    expect(projectPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX')
+    expect(projectSettingsPath('acme-dev', 'NEX', 'members')).toBe('/o/acme-dev/specs/NEX/settings/members')
+    expect(specPath('acme-dev', 'NEX', 'demo')).toBe('/o/acme-dev/specs/NEX/s/demo')
+    expect(specPath('acme-dev', 'NEX', 'demo', 'design')).toBe('/o/acme-dev/specs/NEX/s/demo/design')
+    expect(specPath('acme-dev', 'NEX', 'demo', 'design', 'th_1')).toBe('/o/acme-dev/specs/NEX/s/demo/design?thread=th_1')
+    expect(workItemPath('acme-dev', 'NEX', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/items/NEX-7')
+    expect(workItemsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/items')
+    expect(workItemsPath('acme-dev', 'NEX', 'board')).toBe('/o/acme-dev/specs/NEX/items/board')
+    expect(workItemsPath('acme-dev', 'NEX', 'roadmap')).toBe('/o/acme-dev/specs/NEX/items/roadmap')
+    expect(projectDocPath('acme-dev', 'NEX', 'tech')).toBe('/o/acme-dev/specs/NEX/product/tech')
+    expect(productPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/product')
+    expect(orgMembersInvitePath('acme-dev')).toBe('/o/acme-dev/settings/members#invite')
+    expect(orgGitSettingsPath('acme-dev')).toBe('/o/acme-dev/settings/git')
+    expect(projectHistoryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/history')
+    expect(knowledgePath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/knowledge')
+    expect(askPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/ask')
+    expect(automationsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/automations')
+    expect(automationPath('acme-dev', 'NEX', null)).toBe('/o/acme-dev/specs/NEX/automations/new')
+    expect(automationPath('acme-dev', 'NEX', '00000000-0000-4000-8000-00000000a001')).toBe('/o/acme-dev/specs/NEX/automations/00000000-0000-4000-8000-00000000a001')
+    expect(automationRunPath('acme-dev', 'NEX', '00000000-0000-4000-8000-00000000a001')).toBe('/o/acme-dev/specs/NEX/automations/runs/00000000-0000-4000-8000-00000000a001')
+    expect(searchPath('acme-dev')).toBe('/o/acme-dev/specs/search')
+    expect(searchPath('acme-dev', 'lockout decided')).toBe('/o/acme-dev/specs/search?q=lockout%20decided')
+    expect(searchPath('acme-dev', 'in:comments &? #')).toBe('/o/acme-dev/specs/search?q=in%3Acomments%20%26%3F%20%23')
+    expect(projectHistoryPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541c90')).toBe('/o/acme-dev/specs/NEX/history?documentId=01a2273d-97a2-7000-9e62-918f72541c90')
+    expect(feedbackPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/feedback')
+    expect(feedbackPath('acme-dev', 'NEX', '?status=new')).toBe('/o/acme-dev/specs/NEX/feedback?status=new')
+    expect(feedbackItemPath('acme-dev', 'NEX', 'FB-12')).toBe('/o/acme-dev/specs/NEX/feedback/FB-12')
+    expect(themesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/feedback/themes')
+    expect(themePath('acme-dev', 'NEX', 'THM-3')).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-3')
+    expect(projectSettingsPath('acme-dev', 'NEX', 'feedback-form')).toBe('/o/acme-dev/specs/NEX/settings/feedback-form')
+  })
+
+  test("the public feedback form is outside the area, at WEB-01's /f/:orgId/:token, and its parts are encoded", () => {
+    const orgId = '01a2273d-97a2-7000-9e62-918f72541c90'
+    const token = 'Ab_-0123456789abcdefghijklmnopqrstuvwxyzABC'
+    expect(publicFormPath(orgId, token)).toBe(`/f/${orgId}/${token}`)
+    expect(matchShellRoute(publicFormPath(orgId, token))).toMatchObject({ name: 'feedbackForm', params: { orgId, token } })
+    expect(publicFormPath('a/b', '../x?y')).toBe('/f/a%2Fb/..%2Fx%3Fy')
+  })
+
+  test("the project of a Specs address (the History panel's link to the project's history)", () => {
+    expect(projectOfPath('/o/acme-dev/specs/NEX/s/demo/design')).toEqual({ orgSlug: 'acme-dev', key: 'NEX' })
+    expect(projectOfPath('/o/acme-dev/specs/NEX')).toEqual({ orgSlug: 'acme-dev', key: 'NEX' })
+    expect(projectOfPath('/o/acme%20dev/specs/NEX/product/tech')).toEqual({ orgSlug: 'acme dev', key: 'NEX' })
+    for (const elsewhere of ['/o/acme-dev/specs', '/o/acme-dev/specs/new', '/o/acme-dev/settings/members', '/specs/NEX']) expect(projectOfPath(elsewhere)).toBeNull()
+  })
+
+  test('a thread needs a document; every part is encoded', () => {
+    expect(specPath('acme-dev', 'NEX', 'demo', null, 'th_1')).toBe('/o/acme-dev/specs/NEX/s/demo')
+    const odd = specPath('a/b', '../K', '../../evil?x=1#y', null)
+    expect(odd).toBe('/o/a%2Fb/specs/..%2FK/s/..%2F..%2Fevil%3Fx%3D1%23y')
+    expect(new URL(odd, 'https://app.example.test').pathname.startsWith('/o/a%2Fb/specs/')).toBe(true)
+    expect(specPath('acme-dev', 'NEX', 'demo', 'tasks', 'a&b=c')).toBe('/o/acme-dev/specs/NEX/s/demo/tasks?thread=a%26b%3Dc')
+  })
+})

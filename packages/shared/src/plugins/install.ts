@@ -13,6 +13,7 @@ import { createHash } from 'crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'fs';
 import { basename, join, relative } from 'path';
 import { invalidateSkillsCache } from '../skills/storage.ts';
+import { mirrorFolder } from '../utils/mirror-folder.ts';
 import { readPluginManifest } from './manifest.ts';
 import { getPluginPath, getWorkspacePluginsPath, isValidPluginName, PLUGIN_STAGING_DIR, toPluginName } from './paths.ts';
 import { invalidatePluginsCache, loadInstalledPlugin, validatePluginDir } from './loader.ts';
@@ -185,8 +186,14 @@ export async function installPluginFromFolder(
   }
 
   const contentHash = computePluginContentHash(staged);
-  if (existing) rmSync(target, { recursive: true, force: true });
-  renameSync(staged, target);
+  if (existing) {
+    // Changed in place: on Windows a folder something watches (Claude Code sync watches each plugin
+    // folder) cannot be deleted and replaced while that handle is open (EPERM)
+    mirrorFolder(staged, target);
+    cleanup();
+  } else {
+    renameSync(staged, target);
+  }
 
   const previous = getPluginRecord(workspaceRoot, name);
   const { manifest } = readPluginManifest(target);

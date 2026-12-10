@@ -3,9 +3,12 @@
  * hook, and the desktop and test hosts' fixed values.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { getAppHost, hostOffersMethod, hostShowsSavedFiles, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities } from '../index'
+import { getAppHost, hostOffersMethod, hostShowsSavedFiles, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities, useWorkspaceAccess } from '../index'
 import { createConsoleLogger, NOOP_CRASH_REPORTER } from '../console'
-import { createDesktopHost, DESKTOP_CAPABILITIES, desktopFilesPlatform } from '../desktop'
+import { CLOUD_LIVE_VIEW_METHODS, createDesktopCapabilities, createDesktopHost, DESKTOP_CAPABILITIES, desktopFilesPlatform, isMethodOfferedInCloud } from '../desktop'
+import { CHANNEL_MAP } from '../../../transport/channel-map'
+import { isLocalOnly } from '@nexgile/shared/protocol'
+import { isAvailableOnRunner } from '@nexgile/shared/protocol/cloud-availability'
 import { createTestHost, TEST_CAPABILITIES } from '../test'
 import { BROWSER_PAGE_CAPABILITIES, createBrowserPageHost } from '../browser-page'
 import type { AppHost, HostCapabilities, HostCapabilityFlag, HostLogger } from '../types'
@@ -145,6 +148,32 @@ describe('useHostCapabilities', () => {
   })
 })
 
+describe('useWorkspaceAccess (WEB-05)', () => {
+  test('a host that gives no role (the desktop) reads as the owner', () => {
+    stubPlatform('MacIntel')
+    g.window = { electronAPI: { probe: true } }
+    const host = createDesktopHost()
+    expect('workspaceAccess' in host).toBe(false)
+    installAppHost(host)
+    expect(useWorkspaceAccess()).toBe('owner')
+  })
+
+  test.each(['owner', 'editor', 'viewer'] as const)('a host that gives %p is read as it is', (access) => {
+    installAppHost({ ...hostWith({}), workspaceAccess: access })
+    expect(useWorkspaceAccess()).toBe(access)
+  })
+
+  test('the test host passes it on, and leaves it unset unless given', () => {
+    expect('workspaceAccess' in createTestHost()).toBe(false)
+    installAppHost(createTestHost({ workspaceAccess: 'viewer' }))
+    expect(useWorkspaceAccess()).toBe('viewer')
+  })
+
+  test('throws the clear error before a host is installed', () => {
+    expect(() => useWorkspaceAccess()).toThrow('App host not installed')
+  })
+})
+
 describe('hostOffersMethod and hostShowsSavedFiles (code outside components)', () => {
   test('before a host is installed both answer true, as on the desktop', () => {
     expect(hostOffersMethod('savePdfFile')).toBe(true)
@@ -166,10 +195,13 @@ describe('hostOffersMethod and hostShowsSavedFiles (code outside components)', (
 })
 
 describe('capabilities', () => {
-  test('the desktop offers everything and hides nothing', () => {
+  test('the desktop offers everything and hides nothing but the live view of a cloud browser (WEB-08)', () => {
     expect(DESKTOP_CAPABILITIES.kind).toBe('desktop')
     for (const flag of FLAGS) expect(DESKTOP_CAPABILITIES[flag]).toBe(true)
     expect(DESKTOP_CAPABILITIES.isMethodAvailable('setBackgroundSettings')).toBe(true)
+    expect(DESKTOP_CAPABILITIES.isMethodAvailable('browserPane.dock')).toBe(true)
+    expect([...CLOUD_LIVE_VIEW_METHODS].sort()).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch'])
+    for (const method of CLOUD_LIVE_VIEW_METHODS) expect(DESKTOP_CAPABILITIES.isMethodAvailable(method)).toBe(false)
     expect(DESKTOP_CAPABILITIES.isSettingsPageAvailable('app')).toBe(true)
     expect(Object.isFrozen(DESKTOP_CAPABILITIES)).toBe(true)
   })
@@ -191,10 +223,22 @@ describe('capabilities', () => {
   })
 
   test('every flag of the type is listed here, so a new flag gets a value in each host', () => {
-    const keys = (caps: HostCapabilities) => Object.keys(caps).filter(key => !['kind', 'isMethodAvailable', 'isSettingsPageAvailable'].includes(key)).sort()
+    const keys = (caps: HostCapabilities) => Object.keys(caps).filter(key => !['kind', 'providerHost', 'browserPageView', 'isMethodAvailable', 'isSettingsPageAvailable'].includes(key)).sort()
     expect(keys(DESKTOP_CAPABILITIES)).toEqual([...FLAGS].sort())
     expect(keys(TEST_CAPABILITIES)).toEqual([...FLAGS].sort())
     expect(keys(BROWSER_PAGE_CAPABILITIES)).toEqual([...FLAGS].sort())
+  })
+
+  test('providerHost is desktop in these hosts: the provider screens change nothing outside the web app (WEB-06)', () => {
+    expect(DESKTOP_CAPABILITIES.providerHost).toBe('desktop')
+    expect(TEST_CAPABILITIES.providerHost).toBe('desktop')
+    expect(BROWSER_PAGE_CAPABILITIES.providerHost).toBe('desktop')
+  })
+
+  test('the Browser panel shows a native browser view in these hosts (WEB-08: only the web app streams one)', () => {
+    expect(DESKTOP_CAPABILITIES.browserPageView).toBe('native')
+    expect(TEST_CAPABILITIES.browserPageView).toBe('native')
+    expect(BROWSER_PAGE_CAPABILITIES.browserPageView).toBe('native')
   })
 })
 
@@ -211,7 +255,10 @@ describe('the desktop host', () => {
   })
 
   test('with no navigator the files are posix', () => {
-    expect(desktopFilesPlatform(undefined)).toBe('posix')
+    // Bun has a navigator of its own (navigator.platform "Win32" on Windows), and an undefined
+    // argument takes the default: take it away (restored after each test)
+    delete g.navigator
+    expect(desktopFilesPlatform()).toBe('posix')
   })
 
   test('uses the API the preload exposed, every capability and no hotkeyDefaults', () => {
@@ -220,7 +267,9 @@ describe('the desktop host', () => {
     g.window = { electronAPI: api }
     const host = createDesktopHost()
     expect(host.api).toBe(api as unknown as ElectronAPI)
-    expect(host.capabilities).toBe(DESKTOP_CAPABILITIES)
+    // HND-05: they follow the window's workspace; with a local one (here no cloud workspace) every capability
+    for (const flag of FLAGS) expect(host.capabilities[flag]).toBe(true)
+    expect(host.capabilities.providerHost).toBe('desktop')
     expect('hotkeyDefaults' in host).toBe(false)
     expect(host.hotkeyDefaults).toBeUndefined()
   })
@@ -292,5 +341,51 @@ describe('the test host', () => {
     off()
     host.rpc.emit('session:event', { type: 'y' })
     expect(seen).toEqual([[{ type: 'x' }]])
+  })
+})
+
+describe('the desktop in a cloud workspace (HND-05)', () => {
+  const CLOUD = { apiUrl: 'https://cloud.example', orgId: 'o', orgName: 'Acme', workspaceId: 'w' }
+
+  test('with a local workspace the capabilities are the desktop ones', () => {
+    const caps = createDesktopCapabilities(() => null)
+    for (const flag of FLAGS) expect(caps[flag]).toBe(DESKTOP_CAPABILITIES[flag])
+    expect(caps.providerHost).toBe('desktop')
+    for (const method of Object.keys(CHANNEL_MAP)) expect([method, caps.isMethodAvailable(method as never)]).toEqual([method, DESKTOP_CAPABILITIES.isMethodAvailable(method as never)])
+    expect(Object.isFrozen(caps)).toBe(true)
+  })
+
+  test('the hidden methods are derived from RUN-10\'s table: LOCAL_ONLY or offered on the runner', () => {
+    let cloud: typeof CLOUD | null = CLOUD
+    const caps = createDesktopCapabilities(() => cloud)
+    const hidden: string[] = []
+    for (const [method, entry] of Object.entries(CHANNEL_MAP)) {
+      const offered = isLocalOnly(entry.channel) || isAvailableOnRunner(entry.channel)
+      expect([method, isMethodOfferedInCloud(method as never)]).toEqual([method, offered])
+      expect([method, caps.isMethodAvailable(method as never)]).toEqual([method, offered && !CLOUD_LIVE_VIEW_METHODS.has(method as never)])
+      if (!offered) hidden.push(method)
+    }
+    expect(hidden.length).toBeGreaterThan(0)
+    // A method the preload answers itself is not hidden
+    expect(caps.isMethodAvailable('performOAuth')).toBe(true)
+    // The flags about this computer are off and the agent runs in the cloud; they come back with a local workspace
+    expect([caps.localFolders, caps.nativeDialogs, caps.languageServers, caps.debugger, caps.editorExtensions, caps.officeAddins, caps.computerUse, caps.localOAuthCallback]).toEqual(Array(8).fill(false))
+    expect(caps.terminal).toBe(isAvailableOnRunner('terminal:open'))
+    expect([caps.windowControls, caps.appUpdates, caps.osNotifications, caps.browserPane]).toEqual([true, true, true, true])
+    expect(caps.providerHost).toBe('cloud')
+    cloud = null
+    expect(caps.localFolders).toBe(true)
+    expect(caps.providerHost).toBe('desktop')
+    expect(caps.isMethodAvailable(hidden[0] as never)).toBe(true)
+  })
+
+  test('createDesktopHost reads the window\'s cloud workspace from the preload', () => {
+    let cloud: typeof CLOUD | null = null
+    g.window = { electronAPI: { getActiveCloudWorkspace: () => cloud } }
+    const host = createDesktopHost()
+    expect(host.capabilities.providerHost).toBe('desktop')
+    cloud = CLOUD
+    expect(host.capabilities.providerHost).toBe('cloud')
+    expect(host.capabilities.localFolders).toBe(false)
   })
 })

@@ -1,0 +1,69 @@
+/**
+ * SPC-11 step 2: the views' query in the address. It reads what `viewSearch` writes, keeps what parses when a part does
+ * not, and makes the list route's query from it.
+ */
+import { describe, expect, test } from 'bun:test'
+import { WorkItemQuery } from '@nexgile/platform-client'
+import { builtInState, EMPTY_VIEW_STATE, listQuery, readViewSearch, sameQuery, savedQueryOf, viewSearch, withFilter, type ViewState } from '../model/query-url'
+
+const ME = '00000000-0000-4000-8000-0000000000e1'
+
+describe('the address of a view', () => {
+  test('filters, sort, group and view round-trip, written the same way each time', () => {
+    const state: ViewState = {
+      view: 'mine',
+      filters: { status: ['ready', 'in_progress'], assignee: ['me', ME], label: ['ui', 'needs, review'], blocked: false, due: 'overdue', q: 'sign in' },
+      sort: ['priority', '-due_date'],
+      group: 'priority',
+    }
+    const search = viewSearch(state)
+    expect(search).toBe(`?view=mine&status=ready,in_progress&assignee=me,${ME}&label=ui&label=needs,+review&blocked=false&due=overdue&q=sign+in&sort=priority,-due_date&group=priority`)
+    expect(readViewSearch(search)).toEqual({ state, refused: [] })
+    expect(viewSearch(readViewSearch(search).state)).toBe(search)
+    expect(viewSearch(EMPTY_VIEW_STATE)).toBe('')
+  })
+
+  test('a part that does not parse is dropped and named; the rest is kept', () => {
+    const { state, refused } = readViewSearch('?status=ready,lost&priority=high&sort=drop+table&group=colour&q=fine&colour=red')
+    expect(state.filters).toEqual({ priority: ['high'], q: 'fine' })
+    expect(state.sort).toEqual([])
+    expect(state.group).toBeNull()
+    expect(refused).toEqual(['group', 'sort', 'status'])
+    // `colour` is not a key the address reads at all
+    expect(readViewSearch('?q=' + 'x'.repeat(201)).refused).toEqual(['q'])
+  })
+
+  test("the board's swimlanes and the roadmap's zoom are in the address too; values the pages do not know are refused", () => {
+    const state: ViewState = { view: 'board', filters: { status: ['ready'] }, sort: [], group: 'priority', lanes: 'assignee', zoom: 'quarter' }
+    const search = viewSearch(state)
+    expect(search).toBe('?view=board&status=ready&group=priority&lanes=assignee&zoom=quarter')
+    expect(readViewSearch(search)).toEqual({ state, refused: [] })
+    const bad = readViewSearch('?lanes=label&zoom=day')
+    expect(bad.refused).toEqual(['lanes', 'zoom'])
+    expect(bad.state.lanes).toBeUndefined()
+    expect(bad.state.zoom).toBeUndefined()
+  })
+
+  test('the built-in views', () => {
+    expect(builtInState('all').filters).toEqual({})
+    expect(builtInState('board')).toEqual({ view: 'board', filters: {}, sort: [], group: null })
+    expect(builtInState('roadmap')).toEqual({ view: 'roadmap', filters: {}, sort: [], group: null })
+    expect(builtInState('mine').filters).toEqual({ assignee: ['me'] })
+    expect(builtInState('blocked').filters).toEqual({ blocked: true })
+  })
+
+  test('the list query parses with the API schema, the group adds its value, and a saved view keeps filters and sort', () => {
+    const state = readViewSearch('?status=ready&label=ui&sort=-updated_at').state
+    const q = listQuery(state, ['title', 'status'], 200, { cursor: null, filters: { priority: ['high'] } })
+    expect(WorkItemQuery.parse(q)).toMatchObject({ status: ['ready'], label: ['ui'], priority: ['high'], sort: ['-updated_at'], fields: ['title', 'status'], limit: 200 })
+    expect(savedQueryOf(state)).toEqual({ status: ['ready'], label: ['ui'], sort: ['-updated_at'] })
+    expect(sameQuery(state, { filters: { label: ['ui'], status: ['ready'] }, sort: ['-updated_at'] })).toBe(true)
+    expect(sameQuery(state, { filters: { status: ['ready'] }, sort: ['-updated_at'] })).toBe(false)
+  })
+
+  test('a filter set to nothing is removed', () => {
+    const s = withFilter(withFilter(EMPTY_VIEW_STATE, 'status', ['ready']), 'priority', ['high'])
+    expect(withFilter(s, 'status', []).filters).toEqual({ priority: ['high'] })
+    expect(withFilter(s, 'priority', undefined).filters).toEqual({ status: ['ready'] })
+  })
+})

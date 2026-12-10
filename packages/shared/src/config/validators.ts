@@ -22,6 +22,12 @@ import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts';
 import { isValidProviderAuthCombination } from './llm-connections.ts';
 import { isParseableColor } from './theme-roles.ts';
 import { SUPPORTED_LANGUAGE_CODES } from '../i18n/languages.ts';
+import {
+  MICROSOFT_CLIENT_ID_RULE,
+  MICROSOFT_TENANT_RULE,
+  isValidMicrosoftClientId,
+  isValidMicrosoftTenant,
+} from '../auth/microsoft-authority.ts';
 import type { LanguageCode } from '../i18n/languages.ts';
 
 // ============================================================
@@ -193,6 +199,12 @@ export const UserPreferencesSchema = z.object({
   uiLanguage: z.enum([...SUPPORTED_LANGUAGE_CODES] as [LanguageCode, ...LanguageCode[]]).optional(),
   // Internal: Appearance → Default zoom, in percent. Not user-editable.
   defaultZoomLevel: z.number().positive().optional(),
+  // Internal: Settings → App → Crafty (per device). Not user-editable.
+  craftyEnabled: z.boolean().optional(),
+  craftyTarget: z.object({ workspaceId: z.string(), sessionId: z.string() }).optional(),
+  craftyDoubleTap: z.enum(['command', 'option', 'control', 'off']).optional(),
+  craftyOpenWith: z.enum(['pie', 'panel']).optional(),
+  craftyRecentLanguages: z.array(z.string()).optional(),
   updatedAt: z.number().int().min(0).optional(),
 }).passthrough();
 
@@ -455,6 +467,7 @@ const McpSourceConfigSchema = z.object({
   url: z.string().url().optional(),
   authType: z.enum(['oauth', 'bearer', 'none']).optional(),
   clientId: z.string().optional(),
+  oauthClientId: z.string().min(1).max(200).optional(),
   oauthRelay: z.boolean().optional(),
   scopes: z.array(z.string()).optional(),
   // Stdio fields
@@ -487,6 +500,7 @@ const ApiOAuthConfigSchema = z.object({
   clientSecret: z.string().optional(),
   scopes: z.array(z.string()).optional(),
   audience: z.string().optional(),
+  revocationUrl: z.string().url().optional(),
   extraParams: z.record(z.string(), z.string()).optional(),
 });
 
@@ -514,6 +528,8 @@ const ApiSourceConfigSchema = z.object({
   slackUserScopes: z.array(z.string()).optional(),
   microsoftService: z.enum(['outlook', 'microsoft-calendar', 'onedrive', 'teams', 'sharepoint']).optional(),
   microsoftScopes: z.array(z.string()).optional(),
+  microsoftOAuthClientId: z.string().trim().refine(isValidMicrosoftClientId, MICROSOFT_CLIENT_ID_RULE).optional(),
+  microsoftTenantId: z.string().trim().refine(isValidMicrosoftTenant, MICROSOFT_TENANT_RULE).optional(),
   oauth: ApiOAuthConfigSchema.optional(),
 });
 

@@ -1,9 +1,9 @@
 /** The API token scopes (PLT-14 step 4): registry rules, the export of packages/platform-client, the intersection. */
 import { describe, expect, test } from 'bun:test'
-import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../actions.ts'
-import { roleAllows } from '../policy.ts'
-import { actionsOfScopes, isScope, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
+import { POLICY, roleAllows } from '../policy.ts'
+import { actionsOfScopes, isOAuthScope, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
 
 describe('scope registry', () => {
   test('names match ^[a-z_]+:[a-z_]+$, every scope maps to at least one known action, and API_TOKEN_SCOPES lists the same scopes', () => {
@@ -17,10 +17,42 @@ describe('scope registry', () => {
     expect(API_TOKEN_SCOPES.map((s) => s.scope as string).sort()).toEqual(Object.keys(SCOPES).sort())
   })
 
+  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions; SAG-03 skills:read and skills:write', () => {
+    expect(Object.keys(OAUTH_SCOPE_ACTIONS)).toEqual([...OAUTH_SCOPES])
+    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'])
+    for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS)) {
+      expect(name).toMatch(SCOPE_NAME)
+      if (name === 'workspaces:connect') continue
+      expect(isScope(name)).toBe(true)
+      expect([...actions] as string[]).toEqual([...SCOPES[name as keyof typeof SCOPES]])
+      const area = name.startsWith('skills:') ? 'skills.' : 'specs.'
+      for (const a of actions) expect([name, a, isAction(a), a.startsWith(area)]).toEqual([name, a, true, true])
+    }
+    // SAG-03: review and the library's settings have no scope (sessions only)
+    expect(OAUTH_SCOPE_ACTIONS['skills:read']).toEqual(['skills.read'])
+    expect(OAUTH_SCOPE_ACTIONS['skills:write']).toEqual(['skills.publish', 'skills.install'])
+    expect(Object.values(SCOPES).flat()).not.toContain('skills.review')
+    expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('specs.workItem.write')
+  })
+
+  test('workspaces:connect (HND-05) is an OAuth-only, first-party-only scope that lists and connects workspaces and nothing else', () => {
+    expect(isOAuthScope('workspaces:connect')).toBe(true)
+    expect(isScope('workspaces:connect')).toBe(false)
+    // SAG-03: the Skills Library's scopes are the first-party desktop's only, as workspaces:connect is
+    expect(FIRST_PARTY_ONLY_OAUTH_SCOPES).toEqual(['workspaces:connect', 'skills:read', 'skills:write'])
+    expect(DEFAULT_OAUTH_SCOPES).toEqual(['specs:read', 'specs:write'])
+    expect([...actionsOfScopes(['workspaces:connect'])]).toEqual(['workspace.list', 'workspace.connect'])
+    expect(scopesCover(['workspaces:connect'], 'workspace.create')).toBe(false)
+    expect(scopesCover(['workspaces:connect'], 'workspace.manage')).toBe(false)
+    expect(scopesCover(['specs:read', 'specs:write'], 'workspace.connect')).toBe(false)
+    expect((API_TOKEN_SCOPE_NAMES as readonly string[]).includes('workspaces:connect')).toBe(false)
+  })
+
   test("each scope's minRole is the lowest role allowed any of its actions that not every role has (else viewer)", () => {
     const order: OrgRole[] = ['viewer', 'editor', 'admin', 'owner']
     for (const info of API_TOKEN_SCOPES) {
-      const restricted = SCOPES[info.scope].filter((a) => !ORG_ROLES.every((r) => roleAllows(r, a)))
+      // an action decided inside a resource (a spec project's roles) depends on no organisation role
+      const restricted = SCOPES[info.scope].filter((a) => POLICY[a] !== 'resource' && !ORG_ROLES.every((r) => roleAllows(r, a)))
       const lowest = restricted.length === 0 ? 'viewer' : order.find((role) => restricted.some((a) => roleAllows(role, a)))
       expect([info.scope, info.minRole]).toEqual([info.scope, lowest as OrgRole])
       expect(info.descriptionKey).toMatch(/^web\.apiTokens\.scopes\.[a-zA-Z]+$/)
@@ -39,13 +71,17 @@ describe('scope registry', () => {
     expect(isScope('toString')).toBe(false)
   })
 
-  test('every session_or_token route names known scopes; no other route names any', () => {
+  test('every session_or_token route names known scopes, every oauth route OAuth scopes (HND-01: /mcp); no other route names any', () => {
     let tokenRoutes = 0
     for (const route of Object.values(ROUTES) as Array<{ id: string; auth: string; scopes?: readonly string[] }>) {
       if (route.auth === 'session_or_token') {
         tokenRoutes += 1
         expect([route.id, (route.scopes ?? []).length > 0]).toEqual([route.id, true])
-        for (const s of route.scopes ?? []) expect([route.id, s, isScope(s)]).toEqual([route.id, s, true])
+        // an API token scope, or an OAuth scope an /api token carries (HND-05: workspaces:connect lists workspaces)
+        for (const s of route.scopes ?? []) expect([route.id, s, isScope(s) || isOAuthScope(s)]).toEqual([route.id, s, true])
+      } else if (route.auth === 'oauth') {
+        expect([route.id, (route.scopes ?? []).length > 0]).toEqual([route.id, true])
+        for (const s of route.scopes ?? []) expect([route.id, s, isOAuthScope(s)]).toEqual([route.id, s, true])
       } else {
         expect([route.id, route.scopes ?? []]).toEqual([route.id, []])
       }

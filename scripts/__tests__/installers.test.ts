@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { spawnSync } from 'child_process'
 import { createHash } from 'crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { createServer as createNetServer } from 'net'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import yaml from 'js-yaml'
@@ -27,7 +28,7 @@ import {
   refreshFeedChecksums,
   verifyPackagedArch,
 } from '../build/linux'
-import { ripgrepPrebuiltAsset, BUN_VERSION, getBunDownloadName } from '../build/common'
+import { curlDownloadArgs, ripgrepPrebuiltAsset, BUN_VERSION, getBunDownloadName } from '../build/common'
 import { BUILD_MATRIX, requiredBuildsFor } from '../release/matrix'
 import { planLinuxSigning, planSigning, releaseSigningArgs } from '../release/signing'
 import {
@@ -36,8 +37,11 @@ import {
   openGpgSession,
   parseSecretKeyFingerprint,
   signLinuxPackages,
+  RPM_V4_FORMAT_DEFINE,
+  rpmChecksigFailed,
   rpmSignatureKeyIdsFrom,
   rpmSignatureTagsFrom,
+  rpmV4SignatureKeyIds,
 } from '../release/linux-signing'
 import { addChecksumSignature, contentTypeFor, parseArgs, RELEASE_KEY_FILE } from '../release/publish'
 
@@ -100,6 +104,52 @@ describe('electron-builder.yml', () => {
     expect(config.pacman.depends).not.toContain('ffmpeg')
   })
 
+  it('the .deb, .rpm and .pacman use our after-remove script, and the .rpm owns its /opt folder (DSK-03)', () => {
+    for (const format of ['deb', 'rpm', 'pacman']) {
+      expect(config[format].afterRemove).toBe('build/linux/after-remove.sh')
+    }
+    // fpm lists no folders in an rpm, so rpm left the empty /opt/nexgile-code tree after an uninstall
+    expect(config.rpm.fpm.slice(0, 2)).toEqual(['--directories', `/opt/${LINUX_INSTALL_NAME}`])
+    // An RPM v4 package even where rpmbuild is rpm 6, so rpm 4 (RHEL 9, openSUSE Leap 16) sees its signature
+    expect(config.rpm.fpm.slice(2)).toEqual(['--rpm-rpmbuild-define', RPM_V4_FORMAT_DEFINE])
+    // electron-builder fills ${letters} names and throws on any it does not know
+    const script = readFileSync(join(ROOT, 'apps', 'electron', 'build', 'linux', 'after-remove.sh'), 'utf-8')
+    expect([...new Set(script.match(/\$\{[a-zA-Z]+\}/g))].sort()).toEqual(['${executable}', '${sanitizedProductName}'])
+  })
+
+  it('the after-remove script removes the command on an uninstall and does nothing when an upgrade removes the old version', () => {
+    // Names no machine has, so the script's checks of /usr/bin and /etc/apparmor.d find nothing to remove
+    const name = `nexgile-code-test-${process.pid}-${Date.now()}`
+    expect(existsSync(`/usr/bin/${name}`) || existsSync(`/etc/apparmor.d/${name}`)).toBe(false)
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-after-remove-'))
+    try {
+      const template = readFileSync(join(ROOT, 'apps', 'electron', 'build', 'linux', 'after-remove.sh'), 'utf-8')
+      const script = join(dir, 'after-remove.sh')
+      writeFileSync(script, template.replaceAll('${executable}', name).replaceAll('${sanitizedProductName}', name))
+      const bin = join(dir, 'bin')
+      mkdirSync(bin)
+      const calls = join(dir, 'calls')
+      writeFileSync(join(bin, 'update-alternatives'), `#!/bin/sh\necho "$*" >> '${calls}'\n`)
+      chmodSync(join(bin, 'update-alternatives'), 0o755)
+      const shells = ['bash', 'sh'].filter(has)
+      // rpm: 0 = erase, 1 = upgrade (the old version's %postun); dpkg: remove, upgrade; pacman: the old version
+      const cases: Array<[string[], boolean]> = [[['0'], true], [['1'], false], [['2'], false], [['remove'], true], [['upgrade', '0.16.0'], false],
+        [['failed-upgrade'], false], [['0.15.11-1'], true], [[], true]]
+      for (const shell of shells) {
+        for (const [args, removes] of cases) {
+          rmSync(calls, { force: true })
+          const result = spawnSync(shell, [script, ...args], { encoding: 'utf-8', env: { PATH: `${bin}:${process.env.PATH}` } })
+          expect([shell, args, result.status, result.stderr]).toEqual([shell, args, 0, ''])
+          const called = existsSync(calls) ? readFileSync(calls, 'utf-8') : ''
+          // The alternative's path, not the link: Fedora's update-alternatives refuses the link
+          expect([shell, args, called]).toEqual([shell, args, removes ? `--remove ${name} /opt/${name}/${name}\n` : ''])
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('has an AppArmor profile that allows user namespaces for the installed app only', () => {
     const profilePath = join(ROOT, 'apps', 'electron', 'build', 'linux', 'apparmor-profile')
     const profile = readFileSync(profilePath, 'utf-8')
@@ -125,7 +175,7 @@ describe('electron-builder.yml', () => {
  */
 function evaluate(expression: string, context: Record<string, unknown>): unknown {
   const inner = /^\$\{\{\s*([\s\S]*?)\s*\}\}$/.exec(expression.trim())?.[1] ?? expression
-  const tokens = inner.match(/'(?:[^']|'')*'|==|&&|\|\||\(|\)|[A-Za-z_][\w.-]*/g) ?? []
+  const tokens = inner.match(/'(?:[^']|'')*'|==|!=|&&|\|\||\(|\)|[A-Za-z_][\w.-]*/g) ?? []
   let i = 0
   const primary = (): unknown => {
     const token = tokens[i++]!
@@ -139,7 +189,13 @@ function evaluate(expression: string, context: Record<string, unknown>): unknown
   }
   const equals = (): unknown => {
     let value = primary()
-    while (tokens[i] === '==') { i++; value = value === primary() }
+    while (tokens[i] === '==' || tokens[i] === '!=') {
+      const negate = tokens[i++] === '!='
+      // GitHub compares a missing variable as '' (vars.NAME != '' is false when NAME is unset)
+      const left = value ?? ''
+      const right = primary() ?? ''
+      value = negate ? left !== right : left === right
+    }
     return value
   }
   const and = (): unknown => {
@@ -189,6 +245,30 @@ describe('release workflow', () => {
     // The other Windows settings follow the same rule, so a macOS or Linux job never sees them
     for (const name of ['NEXGILE_WIN_PUBLISHER_NAME', 'AZURE_CLIENT_SECRET', 'WIN_CSC_LINK']) {
       expect(evaluate(env[name]!, { matrix: { platform: 'darwin' }, vars: { [name]: 'x' }, secrets: { AZURE_CLIENT_SECRET: 'x', WINDOWS_CERTIFICATE_PFX_BASE64: 'x' } })).toBe('')
+    }
+  })
+
+  it('installs AzureSignTool on Windows only when the Key Vault method is set, and passes its names to the Windows builds only (DSK-02)', () => {
+    const updateE2e = yaml.load(readFileSync(join(ROOT, '.github', 'workflows', 'update-e2e.yml'), 'utf-8')) as Record<string, any>
+    const jobs: Array<[string, Array<Record<string, any>>, Record<string, string>]> = [
+      ['release.yml', buildSteps, buildSteps.find(s => String(s.name).startsWith('Build'))!.env],
+      ['update-e2e.yml', updateE2e.jobs.update.steps, updateE2e.jobs.update.env],
+    ]
+    for (const [file, steps, env] of jobs) {
+      const install = steps.find(s => String(s.name).startsWith('Install AzureSignTool'))
+      expect(install, file).toBeDefined()
+      expect(install!.run).toContain('dotnet tool install --global AzureSignTool --version 7.0.1')
+      // before the build that calls it
+      expect(steps.indexOf(install!)).toBeLessThan(steps.findIndex(s => /^Build/.test(String(s.name))))
+      const vault = { NEXGILE_AZURE_KEY_VAULT_URL: 'https://nexgile-signing.vault.azure.net' }
+      for (const m of matrix) {
+        expect(Boolean(evaluate(install!.if, { matrix: m, vars: vault }))).toBe(m.platform === 'win32')
+        expect(Boolean(evaluate(install!.if, { matrix: m, vars: {} }))).toBe(false)
+        for (const name of ['NEXGILE_AZURE_KEY_VAULT_URL', 'NEXGILE_AZURE_KEY_VAULT_CERTIFICATE']) {
+          expect(env[name], `${file} ${name}`).toBeDefined()
+          expect(evaluate(env[name]!, { matrix: m, vars: { [name]: 'x' } })).toBe(m.platform === 'win32' ? 'x' : '')
+        }
+      }
     }
   })
 
@@ -392,6 +472,21 @@ describe('Linux signing configuration', () => {
     expect(rpmSignatureKeyIdsFrom('(none)\n(none)\n(none)\n(none)\n(none)\n')).toEqual([])
     expect(rpmSignatureKeyIdsFrom('(none)\n(none)\n(none)\n(none)\n')).toEqual([])
   })
+
+  // Linux packages run 46691527955: a good signature by a key whose fingerprint holds "bad" was taken for a BAD one
+  it('reads rpm -K verdicts by case and whole word, not inside a fingerprint', () => {
+    const good = (fingerprint: string) =>
+      `/tmp/two/Nexgile-Code-x64.rpm:\n    Header OpenPGP V4 RSA/SHA512 signature, key fingerprint: ${fingerprint}: OK\n    Header SHA256 digest: OK\n    Payload SHA256 digest: OK\n`
+    expect(rpmChecksigFailed(0, good('8d19103e6ba9de3188b3e0bcbadf0da2c5ef228f'))).toBe(false)
+    expect(rpmChecksigFailed(0, good('8D19103E6BA9DE3188B3E0BCBADF0DA2C5EF228F'))).toBe(false)
+    expect(rpmChecksigFailed(0, '/tmp/p.rpm:\n    Header V4 RSA/SHA512 Signature, key ID c5ef228f: OK\n')).toBe(false)
+    expect(rpmChecksigFailed(1, good('9e4a838aa56250cb4a7ae9b91be794b4c43f0860'))).toBe(true)
+    expect(rpmChecksigFailed(null, '')).toBe(true)
+    for (const verdict of ['NOKEY', 'BAD', 'NOT OK', 'NOTTRUSTED', 'NOTFOUND']) {
+      expect(rpmChecksigFailed(0, `/tmp/p.rpm:\n    Header V4 RSA/SHA512 Signature, key ID c5ef228f: ${verdict}\n`)).toBe(true)
+    }
+    expect(rpmChecksigFailed(0, '/tmp/p.rpm: digests SIGNATURES NOT OK\n')).toBe(true)
+  })
 })
 
 /** A throwaway OpenPGP key, exported like the NEXGILE_LINUX_GPG_PRIVATE_KEY secret. */
@@ -416,7 +511,7 @@ function makeRpm(dir: string, name: string): string {
     'Name: nexgile-signing-test', 'Version: 1.0', 'Release: 1', 'Summary: test', 'License: Apache-2.0', 'BuildArch: noarch',
     '%description', 'test', '%install', 'mkdir -p %{buildroot}/opt/t', 'echo hi > %{buildroot}/opt/t/hi', '%files', '/opt/t/hi', '',
   ].join('\n'))
-  const built = spawnSync('rpmbuild', ['-bb', '--define', `_topdir ${top}`, join(top, 'SPECS', 'test.spec')], { encoding: 'utf-8' })
+  const built = spawnSync('rpmbuild', ['-bb', '--define', `_topdir ${top}`, '--define', RPM_V4_FORMAT_DEFINE, join(top, 'SPECS', 'test.spec')], { encoding: 'utf-8' })
   if (built.status !== 0) throw new Error(built.stderr)
   const rpm = join(dir, name)
   writeFileSync(rpm, readFileSync(join(top, 'RPMS', 'noarch', 'nexgile-signing-test-1.0-1.noarch.rpm')))
@@ -549,3 +644,63 @@ describe.skipIf(process.platform !== 'linux')('install-app.sh with every Linux f
     }, 30_000)
   }
 })
+
+describe('build downloads (curlDownloadArgs)', () => {
+  // GitHub's release downloads answered 618 to the arm64 build twice on 2026-12-01; curl's --retry alone does not retry that
+  // A raw socket server: HTTP servers refuse a status outside 100-599
+  const serveFlaky = async (failures: number) => {
+    let calls = 0
+    const server = createNetServer(socket => {
+      socket.once('data', () => {
+        const body = ++calls <= failures ? 'jwt:expired' : 'the checksum list'
+        const status = calls <= failures ? '618 jwt expired' : '200 OK'
+        socket.end(`HTTP/1.1 ${status}\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`)
+      })
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as { port: number }
+    return { url: `http://127.0.0.1:${port}/SHASUMS256.txt`, calls: () => calls, stop: () => server.close() }
+  }
+  // Asynchronous, so this process's server can answer while curl runs
+  const curl = async (args: string[]) => {
+    const child = Bun.spawn(['curl', ...args], { stdout: 'ignore', stderr: 'ignore', env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } })
+    return { status: await child.exited }
+  }
+
+  it('retries an answer curl does not count as transient, such as GitHub\'s 618', async () => {
+    if (!has('curl')) { console.log('skipped: no curl on this machine'); return }
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-curl-'))
+    const flaky = await serveFlaky(2)
+    try {
+      const out = join(dir, 'SHASUMS256.txt')
+      const result = await curl(curlDownloadArgs(flaky.url, out, 1))
+      expect([result.status, flaky.calls()]).toEqual([0, 3])
+      expect(readFileSync(out, 'utf-8')).toBe('the checksum list')
+    } finally {
+      flaky.stop()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 20_000)
+
+  it('the old arguments gave up at the first 618', async () => {
+    if (!has('curl')) { console.log('skipped: no curl on this machine'); return }
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-curl-'))
+    const flaky = await serveFlaky(1)
+    try {
+      const result = await curl(['-fsSL', '--retry', '3', '--retry-delay', '1', '-o', join(dir, 'out'), flaky.url])
+      expect([result.status === 0, flaky.calls()]).toEqual([false, 1])
+    } finally {
+      flaky.stop()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('every download of the build uses them', () => {
+    const source = readFileSync(join(ROOT, 'scripts', 'build', 'common.ts'), 'utf-8')
+    const calls = source.split('\n').filter(line => /curl[ `'"]/.test(line) && !line.trim().startsWith('*') && !line.trim().startsWith('//'))
+    expect(calls.length).toBeGreaterThanOrEqual(5)
+    for (const line of calls) expect(line).toMatch(/curlDownloadArgs\(/)
+    expect(curlDownloadArgs('https://example.invalid/a', '/tmp/a')).toContain('--retry-all-errors')
+  })
+})
+

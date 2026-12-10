@@ -124,15 +124,28 @@ const skipReason: Promise<string | null> = (async () => {
 
 const inner = new DockerRunnerProvider({ env: 'test', network: NETWORK, platformUrl: 'http://host.docker.internal:8081', bootstrapDir: join(bootstrapRoot, 'runner-bootstrap'), devGhCaFile: join(bootstrapRoot, 'no-cert.pem') })
 
+/**
+ * The volumes this file's runners used (`ensureVolume`, and the workspace volume a create or wake mounts): the only
+ * ones its clean-up may remove. The local stack's own `nexgile-ws-*` volumes, kept while a deleted workspace's
+ * retention runs, are never touched (dev209, #501).
+ */
+const testVolumes = new Set<string>()
+const recordVolume = (spec: RunnerSpec) => testVolumes.add(inner.volumeRefOf(spec.workspaceId))
+
 /** PLT-07's provider with every new or woken spec given RUN-09's profile */
 const provider: RunnerProvider = {
   name: inner.name,
   runnerPlatformUrl: inner.runnerPlatformUrl,
   reachableFromRunner: url => inner.reachableFromRunner(url),
-  ensureVolume: spec => inner.ensureVolume(secured(spec)),
-  create: spec => inner.create(secured(spec)),
+  ensureVolume: async (spec) => {
+    recordVolume(spec)
+    const made = await inner.ensureVolume(secured(spec))
+    testVolumes.add(made.volumeRef)
+    return made
+  },
+  create: spec => (recordVolume(spec), inner.create(secured(spec))),
   start: ref => inner.start(ref),
-  wake: (ref, spec) => inner.wake(ref, secured(spec)),
+  wake: (ref, spec) => (recordVolume(spec), inner.wake(ref, secured(spec))),
   stop: (ref, opts) => inner.stop(ref, opts),
   delete: ref => inner.delete(ref),
   deleteVolume: ref => inner.deleteVolume(ref),
@@ -165,19 +178,20 @@ async function healthy(ref: string): Promise<boolean> {
   }
 }
 
+// Removes this file's containers and volumes only; Docker calls can be slow on a busy host, hence its own timeout.
 afterAll(async () => {
   if (!(await skipReason)) {
     const left = await docker('container', 'ls', '-aq', '--filter', `network=${NETWORK}`)
     for (const id of left.stdout.split('\n').filter(Boolean)) await docker('container', 'rm', '-f', id)
-    const volumes = await docker('volume', 'ls', '-q', '--filter', 'label=nexgile.managed=1', '--filter', 'name=nexgile-ws-')
-    for (const v of volumes.stdout.split('\n').filter(Boolean)) {
+    for (const v of testVolumes) {
       const users = await docker('container', 'ls', '-aq', '--filter', `volume=${v}`)
-      if (!users.stdout.trim()) await docker('volume', 'rm', v)
+      // deleteVolume also removes the overlay's three layer volumes (RUN-09 check 2).
+      if (!users.stdout.trim()) await inner.deleteVolume(v).catch(() => {})
     }
     await docker('network', 'rm', NETWORK)
   }
   rmSync(bootstrapRoot, { recursive: true, force: true })
-})
+}, 60_000)
 
 runProviderContract(
   'docker with the RUN-09 profile',

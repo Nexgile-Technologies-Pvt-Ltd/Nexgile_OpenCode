@@ -1,0 +1,274 @@
+/**
+ * SPC-05's comments on the local stack (a fresh organisation per test, SPC-16's `specsTeam`):
+ *
+ * - AC1, AC10, AC17: a Commenter selects "lock the account for 15 minutes", presses Ctrl+Alt+M and comments; an Editor
+ *   in another browser sees the highlight within 1 s, reaches its marker with the keyboard and opens the thread with
+ *   Enter, replies mentioning the Owner with the mention picker, and the Commenter sees the reply within 1 s. The
+ *   Owner gets one `specs.comment.mentioned` notification, read from the inbox, whose link lands on the thread with its
+ *   text highlighted. The Owner's unread dot clears when the thread is opened and stays cleared after a reload. The
+ *   highlight is underlined and has a marker (not colour alone); axe finds no serious issue with the panel open.
+ * - AC3, AC4: Resolve hides the highlight and moves the thread under Resolved; Reopen brings both back. Deleting the
+ *   whole anchored text marks the thread orphaned with its quote, and it can still be resolved.
+ * - AC9, AC12, AC5: Copy link gives `…/<doc>?thread=<id>`, which another member opens on the thread with its text in
+ *   view; a body with a `javascript:` link, an HTML `img` with `onerror` and a `<script>` shows as text and opens no
+ *   dialog; a Viewer reads the thread with no reply box and no Resolve. A member who loses access opens the link and
+ *   gets the not-found page, and the inbox item names the document only through its link.
+ */
+import type { Page } from '@playwright/test'
+import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
+import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
+
+const EDITOR = 'editor@acme.test'
+const COMMENTER = 'member@acme.test'
+const VIEWER = 'viewer@acme.test'
+const WORDS = 'lock the account for 15 minutes'
+
+const REQUIREMENTS = [
+  '# Requirements Document',
+  '',
+  '## Introduction',
+  '',
+  'Sign-in links let people in without a password.',
+  '',
+  '## Requirements',
+  '',
+  '### Requirement 1',
+  '',
+  '**User Story:** As a person, I want my account kept safe, so that nobody guesses my password.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  `1. WHEN five sign-ins fail THEN the system SHALL ${WORDS}`,
+  '2. WHEN the link is older than 15 minutes THEN the system SHALL refuse it',
+  '',
+].join('\n')
+
+/** Polls often enough to measure the 1 s of AC1 and AC8. */
+const soon = (timeout = 10_000) => ({ timeout, intervals: [20] })
+const highlighted = (page: Page) => editorContent(page).locator('.spec-comment-range')
+const highlightText = (page: Page) => highlighted(page).allTextContents().then(texts => texts.join(''))
+const threadView = (page: Page) => page.locator('[data-comment-thread-view]')
+const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
+
+async function setUp(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1]): Promise<{ target: EditorSpec; documentId: string }> {
+  const target = await editorSpec(team, roles)
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, REQUIREMENTS)
+  return { target, documentId }
+}
+
+async function threads(team: SpecsTeam, documentId: string): Promise<SpecCommentThread[]> {
+  return (await clientOf(team).call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
+}
+
+async function displayName(team: SpecsTeam, target: EditorSpec, userId: string): Promise<string> {
+  const { items } = await clientOf(team).call('specs.members.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: { limit: 100 } })
+  const name = items.find(m => m.userId === userId)?.displayName
+  if (!name) throw new Error(`no display name for ${userId}`)
+  return name
+}
+
+/** Records every dialog the page opens (none may). */
+function dialogGuard(page: Page): string[] {
+  const dialogs: string[] = []
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message())
+    void dialog.dismiss()
+  })
+  return dialogs
+}
+
+test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, opens it from the keyboard and replies mentioning the Owner, who gets one notification and lands on the thread', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }, { email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter', [EDITOR]: 'editor' })
+  const commenter = team.people[COMMENTER]!.page
+  const editor = team.people[EDITOR]!.page
+  const owner = team.owner.page
+  const ownerName = await displayName(team, target, team.owner.userId)
+  await openDocument(commenter, team, target, 'requirements')
+  await openDocument(editor, team, target, 'requirements')
+
+  // The Commenter: select the words, Ctrl+Alt+M, write, post
+  await selectText(commenter, WORDS)
+  await commenter.keyboard.press('Control+Alt+KeyM')
+  const form = commenter.locator('[data-new-comment]')
+  await expect(form).toBeVisible()
+  await expect(form.locator('[data-new-comment-quote]')).toHaveText(WORDS)
+  await expect(form.locator('[data-comment-input]')).toBeFocused()
+  await form.locator('[data-comment-input]').fill('Is 15 minutes long enough?')
+  await form.locator('[data-comment-send]').click()
+  const postedAt = Date.now()
+
+  // The Editor sees the highlight within 1 s, underlined, with a marker: not colour alone
+  await expect.poll(() => highlightText(editor), soon()).toBe(WORDS)
+  const seenAfter = Date.now() - postedAt
+  expect(seenAfter, `the Editor saw the highlight ${seenAfter} ms after the post`).toBeLessThan(1_000)
+  const underline = await highlighted(editor).first().evaluate(e => getComputedStyle(e).borderBottomStyle)
+  expect(underline).toBe('solid')
+  const marker = editorContent(editor).locator('[data-comment-marker]')
+  await expect(marker).toHaveCount(1)
+  await expect(marker).toHaveAccessibleName(en('specs.comments.highlight.label_one', { name: await displayName(team, target, team.people[COMMENTER]!.userId) }))
+  // Keyboard: Tab reaches the marker from the text, Enter opens the thread in the Comments tab
+  await marker.focus()
+  await expect(marker).toBeFocused()
+  await editor.keyboard.press('Enter')
+  await expect(commentsTab(editor)).toHaveAttribute('aria-selected', 'true')
+  const view = threadView(editor)
+  await expect(view).toBeVisible()
+  await expect(view.locator('[data-comment-quote]')).toHaveText(new RegExp(WORDS))
+  await expect(view.locator('[data-comment-id]')).toHaveCount(1)
+  await expect(editorContent(editor).locator('.spec-comment-range-active')).toHaveText(WORDS)
+
+  // The Editor replies with a mention picked from the list
+  const reply = view.locator('[data-comment-input]').last()
+  await reply.click()
+  await reply.pressSequentially(`Agreed, asking @${ownerName.slice(0, 3)}`)
+  const picker = view.locator('[data-mention-picker]')
+  await expect(picker.locator(`[data-mention-option="${team.owner.userId}"]`)).toBeVisible()
+  await reply.press('ArrowDown')
+  await reply.press('ArrowUp')
+  await expect(picker.locator(`[data-mention-option="${team.owner.userId}"]`)).toHaveAttribute('aria-selected', 'true')
+  await reply.press('Enter')
+  await expect(picker).toHaveCount(0)
+  await reply.pressSequentially('to confirm.')
+  await reply.press('Control+Enter')
+  const repliedAt = Date.now()
+  await expect(view.locator('[data-comment-id]')).toHaveCount(2)
+  await expect(view.locator(`[data-comment-mention="${team.owner.userId}"]`)).toHaveText(`@${ownerName}`)
+
+  // The Commenter, whose thread is open, sees the reply within 1 s
+  await expect.poll(() => threadView(commenter).locator('[data-comment-id]').count(), soon()).toBe(2)
+  const replySeen = Date.now() - repliedAt
+  expect(replySeen, `the Commenter saw the reply ${replySeen} ms after it was sent`).toBeLessThan(1_000)
+
+  // Stored once each, in order
+  const [stored] = await threads(team, documentId)
+  expect(stored!.comments.map(c => [c.authorUserId, c.mentions])).toEqual([[team.people[COMMENTER]!.userId, []], [team.people[EDITOR]!.userId, [team.owner.userId]]])
+
+  // The Owner: one mention, read from the inbox; its text names no comment words
+  const mentions = async () => (await clientOf(team).call('me.notifications.list', { query: { orgId: team.orgId, limit: 50 } })).items.filter((n: NotificationItem) => n.type === 'specs.comment.mentioned')
+  await expect.poll(async () => (await mentions()).length, { timeout: 15_000 }).toBe(1)
+  await holds(async () => (await mentions()).length, 1, 1_000, 'one mention notification')
+  const [notice] = await mentions()
+  expect(JSON.stringify(notice)).not.toContain('Agreed')
+  await owner.goto('/inbox')
+  await owner.locator('select[data-inbox-org]').selectOption({ label: team.org.name })
+  const link = owner.locator('[data-inbox-item]').filter({ has: owner.locator(`[data-inbox-link][href*="thread=${stored!.id}"]`) }).locator('[data-inbox-link]')
+  await expect(link).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')}?thread=${stored!.id}`)
+  await link.click()
+  await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await expect(owner.locator(`[data-comment-thread-view="${stored!.id}"]`)).toBeVisible()
+  await expect(editorContent(owner).locator('.spec-comment-range-active')).toHaveText(WORDS)
+  await expect(editorContent(owner).locator('.spec-comment-range-active')).toBeInViewport()
+
+  // Unread: the Owner opened it, so its dot is gone, also after a reload
+  await owner.locator('[data-comment-close]').click()
+  await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).not.toHaveAttribute('data-comment-unread', /.*/)
+  await owner.goto(specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'))
+  await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await commentsTab(owner).click()
+  await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).toBeVisible()
+  await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).not.toHaveAttribute('data-comment-unread', /.*/)
+  await expectNoSeriousViolations(editor)
+  await expectNoSeriousViolations(owner)
+})
+
+test('AC3, AC4: Resolve hides the highlight and Reopen brings it back; deleting the anchored words orphans the thread, which can still be resolved', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })
+  const editor = team.people[EDITOR]!.page
+  const made = await clientOf(team, team.people[EDITOR]!).call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: WORDS, prefix: '', suffix: '' } }, body: 'Too short?' },
+  })
+  await openDocument(editor, team, target, 'requirements')
+  await expect.poll(() => highlightText(editor), soon()).toBe(WORDS)
+  await commentsTab(editor).click()
+  await editor.locator(`[data-comment-thread-item="${made.id}"] button`).click()
+  const view = threadView(editor)
+
+  await view.locator('[data-comment-resolve]').click()
+  await expect(view).toHaveAttribute('data-comment-status', 'resolved')
+  await expect(highlighted(editor)).toHaveCount(0)
+  await expect(editorContent(editor).locator('[data-comment-marker]')).toHaveCount(0)
+  await view.locator('[data-comment-close]').click()
+  await expect(editor.locator(`[data-comment-thread-item="${made.id}"]`)).toHaveCount(0)
+  await editor.locator('[data-comments-filter="resolved"]').click()
+  await editor.locator(`[data-comment-thread-item="${made.id}"] button`).click()
+  await expect(view).toContainText(en('specs.comments.thread.resolvedBy', { name: '' }).trim())
+  await view.locator('[data-comment-reopen]').click()
+  await expect(view).toHaveAttribute('data-comment-status', 'open')
+  await expect.poll(() => highlightText(editor), soon()).toBe(WORDS)
+
+  // The Editor deletes the commented words: once the document is stored, the thread is orphaned with its quote
+  await selectText(editor, WORDS)
+  await editor.keyboard.press('Backspace')
+  await expect(highlighted(editor)).toHaveCount(0)
+  await expect.poll(async () => (await threads(team, documentId))[0]!.orphanedAt !== null, { timeout: 40_000, intervals: [500] }).toBe(true)
+  await expect(view).toHaveAttribute('data-comment-orphaned', '', { timeout: 10_000 })
+  await expect(view.locator('[data-comment-orphaned-note]')).toContainText(en('specs.comments.thread.orphaned'))
+  await expect(view.locator('[data-comment-orphaned-note]')).toContainText(WORDS)
+  await view.locator('[data-comment-resolve]').click()
+  await expect(view).toHaveAttribute('data-comment-status', 'resolved')
+  expect((await threads(team, documentId))[0]!.status).toBe('resolved')
+})
+
+test('AC9, AC12, AC5: Copy link opens the thread for another member; unsafe Markdown shows as text with no dialog; a Viewer only reads; lost access gives the not-found page', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
+  const owner = team.owner.page
+  const editor = team.people[EDITOR]!.page
+  const viewer = team.people[VIEWER]!.page
+  const unsafe = '[x](javascript:alert(1)) <img src=x onerror=alert(1)> <script>alert(1)</script>'
+  const made = await clientOf(team).call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: WORDS, prefix: '', suffix: '' } }, body: unsafe },
+  })
+
+  // Copy link, as the Owner (the clipboard is the page's own, recorded)
+  await owner.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void ((window as unknown as { __copied?: string }).__copied = text) } })
+  })
+  await openDocument(owner, team, target, 'requirements')
+  await commentsTab(owner).click()
+  await owner.locator(`[data-comment-thread-item="${made.id}"] button`).click()
+  await owner.locator('[data-comment-copy-link]').click()
+  await expect(owner.locator('[data-comment-copy-link]')).toHaveText(en('specs.comments.thread.linkCopied'))
+  const copied = await owner.evaluate(() => (window as unknown as { __copied?: string }).__copied ?? '')
+  expect(copied).toBe(`${new URL(owner.url()).origin}${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')}?thread=${made.id}`)
+
+  // The Editor opens it: the thread is open and its words are in view, highlighted
+  const dialogs = dialogGuard(editor)
+  await editor.setViewportSize({ width: 1280, height: 500 })
+  await editor.goto(copied)
+  await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  const view = editor.locator(`[data-comment-thread-view="${made.id}"]`)
+  await expect(view).toBeVisible()
+  await expect(editorContent(editor).locator('.spec-comment-range-active')).toHaveText(WORDS)
+  await expect(editorContent(editor).locator('.spec-comment-range-active')).toBeInViewport()
+
+  // Unsafe Markdown: text only, no link, no image, no script, no dialog
+  const body = view.locator('[data-comment-body]')
+  await expect(body).toHaveText('x <img src=x onerror=alert(1)> <script>alert(1)</script>')
+  await expect(body.locator('a, img, script')).toHaveCount(0)
+  await holds(() => dialogs.length, 0, 500, 'a dialog')
+
+  // A Viewer reads it: no reply box, no Resolve, no Edit or Delete
+  await openDocument(viewer, team, target, 'requirements', `?thread=${made.id}`)
+  const read = viewer.locator(`[data-comment-thread-view="${made.id}"]`)
+  await expect(read).toBeVisible()
+  await expect(read.locator('[data-comment-input], [data-comment-resolve], [data-comment-edit], [data-comment-delete]')).toHaveCount(0)
+  await expect(clientOf(team, team.people[VIEWER]!).call('specs.comments.reply', { params: { orgId: team.orgId, threadId: made.id }, body: { body: 'no' } })).rejects.toMatchObject({ status: 403 })
+  await expectNoSeriousViolations(viewer)
+
+  // The Editor loses access to the project: the same link is the not-found page (the project's read answers 404)
+  team.people[EDITOR]!.consoleGuard.allow(/spec-projects\/by-key\/ED/)
+  await clientOf(team).call('specs.members.remove', { params: { orgId: team.orgId, projectId: target.project.id, userId: team.people[EDITOR]!.userId } })
+  await editor.goto(copied)
+  await expect(editor.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 15_000 })
+  await expect(editor.locator('[data-comment-thread-view]')).toHaveCount(0)
+})

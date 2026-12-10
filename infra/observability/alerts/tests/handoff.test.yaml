@@ -1,0 +1,70 @@
+# promtool unit tests of ../handoff.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../handoff.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Ordinary traffic: 60 runs an hour finish, 60 more are refused by the plan's quota (the organisation's limit, not a
+  # failure), none fails: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'handoff_cloud_runs_total{job="nexgile-platform-api",instance="a",outcome="finished",source="person",error_code="none"}'
+        values: '0+1x120'
+      - series: 'handoff_cloud_runs_total{job="nexgile-platform-api",instance="a",outcome="refused",source="person",error_code="quota_exceeded"}'
+        values: '0+1x120'
+      - series: 'handoff_cloud_runs_total{job="nexgile-platform-api",instance="a",outcome="failed",source="person",error_code="start_failed"}'
+        values: '0x120'
+    alert_rule_test:
+      - { eval_time: 90m, alertname: HandoffCloudRunsFailing, exp_alerts: [] }
+      - { eval_time: 90m, alertname: HandoffRunnerUnavailable, exp_alerts: [] }
+
+  # Half of the runs that ended in the hour failed or were refused by the runner, split over two instances: a ticket.
+  - interval: 1m
+    input_series:
+      - series: 'handoff_cloud_runs_total{job="nexgile-platform-api",instance="a",outcome="finished",source="person",error_code="none"}'
+        values: '0+1x120'
+      - series: 'handoff_cloud_runs_total{job="nexgile-platform-api",instance="a",outcome="failed",source="person",error_code="thread_failed"}'
+        values: '0+0.5x120'
+      - series: 'handoff_cloud_runs_total{job="nexgile-platform-api",instance="b",outcome="refused",source="automation",error_code="folder_not_trusted"}'
+        values: '0+0.5x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: HandoffCloudRunsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: HND-02, service: nexgile-platform-api }
+            exp_annotations:
+              title: Cloud runs failing
+              summary: "More than 25% of the cloud runs that ended in the last hour failed or were refused (other than by the plan's quota)."
+              description: 'People see the run end failed or refused on the work item, with a comment saying why. The handoff.run_finished lines carry the run ids and error codes; read them by error_code first.'
+              runbook_url: docs/runbooks/handoff-cloud-runs.md
+      - { eval_time: 90m, alertname: HandoffRunnerUnavailable, exp_alerts: [] }
+
+  # Fewer than 10 runs in the hour, all failed: too few to say anything, nothing fires.
+  - interval: 10m
+    input_series:
+      - series: 'handoff_cloud_runs_total{job="nexgile-platform-api",instance="a",outcome="failed",source="person",error_code="start_failed"}'
+        values: '0 1 2 3 4 4x10'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: HandoffCloudRunsFailing, exp_alerts: [] }
+
+  # Ten runs end runner_unavailable within ten minutes among ordinary traffic: a ticket, gone once the 15 minutes pass.
+  - interval: 1m
+    input_series:
+      - series: 'handoff_cloud_runs_total{job="nexgile-platform-api",instance="a",outcome="finished",source="person",error_code="none"}'
+        values: '0+1x120'
+      - series: 'handoff_cloud_runs_total{job="nexgile-platform-api",instance="a",outcome="failed",source="person",error_code="runner_unavailable"}'
+        values: '0x30 1+1x9 10x80'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: HandoffRunnerUnavailable
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: HND-02, service: nexgile-platform-api }
+            exp_annotations:
+              title: Cloud runs cannot reach their runner
+              summary: 'More than 5 cloud runs ended runner_unavailable in the last 15 minutes.'
+              description: 'Their workspace runner did not answer the start after 3 attempts, or the run was still not started after the runner start timeout and a minute. Check the runner and gateway alerts first.'
+              runbook_url: docs/runbooks/handoff-cloud-runs.md#runner-unavailable
+      - { eval_time: 42m, alertname: HandoffCloudRunsFailing, exp_alerts: [] }
+      - { eval_time: 70m, alertname: HandoffRunnerUnavailable, exp_alerts: [] }

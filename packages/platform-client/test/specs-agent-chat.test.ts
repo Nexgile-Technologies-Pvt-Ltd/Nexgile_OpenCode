@@ -1,0 +1,140 @@
+/**
+ * SAG-09's schemas and routes: what a person may send, what an answer may carry (citations that lead only to http(s)
+ * addresses, proposals with their ids), and the seven routes' shapes.
+ */
+import { describe, expect, test } from 'bun:test'
+import {
+  AGENT_CHAT_ERROR_CODES,
+  AGENT_CHAT_LIMITS,
+  AgentChatCitation,
+  AgentChatMessage,
+  AgentChatProposal,
+  AgentChatsQuery,
+  ApplyAgentChatProposalBody,
+  CreateAgentChatBody,
+  ROUTES,
+  SendAgentChatMessageBody,
+  SPECS_AGENT_CHAT_ROUTES,
+} from '@nexgile/platform-client'
+
+const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
+const AT = '2026-12-04T10:00:00.000Z'
+
+describe('the routes', () => {
+  test('eight organisation routes of a session, in ROUTES', () => {
+    const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
+    expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
+      ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
+      ['specs.agentChats.create', 'POST', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 201],
+      ['specs.agentChats.get', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId', 200],
+      ['specs.agentChats.send', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages', 202],
+      ['specs.agentChats.events', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/events', 200],
+      ['specs.agentChats.cancel', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/cancel', 200],
+      ['specs.agentChats.delete', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId', 204],
+      ['specs.agentChats.apply', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply', 200],
+    ])
+    for (const r of routes) {
+      expect({ id: r.id, auth: r.auth, scope: r.scope, inRoutes: (ROUTES as Record<string, unknown>)[r.id] === r }).toEqual({ id: r.id, auth: 'session', scope: 'org', inRoutes: true })
+    }
+  })
+
+  test('sending, starting and applying take an Idempotency-Key; bodies are small', () => {
+    const r = SPECS_AGENT_CHAT_ROUTES
+    expect([r['specs.agentChats.create'].idempotency, r['specs.agentChats.send'].idempotency, r['specs.agentChats.apply'].idempotency]).toEqual(['supported', 'supported', 'supported'])
+    expect([r['specs.agentChats.create'].maxBodyBytes, r['specs.agentChats.send'].maxBodyBytes, r['specs.agentChats.apply'].maxBodyBytes]).toEqual([4096, 65_536, 1024])
+  })
+
+  test('the answer stream is Server-Sent Events, resumed from `<messageId>:<seq>`', () => {
+    const events = SPECS_AGENT_CHAT_ROUTES['specs.agentChats.events']
+    expect(events.response).toEqual({ kind: 'sse' })
+    const resume = (lastEventId: string) => events.query.safeParse({ lastEventId }).success
+    expect(resume(`${ID}:0`)).toBe(true)
+    expect(resume(`${ID}:123456789`)).toBe(true)
+    expect(events.query.safeParse({}).success).toBe(true)
+    for (const bad of ['', ID, `${ID}:`, `${ID}:-1`, `${ID}:1234567890`, '42', `${ID}:1\nevent: x`]) expect(resume(bad)).toBe(false)
+  })
+})
+
+describe('a message', () => {
+  const ok = (text: string) => SendAgentChatMessageBody.safeParse({ text }).success
+
+  test('needs text that is not only blanks', () => {
+    expect(ok('Why does the login need two steps?')).toBe(true)
+    expect(ok('')).toBe(false)
+    expect(ok('   \n\t ')).toBe(false)
+  })
+
+  test('at most 4,000 characters, counted as code points (an emoji is one)', () => {
+    expect(ok('a'.repeat(AGENT_CHAT_LIMITS.messageChars))).toBe(true)
+    expect(ok('a'.repeat(AGENT_CHAT_LIMITS.messageChars + 1))).toBe(false)
+    expect(ok('😀'.repeat(AGENT_CHAT_LIMITS.messageChars))).toBe(true)
+    expect(ok('😀'.repeat(AGENT_CHAT_LIMITS.messageChars + 1))).toBe(false)
+  })
+
+  test('nothing but the text', () => {
+    expect(SendAgentChatMessageBody.safeParse({ text: 'hi', model: 'other' }).success).toBe(false)
+  })
+})
+
+describe('starting a chat and the list', () => {
+  test('the context is a document id or nothing', () => {
+    expect(CreateAgentChatBody.safeParse({}).success).toBe(true)
+    expect(CreateAgentChatBody.safeParse({ context: { documentId: ID } }).success).toBe(true)
+    expect(CreateAgentChatBody.safeParse({ context: { documentId: 'not-an-id' } }).success).toBe(false)
+    expect(CreateAgentChatBody.safeParse({ context: { documentId: ID, userId: ID } }).success).toBe(false)
+  })
+
+  test('the list takes 1 to 100 a page, 30 by default', () => {
+    expect(AgentChatsQuery.parse({})).toEqual({ limit: 30 })
+    expect(AgentChatsQuery.parse({ limit: '100' }).limit).toBe(100)
+    expect(AgentChatsQuery.safeParse({ limit: '101' }).success).toBe(false)
+    expect(AgentChatsQuery.safeParse({ limit: '0' }).success).toBe(false)
+  })
+})
+
+describe('an answer', () => {
+  const code = (url: string) => AgentChatCitation.safeParse({ kind: 'code', marker: '[code:acme/app/src/a.ts:3]', repository: 'acme/app', path: 'src/a.ts', line: 3, url }).success
+
+  test('a code citation leads only to an http(s) address', () => {
+    expect(code('https://github.com/acme/app/blob/abc123/src/a.ts#L3')).toBe(true)
+    expect(code('javascript:alert(1)')).toBe(false)
+    expect(code('data:text/html,<script>alert(1)</script>')).toBe(false)
+    expect(code('file:///etc/passwd')).toBe(false)
+  })
+
+  test('proposal ids are p1 to p99, and applying names one', () => {
+    for (const id of ['p1', 'p10', 'p99']) expect(ApplyAgentChatProposalBody.safeParse({ proposalId: id }).success).toBe(true)
+    for (const id of ['p', 'p100', 'P1', '1', 'p1 ', '__proto__']) expect({ id, ok: ApplyAgentChatProposalBody.safeParse({ proposalId: id }).success }).toEqual({ id, ok: false })
+  })
+
+  test('a suggestion proposal needs at least one change, at most ten', () => {
+    const proposal = (changes: unknown[]) =>
+      AgentChatProposal.safeParse({ id: 'p1', kind: 'suggestion', documentId: ID, documentTitle: 'Login', summary: 'Say two steps', changes, applied: null }).success
+    expect(proposal([{ find: 'one step', replace: 'two steps' }])).toBe(true)
+    expect(proposal([])).toBe(false)
+    expect(proposal(Array.from({ length: 11 }, () => ({ find: 'a', replace: 'b' })))).toBe(false)
+    expect(proposal([{ find: '', replace: 'b' }])).toBe(false)
+  })
+
+  test('a whole answer as the API sends it', () => {
+    const message = {
+      id: ID,
+      chatId: ID,
+      role: 'agent',
+      text: 'Two steps [doc:' + ID + '#login].',
+      status: 'failed',
+      errorCode: 'cost_limit',
+      seq: 3,
+      citations: [{ kind: 'doc', marker: `[doc:${ID}#login]`, documentId: ID, blockId: 'login', specId: null, specName: null, documentKind: 'product', title: 'Product' }],
+      proposals: [{ id: 'p1', kind: 'work_items', summary: 'Track it', specId: null, items: [{ title: 'Add the second step' }], applied: { at: AT, workItems: [{ id: ID, key: 'APP-1' }] } }],
+      toolsUnreachable: false,
+      costUsd: 0.5,
+      model: 'deepseek-chat',
+      createdAt: AT,
+      finishedAt: AT,
+    }
+    expect(AgentChatMessage.parse(message)).toEqual(message as never)
+    expect(AgentChatMessage.safeParse({ ...message, errorCode: 'quota' }).success).toBe(false)
+    expect([...AGENT_CHAT_ERROR_CODES]).toEqual(['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost'])
+  })
+})

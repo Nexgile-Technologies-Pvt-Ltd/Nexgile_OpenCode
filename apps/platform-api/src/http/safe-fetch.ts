@@ -8,8 +8,13 @@
  *   (169.254.0.0/16, the metadata address included), unspecified, multicast or reserved, an IPv6 unique-local,
  *   link-local, loopback or multicast address, or an IPv4-mapped or NAT64 form of these, unless it is inside one of
  *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments).
- * - Redirects are refused (`redirect: 'manual'`), the call is given up after `timeoutMs` (10 s), and the body is read
- *   with a cap of `maxBytes` (5 MiB).
+ * - Redirects are refused (`redirect: 'manual'`) unless the caller allows up to `maxRedirects` of them (HND-06's client
+ *   metadata documents allow 3; PLT-06 and PLT-18 allow none). Each hop's URL goes through the same checks, its host
+ *   is resolved and checked again, and a hop to another origin drops `Authorization`, `Cookie` and the caller's
+ *   `sensitiveHeaders`. A 303, or a 301 or 302 after a POST, continues as a GET without the body; 307 and 308 keep the
+ *   method and body (as the Fetch standard does).
+ * - The call is given up after `timeoutMs` (10 s) for all hops together, and the body is read with a cap of `maxBytes`
+ *   (5 MiB), or not at all with `readBody: false` (SAG-04's webhooks keep the status code only).
  *
  * A refusal is `SafeFetchError` with a `reason` (and the refused `range` for an address), never the response. The gap
  * between the lookup and the connection (DNS rebinding) is closed in production by the egress policy of OPS-02, which
@@ -20,6 +25,8 @@ import { BlockList, isIP } from 'node:net'
 
 export const SAFE_FETCH_TIMEOUT_MS = 10_000
 export const SAFE_FETCH_MAX_BYTES = 5 * 1024 * 1024
+/** Most redirects a caller may allow. */
+export const SAFE_FETCH_MAX_REDIRECTS = 5
 
 export type SafeFetchReason = 'scheme' | 'userinfo' | 'invalid_url' | 'host_not_allowed' | 'address_blocked' | 'dns_failed' | 'timeout' | 'redirect' | 'too_large' | 'network'
 
@@ -36,13 +43,17 @@ export class SafeFetchError extends Error {
 }
 
 export interface SafeFetchOptions {
-  method?: 'GET' | 'POST' | 'HEAD'
+  method?: 'GET' | 'POST' | 'PUT' | 'HEAD'
   headers?: Record<string, string>
+  /** Header names (any case) also dropped on a hop to another origin, as `Authorization` and `Cookie` are. */
+  sensitiveHeaders?: readonly string[]
   body?: string | Uint8Array
   timeoutMs?: number
   maxBytes?: number
-  /** Only 0 is supported: every redirect is refused. */
-  maxRedirects?: 0
+  /** false: the answer's body is not read (an empty `body`); only its status and headers count. Default true. */
+  readBody?: boolean
+  /** Redirects followed, each checked like the first URL: 0 (the default) refuses every redirect; at most 5. */
+  maxRedirects?: number
   /** A further check of the host name (lower case, no port). */
   allowHost?: (host: string) => boolean
   /** The addresses of a host name (tests); `dns.promises.lookup` with `all: true` by default. */
@@ -212,38 +223,74 @@ async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> 
 
 /** One call to a customer-given host, under the rules above. */
 export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}): Promise<SafeResponse> {
-  if (opts.maxRedirects !== undefined && opts.maxRedirects !== 0) throw new TypeError('safeFetch follows no redirects')
-  const url = await checkTarget(input, opts)
+  const maxRedirects = opts.maxRedirects ?? 0
+  if (!Number.isInteger(maxRedirects) || maxRedirects < 0 || maxRedirects > SAFE_FETCH_MAX_REDIRECTS) {
+    throw new TypeError(`safeFetch follows 0 to ${SAFE_FETCH_MAX_REDIRECTS} redirects`)
+  }
+  let url = await checkTarget(input, opts)
   const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS
   const timeout = AbortSignal.timeout(timeoutMs)
   const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout
   const doFetch = opts.fetch ?? ((u: string, init: RequestInit) => fetch(u, init))
+  const timedOut = () => new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
+  let method = opts.method ?? 'GET'
+  let body = opts.body
+  let headers = opts.headers
   let res: Response
-  try {
-    res = await doFetch(url.href, {
-      method: opts.method ?? 'GET',
-      headers: opts.headers,
-      ...(opts.body !== undefined ? { body: opts.body } : {}),
-      redirect: 'manual',
-      signal,
-    })
-  } catch (err) {
-    if (timeout.aborted) throw new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
-    if (err instanceof SafeFetchError) throw err
-    throw new SafeFetchError('network', 'the host could not be reached')
-  }
-  if (res.status >= 300 && res.status < 400) {
+  for (let hop = 0; ; hop += 1) {
+    try {
+      res = await doFetch(url.href, {
+        method,
+        headers,
+        ...(body !== undefined ? { body } : {}),
+        redirect: 'manual',
+        signal,
+      })
+    } catch (err) {
+      if (timeout.aborted) throw timedOut()
+      if (err instanceof SafeFetchError) throw err
+      throw new SafeFetchError('network', 'the host could not be reached')
+    }
+    if (res.status < 300 || res.status >= 400) break
     await res.body?.cancel().catch(() => {})
-    throw new SafeFetchError('redirect', 'the host answered with a redirect, which is not followed', String(res.status))
+    const location = res.headers.get('location')
+    if (hop >= maxRedirects || !location) {
+      throw new SafeFetchError(
+        'redirect',
+        maxRedirects === 0 ? 'the host answered with a redirect, which is not followed' : `the host answered with more than ${maxRedirects} redirects, or one without a Location`,
+        String(res.status),
+      )
+    }
+    let next: URL
+    try {
+      next = new URL(location, url)
+    } catch {
+      throw new SafeFetchError('invalid_url', 'the redirect target is not a URL')
+    }
+    // The next hop is checked as the first one was: https, no user name, every address of its host.
+    next = await checkTarget(next, opts)
+    if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
+      method = 'GET'
+      body = undefined
+    }
+    if (headers && next.origin !== url.origin) {
+      const dropped = new Set(['authorization', 'cookie', ...(opts.sensitiveHeaders ?? []).map((n) => n.toLowerCase())])
+      headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !dropped.has(name.toLowerCase())))
+    }
+    url = next
   }
-  let body: Uint8Array
+  if (opts.readBody === false) {
+    await res.body?.cancel().catch(() => {})
+    return { status: res.status, headers: res.headers, body: new Uint8Array(), text: () => '', json: () => JSON.parse('') as unknown }
+  }
+  let bytes: Uint8Array
   try {
-    body = await readCapped(res, opts.maxBytes ?? SAFE_FETCH_MAX_BYTES)
+    bytes = await readCapped(res, opts.maxBytes ?? SAFE_FETCH_MAX_BYTES)
   } catch (err) {
     if (err instanceof SafeFetchError) throw err
-    if (timeout.aborted) throw new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
+    if (timeout.aborted) throw timedOut()
     throw new SafeFetchError('network', 'the answer could not be read')
   }
-  const text = () => new TextDecoder().decode(body)
-  return { status: res.status, headers: res.headers, body, text, json: () => JSON.parse(text()) as unknown }
+  const text = () => new TextDecoder().decode(bytes)
+  return { status: res.status, headers: res.headers, body: bytes, text, json: () => JSON.parse(text()) as unknown }
 }

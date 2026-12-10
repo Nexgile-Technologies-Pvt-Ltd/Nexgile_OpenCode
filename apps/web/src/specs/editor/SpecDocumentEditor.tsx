@@ -1,0 +1,588 @@
+/**
+ * One spec document, edited live (SPC-03 steps 3 to 9): the mode picker, the status line, presence, banners, the
+ * collaborative editor on SPC-15's schema bound to SPC-02's provider, the selection menu, the outline and the side
+ * panel.
+ *
+ * - The browser never decides rights: the modes mirror the project's `allowed`, the document's `lock`, the ticket's
+ *   `access`, the socket's `read-only` reasons and OPS-16's `specs.coediting` (`modes.ts`). A role change or a lock
+ *   pushed by the server moves the person out of Editing at once, with the reason shown.
+ * - The editor is created again when the provider starts from the server's copy (`generation`), and paused with
+ *   `specs.editor.status.contentError` when the shared document holds content this version of the schema cannot
+ *   (y-tiptap's `onInvalidContent`: the content is kept for the others and nothing is written while it is there).
+ *   An editor that cannot be created or drawn shows "This document could not be opened." with a link to its Markdown.
+ * - Ctrl+Alt+E, S, V (Cmd+Alt on macOS) switch modes; mode and status changes and where others edit are announced
+ *   politely (others at most once per 10 s).
+ * - A project's product and steering documents (SPC-08, `specId` null) use the same editor: their limit is 256 KB,
+ *   their front matter changes only through the Front matter panel, and a long `always` or `fileMatch` document says
+ *   how much of it reaches a chat (`SteeringPromptNotice`).
+ */
+import { formatDate } from '../../format'
+import { EditorContent, useEditor, type Editor } from '@tiptap/react'
+import { TextSelection } from '@tiptap/pm/state'
+import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { isMac } from '@/lib/platform'
+import * as Y from 'yjs'
+import { SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { Notice } from '../../pages/page-parts'
+import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
+import { useFlag } from '../../shell/flags'
+import { ConnectionStatus } from './ConnectionStatus'
+import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
+import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
+import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
+import { specPageExtensions } from './extensions'
+import { MODE_LABEL_KEYS, ModePicker } from './ModePicker'
+import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
+import { Outline } from './Outline'
+import { PresenceBar } from './PresenceBar'
+import { createAnnouncer, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
+import { useSuggestModeController, type SpecDocumentContext, type SpecEditorMode } from './registries'
+import { installSuggestionMarks } from '../suggestions/marks-view'
+import { CheckAtCaret } from '../checks/ChecksPanel'
+import { InsertEarsHost } from '../checks/InsertEarsMenu'
+import { DesignDocsHost } from '../design-docs/DesignDocsHost'
+import { useSpecChecks } from '../checks/useSpecChecks'
+import { suggestionRecordsFor } from '../suggestions/records'
+import { attachComments } from '../comments/attach'
+import { followCitedHeading } from '../agent/chat/cited-heading'
+import { followSearchBlock } from '../search/jump'
+import { platform } from '../../shell/platform'
+import { reportEditorProblem } from './report'
+import { SidePanel } from './SidePanel'
+import { isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
+import { UnsentChangesBanner } from './UnsentChangesBanner'
+import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
+import { useCollabDocument } from './useCollabDocument'
+import { RestoreNotice } from '../versions/RestoreNotice'
+import { setVersionView, useVersionView } from '../versions/store'
+import { VersionStage } from '../versions/VersionStage'
+
+export interface SpecDocumentEditorProps {
+  orgId: string
+  projectId: string
+  /** The project's `allowed` (SPC-01, PLT-04's matrix for the person's role). */
+  allowed: readonly string[]
+  /** The spec of the document; null for a project's product and steering documents (SPC-08). */
+  specId: string | null
+  /** `fileName`: what the document is called in a repository (`requirements.md`, `tech.md`); `<kind>.md` when absent. */
+  document: { id: string; kind: SpecDocumentKind; lock: 'none' | 'approved'; title: string; fileName?: string; name?: string }
+  /** When the document's phase was approved (the locked banner). */
+  approvedAt: string | null
+  /** Who approved it (SPC-07), named in the locked banner; empty when not known. */
+  approvedBy?: readonly string[]
+  user: { id: string; name: string }
+  /** The organisation's slug, for links out of the document (SPC-10's work item chips); without it they are not shown. */
+  orgSlug?: string
+  /**
+   * The server changed what this person may do here (a role change, access lost or given): the page reads the
+   * project's `allowed` again, so the modes follow the new role and not only the socket's read-only.
+   */
+  onRightsChanged?: () => void
+}
+
+/** The largest selection handed to actions as text. */
+const SELECTION_TEXT_MAX = 20_000
+
+export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
+  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, onRightsChanged } = props
+  const { t, i18n } = useTranslation()
+  const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
+  const flagOn = useFlag('specs.coediting', orgId)
+  const suggest = useSuggestModeController()
+  const [contentError, setContentError] = useState(false)
+  const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const [announcement, setAnnouncement] = useState('')
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const [selection, setSelection] = useState<SpecDocumentContext['selection']>(null)
+  const mac = isMac
+  // SPC-06: a version or a compare shows in place of the live editor, which stays connected underneath
+  const view = useVersionView(documentInfo.id)
+  useEffect(() => () => setVersionView(documentInfo.id, { kind: 'live' }), [documentInfo.id])
+
+  const featureOff = !flagOn || collab.readOnlyReason === 'feature_disabled'
+  const facts: ModeFacts = {
+    allowed,
+    locked: documentInfo.lock === 'approved' || collab.readOnlyReason === 'locked',
+    readOnlyReason: collab.readOnlyReason,
+    // before the first ticket the server has not said: the role decides until it does
+    canWrite: collab.access !== 'read',
+    featureOff,
+    suggestReady: suggest !== null,
+  }
+  const factsKey = `${allowed.join(',')}|${facts.locked}|${facts.readOnlyReason}|${facts.canWrite}|${facts.featureOff}|${facts.suggestReady}`
+  const remembered = useMemo(() => rememberedMode(user.id, documentInfo.id), [user.id, documentInfo.id])
+  const [mode, setModeState] = useState<SpecEditorMode>(() => defaultMode(facts, remembered))
+  const options = availableModes(facts)
+  const usable = usableModes(facts)
+
+  useEffect(() => {
+    setModeState(current => nextMode(current, facts, remembered))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the facts are compared by their key
+  }, [factsKey, remembered])
+
+  // what the server last said this person may do; a change after the first answer reads the project again
+  const rights = collab.access === null ? null : `${collab.access}|${collab.readOnlyReason === 'rights_changed' || collab.readOnlyReason === 'role'}|${collab.status === 'denied'}`
+  const lastRights = useRef<string | null>(null)
+  const rightsChanged = useRef(onRightsChanged)
+  rightsChanged.current = onRightsChanged
+  useEffect(() => {
+    if (rights === null) return
+    const before = lastRights.current
+    lastRights.current = rights
+    if (before !== null && before !== rights) rightsChanged.current?.()
+  }, [rights])
+
+  const announce = useCallback((text: string) => {
+    // the same words twice in a row are still read: clear first
+    setAnnouncement('')
+    requestAnimationFrame(() => setAnnouncement(text))
+  }, [])
+
+  const chooseMode = useCallback((next: SpecEditorMode) => {
+    setModeState(next)
+    rememberMode(user.id, documentInfo.id, next)
+    announce(t('specs.editor.mode.changed', { mode: t(MODE_LABEL_KEYS[next]) }))
+  }, [announce, documentInfo.id, t, user.id])
+
+  // Ctrl+Alt+E, S, V (Cmd+Alt on macOS)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const wanted = modeOfShortcut(event, mac)
+      if (!wanted) return
+      event.preventDefault()
+      if (usable.includes(wanted)) chooseMode(wanted)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [chooseMode, mac, usable])
+
+  const unsent = collab.unsentText !== null && collab.unsentText !== unsentDismissed ? collab.unsentText : null
+  const withheld = editingWithheldBecause(facts)
+  const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason) : null
+  const shownReason = mode === 'editing' ? null : reasonKey
+
+  // A role change or a lock is said aloud as well as shown
+  const lastReason = useRef<string | null>(null)
+  useEffect(() => {
+    if (shownReason && shownReason !== lastReason.current) announce(t(shownReason))
+    lastReason.current = shownReason
+  }, [announce, shownReason, t])
+
+  const ctx: SpecDocumentContext = {
+    orgId,
+    projectId,
+    specId,
+    documentId: documentInfo.id,
+    kind: documentInfo.kind,
+    name: documentInfo.name ?? null,
+    editor,
+    selection,
+    allowed,
+    mode,
+    locked: facts.locked,
+  }
+
+  // SPC-08: the checks of the document as it is typed (underlines, the Checks tab), from when the editor first holds
+  // the document (synced, or its offline copy), so the first run never competes with opening it
+  const contentReady = collab.status !== 'connecting' && collab.status !== 'connected' && collab.status !== 'denied' && collab.status !== 'signed-out'
+  const [checkedEditor, setCheckedEditor] = useState<Editor | null>(null)
+  useEffect(() => {
+    if (editor && contentReady) setCheckedEditor(editor)
+  }, [editor, contentReady])
+  useSpecChecks(checkedEditor === editor ? editor : null, { orgId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
+
+  const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
+  const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
+
+  const showRefusal = useCallback((key: string) => {
+    setRefusal(key)
+    announce(t(key))
+  }, [announce, t])
+  useEffect(() => {
+    if (!refusal) return
+    const timer = setTimeout(() => setRefusal(null), 8000)
+    return () => clearTimeout(timer)
+  }, [refusal])
+
+  return (
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>
+      <section aria-label={documentInfo.title} className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />
+            <DocumentToolbar ctx={ctx} />
+          </div>
+          <Presence provider={collab.provider} generation={collab.generation} user={user} />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <ConnectionStatus
+            status={collab.status}
+            reason={collab.readOnlyReason}
+            pending={collab.pending}
+            featureOff={featureOff}
+            contentError={contentError}
+            returnTo={returnTo}
+            kind={documentInfo.kind}
+            onSendStale={() => collab.provider?.sendStale()}
+            onDiscardStale={() => collab.provider?.discardStale()}
+          />
+          {shownReason && <span className="text-label-sm text-foreground/70" data-read-only-reason={withheld ?? collab.readOnlyReason ?? ''}>{t(shownReason)}</span>}
+        </div>
+        {facts.locked && (
+          <div data-approved-banner="">
+            <Notice tone="info">
+              {lockedDate && approvedBy.length > 0
+                ? t('specs.editor.approvedByBanner', { names: approvedBy.join(', '), date: lockedDate })
+                : lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')}
+            </Notice>
+          </div>
+        )}
+        <RestoreNotice client={platform} orgId={orgId} projectId={projectId} documentId={documentInfo.id} userId={user.id} />
+        {view.kind !== 'live' && (
+          <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
+        )}
+        {unsent !== null && <UnsentChangesBanner text={unsent} onDismiss={() => setUnsentDismissed(unsent)} />}
+        {refusal && (
+          <div data-paste-refused="" data-edit-refused={refusal}>
+            <Notice>{t(refusal)}</Notice>
+          </div>
+        )}
+        <div className={view.kind === 'live' ? 'contents' : 'hidden'} data-live-editor-area="">
+        {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
+        {orgSlug && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
+        {collab.provider && collab.doc ? (
+          <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} />}>
+          <LiveEditor
+            provider={collab.provider}
+            doc={collab.doc}
+            kind={documentInfo.kind}
+            title={documentInfo.title}
+            user={user}
+            mode={mode}
+            usable={usable}
+            synced={collab.status === 'synced' || collab.status === 'read-only'}
+            contentError={contentError}
+            suggest={suggest}
+            access={collab.access === null ? null : collab.access === 'write' && collab.readOnlyReason === null ? 'write' : 'read'}
+            ctx={ctx}
+            onEditor={setEditor}
+            onSelection={setSelection}
+            onRefused={showRefusal}
+            onContentError={() => setContentError(true)}
+            onAnnounce={announce}
+          />
+          </EditorBoundary>
+        ) : (
+          <div className="min-h-64 rounded-md border border-border" aria-busy="true" data-editor-loading="" />
+        )}
+        <CheckAtCaret editor={editor} />
+        <InsertEarsHost documentId={documentInfo.id} editor={editor} />
+        <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />
+        </div>
+      </section>
+      <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64">
+        <EditorOutline editor={editor} />
+        <SidePanel ctx={ctx} />
+      </div>
+      <div className="sr-only" aria-live="polite" data-editor-announcement="">{announcement}</div>
+    </div>
+  )
+}
+
+/** The avatars, from the provider's awareness (people change rarely; carets move often and do not re-render this). */
+function Presence({ provider, generation, user }: { provider: CollabProvider | null; generation: number; user: { id: string; name: string } }) {
+  const [people, setPeople] = useState<PresentPerson[]>([])
+  useEffect(() => {
+    const self = { id: user.id, name: user.name, color: '#4b5563' }
+    if (!provider) {
+      setPeople([{ ...self, self: true }])
+      return
+    }
+    const awareness = provider.awareness
+    let last = ''
+    const read = () => {
+      const next = presentPeople(awareness.getStates(), awareness.clientID, self)
+      const key = next.map(p => `${p.id}:${p.name}:${p.color}`).join('|')
+      if (key === last) return
+      last = key
+      setPeople(next)
+    }
+    read()
+    awareness.on('change', read)
+    return () => awareness.off('change', read)
+  }, [provider, generation, user.id, user.name])
+  return <PresenceBar people={people} />
+}
+
+/**
+ * The outline, read again 300 ms after the document changes. It re-renders only when a heading's level or text
+ * changes, not when typing moves the headings below the caret; a heading's position is read when it is chosen.
+ */
+const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor | null }) {
+  const [entries, setEntries] = useState<OutlineEntry[]>([])
+  useEffect(() => {
+    if (!editor) {
+      setEntries([])
+      return
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let last = ''
+    const read = () => {
+      timer = null
+      if (editor.isDestroyed) return
+      const next = outlineOf(editor.state.doc)
+      const key = next.map(e => `${e.level}:${e.text}`).join('\n')
+      if (key === last) return
+      last = key
+      setEntries(next)
+    }
+    const onUpdate = () => {
+      if (timer === null) timer = setTimeout(read, 300)
+    }
+    read()
+    editor.on('update', onUpdate)
+    return () => {
+      editor.off('update', onUpdate)
+      if (timer !== null) clearTimeout(timer)
+    }
+  }, [editor])
+  const go = useCallback(
+    (index: number) => {
+      if (!editor || editor.isDestroyed) return
+      const entry = outlineOf(editor.state.doc)[index]
+      if (!entry) return
+      const inside = Math.min(entry.pos + 1, editor.state.doc.content.size)
+      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(inside))).scrollIntoView())
+      editor.view.focus()
+    },
+    [editor],
+  )
+  return <Outline entries={entries} onGo={go} />
+})
+
+interface LiveEditorProps {
+  provider: CollabProvider
+  doc: Y.Doc
+  kind: SpecDocumentKind
+  title: string
+  user: { id: string; name: string }
+  mode: SpecEditorMode
+  usable: readonly SpecEditorMode[]
+  synced: boolean
+  contentError: boolean
+  suggest: ReturnType<typeof useSuggestModeController>
+  access: 'write' | 'read' | null
+  ctx: SpecDocumentContext
+  onEditor: (editor: Editor | null) => void
+  onSelection: (selection: SpecDocumentContext['selection']) => void
+  onRefused: (key: string) => void
+  onContentError: () => void
+  onAnnounce: (text: string) => void
+}
+
+function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce }: LiveEditorProps) {
+  const { t } = useTranslation()
+  const area = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<MenuPlace | null>(null)
+  const [hasContent, setHasContent] = useState(() => doc.getXmlFragment(SPEC_COLLAB_FIELD).length > 0)
+  const callbacks = useRef({ onRefused, onContentError, documentId: ctx.documentId })
+  callbacks.current = { onRefused, onContentError, documentId: ctx.documentId }
+
+  // Typing waits for the server's copy or a non-empty offline copy: nothing is typed into an empty page that the
+  // document's real text then lands around
+  useEffect(() => {
+    if (hasContent) return
+    const fragment = doc.getXmlFragment(SPEC_COLLAB_FIELD)
+    const check = () => {
+      if (fragment.length > 0) setHasContent(true)
+    }
+    void provider.whenLoaded().then(check, () => undefined)
+    doc.on('update', check)
+    return () => doc.off('update', check)
+  }, [doc, hasContent, provider])
+
+  // made once per editor: TipTap reads the extensions when it creates the editor, not on later renders
+  const extensions = useMemo(
+    () =>
+      specPageExtensions({
+        kind,
+        t,
+        doc,
+        provider,
+        user: { name: user.name, color: '#4b5563' },
+        documentId: ctx.documentId,
+        // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's
+        attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: key => callbacks.current.onRefused(key) },
+        onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? 'specs.productDocs.frontMatter.usePanel' : pasteRefusalKey(kind)),
+        // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on
+        onInvalidContent: error => {
+          reportEditorProblem(error, 'contentError', callbacks.current.documentId)
+          callbacks.current.onContentError()
+        },
+      }),
+    [doc, kind, provider, t, user.name, ctx.documentId, ctx.orgId, ctx.projectId],
+  )
+  const editor = useEditor({
+    extensions,
+    editable: false,
+    editorProps: {
+      attributes: {
+        class: 'spec-editor-content',
+        role: 'textbox',
+        'aria-multiline': 'true',
+        'aria-label': t('specs.editor.editorLabel', { title }),
+        'data-spec-editor-content': kind,
+        spellcheck: 'true',
+      },
+    },
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: false,
+  })
+
+  useEffect(() => {
+    onEditor(editor)
+    return () => onEditor(null)
+  }, [editor, onEditor])
+
+  const ready = synced || hasContent
+  const suggesting = mode === 'suggesting' && suggest !== null && usable.includes('suggesting')
+  const editable = !contentError && ready && ((mode === 'editing' && usable.includes('editing')) || suggesting)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    if (editor.isEditable !== editable) editor.setEditable(editable, false)
+  }, [editor, editable])
+
+  // Suggesting hands the editor to SPC-04's controller while it is on: writing straight into the shared document
+  // while the socket lets this person write, else through the API
+  useEffect(() => {
+    if (!editor || !suggesting || !suggest) return
+    suggest.enable(editor, {
+      orgId: ctx.orgId,
+      documentId: ctx.documentId,
+      kind,
+      access: access ?? 'read',
+      userId: user.id,
+      t,
+      notify: key => callbacks.current.onRefused(key),
+    })
+    return () => suggest.disable(editor)
+  }, [access, ctx.documentId, ctx.orgId, editor, kind, suggest, suggesting, t, user.id])
+
+  // Pending suggestions are drawn in every mode, with who proposed each (SPC-04)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    return installSuggestionMarks(editor, { records: suggestionRecordsFor(platform, ctx.orgId, ctx.documentId), t })
+  }, [ctx.documentId, ctx.orgId, editor, t])
+
+  // Comment highlights and markers, Ctrl+Alt+M and a `?thread=` link, in every mode (SPC-05)
+  const allowedKey = ctx.allowed.join(',')
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
+  }, [allowedKey, ctx.documentId, ctx.orgId, ctx.projectId, editor, kind, t])
+
+  // `#<heading>` of an Ask the agent citation: the document opens at that heading once its text arrives (SAG-09)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || typeof window === 'undefined') return
+    return followCitedHeading(editor, window.location.hash)
+  }, [ctx.documentId, editor])
+
+  // `?block=<n>` of a search result: the document opens at that block once its text arrives, with the words marked
+  // for 3 s; so does a result of this document chosen while it is open (SPC-14)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || typeof window === 'undefined') return
+    return followSearchBlock(editor, { documentId: ctx.documentId, search: window.location.search, url: `${window.location.pathname}${window.location.search}` })
+  }, [ctx.documentId, editor])
+
+  // The selection, for the selection menu and the actions' `ctx.selection` (state changes only when text is selected)
+  useEffect(() => {
+    if (!editor) return
+    let had = false
+    const read = () => {
+      const { from, to, empty } = editor.state.selection
+      if (empty) {
+        if (had) {
+          had = false
+          onSelection(null)
+          setPlace(null)
+        }
+        return
+      }
+      had = true
+      onSelection({ from, to, text: editor.state.doc.textBetween(from, to, '\n', ' ').slice(0, SELECTION_TEXT_MAX) })
+      const box = area.current?.getBoundingClientRect()
+      try {
+        const end = editor.view.coordsAtPos(to)
+        if (box) setPlace({ top: end.bottom - box.top + 6, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)) })
+      } catch {
+        setPlace({ top: 0, left: 0 })
+      }
+    }
+    editor.on('selectionUpdate', read)
+    return () => {
+      editor.off('selectionUpdate', read)
+    }
+  }, [editor, onSelection])
+
+  // Where others edit, said politely at most once per 10 s
+  useEffect(() => {
+    if (!editor) return
+    const awareness = provider.awareness
+    const announcer = createAnnouncer()
+    const onChange = () => {
+      if (Date.now() - announcer.lastAt < ANNOUNCE_EVERY_MS || editor.isDestroyed) return
+      const ystate = ySyncPluginKey.getState(editor.state) as { doc: Y.Doc; type: Y.XmlFragment; binding: { mapping: Map<unknown, unknown> } | null } | undefined
+      if (!ystate?.binding) return
+      const outline = outlineOf(editor.state.doc)
+      const carets: Array<{ id: string; name: string; section: string | null }> = []
+      for (const [clientId, state] of awareness.getStates()) {
+        if (clientId === awareness.clientID) continue
+        const person = (state as { user?: { id?: unknown; name?: unknown }; cursor?: { head?: unknown } | null }) ?? {}
+        if (typeof person.user?.id !== 'string' || person.user.id === user.id || !person.cursor?.head) continue
+        let pos: number | null = null
+        try {
+          pos = relativePositionToAbsolutePosition(ystate.doc, ystate.type, Y.createRelativePositionFromJSON(person.cursor.head), ystate.binding.mapping as never)
+        } catch {
+          pos = null
+        }
+        if (pos === null) continue
+        carets.push({ id: person.user.id, name: typeof person.user.name === 'string' ? person.user.name : '?', section: sectionAt(outline, pos) })
+      }
+      const next = nextAnnouncement(announcer, carets, Date.now())
+      if (next) onAnnounce(t('specs.editor.presence.editingIn', next))
+    }
+    awareness.on('change', onChange)
+    return () => awareness.off('change', onChange)
+  }, [editor, onAnnounce, provider, t, user.id])
+
+  // ?perf=1: input-to-paint and the first synced paint
+  useEffect(() => {
+    const perf = specEditorPerf()
+    if (!perf || !editor) return
+    // tiptap mounts the view after the editor exists ('create' follows the mount); its element is there only then
+    let stop: (() => void) | null = null
+    const start = () => {
+      if (stop === null && !editor.isDestroyed) stop = measureInputToPaint(editor.view.dom, perf)
+    }
+    if (editor.isInitialized) start()
+    else editor.on('create', start)
+    return () => {
+      editor.off('create', start)
+      stop?.()
+    }
+  }, [editor])
+  useEffect(() => {
+    const perf = specEditorPerf()
+    if (perf && synced && editor) markSyncedPaint(perf)
+  }, [editor, synced])
+
+  return (
+    <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready}>
+      <EditorContent editor={editor} />
+      <SelectionMenu ctx={ctx} place={place} />
+    </div>
+  )
+}

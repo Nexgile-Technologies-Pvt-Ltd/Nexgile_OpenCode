@@ -1,0 +1,352 @@
+/**
+ * The `drift.pull_request` job (SAG-06 step 3): one pull request head commit, from a `pull_request` delivery
+ * (`opened`, `synchronize`, `reopened`, `ready_for_review`) or a re-run of our check on GitHub
+ * (`check_run.rerequested`). Payload `{ repositoryId, prNumber, headSha, deliveryId, trigger, repositoryPrivate }`:
+ * ids only, the pull request's text is read from GitHub here (`GET /repos/{owner}/{repo}/pulls/{n}` with the
+ * `drift_check` token) and never stored.
+ *
+ * Nothing is created (no row, no check run) when:
+ * - OPS-16's `specs.drift_checks` is off for the organisation (the kill switch);
+ * - the App is not configured, the repository is removed, or no live project is connected to it;
+ * - the pull request is closed, a draft, or its head moved on (a newer delivery checks the newer commit);
+ * - no work item of a connected project is linked to it (SPC-10's links, or SPC-12's mentions in its title, body
+ *   and head branch: SPC-12 may not have linked them yet);
+ * - the project's `drift_checks` setting is `off`;
+ * - it comes from a fork and the project's `drift_fork_prs` is off.
+ *
+ * A pull request that names items of several projects is checked against one: the project with the most named
+ * items (the first in key order on a tie). Otherwise one `drift_checks` row per head commit: `queued`, attributed to
+ * the project's responsible person, with its check run created by a `drift.github_write` job. When that person may
+ * no longer suggest, the row is `completed` `neutral` with `responsible_missing` at once (the check run says so);
+ * when the repository started `DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR` checks in the last hour, it is `skipped` with
+ * `hourly_limit` (step 6) and no agent job starts.
+ * A newer head commit cancels the older heads' checks still queued or running (their check runs complete
+ * `cancelled`). A re-run on GitHub starts the row of that head commit over with a new check run.
+ */
+import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
+import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import { RetryJobAt } from '../jobs/registry.ts'
+import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError } from '../modules/git/github/client.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
+import { connectedProjects, mentionedItems } from '../specs/github/apply.ts'
+import { mentionedKeys } from '../specs/github/mentions.ts'
+import { uuidArray } from '../specs/work-items/rules.ts'
+import type { DriftEnv } from './env.ts'
+import { enqueueGitHubWrite } from './github-writes.ts'
+import { maySuggest, readDriftSettings, responsibleOf, type DriftSettingsRow } from './settings.ts'
+
+export const PULL_REQUEST_JOB = 'drift.pull_request'
+export const PULL_REQUEST_MAX_ATTEMPTS = 6
+/** The changed files a check covers (SAG-08's `maxFiles`). */
+export const DRIFT_MAX_FILES = 300
+
+export type DriftTrigger = 'webhook' | 'rerequested'
+
+export interface PullRequestJobPayload {
+  repositoryId: string
+  prNumber: number
+  headSha: string
+  deliveryId: string
+  trigger: DriftTrigger
+  /** `repository.private` of the delivery (false when it did not say: GitHub then shows the least). */
+  repositoryPrivate: boolean
+}
+
+/** What GitHub says of the pull request (`GET /repos/{owner}/{repo}/pulls/{n}`), the fields read here. */
+export interface PullRequestData {
+  number: number
+  state: string
+  draft: boolean
+  title: string
+  body: string
+  headRef: string
+  headSha: string
+  baseRef: string
+  /** The head is in another repository than the base. */
+  fork: boolean
+  /** `base.repo.private`, when GitHub said it. */
+  private: boolean | null
+}
+
+/** One linked item of the chosen project. */
+export interface DriftLinkedItem {
+  id: string
+  key: string
+}
+
+/** What starts the agent job of a new `queued` row (the drift job module sets it; nothing in tests of this file). */
+export type CheckStarter = (env: DriftEnv, tx: OrgTx, input: { driftCheckId: string; projectId: string; repositoryId: string; responsible: string; pr: PullRequestData; items: DriftLinkedItem[] }) => Promise<void>
+let checkStarter: CheckStarter = async () => {}
+export function setCheckStarter(f: CheckStarter): void {
+  checkStarter = f
+}
+
+/** What stops the agent job of a cancelled row. */
+export type JobCanceller = (env: DriftEnv, tx: OrgTx, jobId: string) => Promise<void>
+let jobCanceller: JobCanceller = async () => {}
+export function setJobCanceller(f: JobCanceller): void {
+  jobCanceller = f
+}
+
+const IN_TX = createJobQueue(
+  new Proxy({} as Db, {
+    get() {
+      throw new Error('drift pull request jobs are enqueued in a transaction only')
+    },
+  }),
+)
+
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/
+
+/** Enqueue the job of one delivery (the Git event subscriber). */
+export async function enqueuePullRequestJob(env: Pick<DriftEnv, 'db' | 'queue'>, orgId: string, payload: PullRequestJobPayload): Promise<void> {
+  const job = { kind: PULL_REQUEST_JOB, orgId, payload: { ...payload }, dedupeKey: `drift:${payload.repositoryId}:${payload.prNumber}:${payload.headSha}:${payload.deliveryId}`.slice(0, 400), maxAttempts: PULL_REQUEST_MAX_ATTEMPTS }
+  if (env.queue) await env.queue.enqueue(job)
+  else await env.db.withOrg(orgId, (tx) => IN_TX.enqueue(job, tx), { name: 'drift.enqueue_pull_request' })
+}
+
+export function parsePullRequestJobPayload(p: Record<string, unknown>): PullRequestJobPayload | null {
+  const { repositoryId, prNumber, headSha, deliveryId, trigger, repositoryPrivate } = p
+  if (typeof repositoryId !== 'string' || typeof headSha !== 'string' || !SHA.test(headSha) || typeof deliveryId !== 'string' || deliveryId.length === 0) return null
+  if (typeof prNumber !== 'number' || !Number.isInteger(prNumber) || prNumber < 1) return null
+  return { repositoryId, prNumber, headSha, deliveryId: deliveryId.slice(0, 200), trigger: trigger === 'rerequested' ? 'rerequested' : 'webhook', repositoryPrivate: repositoryPrivate === true }
+}
+
+/** GitHub's pull request answer, the fields this job reads (null when it is not one). */
+export function pullRequestDataOf(raw: unknown): PullRequestData | null {
+  const p = raw as Record<string, any> | null
+  if (!p || typeof p !== 'object' || typeof p.number !== 'number') return null
+  const head = p.head ?? {}
+  const base = p.base ?? {}
+  const headRepoId = head.repo?.id
+  const baseRepoId = base.repo?.id
+  if (typeof head.sha !== 'string' || typeof base.ref !== 'string') return null
+  return {
+    number: p.number,
+    state: typeof p.state === 'string' ? p.state : 'open',
+    draft: p.draft === true,
+    title: typeof p.title === 'string' ? p.title : '',
+    body: typeof p.body === 'string' ? p.body : '',
+    headRef: typeof head.ref === 'string' ? head.ref : '',
+    headSha: head.sha.toLowerCase(),
+    baseRef: base.ref,
+    // a deleted fork has no head repository: still a fork
+    fork: head.repo === null || head.repo?.fork === true || (headRepoId !== undefined && baseRepoId !== undefined && headRepoId !== baseRepoId),
+    private: typeof base.repo?.private === 'boolean' ? base.repo.private : null,
+  }
+}
+
+export type PullRequestOutcome =
+  | 'disabled'
+  | 'no_app'
+  | 'not_connected'
+  | 'not_found'
+  | 'access_lost'
+  | 'closed'
+  | 'draft'
+  | 'outdated'
+  | 'no_linked_items'
+  | 'turned_off'
+  | 'fork'
+  | 'exists'
+  | 'responsible_missing'
+  | 'hourly_limit'
+  | 'queued'
+  | 'restarted'
+
+interface RepositoryRow {
+  fullName: string
+  installationId: string
+  removed: boolean
+}
+
+/** The project of the check: the one with the most linked items (the first in key order on a tie). */
+export function chooseProject<T extends { projectId: string }>(projectOrder: readonly string[], items: readonly T[]): string | null {
+  let best: string | null = null
+  let bestCount = 0
+  for (const projectId of projectOrder) {
+    const n = items.filter((i) => i.projectId === projectId).length
+    if (n > bestCount) {
+      best = projectId
+      bestCount = n
+    }
+  }
+  return best
+}
+
+/** The `drift.pull_request` handler's work (exported for tests). */
+export async function handlePullRequest(env: DriftEnv, ctx: Pick<JobContext, 'attempt' | 'maxAttempts'>, orgId: string, input: PullRequestJobPayload): Promise<PullRequestOutcome> {
+  const outcome = await decide(env, orgId, input)
+  if (outcome !== 'queued' && outcome !== 'restarted') {
+    env.logger.info('A pull request was not drift checked', { event: 'drift.pull_request_skipped', org_id: orgId, repository_id: input.repositoryId, pr_number: input.prNumber, outcome, attempt: ctx.attempt })
+  }
+  return outcome
+}
+
+async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload): Promise<PullRequestOutcome> {
+  if (!env.enabled(orgId)) return 'disabled'
+  const tokens = env.github.tokens
+  if (!tokens) return 'no_app'
+  const found = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const repos = await tx.named('drift.pr_repository')<RepositoryRow>`
+        select full_name as "fullName", installation_id as "installationId", removed_at is not null as removed
+        from repositories where org_id = ${tx.orgId} and id = ${input.repositoryId} and provider = 'github'`
+      const repo = repos[0]
+      if (!repo || repo.removed) return null
+      return { repo, projects: await connectedProjects(tx, input.repositoryId) }
+    },
+    { name: 'drift.pr_repository' },
+  )
+  if (!found || found.projects.length === 0) return 'not_connected'
+  const { repo } = found
+
+  let pr: PullRequestData | null
+  try {
+    const token = (await tokens.installationToken({ orgId, installationId: repo.installationId, repositoryIds: [input.repositoryId], permissionSet: 'drift_check', purpose: 'platform' })).token
+    const [owner, name] = repo.fullName.split('/') as [string, string]
+    const res = await env.github.client.request<unknown>({ endpoint: 'drift.pull_request', path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${input.prNumber}`, auth: { kind: 'token', token } })
+    env.metrics?.githubRequests.inc({ op: 'read_pull', status: String(res.status) })
+    pr = pullRequestDataOf(res.data)
+  } catch (err) {
+    if (err instanceof GitHubNotFoundError) return 'not_found'
+    if (err instanceof GitHubAuthError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError) return 'access_lost'
+    if (err instanceof GitHubRateLimitError) throw new RetryJobAt(new Date(err.resetAt), 'GitHub rate limit')
+    throw err
+  }
+  if (!pr) return 'not_found'
+  if (pr.state !== 'open') return 'closed'
+  if (pr.draft) return 'draft'
+  if (pr.headSha !== input.headSha) return 'outdated'
+  const repositoryPrivate = input.repositoryPrivate || pr.private === true
+  const prData = pr
+
+  return env.db.withOrg(
+    orgId,
+    async (tx): Promise<PullRequestOutcome> => {
+      // one decision at a time per pull request: a newer head's job waits for the older one's
+      await tx.named('drift.pr_lock')`select pg_advisory_xact_lock(hashtextextended(${`drift.pr:${input.repositoryId}:${input.prNumber}`}, 0))`
+      const projects = await connectedProjects(tx, input.repositoryId)
+      if (projects.length === 0) return 'not_connected'
+      const projectIds = projects.map((p) => p.projectId)
+      const linked = await tx.named('drift.pr_linked_items')<{ id: string; projectId: string; key: string }>`
+        select w.id, w.project_id as "projectId", p.key || '-' || w.number as key
+        from work_item_links l
+          join work_items w on w.id = l.item_id and w.org_id = l.org_id
+          join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
+          left join specs s on s.id = w.spec_id and s.org_id = w.org_id
+        where l.org_id = ${tx.orgId} and l.kind = 'pull_request' and l.unlinked_at is null
+          and lower(l.ref->>'repo') = lower(${repo.fullName}) and l.ref->>'number' = ${String(input.prNumber)}
+          and l.project_id = any(${uuidArray(projectIds)}::uuid[]) and s.deleted_at is null
+        order by p.key, w.number`
+      const mentioned = (await mentionedItems(tx, mentionedKeys({ title: prData.title, body: prData.body, headRef: prData.headRef }), projects)).items
+      const items = new Map<string, { id: string; projectId: string; key: string }>()
+      for (const i of [...linked, ...mentioned]) if (!items.has(i.id)) items.set(i.id, i)
+      const projectId = chooseProject(projectIds, [...items.values()])
+      if (!projectId) return 'no_linked_items'
+      const settings = await readDriftSettings(tx, projectId)
+      if (!settings) return 'not_connected'
+      if (settings.checks === 'off') return 'turned_off'
+      if (prData.fork && !settings.forkPullRequests) return 'fork'
+      const chosen = [...items.values()].filter((i) => i.projectId === projectId).map((i) => ({ id: i.id, key: i.key }))
+      return queueCheck(env, tx, { input, projectId, settings, pr: prData, items: chosen, repositoryPrivate })
+    },
+    { name: 'drift.pr_decide' },
+  )
+}
+
+async function queueCheck(
+  env: DriftEnv,
+  tx: OrgTx,
+  c: { input: PullRequestJobPayload; projectId: string; settings: DriftSettingsRow; pr: PullRequestData; items: DriftLinkedItem[]; repositoryPrivate: boolean },
+): Promise<PullRequestOutcome> {
+  const { input } = c
+  await cancelOlderHeads(env, tx, input.repositoryId, input.prNumber, input.headSha)
+  const existing = await tx.named('drift.pr_existing')<{ id: string; status: string; staleFrom: string | null }>`
+    select id, status, stale_from as "staleFrom" from drift_checks
+    where org_id = ${tx.orgId} and repository_id = ${input.repositoryId} and pr_number = ${input.prNumber} and head_sha = ${input.headSha}
+    for update`
+  const row = existing[0]
+  const shown = row ? (row.status === 'stale' ? row.staleFrom : row.status) : null
+  // a delivery for a head already checked (a reopen, a ready_for_review, a redelivery) adds nothing; a re-run on
+  // GitHub starts a finished check over, and so does a push back to a head whose check a newer one cancelled
+  if (row && (shown === 'queued' || shown === 'running' || (input.trigger !== 'rerequested' && shown !== 'canceled'))) return 'exists'
+
+  const responsible = responsibleOf(c.settings)
+  const canRun = responsible !== null && (await maySuggest(tx, c.projectId, responsible, env.check))
+  // step 6: over the repository's hourly checks, the check run completes `skipped` and no agent job starts
+  const overLimit = canRun && (await startedInLastHour(tx, input.repositoryId)) >= env.perRepositoryPerHour
+  const runs = canRun && !overLimit
+  const status = runs ? 'queued' : overLimit ? 'skipped' : 'completed'
+  const conclusion = runs ? null : overLimit ? 'skipped' : 'neutral'
+  const reason = runs ? null : overLimit ? 'hourly_limit' : 'responsible_missing'
+  const completedAt = runs ? null : new Date(env.now())
+  let id: string
+  if (row) {
+    id = row.id
+    await tx.named('drift.pr_restart')`
+      update drift_checks set project_id = ${c.projectId}, base_ref = ${c.pr.baseRef.slice(0, 255)}, check_run_id = null, job_id = null,
+        status = ${status}, stale_from = null, github_error = null, conclusion = ${conclusion}, reason = ${reason},
+        repository_private = ${c.repositoryPrivate}, counts = null, requested_by = ${responsible}, delivery_id = ${input.deliveryId},
+        updated_at = now(), completed_at = ${completedAt}, reported_at = null
+      where org_id = ${tx.orgId} and id = ${id}`
+  } else {
+    id = Bun.randomUUIDv7()
+    await tx.named('drift.pr_insert')`
+      insert into drift_checks (id, org_id, project_id, repository_id, pr_number, head_sha, base_ref, status, conclusion, reason, repository_private, requested_by, delivery_id, completed_at)
+      values (${id}, ${tx.orgId}, ${c.projectId}, ${input.repositoryId}, ${input.prNumber}, ${input.headSha}, ${c.pr.baseRef.slice(0, 255)}, ${status}, ${conclusion}, ${reason},
+        ${c.repositoryPrivate}, ${responsible}, ${input.deliveryId}, ${completedAt})`
+  }
+  await enqueueGitHubWrite(tx, id, 'sync', `${input.trigger}:${input.deliveryId}`)
+  env.logger.info('A drift check was queued', { event: 'drift.check_queued', org_id: tx.orgId, drift_check_id: id, repository_id: input.repositoryId, pr_number: input.prNumber, trigger: input.trigger, items: c.items.length, status })
+  if (!canRun) return 'responsible_missing'
+  if (overLimit) return 'hourly_limit'
+  await checkStarter(env, tx, { driftCheckId: id, projectId: c.projectId, repositoryId: input.repositoryId, responsible: responsible!, pr: c.pr, items: c.items })
+  return row ? 'restarted' : 'queued'
+}
+
+/**
+ * The checks this repository started in the last hour (step 6): rows made in it that were to run an agent job
+ * (those the limit skipped, or with nobody to attribute them to, never started one). A re-run on GitHub starts its
+ * row over and does not count again.
+ */
+export async function startedInLastHour(tx: OrgTx, repositoryId: string): Promise<number> {
+  const rows = await tx.named('drift.pr_started_last_hour')<{ n: number }>`
+    select count(*)::int as n from drift_checks
+    where org_id = ${tx.orgId} and repository_id = ${repositoryId} and created_at > now() - interval '1 hour'
+      and (reason is null or reason not in ('hourly_limit', 'responsible_missing'))`
+  return rows[0]?.n ?? 0
+}
+
+/** Older heads' checks still queued or running: `canceled`, their check runs completed `cancelled`, their jobs stopped. */
+async function cancelOlderHeads(env: DriftEnv, tx: OrgTx, repositoryId: string, prNumber: number, headSha: string): Promise<void> {
+  const rows = await tx.named('drift.pr_cancel_older')<{ id: string; jobId: string | null; wasStale: boolean }>`
+    update drift_checks set
+      status = case when status = 'stale' then status else 'canceled' end,
+      stale_from = case when status = 'stale' then 'canceled' else null end,
+      updated_at = now(), completed_at = now()
+    where org_id = ${tx.orgId} and repository_id = ${repositoryId} and pr_number = ${prNumber} and head_sha <> ${headSha}
+      and coalesce(stale_from, status) in ('queued', 'running')
+    returning id, job_id as "jobId", status = 'stale' as "wasStale"`
+  for (const r of rows) {
+    if (!r.wasStale) await enqueueGitHubWrite(tx, r.id, 'sync', `canceled:${headSha}`)
+    if (r.jobId) await jobCanceller(env, tx, r.jobId)
+    env.logger.info('A drift check was cancelled by a newer commit', { event: 'drift.check_canceled', org_id: tx.orgId, drift_check_id: r.id })
+  }
+}
+
+/** Registers `drift.pull_request` on the worker's job registry. */
+export function registerPullRequestJob(registry: JobRegistry, envOf: () => DriftEnv | null): void {
+  registry.register(PULL_REQUEST_JOB, {
+    maxAttempts: PULL_REQUEST_MAX_ATTEMPTS,
+    samplePayload: { repositoryId: '01a2273d-97a2-7000-9e62-0000000000d1', prNumber: 12, headSha: 'a'.repeat(40), deliveryId: '72d3162e-cc78-11e3-81ab-4c9367dc0958', trigger: 'webhook', repositoryPrivate: true },
+    async handler(payload, ctx) {
+      const env = envOf()
+      const input = parsePullRequestJobPayload(payload)
+      if (!env || !input || !ctx.orgId) return
+      await handlePullRequest(env, ctx, ctx.orgId, input)
+    },
+  })
+}
+

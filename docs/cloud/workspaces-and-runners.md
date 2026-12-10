@@ -43,7 +43,7 @@ stateDiagram-v2
     running --> starting: crash_restart
     running --> failed: crash_loop
     stopping --> stopped: runner stopped (volume kept)
-    stopped --> starting: wake (api_start, connect, scheduled, github_event, platform_call)
+    stopped --> starting: wake (api_start, connect, scheduled, github_event, gitlab_event, platform_call)
     failed --> starting: Start pressed (restart_count reset)
     deleting --> deleted: runner removed; volume kept for WORKSPACE_VOLUME_RETENTION_DAYS
     deleted --> [*]
@@ -95,7 +95,11 @@ credentials and sees the same chats. So:
 - **Agent workspaces** (`kind = 'specs_agent'`, created by SAG-01 through `createAgentWorkspace`) give nobody
   `workspace.connect`, not even their owner: platform services reach them through PLT-15's `callRunner` only. They
   have no access list, idle-stop like any workspace, count toward the limit, and appear in the list only for
-  organisation owners and admins who ask for `?kind=specs_agent`.
+  organisation owners and admins who ask for `?kind=specs_agent`. They follow their spec project's connected
+  repositories (at most 5): before a job or a chat turn, SAG-01 gives the workspace the project's repositories when
+  they changed (`setAgentWorkspaceRepositories`, audited `workspace.repositories_changed`). The runner keeps running
+  and takes the new list at its next heartbeat (`repositoriesVersion`), or at once when a job's checkout names a
+  repository it does not have yet.
 
 ## Resource classes and limits
 
@@ -150,13 +154,13 @@ that connects to a listed mining pool ([abuse.md](../runbooks/abuse.md#the-abuse
 `workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat's
 `nextWakeAt` (PLT-15, for RUN-08's scheduled tasks; a time already passed is stored as none). A workspace whose owner left the organisation is not woken. A wake refused by
 the running limit is logged `workspace_scheduled_wake_refused` and tried again 5 minutes later. PLT-15 also wakes a
-stopped workspace for a GitHub event its runner watches (`github_event`, at most once per workspace per 5 minutes;
+stopped workspace for a GitHub event its runner watches (`github_event`; a GitLab connection's, RUN-19, `gitlab_event`; at most once per workspace per 5 minutes;
 [runner-control-channel.md](runner-control-channel.md#watches-and-github-wakes)).
 
 ## ensureRunning
 
-`ensureRunning(orgId, workspaceId, reason)` (reason `connect`, `api_start`, `scheduled`, `github_event` or
-`platform_call`) sets `desired_state = running` when the workspace is stopped, queues a reconcile and resolves with
+`ensureRunning(orgId, workspaceId, reason)` (reason `connect`, `api_start`, `scheduled`, `github_event`,
+`gitlab_event` or `platform_call`) sets `desired_state = running` when the workspace is stopped, queues a reconcile and resolves with
 the runner's endpoint once the state is `running`, or rejects with `workspace_unavailable` after
 `RUNNER_START_TIMEOUT_SECONDS`. It wakes as soon as the workspace's `workspace_state` notification arrives (PLT-02's
 `Db.listen`, on its dedicated listener connection) and also reads the row every 500 ms, which is what guarantees an
@@ -276,6 +280,10 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
   rewritten to `host.docker.internal` by `reachableFromRunner`.
 - With the fake GitHub's certificate present (`RUNNER_DOCKER_DEV_GH_CA_FILE`, development only), runners get
   `NEXGILE_DEV_GH_HOST` and `NEXGILE_DEV_GH_CA_FILE` for RUN-03's `gh` wrapper.
+- With the fake GitLab's certificate present (`RUNNER_DOCKER_DEV_GITLAB_CA_FILE`, development only, RUN-19), runners
+  get `NEXGILE_DEV_GITLAB_HOST=host.docker.internal:4111`, `NEXGILE_DEV_GITLAB_CA_FILE` and `NODE_EXTRA_CA_CERTS` with
+  a read-only mount of it. A workspace's GitLab and generic connection hosts join its egress list as the runner
+  reaches them (`reachableHost`: `localhost:4111` becomes `host.docker.internal:4111`).
 - **RUN-09's security profile:** every runner spec gets `{ profile: 'runner', dockerArgs }` from the provider's
   `runnerSecurity` (`providers/docker-security.ts`, read from `RUNNER_DOCKER_SECURITY_DIR`, default
   `infra/runner/security`): `--user 10001:10001`, `--read-only`, `--cap-drop ALL`, `no-new-privileges`, RUN-09's
@@ -287,8 +295,9 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
   Startup refuses a folder without RUN-09's files or with a weaker profile. The fake provider's specs keep
   `{ profile: 'none' }`.
 - `docker` is refused in `staging` and `production`: it publishes ports on loopback, writes the token to a host file
-  and sets no TLS variables. RUN-09 registers its egress gateway with `registerDockerEgress`; until then runners join
-  `RUNNER_DOCKER_NETWORK` directly.
+  and sets no TLS variables. In `development`, platform-api registers RUN-09's egress gateway with
+  `registerDockerEgress` at start (`wireDockerEgress`, providers/docker-egress-wiring.ts); in `test` nothing is
+  registered and runners join `RUNNER_DOCKER_NETWORK` directly.
 - **With an egress gateway registered:** `create` first calls the gateway's `start` with the workspace, the external
   network, the runner's platform URL, `runnerHost: 'runner'` and `runnerPorts: { rpc: 9100, health: 9101 }`. The
   runner then joins only the gateway's internal network, under the alias `runner` (`RUNNER_NETWORK_ALIAS`), so every

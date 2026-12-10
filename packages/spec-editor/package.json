@@ -16,16 +16,17 @@
   },
   "dependencies": {
     "@nexgile/spec-model": "workspace:*",
-    "@tiptap/core": "^3.20.0",
-    "@tiptap/extension-code": "^3.20.0",
-    "@tiptap/extension-image": "^3.20.0",
-    "@tiptap/extension-link": "^3.20.0",
-    "@tiptap/pm": "^3.20.0",
-    "@tiptap/starter-kit": "^3.20.0",
+    "@tiptap/core": "3.30.5",
+    "@tiptap/extension-code": "3.30.5",
+    "@tiptap/extension-image": "3.30.5",
+    "@tiptap/extension-link": "3.30.5",
+    "@tiptap/pm": "3.30.5",
+    "@tiptap/starter-kit": "3.30.5",
     "@tiptap/y-tiptap": "3.3.1",
     "lib0": "0.2.120",
     "y-indexeddb": "9.0.12",
     "y-protocols": "1.0.7",
+    "yaml": "^2.8.2",
     "yjs": "13.6.33"
   },
   "devDependencies": {

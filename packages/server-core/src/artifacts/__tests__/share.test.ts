@@ -181,6 +181,43 @@ describe('opening a copy', () => {
     expect(snapshot).toEqual({ series: { signups: [{ t: 1, v: 5 }] } })
   })
 
+  it("#550: never carries the rows a page keeps, and the copy says how many stayed with the sender", async () => {
+    const tracker = await make('html', 'Chore tracker', '<!doctype html><html><head><meta name="nexgile-capabilities" content="db"></head><body><ul id="list"></ul></body></html>')
+    await service.writeRows(sender, tracker.id, [
+      { op: 'set', collection: 'chores', id: 'c1', data: { title: 'Water plants' } },
+      { op: 'set', collection: 'chores', id: 'c2', data: { title: 'Call mum' } },
+      { op: 'set', collection: 'notes', id: 'n1', data: { text: 'Private note' } },
+    ], 'user')
+    const file = await send(tracker.id)
+    const files = unzipSync(new Uint8Array(Buffer.from(file.base64, 'base64')))
+    const everything = Object.values(files).map(f => strFromU8(f)).join('\n')
+    expect(everything).not.toContain('Water plants')
+    expect(everything).not.toContain('Private note')
+    expect(JSON.parse(strFromU8(files['artifact.json']!)).rowsLeftOut).toBe(3)
+
+    const opened = await open(file.base64)
+    expect(opened.config.shared?.rowsLeftOut).toBe(3)
+    expect((await service.readRows(receiver, opened.config.id)).collections).toEqual([])
+
+    // A newer copy after the sender deleted their rows: the copy no longer says any stayed behind
+    await service.writeRows(sender, tracker.id, [
+      { op: 'delete', collection: 'chores', id: 'c1' },
+      { op: 'delete', collection: 'chores', id: 'c2' },
+      { op: 'delete', collection: 'notes', id: 'n1' },
+    ], 'user')
+    await service.update(sender, tracker.id, { base: 1, content: '<!doctype html><html><head><meta name="nexgile-capabilities" content="db"></head><body><ol id="list"></ol></body></html>' }, { kind: 'user' })
+    const newer = await open((await send(tracker.id)).base64)
+    expect(newer.status).toBe('updated')
+    expect(newer.config.shared?.rowsLeftOut).toBeUndefined()
+
+    // Rows beside a page that declares no db are never read by it, so none are counted
+    const plain = await make('html', 'Launch status page', '<h1>v1</h1>')
+    await service.writeRows(sender, plain.id, [{ op: 'set', collection: 'x', id: 'a', data: { v: 1 } }], 'agent')
+    const plainCopy = await send(plain.id)
+    expect(JSON.parse(strFromU8(unzipSync(new Uint8Array(Buffer.from(plainCopy.base64, 'base64')))['artifact.json']!)).rowsLeftOut).toBeUndefined()
+    expect((await open(plainCopy.base64, 'Status.nexgile-artifact')).config.shared?.rowsLeftOut).toBeUndefined()
+  })
+
   it('is refused when the type is turned off, and a damaged file says so', async () => {
     const config = await make('html', 'Launch status page', '<h1>v1</h1>')
     const file = await send(config.id)

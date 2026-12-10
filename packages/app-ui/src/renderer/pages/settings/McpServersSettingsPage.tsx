@@ -39,6 +39,7 @@ import { requestProjectMcpReview } from '@/atoms/project-mcp'
 import { McpServerDetails } from '@/components/mcp/McpServerDetails'
 import { SkillMcpServersSection } from '@/components/mcp/SkillMcpServers'
 import { McpServerAuthButton, McpServerErrorPanel, serverErrorSentenceKey, useMcpServerAuth } from '@/components/mcp/McpServerError'
+import { useRoleAllows } from '@/host'
 import { summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
@@ -118,6 +119,11 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
   const expandable = row.enabled && (row.status === 'connected' || row.status === 'cached' || row.status === 'disconnected')
   const [expanded, setExpanded] = React.useState(false)
   const open = expandable && expanded
+  // In a cloud workspace (WEB-16, D11): editors start and retry servers; only the owner switches, reviews or deletes
+  const mayStart = useRoleAllows('mcpConfig:serverStart')
+  const mayToggle = useRoleAllows('mcpConfig:serverSetEnabled')
+  const mayDelete = useRoleAllows('mcpConfig:serverDelete')
+  const mayReview = useRoleAllows('mcpConfig:projectDecide')
 
   const run = async (action: () => Promise<{ ok: boolean; error?: string }>, failureKey: string) => {
     setBusy(true)
@@ -213,7 +219,7 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {busy && <Spinner className="text-sm" />}
-          {row.status === 'not-started' && (
+          {row.status === 'not-started' && mayStart && (
             <IconTip label={t('mcpServers.serverRow.startHint')}>
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => void start()}>
                 <Play aria-hidden />
@@ -221,7 +227,7 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
               </Button>
             </IconTip>
           )}
-          {row.status === 'disconnected' && (
+          {row.status === 'disconnected' && mayStart && (
             <IconTip label={t('mcpServers.serverRow.retryHint')}>
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => void start()}>
                 <RotateCw aria-hidden />
@@ -229,12 +235,12 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
               </Button>
             </IconTip>
           )}
-          {row.status === 'pending-approval' && row.projectRoot && (
+          {row.status === 'pending-approval' && row.projectRoot && mayReview && (
             <Button variant="secondary" size="sm" onClick={() => requestProjectMcpReview(row.projectRoot!)}>
               {t('mcpServers.serverRow.review')}
             </Button>
           )}
-          {row.deletable ? (
+          {row.deletable && mayDelete ? (
             <IconTip label={t('mcpServers.serverRow.delete')}>
               <Button
                 variant="ghost"
@@ -258,7 +264,7 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
             <span className="flex items-center">
               <Switch
                 checked={row.enabled && row.status !== 'pending-approval'}
-                disabled={busy || row.status === 'mcp-off'}
+                disabled={busy || row.status === 'mcp-off' || !mayToggle}
                 onCheckedChange={toggle}
                 aria-label={t('mcpServers.serverRow.toggleNamed', { name: row.name })}
               />
@@ -299,6 +305,10 @@ export default function McpServersSettingsPage() {
   const [view, setView] = React.useState<McpServersView | null>(null)
   const [refreshing, setRefreshing] = React.useState(false)
   const [togglingAll, setTogglingAll] = React.useState(false)
+  // The workspace's MCP settings are its owner's to change in the cloud (WEB-16, D11); editors may reconnect
+  const mayConfigure = useRoleAllows('mcpConfig:serversSetToolSettings')
+  const maySwitchAll = useRoleAllows('mcpConfig:serversSetEnabled')
+  const mayRefresh = useRoleAllows('mcpConfig:serversRefresh')
 
   const load = React.useCallback(async () => {
     if (!activeWorkspaceId) return
@@ -411,7 +421,7 @@ export default function McpServersSettingsPage() {
                 label={t('mcpServers.enableToggle.title')}
                 description={t('mcpServers.enableToggle.description')}
                 checked={mcpEnabled}
-                disabled={togglingAll}
+                disabled={togglingAll || !maySwitchAll}
                 onCheckedChange={(checked) => void setEnabled(checked)}
               />
               {/* Shown whether MCP is on or off, as in the Coding Agent: a setting that is not on
@@ -421,6 +431,7 @@ export default function McpServersSettingsPage() {
                   label={t('mcpServers.toolScripting.title')}
                   description={t('mcpServers.toolScripting.description')}
                   checked={view.toolSettings.toolScripting}
+                  disabled={!mayConfigure}
                   onCheckedChange={(checked) => void setToolSettings({ toolScripting: checked }, t('mcpServers.toolScripting.title'))}
                 />
               </div>
@@ -429,6 +440,7 @@ export default function McpServersSettingsPage() {
                   label={t('mcpServers.toolSearch.title')}
                   description={t('mcpServers.toolSearch.description')}
                   value={view.toolSettings.toolSearch}
+                  disabled={!mayConfigure}
                   onValueChange={(value) => {
                     if (isToolSearchMode(value)) void setToolSettings({ toolSearch: value }, t('mcpServers.toolSearch.title'))
                   }}
@@ -445,6 +457,7 @@ export default function McpServersSettingsPage() {
                   description={t('mcpServers.serverCreation.description')}
                   note={t('mcpServers.serverCreation.hint')}
                   checked={view.toolSettings.serverCreation}
+                  disabled={!mayConfigure}
                   onCheckedChange={(checked) => void setToolSettings({ serverCreation: checked }, t('mcpServers.serverCreation.title'))}
                 />
               </div>
@@ -462,7 +475,7 @@ export default function McpServersSettingsPage() {
                     size="icon"
                     aria-label={t('mcpServers.installedPanel.refresh')}
                     aria-busy={refreshing}
-                    disabled={refreshing}
+                    disabled={refreshing || !mayRefresh}
                     onClick={() => void refresh()}
                   >
                     <RefreshCw className={cn(refreshing && 'animate-spin')} aria-hidden />

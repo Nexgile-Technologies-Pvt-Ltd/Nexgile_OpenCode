@@ -594,3 +594,32 @@ describe('a headless TipTap editor with enableContentCheck loads every corpus do
     }
   })
 })
+
+describe('resolveAnchors (SPC-05: the open comment threads of a document, placed at once)', () => {
+  const { markdown } = corpusFile(REQUIREMENTS)
+
+  it('answers what resolveAnchor answers for each anchor, in order: by positions, by the quote, and null once the text is gone', () => {
+    const doc = A.fromMarkdown(markdown, 'requirements')
+    const peer = A.createDoc()
+    syncDocs(doc, peer)
+    const words = 'copy a read-only link'
+    const { from, to } = rangeOf(doc, 'requirements', words)
+    const first = A.anchorAt(doc, 'requirements', from, to)
+    const anchors: Array<SpecAnchor | { quote: SpecAnchor['quote'] }> = [
+      JSON.parse(JSON.stringify(first)) as SpecAnchor,
+      positionsOnly(first),
+      { quote: first.quote },
+      { quote: { exact: 'no such text \u0001', prefix: '', suffix: '' } },
+    ]
+    const one = (d: Y.Doc) => anchors.map((a) => A.resolveAnchor(d, 'requirements', a))
+    expect(A.resolveAnchors(doc, 'requirements', anchors)).toEqual(one(doc))
+    expect(A.resolveAnchors(doc, 'requirements', anchors).slice(0, 3).map((r) => r && textAt(doc, 'requirements', r))).toEqual([words, words, words])
+    expect(A.resolveAnchors(doc, 'requirements', anchors)[3]).toBeNull()
+    expect(A.resolveAnchors(doc, 'requirements', [])).toEqual([])
+    // the anchored words deleted by another writer: every anchor of them is orphaned, in its place in the answer
+    const range = A.resolveAnchor(peer, 'requirements', anchors[0]!)!
+    A.edit(peer, 'requirements', (tr) => tr.delete(range.from, range.to), 'peer-edit')
+    expect(A.resolveAnchors(doc, 'requirements', anchors)).toEqual([null, null, null, null])
+    expect(A.resolveAnchors(doc, 'requirements', anchors)).toEqual(one(doc))
+  })
+})

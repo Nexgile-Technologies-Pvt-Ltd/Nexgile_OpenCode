@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { AnimatedCollapsibleContent, StarSpinner } from '@nexgile/ui'
 import { DEFAULT_MODEL, getModelShortName } from '@config/models'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { cn } from '@/lib/utils'
 import { getProviderIcon } from '@/lib/provider-icons'
 import { formatShortAge } from '@/utils/session'
@@ -249,7 +250,8 @@ export function TaskTile({
                   }}
                   className="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm text-tertiary transition-colors duration-micro ease-out-subtle hover:text-secondary hover:duration-instant"
                   aria-expanded={expanded}
-                  aria-label={t('kanban.subtasks')}
+                  // Named by what it shows ("Subtasks", the progress bar's name, then "1/3"): an aria-label of
+                  // its own would leave the visible count out of its name (WCAG 2.5.3)
                 >
                   <ChevronRight
                     className={cn(
@@ -438,6 +440,7 @@ function AddSubtask({
   const [composing, setComposing] = React.useState(false)
   const [draft, setDraft] = React.useState('')
   const inputRef = React.useRef<HTMLTextAreaElement>(null)
+  useFieldSizingFallback(inputRef, draft)
 
   const options = React.useMemo(() => (modelGroups ?? []).flatMap(g => g.models), [modelGroups])
   const [model, setModel] = React.useState(() => defaultModel ?? options[0]?.id ?? DEFAULT_MODEL)

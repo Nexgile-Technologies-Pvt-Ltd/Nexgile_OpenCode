@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 
 import { AA_LARGE_TEXT, AA_TEXT, contrastRatio, lintRenders } from "../lint"
 import { renderCheckReport, renderCheckSkippedText, renderCheckText } from "../report"
+import { passInstruction, stickyFindings } from "../../fix-passes"
 import {
 	RENDER_FINDING_KINDS,
 	type DesignMeasure,
@@ -191,14 +192,16 @@ describe("lintRenders", () => {
 			noEvents(),
 		)
 
+		// Named once, as theme-blind, and it is contrast under AA (#554): the fix pass's second pass
+		// and the card's "Left to fix" take it, as they take any other contrast finding.
 		expect(findings).toEqual([
 			{
-				kind: "color",
-				text: 'Theme-blind color in dark: the text rgb(34, 34, 34) stays the same in light and dark, so in dark it is 1.1:1 on rgb(17, 20, 24) and reads only in light: td "Invoice 1042". Give it a token with a value for each theme.',
+				kind: "contrast",
+				text: 'Theme-blind color in dark: the text rgb(34, 34, 34) stays the same in light and dark, so in dark it is 1.1:1 on rgb(17, 20, 24) and reads only in light: td "Invoice 1042". Give it a value for each theme, or, in a part that keeps one look, set its ground tokens (--paper, --surface, --glass) there to one value too.',
 			},
 		])
-		// Named once as theme-blind, not again as a contrast finding.
-		expect(findings.some(({ kind }) => kind === "contrast")).toBe(false)
+		expect(stickyFindings(findings)).toEqual(findings)
+		expect(passInstruction("fix", findings)).toContain("Fix only that finding in one more update")
 	})
 
 	it("names a theme-blind background, the one that stays white while its text turns light", () => {
@@ -216,9 +219,13 @@ describe("lintRenders", () => {
 			noEvents(),
 		)
 
-		expect(findings.map(({ kind }) => kind)).toEqual(["color"])
+		expect(findings.map(({ kind }) => kind)).toEqual(["contrast"])
 		expect(findings[0]!.text).toContain(
 			"Theme-blind color in dark: the background rgb(255, 255, 255) stays the same in light and dark, so in dark its text rgb(240, 240, 240) is 1.1:1 on it and reads only in light",
+		)
+		// A ground that stays put may be a part meant to keep one look (#554): its text tokens must stay too
+		expect(findings[0]!.text).toEndWith(
+			"Give the background a dark value, or, in a part that keeps one look, set its text tokens (--ink, --ink-muted) there to one value too.",
 		)
 	})
 

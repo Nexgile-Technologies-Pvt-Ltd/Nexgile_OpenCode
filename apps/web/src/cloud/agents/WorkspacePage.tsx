@@ -12,17 +12,33 @@
  *    unless the address names a screen (`first-screen.ts`). The switcher lists the organisation's workspaces with
  *    Account and Sign out.
  * 4. `ConnectionWatch` handles every close of the connection by its code; its screens are drawn over the app.
+ * 5. The person's role (`myAccess`) goes to the shared app as `workspaceAccess`. A viewer gets the "View only" banner
+ *    above the app; a change the app still sends is refused (`FORBIDDEN_ROLE`, a toast from the web host). The
+ *    watch reads the workspace again on every reconnect: a changed role redraws the banner, and once the shared app
+ *    runs, loads the page again so its screens get the new role too.
+ *
+ * 6. When the preferences name no time zone, the time zone notice offers the browser's, once per workspace (WEB-12,
+ *    `TimeZoneNotice`), to an owner or editor (the runner refuses a viewer's changes), not in a creation's tab.
  *
  * `document.title` is `<workspace name> · <organisation name>`.
+ *
+ * `/o/:orgSlug/agents/w/:workspaceId/creation` is the same page with `view="creation"` (`WorkspaceCreationPage`): a
+ * creation's own tab (WEB-09's Open in browser). Steps 1, 2 and 4 are the same; it opens the creation as soon as the
+ * runner answers (no first screen and no wait for trust, since a creation runs nothing), and the creation's view
+ * names the tab.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import type { Workspace } from '@nexgile/platform-client'
+import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
+import { roleAllows, type Workspace } from '@nexgile/platform-client'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
 import { createWebHost, type WebHost } from '../../host/create-web-host'
+import { hostFeatureFlags } from '../../host/feature-flags'
+import { roleChanged, workspaceAccessOf } from '../../host/shared-app-host'
+import type { WorkspaceAccess } from '@/host/types'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
 import WorkspaceAppPage, { pickRunnerWorkspace } from '../../pages/WorkspaceAppPage'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
@@ -30,18 +46,23 @@ import { ErrorScreen } from '../../shell/ErrorScreen'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { OrgSwitcher } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
 import { currentReturnTo, signInPathFor } from '../../shell/return-to'
 import type { ShellPageProps } from '../../shell/routes'
 import { sessionStore } from '../../shell/session'
 import { ShellFrame } from '../../shell/ShellFrame'
+import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
+import type { AgentsProblem } from './agents-errors'
 import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
+import { TimeZoneNotice } from './TimeZoneNotice'
 import { createWorkspaceMenu } from './workspace-menu'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
+
+/** OPS-13: the start the page asked for was refused with 503 `capacity_full`; the startup view says so (an alert). */
+const CAPACITY_PROBLEM: AgentsProblem = { key: 'cloud.capacity.full' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -69,22 +90,22 @@ const watchCrash: NonNullable<WatchDeps['crash']> = {
 }
 
 /** The page's own words over the shared app: announced, with Retry focused when there is one. */
-function Overlay({ children, label }: { children: ReactNode; label: string }) {
+function Overlay({ children, kind }: { children: ReactNode; kind: string }) {
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/85 px-4 font-sans text-foreground backdrop-blur-sm" data-workspace-overlay={label}>
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/85 px-4 font-sans text-foreground backdrop-blur-sm" data-workspace-overlay={kind}>
       {children}
     </div>
   )
 }
 
-function StatusOverlay({ label, title, description, onRetry }: { label: string; title: string; description?: string; onRetry?: () => void }) {
+function StatusOverlay({ kind, title, description, onRetry }: { kind: string; title: string; description?: string; onRetry?: () => void }) {
   const { t } = useTranslation()
   const retry = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (onRetry) retry.current?.focus()
   }, [onRetry])
   return (
-    <Overlay label={label}>
+    <Overlay kind={kind}>
       <div className="flex max-w-md flex-col items-center gap-3 text-center">
         <div role="status" aria-live="polite" className="flex flex-col items-center gap-1">
           <p className="text-label-lg font-semibold">{title}</p>
@@ -98,7 +119,43 @@ function StatusOverlay({ label, title, description, onRetry }: { label: string; 
   )
 }
 
-export default function WorkspacePage({ params }: ShellPageProps) {
+/** Step 5: a viewer's banner above the shared app, announced once when the page shows it. */
+function ViewOnlyBanner() {
+  const { t } = useTranslation()
+  return (
+    <div role="status" data-view-only="" className="flex shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-border bg-background px-4 py-1.5 font-sans text-label-sm text-foreground">
+      <span className="font-semibold">{t('cloud.workspace.viewOnly')}</span>
+      <span className="text-foreground/75">{t('cloud.workspace.viewOnlyDescription')}</span>
+    </div>
+  )
+}
+
+/**
+ * The box the shared app fills, below the page's banners. The app's top bar is position: fixed at the top (a desktop
+ * window's own top), so this box tells it where it starts (--host-top-inset), kept current as a banner comes, goes or
+ * wraps. Only the bar moves: the menus and drag clones the app places by viewport coordinates stay where they are.
+ */
+function AppBox({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element) return
+    const place = () => element.style.setProperty('--host-top-inset', `${Math.max(0, element.getBoundingClientRect().top)}px`)
+    place()
+    // The box fills the page below the banners, so a banner's height change is a change of this box's height
+    const observer = new ResizeObserver(place)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return <div ref={box} className="relative min-h-0 flex-1">{children}</div>
+}
+
+export interface WorkspacePageProps extends ShellPageProps {
+  /** The whole shared app, or one creation in a tab of its own (the `/creation` route). */
+  view?: 'app' | 'creation'
+}
+
+export default function WorkspacePage({ params, view = 'app' }: WorkspacePageProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const workspaceId = params.workspaceId ?? ''
@@ -109,7 +166,8 @@ export default function WorkspacePage({ params }: ShellPageProps) {
   const [host, setHost] = useState<WebHost | null>(null)
   const [watch, setWatch] = useState<ConnectionWatch | null>(null)
   const [connected, setConnected] = useState(false)
-  const [wantApp, setWantApp] = useState(false)
+  const creation = view === 'creation'
+  const [wantApp, setWantApp] = useState(creation)
   const store = useMemo(() => workspacesStoreFor(org.orgId), [org.orgId])
 
   // 1 and 2: the connector, then the host and its watch
@@ -182,22 +240,30 @@ export default function WorkspacePage({ params }: ShellPageProps) {
   // The watch's screens that leave the page. Not found once the shared app has run: a page load, so the not-found
   // page draws without the shared app's styles (and the connector checks the workspace again)
   const appRan = phase === 'app'
+  // (as the app's own page loads, so the terminal does not ask "Leave site?" for them: page-leave.ts)
   useEffect(() => {
-    if (screen === 'signIn') window.location.assign(signInPathFor(currentReturnTo()))
-    else if (screen === 'gone') window.location.assign(agentsGonePath(org.slug))
-    else if (screen === 'notFound' && appRan) window.location.reload()
+    if (screen === 'signIn') leavePageOnPurpose(() => window.location.assign(signInPathFor(currentReturnTo())))
+    else if (screen === 'gone') leavePageOnPurpose(() => window.location.assign(agentsGonePath(org.slug)))
+    else if (screen === 'notFound' && appRan) leavePageOnPurpose(() => window.location.reload())
   }, [screen, org.slug, appRan])
 
+  // A creation's tab is named by the creation once it shows
+  const namedByCreation = creation && phase === 'app'
   useEffect(() => {
     const name = workspace?.name ?? watchSnap.workspace?.name
-    if (name) document.title = `${name} · ${org.name}`
-  }, [workspace?.name, watchSnap.workspace?.name, org.name])
+    if (name && !namedByCreation) document.title = `${name} · ${org.name}`
+  }, [workspace?.name, watchSnap.workspace?.name, org.name, namedByCreation])
 
   // 3: the first screen, then the shared app (once the runner answered)
   useEffect(() => {
     if (!wantApp || !connected || !host || phase === 'app') return
     let cancelled = false
     const open = async () => {
+      // A creation's tab keeps its address: the creation and the runner's workspace are in its query
+      if (creation) {
+        setPhase('app')
+        return
+      }
       try {
         const [status, runnerWorkspaces] = await Promise.all([
           host.client.invoke(RPC_CHANNELS.cloudWorkspace.GET_STATUS),
@@ -217,8 +283,30 @@ export default function WorkspacePage({ params }: ShellPageProps) {
     return () => {
       cancelled = true
     }
-  }, [wantApp, connected, host, phase, workspace])
+  }, [wantApp, connected, host, phase, workspace, creation])
 
+  // 5: the role, as the platform last answered it here; a change after the shared app ran loads the page again
+  const knownWorkspace = workspace ?? watchSnap.workspace
+  const access = workspaceAccessOf(knownWorkspace?.myAccess)
+  const mountedAccess = useRef<WorkspaceAccess | undefined | null>(null)
+  useEffect(() => {
+    if (phase !== 'app') return
+    if (mountedAccess.current === null) {
+      mountedAccess.current = access
+      return
+    }
+    if (roleChanged(mountedAccess.current, access, knownWorkspace !== null)) {
+      log(`[cloud-connect] the role changed (${mountedAccess.current ?? 'none'} to ${access ?? knownWorkspace?.myAccess ?? 'none'}): loading the page again`)
+      window.location.reload()
+    }
+  }, [phase, access, knownWorkspace])
+
+  // WEB-08: the runner names a cloud browser's holder by the platform user id
+  const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
+  // WEB-08: the organisation's switches for the terminal and the browser (OPS-16)
+  const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
+  // SAG-03: a skill page publishes to this organisation's Skills Library, for people who may publish
+  const libraryOrganisation = useMemo(() => (roleAllows(org.role, 'skills.publish') ? { id: org.orgId, name: org.name } : undefined), [org.orgId, org.name, org.role])
   const openApp = useCallback(() => setWantApp(true), [])
   const retry = useCallback(() => watch?.retry(), [watch])
 
@@ -236,30 +324,34 @@ export default function WorkspacePage({ params }: ShellPageProps) {
 
   const startupRunner = connected ? host?.client ?? null : null
   const disabled = status?.kind === 'failed' && status.code === 'feature_disabled'
+  // OPS-13: the start this page asked for was refused because the environment runs as many runners as it may
+  const atCapacity = status?.kind === 'failed' && status.code === 'capacity_full'
 
   const overlay = (() => {
     switch (screen) {
       case 'waking':
-        return phase === 'app' ? <StatusOverlay label="waking" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingDescription')} /> : null
+        return phase === 'app' ? <StatusOverlay kind="waking" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingDescription')} /> : null
       case 'wakingSlow':
-        return <StatusOverlay label="waking-slow" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingSlow')} onRetry={retry} />
+        return <StatusOverlay kind="waking-slow" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingSlow')} onRetry={retry} />
       case 'limited':
-        return <StatusOverlay label="limited" title={t('cloud.connect.limited')} description={t('cloud.connect.limitedDescription')} onRetry={retry} />
+        return <StatusOverlay kind="limited" title={t('cloud.connect.limited')} description={t('cloud.connect.limitedDescription')} onRetry={retry} />
       case 'error':
         return (
-          <Overlay label="error">
+          <Overlay kind="error">
             <ErrorScreen title={t('cloud.connect.lost')} message={t('cloud.connect.lostDescription', { code: watchSnap.lastCloseCode ?? '—' })} onRetry={retry} focusRetry />
           </Overlay>
         )
       case 'protocolError':
         return (
-          <Overlay label="protocol-error">
+          <Overlay kind="protocol-error">
             <ErrorScreen title={t('cloud.connect.protocolError')} message={t('cloud.connect.protocolErrorDescription')} onRetry={() => window.location.reload()} focusRetry />
           </Overlay>
         )
+      case 'capacity':
+        return <StatusOverlay kind="capacity" title={t('cloud.capacity.full')} onRetry={retry} />
       case 'failed':
         return (
-          <Overlay label="failed">
+          <Overlay kind="failed">
             <div className="w-full max-w-xl rounded-lg border border-border bg-background p-6 shadow-elev-2">
               <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} onOpen={retry} />
             </div>
@@ -268,7 +360,7 @@ export default function WorkspacePage({ params }: ShellPageProps) {
       case 'signIn':
       case 'gone':
       case 'notFound':
-        return <Overlay label="leaving"><LoadingScreen /></Overlay>
+        return <Overlay kind="leaving"><LoadingScreen /></Overlay>
       default:
         return null
     }
@@ -276,8 +368,21 @@ export default function WorkspacePage({ params }: ShellPageProps) {
 
   if (phase === 'app' && host) {
     return (
-      <div className="relative h-full w-full">
-        <WorkspaceAppPage connection={() => { throw new Error('the workspace page passes its host') }} host={host} workspaceMenu={workspaceMenu} />
+      <div className="relative flex h-full w-full flex-col">
+        {access === 'viewer' && <ViewOnlyBanner />}
+        {(access === 'owner' || access === 'editor') && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} />}
+        <AppBox>
+          <WorkspaceAppPage
+            connection={() => { throw new Error('the workspace page passes its host') }}
+            host={host}
+            view={view}
+            workspaceMenu={workspaceMenu}
+            workspaceAccess={access}
+            memberId={memberId}
+            featureFlags={featureFlags}
+            libraryOrganisation={libraryOrganisation}
+          />
+        </AppBox>
         {overlay}
       </div>
     )
@@ -285,18 +390,23 @@ export default function WorkspacePage({ params }: ShellPageProps) {
 
   return (
     <div className="relative h-full w-full">
-      <ShellFrame headerEnd={<OrgSwitcher />}>
+      <ShellFrame headerEnd={<ShellHeaderEnd />}>
         {phase === 'loading' ? (
           <LoadingScreen label={t('cloud.workspace.startup.loading')} />
         ) : (
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10 font-sans text-foreground">
             <a href={agentsPath(org.slug)} className="self-start text-label-sm text-accent underline-offset-4 hover:underline">{t('cloud.workspace.startup.allWorkspaces')}</a>
             {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
-            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={openApp} />
+            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={openApp} startProblem={atCapacity ? CAPACITY_PROBLEM : null} />
           </div>
         )}
       </ShellFrame>
       {overlay}
     </div>
   )
+}
+
+/** `/o/:orgSlug/agents/w/:workspaceId/creation`: a creation's own tab on the workspace's runner (WEB-09's Open in browser). */
+export function WorkspaceCreationPage(props: ShellPageProps) {
+  return <WorkspacePage {...props} view="creation" />
 }

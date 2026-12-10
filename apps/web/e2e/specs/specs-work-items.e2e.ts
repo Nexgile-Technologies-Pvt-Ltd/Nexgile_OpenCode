@@ -1,0 +1,188 @@
+/**
+ * SPC-10's work items on the local stack (a fresh organisation per test, SPC-16's `specsTeam`):
+ *
+ * - AC1, AC6: approving a spec's requirements, design and tasks phases makes one item per task line (`WI-1` to `WI-5`),
+ *   each named by an `_Item:` line in the stored tasks.md; the Work items tab lists them, the task lines show their
+ *   chips, `WI-2` waits for `WI-1` from its `_Depends:` line, and adding the loop back on `WI-1`'s page is refused.
+ * - AC3, AC4, Create work items: in a spec whose tasks are not approved, the bar says "5 new task lines" and makes the
+ *   items; ticking 2.1 in the editor sets `WJ-3` to Done; In review on `WJ-4`'s page writes `[-]` on its line;
+ *   canceling `WJ-5` removes its line and restoring it puts the line back; the history names `tasks.md`.
+ * - AC19: a purpose with an `img` tag that has an `onerror` handler and a `javascript:` link renders as text (no
+ *   element, no dialog, no clickable link); the item page and the list have no serious or critical axe issue, and the
+ *   title is changed with the keyboard alone.
+ */
+import type { Page } from '@playwright/test'
+import { fullWorkItems, type WorkItem, type WorkItemDetail } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
+
+const EDITOR = 'editor@acme.test'
+
+/** The SPC-10 seed's plan (infra/dev/seed/spec-project/demo-tasks.md) with a `_Depends:` line on task 2. */
+const PLAN = [
+  '# Implementation Plan',
+  '',
+  '- [ ] 1. Set up the project structure',
+  '  - Create the folders',
+  '  - _Requirements: 1.1, 2.3_',
+  '- [ ] 2. Implement the data models',
+  '  - _Depends: 1_',
+  '  - [x] 2.1 Create the User model',
+  '    - _Requirements: 1.2_',
+  '  - [ ]* 2.2 Write unit tests for the User model',
+  '- [-] 3. Wire the API',
+  '',
+].join('\n')
+
+const itemsPath = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/items`
+const workItem = (page: Page) => page.locator('[data-work-item]')
+const chip = (page: Page, key: string) => editorContent(page).locator(`[data-task-item-chip="${key}"]`)
+const box = (page: Page, taskId: string) => editorContent(page).locator(`[data-task-id="${taskId}"] [data-task-box]`)
+
+async function listOf(team: SpecsTeam, projectId: string): Promise<WorkItem[]> {
+  return fullWorkItems((await clientOf(team).call('specs.workItems.list', { params: { orgId: team.orgId, projectId }, query: { limit: 100 } })).items)
+}
+
+async function itemOf(team: SpecsTeam, key: string): Promise<WorkItemDetail> {
+  return await clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key }, query: {} })
+}
+
+/** Approves each phase up to tasks as the owner (the default policy: one approval by an Owner or Admin). */
+async function approveThroughTasks(team: SpecsTeam, target: EditorSpec): Promise<void> {
+  for (const phase of ['requirements', 'design', 'tasks'] as const) {
+    const view = await clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId: target.spec.id } })
+    const status = view.phases.find(p => p.phase === phase)
+    expect(status?.revision, `${phase} has a revision to approve`).not.toBeNull()
+    await clientOf(team).call('specs.phases.approve', { params: { orgId: team.orgId, specId: target.spec.id, phase }, body: { revision: status!.revision! } })
+  }
+}
+
+async function openItem(page: Page, team: SpecsTeam, projectKey: string, key: string): Promise<void> {
+  await page.goto(specsPaths.item(team.orgSlug, projectKey, key))
+  await expect(workItem(page)).toHaveAttribute('data-work-item', key)
+}
+
+test('AC1, AC6: approving the tasks phase makes WI-1 to WI-5, listed, chipped and linked; a loop back is refused', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'WI')
+  const tasks = target.documents.tasks!
+  await seedDocument(team, tasks, PLAN)
+  await approveThroughTasks(team, target)
+
+  // generation runs in the worker after the approval
+  await expect.poll(async () => (await listOf(team, target.project.id)).map(i => i.key).sort(), { timeout: 30_000, message: 'five items' }).toEqual(['WI-1', 'WI-2', 'WI-3', 'WI-4', 'WI-5'])
+  const stored = await untilStored(team, tasks, md => (md.match(/_Item: WI-\d+_/g) ?? []).length === 5, 'five _Item: lines')
+  expect(stored).toContain('- [ ] 1. Set up the project structure\n  - Create the folders\n  - _Requirements: 1.1, 2.3_\n  - _Item: WI-1_')
+
+  // the Work items tab, as the Editor
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(itemsPath(team, target.project.key))
+  await expect(editor.locator('[data-work-item-row]')).toHaveCount(5)
+  await expect(editor.locator('[data-work-item-row="WI-3"]')).toHaveAttribute('data-status', 'done')
+  await expect(editor.locator('[data-work-item-row="WI-5"]')).toHaveAttribute('data-status', 'in_progress')
+  await expectNoSeriousViolations(editor)
+
+  // the chips on the (approved, read-only) task lines
+  await openDocument(editor, team, target, 'tasks')
+  for (const key of ['WI-1', 'WI-2', 'WI-3', 'WI-4', 'WI-5']) await expect(chip(editor, key)).toBeVisible()
+  await expect(chip(editor, 'WI-3')).toHaveAttribute('data-item-status', 'done')
+  await chip(editor, 'WI-2').click()
+  await expect(workItem(editor)).toHaveAttribute('data-work-item', 'WI-2')
+
+  // WI-2 waits for WI-1 from tasks.md; WI-1 waiting for WI-2 would be a loop
+  await expect(editor.locator('[data-item-waits-for] [data-item-ref="WI-1"]')).toBeVisible()
+  await expect(editor.locator('[data-item-waits-for]')).toContainText(en('specs.workItems.page.fromTasks'))
+  await openItem(editor, team, target.project.key, 'WI-1')
+  await expect(editor.locator('[data-item-blocks] [data-item-ref="WI-2"]')).toBeVisible()
+  // the refused add (409 dependency_cycle) is logged by the browser as a failed load of this address
+  team.people[EDITOR]!.consoleGuard.allow(/\/work-items\/WI-1\/dependencies$/)
+  await editor.locator('[data-item-add-dependency]').fill('WI-2')
+  await editor.locator('[data-item-add-dependency]').press('Enter')
+  await expect(editor.locator('[data-item-problem]')).toContainText(en('specs.workItems.errors.dependencyCycle'))
+  expect((await itemOf(team, 'WI-1')).waitsFor).toEqual([])
+})
+
+test('AC3, AC4: Create work items, a tick sets Done, In review writes [-], cancel and restore move the line, history names tasks.md', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'WJ')
+  const tasks = target.documents.tasks!
+  await seedDocument(team, tasks, PLAN)
+  const editor = team.people[EDITOR]!.page
+
+  // the bar above the tasks document
+  await openDocument(editor, team, target, 'tasks')
+  const bar = editor.locator('[data-create-work-items]')
+  await expect(bar).toContainText(en('specs.workItems.bar.newLines_other', { count: 5 }))
+  await editor.locator('[data-create-work-items-button]').click()
+  await expect(bar).toContainText(en('specs.workItems.bar.created_other', { count: 5 }))
+  for (const key of ['WJ-1', 'WJ-2', 'WJ-3', 'WJ-4', 'WJ-5']) await expect(chip(editor, key)).toBeVisible({ timeout: 10_000 })
+  await untilStored(team, tasks, md => md.includes('  - [ ]* 2.2 Write unit tests for the User model\n    - _Item: WJ-4_'), 'the _Item: line of 2.2')
+
+  // 2.1 is ticked in the PLAN; untick and tick it again in the editor: Ready, then In progress and Done
+  await box(editor, '2.1').click()
+  await expect.poll(async () => (await itemOf(team, 'WJ-3')).status, { timeout: 5_000 }).toBe('ready')
+  await box(editor, '2.1').click()
+  await box(editor, '2.1').click()
+  await expect(box(editor, '2.1')).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(async () => (await itemOf(team, 'WJ-3')).status, { timeout: 5_000, message: 'WJ-3 Done within 5 s' }).toBe('done')
+  await expect(chip(editor, 'WJ-3')).toHaveAttribute('data-item-status', 'done')
+
+  // In review on the item page writes [-] on 2.2's line
+  await openItem(editor, team, target.project.key, 'WJ-4')
+  await editor.locator('[data-item-field="status"]').selectOption('in_review')
+  await expect(editor.locator('[data-item-field="status"]')).toHaveValue('in_review')
+  await untilStored(team, tasks, md => md.includes('  - [-]* 2.2 Write unit tests for the User model'), '2.2 shows [-]')
+
+  // cancel WJ-5: its line goes; restore: it comes back with its key
+  await openItem(editor, team, target.project.key, 'WJ-5')
+  await editor.locator('[data-item-cancel]').click()
+  await expect(editor.locator('[data-item-canceled]')).toBeVisible()
+  await untilStored(team, tasks, md => !md.includes('Wire the API'), 'the line of WJ-5 removed')
+  await editor.locator('[data-item-restore]').click()
+  await expect(editor.locator('[data-item-field="status"]')).toHaveValue('in_progress')
+  await untilStored(team, tasks, md => md.includes('- [-] 3. Wire the API\n  - _Item: WJ-5_'), 'the line of WJ-5 back')
+
+  // WJ-3's history: the status changes came from tasks.md
+  await openItem(editor, team, target.project.key, 'WJ-3')
+  await expect(editor.locator('[data-item-history] [data-item-event="status"][data-item-event-source="tasks_md"]').first()).toBeVisible()
+  await expect(editor.locator('[data-item-history]')).toContainText(en('specs.workItems.source.tasksMd'))
+})
+
+test('AC19: a purpose with HTML and a javascript: link renders as text; the page and list pass axe; the title is changed with the keyboard', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'WK')
+  const purpose = '<img src=x onerror=alert(1)> and [x](javascript:alert(1))'
+  const made = await clientOf(team).call('specs.workItems.create', {
+    params: { orgId: team.orgId, projectId: target.project.id },
+    body: { title: 'Render this safely', description: { purpose } },
+  })
+  const editor = team.people[EDITOR]!.page
+  const dialogs: string[] = []
+  editor.on('dialog', (dialog) => {
+    dialogs.push(dialog.message())
+    void dialog.dismiss()
+  })
+  await openItem(editor, team, target.project.key, made.key)
+  const section = editor.locator('[data-item-section="purpose"]')
+  await expect(section).toContainText('<img src=x onerror=alert(1)>')
+  await expect(section.locator('img')).toHaveCount(0)
+  await expect(section.locator('a')).toHaveCount(0)
+  await expect(section.locator('[data-comment-unsafe-link]')).toHaveText('x')
+  await expectNoSeriousViolations(editor)
+
+  // the title, with the keyboard alone: focus, select, type, Enter
+  const title = editor.locator('[data-item-field="title"]')
+  await title.focus()
+  await editor.keyboard.press('ControlOrMeta+A')
+  await editor.keyboard.type('Rendered safely')
+  await editor.keyboard.press('Enter')
+  await expect.poll(async () => (await itemOf(team, made.key)).title).toBe('Rendered safely')
+  await expect(workItem(editor)).toHaveAttribute('data-item-version', String(made.version + 1))
+  expect(dialogs).toEqual([])
+
+  await editor.goto(itemsPath(team, target.project.key))
+  await expect(editor.locator(`[data-work-item-row="${made.key}"]`)).toBeVisible()
+  await expectNoSeriousViolations(editor)
+})

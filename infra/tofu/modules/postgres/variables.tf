@@ -2,11 +2,11 @@
 # implementation keeps this file byte for byte.
 
 variable "env" {
-  description = "Environment: staging or production."
+  description = "Environment: staging or production, or conf<run> for an OPS-17 conformance run (conf and up to 6 lowercase letters and digits, so no name is longer than production's)."
   type        = string
   validation {
-    condition     = contains(["staging", "production"], var.env)
-    error_message = "env must be staging or production."
+    condition     = contains(["staging", "production"], var.env) || can(regex("^conf[a-z0-9]{1,6}$", var.env))
+    error_message = "env must be staging or production, or conf and up to 6 lowercase letters and digits (an OPS-17 conformance run)."
   }
 }
 
@@ -114,5 +114,58 @@ variable "allowed_from" {
       alltrue([for a in var.allowed_from : !contains(["*", "0.0.0.0/0", "::/0", "0.0.0.0"], trimspace(a)) && length(trimspace(a)) > 0])
     )
     error_message = "allowed_from must name at least one identity and never * or 0.0.0.0/0 or ::/0."
+  }
+}
+
+variable "oci" {
+  description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
+  type = object({
+    tenancy_id     = string
+    compartment_id = string
+    region         = string
+  })
+  default = null
+  validation {
+    condition = var.oci == null || try(
+      can(regex("^ocid1\\.tenancy\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.tenancy_id)) &&
+      can(regex("^ocid1\\.(compartment|tenancy)\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.compartment_id)) &&
+      can(regex("^[a-z]+-[a-z]+-[0-9]+$", var.oci.region)),
+      false
+    )
+    error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
+  }
+}
+
+variable "pitr_retention_days" {
+  description = "Days of point-in-time recovery (OPS-06 step 3: 14). A cloud whose service keeps fewer days of transaction logs keeps its maximum (docs/cloud/backups.md)."
+  type        = number
+  default     = 14
+  validation {
+    condition     = var.pitr_retention_days >= 1 && var.pitr_retention_days <= 35 && floor(var.pitr_retention_days) == var.pitr_retention_days
+    error_message = "pitr_retention_days must be a whole number from 1 to 35."
+  }
+}
+
+variable "snapshot_retention_days" {
+  description = "Days the provider's daily snapshots are kept (OPS-06 step 3: 35, the most any backup is kept, which OPS-07 states to users)."
+  type        = number
+  default     = 35
+  validation {
+    condition     = var.snapshot_retention_days >= 7 && var.snapshot_retention_days <= 35 && floor(var.snapshot_retention_days) == var.snapshot_retention_days
+    error_message = "snapshot_retention_days must be a whole number from 7 to 35 (backups are never kept longer than 35 days)."
+  }
+}
+
+variable "backup_region" {
+  description = "Region the database's backups are copied to (OPS-06 step 3; docs/cloud/backups.md, Accounts and regions). Required in staging and production; null only for a conformance run."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.backup_region != null || can(regex("^conf[a-z0-9]{1,6}$", var.env))
+    error_message = "backup_region is required in staging and production: the database's backups are copied to another region (OPS-06)."
+  }
+  validation {
+    condition     = var.backup_region == null || can(regex("^[a-z]+(-[a-z]+)*-?[0-9]+$", var.backup_region)) || can(regex("^[a-z]+[a-z0-9]*$", var.backup_region))
+    error_message = "backup_region must be a region name, such as us-west-2, us-east1, centralus or us-phoenix-1."
   }
 }

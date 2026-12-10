@@ -227,6 +227,19 @@ export function getPiProviderBaseUrl(provider: string): string | undefined {
 }
 
 /**
+ * Every base URL the Pi SDK calls a provider's models at (RUN-20: the hosts and paths the cloud runner's key proxy
+ * lets that provider's grant reach). Empty for an unknown provider.
+ */
+export function getPiProviderBaseUrls(provider: string): string[] {
+  try {
+    const models = getModels(toPiProviderId(provider) as Parameters<typeof getModels>[0]) as Model<Api>[];
+    return [...new Set(models.map(m => m.baseUrl).filter((url): url is string => !!url))];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * THR-17: a model's prices (USD per million tokens) from the Pi SDK catalog, looked up by id
  * (`pi/` prefix or not) in the connection's Pi provider, else in every provider; undefined when
  * the catalog has no price for it.

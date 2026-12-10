@@ -1,0 +1,48 @@
+# Alerts as code for project knowledge (SAG-02, apps/platform-api/src/knowledge). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts, tests/specs-knowledge.test.yaml (promtool) and
+# apps/platform-api/src/knowledge/__tests__/alerts.test.ts (every metric a rule reads is registered).
+#
+# No label carries an organisation, project, person, file or file name: ingests are counted by status and the extract
+# service's answers by result. A dead `knowledge.purge` job leaves a deleted file's bytes in the store past the 24 hours
+# the privacy notice promises, so dead knowledge jobs are a ticket of their own.
+
+groups:
+  - name: specs-knowledge
+    rules:
+      - alert: SpecsKnowledgeIngestFailing
+        expr: |
+          (
+            sum(increase(knowledge_ingest_total{job="nexgile-platform-api",status="failed"}[1h]))
+            /
+            sum(increase(knowledge_ingest_total{job="nexgile-platform-api"}[1h]))
+          ) > 0.2
+          and
+          sum(increase(knowledge_ingest_total{job="nexgile-platform-api"}[1h])) >= 10
+        labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
+        annotations:
+          title: Knowledge files failing to convert
+          summary: 'More than 20% of the knowledge files that finished in the last hour ended failed (timeout, too large or not convertible).'
+          description: 'People see the file as Failed with Retry. Refused files (a secret found) are not counted. The knowledge.ingest_finished lines carry the file ids and the reason.'
+          runbook_url: docs/runbooks/specs-knowledge.md
+      - alert: SpecsKnowledgeExtractUnavailable
+        expr: |
+          (
+            sum(increase(knowledge_extract_requests_total{job="nexgile-platform-api",result="error"}[30m]))
+            /
+            sum(increase(knowledge_extract_requests_total{job="nexgile-platform-api"}[30m]))
+          ) > 0.05
+        labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
+        annotations:
+          title: Knowledge extract service failing
+          summary: 'The knowledge extract service answered an error (5xx, 401 or no answer) for more than 5% of the files sent in the last 30 minutes.'
+          description: 'New files stay Processing while PLT-02 retries their ingest job; after its third attempt a file ends Failed (convert_error), and Retry sends it again.'
+          runbook_url: docs/runbooks/specs-knowledge.md#the-extract-service
+      - alert: SpecsKnowledgeJobsDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"knowledge\\.(ingest|purge)"}[1h])) > 0
+        labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
+        annotations:
+          title: Knowledge jobs dead
+          summary: 'A knowledge.ingest or knowledge.purge job failed its last attempt in the last hour.'
+          description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing. The job_dead lines of the worker name the job and the error.'
+          runbook_url: docs/runbooks/specs-knowledge.md#dead-jobs

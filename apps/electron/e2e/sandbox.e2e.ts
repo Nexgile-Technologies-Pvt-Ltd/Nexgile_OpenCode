@@ -48,12 +48,17 @@ let backendKind = ''
 
 const bash = (command: string) => [{ name: 'bash', arguments: { command } }]
 
-/** Whether the Claude Agent SDK can sandbox Bash on this machine (on Linux it needs socat too). */
+/**
+ * Whether the Claude Agent SDK can sandbox Bash on this machine (on Linux it needs socat too, and a user namespace inside
+ * bubblewrap's, which GitHub's Ubuntu 26.04 runner does not allow), and if not, why: Settings shows that reason.
+ */
 let claudeSdkSandbox = false
+let claudeSdkReason = ''
 
 test.beforeAll(async () => {
   const backend = await detectSandboxBackend()
   claudeSdkSandbox = backend.claudeSdk?.supported === true
+  claudeSdkReason = backend.claudeSdk?.reason ?? ''
   test.skip(backend.kind !== 'bwrap' && backend.kind !== 'sandbox-exec', `needs a working bubblewrap on Linux or sandbox-exec on macOS (${backend.reason ?? process.platform})`)
   backendKind = backend.kind ?? ''
   backendLabel = backend.kind === 'sandbox-exec' ? 'macOS sandbox' : 'bubblewrap'
@@ -251,7 +256,8 @@ test('the Claude Agent SDK backend runs Bash in the same sandbox and network pol
     await sendPrompt(window, 'Run the sandbox probe')
 
     if (!claudeSdkSandbox) {
-      // The SDK cannot sandbox Bash here (no socat): the session gets no Bash tool rather than running it on the host
+      // The SDK cannot sandbox Bash here (no socat, or no user namespace inside bubblewrap's): the session gets no Bash
+      // tool rather than running it on the host, or running it to fail every command
       await expect.poll(() => anthropic.requests.filter(r => Array.isArray(r.tools) && r.tools.length > 0).length, { timeout: 120_000 }).toBeGreaterThan(0)
       await window.waitForTimeout(3000)
       const agentRequests = anthropic.requests.filter(r => Array.isArray(r.tools) && r.tools.length > 0)
@@ -260,7 +266,8 @@ test('the Claude Agent SDK backend runs Bash in the same sandbox and network pol
       expect(existsSync(outside)).toBe(false)
       // Settings says why
       await openSettingsPage(window, 'App')
-      await expect(window.getByRole('dialog').getByText(/Bash tool also needs socat/)).toBeVisible()
+      expect(claudeSdkReason).toMatch(/Claude sessions have no Bash tool while the sandbox is on/)
+      await expect(window.getByRole('dialog').getByText(claudeSdkReason, { exact: false })).toBeVisible()
       await closeSettings(window)
       return
     }
@@ -277,7 +284,9 @@ test('the Claude Agent SDK backend runs Bash in the same sandbox and network pol
     expect(result).toContain('WROTE-CWD')
     expect(result).toContain('SSH-HIDDEN')
     expect(result).not.toContain('TOP-SECRET-SSH-KEY')
-    expect(result).toContain('DIRECT-BLOCKED')
+    // On macOS the SDK's Seatbelt profile lets a command reach localhost while local binding is on (dev servers;
+    // claude-sdk.ts), and DIRECT_HOST is 127.0.0.1 there; Linux's sandbox has a network namespace of its own
+    expect(result).toContain(MAC ? 'DIRECT-OK' : 'DIRECT-BLOCKED')
     expect(result).toContain('web-says-claude-allowed')
     expect(result).toContain('denied=403')
     expect(webHits).not.toContain('/claude-denied')

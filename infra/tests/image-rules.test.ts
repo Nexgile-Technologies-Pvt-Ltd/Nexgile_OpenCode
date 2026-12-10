@@ -25,10 +25,11 @@ const SHA = '0123456789abcdef0123456789abcdef01234567'
 const DIGEST = `@sha256:${'c'.repeat(64)}`
 
 describe('infra/images.json', () => {
-  test('lists the API and runner images, each with a Dockerfile, a variable and a budget', () => {
+  test('lists the API, runner and backup images, each with a Dockerfile, a variable and a budget', () => {
     expect(images.map((i) => [i.name, i.dockerfile, i.imageEnv, i.defaultImage])).toEqual([
       ['platform-api', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_API', 'nexgile/platform-api:dev'],
       ['cloud-runner', 'infra/Dockerfile.runner', 'NEXGILE_IMAGE_RUNNER', 'nexgile/cloud-runner:dev'],
+      ['backup', 'infra/Dockerfile.backup', 'NEXGILE_IMAGE_BACKUP', 'nexgile/backup:dev'],
     ])
   })
 
@@ -69,6 +70,9 @@ describe('the Dockerfile of each image', () => {
     expect(sourceCopyProblems(before, 'apps/platform-api')).toEqual(['apps/platform-api loads packages/server-core, but the final stage does not copy packages/server-core/src'])
     expect(workspaceFoldersLoadedBy('apps/platform-api')).toContain('packages/server-core')
     expect(entryFolders('packages/agent-resources')).toEqual(['resources', 'src'])
+    // DSK-14: packages/curry replaces the npm curry through the root overrides, and bash-parser loads it at run time.
+    expect(workspaceFoldersLoadedBy('apps/platform-api')).toContain('packages/curry')
+    expect(sourceCopyProblems(api.replace('COPY packages/curry/src packages/curry/src\n', ''), 'apps/platform-api')).toEqual(['apps/platform-api loads packages/curry, but the final stage does not copy packages/curry/src'])
     // A COPY in an earlier stage does not reach the final image.
     expect(sourceCopyProblems(`FROM x AS a\nCOPY packages/db/src packages/db/src\nFROM y\n`, 'packages/db')).toContain('packages/db loads packages/db, but the final stage does not copy packages/db/src')
   })
@@ -120,7 +124,7 @@ describe('the Dockerfile rules on fixtures', () => {
     const api = readFileSync(join(ROOT, 'infra/Dockerfile.api'), 'utf8')
     const before = api.replace('COPY packages/agent-resources/package.json packages/agent-resources/\n', '')
     expect(dockerfileProblems(before, manifests)).toEqual(['packages/agent-resources/package.json exists but the deps stage does not copy it'])
-    const unpinned = api.replaceAll(/(oven\/bun:1\.3\.10-slim)@sha256:[0-9a-f]{64}/g, '$1')
+    const unpinned = api.replaceAll(/(oven\/bun:[0-9.]+-slim)@sha256:[0-9a-f]{64}/g, '$1')
     expect(dockerfileProblems(unpinned, manifests).filter((p) => p.includes('not pinned by digest'))).toHaveLength(2)
     expect(dockerfileProblems(api.replace('USER 1000:1000', 'USER bun'), manifests)[0]).toContain('USER bun is not a numeric uid')
     expect(dockerfileProblems(api.replace('USER 1000:1000', 'USER 0'), manifests)[0]).toContain('USER 0 is root')

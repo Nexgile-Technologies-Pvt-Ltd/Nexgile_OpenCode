@@ -7,7 +7,7 @@
  * A handler that counts a new limit itself adds it to HAND_COUNTED_LIMITS from the constant it uses, so the document
  * and the policy test see it.
  */
-import { ROUTES, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
+import { ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
 import { AUDIT_EXPORTS_PER_ORG_HOUR, AUDIT_LIST_PER_ORG_MINUTE } from '../audit/handlers.ts'
 import { testConfig } from '../config.ts'
 import { createHandlers } from '../handlers.ts'
@@ -25,6 +25,12 @@ import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/or
 import { START_STOPS_PER_WORKSPACE_HOUR, WORKSPACE_CREATES_PER_ORG_HOUR } from '../modules/runners/handlers.ts'
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
+import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
+import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
+import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
+import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
+import { FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, TOKEN_POSTS } from '../feedback/limits.ts'
+import { SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -44,8 +50,8 @@ export interface RouteLimits {
   maxBodyBytes?: number
 }
 
-/** What a hand-counted limit counts per: the rate limit keys, or a workspace or GitHub installation of the path or body. */
-export type CountedKey = RateLimitKey | 'workspace' | 'installation'
+/** What a hand-counted limit counts per: the rate limit keys, or a workspace, GitHub installation, verified domain or OAuth client id of the path or body. */
+export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain' | 'client' | 'repository'
 
 /**
  * What a hand-counted limit counts, so the policy test knows which bound it can keep: `sign_in_failures` and `accounts`
@@ -59,6 +65,7 @@ export type CountedAction =
   | 'audit_reads'
   | 'audit_exports'
   | 'usage_exports'
+  | 'data_exports'
   | 'installs'
   | 'webhook_deliveries'
   | 'workspace_creates'
@@ -68,6 +75,15 @@ export type CountedAction =
   | 'git_token_rotations'
   | 'git_repository_adds'
   | 'git_webhook_setups'
+  | 'sso_writes'
+  | 'sso_domain_verifies'
+  | 'oauth_registrations'
+  | 'oauth_token_requests'
+  | 'mcp_requests'
+  | 'pr_rescans'
+  | 'feedback_form_posts'
+  | 'feedback_posts'
+  | 'specs_searches'
 
 export interface CountedLimit {
   route: string
@@ -114,6 +130,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
   { route: 'audit.list', action: 'audit_reads', what: 'audit log reads', key: 'org', limit: AUDIT_LIST_PER_ORG_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
   { route: 'audit.export', action: 'audit_exports', what: 'audit log exports', key: 'org', limit: AUDIT_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'usage.export', action: 'usage_exports', what: 'usage exports', key: 'org', limit: USAGE_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'orgs.exports.create', action: 'data_exports', what: "exports of the organisation's data (OPS-07)", key: 'org', limit: ORG_EXPORTS_PER_DAY, windowSeconds: 86_400, over: RATE_LIMITED },
   ...(['billing.checkout', 'billing.portal'] as const).map((route) => ({
     route,
     action: 'billing_sessions' as const,
@@ -123,6 +140,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 3600,
     over: RATE_LIMITED,
   })),
+  {
+    route: 'specs.repositories.rescan',
+    action: 'pr_rescans',
+    what: "re-scans of a repository's pull requests (SPC-12), across every project connected to it",
+    key: 'repository',
+    limit: 1,
+    windowSeconds: PR_RESCAN_MINUTES * 60,
+    over: '429 `rescan_too_soon` with `Retry-After`',
+  },
   { route: 'git.install', action: 'installs', what: 'GitHub App installations started', key: 'org', limit: INSTALLS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'git.connections.create', action: 'git_connection_creates', what: 'GitLab and generic connections created, refused ones included', key: 'org', limit: CONNECTION_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'git.connections.rotate', action: 'git_token_rotations', what: 'connection token rotations, refused ones included', key: 'org', limit: TOKEN_ROTATIONS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
@@ -156,6 +182,106 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 3600,
     over: RATE_LIMITED,
   })),
+  ...(
+    [
+      'sso.domains.create',
+      'sso.domains.verify',
+      'sso.domains.delete',
+      'sso.providers.create',
+      'sso.providers.update',
+      'sso.providers.delete',
+      'sso.providers.test',
+      'sso.providers.activate',
+      'sso.providers.disable',
+      'sso.settings.update',
+    ] as const
+  ).map((route) => ({
+    route,
+    action: 'sso_writes' as const,
+    what: 'single sign-on settings changed (domains, identity providers, enforcement)',
+    key: 'org' as const,
+    limit: SSO_WRITES_PER_ORG_HOUR,
+    windowSeconds: 3600,
+    over: RATE_LIMITED,
+  })),
+  { route: 'sso.domains.verify', action: 'sso_domain_verifies', what: 'DNS checks of one domain', key: 'domain', limit: SSO_VERIFIES_PER_DOMAIN_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  {
+    route: 'oauth.register',
+    action: 'oauth_registrations',
+    what: 'OAuth client registrations of everyone together',
+    key: 'global',
+    limit: REGISTRATIONS_PER_DAY,
+    windowSeconds: 86_400,
+    over: `${RATE_LIMITED}; logged \`oauth_registration_flood\` (OPS-04 ticket)`,
+  },
+  {
+    route: 'oauth.token',
+    action: 'oauth_token_requests',
+    what: 'token requests (code exchanges and refreshes) of one OAuth client id',
+    key: 'client',
+    limit: TOKEN_REQUESTS_PER_CLIENT_MINUTE,
+    windowSeconds: 60,
+    over: RATE_LIMITED,
+  },
+  // SAG-05: the public feedback form counts before it stores (the honeypot and Origin checks come first), and intake
+  // by API token or member counts per token or person
+  {
+    route: 'specs.feedback.publicSubmit',
+    action: 'feedback_form_posts',
+    what: 'public feedback form posts from one address',
+    key: 'ip',
+    limit: FORM_POSTS_PER_IP.limit,
+    windowSeconds: FORM_POSTS_PER_IP.windowSeconds,
+    over: `${RATE_LIMITED}; counted in \`feedback_form_rejected_total{reason="rate_limited"}\``,
+  },
+  {
+    route: 'specs.feedback.publicSubmit',
+    action: 'feedback_form_posts',
+    what: "public feedback form posts to the organisation's forms",
+    key: 'org',
+    limit: FORM_POSTS_PER_ORG.limit,
+    windowSeconds: FORM_POSTS_PER_ORG.windowSeconds,
+    over: `${RATE_LIMITED}; counted in \`feedback_form_rejected_total{reason="rate_limited"}\``,
+  },
+  { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items sent with one API token', key: 'token', limit: TOKEN_POSTS.limit, windowSeconds: TOKEN_POSTS.windowSeconds, over: RATE_LIMITED },
+  { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items a member sends in the app', key: 'user', limit: MEMBER_POSTS.limit, windowSeconds: MEMBER_POSTS.windowSeconds, over: RATE_LIMITED },
+  {
+    route: 'mcp.post',
+    action: 'feedback_posts',
+    what: "feedback items one MCP sign-in sends with submit_feedback (a personal API token shares the API route's count)",
+    key: 'token',
+    limit: TOKEN_POSTS.limit,
+    windowSeconds: TOKEN_POSTS.windowSeconds,
+    over: 'the tool error `rate_limited`',
+  },
+  {
+    route: 'mcp.post',
+    action: 'mcp_requests',
+    what: 'MCP requests from one address, counted before the token is looked at',
+    key: 'ip',
+    limit: MCP_REQUESTS_PER_IP_PER_MINUTE,
+    windowSeconds: 60,
+    over: RATE_LIMITED,
+  },
+  { route: 'specs.search.query', action: 'specs_searches', what: 'searches in Specs by a person in the app', key: 'user', limit: SEARCHES_PER_PERSON.limit, windowSeconds: SEARCHES_PER_PERSON.windowSeconds, over: RATE_LIMITED },
+  {
+    route: 'specs.search.query',
+    action: 'specs_searches',
+    what: 'searches in Specs with one API token or OAuth grant',
+    key: 'token',
+    limit: SEARCHES_PER_TOKEN.limit,
+    windowSeconds: SEARCHES_PER_TOKEN.windowSeconds,
+    over: RATE_LIMITED,
+  },
+  {
+    route: 'mcp.post',
+    action: 'specs_searches',
+    what: 'searches in Specs one MCP sign-in makes with search_specs (a personal API token shares the API route\'s count)',
+    key: 'token',
+    limit: SEARCHES_PER_TOKEN.limit,
+    windowSeconds: SEARCHES_PER_TOKEN.windowSeconds,
+    over: 'the tool error `rate_limited`',
+  },
 ]
 
 /** platform-api's handlers on dependencies with no database and no output: enough to read each one's declared limits. */

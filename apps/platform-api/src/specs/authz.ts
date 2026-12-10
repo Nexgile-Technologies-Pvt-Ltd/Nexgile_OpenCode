@@ -22,7 +22,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, type OrgRole, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
-import { decide, defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { decide, defaultResourceGrants, memberIdOf, ResourceGrantRegistry, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 
@@ -41,6 +41,11 @@ export interface SpecsActor {
   userId: string
   source: SpecsSource
   sourceRef?: string
+  /**
+   * The MCP client a call of source `mcp` came through (HND-01): its registered name (HND-06's client, or a personal
+   * API token's name). The item history and comments show it as "via <name>".
+   */
+  clientName?: string
   /** API token or agent scopes (PLT-14): `specs.<action>` names; they only narrow the role's actions. */
   scopes?: readonly string[]
   /** Set by SAG-04 on the actor of an automation run; copied to activity rows. */
@@ -305,21 +310,41 @@ export interface SpecsTarget {
 /**
  * The check for code that is not a route (SPC-02's socket, HND-01): the same decision as a route's
  * `authz: { action: 'specs.<action>', resource }`, on the caller's transaction of `tx.orgId`. The most specific
- * object of `target` is checked. Throws `SpecsNotFound` (404) or `SpecsForbidden` (403).
+ * object of `target` is checked. Throws `SpecsNotFound` (404) or `SpecsForbidden` (403). `via` is a registry of
+ * resource grants, or the app's authorizer (`deps.authorizer`: its registry, and its decisions counted as a route's).
  */
-export async function authorizeSpecs(tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget, registry: ResourceGrantRegistry = defaultResourceGrants): Promise<void> {
+export async function authorizeSpecs(
+  tx: OrgTx,
+  actor: SpecsActor,
+  action: SpecsAction,
+  target: SpecsTarget,
+  via: ResourceGrantRegistry | Pick<Authorizer, 'check'> = defaultResourceGrants,
+): Promise<void> {
   const resource: ResourceRef = target.documentId
     ? { type: 'spec_document', id: target.documentId, orgId: tx.orgId }
     : target.specId
       ? { type: 'spec', id: target.specId, orgId: tx.orgId }
       : { type: 'spec_project', id: target.projectId, orgId: tx.orgId }
   const principal = { kind: 'user', userId: actor.userId, sessionId: '' } as Principal
-  const decision = await decide(tx, principal, specsAction(action), { orgId: tx.orgId, resource }, registry)
+  const on = { orgId: tx.orgId, resource }
+  const decision = via instanceof ResourceGrantRegistry ? await decide(tx, principal, specsAction(action), on, via) : await via.check(tx, principal, specsAction(action), on)
   if (!decision.allow) {
     if (decision.status === 404) throw new SpecsNotFound()
     throw new SpecsForbidden(action)
   }
   if (actor.scopes && !actor.scopes.includes(specsAction(action))) throw new SpecsForbidden(action)
+}
+
+/** `authorizeSpecs` with its `via` fixed: the check that code outside this file is handed (SAG-01's job kinds). */
+export type SpecsCheck = (tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget) => Promise<void>
+
+/**
+ * `authorizeSpecs` through the app's authorizer when `deps` has one (its registry, and its decisions counted as a
+ * route's), else PLT-04's default registry. So only this file reads the authorizer.
+ */
+export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check'> }): SpecsCheck {
+  const via = deps?.authorizer ?? defaultResourceGrants
+  return (tx, actor, action, target) => authorizeSpecs(tx, actor, action, target, via)
 }
 
 /** The actions `actor` has on a project (for `allowed` in the project's answer), sorted; empty when none. */

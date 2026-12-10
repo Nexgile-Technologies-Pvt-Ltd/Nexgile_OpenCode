@@ -9,6 +9,7 @@
  * POST /api/v1/me/notifications/:id/archive      me.notifications.archive
  * GET  /api/v1/me/notification-preferences       me.notificationPreferences.get
  * PUT  /api/v1/me/notification-preferences       me.notificationPreferences.put  { items }; email of a mandatory type cannot be turned off
+ * DELETE /api/v1/me/notification-preferences?orgId  me.notificationPreferences.reset  the organisation's rows go: it follows the person's setting for every organisation again (WEB-15)
  * GET  /api/v1/me/notifications/stream           me.notifications.stream         Server-Sent Events: notification, unread, resync
  *
  * One-click unsubscribe (step 10, RFC 8058), public: the signed token `t` says who and what.
@@ -163,6 +164,16 @@ export const NOTIFICATION_ROUTES = {
     method: 'PUT',
     path: '/api/v1/me/notification-preferences',
     body: z.strictObject({ items: z.array(NotificationPreference).min(1).max(200) }),
+    response: NotificationPreferences,
+    auth: 'session',
+    scope: 'user',
+  }),
+  /** WEB-15's "Reset to my default": removes the person's rows of one organisation (a missing row inherits). */
+  'me.notificationPreferences.reset': defineRoute({
+    id: 'me.notificationPreferences.reset',
+    method: 'DELETE',
+    path: '/api/v1/me/notification-preferences',
+    query: z.strictObject({ orgId: Id }),
     response: NotificationPreferences,
     auth: 'session',
     scope: 'user',

@@ -12,9 +12,18 @@ import type { SessionTaskInfo } from '@nexgile/session-tools-core'
 import { loadLabelConfig } from '@nexgile/shared/labels/storage'
 import { extractLabelId, findTaskItemLabelId } from '@nexgile/shared/labels'
 import { ensureTaskItemLabel } from '@nexgile/shared/labels/crud'
+import { basename } from 'node:path'
+import type { Workspace } from '@nexgile/shared/config'
+import { sessionPersistenceQueue } from '@nexgile/shared/sessions'
+import { mapWithConcurrency } from '@nexgile/shared/utils'
+import type { ProjectMoveEntry, ProjectMoveResult, SessionProjectState } from '@nexgile/shared/protocol'
+import { planProjectMove, type ProjectChange, type ProjectMoveNode } from '../project-move'
 import { sessionLog } from './runtime'
 import { type ManagedSession, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+
+/** Chats a project move saves at once: a bulk move of a few hundred finishes well inside an RPC timeout. */
+const PROJECT_MOVE_WRITE_CONCURRENCY = 4
 
 /**
  * The task context a task's own session sends with this turn: its spec from task.yaml, once and
@@ -123,27 +132,129 @@ export async function applyTaskLabel(
 }
 
 /**
- * Bind or unbind a session to/from a workspace project.
- * Pass `null` to unbind. The session's working directory is NOT changed retroactively —
- * the project binding is only used as a default for newly created sessions.
+ * Move chats to a project (`null` = no project): `sessionId` plus `additionalSessionIds`, as
+ * checked by the RPC handler (`projectMoveSelection`). The first of them this server knows picks
+ * the workspace; unknown ids and chats of other workspaces are ignored. The chats nested under
+ * them in the list (spawned, task steps, branches) follow, except one that keeps its own project
+ * (`planProjectMove`, which also sets the `projectOverride` marker). Working directories and
+ * transcripts stay as they are. Returns the chats that changed, with what they had before (Undo).
  */
-export async function setSessionProjectId(this: SessionManager, sessionId: string, projectId: string | null): Promise<void> {
-  const managed = this.sessions.get(sessionId)
-  if (managed) {
-    managed.projectId = projectId ?? undefined
-    this.setMetadataWriteGuard(managed)
-
-    this.sendEvent({
-      type: 'project_id_changed',
-      sessionId: managed.id,
-      projectId: managed.projectId ?? null,
-    }, managed.workspace.id)
-
-    this.persistSession(managed)
-    await this.flushSession(managed.id)
-    const watcher = this.configWatchers.get(managed.workspace.rootPath)
-    watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
+export async function setSessionProjectId(
+  this: SessionManager,
+  sessionId: string,
+  projectId: string | null,
+  additionalSessionIds: readonly string[] = [],
+): Promise<ProjectMoveResult> {
+  const selected = [sessionId, ...additionalSessionIds]
+  const root = selected.map(id => this.sessions.get(id)).find(session => session !== undefined)
+  if (!root) return { moved: [] }
+  const { workspace } = root
+  if (projectId !== null) {
+    const { loadProjectById } = await import('@nexgile/shared/projects')
+    if (!loadProjectById(workspace.rootPath, projectId)) {
+      throw new Error(`Project ${projectId} not found in workspace ${workspace.id}`)
+    }
   }
+
+  const nodes: ProjectMoveNode[] = []
+  for (const session of this.sessions.values()) {
+    if (session.workspace.id !== workspace.id) continue
+    nodes.push({
+      id: session.id,
+      // The relation the session list nests by (renderer utils/session-tree.ts listParentId)
+      listParentId: session.parentSessionId
+        ?? (session.branchFromSessionPath ? basename(session.branchFromSessionPath) : undefined),
+      projectId: session.projectId,
+      projectOverride: session.projectOverride,
+    })
+  }
+  const changes = planProjectMove(nodes, selected, projectId ?? undefined)
+  return { moved: await applyProjectChanges.call(this, workspace, changes) }
+}
+
+/**
+ * Put chats back as a project move found them (Undo of `setSessionProjectId`): exactly the
+ * given chats get the given project and marker, nothing nested follows. Chats of another
+ * workspace than `sessionId`'s are ignored; a project deleted since leaves its chats without
+ * one, as deleting it does.
+ */
+export async function restoreSessionProjects(this: SessionManager, sessionId: string, states: readonly SessionProjectState[]): Promise<ProjectMoveResult> {
+  const root = this.sessions.get(sessionId) ?? states.map(state => this.sessions.get(state.id)).find(session => session !== undefined)
+  if (!root) return { moved: [] }
+  const { workspace } = root
+  const { loadProjectById } = await import('@nexgile/shared/projects')
+  const existing = new Map<string, boolean>()
+  const projectExists = (id: string) => {
+    if (!existing.has(id)) existing.set(id, !!loadProjectById(workspace.rootPath, id))
+    return existing.get(id)!
+  }
+
+  const changes = new Map<string, ProjectChange>()
+  for (const state of states) {
+    const managed = this.sessions.get(state.id)
+    if (!managed || managed.workspace.id !== workspace.id) continue
+    const deleted = state.projectId !== null && !projectExists(state.projectId)
+    const projectId = deleted ? undefined : state.projectId ?? undefined
+    const projectOverride = !deleted && state.projectOverride ? true : undefined
+    if (managed.projectId === projectId && managed.projectOverride === projectOverride) {
+      changes.delete(state.id)
+      continue
+    }
+    changes.set(state.id, { id: state.id, projectId, projectOverride })
+  }
+  return { moved: await applyProjectChanges.call(this, workspace, [...changes.values()]) }
+}
+
+/**
+ * Apply project bindings: set them in memory, tell clients (one `project_id_changed` per chat,
+ * which the renderer applies as one batch), then save them. A chat with its messages loaded goes
+ * through the persistence queue; any other only gets its header patched, so a move never reads,
+ * parses or keeps the transcript of a chat nobody opened.
+ */
+async function applyProjectChanges(this: SessionManager, workspace: Workspace, changes: readonly ProjectChange[]): Promise<ProjectMoveEntry[]> {
+  const moved: ProjectMoveEntry[] = []
+  const touched: ManagedSession[] = []
+  for (const change of changes) {
+    const managed = this.sessions.get(change.id)
+    if (!managed) continue
+    moved.push({ id: managed.id, previousProjectId: managed.projectId ?? null, previousOverride: managed.projectOverride === true })
+    managed.projectId = change.projectId
+    managed.projectOverride = change.projectOverride
+    this.setMetadataWriteGuard(managed)
+    touched.push(managed)
+    this.sendEvent({ type: 'project_id_changed', sessionId: managed.id, projectId: managed.projectId ?? null }, workspace.id)
+  }
+
+  const watcher = this.configWatchers.get(workspace.rootPath)
+  await mapWithConcurrency(touched, PROJECT_MOVE_WRITE_CONCURRENCY, async (managed) => {
+    if (managed.messagesLoaded) {
+      this.persistSession(managed)
+      await this.flushSession(managed.id)
+    } else {
+      // Read when the patch runs, so a later change to the same chat can't be overwritten
+      await sessionPersistenceQueue.patchHeader(workspace.rootPath, managed.id, () => ({
+        projectId: managed.projectId,
+        projectOverride: managed.projectOverride,
+      }))
+    }
+    watcher?.notifyFileChange(`sessions/${managed.id}/session.jsonl`)
+  })
+  return moved
+}
+
+/**
+ * Put a task's orchestrator in the task's project (`undefined` = leave it) through the project
+ * move, so the chats nested under it (subtasks added on the board) come along. A project that
+ * doesn't exist is skipped with a warning rather than bound or failing the task.
+ */
+async function moveTaskToProject(this: SessionManager, managed: ManagedSession, projectId: string | undefined): Promise<void> {
+  if (projectId === undefined || projectId === managed.projectId) return
+  const { loadProjectById } = await import('@nexgile/shared/projects')
+  if (!loadProjectById(managed.workspace.rootPath, projectId)) {
+    sessionLog.warn('Task project not found, the orchestrator keeps its project', { sessionId: managed.id, projectId })
+    return
+  }
+  await this.setSessionProjectId(managed.id, projectId)
 }
 
 /**
@@ -239,7 +350,7 @@ export async function adoptGeneratedTaskOrchestrator(
   // the connection_changed event below keeps the renderer in sync.
   managed.taskSlug = taskSlug
   managed.taskDraft = false
-  if (reconcile?.projectId !== undefined) managed.projectId = reconcile.projectId
+  await moveTaskToProject.call(this, managed, reconcile?.projectId)
   if (connectionChanged) managed.llmConnection = reconcile!.llmConnection
   const renamed = Boolean(reconcile?.name && reconcile.name !== managed.name)
   if (renamed) managed.name = reconcile!.name!
@@ -256,11 +367,10 @@ export async function adoptGeneratedTaskOrchestrator(
   await this.flushSession(managed.id)
 
   // One-shot board promotion: clearing taskDraft (sent as `false`, never `undefined` — undefined
-  // is dropped over the JSON wire) reveals the already-announced tile; taskSlug/projectId
-  // reconcile its metadata. `false` is falsy for the board's `if (meta.taskDraft)` skip.
-  const changes: { taskDraft: boolean; taskSlug: string; projectId?: string } = { taskDraft: false, taskSlug }
-  if (reconcile?.projectId !== undefined) changes.projectId = reconcile.projectId
-  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes }, managed.workspace.id)
+  // is dropped over the JSON wire) reveals the already-announced tile; taskSlug reconciles its
+  // metadata (a project change went out as project_id_changed). `false` is falsy for the board's
+  // `if (meta.taskDraft)` skip.
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { taskDraft: false, taskSlug } }, managed.workspace.id)
   if (renamed) {
     this.sendEvent({ type: 'name_changed', sessionId, name: managed.name }, managed.workspace.id)
   }
@@ -335,7 +445,8 @@ export async function bindExistingSessionToTask(
   // the connection_changed event below keeps the renderer in sync.
   managed.taskSlug = taskSlug
   managed.taskDraft = false
-  if (reconcile?.projectId !== undefined) managed.projectId = reconcile.projectId
+  // The tile's quick-add subtasks move with it
+  await moveTaskToProject.call(this, managed, reconcile?.projectId)
   if (connectionChanged) managed.llmConnection = reconcile!.llmConnection
   const renamed = Boolean(reconcile?.name && reconcile.name !== managed.name)
   if (renamed) managed.name = reconcile!.name!
@@ -351,9 +462,8 @@ export async function bindExistingSessionToTask(
   this.persistSession(managed)
   await this.flushSession(managed.id)
 
-  const changes: { taskDraft: boolean; taskSlug: string; projectId?: string } = { taskDraft: false, taskSlug }
-  if (reconcile?.projectId !== undefined) changes.projectId = reconcile.projectId
-  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes }, managed.workspace.id)
+  // A project change went out as project_id_changed (one per chat that moved)
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { taskDraft: false, taskSlug } }, managed.workspace.id)
   if (renamed) {
     this.sendEvent({ type: 'name_changed', sessionId, name: managed.name }, managed.workspace.id)
   }

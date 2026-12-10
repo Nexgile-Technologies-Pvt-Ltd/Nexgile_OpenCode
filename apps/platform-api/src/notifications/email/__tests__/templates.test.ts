@@ -55,6 +55,30 @@ describe('every type', () => {
     }
     renderEmail('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
     renderEmail('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
+    for (const decision of ['accepted', 'rejected'] as const) {
+      for (const count of [1, 3]) renderEmail('specs.suggestion.decided', { ...SAMPLE_PAYLOADS['specs.suggestion.decided'], decision, count, deciderName: null }, ctx)
+    }
+    for (const source of ['agent', 'automation', 'mcp', 'api'] as const) {
+      for (const reason of ['proposed', 'paused'] as const) renderEmail('specs.suggestion.proposed', { ...SAMPLE_PAYLOADS['specs.suggestion.proposed'], source, reason }, ctx)
+    }
+    // SPC-05: a comment notice without the actor's name, and one on a steering document (no spec: no thread link)
+    for (const type of ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved'] as const) {
+      renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+      renderEmail(type, { ...SAMPLE_PAYLOADS[type], specSlug: null }, ctx)
+    }
+    // SPC-07: a phase notice without the actor's name (an account that was deleted)
+    for (const type of ['specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened'] as const) renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+    // SPC-10: a work item notice without the actor's name, and Blocked without its reason (minimal email detail)
+    for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+    renderEmail('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
+    // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
+    // and each pause reason
+    for (const reason of ['new_person', 'wider_restrictions'] as const) {
+      for (const detail of ['full', 'minimal'] as const) renderEmail('automations.run_as_requested', { ...SAMPLE_PAYLOADS['automations.run_as_requested'], reason, requestedByName: null }, { ...ctx, detail })
+    }
+    for (const reason of ['run_as_no_access', 'run_as_left', 'failing'] as const) {
+      for (const detail of ['full', 'minimal'] as const) renderEmail('automations.paused', { ...SAMPLE_PAYLOADS['automations.paused'], reason }, { ...ctx, detail })
+    }
     renderDigest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
     renderDigest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
     for (const key of keys) {
@@ -160,6 +184,17 @@ describe('organisation detail', () => {
     expect(e.subject).toBe('A thread in Acme Robotics needs you')
     expect(e.html).not.toContain('Fix the flaky sign-in test')
     expect(e.text).not.toContain('Fix the flaky sign-in test')
+  })
+
+  test("SPC-10: Blocked says the setter's reason with full detail and leaves it out with minimal; the link opens the item", () => {
+    const full = renderEmail('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], ctxRecording().ctx)
+    expect(full.subject).toBe('NEX-3 is blocked')
+    expect(full.text).toContain('Waiting for the payments sandbox account.')
+    expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/items/NEX-3`)
+    const minimal = renderEmail('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], ctxRecording({ detail: 'minimal' }).ctx)
+    expect(minimal.html).not.toContain('payments sandbox')
+    expect(minimal.text).not.toContain('payments sandbox')
+    expect(renderEmail('specs.work_item.assigned', SAMPLE_PAYLOADS['specs.work_item.assigned'], ctxRecording().ctx).subject).toBe('Dana Owner assigned NEX-3 to you')
   })
 })
 

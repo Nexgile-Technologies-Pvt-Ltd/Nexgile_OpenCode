@@ -1,0 +1,93 @@
+# Tasks in Cloud
+
+This page is for Nexgile Cloud. It says how to give the agent work in a workspace, follow it, answer it, stop it, and
+get its pull requests.
+
+**Screens on this page:** a workspace's **Workstreams**, a workstream's chat and its thread cards, a thread, **Review
+changes**, the **Tasks board**, scheduled tasks, and the bell.
+
+The screens are the desktop app's own, so what you know from the desktop app works here. What differs is that the work
+happens in the cloud: it goes on while your tab is closed.
+
+## Giving the agent work
+
+- **In a workstream.** A workspace opens on the workstream of its main repository. Write what you want done in its
+  chat and send it. Its coordinator plans the work and starts **threads**: each thread does one part, on a branch and a
+  working copy of its own, and reports back.
+- **In a chat.** A plain chat answers in place, as in the desktop app, for questions and small changes.
+- **On the Tasks board.** A task on the board runs when you start it, and shows its runs.
+- **On a schedule.** Ask for it ("every weekday at 9, check the open issues and summarise them"), or use `/schedule`.
+  Scheduled tasks run in the cloud with nobody connected, in the workspace's time zone, which starts as the time zone
+  of the browser that made the workspace.
+
+## Following the work
+
+Each thread has a card in its workstream, with its state:
+
+| State | What it means |
+|---|---|
+| **Queued** | Waiting to start. |
+| **Working** | Working. Its card shows the latest step. |
+| **Needs you** | Waiting for you: a question, a request for more budget, or a failed setup. |
+| **Finished** | It reported. Read the report on its card, or open the thread. |
+| **Failed**, **Blocked** | Its card says why. |
+| **Stopped** | Someone stopped it, it reached its budget, or the workstream was paused. The card says which. |
+
+**Workstream status** shows every thread of a workstream in one table: its state, its pull request and what needs you.
+
+You do not need to keep the tab open. The bell tells you when a thread needs you, fails or finishes, and by email for
+the first two ([Notifications](./cloud-notifications.md)).
+
+## Answering a thread
+
+Open the thread from its card and answer its question in its chat; it goes on from there. For a budget request, choose
+**Approve** or **Deny** on its card.
+
+## Stopping work
+
+- **A thread:** **Stop** on its card. Its work so far stays on its branch.
+- **A whole workstream:** pause it. Its coordinator and working threads stop, and nothing new starts until you press
+  **Resume**.
+- **A chat's answer:** the **Stop** button beside the message box.
+- **A stopped thread:** **Resume** carries it on from where it stopped.
+
+## Pull requests
+
+A thread that changed code can open a pull request on GitHub; its card then links it with its state (draft, open,
+merged or closed). Before that, **Review changes** shows what the thread changed, file by file. Review and merge the
+pull request on GitHub as any other. The thread watches its pull request, so a review comment can wake the workspace
+and reach the thread.
+
+The thread's branch and pull request stay on GitHub even if the workspace is deleted.
+
+## What is different in Cloud
+
+- **The work goes on without you.** Closing the tab stops nothing. A workspace with work in progress does not stop for
+  being idle.
+- **A workspace that stopped resumes its threads.** When a workspace stops while a thread works (for example after a
+  restart), the thread carries on by itself when the workspace starts again, at most 3 times a day. After that it
+  waits for you to press **Resume**, so a thread that keeps being cut off does not run up costs.
+- **One turn of the agent runs at most 4 hours.** A longer one is stopped with "This task was stopped at the 240-minute
+  limit for one task in Nexgile Cloud." Send a message to continue from there.
+- **A scheduled time that passed while the workspace was stopped is not run late,** so a workspace that was off for a
+  day does not run a burst of old tasks.
+- **Copy wake link** (which starts a thread from a script on your computer) and **Open trace** (which opens a recording
+  in a viewer on your computer) belong to the desktop app. **Apply to my folder** applies a thread's work to the
+  workspace's own checkout in the cloud.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| A thread stays **Needs you** | Open it and answer its question, or approve or deny its budget. |
+| "Stopped at its budget" | Raise the budget, or tell it how to go on. |
+| "Daily cap reached: no new thread starts until midnight" | Wait, or raise the cap in **Settings → Workstreams → Daily cap**. |
+| "The workstream has reached its cost limit" | Raise or remove the limit in the workstream's settings. |
+| "Waiting for the provider limit to reset" | Your AI provider's rate limit was reached; the thread goes on by itself. |
+| Errors from the AI provider | [AI connections](./cloud-ai-connections.md#when-something-goes-wrong) |
+| A thread stopped and does not go on by itself | Press **Resume** on its card. If it keeps stopping, write to support with the workspace's name and the time. |
+| A scheduled task did not run | Check that the workspace's time zone is the one you meant. If a run was missed, write to support. |
+| Nothing new starts, and the chat takes no message | The workstream is paused. Press **Resume**. |
+| "This feature is turned off for now." | We turned it off for a while, usually during an incident. The status page in the Help menu says more. |
+
+For anything else, [Get help with Cloud](./cloud-help.md).

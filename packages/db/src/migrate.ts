@@ -1,6 +1,6 @@
 /**
  * Migration runner. Forward-only SQL files `migrations/NNNN_name.sql`, applied in order, each in its own transaction
- * (with `lock_timeout` 5 s), under the advisory lock 727001 so two instances never migrate at once. An applied
+ * (with `lock_timeout` 5 s and `statement_timeout` 15 min), under the advisory lock 727001 so two instances never migrate at once. An applied
  * file is recorded with its sha256; a changed applied file or a missing number stops the run (exit 2). A file whose
  * first line is `-- migrate: no-transaction` (concurrent index builds only, OPS-03) runs one statement at a time
  * outside a transaction, and is recorded once all of them succeeded.
@@ -29,6 +29,8 @@ import { checkExpandContract, isNoTransaction, noTransactionProblems, parseProdu
 export const MIGRATIONS_DIR = resolve(import.meta.dir, '../migrations')
 export const MIGRATION_LOCK_ID = 727001
 export const MIGRATION_LOCK_TIMEOUT = '5s'
+/** OPS-03 step 4.3: a statement that runs longer is cancelled (a long index build goes CONCURRENTLY, in its own file). */
+export const MIGRATION_STATEMENT_TIMEOUT = '15min'
 /** How often an instance that waits for another's migration asks for the lock again. */
 export const MIGRATION_LOCK_POLL_MS = 100
 
@@ -255,9 +257,11 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
       try {
         // Manual BEGIN/COMMIT: on Bun 1.3.10 a failing `reserved.begin()` leaves an unhandled rejection behind.
         await conn`begin`
-        // MIGRATION_LOCK_TIMEOUT is a constant of this file, not input (OPS-05 custom rules).
+        // MIGRATION_LOCK_TIMEOUT and MIGRATION_STATEMENT_TIMEOUT are constants of this file, not input (OPS-05 custom rules).
         // nosemgrep: sql-built-from-strings
         await conn.unsafe(`set local lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
+        // nosemgrep: sql-built-from-strings
+        await conn.unsafe(`set local statement_timeout = '${MIGRATION_STATEMENT_TIMEOUT}'`)
         await conn.unsafe(f.sql)
         const ms = Math.round(performance.now() - started)
         await conn`insert into schema_migrations (id, name, sha256, duration_ms) values (${f.id}, ${f.name}, ${f.sha256}, ${ms})`
@@ -291,9 +295,11 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
  */
 async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: number, report: (e: MigrationEvent) => void): Promise<boolean> {
   try {
-    // MIGRATION_LOCK_TIMEOUT is a constant of this file, not input (OPS-05 custom rules).
+    // MIGRATION_LOCK_TIMEOUT and MIGRATION_STATEMENT_TIMEOUT are constants of this file, not input (OPS-05 custom rules).
     // nosemgrep: sql-built-from-strings
     await conn.unsafe(`set lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
+    // nosemgrep: sql-built-from-strings
+    await conn.unsafe(`set statement_timeout = '${MIGRATION_STATEMENT_TIMEOUT}'`)
     for (const statement of splitStatements(f.sql)) {
       // The statements of a migration file in this repository (OPS-05 custom rules).
       // nosemgrep: sql-built-from-strings
@@ -313,16 +319,26 @@ async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: num
     return false
   } finally {
     await conn.unsafe('reset lock_timeout').catch(() => {})
+    await conn.unsafe('reset statement_timeout').catch(() => {})
   }
 }
 
-/** Development and test: let `nexgile_app` log in with the local password, when the migrating user may do that. */
+/**
+ * Development and test: let `nexgile_app` log in with the local password, when the migrating user may do that. OPS-06's
+ * dump role gets the same password and read-only transactions, so the local stack runs the dump job as it runs in
+ * staging (docs/cloud/backups.md).
+ */
 async function setDevAppPassword(conn: SQL): Promise<void> {
   const [me] = await conn`select rolsuper, rolcreaterole from pg_roles where rolname = current_user`
   if (!me?.rolsuper && !me?.rolcreaterole) return
   // Both are constants of connect.ts for development and test, not input (OPS-05 custom rules).
   // nosemgrep: sql-built-from-strings
   await conn.unsafe(`alter role ${DEV_APP_ROLE} login password '${DEV_APP_PASSWORD}'`)
+  if ((await conn`select 1 from pg_roles where rolname = ${BACKUP_ROLE}`).length === 0) return
+  // nosemgrep: sql-built-from-strings
+  await conn.unsafe(`alter role ${BACKUP_ROLE} login password '${DEV_APP_PASSWORD}'`)
+  // nosemgrep: sql-built-from-strings
+  await conn.unsafe(`alter role ${BACKUP_ROLE} set default_transaction_read_only = on`)
 }
 
 export interface StatusResult {
@@ -360,9 +376,10 @@ export async function migrationStatus(options: RunOptions): Promise<StatusResult
 /**
  * Tables that may hold rows with a null `org_id` (their policy allows it only outside withOrg): platform rows,
  * `objects` rows of a person's own export (PLT-17 `personal_export`, visible only through withUser for that person),
- * and a person's preferences for every organisation (PLT-12 `notification_preferences`).
+ * a person's preferences for every organisation (PLT-12 `notification_preferences`), and a person's own export
+ * requests (OPS-07 `data_exports`, as their objects).
  */
-export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notification_preferences']
+export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notification_preferences', 'data_exports']
 /**
  * Tables where the app may only insert and read (spec_activity: SPC-01, its rows go only with their project or spec;
  * email_outbox: PLT-12, the email.send job updates it through the system role; usage_events: PLT-11, a measured
@@ -371,6 +388,43 @@ export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notifica
 export const INSERT_ONLY_TABLES = ['audit_events', 'spec_activity', 'email_outbox', 'usage_events']
 const APP_ROLE = 'nexgile_app'
 const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const
+/**
+ * The policy that lets the migrator and the system role see and write every row of a table with row-level security,
+ * so neither needs BYPASSRLS, which managed PostgreSQL services restrict (0049_platform_roles_policy.sql; D7 in
+ * ADR 0007). Every migration that enables row-level security on a table adds it in the same file.
+ */
+export const PLATFORM_ROLES_POLICY = 'platform_roles'
+export const PLATFORM_ROLES = ['nexgile_migrator', 'nexgile_system'] as const
+export const PLATFORM_ROLES_POLICY_SQL = (table: string) =>
+  `create policy ${PLATFORM_ROLES_POLICY} on ${table} as permissive for all to ${PLATFORM_ROLES.join(', ')} using (true) with check (true);`
+
+/**
+ * OPS-06's dump role (0081_backup_role.sql): SELECT on every table and sequence, nothing else, and on every table with
+ * row-level security the `backup_read` policy, so `pg_dump --enable-row-security` as this role sees every row and can
+ * change none. Every migration that enables row-level security on a table adds the policy in the same file.
+ */
+export const BACKUP_ROLE = 'nexgile_backup'
+export const BACKUP_READ_POLICY = 'backup_read'
+export const BACKUP_READ_POLICY_SQL = (table: string) => `create policy ${BACKUP_READ_POLICY} on ${table} as permissive for select to ${BACKUP_ROLE} using (true);`
+
+/** True when a `pg_policies` row is exactly the backup read policy (permissive, select, the backup role, true). */
+export function isBackupReadPolicy(p: { policyname: string; permissive?: string; cmd?: string; roles?: string[] | string; qual: string | null; with_check: string | null }): boolean {
+  const roles = typeof p.roles === 'string' ? p.roles.replace(/^\{|\}$/g, '').split(',').filter(Boolean) : (p.roles ?? [])
+  return p.policyname === BACKUP_READ_POLICY && (p.permissive ?? 'PERMISSIVE') === 'PERMISSIVE' && p.cmd === 'SELECT' && roles.join(',') === BACKUP_ROLE && p.qual === 'true' && p.with_check === null
+}
+
+/** True when a `pg_policies` row is exactly the platform roles policy (permissive, all commands, both roles, true). */
+export function isPlatformRolesPolicy(p: { policyname: string; permissive?: string; cmd?: string; roles?: string[] | string; qual: string | null; with_check: string | null }): boolean {
+  const roles = typeof p.roles === 'string' ? p.roles.replace(/^\{|\}$/g, '').split(',').filter(Boolean) : (p.roles ?? [])
+  return (
+    p.policyname === PLATFORM_ROLES_POLICY &&
+    (p.permissive ?? 'PERMISSIVE') === 'PERMISSIVE' &&
+    (p.cmd ?? 'ALL') === 'ALL' &&
+    [...roles].sort().join(',') === [...PLATFORM_ROLES].sort().join(',') &&
+    p.qual === 'true' &&
+    p.with_check === 'true'
+  )
+}
 
 /** Table names listed in GLOBAL_TABLES.md (first column, in backticks). */
 export function readGlobalTables(dir = MIGRATIONS_DIR): Set<string> {
@@ -397,17 +451,45 @@ export async function lintSchema(sql: SQL, globalTables: Set<string>): Promise<s
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'p')
     order by c.relname`) as Array<{ name: string; rls: boolean; forced: boolean; org_id_not_null: boolean | null; has_org_id: boolean; org_id_index: boolean }>
-  const policies = (await sql`select tablename, policyname, qual, with_check from pg_policies where schemaname = 'public'`) as Array<{
+  const policies = (await sql`select tablename, policyname, permissive, cmd, roles::text[] as roles, qual, with_check from pg_policies where schemaname = 'public'`) as Array<{
     tablename: string
     policyname: string
+    permissive: string
+    cmd: string
+    roles: string[] | string
     qual: string | null
     with_check: string | null
   }>
   const roleExists = (await sql`select 1 from pg_roles where rolname = ${APP_ROLE}`).length > 0
   if (!roleExists) problems.push(`role ${APP_ROLE} does not exist`)
+  // From 0081 on (OPS-06): the dump role reads every row and writes nothing
+  const backupRole = (await sql`select 1 from pg_roles where rolname = ${BACKUP_ROLE}`).length > 0 && (await sql`select 1 from schema_migrations where id >= 81`).length > 0
 
   for (const t of tables) {
     const own = policies.filter((p) => p.tablename === t.name)
+    if (t.rls) {
+      const platform = own.find((p) => p.policyname === PLATFORM_ROLES_POLICY)
+      if (!platform) problems.push(`${t.name}: has row-level security but no ${PLATFORM_ROLES_POLICY} policy; add \`${PLATFORM_ROLES_POLICY_SQL(t.name)}\``)
+      else if (!isPlatformRolesPolicy(platform)) problems.push(`${t.name}: the ${PLATFORM_ROLES_POLICY} policy must be \`${PLATFORM_ROLES_POLICY_SQL(t.name)}\``)
+      if (backupRole) {
+        const backup = own.find((p) => p.policyname === BACKUP_READ_POLICY)
+        if (!backup) problems.push(`${t.name}: has row-level security but no ${BACKUP_READ_POLICY} policy, so OPS-06's dump would miss its rows; add \`${BACKUP_READ_POLICY_SQL(t.name)}\``)
+        else if (!isBackupReadPolicy(backup)) problems.push(`${t.name}: the ${BACKUP_READ_POLICY} policy must be \`${BACKUP_READ_POLICY_SQL(t.name)}\``)
+      }
+    }
+    if (backupRole) {
+      const [grants] = (await sql`select has_table_privilege(${BACKUP_ROLE}, ${`public.${t.name}`}, 'SELECT') as can_read,
+        has_table_privilege(${BACKUP_ROLE}, ${`public.${t.name}`}, 'INSERT, UPDATE, DELETE, TRUNCATE') as can_write`) as Array<{ can_read: boolean; can_write: boolean }>
+      if (!grants?.can_read) problems.push(`${t.name}: ${BACKUP_ROLE} lacks SELECT (OPS-06's dump would fail)`)
+      if (grants?.can_write) problems.push(`${t.name}: ${BACKUP_ROLE} must only read`)
+    }
+    for (const p of own) {
+      const roles = typeof p.roles === 'string' ? p.roles.replace(/^\{|\}$/g, '').split(',') : p.roles
+      if (p.policyname !== PLATFORM_ROLES_POLICY && roles.some((r) => (PLATFORM_ROLES as readonly string[]).includes(r))) {
+        problems.push(`${t.name}: policy ${p.policyname} names ${roles.join(', ')}; only ${PLATFORM_ROLES_POLICY} may name the platform roles`)
+      }
+      if (p.policyname !== BACKUP_READ_POLICY && roles.includes(BACKUP_ROLE)) problems.push(`${t.name}: policy ${p.policyname} names ${BACKUP_ROLE}; only ${BACKUP_READ_POLICY} may`)
+    }
     const isolation = own.find((p) => p.policyname === 'org_isolation')
     if (t.name === 'organizations') {
       if (!t.rls || !t.forced) problems.push('organizations: row-level security must be enabled and forced')

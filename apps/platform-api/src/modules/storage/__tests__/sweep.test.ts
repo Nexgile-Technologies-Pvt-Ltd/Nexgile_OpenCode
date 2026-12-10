@@ -81,7 +81,7 @@ describe('the instrumented store', () => {
     const metrics = createStorageMetrics(registry)
     const log = createCapturingLogger({ env: 'test', version: 'test' })
     const memory = createMemoryStore({ baseUrl: 'http://localhost:8080' })
-    const secretish = 'X-Amz-Signature=abcdef0123456789'
+    const secretish = 'X-Amz-Signature=abcdef0123456789' // gitleaks:allow: a test value, not a secret (OPS-05)
     const failing: ObjectStore = { ...memory, head: async () => Promise.reject(new ObjectStoreUnavailableError('head', 'objects', `NoSuchBucket https://s3.example.com/b?${secretish}`)) }
     const store = instrumentStore(failing, { metrics, log: log.logger, bucketNames: { objects: 'acme-objects', exports: 'acme-exports' } })
     const k = key()

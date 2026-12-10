@@ -4,6 +4,8 @@
  * are platform-client's `FLAG_KEYS`. Each rule is shown failing on a fixture.
  */
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES } from '@nexgile/platform-client'
 import { getAllChannelValues } from '@nexgile/shared/protocol'
 import { channelGates, definitionProblems, expiredFlags, FLAGS, MAX_FLAG_DAYS, REGISTERED_KEYS, routeGates, SPECS_ROUTE_IDS, type FlagDefinition } from '../registry.ts'
@@ -33,9 +35,58 @@ describe('the registry', () => {
     const channels = channelGates()
     expect(routes.get('workspaces.create')).toEqual(['cloud.workspace.create'])
     expect(SPECS_ROUTE_IDS.length).toBeGreaterThan(10)
-    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id)).toEqual(['specs.enabled'])
+    // SAG-01: creating an agent job is also behind its own kill switch; SPC-13: so is starting an export (downloads are
+    // not); HND-02: so is Run in cloud (reading and stopping runs are not); SPC-17: an attachment upload is behind
+    // OPS-16's cloud.uploads (reading attachments is not); SAG-02: adding knowledge files is behind specs.knowledge; SPC-09:
+    // checking links and searching repository paths are behind specs.repo_sync
+    const own: Record<string, string> = {
+      'specs.agentJobs.create': 'specs.agent_drafting',
+      // SAG-09: starting an Ask the agent chat and sending a message (reading, applying and deleting are not)
+      'specs.agentChats.create': 'specs.agent_chat',
+      'specs.agentChats.send': 'specs.agent_chat',
+      'specs.exports.create': 'specs.repo_sync',
+      'specs.imports.create': 'specs.repo_sync',
+      'specs.imports.apply': 'specs.repo_sync',
+      'specs.cloudRuns.create': 'specs.run_in_cloud',
+      'specs.attachments.create': 'cloud.uploads',
+      // SAG-02: uploads, notes and retries of knowledge files (list, search, download and delete are not)
+      'specs.knowledge.org.upload': 'specs.knowledge',
+      'specs.knowledge.project.upload': 'specs.knowledge',
+      'specs.knowledge.org.createNote': 'specs.knowledge',
+      'specs.knowledge.project.createNote': 'specs.knowledge',
+      'specs.knowledge.retry': 'specs.knowledge',
+      'specs.knowledge.links.workItem.create': 'specs.knowledge',
+      'specs.knowledge.links.document.create': 'specs.knowledge',
+      // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
+      'specs.feedback.publicForm': 'specs.feedback_form',
+      'specs.feedback.publicSubmit': 'specs.feedback_form',
+      'specs.feedback.addAttachment': 'cloud.uploads',
+      // SAG-04: creating, turning on and running an automation (reading, editing, turning off and pausing are not)
+      'specs.automations.create': 'specs.automations',
+      'specs.automations.enable': 'specs.automations',
+      'specs.automations.runNow': 'specs.automations',
+      // SPC-09: "Check again" and the path picker read GitHub, behind the same switch as SPC-13's exports
+      'specs.designDocs.check': 'specs.repo_sync',
+      'specs.designDocs.paths': 'specs.repo_sync',
+    }
+    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
-    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['fileTransfers.create', 'workspaces.create'])
+    // SAG-07: Rebuild index is behind the code index's kill switch
+    expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
+    // SAG-03: publishing and installing library skills are behind the Skills Library's kill switch (browsing, review,
+    // deprecation and uninstalling are not; the lists answer revision `disabled` instead)
+    for (const id of ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall']) {
+      expect(routes.get(id)).toEqual(['specs.skills_library'])
+    }
+    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual([
+      'fileTransfers.create',
+      'skills.library.meInstall',
+      'skills.library.publish',
+      'skills.library.publishFromWorkspace',
+      'skills.library.workspaceInstall',
+      'workspaces.codeIndex.rebuild',
+      'workspaces.create',
+    ])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
@@ -62,11 +113,11 @@ describe('the registry', () => {
   })
 
   test('the runner reads the same key strings (every *_FEATURE constant in its sources; platform-api does not import the runner)', async () => {
-    const dir = new URL('../../../../cloud-runner/src/', import.meta.url).pathname
+    const dir = fileURLToPath(new URL('../../../../cloud-runner/src/', import.meta.url))
     const keys: string[] = []
     for (const file of new Bun.Glob('**/*.ts').scanSync({ cwd: dir })) {
       if (file.includes('__tests__') || file.endsWith('.test.ts')) continue
-      const text = await Bun.file(`${dir}${file}`).text()
+      const text = await Bun.file(join(dir, file)).text()
       keys.push(...[...text.matchAll(/_FEATURE = '([^']+)'/g)].map((m) => m[1]!))
     }
     // RUN-06's browser, RUN-08's scheduler, RUN-07's terminals and RUN-11's sign-in, at least

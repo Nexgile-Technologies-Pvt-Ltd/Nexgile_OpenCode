@@ -64,6 +64,15 @@ describe('writing and reading', () => {
     expect(bundle.snapshot).toEqual({ series: { signups: [{ t: 1, v: 2 }] } })
   })
 
+  it('#550: carries how many rows stayed with the sender as a count only, and drops a count that does not read', () => {
+    const files = unzipSync(buildArtifactBundle({ record: { ...RECORD, rowsLeftOut: 3 }, content: CONTENT, sentAt: '2026-11-20T10:00:00.000Z' }))
+    expect(readArtifactBundle(zipSync(files)).record.rowsLeftOut).toBe(3)
+    for (const bad of [0, -2, 1.5, '3', null, { rows: 3 }]) {
+      const record = strToU8(JSON.stringify({ ...RECORD, rowsLeftOut: bad }))
+      expect(readArtifactBundle(zipSync({ ...files, 'artifact.json': record })).record).toEqual(RECORD)
+    }
+  })
+
   it('names the file after the artifact, without characters a file name cannot hold', () => {
     expect(artifactBundleFileName('Launch plan')).toBe('Launch plan.nexgile-artifact')
     expect(artifactBundleFileName('Q3: plan / "draft"')).toBe('Q3 plan draft .nexgile-artifact'.replace(' .', '.'))

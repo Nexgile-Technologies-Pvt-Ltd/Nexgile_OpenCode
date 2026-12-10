@@ -268,7 +268,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
   /** A class the server uploads, with the owner its rules ask for and a type it takes (a programming error otherwise). */
   const serverClass = (input: { class: ObjectClass; orgId: string | null; ownerUserId?: string; contentType: string }) => {
     const spec = specOf(input.class)
-    if (spec.uploadedBy !== 'server') throw new TypeError(`objects: class ${input.class} is uploaded by a browser (createUpload)`)
+    if (spec.uploadedBy === 'browser') throw new TypeError(`objects: class ${input.class} is uploaded by a browser (createUpload)`)
     const personal = input.class === 'personal_export'
     if (personal ? input.orgId !== null || !input.ownerUserId : !input.orgId) {
       throw new TypeError('objects: a personal_export has ownerUserId and no orgId; every other class has an orgId')
@@ -330,7 +330,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     if (object.state !== 'ready') throw notReady()
     const spec = specOf(object.class)
     // Without a version (a bucket without versioning), the stored object must still be the one that was checked.
-    if (!object.versionId && object.etag && spec.uploadedBy === 'browser') {
+    if (!object.versionId && object.etag && spec.uploadedBy !== 'server') {
       const head = await store.head(object.bucket, object.key)
       if (!head || head.etag !== object.etag) throw new ApiError('conflict', 'The object changed after it was checked.', { details: { reason: 'object_changed' } })
     }
@@ -363,7 +363,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const input = parsed.data
       if (input.orgId !== tx.orgId) throw new TypeError('objects: createUpload must run in the transaction of input.orgId')
       const spec = specOf(input.class)
-      if (spec.uploadedBy !== 'browser') throw new TypeError(`objects: class ${input.class} is uploaded by the server (putFromServer)`)
+      if (spec.uploadedBy === 'server') throw new TypeError(`objects: class ${input.class} is uploaded by the server (putFromServer)`)
       if (input.sizeBytes > spec.maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes: spec.maxBytes } })
       const mediaType = mediaTypeOf(input.contentType)
       if (!mediaType || mediaType !== input.contentType.trim().toLowerCase() || !acceptsType(spec, mediaType)) {
@@ -395,7 +395,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
     async complete(tx, objectId, userId) {
       const object = await selectObject(tx, { id: objectId, orgId: tx.orgId, forUpdate: true })
-      if (!object || object.createdBy !== userId || classes[object.class]?.uploadedBy !== 'browser') throw notFound()
+      if (!object || object.createdBy !== userId || classes[object.class]?.uploadedBy === 'server') throw notFound()
       if (object.state !== 'pending') return { id: object.id, state: object.state }
       await tx.sql`update objects set state = 'verifying', verifying_since = ${new Date(now())} where id = ${objectId} and state = 'pending'`
       await queue.enqueue({ kind: VERIFY_JOB, payload: { object_id: objectId }, dedupeKey: `${VERIFY_JOB}:${objectId}` }, tx)

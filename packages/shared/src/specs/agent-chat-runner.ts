@@ -1,0 +1,202 @@
+/**
+ * SAG-09 step 3: what platform-api sends a project's agent runner for one Ask the agent turn, and what the runner
+ * pushes back. The runner's side is `packages/server-core/src/handlers/rpc/spec-agent-chat.ts`; platform-api's is
+ * `apps/platform-api/src/specs/agent-chat/turns.ts`.
+ *
+ * - `specs:agentChatSend(workspaceId, SpecAgentChatRequest)` → `SpecAgentChatStart` once the turn runs. The runner
+ *   keeps a chat's session for `idleMs` after its last turn (30 minutes): a follow-up then gets `followUp` (the
+ *   question alone) in the same session; otherwise a new session gets `prompt` (instructions, the earlier
+ *   conversation and the question). Both are built by platform-api (`agent-chat-prompt.ts`), never by the runner.
+ * - With `mcp`, the runner first checks that `mcp.url` answers with the token (an MCP `initialize`); when it does not
+ *   (the egress host is blocked, `/mcp` is down or turned off), or without `mcp` (OPS-16's `specs.mcp` is off), the turn
+ *   runs with no source and `promptWithoutTools` (the documents inline, and the note that the tools were not reachable),
+ *   and its events say `toolsUnreachable`.
+ * - `specs:agentChatCancel(workspaceId, chatId)` → `{ stopped }`.
+ * - The push `specs:agentChatEvent(workspaceId, SpecAgentChatEvent)` goes to the connection that asked only: `delta`
+ *   (text to append, at most every 100 ms), then one `done` (the whole final answer) or `error`.
+ *
+ * Pure, browser-safe. Tokens and texts are never logged by either side.
+ */
+
+/** A turn stops at this cost (US dollars) at the most. */
+export const SPEC_AGENT_CHAT_MAX_COST_USD_LIMIT = 100;
+export const SPEC_AGENT_CHAT_TIMEOUT_MS_MIN = 1_000;
+export const SPEC_AGENT_CHAT_TIMEOUT_MS_MAX = 3_600_000;
+/** The longest prompt the runner accepts (characters): the instructions, 120,000 characters of documents and 50,000 of history fit. */
+export const SPEC_AGENT_CHAT_PROMPT_MAX_CHARS = 400_000;
+/** A session is kept this long after its last turn by default (SAG-09 step 3). */
+export const SPEC_AGENT_CHAT_IDLE_MS = 30 * 60_000;
+export const SPEC_AGENT_CHAT_IDLE_MS_MIN = 1_000;
+/** The longest final answer the runner sends back (characters); the platform keeps 20,000. */
+export const SPEC_AGENT_CHAT_REPLY_MAX_CHARS = 100_000;
+/** Repositories a turn reports the commit of (PLT-07's limit of an agent workspace). */
+export const SPEC_AGENT_CHAT_REPOSITORIES_MAX = 5;
+
+export interface SpecAgentChatRequest {
+  chatId: string;
+  /** The agent's answer this turn fills. */
+  messageId: string;
+  /** A new session's message, with the tools reachable. */
+  prompt: string;
+  /** A new session's message without the tools: the documents inline and the note that the tools were not reachable. */
+  promptWithoutTools: string;
+  /** The question alone, for a session that still holds the chat. */
+  followUp: string;
+  /** The Specs MCP server and the asking person's short-lived `specs:read` token; absent when the tools are off. */
+  mcp?: { url: string; token: string };
+  maxCostUsd: number;
+  timeoutMs: number;
+  /** The checkouts folder the agent may read (Explore mode); absent when the project has no repository. */
+  workingDirectory?: string;
+  /** `owner/name` of the repositories under `workingDirectory` whose commit the answer's code links use. */
+  repositories?: string[];
+  llmConnection?: string;
+  model?: string;
+  /** How long the session is kept after this turn (tests pass a short one). */
+  idleMs?: number;
+}
+
+export interface SpecAgentChatStart {
+  sessionId: string;
+  /** The session already held the chat (the turn got `followUp`). */
+  continued: boolean;
+  /** The Specs MCP tools answered: the session has its one source. */
+  toolsReachable: boolean;
+}
+
+export type SpecAgentChatError = 'cost_limit' | 'timeout' | 'canceled' | 'turn_failed';
+
+export interface SpecAgentChatUsage {
+  inputTokens: number;
+  outputTokens: number;
+  /** This turn's cost (a kept session's earlier turns are not counted again). */
+  costUsd: number;
+  model?: string;
+  /** Tool calls the agent made in this turn. */
+  toolCalls: number;
+}
+
+export interface SpecAgentChatEvent {
+  chatId: string;
+  messageId: string;
+  kind: 'delta' | 'done' | 'error';
+  /** Each event of a turn has the next number, from 1. */
+  seq: number;
+  /** `delta`: text to append to the answer so far. `done`: the whole final answer. */
+  text?: string;
+  /** `error`: why the turn ended. */
+  error?: SpecAgentChatError;
+  /** `error`: a short code, never text from the model or a document. */
+  detail?: string;
+  /** `done` and `error`. */
+  usage?: SpecAgentChatUsage;
+  /** `done` and `error`: the turn ran without the Specs tools. */
+  toolsUnreachable?: boolean;
+  /** `done`: the commit each repository of the request was at (`owner/name` → 40 hex), when it could be read. */
+  commits?: Record<string, string>;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'llmConnection', 'model', 'idleMs']);
+
+function text(v: unknown, name: string, max: number): string {
+  if (typeof v !== 'string' || !v.trim() || v.length > max) throw new TypeError(`${name} must be 1 to ${max.toLocaleString('en-US')} characters`);
+  return v;
+}
+
+/** The request after checking each field; throws a `TypeError` naming the first bad one (never its value). */
+export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('agent chat request must be an object');
+  const v = value as Record<string, unknown>;
+  const extra = Object.keys(v).find((k) => !KNOWN.has(k));
+  if (extra) throw new TypeError(`agent chat request has an unknown field: ${extra.slice(0, 40)}`);
+  if (typeof v.chatId !== 'string' || !UUID.test(v.chatId)) throw new TypeError('chatId must be a UUID');
+  if (typeof v.messageId !== 'string' || !UUID.test(v.messageId)) throw new TypeError('messageId must be a UUID');
+  const prompt = text(v.prompt, 'prompt', SPEC_AGENT_CHAT_PROMPT_MAX_CHARS);
+  const promptWithoutTools = text(v.promptWithoutTools, 'promptWithoutTools', SPEC_AGENT_CHAT_PROMPT_MAX_CHARS);
+  const followUp = text(v.followUp, 'followUp', SPEC_AGENT_CHAT_PROMPT_MAX_CHARS);
+  let mcp: SpecAgentChatRequest['mcp'];
+  if (v.mcp !== undefined) {
+    const m = v.mcp as Record<string, unknown> | null;
+    if (!m || typeof m !== 'object' || Array.isArray(m)) throw new TypeError('mcp must be an object');
+    const extraKey = Object.keys(m).find((k) => k !== 'url' && k !== 'token');
+    if (extraKey) throw new TypeError(`mcp has an unknown field: ${extraKey.slice(0, 40)}`);
+    let url: URL;
+    try {
+      url = new URL(String(m.url));
+    } catch {
+      throw new TypeError('mcp.url must be an http(s) address');
+    }
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password || String(m.url).length > 2048) throw new TypeError('mcp.url must be an http(s) address');
+    if (typeof m.token !== 'string' || !/^[\x21-\x7e]{16,512}$/.test(m.token)) throw new TypeError('mcp.token must be a token');
+    mcp = { url: String(m.url), token: m.token };
+  }
+  if (typeof v.maxCostUsd !== 'number' || !Number.isFinite(v.maxCostUsd) || v.maxCostUsd <= 0 || v.maxCostUsd > SPEC_AGENT_CHAT_MAX_COST_USD_LIMIT) {
+    throw new TypeError('maxCostUsd must be above 0 and at most 100');
+  }
+  if (typeof v.timeoutMs !== 'number' || !Number.isInteger(v.timeoutMs) || v.timeoutMs < SPEC_AGENT_CHAT_TIMEOUT_MS_MIN || v.timeoutMs > SPEC_AGENT_CHAT_TIMEOUT_MS_MAX) {
+    throw new TypeError('timeoutMs must be a whole number from 1,000 to 3,600,000');
+  }
+  if (v.workingDirectory !== undefined && (typeof v.workingDirectory !== 'string' || !v.workingDirectory.startsWith('/') || v.workingDirectory.length > 1000 || v.workingDirectory.includes('\0'))) {
+    throw new TypeError('workingDirectory must be an absolute path');
+  }
+  let repositories: string[] | undefined;
+  if (v.repositories !== undefined) {
+    if (!Array.isArray(v.repositories) || v.repositories.length > SPEC_AGENT_CHAT_REPOSITORIES_MAX) throw new TypeError(`repositories must be a list of at most ${SPEC_AGENT_CHAT_REPOSITORIES_MAX}`);
+    repositories = v.repositories.map((r) => {
+      if (typeof r !== 'string' || !REPOSITORY.test(r) || r.split('/').some((p) => p === '.' || p === '..')) throw new TypeError('repositories must be owner/name');
+      return r;
+    });
+    if (repositories.length > 0 && v.workingDirectory === undefined) throw new TypeError('repositories need a workingDirectory');
+  }
+  for (const name of ['llmConnection', 'model'] as const) {
+    const s = v[name];
+    if (s !== undefined && (typeof s !== 'string' || !s || s.length > 200)) throw new TypeError(`${name} must be 1 to 200 characters`);
+  }
+  if (v.idleMs !== undefined && (typeof v.idleMs !== 'number' || !Number.isInteger(v.idleMs) || v.idleMs < SPEC_AGENT_CHAT_IDLE_MS_MIN || v.idleMs > SPEC_AGENT_CHAT_IDLE_MS)) {
+    throw new TypeError('idleMs must be a whole number from 1,000 to 1,800,000');
+  }
+  return {
+    chatId: v.chatId.toLowerCase(),
+    messageId: v.messageId.toLowerCase(),
+    prompt,
+    promptWithoutTools,
+    followUp,
+    ...(mcp ? { mcp } : {}),
+    maxCostUsd: v.maxCostUsd,
+    timeoutMs: v.timeoutMs,
+    ...(v.workingDirectory !== undefined ? { workingDirectory: v.workingDirectory as string } : {}),
+    ...(repositories ? { repositories } : {}),
+    ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
+    ...(v.model !== undefined ? { model: v.model as string } : {}),
+    ...(v.idleMs !== undefined ? { idleMs: v.idleMs as number } : {}),
+  };
+}
+
+/** The value of a `specs:agentChatEvent` push: `(workspaceId, event)` from a runner, or the event itself; null when it is not one. */
+export function specAgentChatEventOf(value: unknown): SpecAgentChatEvent | null {
+  const v = Array.isArray(value) ? value[value.length - 1] : value;
+  if (!v || typeof v !== 'object') return null;
+  const e = v as Partial<SpecAgentChatEvent>;
+  if (typeof e.chatId !== 'string' || typeof e.messageId !== 'string' || typeof e.seq !== 'number') return null;
+  if (e.kind !== 'delta' && e.kind !== 'done' && e.kind !== 'error') return null;
+  if (e.text !== undefined && typeof e.text !== 'string') return null;
+  return e as SpecAgentChatEvent;
+}
+
+/**
+ * The source a chat's session reads the Specs MCP server through, one per chat: the id's last 12 hex digits, its
+ * random part (a UUIDv7 starts with its time, so two chats started in the same minute share their first 8).
+ */
+export function specAgentChatSourceSlug(chatId: string): string {
+  if (!UUID.test(chatId)) throw new TypeError('chatId must be a UUID');
+  return `specs-chat-${chatId.slice(-12).toLowerCase()}`;
+}
+
+/**
+ * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
+ * app to `mcp__<slug>__`): only tools whose name starts with a read verb. HND-01's tool list for the client
+ * `nexgile-specs-agent` and the token's `specs:read` refuse the rest anyway.
+ */
+export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = ['(?<=__)list_[a-z_]+$', '(?<=__)get_[a-z_]+$', '(?<=__)read_[a-z_]+$', '(?<=__)search_[a-z_]+$'];

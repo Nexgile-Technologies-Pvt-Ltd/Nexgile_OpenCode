@@ -13,7 +13,7 @@ import { createLineFilter, redactLine } from '../log-filter.ts'
 import { parseFlags } from '../flags.ts'
 import { stackPaths } from '../paths.ts'
 import { STACK_PORTS } from '../ports.ts'
-import { DEV_SERVICES, planService, platformApiWithheld, runnerEnv, serviceById, startOrder, type DevContext, type DevService } from '../services.ts'
+import { DEV_SERVICES, WEB_DIST_START_TIMEOUT_MS, planService, platformApiWithheld, runnerEnv, serviceById, startHealth, startOrder, type DevContext, type DevService } from '../services.ts'
 import { checkHealth, inheritedEnv, startService, waitHealthy } from '../processes.ts'
 
 const SUPERVISOR = resolve(import.meta.dir, '..', 'run-service.ts')
@@ -49,7 +49,7 @@ const plan = (id: DevService['id'], c: DevContext) => planService(serviceById(id
 describe('dependency order', () => {
   it('starts every service after the services it depends on, in waves', () => {
     expect(startOrder(DEV_SERVICES)).toEqual([
-      ['fake-github', 'fake-llm', 'dev-oidc'],
+      ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'dev-oidc'],
       ['platform-api', 'runner'],
       ['web', 'webhook-proxy', 'container-gateway'],
     ])
@@ -94,12 +94,40 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('runner', ctx(root))).toEqual({ kind: 'package', cwd: join(root, 'apps/cloud-runner'), command: ['bun', 'run', 'dev'] })
   })
 
+  it('the runner is started once /ready answers 200: /health answers from process start, before its socket listens', async () => {
+    // The runner's health listener (apps/cloud-runner/src/health.ts) as it answers during start-up: /health 200
+    // at once, /ready 503 until bootstrap and the session manager are done. The seeds connect to the runner's
+    // WebSocket right after this check (runner-fake-llm), so a check of /health let them in too early (#396).
+    let ready = false
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(req) {
+        const path = new URL(req.url).pathname
+        if (path === '/health') return Response.json({ status: 'ok' })
+        if (path === '/ready') return ready ? Response.json({ status: 'ok' }) : Response.json({ status: 'not_ready', failing: ['bootstrap'] }, { status: 503 })
+        return new Response(null, { status: 404 })
+      },
+    })
+    try {
+      const health = serviceById('runner').health({ ...DEFAULT_ENV, NEXGILE_DEV_RUNNER_HEALTH_PORT: String(server.port) })!
+      expect(health).toEqual({ url: `http://127.0.0.1:${server.port}/ready`, expectStatus: 200, timeoutMs: 120_000 })
+      expect(await waitHealthy({ ...health, timeoutMs: 600 }, { exitCode: null }, 50)).toEqual({ ok: false, reason: `no healthy answer from ${health.url} within 1 s (answered 503)` })
+      setTimeout(() => { ready = true }, 300)
+      expect(await waitHealthy(health, { exitCode: null }, 50)).toEqual({ ok: true })
+    } finally {
+      server.stop(true)
+    }
+  })
+
   it('a helper is skipped until its file exists', () => {
     expect(plan('dev-oidc', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by PLT-03)' })
     expect(plan('fake-github', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by OPS-01)' })
-    const root = checkout({ 'apps/platform-api/scripts/dev-oidc.ts': '', 'infra/dev/fake-llm.ts': '' })
+    expect(plan('fake-oauth-mcp', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by WEB-16)' })
+    const root = checkout({ 'apps/platform-api/scripts/dev-oidc.ts': '', 'infra/dev/fake-llm.ts': '', 'infra/dev/fake-oauth-mcp.ts': '' })
     expect(plan('dev-oidc', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'apps/platform-api/scripts/dev-oidc.ts', '--port', '9400', '--users', 'infra/dev/seed/users.json'] })
     expect(plan('fake-llm', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'infra/dev/fake-llm.ts', '--port', '4120'] })
+    expect(plan('fake-oauth-mcp', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'infra/dev/fake-oauth-mcp.ts', '--port', '4130'] })
   })
 
   it('flags turn services off or change how they start', () => {
@@ -109,7 +137,47 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('fake-github', ctx(root))).toMatchObject({ kind: 'command', command: ['bun', '--watch', 'infra/dev/fake-github/server.ts', '--port', '4110', '--tls-port', '4112', '--data-dir', join(root, 'infra', '.data'), '--webhook-target', 'http://127.0.0.1:4100/api/v1/webhooks/github'] })
     expect(plan('web', ctx(root, ['up', '--web=dist']))).toEqual({ kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' })
     const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
-    expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'] })
+    expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS })
+  })
+
+  it("RUN-19: the fake GitLab starts with --gitlab=fake only, over HTTPS on 4111, and platform-api and the runner trust it", () => {
+    const root = checkout({ 'infra/dev/fake-gitlab/server.ts': '' })
+    expect(plan('fake-gitlab', ctx(root))).toEqual({ kind: 'skip', reason: 'not started (without --gitlab=fake)' })
+    expect(plan('fake-gitlab', ctx(checkout(), ['up', '--gitlab=fake']))).toEqual({ kind: 'skip', reason: 'skipped (added by RUN-19)' })
+    const on = ctx(root, ['up', '--gitlab=fake'])
+    expect(plan('fake-gitlab', on)).toEqual({ kind: 'command', cwd: root, command: ['bun', '--watch', 'infra/dev/fake-gitlab/server.ts', '--port', '4111', '--data-dir', join(root, 'infra', '.data')] })
+    expect(serviceById('fake-gitlab').secretFiles!(on)).toEqual([join(root, 'infra', '.data', 'fake-gitlab', 'token')])
+    const ca = join(root, 'infra', '.data', 'fake-gitlab', 'tls', 'cert.pem')
+    // PLT-06 connects https:// hosts only and refuses private addresses unless allowed
+    expect(serviceById('platform-api').env(on)).toMatchObject({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '127.0.0.1/32', NODE_EXTRA_CA_CERTS: ca })
+    expect(serviceById('platform-api').env({ ...on, env: { ...on.env, PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' } }).PLATFORM_ALLOW_PRIVATE_GIT_HOSTS).toBe('10.0.0.0/8,127.0.0.1/32')
+    // the runner: its API calls trust the certificate; Git trusts it for the fake's address only
+    expect(runnerEnv(on)).toMatchObject({ NODE_EXTRA_CA_CERTS: ca, NEXGILE_DEV_GITLAB_HOST: 'localhost:4111', NEXGILE_DEV_GITLAB_CA_FILE: ca })
+    expect(runnerEnv(on)).not.toHaveProperty('GIT_CONFIG_COUNT')
+    expect(runnerEnv({ ...on, env: { ...on.env, NEXGILE_DEV_GITLAB_PORT: '4211' } }).NEXGILE_DEV_GITLAB_HOST).toBe('localhost:4211')
+    // without the flag nothing changes
+    for (const key of ['PLATFORM_ALLOW_PRIVATE_GIT_HOSTS', 'NODE_EXTRA_CA_CERTS']) expect(serviceById('platform-api').env(ctx(root))).not.toHaveProperty(key)
+    for (const key of ['NODE_EXTRA_CA_CERTS', 'NEXGILE_DEV_GITLAB_HOST', 'NEXGILE_DEV_GITLAB_CA_FILE']) expect(runnerEnv(ctx(root))).not.toHaveProperty(key)
+    expect(() => parseFlags(['up', '--gitlab=real'])).toThrow('--gitlab takes fake or off (got "real")')
+    expect(parseFlags(['up']).gitlab).toBe('off')
+  })
+
+  it('--web=dist may take minutes to answer, because it builds the app first; every other start keeps its own wait', () => {
+    // `vite build` plus the frames build took 90 to 115 s on 4 cores (GitHub's runners, a cloud container):
+    // Cloud CI's security job stopped at the dev server's 90 s on every run of 2026-12-02.
+    const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
+    const web = serviceById('web')
+    expect(startHealth(web, plan('web', ctx(withDist)), DEFAULT_ENV)).toEqual({ url: 'http://127.0.0.1:5180/', expectStatus: 200, timeoutMs: 90_000 })
+    expect(startHealth(web, plan('web', ctx(withDist, ['up', '--web=dist'])), DEFAULT_ENV)).toEqual({ url: 'http://127.0.0.1:5180/', expectStatus: 200, timeoutMs: WEB_DIST_START_TIMEOUT_MS })
+    expect(WEB_DIST_START_TIMEOUT_MS).toBeGreaterThanOrEqual(300_000)
+    const all = checkout({
+      'apps/web/package.json': pkg({ dev: 'vite' }), 'apps/platform-api/package.json': pkg({ dev: 'x' }), 'apps/cloud-runner/package.json': pkg({ dev: 'x' }),
+      'infra/dev/fake-github/server.ts': '', 'infra/dev/fake-llm.ts': '', 'infra/dev/fake-oauth-mcp.ts': '', 'apps/platform-api/scripts/dev-oidc.ts': '',
+    })
+    for (const service of DEV_SERVICES) {
+      const p = planService(service, ctx(all))
+      if (p.kind !== 'skip') expect(startHealth(service, p, DEFAULT_ENV)).toEqual(service.health(DEFAULT_ENV))
+    }
   })
 })
 
@@ -210,10 +278,14 @@ describe('ports and health', () => {
 
   // In a bun of its own: in the whole run, Bun 1.3.10 on macOS crashed in this test's sockets (a socket poll used
   // after it was freed, in us_internal_dispatch_ready_poll), as it did on Windows; alone it never has (DSK-06, DSK-12)
-  it('a health probe reads the status line, and fails on a silent, closed or non-HTTP listener', async () => {
+  it('a health probe reads the status line, and fails on a silent, closed or non-HTTP listener; HTTPS on 127.0.0.1 only (RUN-19)', async () => {
+    const tlsDir = tempDir()
     const script = `
 const { createServer } = await import('node:net')
 const { probeStatus } = await import(${JSON.stringify(join(import.meta.dir, '..', 'processes.ts'))})
+const { ensureTlsCert } = await import(${JSON.stringify(join(import.meta.dir, '..', '..', '..', 'infra', 'dev', 'fake-github', 'tls.ts'))})
+const cert = ensureTlsCert(${JSON.stringify(tlsDir)})
+const tls = 'error' in cert ? null : Bun.serve({ port: 0, hostname: '127.0.0.1', tls: { cert: Bun.file(cert.certFile), key: Bun.file(cert.keyFile) }, fetch: () => new Response(null, { status: 200 }) })
 const listen = (onConnection) => new Promise((r) => {
   const server = createServer(onConnection)
   server.listen(0, '127.0.0.1', () => r({ port: server.address().port, close: () => server.close() }))
@@ -234,17 +306,24 @@ const result = {
   silent: await outcome(probeStatus('http://127.0.0.1:' + silent.port + '/', 300)),
   closes: await outcome(probeStatus('http://127.0.0.1:' + closes.port + '/', 2000)),
   notHttp: await outcome(probeStatus('http://127.0.0.1:' + notHttp.port + '/', 2000)),
-  https: await outcome(probeStatus('https://127.0.0.1:1/', 2000)),
+  https: await outcome(probeStatus('https://localhost:1/', 2000)),
+  tls: tls ? await outcome(probeStatus('https://127.0.0.1:' + tls.port + '/healthz', 2000)) : 'no openssl',
+  tlsAsHttp: tls ? await outcome(probeStatus('http://127.0.0.1:' + tls.port + '/healthz', 2000)) : 'no openssl',
 }
 console.log(JSON.stringify(result))
 http.stop(true)
+tls?.stop(true)
 for (const s of [silent, closes, notHttp]) s.close()
 process.exit(0)`
     const child = Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'pipe' })
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     expect({ code, err: code === 0 ? '' : err }).toEqual({ code: 0, err: '' })
     const result = JSON.parse(out.trim().split('\n').at(-1)!)
-    expect(result).toMatchObject({ ok: 204, missing: 404, silent: 'no answer within 300 ms', notHttp: 'the answer is not HTTP', https: 'https://127.0.0.1:1/ is not a plain HTTP address' })
+    expect(result).toMatchObject({ ok: 204, missing: 404, silent: 'no answer within 300 ms', notHttp: 'the answer is not HTTP', https: 'https://localhost:1/ is not a plain HTTP address' })
+    if (result.tls !== 'no openssl') {
+      expect(result.tls).toBe(200)
+      expect(result.tlsAsHttp).not.toBe(200)
+    }
     expect(result.closes).toMatch(/closed without an answer|ECONNRESET/)
   }, 30_000)
 
@@ -366,7 +445,7 @@ describe('runner environment', () => {
 })
 
 describe('token line filtered from logs', () => {
-  const secret = '0123456789abcdef0123456789abcdef0123456789abcdef'
+  const secret = '0123456789abcdef0123456789abcdef0123456789abcdef' // gitleaks:allow: a test value, not a secret (OPS-05)
 
   it('drops the stand-in token line and redacts the token anywhere else', () => {
     expect(redactLine(`NEXGILE_SERVER_TOKEN=${secret}`, [secret])).toBeNull()

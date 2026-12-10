@@ -214,7 +214,7 @@ tool_ok socat "socat -V | grep -m1 'socat version'"
 tool_ok uv "uv --version" "uv 0.10.6"
 tool_ok tini "tini --version"
 tool_ok vim "vim --version"
-tool_ok bun "bun --version" "1.3.10"
+tool_ok bun "bun --version" "1.4.4"
 # RUN-09: limit-run runs a command at nice 10, OOM score 1000 and the given process cap; the runner applies it
 limited="$(exsh '/opt/nexgile/bin/limit-run --nproc=100 sh -c "echo \$(nice) \$(cat /proc/self/oom_score_adj) \$(grep \"^Max processes\" /proc/self/limits | tr -s \" \" | cut -d \" \" -f 3,4)"' 2>&1)"
 if [ "$limited" = "10 1000 100 100" ]; then pass "limit-run: nice 10, oom_score_adj 1000, 100 processes"; else fail "limit-run gave '$limited', not '10 1000 100 100'"; fi
@@ -226,20 +226,26 @@ if [ -z "$setuid" ]; then pass "no setuid or setgid file (find / -xdev -perm /60
 if exsh 'test ! -e /etc/nexgile/managed-settings.json'; then pass "no /etc/nexgile/managed-settings.json"; else fail "/etc/nexgile/managed-settings.json exists"; fi
 
 # Files that could hold a secret. A .pem holding only certificates (a public CA bundle, such as certifi's) is no secret.
-suspects="$(exsh "find /app /opt /usr/share/doc/nexgile-runner \\( -name '.env*' -o -name '*.pem' -o -name 'id_rsa*' -o -name '*.key' \\) -type f 2> /dev/null | while read -r f; do case \"\$f\" in *.pem) if grep -q 'PRIVATE KEY' \"\$f\" || ! grep -q 'BEGIN CERTIFICATE' \"\$f\"; then echo \"\$f\"; fi ;; *) echo \"\$f\" ;; esac; done")"
+suspects="$(exsh "find /app /opt /usr/share/doc/nexgile \\( -name '.env*' -o -name '*.pem' -o -name 'id_rsa*' -o -name '*.key' \\) -type f 2> /dev/null | while read -r f; do case \"\$f\" in *.pem) if grep -q 'PRIVATE KEY' \"\$f\" || ! grep -q 'BEGIN CERTIFICATE' \"\$f\"; then echo \"\$f\"; fi ;; *) echo \"\$f\" ;; esac; done")"
 bundles="$(exsh "find /app /opt -name '*.pem' -type f 2> /dev/null | wc -l" | tr -d ' ')"
-if [ -z "$suspects" ]; then pass "no .env, private key, id_rsa or .key file in /app /opt /usr/share/doc/nexgile-runner ($bundles certificate-only .pem bundles)"; else fail "files that may hold a secret: $(echo "$suspects" | tr '\n' ' ')"; fi
+if [ -z "$suspects" ]; then pass "no .env, private key, id_rsa or .key file in /app /opt /usr/share/doc/nexgile ($bundles certificate-only .pem bundles)"; else fail "files that may hold a secret: $(echo "$suspects" | tr '\n' ' ')"; fi
 if exsh 'test ! -e /app/.git'; then pass "no /app/.git"; else fail "/app/.git exists"; fi
 
 licences_ok=1
 for f in LICENSE NOTICE TRADEMARK.md; do
   want="$(sha256 "$f")"
-  for dir in /app /usr/share/doc/nexgile-runner; do
+  for dir in /app /usr/share/doc/nexgile; do
     got="$(exsh "sha256sum '$dir/$f' 2> /dev/null | cut -d' ' -f1")"
     if [ "$got" != "$want" ]; then licences_ok=0; echo "  $dir/$f differs from the repository's $f"; fi
   done
 done
-if [ "$licences_ok" = 1 ]; then pass "LICENSE, NOTICE and TRADEMARK.md in /app and /usr/share/doc/nexgile-runner equal the repository's"; else fail "licence files missing or different"; fi
+if [ "$licences_ok" = 1 ]; then pass "LICENSE, NOTICE and TRADEMARK.md in /app and /usr/share/doc/nexgile equal the repository's"; else fail "licence files missing or different"; fi
+# OPS-14: the third-party list names the Claude Agent SDK (its licence text with it) and ends with the Debian packages
+if exsh "grep -qx 'Package: @anthropic-ai/claude-agent-sdk' /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt && grep -q '^Debian packages: [1-9]' /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt"; then
+  pass "/usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt lists the Claude Agent SDK and the Debian packages"
+else
+  fail "/usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt is missing, or does not list the Claude Agent SDK and the Debian packages"
+fi
 
 if exsh 'test -s /app/apps/electron/dist/resources/artifact-kit/app/react.mjs'; then pass "artifact kit app module dist/resources/artifact-kit/app/react.mjs"; else fail "artifact kit app module missing"; fi
 

@@ -1,0 +1,91 @@
+/**
+ * What the Specs pages show to whom (SPC-16 "Role-aware UI"). The pages never decide access: they mirror the
+ * project's `allowed` (SPC-01's answer for the person) and PLT-04's `ROLE_ACTIONS` for the organisation, and the
+ * server decides every request.
+ *
+ * - New project: organisation owners, admins and editors (`specs.project.create`); never the view-only role.
+ * - Settings tabs: Members for everyone who can see the project (without controls unless `members.manage`); General
+ *   with `project.manage`; Repositories with `repositories.manage`; Drift checks (SAG-06) for everyone who can see the
+ *   project (its settings without controls unless `project.manage`); Feedback form (SAG-05) for Editors and above. A
+ *   tab the person may not see is the not-found page, as WEB-01's for anything else.
+ * - Member rows: role and Remove with `members.manage`; the owner role (giving it, or changing an owner) only for a
+ *   project owner (SPC-01's `owner_role_needs_owner`). The last owner is left to the server (409 `last_owner`).
+ * - "Invite someone": organisation owners and admins (`member.invite`).
+ */
+import { roleAllows, SPECS_ROLES, type OrgRole, type SpecProjectDetail, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
+import type { SettingsTab } from './paths'
+
+/** SAG-05: the project roles that triage feedback (the server's `feedback.triage`; `feedback/model.ts` `mayTriage`). */
+export const FEEDBACK_TRIAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
+
+export function canCreateProject(orgRole: OrgRole): boolean {
+  return roleAllows(orgRole, 'specs.project.create')
+}
+
+/** The organisation's Invite (WEB-07's Members page, `#invite`). */
+export function canInviteToOrg(orgRole: OrgRole): boolean {
+  return roleAllows(orgRole, 'member.invite')
+}
+
+export type ProjectRights = Pick<SpecProjectDetail, 'allowed' | 'myRole'>
+
+export function projectAllows(project: Pick<SpecProjectDetail, 'allowed'>, action: SpecsAction): boolean {
+  return project.allowed.includes(action)
+}
+
+/** The settings tabs the person may open, in order. */
+export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> & Partial<Pick<SpecProjectDetail, 'myRole'>>): SettingsTab[] {
+  const tabs: SettingsTab[] = []
+  if (projectAllows(project, 'project.manage')) tabs.push('general')
+  if (projectAllows(project, 'project.view')) tabs.push('members')
+  if (projectAllows(project, 'repositories.manage')) tabs.push('repositories')
+  // SPC-12: the switches need project.manage, Re-scan repositories.manage
+  if (projectAllows(project, 'project.manage') || projectAllows(project, 'repositories.manage')) tabs.push('pull-requests')
+  // SAG-06: the list reads with project.view, the settings and Retry need project.manage
+  if (projectAllows(project, 'project.view')) tabs.push('drift-checks')
+  // SAG-05: the public form is set by the people who triage feedback (the server's `feedback.triage`)
+  if (project.myRole && FEEDBACK_TRIAGERS.includes(project.myRole)) tabs.push('feedback-form')
+  return tabs
+}
+
+export interface MemberControls {
+  /** The roles the row's select offers (its own role included); empty: the role is shown as text. */
+  roleOptions: readonly SpecsRole[]
+  canRemove: boolean
+}
+
+const NONE: MemberControls = { roleOptions: [], canRemove: false }
+
+/** The controls of one member's row for the person looking (`viewer`, the project's answer for them). */
+export function memberControls(viewer: ProjectRights, member: { role: SpecsRole }): MemberControls {
+  if (!projectAllows(viewer, 'members.manage')) return NONE
+  const owner = viewer.myRole === 'owner'
+  // Only a project owner gives the owner role or changes an owner's role (SPC-01)
+  if (member.role === 'owner' && !owner) return NONE
+  return { roleOptions: SPECS_ROLES.filter(role => owner || role !== 'owner'), canRemove: true }
+}
+
+/** The roles Add member offers. */
+export function addableRoles(viewer: ProjectRights): readonly SpecsRole[] {
+  if (!projectAllows(viewer, 'members.manage')) return []
+  return SPECS_ROLES.filter(role => viewer.myRole === 'owner' || role !== 'owner')
+}
+
+/**
+ * How the organisation shapes a person's project role (SPC-01, docs/specs/roles.md): an organisation owner or admin
+ * acts as at least Admin on every project, the view-only role as at most Viewer.
+ */
+export type OrgRoleNote = 'orgOwner' | 'orgAdmin' | 'orgViewer' | null
+
+export function orgRoleNote(orgRole: OrgRole | undefined): OrgRoleNote {
+  switch (orgRole) {
+    case 'owner':
+      return 'orgOwner'
+    case 'admin':
+      return 'orgAdmin'
+    case 'viewer':
+      return 'orgViewer'
+    default:
+      return null
+  }
+}

@@ -1,0 +1,107 @@
+# OPS-17 step 4: the clean-up job, daily and by hand. For each of GCP, Azure and OCI: log in with the job's GitHub OIDC
+# token, keep the account's own budget (nexgile-conformance-account, which covers the account between runs and
+# whatever a run leaves), then delete what conformance runs left once their nexgile:expires has passed: a run whose
+# job died before its destroy. The logic is in scripts/ci/conformance-clean-up.ts; the setup is in
+# docs/cloud/infrastructure.md, "Conformance runs".
+#
+# The job shares each cloud's concurrency group with cloud-conformance.yml, so it never looks while a run is live.
+# dry_run lists what it would delete and changes nothing.
+name: Cloud conformance clean-up
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      cloud:
+        description: The cloud to clean up (all cleans the three)
+        type: choice
+        options: [all, gcp, azure, oci]
+        default: all
+      dry_run:
+        description: List what would be deleted; delete nothing and leave the budget as it is
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  clean-up:
+    name: Clean-up on ${{ matrix.cloud }}
+    # Not on forks: their scheduled runs have no environment
+    if: github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode'
+    strategy:
+      fail-fast: false
+      matrix:
+        cloud: ${{ fromJSON((github.event_name == 'schedule' || inputs.cloud == 'all') && '["gcp","azure","oci"]' || format('["{0}"]', inputs.cloud)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: conformance
+    # The conformance job's group: one of the two at a time per cloud, never cancelled
+    concurrency:
+      group: cloud-conformance-${{ matrix.cloud }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CLOUD: ${{ matrix.cloud }}
+      NEXGILE_CONFORMANCE_BUDGET_USD: ${{ vars.NEXGILE_CONFORMANCE_BUDGET_USD }}
+      NEXGILE_CONFORMANCE_ALERT_EMAILS: ${{ vars.NEXGILE_CONFORMANCE_ALERT_EMAILS }}
+      NEXGILE_CONFORMANCE_GCP_PROJECT: ${{ vars.NEXGILE_CONFORMANCE_GCP_PROJECT }}
+      NEXGILE_CONFORMANCE_GCP_WORKLOAD_PROVIDER: ${{ vars.NEXGILE_CONFORMANCE_GCP_WORKLOAD_PROVIDER }}
+      NEXGILE_CONFORMANCE_GCP_SERVICE_ACCOUNT: ${{ vars.NEXGILE_CONFORMANCE_GCP_SERVICE_ACCOUNT }}
+      NEXGILE_CONFORMANCE_AZURE_TENANT_ID: ${{ vars.NEXGILE_CONFORMANCE_AZURE_TENANT_ID }}
+      NEXGILE_CONFORMANCE_AZURE_SUBSCRIPTION_ID: ${{ vars.NEXGILE_CONFORMANCE_AZURE_SUBSCRIPTION_ID }}
+      NEXGILE_CONFORMANCE_AZURE_CLIENT_ID: ${{ vars.NEXGILE_CONFORMANCE_AZURE_CLIENT_ID }}
+      NEXGILE_CONFORMANCE_AZURE_ADMIN_OBJECT_ID: ${{ vars.NEXGILE_CONFORMANCE_AZURE_ADMIN_OBJECT_ID }}
+      NEXGILE_CONFORMANCE_OCI_TENANCY_ID: ${{ vars.NEXGILE_CONFORMANCE_OCI_TENANCY_ID }}
+      NEXGILE_CONFORMANCE_OCI_COMPARTMENT_ID: ${{ vars.NEXGILE_CONFORMANCE_OCI_COMPARTMENT_ID }}
+      NEXGILE_CONFORMANCE_OCI_REGION: ${{ vars.NEXGILE_CONFORMANCE_OCI_REGION }}
+      NEXGILE_CONFORMANCE_OCI_DOMAIN_URL: ${{ vars.NEXGILE_CONFORMANCE_OCI_DOMAIN_URL }}
+      NEXGILE_CONFORMANCE_OCI_CLIENT_ID: ${{ vars.NEXGILE_CONFORMANCE_OCI_CLIENT_ID }}
+      NEXGILE_CONFORMANCE_OCI_ADMIN_GROUP_ID: ${{ vars.NEXGILE_CONFORMANCE_OCI_ADMIN_GROUP_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install the OCI CLI
+        if: matrix.cloud == 'oci'
+        run: pipx install oci-cli==3.96.3
+
+      - name: Log in with the job's OIDC token
+        id: login
+        env:
+          NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET: ${{ secrets.NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET }}
+        run: bun scripts/ci/cloud-conformance.ts login "$CLOUD"
+
+      - name: Keep the account's budget
+        if: inputs.dry_run != true
+        run: bun scripts/ci/conformance-clean-up.ts account-budget "$CLOUD"
+
+      - name: Delete what expired runs left
+        if: always() && steps.login.outcome == 'success'
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then set -- --dry-run; fi
+          bun scripts/ci/conformance-clean-up.ts clean-up "$CLOUD" "$@"
+
+      - name: Forget the credentials
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/conformance/credentials" "$HOME/.oci"
+
+      - name: Attach the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: conformance-clean-up-${{ matrix.cloud }}
+          path: ${{ runner.temp }}/conformance/reports/
+          if-no-files-found: warn
+          retention-days: 30

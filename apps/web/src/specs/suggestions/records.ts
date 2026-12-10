@@ -1,0 +1,129 @@
+/**
+ * The records of a document's pending suggestions (SPC-04), for who proposed each one: the marks in the document carry
+ * an id only. Read with `GET …/documents/:documentId/suggestions` when the document shows an id it does not know, at
+ * most once per `RECORDS_MIN_GAP_MS`. The marks can arrive before their record exists (a writer's keystroke before its
+ * register answered; the server's change reaching the page before the record is committed), so an id still unknown
+ * after a read is asked for again, 2, 4, 8, 16 and 32 s later (`RECORDS_RETRIES`), and again when the document
+ * changes after that.
+ *
+ * One store per document for the page (`suggestionRecordsFor`), shared by the marks' descriptions and the Suggestions
+ * panel (SPC-04 M3).
+ */
+import type { PlatformClient, Suggestion } from '@nexgile/platform-client'
+
+export const RECORDS_MIN_GAP_MS = 2000
+/** Reads after the first for ids still unknown, each waiting twice as long as the one before. */
+export const RECORDS_RETRIES = 5
+
+export interface SuggestionRecords {
+  get(id: string): Suggestion | undefined
+  /** Every record read, in the order the server listed them. */
+  list(): readonly Suggestion[]
+  /** Reads the records again if one of `ids` is unknown, once the last read is at least the gap old. */
+  want(ids: Iterable<string>): void
+  refresh(): Promise<void>
+  subscribe(listener: () => void): () => void
+  /** Increases with every read that changed something. */
+  version(): number
+}
+
+export interface SuggestionRecordsOptions {
+  list: () => Promise<readonly Suggestion[]>
+  now?: () => number
+  minGapMs?: number
+  setTimer?: (fn: () => void, ms: number) => unknown
+}
+
+export function createSuggestionRecords(options: SuggestionRecordsOptions): SuggestionRecords {
+  const now = options.now ?? (() => Date.now())
+  const gap = options.minGapMs ?? RECORDS_MIN_GAP_MS
+  const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
+  let byId = new Map<string, Suggestion>()
+  let version = 0
+  let lastRead = -Infinity
+  let reading: Promise<void> | null = null
+  let queued = false
+  // ids the document shows that no read has had yet, and the reads made for them since one was first asked for
+  const unknown = new Set<string>()
+  let retries = 0
+  const listeners = new Set<() => void>()
+
+  /** Reads after `wait` from the last read, unless a read is running (it schedules on its end) or one is queued. */
+  const schedule = (wait: number) => {
+    if (reading || queued || unknown.size === 0) return
+    const delay = lastRead + wait - now()
+    if (delay <= 0) {
+      void refresh()
+      return
+    }
+    queued = true
+    setTimer(() => {
+      queued = false
+      void refresh()
+    }, delay)
+  }
+
+  const refresh = (): Promise<void> => {
+    if (reading) return reading
+    lastRead = now()
+    reading = options
+      .list()
+      .then(
+        (items) => {
+          const next = new Map(items.map((s) => [s.id, s]))
+          const same = next.size === byId.size && [...next].every(([id, s]) => byId.get(id)?.updatedAt === s.updatedAt)
+          byId = next
+          if (!same) {
+            version++
+            for (const l of [...listeners]) l()
+          }
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        reading = null
+        for (const id of [...unknown]) if (byId.has(id)) unknown.delete(id)
+        if (unknown.size === 0) retries = 0
+        else if (retries < RECORDS_RETRIES) schedule(gap * 2 ** retries++)
+      })
+    return reading
+  }
+
+  return {
+    get: (id) => byId.get(id),
+    list: () => [...byId.values()],
+    want(ids) {
+      let asked = false
+      for (const id of ids) {
+        if (byId.has(id)) continue
+        asked = true
+        if (unknown.has(id)) continue
+        unknown.add(id)
+        // a new id gets its own retries
+        retries = 0
+      }
+      if (asked) schedule(gap)
+    },
+    refresh,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    version: () => version,
+  }
+}
+
+const stores = new Map<string, SuggestionRecords>()
+
+/** The page's store of a document's pending suggestions. */
+export function suggestionRecordsFor(client: Pick<PlatformClient, 'call'>, orgId: string, documentId: string): SuggestionRecords {
+  const key = `${orgId}:${documentId}`
+  let store = stores.get(key)
+  if (!store) {
+    store = createSuggestionRecords({
+      list: async () => (await client.call('specs.suggestions.list', { params: { orgId, documentId }, query: { status: 'pending' } })).items,
+    })
+    stores.set(key, store)
+  }
+  return store
+}

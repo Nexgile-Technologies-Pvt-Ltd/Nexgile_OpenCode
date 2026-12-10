@@ -19,9 +19,14 @@ import { currentWorkspace, navigateTo, seedArtifact } from './support/artifacts'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
-/** A normal window, and the narrowest the app allows (window-manager.ts minWidth / minHeight) */
+/**
+ * A normal window, the size the app opens at (window-manager.ts width / height), and the narrowest
+ * the app allows (minWidth / minHeight). Not 1440 x 900: on Linux that is the whole xvfb screen, and
+ * Chromium on X11 makes a window asked for at exactly a screen's size 1px smaller each way (so window
+ * managers do not take it for full screen), so the page would be 1439px wide, never 1440.
+ */
 const SIZES = [
-  { name: 'normal', width: 1440, height: 900 },
+  { name: 'normal', width: 1400, height: 900 },
   { name: 'narrow', width: 800, height: 600 },
 ] as const
 

@@ -7,6 +7,7 @@ variables {
   kms_key_id    = "stub-key-staging-data"
   subnet_ids    = ["stub-staging-private-a", "stub-staging-private-b"]
   allowed_from  = ["identity:platform-api"]
+  backup_region = "us-west-2"
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "cloud"
@@ -132,4 +133,77 @@ run "ops_env_is_refused" {
     env = "ops"
   }
   expect_failures = [var.env]
+}
+
+run "a_conformance_run_says_conformance" {
+  command = plan
+  variables {
+    env = "confab12cd"
+  }
+
+  assert {
+    condition     = local.conformance && local.tags["nexgile:env"] == "conformance"
+    error_message = "An OPS-17 conformance run (env conf<run>) tags its resources nexgile:env = conformance."
+  }
+}
+
+run "a_conformance_env_without_its_run_is_refused" {
+  command = plan
+  variables {
+    env = "conf"
+  }
+  expect_failures = [var.env]
+}
+
+run "a_conformance_env_longer_than_production_is_refused" {
+  command = plan
+  variables {
+    env = "conformance"
+  }
+  expect_failures = [var.env]
+}
+
+# OPS-06 step 3: the backup settings of every cloud
+run "backups_default_to_14_days_of_pitr_and_35_of_snapshots" {
+  command = plan
+  assert {
+    condition     = var.pitr_retention_days == 14 && var.snapshot_retention_days == 35 && var.backup_region == "us-west-2"
+    error_message = "14 days of point-in-time recovery, daily snapshots kept 35 days, copies in the backup region."
+  }
+}
+
+run "no_backup_is_kept_longer_than_35_days" {
+  command = plan
+  variables {
+    snapshot_retention_days = 36
+    pitr_retention_days     = 40
+  }
+  expect_failures = [var.snapshot_retention_days, var.pitr_retention_days]
+}
+
+run "staging_and_production_need_a_backup_region" {
+  command = plan
+  variables {
+    env           = "production"
+    ha            = true
+    backup_region = null
+  }
+  expect_failures = [var.backup_region]
+}
+
+run "a_conformance_run_needs_none" {
+  command = plan
+  variables {
+    env                 = "confab12cd"
+    deletion_protection = false
+    backup_region       = null
+  }
+}
+
+run "a_backup_region_is_a_region_name" {
+  command = plan
+  variables {
+    backup_region = "US West 2"
+  }
+  expect_failures = [var.backup_region]
 }

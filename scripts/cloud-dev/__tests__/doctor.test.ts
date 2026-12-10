@@ -9,7 +9,7 @@ import { STACK_PORTS } from '../ports.ts'
 
 function probe(overrides: Partial<DoctorProbe> = {}): DoctorProbe {
   return {
-    bunVersion: async () => '1.3.10',
+    bunVersion: async () => '1.4.4',
     gitVersion: async () => 'git version 2.43.0',
     dockerServer: async () => ({ version: '27.3.1' }),
     composeVersion: async () => '2.29.7',
@@ -68,11 +68,11 @@ describe('runDoctor', () => {
     expect(results.map(r => r.check)).toEqual(['Bun', 'Git', 'Docker Engine', 'Docker Compose', 'Ports free on 127.0.0.1', 'Disk', 'Memory for Docker'])
   })
 
-  it('fails and names the problem: Bun older than 1.3.10', async () => {
-    const results = await run({ bunVersion: async () => '1.3.9' })
+  it('fails and names the problem: Bun older than 1.4.4', async () => {
+    const results = await run({ bunVersion: async () => '1.3.10' })
     expect(doctorPassed(results)).toBe(false)
     expect(row(results, 'Bun').status).toBe('fail')
-    expect(formatDoctor(results)).toContain('Bun 1.3.9 is older than 1.3.10')
+    expect(formatDoctor(results)).toContain('Bun 1.3.10 is older than 1.4.4')
   })
 
   it('fails and names the problem: Docker not running (and skips what needs it)', async () => {
@@ -173,7 +173,7 @@ describe('runDoctor', () => {
   it('runs its checks in parallel (cloud:dev fast path under 2 s)', async () => {
     const slow = <T>(v: T) => () => new Promise<T>(r => setTimeout(() => r(v), 150))
     const started = performance.now()
-    await run({ bunVersion: slow('1.3.10'), gitVersion: slow('2.43.0'), composeVersion: slow('2.29.0'), dockerServer: slow({ version: '27.0.0' }), portInUse: slow(false) })
+    await run({ bunVersion: slow('1.4.4'), gitVersion: slow('2.43.0'), composeVersion: slow('2.29.0'), dockerServer: slow({ version: '27.0.0' }), portInUse: slow(false) })
     expect(performance.now() - started).toBeLessThan(1000)
   })
 })

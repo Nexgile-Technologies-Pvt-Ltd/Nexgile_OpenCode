@@ -4,8 +4,12 @@
  * `setFlag('cloud.tasks.start', '--deny-org', org.slug)`: one organisation only, since `flags kill` would turn the
  * feature off for every parallel test). The env file names paths as `${NEXGILE_REPO_ROOT}/…`, which Bun expands
  * from the process environment.
+ *
+ * `internalMetric(name)` reads one metric without labels from platform-api's internal listener (PLT-08 step 11), with
+ * the stack's generated metrics token from `infra/.env.local` (never printed).
  */
 import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { REPO_ROOT } from './people.ts'
@@ -14,11 +18,34 @@ const run = promisify(execFile)
 const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
 
 export async function platformScript(args: string[]): Promise<string> {
-  const env = { ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT }
+  // A small database pool: Bun's pool opens its connections eagerly (20 by default), and with platform-api's own
+  // pools and two workers' scripts at once the stack's PostgreSQL (100 connections) answered "too many clients"
+  const env = { ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT, DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '4' }
   const { stdout } = await run('bun', ['--env-file=../../infra/.env.local', ...args], { cwd: PLATFORM_DIR, env, timeout: 60_000 })
   return stdout
 }
 
 export function setFlag(key: string, ...options: string[]): Promise<string> {
   return platformScript(['src/admin/cli.ts', 'flags', 'set', key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test'])
+}
+
+/** The value `key` has in `infra/.env.local` (the stack's settings and generated secrets), or undefined. */
+function stackSetting(key: string): string | undefined {
+  const line = readFileSync(join(REPO_ROOT, 'infra', '.env.local'), 'utf8').split('\n').find(l => l.startsWith(`${key}=`))
+  const value = line?.slice(key.length + 1).trim().replace(/^(['"])(.*)\1$/, '$2')
+  return value || undefined
+}
+
+/** A metric without labels (a gauge such as `gateway_connections_open`) on platform-api's internal listener; 0 before its first sample. */
+export async function internalMetric(name: string): Promise<number> {
+  const port = process.env.NEXGILE_DEV_PLATFORM_INTERNAL_PORT || stackSetting('NEXGILE_DEV_PLATFORM_INTERNAL_PORT') || '4101'
+  const token = stackSetting('PLATFORM_METRICS_TOKEN')
+  const response = await fetch(`http://127.0.0.1:${port}/metrics`, { headers: token ? { authorization: `Bearer ${token}` } : {} })
+  if (!response.ok) throw new Error(`the internal /metrics answered ${response.status}`)
+  const lines = (await response.text()).split('\n')
+  const sample = lines.find(l => l.startsWith(`${name} `))
+  if (sample) return Number(sample.slice(name.length + 1).trim())
+  // A gauge never set has no sample yet
+  if (lines.some(l => l.startsWith(`# TYPE ${name} `))) return 0
+  throw new Error(`no ${name} on the internal /metrics`)
 }

@@ -1,0 +1,207 @@
+/**
+ * The work item brief (SPC-10 step 6): the built-in sections, sections later issues register (`registerBriefSection`)
+ * in registration order, one that answers null, throws or runs past 2 s left out (and logged), a second registration
+ * of an id refused, and the 64 KB cut on a character boundary.
+ */
+import { afterEach, describe, expect, test } from 'bun:test'
+import type { OrgTx } from '@nexgile/db'
+import type { WorkItem } from '@nexgile/platform-client'
+import { BRIEF_CUT_NOTE, briefCore, briefSectionIds, buildBrief, cutToBytes, registerBriefSection, unregisterBriefSection, type BriefInput } from '../brief.ts'
+import type { SpecInfo } from '../records.ts'
+
+const tx = {} as OrgTx
+const VIEWER = '01a2273d-97a2-7000-9e62-0000000000f1'
+
+function anItem(over: Partial<WorkItem> = {}): WorkItem {
+  return {
+    id: '01a2273d-97a2-7000-9e62-0000000000b1',
+    key: 'NEX-3',
+    number: 3,
+    projectId: '01a2273d-97a2-7000-9e62-0000000000a1',
+    specId: '01a2273d-97a2-7000-9e62-0000000000c1',
+    title: 'Sign in with email',
+    status: 'ready',
+    priority: 'high',
+    type: 'feature',
+    assigneeId: '01a2273d-97a2-7000-9e62-0000000000e1',
+    assigneeName: 'Ada Example',
+    assigneeFormer: false,
+    parentId: null,
+    parentKey: null,
+    phaseId: null,
+    startDate: null,
+    dueDate: null,
+    labels: [],
+    description: { purpose: 'People sign in with a link sent by email.', acceptance: ['The link works once'], outOfScope: 'Passwords.' },
+    requirementIds: ['1.1', '1.2'],
+    blockedReason: null,
+    blockedBy: null,
+    taskRef: { specId: '01a2273d-97a2-7000-9e62-0000000000c1', documentId: '01a2273d-97a2-7000-9e62-0000000000d1', taskId: '2.1' },
+    orderKey: null,
+    detachedAt: null,
+    pendingLink: false,
+    createdBy: '01a2273d-97a2-7000-9e62-0000000000e1',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    version: 1,
+    ...over,
+  }
+}
+
+const SPEC: SpecInfo = {
+  id: '01a2273d-97a2-7000-9e62-0000000000c1',
+  slug: 'login-flow',
+  title: 'Login flow',
+  type: 'feature',
+  specsRoot: '.nexgile/specs',
+  documents: [
+    { kind: 'design', markdown: '# Design' },
+    { kind: 'requirements', markdown: '# Requirements' },
+    { kind: 'tasks', markdown: '# Tasks' },
+  ],
+}
+
+const input = (over: Partial<BriefInput> = {}): BriefInput => ({
+  item: anItem(),
+  spec: SPEC,
+  criteria: [
+    { id: '1.1', text: 'WHEN a person asks for a link THEN the system SHALL email one.' },
+    { id: '1.2', text: null },
+  ],
+  waitsFor: [{ id: '01a2273d-97a2-7000-9e62-0000000000b2', key: 'NEX-1', title: 'Send email', status: 'in_progress', origin: 'tasks' }],
+  ...over,
+})
+
+function captureWarn() {
+  const lines: Array<{ msg: string; fields: Record<string, unknown> }> = []
+  return { lines, logger: { warn: (msg: string, fields?: Record<string, unknown>) => void lines.push({ msg, fields: fields ?? {} }) } }
+}
+
+/**
+ * The warnings about this file's own sections. A test that builds the app registers other modules' sections for the
+ * whole process (SAG-02's `reference-files`), and those read the database, which this file's `tx` is not.
+ */
+const ours = (lines: ReturnType<typeof captureWarn>['lines']) => lines.filter((l) => String(l.fields.section_id ?? '').startsWith('test.'))
+
+const registered: string[] = []
+const register = (id: string, build: Parameters<typeof registerBriefSection>[1]) => {
+  registerBriefSection(id, build)
+  registered.push(id)
+}
+afterEach(() => {
+  for (const id of registered.splice(0)) unregisterBriefSection(id)
+})
+
+describe('briefCore', () => {
+  test('the key and title, facts, purpose, criteria with their text, out of scope, spec files and what it waits for', () => {
+    const md = briefCore(input())
+    expect(md.startsWith('# NEX-3: Sign in with email\n')).toBe(true)
+    expect(md).toContain('Status: Ready · Priority: High · Type: Feature · Assignee: Ada Example')
+    expect(md).toContain('Spec: Login flow (`.nexgile/specs/login-flow/`), task 2.1')
+    expect(md).toContain('## Purpose\n\nPeople sign in with a link sent by email.')
+    expect(md).toContain('- **1.1** WHEN a person asks for a link THEN the system SHALL email one.')
+    expect(md).toContain('- **1.2** (not in the requirements document any more)')
+    expect(md).toContain('- The link works once')
+    expect(md).toContain('## Out of scope\n\nPasswords.')
+    expect(md).toContain('- `.nexgile/specs/login-flow/requirements.md`')
+    expect(md).toContain('- `.nexgile/specs/login-flow/design.md`')
+    expect(md).toContain('- `.nexgile/specs/login-flow/tasks.md` (task 2.1)')
+    expect(md).toContain('## Waits for\n\n- NEX-1 Send email (In progress)')
+    // the documents in the order an agent reads them
+    expect(md.indexOf('requirements.md')).toBeLessThan(md.indexOf('design.md'))
+    expect(md.indexOf('design.md')).toBeLessThan(md.indexOf('tasks.md'))
+  })
+
+  test('a backlog item without a spec: no spec lines, empty sections say so', () => {
+    const md = briefCore(input({ item: anItem({ specId: null, taskRef: null, description: { purpose: '', acceptance: [], outOfScope: '' }, assigneeId: null, assigneeName: null }), spec: null, criteria: [], waitsFor: [] }))
+    expect(md).not.toContain('Spec')
+    expect(md).not.toContain('Assignee')
+    expect(md).toContain('## Purpose\n\n_Not written._')
+    expect(md).toContain('## Acceptance criteria\n\n_None listed._')
+    expect(md).not.toContain('Out of scope')
+    expect(md).not.toContain('Waits for')
+  })
+
+  test('a blocked item says why; a former member is shown as such; a title cannot add lines', () => {
+    const md = briefCore(input({ item: anItem({ status: 'blocked', blockedReason: 'The SMTP secret\nis missing', assigneeFormer: true, title: 'Two\n# lines' }) }))
+    expect(md).toContain('Blocked: The SMTP secret is missing')
+    expect(md).toContain('Assignee: Former member')
+    expect(md).not.toContain('Ada Example')
+    expect(md.split('\n')[0]).toBe('# NEX-3: Two # lines')
+  })
+})
+
+describe('registered sections', () => {
+  test('appear after the built-in sections in registration order; null is left out', async () => {
+    register('test.second', async () => '## Second\n\nfrom the second')
+    register('test.nothing', async () => null)
+    register('test.third', async (_tx, item, viewerId) => `## Third\n\n${item.key} for ${viewerId}`)
+    const { logger, lines } = captureWarn()
+    const md = await buildBrief(tx, input(), VIEWER, { logger })
+    expect(md.indexOf('## Waits for')).toBeLessThan(md.indexOf('## Second'))
+    expect(md.indexOf('## Second')).toBeLessThan(md.indexOf('## Third'))
+    expect(md).toContain(`NEX-3 for ${VIEWER}`)
+    expect(ours(lines)).toEqual([])
+    expect(briefSectionIds()).toEqual(expect.arrayContaining(['test.second', 'test.nothing', 'test.third']))
+  })
+
+  test('one that throws is left out and logged with its id and the item id; the rest still answer', async () => {
+    register('test.broken', async () => {
+      throw new TypeError('the index is gone')
+    })
+    register('test.after', async () => '## After\n\nstill here')
+    const { logger, lines } = captureWarn()
+    const md = await buildBrief(tx, input(), VIEWER, { logger })
+    expect(md).toContain('## After')
+    expect(md).not.toContain('the index is gone')
+    expect(ours(lines)).toEqual([{ msg: 'A work item brief section failed', fields: { event: 'specs.work_items.brief_section_failed', section_id: 'test.broken', item_id: anItem().id, reason: 'error', error_name: 'TypeError' } }])
+  })
+
+  test('one that runs past its time is left out and logged', async () => {
+    register('test.slow', () => new Promise((resolve) => setTimeout(() => resolve('## Slow'), 500)))
+    const { logger, lines } = captureWarn()
+    const started = Date.now()
+    const md = await buildBrief(tx, input(), VIEWER, { logger, timeoutMs: 50 })
+    expect(Date.now() - started).toBeLessThan(400)
+    expect(md).not.toContain('## Slow')
+    expect(ours(lines)[0]?.fields).toMatchObject({ event: 'specs.work_items.brief_section_failed', section_id: 'test.slow', reason: 'timeout' })
+  })
+
+  test('a second registration of an id throws, and so does a malformed id', () => {
+    register('test.once', async () => null)
+    expect(() => registerBriefSection('test.once', async () => null)).toThrow('registered already')
+    expect(() => registerBriefSection('Not An Id', async () => null)).toThrow('not a section id')
+    expect(() => registerBriefSection('', async () => null)).toThrow('not a section id')
+  })
+})
+
+describe('the 64 KB limit', () => {
+  test('a brief over the limit is cut and says so, within the limit', async () => {
+    register('test.huge', async () => `## Huge\n\n${'é'.repeat(40_000)}`)
+    const { logger } = captureWarn()
+    const md = await buildBrief(tx, input(), VIEWER, { logger })
+    expect(Buffer.byteLength(md, 'utf8')).toBeLessThanOrEqual(65_536)
+    expect(md.endsWith(BRIEF_CUT_NOTE)).toBe(true)
+    expect(md).not.toContain('�')
+    expect(md.startsWith('# NEX-3')).toBe(true)
+  })
+
+  test('a brief within the limit is not cut', async () => {
+    const { logger } = captureWarn()
+    const md = await buildBrief(tx, input(), VIEWER, { logger, maxBytes: 65_536 })
+    expect(md).not.toContain(BRIEF_CUT_NOTE)
+    expect(md.endsWith('\n')).toBe(true)
+  })
+
+  test('cutToBytes never splits a character', () => {
+    expect(cutToBytes('abc', 10)).toBe('abc')
+    expect(cutToBytes('abcdef', 3)).toBe('abc')
+    // é is 2 bytes, 😀 is 4
+    expect(cutToBytes('aé', 2)).toBe('a')
+    expect(cutToBytes('aé', 3)).toBe('aé')
+    expect(cutToBytes('a😀b', 4)).toBe('a')
+    expect(cutToBytes('a😀b', 5)).toBe('a😀')
+    expect(cutToBytes('€€', 4)).toBe('€')
+    expect(cutToBytes('x', 0)).toBe('')
+  })
+})

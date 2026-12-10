@@ -1,0 +1,6 @@
+/**
+ * The hosted code index (SAG-07). The cloud runner makes the process's one `RepoCodeIndexes` (its roots, cache folder
+ * and Git settings) and hands it to `registerCodebaseIndexHandlers`; the desktop never makes one.
+ */
+export * from './repo-code-indexes.ts'
+export * from './agent-job-checkout.ts'

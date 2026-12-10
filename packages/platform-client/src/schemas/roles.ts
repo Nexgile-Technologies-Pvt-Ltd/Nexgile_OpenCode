@@ -17,7 +17,12 @@ export const INVITABLE_ROLES = ['admin', 'editor', 'viewer'] as const
 export type InvitableRole = (typeof INVITABLE_ROLES)[number]
 export const InvitableRoleSchema = z.enum(INVITABLE_ROLES)
 
-const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list'] as const
+/**
+ * `specs.search` (SPC-14): every member may search; the search keeps to the projects their project roles let them view.
+ * `skills.read` and `skills.install` (SAG-03): every member reads the Skills Library and installs a skill for their own
+ * desktop apps (installing in a cloud workspace also needs access to it).
+ */
+const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'specs.search', 'skills.read', 'skills.install'] as const
 const ADMINS = [
   'org.update',
   'member.invite',
@@ -29,14 +34,18 @@ const ADMINS = [
   'usage.read',
   'api_token.service.manage',
   'workspace.manage',
+  'org.export',
+  'automations.pause',
+  // SAG-03: approve, reject and deprecate library skills, For everyone (the settings that weaken review also need an owner)
+  'skills.review',
 ] as const
 
-/** Creating a workspace (PLT-07) and a spec project (SPC-01): every role but the view-only one. */
-const WRITERS = ['workspace.create', 'specs.project.create'] as const
+/** Creating a workspace (PLT-07) and a spec project (SPC-01), publishing a skill (SAG-03): every role but the view-only one. */
+const WRITERS = ['workspace.create', 'specs.project.create', 'skills.publish'] as const
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
-  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.transfer', 'billing.manage'].sort(),
+  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage'].sort(),
   admin: [...EVERY_MEMBER, ...ADMINS, ...WRITERS].sort(),
   editor: [...EVERY_MEMBER, ...WRITERS].sort(),
   viewer: [...EVERY_MEMBER].sort(),

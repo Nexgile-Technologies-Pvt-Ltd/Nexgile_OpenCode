@@ -15,7 +15,7 @@ describe('the editor schema', () => {
       }
       for (const name of [N.specTaskList, N.specTaskItem, N.specMetaLine, N.specListLine, N.specCodeBlock, N.rawBlock]) expect(schema.nodes[name]).toBeDefined()
       for (const name of [N.link, N.bold, N.italic, N.strike, N.code, N.suggestionInsert, N.suggestionDelete]) expect(schema.marks[name]).toBeDefined()
-      expect(Boolean(schema.nodes[N.frontMatter])).toBe(kind === 'steering' || kind === 'product')
+      expect(Boolean(schema.nodes[N.frontMatter])).toBe(kind === 'steering' || kind === 'product' || kind === 'system_design')
       // StarterKit's own code block, underline and task nodes are not part of a spec document.
       expect(schema.nodes.codeBlock).toBeUndefined()
       expect(schema.marks.underline).toBeUndefined()

@@ -1,12 +1,12 @@
 /**
  * The migration runner against PostgreSQL 16: from zero, idempotent, checksum guard, two processes at once,
- * a file failing part-way, the 5 s lock timeout, `status`, and the `verify` lint on bad test migrations.
+ * a file failing part-way, the 5 s lock timeout and 15 min statement timeout, `status`, and the `verify` lint on bad test migrations.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { SQL } from 'bun'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readMigrationFiles } from '../src/migrate.ts'
+import { BACKUP_READ_POLICY_SQL, MIGRATION_STATEMENT_TIMEOUT, PLATFORM_ROLES_POLICY_SQL, readMigrationFiles } from '../src/migrate.ts'
 import { dropDatabase } from '../src/testing.ts'
 import { ADMIN_URL, databaseUrl, emptyDatabase, migrateCli, migrationsWith, testDb } from './helpers.ts'
 
@@ -40,20 +40,33 @@ describe('bun run db:migrate', () => {
     expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual([
       'abuse_signals',
       'activity_events',
+      'agent_jobs',
       'api_tokens',
       'audit_anchors',
       'audit_chain_heads',
       'audit_events',
       'audit_export_locks',
+      'automation_debounce',
+      'automation_runs',
+      'automations',
       'beta_allowlist',
       'billing_customers',
       'billing_subscriptions',
       'billing_usage_reports',
       'billing_webhook_events',
+      'data_exports',
+      'deletion_requests',
+      'drift_checks',
       'email_outbox',
       'email_suppressions',
       'feature_flag_changes',
       'feature_flags',
+      'feedback_attachments',
+      'feedback_counters',
+      'feedback_forms',
+      'feedback_items',
+      'feedback_links',
+      'feedback_themes',
       'file_transfers',
       'gateway_connections',
       'git_install_attempts',
@@ -62,10 +75,30 @@ describe('bun run db:migrate', () => {
       'idempotency_keys',
       'invitations',
       'jobs',
+      'knowledge_chunks',
+      'knowledge_files',
+      'knowledge_links',
+      'knowledge_versions',
+      'legal_acceptances',
+      'library_settings',
+      'library_skill_installs',
+      'library_skill_versions',
+      'library_skills',
       'memberships',
       'notification_preferences',
       'notifications',
+      'oauth_clients',
+      'oauth_codes',
+      'oauth_grants',
+      'oauth_requests',
+      'oauth_tokens',
       'objects',
+      'org_ai_connection_workspaces',
+      'org_ai_connections',
+      'org_ai_policies',
+      'org_ai_settings',
+      'org_domains',
+      'org_identity_providers',
       'org_keys',
       'org_plans',
       'org_slugs',
@@ -86,18 +119,43 @@ describe('bun run db:migrate', () => {
       'secrets',
       'sign_in_attempts',
       'signing_keys',
+      'source_sign_ins',
       'spec_activity',
+      'spec_agent_chat_messages',
+      'spec_agent_chats',
+      'spec_attachments',
       'spec_collab_tickets',
+      'spec_comment_reads',
+      'spec_comment_threads',
+      'spec_comments',
       'spec_doc_clients',
+      'spec_document_link_checks',
+      'spec_document_links',
       'spec_document_snapshots',
       'spec_document_updates',
       'spec_document_versions',
       'spec_documents',
+      'spec_exports',
+      'spec_github_deliveries',
+      'spec_imports',
+      'spec_phase_approvals',
+      'spec_phase_reopens',
       'spec_project_members',
+      'spec_project_phases',
       'spec_project_repositories',
       'spec_projects',
+      'spec_review_requests',
+      'spec_saved_views',
+      'spec_search_chunks',
+      'spec_suggestions',
+      'spec_sync_states',
       'specs',
+      'sso_break_glass_uses',
+      'sso_saml_assertions',
       'storage_usage',
+      'subprocessor_notices',
+      'subprocessor_subscribers',
+      'theme_proposals',
       'usage_daily',
       'usage_events',
       'user_identities',
@@ -105,6 +163,15 @@ describe('bun run db:migrate', () => {
       'users',
       'waitlist',
       'webhook_deliveries',
+      'work_item_comments',
+      'work_item_dependencies',
+      'work_item_events',
+      'work_item_label_links',
+      'work_item_labels',
+      'work_item_links',
+      'work_item_runs',
+      'work_item_status_proposals',
+      'work_items',
       'workspace_access',
       'workspace_events',
       'workspace_keys',
@@ -330,7 +397,9 @@ ${rest}`
 alter table ${name} force row level security;
 create policy org_isolation on ${name}
   using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
-  with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);`
+  with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
+${PLATFORM_ROLES_POLICY_SQL(name)}
+${BACKUP_READ_POLICY_SQL(name)}`
 
   const cases: Array<[string, string, string]> = [
     ['a table with org_id and RLS enabled but not forced', tenantTable('plt02_notes', `alter table plt02_notes enable row level security;
@@ -343,6 +412,19 @@ create policy org_isolation on plt02_notes using (org_id = nullif(current_settin
     ['a table without an index starting with org_id', `create table plt02_notes (id uuid primary key, org_id uuid not null references organizations(id));\n${policy('plt02_notes')}`, 'plt02_notes: needs an index that starts with org_id'],
     ['a tenant table whose org_id may be null', `create table plt02_notes (id uuid primary key, org_id uuid references organizations(id));\ncreate index on plt02_notes (org_id);\n${policy('plt02_notes')}`, 'plt02_notes: org_id must be not null'],
     ['organizations losing its policy', 'drop policy org_isolation on organizations;', 'organizations: needs the org_isolation policy on id = app.org_id'],
+    ['a table with row-level security but no platform_roles policy', tenantTable('plt02_notes', policy('plt02_notes').replace(PLATFORM_ROLES_POLICY_SQL('plt02_notes'), '')), `plt02_notes: has row-level security but no platform_roles policy; add \`${PLATFORM_ROLES_POLICY_SQL('plt02_notes')}\``],
+    ['a platform_roles policy limited to SELECT', tenantTable('plt02_notes', policy('plt02_notes').replace('as permissive for all', 'as permissive for select').replace(' with check (true)', '')), `plt02_notes: the platform_roles policy must be \`${PLATFORM_ROLES_POLICY_SQL('plt02_notes')}\``],
+    ['a platform_roles policy that names nexgile_app too', tenantTable('plt02_notes', policy('plt02_notes').replace('to nexgile_migrator, nexgile_system', 'to nexgile_migrator, nexgile_system, nexgile_app')), `plt02_notes: the platform_roles policy must be`],
+    ['another policy that names a platform role', tenantTable('plt02_notes', `${policy('plt02_notes')}\ncreate policy system_read on plt02_notes for select to nexgile_system using (true);`), 'plt02_notes: policy system_read names nexgile_system; only platform_roles may name the platform roles'],
+    ['an existing table losing its platform_roles policy', 'drop policy platform_roles on memberships;', 'memberships: has row-level security but no platform_roles policy'],
+    // OPS-06 (#496): the dump role reads every row through backup_read and may write nothing (0081_backup_role.sql)
+    ['a table with row-level security but no backup_read policy', tenantTable('plt02_notes', policy('plt02_notes').replace(BACKUP_READ_POLICY_SQL('plt02_notes'), '')), `plt02_notes: has row-level security but no backup_read policy, so OPS-06's dump would miss its rows; add \`${BACKUP_READ_POLICY_SQL('plt02_notes')}\``],
+    ['a backup_read policy that allows writes', tenantTable('plt02_notes', policy('plt02_notes').replace(BACKUP_READ_POLICY_SQL('plt02_notes'), 'create policy backup_read on plt02_notes as permissive for all to nexgile_backup using (true) with check (true);')), `plt02_notes: the backup_read policy must be \`${BACKUP_READ_POLICY_SQL('plt02_notes')}\``],
+    ['a backup_read policy limited to some rows', tenantTable('plt02_notes', policy('plt02_notes').replace(BACKUP_READ_POLICY_SQL('plt02_notes'), 'create policy backup_read on plt02_notes as permissive for select to nexgile_backup using (org_id is not null);')), 'plt02_notes: the backup_read policy must be'],
+    ['another policy that names the dump role', tenantTable('plt02_notes', `${policy('plt02_notes')}\ncreate policy dump_write on plt02_notes for insert to nexgile_backup with check (true);`), 'plt02_notes: policy dump_write names nexgile_backup; only backup_read may'],
+    ['a write grant to the dump role', 'grant insert on memberships to nexgile_backup;', 'memberships: nexgile_backup must only read'],
+    ['a table the dump role cannot read', tenantTable('plt02_notes', `${policy('plt02_notes')}\nrevoke select on plt02_notes from nexgile_backup;`), 'plt02_notes: nexgile_backup lacks SELECT (OPS-06\'s dump would fail)'],
+    ['an existing table losing its backup_read policy', 'drop policy backup_read on memberships;', 'memberships: has row-level security but no backup_read policy'],
   ]
 
   test.each(cases)('fails on %s', async (_label, sql, problem) => {
@@ -409,6 +491,19 @@ describe('OPS-03: no-transaction files and the expand-and-contract rules', () =>
     expect(again.stdout).toContain('nothing to apply')
   })
 
+  test('a file runs with statement_timeout 15 min, so a statement stuck on a big table cannot hold the deploy for ever', async () => {
+    const e = await emptyDatabase()
+    cleanups.push(e.drop)
+    // A no-transaction file may hold only index statements, so only the transaction case can record the setting;
+    // applyWithoutTransaction sets the same constant on its connection.
+    const table = "create table ops03_timeouts (kind text primary key, value text);\ninsert into ops03_timeouts select 'transaction', current_setting('statement_timeout');\n"
+    const m = migrationsWith({ [`${NEXT}_timeouts.sql`]: table }, { globalTables: `${globals}| \`ops03_timeouts\` | test |\n` })
+    cleanups.push(m.cleanup)
+    const run = await migrateCli(['up', '--dir', m.dir], e.url)
+    expect(run.code).toBe(0)
+    expect((await e.admin`select kind, value from ops03_timeouts`) as unknown).toEqual([{ kind: 'transaction', value: MIGRATION_STATEMENT_TIMEOUT }])
+  })
+
   test('verify applies a no-transaction file in its scratch database and passes', async () => {
     const m = migrationsWith({ [`${NEXT}_items.sql`]: items.replace("(2, 'a')", "(2, 'b')"), [`${AFTER}_items_code.sql`]: concurrent }, { globalTables: globals })
     cleanups.push(m.cleanup)
@@ -442,5 +537,6 @@ describe('OPS-03: no-transaction files and the expand-and-contract rules', () =>
     const allowed = await migrateCli(['verify', '--dir', m.dir, '--base-dir', base.dir, '--production-releases', join(m.dir, 'production.json')], ADMIN_URL)
     expect(allowed.stdout).toContain(`verify passed (${fileCount + 2} migrations)`)
     expect(allowed.code).toBe(0)
-  })
+    // three verifies, each applying every migration in its scratch database (about 1.7 s each)
+  }, 30_000)
 })

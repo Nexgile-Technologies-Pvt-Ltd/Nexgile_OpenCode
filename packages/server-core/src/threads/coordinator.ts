@@ -163,7 +163,7 @@ const REACTION_SESSION_WAIT_MS = 10_000
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
   // The coordinator's emoji reaction to the person's message: one small request to its utility model
-  & Partial<Pick<ISessionManager, 'runSessionMiniCompletion'>>
+  & Partial<Pick<ISessionManager, 'runSessionMiniCompletion' | 'sessionHasPromptHooks'>>
   // THR-21: Coordinator effort on each turn, and Restart coordinator. A prompt in its hidden chat
   // is refused; a folder trusted after its chat started becomes that chat's folder.
   // Its model, chosen in the project chat's model chip as a chat's, applies to a running chat too.
@@ -414,6 +414,16 @@ export class ProjectCoordinator {
         sessionId = readThreadsIndex(root, config.slug).coordinatorSessionId
       }
       if (!sessionId) return
+      // The coordinator's prompt carries the person's words, and a hook there may refuse it: then
+      // the reaction would send them to a model anyway, so there is none (#561). Its hooks are
+      // known once its agent runs (the turn this message wakes starts it).
+      const promptHooks = () => this.host.sessions.sessionHasPromptHooks?.call(this.host.sessions, sessionId!)
+      let gated = promptHooks()
+      for (let waited = 0; gated === undefined && waited < REACTION_SESSION_WAIT_MS; waited += 200) {
+        await new Promise(resolve => setTimeout(resolve, 200))
+        gated = promptHooks()
+      }
+      if (gated !== false) return
       const emoji = parseAgentReaction(await run.call(this.host.sessions, sessionId, prompt, 'reaction'))
       if (!emoji || !getAgentReactionsEnabled()) return
       // Read again: the chat moved on while the model answered. An edit since then gets its own
@@ -1221,6 +1231,48 @@ export class ProjectCoordinator {
     return this.createThread(workspaceId, project, fields)
   }
 
+  /**
+   * HND-02: a thread for a work item (**Run in cloud**, or HND-03 on the desktop): in a worktree of its own, with the
+   * item on its record. Its card is posted under no message, as a scheduled run's is, with "Started from NEX-12 for
+   * Dana" (`work_item_run`) under it. Throws as `createThread` does (`ThreadStartRefusal` for the Daily cap).
+   */
+  startWorkItemThread(
+    workspaceId: string,
+    project: LoadedProject,
+    fields: {
+      title: string; task: string; doneWhen: readonly string[]; budgetUsd?: number; mode?: 'code' | 'chat'
+      /** The work item it works on; absent for a cloud task (then `cloudTask`). */
+      workItem?: NonNullable<ThreadRecord['workItem']>
+      cloudTask?: NonNullable<ThreadRecord['cloudTask']>
+      /** It opens no pull request. */
+      noPullRequest?: boolean
+      /** The only sources its session may use. */
+      sources?: readonly string[]
+      /** The display name of the person who asked for the run. */
+      requestedBy: string
+    },
+  ): StartThreadToolResult {
+    const { requestedBy, ...rest } = fields
+    const started = this.createThread(workspaceId, project, { ...rest, isolation: 'worktree' })
+    const { workspaceRootPath: root, config } = project
+    if (!fields.workItem) {
+      this.host.changed(workspaceId, config.id)
+      return started
+    }
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'event',
+      event: 'work_item_run',
+      threadId: started.threadId,
+      workItemKey: fields.workItem.key,
+      workItemUrl: fields.workItem.url,
+      requestedBy: requestedBy.replace(/\s+/g, ' ').trim().slice(0, 100),
+    })
+    this.host.changed(workspaceId, config.id)
+    return started
+  }
+
   /** A new Queued thread and its card under `fromEntryId`; it runs as soon as it has a place. */
   private createThread(
     workspaceId: string,
@@ -1233,6 +1285,11 @@ export class ProjectCoordinator {
       repositories?: readonly string[]
       /** The thread that asked for it, and the person's words it passed on. */
       askedBy?: ThreadRecord['askedBy']
+      /** HND-02: the work item it works on, or the cloud task's run; no pull request; its sources. */
+      workItem?: ThreadRecord['workItem']
+      cloudTask?: ThreadRecord['cloudTask']
+      noPullRequest?: boolean
+      sources?: readonly string[]
     },
     fromEntryId?: string,
   ): StartThreadToolResult {
@@ -1289,6 +1346,10 @@ export class ProjectCoordinator {
       ...(fields.profile && Object.keys(fields.profile).length ? { profile: fields.profile } : {}),
       ...(fields.attempt ? { attempt: fields.attempt } : {}),
       ...(fields.askedBy ? { askedBy: fields.askedBy } : {}),
+      ...(fields.workItem ? { workItem: fields.workItem } : {}),
+      ...(fields.cloudTask ? { cloudTask: fields.cloudTask } : {}),
+      ...(fields.noPullRequest ? { noPullRequest: true as const } : {}),
+      ...(fields.sources ? { sources: [...fields.sources] } : {}),
     }
     const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
     if (refused) throw new Error(refused)

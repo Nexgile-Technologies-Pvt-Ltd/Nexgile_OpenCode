@@ -5,6 +5,7 @@ variables {
   env            = "staging"
   bucket         = "web-static"
   bucket_name    = "nexgile-staging-web-static"
+  origin         = { host = "nexgile-staging-web-static.storage.example.invalid" }
   host_name      = "app.staging.example.com"
   certificate_id = "stub-certificate-app.staging.example.com"
   headers_file   = "apps/web/dist/_headers.json"
@@ -43,7 +44,7 @@ run "app_host_routes_api_mcp_and_well_known_to_platform_api_uncached" {
     error_message = "The web app falls back to index.html for shell routes; TLS 1.2 or later."
   }
   assert {
-    condition     = output.cdn_host_name != "" && output.tags["nexgile:service"] == "web-static"
+    condition     = output.cdn_host_name != "" && length(output.dns_records) >= 1 && output.tags["nexgile:service"] == "web-static"
     error_message = "Every output of the contract must be present."
   }
   assert {
@@ -74,6 +75,7 @@ run "frames_host_serves_frame_html_and_its_kit_only" {
   variables {
     bucket         = "web-frames"
     bucket_name    = "nexgile-staging-web-frames"
+    origin         = { host = "nexgile-staging-web-frames.storage.example.invalid" }
     host_name      = "frames.staging.example-frames.com"
     certificate_id = "stub-certificate-frames"
     headers_file   = "apps/web/dist-frames/_headers.json"
@@ -125,6 +127,14 @@ run "http_api_origin_is_refused" {
   expect_failures = [var.api_origin_url]
 }
 
+run "an_origin_given_as_a_url_is_refused" {
+  command = plan
+  variables {
+    origin = { host = "https://nexgile-staging-web-static.s3.us-east-2.amazonaws.com/" }
+  }
+  expect_failures = [var.origin]
+}
+
 run "route_dropping_the_cookie_header_is_refused" {
   command = plan
   variables {
@@ -155,4 +165,40 @@ run "headers_file_is_required" {
     headers_file = "apps/web/dist/headers.txt"
   }
   expect_failures = [var.headers_file]
+}
+
+run "the_api_edge_and_load_balancer_come_with_the_api_route" {
+  command = plan
+  variables {
+    api_load_balancer = { id = "stub-load-balancer:staging:platform-api" }
+    api_edge = {
+      rate_limit = { key = "client_ip", paths = "/*", requests = 1200, window_seconds = 60, status = 429, exempt_cidrs = [] }
+      max_body   = { bytes = 52428800, status = 413 }
+    }
+  }
+
+  assert {
+    condition     = length(output.routes) >= 3
+    error_message = "The API's edge and load balancer are accepted with the API route."
+  }
+}
+
+run "a_load_balancer_without_the_api_route_is_refused" {
+  command = plan
+  variables {
+    api_origin_url    = null
+    api_load_balancer = { id = "stub-load-balancer:staging:platform-api" }
+  }
+  expect_failures = [var.api_load_balancer]
+}
+
+run "a_body_limit_over_50_mb_is_refused" {
+  command = plan
+  variables {
+    api_edge = {
+      rate_limit = { key = "client_ip", paths = "/*", requests = 1200, window_seconds = 60, status = 429, exempt_cidrs = [] }
+      max_body   = { bytes = 104857600, status = 413 }
+    }
+  }
+  expect_failures = [var.api_edge]
 }

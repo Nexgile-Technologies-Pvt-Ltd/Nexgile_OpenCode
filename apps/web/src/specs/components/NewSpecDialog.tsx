@@ -1,0 +1,186 @@
+/**
+ * New spec (SPC-16 step 2), the web version of the desktop dialog: name, type (`SpecTypeToggle`), flow and design level
+ * (`SpecFlowPicker`, for a feature; a bug spec always gets the Bugfix flow), description, and the connected repository
+ * the spec belongs to. Both pickers are the desktop's own components (`packages/app-ui`), which do not use the
+ * desktop client. Create sends one `Idempotency-Key` per submission (`Submitter`); the dialog keeps its values after a
+ * failure, and the focus goes to its first field when it opens and back to New spec when it closes.
+ */
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Spec, SpecProjectRepository } from '@nexgile/platform-client'
+import { SpecFlowPicker } from '@/components/specs/SpecFlowPicker'
+import { SpecTypeToggle } from '@/components/specs/SpecTypeToggle'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX, type NewSpecValues } from '../new-spec-form'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { Submitter } from '../submission'
+import { SpecsProblemNotice } from './parts'
+
+export interface NewSpecDialogProps {
+  orgId: string
+  projectId: string
+  client: SpecsClient
+  onClose(): void
+  onCreated(spec: Spec): void
+}
+
+/** The form itself, apart from the dialog and the requests (unit tests render it with `react-dom/server`). */
+export function NewSpecFields({ values, onChange, repositories, nameError, descriptionError, busy }: {
+  values: NewSpecValues
+  onChange(next: NewSpecValues): void
+  repositories: readonly Pick<SpecProjectRepository, 'id' | 'fullName' | 'removed'>[] | null
+  nameError: string | null
+  descriptionError: string | null
+  busy: boolean
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-4" data-new-spec-fields="">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-name`} className="text-label-sm font-medium">{t('specs.project.newSpec.name')}</label>
+        <input
+          id={`${id}-name`}
+          name="name"
+          autoFocus
+          autoComplete="off"
+          maxLength={SPEC_NAME_MAX + 20}
+          value={values.name}
+          disabled={busy}
+          aria-invalid={nameError ? true : undefined}
+          aria-describedby={nameError ? `${id}-name-error` : undefined}
+          onChange={event => onChange({ ...values, name: event.target.value })}
+          className={`h-9 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${nameError ? 'border-destructive' : 'border-border'}`}
+        />
+        {nameError && <p id={`${id}-name-error`} className="text-label-sm text-destructive">{nameError}</p>}
+      </div>
+      <SpecTypeToggle value={values.type} onChange={type => onChange({ ...values, type })} disabled={busy} />
+      {values.type === 'feature'
+        ? (
+            <SpecFlowPicker
+              flow={values.flow}
+              designLevel={values.designLevel}
+              onFlowChange={flow => onChange({ ...values, flow })}
+              onDesignLevelChange={designLevel => onChange({ ...values, designLevel })}
+              disabled={busy}
+            />
+          )
+        : <p className="text-label-sm text-foreground/70" data-bugfix-flow="">{t('specs.project.newSpec.bugfixFlow')}</p>}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.project.newSpec.description')}</label>
+        <textarea
+          id={`${id}-description`}
+          name="description"
+          rows={3}
+          maxLength={SPEC_DESCRIPTION_MAX + 100}
+          value={values.description}
+          disabled={busy}
+          aria-invalid={descriptionError ? true : undefined}
+          aria-describedby={[`${id}-description-hint`, descriptionError ? `${id}-description-error` : null].filter(Boolean).join(' ')}
+          onChange={event => onChange({ ...values, description: event.target.value })}
+          className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${descriptionError ? 'border-destructive' : 'border-border'}`}
+        />
+        <p id={`${id}-description-hint`} className="text-label-sm text-foreground/70">{t('specs.project.newSpec.descriptionHint')}</p>
+        {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
+      </div>
+      {repositories && repositories.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.project.newSpec.repository')}</label>
+          <select
+            id={`${id}-repository`}
+            value={values.repositoryId ?? ''}
+            disabled={busy}
+            onChange={event => onChange({ ...values, repositoryId: event.target.value || null })}
+            className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+          >
+            <option value="">{t('specs.project.newSpec.noRepository')}</option>
+            {repositories.filter(r => !r.removed).map(r => <option key={r.id} value={r.id}>{r.fullName}</option>)}
+          </select>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: NewSpecDialogProps) {
+  const { t } = useTranslation()
+  const [values, setValues] = useState<NewSpecValues>(NEW_SPEC_DEFAULTS)
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [repositories, setRepositories] = useState<SpecProjectRepository[] | null>(null)
+  const open = useRef(true)
+  const submitter = useMemo(
+    () => new Submitter<ReturnType<typeof newSpecBody>, Spec>((body, idempotencyKey) =>
+      client.call('specs.specs.create', { params: { orgId, projectId }, body }, { idempotencyKey })),
+    [client, orgId, projectId],
+  )
+
+  // The connected repositories, for the Repository choice (none: the choice is not shown)
+  useEffect(() => {
+    open.current = true
+    client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
+      page => { if (open.current) setRepositories(page.items) },
+      () => { if (open.current) setRepositories([]) },
+    )
+    return () => {
+      open.current = false
+    }
+  }, [client, orgId, projectId])
+
+  const faults = touched ? checkNewSpec(values) : []
+  const fault = (field: 'name' | 'description') => faults.find(f => f.field === field)
+  const nameFault = fault('name')
+  const descriptionFault = fault('description')
+  const nameError = nameFault ? t(nameFault.key, nameFault.values) : problem?.field === 'name' ? t(problem.key, problem.values) : null
+  const descriptionError = descriptionFault ? t(descriptionFault.key, descriptionFault.values) : null
+  const formProblem = problem && problem.field !== 'name' ? problem : null
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (submitter.busy) return
+    setTouched(true)
+    if (checkNewSpec(values).length > 0) return
+    setBusy(true)
+    setProblem(null)
+    const outcome = await submitter.submit(newSpecBody(values))
+    if (!open.current) return
+    setBusy(false)
+    if (outcome.kind === 'done') onCreated(outcome.value)
+    else if (outcome.kind === 'failed') setProblem(specsProblem(outcome.error))
+  }
+
+  return (
+    <SettingsDialog
+      name="new-spec"
+      title={t('specs.project.newSpec.title')}
+      busy={busy}
+      wide
+      onClose={onClose}
+      onSubmit={event => void submit(event)}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-create-spec="">
+            {busy ? t('specs.project.newSpec.creating') : t('specs.project.newSpec.create')}
+          </PrimaryButton>
+        </>
+      }
+    >
+      <NewSpecFields
+        values={values}
+        onChange={(next) => {
+          setValues(next)
+          if (problem?.field === 'name' && next.name !== values.name) setProblem(null)
+        }}
+        repositories={repositories}
+        nameError={nameError}
+        descriptionError={descriptionError}
+        busy={busy}
+      />
+      <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void submit() : undefined} retrying={busy} />
+    </SettingsDialog>
+  )
+}

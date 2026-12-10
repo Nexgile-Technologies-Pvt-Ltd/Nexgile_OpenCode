@@ -22,9 +22,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { GetBucketCorsCommand, GetBucketVersioningCommand, GetObjectCommand, ListBucketsCommand, PutObjectCommand } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, GetBucketCorsCommand, GetBucketVersioningCommand, GetObjectCommand, ListBucketsCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { objectStorageClient, objectStorageSettings, webOrigin } from '../../../infra/dev/seed/object-storage-buckets.ts'
+import { releaseSiteSettings } from '../../../infra/dev/seed/release-site.ts'
 import { gitEnv } from '../../../infra/dev/fake-github/repos.ts'
 import { stackPaths } from '../paths.ts'
 import { DEV_SERVICES } from '../services.ts'
@@ -107,6 +108,7 @@ describe.skipIf(!RUN)('local cloud stack (OPS-01)', () => {
     expect(r.out).toContain('Local cloud stack ready in')
     expect(r.out).toMatch(/github-fixtures (ran|done)/)
     expect(r.out).toMatch(/object-storage-buckets (ran|done)/)
+    expect(r.out).toMatch(/release-site (ran|done)/)
     env = previewEnv(paths)
     console.log(`[test] cloud:dev --detach took ${(r.ms / 1000).toFixed(1)} s`)
   }, 620_000)
@@ -206,6 +208,27 @@ describe.skipIf(!RUN)('local cloud stack (OPS-01)', () => {
     const anonymous = await fetch(`${s.endpoint}/${s.exportsBucket}/${key}`)
     expect(anonymous.status).toBe(403)
   }, 120_000)
+
+  it('has the release site of DSK-04: anyone reads its files with their headers; listing it, writing to it and deleting from it need the key', async () => {
+    const site = releaseSiteSettings(env)
+    const client = objectStorageClient(env)
+    const key = `releases/stack-check/${Date.now()}/latest.yml`
+    try {
+      await client.send(new PutObjectCommand({ Bucket: site.bucket, Key: key, Body: 'version: 0.0.0\n', ContentType: 'text/yaml', CacheControl: 'no-cache' }))
+      const read = await fetch(`${site.siteUrl}/${key}`)
+      expect(read.status).toBe(200)
+      expect(read.headers.get('cache-control')).toBe('no-cache')
+      expect(await read.text()).toBe('version: 0.0.0\n')
+      expect((await fetch(`${site.siteUrl}?list-type=2`)).status).toBe(403)
+      expect((await fetch(`${site.siteUrl}/${key}`, { method: 'PUT', body: 'x' })).status).toBe(403)
+      expect((await fetch(`${site.siteUrl}/${key}`, { method: 'DELETE' })).status).toBe(403)
+      // The stack's other buckets stay closed to a request without a key
+      expect((await fetch(`${site.endpoint}/${objectStorageSettings(env).objectsBucket}/${key}`)).status).toBe(403)
+    } finally {
+      await client.send(new DeleteObjectCommand({ Bucket: site.bucket, Key: key })).catch(() => {})
+      client.destroy()
+    }
+  }, 60_000)
 
   it('shows an email sent to Mailpit\'s SMTP port in its API', async () => {
     const subject = `stack check ${Date.now()}`

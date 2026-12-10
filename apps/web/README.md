@@ -56,6 +56,9 @@ bun run test:e2e:web:dev-runner                              # end-to-end on the
 bun run test:e2e:web                                         # end-to-end against the local stack (WEB-11, e2e/README.md)
 bun run test:e2e:web:dev-runner -- --grep host-methods   # WEB-02's host methods (after the smoke test, which they depend on)
 bun run test:e2e:web:dev-runner -- --grep frames.e2e     # WEB-13's frames origin
+bun run web:build && bun run perf:bundle:web               # the build against apps/web/quality/budgets.json (WEB-12)
+bun run test:e2e:web -- accessibility.e2e.ts                # every screen under axe, desktop browsers and the two phones
+bun run test:e2e:web -- --project=mobile-webkit             # the phone projects run accessibility.e2e.ts and touch.e2e.ts
 ```
 
 The development-runner suite (`e2e/dev-runner/`) runs in Chromium, then Firefox, then WebKit on the
@@ -79,6 +82,9 @@ same files.
 | `NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN` | unset | Object storage's public origin (PLT-17's `OBJECT_STORAGE_PUBLIC_ENDPOINT`): added to the policy's `img-src` and `connect-src` for signed uploads and previews (WEB-14) |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL` | unset | The Nexgile account's registration page; `/sign-up` links to it when set (decision D4) |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_URL` | unset | The Nexgile account's profile page; `/account` links to it when set (decision D4) |
+| `NEXGILE_WEB_PUBLIC_STATUS_URL` | unset | The status page: the Help menu's "Service status" (OPS-04); unset, no item |
+| `NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL` | unset | The support mailbox, one plain address: the Help menu's "Report a problem" drafts an email to it with the page's organisation and workspace ids, the last request id, the browser and the release (OPS-09, `src/shell/report-problem.ts`); unset or not one address, no item. `support@nexgile.com` in `infra/deploy/web-env/` |
+| `NEXGILE_WEB_PUBLIC_FEEDBACK_URL` | unset | The beta feedback address: the Help menu's "Send feedback" while the beta allow-list is on (OPS-10) |
 | `NEXGILE_FRAMES_APP_ORIGINS` | `http://localhost:5180,http://127.0.0.1:5180` | App origins that may embed frames and send them documents (frames dev server and build); required for an `https:` frames origin |
 | `NEXGILE_FRAMES_PORT` | `5181` | Port of the frames dev server that `dev` starts, and of the frames site `web:serve` serves (`bun run cloud:dev` sets it from `NEXGILE_DEV_FRAMES_PORT`) |
 | `NEXGILE_ARTIFACT_KIT_DIR` | unset | A staged kit the frames server serves as it is; unset, `dev` stages one in a temporary folder |
@@ -97,22 +103,45 @@ its crash reports.
 | `/sign-in`, `/sign-up` | Sign-in and first sign-up (`SignInPage.tsx`, `SignUpPage.tsx`) | WEB-03 | auth |
 | `/welcome`, `/orgs/new` | No organisation yet; create one (`WelcomePage.tsx`, `CreateOrgPage.tsx`) | WEB-03 | auth |
 | `/invite` | An invitation link, `#token=…` (`InvitePage.tsx`) | WEB-03 | auth |
-| `/account` | Profile, sessions and sign-out (`AccountPage.tsx`; WEB-15 makes it the first tab of `/account/:tab`) | WEB-03 | account |
+| `/account`, `/account/:tab` | The account area (`account/AccountLayout.tsx`): Profile and sessions (WEB-03's `AccountPage.tsx`, also `/account/profile`), Notifications, API tokens, Data and privacy (`account/PrivacyTab.tsx`); an unknown tab is the not-found page | WEB-03, WEB-15, OPS-07 | account |
+| `/inbox` | The person's notifications (`notifications/InboxPage.tsx`) | WEB-15 | account |
+| `/unsubscribe` | An email's unsubscribe link, `#t=…`, public (`notifications/UnsubscribePage.tsx`) | WEB-15 | account |
 | `/oauth/done` | Placeholder | WEB-16 | auth |
 | `/oauth/consent`, `/oauth/error` | Placeholder | HND-06 | auth |
-| `/account/:tab`, `/inbox`, `/unsubscribe` | Placeholder | WEB-15 | account |
 | `/o/:orgSlug/agents` | Agents home (`cloud/agents/AgentsHomePage.tsx`) | WEB-04 | agents |
 | `/o/:orgSlug/agents/new` | New workspace (`cloud/agents/NewWorkspacePage.tsx`; flag `cloud.workspace.create`) | WEB-04 | agents |
-| `/o/:orgSlug/agents/w/:workspaceId` | Placeholder (the shared app on the platform's runner) | WEB-05 | workspace |
-| `/o/:orgSlug/agents/w/:workspaceId/creation` | Placeholder | WEB-09 | frames |
-| `/o/:orgSlug/settings/:page` | `settings/git`: the Git page PLT-05's install callback returns to (`cloud/agents/GitInstallReturnPage.tsx`, WEB-04); every other page: Placeholder | WEB-07 | settings |
-| `/o/:orgSlug/specs/*` | Placeholder | SPC-03 | shell |
+| `/o/:orgSlug/agents/w/:workspaceId` | The shared app on the workspace's runner, through the platform's gateway (`cloud/agents/WorkspacePage.tsx`) | WEB-05 | workspace |
+| `/o/:orgSlug/agents/w/:workspaceId/creation` | A creation in a tab of its own (Open in browser): the workspace page with only the creation's view (`WorkspaceCreationPage`) | WEB-05, WEB-09 | frames |
+| `/o/:orgSlug/settings/:page` | Organisation settings (`settings/OrgSettingsPage.tsx`): the pages registered in `settings/pages/index.ts` (see "Organisation settings" below); a page another issue builds shows the placeholder naming that issue | WEB-07 | settings |
+| `/o/:orgSlug/specs/*` | The Specs area (`specs/routes.tsx`, flag `specs.enabled`): the projects, a project's home and settings, a spec, a work item's placeholder (SPC-10); see "Specs area" below | SPC-16 | specs |
 | `/f/:orgId/:token` | Placeholder | SAG-05 | shell |
-| `/legal/:document` | Placeholder | OPS-14 | shell |
+| `/legal/:document` | The legal pages, without signing in (`legal/LegalPage.tsx`): `terms`, `acceptable-use`, `privacy`, `subprocessors`, `cookies`, `dpa`, `notices`; their texts are `src/legal/*.md` (see "Legal pages" below); another document is the not-found page | OPS-14 | shell |
 | `/__dev/runner` | The shared app on the headless server (development build only) | WEB-01 | workspace |
 
 `/api`, `/mcp` and `/.well-known/oauth-protected-resource…`, `/.well-known/oauth-authorization-server…` never reach the shell: the
 development and preview servers send them to platform-api (`build/dev-proxy.ts`, one table that WEB-10's server uses too).
+
+## Legal pages
+
+OPS-14 (#475). The texts are Markdown files in `src/legal/` (`terms.md`, `acceptable-use.md`, `privacy.md`,
+`subprocessors.md`, `cookies.md`, `dpa.md`, `notices.md`), each with front matter `title`, `version` (the date it takes
+effect), `requiresReacceptance` and `draft` ("Draft, not yet reviewed" until counsel signs it off). `build/legal-documents.ts`
+reads and checks them when the build starts (`src/legal/documents.ts`) and hands them to `LegalPage.tsx` as the virtual
+module `virtual:nexgile-legal-documents`, with the texts of LICENSE, NOTICE and TRADEMARK.md for `/legal/notices`. The
+build fails on a missing text, a version or `requiresReacceptance` that differs from `LEGAL_VERSIONS`
+(`packages/platform-client/src/legal.ts`), Markdown the pages cannot show (`src/legal/markdown.ts`: headings `##` to
+`####`, paragraphs, lists, tables, bold, code, links to `/…`, `#…`, `https:` and `mailto:`), a `[TBD: …]` in a text that
+is not a draft, or a subprocessor table that differs from `docs/privacy/subprocessors.md` (`bun apps/web/scripts/publish-subprocessors.ts`
+rewrites it). The pages are drawn as React elements: no HTML is set (Trusted Types, WEB-10).
+
+- Links: `legal/LegalLinks.tsx` at the bottom of `/sign-in`, `/sign-up`, the acceptance screen and each legal page; the
+  Help menu's "Terms and privacy" (`shell/help-links.ts`); the shared app's "Open source notices" opens `/legal/notices`
+  (`host/methods/open-url.ts`).
+- Acceptance: until the person has accepted the current terms, acceptable use policy and privacy notice, the platform
+  answers 403 `legal_not_accepted` and the session is `legal`; `legal/AcceptScreen.tsx` calls `legal.required` (the list
+  and the CSRF token) and `legal.accept`, then reads the session again. A change that needs no new acceptance shows
+  `legal/UpdatedBanner.tsx` under the header for 30 days, until it is closed (`nexgile.web.legalUpdated.v1`).
+- How to publish a new version: `docs/legal/publishing.md`.
 
 ## Session, sign-in guard and organisations
 
@@ -124,8 +153,9 @@ WEB-03 gives every later page these (keep the names; the person-facing guide is 
   and goes out as `X-CSRF-Token` on unsafe methods. A 401 goes to the session; a 401 `reauth_required` is read from its
   body: `ReauthNotice` shows `web.signIn.reauthRequired`, then the tab goes to its `details.signInUrl` (only
   `/api/v1/auth/sign-in?…` of this origin is followed).
-- **`src/shell/session.ts`**: `sessionStore` and `useSession()` (`loading`, `signed-out`, `signed-in`, `error`; the
-  first page that asks loads `me.get` once), `useKnownSession()` (reads without asking: the header), `requireSignedIn(path)`,
+- **`src/shell/session.ts`**: `sessionStore` and `useSession()` (`loading`, `signed-out`, `signed-in`, `legal`, `error`; the
+  first page that asks loads `me.get` once; `legal` is OPS-14's 403 `legal_not_accepted`, on `me.get` or any other call:
+  `SignedInRoute`, `/` and `/invite` then show the acceptance screen, `legal/AcceptScreen.tsx`), `useKnownSession()` (reads without asking: the header), `requireSignedIn(path)`,
   `orgBySlug(slug)`, `homePathFor(session)`. The session is read again on `visibilitychange` when the last answer is
   older than 5 minutes and after every organisation change. A 401 signs the tab out and posts `{ type: 'signed-out' }`
   on `BroadcastChannel('nexgile-session')`; the other tabs sign out too. A failed `me.get` while signed in keeps the
@@ -163,8 +193,10 @@ WEB-04's pages and their parts live in `src/cloud/agents/` (the person-facing gu
   `canInstallApp`, `groupWorkspaces` (Yours, Shared with you, Other), the path helpers.
 - **`agents-errors.ts`**: `agentsProblem(error, { onWorkspace })`, the words for any refused call: 404 on a workspace is
   `cloud.workspace.gone` (the row goes), `feature_disabled` is `web.flags.disabled`, `workspace_suspended`, 402 quota with
-  the limit and the usage link, `confirm_mismatch`, 429, 403, offline; anything else names the `requestId`. A 401 is
-  left to the session.
+  the limit and the usage link, 503 `capacity_full` is `cloud.capacity.full` (OPS-13), `confirm_mismatch`, 429, 403,
+  offline; anything else names the `requestId`. A 401 is left to the session. The workspace page shows a start refused
+  at capacity in the start-up view's alert (the start it asked for on opening) or, once the shared app ran, on the
+  connection watch's `capacity` screen with Retry.
 - **`state-labels.ts`**: the key of every PLT-07 state and stop reason and of every RUN-03 repository state and error.
 - **`new-workspace.ts`**: the form's rules (`checkWorkspaceName`, `RepositorySelection` of 1 to 5, the time-zone
   preset), `NewWorkspaceForm.submit` (one request per click, one idempotency key until it succeeds; `createProblem`
@@ -185,7 +217,205 @@ Tests: `src/cloud/agents/__tests__/` (unit, and `platform-calls.test.ts` with PL
 page and fault switch (`docs/cloud/local-stack.md`, "Fake GitHub"). A workspace made there reaches Running only in
 runner containers (`bun run runner:image`, then `NEXGILE_DEV_RUNNERS=provider` for `cloud:dev` and the suite); the
 tests that wait for Running skip in the default host mode (`e2e/support/runners.ts`). The start-up journeys on the
-workspace page are `test.fixme('needs WEB-05 M1')` until WEB-05 mounts the view.
+workspace page run there too (see "Workspace page" below).
+
+## Workspace page
+
+`/o/:orgSlug/agents/w/:workspaceId` (WEB-05, `src/cloud/agents/WorkspacePage.tsx`) is the shared app on a cloud
+workspace's runner, through the platform's gateway. The person-facing guide is `docs/cloud/working-in-a-workspace.md`.
+
+- **Connector** (`src/host/connectors/platform.ts`, `connectToCloudWorkspace`, statuses `CloudConnectStatus`):
+  `workspaces.get`; not found (404, 403 `forbidden`, deleting, or `myAccess: 'manage'`) opens no WebSocket; a stopped
+  workspace gets one `workspaces.start`; it waits for `running` (WEB-04's start-up view shows the phases), then gives
+  the gateway's URL for this origin with no token: PLT-08 authenticates the cookie session on the upgrade.
+- **Client** (`cloud-client.ts`, `CloudRpcClient`): `WsRpcClient` with its reconnect and replay, waiting for `online`
+  while the browser is offline, and held while the page asks the platform what a close means or shows a screen that
+  needs the person.
+- **Closes** (`close-codes.ts`, `CLOSE_HANDLING`, one row per PLT-08 close key, checked by the type and
+  `close-codes.test.ts`) and **`ConnectionWatch`** (`connection-watch.ts`, the screens drawn over the app: waking,
+  limited, error, protocol error, failed, not found, gone, sign-in). A 1006 before the socket opened is a refused
+  upgrade, so the watch asks the platform why (`me.get`, `workspaces.get`). `session_ended` with `role_changed` or
+  `access_removed` is about the workspace, not the sign-in: the watch reads `workspaces.get` again. Every reconnect reads
+  the workspace again, so a changed role applies.
+- **First screen** (`first-screen.ts`): the project of the workspace's first repository (its checkout's folder from
+  RUN-03's `cloud-workspace:get-status`), unless the address has `?route=` or `?panels=`; notification links (WEB-15)
+  use `?route=projects/project/<slug>`. The page waits for every repository to be ready and trusted, or for Open the
+  workspace.
+- **Role** (`shared-app-host.ts`): `myAccess` reaches the shared app as `AppHost.workspaceAccess`, read with app-ui's
+  `useWorkspaceAccess()` (`'owner'` on the desktop). A viewer gets the "View only" banner (`role="status"`) above the
+  app. A call the runner refuses with `FORBIDDEN_ROLE` shows one `cloud.workspace.viewOnlyRefused` toast from the web
+  host (`create-web-host.ts`); app-ui's `isForbiddenRole` keeps composers from adding an error of their own. A role
+  that changes once the shared app has run loads the page again at the same address.
+- **Desktop-only actions** in threads (Copy wake link, Open trace) are hidden where the host lacks
+  `threads.getWakeLink` or `threads.openTrace` (app-ui `useThreadDesktopActions`).
+- **AI connections** (WEB-06, person-facing guide `docs/cloud/ai-connections.md`): the host capability `providerHost` is
+  `'cloud'` here (`host-capabilities.ts`; the desktop's is `'desktop'`), read with app-ui's `useProviderHost()`. The
+  provider screens pass it to RUN-11's `providerAvailability` and `checkCloudEndpointUrl` (`packages/shared/src/config/`)
+  and keep no copy of their rules: what a hosted runner cannot use is listed under "Only in the desktop app" with its
+  reason, a base URL it cannot reach keeps Finish disabled, and the form checks RUN-11's limits before sending
+  (app-ui `components/apisetup/cloud-setup.ts`). RUN-11's policy channel (`cloud-workspace:get-provider-policy`) is read
+  each time a provider screen mounts. Only the owner manages connections (`pages/settings/ai-settings-roles.ts`, RUN-10's
+  lowest roles); a `FORBIDDEN_ROLE` refusal on an AI connection or sign-in channel says `cloud.ai.ownerManages` instead of
+  the view-only words. The runner's English refusals are worded by key (`src/host/ai-error-keys.ts`: its limit messages
+  by exact text, its reason keys, the egress gateway's refusal); any other text, such as the provider's own error, is
+  shown as it came. In development builds `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS` (`bun run cloud:dev` sets the fake
+  model's `127.0.0.1:4120,host.docker.internal:4120`) lists the exact `host:port` addresses the form accepts although
+  they are local, matching the runner's `NEXGILE_DEV_ENDPOINT_HOSTS` (`src/host/dev-endpoint-hosts.ts`, `AppHost.devEndpointHosts`).
+  The subscription sign-ins (`src/host/sign-ins.ts`) are listed only while the policy's `enabledSignIns` names them
+  (RUN-11's `CLOUD_SIGNIN_POLICY` has none yet): Claude's popup is opened within the click before `startClaudeOAuth`
+  answers, and its code is pasted as on the desktop; ChatGPT's popup goes to `chatgpt:startOAuth`'s address and the
+  person pastes the address its last page ended on (`http://localhost:1455/auth/callback?…`), sent unchanged with
+  `completeChatGptOAuthFromUrl(flowId, address)`; Copilot's device code shows with Copy code and a link to GitHub's
+  page, and the tab asks `copilot:getAuthStatus` every 3 s (15 minutes at most) because the request can time out
+  first. A blocked popup becomes a notice whose button opens the page, and `NOT_OFFERED_IN_CLOUD` (the `cloud.signin`
+  kill switch) reads `web.flags.disabled`.
+
+Tests: unit tests in `src/host/connectors/__tests__/` (close codes, the watch with a fake client, platform and clock,
+the connector) and `src/host/__tests__/` (the `FORBIDDEN_ROLE` toast, `workspaceAccess`); e2e on the local stack with
+runner containers (`NEXGILE_DEV_RUNNERS=provider`), each workspace made once per file with `createReadyWorkspace`
+(`e2e/support/workspace.ts`):
+
+- `golden-journey.e2e.ts`: create, trust, ask the project chat, the thread's commit and pull request on the fake GitHub,
+  resolve; its `@nightly` variants (`golden-journey.nightly.e2e.ts`) run the same journey with a real model key on the
+  fake GitHub in App mode, then a pull request merged while the workspace is stopped, which the wake shows merged
+  before the project is opened;
+- `reconnect.e2e.ts`: every close code, a refused upgrade, sign-out elsewhere, offline, the kill switches, a drop while
+  a reply streams, `workspaces.stop` while a thread works, two and ten tabs, a viewer, HTML in names;
+- `tasks.e2e.ts` (step 9): Stop mid-stream, a Manual permission prompt, a plan, switching model, a thread started, told
+  something while it works and asked a question, Review changes with a line comment, Apply to my folder, resolve and
+  reopen, a commit pushed from Source Control, a Tasks board task run to Done, a schedule's Run now, a reload mid-turn,
+  two tabs and a viewer. The model is `startScriptedModel` (`e2e/support/fixtures.ts`), whose answers each test sets;
+  `e2e/support/scripted.ts` tells the coordinator, threads, chats and Auto mode's reviewer apart.
+
+## Account area and notifications
+
+WEB-15 builds the person's own settings and the notification parts of the shell; later issues add theirs (keep the
+names). The person-facing guide is `docs/cloud/notifications-and-tokens.md`.
+
+- **Account area** (`src/account/AccountLayout.tsx`): `ACCOUNT_TABS` is the one list of tabs, each
+  `{ id, labelKey, load, available? }` (`id` is the `/account/<id>` segment, `load` a dynamic import, `available` hides
+  it): `profile`, `notifications`, `api-tokens` (shown only while platform-client's `ROUTES` has PLT-14's
+  `me.apiTokens.list`), `privacy` (OPS-07). HND-06 adds `connected-apps`. From 768 px the tabs are an ARIA `tablist`
+  (arrow keys, Home, End; the tab the keyboard chose keeps the focus); below, a select.
+- **Data and privacy** (OPS-07, `src/account/PrivacyTab.tsx`, `src/privacy/`): "Download my data" and the organisation's
+  Data page share `ExportsStore` (`exports.ts`: one create per press with an `Idempotency-Key`, the list read again while
+  an export is being made, 2 s growing to 10 s, never the one export, whose read issues an audited link; Download reads
+  it for a fresh link) and `ExportsSection.tsx`. The error-report switch writes WEB-02's per-browser answer and tells
+  the reporter (`consentChanged`). "Delete account" is `ConfirmByTyping` with the account's email; 202 ends the session
+  in every tab without a sign-out call (`sessionStore.ended`) and `/sign-in?accountDeleted=<hardDeleteAfter>` says so
+  once (`account-deleted.ts`); `privacy-errors.ts` words `sole_owner`, `reauth_required`, `gone` and the daily limits.
+  A deleted organisation's email links to `/o/<slug>/settings/data#restore=<orgId>`: `OrgRoute` shows
+  `RestoreOrgPage.tsx` there instead of the not-found page, and the id moves into the query so a sign-in keeps it
+  (`restore-target.ts`). `web.privacy.deletedUser` names the author of what a deleted account wrote (SPC-05, SPC-11).
+- **Notification preferences** (`src/account/preferences.ts`, `NotificationPreferencesTab.tsx`): `switchValue` reads a
+  switch as PLT-12 does (the organisation's own row, else the person's row for every organisation, else the catalogue's
+  default; a mandatory email is on and locked). `PreferencesStore` saves each change at once and alone (PLT-12's `PUT`
+  upserts the rows it is given), one at a time, and puts a failed change back with a toast; "Reset to my default" is
+  PLT-12's `DELETE …/notification-preferences?orgId=`. The types, categories and defaults come only from
+  platform-client's `NOTIFICATION_TYPES_PUBLIC` (`src/notifications/catalogue.ts`).
+- **API tokens** (`src/account/tokens/`): `CreateTokenDialog.tsx` (name, expiry, scopes grouped by area with the ones
+  the role does not allow disabled; WEB-18's service tokens reuse it with their own `create` and `title`),
+  `TokenRevealDialog.tsx` (the token shown once, Copy, "Did you copy the token?"; the token lives only in that dialog's
+  props), `token-form.ts` (validation and `tokenProblem(error)`, which words PLT-14's refusals by code).
+  `__fixtures__/fake-api-tokens.ts` answers PLT-14's three routes for the unit tests.
+- **Inbox store** (`src/notifications/inbox-store.ts`): one store per scope (`{ orgId, unreadOnly }`, from
+  `inboxStore()` in `runtime.ts`), shared by the bell and `/inbox`: pages of 25 with the cursor, the unread count,
+  optimistic read and archive with rollback, items from the stream added once (by id), and `resync` reading again.
+- **Stream leader** (`src/notifications/stream.ts`): one `GET /api/v1/me/notifications/stream` per browser. The tabs
+  elect a leader with `navigator.locks` (`nexgile-notifications`); the leader forwards each event to the other tabs on
+  `BroadcastChannel('nexgile-notifications')`, and reads and archives go the same way. When the leader's tab closes the
+  next tab opens the stream with `Last-Event-ID`. A failed open waits PLT-12's `retry:` (5 s, then longer; 60 s after a
+  429); after three failures in a row every visible tab polls the count each minute until the stream opens again.
+  `sse.ts` parses the event stream (`platform-client`'s `events()` opens it with the session's cookies).
+- **Alerts** (`src/notifications/alerts.ts`): only the leader alerts, only for an item no tab saw before: a toast in a
+  visible tab (the shell's `ShellToaster`, or the shared app's own on the workspace page), a browser notification in a
+  hidden one when WEB-02's switch is on and the browser granted permission (never for PLT-12's batched types).
+- **Link registry** (`src/notifications/links.ts`): `registerNotificationLink(typePrefix, link)` maps a type
+  (`quota.warning`) or a family (`thread.`) to the page it opens; `itemLink(item)` gives `null` when no link is
+  registered or the page is not built yet (`pageExists`: not a placeholder, and a settings page only once it is
+  registered), so the item shows without a link. Payload values are URL-encoded into the path. SPC-16 registers the
+  `specs.` links; other areas add theirs the same way.
+- **Shell parts** (`src/notifications/shell-parts.tsx`): the bell, the runtime (stream and alerts) and the toaster load
+  only once someone is signed in, so the shell's first load carries none of them. The workspace page gets the same bell
+  in the shared app's top bar through the host's `topBarEnd`.
+- **Tests**: `src/notifications/__tests__/`, `src/account/__tests__/`, `src/privacy/__tests__/`, and `e2e/inbox.e2e.ts`,
+  `notification-preferences.e2e.ts`, `unsubscribe.e2e.ts`, `api-tokens.e2e.ts`, `privacy.e2e.ts` (notifications come from
+  `apps/platform-api/scripts/dev-notify.ts`, through `e2e/support/notifications.ts`).
+
+## Organisation settings
+
+WEB-07 builds the settings frame and its first pages; other issues add theirs (keep the names). The person-facing guide is
+`docs/cloud/organisation-settings.md`.
+
+- **Registry** (`src/settings/registry.ts`): `registerOrgSettingsPage(def: OrgSettingsPageDef)` and `allowedPages(role)`.
+  A page is `{ id, titleKey, order?, action?, minRole?, load }`: `id` is the `:page` segment, `load` a dynamic import of
+  a module whose default export takes no props. The navigation shows the pages the role may see, by `order` (General 10,
+  Data and privacy 15, Members 20, Workspaces 30, Git 40, Secrets 45, AI 50, Network access 60, API tokens 70, Usage 80,
+  Billing 90, Audit log 100, Activity 110, SPC pages from 200; `KNOWN_PAGE_ORDER` has these). A page that declares an
+  `action` is shown when PLT-04's `ROLE_ACTIONS` gives the role that action; only a page without one compares the role
+  with `minRole`. The web app keeps no copy of PLT-04's matrix, and the server still answers 403 to anything the role
+  may not do. Registering one id twice throws.
+- **One line per page** in `src/settings/pages/index.ts`: WEB-16 `network`, WEB-17 `ai`, WEB-18 `api-tokens`, `usage`,
+  `billing`, `audit` and `activity`, OPS-07 `data` (`src/privacy/OrgDataPage.tsx`, owners and admins), PLT-18 `sso`,
+  SPC pages.
+  Until its issue registers it, a page of `PENDING_PAGES` shows WEB-01's placeholder naming that issue, so a link to it
+  (a quota message links to `usage`) never shows the not-found page.
+- **Parts for pages** (`src/settings/components/`): `SettingsTable` (caption and headers, cursor paging with Load more,
+  loading, empty and error states with Retry, rows the arrow keys move through, an optional filter), `SettingsDialog`
+  (a native `<dialog>` with `showModal()`, rendered at the end of `<body>` so one dialog can open another),
+  `ConfirmByTyping` (enabled only when the typed text matches), `ConfirmDialog`, `ProblemNotice`, `usePagedList`,
+  `usePeriodicRefresh` and `useCountdown` (a 429's wait). `settingsProblem(error)` (`src/settings/settings-errors.ts`)
+  words any refused call by its code and `details`, never by the English message, and names the `requestId` of anything
+  unexpected.
+- **Secrets** (`src/settings/pages/SecretsPage.tsx`, `SecretDialog.tsx`, `secret-rules.ts`, `secret-form.ts`): any page
+  that stores a secret through PLT-09 uses `SecretsPage` or `SecretDialog` with a `scope` of `{ kind: 'org' }` or
+  `{ kind: 'workspace', workspaceId }`, and the checks of `secret-rules.ts` (name rule, reserved names, 64 KiB in UTF-8
+  bytes, expiry, the provider-variable warning from `@nexgile/shared/agent/connection-env-keys`). A value lives only in
+  the dialog's state and goes only into the `PUT` body.
+- **Crash reports**: `reportSettingsProblem(error, pageId)` (`src/settings/settings-crash.ts`) reports an unexpected
+  failure with the tags `area: 'settings'` and `page`, and a message of codes and the request id only. Development and
+  test builds also keep the reports in `window.__nexgileSettingsReports` for end-to-end tests.
+- **Tests**: `src/settings/__tests__/` (unit, and `platform-calls.test.ts` on the real platform client against a
+  recorded `fetch`), and `e2e/org-settings.e2e.ts`, `members.e2e.ts`, `workspace-access.e2e.ts`, `git-settings.e2e.ts`,
+  `secrets.e2e.ts`.
+
+## Specs area
+
+SPC-16 builds the Specs product's pages; the person-facing guide is `docs/specs/getting-started.md`, the roles are
+`docs/specs/roles.md`. WEB-01's row `/o/:orgSlug/specs/*` renders `SpecsArea` (`src/specs/routes.tsx`, one lazily loaded
+chunk), which reads the rest of the address with `matchSpecsRoute` (`src/specs/paths.ts`, which also builds every
+address):
+
+| Path under `/o/:orgSlug/specs` | Page | Who sees what |
+|---|---|---|
+| (none) | `SpecsHomePage.tsx`: the projects `GET …/spec-projects` returns for the person, newest activity first, read again on window focus and every 30 s | New project for organisation owners, admins and editors |
+| `/new` | `NewProjectPage.tsx`: name, key (suggested from the name, checked as typed), description, visibility | the view-only role is told to ask an admin |
+| `/:KEY` | `ProjectHomePage.tsx`: the specs with type and phase filters (`data-ready` once every page is in, 500 at most), recent activity; read again on SPC-02's project events and on focus | New spec with `spec.create` |
+| `/:KEY/settings/:tab` | `ProjectSettingsPage.tsx`: `general` (`project.manage`), `members` (everyone; controls with `members.manage`), `repositories` (`repositories.manage`); `/settings` opens the first one the person may see | a tab the person may not see is the not-found page |
+| `/:KEY/s/:specSlug[/:kind]` | `SpecPage.tsx`: the spec's documents read-only until SPC-03's editor; `?thread=` keeps a comment link's thread for SPC-05 | |
+| `/:KEY/history` | `versions/ProjectHistoryPage.tsx` (SPC-06): the project's versions by day, filtered by spec, document (`?documentId=`), person, kind and dates; Open shows a version on its document | the server lists only documents the person can read |
+| `/:KEY/items/:itemKey` | WEB-01's placeholder naming SPC-10, once the project resolves | |
+
+- **Roles:** the pages never decide access. They show what the project's `allowed` (SPC-01's answer for the person)
+  and PLT-04's `ROLE_ACTIONS` allow (`src/specs/permissions.ts`), and the server decides every request; a refusal reads
+  the project again, so the page follows the person's current rights. A key or slug that does not resolve, another
+  organisation's included, is the not-found page.
+- **Calls:** only through `platform.call` (`@nexgile/platform-client`); creates send one `Idempotency-Key` per
+  submission and the same key again on Retry (`src/specs/submission.ts`), so a double click or a dropped answer makes
+  one project or spec. Errors are worded by code (`src/specs/specs-errors.ts`), never by the server's English message.
+- **Strings:** `specs.project.*` and `specs.members.*` in `packages/shared/src/i18n/locales/en.json`; the New spec
+  dialog reuses the desktop's `SpecTypeToggle` and `SpecFlowPicker` (`packages/app-ui`), whose `specs.type.*`,
+  `specs.flow.*` and `specs.designLevel.*` keys are listed in `SHARED_SPECS_KEYS` (`packages/shared/src/i18n/prefixes.ts`).
+- **Inbox links:** `src/specs/notification-links.ts` registers the `specs.` prefix with WEB-15's links: a comment opens
+  its document with `?thread=`, a work item its page, anything else naming a spec its document, a bad or missing value
+  the next shorter address (project home, then the Specs home). It is imported by `routes.tsx` and by
+  `notifications/runtime.ts`.
+- **Organisation switch:** from a Specs page, the switcher goes to the other organisation's Specs home
+  (`src/shell/org-switch.ts`).
+- **Tests:** `src/specs/__tests__/` (unit, with `react-dom/server`; `platform-calls.test.ts` on the real platform client
+  against a recorded `fetch`) and `e2e/specs/specs-projects.e2e.ts`. Specs journeys build their data with
+  `e2e/specs/support/specs-fixtures.ts`: `specsTeam(browser, members)` (a fresh organisation with seeded people, each in
+  a browser context of their own), `createProject`, `addProjectMember`, `createSpec`, `openSpec` and `specsPaths`.
 
 ## How the shared app is mounted
 
@@ -210,7 +440,7 @@ shared app shows the shared app's own crash screen (its root boundary) and repor
 ## Desktop-only methods
 
 The shared screens call about 860 methods on `window.electronAPI`. `src/host/method-dispositions.ts` (WEB-02) gives each one a
-web behaviour, following RUN-10's channel table (`CLOUD_CHANNELS` in `packages/shared/src/protocol/cloud-availability.ts`):
+web behaviour, following RUN-10's channel table (`CLOUD_CHANNELS` in `packages/protocol/src/cloud-availability.ts`):
 
 - **`browser`**: the tab answers it, one group per file in `src/host/methods/` (links in the click's call stack, the window and
   tabs, notifications with the browser's Notification API, the unread count in the title, edit commands, the colour theme per
@@ -245,11 +475,53 @@ In development and test builds `src/host/call-counter.ts` counts the calls that 
 ## Crash reports
 
 `src/host/crash.ts`. Nothing leaves the browser without `NEXGILE_WEB_PUBLIC_SENTRY_DSN`, and nothing is loaded or sent until the
-person agrees (the first-run question or Settings > App > Privacy; the answer is kept per browser in `nexgile.web.crashReporting.v1`).
+person agrees (the first-run question, Settings > App > Privacy or Account settings > Data and privacy, OPS-07; the answer is kept
+per browser in `nexgile.web.crashReporting.v1`).
 With both, each event goes through the app's
 filter (`crashBeforeSend`) and then `scrubWebEvent`: no user, no cookies, no credential header, every address cut to origin and
 route pattern (`/o/:orgSlug/agents/w/:workspaceId`) with query values replaced and the fragment dropped, the current path's
 values replaced wherever they appear, and three tags: `route`, `area`, `release`.
+
+## Supported browsers
+
+The policy (`src/browser-support/policy.ts`, `SUPPORTED_BROWSERS`) and what happens outside it are in
+[docs/cloud/supported-browsers.md](../../docs/cloud/supported-browsers.md) (WEB-12).
+
+- **The feature check.** `src/main.tsx` runs `missingFeatures()` (`src/browser-support/check.ts`) right after `setupI18n`.
+  With a required feature missing, `BrowserSupportGate` shows `UnsupportedBrowserPage` (strings `web.browser.unsupported.*`)
+  instead of the shell, until the person chooses "Continue anyway", kept in the tab's `sessionStorage`
+  (`nexgile.browser.continueAnyway`). The crash reporter gets the breadcrumbs `browser_unsupported` and
+  `browser_continue_anyway` (category `browser`: the missing ids and the browser family, nothing else).
+- **The fallback notice, the one string outside `en.json`.** A browser that cannot parse the ES2022 bundle never runs
+  `main.tsx`, so no translation can load. `src/index.html` holds a short English notice (`#_unsupported`) inside `#root`
+  after the loader, hidden until a CSS animation shows it after 15 seconds (no script, so the policy of WEB-10 needs no
+  new hash). React replaces it with the loader when the app renders. Like the loader, it is not translated.
+- **Optional features.** A browser without `field-sizing: content` still grows the message boxes:
+  `useFieldSizingFallback` (`packages/app-ui/src/renderer/hooks/`) in `ComposerTextarea`, the shared `Textarea` and the
+  task board's two boxes. Desktop builds (Chromium) have the property, so the hook does nothing there.
+- **Tests.** `src/browser-support/__tests__/` (each check, the page, the tab's choice, the breadcrumbs, the docs table, the
+  notice), `packages/app-ui/src/renderer/hooks/__tests__/useFieldSizingFallback.test.ts`, and `e2e/browsers.e2e.ts` in
+  every project.
+
+## Dates, numbers, money and text
+
+- **The format helpers.** `src/format.ts` makes every `Intl` formatter under `src/`: `formatDate`, `formatDateTime`,
+  `formatRelative`, `formatNumber`, `formatMoney` (digits from the currency's minor unit), `formatBytes` (the desktop's
+  1,024 steps and digits, the unit's name from `Intl`) and `formatList`, in the active language
+  (`i18n.resolvedLanguage`) and the browser's time zone. Formatters are made once per language and options and cached; a
+  language `Intl` refuses reads as English. A shell page never calls `toLocale…` or `new Intl.…` itself (a grep outside
+  tests finds only `format.ts`); the shared screens (`packages/app-ui`) keep `getDateLocale`.
+- **Time zones by their current name.** `browserTimeZone()` and `currentZoneName()` read the zone through
+  `@nexgile/shared/utils/time-zone`, the one table of renamed zones (Chromium and WebKit answer `Asia/Calcutta` in
+  Kolkata; the app stores and shows `Asia/Kolkata`). New workspace presets its zone with it, the time zone notice offers
+  it, and the shared schedule dialogs store it.
+- **No literal UI text.** `eslint-rules/no-literal-ui-text.cjs` (on for `src/`, not tests or the `/__dev` route) flags JSX
+  text with a letter, a string written as a child, and literals in `aria-label`, `title`, `placeholder`, `alt` and
+  `label`; its allow list holds only non-words, each with its reason. `<html lang>` follows `i18n.resolvedLanguage`
+  (`src/html-lang.ts`). The fallback notice above is the one exception.
+- **Budgets and the accessibility suite.** `quality/budgets.json` holds the web's bundle and runtime budgets;
+  `docs/quality.md` ("Web app") lists the screens `e2e/accessibility.e2e.ts` scans, the keyboard journey, and how to
+  raise a budget.
 
 ## Frames origin
 
@@ -316,6 +588,8 @@ What the frames origin can and cannot reach is in [docs/cloud/security.md](../..
 - fails when a production chunk holds the development connection's marker (`nexgile-dev-runner`), so the token form and its
   connection never ship, the call counter's global (`__nexgileWebPendingCalls`) or the frame reports' global
   (`__nexgileWebFrameReports`);
+- fails a `production` or `staging` build (`NEXGILE_ENV`) that sets `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS`, so the AI
+  connection form never accepts a local model address outside development (WEB-06);
 - writes `dist/bundle-report.json`: the shell's initial JS and CSS (raw and gzip), the shared app's chunk group, and the locale
   chunks on their own line.
 

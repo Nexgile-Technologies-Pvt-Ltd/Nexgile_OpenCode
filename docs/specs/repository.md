@@ -1,0 +1,223 @@
+# Specs in a repository
+
+How a project's specs go to a connected Git repository as a pull request, and how they come back by import, for support and for
+the web app's help link. The service and its API are the "Repository sync" section of
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#repository-sync) (SPC-13).
+
+The repository layout is the exchange format of the desktop app, the agents and the Conductor: they read specs from
+the repository, and the browser edits them in the database. Export sends the browser's text to the repository as a
+pull request the team reviews; downloads give the same files without a repository.
+
+## The layout
+
+The roots are the connected repository's **Specs folder** and **Steering folder** (SPC-01; `.nexgile/specs` and
+`.nexgile/steering` unless changed when the repository was connected).
+
+| Document | File |
+|---|---|
+| A feature spec's requirements, design and tasks | `<specs folder>/<slug>/requirements.md`, `design.md`, `tasks.md` |
+| A bugfix spec's bugfix, design and tasks | `<specs folder>/<slug>/bugfix.md`, `design.md`, `tasks.md` |
+| The spec's phases and approvals | `<specs folder>/<slug>/workflow.json`, as the desktop app writes it (two-space JSON and a newline), without the desktop's session id |
+| Product and steering documents | `<steering folder>/<name>.md`, front matter included |
+| System design documents | the document's export path: `<steering folder>/design-<name>.md` unless set otherwise when it was made ([design documents](design-documents.md)) |
+| The images of a spec's documents | `<specs folder>/<slug>/assets/<attachment id>-<name>` ([attachments.md](attachments.md)) |
+
+Each Markdown file is the document's text byte for byte, without pending suggestions: a suggestion becomes part of the
+file once someone accepts it. The spec's folder name is its slug, which never changes. The one change: an image of a
+spec's document, which the platform stores as `![…](/api/v1/orgs/<organisation>/attachments/<id>)`, is written as
+`![…](assets/<id>-<name>)` and its file is committed at that path beside the document, so the picture shows on GitHub
+and stays with the text. `<name>` is the file's name with every character outside `A-Z a-z 0-9 . _ -` turned into
+`-` (at most 80 characters), so `../../.github/workflows/x.yml.png` is written as
+`assets/<id>-github-workflows-x.yml.png` inside the spec's folder. An image of another organisation or another project,
+or one whose file is gone, keeps its address. Product, steering and system design documents keep their addresses too.
+An export adds and updates files and never deletes one: an image taken out of a document stays in the spec's
+`assets/` folder until someone removes it in the repository. An import reads only the images a document links to, so
+such a file is never brought back.
+
+An export writes nothing else. A file under `.github/`, a path with `..` or a `.git` folder, a symlink, an `assets/`
+file whose name is not `<attachment id>-<safe name>`, or anything outside the two folders (other than a system design
+document's own export path, a `.md` file outside the specs folder) is refused (`path_not_allowed`) before anything
+reaches the repository, whatever the folders were set to. An export to a repository writes the system design documents
+of that repository and those that belong to none.
+
+## Export
+
+**Export to repository** on a project (Editors, Admins and Owners) picks the connected repository, the specs (all of
+them when none is picked), whether to include the product and steering documents, the base branch (the repository's
+default branch unless changed) and the pull request's title.
+
+1. Before anything is written to the repository, the export checks the files: a file that looks like it holds a
+   password, key or token stops it (`secret_in_export`, naming the file and line, never the value); a file someone
+   changed in the repository since the last sync stops it too (`repository_changed`, naming the files), unless the
+   person chooses to overwrite them. "Changed" means the repository's file is neither what the export writes, nor
+   the text both sides last agreed on, nor a file an earlier export committed.
+2. Each document gets an **Export** version (see [versions](versions.md)), so the history shows what was sent.
+3. The files go in one commit, `Specs: update <specs> from Nexgile Specs (export <id>)`, on a new branch
+   `nexgile/specs/<project key>-<yyyymmdd-hhmm>` (UTC), and a pull request opens against the base branch.
+4. While the project's last export pull request for that base branch is still open and nobody pushed to its branch,
+   the next export adds its commit to that branch and updates the pull request's description instead of opening
+   another. If someone pushed to the branch, the export never writes over their commit: it opens a new branch and
+   pull request.
+
+The pull request's description lists each file with the document revision it holds, the phases approved and who
+approved them (display names, never email addresses), the number of work items and their keys, the spec grammar's
+findings (they do not stop the export) and a link back to the project. It never holds comments.
+
+**What an export publishes.** The documents' text, the workflow (phases and approval state), approvers' display names
+and work item keys go into the customer's repository on GitHub, where everyone with access to that repository can
+read them, and stay in its history after the pull request is closed.
+
+### Limits
+
+- 10 exports an hour per project (`rate_limited`, with the time to wait).
+- One export at a time per project and repository: a second person pressing **Export** meanwhile is told who is
+  exporting (`export_running`); while an import from that repository is applied, an export waits for it too. An export that has not moved for 15 minutes (its server stopped) is marked failed
+  (`abandoned`) by the next export or within the hour, which frees the repository again.
+- 200 specs and 2,000 files per export or archive (images included); the images of one export or archive add up to
+  100 MB at most (`limit_reached`); archives up to 50 MB.
+- Every limit is in [docs/cloud/limits.md](../cloud/limits.md).
+
+### When GitHub says no
+
+| Answer | What happened | What to do |
+|---|---|---|
+| `conflict`, `installation_suspended` or `installation_removed` | The organisation's GitHub App installation is suspended or was removed | An organisation admin reconnects GitHub (Settings, Git) |
+| `conflict`, `repository_removed` | The repository was removed from the installation | Add it back to the installation, or connect another repository |
+| `not_found`, `base_branch_not_found` | The base branch does not exist | Pick another base branch |
+| `unavailable`, `github_rate_limited` or `github_unavailable` | GitHub is limiting calls or failing | Try again later; a short limit is waited out within the export |
+| `conflict`, `github_refused` | GitHub refused a call (for example branch protection) | The export's details name the call and GitHub's status |
+
+An expired GitHub token is renewed once during the export without anyone noticing. A deploy during an export does not
+lose it: it carries on from the last step it finished, and opens exactly one pull request.
+
+## Import
+
+**Import from repository** on a project (Admins and Owners) picks the connected repository and a branch or
+commit (the default branch unless changed), and optionally some folders or files. Nothing changes until the preview
+is applied.
+
+**The preview** reads the repository's tree once and lists every file of the spec folders and the steering folder
+with what applying would do:
+
+| Result | Meaning |
+|---|---|
+| `new` | A spec or steering document the project does not have yet: applying makes it with the repository's text |
+| `unchanged` | The same text on both sides, or only the browser changed it since the last sync |
+| `fast_forward` | Only the repository changed it since the last sync: its text replaces the document's |
+| `tasks_status_only` | `tasks.md` whose repository side changed only check marks (and `_Branch:_` lines): each changed task's state is written over the browser's text, so a title edited in the browser meanwhile stays, and the task's work item follows (a ticked task becomes Done) |
+| `merged` | Both sides changed different parts: the two are merged line by line |
+| `conflict` | Both sides changed the same part differently, or the document was never synced with this repository and the texts differ: each conflicting region shows both sides |
+| `refused` | Not imported, with the reason below |
+
+"The last sync" is the text both sides last agreed on: what an export's pull request committed once it is merged
+(GitHub tells the service when a pull request of an export branch is merged), or what the last import read.
+
+A file is refused, and the rest imported, when it is larger than 512 KB (`too_large`; its bytes are never read), a
+folder or file name the layout does not allow (`invalid_name`: spec folders are lowercase words with hyphens), a
+symlink or submodule (`not_a_file`), another file inside a spec folder (`unknown_file`), not UTF-8 text
+(`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a spec folder whose type differs from the
+spec here (`type_changed`), or a document approved here that the import would change (`document_locked`: reopen its
+phase first). A file of the steering folder is matched with the document last synced from that path first, then with
+the system design document exported to it (or the older `design-<name>.md` of the system design document `<name>`),
+then with the product or steering document of its name. A new file whose front matter says `kind: system-design`
+becomes a system design document (its scope from `scope:`, overview when there is none) exported to that path; any
+other new file becomes a steering document. The desktop's steering editor writes front matter with only its four
+keys, so a design file edited there loses `kind`: the sync match keeps it a system design document, and the preview
+says "kind taken from the earlier export".
+
+**Images.** A spec folder's `assets/` files are never refused for being there; they are read only when a document the
+import changes links to one. A link `assets/<id>-<name>` to an image of a document of the project reads back as that
+image's address, so importing an export's commit gives the stored text byte for byte. Any other linked file of the
+folder is an image added in the repository: it is listed in the preview as `new`, or refused with its reason, after the
+same checks as an upload in the editor: PNG, JPEG, GIF or WebP by its name and its bytes (`asset_type_not_allowed`), at
+most 10 MB (`asset_too_large`, never read), 20,000 pixels a side and 100 million pixels (`image_too_large`), 200 images
+on its document, 200 images or 100 MB of images per import (`asset_limit_reached`). Applying stores each image as an
+attachment of the first document that shows it, counted toward the organisation's storage (past the quota it is left
+out with `quota_exceeded`, and the rest of the import is applied), and points the link at it. A refused image's link,
+and a link to a file the folder does not have, stays as written: the editor shows its alt text.
+
+**Applying.** Every conflict needs a resolution: "Keep ours" or "Take theirs" for the whole file, a side for each
+region, or the file's text edited by hand (without conflict markers). Each document changed gets an **Import** version
+before and after the change (see [versions](versions.md)); the change goes through the live document, so people
+editing it see it arrive and keep their own edits. Phases that `workflow.json` approved and that are not approved here
+become approvals of the person who imports, marked "imported from the repository", which lock their documents as any
+approval does. If a file cannot be applied (a document was approved or deleted meanwhile), the files before it stay
+applied, the import is marked failed with the reason, and applying again carries on from that file.
+
+An import reads the repository with read-only access (contents and metadata); it never writes to it.
+
+### Limits
+
+- 10 import previews an hour per project (`rate_limited`).
+- 2,000 files, 200 specs and 50 MB of text per import (`import_too_large`: choose folders).
+- One apply at a time per project and repository, and none while an export of that project to that repository runs
+  (`export_running`).
+
+## Downloads
+
+Anyone who can read a spec can download it, also while exports are turned off:
+
+- **Download** on a document: its Markdown as `<kind>.md` (`<name>.md` for a product or steering document).
+- **Download spec**: a zip of the spec's files at their repository paths, `workflow.json` included (`<slug>.zip`).
+- **Download project**: a zip of every spec and the product, steering and system design documents
+  (`<project key>.zip`).
+
+A zip holds exactly the paths and bytes an export would commit, the specs' `assets/` images included, with the
+folders of the project's first connected repository (or the defaults). The credential check applies as for an export. Each download is recorded in the
+project's activity and the audit log, with the number of files and bytes.
+
+## In the web app
+
+**On a spec's page**, the **Repository** line shows each connected repository with where the spec stands:
+
+| Status | Meaning |
+|---|---|
+| "Not synced yet" | No export of this spec was merged and nothing was imported from this repository |
+| "In sync with main at abc1234" | Every document equals the text both sides last agreed on, at that commit of that branch |
+| "2 documents changed here since the sync at abc1234" | Edited in the browser since; the next export sends them |
+| "Export PR #12 open" | The last export opened or updated that pull request (with a link), which is not merged yet |
+| "Exporting…" or "Last export failed: <reason>" | An export runs, or the last one stopped (a changed repository is shown as the next line instead) |
+| "Repository changed 3 files since last sync: Import" | An import preview or a refused export found files someone changed in the repository; **Import** opens that preview |
+| "Removed from GitHub" | The repository is no longer reachable through the organisation's installation |
+
+Beside it, **Export** (Editors, Admins and Owners) and **Import** (Admins and Owners) open the dialogs for this spec,
+and **Download spec** saves the zip. A document's toolbar has **Download**. A viewer sees the status and the
+downloads only. **On the project's page**, **Export to repository**, **Import from repository** and **Download
+project** do the same for the whole project.
+
+**The export dialog** picks the repository, this spec or all the project's specs, whether to include the product and
+steering documents, the base branch and the pull request's title, and follows the export until it opens or updates
+the pull request ("Pull request #12 is open", with its link). When the repository changed since the last sync, it
+names the files (the first 20) and offers **Import first**, which opens the import dialog on the same repository and
+spec, or **Export and overwrite them**.
+
+**The import dialog** takes a branch or a full commit id, shows the preview as a list with each file's result (the
+refused ones with their reason) and the conflicts first. For each conflict, the conflict view puts both sides next to
+each other, "In Nexgile Specs" and "In the repository", one table per conflicting region, with **Keep ours**, **Take
+theirs** or **Edit** for the whole file, or a side per region. **Apply** names the conflicts still unresolved, and
+**Discard** drops the preview.
+
+## Agents and the Conductor
+
+The desktop app, its agents and the Conductor work on a clone of the repository, so what they may change is what an
+import takes back:
+
+- **Ticking tasks** in `tasks.md` (and `_Branch:_` lines) comes back as `tasks_status_only`: only the task states are
+  written, over whatever the browser changed meanwhile, and their work items follow.
+- **Editing a document** comes back as `fast_forward` when nobody edited it in the browser since the last sync, as
+  `merged` when the two sides changed different parts, and as a `conflict` someone resolves otherwise. A document
+  approved here is never changed by an import (`document_locked`): reopen its phase first.
+- **Approving a phase** in `workflow.json` comes back as an approval of the person who imports, marked "imported from
+  the repository".
+- **A new spec folder** comes back as a new spec, and a new steering file as a new steering document.
+- Anything else they write (other files in a spec folder, files outside the two folders) is not imported, and an
+  export never touches it.
+
+Agents push to their own branches; an import reads the branch or commit it is given, so import from the branch the
+agent pushed, or from the base branch after its pull request is merged.
+
+## Turning it off
+
+The kill switch `specs.repo_sync` ([kill switches](../runbooks/kill-switches.md#specsrepo_sync)) stops new
+exports, import previews and applies (403 `feature_disabled`) and fails queued exports before they reach GitHub.
+Downloads, and reading an import's preview, keep working.

@@ -29,8 +29,14 @@ export const RunnerRegisterRequest = z.strictObject({
 })
 export type RunnerRegisterRequest = z.infer<typeof RunnerRegisterRequest>
 
+/**
+ * One repository of the workspace. `provider` (RUN-19) is absent from platforms before it, which means `github`.
+ * GitHub's `fullName` is `owner/name`; GitLab's is the project path with its namespace (`group/sub/project`), a
+ * generic server's the repository path without `.git`.
+ */
 export const RunnerRepository = z.object({
   id: z.string().min(1).max(100),
+  provider: z.enum(['github', 'gitlab', 'generic']).optional(),
   fullName: z.string().min(1).max(200),
   cloneUrl: z.string().min(1).max(2048),
   defaultBranch: z.string().min(1).max(255),
@@ -169,9 +175,14 @@ export type GitHubCredential = z.infer<typeof GitHubCredential>
 
 /**
  * A GitLab or generic connection's token (PLT-06): Git over HTTPS takes `username` and `token` as the password, for
- * `host` only (`hostname`, or `hostname:port` when the port is not 443; a bracketed IPv6 address). `repositories` are
- * the workspace's repositories of that connection (GitLab's `group/project`, a generic server's path without `.git`).
- * `expiresAt` is null when the token never expires. Until RUN-19 the runner uses only GitHub entries.
+ * `host` only (`hostname`, or `hostname:port` when the port is not 443; a bracketed IPv6 address), as the runner
+ * reaches it. `repositories` are the workspace's repositories of that connection (GitLab's `group/project`, a generic
+ * server's path without `.git`). `expiresAt` is null when the token never expires.
+ *
+ * RUN-19 adds (absent from platforms before it): `baseUrl`, the connection's URL as the runner reaches it, whose path
+ * is the server's sub-path (`https://git.example.com/gitlab`: the token is only for paths under `/gitlab/`, and
+ * GitLab's API is `<baseUrl>/api/v4`); and `scopes`, the token's scopes as PLT-06's validation recorded them
+ * (`api` lets the runner open and merge merge requests).
  */
 export const GitTokenCredential = z.strictObject({
   provider: z.enum(['gitlab', 'generic']),
@@ -180,13 +191,30 @@ export const GitTokenCredential = z.strictObject({
   token: z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/),
   expiresAt: iso.nullable(),
   repositories: z.array(z.string().min(1).max(512)).max(100),
+  baseUrl: z.url({ protocol: /^https?$/ }).max(2048).optional(),
+  scopes: z.array(z.string().min(1).max(64)).max(50).optional(),
 })
 export type GitTokenCredential = z.infer<typeof GitTokenCredential>
 
 export const GitCredential = z.discriminatedUnion('provider', [GitHubCredential, GitTokenCredential])
 export type GitCredential = z.infer<typeof GitCredential>
 
+/**
+ * A GitLab or generic connection whose token cannot be handed out (RUN-19): PLT-06 marked it invalid or it expired.
+ * Its repositories fail with `message` (PLT-06's text); the other entries of the answer are unaffected. Before RUN-19
+ * the whole answer was a 409 `credential_invalid`.
+ */
+export const GitCredentialUnavailable = z.object({
+  provider: z.enum(['gitlab', 'generic']),
+  host: z.string().min(1).max(261),
+  repositories: z.array(z.string().min(1).max(512)).max(100),
+  reason: z.string().min(1).max(64),
+  message: z.string().min(1).max(500),
+})
+export type GitCredentialUnavailable = z.infer<typeof GitCredentialUnavailable>
+
 export const GitCredentialsResponse = z.object({
   credentials: z.array(GitCredential).max(20),
+  unavailable: z.array(GitCredentialUnavailable).max(20).optional(),
 })
 export type GitCredentialsResponse = z.infer<typeof GitCredentialsResponse>

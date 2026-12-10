@@ -19,6 +19,7 @@ import type { SlackService } from '../sources/types.ts';
 import { type OAuthSessionContext, buildOAuthDeeplinkUrl } from './types.ts';
 import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult } from './oauth-flow-types.ts';
 import { oauthRelayRedirectUriForPort, loopbackCallbackPort } from './oauth-relay.ts';
+import { builtInOAuthClient } from './built-in-clients.ts';
 
 // Re-export for convenience
 export type { SlackService } from '../sources/types.ts';
@@ -26,7 +27,11 @@ export type { SlackService } from '../sources/types.ts';
 // Slack OAuth configuration - must be set via environment variables
 // These are baked into the build at compile time
 const SLACK_CLIENT_ID = process.env.SLACK_OAUTH_CLIENT_ID || '';
+/** The host's value (a cloud runner's, `built-in-clients.ts`), else the environment's. */
+const slackClientId = (): string => builtInOAuthClient('SLACK_OAUTH_CLIENT_ID') || SLACK_CLIENT_ID;
 const SLACK_CLIENT_SECRET = process.env.SLACK_OAUTH_CLIENT_SECRET || '';
+/** The host's value (a cloud runner's, `built-in-clients.ts`), else the environment's. */
+const slackClientSecret = (): string => builtInOAuthClient('SLACK_OAUTH_CLIENT_SECRET') || SLACK_CLIENT_SECRET;
 
 // Slack OAuth endpoints
 const SLACK_AUTH_URL = 'https://slack.com/oauth/v2/authorize';
@@ -140,7 +145,7 @@ async function exchangeCodeForTokens(
   userId: string;
 }> {
   // Use HTTP Basic auth as recommended by Slack
-  const authHeader = Buffer.from(`${SLACK_CLIENT_ID}:${SLACK_CLIENT_SECRET}`).toString('base64');
+  const authHeader = Buffer.from(`${slackClientId()}:${slackClientSecret()}`).toString('base64');
 
   const params = new URLSearchParams({
     code,
@@ -197,7 +202,7 @@ export async function refreshSlackToken(
   clientId?: string
 ): Promise<{ accessToken: string; expiresAt?: number }> {
   const authHeader = Buffer.from(
-    `${clientId || SLACK_CLIENT_ID}:${SLACK_CLIENT_SECRET}`
+    `${clientId || slackClientId()}:${slackClientSecret()}`
   ).toString('base64');
 
   const params = new URLSearchParams({
@@ -235,7 +240,7 @@ export async function refreshSlackToken(
  * Check if Slack OAuth is configured (client ID and secret are set)
  */
 export function isSlackOAuthConfigured(): boolean {
-  return Boolean(SLACK_CLIENT_ID && SLACK_CLIENT_SECRET);
+  return Boolean(slackClientId() && slackClientSecret());
 }
 
 /**
@@ -289,7 +294,7 @@ export function prepareSlackOAuth(options: PrepareSlackOAuthOptions): PreparedOA
     ?? slackRelayRedirectUri(options.callbackPort!);
 
   const authUrl = new URL(SLACK_AUTH_URL);
-  authUrl.searchParams.set('client_id', SLACK_CLIENT_ID);
+  authUrl.searchParams.set('client_id', slackClientId());
   authUrl.searchParams.set('redirect_uri', redirectUri);
   authUrl.searchParams.set('state', state);
   authUrl.searchParams.set('user_scope', userScopes.join(','));
@@ -299,8 +304,8 @@ export function prepareSlackOAuth(options: PrepareSlackOAuthOptions): PreparedOA
     state,
     codeVerifier: '',  // Slack doesn't use PKCE
     tokenEndpoint: SLACK_TOKEN_URL,
-    clientId: SLACK_CLIENT_ID,
-    clientSecret: SLACK_CLIENT_SECRET,
+    clientId: slackClientId(),
+    clientSecret: slackClientSecret(),
     redirectUri,
     provider: 'slack',
   };
@@ -381,7 +386,7 @@ export async function startSlackOAuth(options: SlackOAuthOptions = {}): Promise<
     // Build authorization URL
     // Use user_scope (not scope) to get a user token instead of bot token
     const authUrl = new URL(SLACK_AUTH_URL);
-    authUrl.searchParams.set('client_id', SLACK_CLIENT_ID);
+    authUrl.searchParams.set('client_id', slackClientId());
     authUrl.searchParams.set('redirect_uri', redirectUri);
     authUrl.searchParams.set('state', state);
     // user_scope = authenticate as user, scope = install bot

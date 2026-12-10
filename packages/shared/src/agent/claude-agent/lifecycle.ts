@@ -9,7 +9,7 @@ import type { PostInitResult } from '../backend/types.ts'
 import type { ClaudeAuthFailure } from '../backend/claude/auth-failure.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { getValidClaudeOAuthToken } from '../../auth/state.ts'
-import { clearClaudeBedrockRoutingEnvVars, resetClaudeFoundryEnvVars, resetClaudeVertexEnvVars, resolveAuthEnvVars } from '../../config/llm-connections.ts'
+import { resetClaudeFoundryEnvVars, resetClaudeVertexEnvVars, resolveAuthEnvVars } from '../../config/llm-connections.ts'
 // Registers the Vertex credentials-file writer resolveAuthEnvVars uses (PRV-01).
 import '../../config/provider-credentials.ts'
 import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
@@ -17,6 +17,7 @@ import { getCredentialManager } from '../../credentials/index.ts'
 import { debug } from '../../utils/debug.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { approveCoveredPermissions } from '../core/permission-manager.ts'
+import { KeyBrokerRefusal, proxyClaudeConnectionEnv } from '../key-broker.ts'
 
 /**
  * Look up the bound project (if any) and return a snapshot for system-prompt injection.
@@ -74,14 +75,10 @@ async function injectConnectionAuth(this: ClaudeAgent): Promise<PostInitResult> 
     return recordAuthFailure.call(this, { kind: 'connection', warning: `Connection not found: ${slug}` });
   }
 
-  // Clear all auth env vars first for clean state.
-  // Claude subprocesses must never inherit Bedrock-routing toggles from a
-  // previous connection or parent process environment.
-  delete process.env.ANTHROPIC_API_KEY;
-  delete process.env.ANTHROPIC_AUTH_TOKEN;
-  delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
-  delete process.env.ANTHROPIC_BASE_URL;
-  clearClaudeBedrockRoutingEnvVars();
+  // Nothing writes a connection's credentials to process.env any more (upstream v0.16.1), and
+  // buildClaudeSubprocessEnv drops the ambient auth and Bedrock routing variables for the CLI, so
+  // the user's own environment stays as it was. The Vertex and Foundry variables are put back to
+  // what the app started with (PRV-01, COW-03).
   resetClaudeVertexEnvVars();
   resetClaudeFoundryEnvVars();
 
@@ -101,28 +98,44 @@ async function injectConnectionAuth(this: ClaudeAgent): Promise<PostInitResult> 
       transientRefreshError,
     });
   }
+
+  // Only this agent's CLI processes start with these (buildClaudeSubprocessEnv), never
+  // process.env: every process the app starts would inherit them, the Pi subprocess and the
+  // shell commands its agent runs included (upstream v0.16.1, "Claude credentials stay with
+  // Claude sessions").
+  const env: Record<string, string> = {
+    ...result.envVars,
+    // Built-in tools like WebFetch summarize with the "Haiku" model: the connection's mini
+    // model, whose id a custom provider's endpoint knows (Claude's Haiku id may not exist
+    // there). It wins over a route's own Haiku deployment (Foundry).
+    ...(this.config.miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: this.config.miniModel } : {}),
+  };
+
+  // In the cloud runner (RUN-20) the CLI gets the runner's key proxy as its endpoint and a token
+  // in place of the key. The grant is kept while the connection and endpoint stay the same, since
+  // a live CLI started with its token; the desktop has no broker and keeps the key.
+  try {
+    this.keyGrant = await proxyClaudeConnectionEnv(env, {
+      sessionId: this.config.session?.id || this.keyGrantSessionId,
+      connectionSlug: slug,
+    }, undefined, this.keyGrant);
+  } catch (error) {
+    this.keyGrant = null;
+    if (error instanceof KeyBrokerRefusal) {
+      return recordAuthFailure.call(this, { kind: 'connection', warning: error.message });
+    }
+    throw error;
+  }
+
   this.authFailure = null;
-
-  // This agent's CLI processes start with these (buildClaudeSubprocessEnv). process.env gets
-  // them too, for code that still reads the ambient credentials, but the next session's
-  // postInit overwrites them there: a CLI started from it ran on that session's account.
-  const connectionEnv = { ...result.envVars };
-  for (const [key, value] of Object.entries(result.envVars)) {
-    process.env[key] = value;
-  }
-
-  // Pass mini model to SDK subprocess so built-in tools like WebFetch
-  // use the correct summarization model (instead of hardcoded Haiku).
-  // This is critical for custom providers where the default Haiku model ID
-  // doesn't exist on the provider's endpoint. It wins over a route's own
-  // Haiku deployment (Foundry), as it did when only process.env carried both.
-  if (this.config.miniModel) {
-    process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL = this.config.miniModel;
-    connectionEnv.ANTHROPIC_DEFAULT_HAIKU_MODEL = this.config.miniModel;
-  }
-  this.connectionEnv = connectionEnv;
-
+  this.connectionEnv = env;
   return { authInjected: true };
+}
+
+/** RUN-20: ends this agent's key proxy grant (its CLI processes are gone). */
+export function releaseKeyGrant(this: ClaudeAgent): void {
+  this.keyGrant?.grant.revoke();
+  this.keyGrant = null;
 }
 
 function recordAuthFailure(this: ClaudeAgent, failure: ClaudeAuthFailure): PostInitResult {

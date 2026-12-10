@@ -1,6 +1,8 @@
 /**
  * OPS-04 step 1: platform-api's metrics follow the conventions of docs/cloud/observability.md (ADR 0010):
- * - names in snake_case, counters end in `_total`, histograms are durations in seconds (`_seconds`, buckets in seconds);
+ * - names in snake_case, counters end in `_total`, histograms are durations in seconds (`_seconds`, buckets in seconds),
+ *   amounts in US dollars (`_usd`: SAG-01's `specs_agent_job_cost_usd`) or sizes in bytes (`_bytes`: SAG-03's
+ *   `skills_library_bundle_bytes`);
  * - no label names a person, session, thread, repository, organisation, workspace, address or path;
  * - after a burst of requests to paths full of ids, email addresses and random words, no label value is an id, an
  *   email or a raw path: `route` holds route ids or `unmatched`, and the series stay few.
@@ -38,11 +40,11 @@ describe('the catalogue', () => {
     }
   })
 
-  test('names: snake_case; counters end in _total and nothing else does; histograms are _seconds; help is a sentence', () => {
+  test('names: snake_case; counters end in _total and nothing else does; histograms are _seconds, _usd or _bytes; help is a sentence', () => {
     for (const m of catalogue) {
       expect([m.name, /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(m.name)]).toEqual([m.name, true])
       expect([m.name, m.kind === 'counter', m.name.endsWith('_total')]).toEqual([m.name, m.kind === 'counter', m.kind === 'counter'])
-      if (m.kind === 'histogram') expect([m.name, m.name.endsWith('_seconds')]).toEqual([m.name, true])
+      if (m.kind === 'histogram') expect([m.name, m.name.endsWith('_seconds') || m.name.endsWith('_usd') || m.name.endsWith('_bytes')]).toEqual([m.name, true])
       expect([m.name, /^[A-Z].*\.$/s.test(m.help)]).toEqual([m.name, true])
     }
   })
@@ -52,7 +54,8 @@ describe('the catalogue', () => {
       const b = m.buckets ?? []
       expect([m.name, b.length > 0]).toEqual([m.name, true])
       expect([m.name, b.every((v, i) => v > 0 && (i === 0 || v > b[i - 1]!))]).toEqual([m.name, true])
-      expect([m.name, b[b.length - 1]! <= 3600, b[0]! <= 1]).toEqual([m.name, true, true])
+      // a size in bytes has buckets in bytes
+      if (!m.name.endsWith('_bytes')) expect([m.name, b[b.length - 1]! <= 3600, b[0]! <= 1]).toEqual([m.name, true, true])
     }
     // Gauges named for time are seconds too (whole name parts: `storage_objects` is not about an age)
     for (const m of catalogue.filter((x) => x.kind === 'gauge' && /(^|_)(age|lag|duration|time|timestamp)(_|$)/.test(x.name))) {

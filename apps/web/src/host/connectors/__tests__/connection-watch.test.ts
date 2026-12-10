@@ -36,7 +36,7 @@ function fakeClient() {
       log.push('release')
     },
   }
-  const emit = (status: TransportConnectionState['status'], lastClose?: { code?: number }) =>
+  const emit = (status: TransportConnectionState['status'], lastClose?: { code?: number; reason?: string }) =>
     listener?.({ mode: 'remote', status, url: 'wss://app.example.test/rpc', attempt: 1, updatedAt: 0, ...(lastClose ? { lastClose } : {}) })
   return {
     client,
@@ -51,8 +51,8 @@ function fakeClient() {
     emit,
     connected: () => emit('connected'),
     /** A close of a socket that had opened (`disconnected`) or never did (`failed`), then the client's next attempt. */
-    closed(code: number | undefined, opened = true) {
-      emit(opened ? 'disconnected' : 'failed', { code })
+    closed(code: number | undefined, opened = true, reason?: string) {
+      emit(opened ? 'disconnected' : 'failed', { code, ...(reason ? { reason } : {}) })
       emit('reconnecting')
     },
   }
@@ -342,6 +342,33 @@ describe('ConnectionWatch: 4102 asks the platform', () => {
     expect(client.holds).toBe(0)
   })
 
+  test('a start refused with 503 capacity_full (OPS-13): the capacity screen, held until Retry; Retry starts it again at once', async () => {
+    const stopped = workspace({ state: 'stopped' })
+    const starting = workspace({ id: stopped.id, state: 'starting', desiredState: 'running' })
+    const { client, screen, platform, watch } = setup({
+      'workspaces.get': [got(stopped)],
+      'workspaces.start': [apiError(503, 'capacity_full'), got(starting)],
+    })
+    client.connected()
+    client.closed(4102)
+    await settle()
+    expect(screen()).toBe('capacity')
+    // Nothing reconnects behind the message: the hold of the question ended, the screen's stays
+    expect(client.holds).toBe(1)
+    expect(client.count('reconnectNow')).toBe(0)
+
+    // Retry: the hold ends and the client reconnects; the gateway's next 4102 starts it again, within the 10 minutes
+    watch.retry()
+    expect(screen()).toBe('none')
+    expect(client.holds).toBe(0)
+    expect(client.count('reconnectNow')).toBe(1)
+    client.closed(4102)
+    await settle()
+    expect(platform.calls.filter(c => c === 'workspaces.start')).toHaveLength(2)
+    expect(screen()).toBe('waking')
+    expect(client.holds).toBe(0)
+  })
+
   test('404: deleted, the Agents home (no reconnect)', async () => {
     const { client, screen } = setup({ 'workspaces.get': [apiError(404, 'not_found')] })
     client.closed(4102)
@@ -409,6 +436,70 @@ describe('ConnectionWatch: 4102 asks the platform', () => {
   })
 })
 
+describe('ConnectionWatch: 4106 about the workspace (the owner changed the person’s access)', () => {
+  test('role_changed: no sign-in; the platform is asked, the new role passed on, and the client reconnects', async () => {
+    const editor = workspace({ state: 'running', myAccess: 'editor' })
+    const { client, screen, platform, seen } = setup({ 'workspaces.get': [got(editor)] })
+    client.connected()
+    client.closed(4106, true, 'role_changed')
+    await settle()
+    expect(screen()).toBe('none')
+    expect(platform.calls).toEqual(['workspaces.get'])
+    expect(seen.map(ws => ws.myAccess)).toEqual(['editor'])
+    // Held while asking, then released: the client's own reconnect, never destroyed
+    expect(client.log).toEqual(['hold', 'release'])
+    expect(client.holds).toBe(0)
+  })
+
+  test('access_removed: a 404 is the not-found page (the workspace was not deleted), with no reconnect', async () => {
+    const { client, screen } = setup({ 'workspaces.get': [apiError(404, 'not_found')] })
+    client.connected()
+    client.closed(4106, true, 'access_removed')
+    await settle()
+    expect(screen()).toBe('notFound')
+    expect(client.count('destroy')).toBe(1)
+  })
+
+  test('access_removed: the 403 a member of the organisation gets is the not-found page too, with no reconnect', async () => {
+    const { client, screen } = setup({ 'workspaces.get': [apiError(403, 'forbidden')] })
+    client.connected()
+    client.closed(4106, true, 'access_removed')
+    await settle()
+    expect(screen()).toBe('notFound')
+    expect(client.count('destroy')).toBe(1)
+  })
+
+  test('a refused upgrade (1006) or 4102 whose read answers 403 forbidden: not found (no access), never gone', async () => {
+    for (const close of [{ code: 1006, opened: false }, { code: 4102, opened: true }]) {
+      const { client, screen } = setup({ 'workspaces.get': [apiError(403, 'forbidden')] })
+      client.connected()
+      client.closed(close.code, close.opened)
+      await settle()
+      expect(screen()).toBe('notFound')
+      expect(client.count('destroy')).toBe(1)
+    }
+  })
+
+  test('access_removed for an organisation admin (manage): the not-found page', async () => {
+    const { client, screen } = setup({ 'workspaces.get': [got(workspace({ state: 'running', myAccess: 'manage' }))] })
+    client.connected()
+    client.closed(4106, true, 'access_removed')
+    await settle()
+    expect(screen()).toBe('notFound')
+    expect(client.count('destroy')).toBe(1)
+  })
+
+  test('any other reason, or none: the session ended, sign-in without asking', () => {
+    for (const reason of ['session_revoked', 'org_suspended', undefined]) {
+      const { client, screen, platform } = setup()
+      client.connected()
+      client.closed(4106, true, reason)
+      expect(screen()).toBe('signIn')
+      expect(platform.calls).toEqual([])
+    }
+  })
+})
+
 describe('ConnectionWatch: a refused upgrade (1006 before the socket opened)', () => {
   test('signed out (me.get 401): sign-in, without asking for the workspace', async () => {
     const { client, screen, platform } = setup({ 'me.get': [apiError(401, 'unauthenticated')] })
@@ -471,6 +562,60 @@ describe('ConnectionWatch: a refused upgrade (1006 before the socket opened)', (
     await settle()
     expect(screen()).toBe('waking')
     expect(platform.calls).toEqual(['me.get', 'workspaces.get', 'workspaces.start'])
+  })
+})
+
+/** WEB-05 step 5: the role comes from `workspaces.get` and is read again on every reconnect. */
+describe('ConnectionWatch: the workspace again after a reconnect', () => {
+  test('the first connect reads nothing; each reconnect after a close reads workspaces.get once and passes it on', async () => {
+    const editor = workspace({ state: 'running', myAccess: 'editor' })
+    const viewer = { ...editor, myAccess: 'viewer' as const }
+    const { client, platform, seen, watch, screen } = setup({ 'workspaces.get': [got(viewer), got(editor)] })
+    client.connected()
+    await settle()
+    expect(platform.calls).toEqual([])
+
+    client.closed(4108)
+    client.connected()
+    await settle()
+    expect(platform.calls).toEqual(['workspaces.get'])
+    expect(seen.map(ws => ws.myAccess)).toEqual(['viewer'])
+    expect(watch.getSnapshot().workspace?.myAccess).toBe('viewer')
+    expect(screen()).toBe('none')
+
+    // A connected state repeated without a close in between is not a reconnect
+    client.connected()
+    await settle()
+    expect(platform.calls).toEqual(['workspaces.get'])
+
+    client.closed(4108)
+    client.connected()
+    await settle()
+    expect(platform.calls).toEqual(['workspaces.get', 'workspaces.get'])
+    expect(seen.map(ws => ws.myAccess)).toEqual(['viewer', 'editor'])
+  })
+
+  test('a failed read is logged and changes no screen; a watch disposed meanwhile passes nothing on', async () => {
+    let release: (value: unknown) => void = () => {}
+    const late = new Promise(resolve => { release = resolve })
+    const { client, platform, seen, watch, screen } = setup({ 'workspaces.get': [new Error('platform down'), late] })
+    client.connected()
+    client.closed(4108)
+    client.connected()
+    await settle()
+    expect(platform.calls).toEqual(['workspaces.get'])
+    expect(seen).toEqual([])
+    expect(screen()).toBe('none')
+    expect(client.count('destroy')).toBe(0)
+
+    client.closed(4108)
+    client.connected()
+    await settle()
+    watch.dispose()
+    release(got(workspace({ state: 'running', myAccess: 'viewer' })))
+    await settle()
+    expect(platform.calls).toEqual(['workspaces.get', 'workspaces.get'])
+    expect(seen).toEqual([])
   })
 })
 

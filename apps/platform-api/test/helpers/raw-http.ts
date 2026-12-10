@@ -98,6 +98,21 @@ export class RawHttpConnection {
     return { status, headers, body: body.toString('utf8') }
   }
 
+  /** True once the server has closed the connection, false if it is still open after `timeoutMs`. */
+  async waitClosed(timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs
+    while (!this.closedFlag && Date.now() < deadline) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, deadline - Date.now())
+        this.waiters.push(() => {
+          clearTimeout(timer)
+          resolve()
+        })
+      })
+    }
+    return this.closedFlag
+  }
+
   close(): void {
     this.socket.destroy()
   }

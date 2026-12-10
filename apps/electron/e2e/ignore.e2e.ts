@@ -52,6 +52,8 @@ async function toolResultRequest(marker: string): Promise<RecordedRequest> {
 async function openPermissionsSettings(window: Page): Promise<void> {
   await window.getByRole('button', { name: 'Settings', exact: true }).click()
   await window.getByRole('button', { name: /^Permissions/ }).first().click()
+  // Agent ignore files apply to every workspace: they are on the page's Global tab
+  await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Agent ignore files' })).toBeVisible()
 }
 

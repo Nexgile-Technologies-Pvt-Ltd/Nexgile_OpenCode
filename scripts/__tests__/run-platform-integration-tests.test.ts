@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { findIntegrationTests, leakedSecrets, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, SECRET_GUARD_FILE_VAR, secretsToFind } from '../run-platform-integration-tests.ts'
+import { findIntegrationTests, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, SECRET_GUARD_FILE_VAR, secretsToFind, TRACE_CAPTURE_FILE_VAR } from '../run-platform-integration-tests.ts'
 import { SECRET_GUARD_FILE_VAR as HELPER_VAR } from '../../apps/platform-api/test/helpers/secret-guard.ts'
+import { LOG_CAPTURE_FILE_VAR as LOGGER_VAR } from '../../apps/platform-api/src/observability/logger.ts'
+import { TRACE_CAPTURE_FILE_VAR as TRACER_VAR } from '../../apps/platform-api/src/observability/tracing.ts'
 
 const SCRIPT = join(ROOT, 'scripts/run-platform-integration-tests.ts')
 
@@ -15,7 +17,7 @@ async function run(env: Record<string, string>, args: string[] = []) {
 
 describe('test:platform runner', () => {
   test('searches packages/db and apps/platform-api', () => {
-    expect(PLATFORM_TEST_FOLDERS).toEqual(['packages/db', 'apps/platform-api', 'infra/dr'])
+    expect(PLATFORM_TEST_FOLDERS).toEqual(['packages/db', 'apps/platform-api', 'infra/dr', 'scripts/deploy'])
   })
 
   test('finds the integration test files, sorted, and nothing else', () => {
@@ -68,6 +70,25 @@ describe('test:platform runner', () => {
       writeFileSync(file, `${v}\n${v}\nshort\n\n`)
       expect(readGuardedValues(file)).toEqual([v])
       expect(leakedSecrets(`log line with ${v}`, readGuardedValues(file))).toEqual([v])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('OPS-07: the captures are kept for scan-logs in infra/.data/logs/test-platform, replacing the last run\'s; a missing one is skipped', () => {
+    expect([LOG_CAPTURE_FILE_VAR, TRACE_CAPTURE_FILE_VAR]).toEqual([LOGGER_VAR, TRACER_VAR])
+    expect(KEPT_CAPTURE_DIR.split(/[\\/]/)).toEqual(['infra', '.data', 'logs', 'test-platform'])
+    const dir = mkdtempSync(join(tmpdir(), 'keep-captures-'))
+    try {
+      const kept = join(dir, 'kept')
+      mkdirSync(kept)
+      writeFileSync(join(kept, 'from-the-last-run.log'), 'old\n')
+      writeFileSync(join(dir, 'lines.jsonl'), '{"msg":"a"}\n')
+      const written = keepCaptures([[join(dir, 'lines.jsonl'), 'platform-api.log'], [join(dir, 'no-spans.jsonl'), 'platform-api.traces.jsonl']], kept)
+      expect(written).toEqual([join(kept, 'platform-api.log')])
+      expect(readFileSync(join(kept, 'platform-api.log'), 'utf8')).toBe('{"msg":"a"}\n')
+      expect(existsSync(join(kept, 'from-the-last-run.log'))).toBe(false)
+      expect(existsSync(join(kept, 'platform-api.traces.jsonl'))).toBe(false)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

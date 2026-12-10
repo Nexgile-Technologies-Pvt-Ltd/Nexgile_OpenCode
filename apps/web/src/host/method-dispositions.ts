@@ -89,13 +89,6 @@ const REPLACED_UNTIL = (until: string): Disposition => ({ kind: 'hidden', reason
 const LATER = (until: string): Disposition => ({ kind: 'hidden', reason: 'later-issue', until })
 /** Shown once the runner offers the method's own channel (filled in by `withChannel`). */
 const RUNNER_CHANNEL = (until: string): Disposition => ({ kind: 'hidden', reason: 'runner-channel', until })
-/** Signing in with a Claude, ChatGPT or Copilot account (RUN-10's notes for these speak to developers). */
-const SIGN_IN_LATER: Disposition = {
-  kind: 'hidden',
-  reason: 'later-issue',
-  until: 'WEB-06',
-  note: 'Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in.',
-}
 
 /**
  * Local-only channels (`LOCAL_ONLY_CHANNELS`): the desktop's main process answers them. Grouped by
@@ -103,13 +96,35 @@ const SIGN_IN_LATER: Disposition = {
  */
 export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, Disposition>>> = {
   // about (1)
-  openNotices: LATER('OPS-14'),
+  // OPS-14: the web app's notices page, /legal/notices, in a new tab (methods/open-url.ts)
+  openNotices: BROWSER,
   // account (5)
   getNexgileAccountStatus: REPLACED_UNTIL('WEB-03'),
   startNexgileSignIn: REPLACED_UNTIL('WEB-03'),
   cancelNexgileSignIn: REPLACED_UNTIL('WEB-03'),
   signOutNexgileAccount: REPLACED_UNTIL('WEB-03'),
   checkNexgileLicense: REPLACED_UNTIL('WEB-03'),
+  // cloudSpecs (7): the desktop's own sign-in to Nexgile Cloud (HND-03); the web app is the cloud, already signed in
+  getCloudSpecsStatus: REPLACED,
+  signInToCloudSpecs: REPLACED,
+  cancelCloudSpecsSignIn: REPLACED,
+  signOutCloudSpecs: REPLACED,
+  signOutCloudAccount: REPLACED,
+  setCloudAddress: REPLACED,
+  onCloudSpecsChanged: REPLACED,
+  // cloudAccount (3): the cloud workspaces the desktop may open (HND-05); the web app lists them itself
+  listCloudWorkspaces: REPLACED,
+  signInToCloudAccount: REPLACED,
+  addCloudWorkspace: REPLACED,
+  // workItems (8): the desktop's Work items view runs items on this computer (HND-03); the web app has SPC-10's pages
+  listWorkItems: REPLACED,
+  getWorkItem: REPLACED,
+  setWorkItemStatus: REPLACED,
+  startWorkItemThread: REPLACED,
+  startWorkItemSpecTask: REPLACED,
+  getWorkItemLocalTargets: REPLACED,
+  retryWorkItem: REPLACED,
+  onWorkItemsChanged: REPLACED,
   // agentIgnore (3)
   getAgentIgnoreSettings: RUNNER,
   setAgentIgnoreSettings: RUNNER,
@@ -137,18 +152,18 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'browserCookies.import': DESKTOP_ONLY,
   // browser-empty-state (1)
   'browserPane.emptyStateLaunch': RUNNER,
-  // browser-pane (27)
+  // browser-pane (33)
   'browserPane.create': RUNNER,
   'browserPane.destroy': RUNNER,
   'browserPane.closeSession': RUNNER,
   'browserPane.takeover': RUNNER,
   'browserPane.answerPageCard': RUNNER,
-  'browserPane.signIn': RUNNER_CHANNEL('RUN-18'),
+  'browserPane.signIn': RUNNER,
   'browserPane.diagnostics': RUNNER,
   'browserPane.clearDiagnostics': RUNNER,
   'browserPane.steps': RUNNER,
   'browserPane.openStepArtifact': RUNNER,
-  'browserPane.record': RUNNER_CHANNEL('RUN-18'),
+  'browserPane.record': RUNNER,
   'browserPane.pickElement': RUNNER,
   'browserPane.cancelPick': RUNNER,
   'browserPane.elementAt': RUNNER,
@@ -165,28 +180,35 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'browserPane.onStateChanged': RUNNER,
   'browserPane.onRemoved': RUNNER,
   'browserPane.onInteracted': RUNNER,
+  // RUN-14's live view: the Browser panel draws the runner's browser and sends the person's input (WEB-08)
+  'browserPane.watch': RUNNER,
+  'browserPane.unwatch': RUNNER,
+  'browserPane.frameAck': RUNNER,
+  'browserPane.input': RUNNER,
+  'browserPane.setViewSize': RUNNER,
+  'browserPane.onFrame': RUNNER,
   // browser-settings (15)
-  'browserSettings.get': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.set': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.onChanged': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.checkBrowser': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.getProjectFile': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.approveProjectFile': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.revokeProjectFile': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.createProjectFile': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.openProjectFile': DESKTOP_ONLY,
-  'browserSettings.getSavedSecrets': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.setSecret': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.deleteSecret': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.listSignIns': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.forgetSignIn': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.forgetAllSignIns': RUNNER_CHANNEL('RUN-18'),
+  'browserSettings.get': RUNNER,
+  'browserSettings.set': RUNNER,
+  'browserSettings.onChanged': RUNNER,
+  'browserSettings.checkBrowser': RUNNER,
+  'browserSettings.getProjectFile': RUNNER,
+  'browserSettings.approveProjectFile': RUNNER,
+  'browserSettings.revokeProjectFile': RUNNER,
+  'browserSettings.createProjectFile': RUNNER,
+  'browserSettings.openProjectFile': RUNNER,
+  'browserSettings.getSavedSecrets': RUNNER,
+  'browserSettings.setSecret': RUNNER,
+  'browserSettings.deleteSecret': RUNNER,
+  'browserSettings.listSignIns': RUNNER,
+  'browserSettings.forgetSignIn': RUNNER,
+  'browserSettings.forgetAllSignIns': RUNNER,
   // browser-workflow (5)
-  'browserWorkflow.start': RUNNER_CHANNEL('RUN-18'),
-  'browserWorkflow.stop': RUNNER_CHANNEL('RUN-18'),
-  'browserWorkflow.status': RUNNER_CHANNEL('RUN-18'),
-  'browserWorkflow.save': RUNNER_CHANNEL('RUN-18'),
-  'browserWorkflow.saveTest': RUNNER_CHANNEL('RUN-18'),
+  'browserWorkflow.start': RUNNER,
+  'browserWorkflow.stop': RUNNER,
+  'browserWorkflow.status': RUNNER,
+  'browserWorkflow.save': RUNNER,
+  'browserWorkflow.saveTest': RUNNER,
   // caching (4)
   getExtendedPromptCache: RUNNER,
   setExtendedPromptCache: RUNNER,
@@ -382,8 +404,8 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   // settings (6)
   getNetworkProxySettings: DESKTOP_ONLY,
   setNetworkProxySettings: DESKTOP_ONLY,
-  getBrowserSitePolicy: RUNNER_CHANNEL('RUN-18'),
-  setBrowserSitePolicy: RUNNER_CHANNEL('RUN-18'),
+  getBrowserSitePolicy: RUNNER,
+  setBrowserSitePolicy: RUNNER,
   getMcpApprovedEnvVars: RUNNER,
   setMcpApprovedEnvVars: RUNNER,
   // shell (3)
@@ -391,9 +413,14 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   // WEB-09: a download of the runner file; the path with Copy path and Download
   openFile: BROWSER,
   showInFolder: BROWSER,
-  // skills (2)
+  // skills (3)
   openSkillInEditor: DESKTOP_ONLY,
   openSkillInFinder: DESKTOP_ONLY,
+  // SAG-03: Publish to organisation through the platform's route for the page's workspace (methods/skill-publish.ts)
+  publishSkillToLibrary: BROWSER,
+  // SAG-03: the desktop's Install for me with its own cloud sign-in; the web app installs from a skill's library page
+  getLibraryCatalog: REPLACED,
+  setLibraryInstallForMe: REPLACED,
   // specs (2)
   openSpecInEditor: DESKTOP_ONLY,
   openSpecInFinder: DESKTOP_ONLY,
@@ -491,13 +518,6 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
  * see `derivedDisposition`).
  */
 export const REMOTE_OVERRIDES: Readonly<Partial<Record<ChannelMapMethod, Disposition>>> = {
-  // The provider sign-ins' start: the runner answers them since RUN-11 (refused until the terms review
-  // allows each), and WEB-06 builds their screens (see KNOWN_RUN10_DIFFERENCES)
-  startClaudeOAuth: SIGN_IN_LATER,
-  exchangeClaudeCode: SIGN_IN_LATER,
-  startChatGptOAuth: SIGN_IN_LATER,
-  startCopilotOAuth: SIGN_IN_LATER,
-  onCopilotDeviceCode: SIGN_IN_LATER,
   // The client's own event after a reconnect (no server channel)
   onReconnected: RUNNER,
 }
@@ -517,28 +537,24 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   getDefaultZoomLevel: BROWSER,
   setConfirmDialogHandler: BROWSER,
   setDefaultZoomLevel: { kind: 'hidden', reason: 'desktop-only', note: 'The browser\'s own zoom applies to the page.' },
-  // Source sign-ins: WEB-16 hosts the callback in platform-api
-  performOAuth: { kind: 'hidden', reason: 'later-issue', until: 'WEB-16', note: 'Source sign-ins need a callback the cloud hosts.' },
-  submitOAuthCode: { kind: 'hidden', reason: 'later-issue', until: 'WEB-16', note: 'Source sign-ins need a callback the cloud hosts.' },
+  // Source sign-ins (WEB-16): a popup on the provider, back to platform-api's hosted callback (`source-oauth.ts`)
+  performOAuth: BROWSER,
+  submitOAuthCode: BROWSER,
   revealSessionPopup: { kind: 'hidden', reason: 'desktop-only', note: 'Session pop-up windows of the desktop app.' },
-  showBrowserPanelMenu: { kind: 'hidden', reason: 'later-issue', until: 'WEB-08', note: 'The browser panel\'s menu comes with the panel.' },
+  showBrowserPanelMenu: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'The Browser panel draws its own menu in the web app (WEB-08): reload, copy link, and open a public address in a new tab.' },
   removeWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', until: 'WEB-04', note: 'Cloud workspaces are removed in the workspace list.' },
   transferSessionToWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'Moving a session between workspaces on the computer.' },
   onTransferProgress: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'Moving a session between workspaces on the computer.' },
+  // HND-05: which of the desktop's workspaces is a cloud workspace opened from Nexgile Cloud; the web app is always in one
+  getActiveCloudWorkspace: { kind: 'hidden', reason: 'desktop-only', note: 'Whether the desktop window shows a cloud workspace.' },
+  onActiveCloudWorkspaceChanged: { kind: 'hidden', reason: 'desktop-only', note: 'Whether the desktop window shows a cloud workspace.' },
 } as const satisfies Record<PreloadOnlyMethod, Disposition>
 
 /**
  * Channels where this table knowingly differs from RUN-10's (channel → link to the comment on
  * RUN-10 that says why). The coverage test skips them, prints them, and fails once RUN-10 agrees.
  */
-export const KNOWN_RUN10_DIFFERENCES: Readonly<Record<string, string>> = {
-  // RUN-11 serves the provider sign-ins; their screens come with WEB-06
-  'onboarding:startClaudeOAuth': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'onboarding:exchangeClaudeCode': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'chatgpt:startOAuth': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'copilot:startOAuth': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'copilot:deviceCode': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-}
+export const KNOWN_RUN10_DIFFERENCES: Readonly<Record<string, string>> = {}
 
 /** What RUN-10's entry for a remote-eligible channel means for its method. */
 export function derivedDisposition(channel: string): Disposition {
@@ -555,10 +571,13 @@ export function methodChannel(method: string): string | undefined {
   return (CHANNEL_MAP as Record<string, { channel: string } | undefined>)[method]?.channel
 }
 
+/** The preload's own methods that subscribe (no channel-map entry says so). */
+const PRELOAD_LISTENERS: ReadonlySet<string> = new Set(['onTransportConnectionStateChanged', 'onTransferProgress', 'onActiveCloudWorkspaceChanged'])
+
 /** Whether the method subscribes to pushes (it returns an unsubscribe function). */
 export function isListenerMethod(method: string): boolean {
   const entry = (CHANNEL_MAP as Record<string, { type: string } | undefined>)[method]
-  return entry ? entry.type === 'listener' : method === 'onTransportConnectionStateChanged' || method === 'onTransferProgress'
+  return entry ? entry.type === 'listener' : PRELOAD_LISTENERS.has(method)
 }
 
 function withChannel(method: string, disposition: Disposition): Disposition {

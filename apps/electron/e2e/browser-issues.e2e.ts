@@ -70,7 +70,9 @@ test('a 404 and a page exception reach the page-health line and the issues list;
   const exception = list.locator('li[data-kind="page-error"]')
   await expect(exception).toContainText('Uncaught exception')
   await expect(exception).toContainText('Fixture: uncaught error on load')
-  await expect(list.locator('li[data-kind="console"]')).toContainText('Console error')
+  // The page's console can also hold Electron's own "Insecure Content-Security-Policy" warning, which the unpackaged
+  // app gets (it did on Windows, run 46661711155): the fixture's line is the error
+  await expect(list.locator('li[data-kind="console"][data-level="error"]')).toContainText('Console error')
 
   // A row opens to its details
   await request.getByRole('button').first().click()

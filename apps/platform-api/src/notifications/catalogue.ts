@@ -14,6 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -37,6 +38,8 @@ export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
   allowExternalRecipient?: true
   /** The email's data is encrypted in the outbox (step 4): it carries a link with a secret. */
   sensitive?: true
+  /** Still sent when the organisation is deleted (OPS-07's `org.deletion_scheduled`, which says how to restore it). */
+  sentForDeletedOrg?: true
   /** Recipients must be allowed `action` on this resource (`{ resource }` recipients: everyone who is). */
   resource?: { action: Action; of(payload: z.infer<P>, orgId: string): ResourceRef }
 }
@@ -57,6 +60,23 @@ export const ThreadNotificationPayload = z.strictObject({
   title: Display.nullable(),
 })
 
+/**
+ * Where a `specs.*` notification leads (SPC-16 step 9 builds the link from these): the project's key, the spec's slug
+ * (null for a project's steering document), the document's kind and id.
+ */
+export const SpecsDocumentPayload = z.strictObject({
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  specSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).nullable(),
+  documentKind: z.string().regex(/^[a-z_]{1,40}$/),
+  documentId: Id,
+})
+/** A work item (SPC-10): its project and key, and who acted (null when not known). */
+export const SpecsWorkItemPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  itemKey: z.string().regex(WORK_ITEM_KEY_PATTERN),
+  actorName: Display.nullable(),
+})
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
   owner: 'PLT-15',
@@ -159,6 +179,220 @@ export const NOTIFICATION_TYPES = {
     category: 'security',
     owner: 'PLT-06',
     payload: z.strictObject({ installationId: Id, host: Display, label: Display, expiresAt: z.iso.datetime({ offset: true }).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  'sso.domain_lapsed': {
+    category: 'security',
+    owner: 'PLT-18',
+    // a DNS name: up to 253 characters
+    payload: z.strictObject({ domainId: Id, domain: z.string().max(253), missingSince: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
+  // PLT-18 M3: a signing certificate of a SAML provider expires in 30 days, then 7 (to owners); the provider stops
+  // accepting sign-ins signed with it once it has.
+  'sso.certificate_expiring': {
+    category: 'security',
+    owner: 'PLT-18',
+    payload: z.strictObject({
+      providerId: Id,
+      providerName: Display,
+      // SHA-256, upper-case hex pairs joined by colons
+      fingerprint: z.string().max(128),
+      notAfter: z.iso.datetime({ offset: true }),
+      days: z.number().int().min(0).max(30),
+    }),
+    defaults: { inApp: true, email: true },
+  },
+  // OPS-07: a workspace not opened for 60 and 83 days (to its owner): its volume and snapshots are deleted at 90 days.
+  'workspace.retention_warning': {
+    category: 'agents',
+    owner: 'OPS-07',
+    payload: z.strictObject({ workspaceId: Id, workspaceName: Display, deleteAfter: z.iso.datetime({ offset: true }), days: z.number().int().min(1).max(90) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
+  // OPS-07: an organisation was deleted (to every owner): its data goes at hardDeleteAfter, and until then an owner
+  // can restore it. Sent although the organisation is deleted, so it is the one email of a deleted organisation.
+  'org.deletion_scheduled': {
+    category: 'security',
+    owner: 'OPS-07',
+    payload: z.strictObject({ orgId: Id, hardDeleteAfter: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    sentForDeletedOrg: true,
+  },
+  // OPS-07 step 8: an operator tells every owner of an organisation that a security incident affected its data
+  // (`bun run admin breach-notice`, docs/runbooks/data-breach.md): the incident's reference, when it was found and the
+  // kinds of data; the details follow from support. Sent to an organisation in its deletion grace period too.
+  'privacy.breach_notice': {
+    category: 'security',
+    owner: 'OPS-07',
+    payload: z.strictObject({
+      incident: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+      detectedAt: z.iso.datetime({ offset: true }),
+      data: z.array(z.enum(['personal', 'customer-content', 'credential'])).min(1).max(3),
+    }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+    sentForDeletedOrg: true,
+  },
+  // PLT-18 M4: an owner reached the organisation without its enforced identity provider (break-glass), once per session,
+  // personal API token or OAuth grant (HND-06); to the other owners.
+  'sso.break_glass_used': {
+    category: 'security',
+    owner: 'PLT-18',
+    payload: z.strictObject({
+      providerId: Id,
+      providerName: Display,
+      ownerId: Id,
+      ownerName: Display,
+      via: z.enum(['session', 'api_token', 'oauth']),
+      usedAt: z.iso.datetime({ offset: true }),
+    }),
+    defaults: { inApp: true, email: true },
+  },
+  // SPC-04: someone else accepted or rejected the recipient's suggestions in one call (`count` of them, `suggestionId` the
+  // first). Ids and codes only: never the text (the email says who decided, not what). To the author, while they may
+  // still read the document.
+  'specs.suggestion.decided': {
+    category: 'specs',
+    owner: 'SPC-04',
+    payload: SpecsDocumentPayload.extend({
+      suggestionId: Id,
+      decision: z.enum(['accepted', 'rejected']),
+      count: z.number().int().min(1).max(500),
+      deciderName: Display.nullable(),
+    }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  // SPC-04: an agent or an automation suggested changes in a document (at most once per document in 10 minutes), or a
+  // program source was paused there for making too many (`reason: 'paused'`). To everyone who may decide them.
+  'specs.suggestion.proposed': {
+    category: 'specs',
+    owner: 'SPC-04',
+    payload: SpecsDocumentPayload.extend({
+      suggestionId: Id,
+      source: z.enum(['agent', 'automation', 'mcp', 'api']),
+      reason: z.enum(['proposed', 'paused']),
+    }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'specs.suggestion.decide', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  // SPC-05: comments. Ids and the actor's name only, never the comment's text: the link opens the document with the
+  // thread (`?thread=`). One per person per thread per 5 minutes (the producer's dedupe key), to people who may still
+  // read the document. `mentioned`: a comment mentions the recipient; `replied`: someone else replied in a thread the
+  // recipient wrote in; `resolved`: someone else resolved the recipient's thread.
+  'specs.comment.mentioned': {
+    category: 'specs',
+    owner: 'SPC-05',
+    payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.comment.replied': {
+    category: 'specs',
+    owner: 'SPC-05',
+    payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    // replies come in bursts: one digest email (PLT-12's table)
+    batch: true,
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.comment.resolved': {
+    category: 'specs',
+    owner: 'SPC-05',
+    payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  // SPC-07: approvals of a spec's phases. The payload names the phase's document (`documentKind` is the phase) and the
+  // person who acted, never a note or a reason. `review.requested`: someone asked the recipient to review a phase (one
+  // per phase in 10 minutes); `phase.approved`: a phase the recipient owns the spec of, or asked review of, is approved;
+  // `phase.reopened`: a phase the recipient had approved was reopened. To people who may still read the document.
+  'specs.review.requested': {
+    category: 'specs',
+    owner: 'SPC-07',
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.approved': {
+    category: 'specs',
+    owner: 'SPC-07',
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.reopened': {
+    category: 'specs',
+    owner: 'SPC-07',
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  // SPC-10: work items. The payload names the item (`projectKey`, `itemKey`: SPC-16 builds the link
+  // `/o/:orgSlug/specs/:projectKey/items/:itemKey`) and who acted; `blocked` also carries the reason, which the person
+  // (or agent) who set Blocked wrote for the team, and the only text a work item notification carries. `assigned`: the
+  // item was assigned to the recipient by someone else; `unassigned`: someone else took over the recipient's item;
+  // `blocked`: an agent or another person set Blocked on an item the recipient is assigned to or created. To people
+  // who may still see the project.
+  'specs.work_item.assigned': {
+    category: 'specs',
+    owner: 'SPC-10',
+    payload: SpecsWorkItemPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.work_item.unassigned': {
+    category: 'specs',
+    owner: 'SPC-10',
+    payload: SpecsWorkItemPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.work_item.blocked': {
+    category: 'specs',
+    owner: 'SPC-10',
+    payload: SpecsWorkItemPayload.extend({ reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
+  // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the
+  // automation's name and who asked; never its prompt, body template or URL. To that member, while they may read the
+  // project's automations.
+  'automations.run_as_requested': {
+    category: 'specs',
+    owner: 'SAG-04',
+    payload: z.strictObject({
+      automationId: Id,
+      projectId: Id,
+      projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+      automationName: Display,
+      requestedBy: Id,
+      requestedByName: Display.nullable(),
+      reason: z.enum(['new_person', 'wider_restrictions']),
+    }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'automations.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'automation_project', id: p.projectId, orgId }) },
+  },
+  // SAG-04: an automation was paused because its run-as person lost access to the project (`run_as_no_access`) or their
+  // account was deleted (`run_as_left`), or after five refusals in a row (`failing`). To its creator, its run-as person
+  // and the project's Owners and Admins, chosen by the automation module (a run-as person who lost access is told too,
+  // so no resource check). Ids, the project's key and the automation's name only.
+  'automations.paused': {
+    category: 'specs',
+    owner: 'SAG-04',
+    payload: z.strictObject({
+      automationId: Id,
+      projectId: Id,
+      projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+      automationName: Display,
+      reason: z.enum(['run_as_no_access', 'run_as_left', 'failing']),
+    }),
     defaults: { inApp: true, email: true },
   },
 } as const satisfies Record<string, NotificationTypeSpec>

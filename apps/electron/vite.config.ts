@@ -44,6 +44,11 @@ export default defineConfig({
     // Uploaded to Sentry by scripts/build.ts when SENTRY_AUTH_TOKEN is set (scripts/build/sentry-sourcemaps.ts,
     // DSK-08); never packaged (electron-builder.yml leaves out **/*.map)
     sourcemap: true,
+    // Fonts are always files of their own, never data: URLs in the stylesheet: Vite inlines assets under 4 KB,
+    // which put the small JetBrains Mono subsets (and a KaTeX size font) into the initial CSS that every window
+    // loads up front, whether or not it shows those characters (rendererInitialCssKb, FND-02). Other assets keep
+    // Vite's limit.
+    assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined),
     rollupOptions: {
       input: {
         main: resolve(__dirname, '../../packages/app-ui/src/renderer/index.html'),
@@ -52,6 +57,8 @@ export default defineConfig({
         'browser-empty-state': resolve(__dirname, '../../packages/app-ui/src/renderer/browser-empty-state.html'),
         // Open in browser: a creation in the person's default browser (main/artifact-web-server.ts)
         'artifact-web': resolve(__dirname, '../../packages/app-ui/src/renderer/artifact-web.html'),
+        // Crafty (spike): the transparent companion/panel window
+        crafty: resolve(__dirname, '../../packages/app-ui/src/renderer/crafty.html'),
       }
     }
   },

@@ -19,10 +19,16 @@ import { webBuildGuards } from './build/guards'
 import { webSecurity } from './build/csp-plugin'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
+import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
+import { webLegalDocuments } from './build/legal-documents'
+import { webSecurityTxtPlugin } from './build/security-txt'
 
 const ROOT = resolve(__dirname, '../..')
 // FND-08: en.json is its own `locale-en-<hash>.js` chunk, so a code change does not invalidate it
 const locale = localeChunk()
+// OPS-14: LICENSE.txt, NOTICE.txt, TRADEMARK.txt and THIRD_PARTY_LICENSES.txt (the bundle's packages, workers included)
+// in dist/, and the same addresses on the development server
+const notices = webThirdPartyLicenses()
 
 export default defineConfig(({ command }): UserConfig => ({
   plugins: [
@@ -40,7 +46,14 @@ export default defineConfig(({ command }): UserConfig => ({
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
     webFontNotices(),
+    notices.plugin(),
+    notices.devPlugin(),
+    // OPS-14: the legal pages' texts (src/legal/*.md), checked when the build starts
+    webLegalDocuments(),
+    // OPS-05: /.well-known/security.txt (RFC 9116), SECURITY.md's address, renewed by every build
+    webSecurityTxtPlugin(),
   ],
+  worker: { plugins: () => [notices.workerPlugin()] },
   define: editionViteDefine('standard'),
   root: resolve(__dirname, 'src'),
   publicDir: resolve(__dirname, 'src/public'),
@@ -82,8 +95,9 @@ export default defineConfig(({ command }): UserConfig => ({
     // Unlike the desktop renderer, packages/ui is not excluded: Vite then reads its source while it
     // looks for dependencies at start, instead of finding them while the shared app loads and
     // reloading the page in the middle of it. The separator is used only by the Shortcuts page,
-    // which the scan does not reach.
-    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator'],
+    // which the scan does not reach. The terminal's xterm modules load with the lazily loaded terminal panel
+    // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again.
+    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-web-links'],
     esbuildOptions: {
       supported: { 'top-level-await': true },
       target: 'esnext',

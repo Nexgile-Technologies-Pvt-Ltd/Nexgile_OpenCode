@@ -99,9 +99,11 @@ describe('~/.gitconfig', () => {
       restore()
     }
     const file = join(home, '.gitconfig')
+    // The helper's path, joined with the OS's separator (the runner itself runs on Linux)
+    const helper = join('/opt/nexgile/bin', 'git-credential-nexgile')
     expect(readFileSync(file, 'utf8').startsWith(GITCONFIG_MARKER)).toBe(true)
-    expect(get(file, '--get-all', 'credential.helper').split('\n')).toEqual(['', '/opt/nexgile/bin/git-credential-nexgile'])
-    expect(get(file, '--get-all', 'credential.http://127.0.0.1:4110.helper').split('\n')).toEqual(['', '/opt/nexgile/bin/git-credential-nexgile'])
+    expect(get(file, '--get-all', 'credential.helper').split('\n')).toEqual(['', helper])
+    expect(get(file, '--get-all', 'credential.http://127.0.0.1:4110.helper').split('\n')).toEqual(['', helper])
     expect(get(file, '--get', 'credential.useHttpPath')).toBe('true')
     expect(get(file, '--get-all', 'url.http://127.0.0.1:4110/.insteadOf').split('\n')).toEqual(['git@127.0.0.1:', 'ssh://git@127.0.0.1/'])
     expect(get(file, '--get', 'protocol.allow')).toBe('never')
@@ -110,6 +112,48 @@ describe('~/.gitconfig', () => {
     expect(get(file, '--get', 'user.name')).toBe('nexgile-dev[bot]')
     expect(get(file, '--get', 'user.email')).toBe('100001001+nexgile-dev[bot]@users.noreply.github.com')
     expect(readFileSync(file, 'utf8')).toContain('127.0.0.1:4110')
+  })
+
+  test('RUN-19: each GitLab or generic host gets the helper and an SSH rewrite to its URL (with its sub-path); odd or repeated ones are left out', () => {
+    const home = join(dir, 'home-gl')
+    mkdirSync(home)
+    const lines: string[] = []
+    const restore = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l) })
+    try {
+      expect(writeRunnerGitConfig({
+        homeDir: home, host: fakeHost, helpersDir: '/opt/nexgile/bin', allowHttp: true,
+        extraHosts: [
+          { webBase: 'https://git.example.com/gitlab', sshHost: 'git.example.com' },
+          { webBase: 'https://gitlab.com/', sshHost: 'gitlab.com' },
+          { webBase: 'https://gitlab.com', sshHost: 'gitlab.com' },
+          { webBase: 'https://git.example.com/other', sshHost: 'git.example.com' },
+          { webBase: 'http://127.0.0.1:4110', sshHost: '127.0.0.1' },
+          { webBase: 'https://evil.example/"]\n[core]\n\tsshCommand = x', sshHost: 'evil.example' },
+          { webBase: 'https://ok.example', sshHost: 'bad host' },
+        ],
+      })).toBe('written')
+    } finally {
+      restore()
+    }
+    const file = join(home, '.gitconfig')
+    const helper = join('/opt/nexgile/bin', 'git-credential-nexgile')
+    for (const web of ['https://git.example.com/gitlab', 'https://gitlab.com', 'https://git.example.com/other', 'https://ok.example']) {
+      expect(get(file, '--get-all', `credential.${web}.helper`).split('\n')).toEqual(['', helper])
+      expect(get(file, '--get', `credential.${web}.useHttpPath`)).toBe('true')
+    }
+    // Git picks the sub-path's section for a URL under it
+    expect(get(file, '--get-urlmatch', 'credential.useHttpPath', 'https://git.example.com/gitlab/acme/platform/api.git')).toBe('true')
+    expect(get(file, '--get-all', 'url.https://git.example.com/gitlab/.insteadOf').split('\n')).toEqual(['git@git.example.com:', 'ssh://git@git.example.com/'])
+    expect(get(file, '--get-all', 'url.https://gitlab.com/.insteadOf').split('\n')).toEqual(['git@gitlab.com:', 'ssh://git@gitlab.com/'])
+    // One SSH rewrite per host name; GitHub's host keeps its own; nothing for an odd URL or host name
+    const text = readFileSync(file, 'utf8')
+    expect(text.match(/insteadOf = "git@git\.example\.com:"/g)).toHaveLength(1)
+    expect(text.match(/\[credential "http:\/\/127\.0\.0\.1:4110"\]/g)).toHaveLength(1)
+    expect(text).not.toContain('evil.example')
+    expect(text).not.toContain('sshCommand')
+    expect(text).not.toContain('git@bad host')
+    expect(() => get(file, '--get', 'core.sshCommand')).toThrow()
+    expect(lines.some(l => l.includes('"extraHosts":["https://git.example.com/gitlab"'))).toBe(true)
   })
 
   test('outside development and test there is no plain HTTP; github.com gets its own rewrite', () => {

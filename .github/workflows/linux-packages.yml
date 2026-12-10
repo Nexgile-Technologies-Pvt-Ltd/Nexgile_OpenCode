@@ -10,7 +10,12 @@ name: Linux packages
 # Runs weekly, by hand, and from the Release workflow (workflow_call), which passes
 # `release-artifacts: true` so the packages it built and signed are the ones tested.
 # No job here reads the release key: other runs sign with a throwaway key made in
-# the job (scripts/__tests__/linux-packages-workflow.test.ts checks this).
+# the job (scripts/__tests__/linux-packages-workflow.test.ts checks this). The same goes
+# for the update key (DSK-15): build B's SHA256SUMS is signed with a throwaway update
+# key whose public part builds A and B hold; with `release-artifacts`, A is the Release
+# run's build, which holds only the release's update keys, so the cells check that it
+# refuses B and stays A. Otherwise the update-refusals job checks that A refuses B
+# tampered two ways (a changed byte, a list copied from another release).
 
 on:
   workflow_dispatch:
@@ -46,7 +51,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -63,12 +68,22 @@ jobs:
       - name: Make a throwaway signing key (the release key is never read here)
         run: |
           bun scripts/ci/linux-packages.ts throwaway-key > "$RUNNER_TEMP/throwaway.asc"
+          # Masked line by line before it reaches the environment, which every later step prints:
+          # a run log never shows a private key, throwaway or not (docs/release.md checks for one)
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then echo "::add-mask::$line"; fi
+          done < "$RUNNER_TEMP/throwaway.asc"
           {
             echo 'NEXGILE_LINUX_GPG_PRIVATE_KEY<<NEXGILE_THROWAWAY_KEY'
             cat "$RUNNER_TEMP/throwaway.asc"
             echo 'NEXGILE_THROWAWAY_KEY'
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/pkgs/a" "$RUNNER_TEMP/pkgs/b"
+
+      # DSK-15: the app checks every update against its release's signed SHA256SUMS. Builds A and B of
+      # this run trust this key (its public part in resources/update-keys); the step masks the private key
+      - name: Make a throwaway update key (the release's update key is never read here)
+        run: bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --github-env "$GITHUB_ENV"
 
       - name: Build A (this commit, signed with the throwaway key)
         if: ${{ !inputs.release-artifacts }}
@@ -104,6 +119,27 @@ jobs:
           echo "$version_b" > "$RUNNER_TEMP/pkgs/b/VERSION"
           cp apps/electron/release/Nexgile-Code-${{ matrix.arch }}.{AppImage,deb,rpm,pacman} apps/electron/release/latest-linux*.yml "$RUNNER_TEMP/pkgs/b/"
           bun scripts/ci/linux-packages.ts public-key > "$RUNNER_TEMP/pkgs/b/signing-key.asc"
+          # SHA256SUMS and SHA256SUMS.sig, which A checks the update against before installing it (DSK-15)
+          bun scripts/release/update-key.ts sign "$RUNNER_TEMP/pkgs/b" "$version_b"
+
+      # DSK-15: B tampered two ways for the update-refusals job (x64 .deb): one byte of B's package changed with its feed
+      # rewritten to match, and A's own package with A's own SHA256SUMS signed by the run's throwaway update key, served as B.
+      # Their own artifact, so the install cells do not download them.
+      - name: Tampered copies of B (DSK-15)
+        if: ${{ !inputs.release-artifacts && matrix.arch == 'x64' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/variants"
+          bun scripts/ci/update-variants.ts changed-byte "$RUNNER_TEMP/pkgs/b" "$RUNNER_TEMP/variants/b-changed-byte" --formats deb
+          bun scripts/ci/update-variants.ts copied-list "$RUNNER_TEMP/pkgs/a" "$RUNNER_TEMP/pkgs/b" "$RUNNER_TEMP/variants/b-copied-list" --formats deb
+
+      - name: Keep the tampered copies
+        if: ${{ !inputs.release-artifacts && matrix.arch == 'x64' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-update-variants-x64
+          path: ${{ runner.temp }}/variants
+          retention-days: 3
+          if-no-files-found: error
 
       - name: Package sizes
         run: |
@@ -160,7 +196,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -185,8 +221,12 @@ jobs:
             -v "$(command -v bun):/usr/local/bin/bun:ro" \
             -v "$(dirname "$(dirname "$(command -v node)")"):/opt/node:ro" \
             -e CI=true -e CELL_SUMMARY=/src/cell-summary.md -e CELL_START_REPORT=/src/packaged-start.json \
+            -e CELL_UPDATE_EXPECT \
             "${{ matrix.image }}" \
             bash scripts/ci/linux-package-cell.sh ${{ matrix.format }} /pkgs/a /pkgs/b
+        env:
+          # DSK-15: the Release run's build A holds only the release's update keys, so it must refuse B
+          CELL_UPDATE_EXPECT: ${{ inputs.release-artifacts && 'refused-signature' || '' }}
 
       - name: Summary
         if: ${{ !cancelled() }}
@@ -203,6 +243,77 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-cell-results-${{ matrix.format }}-${{ strategy.job-index }}
+          path: apps/electron/e2e/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # DSK-15: build A, which trusts the run's throwaway update key, downloads B tampered two ways and must refuse both,
+  # delete the download and stay A: B's .deb with one byte changed and its feed rewritten to match (hash-mismatch), and
+  # A's own .deb with A's own signed SHA256SUMS served as B, a list copied from another release (signature-invalid).
+  # Not with release-artifacts: the Release run's A holds only the release's update keys and refuses every test build.
+  update-refusals:
+    name: Update refused (${{ matrix.expect }}, deb on ubuntu:24.04, x64)
+    needs: build
+    if: ${{ !inputs.release-artifacts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { expect: refused-hash, folder: b-changed-byte }
+          - { expect: refused-copied-list, folder: b-copied-list }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies (the e2e test runs from this checkout)
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-packages-x64
+          path: ${{ runner.temp }}/pkgs
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-update-variants-x64
+          path: ${{ runner.temp }}/pkgs
+
+      - name: Install A in ubuntu:24.04, refuse the tampered update, uninstall
+        run: |
+          uname -m
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            -v "$RUNNER_TEMP/pkgs:/pkgs:ro" \
+            -v "$(command -v bun):/usr/local/bin/bun:ro" \
+            -v "$(dirname "$(dirname "$(command -v node)")"):/opt/node:ro" \
+            -e CI=true -e CELL_SUMMARY=/src/cell-summary.md \
+            -e CELL_UPDATE_EXPECT \
+            ubuntu:24.04 \
+            bash scripts/ci/linux-package-cell.sh deb /pkgs/a "/pkgs/$CELL_UPDATE_FOLDER"
+        env:
+          CELL_UPDATE_EXPECT: ${{ matrix.expect }}
+          CELL_UPDATE_FOLDER: ${{ matrix.folder }}
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: cat cell-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "The cell wrote no summary" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the e2e results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-update-refusal-results-${{ matrix.expect }}
           path: apps/electron/e2e/test-results/
           retention-days: 14
           if-no-files-found: ignore
@@ -232,6 +343,65 @@ jobs:
       - name: Starts with FUSE and with --appimage-extract-and-run
         run: bash scripts/ci/linux-appimage-check.sh "$RUNNER_TEMP/pkgs/a/Nexgile-Code-${{ matrix.arch }}.AppImage" >> "$GITHUB_STEP_SUMMARY"
 
+  # Ubuntu 24.04 desktops let only programs with an AppArmor profile make unprivileged user namespaces, which Chromium's
+  # sandbox and the agent sandbox (bubblewrap) need; the .deb installs and loads the app's profile
+  # (apps/electron/build/linux/apparmor-profile). Here on the host, not in a container: AppArmor is the host's.
+  apparmor:
+    name: AppArmor (ubuntu-24.04, ${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies (the e2e test runs from this checkout)
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-packages-${{ matrix.arch }}
+          path: ${{ runner.temp }}/pkgs
+
+      - name: Block user namespaces for programs without a profile, as an Ubuntu 24.04 desktop does
+        run: |
+          sudo aa-status --enabled
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+
+      - name: Install the .deb, which loads the app's profile
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb "$RUNNER_TEMP/pkgs/a/Nexgile-Code-${{ matrix.arch }}.deb"
+          sudo aa-status | grep -E '^\s+nexgile-code$'
+
+      - name: The app runs in its profile, with Chromium's sandbox (installed-package.e2e.ts)
+        run: xvfb-run -a bun run test:e2e installed-package --retries=0 -g "AppArmor|the installed package is the packaged app|chats through the installed app"
+        env:
+          PLAYWRIGHT_LIST_PRINT_STEPS: "1"
+          NEXGILE_E2E_APP_EXECUTABLE: /opt/nexgile-code/nexgile-code
+          NEXGILE_E2E_PACKAGE_TYPE: deb
+          NEXGILE_E2E_APPARMOR: "1"
+          NEXGILE_E2E_CHROMIUM_SANDBOX: "1"
+
+      - name: AppArmor refusals (on failure)
+        if: ${{ failure() }}
+        run: sudo journalctl -k --no-pager | grep -i 'apparmor="DENIED"' | tail -n 50 || echo "(none logged)"
+
   signatures:
     name: Tamper and wrong-key checks
     needs: build
@@ -242,7 +412,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -270,14 +440,19 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
-
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+          bun-version: "1.4.4"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Set up as test.yml's unit job, so a failure here is arm64's: without Chromium, BRW-09's
+      # run_journeys test found its journeys not checked; uv runs the Office export tests
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
 
       - name: Unit tests
         run: |

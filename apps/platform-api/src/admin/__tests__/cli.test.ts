@@ -94,9 +94,59 @@ describe('parseAdminArgs', () => {
     expect(usage(['abuse', 'list', '--reason', 'x'])).toBe('unknown option "--reason"')
   })
 
+  test('delete (OPS-07): --user with --reason (the ticket, at most 200 characters) and --operator', () => {
+    expect(parseAdminArgs(['delete', '--user', ' Pat@Example.test ', '--reason', 'SUP-1234', ...OP])).toEqual({ kind: 'delete', email: 'Pat@Example.test', reason: 'SUP-1234', operator: 'ops@nexgile.test' })
+    expect(usage(['delete', '--user', 'pat@example.test', ...OP])).toBe('a deletion needs --reason "<text>"')
+    expect(usage(['delete', '--user', 'pat@example.test', ...WHY])).toBe('a change needs --operator <email>')
+    expect(usage(['delete', '--user', 'pat@example.test', '--reason', 'x'.repeat(201), ...OP])).toBe('--reason is longer than 200 characters')
+    expect(usage(['delete', ...WHY, ...OP])).toBe('delete needs --user <email>')
+    expect(usage(['delete', '--user', 'pat', ...WHY, ...OP])).toBe('--user needs an email address')
+    expect(usage(['delete', 'pat@example.test', ...WHY, ...OP])).toBe('delete takes options only')
+    expect(usage(['delete', '--org', 'acme', ...WHY, ...OP])).toBe('unknown option "--org"')
+  })
+
+  test('breach-notice (OPS-07): organisations by id, the incident, when it was found and the data; --send to send', () => {
+    const A = '0195d8a4-6c1e-7a00-8000-0000000000a1'
+    const B = '0195d8a4-6c1e-7a00-8000-0000000000b2'
+    const base = ['breach-notice', '--org', A, '--incident', 'INC-2026-12-02', '--detected', '2026-12-02T08:15:00Z', '--data', 'personal, credential,personal', ...OP]
+    expect(parseAdminArgs(base)).toEqual({ kind: 'breach-notice', orgIds: [A], incident: 'INC-2026-12-02', detectedAt: new Date('2026-12-02T08:15:00Z'), data: ['personal', 'credential'], operator: 'ops@nexgile.test', send: false })
+    expect(parseAdminArgs([...base, '--org', B, '--send'])).toMatchObject({ orgIds: [A, B], send: true })
+    const without = (name: string) => base.filter((_, i) => base[i] !== name && base[i - 1] !== name)
+    expect(usage(without('--org'))).toBe('breach-notice needs --org <organisation id> (repeat it for each organisation)')
+    expect(usage(['breach-notice', '--org', 'acme', ...base.slice(3)])).toBe('--org needs an organisation id (the incident timeline names organisations by id)')
+    expect(usage(without('--incident'))).toBe('--incident needs the incident\'s reference: letters, digits, ".", "_" and "-", at most 64')
+    expect(usage([...without('--incident'), '--incident', 'INC 1; rm'])).toBe('--incident needs the incident\'s reference: letters, digits, ".", "_" and "-", at most 64')
+    for (const bad of ['yesterday', '2026-12-02', '2026-13-40T00:00:00Z']) expect(usage([...without('--detected'), '--detected', bad])).toBe('--detected needs the time the incident was found, as an ISO time such as 2026-12-01T08:15:00Z')
+    for (const bad of ['', 'emails', 'personal,names']) expect(usage([...without('--data'), '--data', bad])).toBe('--data needs one or more of personal, customer-content, credential, separated by commas')
+    expect(usage(without('--operator'))).toBe('a change needs --operator <email>')
+    expect(usage([...base, 'extra'])).toBe('breach-notice takes options only')
+  })
+
+  test('oauth (HND-06): revoke-client [--disable] and enable-client name the client, with --reason (at most 200) and --operator', () => {
+    const op = 'ops@nexgile.test'
+    expect(parseAdminArgs(['oauth', 'revoke-client', '--client', ' ngc_abc ', ...WHY, ...OP])).toEqual({ kind: 'oauth.revoke-client', clientId: 'ngc_abc', disable: false, reason: 'incident 42', operator: op })
+    expect(parseAdminArgs(['oauth', 'revoke-client', '--client', 'https://app.example.com/client.json', '--disable', ...WHY, ...OP])).toEqual({
+      kind: 'oauth.revoke-client',
+      clientId: 'https://app.example.com/client.json',
+      disable: true,
+      reason: 'incident 42',
+      operator: op,
+    })
+    expect(parseAdminArgs(['oauth', 'enable-client', '--client', 'ngc_abc', ...WHY, ...OP])).toEqual({ kind: 'oauth.enable-client', clientId: 'ngc_abc', reason: 'incident 42', operator: op })
+    expect(usage(['oauth'])).toBe('name an oauth command (revoke-client, enable-client)')
+    expect(usage(['oauth', 'disable-client'])).toBe('unknown oauth command "disable-client"')
+    expect(usage(['oauth', 'revoke-client', ...WHY, ...OP])).toStartWith('oauth revoke-client needs --client <client id>')
+    expect(usage(['oauth', 'revoke-client', '--client', 'x'.repeat(201), ...WHY, ...OP])).toStartWith('oauth revoke-client needs --client <client id>')
+    expect(usage(['oauth', 'revoke-client', '--client', 'ngc_abc', ...OP])).toBe('oauth revoke-client needs --reason "<text>"')
+    expect(usage(['oauth', 'revoke-client', '--client', 'ngc_abc', '--reason', 'x'.repeat(201), ...OP])).toBe('--reason is longer than 200 characters')
+    expect(usage(['oauth', 'revoke-client', '--client', 'ngc_abc', ...WHY])).toBe('a change needs --operator <email>')
+    expect(usage(['oauth', 'enable-client', '--client', 'ngc_abc', '--disable', ...WHY, ...OP])).toBe('unknown option "--disable"')
+    expect(usage(['oauth', 'revoke-client', 'ngc_abc', ...WHY, ...OP])).toBe('oauth revoke-client takes options only')
+  })
+
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
-    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend or abuse')
-    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend or abuse)')
+    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth)')
     expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
     expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
     expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')
@@ -176,7 +226,10 @@ describe('the local env file', () => {
       const file = join(dir, '.env.local')
       // infra/.env.example with the values `cloud:dev` generates for its empty secrets, and no GitHub App key file
       const example = readFileSync(join(import.meta.dir, '../../../../../infra/.env.example'), 'utf8')
-      writeFileSync(file, example.replace(/^PLATFORM_MASTER_KEY=$/m, `PLATFORM_MASTER_KEY=${Buffer.alloc(32, 7).toString('base64')}`).replace(/^GITHUB_APP_.*$/gm, ''))
+      writeFileSync(file, example
+        .replace(/^PLATFORM_MASTER_KEY=$/m, `PLATFORM_MASTER_KEY=${Buffer.alloc(32, 7).toString('base64')}`)
+        .replace(/^PLATFORM_BILLING_FAKE_SECRET=$/m, 'PLATFORM_BILLING_FAKE_SECRET=dev-only')
+        .replace(/^GITHUB_APP_.*$/gm, ''))
       const env = adminEnv({}, file)
       expect(env.DATABASE_URL).toBe('postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile')
       expect(env.PLATFORM_PUBLIC_URL).toBe('http://localhost:5180')

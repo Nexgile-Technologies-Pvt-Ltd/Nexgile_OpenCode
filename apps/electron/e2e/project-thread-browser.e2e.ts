@@ -20,6 +20,7 @@ import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { startSiteServer, type SiteServer } from './support/site-server'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 // A long title: its card, and the line of the message it writes, must fit the project chat's column
 const LONG_TITLE = 'Check the site end to end, with the React frontend and the Python backend'
@@ -186,6 +187,7 @@ test('a thread\'s browser opens at the right of its chat at 1920, 1400 and 1100p
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  await startThreadsWithoutAsking(window)
 
   // The coordinator starts the thread; its card opens the pane beside the project chat
   const input = window.getByTestId('project-chat-input')

@@ -1,0 +1,411 @@
+/**
+ * The cloud run dispatcher (HND-02 steps 5 and 6), in the worker role. Runs reach it through PLT-02's queue (the payload
+ * holds ids only), never through a scan of `work_item_runs` (row-level security would hide other organisations' rows):
+ *
+ * - `handoff.dispatch` (`{ runId }`, dedupe key `handoff:<runId>`, 3 attempts): in the run's organisation it locks the
+ *   row and does nothing unless it is `queued` (a job PLT-02's sweeper put back runs twice without a second thread).
+ *   With `specs.run_in_cloud` off the run ends `refused` / `feature_disabled` with no runner call. It checks that the
+ *   person who asked still exists and may work in the workspace, that the repository is still the workspace's and
+ *   connected to the project, builds the thread's input (SPC-10's brief as that person reads it, the acceptance
+ *   criteria, the spec's documents unless SPC-13 merged an export of the spec to the base branch, the item's address;
+ *   for a cloud task's run, `startCloudTask`'s prompt and the sources it may use) and marks the run `starting`. Then,
+ *   outside the transaction, it reads the runner's own workspace id (`runnerWorkspaceId`, which wakes a stopped runner
+ *   through PLT-07: RUN-08) and calls `threads:startWorkItemThread` through PLT-15's `callRunner` (`service:
+ *   'handoff'`, acting for the person who asked, 30 seconds). The checkout's folder is `/data/workspace/<owner>/<repo>`
+ *   (PLT-15's `WorkspaceInfo.repositories[].mountPath`).
+ * - The runner's answer: `ok` makes the run `running` with its thread, project and branch (a task's prompt is then
+ *   forgotten: `task_prompt` is set to null), links the thread to the item (SPC-10, origin `thread`) and enqueues
+ *   `handoff.resync`; a refusal ends it `refused` with the runner's code and a comment on the item. A wake refused by
+ *   PLT-11's quotas ends it `refused` / `quota_exceeded`; a deleted workspace `failed` / `workspace_gone`. A runner that cannot be reached puts the run back to `queued` and fails the PLT-02
+ *   job, which PLT-02 retries with its backoff; after the third attempt the run ends `failed` / `runner_unavailable`.
+ *   A retry never makes a second thread: the runner answers the first thread of the same `runId`.
+ * - `handoff.watchdog` (`RUNNER_START_TIMEOUT_SECONDS + 60 s` after the request): a run still `queued` or `starting`
+ *   then ends `failed` / `runner_unavailable`; a thread the dispatcher starts after that is stopped again.
+ * - `handoff.resync` (every 10 minutes while the run is active): a run without an event for 10 minutes has its thread
+ *   read again (`threads:getProject`, without waking the runner) and the change applied as an event would be; a run
+ *   whose workspace was deleted meanwhile ends `failed` / `workspace_gone` with a comment on the item. With
+ *   `noPr` (`NO_PR_GRACE_MS` after a run finished without a pull request) it comments that on the item, unless the
+ *   pull request was reported meanwhile (`commentFinishedWithoutPr`).
+ *
+ * Logs carry ids, keys, codes and durations: never the brief, the task or thread text.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { workItemThreadChange, WORK_ITEM_THREAD_REFUSALS, type StartWorkItemThreadRequest, type StartWorkItemThreadResult } from '@nexgile/shared/threads/work-items'
+import { ApiError } from '../http/errors.ts'
+import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
+import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
+import { workspaceRoleFor } from '../modules/runners/access.ts'
+import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
+import { buildBrief } from '../specs/work-items/brief.ts'
+import { criteriaText, dependenciesOf, itemJson, keyOf, readItem, specInfo } from '../specs/work-items/records.ts'
+import { addLink } from '../specs/work-items/service.ts'
+import {
+  actingForOf,
+  DISPATCH_JOB,
+  DISPATCH_MAX_ATTEMPTS,
+  endRun,
+  finishRun,
+  HANDOFF_SERVICE,
+  handoffEnv,
+  observeFinished,
+  RESYNC_JOB,
+  runActor,
+  runAuditDetails,
+  runRepository,
+  runTarget,
+  stopRunnerThread,
+  WATCHDOG_JOB,
+  type FinishInput,
+  type HandoffEnv,
+} from './service.ts'
+import { isFinal, isUuid, itemKeyOf, readRun, readTaskPrompt, type RunRow } from './store.ts'
+import { applyThreadChange, commentFinishedWithoutPr, type ThreadChangeInput } from './sync.ts'
+
+/** Calls of a runner time out after this (step 6). */
+export const RUNNER_CALL_TIMEOUT_MS = 30_000
+/** A run's thread is read again when it sent nothing for this long (and checked this often). */
+export const RESYNC_EVERY_MS = 10 * 60_000
+/** Runs are re-read for at most this long after they were asked for (a run waiting longer stays as its last event left it). */
+export const RESYNC_MAX_AGE_MS = 7 * 86_400_000
+
+// ── dispatch ────────────────────────────────────────────────────────────────
+
+interface Go {
+  kind: 'go'
+  run: RunRow
+  request: StartWorkItemThreadRequest
+}
+
+type PhaseOne = { kind: 'skip' } | { kind: 'ended'; row: RunRow } | Go
+
+const ended = async (env: HandoffEnv, tx: OrgTx, run: RunRow, f: FinishInput): Promise<PhaseOne> => ({ kind: 'ended', row: await finishRun(env, tx, run, f) })
+
+/** Whether SPC-13 merged an export of the spec to the run's base branch in its repository (then the branch has the spec). */
+async function specExported(tx: OrgTx, run: RunRow, specId: string, baseBranch: string | null): Promise<boolean> {
+  const rows = await tx.named('handoff.spec_exported')<{ id: string }>`
+    select e.id from spec_exports e join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
+    where e.org_id = ${tx.orgId} and e.project_id = ${run.projectId} and c.git_repository_id = ${run.repositoryId} and e.status = 'merged'
+      and ${specId}::uuid = any(e.spec_ids) and (${baseBranch}::text is null or e.base_branch = ${baseBranch})
+    limit 1`
+  return rows.length > 0
+}
+
+/**
+ * The thread's input, as the person who asked reads the item now; for a cloud task's run (no item), its prompt with
+ * the repository and base branch. Null when there is nothing to start (the item or the prompt is gone).
+ */
+async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository: { fullName: string; defaultBranch: string | null }): Promise<StartWorkItemThreadRequest | null> {
+  if (!run.requestedBy) return null
+  const requesterName = async () => {
+    const who = await tx.named('handoff.requester_name')<{ name: string | null }>`select display_name as name from users where id = ${run.requestedBy}`
+    return who[0]?.name?.trim() || 'A person'
+  }
+  const common = {
+    folder: `${REPOSITORY_MOUNT_ROOT}/${repository.fullName}`,
+    budgetUsd: run.budgetUsd,
+    mode: run.mode,
+    openPullRequest: run.openPullRequest,
+    ...(run.enabledSourceSlugs ? { enabledSourceSlugs: run.enabledSourceSlugs } : {}),
+  }
+  if (!run.workItemId) {
+    const prompt = await readTaskPrompt(tx, run.id)
+    if (!prompt) return null
+    return {
+      ...common,
+      task: { runId: run.id, prompt, repository: repository.fullName, ...(run.baseBranch ? { baseBranch: run.baseBranch } : {}), requestedBy: await requesterName() },
+    }
+  }
+  const item = await readItem(tx, run.workItemId)
+  if (!item) return null
+  const json = itemJson(item)
+  // one query at a time: queries sent together on one transaction's connection could hang it until the pool's idle
+  // timeout (Bun 1.3.10's SQL), and the job worker stalled after it
+  const deps = await dependenciesOf(tx, item.id)
+  const spec = item.specId ? await specInfo(tx, item.specId) : null
+  const requestedBy = await requesterName()
+  const org = await tx.named('handoff.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
+  const criteria = criteriaText(spec, item.requirementIds)
+  const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor: deps.waitsFor }, run.requestedBy, { logger: env.logger })
+  const acceptance = [...criteria.filter((c) => c.text).map((c) => `${c.id} ${c.text}`), ...item.acceptance]
+  const baseBranch = run.baseBranch ?? repository.defaultBranch
+  const withDocuments = spec && !(await specExported(tx, run, spec.id, baseBranch))
+  const base = env.publicUrl.replace(/\/+$/, '')
+  const key = keyOf(item)
+  const url = `${base}/o/${encodeURIComponent(org[0]?.slug ?? tx.orgId)}/specs/${encodeURIComponent(run.projectKey)}/items/${encodeURIComponent(key)}`
+  return {
+    ...common,
+    input: {
+      item: { id: item.id, key, url, runId: run.id },
+      title: item.title,
+      brief,
+      acceptance,
+      ...(withDocuments && spec ? { specDocuments: spec.documents.map((d) => ({ kind: d.kind, markdown: d.markdown })) } : {}),
+      repository: repository.fullName,
+      ...(run.baseBranch ? { baseBranch: run.baseBranch } : {}),
+      requestedBy,
+      ...(run.forcedWaits.length > 0 ? { forcedWaits: run.forcedWaits } : {}),
+    },
+  }
+}
+
+async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const env = handoffEnv()
+  const runId = String(payload.runId ?? '')
+  const orgId = ctx.orgId
+  if (!orgId || !isUuid(runId)) {
+    ctx.log.warn('Cloud run dispatch without a run', { event: 'handoff.dispatch_invalid' })
+    return
+  }
+  const one: PhaseOne = await env.db.withOrg(
+    orgId,
+    async (tx): Promise<PhaseOne> => {
+      const run = await readRun(tx, runId, { lock: true })
+      if (!run || run.status !== 'queued') return { kind: 'skip' }
+      if (!env.flagEnabled('specs.run_in_cloud', { orgId, ...(run.requestedBy ? { userId: run.requestedBy } : {}) })) {
+        return ended(env, tx, run, { status: 'refused', errorCode: 'feature_disabled', commentOnItem: true })
+      }
+      if (!run.requestedBy) return ended(env, tx, run, { status: 'failed', errorCode: 'requester_gone' })
+      if (await workspaceGone(tx, run.workspaceId)) return ended(env, tx, run, { status: 'failed', errorCode: 'workspace_gone', commentOnItem: true })
+      const role = await workspaceRoleFor(tx, run.workspaceId, run.requestedBy)
+      if (role !== 'owner' && role !== 'editor') {
+        return ended(env, tx, run, { status: 'refused', errorCode: 'workspace_unavailable', errorMessage: 'The person who asked can no longer work in this workspace.', commentOnItem: true })
+      }
+      const repository = await runRepository(tx, { workspaceId: run.workspaceId, repositoryId: run.repositoryId, projectId: run.projectId })
+      if (!repository) return ended(env, tx, run, { status: 'failed', errorCode: 'repository_gone', commentOnItem: true })
+      const request = await buildRequest(env, tx, run, repository)
+      if (!request) return { kind: 'skip' }
+      await tx.named('handoff.runs.starting')`update work_item_runs set status = 'starting', updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId}`
+      return { kind: 'go', run: { ...run, status: 'starting' }, request }
+    },
+    { name: 'handoff.dispatch' },
+  )
+  if (one.kind === 'ended') {
+    observeFinished(env, one.row)
+    return
+  }
+  if (one.kind !== 'go') return
+  await start(env, ctx, one)
+}
+
+/** The workspace was deleted (or is being deleted), or is not the organisation's. */
+async function workspaceGone(tx: OrgTx, workspaceId: string): Promise<boolean> {
+  const ws = await tx.named('handoff.dispatch_workspace')<{ state: string; desiredState: string }>`
+    select state, desired_state as "desiredState" from workspaces where id = ${workspaceId} and org_id = ${tx.orgId}`
+  return !ws[0] || ws[0].state === 'deleted' || ws[0].state === 'deleting' || ws[0].desiredState === 'deleted'
+}
+
+const detailOf = (err: unknown): string => {
+  if (err instanceof RunnerCallError) return `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200)
+  if (err instanceof ApiError) return err.code
+  return err instanceof Error ? err.name : 'error'
+}
+
+/** PLT-07's reasons a wake is refused for good (not worth a retry). */
+const WAKE_REFUSED = new Set(['owner_left', 'suspended', 'feature_disabled', 'no_provider'])
+
+/** How a failed runner call ends the run, or null when PLT-02 should try again. */
+export function endForCallError(err: unknown): FinishInput | null {
+  if (err instanceof RunnerCallError) {
+    if (err.reason === 'workspace_unavailable') {
+      if (err.detail === 'quota') return { status: 'refused', errorCode: 'quota_exceeded', commentOnItem: true }
+      if (err.detail === 'deleted' || err.detail === 'not_found') return { status: 'failed', errorCode: 'workspace_gone', commentOnItem: true }
+      if (err.detail && WAKE_REFUSED.has(err.detail)) return { status: 'refused', errorCode: 'workspace_unavailable', errorMessage: err.message, commentOnItem: true }
+      return null
+    }
+    if (err.reason === 'refused' || err.reason === 'runner_error') return { status: 'failed', errorCode: 'start_failed', errorMessage: err.message, commentOnItem: true }
+    return null
+  }
+  if (err instanceof ApiError) return { status: 'failed', errorCode: 'runner_unavailable', commentOnItem: true }
+  return null
+}
+
+/** Puts a starting run back to `queued` (its PLT-02 job will be tried again). */
+async function requeue(env: HandoffEnv, run: RunRow): Promise<void> {
+  await env.db.withOrg(
+    run.orgId,
+    (tx) => tx.named('handoff.runs.requeue')`update work_item_runs set status = 'queued', updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId} and status = 'starting'`,
+    { name: 'handoff.runs.requeue' },
+  )
+}
+
+/** A failed runner call: the run ends when the failure is for good or this was the last attempt, else PLT-02 retries. */
+async function callFailed(env: HandoffEnv, ctx: JobContext, run: RunRow, err: unknown): Promise<void> {
+  const end = endForCallError(err) ?? (ctx.attempt >= ctx.maxAttempts ? { status: 'failed' as const, errorCode: 'runner_unavailable', commentOnItem: true } : null)
+  const detail = detailOf(err)
+  if (end) {
+    await endRun(env, run.orgId, run.id, end, { onlyIf: (r) => r.status === 'starting' || r.status === 'queued' })
+    ctx.log.warn('Cloud run did not start', { event: 'handoff.start_failed', run_id: run.id, org_id: run.orgId, attempt: ctx.attempt, error_code: end.errorCode ?? null, detail })
+    return
+  }
+  ctx.log.info('Cloud run: the runner could not be reached, trying again', { event: 'handoff.start_retry', run_id: run.id, org_id: run.orgId, attempt: ctx.attempt, detail })
+  await requeue(env, run)
+  throw err
+}
+
+const isRefusal = (code: unknown): code is (typeof WORK_ITEM_THREAD_REFUSALS)[number] => typeof code === 'string' && (WORK_ITEM_THREAD_REFUSALS as readonly string[]).includes(code)
+
+async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
+  const { run } = go
+  const target: RunnerCallTarget = { orgId: run.orgId, workspaceId: run.workspaceId }
+  const actingFor = actingForOf(run)
+  let answer: StartWorkItemThreadResult | null
+  try {
+    const ws = await runnerWorkspaceId(env.runnerCalls, target, { service: HANDOFF_SERVICE, actingFor, timeoutMs: RUNNER_CALL_TIMEOUT_MS })
+    try {
+      answer = await env.runnerCalls.callRunner<StartWorkItemThreadResult>(target, 'threads:startWorkItemThread', [ws.id, go.request], { service: HANDOFF_SERVICE, actingFor, timeoutMs: RUNNER_CALL_TIMEOUT_MS })
+    } catch (err) {
+      if (err instanceof RunnerCallError && err.reason === 'runner_error' && /workspace not found/i.test(err.message)) forgetRunnerWorkspace(run.workspaceId)
+      throw err
+    }
+  } catch (err) {
+    return callFailed(env, ctx, run, err)
+  }
+  if (!answer || typeof answer !== 'object' || typeof answer.ok !== 'boolean') {
+    await endRun(env, run.orgId, run.id, { status: 'failed', errorCode: 'start_failed', errorMessage: 'The runner gave no answer to the start.', commentOnItem: true })
+    return
+  }
+  if (!answer.ok) {
+    const code = isRefusal(answer.code) ? answer.code : 'start_failed'
+    await endRun(env, run.orgId, run.id, { status: 'refused', errorCode: code, errorMessage: typeof answer.message === 'string' ? answer.message : null, commentOnItem: true })
+    ctx.log.info('Cloud run refused by the runner', { event: 'handoff.start_refused', run_id: run.id, org_id: run.orgId, code })
+    return
+  }
+  const threadId = String(answer.threadId).slice(0, 200)
+  const projectId = String(answer.projectId).slice(0, 200)
+  const branch = typeof answer.branch === 'string' && answer.branch ? answer.branch.slice(0, 300) : null
+  const out = await env.db.withOrg(
+    run.orgId,
+    async (tx) => {
+      const current = await readRun(tx, run.id, { lock: true })
+      if (!current) return null
+      // Stopped by a person, or ended by the watchdog, while the runner was being reached: the thread is stopped again.
+      if (isFinal(current.status)) return { late: true as const, row: current }
+      const at = new Date(env.now())
+      await tx.named('handoff.runs.running')`
+        update work_item_runs set
+          thread_id = coalesce(thread_id, ${threadId}), runner_project_id = ${projectId}, branch = coalesce(branch, ${branch}),
+          status = case when status in ('queued', 'starting') then 'running' else status end,
+          task_prompt = null, started_at = coalesce(started_at, ${at}), updated_at = ${at}
+        where id = ${run.id} and org_id = ${tx.orgId}`
+      const row = (await readRun(tx, run.id)) as RunRow
+      const actor = runActor(row)
+      if (actor && row.threadId && row.workItemId) {
+        try {
+          await addLink(tx, env.work, actor, row.workItemId, { kind: 'thread', workspaceId: row.workspaceId, threadId: row.threadId }, 'thread')
+        } catch (err) {
+          if (!(err instanceof ApiError)) throw err
+          ctx.log.info('Cloud run: the thread was not linked to the item', { event: 'handoff.item_change_refused', run_id: row.id, org_id: row.orgId, change: 'link', code: err.code })
+        }
+      }
+      await env.audit.record(
+        {
+          action: 'work_item.cloud_run_started',
+          orgId: tx.orgId,
+          actor: { type: 'system', id: HANDOFF_SERVICE },
+          ...runTarget(row),
+          outcome: 'success',
+          details: runAuditDetails(row, { workspaceId: row.workspaceId, durationMs: Math.max(0, (row.startedAt ?? at).getTime() - row.createdAt.getTime()) }),
+        },
+        tx,
+      )
+      await ctx.queue.enqueue({ kind: RESYNC_JOB, payload: { runId: row.id, n: 1 }, dedupeKey: `handoff-resync:${row.id}:1`, maxAttempts: 3, runAt: new Date(at.getTime() + RESYNC_EVERY_MS) }, tx)
+      return { late: false as const, row }
+    },
+    { name: 'handoff.runs.running' },
+  )
+  if (!out) return
+  if (out.late) {
+    await stopRunnerThread(env, { ...out.row, threadId, runnerProjectId: projectId })
+    ctx.log.info('Cloud run ended before its thread started: the thread was stopped', { event: 'handoff.late_thread_stopped', run_id: run.id, org_id: run.orgId, status: out.row.status })
+    return
+  }
+  const durationMs = Math.max(0, (out.row.startedAt?.getTime() ?? env.now()) - out.row.createdAt.getTime())
+  env.metrics.startSeconds.observe({}, durationMs / 1000)
+  ctx.log.info('Cloud run started', { event: 'handoff.run_started', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), workspace_id: run.workspaceId, thread_id: threadId, attempt: ctx.attempt, duration_ms: durationMs })
+}
+
+// ── watchdog ────────────────────────────────────────────────────────────────
+
+async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const env = handoffEnv()
+  const runId = String(payload.runId ?? '')
+  const orgId = ctx.orgId
+  if (!orgId || !isUuid(runId)) return
+  const row = await endRun(env, orgId, runId, { status: 'failed', errorCode: 'runner_unavailable', commentOnItem: true }, { onlyIf: (r) => r.status === 'queued' || r.status === 'starting' })
+  if (row) ctx.log.warn('Cloud run did not start in time', { event: 'handoff.run_unavailable', run_id: runId, org_id: orgId, item: itemKeyOf(row) })
+}
+
+// ── resync ──────────────────────────────────────────────────────────────────
+
+/** The thread of a run as `threads:getProject` lists it, as a change; null when the project does not list it. */
+function changeOfProject(project: unknown, threadId: string, at: Date): ThreadChangeInput | null {
+  const threads = (project as { threads?: unknown } | null)?.threads
+  if (!Array.isArray(threads)) return null
+  const thread = threads.find((t) => (t as { id?: unknown })?.id === threadId)
+  if (!thread) return null
+  return workItemThreadChange(thread as Parameters<typeof workItemThreadChange>[0], at)
+}
+
+async function resync(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const env = handoffEnv()
+  const runId = String(payload.runId ?? '')
+  const orgId = ctx.orgId
+  const n = Number.isInteger(payload.n) ? Number(payload.n) : 1
+  if (!orgId || !isUuid(runId)) return
+  if (payload.noPr === true) {
+    const commented = await env.db.withOrg(orgId, (tx) => commentFinishedWithoutPr(env, tx, runId), { name: 'handoff.no_pr' })
+    ctx.log.info('Cloud run: checked for a pull request after it finished', { event: 'handoff.no_pr_checked', run_id: runId, org_id: orgId, commented })
+    return
+  }
+  const read = await env.db.withOrg(orgId, async (tx) => {
+    const r = await readRun(tx, runId)
+    return r ? { run: r, gone: await workspaceGone(tx, r.workspaceId) } : null
+  }, { name: 'handoff.resync_read' })
+  if (!read || isFinal(read.run.status)) return
+  const run = read.run
+  // a workspace deleted while its run was active runs no thread again: the run ends as a dispatch to it would
+  if (read.gone) {
+    const ended = await endRun(env, orgId, runId, { status: 'failed', errorCode: 'workspace_gone', commentOnItem: true })
+    if (ended) ctx.log.info('Cloud run: its workspace was deleted', { event: 'handoff.workspace_gone', run_id: runId, org_id: orgId, item: itemKeyOf(ended) })
+    return
+  }
+  const nowMs = env.now()
+  const lastSeen = (run.lastEventAt ?? run.startedAt ?? run.createdAt).getTime()
+  if (run.threadId && run.runnerProjectId && (run.requestedBy || run.automationRunId) && nowMs - lastSeen >= RESYNC_EVERY_MS) {
+    const target = { orgId, workspaceId: run.workspaceId }
+    const opts = { service: HANDOFF_SERVICE, actingFor: actingForOf(run), wake: false, timeoutMs: RUNNER_CALL_TIMEOUT_MS }
+    try {
+      const ws = await runnerWorkspaceId(env.runnerCalls, target, opts)
+      const project = await env.runnerCalls.callRunner<unknown>(target, 'threads:getProject', [ws.id, run.runnerProjectId], opts)
+      const change = changeOfProject(project, run.threadId, new Date(nowMs))
+      if (change) {
+        const applied = await env.db.withOrg(orgId, (tx) => applyThreadChange(env, tx, run.workspaceId, change), { name: 'handoff.resync_apply' })
+        env.metrics.syncEvents.inc({ result: applied.result === 'applied' ? 'resynced' : applied.result })
+        if (applied.ended) observeFinished(env, applied.ended)
+        ctx.log.info('Cloud run read again', { event: 'handoff.resynced', run_id: run.id, org_id: orgId, result: applied.result })
+      }
+    } catch (err) {
+      // a stopped runner runs no thread; the next check looks again
+      ctx.log.info('Cloud run: the thread could not be read again', { event: 'handoff.resync_failed', run_id: run.id, org_id: orgId, detail: detailOf(err) })
+    }
+  }
+  if (nowMs - run.createdAt.getTime() >= RESYNC_MAX_AGE_MS) return
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const current = await readRun(tx, runId)
+      if (!current || isFinal(current.status)) return
+      await ctx.queue.enqueue({ kind: RESYNC_JOB, payload: { runId, n: n + 1 }, dedupeKey: `handoff-resync:${runId}:${n + 1}`, maxAttempts: 3, runAt: new Date(nowMs + RESYNC_EVERY_MS) }, tx)
+    },
+    { name: 'handoff.resync_next' },
+  )
+}
+
+/** The worker's cloud run jobs: dispatch, watchdog and resync. */
+export function registerHandoffJobs(registry: JobRegistry): void {
+  const sample = '01a2273d-97a2-7000-9e62-918f72541c99'
+  if (!registry.has(DISPATCH_JOB)) registry.register(DISPATCH_JOB, { samplePayload: { runId: sample }, maxAttempts: DISPATCH_MAX_ATTEMPTS, handler: dispatch })
+  if (!registry.has(WATCHDOG_JOB)) registry.register(WATCHDOG_JOB, { samplePayload: { runId: sample, deadline: 1_764_000_000_000 }, maxAttempts: 3, handler: watchdog })
+  if (!registry.has(RESYNC_JOB)) registry.register(RESYNC_JOB, { samplePayload: { runId: sample, n: 1 }, maxAttempts: 3, handler: resync })
+}

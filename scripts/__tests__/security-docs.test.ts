@@ -5,7 +5,7 @@
  *   threats with an owner issue, a test and a launch flag, STRIDE entries per component, accepted risks.
  * - `docs/security/vulnerability-management.md`: severity, fix deadlines, exceptions, monthly review log.
  * - `docs/security/review-checklist.md`: the pull request checklist for security-relevant paths.
- * - `.github/CODEOWNERS`: the security-relevant paths, without owners until Aryan names them.
+ * - `.github/CODEOWNERS`: the security-relevant paths, each owned by `@nexgileweb` (the owner's decision on #436).
  * - `docs/runbooks/security-incident.md`: the four incident cases.
  *
  * `checkSecurityDocs` returns one message per problem; the fixture cases change one thing in the real
@@ -34,17 +34,20 @@ export const DOC_PATHS: Record<keyof SecurityDocs, string> = {
   incidentRunbook: 'docs/runbooks/security-incident.md',
 }
 
-/** The plan's issue IDs (tracking issue #367): every prefix runs from 01 to this number. */
+/**
+ * The plan's issue IDs (tracking issue #367): every prefix runs from 01 to this number. Issues added after the plan
+ * (PLT-19 #568, PLT-20 #569, RUN-20 to RUN-22, OPS-17) count: the threat model names PLT-20's key providers.
+ */
 export const PLAN_ISSUES: Record<string, number> = {
   FND: 8,
   DSK: 17,
-  PLT: 18,
-  RUN: 19,
+  PLT: 20,
+  RUN: 22,
   WEB: 18,
   SPC: 18,
   SAG: 9,
   HND: 6,
-  OPS: 16,
+  OPS: 17,
 }
 
 const PLAN_ID = new RegExp(`\\b(${Object.keys(PLAN_ISSUES).join('|')})-(\\d{2})\\b`, 'g')
@@ -136,7 +139,8 @@ export const CHECKLIST_TOPICS: { topic: string; title: RegExp; mentions: string 
 /**
  * OPS-05 step 6: the CODEOWNERS paths, `modules/{...}` written out (CODEOWNERS has no braces), plus the
  * security-relevant folders later issues added (`modules/orgs`: PLT-04, organisations, members and invitations;
- * the migration runner and its expand-and-contract rules, and `scripts/deploy`: OPS-03).
+ * the migration runner and its expand-and-contract rules, `scripts/deploy`, and `deploy/promotions`, whose pull requests
+ * promote a manifest to production: OPS-03).
  */
 export const REQUIRED_OWNER_PATTERNS = [
   'apps/platform-api/src/auth/**',
@@ -158,9 +162,13 @@ export const REQUIRED_OWNER_PATTERNS = [
   'apps/cloud-runner/**',
   'infra/**',
   '.github/workflows/**',
+  'deploy/promotions/**',
 ]
 
 export const OWNERS_WAITING = '# owners: waiting for Aryan'
+
+/** The code owner of every security-relevant path: the owner's decision on OPS-03 (#436, 2026-12-09). */
+export const CODE_OWNER = '@nexgileweb'
 
 /** OPS-05 step 7: each case's heading and what it must point to. */
 export const INCIDENT_CASES: { heading: string; mentions: string[] }[] = [
@@ -796,13 +804,13 @@ describe('security documents (real files)', () => {
     }
   })
 
-  it('the accepted risks are waiting for Aryan and have a review date', () => {
+  it("the accepted risks: AR1 signed for staging only (the owner's decision on #481), AR2 waiting for Aryan; each with a review date", () => {
     const rows = tableRows(section(docs.threatModel, '## Accepted risks') ?? '', ACCEPTED_HEADER) ?? []
     expect(rows.map(row => row[2])).toEqual(['T19', 'T16'])
-    for (const row of rows) {
-      expect(row[4]).toBe('waiting for Aryan')
-      expect(row[5]).toMatch(DATE)
-    }
+    expect(rows[0]![1]).toContain('Staging only: production refuses the `local` provider at startup (PLT-20')
+    expect(rows[0]![4]).toStartWith('Aryan (owner), delegated to dev209, 2026-12-03, for staging only')
+    expect(rows[1]![4]).toBe('waiting for Aryan')
+    for (const row of rows) expect(row[5]).toMatch(DATE)
   })
 
   it('the vulnerability deadlines are 7, 30 and 90 days and best effort', () => {
@@ -810,13 +818,13 @@ describe('security documents (real files)', () => {
     expect(rows).toEqual(FIX_DEADLINES)
   })
 
-  it('CODEOWNERS lists the OPS-05 paths without owners, below the waiting comment', () => {
+  it('CODEOWNERS lists the OPS-05 paths, each owned by @nexgileweb alone, and no longer waits for owners', () => {
     const lines = docs.codeowners.split('\n')
-    const waiting = lines.indexOf(OWNERS_WAITING)
-    expect(waiting).toBeGreaterThan(-1)
-    const patterns = lines.slice(waiting + 1).filter(line => line.trim() !== '' && !line.startsWith('#'))
-    for (const required of REQUIRED_OWNER_PATTERNS) expect(patterns).toContain(`/${required}`)
-    for (const line of patterns) expect(line.trim().split(/\s+/)).toHaveLength(1)
+    expect(lines).not.toContain(OWNERS_WAITING)
+    const entries = lines.filter(line => line.trim() !== '' && !line.startsWith('#')).map(line => line.trim().split(/\s+/))
+    for (const required of REQUIRED_OWNER_PATTERNS) expect(entries.map(([pattern]) => pattern)).toContain(`/${required}`)
+    for (const [pattern, ...owners] of entries) expect({ pattern, owners }).toEqual({ pattern, owners: [CODE_OWNER] })
+    expect(entries.map(([pattern]) => pattern)).toContain('/.github/CODEOWNERS')
   })
 
   it('the incident runbook has the four cases of OPS-05 step 7', () => {
@@ -935,8 +943,8 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports an owner that is not an issue of the plan', () => {
-      const change = replace('threatModel', '| webhook tests (PLT-05, `apps/', '| webhook tests (PLT-05, PLT-19, `apps/')
-      expect(run(change)).toEqual([`${TM}: PLT-19 is not an issue of the plan (#367)`])
+      const change = replace('threatModel', '| webhook tests (PLT-05, `apps/', '| webhook tests (PLT-05, PLT-99, `apps/')
+      expect(run(change)).toEqual([`${TM}: PLT-99 is not an issue of the plan (#367)`])
     })
 
     it('reports a threat naming a component that is not listed', () => {
@@ -952,14 +960,14 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports a threat pointing to an accepted risk that does not cover it', () => {
-      expect(run(replace('threatModel', '| accepted risk until then (AR1) |', '| accepted risk until then (AR2) |'))).toEqual([
+      expect(run(replace('threatModel', '| accepted risk in staging only (AR1);', '| accepted risk in staging only (AR2);'))).toEqual([
         `${TM}: threat T19 points to AR2, which does not cover it`,
       ])
     })
 
     it('reports an accepted risk without a review date', () => {
       expect(run(replace('threatModel', '| waiting for Aryan | 2027-03-01 |', '| waiting for Aryan |  |'))).toEqual([
-        `${TM}: accepted risk AR1 has no review date (YYYY-MM-DD)`,
+        `${TM}: accepted risk AR2 has no review date (YYYY-MM-DD)`,
       ])
     })
 
@@ -975,7 +983,7 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports an accepted risk without Signed by', () => {
-      expect(run(replace('threatModel', '| T19 | PLT-09 has a key-management adapter for the D2 provider | waiting for Aryan |', '| T19 | PLT-09 has a key-management adapter for the D2 provider |  |'))).toEqual([
+      expect(run(replace('threatModel', /\| T19 \| (staging runs PLT-20's key provider[^|]*)\| Aryan \(owner\)[^|]*\|/, '| T19 | $1|  |'))).toEqual([
         `${TM}: accepted risk AR1 has no Signed by (write "waiting for Aryan")`,
       ])
     })
@@ -1026,9 +1034,9 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports a link to a file that does not exist', () => {
-      const text = real.threatModel.replace('## Reviews\n', '## Reviews\n\nSee [the pentest](pentest.md).\n')
+      const text = real.threatModel.replace('## Reviews\n', '## Reviews\n\nSee [the report](pentest-report.md).\n')
       expect(run({ threatModel: text })).toEqual([
-        `${TM}: link to pentest.md on line ${lineOf(text, '[the pentest]')}, which does not exist`,
+        `${TM}: link to pentest-report.md on line ${lineOf(text, '[the report]')}, which does not exist`,
       ])
     })
   })
@@ -1039,7 +1047,7 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports a Last changed date that is not YYYY-MM-DD', () => {
-      expect(run(replace('threatModel', 'Last changed: 2026-11-29', 'Last changed: 29 November'))).toEqual([
+      expect(run(replace('threatModel', /Last changed: \d{4}-\d{2}-\d{2}/, 'Last changed: 29 November'))).toEqual([
         `${TM}: Last changed is not YYYY-MM-DD`,
       ])
     })
@@ -1218,52 +1226,54 @@ describe('checkSecurityDocs fixture cases', () => {
 
   describe('CODEOWNERS', () => {
     it('reports a missing path', () => {
-      expect(run(replace('codeowners', '/apps/platform-api/src/modules/sso/**\n', ''))).toEqual([
+      expect(run(replace('codeowners', '/apps/platform-api/src/modules/sso/** @nexgileweb\n', ''))).toEqual([
         `${CO}: apps/platform-api/src/modules/sso/** (OPS-05 step 6) is missing`,
       ])
     })
 
     it('reports brace syntax that CODEOWNERS does not support', () => {
-      const change = replace('codeowners', '/apps/platform-api/src/mcp/**\n', '/apps/platform-api/src/mcp/**\n/apps/{web,docs}/**\n')
+      const change = replace('codeowners', '/apps/platform-api/src/mcp/** @nexgileweb\n', '/apps/platform-api/src/mcp/** @nexgileweb\n/apps/{web,docs}/** @nexgileweb\n')
       expect(run(change)).toEqual([
         `${CO}: line ${lineOf(change.codeowners!, '{web,docs}')} (/apps/{web,docs}/**) uses syntax CODEOWNERS does not support (braces, brackets, ! or escapes)`,
       ])
     })
 
     it('reports a negated pattern, which CODEOWNERS does not support', () => {
-      const change = replace('codeowners', '/infra/**\n', '/infra/**\n!/infra/dev/**\n')
+      const change = replace('codeowners', '/infra/** @nexgileweb\n', '/infra/** @nexgileweb\n!/infra/dev/** @nexgileweb\n')
       expect(run(change)).toEqual([
         `${CO}: line ${lineOf(change.codeowners!, '!/infra/dev')} (!/infra/dev/**) uses syntax CODEOWNERS does not support (braces, brackets, ! or escapes)`,
       ])
     })
 
     it('reports a duplicate path', () => {
-      expect(run(replace('codeowners', '/infra/**\n', '/infra/**\ninfra/**\n'))).toEqual([`${CO}: infra/** is listed twice`])
+      expect(run(replace('codeowners', '/infra/** @nexgileweb\n', '/infra/** @nexgileweb\ninfra/** @nexgileweb\n'))).toEqual([`${CO}: infra/** is listed twice`])
     })
 
-    it('reports patterns without owners when the waiting comment is gone', () => {
+    // The real file names an owner on every line (#436); these cases take the owners away again.
+    const unowned = () => real.codeowners.replace(/^(\/\S+) @\S+$/gm, '$1')
+
+    it('reports patterns without owners when the waiting comment is missing', () => {
       const count = real.codeowners.split('\n').filter(line => line.startsWith('/')).length
       expect(count).toBe(REQUIRED_OWNER_PATTERNS.length + 2)
-      expect(run(replace('codeowners', `${OWNERS_WAITING}\n`, ''))).toEqual([
-        `${CO}: ${count} patterns have no owner and "${OWNERS_WAITING}" is missing`,
-      ])
+      expect(run({ codeowners: unowned() })).toEqual([`${CO}: ${count} patterns have no owner and "${OWNERS_WAITING}" is missing`])
     })
 
     it('reports the waiting comment below the patterns', () => {
-      const change = replace('codeowners', `${OWNERS_WAITING}\n`, '')
-      expect(run({ codeowners: `${change.codeowners}${OWNERS_WAITING}\n` })).toEqual([
+      expect(run({ codeowners: `${unowned()}${OWNERS_WAITING}\n` })).toEqual([
         `${CO}: "${OWNERS_WAITING}" must come before the first pattern without an owner`,
       ])
     })
 
-    it('accepts owners once named, and asks for the waiting comment to go', () => {
-      const owned = real.codeowners.replace(/^(\/\S+)$/gm, '$1 @Nexgile-Technologies-Pvt-Ltd/security')
-      expect(run({ codeowners: owned })).toEqual([`${CO}: every pattern has an owner; remove "${OWNERS_WAITING}"`])
-      expect(run({ codeowners: owned.replace(`${OWNERS_WAITING}\n`, '') })).toEqual([])
+    it('accepts the named owner, and asks for a leftover waiting comment to go', () => {
+      expect(run({})).toEqual([])
+      expect(run({ codeowners: real.codeowners.replace('/apps/platform-api/src/auth/**', `${OWNERS_WAITING}\n/apps/platform-api/src/auth/**`) })).toEqual([
+        `${CO}: every pattern has an owner; remove "${OWNERS_WAITING}"`,
+      ])
+      expect(run({ codeowners: real.codeowners.replace(/^(\/\S+) @\S+$/gm, '$1 @Nexgile-Technologies-Pvt-Ltd/security') })).toEqual([])
     })
 
     it('reports an owner that is not a user, team or email', () => {
-      const change = replace('codeowners', '/infra/**\n', '/infra/**\n/docs/security/** security-team\n')
+      const change = replace('codeowners', '/infra/** @nexgileweb\n', '/infra/** @nexgileweb\n/docs/security/** security-team\n')
       expect(run(change)).toEqual([
         `${CO}: line ${lineOf(change.codeowners!, 'security-team')} owner "security-team" is not @user, @org/team or an email address`,
       ])

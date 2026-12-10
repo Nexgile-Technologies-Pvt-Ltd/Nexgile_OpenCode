@@ -5,8 +5,9 @@
  *
  * 1. Settings walk: every page of the settings navigator, one after the other, with no console
  *    error, no uncaught error and no client call open longer than 5 s; Extensions, Editor,
- *    Browser, Office add-ins, Account, Output and Enterprise are not listed; `?route=settings/office`
- *    lands on Settings > App with the toast.
+ *    Browser, Office add-ins, Account and Output are not listed; Enterprise is (WEB-17: the
+ *    organisation's values) and opens in the walk; `?route=settings/office` lands on Settings > App
+ *    with the toast.
  * 2. A chat's attachment: the composer's file chooser, a 1 MB text file's chip, and after sending,
  *    the same bytes on the runner (SHA-256); a 20 MB file is refused and nothing is written.
  * 3. Workstream files: "Add files…" in New workstream and in the Library upload each file to the
@@ -49,7 +50,7 @@ const LINKS_REPLY = 'Read [the docs page](https://example.com/docs) or [a bad on
 const SLOW_REPLY = 'Finished the slow task'
 /** The reply, and so the title, of the chat the delete test makes and deletes */
 const DELETE_REPLY = 'A chat to delete'
-const HIDDEN_PAGES = ['Extensions', 'Editor', 'Browser', 'Office add-ins', 'Account', 'Output', 'Enterprise']
+const HIDDEN_PAGES = ['Extensions', 'Editor', 'Browser', 'Office add-ins', 'Account', 'Output']
 /** Where `file:uploadToWorkspace` writes, inside the workspace root (`files-upload.ts`). */
 const UPLOADS = join('.nexgile', 'uploads')
 const MB = 1024 * 1024
@@ -140,7 +141,7 @@ async function stubNotifications(context: BrowserContext, permission: 'granted' 
   }, permission)
 }
 
-test('settings walk: every page opens cleanly, the cloud hides seven, a hidden page address lands on App', async ({ page }) => {
+test('settings walk: every page opens cleanly, the cloud hides six, a hidden page address lands on App', async ({ page }) => {
   test.setTimeout(300_000)
   const seen = watch(page, 'web-02')
   await openWorkspace(page, llm, 'settings/app')
@@ -151,6 +152,8 @@ test('settings walk: every page opens cleanly, the cloud hides seven, a hidden p
   expect(names.length).toBeGreaterThan(10)
   for (const hidden of HIDDEN_PAGES) expect(names, `${hidden} is not listed`).not.toContain(hidden)
   expect(names).toContain('Shortcuts')
+  // WEB-17: Settings > Enterprise shows the organisation's values in the cloud
+  expect(names).toContain('Enterprise')
 
   const slow: string[] = []
   for (const name of names) {

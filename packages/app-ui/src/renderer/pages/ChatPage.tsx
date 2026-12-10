@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
 import { terminalDockSessionsAtom, toggleTerminalDockAtom } from '@/atoms/terminal-dock'
+import { useChannelAvailable } from '@/hooks/useChannelAvailable'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { toast } from 'sonner'
@@ -356,7 +357,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   )
 
   // The session's terminal, under the transcript (desktop only; the shell runs in the main process)
-  const terminalDockOpen = useAtomValue(terminalDockSessionsAtom).has(sessionId) && !isCompactMode
+  // Only where the server offers terminals (the web app: the runner's RUN-07 channels, WEB-08; a viewer reads them)
+  const terminalOpenable = useChannelAvailable('terminal:open')
+  const terminalReadable = useChannelAvailable('terminal:getOutput')
+  const terminalAvailable = terminalOpenable || terminalReadable
+  const terminalDockOpen = useAtomValue(terminalDockSessionsAtom).has(sessionId) && !isCompactMode && terminalAvailable
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   const closeTerminalDock = React.useCallback(
     () => toggleTerminalDock({ sessionId, open: false }),
@@ -578,15 +583,19 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     }
   }, [sessionId, activeWorkspaceId])
 
-  // Session connection change handler - can only change before first message
-  const handleConnectionChange = React.useCallback(async (connectionSlug: string) => {
+  // Picks the connection of an empty session, or switches the Claude account of a started one (OSS #1155)
+  const handleConnectionChange = React.useCallback(async (connectionSlug: string, switchAccount?: boolean) => {
     try {
-      await window.electronAPI.sessionCommand(sessionId, { type: 'setConnection', connectionSlug })
+      await window.electronAPI.sessionCommand(sessionId, { type: 'setConnection', connectionSlug, switchAccount })
     } catch (error) {
-      // Connection change may fail if session already started or connection is invalid
       console.error('Failed to change connection:', error)
+      if (switchAccount) {
+        toast.error(t('chat.modelPicker.switchAccountFailed'), {
+          description: error instanceof Error ? error.message : undefined,
+        })
+      }
     }
-  }, [sessionId])
+  }, [sessionId, t])
 
   // Check if session's locked connection has been removed
   const connectionUnavailable = React.useMemo(() =>

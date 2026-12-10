@@ -15,7 +15,8 @@ import { createServer } from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { DEFAULT_SECCOMP_FILE, dockerRunArgs } from '../docker-run-args.ts'
-import { DockerEgressError, gatewayListening, gatewayName, platformEntry, startWorkspaceEgress, stopWorkspaceEgress } from '../docker-egress.ts'
+import { storySteps } from '../../../../apps/cloud-runner/src/__tests__/helpers/story.ts'
+import { DNS_LABEL, DockerEgressError, gatewayDns, gatewayListening, gatewayName, platformEntry, publishedRunnerPorts, startWorkspaceEgress, stopWorkspaceEgress, workspaceEgressPorts } from '../docker-egress.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..')
 const GATEWAY_SOURCE = join(REPO, 'apps', 'cloud-runner', 'src', 'egress-gateway.ts')
@@ -76,6 +77,7 @@ const testImage = runnerImage || `nexgile/run09-egress-test:${process.pid}`
 const env = { NEXGILE_ENV: 'development', NEXGILE_EGRESS_ALLOWED_DOMAINS: `host.docker.internal:${DATABASE_PORT}` }
 const platformUrl = `http://host.docker.internal:${PLATFORM_PORT}`
 let relayPort = 0
+let healthRelayPort = 0
 let runnerEnv: Record<string, string> = {}
 const servers: Array<{ stop(force?: boolean): void }> = []
 let buildDir = ''
@@ -100,6 +102,24 @@ try {
   console.log('failed=' + (error?.code ?? error?.name ?? 'error'))
 }`
 
+/**
+ * A DNS server on UDP 53 that prints `query <name> <A|AAAA|type>` for each question and answers 10.9.8.7 to an A
+ * question (nothing to the others), for the step that gives the gateway a DNS server of its own.
+ */
+const DNS_SERVER = `
+const socket = await Bun.udpSocket({ port: 53, socket: { data(sock, buf, port, addr) {
+  const q = Buffer.from(buf); let i = 12; const labels = []
+  while (q[i]) { labels.push(q.subarray(i + 1, i + 1 + q[i]).toString()); i += q[i] + 1 }
+  const type = q.readUInt16BE(i + 1); const question = q.subarray(12, i + 5)
+  console.log('query ' + labels.join('.') + ' ' + (type === 1 ? 'A' : type === 28 ? 'AAAA' : type))
+  const head = Buffer.alloc(12); q.copy(head, 0, 0, 2); head.writeUInt16BE(0x8180, 2); head.writeUInt16BE(1, 4); head.writeUInt16BE(type === 1 ? 1 : 0, 6)
+  const answer = type === 1 ? Buffer.from([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 5, 0, 4, 10, 9, 8, 7]) : Buffer.alloc(0)
+  sock.send(Buffer.concat([head, question, answer]), port, addr)
+} } })
+console.log('dns on ' + socket.port)
+await new Promise(() => {})
+`
+
 function gatewayLog(): string {
   const logs = run(['docker', 'logs', name])
   return `${logs.out}\n${logs.err}`
@@ -118,6 +138,8 @@ function decisions(log: string): Array<Record<string, unknown>> {
 }
 
 describe.skipIf(Boolean(skipReason))('a workspace egress gateway on Docker', () => {
+  // One story on one gateway: each step works on what the steps before it left (DSK-13's storySteps)
+  const step = storySteps()
   beforeAll(async () => {
     if (!runnerImage) {
       buildDir = mkdtempSync(join(tmpdir(), 'run09-egress-'))
@@ -136,6 +158,8 @@ describe.skipIf(Boolean(skipReason))('a workspace egress gateway on Docker', () 
     const created = run(['docker', 'network', 'create', external])
     if (created.code !== 0) throw new Error(`docker network create: ${created.err}`)
     relayPort = await freePort()
+    do healthRelayPort = await freePort()
+    while (healthRelayPort === relayPort)
   }, 360_000)
 
   afterAll(async () => {
@@ -147,10 +171,10 @@ describe.skipIf(Boolean(skipReason))('a workspace egress gateway on Docker', () 
     if (buildDir) rmSync(buildDir, { recursive: true, force: true })
   })
 
-  it('creates the internal network and a hardened gateway on both networks', async () => {
+  step('creates the internal network and a hardened gateway on both networks', async () => {
     const egress = await startWorkspaceEgress({
       workspaceId: id, image: testImage, externalNetwork: external, env, platformUrl,
-      publish: { runnerHost: runner, ports: [{ hostPort: relayPort, runnerPort: 9100 }] },
+      publish: { runnerHost: runner, ports: [{ hostPort: relayPort, runnerPort: 9100 }, { hostPort: healthRelayPort, runnerPort: 9101 }] },
     })
     runnerEnv = egress.runnerEnv
     expect(egress.network).toBe(name)
@@ -172,9 +196,12 @@ describe.skipIf(Boolean(skipReason))('a workspace egress gateway on Docker', () 
     expect(Object.keys(inspect.NetworkSettings.Networks).sort()).toEqual([external, name].sort())
     expect(inspect.Config.Env).toContain(`NEXGILE_EGRESS_ALLOWED_DOMAINS=host.docker.internal:${DATABASE_PORT},host.docker.internal:${PLATFORM_PORT}`)
     expect(gatewayListening(gatewayLog())).toBe(true)
+    // What PLT-07's status reads (the seam's ports): the host ports published for the runner's RPC and health ports
+    expect(await workspaceEgressPorts(id, { rpc: 9100, health: 9101 })).toEqual({ rpc: relayPort, health: healthRelayPort })
+    expect(await workspaceEgressPorts(`${id}-none`, { rpc: 9100, health: 9101 })).toBeNull()
   }, 120_000)
 
-  it('lets the runner reach platform-api through the gateway', async () => {
+  step('lets the runner reach platform-api through the gateway', async () => {
     const result = await inRunner(FETCH(`http://host.docker.internal:${PLATFORM_PORT}/internal/v1/ping?token=secret-value`))
     expect(result.out.trim()).toBe('status=200 reason= body=platform-ok')
     const log = gatewayLog()
@@ -184,12 +211,13 @@ describe.skipIf(Boolean(skipReason))('a workspace egress gateway on Docker', () 
     expect(log).not.toContain('secret-value')
   }, 60_000)
 
-  it('refuses a host that is not on the list, and a listed private port', async () => {
+  step('refuses a host that is not on the list, and a listed private port', async () => {
     const outside = await inRunner(FETCH('http://example.com/'))
     expect(outside.out.trim()).toBe('status=403 reason=not_allowed body=Blocked by the Nexgile sandbox network p')
     const https = await inRunner(FETCH('https://example.com/'))
-    // Bun's fetch hands back the gateway's answer to CONNECT as the response
-    expect(https.out.trim()).toMatch(/^status=403 reason=not_allowed /)
+    // Bun's fetch fails a tunnel the gateway refused (1.4: "Proxy refused to open a tunnel: 403 Forbidden", as Node's
+    // fails too; 1.3.10 handed back the gateway's answer as the response); the gateway's log below has the reason
+    expect(https.out.trim()).toBe('failed=ERR_PROXY_TUNNEL')
     const database = await inRunner(FETCH(`http://host.docker.internal:${DATABASE_PORT}/`))
     expect(database.out.trim()).toMatch(/^status=403 reason=private_address body=/)
     const log = gatewayLog()
@@ -198,7 +226,7 @@ describe.skipIf(Boolean(skipReason))('a workspace egress gateway on Docker', () 
     expect(log).toContain(`"host":"host.docker.internal","port":${DATABASE_PORT},"allowed":false,"reason":"private_address"`)
   }, 60_000)
 
-  it('gives the runner no route around the gateway', async () => {
+  step('gives the runner no route around the gateway', async () => {
     const gatewayAddress = run(['docker', 'container', 'inspect', '--format', `{{(index .NetworkSettings.Networks "${external}").Gateway}}`, name]).out.trim()
     const direct = `
 const net = await import('net')
@@ -222,7 +250,7 @@ console.log('dns=' + await dns.lookup('example.com').then(() => 'resolved', (err
     expect(result.out).toContain('dns=')
   }, 60_000)
 
-  it('relays a published port to the runner by name', async () => {
+  step('relays a published port to the runner by name', async () => {
     const started = run([
       'docker', 'run', '-d', '--name', runner,
       ...dockerRunArgs({ seccompFile: DEFAULT_SECCOMP_FILE, network: name }),
@@ -240,17 +268,133 @@ console.log('dns=' + await dns.lookup('example.com').then(() => 'resolved', (err
     expect(run(['docker', 'port', runner]).out.trim()).toBe('')
   }, 60_000)
 
-  it('reuses a running gateway and starts a stopped one again', async () => {
+  step('reuses a running gateway and starts a stopped one again', async () => {
+    const same = {
+      workspaceId: id, image: testImage, externalNetwork: external, env, platformUrl,
+      publish: { runnerHost: runner, ports: [{ hostPort: relayPort, runnerPort: 9100 }, { hostPort: healthRelayPort, runnerPort: 9101 }] },
+    }
     const before = run(['docker', 'container', 'inspect', '--format', '{{.Id}}', name]).out.trim()
-    await startWorkspaceEgress({ workspaceId: id, image: testImage, externalNetwork: external, env, platformUrl })
+    await startWorkspaceEgress(same)
     expect(run(['docker', 'container', 'inspect', '--format', '{{.Id}}', name]).out.trim()).toBe(before)
     expect(run(['docker', 'stop', '-t', '5', name]).code).toBe(0)
-    await startWorkspaceEgress({ workspaceId: id, image: testImage, externalNetwork: external, env, platformUrl })
+    await startWorkspaceEgress(same)
     expect(run(['docker', 'container', 'inspect', '--format', '{{.Id}} {{.State.Running}}', name]).out.trim()).toBe(`${before} true`)
     expect((await inRunner(FETCH(`http://host.docker.internal:${PLATFORM_PORT}/`))).out.trim()).toBe('status=200 reason= body=platform-ok')
   }, 120_000)
 
-  it('refuses anything but development, an address for platform-api and a missing network', async () => {
+  step('lets Docker pick the host ports when asked for port 0, and reads them back', async () => {
+    const auto = `${id}-auto`
+    try {
+      await startWorkspaceEgress({
+        workspaceId: auto, image: testImage, externalNetwork: external, env, platformUrl,
+        publish: { runnerHost: runner, ports: [{ hostPort: 0, runnerPort: 9100 }, { hostPort: 0, runnerPort: 9101 }] },
+      })
+      const ports = await workspaceEgressPorts(auto, { rpc: 9100, health: 9101 })
+      expect(ports).not.toBeNull()
+      expect(ports!.rpc).toBeGreaterThan(0)
+      expect(ports!.health).toBeGreaterThan(0)
+      expect(ports!.rpc).not.toBe(ports!.health)
+      // Published on 127.0.0.1 only
+      const published = run(['docker', 'port', gatewayName(auto)]).out.trim().split('\n').sort()
+      expect(published).toEqual([`9100/tcp -> 127.0.0.1:${ports!.rpc}`, `9101/tcp -> 127.0.0.1:${ports!.health}`])
+      // A stopped gateway has none; started again, the ports are read again (Docker may pick new ones)
+      expect(run(['docker', 'stop', '-t', '5', gatewayName(auto)]).code).toBe(0)
+      expect(await workspaceEgressPorts(auto, { rpc: 9100, health: 9101 })).toBeNull()
+      await startWorkspaceEgress({
+        workspaceId: auto, image: testImage, externalNetwork: external, env, platformUrl,
+        publish: { runnerHost: runner, ports: [{ hostPort: 0, runnerPort: 9100 }, { hostPort: 0, runnerPort: 9101 }] },
+      })
+      const again = await workspaceEgressPorts(auto, { rpc: 9100, health: 9101 })
+      expect(run(['docker', 'port', gatewayName(auto)]).out.trim().split('\n').sort()).toEqual([`9100/tcp -> 127.0.0.1:${again!.rpc}`, `9101/tcp -> 127.0.0.1:${again!.health}`])
+    } finally {
+      await stopWorkspaceEgress(auto)
+    }
+    expect(run(['docker', 'network', 'inspect', gatewayName(auto)]).code).not.toBe(0)
+  }, 120_000)
+
+  step('replaces a gateway made with another allow-list, relays or image, on the same network', async () => {
+    const swap = `${id}-swap`
+    const gateway = gatewayName(swap)
+    const base = { workspaceId: swap, image: testImage, externalNetwork: external, platformUrl }
+    const publish = { runnerHost: runner, ports: [{ hostPort: 0, runnerPort: 9100 }, { hostPort: 0, runnerPort: 9101 }] }
+    const inspect = () => run(['docker', 'container', 'inspect', '--format', '{{.Id}}', gateway]).out.trim()
+    const allowedOf = () => (JSON.parse(run(['docker', 'container', 'inspect', '--format', '{{json .Config.Env}}', gateway]).out) as string[]).find(e => e.startsWith('NEXGILE_EGRESS_ALLOWED_DOMAINS='))
+    try {
+      await startWorkspaceEgress({ ...base, env, publish })
+      const first = inspect()
+      const network = run(['docker', 'network', 'inspect', '--format', '{{.Id}}', gateway]).out.trim()
+      // The same settings: reused
+      await startWorkspaceEgress({ ...base, env, publish })
+      expect(inspect()).toBe(first)
+      // The organisation's hosts changed: a new gateway with the new list, on the same internal network
+      await startWorkspaceEgress({ ...base, env: { ...env, NEXGILE_EGRESS_ALLOWED_DOMAINS: `${env.NEXGILE_EGRESS_ALLOWED_DOMAINS},example.org` }, publish })
+      const second = inspect()
+      expect(second).not.toBe(first)
+      expect(allowedOf()).toBe(`NEXGILE_EGRESS_ALLOWED_DOMAINS=${env.NEXGILE_EGRESS_ALLOWED_DOMAINS},example.org,host.docker.internal:${PLATFORM_PORT}`)
+      expect(run(['docker', 'network', 'inspect', '--format', '{{.Id}}', gateway]).out.trim()).toBe(network)
+      expect(Object.keys(JSON.parse(run(['docker', 'container', 'inspect', '--format', '{{json .NetworkSettings.Networks}}', gateway]).out) as object).sort()).toEqual([external, gateway].sort())
+      // Stopped with other relays (none published): replaced too, and running
+      expect(run(['docker', 'stop', '-t', '5', gateway]).code).toBe(0)
+      await startWorkspaceEgress({ ...base, env: { ...env, NEXGILE_EGRESS_ALLOWED_DOMAINS: `${env.NEXGILE_EGRESS_ALLOWED_DOMAINS},example.org` } })
+      expect(inspect()).not.toBe(second)
+      expect(run(['docker', 'container', 'inspect', '--format', '{{.State.Running}}', gateway]).out.trim()).toBe('true')
+      expect(run(['docker', 'port', gateway]).out.trim()).toBe('')
+    } finally {
+      await stopWorkspaceEgress(swap)
+    }
+  }, 180_000)
+
+  step('asks the DNS server its external network\'s label names, and replaces a gateway made without it', async () => {
+    // A network with the break-out suite's label (BREAKOUT_TARGET=stack) and, on it, a DNS server that logs each query
+    // and answers 10.9.8.7 for every A question: the gateway resolves an allowed name there, then refuses the private
+    // address it got. The subnet is fixed so the label can name the server before it starts.
+    const labelled = `${external}-dns`
+    const resolver = `${labelled}-resolver`
+    const workspaceId = `${id}-dns`
+    const gateway = gatewayName(workspaceId)
+    const probe = `probe-${process.pid}.breakout.test`
+    const base = { workspaceId, image: testImage, platformUrl, env: { ...env, NEXGILE_EGRESS_ALLOWED_DOMAINS: `${probe}:80` } }
+    const dnsOf = () => run(['docker', 'container', 'inspect', '--format', '{{json .HostConfig.Dns}}', gateway]).out.trim()
+    try {
+      run(['docker', 'network', 'rm', labelled])
+      const created = run(['docker', 'network', 'create', '--subnet', '10.213.177.0/24', '--label', `${DNS_LABEL}=10.213.177.53`, labelled])
+      expect(created.err).toBe('')
+      const started = run(['docker', 'run', '-d', '--name', resolver, '--network', labelled, '--ip', '10.213.177.53', '--sysctl', 'net.ipv4.ip_unprivileged_port_start=0',
+        '--user', '10001:10001', '--read-only', '--cap-drop', 'ALL', '--entrypoint', 'bun', testImage, '-e', DNS_SERVER])
+      expect(started.err).toBe('')
+      const egress = await startWorkspaceEgress({ ...base, externalNetwork: labelled })
+      expect(dnsOf()).toBe('["10.213.177.53"]')
+      const asked = await runAsync(['docker', 'run', '--rm', ...dockerRunArgs({ seccompFile: DEFAULT_SECCOMP_FILE, network: gateway }),
+        ...Object.entries(egress.runnerEnv).flatMap(([key, value]) => ['-e', `${key}=${value}`]), '-w', '/tmp', '--entrypoint', 'bun', testImage, '-e', FETCH(`http://${probe}/`)])
+      expect(asked.out.trim()).toMatch(/^status=403 reason=private_address /)
+      const logged = run(['docker', 'logs', resolver])
+      expect(logged.out).toContain(`query ${probe} A`)
+      const decision = run(['docker', 'logs', gateway])
+      expect(`${decision.out}${decision.err}`).toContain(`"host":"${probe}","port":80,"allowed":false,"reason":"private_address"`)
+      // The same workspace on a network without the label: a gateway that asks Docker's resolver replaces it
+      const first = run(['docker', 'container', 'inspect', '--format', '{{.Id}}', gateway]).out.trim()
+      await startWorkspaceEgress({ ...base, externalNetwork: labelled })
+      expect(run(['docker', 'container', 'inspect', '--format', '{{.Id}}', gateway]).out.trim()).toBe(first)
+      run(['docker', 'network', 'disconnect', '-f', labelled, gateway])
+      run(['docker', 'network', 'connect', external, gateway])
+      await startWorkspaceEgress({ ...base, externalNetwork: external })
+      expect(run(['docker', 'container', 'inspect', '--format', '{{.Id}}', gateway]).out.trim()).not.toBe(first)
+      expect(dnsOf()).toBe('null')
+      // A label that is not an address stops the start, before any container
+      await stopWorkspaceEgress(workspaceId)
+      run(['docker', 'network', 'rm', `${labelled}-bad`])
+      run(['docker', 'network', 'create', '--label', `${DNS_LABEL}=resolver.local`, `${labelled}-bad`])
+      await expect(startWorkspaceEgress({ ...base, externalNetwork: `${labelled}-bad` })).rejects.toThrow(/label must be an IPv4 address/)
+      expect(run(['docker', 'container', 'inspect', gateway]).code).not.toBe(0)
+    } finally {
+      await stopWorkspaceEgress(workspaceId).catch(() => {})
+      run(['docker', 'rm', '-f', resolver])
+      run(['docker', 'network', 'rm', labelled])
+      run(['docker', 'network', 'rm', `${labelled}-bad`])
+    }
+  }, 180_000)
+
+  step('refuses anything but development, an address for platform-api and a missing network', async () => {
     const base = { workspaceId: `${id}-x`, image: testImage, externalNetwork: external, platformUrl }
     await expect(startWorkspaceEgress({ ...base, env: { NEXGILE_ENV: 'test' } })).rejects.toThrow(/only with NEXGILE_ENV=development/)
     await expect(startWorkspaceEgress({ ...base, env: {} })).rejects.toThrow(/not unset/)
@@ -260,13 +404,54 @@ console.log('dns=' + await dns.lookup('example.com').then(() => 'resolved', (err
     expect(run(['docker', 'network', 'inspect', gatewayName(`${id}-x`)]).code).not.toBe(0)
   }, 60_000)
 
-  it('removes the gateway and its network, and a second removal is fine', async () => {
+  step('removes the gateway and its network, and a second removal is fine', async () => {
     run(['docker', 'rm', '-f', runner])
     await stopWorkspaceEgress(id)
     expect(run(['docker', 'container', 'inspect', name]).code).not.toBe(0)
     expect(run(['docker', 'network', 'inspect', name]).code).not.toBe(0)
+    expect(await workspaceEgressPorts(id, { rpc: 9100, health: 9101 })).toBeNull()
     await stopWorkspaceEgress(id)
   }, 60_000)
+})
+
+describe('gatewayDns', () => {
+  it('reads the IPv4 address of the network\'s label; no label, no server of its own', () => {
+    expect(gatewayDns('172.30.90.53')).toBe('172.30.90.53')
+    expect(gatewayDns(' 10.0.0.2\n')).toBe('10.0.0.2')
+    for (const none of [undefined, '', '  ']) expect(gatewayDns(none)).toBeNull()
+  })
+  it('refuses anything else: a name, IPv6, a port, an out-of-range part or a leading zero', () => {
+    for (const bad of ['resolver.local', '::1', '172.30.90.53:53', '256.1.1.1', '172.30.090.53', '1.2.3', '1.2.3.4.5', '172.30.90.53,8.8.8.8']) {
+      expect(() => gatewayDns(bad)).toThrow(/label must be an IPv4 address/)
+    }
+  })
+})
+
+describe('startWorkspaceEgress\'s port checks', () => {
+  const base = { workspaceId: 'run09-port-checks', image: 'unused', externalNetwork: 'unused', env: { NEXGILE_ENV: 'development' }, platformUrl: 'http://host.docker.internal:4101' }
+  it('refuses a port out of range before it runs Docker; a host port of 0 is Docker\'s pick', async () => {
+    for (const ports of [[{ hostPort: -1, runnerPort: 9100 }], [{ hostPort: 65536, runnerPort: 9100 }], [{ hostPort: 0, runnerPort: 0 }], [{ hostPort: 1.5, runnerPort: 9100 }]]) {
+      await expect(startWorkspaceEgress({ ...base, publish: { runnerHost: 'runner', ports } })).rejects.toThrow(/publish ports must be from 1 to 65535/)
+    }
+    await expect(startWorkspaceEgress({ ...base, publish: { runnerHost: '-x', ports: [{ hostPort: 0, runnerPort: 9100 }] } })).rejects.toThrow(/runnerHost/)
+  })
+})
+
+describe('publishedRunnerPorts', () => {
+  const runnerPorts = { rpc: 9100, health: 9101 }
+
+  it('reads the host ports published for the runner\'s RPC and health ports', () => {
+    const ports = JSON.stringify({ '3128/tcp': null, '9100/tcp': [{ HostIp: '127.0.0.1', HostPort: '49153' }], '9101/tcp': [{ HostIp: '127.0.0.1', HostPort: '49154' }] })
+    expect(publishedRunnerPorts(ports, runnerPorts)).toEqual({ rpc: 49153, health: 49154 })
+    expect(publishedRunnerPorts(ports, { rpc: 9101, health: 9100 })).toEqual({ rpc: 49154, health: 49153 })
+  })
+
+  it('is null unless both are published, and for anything that is not Docker\'s answer', () => {
+    expect(publishedRunnerPorts(JSON.stringify({ '9100/tcp': [{ HostIp: '127.0.0.1', HostPort: '49153' }] }), runnerPorts)).toBeNull()
+    expect(publishedRunnerPorts(JSON.stringify({ '9100/tcp': null, '9101/tcp': null }), runnerPorts)).toBeNull()
+    expect(publishedRunnerPorts(JSON.stringify({ '9100/tcp': [{ HostPort: '0' }], '9101/tcp': [{ HostPort: 'x' }] }), runnerPorts)).toBeNull()
+    for (const text of ['', 'null', '{}', 'not json', '[]']) expect(publishedRunnerPorts(text, runnerPorts)).toBeNull()
+  })
 })
 
 describe('platformEntry and gatewayName', () => {

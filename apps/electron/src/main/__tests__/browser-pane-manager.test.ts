@@ -8,14 +8,6 @@
 import { describe, it, expect, beforeEach, afterAll, mock, spyOn } from 'bun:test'
 import { electronStub } from './support/electron-stub'
 
-/** Bun before 1.4.0 compiles a `vm.Script` only when it runs, so `new Script()` never throws a syntax
- * error and evaluate cannot tell one from a script that threw (docs/ci.md). The app runs this in
- * Electron's V8, which compiles it at once. */
-const BUN_COMPILES_SCRIPTS_LATE = Bun.semver.order(Bun.version, '1.4.0') < 0
-if (BUN_COMPILES_SCRIPTS_LATE) {
-  console.warn(`browser-pane-manager.test.ts: skipping "a script that does not compile names its syntax error": Bun ${Bun.version} compiles a vm.Script only when it runs (fixed in 1.4.0)`)
-}
-
 const createdWindows: any[] = []
 /**
  * How many toolbar loads fail, for the windows made since the last `beforeEach`. Each window keeps the
@@ -1538,6 +1530,8 @@ describe('BrowserPaneManager', () => {
       wc._emit('console-message', 2, 'deprecated API', 1, 'http://127.0.0.1:4780/app.js')
       wc._emit('console-message', 1, 'just info', 1, '')
       wc._emit('console-message', 2, '%cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold;', 1, '')
+      // As Electron gives it on Windows and macOS: the %c style applied
+      wc._emit('console-message', 2, 'Electron Security Warning (Insecure Content-Security-Policy) This renderer process has either no Content Security\n    Policy set or a policy with "unsafe-eval" enabled.', 1, 'node:electron/js2c/sandbox_bundle')
       request(wc, 'http://127.0.0.1:4780/missing.js', { statusCode: 404 })
       request(wc, 'http://127.0.0.1:4780/api/items?fail=1', { statusCode: 500 })
       request(wc, 'http://127.0.0.1:4780/ok.js', { statusCode: 200 })
@@ -2096,7 +2090,7 @@ describe('BrowserPaneManager', () => {
       return { id, wc, fails }
     }
 
-    it.skipIf(BUN_COMPILES_SCRIPTS_LATE)('a script that does not compile names its syntax error: nothing ran', async () => {
+    it('a script that does not compile names its syntax error: nothing ran', async () => {
       const { id, fails } = page('sess-eval-syntax')
       fails("Uncaught SyntaxError: Unexpected token '|'")
       // The wording is the engine's: V8 in the app, JavaScriptCore under bun test

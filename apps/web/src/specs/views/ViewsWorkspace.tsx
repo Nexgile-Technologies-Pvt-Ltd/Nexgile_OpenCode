@@ -1,0 +1,636 @@
+/**
+ * The views' controller (SPC-11 steps 2 to 8), shared by a project's Work items tab (table, board and roadmap, one
+ * page each) and "My work" (the table):
+ *
+ * - the view in the address (`?view=…&status=…&group=…&sort=…`, written with `history.replaceState` on each change,
+ *   so a copied link, a reload and the sign-in's `returnTo` all show the same rows);
+ * - saved views: open, save as, save changes, delete, fix an outdated one;
+ * - the rows (`TableStore`), selection and the bulk bar, inline edits with the Blocked reason dialog, and the message
+ *   of a write that failed ("Your change was not saved" with **Try again**);
+ * - live updates from the project's event stream, shared with the rest of the page (`onProjectEvent`): changed items
+ *   are gathered for 500 ms and read again; while the stream is down the page says "Live updates paused" and reads
+ *   the rows again when it is back. "My work" spans projects and has no stream: it reads again every minute and when
+ *   the person comes back to the tab;
+ * - the board's moves (drop or "Move to…") and the roadmap's dates (drag, keys or typed), with the same message when
+ *   one fails; the views bar opens a view of another page on its own page (`/items`, `/items/board`, `/items/roadmap`).
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { MoveWorkItemBody, SavedView, SpecProjectDetail, WorkItemListItem, WorkItemPhase } from '@nexgile/platform-client'
+import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { navigateShell } from '../../shell/router'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { workItemProblem } from '../items/errors'
+import { itemRights } from '../items/model'
+import { workItemsPath } from '../paths'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { onProjectEvent } from '../versions/store'
+import { CheckAgainstCode } from '../agent/CheckPanel'
+import { BoardView } from './BoardView'
+import { BulkBar } from './BulkBar'
+import type { CellActions, ItemChange, TableLookups } from './cells'
+import { FiltersBar } from './FiltersBar'
+import { BOARD_FOLDED, BOARD_PAGE, boardField, CARD_FIELDS } from './model/board-model'
+import { createLiveBatcher, eventKind } from './model/live'
+import { COLUMNS, DEFAULT_COLUMNS, fieldsFor, MY_WORK_CHOICES, MY_WORK_COLUMNS, nextSort, TABLE_COLUMNS, toggleColumn, type CellEdit, type ColumnChoice } from './model/columns'
+import { BUILT_IN_KINDS, builtInState, DEFAULT_BUILT_IN, EMPTY_VIEW_STATE, isBuiltIn, MY_WORK_DEFAULT, readViewSearch, sameQuery, savedQueryOf, viewSearch, type ViewKind, type ViewState } from './model/query-url'
+import { shiftAnchor, todayOf, windowFilter, windowOf } from './model/roadmap-layout'
+import { hasOwnQuery, layoutOf, openSaved, viewChanged } from './model/saved-views'
+import { rowsOf, withProjectRows } from './model/sections'
+import { clickRow, headerState, NO_SELECTION, selectedInOrder, toggleAll, type Selection } from './model/selection'
+import { TableStore, type MoveTarget, type TableClient, type TableSnapshot } from './model/table-store'
+import { PhasesDialog } from './PhasesDialog'
+import { RoadmapView, type ScheduleChange } from './RoadmapView'
+import { TableView, type TableRow } from './TableView'
+import { ViewsBar } from './ViewsBar'
+
+/** How often "My work" reads its rows again (and on focus). */
+export const MY_WORK_REFRESH_MS = 60_000
+
+const ALL_EDITS: ReadonlySet<CellEdit> = new Set(['status', 'priority', 'type', 'assignee', 'phase', 'labels', 'startDate', 'dueDate'])
+/** "My work" edits what belongs to the item itself (people and phases are each project's). */
+const MY_WORK_EDITS: ReadonlySet<CellEdit> = new Set(['status', 'priority', 'type', 'labels', 'startDate', 'dueDate'])
+
+/** What a roadmap bar needs. */
+const ROADMAP_FIELDS = ['title', 'status', 'startDate', 'dueDate', 'phaseId', 'assigneeId', 'assigneeName', 'specId', 'waitsFor'] as const
+const UNSCHEDULED_PAGE = 50
+/** Columns a board reads at once (status has seven; people can be many more). */
+const BOARD_FIRST_COLUMNS = 30
+
+/** The stores of a page: the table's or board's rows; the roadmap's chart and its "Unscheduled" list. */
+export interface ViewsStores {
+  main: TableStore
+  unscheduled: TableStore | null
+}
+
+export function storesFor(client: TableClient, scope: { orgId: string; projectId: string | null }, kind: ViewKind): ViewsStores {
+  if (kind === 'board') return { main: new TableStore(client, scope, { pageSize: BOARD_PAGE, firstSections: BOARD_FIRST_COLUMNS }), unscheduled: null }
+  if (kind === 'roadmap') return { main: new TableStore(client, scope, { readAll: true }), unscheduled: new TableStore(client, scope, { pageSize: UNSCHEDULED_PAGE }) }
+  return { main: new TableStore(client, scope), unscheduled: null }
+}
+
+/** The tab and the heading of each kind of view. */
+const KIND_TABS: Readonly<Record<ViewKind, string>> = { table: 'specs.views.kinds.table', board: 'specs.views.kinds.board', roadmap: 'specs.views.kinds.roadmap' }
+const KIND_TITLES: Readonly<Record<ViewKind, string>> = { table: 'specs.workItems.list.title', board: 'specs.views.kinds.board', roadmap: 'specs.views.kinds.roadmap' }
+const NO_SNAPSHOT: TableSnapshot = { status: 'ready', error: null, sections: [], total: null, truncated: false, saving: new Set(), failure: null, bulkBusy: false }
+const noSubscribe = () => () => {}
+const noSnapshot = () => NO_SNAPSHOT
+
+export interface ViewsWorkspaceProps {
+  org: CurrentOrg
+  /** null: "My work". */
+  project: SpecProjectDetail | null
+  client: TableClient
+  lookups: TableLookups
+  /** Phases changed (an event): read them again. */
+  onPhasesChanged?(): void
+  /** SPC-02's `subscribeProjectEvents` (tests pass a fake). */
+  subscribe?: typeof subscribeProjectEvents
+  /** The address's query when the page opened (tests; the browser's own otherwise). */
+  search?: string
+  /** Tests: the table's size before the browser measures it. */
+  initialRect?: { width: number; height: number }
+  /** Tests: the stores (with a fake client). */
+  stores?: ViewsStores
+  /** The page: the table (and "My work"), the board or the roadmap. */
+  kind?: ViewKind
+  /** The project's phases with their dates and order (the roadmap's lanes and bands, the phases dialog). */
+  phases?: readonly WorkItemPhase[]
+  /** Tests: today (the roadmap opens on it). */
+  today?: string
+}
+
+function currentSearch(): string {
+  return typeof window === 'undefined' ? '' : window.location.search
+}
+
+/**
+ * The first state of the page: the link's own filters, else the view it names (resolved once views are read), else the
+ * page's default. A built-in view of another page (`?view=board` on the table) opens this page's own.
+ */
+export function initialViewState(search: string, myWork: boolean, kind: ViewKind = 'table'): { state: ViewState; refused: string[]; pending: string | null } {
+  const { state, refused } = readViewSearch(search)
+  if (hasOwnQuery(search)) return { state, refused, pending: null }
+  if (myWork) {
+    if (state.view === 'all') return { state: { ...EMPTY_VIEW_STATE, view: 'all' }, refused, pending: null }
+    if (state.view) return { state: { ...MY_WORK_DEFAULT, view: state.view }, refused, pending: state.view }
+    return { state: MY_WORK_DEFAULT, refused, pending: null }
+  }
+  if (isBuiltIn(state.view)) return { state: builtInState(BUILT_IN_KINDS[state.view] === kind ? state.view : DEFAULT_BUILT_IN[kind]), refused, pending: null }
+  return { state: { ...EMPTY_VIEW_STATE, view: state.view }, refused, pending: state.view }
+}
+
+/** The view the bar shows as open when the page shows a built-in's own state without naming it. */
+function implicitView(state: ViewState, kind: ViewKind, myWork: boolean): string {
+  if (myWork) return sameQuery(state, MY_WORK_DEFAULT) ? 'open' : ''
+  const bare = sameQuery(state, EMPTY_VIEW_STATE) && !state.group && !state.lanes && !state.zoom
+  return bare ? DEFAULT_BUILT_IN[kind] : ''
+}
+
+export function ViewsWorkspace(props: ViewsWorkspaceProps) {
+  const { t } = useTranslation()
+  const { org, project, client, lookups } = props
+  const myWork = project === null
+  const kind: ViewKind = myWork ? 'table' : (props.kind ?? 'table')
+  const id = useId()
+  const stores = useMemo(() => props.stores ?? storesFor(client, { orgId: org.orgId, projectId: project?.id ?? null }, kind), [props.stores, client, org.orgId, project?.id, kind])
+  const store = stores.main
+  const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const side = stores.unscheduled
+  const sideSnap = useSyncExternalStore(side?.subscribe ?? noSubscribe, side?.getSnapshot ?? noSnapshot, side?.getSnapshot ?? noSnapshot)
+  const canEdit = project ? itemRights(project.allowed).edit : true
+  // SAG-08: Check against code, under the heading of a project's list
+  const [checking, setChecking] = useState(false)
+  const checkSpecs = useMemo(() => [...lookups.specs].map(([specId, s]) => ({ id: specId, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)), [lookups.specs])
+  const onProposalDecided = useCallback(() => void store.refresh(), [store])
+  const fallbackColumns = myWork ? MY_WORK_COLUMNS : DEFAULT_COLUMNS
+  const base = useCallback((view: string | null): ViewState => {
+    if (myWork) return view === 'all' ? { ...EMPTY_VIEW_STATE, view: 'all' } : MY_WORK_DEFAULT
+    return builtInState(isBuiltIn(view) && BUILT_IN_KINDS[view] === kind ? view : DEFAULT_BUILT_IN[kind])
+  }, [myWork, kind])
+
+  // ── the view in the address ─────────────────────────────────────────────────
+  const [first] = useState(() => initialViewState(props.search ?? currentSearch(), myWork, kind))
+  const [state, setStateRaw] = useState<ViewState>(first.state)
+  const [pending, setPending] = useState<string | null>(first.pending)
+  const [refused, setRefused] = useState<string[]>(first.refused)
+  const [columns, setColumns] = useState<ColumnChoice[]>(() => fallbackColumns.map((c) => ({ id: c, width: COLUMNS[c].width })))
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(kind === 'board' ? BOARD_FOLDED[boardField(first.state.group)] : []))
+  const [outdatedId, setOutdatedId] = useState<string | null>(null)
+  const [selection, setSelection] = useState<Selection>(NO_SELECTION)
+  const setState = useCallback((next: ViewState) => {
+    setStateRaw(next)
+    setRefused([])
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || pending) return
+    // My work's default keeps the address bare (`/my-work`, as links to it read), so no filters at all there is `?view=all`
+    const bare = myWork && !state.view && sameQuery(state, MY_WORK_DEFAULT) && state.group === MY_WORK_DEFAULT.group
+    const search = bare ? '' : viewSearch(state) || (myWork ? '?view=all' : '')
+    const url = `${window.location.pathname}${search}${window.location.hash}`
+    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
+  }, [state, pending, myWork])
+
+  // ── saved views ─────────────────────────────────────────────────────────────
+  const [views, setViews] = useState<SavedView[] | null>(null)
+  const [viewBusy, setViewBusy] = useState(false)
+  const [viewProblem, setViewProblem] = useState<SpecsProblem | null>(null)
+  const loadViews = useCallback(async (): Promise<SavedView[] | null> => {
+    try {
+      const out = project
+        ? await client.call('specs.views.list', { params: { orgId: org.orgId, projectId: project.id } })
+        : await client.call('specs.views.myWorkList', { params: { orgId: org.orgId } })
+      setViews(out.items)
+      return out.items
+    } catch {
+      setViews((v) => v ?? [])
+      return null
+    }
+  }, [client, org.orgId, project])
+  useEffect(() => {
+    void loadViews()
+  }, [loadViews])
+
+  const openView = useCallback((view: SavedView) => {
+    if (!myWork && project && view.kind !== kind) {
+      navigateShell(`${workItemsPath(org.slug, project.key, view.kind)}?view=${encodeURIComponent(view.id)}`)
+      return
+    }
+    const opened = openSaved(view, base(null), fallbackColumns)
+    setState(opened.state)
+    setColumns(opened.columns)
+    setCollapsed(new Set(opened.collapsed))
+    setOutdatedId(opened.outdated ? view.id : null)
+    setSelection(NO_SELECTION)
+  }, [base, fallbackColumns, setState, myWork, project, kind, org.slug])
+
+  // a view named by the link: open it once the views are read; one the person cannot see opens the built-in view
+  useEffect(() => {
+    if (views === null) return
+    if (pending) {
+      const found = views.find((v) => v.id === pending)
+      if (found) openView(found)
+      else setStateRaw({ ...base(null), view: null })
+      setPending(null)
+      return
+    }
+    if (state.view && !isBuiltIn(state.view) && !views.some((v) => v.id === state.view)) setStateRaw((s) => ({ ...s, view: null }))
+  }, [views, pending, base, openView, state.view])
+
+  const open = views?.find((v) => v.id === state.view) ?? null
+  const changed = open ? viewChanged(open, state, columns, fallbackColumns) : false
+
+  const viewCall = async (run: () => Promise<unknown>): Promise<boolean> => {
+    setViewBusy(true)
+    setViewProblem(null)
+    try {
+      await run()
+      return true
+    } catch (error) {
+      setViewProblem(specsProblem(error))
+      return false
+    } finally {
+      setViewBusy(false)
+    }
+  }
+  const layout = () => layoutOf(state, columns, collapsed, kind)
+  const onSaveAs = (name: string, shared: boolean) =>
+    viewCall(async () => {
+      const body = { name, kind, query: savedQueryOf(state), layout: layout() }
+      const made = project
+        ? await client.call('specs.views.create', { params: { orgId: org.orgId, projectId: project.id }, body: { ...body, ...(shared ? { shared: true } : {}) } })
+        : await client.call('specs.views.myWorkCreate', { params: { orgId: org.orgId }, body })
+      await loadViews()
+      setStateRaw((s) => ({ ...s, view: made.id }))
+      setOutdatedId(null)
+    })
+  const onSaveChanges = () =>
+    open &&
+    void viewCall(async () => {
+      await client.call('specs.views.update', { params: { orgId: org.orgId, viewId: open.id }, body: { query: savedQueryOf(state), layout: layout() } })
+      setOutdatedId(null)
+      await loadViews()
+    })
+  const onFix = () =>
+    open &&
+    void viewCall(async () => {
+      await client.call('specs.views.update', { params: { orgId: org.orgId, viewId: open.id }, body: { query: savedQueryOf(state) } })
+      setOutdatedId(null)
+      await loadViews()
+    })
+  const onDelete = () =>
+    open
+      ? viewCall(async () => {
+          await client.call('specs.views.delete', { params: { orgId: org.orgId, viewId: open.id } })
+          setState(base(null))
+          setOutdatedId(null)
+          await loadViews()
+        })
+      : Promise.resolve(false)
+  const onOpen = (viewId: string) => {
+    setViewProblem(null)
+    const saved = views?.find((v) => v.id === viewId)
+    if (saved) return openView(saved)
+    if (!myWork && project && isBuiltIn(viewId) && BUILT_IN_KINDS[viewId] !== kind) {
+      navigateShell(`${workItemsPath(org.slug, project.key, BUILT_IN_KINDS[viewId])}${viewId === DEFAULT_BUILT_IN[BUILT_IN_KINDS[viewId]] ? '' : `?view=${viewId}`}`)
+      return
+    }
+    setState(base(viewId))
+    setColumns(fallbackColumns.map((c) => ({ id: c, width: COLUMNS[c].width })))
+    setCollapsed(new Set(kind === 'board' ? BOARD_FOLDED[boardField(null)] : []))
+    setOutdatedId(null)
+    setSelection(NO_SELECTION)
+  }
+
+  // ── the rows ────────────────────────────────────────────────────────────────
+  const field = boardField(state.group)
+  const lanes = state.lanes ?? null
+  const roadLanes = state.lanes ?? 'phase'
+  const zoom = state.zoom ?? 'month'
+  const today = props.today ?? todayOf()
+  const [anchor, setAnchor] = useState(today)
+  const roadWindow = useMemo(() => windowOf(zoom, anchor), [zoom, anchor])
+  const tableFields = useMemo(() => fieldsFor(columns.map((c) => c.id), state.sort), [columns, state.sort])
+  const boardFields = useMemo(() => [...new Set([...CARD_FIELDS, ...(lanes === 'spec' ? (['specId'] as const) : [])])], [lanes])
+  const group = myWork ? null : kind === 'board' ? field : kind === 'roadmap' ? null : state.group
+  const dates = kind === 'roadmap' ? windowFilter(roadWindow, state.filters.dates) : null
+  // a board's columns field changed: its own folded columns
+  const lastField = useRef(field)
+  useEffect(() => {
+    if (kind !== 'board' || lastField.current === field) return
+    lastField.current = field
+    setCollapsed(new Set(BOARD_FOLDED[field]))
+  }, [kind, field])
+  useEffect(() => {
+    if (pending) return
+    if (kind === 'board') store.setQuery({ filters: state.filters, sort: ['order'], group, fields: boardFields }, collapsed)
+    else if (kind === 'roadmap') {
+      // a window outside the view's own dates filter shows nothing: an impossible range reads nothing
+      store.setQuery({ filters: state.filters, sort: ['start_date'], group: null, fields: ROADMAP_FIELDS, extra: { dates: dates ?? '1970-01-01..1970-01-01' } }, new Set())
+      side?.setQuery({ filters: state.filters, sort: [], group: null, fields: ['title', 'status', 'phaseId'], extra: { dated: false } }, new Set())
+    } else store.setQuery({ filters: state.filters, sort: state.sort, group, fields: tableFields }, collapsed)
+  }, [store, side, kind, state.filters, state.sort, group, tableFields, boardFields, dates, collapsed, pending])
+  const queryKey = `${viewSearch({ ...state, view: null })}`
+  useEffect(() => setSelection(NO_SELECTION), [queryKey])
+
+  const baseRows = useMemo(() => (kind === 'table' ? rowsOf(snap.sections, group !== null) : []), [snap.sections, group, kind])
+  const rows: TableRow[] = myWork ? withProjectRows(baseRows, state.sort, lookups.projects) : baseRows
+  const order = useMemo(() => [...new Set(baseRows.flatMap((r) => (r.kind === 'item' ? [r.item.id] : [])))], [baseRows])
+
+  // ── live updates ────────────────────────────────────────────────────────────
+  const [paused, setPaused] = useState(false)
+  const latest = useRef({ stores, onPhasesChanged: props.onPhasesChanged })
+  latest.current = { stores, onPhasesChanged: props.onPhasesChanged }
+  const projectId = project?.id ?? null
+  useEffect(() => {
+    if (!projectId) return
+    const batcher = createLiveBatcher((batch) => {
+      const { main, unscheduled } = latest.current.stores
+      for (const s of [main, unscheduled]) {
+        if (!s) continue
+        if (batch.reload) void s.refresh()
+        else if (batch.items.size > 0 || batch.phases) void s.recheck(batch.items)
+      }
+      if (batch.phases || batch.reload) latest.current.onPhasesChanged?.()
+    })
+    let dropped = false
+    const stop = onProjectEvent(
+      org.orgId,
+      projectId,
+      (event) => {
+        const what = eventKind(event)
+        if (what === 'item') batcher.item(event.objectId)
+        else if (what === 'phase') batcher.phase()
+      },
+      props.subscribe ?? subscribeProjectEvents,
+      (status) => {
+        if (status === 'open') {
+          if (dropped) batcher.reload()
+          dropped = false
+          setPaused(false)
+        } else if (status === 'reconnecting' || status === 'closed') {
+          dropped = true
+          setPaused(true)
+        }
+      },
+    )
+    return () => {
+      batcher.stop()
+      stop()
+    }
+  }, [org.orgId, projectId, props.subscribe])
+  usePeriodicRefresh(() => {
+    if (myWork) void store.refresh()
+  }, MY_WORK_REFRESH_MS)
+
+  // ── edits ───────────────────────────────────────────────────────────────────
+  const [blocking, setBlocking] = useState<WorkItemListItem | null>(null)
+  const [reason, setReason] = useState('')
+  const actions: CellActions = {
+    orgSlug: org.slug,
+    lookups,
+    editable: !canEdit ? new Set() : myWork ? MY_WORK_EDITS : ALL_EDITS,
+    saving: snap.saving,
+    onEdit: (item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>) => void store.edit(item.id, change, shown),
+    onBlock: (item: WorkItemListItem) => {
+      setReason('')
+      setBlocking(item)
+    },
+  }
+  const selectable = kind === 'table' && !myWork && canEdit
+  const selectedIds = selectedInOrder(selection, order)
+
+  // the board's moves and the roadmap's dates
+  const onMove = (item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>) => void store.move(item.id, to, change, shown)
+  const onSchedule = (item: WorkItemListItem, change: ScheduleChange, from: 'chart' | 'unscheduled') => {
+    const s = from === 'unscheduled' && side ? side : store
+    const other = s === store ? side : store
+    void s.edit(item.id, change, change as Partial<WorkItemListItem>).then((saved) => {
+      // it moved between the chart and "Unscheduled"
+      if (saved) void other?.recheck(new Set([item.id]))
+    })
+  }
+  const [managing, setManaging] = useState(false)
+
+  const failing = snap.failure ? store : sideSnap.failure ? side : null
+  const failure = snap.failure ?? sideSnap.failure
+  const failureWords = (): string => {
+    if (!failure) return ''
+    if (failure.kind === 'notSaved') return t('specs.views.errors.notSaved')
+    if (failure.kind === 'conflict') return failure.keys.length > 1 || snap.bulkBusy ? t('specs.views.errors.bulkStale', { keys: failure.keys.join(', ') }) : t('specs.views.errors.conflict', { key: failure.keys[0] ?? '' })
+    const p = workItemProblem(failure.error)
+    return t(p.key, p.values)
+  }
+  const choices = myWork ? MY_WORK_CHOICES : TABLE_COLUMNS
+  const itemCount = kind === 'table' ? baseRows.filter((r) => r.kind === 'item').length : snap.sections.reduce((n, s) => n + s.items.length, 0)
+  const empty =
+    kind === 'table'
+      ? snap.status === 'ready' && itemCount === 0 && (group !== null ? snap.total === 0 : snap.sections.every((s) => s.complete))
+      : kind === 'board'
+        ? snap.status === 'ready' && snap.total === 0
+        : false
+  // "My work"'s own default (not Done or Canceled) is not a filter the person chose
+  const filtered = Object.keys(state.filters).length > 0 && !(myWork && sameQuery(state, MY_WORK_DEFAULT))
+  const title = myWork ? t('specs.views.myWork.listTitle') : t(KIND_TITLES[kind])
+  const kindSearch = viewSearch({ ...EMPTY_VIEW_STATE, filters: state.filters })
+  const builtIns = myWork
+    ? [{ id: 'open', label: t('specs.views.builtIns.open') }, { id: 'all', label: t('specs.views.builtIns.allMine') }]
+    : [
+        { id: 'all', label: t('specs.views.builtIns.all') },
+        { id: 'board', label: t('specs.views.builtIns.board') },
+        { id: 'roadmap', label: t('specs.views.builtIns.roadmap') },
+        { id: 'mine', label: t('specs.views.builtIns.mine') },
+        { id: 'blocked', label: t('specs.views.builtIns.blocked') },
+      ]
+
+  return (
+    <section aria-labelledby={`${id}-heading`} className="flex min-w-0 flex-col gap-3" data-work-item-views={myWork ? 'my-work' : 'project'} data-views-kind={kind}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h2 id={`${id}-heading`} className="text-label-lg font-semibold">{title}</h2>
+          {snap.total !== null && <span className="text-label-sm text-foreground/70" data-views-total={snap.total}>{t('specs.views.total', { count: snap.total })}</span>}
+        </div>
+        {project && (
+          <div className="flex flex-wrap items-center gap-2">
+            <SecondaryButton aria-expanded={checking} onClick={() => setChecking((v) => !v)} data-check-against-code="">
+              {t('specs.agent.check.open')}
+            </SecondaryButton>
+            <nav aria-label={t('specs.views.kinds.label')}>
+              <ul className="flex flex-wrap gap-1">
+                {(['table', 'board', 'roadmap'] as const).map((k) => (
+                  <li key={k}>
+                    <ShellLink
+                      href={`${workItemsPath(org.slug, project.key, k)}${kindSearch}`}
+                      aria-current={k === kind ? 'page' : undefined}
+                      className={`inline-block rounded-md border px-3 py-1 text-label-sm no-underline ${k === kind ? 'border-accent bg-accent-tint font-medium text-foreground' : 'border-border text-foreground/80 hover:bg-foreground/5'}`}
+                      data-view-kind={k}
+                    >
+                      {t(KIND_TABS[k])}
+                    </ShellLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </div>
+        )}
+      </div>
+      {project && checking && (
+        <CheckAgainstCode
+          client={client}
+          orgId={org.orgId}
+          orgSlug={org.slug}
+          projectId={project.id}
+          projectKey={project.key}
+          specs={checkSpecs}
+          initialSpecId={state.filters.specId?.length === 1 ? (state.filters.specId[0] ?? null) : null}
+          canDecide={canEdit}
+          onDecided={onProposalDecided}
+          onClose={() => setChecking(false)}
+        />
+      )}
+      <ViewsBar
+        builtIns={builtIns}
+        views={views}
+        openId={state.view ?? implicitView(state, kind, myWork)}
+        open={open}
+        changed={changed}
+        outdated={outdatedId !== null && outdatedId === state.view}
+        shareable={!myWork}
+        canShare={canEdit}
+        busy={viewBusy}
+        problem={viewProblem}
+        onOpen={onOpen}
+        onSaveAs={onSaveAs}
+        onSaveChanges={onSaveChanges}
+        onDelete={onDelete}
+        onFix={onFix}
+      />
+      {refused.length > 0 && <Notice tone="info">{t('specs.views.errors.linkRefused', { names: refused.join(', ') })}</Notice>}
+      <FiltersBar
+        state={state}
+        onChange={(next) => setState(next)}
+        myWork={myWork}
+        people={lookups.people}
+        phases={lookups.phases}
+        columns={columns}
+        choices={choices}
+        onToggleColumn={(c) => setColumns((cols) => toggleColumn(cols, c))}
+        kind={kind}
+      />
+      {paused && <div data-live-paused=""><Notice tone="info">{t('specs.views.liveUpdatesPaused')}</Notice></div>}
+      {failure && (
+        <div className="flex flex-wrap items-center gap-2" data-views-failure={failure.kind}>
+          <Notice>{failureWords()}</Notice>
+          {failure.retry && <PrimaryButton onClick={failure.retry} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
+          {failure.withChildren && <PrimaryButton onClick={failure.withChildren} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
+          <SecondaryButton onClick={() => failing?.dismissFailure()} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
+        </div>
+      )}
+      {selectable && selectedIds.length > 0 && (
+        <BulkBar
+          count={selectedIds.length}
+          busy={snap.bulkBusy}
+          people={lookups.people}
+          phases={lookups.phases}
+          onApply={async (set) => {
+            const ok = await store.bulk(selectedIds, set)
+            if (ok) setSelection(NO_SELECTION)
+            return ok
+          }}
+          onClear={() => setSelection(NO_SELECTION)}
+        />
+      )}
+      {(snap.status === 'loading' || pending) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
+      {snap.status === 'error' && !pending && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
+      {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
+      {empty && !pending && (
+        <p className="rounded-lg border border-dashed border-border p-6 text-label-sm text-foreground/70" data-work-items-empty="">
+          {filtered ? t('specs.workItems.list.noMatch') : myWork ? t('specs.views.myWork.empty') : t('specs.workItems.list.empty')}
+        </p>
+      )}
+      {kind === 'table' && snap.status === 'ready' && !pending && !empty && (
+        <TableView
+          label={title}
+          columns={columns}
+          rows={rows}
+          sort={state.sort}
+          groupBy={group}
+          selection={selectable ? selection : null}
+          order={order}
+          headerCheck={headerState(selection, order)}
+          actions={actions}
+          onSort={(c) => {
+            const key = COLUMNS[c].sort
+            if (key) setState({ ...state, sort: nextSort(state.sort, key) })
+          }}
+          onResize={(c, w) => setColumns((cols) => cols.map((x) => (x.id === c ? { ...x, width: w } : x)))}
+          onToggleGroup={(sectionId) => setCollapsed((s) => toggled(s, sectionId))}
+          onLoadMore={(sectionId) => void store.loadMore(sectionId)}
+          onSelect={(itemId, shift) => setSelection((s) => clickRow(s, itemId, order, shift))}
+          onSelectAll={() => setSelection((s) => toggleAll(s, order))}
+          {...(props.initialRect ? { initialRect: props.initialRect } : {})}
+        />
+      )}
+      {kind === 'board' && snap.status === 'ready' && !pending && !empty && (
+        <BoardView
+          label={title}
+          orgSlug={org.slug}
+          field={field}
+          lanes={lanes}
+          sections={snap.sections}
+          lookups={lookups}
+          movable={canEdit}
+          saving={snap.saving}
+          folded={collapsed}
+          onToggleColumn={(columnId) => setCollapsed((s) => toggled(s, columnId))}
+          onLoadMore={(sectionId) => void store.loadMore(sectionId)}
+          onMove={onMove}
+        />
+      )}
+      {kind === 'roadmap' && !pending && snap.status !== 'error' && (
+        <div aria-busy={snap.status === 'loading' || undefined} data-roadmap-loading={snap.status === 'loading' ? '' : undefined}>
+          <RoadmapView
+            label={title}
+            zoom={zoom}
+            lanes={roadLanes}
+            window={roadWindow}
+            today={today}
+            items={snap.sections.flatMap((s) => s.items)}
+            unscheduled={sideSnap.sections[0] ?? null}
+            phases={props.phases ?? lookups.phases}
+            specs={lookups.specs}
+            editable={canEdit}
+            saving={new Set([...snap.saving, ...sideSnap.saving])}
+            onZoom={(z) => setState({ ...state, zoom: z })}
+            onLanes={(l) => setState({ ...state, lanes: l })}
+            onShift={(dir) => setAnchor((a) => (dir === 0 ? today : shiftAnchor(zoom, a, dir)))}
+            onSchedule={onSchedule}
+            onLoadMoreUnscheduled={(sectionId) => void side?.loadMore(sectionId)}
+            {...(canEdit && project && props.phases ? { onManagePhases: () => setManaging(true) } : {})}
+            {...(props.initialRect ? { initialRect: props.initialRect } : {})}
+          />
+        </div>
+      )}
+      {managing && project && props.phases && (
+        <PhasesDialog client={client} orgId={org.orgId} projectId={project.id} phases={props.phases} onChanged={() => props.onPhasesChanged?.()} onClose={() => setManaging(false)} />
+      )}
+      {blocking && (
+        <SettingsDialog
+          title={t('specs.views.blockTitle', { key: blocking.key })}
+          name="block-item"
+          onClose={() => setBlocking(null)}
+          onSubmit={() => {
+            const why = reason.trim()
+            if (!why) return
+            void store.edit(blocking.id, { status: 'blocked', blockedReason: why }, { status: 'blocked', blockedReason: why })
+            setBlocking(null)
+          }}
+          actions={
+            <>
+              <SecondaryButton onClick={() => setBlocking(null)}>{t('specs.views.cancel')}</SecondaryButton>
+              <PrimaryButton type="submit" disabled={!reason.trim()} data-block-submit="">{t('specs.workItems.page.setBlocked')}</PrimaryButton>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-reason`} className="text-label-sm font-medium">{t('specs.workItems.page.blockedReason')}</label>
+            <textarea id={`${id}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} required rows={3} className="rounded-md border border-border bg-background px-3 py-2 text-label-sm" data-block-reason="" />
+          </div>
+        </SettingsDialog>
+      )}
+    </section>
+  )
+}
+
+/** A set with one id added, or taken out when it was there (a folded group or column). */
+function toggled(set: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(set)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  return next
+}

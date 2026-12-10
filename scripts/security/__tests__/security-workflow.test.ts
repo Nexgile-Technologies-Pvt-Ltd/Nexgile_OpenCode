@@ -66,7 +66,7 @@ describe('security.yml: pinned tools', () => {
   it('every tool version is exact and every downloaded binary has a recorded SHA-256', () => {
     for (const tool of ['SEMGREP', 'GITLEAKS', 'OSV_SCANNER', 'TRIVY']) expect(workflow.env[`${tool}_VERSION`], tool).toMatch(/^\d+\.\d+\.\d+$/)
     for (const tool of ['GITLEAKS', 'OSV_SCANNER', 'TRIVY']) expect(workflow.env[`${tool}_SHA256`], tool).toMatch(/^[0-9a-f]{64}$/)
-    expect(workflow.env.BUN_VERSION).toBe('1.3.10')
+    expect(workflow.env.BUN_VERSION).toBe('1.4.4')
   })
 
   it('SEMGREP_VERSION is the version requirements.txt pins, every package there has a hash, and both Semgrep jobs install from it', () => {

@@ -1,0 +1,312 @@
+/**
+ * SPC-04 step 4: Suggesting for people without write access, on `EditorState` with SPC-15's schema (no DOM). Their
+ * edits are drafts, never changes of the shared document; a draft is sent 800 ms after typing stops, shows "Sending…"
+ * until its marks arrive, and a refused one keeps its reason with Retry.
+ */
+import { describe, expect, test } from 'bun:test'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { Mapping } from '@tiptap/pm/transform'
+import { ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tiptap'
+import { PlatformApiError, type CreateSuggestionBody } from '@nexgile/platform-client'
+import { N, parseSpecMarkdown, proposeSuggestion, SPEC_COLLAB_FIELD, specSchema, suggestionsIn, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { collabAnchor, DRAFT_SEND_MS, draftBody, draftsOf, editDrafts, installSuggestRemote, mapDrafts, nextCharPos, previousCharPos, SENT_DRAFT_MS, type Draft } from '../suggest-remote'
+import { fakeEditor, fakeTimers, settle } from './fake-editor'
+
+const KIND: SpecDocumentKind = 'design'
+const MD = `# Design
+
+The session expires after 15 minutes of inactivity. नमस्ते 😀 end.
+
+\`\`\`ts
+const minutes = 15
+\`\`\`
+`
+const schema = specSchema(KIND)
+const docOf = (md = MD) => schema.nodeFromJSON(parseSpecMarkdown(md, KIND).doc)
+const stateOf = () => EditorState.create({ schema, doc: docOf() })
+
+function at(doc: ReturnType<typeof docOf>, text: string, after = false): number {
+  let found = -1
+  doc.descendants((node, pos) => {
+    if (found >= 0 || !node.isText) return found < 0
+    const i = node.text!.indexOf(text)
+    if (i >= 0) found = pos + i + (after ? text.length : 0)
+    return false
+  })
+  if (found < 0) throw new Error(`"${text}" is not in the document`)
+  return found
+}
+
+let n = 0
+const key = () => `k${++n}`
+
+describe('editDrafts', () => {
+  const doc = docOf()
+  const p = at(doc, ' of inactivity')
+
+  test('typing starts a draft and adds to it while the caret is in it; typing elsewhere sends it and starts another', () => {
+    let e = editDrafts([], doc, { type: 'type', from: p, to: p, text: 'a' }, key)
+    expect(e.drafts).toMatchObject([{ from: p, to: p, text: 'a', status: 'editing' }])
+    expect(e.caret).toBe(p)
+    e = editDrafts(e.drafts, doc, { type: 'type', from: p, to: p, text: 'b' }, key)
+    expect(e.drafts).toMatchObject([{ text: 'ab', status: 'editing' }])
+    expect(e.send).toEqual([])
+    const elsewhere = at(doc, 'session')
+    e = editDrafts(e.drafts, doc, { type: 'type', from: elsewhere, to: elsewhere, text: 'x' }, key)
+    expect(e.send).toMatchObject([{ text: 'ab', status: 'sending' }])
+    expect(e.drafts.map((d) => [d.text, d.status])).toEqual([
+      ['ab', 'sending'],
+      ['x', 'editing'],
+    ])
+  })
+
+  test('typing over a selection is a replacement: the range is struck, the text goes after it', () => {
+    const from = at(doc, '15 minutes')
+    const to = at(doc, '15 minutes', true)
+    const e = editDrafts([], doc, { type: 'type', from, to, text: '3' }, key)
+    expect(e.drafts).toMatchObject([{ from, to, text: '3' }])
+    expect(e.caret).toBe(to)
+    expect(draftBody(e.drafts[0]!, { quote: { exact: '15 minutes' } })).toEqual({ kind: 'replace', anchor: { quote: { exact: '15 minutes' } }, text: '3' })
+  })
+
+  test('Backspace takes typed text back first, then strikes characters before the range; Delete strikes after it', () => {
+    const from = at(doc, '15')
+    const to = at(doc, '15', true)
+    let e = editDrafts([], doc, { type: 'type', from, to, text: '30' }, key)
+    e = editDrafts(e.drafts, doc, { type: 'backspace', from: to, to }, key)
+    expect(e.drafts[0]).toMatchObject({ from, to, text: '3' })
+    e = editDrafts(e.drafts, doc, { type: 'backspace', from: to, to }, key)
+    e = editDrafts(e.drafts, doc, { type: 'backspace', from: to, to }, key)
+    expect(e.drafts[0]).toMatchObject({ from: from - 1, to, text: '' })
+    e = editDrafts(e.drafts, doc, { type: 'delete', from: to, to }, key)
+    expect(e.drafts[0]).toMatchObject({ from: from - 1, to: to + 1 })
+    expect(draftBody(e.drafts[0]!, { quote: { exact: 'x' } }).kind).toBe('delete')
+    expect('text' in draftBody(e.drafts[0]!, { quote: { exact: 'x' } })).toBe(false)
+  })
+
+  test('Backspace with no draft strikes the character before the caret; at a block’s start it does nothing', () => {
+    const e = editDrafts([], doc, { type: 'backspace', from: p, to: p }, key)
+    expect(e.drafts).toMatchObject([{ from: p - 1, to: p, text: '' }])
+    const start = at(doc, 'The session')
+    expect(editDrafts([], doc, { type: 'backspace', from: start, to: start }, key).drafts).toEqual([])
+    const end = at(doc, 'end.', true)
+    expect(editDrafts([], doc, { type: 'delete', from: end, to: end }, key).drafts).toEqual([])
+  })
+
+  test('a draft that ends empty goes; Escape drops the draft being typed', () => {
+    let e = editDrafts([], doc, { type: 'type', from: p, to: p, text: 'a' }, key)
+    e = editDrafts(e.drafts, doc, { type: 'backspace', from: p, to: p }, key)
+    expect(e.drafts).toEqual([])
+    e = editDrafts([], doc, { type: 'type', from: p, to: p, text: 'a' }, key)
+    expect(editDrafts(e.drafts, doc, { type: 'escape' }, key).drafts).toEqual([])
+  })
+
+  test('characters are whole: an emoji is one, a combining Devanagari text steps by code unit pairs only for surrogates', () => {
+    const emojiEnd = at(doc, '😀', true)
+    expect(previousCharPos(doc, emojiEnd)).toBe(emojiEnd - 2)
+    expect(nextCharPos(doc, emojiEnd - 2)).toBe(emojiEnd)
+    const hindiEnd = at(doc, 'नमस्ते', true)
+    expect(previousCharPos(doc, hindiEnd)).toBe(hindiEnd - 1)
+    // a code block takes no suggestion
+    const code = at(doc, 'minutes = ', true)
+    expect(previousCharPos(doc, code)).toBeNull()
+    expect(nextCharPos(doc, code)).toBeNull()
+  })
+})
+
+describe('mapDrafts', () => {
+  test('a range shrinks rather than taking in text typed at its edges; a sent draft goes once its marks arrive', () => {
+    const s0 = stateOf()
+    const from = at(s0.doc, '15')
+    const to = at(s0.doc, '15', true)
+    const drafts: Draft[] = [{ key: 'a', from, to, text: '', status: 'editing' }]
+    const tr = s0.tr.insertText('X', from).insertText('Y', to + 1)
+    expect(mapDrafts(drafts, tr.mapping, tr.doc)).toMatchObject([{ from: from + 1, to: to + 1 }])
+    // the sent draft's suggestion arrives as marks
+    const sent: Draft[] = [{ key: 's', from, to, text: '30', status: 'sent', id: 'sug1' }]
+    const marks = s0.tr
+    proposeSuggestion(marks, { id: 'sug1', kind: 'replace', from, to, text: '30' })
+    expect(mapDrafts(sent, marks.mapping, marks.doc)).toEqual([])
+    const other = s0.tr.insertText('Z', 1)
+    expect(mapDrafts(sent, other.mapping, other.doc)).toHaveLength(1)
+  })
+
+  test('a range whose text is all gone: a typed text stays, refused with anchorNotFound; a pure deletion goes', () => {
+    const s0 = stateOf()
+    const from = at(s0.doc, '15')
+    const to = at(s0.doc, '15', true)
+    const gone = s0.tr.delete(from - 1, to + 1)
+    expect(mapDrafts([{ key: 'a', from, to, text: '30', status: 'editing' }], gone.mapping, gone.doc)).toMatchObject([{ status: 'refused', reason: 'specs.suggestions.errors.anchorNotFound', text: '30' }])
+    expect(mapDrafts([{ key: 'a', from, to, text: '', status: 'editing' }], gone.mapping, gone.doc)).toEqual([])
+    expect(mapDrafts([{ key: 'a', from: 5, to: 5, text: 'x', status: 'editing' }], new Mapping(), s0.doc)).toMatchObject([{ from: 5, to: 5 }])
+  })
+})
+
+describe('collabAnchor', () => {
+  test('relative positions of the shared document with the quote; the server finds the same range', () => {
+    const ydoc = yjsAdapter.fromMarkdown(MD, KIND)
+    const fragment = ydoc.getXmlFragment(SPEC_COLLAB_FIELD)
+    const state = EditorState.create({ schema, doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(fragment)] })
+    expect((ySyncPluginKey.getState(state) as { doc: unknown }).doc).toBe(ydoc)
+    const from = at(state.doc, '15 minutes')
+    const to = at(state.doc, '15 minutes', true)
+    const anchor = collabAnchor(KIND, state, from, to)
+    if (!('relative' in anchor) || !anchor.quote) throw new Error('no relative positions or quote')
+    expect(anchor.quote.exact).toBe('15 minutes')
+    expect(anchor.quote.prefix?.endsWith('The session expires after ')).toBe(true)
+    expect(yjsAdapter.resolveAnchor(ydoc, KIND, { start: anchor.relative.start, end: anchor.relative.end, quote: { exact: anchor.quote.exact, prefix: anchor.quote.prefix ?? '', suffix: anchor.quote.suffix ?? '' } })).toEqual({ from, to })
+    // an insertion point has no quote
+    const insert = collabAnchor(KIND, state, to, to)
+    expect('quote' in insert).toBe(false)
+    // a range longer than a quote holds: its two ends only
+    const long = `# Design\n\n${'word '.repeat(1000)}end\n`
+    const ylong = yjsAdapter.fromMarkdown(long, KIND)
+    const sLong = EditorState.create({ schema, doc: yjsAdapter.read(ylong, KIND), plugins: [ySyncPlugin(ylong.getXmlFragment(SPEC_COLLAB_FIELD))] })
+    const big = collabAnchor(KIND, sLong, at(sLong.doc, 'word'), at(sLong.doc, 'end'))
+    expect('quote' in big).toBe(false)
+    expect(() => collabAnchor(KIND, stateOf(), 1, 2)).toThrow('not bound')
+  })
+})
+
+describe('installSuggestRemote', () => {
+  function setup(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>) {
+    const { editor, view } = fakeEditor(stateOf())
+    const timers = fakeTimers()
+    const calls: Array<{ body: CreateSuggestionBody; key: string }> = []
+    const refused: string[] = []
+    let k = 0
+    const off = installSuggestRemote(editor as never, {
+      api: {
+        create: (body, idempotencyKey) => {
+          calls.push({ body, key: idempotencyKey })
+          return create(body, idempotencyKey)
+        },
+      },
+      anchor: (_state, from, to) => ({ quote: { exact: `${from}-${to}` } }),
+      t: (k) => k,
+      onRefused: (r) => refused.push(r),
+      newKey: () => `key${++k}`,
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    })
+    const plugin = view.state.plugins[0] as unknown as {
+      props: {
+        handleTextInput: (v: unknown, f: number, t: number, x: string) => boolean
+        handleKeyDown: (v: unknown, e: Partial<KeyboardEvent>) => boolean
+        handlePaste: (v: unknown, e: { clipboardData: { getData: () => string } | null }, s: unknown) => boolean
+        handleDrop: () => boolean
+        handleDOMEvents: { blur: (v: unknown) => boolean }
+      }
+    }
+    return { editor, view, timers, calls, refused, off, plugin }
+  }
+
+  test('the shared document never changes; the draft is sent 800 ms after typing stops and goes once its marks arrive', async () => {
+    const { view, timers, calls, plugin, off } = setup(async () => ({ id: 'sug1' }))
+    const doc = view.state.doc
+    const p = at(doc, ' of inactivity')
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, p)))
+    expect(plugin.props.handleTextInput(view, p, p, 'a')).toBe(true)
+    expect(plugin.props.handleTextInput(view, p, p, 'b')).toBe(true)
+    expect(view.state.doc.eq(doc)).toBe(true)
+    expect(draftsOf(view.state)).toMatchObject([{ text: 'ab', status: 'editing' }])
+    expect(timers.pending()).toEqual([DRAFT_SEND_MS])
+    // a change made some other way (a command, a cut) is refused
+    view.dispatch(view.state.tr.insertText('nope', p))
+    expect(view.state.doc.eq(doc)).toBe(true)
+    timers.run()
+    expect(calls).toEqual([{ body: { kind: 'insert', anchor: { quote: { exact: `${p}-${p}` } }, text: 'ab' }, key: 'key2' }])
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'sending' }])
+    await settle()
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'sug1' }])
+    expect(timers.pending()).toEqual([SENT_DRAFT_MS])
+    // the server's marks arrive through the shared document
+    const marks = view.state.tr.setMeta(ySyncPluginKey, { isChangeOrigin: true })
+    proposeSuggestion(marks, { id: 'sug1', kind: 'insert', from: p, to: p, text: 'ab' })
+    view.dispatch(marks)
+    expect(suggestionsIn(view.state.doc).has('sug1')).toBe(true)
+    expect(draftsOf(view.state)).toEqual([])
+    off()
+    expect(view.state.plugins).toHaveLength(0)
+  })
+
+  test('a refused draft keeps its reason; Retry sends the same body with the same key; a lost one goes after 15 s', async () => {
+    let answer: () => Promise<{ id: string }> = () => Promise.reject(new PlatformApiError({ status: 503, code: 'unavailable', message: 'x' }))
+    const { view, timers, calls, plugin, off } = setup(() => answer())
+    const doc = view.state.doc
+    const from = at(doc, '15 minutes')
+    const to = at(doc, '15 minutes', true)
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, from, to)))
+    plugin.props.handleTextInput(view, from, to, '30 minutes')
+    plugin.props.handleDOMEvents.blur(view)
+    await settle()
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', reason: 'specs.suggestions.errors.notApplied', text: '30 minutes', from, to }])
+    expect(calls[0]!.body).toMatchObject({ kind: 'replace', text: '30 minutes' })
+    // Retry: the same body and key
+    answer = () => Promise.reject(new PlatformApiError({ status: 409, code: 'anchor_ambiguous', message: 'x', details: { count: 2 } }))
+    const draft = draftsOf(view.state)[0]!
+    expect(draft.request?.idempotencyKey).toBe(calls[0]!.key)
+    off.retry(draft.key)
+    await settle()
+    expect(calls[1]).toEqual(calls[0])
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', reason: 'specs.suggestions.errors.anchorAmbiguous' }])
+    // the document moved: the body changes, and so does the key
+    view.dispatch(view.state.tr.insertText('Z', 1).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
+    answer = async () => ({ id: 'late' })
+    off.retry(draft.key)
+    await settle()
+    expect(calls[2]!.key).not.toBe(calls[0]!.key)
+    expect(calls[2]!.body.anchor).toEqual({ quote: { exact: `${from + 1}-${to + 1}` } })
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'late' }])
+    timers.run()
+    expect(draftsOf(view.state)).toEqual([])
+  })
+
+  test('Enter is a line break in a paragraph; paste is text; a drop and formatting are refused; Escape drops the draft', () => {
+    const { view, plugin, refused } = setup(async () => ({ id: 'x' }))
+    const doc = view.state.doc
+    const p = at(doc, ' of inactivity')
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, p)))
+    const key = (k: string) => plugin.props.handleKeyDown(view, { key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })
+    expect(key('Enter')).toBe(true)
+    expect(draftsOf(view.state)).toMatchObject([{ text: '\n' }])
+    expect(plugin.props.handlePaste(view, { clipboardData: { getData: () => 'one\r\ntwo' } }, { content: { textBetween: () => '', size: 0 } })).toBe(true)
+    expect(draftsOf(view.state)).toMatchObject([{ text: '\none\ntwo' }])
+    expect(key('Escape')).toBe(true)
+    expect(draftsOf(view.state)).toEqual([])
+    expect(key('a')).toBe(false)
+    expect(plugin.props.handleDrop()).toBe(true)
+    view.dispatch(view.state.tr.addMark(p - 3, p, schema.marks[N.bold]!.create()))
+    expect(refused).toEqual(['drop', 'formatting'])
+    expect(view.state.doc.eq(doc)).toBe(true)
+    // in a heading, Enter is refused
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, 3)))
+    expect(key('Enter')).toBe(true)
+    expect(refused).toEqual(['drop', 'formatting', 'structure'])
+  })
+
+  test('an input method’s text is taken when it is done', () => {
+    const { view, plugin } = setup(async () => ({ id: 'x' }))
+    const p = at(view.state.doc, ' of inactivity')
+    view.composing = true
+    expect(plugin.props.handleTextInput(view, p, p, 'こ')).toBe(true)
+    expect(draftsOf(view.state)).toEqual([])
+    view.composing = false
+    expect(plugin.props.handleTextInput(view, p, p, 'こんにちは')).toBe(true)
+    expect(draftsOf(view.state)).toMatchObject([{ text: 'こんにちは' }])
+  })
+
+  test('a text over 64 KB is refused before it is sent; turning Suggesting off sends what was being typed', async () => {
+    const { view, plugin, calls, off, timers } = setup(async () => ({ id: 'x' }))
+    const p = at(view.state.doc, ' of inactivity')
+    plugin.props.handleTextInput(view, p, p, 'x'.repeat(64 * 1024 + 1))
+    timers.run()
+    expect(calls).toEqual([])
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', reason: 'specs.suggestions.errors.tooLong' }])
+    const q = at(view.state.doc, 'session')
+    plugin.props.handleTextInput(view, q, q, 'y')
+    off()
+    await settle()
+    expect(calls.map((c) => c.body.text)).toEqual(['y'])
+  })
+})

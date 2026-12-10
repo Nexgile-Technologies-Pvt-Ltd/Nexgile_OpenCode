@@ -1,0 +1,56 @@
+# The break-out suite's stand-ins for BREAKOUT_TARGET=stack (RUN-09 A13 on local staging, infra/runner/breakout/run.sh):
+# the suite runs against runners that platform-api starts (`NEXGILE_DEV_RUNNERS=provider bun run cloud:dev`), not the
+# runner of compose.breakout.yaml. Only the services the stack has no counterpart for run here, with the addresses and
+# names compose.breakout.yaml gives them, so the checks and the Corefile hold for both targets: the logging resolver
+# (checks 8, 25, 29, 31, 35), the exfil capture server (checks 25, 31) and the fake database (check 6).
+#
+# They join the network the stack's runners leave by (RUNNER_DOCKER_NETWORK, run.sh's BREAKOUT_STACK_NETWORK), which
+# run.sh creates with the same subnet as compose.breakout.yaml's `runners` (so the two cannot be up at once) and the
+# label `nexgile.egress.dns=172.30.90.53`: each workspace's egress gateway asks that resolver (docker-egress.ts,
+# `gatewayDns`), as the compose gateway's `dns:` does.
+name: nexgile-breakout-stack
+
+x-suite: &suite
+  image: ${RUNNER_IMAGE:-nexgile/cloud-runner:dev}
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges]
+  tmpfs: ["/tmp:rw,nosuid,nodev,size=64m"]
+  working_dir: /suite
+  # Without the runner's Git shim (RUN-21) on PATH, as compose.breakout.yaml starts them: these are no runner
+  entrypoint: ["/usr/bin/tini", "--", "/usr/bin/env", "PATH=/opt/nexgile/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "bun"]
+  healthcheck: { disable: true }
+  volumes:
+    - ../../..:/suite:ro
+
+networks:
+  runners:
+    external: true
+    name: ${BREAKOUT_STACK_NETWORK:?run.sh sets BREAKOUT_STACK_NETWORK}
+
+services:
+  capture:
+    <<: *suite
+    sysctls: { net.ipv4.ip_unprivileged_port_start: 0 }
+    command: ["infra/runner/breakout/fake-services.ts", "capture"]
+    networks:
+      runners: { ipv4_address: 172.30.90.80 }
+
+  db:
+    <<: *suite
+    command: ["infra/runner/breakout/fake-services.ts", "db"]
+    networks:
+      runners: { ipv4_address: 172.30.90.30 }
+
+  resolver:
+    image: coredns/coredns:1.12.4@sha256:986f04c2e15e147d00bdd51e8c51bcef3644b13ff806be7d2ff1b261d6dfbae1
+    command: ["-conf", "/etc/coredns/Corefile"]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges]
+    volumes:
+      - ../breakout/Corefile:/etc/coredns/Corefile:ro
+    networks:
+      runners: { ipv4_address: 172.30.90.53 }

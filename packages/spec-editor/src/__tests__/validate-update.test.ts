@@ -406,5 +406,6 @@ describe('validateUpdate reads the update, not the document', () => {
     console.log(`[spec-editor] validateUpdate of a ${update.length}-byte update on a ${markdown.length}-character document: median ${withRoom.toFixed(3)} ms with the room's document, ${alone.toFixed(3)} ms without`)
     expect(withRoom).toBeLessThan(1)
     expect(alone).toBeLessThan(1)
-  })
+    // The budget is the median above; making the 512 KB document took 5.5 s on a busy macOS runner (1.3 s usually)
+  }, 30_000)
 })

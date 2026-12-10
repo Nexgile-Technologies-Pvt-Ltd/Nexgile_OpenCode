@@ -21,6 +21,7 @@
 import type { ThreadPr, ThreadRecord } from './types.ts'
 import type { ThreadState } from './state.ts'
 import { LANDING_PROMPT_MAX, projectThreadSettings, threadLanding, type ThreadLanding } from './project-settings.ts'
+import { workItemPrBodyLine } from './work-items.ts'
 
 // ─── How threads land their work ────────────────────────────────────────────
 
@@ -45,6 +46,13 @@ export interface ThreadLandingContext {
   base: string
   landing: ThreadLanding
   landingPrompt?: string
+  /** HND-02: the PR title must start with this (`NEX-12: ` for a work item thread). */
+  titlePrefix?: string
+  /**
+   * RUN-19: who opens and merges the request: the thread with `gh` (`agent`, the default), or the app (`host`: a
+   * GitLab project on the cloud runner, where the thread has no CLI for merge requests and only pushes its branch).
+   */
+  requests?: 'agent' | 'host'
 }
 
 /** A base as `gh pr create --base` takes it: `origin/main` → `main`. */
@@ -55,7 +63,8 @@ export function prBaseBranch(base: string): string {
 const NEVER = (base: string) => `never merge a pull request on your own, never force-push, and never push to \`${base}\` or the repository's default branch`
 
 /** The rules under "## Pull requests" in a thread's first message. */
-export function threadPullRequestRules({ branch, base, landing, landingPrompt }: ThreadLandingContext): string {
+export function threadPullRequestRules({ branch, base, landing, landingPrompt, titlePrefix, requests }: ThreadLandingContext): string {
+  if (requests === 'host') return hostRequestRules({ branch, base, landing, ...(landingPrompt ? { landingPrompt } : {}) })
   const target = prBaseBranch(base)
   const when = (() => {
     switch (landing) {
@@ -73,13 +82,49 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt }:
         return '- Open a pull request when the person asks for one. You may also open one on your own for a bug fix or another concrete change, unless your task or the project instructions say otherwise (for example "only when I ask" or "draft PRs only"): then do as they say.'
     }
   })()
+  const prefix = titlePrefix?.replace(/\s+/g, ' ').trimStart()
   return [
     '## Pull requests',
     `- Your work lands through a pull request from \`${branch}\` into \`${target}\`.`,
     when,
-    `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
+    `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "${prefix ?? ''}<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
     `- Never merge a pull request on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the pull request is ready, say so and stop.`,
     '- When the person\'s message tells you to merge it (their Merge it button), merge that pull request with `gh pr merge <number>`, using a merge method the repository allows. If it cannot be merged, say why; do not force it.',
+    ...(prefix ? [`- The title of every pull request you open starts with "${prefix}", as your task says.`] : []),
+  ].join('\n')
+}
+
+/**
+ * RUN-19: the rules for a repository whose merge requests the app opens and merges (GitLab on the cloud runner): the
+ * thread pushes its branch as a command of its own; with **Open a pull request** the merge request is opened from it
+ * when the thread's turn ends with the branch pushed, titled after the thread, with its report as the description;
+ * otherwise the person opens it with **Create PR**. **Merge it** merges it in the app; the thread never merges.
+ */
+function hostRequestRules({ branch, base, landing, landingPrompt }: Pick<ThreadLandingContext, 'branch' | 'base' | 'landing' | 'landingPrompt'>): string {
+  const target = prBaseBranch(base)
+  const push = `\`git push -u origin ${branch}\``
+  const when = (() => {
+    switch (landing) {
+      case 'pr_when_asked':
+        return `- Open one only when the person asks: this project's "How threads land their work" is "Open a pull request only when I ask". When your work is ready, commit it on your branch without pushing it, and say in your report that it is ready. When the person asks for it, push with ${push}, as a command of its own: they open the merge request from your branch with Create PR on your card.`
+      case 'push_branch':
+        return `- Do not ask for a merge request: this project's "How threads land their work" is "Push the branch, no pull request". When your work is ready, commit it on your branch and push it with ${push}, as a command of its own, and say in your report that your branch is pushed. The person opens a merge request from it with Create PR on your card.`
+      case 'custom':
+        return [
+          '- How your work lands is set by the person, in their own words, as this project\'s "How threads land their work":',
+          ...(landingPrompt ?? '').split(/\r?\n/).map(line => `  > ${line}`.trimEnd()),
+          `  Do as it says, within the other rules here: whatever it says, ${NEVER(target)}. Where it asks for a merge request, push your branch: the person opens it with Create PR on your card.`,
+        ].join('\n')
+      default:
+        return `- When your work is ready for review, commit it and push with ${push}, as a command of its own: when your turn ends with your branch pushed, the merge request is opened from it, titled after your task, with your report as its description. Push each later commit the same way (\`git push origin ${branch}\`): it updates the same merge request.`
+    }
+  })()
+  return [
+    '## Pull requests',
+    `- Your work lands through a merge request from \`${branch}\` into \`${target}\` on this repository's GitLab. You do not open, edit or merge it yourself: there is no \`gh\` or \`glab\` for it here, and none is needed.`,
+    when,
+    `- Never merge on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the merge request is ready, say so and stop.`,
+    '- The person merges it with Merge it on your card; the app does it, never you.',
   ].join('\n')
 }
 
@@ -88,8 +133,11 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt }:
  * that reads the message's start and end sees it. Undefined for **only when I ask**: a thread then
  * opens one only when asked, which the ask says.
  */
-export function threadLandingReminder({ landing, landingPrompt }: Pick<ThreadLandingContext, 'landing' | 'landingPrompt'>): string | undefined {
+export function threadLandingReminder({ landing, landingPrompt, requests }: Pick<ThreadLandingContext, 'landing' | 'landingPrompt' | 'requests'>): string | undefined {
   const never = 'Never merge a pull request on your own, never force-push, and never push to the base branch or the repository\'s default branch.'
+  if (requests === 'host' && landing === 'pr') {
+    return `How your work lands, as this project's "How threads land their work" says: "Open a pull request". When your work is ready, push your branch as a command of its own: the merge request is opened from it when your turn ends. ${never}`
+  }
   switch (landing) {
     case 'pr':
       return `How your work lands, as this project's "How threads land their work" says: "Open a pull request". Open one when the person asks for one, and on your own for a bug fix or another concrete change, unless your task or the project instructions say otherwise, as the rules under Pull requests say. ${never}`
@@ -146,9 +194,24 @@ export function threadPrButtons({ state, pr, branch, pushed }: ThreadPrButtonsIn
   return buttons
 }
 
-/** The instruction a button sends the thread, as the person's message. */
-export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, 'number'>, base: string | undefined): string | undefined {
+/**
+ * The instruction a button sends the thread, as the person's message. RUN-19: for a merge request the app opens
+ * (`requests: 'host'`) the words name it `!<number>` and no `gh`; Merge it sends nothing (the app merges).
+ */
+export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, 'number'>, base: string | undefined, requests: 'agent' | 'host' = 'agent'): string | undefined {
   const into = base ? `\`${prBaseBranch(base)}\`` : 'its base branch'
+  if (requests === 'host') {
+    switch (action) {
+      case 'resolve_conflicts':
+        return `Resolve the merge conflicts on merge request !${pr.number}: merge ${into} into your branch, fix the conflicts, run the checks again and push. Never rebase or force-push.`
+      case 'fix_ci':
+        return `Fix the failing pipeline of merge request !${pr.number}: run the project's checks here, find why they fail, fix the cause and push. You cannot read the pipeline's logs from here: if the failure is not reproduced here, say what you tried.`
+      case 'address_comments':
+        return `Address the review comments on merge request !${pr.number}: make each clear fix and push it, and ask me about any comment that is ambiguous or would change the design before you act on it.`
+      default:
+        return undefined
+    }
+  }
   switch (action) {
     case 'resolve_conflicts':
       return `Resolve the merge conflicts on pull request #${pr.number}: merge ${into} into your branch, fix the conflicts, run the checks again and push. Never rebase or force-push.`
@@ -163,21 +226,51 @@ export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, '
   }
 }
 
-/** The body **Create PR** writes: the thread's last summary, and that Nexgile OpenCode opened it. */
-export function threadPrBody(thread: Pick<ThreadRecord, 'title' | 'lastReport'>): string {
+/**
+ * The body **Create PR** writes: the thread's last summary, the work item it works on (HND-02), and that Nexgile
+ * OpenCode opened it.
+ */
+export function threadPrBody(thread: Pick<ThreadRecord, 'title' | 'lastReport'> & Partial<Pick<ThreadRecord, 'workItem'>>): string {
   const summary = thread.lastReport?.report.summary.trim()
-  return [summary, `Opened by Nexgile OpenCode from the thread "${thread.title}".`].filter(Boolean).join('\n\n')
+  return [summary, thread.workItem ? workItemPrBodyLine(thread.workItem) : undefined, `Opened by Nexgile OpenCode from the thread "${thread.title}".`].filter(Boolean).join('\n\n')
 }
 
-/** `owner/name` from a PR's address, on github.com or a GitHub Enterprise host. */
+/** RUN-19: a GitLab merge request's address: `https://<host>[/<sub-path>]/<group>[/<subgroup>…]/<project>/-/merge_requests/<iid>`. */
+const MERGE_REQUEST_URL = /^https?:\/\/[^/\s]+((?:\/[^/\s]+)+?)\/-\/merge_requests\/(\d+)(?:[/?#]\S*)?$/
+
+/** RUN-19: whether a request's address is a GitLab merge request's (its card says `!<iid>`). */
+export function isMergeRequestUrl(url: string): boolean {
+  return MERGE_REQUEST_URL.test(url)
+}
+
+/**
+ * RUN-19: the card's names for a request by its address: "!12" and "Merge request !12" for a GitLab merge request,
+ * else "#12" and "Pull request #12" (each with `{{pr}}`; the badge with `{{badge}}` too).
+ */
+export function threadPrLabelKeys(url: string | undefined): {
+  badge: 'threads.pr.badge.mrWithNumber' | 'threads.pr.badge.withNumber'
+  title: 'threads.pr.mrTitle' | 'threads.pr.title'
+} {
+  return url && isMergeRequestUrl(url)
+    ? { badge: 'threads.pr.badge.mrWithNumber', title: 'threads.pr.mrTitle' }
+    : { badge: 'threads.pr.badge.withNumber', title: 'threads.pr.title' }
+}
+
+/**
+ * `owner/name` from a PR's address, on github.com or a GitHub Enterprise host; RUN-19: a GitLab merge request's
+ * project path (`group/sub/project`), which on a server installed under a sub-path starts with it (the runner keeps
+ * the project's own path on the record instead).
+ */
 export function prRepoOf(url: string): string | undefined {
   const match = /^https:\/\/[^/]+\/([^/]+)\/([^/]+)\/pull\/\d+/.exec(url)
-  return match ? `${match[1]}/${match[2]}` : undefined
+  if (match) return `${match[1]}/${match[2]}`
+  const mr = MERGE_REQUEST_URL.exec(url)
+  return mr ? mr[1]!.slice(1) : undefined
 }
 
-/** Only an https address of a pull request is opened from a card. */
+/** Only an https address of a pull request (or, RUN-19, of a GitLab merge request) is opened from a card. */
 export function isPrAddress(url: string): boolean {
-  return /^https:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/\d+(?:[/?#]\S*)?$/.test(url)
+  return /^https:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/\d+(?:[/?#]\S*)?$/.test(url) || (url.startsWith('https://') && MERGE_REQUEST_URL.test(url) && !/\/\.\.?(?:\/|$)/.test(url))
 }
 
 const PR_STATE_KEYS: Record<ThreadPr['state'], string> = {

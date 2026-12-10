@@ -1,0 +1,486 @@
+/**
+ * SPC-11 steps 3 and 7: the table's data with a fake client: pages per section, groups read lazily, live changes put
+ * in place, edits shown at once and rolled back on failure ("not saved" with Try again, a 409 shows the other change),
+ * a write with no answer in time, and bulk edits with their idempotency key.
+ */
+import { describe, expect, test } from 'bun:test'
+import { PlatformApiError, type WorkItemListItem } from '@nexgile/platform-client'
+import { failureKind, staleKeys, TableStore, TABLE_PAGE, type TableClient, type TableQuery } from '../model/table-store'
+import { NONE } from '../model/sections'
+
+const ORG = '00000000-0000-4000-8000-0000000000a1'
+const PROJECT = '00000000-0000-4000-8000-000000000501'
+
+const item = (n: number, more: Partial<WorkItemListItem> = {}): WorkItemListItem => ({
+  id: `id-${n}`,
+  key: `NEX-${n}`,
+  number: n,
+  projectId: PROJECT,
+  version: 1,
+  updatedAt: '2026-12-01T10:00:00.000Z',
+  title: `Item ${n}`,
+  status: 'ready',
+  ...more,
+})
+
+interface Call {
+  id: string
+  input: { params?: Record<string, unknown>; query?: Record<string, unknown>; body?: Record<string, unknown> }
+  opts?: { signal?: AbortSignal; idempotencyKey?: string }
+}
+
+/** A client answering from `answer` (a function per route); every call is kept. */
+function fakeClient(answer: (call: Call) => unknown): { client: TableClient; calls: Call[] } {
+  const calls: Call[] = []
+  const client = {
+    call: (id: string, input: Call['input'], opts?: Call['opts']) => {
+      const call = { id, input, ...(opts ? { opts } : {}) }
+      calls.push(call)
+      try {
+        return Promise.resolve(answer(call))
+      } catch (error) {
+        return Promise.reject(error)
+      }
+    },
+  } as unknown as TableClient
+  return { client, calls }
+}
+
+const err = (status: number, code: string, details?: unknown) => new PlatformApiError({ status, code: code as never, message: 'x', ...(details ? { details } : {}) })
+const flush = () => new Promise((r) => setTimeout(r, 0))
+const keys = (store: TableStore, section = '') => store.getSnapshot().sections.find((s) => s.id === section)?.items.map((i) => i.key)
+
+const Q: TableQuery = { filters: {}, sort: [], group: null, fields: ['status', 'title'] }
+
+describe('reading', () => {
+  test('not grouped: one section, 200 at a time with the columns asked for; the next page with the cursor', async () => {
+    const { client, calls } = fakeClient((c) => (c.input.query?.cursor ? { items: [item(3)], nextCursor: null } : { items: [item(1), item(2)], nextCursor: 'c2' }))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    expect(store.getSnapshot().status).toBe('loading')
+    await flush()
+    expect(calls[0]).toEqual({ id: 'specs.workItems.list', input: { params: { orgId: ORG, projectId: PROJECT }, query: { fields: ['status', 'title'], limit: TABLE_PAGE } } })
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-2'])
+    expect(store.getSnapshot().sections[0]!.complete).toBe(false)
+    await store.loadMore('')
+    expect(calls[1]!.input.query).toMatchObject({ cursor: 'c2' })
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    expect(store.getSnapshot().sections[0]!.complete).toBe(true)
+    // the same query again reads nothing
+    store.setQuery({ ...Q, filters: {} }, new Set())
+    expect(calls).toHaveLength(2)
+  })
+
+  test('grouped: counts first, then the open groups with their value; folded and empty groups read nothing until opened', async () => {
+    const { client, calls } = fakeClient((c) => {
+      if (c.id === 'specs.workItems.groups') return { groupBy: 'assignee', total: 5, truncated: false, groups: [{ value: 'u1', name: 'Ann', count: 2 }, { value: 'u2', name: 'Bo', count: 0 }, { value: null, name: null, count: 3 }] }
+      const who = (c.input.query?.assignee as string[])[0]
+      return who === 'u1' ? { items: [item(1, { assigneeId: 'u1' }), item(2, { assigneeId: 'u1' })], nextCursor: null } : { items: [item(3), item(4), item(5)], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery({ ...Q, filters: { status: ['ready'] }, group: 'assignee' }, new Set([NONE]))
+    await flush()
+    expect(calls.map((c) => c.id)).toEqual(['specs.workItems.groups', 'specs.workItems.list'])
+    expect(calls[0]!.input.query).toEqual({ status: ['ready'], groupBy: 'assignee' })
+    // the group's field is asked for, so an edited item can be told where it belongs
+    expect(calls[1]!.input.query).toMatchObject({ status: ['ready'], assignee: ['u1'], fields: ['assigneeId', 'status', 'title'] })
+    expect(store.getSnapshot().total).toBe(5)
+    expect(store.getSnapshot().sections.map((s) => [s.id, s.items.length, s.complete, s.collapsed])).toEqual([
+      ['u1', 2, true, false],
+      ['u2', 0, true, false],
+      [NONE, 0, false, true],
+    ])
+    store.setQuery({ ...Q, filters: { status: ['ready'] }, group: 'assignee' }, new Set())
+    await store.loadMore(NONE)
+    expect(calls[2]!.input.query).toMatchObject({ assignee: ['none'] })
+    expect(keys(store, NONE)).toEqual(['NEX-3', 'NEX-4', 'NEX-5'])
+  })
+
+  test('a first read that fails shows the error; a quiet read again that fails keeps the rows', async () => {
+    let fail = true
+    const { client } = fakeClient(() => {
+      if (fail) throw err(503, 'unavailable')
+      return { items: [item(1)], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    expect(store.getSnapshot().status).toBe('error')
+    fail = false
+    await store.refresh()
+    expect(keys(store)).toEqual(['NEX-1'])
+    fail = true
+    await store.refresh()
+    expect(store.getSnapshot().status).toBe('ready')
+    expect(keys(store)).toEqual(['NEX-1'])
+  })
+
+  test('"My work" reads its own route', async () => {
+    const { client, calls } = fakeClient(() => ({ items: [], nextCursor: null }))
+    const store = new TableStore(client, { orgId: ORG, projectId: null })
+    store.setQuery({ ...Q, group: 'status' }, new Set())
+    await flush()
+    expect(calls.map((c) => [c.id, c.input.params])).toEqual([['specs.workItems.myWork', { orgId: ORG }]])
+  })
+})
+
+describe('live changes', () => {
+  test('changed items are read with their ids and the view\'s filters, then move to their group and place; counts follow', async () => {
+    let phase: 'first' | 'after' = 'first'
+    const { client, calls } = fakeClient((c) => {
+      if (c.id === 'specs.workItems.groups')
+        return { groupBy: 'status', total: 3, truncated: false, groups: phase === 'first' ? [{ value: 'ready', name: null, count: 2 }, { value: 'in_progress', name: null, count: 1 }] : [{ value: 'ready', name: null, count: 1 }, { value: 'in_progress', name: null, count: 2 }] }
+      if (c.input.query?.id) return { items: [item(1, { status: 'in_progress' })], nextCursor: null }
+      const s = (c.input.query?.status as string[])[0]
+      return s === 'ready' ? { items: [item(1), item(2)], nextCursor: null } : { items: [item(3, { status: 'in_progress' })], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery({ ...Q, group: 'status' }, new Set())
+    await flush()
+    phase = 'after'
+    await store.recheck(new Set(['id-1']))
+    const read = calls.find((c) => c.input.query?.id)!
+    expect(read.input.query).toMatchObject({ id: ['id-1'], limit: 50 })
+    expect(read.input.query?.status).toBeUndefined()
+    expect(keys(store, 'ready')).toEqual(['NEX-2'])
+    expect(keys(store, 'in_progress')).toEqual(['NEX-1', 'NEX-3'])
+    expect(store.getSnapshot().sections.map((s) => s.count)).toEqual([1, 2])
+  })
+
+  test('an item that no longer matches leaves; more than 50 at once reads from the top', async () => {
+    const { client, calls } = fakeClient((c) => (c.input.query?.id ? { items: [], nextCursor: null } : { items: [item(1), item(2)], nextCursor: null }))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    await store.recheck(new Set(['id-2']))
+    expect(keys(store)).toEqual(['NEX-1'])
+    const before = calls.length
+    await store.recheck(new Set(Array.from({ length: 51 }, (_, i) => `id-${i}`)))
+    expect(calls.length).toBe(before + 1)
+    expect(calls.at(-1)!.input.query?.id).toBeUndefined()
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-2'])
+  })
+})
+
+describe('edits', () => {
+  test('shown at once, sent with the version read, replaced by the answer', async () => {
+    let release: (v: unknown) => void = () => {}
+    const { client, calls } = fakeClient((c) => {
+      if (c.id === 'specs.workItems.update') return new Promise((r) => (release = r))
+      return { items: [item(1, { priority: 'low' })], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    const saved = store.edit('id-1', { priority: 'high' }, { priority: 'high' })
+    expect(store.getSnapshot().sections[0]!.items[0]!.priority).toBe('high')
+    expect(store.getSnapshot().saving.has('id-1')).toBe(true)
+    expect(calls.at(-1)).toMatchObject({ id: 'specs.workItems.update', input: { params: { orgId: ORG, key: 'NEX-1' }, body: { priority: 'high', version: 1 } } })
+    release({ ...item(1), priority: 'high', version: 2, links: [] })
+    expect(await saved).toBe(true)
+    expect(store.getSnapshot().sections[0]!.items[0]).toMatchObject({ priority: 'high', version: 2 })
+    expect(store.getSnapshot().sections[0]!.items[0]).not.toHaveProperty('links')
+    expect(store.getSnapshot().saving.size).toBe(0)
+  })
+
+  test('a 503 puts the row back and keeps the change for Try again, which sends it again', async () => {
+    let down = true
+    const { client, calls } = fakeClient((c) => {
+      if (c.id === 'specs.workItems.update') {
+        if (down) throw err(503, 'unavailable')
+        return { ...item(1), status: 'in_review', version: 2 }
+      }
+      // the read again after the save gives the stored item
+      if (c.input.query?.id && !down) return { items: [item(1, { status: 'in_review', version: 2 })], nextCursor: null }
+      return { items: [item(1)], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    expect(await store.edit('id-1', { status: 'in_review' }, { status: 'in_review' })).toBe(false)
+    const failed = store.getSnapshot()
+    expect(failed.sections[0]!.items[0]!.status).toBe('ready')
+    expect(failed.failure).toMatchObject({ kind: 'notSaved', keys: ['NEX-1'] })
+    down = false
+    failed.failure!.retry!()
+    await flush()
+    await flush()
+    expect(calls.filter((c) => c.id === 'specs.workItems.update')).toHaveLength(2)
+    expect(store.getSnapshot().failure).toBeNull()
+    expect(store.getSnapshot().sections[0]!.items[0]).toMatchObject({ status: 'in_review', version: 2 })
+  })
+
+  test('a 409 puts the row back, reads the other person\'s change and offers no retry; a 422 says why', async () => {
+    const { client, calls } = fakeClient((c) => {
+      if (c.id === 'specs.workItems.update') throw (c.input.body?.status === 'blocked' ? err(422, 'blocked_reason_required') : err(409, 'version_conflict'))
+      if (c.input.query?.id) return { items: [item(1, { title: 'Theirs', version: 3 })], nextCursor: null }
+      return { items: [item(1)], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    await store.edit('id-1', { title: 'Mine' }, { title: 'Mine' })
+    expect(store.getSnapshot().failure).toMatchObject({ kind: 'conflict', retry: null })
+    await flush()
+    expect(calls.some((c) => (c.input.query?.id as string[] | undefined)?.[0] === 'id-1')).toBe(true)
+    expect(store.getSnapshot().sections[0]!.items[0]).toMatchObject({ title: 'Theirs', version: 3 })
+    await store.edit('id-1', { status: 'blocked' }, { status: 'blocked' })
+    expect(store.getSnapshot().failure).toMatchObject({ kind: 'refused', retry: null })
+    expect(store.getSnapshot().sections[0]!.items[0]!.status).toBe('ready')
+  })
+
+  test('no answer within the time allowed is "not saved", and nothing is left half-changed', async () => {
+    const { client } = fakeClient((c) => {
+      if (c.id === 'specs.workItems.update') {
+        const signal = c.opts?.signal
+        return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))
+      }
+      return { items: [item(1)], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT }, { writeTimeoutMs: 10 })
+    store.setQuery(Q, new Set())
+    await flush()
+    expect(await store.edit('id-1', { dueDate: '2027-01-05' }, { dueDate: '2027-01-05' })).toBe(false)
+    expect(store.getSnapshot().failure?.kind).toBe('notSaved')
+    expect(store.getSnapshot().sections[0]!.items[0]!.dueDate).toBeUndefined()
+  })
+})
+
+describe('bulk edits', () => {
+  test('the items with their versions and one idempotency key, which Try again sends again', async () => {
+    let down = true
+    const { client, calls } = fakeClient((c) => {
+      if (c.id === 'specs.workItems.bulk') {
+        if (down) throw err(503, 'unavailable')
+        return { changed: 2, items: [] }
+      }
+      return { items: [item(1), item(2, { version: 4 })], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    expect(await store.bulk(['id-1', 'id-2'], { assignee: null, priority: 'high' })).toBe(false)
+    const first = calls.find((c) => c.id === 'specs.workItems.bulk')!
+    expect(first.input.body).toEqual({ items: [{ key: 'NEX-1', version: 1 }, { key: 'NEX-2', version: 4 }], set: { assignee: null, priority: 'high' } })
+    expect(first.opts?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
+    down = false
+    store.getSnapshot().failure!.retry!()
+    await flush()
+    const sent = calls.filter((c) => c.id === 'specs.workItems.bulk')
+    expect(sent).toHaveLength(2)
+    expect(sent[1]!.opts?.idempotencyKey).toBe(first.opts!.idempotencyKey!)
+    expect(store.getSnapshot().failure).toBeNull()
+  })
+
+  test('a 409 names the stale keys and reads them again; "My work" has no bulk edit', async () => {
+    const { client } = fakeClient((c) => {
+      if (c.id === 'specs.workItems.bulk') throw err(409, 'version_conflict', { stale: [{ key: 'NEX-2', version: 5 }] })
+      return { items: [item(1), item(2)], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    await store.bulk(['id-1', 'id-2'], { status: 'done' })
+    expect(store.getSnapshot().failure).toMatchObject({ kind: 'conflict', keys: ['NEX-2'] })
+    const mine = new TableStore(client, { orgId: ORG, projectId: null })
+    mine.setQuery(Q, new Set())
+    await flush()
+    expect(await mine.bulk(['id-1'], { status: 'done' })).toBe(false)
+  })
+
+  test('which failures are "not saved"', () => {
+    expect(failureKind(err(503, 'unavailable'))).toBe('notSaved')
+    expect(failureKind(err(0, 'network'))).toBe('notSaved')
+    expect(failureKind(Object.assign(new Error('t'), { code: 'timeout' }))).toBe('notSaved')
+    expect(failureKind(err(409, 'version_conflict'))).toBe('conflict')
+    expect(failureKind(err(403, 'forbidden'))).toBe('refused')
+    expect(failureKind(err(401, 'unauthenticated'))).toBe('refused')
+    expect(staleKeys(err(409, 'version_conflict', { stale: [{ key: 'NEX-1', version: 2 }, { nope: 1 }] }))).toEqual(['NEX-1'])
+  })
+})
+
+describe('board moves', () => {
+  /** A board whose server holds the items (a move's answer is stored; the read again by id gives what is stored). */
+  const board = (answerMove: (c: Call) => unknown) => {
+    const stored = new Map([item(1), item(2), item(3), item(4, { status: 'in_review' })].map((i) => [i.id, i]))
+    const fake = fakeClient((c) => {
+      if (c.id === 'specs.workItems.groups') return { groupBy: 'status', total: 4, truncated: false, groups: [{ value: 'ready', name: null, count: 3 }, { value: 'in_review', name: null, count: 1 }] }
+      if (c.id === 'specs.workItems.move') {
+        const answer = answerMove(c) as WorkItemListItem | Promise<WorkItemListItem>
+        return Promise.resolve(answer).then((a) => {
+          stored.set(a.id, a)
+          return a
+        })
+      }
+      const ids = c.input.query?.id as string[] | undefined
+      if (ids) return { items: ids.map((id) => stored.get(id)).filter((i) => i !== undefined), nextCursor: null }
+      const status = (c.input.query?.status as string[] | undefined)?.[0]
+      return { items: [...stored.values()].filter((i) => i.status === status), nextCursor: null }
+    })
+    return { ...fake, stored }
+  }
+  const BQ: TableQuery = { filters: {}, sort: ['order'], group: 'status', fields: ['status', 'title', 'orderKey'] }
+
+  test('a card dropped into another column shows there at once, and is sent with its version, its neighbours and the field', async () => {
+    let answered: (v: unknown) => void = () => {}
+    const { client, calls } = board(() => new Promise((r) => (answered = r)))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT }, { pageSize: 50, firstSections: 30 })
+    store.setQuery(BQ, new Set())
+    await flush()
+    expect(calls.find((c) => c.id === 'specs.workItems.list')!.input.query).toMatchObject({ limit: 50, sort: ['order'] })
+    const done = store.move('id-1', { sectionId: 'in_review', value: 'in_review', name: null, index: 0 }, { status: 'in_review' }, { status: 'in_review' }, 'key-1')
+    // shown before the answer: gone from Ready, first in In review
+    expect(keys(store, 'ready')).toEqual(['NEX-2', 'NEX-3'])
+    expect(keys(store, 'in_review')).toEqual(['NEX-1', 'NEX-4'])
+    expect(store.getSnapshot().saving.has('id-1')).toBe(true)
+    const move = calls.find((c) => c.id === 'specs.workItems.move')!
+    expect(move.input).toEqual({ params: { orgId: ORG, key: 'NEX-1' }, body: { version: 1, before: 'NEX-4', status: 'in_review' } })
+    expect(move.opts?.idempotencyKey).toBe('key-1')
+    answered({ ...item(1), status: 'in_review', version: 2 })
+    expect(await done).toBe(true)
+    expect(store.getSnapshot().sections.find((s) => s.id === 'in_review')!.items[0]).toMatchObject({ key: 'NEX-1', version: 2 })
+    expect(store.getSnapshot().saving.size).toBe(0)
+  })
+
+  test('a reorder in its column sends both neighbours', async () => {
+    const { client, calls } = board(() => ({ ...item(3), version: 2 }))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    await store.move('id-3', { sectionId: 'ready', value: 'ready', name: null, index: 1 }, {}, {})
+    expect(calls.find((c) => c.id === 'specs.workItems.move')!.input.body).toEqual({ version: 1, after: 'NEX-1', before: 'NEX-2' })
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3', 'NEX-2'])
+  })
+
+  test('a reorder reads its column again: when the server gave every card a key (none had one), the card stays where it was dropped', async () => {
+    const { client, calls, stored } = board(() => {
+      // the server's spread: every card of the project gets a key, in today's order with the moved card in its place
+      stored.set('id-1', { ...stored.get('id-1')!, orderKey: 'a0' })
+      stored.set('id-2', { ...stored.get('id-2')!, orderKey: 'a2' })
+      return { ...item(3), orderKey: 'a1', version: 2 }
+    })
+    stored.set('id-4', { ...stored.get('id-4')!, orderKey: 'a3' })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    await store.move('id-3', { sectionId: 'ready', value: 'ready', name: null, index: 1 }, {}, {})
+    await flush()
+    const reread = calls.filter((c) => c.id === 'specs.workItems.list' && c.input.query?.id).at(-1)!
+    expect([...(reread.input.query!.id as string[])].sort()).toEqual(['id-1', 'id-2', 'id-3'])
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3', 'NEX-2'])
+    expect(store.getSnapshot().sections.find((s) => s.id === 'ready')!.items.map((i) => i.orderKey)).toEqual(['a0', 'a1', 'a2'])
+  })
+
+  test("someone else's first reorder (a card read again comes with a key, the others were read without) reads the board again", async () => {
+    const { client, calls, stored } = board(() => item(1))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    // on the server: NEX-3 put between NEX-1 and NEX-2, so every card got a key
+    const spread = [item(1, { orderKey: 'a0' }), item(3, { orderKey: 'a1', version: 2 }), item(2, { orderKey: 'a2' }), item(4, { status: 'in_review', orderKey: 'a3' })]
+    stored.clear()
+    for (const i of spread) stored.set(i.id, i)
+    const before = calls.length
+    await store.recheck(new Set(['id-3']))
+    await flush()
+    // a read of each open column from the top, not only NEX-3 put among keys the board does not have
+    expect(calls.slice(before).some((c) => c.id === 'specs.workItems.list' && !c.input.query?.id)).toBe(true)
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3', 'NEX-2'])
+  })
+
+  test('a 503 puts the card back in its column and place, and Try again sends the same move with the same key', async () => {
+    let down = true
+    const { client, calls } = board(() => {
+      if (down) throw err(503, 'unavailable')
+      return { ...item(2), status: 'in_review', version: 2 }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    expect(await store.move('id-2', { sectionId: 'in_review', value: 'in_review', name: null, index: 1 }, { status: 'in_review' }, { status: 'in_review' }, 'key-2')).toBe(false)
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    expect(keys(store, 'in_review')).toEqual(['NEX-4'])
+    expect(store.getSnapshot().sections.find((s) => s.id === 'ready')!.items[1]!.status).toBe('ready')
+    const failure = store.getSnapshot().failure!
+    expect(failure).toMatchObject({ kind: 'notSaved', keys: ['NEX-2'], withChildren: null })
+    down = false
+    failure.retry!()
+    await flush()
+    const moves = calls.filter((c) => c.id === 'specs.workItems.move')
+    expect(moves).toHaveLength(2)
+    expect(moves[1]!.opts?.idempotencyKey).toBe('key-2')
+    expect(moves[1]!.input.body).toEqual(moves[0]!.input.body)
+    expect(moves[1]!.input.body).toMatchObject({ after: 'NEX-4', status: 'in_review' })
+    expect(keys(store, 'in_review')?.sort()).toEqual(['NEX-2', 'NEX-4'])
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3'])
+  })
+
+  test('a 409 (someone moved it first) puts it back and reads where their move put it', async () => {
+    const { client, calls, stored } = board(() => {
+      throw err(409, 'version_conflict')
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    // the other person's move, stored after this board read NEX-1
+    stored.set('id-1', item(1, { status: 'in_review', version: 2 }))
+    await store.move('id-1', { sectionId: 'done', value: 'done', name: null, index: 0 }, { status: 'done' }, { status: 'done' })
+    expect(store.getSnapshot().failure).toMatchObject({ kind: 'conflict', retry: null })
+    await flush()
+    await flush()
+    expect(calls.some((c) => (c.input.query?.id as string[] | undefined)?.[0] === 'id-1')).toBe(true)
+    // the stored item is in In review (the other person's move)
+    expect(keys(store, 'ready')).toEqual(['NEX-2', 'NEX-3'])
+    expect(keys(store, 'in_review')).toContain('NEX-1')
+  })
+
+  test('Canceled with open sub-tasks is refused with their keys; the failure offers to cancel them too, which sends children', async () => {
+    const { client, calls } = board((c) => {
+      if (!c.input.body?.children) throw err(409, 'conflict', { reason: 'has_children', children: ['NEX-7'] })
+      return { ...item(1), status: 'canceled', version: 2 }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    await store.move('id-1', { sectionId: 'canceled', value: 'canceled', name: null, index: 0 }, { status: 'canceled' }, { status: 'canceled' })
+    const failure = store.getSnapshot().failure!
+    expect(failure.kind).toBe('refused')
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    failure.withChildren!()
+    await flush()
+    expect(calls.filter((c) => c.id === 'specs.workItems.move').map((c) => c.input.body?.children)).toEqual([undefined, true])
+    expect(store.getSnapshot().failure).toBeNull()
+  })
+})
+
+describe('extra filters and every page', () => {
+  test("the view's own query gets the extra filter (the roadmap's window); it changes the query, so it reads again", async () => {
+    const { client, calls } = fakeClient(() => ({ items: [item(1)], nextCursor: null }))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery({ ...Q, filters: { status: ['ready'] }, extra: { dates: '2026-11-01..2027-07-31' } }, new Set())
+    await flush()
+    expect(calls[0]!.input.query).toMatchObject({ status: ['ready'], dates: '2026-11-01..2027-07-31' })
+    store.setQuery({ ...Q, filters: { status: ['ready'] }, extra: { dates: '2027-03-01..2027-11-30' } }, new Set())
+    await flush()
+    expect(calls).toHaveLength(2)
+    expect(calls[1]!.input.query).toMatchObject({ dates: '2027-03-01..2027-11-30' })
+    // the roadmap's Unscheduled list: the items without dates
+    store.setQuery({ ...Q, extra: { dated: false } }, new Set())
+    await flush()
+    expect(calls[2]!.input.query).toMatchObject({ dated: false })
+  })
+
+  test('readAll reads page after page until the end', async () => {
+    const { client, calls } = fakeClient((c) => {
+      const page = Number(c.input.query?.cursor ?? 0)
+      return { items: [item(page * 2 + 1), item(page * 2 + 2)], nextCursor: page < 2 ? String(page + 1) : null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT }, { readAll: true })
+    store.setQuery(Q, new Set())
+    for (let i = 0; i < 6; i++) await flush()
+    expect(calls).toHaveLength(3)
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-2', 'NEX-3', 'NEX-4', 'NEX-5', 'NEX-6'])
+    expect(store.getSnapshot().sections[0]!.complete).toBe(true)
+  })
+})

@@ -1,0 +1,219 @@
+/**
+ * The "Pull requests" tab of a project's settings (SPC-12 step 8): the three switches (items move with their pull
+ * requests; Done on merge; the PR comment, with the note that it sends item keys and titles to GitHub), when the last
+ * GitHub delivery arrived, and each connected repository with whether the comment can be posted there and Re-scan
+ * (its open pull requests and those merged in the last 30 days read again, once per 10 minutes).
+ *
+ * The switches need `project.manage` (shown read-only otherwise); Re-scan needs `repositories.manage`. A switch saves
+ * when it is pressed and goes back if the save fails.
+ */
+import { useCallback, useEffect, useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ProjectSettings, PrSyncSettings, SpecProjectDetail } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { codeOf, retryAfterOf } from '../../shell/errors'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectAllows } from '../permissions'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { rescanWaitMinutes } from './model'
+
+const SWITCHES = [
+  { key: 'moveItems', label: 'specs.prs.settings.moveItems', hint: 'specs.prs.settings.moveItemsHint' },
+  { key: 'doneOnMerge', label: 'specs.prs.settings.doneOnMerge', hint: 'specs.prs.settings.doneOnMergeHint' },
+  { key: 'commentOnPr', label: 'specs.prs.settings.commentOnPr', hint: 'specs.prs.settings.commentOnPrHint' },
+] as const satisfies readonly { key: keyof PrSyncSettings; label: string; hint: string }[]
+
+/** The words of a failed settings or re-scan call. */
+export function prSettingsProblem(error: unknown): SpecsProblem {
+  if (codeOf(error) === 'rescan_too_soon') return { key: 'specs.prs.errors.rescanTooSoon', values: { minutes: rescanWaitMinutes(retryAfterOf(error, 600)) } }
+  return specsProblem(error)
+}
+
+export interface PullRequestSettingsViewProps {
+  settings: ProjectSettings
+  canManage: boolean
+  canRescan: boolean
+  now: number
+  busy?: boolean
+  /** The repository whose re-scan was just queued. */
+  rescanned?: string | null
+  problem?: SpecsProblem | null
+  onToggle(key: keyof PrSyncSettings, on: boolean): void
+  onRescan(repositoryId: string): void
+}
+
+function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: string; name: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; note?: string | null }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-hint`}
+          disabled={disabled}
+          onClick={() => onChange(!on)}
+          data-pr-setting={name}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+        >
+          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+        </button>
+        <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
+      </div>
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{hint}</p>
+      {note && <p className="text-label-sm text-foreground/70" data-pr-privacy-note="">{note}</p>}
+    </div>
+  )
+}
+
+export function PullRequestSettingsView({ settings, canManage, canRescan, now, busy = false, rescanned = null, problem = null, onToggle, onRescan }: PullRequestSettingsViewProps) {
+  const { t, i18n } = useTranslation()
+  const uid = useId()
+  const locale = i18n.language || 'en'
+  const { prSync, pullRequests } = settings
+  const last = pullRequests.lastDeliveryAt ? relativeTime(pullRequests.lastDeliveryAt, now, locale) : null
+  const noComment = pullRequests.repositories.filter(r => !r.removed && !r.canComment)
+  return (
+    <div className="flex flex-col gap-6" data-pr-settings="">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-label-lg font-semibold">{t('specs.prs.settings.title')}</h2>
+        <p className="text-label-sm text-foreground/70">{t('specs.prs.settings.description')}</p>
+      </div>
+      <SpecsProblemNotice problem={problem} />
+      <section aria-label={t('specs.prs.settings.switches')} className="flex max-w-xl flex-col gap-4">
+        {SWITCHES.map(s => (
+          <Switch
+            key={s.key}
+            id={`${uid}-${s.key}`}
+            name={s.key}
+            on={prSync[s.key]}
+            label={t(s.label)}
+            hint={t(s.hint)}
+            disabled={!canManage || busy}
+            onChange={on => onToggle(s.key, on)}
+            note={s.key === 'commentOnPr' ? t('specs.prs.settings.commentPrivacy') : null}
+          />
+        ))}
+        {prSync.commentOnPr && noComment.length > 0 && (
+          <Notice tone="info">
+            <span data-pr-no-comment="">{t('specs.prs.settings.noCommentPermission', { repositories: noComment.map(r => r.fullName).join(', ') })}</span>
+          </Notice>
+        )}
+        {!canManage && <p className="text-label-sm text-foreground/70" data-pr-read-only="">{t('specs.prs.settings.readOnly')}</p>}
+      </section>
+      <section aria-labelledby={`${uid}-repos`} className="flex flex-col gap-3">
+        <h3 id={`${uid}-repos`} className="text-label font-semibold">{t('specs.prs.settings.repositories')}</h3>
+        <p className="text-label-sm text-foreground/70" data-pr-last-delivery={pullRequests.lastDeliveryAt ?? ''}>
+          {last && pullRequests.lastDeliveryAt ? t('specs.prs.settings.lastDelivery', { when: last }) : t('specs.prs.settings.noDelivery')}
+        </p>
+        {pullRequests.repositories.length === 0 ? (
+          <p className="text-label-sm text-foreground/70" data-pr-no-repositories="">{t('specs.prs.settings.noRepositories')}</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {pullRequests.repositories.map(r => {
+              const waiting = r.rescanAvailableAt !== null && Date.parse(r.rescanAvailableAt) > now
+              const scanned = r.rescannedAt ?? r.backfilledAt
+              const when = scanned ? relativeTime(scanned, now, locale) : null
+              return (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border p-2 text-label-sm" data-pr-repository={r.fullName}>
+                  <span className="font-mono">{r.fullName}</span>
+                  {r.removed && <span className="text-foreground/70" data-pr-repository-removed="">{t('specs.prs.settings.repositoryRemoved')}</span>}
+                  {!r.removed && !r.canComment && <span className="text-foreground/70" data-pr-repository-no-comment="">{t('specs.prs.settings.cannotComment')}</span>}
+                  <span className="text-foreground/70">{when ? t('specs.prs.settings.scanned', { when }) : t('specs.prs.settings.notScanned')}</span>
+                  {rescanned === r.id && <span role="status" className="text-foreground/70" data-pr-rescan-queued="">{t('specs.prs.settings.rescanQueued')}</span>}
+                  {canRescan && (
+                    <SecondaryButton
+                      className="ml-auto"
+                      onClick={() => onRescan(r.id)}
+                      disabled={busy || r.removed || waiting}
+                      aria-label={t('specs.prs.settings.rescanLabel', { repository: r.fullName })}
+                      data-pr-rescan=""
+                    >
+                      {t('specs.prs.settings.rescan')}
+                    </SecondaryButton>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {canRescan && <p className="text-label-sm text-foreground/70">{t('specs.prs.settings.rescanHint')}</p>}
+      </section>
+    </div>
+  )
+}
+
+type State = { status: 'loading' } | { status: 'ready'; settings: ProjectSettings } | { status: 'error'; error: unknown }
+
+export function PullRequestSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed?: () => void }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<State>({ status: 'loading' })
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [rescanned, setRescanned] = useState<string | null>(null)
+  const params = { orgId: org.orgId, projectId: project.id }
+
+  const load = useCallback(async () => {
+    try {
+      setState({ status: 'ready', settings: await client.call('specs.projects.settings', { params: { orgId: org.orgId, projectId: project.id } }) })
+    } catch (error) {
+      setState({ status: 'error', error })
+    }
+  }, [client, org.orgId, project.id])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const run = async (op: () => Promise<void>) => {
+    setBusy(true)
+    setProblem(null)
+    try {
+      await op()
+    } catch (error) {
+      const found = prSettingsProblem(error)
+      setProblem(found)
+      if (found.notAllowed) onNotAllowed?.()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (state.status === 'loading') return <SkeletonRows rows={4} label={t('specs.prs.settings.loading')} />
+  if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />
+  const settings = state.settings
+  return (
+    <PullRequestSettingsView
+      settings={settings}
+      canManage={projectAllows(project, 'project.manage')}
+      canRescan={projectAllows(project, 'repositories.manage')}
+      now={Date.now()}
+      busy={busy}
+      rescanned={rescanned}
+      problem={problem}
+      onToggle={(key, on) => void run(async () => {
+        // shown at once; the answer (or a reload after a failure) sets what the server holds
+        setState({ status: 'ready', settings: { ...settings, prSync: { ...settings.prSync, [key]: on } } })
+        try {
+          setState({ status: 'ready', settings: await client.call('specs.projects.updateSettings', { params, body: { prSync: { [key]: on } } }) })
+        } catch (error) {
+          setState({ status: 'ready', settings })
+          throw error
+        }
+      })}
+      onRescan={repositoryId => void run(async () => {
+        setRescanned(null)
+        const out = await client.call('specs.repositories.rescan', { params: { ...params, repositoryId } })
+        setRescanned(out.repositoryId)
+        setState({
+          status: 'ready',
+          settings: { ...settings, pullRequests: { ...settings.pullRequests, repositories: settings.pullRequests.repositories.map(r => (r.id === repositoryId ? { ...r, rescannedAt: out.rescannedAt, rescanAvailableAt: out.rescanAvailableAt } : r)) } },
+        })
+      })}
+    />
+  )
+}

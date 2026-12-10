@@ -1,0 +1,334 @@
+/**
+ * The Comments tab of the spec page's side panel (SPC-05 step 5): the document's threads in document order, filtered
+ * by Open, Resolved, Mine and Mentions me, each with an unread dot when someone else wrote in it since this person
+ * last opened it; the open thread (`ThreadView`); and a new comment (`NewCommentPopover`). Threads come from the page's
+ * store (`store.ts`), which the project event stream keeps live.
+ *
+ * Opening a thread marks it read (`specs.comments.markRead`), so its dot stays cleared after a reload. A failed post
+ * keeps its draft with `specs.comments.errors.*` and Retry.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { isMac } from '@/lib/platform'
+import type { PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useSession } from '../../shell/session'
+import type { SpecDocumentContext } from '../editor/registries'
+import { attachmentFailureKey } from '../editor/attachments/upload'
+import { showThreadText } from './attach'
+import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
+import { parseCommentInline } from './markdown'
+import { useMentionPeople } from './MentionPicker'
+import { COMMENT_FILTERS, commentAuthor, commentErrorKey, FILTER_KEYS, inDocumentOrder, inFilter, sessionDrafts, threadLink, type CommentFilter, type DraftStore, type MentionCandidate } from './model'
+import { NewCommentPopover } from './NewCommentPopover'
+import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
+import { ThreadView, type ThreadViewProps } from './ThreadView'
+
+/** A body as one line of plain text (mentions as names, no Markdown), for the list. */
+export function plainSnippet(body: string, max = 140): string {
+  const text = parseCommentInline(body)
+    .map((p) => (p.type === 'mention' ? `@${p.name}` : p.type === 'break' ? ' ' : p.type === 'image' ? p.alt : p.text))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+export interface CommentsPanelViewProps {
+  status: 'loading' | 'ready' | 'error'
+  /** The threads of the filter, in document order. */
+  shown: readonly SpecCommentThread[]
+  filter: CommentFilter
+  counts: Readonly<Record<CommentFilter, number>>
+  /** Threads whose text is placed in the document. */
+  placed: ReadonlySet<string>
+  canComment: boolean
+  /** A sentence (an i18n key) shown once. */
+  notice: string | null
+  /** The open thread's view, or null. */
+  thread: ThreadViewProps | null
+  /** A new comment's form, or null. */
+  newComment: Parameters<typeof NewCommentPopover>[0] | null
+  onFilter(filter: CommentFilter): void
+  onOpen(id: string): void
+  onRetry(): void
+}
+
+function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; placed: boolean; onOpen(id: string): void }) {
+  const { t } = useTranslation()
+  const first = thread.comments[0]
+  const author = first ? commentAuthor(first, t) : t('specs.comments.someone')
+  const replies = Math.max(0, thread.comments.length - 1)
+  const snippet = first ? (first.deletedAt ? t('specs.comments.thread.deleted') : plainSnippet(first.body)) : ''
+  return (
+    <li data-comment-thread-item={thread.id} data-comment-unread={thread.unread ? '' : undefined} data-comment-status={thread.status}>
+      <button
+        type="button"
+        onClick={() => onOpen(thread.id)}
+        className="flex w-full flex-col gap-0.5 px-2 py-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent"
+        aria-label={replies > 0 ? t('specs.comments.panel.openThreadReplies', { name: author, count: replies }) : t('specs.comments.panel.openThread', { name: author })}
+      >
+        <span className="flex min-w-0 items-baseline gap-1.5 text-label-sm">
+          {thread.unread && (
+            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-accent" role="img" aria-label={t('specs.comments.panel.unread')} data-comment-unread-dot="" />
+          )}
+          <span className="min-w-0 truncate font-medium">{author}</span>
+          {replies > 0 && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.replies', { count: replies })}</span>}
+          {thread.orphanedAt && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.textRemoved')}</span>}
+          {!thread.orphanedAt && thread.anchor.type === 'document' && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.onDocument')}</span>}
+          {!thread.orphanedAt && thread.anchor.type === 'range' && thread.status === 'open' && !placed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.notPlaced')}</span>}
+        </span>
+        {thread.anchor.type === 'range' && <span className="min-w-0 truncate text-label-sm italic text-foreground/70">{thread.anchor.quote.exact}</span>}
+        <span className="min-w-0 break-words text-label-sm">{snippet}</span>
+      </button>
+    </li>
+  )
+}
+
+export function CommentsPanelView(props: CommentsPanelViewProps) {
+  const { t } = useTranslation()
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="spec-comments-heading" aria-busy={props.status === 'loading'} data-comments-panel="">
+      <h2 id="spec-comments-heading" className="text-label-lg font-semibold">
+        {t('specs.comments.panel.heading', { count: props.counts.open })}
+      </h2>
+      {props.notice && (
+        <div data-comments-notice={props.notice}>
+          <Notice tone="info">{t(props.notice)}</Notice>
+        </div>
+      )}
+      {props.newComment && <NewCommentPopover {...props.newComment} />}
+      {props.thread && <ThreadView {...props.thread} />}
+      <div role="group" aria-label={t('specs.comments.panel.filters')} className="flex flex-wrap gap-1" data-comments-filters="">
+        {COMMENT_FILTERS.map((f) => (
+          <button
+            key={f}
+            type="button"
+            aria-pressed={props.filter === f}
+            onClick={() => props.onFilter(f)}
+            className={`rounded-md border px-1.5 py-0.5 text-label-sm ${props.filter === f ? 'border-accent bg-accent/10 font-medium' : 'border-border text-foreground/80'}`}
+            data-comments-filter={f}
+          >
+            {t(FILTER_KEYS[f])} <span className="text-foreground/60">{props.counts[f]}</span>
+          </button>
+        ))}
+      </div>
+      {props.status === 'loading' && <p className="text-label-sm text-foreground/70">{t('specs.comments.panel.loading')}</p>}
+      {props.status === 'error' && (
+        <div data-comments-error="">
+          <Notice>
+            <span className="flex flex-col items-start gap-1.5">
+              <span>{t('specs.comments.errors.notLoaded')}</span>
+              <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} data-comments-retry="">
+                {t('specs.comments.panel.retry')}
+              </SecondaryButton>
+            </span>
+          </Notice>
+        </div>
+      )}
+      {props.status === 'ready' && props.shown.length === 0 && (
+        <p className="text-label-sm text-foreground/70" data-comments-empty={props.filter}>
+          {props.filter === 'open' && props.canComment ? t('specs.comments.panel.emptyCanComment') : t('specs.comments.panel.empty')}
+        </p>
+      )}
+      {props.shown.length > 0 && (
+        <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.comments.panel.list')} data-comments-list="">
+          {props.shown.map((thread) => (
+            <ThreadItem key={thread.id} thread={thread} placed={props.placed.has(thread.id)} onOpen={props.onOpen} />
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+export interface CommentsPanelDeps {
+  client: Pick<PlatformClient, 'call'>
+  store?: CommentStore
+  drafts?: DraftStore
+}
+
+type Run = <T>(action: () => Promise<T>) => Promise<T | null>
+
+export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: CommentsPanelDeps }) {
+  const { client } = deps
+  const { session } = useSession()
+  const userId = session?.user.id ?? ''
+  const store = useMemo(() => deps.store ?? commentStoreFor(client, ctx.orgId, ctx.documentId), [client, ctx.documentId, ctx.orgId, deps.store])
+  useSyncExternalStore(store.subscribe, store.version, store.version)
+  const drafts = useMemo(() => deps.drafts ?? sessionDrafts(), [deps.drafts])
+  const people: readonly MentionCandidate[] = useMentionPeople(client, ctx.orgId, ctx.projectId)
+  const [filter, setFilter] = useState<CommentFilter>('open')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!store.loaded()) void store.refresh()
+  }, [store])
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const threads = store.list()
+  const placedMap = store.placed()
+  const positions = useMemo(() => new Map([...placedMap].map(([id, r]) => [id, r.from])), [placedMap])
+  const placed = useMemo(() => new Set(placedMap.keys()), [placedMap])
+  const counts = useMemo(() => Object.fromEntries(COMMENT_FILTERS.map((f) => [f, threads.filter((x) => inFilter(x, f, userId)).length])) as Record<CommentFilter, number>, [threads, userId])
+  const shown = useMemo(() => inDocumentOrder(threads.filter((x) => inFilter(x, filter, userId)), positions), [filter, positions, threads, userId])
+  const selected = store.selected() ? (store.get(store.selected()!) ?? null) : null
+  const draft = store.newThread()
+  const params = { orgId: ctx.orgId }
+
+  // opening a thread clears its dot, on the server too
+  useEffect(() => {
+    if (!selected?.unread) return
+    store.upsert({ ...selected, unread: false })
+    void client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } }).catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thread opened unread
+  }, [selected?.id, selected?.unread])
+
+  const run: Run = useCallback(
+    async (action) => {
+      setBusy(true)
+      setError(null)
+      try {
+        return await action()
+      } catch (err) {
+        if (alive.current) setError({ key: commentErrorKey(err), retry: () => void run(action) })
+        return null
+      } finally {
+        if (alive.current) setBusy(false)
+      }
+    },
+    [],
+  )
+
+  const withComment = (thread: SpecCommentThread, comment: SpecComment): SpecCommentThread => ({ ...thread, comments: thread.comments.map((c) => (c.id === comment.id ? comment : c)) })
+
+  // SPC-17: files picked for a reply are attached to it once it is posted; the ones that do not go through are offered
+  // again with Retry (the reply itself stays posted)
+  const attachFiles = async (threadId: string, commentId: string, files: readonly File[]): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    const { ready, failed } = await attachFilesToComment({ client }, { orgId: ctx.orgId, projectId: ctx.projectId, commentId }, files)
+    if (!alive.current) return
+    setBusy(false)
+    const thread = store.get(threadId)
+    if (thread && ready.length > 0) store.upsert(withAttachments(thread, commentId, ready))
+    const first = failed[0]
+    if (first) setError({ key: attachmentFailureKey(first.error.reason), retry: () => void attachFiles(threadId, commentId, failed.map((f) => f.file as File)) })
+  }
+
+  const threadProps: ThreadViewProps | null = selected
+    ? {
+        thread: selected,
+        userId,
+        now,
+        canComment: ctx.allowed.includes('document.comment'),
+        canModerate: ctx.allowed.includes('comment.moderate'),
+        placed: placed.has(selected.id),
+        people,
+        drafts,
+        busy,
+        error: error?.key ?? null,
+        copied,
+        mac: isMac,
+        onReply: async (body, reopen, files) => {
+          const next = await run(() => client.call('specs.comments.reply', { params: { ...params, threadId: selected.id }, body: { body, ...(reopen ? { reopen: true } : {}) } }, { idempotencyKey: crypto.randomUUID() }))
+          if (!next) return false
+          store.upsert(next)
+          const commentId = files.length > 0 ? ownLastComment(next, userId) : null
+          if (commentId) await attachFiles(next.id, commentId, files)
+          return true
+        },
+        onEdit: async (commentId, body) => {
+          const comment = await run(() => client.call('specs.comments.edit', { params: { ...params, commentId }, body: { body } }))
+          if (comment) store.upsert(withComment(store.get(selected.id) ?? selected, comment))
+          return comment !== null
+        },
+        onDelete: (commentId) =>
+          void run(async () => {
+            const comment = await client.call('specs.comments.delete', { params: { ...params, commentId } })
+            store.upsert(withComment(store.get(selected.id) ?? selected, comment))
+          }),
+        onResolve: () => void run(async () => store.upsert(await client.call('specs.comments.resolve', { params: { ...params, threadId: selected.id } }))),
+        onReopen: () => void run(async () => store.upsert(await client.call('specs.comments.reopen', { params: { ...params, threadId: selected.id } }))),
+        onCopyLink: () => {
+          const link = threadLink(window.location, ctx.kind, selected.id)
+          void navigator.clipboard?.writeText(link).then(
+            () => {
+              setCopied(true)
+              setTimeout(() => alive.current && setCopied(false), 2000)
+            },
+            () => undefined,
+          )
+        },
+        onShow: () => void showThreadText(ctx.editor, store, selected.id),
+        onClose: () => {
+          setError(null)
+          store.select(null)
+        },
+        onRetry: () => error?.retry(),
+      }
+    : null
+
+  const post = async (d: NewThreadDraft, body: string) => {
+    const made = await run(() => client.call('specs.comments.createThread', { params: { ...params, documentId: ctx.documentId }, body: { anchor: d.anchor, body } }, { idempotencyKey: crypto.randomUUID() }))
+    if (!made) return false
+    store.upsert(made)
+    store.startNewThread(null)
+    store.select(made.id)
+    return true
+  }
+
+  return (
+    <CommentsPanelView
+      status={store.loaded() ? 'ready' : store.failed() ? 'error' : 'loading'}
+      shown={shown}
+      filter={filter}
+      counts={counts}
+      placed={placed}
+      canComment={ctx.allowed.includes('document.comment')}
+      notice={store.notice()}
+      thread={threadProps}
+      newComment={
+        draft
+          ? {
+              documentId: ctx.documentId,
+              draft,
+              people,
+              drafts,
+              busy,
+              error: error?.key ?? null,
+              mac: isMac,
+              onPost: (body) => post(draft, body),
+              onCancel: () => {
+                setError(null)
+                store.startNewThread(null)
+              },
+              onRetry: () => error?.retry(),
+            }
+          : null
+      }
+      onFilter={setFilter}
+      onOpen={(id) => {
+        setError(null)
+        store.setNotice(null)
+        store.startNewThread(null)
+        store.select(id)
+        void showThreadText(ctx.editor, store, id)
+      }}
+      onRetry={() => void store.refresh()}
+    />
+  )
+}

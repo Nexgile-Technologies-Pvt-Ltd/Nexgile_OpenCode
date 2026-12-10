@@ -61,6 +61,8 @@ export interface TakeoverHost {
   noteStep(browser: TakeoverBrowser, text: string): void
   /** Who may see the picture changed. */
   viewersChanged(browser: TakeoverBrowser): void
+  /** A takeover ended: the browser is the agent's again (RUN-18: the member may have signed in). */
+  ended?(browser: TakeoverBrowser): void
   metrics?: { takeover(reason: TakeoverReason): void }
   /** Default `BROWSER_TAKEOVER_IDLE_MS`. */
   idleMs?: number
@@ -129,6 +131,7 @@ function endTakeover(host: TakeoverHost, browser: TakeoverBrowser, end: BrowserT
   logTakeover(host, browser, holder, by === 'timeout' ? 'timeout' : 'hand_back')
   host.changed(browser)
   host.viewersChanged(browser)
+  host.ended?.(browser)
 }
 
 function holderOf(caller: BrowserPanelCaller): BrowserTakeoverHolder {

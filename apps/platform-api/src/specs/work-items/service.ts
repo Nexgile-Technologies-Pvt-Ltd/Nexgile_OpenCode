@@ -1,0 +1,872 @@
+/**
+ * Changing work items (SPC-10): create, update (with the item's `version`), cancel, restore, delete, dependencies,
+ * links, comments, and unassigning a person who leaves the project. Each function runs on a transaction of one
+ * organisation (the route's `orgScope(ctx).tx`, or `withOrg` in a job), writes one `work_item_events` row per field it
+ * changes and records the change with `recordSpecsEvent` (activity and audit, object type `work_item`, so the
+ * project's event stream carries `work_item.changed`) in the same transaction. Refusals and no-ops write neither.
+ *
+ * Keys: the item's number is taken from `spec_projects.next_item_number` with an update that returns it, which locks
+ * the project's row until the transaction ends, so parallel creates of one project get different numbers, and the
+ * item count under that lock is exact (20,000 a project). The first item locks the project's key (`key_locked`).
+ *
+ * Who may do what is the route's `authorize()` (`specs.workItem.write`, `specs.workItem.delete`,
+ * `specs.document.comment`); the status rules of programs are rules.ts's `statusRefusal`, the claim rule of a move to
+ * In progress claims.ts's `claimInProgress`. Text fields refuse control characters (the client schemas), and titles
+ * count characters as PostgreSQL does.
+ *
+ * `tasks.md` (M2): an item linked to a task line takes its title, parent and requirement ids from the line (a change of
+ * them on the record is refused, 400), and a status change, a cancel or a restore of it, like an item made on the
+ * record for a spec, enqueues the spec's write-back (queue.ts) in the same transaction. `applyFromTasks` is the other
+ * way: what the document changed, with history source `tasks_md` and no actor.
+ */
+import type { OrgTx } from '@nexgile/db'
+import {
+  COMMENT_LIMITS,
+  parsePullRequestUrl,
+  WORK_ITEM_LIMITS,
+  WORK_ITEM_REF_PATTERN,
+  type AddWorkItemLinkBody,
+  type CreateWorkItemBody,
+  type UpdateWorkItemBody,
+  type WorkItemDependencyOrigin,
+  type WorkItemEventSource,
+  type WorkItemField,
+  type WorkItemLinkOrigin,
+  type WorkItemStatus,
+} from '@nexgile/platform-client'
+import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
+import { allowedSpecsActions, findLiveProject, type SpecsActor } from '../authz.ts'
+import { getProject, touchProject } from '../store.ts'
+import { claimInProgress } from './claims.ts'
+import { findCycle, graphOf } from './dependencies.ts'
+import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { notifyItemChange } from './notify.ts'
+import { enqueueReconcile } from './queue.ts'
+import { findItem, itemJson, keyOf, keysOf, readItem, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
+import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, labelColour, OPEN_STATUSES, sameValue, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
+import type { StoredTaskRef } from './tasks-doc.ts'
+
+/** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
+export interface WorkItemsContext extends SpecsEventContext {
+  now: () => number
+  workItemLimits?: Partial<WorkItemLimits>
+  /** Called each time a limit refuses a change (`specs_limit_reached_total{limit}`). */
+  onLimit?: (limit: WorkItemLimitName) => void
+  /** The routes' rate-limit store, for the comments' 30 a minute (SPC-05's limit); without one nobody is limited by it. */
+  rateLimits?: Pick<RateLimitStore, 'hit'>
+  logger?: Pick<Logger, 'info' | 'warn'>
+  /** PLT-12's notifier for the `specs.work_item.*` types (notify.ts); without one nobody is notified. */
+  notifier?: SpecsNotifier
+}
+
+/** Who makes a change: a person, or a program acting for one (`source`), with the request for the audit row. */
+export type WorkItemActor = SpecsActor & { meta?: SpecsRequestMeta }
+
+const limitsOf = (c: WorkItemsContext): WorkItemLimits => ({ ...DEFAULT_WORK_ITEM_LIMITS, ...c.workItemLimits })
+
+function limitReached(c: WorkItemsContext, limit: WorkItemLimitName, max: number): ApiError {
+  c.onLimit?.(limit)
+  c.logger?.info('Work item limit reached', { event: 'specs.limit_reached', limit })
+  return new ApiError('limit_reached', `The limit ${limit} (${max}) is reached.`, { details: { limit, max } })
+}
+
+const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+
+// ---- history ----
+
+interface Change {
+  field: WorkItemField | 'created' | 'copiedFrom'
+  old: unknown
+  new: unknown
+}
+
+// JSON values are bound as text and cast (`${JSON.stringify(v)}::text::jsonb`): a string bound to `::jsonb` would be
+// stored as a JSON string, and numbers or booleans cannot be bound to it at all.
+async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
+  for (const ch of changes) {
+    const field = ch.field as WorkItemField
+    const old = ch.field === 'created' || ch.field === 'copiedFrom' ? ch.old : historyValue(field, ch.old)
+    const value = ch.field === 'created' || ch.field === 'copiedFrom' ? ch.new : historyValue(field, ch.new)
+    await tx.named('specs.work_items.event_insert')`
+      insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, source_ref, field, old, new, at)
+      values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${actorUserId}::uuid, ${source}, ${sourceRef ? sourceRef.slice(0, 300) : null}, ${ch.field},
+              ${old === null || old === undefined ? null : JSON.stringify(old)}::text::jsonb, ${value === null || value === undefined ? null : JSON.stringify(value)}::text::jsonb, ${at})`
+  }
+}
+
+/**
+ * The `source_ref` of a history row or comment an actor makes: for source `mcp`, the MCP client's name (HND-01), so
+ * the history says "via Claude Code"; null otherwise (and for a client without a name, shown as "MCP").
+ */
+function clientRefOf(actor: Pick<SpecsActor, 'source' | 'clientName'> | null | undefined, source: WorkItemEventSource | SpecsActor['source'] = actor?.source ?? 'system'): string | null {
+  return actor && actor.source === 'mcp' && source === 'mcp' ? (actor.clientName ?? null) : null
+}
+
+type ItemVerb = 'specs.work_item.created' | 'specs.work_item.updated' | 'specs.work_item.canceled' | 'specs.work_item.restored' | 'specs.work_item.deleted'
+
+/** The activity and audit row of a change: the key, the field names, a status change's words. */
+async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: WorkItemRow, actor: { source: WorkItemEventSource | SpecsActor['source']; userId: string | null; actor?: WorkItemActor }, fields: readonly WorkItemField[], status?: { from?: WorkItemStatus; to: WorkItemStatus }): Promise<void> {
+  const source = actor.source === 'tasks_md' ? 'system' : actor.source
+  await recordSpecsEvent(tx, c, {
+    projectId: item.projectId,
+    verb,
+    objectType: 'work_item',
+    objectId: item.id,
+    ...(item.specId ? { specId: item.specId } : {}),
+    ...(actor.actor ? eventActor(actor.actor) : { source: source as 'system' | 'github', actorUserId: actor.userId }),
+    data: {
+      item: keyOf(item),
+      fields: [...new Set(fields)],
+      ...(status?.from && status.from !== status.to ? { statusFrom: status.from } : {}),
+      ...(status && status.from !== status.to ? { statusTo: status.to } : {}),
+    },
+    meta: actor.actor?.meta,
+  })
+}
+
+// ---- checks shared by create and update ----
+
+interface ProjectRef {
+  id: string
+  orgId: string
+  visibility: 'private' | 'organisation'
+}
+
+/** 400 unless `userId` may edit work items of the project (an editor or above). */
+async function checkAssignee(tx: OrgTx, project: ProjectRef, userId: string): Promise<void> {
+  const { allowed } = await allowedSpecsActions(tx, { userId }, project)
+  if (!allowed.includes('workItem.write')) throw invalid('body.assigneeId', 'must be a member of the project who may edit work items')
+}
+
+/** The item `ref` names in the project, or 400. */
+async function itemOfProject(tx: OrgTx, projectId: string, ref: string, path: string): Promise<string> {
+  const found = WORK_ITEM_REF_PATTERN.test(ref) ? await findItem(tx, ref) : null
+  if (!found || found.projectId !== projectId) throw invalid(path, 'must be a work item of the same project')
+  return found.id
+}
+
+/** 400 when setting `parentId` as the parent of `itemId` would make the item its own ancestor. */
+async function checkParent(tx: OrgTx, itemId: string, parentId: string): Promise<void> {
+  if (parentId === itemId) throw invalid('body.parent', 'must not be the item itself')
+  const rows = await tx.named('specs.work_items.ancestors')<{ id: string }>`
+    with recursive up(id, depth) as (
+      select parent_id, 1 from work_items where id = ${parentId} and org_id = ${tx.orgId}
+      union all
+      select w.parent_id, up.depth + 1 from work_items w join up on w.id = up.id where w.org_id = ${tx.orgId} and up.depth < 1000
+    )
+    select id from up where id = ${itemId} limit 1`
+  if (rows[0]) throw invalid('body.parent', 'must not be one of the items under this one')
+}
+
+async function checkPhase(tx: OrgTx, projectId: string, phaseId: string): Promise<void> {
+  const rows = await tx.named('specs.work_items.phase')<{ id: string }>`select id from spec_project_phases where id = ${phaseId} and org_id = ${tx.orgId} and project_id = ${projectId}`
+  if (!rows[0]) throw invalid('body.phaseId', 'must be a phase of the project')
+}
+
+/** The ids of the project's labels with these names, made (with the next colours) when the project has none yet. */
+async function labelIds(tx: OrgTx, c: WorkItemsContext, actor: { userId: string | null }, projectId: string, names: readonly string[]): Promise<string[]> {
+  if (names.length === 0) return []
+  await tx.named('specs.work_items.label_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_item_labels:${projectId}`}, 0))`
+  const lower = names.map((n) => n.toLowerCase())
+  const existing = await tx.named('specs.work_items.labels_by_name')<{ id: string; lname: string }>`
+    select id, lower(name) as lname from work_item_labels where org_id = ${tx.orgId} and project_id = ${projectId} and lower(name) = any(${`{${lower.map((n) => `"${n.replace(/["\\]/g, (ch) => `\\${ch}`)}"`).join(',')}}`}::text[])`
+  const byName = new Map(existing.map((r) => [r.lname, r.id]))
+  const missing = names.filter((n) => !byName.has(n.toLowerCase()))
+  if (missing.length > 0) {
+    const [{ n }] = (await tx.named('specs.work_items.label_count')<{ n: number }>`select count(*)::int as n from work_item_labels where org_id = ${tx.orgId} and project_id = ${projectId}`) as [{ n: number }]
+    const max = limitsOf(c).labelsPerProject
+    if (n + missing.length > max) throw limitReached(c, 'labels_per_project', max)
+    let i = n
+    for (const name of missing) {
+      const id = Bun.randomUUIDv7()
+      await tx.named('specs.work_items.label_insert')`
+        insert into work_item_labels (id, org_id, project_id, name, colour, created_by, created_at)
+        values (${id}, ${tx.orgId}, ${projectId}, ${name}, ${labelColour(i++)}, ${actor.userId}::uuid, ${new Date(c.now())})`
+      byName.set(name.toLowerCase(), id)
+    }
+  }
+  return names.map((n) => byName.get(n.toLowerCase()) as string)
+}
+
+async function setLabels(tx: OrgTx, itemId: string, ids: readonly string[]): Promise<void> {
+  await tx.named('specs.work_items.labels_clear')`delete from work_item_label_links where org_id = ${tx.orgId} and item_id = ${itemId}`
+  for (const id of ids) {
+    await tx.named('specs.work_items.label_link')`insert into work_item_label_links (org_id, item_id, label_id) values (${tx.orgId}, ${itemId}, ${id}) on conflict do nothing`
+  }
+}
+
+async function hasMergedPullRequest(tx: OrgTx, itemId: string): Promise<boolean> {
+  const rows = await tx.named('specs.work_items.merged_pr')<{ id: string }>`
+    select id from work_item_links where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null and ref->>'state' = 'merged' limit 1`
+  return rows.length > 0
+}
+
+const nonEmpty = (s: string | null | undefined): string | null => (s && s.trim() ? s.trim() : null)
+
+// ---- create ----
+
+export interface CreateOptions {
+  /** The task line the item is made from (generation). */
+  taskRef?: StoredTaskRef | null
+  /** Generation commits items before their `_Item:` line is written. */
+  pendingLink?: boolean
+  /** History source when not the actor's (`tasks_md` for generation). */
+  source?: WorkItemEventSource
+  /** The key the line's `_Item:` held when it belonged to another item (history: "copied from NEX-12"). */
+  copiedFrom?: string
+  /** The `created` history row's source reference (SAG-09: `agent-chat:<chatId>`, an item made from Ask the agent). */
+  sourceRef?: string
+}
+
+/**
+ * A new item of the project (a backlog item, or one of `specId`'s). 404 for a project that is not there, 400 for a
+ * spec, parent, phase or assignee that does not fit, 422 `limit_reached` past 20,000 items, 422
+ * `blocked_reason_required`, 403 `needs_person` for a status a program may not set.
+ */
+export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, body: CreateWorkItemBody, opts: CreateOptions = {}): Promise<WorkItemRow> {
+  const project = await findLiveProject(tx, projectId)
+  if (!project) throw new ApiError('not_found')
+  let specType: string | null = null
+  if (body.specId) {
+    const specs = await tx.named('specs.work_items.spec_of_project')<{ type: string }>`
+      select type from specs where id = ${body.specId} and org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null`
+    if (!specs[0]) throw invalid('body.specId', 'must be a spec of this project')
+    specType = specs[0].type
+  }
+  const status: WorkItemStatus = body.status ?? 'backlog'
+  const blockedReason = status === 'blocked' ? nonEmpty(body.blockedReason) : null
+  // an item made from a line takes the status its checkbox says (generation), whoever runs it
+  const refusal = opts.source === 'tasks_md' ? null : statusRefusal({ source: actor.source, from: 'backlog', to: status, blockedReason, hasMergedPullRequest: false })
+  if (refusal) throw refusal
+  if (body.assigneeId) await checkAssignee(tx, project, body.assigneeId)
+  const parentId = body.parent ? await itemOfProject(tx, projectId, body.parent, 'body.parent') : null
+  if (body.phaseId) await checkPhase(tx, projectId, body.phaseId)
+  if (body.startDate && body.dueDate && body.dueDate < body.startDate) throw invalid('body.dueDate', 'must not be before the start date')
+  if (chars(body.title) > WORK_ITEM_LIMITS.titleChars) throw invalid('body.title', `must be at most ${WORK_ITEM_LIMITS.titleChars} characters`)
+
+  // The number, and with it the project's row lock: parallel creates of the project wait here, so the count is exact.
+  const taken = await tx.named('specs.work_items.next_number')<{ number: number }>`
+    update spec_projects set next_item_number = next_item_number + 1
+    where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null
+    returning next_item_number - 1 as number`
+  const number = taken[0]?.number
+  if (!number) throw new ApiError('not_found')
+  const [{ n }] = (await tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId}`) as [{ n: number }]
+  const max = limitsOf(c).itemsPerProject
+  if (n >= max) throw limitReached(c, 'work_items_per_project', max)
+
+  const id = Bun.randomUUIDv7()
+  const at = new Date(c.now())
+  const d = body.description ?? {}
+  const type = body.type ?? (specType === 'bugfix' ? 'bug' : 'feature')
+  const source = opts.source ?? actor.source
+  await tx.named('specs.work_items.insert')`
+    insert into work_items (id, org_id, project_id, spec_id, number, title, status, priority, type, assignee_user_id, parent_id, phase_id,
+                            start_date, due_date, purpose, acceptance, out_of_scope, requirement_ids, blocked_reason, blocked_by, blocked_source,
+                            task_ref, pending_link, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${body.specId ?? null}::uuid, ${number}, ${body.title}, ${status}, ${body.priority ?? 'none'}, ${type},
+            ${body.assigneeId ?? null}::uuid, ${parentId}::uuid, ${body.phaseId ?? null}::uuid, ${body.startDate ?? null}::date, ${body.dueDate ?? null}::date,
+            ${d.purpose ?? ''}, ${JSON.stringify(d.acceptance ?? [])}::text::jsonb, ${d.outOfScope ?? ''}, ${textArray(body.requirementIds ?? [])}::text[],
+            ${blockedReason}, ${status === 'blocked' ? actor.userId : null}::uuid, ${status === 'blocked' ? actor.source : null},
+            ${opts.taskRef ? JSON.stringify(opts.taskRef) : null}::text::jsonb, ${opts.pendingLink ?? false}, ${actor.userId}::uuid, ${at}, ${at})`
+  if (body.labels?.length) await setLabels(tx, id, await labelIds(tx, c, actor, projectId, body.labels))
+  const row = (await readItem(tx, id)) as WorkItemRow
+  const set = (Object.keys(body) as Array<keyof CreateWorkItemBody>).filter((k) => k !== 'title' && body[k] !== undefined && body[k] !== null)
+  const fields = set.flatMap((k): WorkItemField[] => {
+    if (k === 'specId') return ['spec']
+    if (k === 'assigneeId') return ['assignee']
+    if (k === 'phaseId') return ['phase']
+    if (k === 'description') return (['purpose', 'acceptance', 'outOfScope'] as const).filter((s) => d[s] !== undefined)
+    return [k as WorkItemField]
+  })
+  await writeEvents(tx, row, source, actor.userId, [{ field: 'created', old: null, new: { key: keyOf(row), title: row.title, status: row.status } }], at, opts.sourceRef ?? clientRefOf(actor, source))
+  if (opts.copiedFrom) await writeEvents(tx, row, source, actor.userId, [{ field: 'copiedFrom', old: opts.copiedFrom, new: keyOf(row) }], at, clientRefOf(actor, source))
+  await recordItem(tx, c, 'specs.work_item.created', row, { source, userId: actor.userId, actor: source === actor.source ? actor : undefined }, fields, { to: status })
+  // an item of a spec made on the record gets its task line (sync.ts writes it after this commits)
+  if (body.specId && !opts.taskRef) await enqueueReconcile(tx, body.specId, { itemId: id, version: row.version })
+  await notifyItemChange(tx, c.notifier, actor, null, row, source, at.getTime())
+  await touchProject(tx, projectId, at)
+  return row
+}
+
+// ---- update ----
+
+export interface UpdateOptions {
+  /** History source when not the actor's (`tasks_md` for sync, `system` for member removal). */
+  source?: WorkItemEventSource
+  /** Skip the version check (sync and the system apply what the document or the platform says). */
+  ignoreVersion?: boolean
+}
+
+type ItemPatch = Omit<UpdateWorkItemBody, 'version' | 'takeOver'> & { version?: number; takeOver?: boolean; detached?: boolean }
+
+/** The fields a patch changes, with their old and new values as stored. */
+function diff(row: WorkItemRow, patch: ItemPatch, resolved: { parentId?: string | null; labels?: Array<{ id: string; name: string }> }): Change[] {
+  const out: Change[] = []
+  const add = (field: WorkItemField, old: unknown, value: unknown) => {
+    if (!sameValue(old, value)) out.push({ field, old, new: value })
+  }
+  if (patch.title !== undefined) add('title', row.title, patch.title)
+  if (patch.status !== undefined) add('status', row.status, patch.status)
+  if (patch.priority !== undefined) add('priority', row.priority, patch.priority)
+  if (patch.type !== undefined) add('type', row.type, patch.type)
+  if (patch.assigneeId !== undefined) add('assignee', row.assigneeId, patch.assigneeId)
+  if (resolved.parentId !== undefined) add('parent', row.parentId, resolved.parentId)
+  if (patch.phaseId !== undefined) add('phase', row.phaseId, patch.phaseId)
+  if (patch.startDate !== undefined) add('startDate', row.startDate, patch.startDate)
+  if (patch.dueDate !== undefined) add('dueDate', row.dueDate, patch.dueDate)
+  if (resolved.labels !== undefined) {
+    const before = row.labels.map((l) => l.name.toLowerCase()).sort()
+    const after = resolved.labels.map((l) => l.name.toLowerCase()).sort()
+    if (!sameValue(before, after)) out.push({ field: 'labels', old: row.labels.map((l) => l.name), new: resolved.labels.map((l) => l.name) })
+  }
+  if (patch.description?.purpose !== undefined) add('purpose', row.purpose, patch.description.purpose)
+  if (patch.description?.acceptance !== undefined) add('acceptance', row.acceptance, patch.description.acceptance)
+  if (patch.description?.outOfScope !== undefined) add('outOfScope', row.outOfScope, patch.description.outOfScope)
+  if (patch.requirementIds !== undefined) add('requirementIds', row.requirementIds, patch.requirementIds)
+  if (patch.detached !== undefined) add('detached', row.detachedAt !== null, patch.detached)
+  return out
+}
+
+/**
+ * Change an item. `patch.version` must be the item's current version (409 `version_conflict` with the current item
+ * in `details.current`, unless `ignoreVersion`). A status change follows `statusRefusal`; Blocked keeps the reason
+ * given (or the one the item has), and any other status clears it. Canceled remembers the status it came from.
+ * Returns the item as it is after the change (unchanged, with no rows written, when nothing differs).
+ */
+export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, patch: ItemPatch, opts: UpdateOptions = {}): Promise<WorkItemRow> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) throw new ApiError('not_found')
+  if (!opts.ignoreVersion && patch.version !== undefined && patch.version !== row.version) throw await versionConflict(tx, row)
+  const project = (await findLiveProject(tx, row.projectId)) as ProjectRef | null
+  if (!project) throw new ApiError('not_found')
+  if (opts.source !== 'tasks_md' && hasTaskLine(row)) refuseTaskOwned(row, patch)
+
+  const to = patch.status ?? row.status
+  if (to === 'in_progress' && row.status !== 'in_progress') {
+    const claim = await claimInProgress(tx, row, actor, { takeOver: patch.takeOver === true, ...(patch.assigneeId !== undefined ? { assigneeId: patch.assigneeId } : {}) })
+    if (claim.assigneeId) patch = { ...patch, assigneeId: claim.assigneeId }
+  }
+  if (patch.title !== undefined && chars(patch.title) > WORK_ITEM_LIMITS.titleChars) throw invalid('body.title', `must be at most ${WORK_ITEM_LIMITS.titleChars} characters`)
+  const reasonGiven = patch.blockedReason !== undefined ? nonEmpty(patch.blockedReason) : undefined
+  const blockedReason = to === 'blocked' ? (reasonGiven !== undefined ? reasonGiven : row.status === 'blocked' ? row.blockedReason : null) : null
+  if (to !== row.status || (to === 'blocked' && reasonGiven !== undefined)) {
+    const refusal = statusRefusal({ source: actor.source, from: row.status, to, blockedReason, hasMergedPullRequest: to === 'done' && actor.source !== 'person' ? await hasMergedPullRequest(tx, row.id) : false })
+    if (refusal) throw refusal
+    if (to === 'blocked' && !blockedReason) throw new ApiError('blocked_reason_required')
+  }
+  if (patch.assigneeId) await checkAssignee(tx, project, patch.assigneeId)
+  let parentId: string | null | undefined
+  if (patch.parent !== undefined) {
+    parentId = patch.parent === null ? null : await itemOfProject(tx, row.projectId, patch.parent, 'body.parent')
+    if (parentId) await checkParent(tx, row.id, parentId)
+  }
+  if (patch.phaseId) await checkPhase(tx, row.projectId, patch.phaseId)
+  const start = patch.startDate !== undefined ? patch.startDate : row.startDate
+  const due = patch.dueDate !== undefined ? patch.dueDate : row.dueDate
+  if (start && due && due < start) throw invalid('body.dueDate', 'must not be before the start date')
+  let labels: Array<{ id: string; name: string }> | undefined
+  if (patch.labels !== undefined) {
+    const ids = await labelIds(tx, c, actor, row.projectId, patch.labels)
+    labels = patch.labels.map((name, i) => ({ id: ids[i] as string, name }))
+  }
+
+  const changes = diff(row, patch, { parentId, labels })
+  const reasonChanged = to === 'blocked' && blockedReason !== row.blockedReason
+  if (reasonChanged) changes.push({ field: 'blockedReason', old: row.blockedReason, new: blockedReason })
+  else if (to !== 'blocked' && row.blockedReason !== null && changes.some((ch) => ch.field === 'status')) changes.push({ field: 'blockedReason', old: row.blockedReason, new: null })
+  if (changes.length === 0) return row
+
+  const at = new Date(c.now())
+  const set = (f: WorkItemField) => changes.some((ch) => ch.field === f)
+  const statusChanged = set('status')
+  const d = patch.description ?? {}
+  const blockedBy = to === 'blocked' ? (statusChanged || reasonChanged ? actor.userId : row.blockedBy) : null
+  const blockedSource = to === 'blocked' ? (statusChanged || reasonChanged ? (opts.source && opts.source !== 'tasks_md' && opts.source !== 'github' ? opts.source : actor.source) : row.blockedSource) : null
+  const canceledFrom = to === 'canceled' ? (row.status === 'canceled' ? row.canceledFrom : row.status) : null
+  await tx.named('specs.work_items.update')`
+    update work_items set
+      title = ${set('title') ? (patch.title as string) : row.title},
+      status = ${to},
+      priority = ${patch.priority ?? row.priority},
+      type = ${patch.type ?? row.type},
+      assignee_user_id = ${patch.assigneeId !== undefined ? patch.assigneeId : row.assigneeId}::uuid,
+      parent_id = ${parentId !== undefined ? parentId : row.parentId}::uuid,
+      phase_id = ${patch.phaseId !== undefined ? patch.phaseId : row.phaseId}::uuid,
+      start_date = ${start}::date,
+      due_date = ${due}::date,
+      purpose = ${d.purpose ?? row.purpose},
+      acceptance = ${JSON.stringify(d.acceptance ?? row.acceptance)}::text::jsonb,
+      out_of_scope = ${d.outOfScope ?? row.outOfScope},
+      requirement_ids = ${textArray(patch.requirementIds ?? row.requirementIds)}::text[],
+      blocked_reason = ${blockedReason},
+      blocked_by = ${blockedBy}::uuid,
+      blocked_source = ${blockedSource},
+      canceled_from = ${canceledFrom},
+      detached_at = ${patch.detached === undefined ? row.detachedAt : patch.detached ? (row.detachedAt ?? at) : null},
+      version = version + 1,
+      updated_at = ${at}
+    where id = ${row.id} and org_id = ${tx.orgId}`
+  if (labels !== undefined && set('labels')) await setLabels(tx, row.id, labels.map((l) => l.id))
+  const source = opts.source ?? actor.source
+  if (statusChanged && row.taskRef && source !== 'tasks_md') {
+    // a restored item asks for its line back; any status change of a linked item is written to its checkbox
+    if (row.status === 'canceled') await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
+    await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
+  }
+  await writeEvents(tx, row, source, actor.userId, changes, at, clientRefOf(actor, source))
+  const after = (await readItem(tx, row.id)) as WorkItemRow
+  const verb: ItemVerb = statusChanged && to === 'canceled' ? 'specs.work_item.canceled' : statusChanged && row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
+  const fields = changes.map((ch) => ch.field as WorkItemField)
+  await recordItem(tx, c, verb, after, { source, userId: actor.userId, actor: source === actor.source ? actor : undefined }, fields, statusChanged ? { from: row.status, to } : undefined)
+  await notifyItemChange(tx, c.notifier, actor, row, after, source, at.getTime())
+  await touchProject(tx, row.projectId, at)
+  return after
+}
+
+/** Whether an item is linked to a task line now (not detached, not canceled: a canceled item's line is removed). */
+export function hasTaskLine(row: Pick<WorkItemRow, 'taskRef' | 'detachedAt' | 'status'>): boolean {
+  return !!row.taskRef?.taskId && !row.detachedAt && row.status !== 'canceled'
+}
+
+/** 400 for a change of a field the item's task line owns (title, parent, requirement ids): it is edited in tasks.md. */
+function refuseTaskOwned(row: WorkItemRow, patch: ItemPatch): void {
+  const owned = 'is set by its task line in tasks.md'
+  if (patch.title !== undefined && patch.title !== row.title) throw invalid('body.title', owned)
+  if (patch.requirementIds !== undefined && !sameValue(patch.requirementIds, row.requirementIds)) throw invalid('body.requirementIds', owned)
+  if (patch.parent !== undefined) {
+    const same = patch.parent === null ? row.parentId === null : patch.parent === row.parentId || (row.parentNumber !== null && patch.parent.toUpperCase() === keyOf({ projectKey: row.projectKey, number: row.parentNumber }))
+    if (!same) throw invalid('body.parent', owned)
+  }
+}
+
+/** Store an item's `task_ref` (sync.ts and restore; no history: it is the link, not a field people change). */
+export async function setTaskRef(tx: OrgTx, itemId: string, ref: StoredTaskRef, opts: { clearPending?: boolean } = {}): Promise<void> {
+  await tx.named('specs.work_items.task_ref')`
+    update work_items set task_ref = ${JSON.stringify(ref)}::text::jsonb, pending_link = case when ${opts.clearPending === true} then false else pending_link end
+    where id = ${itemId} and org_id = ${tx.orgId}`
+}
+
+/** What the document changed on an item (sync.ts): its title, parent, requirement ids, status or detached state. */
+export interface FromTasks {
+  title?: string
+  parentId?: string | null
+  requirementIds?: string[]
+  status?: WorkItemStatus
+  detached?: boolean
+}
+
+/**
+ * Apply what the task line says to its item: one history event of source `tasks_md` per field (no actor: the document
+ * is the author), the activity and audit row, and a new version, so a page that read the item before gets 409. A status
+ * set from a checkbox leaves Blocked's reason behind like any other status change. Answers the item after the change.
+ */
+export async function applyFromTasks(tx: OrgTx, c: WorkItemsContext, itemId: string, change: FromTasks): Promise<WorkItemRow | null> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) return null
+  const changes: Change[] = []
+  const add = (field: WorkItemField, old: unknown, value: unknown) => {
+    if (!sameValue(old, value)) changes.push({ field, old, new: value })
+  }
+  if (change.title !== undefined) add('title', row.title, change.title)
+  if (change.parentId !== undefined) add('parent', row.parentId, change.parentId)
+  if (change.requirementIds !== undefined) add('requirementIds', row.requirementIds, change.requirementIds)
+  if (change.status !== undefined && row.status !== 'canceled') add('status', row.status, change.status)
+  if (change.detached !== undefined) add('detached', row.detachedAt !== null, change.detached)
+  const to = changes.some((ch) => ch.field === 'status') ? (change.status as WorkItemStatus) : row.status
+  if (to !== 'blocked' && row.status === 'blocked' && row.blockedReason !== null) changes.push({ field: 'blockedReason', old: row.blockedReason, new: null })
+  if (changes.length === 0) return row
+  const at = new Date(c.now())
+  const parentId = change.parentId !== undefined ? change.parentId : row.parentId
+  if (parentId && parentId !== row.parentId) await checkParent(tx, row.id, parentId)
+  await tx.named('specs.work_items.from_tasks')`
+    update work_items set
+      title = ${change.title ?? row.title},
+      parent_id = ${parentId}::uuid,
+      requirement_ids = ${textArray(change.requirementIds ?? row.requirementIds)}::text[],
+      status = ${to},
+      blocked_reason = ${to === 'blocked' ? row.blockedReason : null},
+      blocked_by = ${to === 'blocked' ? row.blockedBy : null}::uuid,
+      blocked_source = ${to === 'blocked' ? row.blockedSource : null},
+      detached_at = ${change.detached === undefined ? row.detachedAt : change.detached ? (row.detachedAt ?? at) : null},
+      version = version + 1,
+      updated_at = ${at}
+    where id = ${row.id} and org_id = ${tx.orgId}`
+  await writeEvents(tx, row, 'tasks_md', null, changes, at)
+  const after = (await readItem(tx, row.id)) as WorkItemRow
+  const statusChanged = to !== row.status
+  await recordItem(tx, c, 'specs.work_item.updated', after, { source: 'tasks_md', userId: null }, changes.map((ch) => ch.field as WorkItemField), statusChanged ? { from: row.status, to } : undefined)
+  await touchProject(tx, row.projectId, at)
+  return after
+}
+
+// ---- GitHub (SPC-12) ----
+
+/**
+ * Link pull request `ref` to an item because the pull request names its key (origin `mention`, history source `github`
+ * with the pull request as `source_ref`, no actor). Answers the new link, or null when the item is gone, the pull request
+ * is linked to it already, or the item has its links' limit (counted like any refusal; a mention never fails the read).
+ */
+export async function linkPullRequestFromGitHub(tx: OrgTx, c: WorkItemsContext, itemId: string, ref: Record<string, unknown> & { repo: string; number: number }, sourceRef: string): Promise<{ id: string } | null> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) return null
+  if (await sameLink(tx, row.id, 'pull_request', ref)) return null
+  const [{ n }] = (await tx.named('specs.work_items.link_count_active')<{ n: number }>`
+    select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`) as [{ n: number }]
+  const max = limitsOf(c).linksPerItem
+  if (n >= max) {
+    limitReached(c, 'links_per_item', max)
+    return null
+  }
+  const id = Bun.randomUUIDv7()
+  const at = new Date(c.now())
+  const inserted = await tx.named('specs.work_items.link_insert')<{ id: string }>`
+    insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_by, created_at)
+    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, 'pull_request', ${JSON.stringify(ref)}::text::jsonb, 'mention', null, ${at})
+    on conflict do nothing
+    returning id`
+  if (!inserted[0]) return null
+  const link: LinkRow = { id, itemId: row.id, kind: 'pull_request', ref, origin: 'mention', createdBy: null, createdAt: at }
+  await writeEvents(tx, row, 'github', null, [{ field: 'links', old: null, new: linkSummary(link) }], at, sourceRef)
+  await recordSpecsEvent(tx, c, {
+    projectId: row.projectId,
+    verb: 'specs.work_item.linked',
+    objectType: 'work_item',
+    objectId: row.id,
+    ...(row.specId ? { specId: row.specId } : {}),
+    source: 'github',
+    actorUserId: null,
+    sourceRef: sourceRef.slice(0, 200),
+    data: { item: keyOf(row), fields: ['links'], linkId: link.id, linkKind: link.kind, origin: link.origin },
+  })
+  return { id }
+}
+
+/**
+ * Set the status the pull request rules gave (status-rules.ts): one history event of source `github` with the pull
+ * request as `source_ref` (no actor), the activity and audit row, a new version, and the task line's checkbox written
+ * back like any status change. Done only with a merged pull request linked, like any program; Blocked and Canceled are
+ * never set or left. Answers the item after the change, or null when nothing changed.
+ */
+export async function applyStatusFromGitHub(tx: OrgTx, c: WorkItemsContext, itemId: string, to: WorkItemStatus, sourceRef: string): Promise<WorkItemRow | null> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row || row.status === to) return null
+  if (to === 'blocked' || to === 'canceled' || row.status === 'blocked' || row.status === 'canceled') return null
+  if (to === 'done' && !(await hasMergedPullRequest(tx, row.id))) return null
+  const at = new Date(c.now())
+  await tx.named('specs.work_items.from_github')`
+    update work_items set status = ${to}, version = version + 1, updated_at = ${at}
+    where id = ${row.id} and org_id = ${tx.orgId}`
+  if (row.taskRef) await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
+  await writeEvents(tx, row, 'github', null, [{ field: 'status', old: row.status, new: to }], at, sourceRef)
+  const after = (await readItem(tx, row.id)) as WorkItemRow
+  await recordSpecsEvent(tx, c, {
+    projectId: row.projectId,
+    verb: 'specs.work_item.updated',
+    objectType: 'work_item',
+    objectId: row.id,
+    ...(row.specId ? { specId: row.specId } : {}),
+    source: 'github',
+    actorUserId: null,
+    sourceRef: sourceRef.slice(0, 200),
+    data: { item: keyOf(after), fields: ['status'], statusFrom: row.status, statusTo: to },
+  })
+  await touchProject(tx, row.projectId, at)
+  return after
+}
+
+/** 409 `version_conflict` carrying the item as it is now. */
+async function versionConflict(_tx: OrgTx, row: WorkItemRow): Promise<ApiError> {
+  return new ApiError('version_conflict', undefined, { details: { current: itemJson(row) } })
+}
+
+/**
+ * Cancel an item (people only; the status it had is kept for restore). An item canceled already is answered as it is.
+ * Its task line goes (sync.ts), with the lines of its sub-tasks: while items not done are linked to those, the cancel
+ * answers 409 `conflict` (reason `has_children`, their keys) unless `children: true` says to cancel them too (a Done
+ * sub-task keeps its status; its line goes with the block and it is detached).
+ */
+export async function cancelWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, version?: number, opts: { children?: boolean } = {}): Promise<WorkItemRow> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) throw new ApiError('not_found')
+  if (version !== undefined && version !== row.version) throw await versionConflict(tx, row)
+  if (row.status !== 'canceled' && hasTaskLine(row)) {
+    const children = await tx.named('specs.work_items.open_linked_children')<{ id: string; number: number }>`
+      select id, number from work_items
+      where org_id = ${tx.orgId} and parent_id = ${row.id} and status not in ('canceled', 'done') and task_ref is not null and detached_at is null
+      order by number`
+    if (children.length > 0 && opts.children !== true) {
+      throw new ApiError('conflict', 'Its task line has sub-tasks with open items; cancel them too (children: true) or move them first.', {
+        details: { reason: 'has_children', children: children.slice(0, 100).map((ch) => keyOf({ projectKey: row.projectKey, number: ch.number })) },
+      })
+    }
+    for (const child of children) await cancelWorkItem(tx, c, actor, child.id, undefined, { children: true })
+  }
+  return updateWorkItem(tx, c, actor, itemId, { status: 'canceled' })
+}
+
+/**
+ * Restore an item. A canceled item gets the status it had (Blocked without its reason comes back as Ready) and its task
+ * line back. An item whose task line was deleted from tasks.md ("Put back in tasks.md") is attached again and the sync
+ * writes a new line for it under its parent's, with its key. 409 `conflict` when it is neither.
+ */
+export async function restoreWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, version?: number): Promise<WorkItemRow> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) throw new ApiError('not_found')
+  if (version !== undefined && version !== row.version) throw await versionConflict(tx, row)
+  if (row.status !== 'canceled' && row.detachedAt && row.taskRef) {
+    await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
+    const after = await updateWorkItem(tx, c, actor, itemId, { detached: false })
+    await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: after.version })
+    return after
+  }
+  if (row.status !== 'canceled') throw new ApiError('conflict', 'This item is not canceled.', { details: { reason: 'not_canceled', status: row.status } })
+  const back: WorkItemStatus = row.canceledFrom && row.canceledFrom !== 'blocked' ? row.canceledFrom : row.canceledFrom === 'blocked' ? 'ready' : 'backlog'
+  return updateWorkItem(tx, c, actor, itemId, { status: back })
+}
+
+/** Delete an item (admins): refused (409 `work_item_linked`) while pull requests or threads are linked. Its number is never used again. */
+export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string): Promise<void> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) throw new ApiError('not_found')
+  const links = await tx.named('specs.work_items.link_count')<{ n: number }>`
+    select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`
+  if ((links[0]?.n ?? 0) > 0) throw new ApiError('work_item_linked', undefined, { details: { links: links[0]?.n ?? 0 } })
+  await tx.named('specs.work_items.delete')`delete from work_items where id = ${row.id} and org_id = ${tx.orgId}`
+  await recordItem(tx, c, 'specs.work_item.deleted', row, { source: actor.source, userId: actor.userId, actor }, [])
+  await touchProject(tx, row.projectId, new Date(c.now()))
+}
+
+// ---- dependencies ----
+
+/**
+ * `itemId` waits for the item `waitsFor` names (same project; 400 otherwise). Adding one that exists changes nothing;
+ * 422 `limit_reached` past 50; 409 `dependency_cycle` (with the loop's keys in `details.path`) when the other item
+ * already waits, directly or not, for this one.
+ */
+export async function addDependency(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor | null, itemId: string, waitsFor: string, origin: WorkItemDependencyOrigin = 'record', opts: { source?: WorkItemEventSource } = {}): Promise<void> {
+  const row = await readItem(tx, itemId)
+  if (!row) throw new ApiError('not_found')
+  const otherId = await itemOfProject(tx, row.projectId, waitsFor, 'body.waitsFor')
+  // one change of a project's graph at a time, so two adds cannot close a loop between them
+  await tx.named('specs.work_items.dependency_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_item_dependencies:${row.projectId}`}, 0))`
+  const exists = await tx.named('specs.work_items.dependency_exists')<{ origin: string }>`
+    select origin from work_item_dependencies where org_id = ${tx.orgId} and item_id = ${row.id} and waits_for_id = ${otherId}`
+  if (exists[0]) return
+  if (otherId === row.id) throw new ApiError('dependency_cycle', undefined, { details: { path: [keyOf(row), keyOf(row)] } })
+  const [{ n }] = (await tx.named('specs.work_items.dependency_count')<{ n: number }>`
+    select count(*)::int as n from work_item_dependencies where org_id = ${tx.orgId} and item_id = ${row.id}`) as [{ n: number }]
+  const max = limitsOf(c).dependenciesPerItem
+  if (n >= max) throw limitReached(c, 'dependencies_per_item', max)
+  const edges = await tx.named('specs.work_items.dependency_graph')<{ itemId: string; waitsForId: string }>`
+    select item_id as "itemId", waits_for_id as "waitsForId" from work_item_dependencies where org_id = ${tx.orgId} and project_id = ${row.projectId}`
+  const loop = findCycle(graphOf(edges), row.id, otherId)
+  if (loop) {
+    const keys = await keysOf(tx, loop)
+    throw new ApiError('dependency_cycle', undefined, { details: { path: [keyOf(row), ...loop.map((id) => keys.get(id) ?? id)] } })
+  }
+  const at = new Date(c.now())
+  await tx.named('specs.work_items.dependency_insert')`
+    insert into work_item_dependencies (org_id, project_id, item_id, waits_for_id, origin, created_by, created_at)
+    values (${tx.orgId}, ${row.projectId}, ${row.id}, ${otherId}, ${origin}, ${actor?.userId ?? null}::uuid, ${at})`
+  const otherKey = (await keysOf(tx, [otherId])).get(otherId) as string
+  const source = opts.source ?? actor?.source ?? 'system'
+  await writeEvents(tx, row, source, actor?.userId ?? null, [{ field: 'dependencies', old: null, new: { waitsFor: otherKey, origin } }], at, clientRefOf(actor, source))
+  await recordItem(tx, c, 'specs.work_item.updated', row, { source, userId: actor?.userId ?? null, actor: actor && source === actor.source ? actor : undefined }, ['dependencies'])
+}
+
+/** `itemId` no longer waits for the item `otherRef` names (404 when it did not). */
+export async function removeDependency(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor | null, itemId: string, otherRef: string, opts: { source?: WorkItemEventSource; origin?: WorkItemDependencyOrigin } = {}): Promise<void> {
+  const row = await readItem(tx, itemId)
+  if (!row) throw new ApiError('not_found')
+  const other = await findItem(tx, otherRef)
+  if (!other) throw new ApiError('not_found')
+  const gone = await tx.named('specs.work_items.dependency_delete')<{ origin: string }>`
+    delete from work_item_dependencies where org_id = ${tx.orgId} and item_id = ${row.id} and waits_for_id = ${other.id}
+      and (${opts.origin ?? null}::text is null or origin = ${opts.origin ?? null}::text)
+    returning origin`
+  if (!gone[0]) throw new ApiError('not_found')
+  const at = new Date(c.now())
+  const otherKey = (await keysOf(tx, [other.id])).get(other.id) as string
+  const source = opts.source ?? actor?.source ?? 'system'
+  await writeEvents(tx, row, source, actor?.userId ?? null, [{ field: 'dependencies', old: { waitsFor: otherKey, origin: gone[0].origin }, new: null }], at, clientRefOf(actor, source))
+  await recordItem(tx, c, 'specs.work_item.updated', row, { source, userId: actor?.userId ?? null, actor: actor && source === actor.source ? actor : undefined }, ['dependencies'])
+}
+
+// ---- links ----
+
+/**
+ * Link a pull request (its repository must be connected to the project: 422 `repository_not_connected`; no GitHub
+ * call, SPC-12 reads its title and state later) or a cloud thread. The same pull request or thread linked already is
+ * answered with that link (`created: false`). 422 `limit_reached` past 50 links.
+ */
+export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, body: AddWorkItemLinkBody, origin: WorkItemLinkOrigin = 'manual'): Promise<{ link: LinkRow; created: boolean }> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) throw new ApiError('not_found')
+  let ref: Record<string, unknown>
+  if (body.kind === 'pull_request') {
+    const pr = parsePullRequestUrl(body.url)
+    if (!pr) throw invalid('body.url', 'is not a GitHub pull request address')
+    const repos = await tx.named('specs.work_items.connected_repo')<{ fullName: string }>`
+      select r.full_name as "fullName"
+      from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+      where c.org_id = ${tx.orgId} and c.project_id = ${row.projectId} and r.provider = 'github' and r.removed_at is null and lower(r.full_name) = lower(${pr.repo})`
+    const repo = repos[0]
+    if (!repo) throw new ApiError('repository_not_connected', undefined, { details: { repo: pr.repo.slice(0, 200) } })
+    ref = { repo: repo.fullName, number: pr.number, url: `https://github.com/${repo.fullName}/pull/${pr.number}`, title: null, state: null, checks: null, review: null }
+  } else {
+    ref = { workspaceId: body.workspaceId, threadId: body.threadId, url: body.url ?? null }
+  }
+  const existing = await sameLink(tx, row.id, body.kind, ref)
+  if (existing) return { link: existing, created: false }
+  const [{ n }] = (await tx.named('specs.work_items.link_count_active')<{ n: number }>`
+    select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`) as [{ n: number }]
+  const max = limitsOf(c).linksPerItem
+  if (n >= max) throw limitReached(c, 'links_per_item', max)
+  const id = Bun.randomUUIDv7()
+  const at = new Date(c.now())
+  const inserted = await tx.named('specs.work_items.link_insert')<{ id: string }>`
+    insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_by, created_at)
+    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, ${body.kind}, ${JSON.stringify(ref)}::text::jsonb, ${origin}, ${actor.userId}::uuid, ${at})
+    on conflict do nothing
+    returning id`
+  if (!inserted[0]) {
+    const other = await sameLink(tx, row.id, body.kind, ref)
+    if (other) return { link: other, created: false }
+    throw new ApiError('conflict')
+  }
+  const link: LinkRow = { id, itemId: row.id, kind: body.kind, ref, origin, createdBy: actor.userId, createdAt: at }
+  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'links', old: null, new: linkSummary(link) }], at, clientRefOf(actor))
+  await recordLink(tx, c, 'specs.work_item.linked', row, actor, link)
+  return { link, created: true }
+}
+
+/** Unlink (the row stays with `unlinked_at`). 404 when the link is not an active one of the item. */
+export async function removeLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, linkId: string): Promise<void> {
+  const row = await readItem(tx, itemId)
+  if (!row) throw new ApiError('not_found')
+  const at = new Date(c.now())
+  const rows = await tx.named('specs.work_items.link_unlink')<LinkRow>`
+    update work_item_links set unlinked_at = ${at}, unlinked_by = ${actor.userId}::uuid
+    where org_id = ${tx.orgId} and id = ${linkId} and item_id = ${row.id} and unlinked_at is null
+    returning id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt"`
+  const link = rows[0]
+  if (!link) throw new ApiError('not_found')
+  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'links', old: linkSummary(link), new: null }], at, clientRefOf(actor))
+  await recordLink(tx, c, 'specs.work_item.unlinked', row, actor, link)
+}
+
+const linkSummary = (l: Pick<LinkRow, 'kind' | 'ref'>) =>
+  l.kind === 'pull_request' ? { kind: l.kind, repo: l.ref.repo, number: l.ref.number } : { kind: l.kind, workspaceId: l.ref.workspaceId, threadId: l.ref.threadId }
+
+async function sameLink(tx: OrgTx, itemId: string, kind: string, ref: Record<string, unknown>): Promise<LinkRow | null> {
+  const rows =
+    kind === 'pull_request'
+      ? await tx.named('specs.work_items.link_same_pr')<LinkRow>`
+          select id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt" from work_item_links
+          where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null
+            and lower(ref->>'repo') = lower(${String(ref.repo)}) and ref->>'number' = ${String(ref.number)}`
+      : await tx.named('specs.work_items.link_same_thread')<LinkRow>`
+          select id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt" from work_item_links
+          where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'thread' and unlinked_at is null
+            and ref->>'workspaceId' = ${String(ref.workspaceId)} and ref->>'threadId' = ${String(ref.threadId)}`
+  return rows[0] ?? null
+}
+
+async function recordLink(tx: OrgTx, c: WorkItemsContext, verb: 'specs.work_item.linked' | 'specs.work_item.unlinked', item: WorkItemRow, actor: WorkItemActor, link: LinkRow): Promise<void> {
+  await recordSpecsEvent(tx, c, {
+    projectId: item.projectId,
+    verb,
+    objectType: 'work_item',
+    objectId: item.id,
+    ...(item.specId ? { specId: item.specId } : {}),
+    ...eventActor(actor),
+    data: { item: keyOf(item), fields: ['links'], linkId: link.id, linkKind: link.kind, origin: link.origin },
+    meta: actor.meta,
+  })
+}
+
+// ---- comments ----
+
+/** Comments (new ones) per person a minute, SPC-05's limit. */
+export const COMMENT_RATE = { limit: COMMENT_LIMITS.perMinute, windowSeconds: 60 } as const
+
+/**
+ * A comment in an item's discussion: 422 `secret_in_comment` (naming the rule, never the value) for a body that looks
+ * like a credential, 422 `limit_reached` past 200 comments, 429 past 30 a minute; nothing is stored then.
+ */
+export async function addComment(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, input: { body: string }): Promise<CommentRow> {
+  const body = input.body.trim()
+  const found = findSecretsInContent(body)
+  if (found.length > 0) {
+    const first = found[0]!
+    c.logger?.info('Work item comment refused', { event: 'specs.work_items.comment_refused', reason: 'secret', item_id: itemId })
+    throw new ApiError('secret_in_comment', `The comment looks like it holds a credential (${first.label}); it was not posted.`, { details: { rule: first.rule } })
+  }
+  if (c.rateLimits) {
+    const hit = await c.rateLimits.hit(`specs.work_items.comment:user:${actor.userId}`, COMMENT_RATE.limit, COMMENT_RATE.windowSeconds)
+    if (!hit.allowed) {
+      const seconds = Math.max(1, Math.ceil((hit.resetAt - c.now()) / 1000))
+      throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
+    }
+  }
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) throw new ApiError('not_found')
+  const [{ n }] = (await tx.named('specs.work_items.comment_count')<{ n: number }>`
+    select count(*)::int as n from work_item_comments where org_id = ${tx.orgId} and item_id = ${row.id}`) as [{ n: number }]
+  if (n >= COMMENT_LIMITS.commentsPerThread) throw limitReachedComments(c)
+  const id = Bun.randomUUIDv7()
+  const at = new Date(c.now())
+  await tx.named('specs.work_items.comment_insert')`
+    insert into work_item_comments (id, org_id, project_id, item_id, author_user_id, source, source_ref, body, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, ${actor.userId}::uuid, ${actor.source}, ${clientRefOf(actor)}, ${body}, ${at}, ${at})`
+  await recordSpecsEvent(tx, c, {
+    projectId: row.projectId,
+    verb: 'specs.work_item.commented',
+    objectType: 'work_item',
+    objectId: row.id,
+    ...(row.specId ? { specId: row.specId } : {}),
+    ...eventActor(actor),
+    data: { item: keyOf(row), commentId: id, source: actor.source, body_chars: body.length },
+    meta: actor.meta,
+  })
+  const names = await tx.named('specs.work_items.comment_author')<{ name: string | null }>`select display_name as name from users where id = ${actor.userId}`
+  return { id, authorUserId: actor.userId, authorName: names[0]?.name ?? null, source: actor.source, sourceRef: clientRefOf(actor), body, createdAt: at }
+}
+
+function limitReachedComments(c: WorkItemsContext): ApiError {
+  c.logger?.info('Work item limit reached', { event: 'specs.limit_reached', limit: 'comments_per_item' })
+  return new ApiError('limit_reached', 'This item has as many comments as it may.', { details: { limit: 'comments_per_item', max: COMMENT_LIMITS.commentsPerThread } })
+}
+
+// ---- members ----
+
+/**
+ * A person removed from the project (SPC-01's member route) is unassigned from their open items there, in the same
+ * transaction: one history event of source `system` per item, an activity row, and no notification.
+ */
+export async function unassignRemovedMember(tx: OrgTx, c: WorkItemsContext, projectId: string, userId: string): Promise<number> {
+  const at = new Date(c.now())
+  const items = await tx.named('specs.work_items.unassign')<{ id: string; projectId: string }>`
+    update work_items set assignee_user_id = null, version = version + 1, updated_at = ${at}
+    where org_id = ${tx.orgId} and project_id = ${projectId} and assignee_user_id = ${userId}
+      and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])
+    returning id, project_id as "projectId"`
+  for (const it of items) {
+    await writeEvents(tx, it, 'system', null, [{ field: 'assignee', old: userId, new: null }], at)
+    const row = (await readItem(tx, it.id)) as WorkItemRow
+    await recordItem(tx, c, 'specs.work_item.updated', row, { source: 'system', userId: null }, ['assignee'])
+  }
+  return items.length
+}
+
+/** The project's row, for callers that need its key (generation, the seed). */
+export async function projectKeyOf(tx: OrgTx, projectId: string): Promise<string | null> {
+  return (await getProject(tx, projectId))?.key ?? null
+}
+
+export { uuidArray }

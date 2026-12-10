@@ -7,6 +7,8 @@
  * - `signInAs(page, email, returnTo?)`: the development sign-in with `loginHint` (PLT-03 step 12
  *   signs a listed person in without its page), then waits for `GET /api/v1/me`. The cookies are
  *   kept per person for the run in `apps/web/e2e/.auth/<email>.json` and reused by later tests.
+ *   It leaves the page for `about:blank` first, and signs in with no cookies, so the sign-in never
+ *   ends the session of the person signed in before (a cached one other tests and workers use).
  *   With `E2E_STORAGE_STATE_DIR` (OPS-03's staging run) it adds the cookies of that folder instead.
  * - `signInNew(page, email)`: someone not in `infra/dev/seed/users.json`, through the provider
  *   page's email field and button.
@@ -27,13 +29,16 @@
  */
 import { test as base, expect, type APIRequestContext } from '@playwright/test'
 import type { InvitableRole, PlatformClient } from '@nexgile/platform-client'
+import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { startFakeLlmServer, type FakeResponder, type RecordedRequest } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
+import { enterTest, leaveTest } from './alone.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
@@ -58,10 +63,37 @@ export interface FakeGithubHelpers {
   sendWebhook(event: string, payload?: unknown, options?: { repo?: string; installation?: number }): Promise<{ event: string; delivery: string; status: number | null; error?: string | null }>
   /** Branch names of `owner/repo`. */
   branches(repo: string): Promise<string[]>
+  /**
+   * SPC-18: the text of `path` on `ref` (a branch or a commit) of `owner/repo`, read through SPC-13's Git Data routes
+   * (the tree, then the blob); null when the path is not there.
+   */
+  readFile(repo: string, path: string, ref: string): Promise<string | null>
   /** Open and closed pull requests of `owner/repo`. */
   pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
+  /**
+   * WEB-05's nightly journey, asked as a client asks GitHub: `GET /repos/:owner/:repo/pulls?head=<owner>:<branch>&state=open`,
+   * the open pull requests from one branch.
+   */
+  openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string } }>>
+  /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
+  pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
+  /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
+  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean }): Promise<number>
+  /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
+  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'close', body?: Record<string, unknown>): Promise<void>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
+  /** SAG-06's `POST /_dev/pulls/:owner/:repo/:number/push`: one commit on the head branch (null deletes a path), `synchronize` sent; resolves with the new head. */
+  pushToPullRequest(repo: string, number: number, files: Record<string, string | null>, message?: string): Promise<string>
+  /** The check runs the fake recorded on a commit (`GET /repos/:owner/:repo/commits/:ref/check-runs`). */
+  checkRuns(repo: string, ref: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; external_id?: string | null; details_url?: string | null; output?: { title?: string | null; summary?: string | null } | null }>>
+  /** A pull request's issue comments (`GET /repos/:owner/:repo/issues/:number/comments`). */
+  issueComments(repo: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string } | null }>>
+  /**
+   * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text),
+   * commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it.
+   */
+  pushCommit(repo: string, files: Record<string, string>, message: string): Promise<string>
   /**
    * WEB-04 step 10: installs the fake App on a new GitHub account for `org` through PLT-05's real flow, as the
    * organisation's owner: `git.install`, the fake install page's Install (copies of the chosen fixture repositories,
@@ -99,12 +131,21 @@ export interface ScriptedModel {
   baseUrl: string
   /** …and this model id (`scripted-<8 hex>`); the fake model forwards its requests to `respond`. */
   model: string
+  /** `model` and the other ids `startScriptedModel`'s `aliases` asked for, each answered by the same `respond`. */
+  models: string[]
   /** The requests the test's own model server answered. */
   requests: RecordedRequest[]
   close(): Promise<void>
 }
 
-export type StartScriptedModel = (respond: FakeResponder, options?: { reply?: string }) => Promise<ScriptedModel>
+export type StartScriptedModel = (respond: FakeResponder, options?: ScriptedModelOptions) => Promise<ScriptedModel>
+
+export interface ScriptedModelOptions {
+  /** The answer when `respond` returns undefined (default: an empty reply). */
+  reply?: string
+  /** How many more model ids reach the same `respond` (a connection with two models, to switch between them). */
+  aliases?: number
+}
 
 /** The providers a nightly run can name in `NEXGILE_E2E_MODEL_PROVIDER` (`NEXGILE_E2E_MODEL_ID` picks another model). */
 export const REAL_MODEL_PROVIDERS: Readonly<Record<string, { baseUrl: string; model: string }>> = {
@@ -124,6 +165,8 @@ export interface RealModel {
 }
 
 interface Fixtures {
+  /** This test's share of the machine: it waits while another worker times something alone (support/alone.ts). */
+  machineShare: void
   consoleGuard: ConsoleGuard
   requestGuard: RequestGuard
   cspGuard: CspGuard
@@ -144,7 +187,7 @@ async function json<T>(response: Response, what: string): Promise<T> {
   return (await response.json()) as T
 }
 
-async function deleteOrg(org: TestOrg): Promise<void> {
+export async function deleteOrg(org: TestOrg): Promise<void> {
   // Deleting needs a sign-in within the last 5 minutes (PLT-03's requireRecentAuth): a fresh one
   const { request } = await signedInRequestContext(org.owner.email)
   try {
@@ -154,7 +197,214 @@ async function deleteOrg(org: TestOrg): Promise<void> {
   }
 }
 
+/**
+ * The fake GitHub's helpers (`fakeGithub`), for a fixture of any scope; `dispose` closes the request contexts they
+ * opened (a worker-scoped workspace keeps them until the worker ends).
+ */
+export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Promise<void> } {
+  const keyFile = process.env.NEXGILE_E2E_FAKE_GITHUB_APP_KEY_FILE || join(REPO_ROOT, 'infra', '.data', 'fake-github', 'app-key.pem')
+  const fixtures = JSON.parse(readFileSync(join(REPO_ROOT, 'infra', 'dev', 'fake-github', 'fixtures.json'), 'utf8')) as { app: { clientId: string }; repositories: Array<{ fullName: string }> }
+  const contexts: APIRequestContext[] = []
+  const tokens = new Map<string, string>()
+  /** An installation token for the installation that holds `repo`. */
+  const tokenFor = async (repo: string): Promise<string> => {
+    const known = tokens.get(repo)
+    if (known) return known
+    const jwt = signAppJwt(readFileSync(keyFile, 'utf8'), { iss: fixtures.app.clientId })
+    const auth = { authorization: `Bearer ${jwt}`, accept: 'application/vnd.github+json' }
+    // The installation on the repository's owner (the fake has no GET /repos/:owner/:repo/installation)
+    const owner = repo.split('/')[0]!.toLowerCase()
+    // Every page: a stack that has run the suite for a while holds more than one page (GitHub's 30 by default)
+    const installations: Array<{ id: number; account: { login: string } }> = []
+    for (let page = 1; ; page++) {
+      const items = await json<Array<{ id: number; account: { login: string } }>>(await fetch(`${stack.fakeGithub}/app/installations?per_page=100&page=${page}`, { headers: auth }), 'GET /app/installations')
+      installations.push(...items)
+      if (items.length < 100) break
+    }
+    const installation = installations.find(i => i.account.login.toLowerCase() === owner)
+    if (!installation) throw new Error(`the fake GitHub's App is not installed on ${owner} (installations: ${installations.map(i => i.account.login).join(', ')})`)
+    const { token } = await json<{ token: string }>(await fetch(`${stack.fakeGithub}/app/installations/${installation.id}/access_tokens`, { method: 'POST', headers: auth, body: '{}' }), 'an installation token')
+    tokens.set(repo, token)
+    return token
+  }
+  const get = async <T>(repo: string, path: string): Promise<T> =>
+    json<T>(await fetch(`${stack.fakeGithub}/repos/${repo}${path}`, { headers: { authorization: `token ${await tokenFor(repo)}`, accept: 'application/vnd.github+json' } }), `GET /repos/${repo}${path}`)
+  const helpers: FakeGithubHelpers = {
+    url: stack.fakeGithub,
+    async sendWebhook(event, payload, options = {}) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/webhooks/${encodeURIComponent(event)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...(payload === undefined ? {} : { payload }), ...options }),
+      })
+      return json(r, `POST /_dev/webhooks/${event}`)
+    },
+    async branches(repo) {
+      return (await get<Array<{ name: string }>>(repo, '/branches?per_page=100')).map(b => b.name)
+    },
+    async readFile(repo, path, ref) {
+      const tree = await get<{ tree: Array<{ path: string; type: string; sha: string }> }>(repo, `/git/trees/${ref.split('/').map(encodeURIComponent).join('/')}?recursive=1`)
+      const entry = tree.tree.find(e => e.type === 'blob' && e.path === path)
+      if (!entry) return null
+      const blob = await get<{ content: string; encoding: string }>(repo, `/git/blobs/${entry.sha}`)
+      return Buffer.from(blob.content.replaceAll('\n', ''), 'base64').toString('utf8')
+    },
+    async pullRequests(repo) {
+      return get(repo, '/pulls?state=all&per_page=100')
+    },
+    async openPullRequestsFrom(repo, branch) {
+      return get(repo, `/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
+    },
+    async pullRequestFiles(repo, number) {
+      return get(repo, `/pulls/${number}/files?per_page=100`)
+    },
+    async openPullRequest(repo, pr) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pr) })
+      return (await json<{ number: number }>(r, `POST /_dev/pulls/${repo}`)).number
+    },
+    async changePullRequest(repo, number, change, body = {}) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/${change}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      await json(r, `POST /_dev/pulls/${repo}/${number}/${change}`)
+    },
+    async mergePullRequest(repo, number) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })
+      await json(r, `POST /_dev/pulls/${repo}/${number}/merge`)
+    },
+    async pushToPullRequest(repo, number, files, message) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/push`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ files, ...(message ? { message } : {}) }) })
+      await json(r, `POST /_dev/pulls/${repo}/${number}/push`)
+      return (await get<{ head: { sha: string } }>(repo, `/pulls/${number}`)).head.sha
+    },
+    async checkRuns(repo, ref) {
+      return (await get<{ check_runs: Awaited<ReturnType<FakeGithubHelpers['checkRuns']>> }>(repo, `/commits/${encodeURIComponent(ref)}/check-runs?per_page=100`)).check_runs
+    },
+    async issueComments(repo, number) {
+      return get(repo, `/issues/${number}/comments?per_page=100`)
+    },
+    async pushCommit(repo, files, message) {
+      const token = await tokenFor(repo)
+      const dir = mkdtempSync(join(tmpdir(), 'e2e-push-'))
+      const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
+      remote.username = 'x-access-token'
+      remote.password = token
+      const git = (...args: string[]): string => {
+        const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
+        // The token is in the remote's address: never in an error
+        if (run.status !== 0) throw new Error(`git ${args[0]} in a clone of ${repo} failed: ${`${run.stderr ?? ''}${run.error?.message ?? ''}`.replaceAll(token, '<token>').slice(0, 500)}`)
+        return run.stdout.trim()
+      }
+      try {
+        git('clone', '--quiet', remote.toString(), '.')
+        for (const [path, text] of Object.entries(files)) {
+          mkdirSync(dirname(join(dir, path)), { recursive: true })
+          writeFileSync(join(dir, path), text)
+        }
+        git('add', '-A')
+        git('commit', '--quiet', '-m', message)
+        git('push', '--quiet', 'origin', 'HEAD')
+        return git('rev-parse', 'HEAD')
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+    async installApp(org, options = {}) {
+      const account = options.account ?? `e2e-${randomBytes(3).toString('hex')}`
+      const names = options.repositories ?? ['hello-world', 'specs-demo']
+      const own = await signedInRequestContext(org.owner.email)
+      contexts.push(own.request)
+      const client = platformClient(own.request)
+      const { url } = await client.call('git.install', { params: { orgId: org.id } })
+      const installUrl = new URL(url)
+      const form = new URLSearchParams()
+      const state = installUrl.searchParams.get('state')
+      if (state) form.set('state', state)
+      form.set('account', account)
+      for (const name of names) {
+        const fixture = fixtures.repositories.find(r => r.fullName.split('/')[1]!.toLowerCase() === name.toLowerCase())
+        if (!fixture) throw new Error(`the fake GitHub has no fixture repository named ${name}`)
+        form.append('repository', fixture.fullName)
+      }
+      // The page's form posts back to its own address (the fake GitHub's origin)
+      const posted = await fetch(`${stack.fakeGithub}${installUrl.pathname}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString(), redirect: 'manual' })
+      const location = posted.headers.get('location')
+      if (posted.status !== 302 || !location) throw new Error(`the fake install page answered ${posted.status}: ${(await posted.text()).slice(0, 300)}`)
+      const callback = new URL(location)
+      const githubInstallationId = Number(callback.searchParams.get('installation_id'))
+      // PLT-05's callback, with the owner's session (the browser would follow the redirect)
+      const back = await own.request.get(`${stack.web}${callback.pathname}${callback.search}`, { maxRedirects: 0, failOnStatusCode: false })
+      const landed = back.headers()['location'] ?? ''
+      if (back.status() !== 302 || !landed.includes('installed=1')) throw new Error(`PLT-05's callback answered ${back.status()} to ${landed || '(no location)'}`)
+      const deadline = Date.now() + 20_000
+      for (;;) {
+        const installation = (await client.call('git.installations.list', { params: { orgId: org.id } })).items.find(i => i.accountLogin.toLowerCase() === account.toLowerCase())
+        if (installation) {
+          const listed = (await client.call('repositories.list', { params: { orgId: org.id }, query: { installationId: installation.id, limit: 100 } })).items
+          const repositories = names.map(name => listed.find(r => r.fullName.toLowerCase() === `${account}/${name}`.toLowerCase()))
+          if (repositories.every(Boolean)) {
+            return { account, installationId: installation.id, githubInstallationId, repositories: repositories.map(r => ({ id: r!.id, fullName: r!.fullName })) }
+          }
+        }
+        if (Date.now() > deadline) throw new Error(`the installation on ${account} or its repositories did not appear within 20 s (PLT-05's sync job)`)
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
+    },
+    async setFault(repository, status) {
+      await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'git', repository, status }) }), 'POST /_dev/faults')
+    },
+    async clearFaults() {
+      await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'DELETE' }), 'DELETE /_dev/faults')
+    },
+  }
+  return { helpers, dispose: async () => { for (const c of contexts.splice(0)) await c.dispose().catch(() => {}) } }
+}
+
+/**
+ * A `scripted-<8 hex>` model id with at least one letter in it: the app names a model by its id made readable and
+ * drops an eight-digit end as a date (`humanizeModelId`: "scripted-20907066" reads "Scripted"), so a test could not
+ * find it in the model menu.
+ */
+function scriptedModelId(): string {
+  for (;;) {
+    const hex = randomBytes(4).toString('hex')
+    if (/[a-f]/.test(hex)) return `scripted-${hex}`
+  }
+}
+
+/** A scripted model (`scriptedModel`) for a fixture of any scope; the caller closes it. */
+export async function startScriptedModel(respond: FakeResponder, options: ScriptedModelOptions = {}): Promise<ScriptedModel> {
+  const server = await startFakeLlmServer({ reply: options.reply ?? '', respond })
+  const models = Array.from({ length: 1 + (options.aliases ?? 0) }, scriptedModelId)
+  const forget = async () => {
+    for (const model of models) await fetch(`${stack.fakeLlm}/_dev/upstreams/${model}`, { method: 'DELETE' }).catch(() => {})
+  }
+  for (const model of models) {
+    const registered = await fetch(`${stack.fakeLlm}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, baseUrl: server.baseUrl }) })
+    if (!registered.ok) {
+      await forget()
+      await server.close()
+      throw new Error(`the fake model refused the scripted upstream (${registered.status}): ${(await registered.text()).slice(0, 300)}`)
+    }
+  }
+  return {
+    baseUrl: stack.fakeLlmForRunner,
+    model: models[0]!,
+    models,
+    requests: server.requests,
+    close: async () => {
+      await forget()
+      await server.close()
+    },
+  }
+}
+
 export const test = base.extend<Fixtures>({
+  machineShare: [async ({}, use, testInfo) => {
+    const waited = await enterTest()
+    if (waited > 0) testInfo.setTimeout(testInfo.timeout + waited)
+    await use()
+    leaveTest()
+  }, { auto: true }],
+
   consoleGuard: [async ({ page }, use) => {
     const guard = new ConsoleGuard().attach(page)
     await use(guard)
@@ -179,7 +429,10 @@ export const test = base.extend<Fixtures>({
   orgOwner: ['owner@acme.test', { option: true }],
 
   org: async ({ page, orgOwner }, use, testInfo) => {
-    const owner = await signInAs(page, orgOwner)
+    // Sign in to /account, a page with no organisation in it: the run shares one cached session per person, so "/"
+    // would open the organisation that session last used, which may be another worker's test organisation; its
+    // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test
+    const owner = await signInAs(page, orgOwner, '/account')
     const hex = randomBytes(4).toString('hex')
     const name = `E2E ${testInfo.workerIndex} ${hex}`
     const slug = `e2e-${testInfo.workerIndex}-${hex}`
@@ -191,6 +444,9 @@ export const test = base.extend<Fixtures>({
       console.log(`[web-e2e] staging: organisation ${created.id} (${created.slug}) is kept; delete it by hand`)
       return
     }
+    // Leave the organisation's pages first: their polls (the workspace list, the unread count) would get 404 for the
+    // deleted organisation while the other fixtures close, and consoleGuard, checked last, would fail the test on them
+    await page.goto('about:blank').catch(() => {})
     await deleteOrg(created)
   },
 
@@ -220,97 +476,9 @@ export const test = base.extend<Fixtures>({
   fakeGithub: async ({}, use, testInfo) => {
     // The nightly run's stack (`cloud:dev --github=app`) talks to real GitHub: no fake starts
     testInfo.skip(process.env.NEXGILE_E2E_NIGHTLY === '1', 'the fake GitHub does not run with cloud:dev --github=app (the nightly run)')
-    const keyFile = process.env.NEXGILE_E2E_FAKE_GITHUB_APP_KEY_FILE || join(REPO_ROOT, 'infra', '.data', 'fake-github', 'app-key.pem')
-    const fixtures = JSON.parse(readFileSync(join(REPO_ROOT, 'infra', 'dev', 'fake-github', 'fixtures.json'), 'utf8')) as { app: { clientId: string }; repositories: Array<{ fullName: string }> }
-    const contexts: APIRequestContext[] = []
-    const tokens = new Map<string, string>()
-    /** An installation token for the installation that holds `repo`. */
-    const tokenFor = async (repo: string): Promise<string> => {
-      const known = tokens.get(repo)
-      if (known) return known
-      const jwt = signAppJwt(readFileSync(keyFile, 'utf8'), { iss: fixtures.app.clientId })
-      const auth = { authorization: `Bearer ${jwt}`, accept: 'application/vnd.github+json' }
-      // The installation on the repository's owner (the fake has no GET /repos/:owner/:repo/installation)
-      const owner = repo.split('/')[0]!.toLowerCase()
-      const installations = await json<Array<{ id: number; account: { login: string } }>>(await fetch(`${stack.fakeGithub}/app/installations`, { headers: auth }), 'GET /app/installations')
-      const installation = installations.find(i => i.account.login.toLowerCase() === owner)
-      if (!installation) throw new Error(`the fake GitHub's App is not installed on ${owner} (installations: ${installations.map(i => i.account.login).join(', ')})`)
-      const { token } = await json<{ token: string }>(await fetch(`${stack.fakeGithub}/app/installations/${installation.id}/access_tokens`, { method: 'POST', headers: auth, body: '{}' }), 'an installation token')
-      tokens.set(repo, token)
-      return token
-    }
-    const get = async <T>(repo: string, path: string): Promise<T> =>
-      json<T>(await fetch(`${stack.fakeGithub}/repos/${repo}${path}`, { headers: { authorization: `token ${await tokenFor(repo)}`, accept: 'application/vnd.github+json' } }), `GET /repos/${repo}${path}`)
-    await use({
-      url: stack.fakeGithub,
-      async sendWebhook(event, payload, options = {}) {
-        const r = await fetch(`${stack.fakeGithub}/_dev/webhooks/${encodeURIComponent(event)}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...(payload === undefined ? {} : { payload }), ...options }),
-        })
-        return json(r, `POST /_dev/webhooks/${event}`)
-      },
-      async branches(repo) {
-        return (await get<Array<{ name: string }>>(repo, '/branches?per_page=100')).map(b => b.name)
-      },
-      async pullRequests(repo) {
-        return get(repo, '/pulls?state=all&per_page=100')
-      },
-      async mergePullRequest(repo, number) {
-        const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })
-        if (r.status === 404) throw new Error('the fake GitHub has no POST /_dev/pulls/:owner/:repo/:number/merge yet (SPC-12 step 9 adds it)')
-        await json(r, `POST /_dev/pulls/${repo}/${number}/merge`)
-      },
-      async installApp(org, options = {}) {
-        const account = options.account ?? `e2e-${randomBytes(3).toString('hex')}`
-        const names = options.repositories ?? ['hello-world', 'specs-demo']
-        const own = await signedInRequestContext(org.owner.email)
-        contexts.push(own.request)
-        const client = platformClient(own.request)
-        const { url } = await client.call('git.install', { params: { orgId: org.id } })
-        const installUrl = new URL(url)
-        const form = new URLSearchParams()
-        const state = installUrl.searchParams.get('state')
-        if (state) form.set('state', state)
-        form.set('account', account)
-        for (const name of names) {
-          const fixture = fixtures.repositories.find(r => r.fullName.split('/')[1]!.toLowerCase() === name.toLowerCase())
-          if (!fixture) throw new Error(`the fake GitHub has no fixture repository named ${name}`)
-          form.append('repository', fixture.fullName)
-        }
-        // The page's form posts back to its own address (the fake GitHub's origin)
-        const posted = await fetch(`${stack.fakeGithub}${installUrl.pathname}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString(), redirect: 'manual' })
-        const location = posted.headers.get('location')
-        if (posted.status !== 302 || !location) throw new Error(`the fake install page answered ${posted.status}: ${(await posted.text()).slice(0, 300)}`)
-        const callback = new URL(location)
-        const githubInstallationId = Number(callback.searchParams.get('installation_id'))
-        // PLT-05's callback, with the owner's session (the browser would follow the redirect)
-        const back = await own.request.get(`${stack.web}${callback.pathname}${callback.search}`, { maxRedirects: 0, failOnStatusCode: false })
-        const landed = back.headers()['location'] ?? ''
-        if (back.status() !== 302 || !landed.includes('installed=1')) throw new Error(`PLT-05's callback answered ${back.status()} to ${landed || '(no location)'}`)
-        const deadline = Date.now() + 20_000
-        for (;;) {
-          const installation = (await client.call('git.installations.list', { params: { orgId: org.id } })).items.find(i => i.accountLogin.toLowerCase() === account.toLowerCase())
-          if (installation) {
-            const listed = (await client.call('repositories.list', { params: { orgId: org.id }, query: { installationId: installation.id, limit: 100 } })).items
-            const repositories = names.map(name => listed.find(r => r.fullName.toLowerCase() === `${account}/${name}`.toLowerCase()))
-            if (repositories.every(Boolean)) {
-              return { account, installationId: installation.id, githubInstallationId, repositories: repositories.map(r => ({ id: r!.id, fullName: r!.fullName })) }
-            }
-          }
-          if (Date.now() > deadline) throw new Error(`the installation on ${account} or its repositories did not appear within 20 s (PLT-05's sync job)`)
-          await new Promise(resolve => setTimeout(resolve, 250))
-        }
-      },
-      async setFault(repository, status) {
-        await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'git', repository, status }) }), 'POST /_dev/faults')
-      },
-      async clearFaults() {
-        await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'DELETE' }), 'DELETE /_dev/faults')
-      },
-    })
-    for (const c of contexts) await c.dispose().catch(() => {})
+    const fake = fakeGithubHelpers()
+    await use(fake.helpers)
+    await fake.dispose()
   },
 
   fakeModel: async ({}, use) => {
@@ -328,22 +496,7 @@ export const test = base.extend<Fixtures>({
   scriptedModel: async ({}, use) => {
     const started: ScriptedModel[] = []
     await use(async (respond, options = {}) => {
-      const server = await startFakeLlmServer({ reply: options.reply ?? '', respond })
-      const model = `scripted-${randomBytes(4).toString('hex')}`
-      const registered = await fetch(`${stack.fakeLlm}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, baseUrl: server.baseUrl }) })
-      if (!registered.ok) {
-        await server.close()
-        throw new Error(`the fake model refused the scripted upstream (${registered.status}): ${(await registered.text()).slice(0, 300)}`)
-      }
-      const scripted: ScriptedModel = {
-        baseUrl: stack.fakeLlmForRunner,
-        model,
-        requests: server.requests,
-        close: async () => {
-          await fetch(`${stack.fakeLlm}/_dev/upstreams/${model}`, { method: 'DELETE' }).catch(() => {})
-          await server.close()
-        },
-      }
+      const scripted = await startScriptedModel(respond, options)
       started.push(scripted)
       return scripted
     })
@@ -359,7 +512,7 @@ export const test = base.extend<Fixtures>({
     const upstreamModel = process.env.NEXGILE_E2E_MODEL_ID || known.model
     // The proxy adds the key on the way out, so the key never reaches the fake model, its log or the runner
     const proxy = await startRealModelProxy({ apiKey, target: known.baseUrl, model: upstreamModel })
-    const model = `scripted-${randomBytes(4).toString('hex')}`
+    const model = scriptedModelId()
     const registered = await fetch(`${stack.fakeLlm}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, baseUrl: proxy.baseUrl }) })
     if (!registered.ok) {
       await proxy.close()

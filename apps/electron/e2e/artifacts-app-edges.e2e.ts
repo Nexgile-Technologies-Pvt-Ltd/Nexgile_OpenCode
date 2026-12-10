@@ -3,7 +3,8 @@
  * nothing to show, as the person meets them.
  *
  * - An app that loops forever as it loads: the app window stays responsive (the frame runs out of
- *   process) and the person can leave the artifact.
+ *   process) and the person can leave the artifact. The next app opens at once, on every OS: it is
+ *   never put in the looping app's process (#555).
  * - An app that calls alert/confirm/prompt: no dialog reaches the screen, the app keeps running.
  * - An app whose default export is not a component, and one that throws later (in a timer): the
  *   runtime error state with Ask to fix, never a blank frame.
@@ -96,11 +97,14 @@ test('app edge cases in the viewer: hangs, dialogs, bad exports, late and long e
     await expect(window.getByRole('dialog')).toHaveCount(0)
   }
 
-  // 2. Dialogs: nothing on screen, the app runs past them
+  // 2. Dialogs: nothing on screen, the app runs past them. It is the app opened after the looping one:
+  // on macOS and Windows it was put in the looping app's process and stayed blank (#555)
   {
     const { config } = await seedArtifact(window, ws, app('Calls dialogs', DIALOGS))
+    const opened = Date.now()
     const view = await openArtifactPage(window, config.id)
     await expect(frameOf(view).locator('#said')).toHaveText('ran past the dialogs', { timeout: 30_000 })
+    console.log(`[app-edges] the app after the looping one ran in ${Date.now() - opened} ms`)
     await shot('2-dialogs')
   }
 

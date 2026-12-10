@@ -55,6 +55,29 @@ describe('doc links', () => {
     }
   })
 
+  it('has a Learn more entry for each Cloud screen (OPS-09), on that screen\'s own Cloud page', () => {
+    const cloud: DocFeature[] = ['cloud-getting-started', 'cloud-workspaces', 'cloud-repositories', 'cloud-ai-connections', 'cloud-admin', 'cloud-notifications', 'cloud-billing', 'cloud-sso', 'cloud-api', 'cloud-help']
+    for (const feature of cloud) {
+      expect({ feature, file: getDocTarget(feature).file }).toEqual({ feature, file: `${feature}.md` })
+      expect(getDocUrl(feature).startsWith(`${getNexgileDocsUrl()}/${feature}`)).toBe(true)
+      expect({ feature, sentences: DOCS[feature].summary.split(/(?<=\.) /).length <= 2 }).toEqual({ feature, sentences: true })
+    }
+    expect(getDocTarget('cloud-notifications')).toEqual({ file: 'cloud-notifications.md', anchor: 'choosing-what-reaches-you' })
+  })
+
+  it('has a Learn more entry for each Specs page (OPS-09), opening that page', () => {
+    const specs: DocFeature[] = ['specs-getting-started', 'specs-editing', 'specs-approvals', 'specs-work-items', 'specs-agents', 'specs-mcp']
+    expect((Object.keys(DOCS) as DocFeature[]).filter(feature => feature.startsWith('specs-')).toSorted()).toEqual(specs.toSorted())
+    for (const feature of specs) {
+      expect({ feature, target: getDocTarget(feature) }).toEqual({ feature, target: { file: `${feature}.md` } })
+      expect(getDocUrl(feature)).toBe(`${getNexgileDocsUrl()}/${feature}`)
+      expect(parseDocUrl(getDocUrl(feature))).toEqual({ file: `${feature}.md` })
+      expect({ feature, sentences: DOCS[feature].summary.split(/(?<=\.) /).length <= 2 }).toEqual({ feature, sentences: true })
+      const page = readFileSync(join(BUNDLED_DOCS, `${feature}.md`), 'utf-8')
+      expect({ feature, title: page.startsWith('# ') }).toEqual({ feature, title: true })
+    }
+  })
+
   it('every relative link between bundled docs points at an existing page and heading', () => {
     for (const file of readdirSync(BUNDLED_DOCS).filter(f => f.endsWith('.md'))) {
       const markdown = readFileSync(join(BUNDLED_DOCS, file), 'utf-8')

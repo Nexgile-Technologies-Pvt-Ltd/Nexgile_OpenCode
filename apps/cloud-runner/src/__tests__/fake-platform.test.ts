@@ -3,9 +3,11 @@
  * it mints (checked against PLT-09's and PLT-15's claim schemas), its routes and what it records.
  * Each issue adds its routes' default answers here, parsed with the schemas of
  * `@nexgile/platform-client/internal` (RUN-04: register, refresh, protector-key, secrets, heartbeat; RUN-03:
- * workspace and git-credentials, with and without the fake GitHub).
+ * workspace and git-credentials, with and without the fake GitHub; RUN-19: GitLab and generic hosts; WEB-16:
+ * source-sign-ins; WEB-17: ai-settings; SAG-03: library-skills and its bundle route).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,9 +17,9 @@ import { readRunnerConfig } from '../config.ts'
 import { JwksCache } from '../jwks.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformCallClaims, PLATFORM_CALL_TOKEN_TYP, RUNNER_ACCESS_TOKEN_TYP, RunnerTokenClaims } from '../token-claims.ts'
-import { GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerEventsRequest, RunnerEventsResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import { CONTENT_SHA256_HEADER, GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerAiSettingsResponse, RunnerEventsRequest, RunnerEventsResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerLibrarySkillList, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, SourceSignInRecordRequest, SourceSignInRecordResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
 import { startFakeGitHub } from '../../../../infra/dev/fake-github/server.ts'
-import { clientTokenClaims, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
+import { clientTokenClaims, FAKE_LIBRARY_ORGANISATION, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
 
 let platform: FakePlatform
 beforeAll(async () => { platform = await startFakePlatform() })
@@ -188,7 +190,7 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       const refreshed = RunnerRefreshResponse.parse(await (await call(p, 'POST', 'refresh', reg.sessionToken, RunnerRefreshRequest.parse({}))).json())
       expect(refreshed.sessionToken).not.toBe(reg.sessionToken)
       const answer = RunnerHeartbeatResponse.parse(await (await call(p, 'POST', 'heartbeat', refreshed.sessionToken, RunnerHeartbeat.parse(heartbeat))).json())
-      expect(answer).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId })
+      expect(answer).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId, aiSettingsVersion: 0 })
       expect(p.heartbeats()).toEqual([heartbeat as never])
       // The recorded requests never hold a token or a key
       const recorded = JSON.stringify(p.requests)
@@ -209,7 +211,7 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       expect(await beat()).toMatchObject({ desiredState: 'stopped', stopBy, disabledFeatures: ['cloud.tasks.start'] })
       expect(await beat()).toMatchObject({ desiredState: 'stopped', stopBy })
       p.setHeartbeatAnswer(null)
-      expect(await beat()).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId })
+      expect(await beat()).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId, aiSettingsVersion: 0 })
       expect(p.heartbeats()).toHaveLength(3)
     } finally {
       await p.stop()
@@ -239,6 +241,89 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
     }
   })
 
+  it("WEB-17: ai-settings needs the session token and answers RunnerAiSettingsResponse; the heartbeat carries its version", async () => {
+    const p = await startFakePlatform()
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect((await call(p, 'GET', 'ai-settings', p.bootstrapToken)).status).toBe(401)
+      const first = await call(p, 'GET', 'ai-settings', reg.sessionToken)
+      expect(first.headers.get('cache-control')).toBe('no-store')
+      expect(RunnerAiSettingsResponse.parse(await first.json())).toEqual({ version: 0, connections: [], policy: { allowWorkspaceConnections: true } })
+      const answer = RunnerAiSettingsResponse.parse({
+        version: 4,
+        connections: [{ slug: 'org-acme', name: 'Acme', providerType: 'pi', presetId: 'deepseek', models: ['deepseek-chat'], defaultModel: 'deepseek-chat', apiKey: 'k'.repeat(12) }],
+        policy: { allowedModels: ['deepseek-*'], allowWorkspaceConnections: false, defaultConnectionSlug: 'org-acme' },
+      })
+      p.setAiSettings(answer)
+      expect(RunnerAiSettingsResponse.parse(await (await call(p, 'GET', 'ai-settings', reg.sessionToken)).json())).toEqual(answer)
+      const beat = RunnerHeartbeatResponse.parse(await (await call(p, 'POST', 'heartbeat', reg.sessionToken, RunnerHeartbeat.parse(heartbeat))).json())
+      expect(beat.aiSettingsVersion).toBe(4)
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it('SAG-03: library-skills needs the session token and answers RunnerLibrarySkillList; its bundle route streams a listed tar', async () => {
+    const p = await startFakePlatform()
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect((await call(p, 'GET', 'library-skills', p.bootstrapToken)).status).toBe(401)
+      const first = await call(p, 'GET', 'library-skills', reg.sessionToken)
+      expect(first.headers.get('cache-control')).toBe('no-store')
+      // No skill: the revision of the empty list, as platform-api's libraryRevision([]) is
+      expect(RunnerLibrarySkillList.parse(await first.json())).toEqual({
+        revision: createHash('sha256').update('').digest('hex'),
+        skills: [],
+        organisation: { ...FAKE_LIBRARY_ORGANISATION },
+      })
+      const tar = new Uint8Array([1, 2, 3, 4])
+      p.setLibrarySkills([{ name: 'pdf-forms', version: 2, tar }], { organisation: { name: 'Acme', path: '/o/acme/specs/skills-library' } })
+      const list = RunnerLibrarySkillList.parse(await (await call(p, 'GET', 'library-skills', reg.sessionToken)).json())
+      const sha256 = createHash('sha256').update(tar).digest('hex')
+      expect(list.skills).toEqual([{ skillId: expect.any(String), name: 'pdf-forms', version: 2, sha256, sizeBytes: 4 }])
+      expect(list.revision).toBe(createHash('sha256').update(`pdf-forms:${sha256}`).digest('hex'))
+      expect(list.organisation).toEqual({ name: 'Acme', path: '/o/acme/specs/skills-library' })
+      expect(p.librarySkillList()).toEqual(list)
+
+      expect((await call(p, 'GET', 'library-skills/pdf-forms/versions/2/bundle', p.bootstrapToken)).status).toBe(401)
+      const bundle = await call(p, 'GET', 'library-skills/pdf-forms/versions/2/bundle', reg.sessionToken)
+      expect(bundle.status).toBe(200)
+      expect(bundle.headers.get('content-type')).toBe('application/x-tar')
+      expect(bundle.headers.get(CONTENT_SHA256_HEADER)).toBe(sha256)
+      expect(new Uint8Array(await bundle.arrayBuffer())).toEqual(tar)
+      for (const route of ['library-skills/pdf-forms/versions/1/bundle', 'library-skills/other/versions/2/bundle']) {
+        const missing = await call(p, 'GET', route, reg.sessionToken)
+        expect(missing.status).toBe(404)
+        expect(await missing.json()).toEqual({ error: 'not_found' })
+      }
+
+      // The kill switch: revision disabled, no skill, and no bundle
+      p.setLibrarySkills([{ name: 'pdf-forms', version: 2, tar }], { disabled: true })
+      expect(RunnerLibrarySkillList.parse(await (await call(p, 'GET', 'library-skills', reg.sessionToken)).json())).toEqual({ revision: 'disabled', skills: [], organisation: { ...FAKE_LIBRARY_ORGANISATION } })
+      expect((await call(p, 'GET', 'library-skills/pdf-forms/versions/2/bundle', reg.sessionToken)).status).toBe(404)
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it('WEB-16: source-sign-ins needs the session token, parses the record as platform-api does and answers SourceSignInRecordResponse', async () => {
+    const p = await startFakePlatform()
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      const record = SourceSignInRecordRequest.parse({ stateHash: 'a'.repeat(43), flowId: crypto.randomUUID(), sourceSlug: 'docs', userId: crypto.randomUUID(), expiresAt: new Date(Date.now() + 300_000).toISOString() })
+      expect((await call(p, 'POST', 'source-sign-ins', p.bootstrapToken, record)).status).toBe(401)
+      const res = await call(p, 'POST', 'source-sign-ins', reg.sessionToken, record)
+      expect(res.status).toBe(201)
+      expect(SourceSignInRecordResponse.parse(await res.json())).toEqual({ recorded: true })
+      // A state instead of its hash, or a field PLT-15's strict schema does not take, is refused and not recorded
+      expect((await call(p, 'POST', 'source-sign-ins', reg.sessionToken, { ...record, stateHash: 'the-state' })).status).toBe(400)
+      expect((await call(p, 'POST', 'source-sign-ins', reg.sessionToken, { ...record, state: 'x' })).status).toBe(400)
+      expect(p.sourceSignIns()).toEqual([record])
+    } finally {
+      await p.stop()
+    }
+  })
+
   it('RUN-03 without a fake GitHub: GET workspace lists no repository, git-credentials answers no credential', async () => {
     const p = await startFakePlatform()
     try {
@@ -254,7 +339,7 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
   })
 
   it('RUN-03 with the fake GitHub: register and GET workspace list the repositories, git-credentials mints a real installation token', async () => {
-    const gh = await startFakeGitHub({ port: 0 })
+    const gh = await startFakeGitHub({ port: 0, lazyRepos: true })
     let seen: Array<{ token: string; expiresAt: number }> = []
     const p = await startFakePlatform({
       github: { apiUrl: gh.apiUrl, webUrl: gh.webUrl, appId: gh.appId, appSlug: gh.appSlug, privateKeyPem: gh.privateKeyPem, installationId: 1001, repositories: ['acme-dev/hello-world'], mountRoot: '/data/workspace', tokenTtlSeconds: 360, onToken: (token, expiresAt) => seen.push({ token, expiresAt }) },
@@ -294,6 +379,56 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       await p.stop()
       await gh.stop()
       seen = []
+    }
+  })
+
+  it('RUN-19 with GitLab and generic hosts beside the fake GitHub: register lists them with provider; git-credentials answers each token, an invalid host in unavailable', async () => {
+    const gh = await startFakeGitHub({ port: 0, lazyRepos: true })
+    const token = `fake-gitlab-${'t'.repeat(20)}`
+    const p = await startFakePlatform({
+      github: { apiUrl: gh.apiUrl, webUrl: gh.webUrl, appId: gh.appId, appSlug: gh.appSlug, privateKeyPem: gh.privateKeyPem, installationId: 1001, repositories: ['acme-dev/hello-world'] },
+      gitHosts: [
+        { provider: 'gitlab', baseUrl: 'http://127.0.0.1:4111/gitlab', repositories: ['acme/platform/api'], token, expiresAt: Date.parse('2027-01-01T00:00:00Z') },
+        { provider: 'generic', baseUrl: 'https://git.example.com', repositories: ['srv/tools'], token: 'generic-token-1', invalid: true },
+      ],
+    })
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect(reg.workspace.repositories.slice(1)).toEqual([
+        { id: 'repo-gitlab-acme-platform-api', fullName: 'acme/platform/api', cloneUrl: 'http://127.0.0.1:4111/gitlab/acme/platform/api.git', defaultBranch: 'main', mountPath: '/data/workspace/acme/platform/api', provider: 'gitlab' },
+        { id: 'repo-generic-srv-tools', fullName: 'srv/tools', cloneUrl: 'https://git.example.com/srv/tools.git', defaultBranch: 'main', mountPath: '/data/workspace/srv/tools', provider: 'generic' },
+      ])
+      const answer = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, {})).json())
+      expect(answer.credentials.map(c => c.provider)).toEqual(['github', 'gitlab'])
+      expect(answer.credentials[0]!.repositories).toEqual(['acme-dev/hello-world'])
+      expect(answer.credentials[1]).toEqual({ provider: 'gitlab', host: '127.0.0.1:4111', username: 'nexgile', token, expiresAt: '2027-01-01T00:00:00.000Z', repositories: ['acme/platform/api'], baseUrl: 'http://127.0.0.1:4111/gitlab', scopes: ['api', 'read_repository', 'write_repository'] })
+      expect(answer.unavailable).toEqual([{ provider: 'generic', host: 'git.example.com', repositories: ['srv/tools'], reason: 'credential_invalid', message: 'The access token of the Git connection to git.example.com is not valid: an owner or admin must replace it.' }])
+      // One GitLab repository by id: no GitHub token is minted for it
+      const minted = p.gitTokens().length
+      const one = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, { repositoryIds: ['repo-gitlab-acme-platform-api'] })).json())
+      expect(one).toEqual({ credentials: [answer.credentials[1]!] })
+      expect(p.gitTokens()).toHaveLength(minted)
+      // A token replaced in PLT-06 is answered from then on; the repository list stays
+      p.setGitHosts([{ provider: 'gitlab', baseUrl: 'http://127.0.0.1:4111/gitlab', repositories: ['acme/platform/api'], token: 'replaced-token-2', scopes: ['read_repository', 'write_repository'] }])
+      const again = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, { repositoryIds: ['repo-gitlab-acme-platform-api'] })).json())
+      expect(again.credentials[0]).toMatchObject({ token: 'replaced-token-2', expiresAt: null, scopes: ['read_repository', 'write_repository'] })
+      expect(p.repositories()).toHaveLength(3)
+    } finally {
+      await p.stop()
+      await gh.stop()
+    }
+  })
+
+  it('RUN-19 with a GitLab host alone: no fake GitHub is needed', async () => {
+    const p = await startFakePlatform({ gitHosts: [{ provider: 'gitlab', baseUrl: 'https://gitlab.example.com', repositories: ['g/p'], token: 'only-gitlab-token' }] })
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect(reg.workspace.repositories.map(r => r.provider)).toEqual(['gitlab'])
+      const answer = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, {})).json())
+      expect(answer.credentials).toEqual([expect.objectContaining({ provider: 'gitlab', host: 'gitlab.example.com', token: 'only-gitlab-token', repositories: ['g/p'] })])
+      expect(answer.unavailable).toBeUndefined()
+    } finally {
+      await p.stop()
     }
   })
 

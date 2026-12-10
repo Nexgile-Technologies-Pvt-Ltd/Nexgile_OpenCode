@@ -24,6 +24,7 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwareness
 import * as Y from 'yjs'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { yjsAdapter } from './adapter.ts'
+import { backoffDelay } from './backoff.ts'
 
 export const COLLAB_MESSAGE = { sync: 0, awareness: 1, access: 2, queryAwareness: 3 } as const
 export const COLLAB_CLOSE = {
@@ -99,6 +100,11 @@ export interface CollabProvider {
   status(): CollabStatus
   /** Why the server says `read-only` (null while it lets this person write, or before it said either). */
   readOnlyReason(): CollabReadOnlyReason | null
+  /**
+   * What the connection may do now: the ticket's `access`, then what the server says on the open socket (a document
+   * opened while approved is `read`, and `write` once it is reopened, SPC-07). `read` before the first ticket.
+   */
+  access(): 'write' | 'read'
   pendingUpdates(): number
   unsentText(): string | null
   sendStale(): void
@@ -116,14 +122,7 @@ const OLDEST_UNSENT = 'nexgile:oldestUnsentAt'
  * PREFERRED_TRIM_SIZE), at most this often. */
 export const OFFLINE_MERGE_EVERY_MS = 10_000
 
-/**
- * The wait before reconnect `attempt` (0 first): a ceiling doubling from `minMs` up to `maxMs`, and a random point
- * in the upper half of it (never under `minMs`), so clients that lost the same server do not all come back at once.
- */
-export function backoffDelay(attempt: number, minMs: number, maxMs: number, random: () => number = Math.random): number {
-  const ceiling = Math.min(maxMs, minMs * 2 ** Math.min(attempt, 20))
-  return Math.max(minMs, Math.round(ceiling / 2 + random() * (ceiling / 2)))
-}
+export { backoffDelay }
 
 /** The IndexedDB database of one person's offline copy of a document. */
 export function offlineDatabaseName(userId: string, documentId: string): string {
@@ -490,6 +489,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     doc: () => doc,
     status: () => status,
     readOnlyReason: () => readReason,
+    access: () => access,
     pendingUpdates: () => pending,
     unsentText: () => unsent,
     sendStale() {

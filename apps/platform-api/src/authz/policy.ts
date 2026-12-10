@@ -27,7 +27,9 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'member.leave': ALL,
   'org.update': ADMINS,
   'org.delete': OWNER,
+  'org.restore': OWNER,
   'org.transfer': OWNER,
+  'org.export': ADMINS,
   'member.invite': ADMINS,
   'member.remove': ADMINS,
   'member.role.update': ADMINS,
@@ -37,12 +39,30 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'usage.read': ADMINS,
   'api_token.service.manage': ADMINS,
   'billing.manage': OWNER,
+  'org.sso.manage': OWNER,
   'workspace.create': WRITERS,
   'workspace.manage': ADMINS,
   'workspace.connect': 'resource',
   'workspace.secret.manage': 'resource',
   'specs.project.create': WRITERS,
+  'specs.search': ALL,
+  'automations.pause': ADMINS,
+  // SAG-03: installing in a cloud workspace also needs access to the workspace (src/skills-library/routes.ts).
+  'skills.read': ALL,
+  'skills.publish': WRITERS,
+  'skills.review': ADMINS,
+  'skills.install': ALL,
   ...SPECS_RESOURCE_POLICY,
+  // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).
+  'knowledge.read': 'resource',
+  'knowledge.manage': 'resource',
+  // SAG-05: a project's feedback follows the project role (src/feedback/authz.ts).
+  'feedback.read': 'resource',
+  'feedback.triage': 'resource',
+  'feedback.submit': 'resource',
+  // SAG-04: a project's automations follow the project role (src/automations/authz.ts).
+  'automations.read': 'resource',
+  'automations.manage': 'resource',
 }
 
 /** True when `role` may do `action` on its organisation without a resource grant. */

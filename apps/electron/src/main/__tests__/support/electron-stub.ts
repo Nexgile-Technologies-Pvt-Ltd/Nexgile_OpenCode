@@ -100,6 +100,7 @@ export const electronStub = {
     showMessageBoxSync: () => 0,
     showErrorBox: noop,
   },
+  globalShortcut: { register: () => false, unregister: noop, unregisterAll: noop, isRegistered: () => false },
   ipcMain: { ...emitter, handle: noop, handleOnce: noop, removeHandler: noop },
   Menu: StubMenu,
   nativeImage: { createEmpty: () => emptyImage, createFromPath: () => emptyImage, createFromDataURL: () => emptyImage, createFromBuffer: () => emptyImage },

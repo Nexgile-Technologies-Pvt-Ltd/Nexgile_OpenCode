@@ -3,7 +3,7 @@
  */
 
 import { $ } from 'bun';
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import {
   existsSync,
   mkdirSync,
@@ -16,6 +16,7 @@ import {
 } from 'fs';
 import { join, dirname } from 'path';
 import { createHash } from 'crypto';
+import { BUNDLE_FILES as PI_AGENT_SERVER_BUNDLE_FILES } from '../../packages/pi-agent-server/build.ts';
 
 export type Platform = 'darwin' | 'win32' | 'linux';
 export type Arch = 'x64' | 'arm64';
@@ -36,10 +37,10 @@ export interface BuildConfig {
 /**
  * Bun version to bundle with the app.
  * Update this when upgrading Bun. Check latest at: https://github.com/oven-sh/bun/releases
- * This should match or be close to the version used in CI (setup-bun action).
- * 1.3.10 is the first release with a Windows ARM64 build (issue #88).
+ * Keep it equal to the version CI pins (`bun-version` in .github/workflows, the base images in infra/).
+ * 1.3.10 was the first release with a Windows ARM64 build (issue #88).
  */
-export const BUN_VERSION = 'bun-v1.3.10';
+export const BUN_VERSION = 'bun-v1.4.4';
 
 /**
  * uv version to bundle with the app.
@@ -105,6 +106,16 @@ export async function verifySha256(filePath: string, expectedHash: string): Prom
 }
 
 /**
+ * curl's arguments for one download of the build. `--retry` alone retries only timeouts and answers
+ * such as 429 and 5xx; GitHub's release downloads also answer 618 for a moment (the Bun checksum
+ * list on the arm64 runner, in two runs of linux-packages.yml on 2026-12-01), so every error is
+ * retried, five times at most.
+ */
+export function curlDownloadArgs(url: string, outPath: string, retryDelaySeconds = 3): string[] {
+  return ['-fsSL', '--retry', '5', '--retry-delay', String(retryDelaySeconds), '--retry-all-errors', '-o', outPath, url];
+}
+
+/**
  * Download and verify Bun binary
  * Uses curl for downloads (more reliable in CI than fetch + Bun.write)
  */
@@ -131,11 +142,11 @@ export async function downloadBun(config: BuildConfig): Promise<void> {
     const checksumPath = join(tempDir, 'SHASUMS256.txt');
 
     console.log(`  Downloading ${zipUrl}...`);
-    await $`curl -fsSL --retry 3 --retry-delay 2 -o ${zipPath} ${zipUrl}`;
+    await $`curl ${curlDownloadArgs(zipUrl, zipPath)}`;
     console.log('  Download complete');
 
     console.log('  Downloading checksums...');
-    await $`curl -fsSL --retry 3 --retry-delay 2 -o ${checksumPath} ${checksumUrl}`;
+    await $`curl ${curlDownloadArgs(checksumUrl, checksumPath)}`;
 
     // Verify checksum
     console.log('  Verifying checksum...');
@@ -157,11 +168,11 @@ export async function downloadBun(config: BuildConfig): Promise<void> {
 
     // Extract
     console.log('  Extracting...');
-    await $`unzip -o ${zipPath} -d ${tempDir}`.quiet();
-
-    // Copy binary
     const bunBinary = platform === 'win32' ? 'bun.exe' : 'bun';
     const sourcePath = join(tempDir, bunDownload, bunBinary);
+    await unzipInto(zipPath, tempDir, () => existsSync(sourcePath));
+
+    // Copy binary
     const destPath = join(vendorDir, bunBinary);
 
     copyFileSync(sourcePath, destPath);
@@ -176,6 +187,40 @@ export async function downloadBun(config: BuildConfig): Promise<void> {
     // Cleanup temp directory
     rmSync(tempDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Windows' own tar (bsdtar, in System32 since Windows 10 1803), which unpacks a zip too. Named by its path: in a
+ * workflow's bash step Git for Windows' GNU tar comes first on PATH, and it reads "D:\..." as a host to connect to
+ * ("tar: Cannot connect to D: resolve failed"); and unzip is not on every Windows runner ("command not found: unzip",
+ * the x64 Windows signing jobs of run 48615597549).
+ */
+export function windowsTar(): string {
+  return join(process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows', 'System32', 'tar.exe');
+}
+
+/**
+ * Extracts a zip whose checksum was verified: with Windows' own tar on Windows (`windowsTar`), with unzip elsewhere.
+ * Exit 1 passes when `extracted()` finds the file the build needs (unzip's 1 means "warnings, but every file was
+ * extracted"); any other failure is tried once more, then reported with the tool's own last lines.
+ */
+export async function unzipInto(zipPath: string, dir: string, extracted: () => boolean): Promise<void> {
+  const tool = process.platform === 'win32' ? 'tar' : 'unzip';
+  let last = '';
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const result = process.platform === 'win32'
+      ? await $`${windowsTar()} -xf ${zipPath} -C ${dir}`.quiet().nothrow()
+      : await $`unzip -o ${zipPath} -d ${dir}`.quiet().nothrow();
+    if (result.exitCode === 0) return;
+    last = `${result.stderr.toString()}${result.stdout.toString()}`.trim().split('\n').slice(-20).join('\n');
+    if (result.exitCode === 1 && extracted()) {
+      console.log(`  ${tool} warned (exit 1); the file is there:\n${last}`);
+      return;
+    }
+    console.log(`  ${tool} ${zipPath} exited ${result.exitCode} (attempt ${attempt} of 2):\n${last}`);
+    if (attempt === 1) await Bun.sleep(2000);
+  }
+  throw new Error(`${tool} ${zipPath} failed twice:\n${last}`);
 }
 
 /**
@@ -230,10 +275,10 @@ export async function downloadUv(config: BuildConfig): Promise<void> {
     const extractDir = join(tempDir, 'extract');
 
     console.log(`  Downloading ${assetUrl}...`);
-    await $`curl -fsSL --retry 3 --retry-delay 2 -o ${assetPath} ${assetUrl}`;
+    await $`curl ${curlDownloadArgs(assetUrl, assetPath)}`;
 
     console.log('  Downloading checksum...');
-    await $`curl -fsSL --retry 3 --retry-delay 2 -o ${checksumPath} ${checksumUrl}`;
+    await $`curl ${curlDownloadArgs(checksumUrl, checksumPath)}`;
 
     console.log('  Verifying checksum...');
     const checksumContent = await Bun.file(checksumPath).text();
@@ -251,8 +296,8 @@ export async function downloadUv(config: BuildConfig): Promise<void> {
     mkdirSync(extractDir, { recursive: true });
 
     if (uvDownload.endsWith('.zip')) {
-      // Use PowerShell on Windows for consistent extraction support.
-      await $`powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath '${assetPath}' -DestinationPath '${extractDir}' -Force"`;
+      // Same extractor as the Bun download; Expand-Archive breaks on newer PowerShell/.NET runners.
+      await unzipInto(assetPath, extractDir, () => findFileRecursive(extractDir, uvBinaryName) !== null);
     } else {
       await $`tar -xzf ${assetPath} -C ${extractDir}`;
     }
@@ -478,7 +523,7 @@ function downloadRipgrepPrebuilt(config: BuildConfig, binDir: string): void {
   mkdirSync(temp, { recursive: true });
   try {
     const archive = join(temp, asset);
-    execSync(`curl -fsSL --retry 3 --retry-delay 2 -o "${archive}" "${url}"`, { stdio: 'inherit' });
+    execFileSync('curl', curlDownloadArgs(url, archive), { stdio: 'inherit' });
     if (asset.endsWith('.zip')) {
       execSync(`powershell -NoProfile -Command "Expand-Archive -LiteralPath '${archive}' -DestinationPath '${temp}' -Force"`, { stdio: 'inherit' });
     } else {
@@ -611,114 +656,43 @@ export function copyInterceptorBundle(config: BuildConfig): void {
 }
 
 /**
- * Map our Platform type to koffi's directory naming convention.
- * koffi uses: darwin_arm64, darwin_x64, linux_x64, win32_x64, etc.
- */
-function koffiPlatformDir(platform: Platform, arch: Arch): string {
-  return `${platform}_${arch}`;
-}
-
-/**
- * Copy Pi Agent Server to packaged app resources.
- *
- * The bun build uses --external koffi so the bare import resolves through
- * node_modules at runtime. We copy the koffi npm package next to index.js
- * with only the target platform's native binary (~4MB instead of ~80MB).
+ * Copy the Pi agent server bundle (index.js plus its flat runtime assets) into packaged resources.
  */
 export function copyPiAgentServer(config: BuildConfig): void {
-  const { rootDir, electronDir, platform, arch } = config;
+  const { rootDir, electronDir } = config;
 
   const piSourceDir = join(rootDir, 'packages', 'pi-agent-server', 'dist');
   const piDestDir = join(electronDir, 'resources', 'pi-agent-server');
 
-  if (!existsSync(join(piSourceDir, 'index.js'))) {
-    console.warn(`Warning: Pi agent server not found at ${piSourceDir}/index.js. Pi SDK sessions will not work.`);
-    return;
-  }
+  assertPiAgentServerBundle(piSourceDir);
 
   console.log('Copying Pi Agent Server...');
-  mkdirSync(piDestDir, { recursive: true });
-
-  // 1. Copy index.js
-  copyFileSync(join(piSourceDir, 'index.js'), join(piDestDir, 'index.js'));
-
-  // 2. Copy koffi npm package (external import, resolved via node_modules at runtime)
-  const koffiSource = join(rootDir, 'node_modules', 'koffi');
-
-  if (!existsSync(koffiSource)) {
-    console.warn('  Warning: koffi not found in node_modules. Pi SDK sessions may not work.');
-    return;
-  }
-
-  const koffiDest = join(piDestDir, 'node_modules', 'koffi');
-  mkdirSync(koffiDest, { recursive: true });
-
-  // Copy koffi JS files
-  for (const entry of ['package.json', 'index.js', 'indirect.js', 'index.d.ts', 'lib']) {
-    const src = join(koffiSource, entry);
-    if (existsSync(src)) {
-      cpSync(src, join(koffiDest, entry), { recursive: true });
-    }
-  }
-
-  // Copy only the target platform's native binary
-  const targetDir = koffiPlatformDir(platform, arch);
-  const nativeSrc = join(koffiSource, 'build', 'koffi', targetDir);
-  const nativeDest = join(koffiDest, 'build', 'koffi', targetDir);
-
-  if (existsSync(nativeSrc)) {
-    mkdirSync(nativeDest, { recursive: true });
-    cpSync(nativeSrc, nativeDest, { recursive: true });
-    const size = lstatSync(join(nativeSrc, readdirSync(nativeSrc)[0])).size;
-    console.log(`  Copied index.js + koffi/${targetDir} (${(size / 1024 / 1024).toFixed(1)}MB)`);
-  } else {
-    console.warn(`  Warning: koffi native binary not found for ${targetDir}`);
-    cpSync(join(koffiSource, 'build'), join(koffiDest, 'build'), { recursive: true });
-    console.log('  Copied index.js + koffi (all platforms as fallback)');
-  }
+  rmSync(piDestDir, { recursive: true, force: true });
+  cpSync(piSourceDir, piDestDir, { recursive: true });
 }
 
 /**
- * Build the Pi agent server subprocess.
- * Shared across all platforms to avoid drift.
+ * Build the Pi agent server subprocess through its package build script (the only build path).
  */
 export function buildSubprocessServers(config: BuildConfig): void {
-  const { rootDir } = config;
-
-  const piDir = join(rootDir, 'packages', 'pi-agent-server');
-  const piOut = join(piDir, 'dist', 'index.js');
-
   console.log('Building Pi agent server...');
-
-  // Pi agent server uses --target=bun --format=esm because its Pi SDK deps are ESM-only.
-  // --target=node --format=cjs leaves ESM deps as external require() calls that fail at runtime.
-  // koffi is marked external because it's a native N-API module — bun can't inline .node binaries
-  // and inlining its JS breaks the native binary resolution paths.
-  // Optional: skip if package directory is missing (e.g., not synced to OSS).
-  if (existsSync(join(piDir, 'src'))) {
-    mkdirSync(join(piDir, 'dist'), { recursive: true });
-    execSync(
-      `bun build ${join(piDir, 'src', 'index.ts')} --outdir ${join(piDir, 'dist')} --target bun --format esm --external koffi`,
-      { cwd: rootDir, stdio: 'inherit', shell: true }
-    );
-    if (!existsSync(piOut)) {
-      throw new Error(`Pi agent server output not found at ${piOut}`);
-    }
-  } else {
-    console.warn('Warning: Pi agent server package not found. Pi SDK sessions will not work.');
-  }
+  execSync('bun run build', {
+    cwd: join(config.rootDir, 'packages', 'pi-agent-server'),
+    stdio: 'inherit',
+  });
 }
 
 /**
- * Verify the Pi agent server is present in packaged resources.
+ * Verify the packaged resources contain the complete Pi agent server bundle.
  */
 export function verifySubprocessServersExist(config: BuildConfig): void {
-  const { electronDir } = config;
+  assertPiAgentServerBundle(join(config.electronDir, 'resources', 'pi-agent-server'));
+}
 
-  const piPath = join(electronDir, 'resources', 'pi-agent-server', 'index.js');
-
-  if (!existsSync(piPath)) {
-    console.warn(`Warning: Pi agent server not found at ${piPath}. Pi SDK sessions will not work.`);
+function assertPiAgentServerBundle(dir: string): void {
+  const missing = PI_AGENT_SERVER_BUNDLE_FILES.filter((file) => !existsSync(join(dir, file)));
+  if (missing.length > 0) {
+    throw new Error(`Pi agent server bundle incomplete in ${dir}: missing ${missing.join(', ')}`);
   }
 }
 

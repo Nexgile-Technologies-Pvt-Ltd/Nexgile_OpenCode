@@ -1,0 +1,228 @@
+/**
+ * SPC-07 on the spec page, as data: the workflow bar's steps from SPC-07's `GET …/approvals` (one step per phase of the
+ * flow, in `flowPhases` order, with what the person may do on it), the status line, the Approvals panel's history, and
+ * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
+ * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
+ */
+import type { SpecApprovals, SpecPhase, SpecPhaseApproval, SpecPhaseStatus } from '@nexgile/platform-client'
+import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
+import { codeOf, detailNumber, detailString } from '../../shell/errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+/** `waiting`: an earlier phase is not approved yet; `inReview`: the current phase, with open review requests. */
+export type StepState = 'waiting' | 'current' | 'inReview' | 'approved'
+
+export type StepAction = 'approve' | 'withdraw' | 'finish' | 'reopen' | 'requestReview'
+
+export interface StepView {
+  phase: SpecPhase
+  file: string
+  /** 1-based, for "1." in the bar. */
+  number: number
+  state: StepState
+  documentId: string | null
+  /** Open approvals (of the current phase: towards `required`; of an approved one: who approved it). */
+  count: number
+  required: number
+  /** Their names, in the order they approved ("Someone" for a deleted account). */
+  names: string[]
+  approvedAt: string | null
+  /** The people asked to review (open requests), without repeats. */
+  reviewers: string[]
+  /** What the person may do on this step now, in the bar's order. */
+  actions: StepAction[]
+  /** The document's revision, its pending suggestions and open comments (the Approve dialog). */
+  revision: number | null
+  pendingSuggestions: number
+  openComments: number
+}
+
+/** A name to show: the display name, else `someone` ("Someone"). */
+export function nameOf(name: string | null | undefined, someone: string): string {
+  const trimmed = name?.trim()
+  return trimmed ? trimmed : someone
+}
+
+function stepState(status: SpecPhaseStatus): StepState {
+  if (status.state === 'approved') return 'approved'
+  if (status.state === 'waiting') return 'waiting'
+  return status.reviewRequests.length > 0 ? 'inReview' : 'current'
+}
+
+function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepAction[] {
+  if (status.state === 'approved') return status.mayReopen ? ['reopen'] : []
+  if (status.state !== 'current') return []
+  const out: StepAction[] = []
+  if (status.mayApprove) out.push('approve')
+  // `required` was lowered to (or below) the open approvals: an approver completes the phase
+  if (status.mayFinish) out.push('finish')
+  if (status.approvedByMe) out.push('withdraw')
+  if (approvals.mayRequestReview) out.push('requestReview')
+  return out
+}
+
+/** The workflow bar's steps; none for a Quick spec. */
+export function stepsOf(approvals: SpecApprovals, someone: string): StepView[] {
+  if (!approvals.gated) return []
+  return approvals.phases.map((status, index) => {
+    const reviewers: string[] = []
+    for (const request of status.reviewRequests) {
+      for (const person of request.requestedOf) {
+        const name = nameOf(person.displayName, someone)
+        if (!reviewers.includes(name)) reviewers.push(name)
+      }
+    }
+    return {
+      phase: status.phase,
+      file: SPEC_DOC_FILE_NAMES[status.phase],
+      number: index + 1,
+      state: stepState(status),
+      documentId: status.documentId,
+      count: status.approvals.length,
+      required: approvals.policy.required,
+      names: status.approvals.map((a) => nameOf(a.displayName, someone)),
+      approvedAt: status.approvedAt,
+      reviewers,
+      actions: actionsOf(status, approvals),
+      revision: status.revision,
+      pendingSuggestions: status.pendingSuggestions,
+      openComments: status.openComments,
+    }
+  })
+}
+
+/**
+ * The revision the Approve dialog approves: the one a 409 `stale_revision` named, once there is one; else the page's
+ * latest read of the phase's document (`StepView.revision`), which the workflow bar takes again as the dialog opens.
+ */
+export function approveRevision(latest: number | null, refusedWith: number | undefined): number | null {
+  return refusedWith ?? latest
+}
+
+export interface Words {
+  key: string
+  values?: Record<string, string | number>
+}
+
+/** The bar's status line: Quick, the file waiting for approval, or every phase approved. */
+export function statusWords(approvals: SpecApprovals): Words {
+  if (!approvals.gated) return { key: 'specs.approvals.bar.noGates' }
+  if (!approvals.currentPhase) return { key: 'specs.approvals.bar.allApproved' }
+  return { key: 'specs.approvals.bar.waiting', values: { file: SPEC_DOC_FILE_NAMES[approvals.currentPhase] } }
+}
+
+/** One step's line under its file name. */
+export function stepWords(step: StepView, formatDate: (iso: string) => string): Words {
+  if (step.state === 'approved') {
+    const names = step.names.join(', ')
+    if (step.approvedAt && names) return { key: 'specs.approvals.step.approvedBy', values: { names, date: formatDate(step.approvedAt) } }
+    if (step.approvedAt) return { key: 'specs.approvals.step.approvedOn', values: { date: formatDate(step.approvedAt) } }
+    return { key: 'specs.approvals.step.approved' }
+  }
+  if (step.state === 'waiting') return { key: 'specs.approvals.step.waiting' }
+  // "1 of 2" while more than one approval is needed
+  const counted = step.required > 1
+  if (step.state === 'inReview') {
+    const names = step.reviewers.join(', ')
+    return counted ? { key: 'specs.approvals.step.inReviewCounted', values: { names, done: step.count, required: step.required } } : { key: 'specs.approvals.step.inReview', values: { names } }
+  }
+  return counted ? { key: 'specs.approvals.step.counted', values: { done: step.count, required: step.required } } : { key: 'specs.approvals.step.current' }
+}
+
+export type HistoryKind = 'approved' | 'withdrawn' | 'approverRemoved' | 'reopenedWithdrawn' | 'reopened' | 'reopenedBySuggestion' | 'requested'
+
+export interface HistoryEntry {
+  id: string
+  kind: HistoryKind
+  at: string
+  phase: SpecPhase
+  file: string
+  /** Who did it ("Someone" for a deleted account; the system for an approver removed). */
+  actor: string
+  /** A note (approval) or a reason (reopen), as the person wrote it. */
+  text: string | null
+  /** Approval source when not a person (`api`, `mcp`). */
+  source: SpecPhaseApproval['source']
+  /** The phases a reopen withdrew, or the people asked. */
+  also: string[]
+}
+
+/** The Approvals panel's history, newest first: approvals, their withdrawals, reopens and review requests. */
+export function historyOf(approvals: SpecApprovals, someone: string, limit = 200): HistoryEntry[] {
+  const out: HistoryEntry[] = []
+  const names = new Map<string, string>()
+  for (const a of approvals.history.approvals) if (a.userId && a.displayName) names.set(a.userId, a.displayName)
+  for (const r of approvals.history.reopens) if (r.reopenedBy && r.reopenedByName) names.set(r.reopenedBy, r.reopenedByName)
+  for (const a of approvals.history.approvals) {
+    const file = SPEC_DOC_FILE_NAMES[a.phase]
+    const actor = nameOf(a.displayName, someone)
+    out.push({ id: `a:${a.id}`, kind: 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [] })
+    if (a.withdrawnAt) {
+      const kind: HistoryKind = a.withdrawReason === 'approver_removed' ? 'approverRemoved' : a.withdrawReason === 'reopened' ? 'reopenedWithdrawn' : 'withdrawn'
+      const by = a.withdrawnBy ? nameOf(names.get(a.withdrawnBy) ?? (a.withdrawnBy === a.userId ? a.displayName : null), someone) : actor
+      // a reopen's own entry says who reopened; its withdrawals are listed under it
+      if (kind !== 'reopenedWithdrawn') out.push({ id: `w:${a.id}`, kind, at: a.withdrawnAt, phase: a.phase, file, actor: kind === 'approverRemoved' ? actor : by, text: null, source: 'person', also: [] })
+    }
+  }
+  for (const r of approvals.history.reopens) {
+    out.push({
+      id: `r:${r.id}`,
+      kind: r.cause === 'suggestion' ? 'reopenedBySuggestion' : 'reopened',
+      at: r.createdAt,
+      phase: r.phase,
+      file: SPEC_DOC_FILE_NAMES[r.phase],
+      actor: nameOf(r.reopenedByName, someone),
+      text: r.reason,
+      source: r.source,
+      also: r.phases.map((p) => SPEC_DOC_FILE_NAMES[p]),
+    })
+  }
+  for (const q of approvals.history.reviewRequests) {
+    out.push({
+      id: `q:${q.id}`,
+      kind: 'requested',
+      at: q.createdAt,
+      phase: q.phase,
+      file: SPEC_DOC_FILE_NAMES[q.phase],
+      actor: nameOf(q.requestedByName, someone),
+      text: null,
+      source: 'person',
+      also: q.requestedOf.map((p) => nameOf(p.displayName, someone)),
+    })
+  }
+  return out.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : x.id < y.id ? 1 : -1)).slice(0, limit)
+}
+
+/** SPC-07's refusals and their sentences (`ERROR_CODES` names the same keys). */
+export const APPROVAL_CODE_KEYS: Readonly<Record<string, string>> = {
+  not_current_phase: 'specs.approvals.errors.notCurrentPhase',
+  stale_revision: 'specs.approvals.errors.staleRevision',
+  pending_suggestions: 'specs.approvals.errors.pendingSuggestions',
+  open_comments: 'specs.approvals.errors.openComments',
+  already_approved: 'specs.approvals.errors.alreadyApproved',
+  phase_not_approved: 'specs.approvals.errors.phaseNotApproved',
+  approvals_missing: 'specs.approvals.errors.approvalsMissing',
+  not_enough_approvers: 'specs.approvals.errors.notEnoughApprovers',
+  phase_approved: 'specs.approvals.errors.phaseApproved',
+}
+
+export interface ApprovalProblem extends SpecsProblem {
+  /** 409 `stale_revision`: the revision to look at again. */
+  revision?: number
+}
+
+/** The sentence of a failed approval call: SPC-07's codes, then the Specs pages' own (`specsProblem`). */
+export function approvalProblem(error: unknown): ApprovalProblem {
+  const code = codeOf(error)
+  if (code && Object.hasOwn(APPROVAL_CODE_KEYS, code)) {
+    const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]! }
+    const count = detailNumber(error, 'count')
+    if (count !== undefined) problem.values = { count }
+    const current = detailString(error, 'currentPhase')
+    if (current && Object.hasOwn(SPEC_DOC_FILE_NAMES, current)) problem.values = { file: SPEC_DOC_FILE_NAMES[current as SpecPhase] }
+    const revision = detailNumber(error, 'revision')
+    if (code === 'stale_revision' && revision !== undefined) problem.revision = revision
+    return problem
+  }
+  return specsProblem(error)
+}

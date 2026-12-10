@@ -8,16 +8,21 @@
  *
  * With OpenTofu installed at the pinned version (or NEXGILE_TOFU_TESTS=1,
  * which makes a missing tofu a failure): `tofu fmt -check`, and `tofu
- * validate` and `tofu test` for every module, with TF_DATA_DIR in a temporary
- * folder so nothing is written into the source tree.
+ * validate` and `tofu test` for every module, every provider implementation
+ * (modules/<name>/<cloud>/, on a mocked provider: OPS-02 M2) and every
+ * environment (envs/<env>/, without its backend), with TF_DATA_DIR in a
+ * temporary folder so nothing is written into the source tree, and one plugin
+ * cache so each pinned provider downloads once (TF_PLUGIN_CACHE_DIR, when set,
+ * is used instead).
  */
 import { afterAll, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { FRAME_HTML_CACHE_CONTROL, KIT_CACHE_CONTROL } from '../../apps/web/frames/headers.ts'
+import { TASKS } from '../../infra/deploy/task.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const TOFU_DIR = join(ROOT, 'infra', 'tofu')
@@ -27,32 +32,63 @@ const MODULES_DIR = join(TOFU_DIR, 'modules')
 const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'network': { inputs: ['env', 'cidr', 'zones'], outputs: ['network_id', 'private_subnet_ids', 'public_subnet_ids', 'runner_subnet_ids', 'runner_subnet_cidrs', 'nat_egress_ips'] },
   'postgres': {
-    inputs: ['env', 'engine_version', 'instance_size', 'storage_gb', 'ha', 'pitr_enabled', 'kms_key_id', 'subnet_ids', 'allowed_from'],
+    // OPS-06: point-in-time recovery and snapshots kept, and the copies in the backup region
+    inputs: ['env', 'engine_version', 'instance_size', 'storage_gb', 'ha', 'pitr_enabled', 'kms_key_id', 'subnet_ids', 'allowed_from', 'pitr_retention_days', 'snapshot_retention_days', 'backup_region'],
     outputs: ['endpoint', 'port', 'admin_secret_ref', 'ca_bundle'],
   },
-  'object-storage': { inputs: ['buckets'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity'] },
-  'kms': { inputs: ['purposes'], outputs: ['key_ids'] },
+  // OPS-06: objects copied to the backup region (replica: where the copy is, when the cloud keeps it in another bucket)
+  'object-storage': { inputs: ['buckets', 'replica_region'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity', 'replica'] },
+  'kms': { inputs: ['purposes', 'replica_region'], outputs: ['key_ids', 'replica_key_ids'] },
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
   'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'email'], outputs: ['certificate_ids'] },
-  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes'], outputs: ['cdn_host_name'] },
-  'secrets': { inputs: ['names'], outputs: ['secret_refs'] },
+  // api_load_balancer and api_edge: on AWS the CDN reaches the API's internal load balancer and enforces OPS-13's edge
+  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name', 'dns_records'] },
+  'secrets': { inputs: ['names', 'replica'], outputs: ['secret_refs'] },
   'api-service': {
-    inputs: ['image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port', 'internal_allowed_subnet_ids'],
-    outputs: ['public_url', 'internal_address'],
+    inputs: [
+      'image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port',
+      'internal_allowed_subnet_ids', 'cluster_id', 'identity', 'origin_host_name', 'certificate_id', 'internal_tls', 'task_commands',
+    ],
+    outputs: ['public_url', 'load_balancer', 'internal_address', 'service_identity', 'edge'],
   },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
-  'ci-access': { inputs: ['repository', 'github_environment'], outputs: ['deploy_role_id'] },
-  // OPS-11 step 3: the runner hosts (contract only until D2 names the provider).
+  // OPS-10 adds the launch-status role of the weekly Launch check workflow
+  // OPS-06 adds the role of the staging DR drill workflow, which may only start the drill's job
+  'ci-access': { inputs: ['repository', 'github_environment', 'dr_drill_permissions'], outputs: ['deploy_role_id', 'launch_status_role_id', 'dr_drill_role_id', 'dr_drill_oidc_subject'] },
+  // D2: the environment's managed Kubernetes cluster, shared by api-service and runner-hosts.
+  'cluster': { inputs: ['kubernetes_version', 'subnet_ids', 'kms_key_id', 'admin_identities', 'deployer_identities', 'api_allowed_cidrs'], outputs: ['cluster_id', 'api_endpoint', 'ca_certificate', 'namespaces'] },
+  // OPS-11 step 3: the runner hosts, on the cluster's node pool of their own.
   'runner-hosts': {
-    inputs: ['subnet_ids', 'host_size', 'min_hosts', 'max_hosts', 'runtime', 'warm_pool', 'volume_default_gb', 'volume_max_gb', 'kms_key_id', 'egress', 'resource_classes', 'platform_internal', 'denied_cidrs'],
+    inputs: ['cluster_id', 'subnet_ids', 'host_size', 'min_hosts', 'max_hosts', 'runtime', 'warm_pool', 'volume_default_gb', 'volume_max_gb', 'kms_key_id', 'egress', 'resource_classes', 'platform_internal', 'denied_cidrs'],
     outputs: ['host_pool_id', 'runtime_class_name', 'runner_identity', 'egress_ips', 'network_rules', 'runner_settings', 'volume_policy'],
+  },
+  // OPS-02 step 8: the operator and read-only support roles, the one-off tasks each group may start (api-service's
+  // task_commands) and the alert when someone takes the break-glass role.
+  'access': {
+    inputs: ['cluster_id', 'operator_principals', 'support_principals', 'launch_status_role_id', 'break_glass_role_name', 'alert_recipients', 'data_key_id', 'database_id', 'restore_buckets'],
+    outputs: ['operator_role_id', 'support_role_id', 'kubernetes_groups', 'task_commands', 'break_glass_alert_id'],
+  },
+  // OPS-06 step 3: a container run to completion on a schedule or by hand (the daily dump, the DR drill, its cleanup).
+  'scheduled-job': {
+    inputs: ['name', 'image', 'command', 'schedule', 'cpu', 'memory_mb', 'scratch_gb', 'timeout_minutes', 'env_vars', 'secret_refs', 'subnet_ids', 'permissions'],
+    outputs: ['job_id', 'job_cluster_id', 'identity', 'secret_reader', 'network_identity', 'starter_permissions', 'log_id'],
+  },
+  // OPS-04 step 2: the environment's collector, beyond what the deploy applies (infra/observability/apply.ts collector).
+  'otel-collector': {
+    inputs: ['cluster_id', 'secret_refs'],
+    outputs: ['namespace', 'service_account', 'identity', 'otlp_host', 'otlp_port', 'otlp_endpoint'],
   },
 }
 
 /** Files a provider implementation (modules/<name>/<provider>/) copies byte for byte. */
 const CONTRACT_FILES = ['variables.tf', 'outputs.tf', 'contract.tf']
 
-const SECRET_PATTERNS = [/-----BEGIN/, /ghs_[A-Za-z0-9]/, /ghp_[A-Za-z0-9]/, /github_pat_/, /sk-ant-/, /AKIA[A-Z0-9]{16}/, /xox[abps]-[A-Za-z0-9]/]
+/**
+ * Text that looks like a secret. A PEM block is one, except a certificate: a CA
+ * bundle (postgres/azure's server roots) is public, and a private key in the same
+ * file is still caught.
+ */
+const SECRET_PATTERNS = [/-----BEGIN (?!CERTIFICATE-----)/, /ghs_[A-Za-z0-9]/, /ghp_[A-Za-z0-9]/, /github_pat_/, /sk-ant-/, /AKIA[A-Z0-9]{16}/, /xox[abps]-[A-Za-z0-9]/]
 
 const read = (path: string) => readFileSync(path, 'utf-8')
 const names = (text: string, kind: 'variable' | 'output') => [...text.matchAll(new RegExp(`^${kind} "([^"]+)"`, 'gm'))].map(m => m[1])
@@ -76,7 +112,31 @@ function blocks(text: string): { kind: string; name: string; body: string }[] {
   }))
 }
 
+// The modules an OPS-17 conformance environment is built from (envs/conformance-<cloud>): their env also takes conf<run>.
+const CONFORMANCE_MODULES = ['budgets', 'cluster', 'kms', 'network', 'object-storage', 'postgres', 'registry', 'runner-hosts', 'secrets']
+
 const moduleNames = existsSync(MODULES_DIR) ? readdirSync(MODULES_DIR).filter(n => statSync(join(MODULES_DIR, n)).isDirectory()).sort() : []
+
+/** The clouds D2 supports (ADR 0002): each module gets one folder per cloud, modules/<name>/<cloud>/ (OPS-02 M2). */
+const CLOUDS = ['aws', 'gcp', 'azure', 'oci']
+const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory()
+/** [module, cloud] of every provider implementation written so far. */
+const providerFolders = moduleNames.flatMap(m => readdirSync(join(MODULES_DIR, m)).filter(n => n !== 'tests' && n !== '.terraform' && isDir(join(MODULES_DIR, m, n))).map(p => [m, p] as const))
+/**
+ * Modules the composition (tests/compose, the shape of envs/<env>) feeds values made by other modules. On an
+ * environment's first apply those values (ids, ARNs) exist only after apply, so each provider folder of these
+ * modules has a run that plans with such values (tests/unknown-ids): its count and for_each must not need them.
+ */
+const FED_MODULES: string[] = (() => {
+  const main = join(TOFU_DIR, 'tests', 'compose', 'main.tf')
+  if (!existsSync(main)) return []
+  return blocks(readFileSync(main, 'utf-8'))
+    .filter(b => b.kind === 'module' && /\bmodule\./.test(b.body.replace(/^\s*#.*$/gm, '')))
+    .map(b => b.body.match(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/)?.[1] ?? '')
+    .filter(Boolean)
+})()
+const ENVS_DIR = join(TOFU_DIR, 'envs')
+const envNames = isDir(ENVS_DIR) ? readdirSync(ENVS_DIR).filter(n => isDir(join(ENVS_DIR, n))).sort() : []
 
 describe('infra/tofu module contracts (static)', () => {
   it('has exactly the modules of OPS-02 step 2 and OPS-11 step 3', () => {
@@ -100,6 +160,25 @@ describe('infra/tofu module contracts (static)', () => {
       ]),
     )
     expect(defaults).toEqual(JSON.parse(JSON.stringify(RESOURCE_CLASSES)))
+  })
+
+  it("every api-service provider keeps tasks.tf and the task admission policy byte for byte (one-off tasks, OPS-02 step 8)", () => {
+    const dir = join(MODULES_DIR, 'api-service')
+    const providers = readdirSync(dir).filter(n => n !== 'tests' && n !== '.terraform' && statSync(join(dir, n)).isDirectory())
+    expect(providers).toContain('aws')
+    for (const name of ['tasks.tf', 'task-policy.yaml.tftpl']) {
+      for (const provider of providers) {
+        expect({ provider, file: name, same: read(join(dir, provider, name)) === read(join(dir, 'aws', name)) }).toEqual({ provider, file: name, same: true })
+      }
+    }
+  })
+
+  it('access hands api-service the task groups it binds to roles, and the same commands as infra/deploy/task.ts', () => {
+    const contract = read(join(MODULES_DIR, 'access', 'contract.tf'))
+    expect(contract).toContain(`admin_command         = ${JSON.stringify(TASKS.admin.command).replaceAll(',', ', ')}`)
+    expect(contract).toContain(`launch_status_command = ${JSON.stringify(TASKS['launch-status'].command).replaceAll(',', ', ')}`)
+    expect(TASKS.admin.args).toBe(true)
+    expect(TASKS['launch-status'].args).toBe(false)
   })
 
   it('pins one OpenTofu version of 1.8 or later, used by every module', () => {
@@ -137,10 +216,10 @@ describe('infra/tofu module contracts (static)', () => {
         expect(tests.length).toBeGreaterThanOrEqual(1)
       })
 
-      it('declares the inputs and outputs of OPS-02 step 2, plus env and tags', () => {
+      it('declares the inputs and outputs of OPS-02 step 2, plus env, tags and oci (D2)', () => {
         const inputs = names(file('variables.tf'), 'variable')
         const outputs = names(file('outputs.tf'), 'output')
-        for (const input of [...CONTRACTS[m].inputs, 'env', 'tags']) expect({ module: m, input, declared: inputs.includes(input) }).toEqual({ module: m, input, declared: true })
+        for (const input of [...CONTRACTS[m].inputs, 'env', 'tags', 'oci']) expect({ module: m, input, declared: inputs.includes(input) }).toEqual({ module: m, input, declared: true })
         for (const output of [...CONTRACTS[m].outputs, 'tags']) expect({ module: m, output, declared: outputs.includes(output) }).toEqual({ module: m, output, declared: true })
       })
 
@@ -161,9 +240,15 @@ describe('infra/tofu module contracts (static)', () => {
       })
 
       it('sets the nexgile:env and nexgile:service tags and requires owner and cost-center', () => {
-        expect(file('contract.tf')).toContain('"nexgile:env"     = var.env')
+        expect(file('contract.tf')).toContain(CONFORMANCE_MODULES.includes(m) ? '"nexgile:env"     = local.conformance ? "conformance" : var.env' : '"nexgile:env"     = var.env')
         expect(file('contract.tf')).toContain('"nexgile:service" =')
         expect(file('variables.tf')).toContain('contains(keys(var.tags), "nexgile:owner") && contains(keys(var.tags), "nexgile:cost-center")')
+      })
+
+      it.skipIf(!CONFORMANCE_MODULES.includes(m))('takes an OPS-17 conformance run: env conf<run>, never longer than production', () => {
+        expect(file('contract.tf')).toContain('conformance = can(regex("^conf[a-z0-9]{1,6}$", var.env))')
+        expect(file('variables.tf')).toContain('|| can(regex("^conf[a-z0-9]{1,6}$", var.env))')
+        expect(read(join(dir, 'tests', 'contract.tftest.hcl'))).toContain('run "a_conformance_run_says_conformance"')
       })
 
       it('every provider implementation keeps the contract files byte for byte and has no stub', () => {
@@ -174,6 +259,16 @@ describe('infra/tofu module contracts (static)', () => {
           }
           expect({ module: m, provider, stub: existsSync(join(dir, provider, 'stub.tf')) }).toEqual({ module: m, provider, stub: false })
           expect(requiredVersion(read(join(dir, provider, 'versions.tf')))).toBe(requiredVersion(file('versions.tf')))
+        }
+      })
+
+      it.skipIf(!FED_MODULES.includes(m))('every provider implementation plans with ids that exist only after apply (tests/unknown-ids)', () => {
+        const providers = readdirSync(dir).filter(n => n !== 'tests' && n !== '.terraform' && statSync(join(dir, n)).isDirectory())
+        for (const provider of providers) {
+          const tests = join(dir, provider, 'tests')
+          const helper = existsSync(join(tests, 'unknown-ids', 'main.tf'))
+          const run = readdirSync(tests).filter(n => n.endsWith('.tftest.hcl')).some(n => read(join(tests, n)).includes('source = "./tests/unknown-ids"'))
+          expect({ module: m, provider, helper, run }).toEqual({ module: m, provider, helper: true, run: true })
         }
       })
     })
@@ -192,6 +287,121 @@ const tofuVersion = (() => {
     return null
   }
 })()
+describe('infra/tofu provider implementations and environments (static)', () => {
+  it('names every provider folder after a cloud of D2, with its own tofu test', () => {
+    for (const [m, p] of providerFolders) {
+      expect({ module: m, folder: p, cloud: CLOUDS.includes(p) }).toEqual({ module: m, folder: p, cloud: true })
+      const tests = isDir(join(MODULES_DIR, m, p, 'tests')) ? readdirSync(join(MODULES_DIR, m, p, 'tests')).filter(f => f.endsWith('.tftest.hcl')) : []
+      expect({ module: m, folder: p, tests: tests.length > 0 }).toEqual({ module: m, folder: p, tests: true })
+    }
+  })
+
+  it('pins every provider of a provider folder or an environment to an exact version', () => {
+    const roots = [...providerFolders.map(([m, p]) => join(MODULES_DIR, m, p)), ...envNames.map(e => join(ENVS_DIR, e))]
+    for (const dir of roots) {
+      const versions = read(join(dir, 'versions.tf'))
+      const pins = [...versions.matchAll(/source\s*=\s*"([^"]+)"\s*\n\s*version\s*=\s*"([^"]+)"/g)].map(m => ({ source: m[1], version: m[2] }))
+      expect({ dir: dir.slice(ROOT.length + 1), pinned: pins.length > 0 }).toEqual({ dir: dir.slice(ROOT.length + 1), pinned: true })
+      for (const pin of pins) expect({ dir: dir.slice(ROOT.length + 1), ...pin, exact: /^\d+\.\d+\.\d+$/.test(pin.version) }).toMatchObject({ exact: true })
+      expect(requiredVersion(versions)).toBe(requiredVersion(read(join(TOFU_DIR, 'versions.tf'))))
+    }
+  })
+
+  it("every environment picks each module's folder by var.cloud and locks its state", () => {
+    for (const env of envNames) {
+      const dir = join(ENVS_DIR, env)
+      const calls = readdirSync(dir).filter(f => f.endsWith('.tf')).flatMap(f => blocks(read(join(dir, f))).filter(b => b.kind === 'module'))
+      for (const call of calls) {
+        const source = call.body.match(/source\s*=\s*"([^"]+)"/)?.[1]
+        expect({ env, module: call.name, source }).toEqual({ env, module: call.name, source: expect.stringMatching(/^\.\.\/\.\.\/modules\/[a-z-]+\/\$\{var\.cloud\}$/) })
+      }
+      expect({ env, cloud: /^cloud\s*=\s*"(aws|gcp|azure|oci)"/m.test(read(join(dir, 'terraform.tfvars'))) }).toEqual({ env, cloud: true })
+      const backend = read(join(dir, 'backend.tf'))
+      expect({ env, locked: /use_lockfile\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend), encrypted: /encrypt\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend) }).toEqual({ env, locked: true, encrypted: true })
+    }
+  })
+
+  // OPS-02 step 3 and its acceptance criterion: production is made from the same modules as staging, and only
+  // terraform.tfvars (sizes, names, budgets) and the state's key differ.
+  it('envs/production is envs/staging with its own values: the same composition byte for byte, the same variables set', () => {
+    expect(envNames).toEqual(expect.arrayContaining(['staging', 'production']))
+    const shared = ['main.tf', 'variables.tf', 'outputs.tf', 'providers.tf', 'versions.tf', '.terraform.lock.hcl']
+    for (const file of shared) {
+      expect({ file, same: read(join(ENVS_DIR, 'production', file)) === read(join(ENVS_DIR, 'staging', file)) }).toEqual({ file, same: true })
+    }
+    const own = (env: string) => readdirSync(join(ENVS_DIR, env)).filter(f => f.endsWith('.tf') || f.endsWith('.tfvars') || f === '.terraform.lock.hcl').sort()
+    expect(own('production')).toEqual(own('staging'))
+    const keys = (env: string) => [...read(join(ENVS_DIR, env, 'terraform.tfvars')).matchAll(/^(\w+)\s*=/gm)].map(m => m[1]).sort()
+    expect(keys('production')).toEqual(keys('staging'))
+    for (const env of ['staging', 'production']) {
+      const tfvars = read(join(ENVS_DIR, env, 'terraform.tfvars'))
+      expect({ env, named: new RegExp(`^env\\s*=\\s*"${env}"$`, 'm').test(tfvars), cloud: /^cloud\s*=\s*"aws"$/m.test(tfvars) }).toEqual({ env, named: true, cloud: true })
+      expect(read(join(ENVS_DIR, env, 'backend.tf'))).toContain(`key          = "${env}/terraform.tfstate"`)
+    }
+  })
+})
+
+/**
+ * The exceptions table of docs/security/vulnerability-management.md: row number to its cells. A waiver of
+ * trivy's `iac` scan is an exception, so each inline waiver under infra/ names its row.
+ */
+function exceptionRows(): Map<number, { finding: string; severity: string; owner: string; approvedBy: string; expires: string }> {
+  const doc = read(join(ROOT, 'docs', 'security', 'vulnerability-management.md'))
+  const section = doc.slice(doc.indexOf('## Exceptions'), doc.indexOf('## Monthly review'))
+  const rows = new Map<number, { finding: string; severity: string; owner: string; approvedBy: string; expires: string }>()
+  for (const line of section.split('\n')) {
+    const cells = line.split('|').slice(1, -1).map(c => c.trim())
+    if (cells.length !== 7 || !/^\d+$/.test(cells[0]!)) continue
+    rows.set(Number(cells[0]), { finding: cells[1]!, severity: cells[2]!, owner: cells[3]!, approvedBy: cells[5]!, expires: cells[6]! })
+  }
+  return rows
+}
+
+/** Every `trivy:ignore` comment under infra/ (the waiver file itself aside), with the comment lines above it. */
+function inlineWaivers(): { file: string; line: number; text: string; reason: string }[] {
+  const infra = join(ROOT, 'infra')
+  return walk(infra)
+    .filter(path => !path.endsWith('.trivyignore'))
+    .flatMap(path => {
+      const lines = read(path).split('\n')
+      return lines.flatMap((text, i) => {
+        if (!/trivy:ignore|tfsec:ignore/.test(text)) return []
+        const above: string[] = []
+        for (let j = i - 1; j >= 0 && /^\s*#/.test(lines[j]!) && !/trivy:ignore/.test(lines[j]!); j--) above.unshift(lines[j]!.replace(/^\s*#\s?/, ''))
+        return [{ file: path.slice(ROOT.length + 1), line: i + 1, text: text.trim(), reason: above.join(' ') }]
+      })
+    })
+}
+
+describe('trivy waivers under infra/ (OPS-05 step 2 scan, exceptions in docs/security/vulnerability-management.md)', () => {
+  const rows = exceptionRows()
+  const waivers = inlineWaivers()
+
+  it('writes each inline waiver as #trivy:ignore:<check>:exp:<date>, under a reason line naming its owner and exceptions row', () => {
+    for (const w of waivers) {
+      expect({ at: `${w.file}:${w.line}`, text: w.text }).toEqual({ at: `${w.file}:${w.line}`, text: expect.stringMatching(/^#trivy:ignore:[A-Z]+-\d{4}:exp:\d{4}-\d{2}-\d{2}$/) })
+      expect({ at: `${w.file}:${w.line}`, reason: w.reason }).toEqual({ at: `${w.file}:${w.line}`, reason: expect.stringMatching(/Reason: .+\. Owner: \S+\. Exception row: \d+\./) })
+    }
+  })
+
+  it('names, in that row, the check and the expiry of each inline waiver, with an owner and an approval', () => {
+    for (const w of waivers) {
+      const [, check, expires] = w.text.match(/^#trivy:ignore:([A-Z]+-\d{4}):exp:(\d{4}-\d{2}-\d{2})$/) ?? []
+      const number = Number(w.reason.match(/Exception row: (\d+)\./)?.[1])
+      const row = rows.get(number)
+      expect({ at: `${w.file}:${w.line}`, row: number, exists: row !== undefined }).toEqual({ at: `${w.file}:${w.line}`, row: number, exists: true })
+      if (!row) continue
+      expect({ at: `${w.file}:${w.line}`, check: row.finding.includes(check!), expires: row.expires }).toEqual({ at: `${w.file}:${w.line}`, check: true, expires: expires! })
+      expect({ row: number, owner: row.owner.length > 0, approved: /Aryan/.test(row.approvedBy) || !/^(Critical|High)$/i.test(row.severity) }).toEqual({ row: number, owner: true, approved: true })
+    }
+  })
+
+  it('reads the exceptions table, so a waiver with no row cannot pass by an empty table', () => {
+    if (waivers.length > 0) expect(rows.size).toBeGreaterThan(0)
+    for (const [number, row] of rows) expect({ row: number, expires: row.expires }).toEqual({ row: number, expires: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+  })
+})
+
 const REQUIRED = process.env.NEXGILE_TOFU_TESTS === '1'
 const RUN_TOFU = tofuVersion === PINNED
 const skipReason = tofuVersion === null ? 'tofu is not installed' : `tofu ${tofuVersion} is installed, infra/tofu pins ${PINNED}`
@@ -205,8 +415,24 @@ describe('infra/tofu with OpenTofu', () => {
   const dataRoot = mkdtempSync(join(tmpdir(), 'nexgile-tofu-'))
   afterAll(() => rmSync(dataRoot, { recursive: true, force: true }))
 
+  const pluginCache = process.env.TF_PLUGIN_CACHE_DIR || join(dataRoot, 'plugins')
+  mkdirSync(pluginCache, { recursive: true })
   const tofu = (args: string[], cwd: string, dataDir: string) =>
-    spawnSync('tofu', [...args, '-no-color'], { cwd, encoding: 'utf-8', env: { ...process.env, TF_DATA_DIR: dataDir, TF_IN_AUTOMATION: '1', TF_INPUT: '0' } })
+    spawnSync('tofu', [...args, '-no-color'], { cwd, encoding: 'utf-8', env: { ...process.env, TF_DATA_DIR: dataDir, TF_PLUGIN_CACHE_DIR: pluginCache, TF_IN_AUTOMATION: '1', TF_INPUT: '0' } })
+
+  /** init (no backend), validate and test in dir: every run passes, at least `minRuns` of them. */
+  const initValidateTest = (dir: string, dataDir: string, minRuns: number) => {
+    const init = tofu(['init', '-backend=false', '-input=false'], dir, dataDir)
+    expect({ step: 'init', status: init.status, stderr: init.stderr }).toEqual({ step: 'init', status: 0, stderr: '' })
+    const validate = tofu(['validate'], dir, dataDir)
+    expect({ step: 'validate', status: validate.status, out: validate.stdout.trim() }).toEqual({ step: 'validate', status: 0, out: 'Success! The configuration is valid.' })
+    const test = tofu(['test'], dir, dataDir)
+    const summary = test.stdout.trim().split('\n').at(-1) ?? ''
+    expect({ step: 'test', status: test.status, summary }).toMatchObject({ step: 'test', status: 0 })
+    expect(summary).toMatch(/^Success! \d+ passed, 0 failed\.$/)
+    expect(Number(summary.match(/(\d+) passed/)?.[1])).toBeGreaterThanOrEqual(minRuns)
+    expect(existsSync(join(dir, '.terraform'))).toBe(false)
+  }
 
   it.skipIf(!RUN_TOFU)('tofu fmt -check finds nothing to change', () => {
     const run = spawnSync('tofu', ['fmt', '-check', '-recursive', '-no-color', TOFU_DIR], { encoding: 'utf-8' })
@@ -230,6 +456,18 @@ describe('infra/tofu with OpenTofu', () => {
     }, 180_000)
   }
 
+  for (const [m, p] of providerFolders) {
+    it.skipIf(!RUN_TOFU)(`${m}/${p}: tofu validate and tofu test pass on a mocked provider`, () => {
+      initValidateTest(join(MODULES_DIR, m, p), join(dataRoot, `${m}-${p}`), 3)
+    }, 600_000)
+  }
+
+  for (const env of envNames) {
+    it.skipIf(!RUN_TOFU)(`envs/${env}: tofu validate and tofu test pass with its terraform.tfvars on a mocked provider`, () => {
+      initValidateTest(join(ENVS_DIR, env), join(dataRoot, `env-${env}`), 3)
+    }, 600_000)
+  }
+
   it.skipIf(!RUN_TOFU)('budgets refuses to plan without monthly_budget_usd', () => {
     const dir = join(MODULES_DIR, 'budgets')
     const dataDir = join(dataRoot, 'budgets-plan')
@@ -247,6 +485,11 @@ const COMPOSE_DIR = join(TOFU_DIR, 'tests', 'compose')
 const tfvarsKeys = (env: string) => [...read(join(COMPOSE_DIR, `${env}.tfvars`)).matchAll(/^(\w+)\s*=/gm)].map(m => m[1]).sort()
 
 describe('infra/tofu/tests/compose (the shape of envs/<env>)', () => {
+  it('feeds the modules that take other modules\' ids, so their folders are planned with ids known only after apply', () => {
+    for (const m of ['postgres', 'secrets', 'cluster', 'cdn-static-site', 'dns-tls', 'runner-hosts', 'api-service']) expect(FED_MODULES).toContain(m)
+    expect(FED_MODULES).not.toContain('network')
+  })
+
   it('calls every module and nothing but the modules', () => {
     const main = read(join(COMPOSE_DIR, 'main.tf'))
     const sources = [...main.matchAll(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/g)].map(m => m[1])

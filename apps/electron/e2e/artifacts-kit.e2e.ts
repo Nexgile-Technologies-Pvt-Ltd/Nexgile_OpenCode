@@ -162,8 +162,8 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
   // The page made requests (its kit files), and none of them left this machine
   expect(log.some(entry => entry.subframe)).toBe(true)
   expect(log.filter(entry => entry.subframe && isExternal(entry.url))).toEqual([])
-  // Nothing the page names went out either way (the app shell's own font stylesheet is the only other one, blocked)
-  expect(log.filter(entry => isExternal(entry.url) && !entry.url.startsWith('https://fonts.googleapis.com/css2?family=Inter')).map(entry => entry.url)).toEqual([])
+  // Nothing the page names went out either way, and the app shell asks no font host (its fonts ship with it)
+  expect(log.filter(entry => isExternal(entry.url)).map(entry => entry.url)).toEqual([])
 
   await window.waitForTimeout(400)
   await window.screenshot({ path: test.info().outputPath('kit-page-light.png') })
@@ -225,8 +225,9 @@ test('open-source notices: the About row opens the licences folder, and shows wh
   await enterWithoutConnection(window)
   await window.setViewportSize({ width: 1280, height: 860 }).catch(() => {})
   // The folder the app opens: <resourcesPath>/licenses packaged, apps/electron/dist/licenses in development
-  const folder = await app.evaluate(({ app: electronApp }) =>
-    electronApp.isPackaged ? `${process.resourcesPath}/licenses` : `${electronApp.getAppPath()}/dist/licenses`)
+  // (joined here, with this system's separator, as the app joins it)
+  const where = await app.evaluate(({ app: electronApp }) => ({ packaged: electronApp.isPackaged, resources: process.resourcesPath, appPath: electronApp.getAppPath() }))
+  const folder = where.packaged ? join(where.resources, 'licenses') : join(where.appPath, 'dist', 'licenses')
   for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md', 'THIRD_PARTY_LICENSES.txt', 'LICENSE.electron.txt', 'LICENSES.chromium.html']) {
     expect(readFileSync(join(folder, file)).length, file).toBeGreaterThan(0)
   }

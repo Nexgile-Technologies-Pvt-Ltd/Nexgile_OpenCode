@@ -1,0 +1,263 @@
+/**
+ * SPC-03 step 5: Enter, Tab and Shift+Tab on task lines, the box's states and duplicate ids, on SPC-15's schema and
+ * codec (the stored Markdown is what the serializer writes, so each case checks the lines that changed).
+ */
+import { describe, expect, test } from 'bun:test'
+import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { parseSpecMarkdown, readSpecTasks, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
+import { cycleTaskState, duplicateTasks, enterInTask, indentTask, nextTaskState, startTaskAt, useNextFreeId } from '../task-ids'
+
+const PLAN = [
+  '# Implementation Plan',
+  '',
+  '- [ ] 1. Set up the project',
+  '- [ ] 2. Build the toggle',
+  '  - [ ] 2.1 Add the setting',
+  '    - _Requirements: 1.1_',
+  '  - [ ] 2.2 Wire the switch',
+  '    - _Requirements: 1.2, 2.1_',
+  '- [ ]* 3. Write the docs',
+  '',
+].join('\n')
+
+function stateOf(markdown: string): EditorState {
+  const schema = specSchema('tasks')
+  return EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown(markdown, 'tasks').doc) })
+}
+
+function markdownOf(state: EditorState): string {
+  return serializeSpecDoc(state.doc)
+}
+
+/** The state with the cursor at the end (or at `offset` characters into the title) of the task with `id`. */
+function at(state: EditorState, id: string, offset?: number): EditorState {
+  const task = readSpecTasks(state.doc).find(t => t.id === id)!
+  const node = state.doc.nodeAt(task.pos)!
+  const pos = offset === undefined ? task.pos + node.nodeSize - 1 : task.pos + 1 + offset
+  return state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos)))
+}
+
+function run(state: EditorState, command: (s: EditorState, d: (tr: Transaction) => void) => boolean): { state: EditorState; taken: boolean } {
+  let next = state
+  const taken = command(state, tr => { next = state.apply(tr) })
+  return { state: next, taken }
+}
+
+function changedLines(before: string, after: string): { removed: string[]; added: string[] } {
+  const a = before.split('\n')
+  const b = after.split('\n')
+  return { removed: a.filter(line => !b.includes(line)), added: b.filter(line => !a.includes(line)) }
+}
+
+/** The starter tasks.md (SPC-01) with a paragraph after its heading holding `text`, the cursor after `cursorAt` characters. */
+function withParagraph(text: string, cursorAt = text.length, markdown = '# Implementation Plan: Account lockout\n\n<!-- Numbered checkbox tasks -->\n'): EditorState {
+  const schema = specSchema('tasks')
+  const json = parseSpecMarkdown(markdown, 'tasks').doc
+  const content = [...(json.content ?? [])]
+  content.splice(1, 0, { type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })
+  const doc = schema.nodeFromJSON({ ...json, content })
+  let pos = 0
+  doc.forEach((node, offset, index) => { if (index === 1) pos = offset + 1 + cursorAt })
+  return EditorState.create({ schema, doc, selection: TextSelection.create(doc, pos) })
+}
+
+/** A space typed at the cursor: `startTaskAt` first, as the editor's plugin does, else the plain text. */
+function typeSpace(state: EditorState): { state: EditorState; taken: boolean } {
+  const { from, to } = state.selection
+  let next = state
+  const taken = startTaskAt(state, tr => { next = state.apply(tr) }, from, to, ' ')
+  return { state: taken ? next : state.apply(state.tr.insertText(' ', from, to)), taken }
+}
+
+const typeText = (state: EditorState, text: string) => state.apply(state.tr.insertText(text))
+
+/**
+ * The starter tasks.md with, after its heading, the line as the editor's list input rule leaves it once `- ` is typed:
+ * a bullet list whose `items` each hold a paragraph; the cursor after `cursorAt` characters of the first item.
+ */
+function withBullet(items: string[], cursorAt = items[0]!.length): EditorState {
+  const schema = specSchema('tasks')
+  const json = parseSpecMarkdown('# Implementation Plan: Account lockout\n\n<!-- Numbered checkbox tasks -->\n', 'tasks').doc
+  const content = [...(json.content ?? [])]
+  content.splice(1, 0, { type: 'bulletList', content: items.map(text => ({ type: 'listItem', content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] })) })
+  const doc = schema.nodeFromJSON({ ...json, content })
+  let pos = 0
+  doc.forEach((node, offset, index) => { if (index === 1) pos = offset + 3 + cursorAt })
+  return EditorState.create({ schema, doc, selection: TextSelection.create(doc, pos) })
+}
+
+describe('starting a task with "- [ ]" and a space', () => {
+  test('in an empty tasks.md: the paragraph becomes task 1, then Enter opens 2 and 3', () => {
+    const { state: started, taken } = typeSpace(withParagraph('- [ ]'))
+    expect(taken).toBe(true)
+    expect(started.selection.$from.parent.type.name).toBe('specTaskItem')
+    expect(started.selection.$from.parent.attrs.id).toBe('1')
+    let state = typeText(started, 'Count failed sign-ins')
+    state = run(state, enterInTask).state
+    state = typeText(state, 'Lock the account')
+    state = run(state, enterInTask).state
+    state = typeText(state, 'Show the unlock time')
+    const md = markdownOf(state)
+    expect(md).toBe('# Implementation Plan: Account lockout\n\n- [ ] 1. Count failed sign-ins\n- [ ] 2. Lock the account\n- [ ] 3. Show the unlock time\n\n<!-- Numbered checkbox tasks -->\n')
+    // read back as the tasks.md readers read it
+    expect(readSpecTasks(stateOf(md).doc).map(t => [t.id, t.title, t.state])).toEqual([['1', 'Count failed sign-ins', ' '], ['2', 'Lock the account', ' '], ['3', 'Show the unlock time', ' ']])
+  })
+
+  test('the text after the cursor becomes the title; "*" and "+" work as "-" does', () => {
+    const { state, taken } = typeSpace(withParagraph('* [ ]Lock the account', 5))
+    expect(taken).toBe(true)
+    expect(markdownOf(state)).toContain('\n- [ ] 1. Lock the account\n')
+    expect(state.selection.$from.parentOffset).toBe(0)
+    expect(typeSpace(withParagraph('+ [ ]')).taken).toBe(true)
+  })
+
+  test('typing "- " first made the line a bullet list: "[ ]" and a space there make it task 1 too', () => {
+    const { state: started, taken } = typeSpace(withBullet(['[ ]Count failed sign-ins'], 3))
+    expect(taken).toBe(true)
+    expect(started.selection.$from.parent.type.name).toBe('specTaskItem')
+    expect(started.selection.$from.parentOffset).toBe(0)
+    expect(markdownOf(started)).toContain('\n- [ ] 1. Count failed sign-ins\n')
+    expect(markdownOf(started)).not.toContain('- [ ] 1. Count failed sign-ins\n\n- ')
+    // a bullet list of several items, or "[ ]" after other text, stays a bullet list
+    expect(typeSpace(withBullet(['[ ]', 'Other'], 3)).taken).toBe(false)
+    expect(typeSpace(withBullet(['Note [ ]'])).taken).toBe(false)
+    expect(typeSpace(withBullet(['- [ ]'])).taken).toBe(false)
+  })
+
+  test('after an existing task list: the task joins it with the next free top-level id', () => {
+    const state = withParagraph('- [ ]', 5, '# Implementation Plan\n\n- [ ] 1. Set up\n- [ ] 2. Build\n')
+    // the paragraph goes after the list for this case
+    const schema = state.schema
+    const json = state.doc.toJSON() as { content: Array<{ type: string }> }
+    const [heading, paragraph, list] = json.content
+    const doc = schema.nodeFromJSON({ ...json, content: [heading, list, paragraph] })
+    const end = doc.content.size - 1
+    const { state: started, taken } = typeSpace(EditorState.create({ schema, doc, selection: TextSelection.create(doc, end) }))
+    expect(taken).toBe(true)
+    expect(started.doc.childCount).toBe(2)
+    expect(markdownOf(typeText(started, 'Ship it'))).toBe('# Implementation Plan\n\n- [ ] 1. Set up\n- [ ] 2. Build\n- [ ] 3. Ship it\n')
+  })
+
+  test('anything else is typed as text: not at the start, another box, another character, marked text, a selection', () => {
+    expect(typeSpace(withParagraph('Note - [ ]')).taken).toBe(false)
+    expect(typeSpace(withParagraph('- [x]')).taken).toBe(false)
+    expect(typeSpace(withParagraph('- [ ] already')).taken).toBe(false)
+    const plain = withParagraph('- [ ]')
+    expect(startTaskAt(plain, () => {}, plain.selection.from, plain.selection.to, 'a')).toBe(false)
+    const bold = plain.apply(plain.tr.addMark(plain.selection.from - 5, plain.selection.from, plain.schema.marks.bold!.create()))
+    expect(typeSpace(bold).taken).toBe(false)
+    expect(startTaskAt(plain, () => {}, plain.selection.from - 1, plain.selection.from, ' ')).toBe(false)
+    // and the space is the paragraph's text: no task line is written
+    const typed = typeSpace(withParagraph('Note - [ ]')).state
+    expect(typed.doc.child(1).textContent).toBe('Note - [ ] ')
+    expect(readSpecTasks(typed.doc)).toEqual([])
+  })
+})
+
+describe('Enter in a task line', () => {
+  test('at the end of 2.2 opens 2.3 after it (after its meta line) and renumbers nothing', () => {
+    const { state, taken } = run(at(stateOf(PLAN), '2.2'), enterInTask)
+    expect(taken).toBe(true)
+    const md = markdownOf(state)
+    expect(changedLines(PLAN, md)).toEqual({ removed: [], added: ['  - [ ] 2.3 '] })
+    expect(md.split('\n').indexOf('  - [ ] 2.3 ')).toBe(md.split('\n').indexOf('    - _Requirements: 1.2, 2.1_') + 1)
+    // the cursor is in the new line, ready for its title
+    expect(state.selection.$from.parent.attrs.id).toBe('2.3')
+  })
+
+  test('then typing a title writes it on the new line', () => {
+    const { state } = run(at(stateOf(PLAN), '2.2'), enterInTask)
+    const typed = state.apply(state.tr.insertText('Test the toggle'))
+    expect(markdownOf(typed)).toContain('  - [ ] 2.3 Test the toggle\n')
+  })
+
+  test('in the middle of a title moves the rest of the title into the new task', () => {
+    const { state } = run(at(stateOf(PLAN), '1', 'Set up'.length), enterInTask)
+    const md = markdownOf(state)
+    expect(md).toContain('- [ ] 1. Set up\n')
+    // the next free top-level id is 4 (1, 2 and 3 are taken)
+    expect(md).toContain('- [ ] 4. the project\n')
+    expect(md).toContain('- [ ]* 3. Write the docs')
+  })
+
+  test('outside a task line it is not taken', () => {
+    const state = stateOf(PLAN)
+    const heading = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 3)))
+    expect(run(heading, enterInTask).taken).toBe(false)
+  })
+})
+
+describe('Tab and Shift+Tab', () => {
+  test('Enter at the end of 2.2 then Tab makes the new task 2.2.1, and no other id changes', () => {
+    const entered = run(at(stateOf(PLAN), '2.2'), enterInTask).state
+    const { state, taken } = run(entered, (s, d) => indentTask(s, d, 1))
+    expect(taken).toBe(true)
+    const md = markdownOf(state)
+    expect(changedLines(PLAN, md)).toEqual({ removed: [], added: ['    - [ ] 2.2.1 '] })
+    expect(readSpecTasks(state.doc).map(t => t.id)).toEqual(['1', '2', '2.1', '2.2', '2.2.1', '3'])
+  })
+
+  test('Shift+Tab on the last sub-task gives it the next free id at its parent\'s level', () => {
+    const entered = run(at(stateOf(PLAN), '2.2'), enterInTask).state
+    const nested = run(entered, (s, d) => indentTask(s, d, 1)).state
+    const { state } = run(nested, (s, d) => indentTask(s, d, -1))
+    expect(markdownOf(state)).toContain('  - [ ] 2.3 \n')
+    expect(readSpecTasks(state.doc).map(t => t.id)).toEqual(['1', '2', '2.1', '2.2', '2.3', '3'])
+  })
+
+  test('Tab moves the meta lines a task owns with it', () => {
+    const { state } = run(at(stateOf(PLAN), '2.2'), (s, d) => indentTask(s, d, 1))
+    const md = markdownOf(state)
+    expect(md).toContain('    - [ ] 2.1.1 Wire the switch\n      - _Requirements: 1.2, 2.1_\n')
+    const read = readSpecTasks(state.doc).find(t => t.id === '2.1.1')!
+    expect(read.requirements).toEqual(['1.2', '2.1'])
+  })
+
+  test('a task with sub-tasks, a first task and a middle sub-task keep their place (the key is still taken)', () => {
+    for (const [id, direction] of [['2', 1], ['1', 1], ['2.1', -1]] as const) {
+      const { state, taken } = run(at(stateOf(PLAN), id), (s, d) => indentTask(s, d, direction))
+      expect(taken).toBe(true)
+      expect(markdownOf(state)).toBe(PLAN)
+    }
+  })
+})
+
+describe('the task box', () => {
+  test('cycles pending, in progress, done, pending; a queued task starts', () => {
+    expect([' ', '-', 'x', 'X', '~'].map(nextTaskState)).toEqual(['-', 'x', ' ', ' ', '-'])
+  })
+
+  test('two clicks on 2.1 change only that line\'s state character', () => {
+    let state = stateOf(PLAN)
+    const pos = readSpecTasks(state.doc).find(t => t.id === '2.1')!.pos
+    for (let i = 0; i < 2; i++) {
+      const tr = state.tr
+      expect(cycleTaskState(tr, pos)).toBe(true)
+      state = state.apply(tr)
+    }
+    const md = markdownOf(state)
+    expect(changedLines(PLAN, md)).toEqual({ removed: ['  - [ ] 2.1 Add the setting'], added: ['  - [x] 2.1 Add the setting'] })
+    expect(md.length).toBe(PLAN.length)
+  })
+})
+
+describe('duplicate ids', () => {
+  const twice = PLAN.replace('- [ ]* 3. Write the docs', '  - [ ] 2.3 One\n  - [ ] 2.3 Two\n- [ ]* 3. Write the docs')
+
+  test('the later occurrence in document order is the duplicate', () => {
+    const state = stateOf(twice)
+    const duplicates = duplicateTasks(state.doc)
+    expect(duplicates.map(d => d.writtenId)).toEqual(['2.3'])
+    expect(state.doc.nodeAt(duplicates[0]!.pos)!.textContent).toBe('Two')
+  })
+
+  test('Use next free id makes it 2.4 in one change, and nothing else changes', () => {
+    const state = stateOf(twice)
+    const tr = state.tr
+    expect(useNextFreeId(tr, duplicateTasks(state.doc)[0]!.pos)).toBe('2.4')
+    expect(tr.steps.length).toBe(1)
+    const md = markdownOf(state.apply(tr))
+    expect(changedLines(twice, md)).toEqual({ removed: ['  - [ ] 2.3 Two'], added: ['  - [ ] 2.4 Two'] })
+    expect(duplicateTasks(state.apply(tr).doc)).toEqual([])
+  })
+})

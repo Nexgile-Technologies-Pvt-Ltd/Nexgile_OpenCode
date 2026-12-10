@@ -1,0 +1,105 @@
+/**
+ * The limits of SAG-02 step 4: names, the accepted types, files per project and bytes per organisation, kept
+ * versions, and the settings (defaults, bounds and the extract mode).
+ */
+import { describe, expect, test } from 'bun:test'
+import { DEFAULT_KNOWLEDGE_CONFIG, extractUnisolated, KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeEnv } from '../config.ts'
+import { EXTENSION_OF, isKnowledgeContentType, KNOWLEDGE_CONTENT_TYPES, limitBreach, nameProblem, versionsToPrune } from '../limits.ts'
+import { z } from 'zod'
+
+const parse = (env: Record<string, string>) => z.object(KNOWLEDGE_ENV).parse(env) as KnowledgeEnv
+
+describe('names', () => {
+  test('1 to 255 characters, no / or \\, no control characters, not . or ..', () => {
+    for (const ok of ['a', 'rate-limits.pdf', 'Notes (draft) 2026.md', 'é'.repeat(255), 'Q3 – plan.xlsx']) expect([ok.slice(0, 20), nameProblem(ok)]).toEqual([ok.slice(0, 20), null])
+    for (const bad of ['', 'x'.repeat(256), 'a/b.md', 'a\\b.md', 'tab\there', 'line\nbreak', 'nul\u0000', 'del\u007f', 'c1\u0085', 'ls ', '.', '..', ' lead.md', 'trail.md ', '   ']) {
+      expect([JSON.stringify(bad).slice(0, 20), typeof nameProblem(bad)]).toEqual([JSON.stringify(bad).slice(0, 20), 'string'])
+    }
+  })
+})
+
+describe('content types', () => {
+  test('PDF, DOCX, PPTX, XLSX, CSV, Markdown, plain text and HTML, each with the extension the converter needs', () => {
+    expect(([...KNOWLEDGE_CONTENT_TYPES] as string[]).sort()).toEqual(
+      [
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'text/csv',
+        'text/html',
+        'text/markdown',
+        'text/plain',
+      ].sort(),
+    )
+    for (const t of KNOWLEDGE_CONTENT_TYPES) expect(EXTENSION_OF[t]).toMatch(/^\.[a-z]+$/)
+    for (const t of ['application/x-msdownload', 'image/png', 'application/zip', 'text/javascript', 'application/msword']) expect(isKnowledgeContentType(t)).toBe(false)
+  })
+})
+
+describe('files and bytes', () => {
+  const config = { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 }
+
+  test('the 1000th file fits, the 1001st is refused; a pick of 20 that crosses the line is refused whole', () => {
+    expect(limitBreach({ files: 999, orgBytes: 0 }, { newFiles: 1, addBytes: 10 }, config)).toBeNull()
+    expect(limitBreach({ files: 1000, orgBytes: 0 }, { newFiles: 1, addBytes: 10 }, config)).toEqual({ limit: 'project_files', max: 1000 })
+    expect(limitBreach({ files: 990, orgBytes: 0 }, { newFiles: 20, addBytes: 10 }, config)).toEqual({ limit: 'project_files', max: 1000 })
+    // a new version of an existing name adds no file
+    expect(limitBreach({ files: 1000, orgBytes: 0 }, { newFiles: 0, addBytes: 10 }, config)).toBeNull()
+  })
+
+  test('bytes of the organisation: up to the limit, not one byte more', () => {
+    expect(limitBreach({ files: 0, orgBytes: config.orgMaxBytes - 10 }, { newFiles: 1, addBytes: 10 }, config)).toBeNull()
+    expect(limitBreach({ files: 0, orgBytes: config.orgMaxBytes - 10 }, { newFiles: 1, addBytes: 11 }, config)).toEqual({ limit: 'org_bytes', max: config.orgMaxBytes })
+  })
+})
+
+describe('kept versions', () => {
+  test('at most 20: the oldest go first, never version 1 or the current one', () => {
+    const v = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
+    expect(versionsToPrune(v(20), 20, 20)).toEqual([])
+    // the 21st version removes version 2 (version 1 stays)
+    expect(versionsToPrune(v(21), 21, 20)).toEqual([2])
+    expect(versionsToPrune([1, 4, 5, 6], 6, 3)).toEqual([4])
+    // the current one is not the newest (a re-upload while an older one is current): it stays too
+    expect(versionsToPrune([1, 2, 3, 4], 2, 2)).toEqual([3, 4])
+    expect(versionsToPrune([3, 1, 2, 2], 3, 2)).toEqual([2])
+  })
+})
+
+describe('settings', () => {
+  test('the defaults of step 4 and 5', () => {
+    const c = knowledgeConfigOf(parse({}), 'development', [])
+    expect(c).toEqual({ ...DEFAULT_KNOWLEDGE_CONFIG })
+    expect(c).toMatchObject({ fileMaxBytes: 52_428_800, projectMaxFiles: 1000, orgMaxBytes: 5_368_709_120, versionsKept: 20, extractTimeoutMs: 60_000, extractMaxChars: 2_000_000, extractMaxRssMb: 1024, ingestConcurrency: 2, extractMode: 'process' })
+  })
+
+  test('values are read and bounded: a file of more than 480 MiB cannot be allowed (one signed PUT)', () => {
+    expect(knowledgeConfigOf(parse({ KNOWLEDGE_FILE_MAX_BYTES: '1048576', KNOWLEDGE_VERSIONS_KEPT: '5' }), 'test', []).fileMaxBytes).toBe(1_048_576)
+    expect(() => parse({ KNOWLEDGE_FILE_MAX_BYTES: String(481 * 1024 * 1024) })).toThrow()
+    expect(() => parse({ KNOWLEDGE_INGEST_CONCURRENCY: '0' })).toThrow()
+    expect(() => parse({ KNOWLEDGE_EXTRACT_MODE: 'sandbox' })).toThrow()
+  })
+
+  test('service mode needs the URL and a token of 32 characters or more; staging and production pick it when the URL is set', () => {
+    const token = 't'.repeat(32)
+    const problems: string[] = []
+    knowledgeConfigOf(parse({ KNOWLEDGE_EXTRACT_MODE: 'service' }), 'production', problems)
+    expect(problems.join('\n')).toContain('KNOWLEDGE_EXTRACT_URL')
+    expect(problems.join('\n')).toContain('KNOWLEDGE_EXTRACT_TOKEN')
+    const bad: string[] = []
+    knowledgeConfigOf(parse({ KNOWLEDGE_EXTRACT_MODE: 'service', KNOWLEDGE_EXTRACT_URL: 'http://user:pw@extract:4190', KNOWLEDGE_EXTRACT_TOKEN: token }), 'production', bad)
+    expect(bad).toEqual(['KNOWLEDGE_EXTRACT_URL: must be an http or https URL without a user name or password'])
+    const fine: string[] = []
+    const c = knowledgeConfigOf(parse({ KNOWLEDGE_EXTRACT_URL: 'http://extract.internal:4190', KNOWLEDGE_EXTRACT_TOKEN: token }), 'staging', fine)
+    expect(fine).toEqual([])
+    expect(c).toMatchObject({ extractMode: 'service', extractUrl: 'http://extract.internal:4190', extractModeDefaulted: true })
+    // development keeps process even with a URL; production without one falls back to process (logged as unisolated)
+    expect(knowledgeConfigOf(parse({ KNOWLEDGE_EXTRACT_URL: 'http://extract.internal:4190' }), 'development', []).extractMode).toBe('process')
+    const prod = knowledgeConfigOf(parse({}), 'production', [])
+    expect(prod.extractMode).toBe('process')
+    expect(extractUnisolated(prod, 'production')).toBe(true)
+    expect(extractUnisolated(prod, 'test')).toBe(false)
+    expect(extractUnisolated(c, 'staging')).toBe(false)
+  })
+})

@@ -14,7 +14,7 @@ git fetch --no-tags upstream '+refs/tags/*:refs/tags/upstream-tags/*'
 bun run upstream:check upstream-tags/v0.16.2          # dry run, changes nothing
 git switch -c upstream/v0.16.2
 git -c merge.directoryRenames=true -c merge.renames=true -c merge.renameLimit=0 -c diff.renameLimit=0 \
-    -c merge.conflictStyle=zdiff3 merge --no-ff upstream-tags/v0.16.2
+    -c merge.conflictStyle=zdiff3 merge --no-ff -X find-renames=20% upstream-tags/v0.16.2
 ```
 
 ## Git settings
@@ -28,7 +28,9 @@ Pass these with `-c` on every upstream merge command (the check script sets them
 | `merge.renameLimit=0` and `diff.renameLimit=0` | No limit on rename detection. The folder reorganisation `cc05c931` renamed 1,136 files; `git diff -M 23ba701e cc05c931` skips exhaustive rename detection unless the limit is at least 3,161. |
 | `merge.conflictStyle=zdiff3` | Conflict markers show the merge base too, which makes "who changed what" readable. |
 
-`git merge-tree --write-tree`, which the check script uses, needs Git 2.38 or newer; `--base` needs `git merge-tree --merge-base` (Git 2.40 or newer).
+Pass `-X find-renames=20%` to `git merge` too (the check script passes it to `git merge-tree`). Git pairs a deleted file with an added one as a rename only from 50% similarity, so a file this repository moved and also changed a lot is not paired, and upstream's next edit to it stops as a modify/delete at the old path. FND-04's move of `packages/shared/src/protocol/` showed it: `channels.ts` is 24% and `routing.ts` 41% like upstream's. Merging v0.16.2 into `main` as it was before that merge (`96fffc4e`) gave 73 conflicts and 5 files at old paths; with the move added, 75 and 7 at Git's 50%, and 71 and 1 at 20%. At 20%, upstream's edits merged into `packages/protocol/src/channels.ts` and `routing.ts`, and into four files the `cc05c931` reorganisation had left at old paths (`ChatPage.tsx`, `shared/types.ts`, `transport/channel-map.ts`, `ipc-channels.test.ts`); `channels.ts`, `routing.ts`, `ChatPage.tsx` and `channel-map.ts` merged without a conflict and came out identical to `FND-07 M2/2`'s.
+
+`git merge-tree --write-tree`, which the check script uses, needs Git 2.38 or newer; `-X` on `git merge-tree` needs Git 2.42 or newer, and `--base` needs `git merge-tree --merge-base` (Git 2.40 or newer).
 
 ## Rename map
 
@@ -46,9 +48,10 @@ Folders this repository moved that upstream still has at their old paths. One ro
 | `apps/electron/resources/themes/` | `packages/agent-resources/resources/themes/` | 2026-11-29 | FND-05 (#440) |
 | `apps/electron/resources/tool-icons/` | `packages/agent-resources/resources/tool-icons/` | 2026-11-29 | FND-05 (#440) |
 | `apps/electron/resources/config-defaults.json` | `packages/agent-resources/resources/config-defaults.json` | 2026-11-29 | FND-05 (#440) |
+| `packages/shared/src/protocol/` | `packages/protocol/src/` | 2026-12-02 | FND-04 (#425) |
 <!-- rename-map:end -->
 
-Planned moves add their rows when they land: `packages/shared/src/protocol/` to `packages/protocol/src/` (FND-04). FND-05 moved only the upstream folders listed above with rows; the other agent-facing folders it moved (`artifact-kit`, `modes`, `skills`, `policy`, `workflow-recipes`) exist only in this repository and need none. `packages/shared/src/specs`, `packages/shared/src/steering` and `packages/shared/src/modes/plan-review.ts`, whose pure parts FND-06 moved to `packages/spec-model/src/` (one-line re-exports stay at the old paths), are not upstream files and need no row.
+A later move of an upstream folder adds its row when it lands. FND-05 moved only the upstream folders listed above with rows; the other agent-facing folders it moved (`artifact-kit`, `modes`, `skills`, `policy`, `workflow-recipes`) exist only in this repository and need none. `packages/shared/src/specs`, `packages/shared/src/steering` and `packages/shared/src/modes/plan-review.ts`, whose pure parts FND-06 moved to `packages/spec-model/src/` (one-line re-exports stay at the old paths), are not upstream files and need no row.
 
 ## Removed here, still upstream
 
@@ -97,7 +100,7 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
    git switch main && git pull --rebase origin main
    git switch -c upstream/<version>
    git -c merge.directoryRenames=true -c merge.renames=true -c merge.renameLimit=0 -c diff.renameLimit=0 \
-       -c merge.conflictStyle=zdiff3 merge --no-ff upstream-tags/<version>
+       -c merge.conflictStyle=zdiff3 merge --no-ff -X find-renames=20% upstream-tags/<version>
    ```
 
 5. **Resolve the conflicts** with [the conflict rules](#conflict-rules). Delete anything re-added under a removed path (`git rm -r <path>`). Before committing, `git ls-files apps/electron/src/renderer apps/electron/src/shared apps/electron/src/transport` (and the other old paths of the rename map) must print nothing.
@@ -162,6 +165,7 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
 - **Host gates in `packages/app-ui`** (FND-03, WEB-02): keep them when upstream changes the code around them. They are the only changes this repository makes to the shared screens for the web app, so a resolved file must still have each one; see [Host gates in app-ui](#host-gates-in-app-ui).
 - **Files in the browser** (WEB-09): thumbnails go through `useFileThumbnail` and the preview overlays show the too-large state; a resolved file keeps both; see [Files in the browser](#files-in-the-browser).
 - **Frames** (WEB-13): every frame of agent- or person-made HTML is an `IsolatedFrame`; a resolved file keeps it, and an upstream `<iframe srcDoc=…>` added to a shared component becomes one; see [Frames in the shared components](#frames-in-the-shared-components).
+- **Browsers, paths and shortcuts** (WEB-12): growing text boxes keep `useFieldSizingFallback`, host paths keep `HOST_PATH_SEP` and `hostIsWindows`, and default keys go through `defaultHotkeyOf`; see [Browsers, paths and shortcuts](#browsers-paths-and-shortcuts).
 
 ## Host gates in app-ui
 
@@ -218,6 +222,55 @@ WEB-09 changed a few lines in each of these shared files; keep the change when u
 | `packages/app-ui/src/renderer/artifact-web-app.tsx`, `artifact-web-view.tsx`, `artifact-web-mount.tsx` | the desktop's Open in browser page is split: `artifact-web-view.tsx` holds the view (`ArtifactWebRoot`), `artifact-web-app.tsx` only sets up i18n and renders it, and `artifact-web-mount.tsx` mounts the same view on the web host's creation tab. An upstream change to `artifact-web-app.tsx`'s view goes into `artifact-web-view.tsx` |
 | `packages/app-ui/src/renderer/components/artifacts/ArtifactBrowserToolbar.tsx` | the toolbar wraps (`flex-wrap`, the name and version keep at least 15rem), so at phone width the actions go under the name instead of covering the version picker |
 
+## The Browser panel in the browser
+
+WEB-08 draws the runner's browser in the web app's Browser panel as RUN-14's live view. Keep these changes when upstream
+rewrites the code around them; the desktop keeps its native view (`browserPageView: 'native'`).
+
+| File (under `packages/app-ui/src/renderer/`) | Change |
+|---|---|
+| `components/browser/BrowserDock.tsx` | one branch around the page area: with `useBrowserPageView() === 'stream'` it renders `BrowserToolbar` and `LiveBrowserView` (`live-input.ts`, `live-stream.ts`, `live-status.ts`) and does not call `dock`/`undock`; `livePanelState` says who has the browser and whether input goes. The tab strip's close button sits beside each tab, not inside it, hidden from assistive tech and the Tab order (Delete closes the focused tab), as in `components/workbench/Workbench.tsx` |
+| `components/browser/BrowserSessionBar.tsx`, `BrowserTakeoverBanner.tsx` | `memberId` names this person, so the bar tells "You have the browser" from another member's name, and Take over is offered only where RUN-14 allows it; the banner's `watchOnly` (a workspace viewer) shows the agent's request without buttons |
+| `components/browser/BrowserDock.tsx` (viewer), `BrowserToolbar.tsx` | `watchOnly` (no `browser-pane:create` for the role): the chat's browser is found with `list` and the state pushes instead of created, +, Select element, Annotate, Record and GIF are left out, the address is text (`BrowserToolbar readOnly`), closing the panel hands nothing back |
+| `components/terminal/TerminalPanel.tsx` (`terminal-watch.ts`, `terminal-keys.ts`) | a role without `terminal:open` reads the terminal with `getOutput` every second instead of opening it (no stdin, no Clear, Restart or End); the key handler copies and pastes on Windows and Linux and reads the clipboard only from the paste key |
+| `components/browser/browser-tabs.css` | the selected tab's wrapper carries `data-selected` (the `role="tab"` element is inside it) |
+| `host/types.ts`, `host/index.ts`, `host/desktop/capabilities.ts` | `browserPageView` on the capabilities, `memberId` and `featureFlags` on the host (`useBrowserPageView`, `useMemberId`, `useFeatureOn`, `featureOnNow`); the desktop answers none of the live view's methods (`CLOUD_LIVE_VIEW_METHODS`) and gives no flags, so both switches read on |
+| `components/app-shell/TitleBar.tsx`, `AppShell.tsx` | `terminalSwitchedOff` and `browserSwitchedOff` (OPS-16's `cloud.terminal` and `cloud.browser_tool`): a closed panel's toggle is `aria-disabled` with `web.flags.disabled` and opens nothing; an open one still closes |
+| `components/terminal/TerminalPanel.tsx` (`terminal-switch.ts`), `components/browser/BrowserDock.tsx` (switch) | while the switch is off the panel shows `cloud.terminal.switchedOff` or `cloud.browser.switchedOff` instead of an error and opens nothing; on again, the terminal opens again (started again when the switch stopped it) and the chat's browser is created again. In the web app a Browser panel left with no tab reads the flags again (`featureOnNow`, the host's `featureFlags.refresh`) and closes only while the browser is on, since the runner ends its pages before the next read |
+| `components/browser/BrowserDock.tsx` (menu), `panel-menu.ts` | without the host's `showBrowserPanelMenu` (the web app) the More button opens the panel's own dropdown: Reload, Copy link, Open in a new tab (off for an address inside the workspace), no Import cookies |
+| `pages/settings/BrowserSettingsPage.tsx`, `hooks/useBrowserPaneSync.ts` | the person's own Chrome (and "Use the browser installed on this machine") and cookie import show only where `chromeBrowser` and `browserCookies` are offered; the separate window's two switches and opening agent sessions in a window only with the native page view |
+
+## Browsers, paths and shortcuts
+
+WEB-12 changed a few lines in each of these shared files so the shared screens work in every supported browser and
+follow the runner, not the browser's computer, in the web app. On the desktop each change gives the same result as
+before. Keep them when upstream rewrites the code around them.
+
+| File (under `packages/app-ui/src/renderer/`) | Change |
+|---|---|
+| `components/ui/textarea.tsx`, `components/app-shell/input/ComposerCard.tsx`, `components/app-shell/kanban/NewTaskComposer.tsx`, `TaskTile.tsx` | `useFieldSizingFallback` (`hooks/useFieldSizingFallback.ts`) on the box: where `field-sizing: content` works (every desktop build) it does nothing; elsewhere it sets the height from the content up to the box's max-height. An upstream text box that grows with `field-sizing` gets the hook too |
+| `lib/platform.ts`, `host/index.ts` | two operating systems: the person's (`isMac`, `isWindows`, `PATH_SEP`, for keys and labels) and the host's (`hostIsWindows`, `HOST_PATH_SEP`, `getPathBasename`, for paths and commands), set by `installAppHost` from `filesPlatform`. On the desktop they are the same |
+| `components/app-shell/input/WorkingDirectorySelector.tsx`, `components/ui/CompactWorkingDirectorySelector.tsx`, `components/workspace/RemoveWorkspaceDialog.tsx` | paths shown with `HOST_PATH_SEP`. An upstream path display uses it too |
+| `components/hooks-panel/StarterHooksDialog.tsx` | the hook command's shell spelling from `hostIsWindows` |
+| `components/app-shell/TitleBar.tsx` (`windowControlInsets`), `TopBar.tsx` | the traffic-light and caption insets only for a host with `windowControls` |
+| `actions/registry.tsx`, `actions/effective-hotkey.ts`, `components/app-shell/input/action-hotkey.ts`, `pages/settings/ShortcutsPage.tsx` | an action's default key through `defaultHotkeyOf` (the host's `hotkeyDefaults`, then the action's own), so the web app can move keys the browser keeps. Read an action's key with `defaultHotkeyOf` or `effectiveHotkey`, never `actions[id].defaultHotkey` |
+| `components/projects/ProjectSchedules.tsx`, `components/automations/ScheduleTaskDialog.tsx` | a new schedule's zone from `localTimeZone()` (`@nexgile/shared/utils/time-zone`): the zone's current IANA name (`Asia/Kolkata`, not the `Asia/Calcutta` Chromium and WebKit report) |
+
+## Cloud workspaces in the desktop app
+
+HND-05 (#470) restored upstream's routed client for the cloud workspaces the desktop opens from Nexgile Cloud. Keep
+these changes when upstream changes the code around them.
+
+| File | Change |
+|---|---|
+| `packages/app-ui/src/transport/routed-client.ts` | Restored from `b238e06a^:apps/electron/src/transport/routed-client.ts` (upstream's file, removed by issue #7). Its header lists every difference from upstream (the cloud target, routing by the cloud table with `NOT_OFFERED_IN_CLOUD`, the terminal following the workspace, workspace id mapping both ways, token renewal); each is marked `HND-05`. Merge upstream's changes to its `apps/electron/src/transport/routed-client.ts` into it by hand (`git diff <merge-base> upstream-tags/<version> -- apps/electron/src/transport/routed-client.ts`) and keep the differences. |
+| `apps/electron/src/preload/bootstrap.ts` | The API is built on the routed client; its factory makes a `WsRpcClient` for a `CloudWorkspaceTarget` with a `tokenProvider` that asks the main process (`cloudAccount:getGatewayToken`), and offers the runner only `client:openExternal` and `client:confirmDialog`. Upstream's `RemoteServerConfig` client stays out. |
+| `packages/server-core/src/transport/client.ts` | `WsRpcClient`'s `tokenProvider` option: asked before each socket opens (`openSocket`), `TOKEN_UNAVAILABLE` on failure. |
+| `packages/server-core/src/handlers/rpc/workspace.ts` | `window:switchWorkspace` answers the workspace's `cloud` target (upstream answered `remoteServer`). |
+| `packages/app-ui/src/renderer/host/desktop/capabilities.ts`, `host/desktop/index.ts` | The desktop's capabilities follow the window's workspace (`createDesktopCapabilities`). |
+| `packages/app-ui/src/renderer/components/app-shell/TransportConnectionBanner.tsx`, `App.tsx` | The banner's cloud copy for the gateway's close codes and its Sign in button. |
+| `packages/app-ui/src/renderer/components/workspace/AddWorkspaceStep_Choice.tsx`, `WorkspaceCreationScreen.tsx`, `components/app-shell/WorkspaceSwitcher.tsx`, `CompactWorkspaceSwitcher.tsx` | The "Open a cloud workspace" choice and step (`AddWorkspaceStep_OpenCloud.tsx`, this repository's own) and the Cloud badge. Upstream's "Connect to remote server" step stays out (`desktop-only-scope.test.ts`). |
+
 ## The check script
 
 ```bash
@@ -239,7 +292,7 @@ The last line is the summary, `conflicts: N, at old paths: N, removed paths re-a
 |---|---|
 | 0 | No conflicts, no files at old paths, no removed paths re-added |
 | 1 | At least one of the three counts is not 0 |
-| 2 | Usage error, Git older than 2.38, a missing ref (the message gives the fetch command), a missing or malformed table in this file, or another Git error (Git's message is printed) |
+| 2 | Usage error, Git older than 2.38 or a merge-tree without `-X`, a missing ref (the message gives the fetch command), a missing or malformed table in this file, or another Git error (Git's message is printed) |
 
 The tests are in `scripts/__tests__/upstream-merge-check.test.ts`; they build small throwaway repositories, so they need only `git`.
 
@@ -253,3 +306,4 @@ The tests are in `scripts/__tests__/upstream-merge-check.test.ts`; they build sm
 |---|---|---|---|
 | 2026-11-11 | v0.15.9 (`3ce9fc12`) | `f206c9aa` | 22 files changed against its first parent |
 | 2026-11-20 | v0.15.10 and v0.15.11 (`23ba701e`) | `3a2c895b` | 79 files |
+| 2026-12-02 | v0.16.0 to v0.16.2 (`4ab1ab64`) | `FND-07 M2/2` (#472) | 250 files; Crafty taken as Nexgile Assist, local workspaces only |

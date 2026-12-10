@@ -73,7 +73,7 @@ describe('cloud-ci.yml', () => {
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
     // GitHub keeps one waiting run per group and cancels the older one: a push to main gets the group of its commit.
     expect(workflow.concurrency.group).toBe("${{ github.event_name == 'pull_request' && format('cloud-ci-{0}', github.ref) || format('cloud-ci-{0}', github.sha) }}")
-    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
+    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
   })
 
   test('the pull request filter covers the issue list and every workspace package the API, runner and web app load', () => {
@@ -88,7 +88,7 @@ describe('cloud-ci.yml', () => {
     for (const folder of [...loaded, ...issueList]) {
       expect({ folder, covered: paths.some((f) => filterMatches(f, `${folder}/x.ts`)) }).toEqual({ folder, covered: true })
     }
-    for (const file of ['bun.lock', 'package.json', '.dockerignore', FILE, 'scripts/deploy/web-env.ts', 'scripts/ci/stack-env.ts']) {
+    for (const file of ['bun.lock', 'package.json', '.dockerignore', FILE, 'scripts/deploy/web-env.ts', 'scripts/ci/stack-env.ts', 'scripts/licenses/policy.json']) {
       expect({ file, covered: paths.some((f) => filterMatches(f, file)) }).toEqual({ file, covered: true })
     }
     // No filter names a folder that does not exist (a renamed package would silently stop running CI).
@@ -129,6 +129,44 @@ describe('cloud-ci.yml', () => {
     expect(called.permissions).toEqual({ contents: 'read' })
     for (const job of Object.values(called.jobs)) expect(job.permissions).toBeUndefined()
     expect([...new Set([...calledText.matchAll(/\$\{\{\s*secrets\.(\w+)/g)].map((m) => m[1]))]).toEqual(['GITHUB_TOKEN'])
+  })
+
+  test("WEB-11's workflow: the stack suite runs in one job per browser and shard; the suite jobs are named for the launch gate", () => {
+    type CalledJob = Job & {
+      name?: string
+      strategy?: { 'fail-fast'?: boolean; matrix?: { browser?: string[]; shard?: number[]; include?: { browser?: string; projects?: string }[] } }
+    }
+    const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
+    expect(checkWorkflow({ path: '.github/workflows/web-e2e.yml', text: calledText })).toEqual([])
+    const jobs = (yaml.load(calledText) as { jobs: Record<string, CalledJob> }).jobs
+    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security'])
+    // scripts/launch/gate.ts finds WEB-11's jobs by this name; WEB-10's security job is not one of them
+    expect([jobs['dev-runner']!.name, jobs.stack!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
+    expect(jobs.security!.name).not.toMatch(/Web end-to-end/)
+    const { strategy } = jobs.stack!
+    expect(strategy?.['fail-fast']).toBe(false)
+    expect(strategy?.matrix?.browser).toEqual(['chromium', 'firefox', 'webkit'])
+    const shards = strategy?.matrix?.shard ?? []
+    expect(shards).toEqual(Array.from({ length: shards.length }, (_, i) => i + 1))
+    // Both steps take the job's projects and shard, so every test runs in exactly one job. Each browser's projects
+    // (WEB-12 adds the phone projects to their engine's jobs) start with the browser's own project and name no
+    // other browser's.
+    for (const name of ['Stack suite, @smoke', 'Stack suite']) {
+      const run = jobs.stack!.steps!.find((s) => s.name === name)?.run ?? ''
+      expect(run, name).toContain(`\${{ matrix.projects }} --shard=\${{ matrix.shard }}/${shards.length}`)
+    }
+    const include = strategy?.matrix?.include ?? []
+    expect(include.map((i) => i.browser)).toEqual(strategy?.matrix?.browser ?? [])
+    const projectsOf = (i: { projects?: string }) => [...(i.projects ?? '').matchAll(/--project=(\S+)/g)].map((m) => m[1]!)
+    for (const entry of include) {
+      const projects = projectsOf(entry)
+      expect(projects[0], entry.browser).toBe(entry.browser)
+      expect(entry.projects, entry.browser).toBe(projects.map((p) => `--project=${p}`).join(' '))
+    }
+    const all = include.flatMap(projectsOf)
+    expect(new Set(all).size, 'no project runs in two browsers').toBe(all.length)
+    expect(jobs.stack!.steps!.find((s) => s.name?.startsWith('Upload'))?.with?.name).toBe('web-e2e-stack-${{ matrix.browser }}-${{ matrix.shard }}-${{ github.run_attempt }}')
+    expect(jobs['dev-runner']!.steps!.map((s) => s.run ?? '')).toContain('bun run test:e2e:web:dev-runner')
   })
 
   test('images: one entry per image of infra/images.json, with its Dockerfile, the rules, the SBOM for 90 days and the Trivy gate', () => {
@@ -196,6 +234,19 @@ describe('cloud-ci.yml', () => {
       NEXGILE_STAGING_FRAMES_DOMAIN: '${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}',
     })
     expect(step('web', 'Build the web app').run).toBe('bun run web:build')
+    // OPS-14: the real build's notices, after the build
+    expect(names.indexOf("The build's notices")).toBeGreaterThan(names.indexOf('Build the web app'))
+    expect(step('web', "The build's notices")).toMatchObject({ env: { NEXGILE_WEB_BUILD_TESTS: '1' }, run: 'bun test ./apps/web/vite-plugins/ ./apps/web/build/__tests__/security-txt.test.ts' })
+  })
+
+  test('licenses: bun run licenses:check for the three cloud entries, then the collector\'s tests (OPS-14)', () => {
+    expect(step('licenses', 'Install dependencies').run).toBe('bun install --frozen-lockfile --ignore-scripts')
+    expect(step('licenses', 'Licence policy').run).toBe('bun run licenses:check')
+    expect(step('licenses', "The collector's tests").run).toBe('bun test ./scripts/licenses/')
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --check')
+    // A required check on main once the owner can require one (docs/ci.md, "Required checks")
+    expect(readFileSync(join(ROOT, 'docs/ci.md'), 'utf8')).toContain('`Cloud CI / licenses`')
   })
 
   test('every bun install that runs install scripts has the GITHUB_TOKEN (@vscode/ripgrep downloads through the GitHub API)', () => {

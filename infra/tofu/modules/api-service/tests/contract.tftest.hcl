@@ -3,6 +3,7 @@
 
 variables {
   env           = "production"
+  cluster_id    = "nexgile-production"
   image         = "registry.stub.invalid/nexgile-production/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   cpu           = 1
   memory_mb     = 2048
@@ -21,6 +22,10 @@ variables {
     PLATFORM_SMTP_URL       = { ref = "stub-secret:nexgile/production/PLATFORM_SMTP_URL", as = "env" }
   }
   internal_allowed_subnet_ids = ["stub-production-runners-a"]
+  internal_tls = {
+    cert_ref = "stub-secret:nexgile/production/INTERNAL_TLS_CERT"
+    key_ref  = "stub-secret:nexgile/production/INTERNAL_TLS_KEY"
+  }
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "cloud"
@@ -43,6 +48,10 @@ run "platform_api_in_production" {
     error_message = "Secrets mounted as files appear only as <NAME>_FILE paths."
   }
   assert {
+    condition     = output.environment["PLATFORM_PORT"] == "8080" && output.environment["PLATFORM_INTERNAL_PORT"] == "8081" && output.environment["PLATFORM_HOST"] == "0.0.0.0" && output.environment["PLATFORM_INTERNAL_HOST"] == "0.0.0.0" && output.environment["PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES"] == "1"
+    error_message = "The service listens on the ports the module routes to, on the pod's interfaces; the NetworkPolicy keeps the internal one private."
+  }
+  assert {
     condition     = output.secret_mounts["PLATFORM_SMTP_URL"].path == null && !contains(keys(output.environment), "PLATFORM_SMTP_URL_FILE")
     error_message = "A secret injected as env has no file path."
   }
@@ -50,6 +59,30 @@ run "platform_api_in_production" {
     condition     = output.health_check.liveness_path == "/healthz" && output.health_check.readiness_path == "/readyz"
     error_message = "The load balancer probes PLT-01's health paths."
   }
+  assert {
+    condition     = output.environment["PLATFORM_INTERNAL_TLS_CERT"] == "/run/secrets/INTERNAL_TLS_CERT" && output.environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/INTERNAL_TLS_KEY" && output.secret_mounts["INTERNAL_TLS_KEY"].ref == var.internal_tls.key_ref && output.secret_mounts["INTERNAL_TLS_KEY"].as == "file"
+    error_message = "The internal listener's certificate and key are mounted as files, and platform-api gets their paths (D2: TLS on the internal listener)."
+  }
+  assert {
+    condition     = !contains(keys(output.environment), "INTERNAL_TLS_KEY_FILE") && !contains(keys(output.environment), "PLATFORM_INTERNAL_PLAINTEXT_OK")
+    error_message = "No <NAME>_FILE for the TLS mounts, and never plain HTTP on the internal listener."
+  }
+}
+
+run "platform_api_without_internal_tls_is_refused" {
+  command = plan
+  variables {
+    internal_tls = null
+  }
+  expect_failures = [var.internal_tls]
+}
+
+run "a_secret_named_like_a_tls_mount_is_refused" {
+  command = plan
+  variables {
+    secret_refs = { INTERNAL_TLS_KEY = { ref = "stub-secret:nexgile/production/OTHER" } }
+  }
+  expect_failures = [var.secret_refs]
 }
 
 run "knowledge_extract_service_is_private_without_egress_or_database" {
@@ -62,6 +95,7 @@ run "knowledge_extract_service_is_private_without_egress_or_database" {
     allowed_callers = ["stub-identity:production:platform-api"]
     env_vars        = { KNOWLEDGE_EXTRACT_MODE = "service" }
     secret_refs     = { KNOWLEDGE_EXTRACT_TOKEN = { ref = "stub-secret:nexgile/production/KNOWLEDGE_EXTRACT_TOKEN" } }
+    internal_tls    = null
   }
 
   assert {
@@ -248,4 +282,64 @@ run "open_range_past_the_edge_is_refused" {
     edge_allowed_cidrs = ["0.0.0.0/0"]
   }
   expect_failures = [var.edge_allowed_cidrs]
+}
+
+run "the_cdn_reaches_the_load_balancer_by_its_origin_host" {
+  command = plan
+  variables {
+    origin_host_name = "api-origin.example.com"
+    certificate_id   = "stub-certificate:api-origin.example.com"
+    identity         = { id = "stub-identity:production:platform-api-storage" }
+  }
+
+  assert {
+    condition     = output.public_url == "https://api-origin.example.com" && output.load_balancer.id == "stub-load-balancer:production:platform-api"
+    error_message = "public_url is the origin host, and the CDN gets the load balancer."
+  }
+}
+
+run "a_port_in_env_vars_never_moves_the_listener" {
+  command = plan
+  variables {
+    port     = 9080
+    env_vars = { PLATFORM_PORT = "1234", PLATFORM_INTERNAL_HOST = "127.0.0.1" }
+  }
+
+  assert {
+    condition     = output.environment["PLATFORM_PORT"] == "9080" && output.health_check.port == 9080 && output.environment["PLATFORM_INTERNAL_HOST"] == "0.0.0.0"
+    error_message = "The module's port wins over env_vars."
+  }
+}
+
+run "an_origin_host_without_its_certificate_is_refused" {
+  command = plan
+  variables {
+    origin_host_name = "api-origin.example.com"
+  }
+  expect_failures = [var.certificate_id]
+}
+
+run "an_origin_host_that_is_not_a_host_name_is_refused" {
+  command = plan
+  variables {
+    origin_host_name = "https://api-origin.example.com"
+    certificate_id   = "stub-certificate:api-origin.example.com"
+  }
+  expect_failures = [var.origin_host_name]
+}
+
+run "a_wildcard_identity_is_refused" {
+  command = plan
+  variables {
+    identity = { id = "*" }
+  }
+  expect_failures = [var.identity]
+}
+
+run "a_service_without_its_cluster_is_refused" {
+  command = plan
+  variables {
+    cluster_id = " "
+  }
+  expect_failures = [var.cluster_id]
 }

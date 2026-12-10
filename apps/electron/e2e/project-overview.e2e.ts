@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
-import { closeProjectPanel, openProjectPanel } from './support/project-page'
+import { closeProjectPanel, openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 
 const JOBS = ['Health check', 'Payments', 'Broken build']
@@ -35,7 +35,11 @@ function coordinator(body: any, startThread: string): FakeTurn | undefined {
 function thread(body: any, report: string): FakeTurn | undefined {
   const brief = lastUserText(body)
   const afterTool = lastMessageRole(body) === 'tool'
-  if (brief.includes('"Health check"')) return { content: 'Added GET /health; bun test passes.' }
+  // A thread that ends its turn without report_to_project is Blocked (#343), so the finished one reports too.
+  if (brief.includes('"Health check"')) {
+    if (afterTool) return { content: 'Added GET /health; bun test passes.' }
+    return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Added GET /health; bun test passes.', did: 'Added GET /health with a test.' } }] }
+  }
   for (const [title, outcome, summary] of [
     ['Payments', 'blocked', 'Needs the STRIPE_KEY secret.'],
     ['Broken build', 'failed', 'The module it names does not exist.'],
@@ -97,6 +101,7 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  await startThreadsWithoutAsking(window)
 }
 
 const rows = (window: Page) => window.getByTestId('project-overview').locator('li[data-thread-id]')
@@ -212,7 +217,7 @@ test('the Overview: counts, groups, Rename, Pin, Snooze, Color and Export, and t
   expect(exported).toContain('**Summary:** Added GET /health; bun test passes.')
   // The chat as its pane shows it: the brief the thread starts with is for its model only (the Task above says what it was asked)
   const chat = exported.slice(exported.indexOf('## Chat\n'))
-  expect(chat).toMatch(/^## Chat\n[\s\S]*### Nexgile Code\n\nAdded GET \/health; bun test passes\./)
+  expect(chat).toMatch(/^## Chat\n[\s\S]*### Nexgile Code\n\n[\s\S]*report_to_project[\s\S]*\nAdded GET \/health; bun test passes\./)
   expect(chat).not.toContain('You are a thread of the project')
 
   // The card in the project chat has the color and the new title.

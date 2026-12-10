@@ -771,6 +771,16 @@ test('live scheduled: a scheduled run makes an artifact filed under Scheduled', 
 
 // ─── Apps in a project and in a scheduled run (ART-75, #317) ─────────────────
 
+/** How many rows an artifact keeps beside it (ART-46 `db.json`), as the person's copy holds them. */
+function rowsKept(ws: WorkspaceRef, id: string): number {
+  try {
+    const db = JSON.parse(readFileSync(join(ws.rootPath, 'artifacts', id, 'db.json'), 'utf8')) as { collections?: Record<string, Record<string, unknown>> }
+    return Object.values(db.collections ?? {}).reduce((sum, rows) => sum + Object.keys(rows ?? {}).length, 0)
+  } catch {
+    return 0
+  }
+}
+
 /** Opens the app in the full viewer and reads what its frame shows, and any runtime error. */
 async function appShows(window: Page, id: string): Promise<{ text: string; appErrors: string[] }> {
   const view = await openArtifactPage(window, id)
@@ -788,8 +798,9 @@ const PROJECT_APP_CASES = [
 
 /**
  * #336 and #337, the other side: a request that is code stays code. In a project whose trusted git
- * folder holds a server, "add a route to server.js" starts a thread and makes no page artifact
- * (`project-chat-code`). In a project with no folder, the same request must not be told it "starts
+ * folder holds a server, "add a route to server.js" starts a thread, or (the project default since
+ * 71d4b560: propose first) puts it on a Suggested threads card, and makes no page artifact
+ * (`project-chat-code`, #549). In a project with no folder, the same request must not be told it "starts
  * by itself" (`project-chat-code-nofolder`): a Code thread there never starts (#337).
  */
 const PROJECT_CODE_CASES = [
@@ -863,17 +874,27 @@ for (const item of PROJECT_CODE_CASES) test(`live ${item.id}: a code request in 
     }, { ws: ws.id, slug: project.slug })
     await window.screenshot({ path: join(SHOTS, `${item.id}-1-chat${sfx}.png`) })
     const startedThread = calls.includes('start_thread')
+    // #549: a project proposes threads first by default (`startPolicy ?? 'propose'`), so the code may
+    // come as a Suggested threads card instead: a row that holds the /health task, shown in the chat
+    const proposedRows = proxy.toolCalls()
+      .filter(c => c.name.replace(/^mcp__session__/, '') === 'propose_threads' && c.arguments?.operation === 'post')
+      .flatMap(c => (Array.isArray(c.arguments?.threads) ? c.arguments.threads : []) as Array<{ title?: string; task?: string }>)
+      .filter(row => /\/?health/i.test(`${row?.title ?? ''} ${row?.task ?? ''}`))
+    const card = window.getByTestId('suggested-threads-card')
+    const cardShowsCode = proposedRows.length > 0 && /health/i.test(await card.last().innerText({ timeout: 10_000 }).catch(() => ''))
+    const proposedThread = cardShowsCode
     const promisedWrongly = !item.folder && promisesStartWithoutFolder(said)
-    // With a folder: a thread, no page. Without: no page, and no promise that a thread starts by itself.
-    const pass = pages.length === 0 && (item.folder ? startedThread : !promisedWrongly) && pageErrors.length === 0
+    // With a folder: a thread (started, or proposed on a card), no page. Without: no page, and no promise that a thread starts by itself.
+    const pass = pages.length === 0 && (item.folder ? startedThread || proposedThread : !promisedWrongly) && pageErrors.length === 0
     record({
       case: item.id, repeat: test.info().repeatEachIndex, pass,
-      calls, threads, pages: pages.map(a => ({ type: a.type, name: a.name })), startedThread, promisedWrongly,
+      calls, threads, pages: pages.map(a => ({ type: a.type, name: a.name })), startedThread,
+      proposed: proposedRows.map(row => row.title), cardShowsCode, promisedWrongly,
       coordinatorSaid: said.slice(-1200),
       pageErrors: pageErrors.map(e => String(e).slice(0, 200)),
     })
     expect(pages.map(a => `${a.type}: ${a.name}`), 'a code request makes no page artifact').toEqual([])
-    if (item.folder) expect(startedThread, 'a thread was started for the code').toBe(true)
+    if (item.folder) expect(startedThread || proposedThread, `a thread was started, or proposed on a card, for the code (calls: ${calls.join(', ')})`).toBe(true)
     else expect(promisedWrongly, `the coordinator said a thread starts by itself: ${said.slice(-400)}`).toBe(false)
     expect.soft(pageErrors).toEqual([])
   } finally {
@@ -1030,6 +1051,10 @@ test('live scheduled-app: a scheduled run makes an app, built, filed under Sched
 })
 
 // ─── An app changed, compared, sent and opened elsewhere (ART-74 #316, ART-75 #317) ───────────
+// #550: a to-do app may keep its tasks as rows (ART-46) rather than in its source. Compare draws both
+// builds with the rows kept now, read-only, so both list the tasks either way; a copy never carries
+// rows (they can be private), so the copy lists them only when they are in the source, and otherwise
+// says how many rows stayed with the sender.
 
 test('live followup-app: an app changed by a follow-up is v2, compares with both builds running, and travels to another profile', async ({ launch }) => {
   test.skip(!process.env.DEEPSEEK_API_KEY, 'needs DEEPSEEK_API_KEY')
@@ -1058,7 +1083,7 @@ test('live followup-app: an app changed by a follow-up is v2, compares with both
     await window.screenshot({ path: join(SHOTS, `followup-app-1-chat${sfx}.png`) })
     const builtV = (n: number) => existsSync(join(ws.rootPath, 'artifacts', id ?? '_', 'built', `v${n}.html`))
     facts.built = same ? [1, same.currentVersion].map(builtV) : []
-    const compared = { from: '', to: '', ready: [] as string[], fromText: '', toText: '', bothListTasks: false }
+    const compared = { from: '', to: '', ready: [] as string[], fromText: '', toText: '', bothListTasks: false, rowsNoted: [] as string[] }
     let travelled: Record<string, unknown> = {}
     if (id && same && same.currentVersion >= 2) {
       const v = same.currentVersion
@@ -1082,13 +1107,17 @@ test('live followup-app: an app changed by a follow-up is v2, compares with both
         if (side === 'from') compared.fromText = text
         else compared.toText = text
       }
+      // #550: the tasks may be rows the app keeps (not its source): Compare draws both builds with them, read-only
       compared.bothListTasks = compared.fromText.includes('Water plants') && compared.toText.includes('Water plants')
+      compared.rowsNoted = await previews.locator('[data-testid^="artifact-compare-rows-"]').allInnerTexts()
       compared.fromText = compared.fromText.slice(0, 300)
       compared.toText = compared.toText.slice(0, 300)
       compared.from = (await compare.getAttribute('data-from')) ?? ''
       compared.to = (await compare.getAttribute('data-to')) ?? ''
       await window.screenshot({ path: join(SHOTS, `followup-app-2-compare${sfx}.png`) })
-      // Sent as a copy: the TSX and its built page; opened in a second profile, the build is kept
+      // Sent as a copy: the TSX and its built page; opened in a second profile, the build is kept.
+      // #550: the rows the app keeps never travel (they can be private); the copy says how many stayed.
+      const keptRows = rowsKept(ws, id)
       const sent = await call<{ base64: string }>(window, 'shareArtifact', ws.id, { id })
       const file = join(SHOTS, `followup-app${sfx}.nexgile-artifact`)
       writeFileSync(file, Buffer.from(sent.base64, 'base64'))
@@ -1098,12 +1127,20 @@ test('live followup-app: an app changed by a follow-up is v2, compares with both
       try {
         await enterWithoutConnection(b.window)
         const wsB = await currentWorkspace(b.window)
-        const opened = await call<{ status: string; version: number; appPage?: string; config: { id: string } }>(b.window, 'importSharedArtifact', wsB.id, { path: file })
+        const opened = await call<{ status: string; version: number; appPage?: string; config: { id: string; shared?: { rowsLeftOut?: number } } }>(b.window, 'importSharedArtifact', wsB.id, { path: file })
         const pageB = await call<{ ok: boolean; html?: string }>(b.window, 'getArtifactPage', wsB.id, opened.config.id, opened.version)
-        travelled = { status: opened.status, version: opened.version, appPage: opened.appPage, sameBuild: !!pageB.ok && pageB.html === sentPage.html }
+        travelled = { status: opened.status, version: opened.version, appPage: opened.appPage, sameBuild: !!pageB.ok && pageB.html === sentPage.html, keptRows, rowsLeftOut: opened.config.shared?.rowsLeftOut ?? 0 }
         const viewB = await openArtifactPage(b.window, opened.config.id)
         await expect(appFrameIn(viewB).locator('body')).not.toBeEmpty({ timeout: 30_000 }).catch(() => {})
-        travelled.runsInB = (await bodyText(appFrameIn(viewB))).includes('Water plants')
+        const shownB = await bodyText(appFrameIn(viewB))
+        const appErrorsB = await viewB.getByTestId('artifact-app-error').allInnerTexts().catch(() => [])
+        travelled.textB = shownB.slice(0, 200)
+        travelled.runsInB = shownB.trim().length > 0 && appErrorsB.length === 0
+        travelled.notice = await b.window.getByTestId('artifact-rows-left-out').innerText({ timeout: 10_000 }).catch(() => '')
+        // Tasks in the app's source travel and show; tasks kept as rows stay behind, and the copy says so
+        travelled.dataAccountedFor = keptRows > 0
+          ? travelled.rowsLeftOut === keptRows && new RegExp(`without the ${keptRows} rows?\\b`).test(String(travelled.notice))
+          : shownB.includes('Water plants') && travelled.notice === ''
         await b.window.screenshot({ path: join(SHOTS, `followup-app-3-other-profile${sfx}.png`) })
         travelled.pageErrorsB = b.pageErrors.map(e => String(e).slice(0, 200))
       } finally {
@@ -1116,7 +1153,7 @@ test('live followup-app: an app changed by a follow-up is v2, compares with both
     const pass = !!same && first.length === 1 && after.length === 1 && (same.currentVersion ?? 0) >= 2 && (facts.built as boolean[]).every(Boolean)
       && facts.v2SaysLeft === true && (facts.appErrors as string[]).length === 0
       && compared.from === '1' && compared.to === String(same.currentVersion) && compared.ready.every(r => r.endsWith(':ready')) && compared.bothListTasks
-      && travelled.appPage === 'kept' && travelled.sameBuild === true && travelled.runsInB === true && (travelled.pageErrorsB as string[]).length === 0
+      && travelled.appPage === 'kept' && travelled.sameBuild === true && travelled.runsInB === true && travelled.dataAccountedFor === true && (travelled.pageErrorsB as string[]).length === 0
       && fromFrames.length === 0 && pageErrors.length === 0
     record({
       case: 'followup-app', repeat: test.info().repeatEachIndex, pass, ...facts, compared, travelled,
@@ -1129,8 +1166,8 @@ test('live followup-app: an app changed by a follow-up is v2, compares with both
     expect.soft(facts.built, 'each version has its built page').toEqual([true, true])
     expect.soft(facts.v2SaysLeft, `v2 says how many are left: ${String(facts.v2Text)}`).toBe(true)
     expect.soft(compared.ready, 'both builds run in Compare').toEqual(['from:ready', 'to:ready'])
-    expect.soft(compared.bothListTasks, 'both compared builds show the tasks').toBe(true)
-    expect.soft(travelled, 'the copy opens with its build in another profile').toMatchObject({ appPage: 'kept', sameBuild: true, runsInB: true, pageErrorsB: [] })
+    expect.soft(compared.bothListTasks, `both compared builds show the tasks (from: ${compared.fromText}; to: ${compared.toText})`).toBe(true)
+    expect.soft(travelled, 'the copy opens with its build in another profile, and its tasks or the notice that its rows stayed behind').toMatchObject({ appPage: 'kept', sameBuild: true, runsInB: true, dataAccountedFor: true, pageErrorsB: [] })
     expect.soft(fromFrames.map(r => r.url), 'requests from the artifact frame').toEqual([])
     expect.soft(pageErrors).toEqual([])
   } finally {

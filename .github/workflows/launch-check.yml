@@ -1,0 +1,139 @@
+name: Launch check
+
+# OPS-10 step 10 (docs/launch/cloud.md "After launch"): every Monday, the launch gate of each product at its current
+# stage (the "Current stage" line of docs/launch/cloud.md and docs/launch/specs.md) against production.
+#
+# - gate (one job per product, read-only token): `bun run launch:check --stage <current stage> --env production --json`.
+#   Its report is the run's `launch-<product>` artefact; the job fails while a required row is not a pass. A product
+#   at stage `internal` has nothing launched to watch and skips the gate.
+# - report (the only job that may write issues): scripts/launch-weekly.ts keeps one issue per product, "Launch gate:
+#   <Product> rows not passing" (label `launch: gate`): it opens it, rewrites it while it stays open, and closes it when
+#   every required row passes again. In the first week of each quarter it also opens one reminder issue for HND-04's
+#   re-check of the four required MCP clients (#452) and RUN-11's terms review of the subscription sign-ins.
+#
+# Run it by hand with `force_failure` to see the issue a failing row opens (the next run without it closes it), and
+# with `today` set to a quarter's first week (for example 2027-01-04) to see the reminder.
+#
+# Sources of the gate (docs/launch/checklist.md): the repository variables NEXGILE_LAUNCH_WEB_URL (the production web
+# app) and NEXGILE_LAUNCH_METRICS_URL, the secret NEXGILE_LAUNCH_METRICS_KEY, and the secret NEXGILE_LAUNCH_GITHUB_TOKEN
+# (a read-only token that can also read the branch rules; without it the workflow's own token is used). The production
+# launch status comes from `bun scripts/launch-status.ts`, run as a one-off task of the current platform-api image with
+# the `launch_status_role_id` role of OPS-02's ci-access module (OIDC, GitHub environment `production-launch-status`).
+# The step that assumes that role and writes status.json comes with OPS-02 M4's provider implementation (decision D2);
+# until then the rows that need the status read "unknown", and the issue lists them.
+
+on:
+  schedule:
+    - cron: "17 7 * * 1" # Mondays 07:17 UTC
+  workflow_dispatch:
+    inputs:
+      force_failure:
+        description: "Add a failing test row to every product, to see the issue it opens (the next run closes it)"
+        type: boolean
+        default: false
+      today:
+        description: "Act as if today were this day (YYYY-MM-DD) for the issues and the quarterly reminder; empty for today"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launch-check
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Launch gate (${{ matrix.product }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      issues: read
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [cloud, specs]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Read the current stage
+        id: stage
+        run: bun scripts/launch-weekly.ts stage --product "${{ matrix.product }}" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Run the gate at the current stage
+        if: steps.stage.outputs.check != ''
+        env:
+          PRODUCT: ${{ matrix.product }}
+          STAGE: ${{ steps.stage.outputs.check }}
+          GITHUB_TOKEN: ${{ secrets.NEXGILE_LAUNCH_GITHUB_TOKEN || github.token }}
+          NEXGILE_LAUNCH_WEB_URL: ${{ vars.NEXGILE_LAUNCH_WEB_URL }}
+          NEXGILE_LAUNCH_METRICS_URL: ${{ vars.NEXGILE_LAUNCH_METRICS_URL }}
+          NEXGILE_LAUNCH_METRICS_KEY: ${{ secrets.NEXGILE_LAUNCH_METRICS_KEY }}
+        run: |
+          status=()
+          if [ -f status.json ]; then status=(--status-file status.json); fi
+          bun run launch:check --product "$PRODUCT" --stage "$STAGE" --env production "${status[@]}" --json "launch-$PRODUCT.json"
+
+      - name: Keep the report
+        if: always() && steps.stage.outputs.check != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: launch-${{ matrix.product }}
+          path: launch-${{ matrix.product }}.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  report:
+    name: Open, update or close the issues
+    needs: gate
+    # Also after a failing gate: that is when the issue matters
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # A launched product whose report is missing counts as not passing (scripts/launch-weekly.ts)
+      - name: Get the reports
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: launch-*
+          path: launch-reports
+          merge-multiple: true
+
+      - name: Open, update or close the issues
+        run: bun scripts/launch-weekly.ts report --reports launch-reports
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LAUNCH_WEEKLY_TODAY: ${{ github.event_name == 'workflow_dispatch' && inputs.today || '' }}
+          LAUNCH_WEEKLY_FORCE_FAILURE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_failure && '1' || '' }}

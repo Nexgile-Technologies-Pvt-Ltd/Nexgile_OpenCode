@@ -16,6 +16,7 @@
  */
 
 import * as React from 'react'
+import { localTimeZone } from '@nexgile/shared/utils/time-zone'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { CalendarClock, ChevronDown, ChevronRight, History, LayoutTemplate, Link2, Pencil, Play, Plus, Trash2 } from 'lucide-react'
@@ -68,6 +69,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { useOpenThreadPane } from './threads/useOpenThreadPane'
+import { useThreadDesktopActions } from './threads/desktop-only'
 import { DEFAULT_GITHUB_TRIGGER, ScheduleGitHubTrigger, githubDraftProblem, type GitHubTriggerDraft } from './ScheduleGitHubTrigger'
 
 const DEFAULT_CRON = '0 9 * * 1-5'
@@ -248,7 +250,8 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
     }
   }
 
-  // THR-20: Copy wake link: the link a script opens to start a run of the task.
+  // THR-20: Copy wake link: the link a script opens to start a run of the task (where the host has it: not the web app)
+  const canCopyWakeLink = useThreadDesktopActions().wakeLink
   const copyWakeLink = async (task: AutomationListItem) => {
     if (!projectSlug) return
     try {
@@ -310,7 +313,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
                 onOpenThread={openThread}
                 onToggleHistory={() => setOpenHistory(prev => (prev === schedule.id ? null : schedule.id))}
                 onRunNow={() => void runNow(schedule)}
-                onCopyWakeLink={projectSlug && threadsEnabled ? () => void copyWakeLink(schedule) : undefined}
+                onCopyWakeLink={projectSlug && threadsEnabled && canCopyWakeLink ? () => void copyWakeLink(schedule) : undefined}
                 onEdit={() => setForm({ mode: 'edit', task: schedule })}
                 onToggle={() => onToggleAutomation?.(schedule.id)}
                 onDelete={() => onDeleteAutomation?.(schedule.id)}
@@ -508,8 +511,9 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
   const [github, setGithub] = React.useState<GitHubTriggerDraft>({ on: false, trigger: DEFAULT_GITHUB_TRIGGER })
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
-  // Schedules made here run on this computer's clock
-  const timezone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
+  // Schedules made here run on this computer's clock, stored by the zone's current name (`Asia/Kolkata`, not the
+  // `Asia/Calcutta` Chromium answers)
+  const timezone = React.useMemo(() => localTimeZone() ?? undefined, [])
 
   useRegisterModal(open, onClose)
 

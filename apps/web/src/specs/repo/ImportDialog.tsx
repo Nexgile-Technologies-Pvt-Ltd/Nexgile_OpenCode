@@ -1,0 +1,272 @@
+/**
+ * **Import from repository** (SPC-13 step 6): the connected repository and a branch or commit (the default branch),
+ * this spec's folder or everything, then the preview: every file with what applying would do (`new`, `unchanged`,
+ * `fast_forward`, `tasks_status_only`, `merged`, `conflict`, `refused` with the reason). Each conflicting file needs a
+ * resolution (`ConflictView`) before **Apply**; **Discard** drops the preview. Nothing changes until Apply.
+ *
+ * Opened with an import's id (the status line's Import, for a preview still waiting), it shows that preview.
+ */
+import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { createIdempotencyKey, type SpecImport, type SpecImportFile } from '@nexgile/platform-client'
+import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
+import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SkeletonRows } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { ConflictView } from './ConflictView'
+import { IMPORT_STATUS_KEYS, planChangesSomething, planCounts, REFUSAL_KEYS, repoProblem, resolutionsFor, sortedPlan, type ConflictChoice, type RepoProblem } from './model'
+import { ProblemWithPaths, type RepoChoice } from './parts'
+
+export interface ImportDialogProps {
+  client: SpecsClient
+  orgId: string
+  projectId: string
+  repositories: readonly RepoChoice[]
+  repositoryId?: string
+  /** The spec the dialog was opened from: "This spec's folder" is picked; null on the project page. */
+  spec: { slug: string; title: string } | null
+  /** A preview to show (still `previewed` or `failed`) instead of the form. */
+  importId?: string | null
+  onClose(): void
+  /** The import was applied (the page reads the spec again). */
+  onApplied?(i: SpecImport): void
+}
+
+type Phase =
+  | { kind: 'form' }
+  | { kind: 'loading' }
+  | { kind: 'plan'; value: SpecImport }
+  | { kind: 'applied'; value: SpecImport }
+  | { kind: 'discarded' }
+
+export function ImportDialog({ client, orgId, projectId, repositories, repositoryId, spec, importId = null, onClose, onApplied }: ImportDialogProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const live = repositories.filter((r) => !r.removed)
+  const [repo, setRepo] = useState(repositoryId ?? live[0]?.id ?? '')
+  const chosen = repositories.find((r) => r.id === repo) ?? null
+  const [ref, setRef] = useState(chosen?.defaultBranch ?? 'main')
+  const [scope, setScope] = useState<'spec' | 'all'>(spec ? 'spec' : 'all')
+  const [phase, setPhase] = useState<Phase>(importId ? { kind: 'loading' } : { kind: 'form' })
+  const [choices, setChoices] = useState<Record<string, ConflictChoice>>({})
+  const [problem, setProblem] = useState<RepoProblem | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [tried, setTried] = useState(false)
+  const open = useRef(true)
+  const key = useRef(createIdempotencyKey())
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!importId) return
+    let stale = false
+    client.call('specs.imports.get', { params: { orgId, importId } }).then(
+      (value) => {
+        if (stale) return
+        if (value.status === 'previewed' || value.status === 'failed') setPhase({ kind: 'plan', value })
+        else setPhase({ kind: 'form' })
+      },
+      (error) => {
+        if (stale) return
+        setProblem(repoProblem(error))
+        setPhase({ kind: 'form' })
+      },
+    )
+    return () => {
+      stale = true
+    }
+  }, [client, importId, orgId])
+
+  async function run(step: () => Promise<void>) {
+    if (busy) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      await step()
+    } catch (error) {
+      if (open.current) setProblem(repoProblem(error))
+    } finally {
+      if (open.current) setBusy(false)
+    }
+  }
+
+  const preview = () =>
+    run(async () => {
+      if (!chosen) return
+      const folder = chosen.specsRoot && spec ? `${chosen.specsRoot}/${spec.slug}` : null
+      const body = { repositoryId: chosen.id, ...(ref.trim() ? { ref: ref.trim() } : {}), ...(scope === 'spec' && folder ? { paths: [folder] } : {}) }
+      try {
+        const value = await client.call('specs.imports.create', { params: { orgId, projectId }, body }, { idempotencyKey: key.current })
+        if (open.current) {
+          setChoices({})
+          setTried(false)
+          setPhase({ kind: 'plan', value })
+        }
+      } finally {
+        key.current = createIdempotencyKey()
+      }
+    })
+
+  const plan = phase.kind === 'plan' ? phase.value : null
+  const files = plan ? sortedPlan(plan.files) : []
+  const { resolutions, missing } = resolutionsFor(files, choices)
+
+  const apply = () => {
+    setTried(true)
+    if (!plan || missing.length > 0) return
+    return run(async () => {
+      const value = await client.call('specs.imports.apply', { params: { orgId, importId: plan.id }, body: Object.keys(resolutions).length > 0 ? { resolutions } : {} })
+      if (!open.current) return
+      if (value.status === 'applied') {
+        setPhase({ kind: 'applied', value })
+        onApplied?.(value)
+      } else {
+        setPhase({ kind: 'plan', value })
+        setProblem(repoProblem({ code: value.error ?? 'internal', details: value.errorDetails ?? {} }))
+      }
+    })
+  }
+
+  const discard = () =>
+    run(async () => {
+      if (!plan) return
+      await client.call('specs.imports.discard', { params: { orgId, importId: plan.id } })
+      if (open.current) setPhase({ kind: 'discarded' })
+    })
+
+  const field = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  const done = phase.kind === 'applied' || phase.kind === 'discarded'
+  const changes = plan ? planChangesSomething(plan) : false
+  return (
+    <SettingsDialog
+      name="spec-import"
+      wide="xl"
+      title={t('specs.repo.import.title')}
+      description={<p>{t('specs.repo.import.description')}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void (phase.kind === 'form' ? preview() : apply())}
+      actions={
+        done || phase.kind === 'loading'
+          ? <SecondaryButton onClick={onClose} data-import-close="">{t('specs.repo.close')}</SecondaryButton>
+          : phase.kind === 'form'
+            ? (
+                <>
+                  <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.repo.cancel')}</SecondaryButton>
+                  <PrimaryButton type="submit" disabled={busy || !chosen || chosen.removed} data-import-preview="">{busy ? t('specs.repo.import.reading') : t('specs.repo.import.preview')}</PrimaryButton>
+                </>
+              )
+            : (
+                <>
+                  <DangerButton onClick={() => void discard()} disabled={busy} data-import-discard="">{t('specs.repo.import.discard')}</DangerButton>
+                  {changes && (
+                    <PrimaryButton type="submit" disabled={busy} data-import-apply="">
+                      {busy ? t('specs.repo.import.applying') : t('specs.repo.import.apply')}
+                    </PrimaryButton>
+                  )}
+                </>
+              )
+      }
+    >
+      {phase.kind === 'loading' && <SkeletonRows rows={4} label={t('specs.repo.import.loading')} />}
+      {phase.kind === 'form' && (
+        <fieldset disabled={busy} className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1 text-label-sm">
+            <span className="font-medium">{t('specs.repo.repository')}</span>
+            <select
+              value={repo}
+              onChange={(event) => {
+                setRepo(event.target.value)
+                setRef(repositories.find((r) => r.id === event.target.value)?.defaultBranch ?? 'main')
+              }}
+              className={field}
+              data-import-repository=""
+            >
+              {repositories.map((r) => <option key={r.id} value={r.id} disabled={r.removed}>{r.removed ? t('specs.repo.repositoryRemoved', { name: r.fullName }) : r.fullName}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-label-sm">
+            <span className="font-medium">{t('specs.repo.import.ref')}</span>
+            <input value={ref} onChange={(event) => setRef(event.target.value)} maxLength={255} className={`${field} font-mono`} data-import-ref="" />
+            <span className="text-foreground/70">{t('specs.repo.import.refHint')}</span>
+          </label>
+          {spec && chosen?.specsRoot && (
+            <fieldset className="flex flex-col gap-1 text-label-sm">
+              <legend className="font-medium">{t('specs.repo.import.which')}</legend>
+              <label className="flex items-center gap-2">
+                <input type="radio" name={`${id}-scope`} checked={scope === 'spec'} onChange={() => setScope('spec')} data-import-scope="spec" />
+                {t('specs.repo.import.thisSpec', { folder: `${chosen.specsRoot}/${spec.slug}` })}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name={`${id}-scope`} checked={scope === 'all'} onChange={() => setScope('all')} data-import-scope="all" />
+                {t('specs.repo.import.everything')}
+              </label>
+            </fieldset>
+          )}
+          <p className="text-label-sm text-foreground/70">{t('specs.repo.import.readOnly')}</p>
+        </fieldset>
+      )}
+      {plan && <Plan plan={plan} files={files} choices={choices} onChoice={(path, choice) => setChoices((c) => ({ ...c, [path]: choice }))} busy={busy} changes={changes} />}
+      {plan && tried && missing.length > 0 && <ProblemWithPaths problem={{ key: 'specs.repo.errors.unresolvedConflicts', paths: missing }} name="unresolved" />}
+      {phase.kind === 'applied' && (
+        <p role="status" className="text-label-sm" data-import-applied={phase.value.applied.length}>{t('specs.repo.import.applied', { count: phase.value.applied.length })}</p>
+      )}
+      {phase.kind === 'discarded' && <p role="status" className="text-label-sm" data-import-discarded="">{t('specs.repo.import.discarded')}</p>}
+      {problem && <ProblemWithPaths problem={problem} name="import" />}
+    </SettingsDialog>
+  )
+}
+
+/** The preview: counts, every file with its result, and the conflicting files to resolve (unit tests render it). */
+export function Plan({ plan, files, choices, onChoice, busy, changes }: { plan: SpecImport; files: SpecImportFile[]; choices: Record<string, ConflictChoice>; onChoice(path: string, choice: ConflictChoice): void; busy: boolean; changes: boolean }) {
+  const { t } = useTranslation()
+  const counts = planCounts(files)
+  const conflicts = files.filter((f) => f.status === 'conflict')
+  const applied = new Set(plan.applied)
+  return (
+    <div className="flex flex-col gap-3" data-import-plan={plan.id}>
+      <p className="text-label-sm">
+        {t('specs.repo.import.readAt', { repository: plan.repository, ref: plan.ref, sha: (plan.commitSha ?? '').slice(0, 7) })}
+      </p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm" aria-label={t('specs.repo.import.summary')}>
+        {(Object.keys(counts) as Array<keyof typeof counts>).filter((s) => counts[s] > 0).map((s) => (
+          <li key={s} data-import-count={s}>{t(IMPORT_STATUS_KEYS[s])}: {counts[s]}</li>
+        ))}
+      </ul>
+      {!changes && <p className="text-label-sm text-foreground/70" data-import-nothing="">{t('specs.repo.import.nothing')}</p>}
+      <table className="w-full border-collapse text-label-sm" data-import-files="">
+        <caption className="sr-only">{t('specs.repo.import.files')}</caption>
+        <thead>
+          <tr className="text-left text-foreground/70">
+            <th scope="col" className="px-2 py-1 font-medium">{t('specs.repo.import.file')}</th>
+            <th scope="col" className="px-2 py-1 font-medium">{t('specs.repo.import.result')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {files.map((f) => (
+            <tr key={f.path} className="border-t border-border" data-import-file={f.path} data-import-status={f.status}>
+              <th scope="row" className="break-all px-2 py-1 text-left font-mono font-normal">{f.path}</th>
+              <td className="px-2 py-1">
+                {t(IMPORT_STATUS_KEYS[f.status])}
+                {f.reason && <> ({t(REFUSAL_KEYS[f.reason])})</>}
+                {f.approvals.length > 0 && <> · {t('specs.repo.import.approves', { files: f.approvals.map((p) => SPEC_DOC_FILE_NAMES[p]).join(', ') })}</>}
+                {applied.has(f.path) && <> · {t('specs.repo.import.done')}</>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {conflicts.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-label-lg font-semibold">{t('specs.repo.conflict.title', { count: conflicts.length })}</h3>
+          {conflicts.map((f) => <ConflictView key={f.path} file={f} choice={choices[f.path]} onChange={(choice) => onChoice(f.path, choice)} disabled={busy} />)}
+        </div>
+      )}
+    </div>
+  )
+}

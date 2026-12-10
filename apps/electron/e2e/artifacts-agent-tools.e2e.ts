@@ -30,6 +30,7 @@ import {
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { pickMode } from './support/modes'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 const REPLY = 'Hello from the fake model.'
 const T = (name: string) => `mcp__session__${name}`
@@ -278,6 +279,7 @@ test('a project thread makes an artifact recorded with its project and thread (A
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
 
   const input = window.getByTestId('project-chat-input')
   await input.fill('Draft the launch notes, please.')

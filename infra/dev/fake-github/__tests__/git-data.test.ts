@@ -1,0 +1,190 @@
+/**
+ * SPC-13 step 11: the fake's Git Data routes read and write its bare repositories as GitHub's do (trees, blobs,
+ * commits and refs, a non-fast-forward refused without `force`), `PATCH /pulls/:number` updates a description, and
+ * `_dev/pulls/:owner/:repo/:number/merge` leaves the base branch holding the merged files.
+ */
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { signAppJwt } from '../keys.ts'
+import { git } from '../repos.ts'
+import { startFakeGitHub, type FakeGitHub } from '../server.ts'
+
+setDefaultTimeout(30_000)
+
+const REPO = 'acme-dev/specs-demo'
+const FIXTURE = join(import.meta.dir, '..', '..', 'fixtures', 'specs-demo')
+let gh: FakeGitHub
+let target: ReturnType<typeof Bun.serve>
+let writer: string
+
+beforeAll(async () => {
+  target = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('ok', { status: 202 }) })
+  gh = await startFakeGitHub({ port: 0, webhookSecret: 'git-data-secret', webhookTarget: `http://127.0.0.1:${target.port}/api/v1/webhooks/github` })
+  writer = await token()
+})
+afterAll(async () => {
+  await gh.stop()
+  target.stop(true)
+})
+
+async function token(permissions?: Record<string, string>): Promise<string> {
+  const jwt = signAppJwt(gh.privateKeyPem, { iss: gh.appId }, Math.floor(Date.now() / 1000))
+  const res = await fetch(`${gh.apiUrl}/app/installations/1001/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}`, accept: 'application/vnd.github+json' }, body: permissions ? JSON.stringify({ permissions }) : undefined })
+  expect(res.status).toBe(201)
+  return ((await res.json()) as { token: string }).token
+}
+
+async function api(path: string, opts: { method?: string; body?: unknown; as?: string } = {}): Promise<{ status: number; body: any }> {
+  const res = await fetch(`${gh.apiUrl}/repos/${REPO}${path}`, {
+    method: opts.method ?? 'GET',
+    headers: { authorization: `token ${opts.as ?? writer}`, accept: 'application/vnd.github+json', ...(opts.body === undefined ? {} : { 'content-type': 'application/json' }) },
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  })
+  return { status: res.status, body: await res.json().catch(() => null) }
+}
+
+const fileAt = (ref: string, path: string) => git(['show', `${ref}:${path}`], { cwd: gh.state.gitDir(REPO) })
+
+/** One commit on `parent` with `files` (inline text), as GitHubHostClient makes it. */
+async function commitOn(parent: string, files: Record<string, string>, message = 'Specs: update') {
+  const head = (await api(`/git/commits/${parent}`)).body
+  const tree = await api('/git/trees', { method: 'POST', body: { base_tree: head.tree.sha, tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) } })
+  expect(tree.status).toBe(201)
+  const commit = await api('/git/commits', { method: 'POST', body: { message, tree: tree.body.sha, parents: [parent] } })
+  expect(commit.status).toBe(201)
+  return commit.body.sha as string
+}
+
+describe('Git Data routes', () => {
+  it('reads a branch with its tree, the tree recursively and a blob as base64', async () => {
+    const branch = await api('/branches/main')
+    expect(branch.status).toBe(200)
+    const treeSha = branch.body.commit.commit.tree.sha as string
+    expect(treeSha).toMatch(/^[0-9a-f]{40}$/)
+    const tree = await api(`/git/trees/${treeSha}?recursive=1`)
+    expect(tree.status).toBe(200)
+    expect(tree.body.truncated).toBe(false)
+    const requirements = tree.body.tree.find((e: { path: string }) => e.path === '.nexgile/specs/demo/requirements.md')
+    // explicit checks: bun's toMatchObject with asymmetric matchers can rewrite the object it reads
+    expect([requirements.mode, requirements.type, typeof requirements.size]).toEqual(['100644', 'blob', 'number'])
+    expect(tree.body.tree.some((e: { path: string; type: string }) => e.path === '.nexgile/specs' && e.type === 'tree')).toBe(true)
+    // without recursive: only the top level
+    expect((await api(`/git/trees/${treeSha}`)).body.tree.some((e: { path: string }) => e.path.includes('/'))).toBe(false)
+    const blob = await api(`/git/blobs/${requirements.sha}`)
+    expect(blob.body.encoding).toBe('base64')
+    expect(Buffer.from(blob.body.content.replace(/\s+/g, ''), 'base64').toString('utf8')).toBe(readFileSync(join(FIXTURE, '.nexgile/specs/demo/requirements.md'), 'utf8'))
+    expect(blob.body.size).toBe(requirements.size)
+    // the commit, by sha
+    const commit = await api(`/git/commits/${branch.body.commit.sha}`)
+    expect(commit.body).toMatchObject({ sha: branch.body.commit.sha, tree: { sha: treeSha }, parents: [] })
+    expect((await api(`/git/blobs/${'0'.repeat(40)}`)).status).toBe(404)
+    expect((await api(`/git/commits/${requirements.sha}`)).status).toBe(404)
+  })
+
+  it('writes blobs, a tree on a base tree, a commit and a branch; a non-fast-forward needs force', async () => {
+    const main = (await api('/branches/main')).body.commit.sha as string
+    const bytes = Buffer.from([0, 1, 2, 255, 10])
+    const blob = await api('/git/blobs', { method: 'POST', body: { content: bytes.toString('base64'), encoding: 'base64' } })
+    expect(blob.status).toBe(201)
+    const base = (await api(`/git/commits/${main}`)).body.tree.sha
+    const tree = await api('/git/trees', {
+      method: 'POST',
+      body: {
+        base_tree: base,
+        tree: [
+          { path: '.nexgile/specs/demo/requirements.md', mode: '100644', type: 'blob', content: '# Requirements\n\nFrom the export.\n' },
+          { path: '.nexgile/specs/demo/workflow.json', mode: '100644', type: 'blob', sha: blob.body.sha },
+          { path: 'README.md', mode: '100644', type: 'blob', sha: null },
+        ],
+      },
+    })
+    expect(tree.status).toBe(201)
+    const commit = await api('/git/commits', { method: 'POST', body: { message: 'Specs: update demo from Nexgile Specs (export e1)', tree: tree.body.sha, parents: [main] } })
+    expect(commit.status).toBe(201)
+    expect(commit.body).toMatchObject({ message: 'Specs: update demo from Nexgile Specs (export e1)', tree: { sha: tree.body.sha }, parents: [{ sha: main }], author: { name: gh.state.botLogin } })
+    const created = await api('/git/refs', { method: 'POST', body: { ref: 'refs/heads/nexgile/specs/nex-20261203-0900', sha: commit.body.sha } })
+    expect(created.status).toBe(201)
+    expect(created.body).toMatchObject({ ref: 'refs/heads/nexgile/specs/nex-20261203-0900', object: { sha: commit.body.sha, type: 'commit' } })
+    expect((await api('/git/refs', { method: 'POST', body: { ref: 'refs/heads/nexgile/specs/nex-20261203-0900', sha: main } })).body.message).toBe('Reference already exists')
+
+    // the branch is in the bare repository a runner clones: files, bytes and the removal
+    const ref = 'nexgile/specs/nex-20261203-0900'
+    expect(fileAt(ref, '.nexgile/specs/demo/requirements.md').stdout).toBe('# Requirements\n\nFrom the export.\n')
+    const stored = await api(`/git/blobs/${blob.body.sha}`)
+    expect([...Buffer.from(stored.body.content.replace(/\s+/g, ''), 'base64')]).toEqual([...bytes])
+    expect(stored.body.size).toBe(5)
+    expect(fileAt(ref, 'README.md').code).not.toBe(0)
+    expect(fileAt(ref, '.nexgile/specs/demo/design.md').stdout).toBe(readFileSync(join(FIXTURE, '.nexgile/specs/demo/design.md'), 'utf8'))
+    expect((await api(`/branches/${ref}`)).body.commit.commit.tree.sha).toBe(tree.body.sha)
+
+    // a second commit on the branch moves it; one made on main instead is not a fast-forward
+    const next = await commitOn(commit.body.sha, { '.nexgile/specs/demo/tasks.md': '# Tasks\n' })
+    const moved = await api(`/git/refs/heads/${ref}`, { method: 'PATCH', body: { sha: next, force: false } })
+    expect(moved.status).toBe(200)
+    expect(moved.body.object.sha).toBe(next)
+    const aside = await commitOn(main, { 'other.md': 'x\n' })
+    const refused = await api(`/git/refs/heads/${ref}`, { method: 'PATCH', body: { sha: aside, force: false } })
+    expect(refused.status).toBe(422)
+    expect(refused.body.message).toBe('Update is not a fast forward')
+    expect(gh.state.sha(REPO, ref)).toBe(next)
+    expect((await api(`/git/refs/heads/${ref}`, { method: 'PATCH', body: { sha: aside, force: true } })).status).toBe(200)
+    expect(gh.state.sha(REPO, ref)).toBe(aside)
+    expect((await api('/git/refs/heads/no-such-branch', { method: 'PATCH', body: { sha: aside } })).status).toBe(422)
+  })
+
+  it('refuses unsafe paths, unknown objects and writes without contents write', async () => {
+    const main = (await api('/branches/main')).body.commit
+    for (const path of ['../outside.md', '.git/config', 'a//b.md', '/abs.md'])
+      expect((await api('/git/trees', { method: 'POST', body: { base_tree: main.commit.tree.sha, tree: [{ path, mode: '100644', type: 'blob', content: 'x' }] } })).status).toBe(422)
+    expect((await api('/git/trees', { method: 'POST', body: { base_tree: 'f'.repeat(40), tree: [] } })).status).toBe(422)
+    expect((await api('/git/commits', { method: 'POST', body: { message: 'm', tree: main.commit.tree.sha, parents: ['f'.repeat(40)] } })).status).toBe(422)
+    expect((await api('/git/refs', { method: 'POST', body: { ref: 'refs/heads/../x', sha: main.sha } })).status).toBe(422)
+
+    const reader = await token({ contents: 'read', metadata: 'read' })
+    expect((await api(`/git/trees/${main.commit.tree.sha}?recursive=1`, { as: reader })).status).toBe(200)
+    expect((await api('/git/blobs', { method: 'POST', body: { content: 'x' }, as: reader })).status).toBe(403)
+    expect((await api('/git/refs', { method: 'POST', body: { ref: 'refs/heads/read-only', sha: main.sha }, as: reader })).status).toBe(403)
+    expect(gh.state.sha(REPO, 'read-only')).toBeNull()
+  })
+})
+
+describe('pull requests of an export', () => {
+  it('finds the open pull request by head and base, updates its description, and a _dev merge moves main', async () => {
+    const main = (await api('/branches/main')).body.commit.sha as string
+    const head = await commitOn(main, { '.nexgile/specs/demo/requirements.md': '# Requirements\n\nMerged through the export.\n' })
+    const branch = 'nexgile/specs/nex-20261203-1000'
+    expect((await api('/git/refs', { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: head } })).status).toBe(201)
+    const opened = await api('/pulls', { method: 'POST', body: { title: 'Specs: update demo', head: branch, base: 'main', body: 'First' } })
+    expect(opened.status).toBe(201)
+    const number = opened.body.number as number
+
+    const found = await api(`/pulls?head=${encodeURIComponent(`acme-dev:${branch}`)}&base=main&state=open`)
+    expect(found.body.map((p: { number: number }) => p.number)).toEqual([number])
+    expect((await api(`/pulls?head=${encodeURIComponent('acme-dev:other')}&base=main&state=open`)).body).toEqual([])
+
+    const edited = await api(`/pulls/${number}`, { method: 'PATCH', body: { body: 'Second' } })
+    expect(edited.status).toBe(200)
+    expect(edited.body.body).toBe('Second')
+    expect(gh.state.pull(REPO, number)!.body).toBe('Second')
+    const reader = await token({ contents: 'read', metadata: 'read', pull_requests: 'read' })
+    expect((await api(`/pulls/${number}`, { method: 'PATCH', body: { body: 'Third' }, as: reader })).status).toBe(403)
+    expect((await api('/pulls/9999', { method: 'PATCH', body: { body: 'x' } })).status).toBe(404)
+
+    // someone else moves main meanwhile: the merge still holds both
+    const other = await commitOn(main, { 'NOTES.md': 'meanwhile\n' })
+    expect((await api('/git/refs/heads/main', { method: 'PATCH', body: { sha: other } })).status).toBe(200)
+
+    const merged = await fetch(`${gh.apiUrl}/_dev/pulls/${REPO}/${number}/merge`, { method: 'POST' })
+    expect(merged.status).toBe(200)
+    const p = gh.state.pull(REPO, number)!
+    expect(p.merged).toBe(true)
+    const newMain = gh.state.sha(REPO, 'main')!
+    expect(p.mergeCommitSha).toBe(newMain)
+    const mergeCommit = (await api(`/git/commits/${newMain}`)).body
+    expect(mergeCommit.parents.map((x: { sha: string }) => x.sha)).toEqual([other, head])
+    expect(fileAt('main', '.nexgile/specs/demo/requirements.md').stdout).toBe('# Requirements\n\nMerged through the export.\n')
+    expect(fileAt('main', 'NOTES.md').stdout).toBe('meanwhile\n')
+    expect((await api(`/pulls/${number}`)).body).toMatchObject({ merged: true, merge_commit_sha: newMain })
+  })
+})

@@ -8,7 +8,9 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./connect-snippets": "./src/connect-snippets.ts",
     "./internal": "./src/internal/index.ts",
+    "./mcp-tools": "./src/mcp-tools.ts",
     "./schemas/*": "./src/schemas/*.ts"
   },
   "scripts": {
@@ -17,7 +19,7 @@
     "lint": "eslint src/"
   },
   "dependencies": {
-    "zod": "4.3.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "jose": "^6.0.0"

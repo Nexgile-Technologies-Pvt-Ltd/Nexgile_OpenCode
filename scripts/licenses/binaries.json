@@ -4,7 +4,7 @@
     "versionFrom": "scripts/build/common.ts#BUN_VERSION",
     "licence": "MIT AND LGPL-2.0-or-later",
     "textFile": "scripts/licenses/texts/bun-LICENSE.md",
-    "sourceUrl": "https://github.com/oven-sh/bun/blob/bun-v1.3.10/LICENSE.md",
+    "sourceUrl": "https://github.com/oven-sh/bun/blob/bun-v1.4.4/LICENSE.md",
     "note": "The Bun runtime (vendor/bun). Bun is MIT-licensed and statically links JavaScriptCore and WebKit (LGPL-2); Bun's patched WebKit is at https://github.com/oven-sh/webkit."
   },
   {

@@ -23,6 +23,7 @@ import { WORKSPACE_CREATES_PER_ORG_HOUR } from '../src/modules/runners/handlers.
 import { deleteWorkspaceVolume } from '../src/modules/runners/jobs.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
 import { VOLUME_DELETE_JOB } from '../src/modules/runners/reconciler.ts'
+import { workspaceRecord } from '../src/modules/runners/control.ts'
 import { getWorkspace } from '../src/modules/runners/store.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
@@ -527,6 +528,11 @@ describe('the reconciler across processes and crashes', () => {
       expect((await row(id)).state).toBe('running')
     }
     expect(metrics.runnersRunning.get({ resource_class: 'small' })).toBeGreaterThanOrEqual(2)
+    // OPS-04: every state but deleted has its series, running counting these two
+    expect(metrics.runnersByState.get({ state: 'running' })).toBeGreaterThanOrEqual(2)
+    const text = metrics.registry.render()
+    for (const state of ['pending', 'provisioning', 'starting', 'stopping', 'stopped', 'failed', 'deleting']) expect(text).toContain(`runners_by_state{state="${state}"}`)
+    expect(text).not.toContain('runners_by_state{state="deleted"}')
   })
 })
 
@@ -1064,5 +1070,71 @@ describe('project agent workspaces (SAG-01)', () => {
     await expect(runners.transferAgentWorkspace(A(), Bun.randomUUIDv7(), ctx.members.A.editor.userId)).rejects.toMatchObject({ code: 'not_found' })
     await expect(runners.transferAgentWorkspace(ctx.orgB.id, ws.id, ctx.members.B.owner.userId)).rejects.toMatchObject({ code: 'not_found' })
     await expect(runners.transferAgentWorkspace(A(), 'x', ctx.members.A.editor.userId)).rejects.toThrow(TypeError)
+  })
+
+  test("setAgentWorkspaceRepositories: a repository connected or disconnected later joins or leaves; the runner keeps running and its list changes; the same set writes nothing", async () => {
+    const specProjectId = Bun.randomUUIDv7()
+    const repos = await repositories(A(), 3, 1)
+    const [r0, r1, r2] = repos.ids as [string, string, string]
+    const ws = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: ctx.members.A.owner.userId, specProjectId, repositoryIds: [r0] })
+    await settle(ws.id)
+    const listed = async () => ((await w.t.admin`select repository_id::text as id, position from workspace_repositories where workspace_id = ${ws.id} order by position`) as Array<{ id: string; position: number }>).map((r) => [r.id, r.position])
+    // what the runner reads (PLT-15's `workspace` answer, whose version the heartbeat answer carries)
+    const seen = async () => (await w.t.db.withOrg(A(), (tx) => workspaceRecord(tx, ws.id, null)))!.info
+    const before = await seen()
+    expect(before.repositories.map((r) => r.fullName)).toEqual([repos.names[0]])
+    await w.t.admin`update workspace_repositories set index_pending_pushes = 2 where workspace_id = ${ws.id}`
+
+    // a repository connected after the workspace was made joins; the first keeps its place and its code index state
+    w.clock.now += 1000
+    expect(await runners.setAgentWorkspaceRepositories(A(), ws.id, [r0, r1.toUpperCase()])).toEqual({ added: [r1], removed: [] })
+    expect(await listed()).toEqual([[r0, 0], [r1, 1]])
+    expect(((await w.t.admin`select index_pending_pushes as n from workspace_repositories where workspace_id = ${ws.id} and repository_id = ${r0}`) as Array<{ n: number }>)[0]!.n).toBe(2)
+    const after = await seen()
+    expect(after.repositories.map((r) => r.fullName)).toEqual([repos.names[0], repos.names[1]])
+    expect(after.repositoriesVersion).not.toBe(before.repositoriesVersion)
+    expect([(await row(ws.id)).desired_state, (await row(ws.id)).state]).toEqual(['running', 'running'])
+    expect(await auditOf(A(), 'workspace.stopped', ws.id)).toEqual([])
+
+    // the same set, in another order: nothing written
+    w.clock.now += 1000
+    expect(await runners.setAgentWorkspaceRepositories(A(), ws.id, [r1, r0])).toEqual({ added: [], removed: [] })
+    expect(await listed()).toEqual([[r0, 0], [r1, 1]])
+
+    // one disconnected leaves and another joins; positions follow the new list
+    w.clock.now += 1000
+    expect(await runners.setAgentWorkspaceRepositories(A(), ws.id, [r2, r1])).toEqual({ added: [r2], removed: [r0] })
+    expect(await listed()).toEqual([[r2, 0], [r1, 1]])
+    // and none at all
+    w.clock.now += 1000
+    expect(await runners.setAgentWorkspaceRepositories(A(), ws.id, [])).toEqual({ added: [], removed: [r2, r1] })
+    expect(await listed()).toEqual([])
+    expect((await seen()).repositories).toEqual([])
+    expect((await auditOf(A(), 'workspace.repositories_changed', ws.id)).map((r) => [r.actor_type, r.actor_id, r.details])).toEqual([
+      ['system', 'runners.agent_workspace', { spec_project_id: specProjectId, added: [r1], removed: [], repositories: 2 }],
+      ['system', 'runners.agent_workspace', { spec_project_id: specProjectId, added: [r2], removed: [r0], repositories: 2 }],
+      ['system', 'runners.agent_workspace', { spec_project_id: specProjectId, added: [], removed: [r2, r1], repositories: 0 }],
+    ])
+
+    // refusals change nothing: a removed repository, another organisation's, an interactive or unknown workspace, bad input
+    await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, [r0, repos.removedIds[0]!])).rejects.toMatchObject({ code: 'conflict', details: { reason: 'repository_removed' } })
+    const bRepos = await repositories(ctx.orgB.id)
+    await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, bRepos.ids)).rejects.toMatchObject({ code: 'not_found' })
+    expect(await listed()).toEqual([])
+    const interactive = await newWorkspace()
+    await expect(runners.setAgentWorkspaceRepositories(A(), interactive.id, [r0])).rejects.toMatchObject({ details: { reason: 'not_specs_agent' } })
+    await expect(runners.setAgentWorkspaceRepositories(A(), Bun.randomUUIDv7(), [r0])).rejects.toMatchObject({ code: 'not_found' })
+    await expect(runners.setAgentWorkspaceRepositories(ctx.orgB.id, ws.id, [])).rejects.toMatchObject({ code: 'not_found' })
+    await expect(runners.setAgentWorkspaceRepositories(A(), 'x', [])).rejects.toThrow(TypeError)
+    await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, ['x'])).rejects.toThrow(TypeError)
+    await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, [r0, r0])).rejects.toThrow(TypeError)
+    await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, Array.from({ length: 6 }, () => Bun.randomUUIDv7()))).rejects.toThrow(TypeError)
+    expect(await auditOf(A(), 'workspace.repositories_changed', ws.id)).toHaveLength(3)
+
+    // a deleted one: the deleted conflict while it is deleting, 404 once it is gone
+    expect((await app.call(ctx.members.A.admin, 'DELETE', wsPath(A(), ws.id), { confirmName: 'Project agent' })).status).toBe(202)
+    await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, [r0])).rejects.toMatchObject({ code: 'conflict' })
+    await settle(ws.id)
+    await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, [r0])).rejects.toMatchObject({ code: 'not_found' })
   })
 })

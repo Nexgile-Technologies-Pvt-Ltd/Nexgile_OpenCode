@@ -8,6 +8,7 @@
  * | `workspace_starting` | `waking` | Overlay "Waking the workspace"; the client reconnects; Retry after 3 minutes without success. |
  * | `workspace_unavailable` | `workspace_state` | `workspaces.get`: stopped → `workspaces.start` (once per 10 minutes) and reconnect; deleted → Agents home; failed → the failed view. |
  * | `session_ended` | `sign_in` | No more reconnects; `/sign-in?returnTo=<this page>`. |
+ * | `session_ended` for the workspace (`role_changed`, `access_removed`) | `workspace_access` | `workspaces.get` (step 5): a role the owner changed reconnects, and the page follows the new role; no access left → the not-found page. |
  * | `rate_limited`, `too_slow` | `limited` | The shared app's banner and the client's backoff; after 5 in a row "The connection is limited" with Retry. |
  * | `runner_disconnected` | `reconnect_now` | Reconnect at once (the runner replays what was missed); after 10 in a row the error screen with Retry. |
  * | `protocol_violation` | `protocol_error` | No more reconnects; the error screen with Retry (a page load); one crash report. |
@@ -20,6 +21,7 @@ import { gatewayCloseInfo, type GatewayCloseKey } from '@nexgile/platform-client
 export type CloseHandling =
   | 'waking'
   | 'workspace_state'
+  | 'workspace_access'
   | 'sign_in'
   | 'limited'
   | 'reconnect_now'
@@ -39,6 +41,12 @@ export const CLOSE_HANDLING = {
   too_slow: 'limited',
   gateway_restarting: 'reconnect_quietly',
 } as const satisfies Record<GatewayCloseKey, CloseHandling>
+
+/**
+ * The `session_ended` reasons that are about this workspace, not about the sign-in: PLT-08 re-checks a connection's
+ * role when the owner changes someone's access (`gateway/index.ts`, `recheckRole`) and closes it with one of these.
+ */
+export const WORKSPACE_ACCESS_CLOSE_REASONS: readonly string[] = ['role_changed', 'access_removed']
 
 /** A socket that closed without a close frame; for one that never opened, a refused upgrade. */
 export const ABNORMAL_CLOSE = 1006
@@ -64,10 +72,15 @@ export interface CloseVerdict {
  * The handling of one close. `opened` says whether the socket got as far as an accepted handshake (the client was
  * `connected`): a socket that never opened and closed without a gateway code was refused (or never reached the
  * gateway), so the platform is asked why; after opening, a code of no row (1006 among them) is a dropped connection.
+ * A `session_ended` whose reason is the person's access to this workspace (`WORKSPACE_ACCESS_CLOSE_REASONS`) is
+ * `workspace_access`, not a sign-in.
  */
-export function closeVerdict(close: { code?: number } | undefined, opened: boolean): CloseVerdict {
+export function closeVerdict(close: { code?: number; reason?: string } | undefined, opened: boolean): CloseVerdict {
   const code = typeof close?.code === 'number' && Number.isFinite(close.code) ? close.code : null
   const info = code === null ? null : gatewayCloseInfo(code)
+  if (info?.key === 'session_ended' && WORKSPACE_ACCESS_CLOSE_REASONS.includes(close?.reason ?? '')) {
+    return { handling: 'workspace_access', key: info.key, code }
+  }
   if (info) return { handling: CLOSE_HANDLING[info.key], key: info.key, code }
   if (!opened) return { handling: 'ask_platform', key: null, code }
   return { handling: 'reconnect', key: null, code }

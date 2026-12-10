@@ -36,6 +36,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
+import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
 import { checkCapacity } from './capacity.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
@@ -105,6 +106,9 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel) 
 function actorOf(ctx: RequestContext): { userId: string; tokenId: string | null; requestId: string; ip: string; userAgent: string | null } {
   const base = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
   if (ctx.principal.kind === 'api_token') return { ...base, userId: ctx.principal.userId, tokenId: ctx.principal.tokenId }
+  // HND-05: the desktop's `/api` token lists the workspaces its person may open (`workspaces:connect` reaches only
+  // `workspaces.list` here); it acts as that person.
+  if (ctx.principal.kind === 'oauth') return { ...base, userId: ctx.principal.userId, tokenId: null }
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
   return { ...base, userId: ctx.principal.userId, tokenId: null }
 }
@@ -116,8 +120,8 @@ function roleOf(ctx: RequestContext): OrgRole {
 
 type Need = 'any' | 'operate' | 'own'
 
-/** The caller's access if it allows `need`; an audited refusal otherwise. */
-function allowed(v: WorkspaceView, need: Need): WorkspaceAccessLevel {
+/** The caller's access if it allows `need`; an audited refusal otherwise (SAG-07's code index routes use it too). */
+export function allowed(v: WorkspaceView, need: Need): WorkspaceAccessLevel {
   const target = { workspace_id: v.id }
   const access = v.myAccess
   if (!access) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target, message: 'You were not added to this workspace.' })
@@ -418,6 +422,17 @@ export function workspaceHandlers(deps: AppDeps): {
                 { ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.deleted', details: { from_state: ws.state, volume_retention_days: runners().config.volumeRetentionDays } },
                 tx,
               )
+              // OPS-07: the request that deletes the rest of its data (snapshots, objects, secrets, rows) once the
+              // volume's retention ends.
+              const at = new Date(deps.now())
+              await createWorkspaceDeletionRequest(tx, ws.id, {
+                requestedBy: actor.userId,
+                source: 'api',
+                at,
+                hardDeleteAfter: new Date(at.getTime() + runners().config.volumeRetentionDays * 86_400_000),
+                audit: deps.auditSink,
+                who: { actor: { type: 'user', id: actor.userId }, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) },
+              })
             }
             return reread(tx, ctx, ws.id, access)
           },

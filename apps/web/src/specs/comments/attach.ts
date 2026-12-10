@@ -1,0 +1,122 @@
+/**
+ * Comments on the spec page's editor (SPC-05): `attachComments` is called by `SpecDocumentEditor` for each editor. It
+ * draws the highlights, keeps the document's threads live (`comment.changed` on the project event stream), starts a
+ * comment from Ctrl+Alt+M, and opens the thread of a `?thread=<id>` link (SPC-16's inbox links): the Comments tab opens
+ * on it and the document scrolls to its text.
+ *
+ * `startComment` and `openThread` are what the selection menu's **Comment** and a highlight's marker do.
+ */
+import type { Editor } from '@tiptap/core'
+import type { PlatformClient } from '@nexgile/platform-client'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { showSpecSidePanel } from '../editor/registries'
+import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
+import { onSearchJump } from '../search/jump'
+import { threadOfSearch, type Translate } from './model'
+import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
+
+export const COMMENTS_PANEL_ID = 'comments'
+
+/** Opens a thread in the Comments tab. */
+export function openThread(store: CommentStore, id: string): void {
+  store.startNewThread(null)
+  store.select(id)
+  showSpecSidePanel(COMMENTS_PANEL_ID)
+}
+
+/** Starts a new thread on a selection's anchor (or says why it cannot be). */
+export function startComment(store: CommentStore, draft: NewThreadDraft | 'tooLong' | null): void {
+  if (draft === null) return
+  if (draft === 'tooLong') store.setNotice('specs.comments.new.tooLong')
+  else {
+    store.select(null)
+    store.startNewThread(draft)
+  }
+  showSpecSidePanel(COMMENTS_PANEL_ID)
+}
+
+/**
+ * Scrolls a placed thread's text into the middle of the view (its highlight is drawn stronger while the thread is open).
+ * The selection is left where it is: text typed next goes where the person was writing, not over the commented words.
+ */
+export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | null, store: CommentStore, id: string): boolean {
+  const range = store.placed().get(id)
+  if (!editor || editor.isDestroyed || !range) return false
+  try {
+    const at = editor.view.domAtPos(range.from)
+    const node = at.node.nodeType === 1 ? (at.node as HTMLElement) : at.node.parentElement
+    node?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  } catch {
+    // a position the view has not drawn yet
+  }
+  return true
+}
+
+export interface AttachCommentsOptions {
+  client: Pick<PlatformClient, 'call'>
+  orgId: string
+  projectId: string
+  documentId: string
+  kind: SpecDocumentKind
+  /** The project's `allowed`: Ctrl+Alt+M needs `document.comment`. */
+  allowed: readonly string[]
+  t: Translate
+  mac: boolean
+  /** The address's search, for `?thread=` (the page's, by default). */
+  search?: string
+}
+
+export function attachComments(editor: Editor, options: AttachCommentsOptions): () => void {
+  const store = commentStoreFor(options.client, options.orgId, options.documentId)
+  const canComment = options.allowed.includes('document.comment')
+  const off = installCommentHighlights(editor, {
+    store,
+    kind: options.kind,
+    t: options.t,
+    mac: options.mac,
+    onOpen: (id) => openThread(store, id),
+    ...(canComment ? { onNewComment: (draft: NewThreadDraft | 'tooLong') => startComment(store, draft) } : {}),
+  })
+  const stopWatching = store.watch(options.projectId)
+  // `?thread=`: once the threads are read, open it and go to its text (once per page)
+  const linked = threadOfSearch(options.search ?? (typeof window === 'undefined' ? '' : window.location.search))
+  let pending = linked
+  let opened = false
+  const openLinked = () => {
+    if (!pending || !store.loaded()) return
+    const id = pending
+    const thread = store.get(id)
+    if (!thread) {
+      pending = null
+      return
+    }
+    if (!opened) {
+      opened = true
+      openThread(store, id)
+    }
+    // its text is placed once the editor has the document: then go there (a thread without text: nothing to go to)
+    if (thread.anchor.type !== 'range' || thread.orphanedAt || thread.status !== 'open' || showThreadText(editor, store, id)) pending = null
+  }
+  const unsubscribe = store.subscribe(openLinked)
+  void store.refresh().then(openLinked)
+  // a search result's thread in this document, chosen while it is open (SPC-14): the address changed, the page did not
+  const stopJumps = onSearchJump((jump) => {
+    if (jump.documentId !== options.documentId || !jump.threadId) return
+    pending = jump.threadId
+    opened = false
+    openLinked()
+  })
+  return () => {
+    stopJumps()
+    unsubscribe()
+    stopWatching()
+    off()
+  }
+}
+
+/** The new thread the selection menu's **Comment** starts. */
+export function commentOnSelection(editor: Editor | null, store: CommentStore, kind: SpecDocumentKind): void {
+  if (!editor || editor.isDestroyed) return
+  const { from, to } = editor.state.selection
+  startComment(store, selectionAnchor(kind, editor.state, from, to))
+}

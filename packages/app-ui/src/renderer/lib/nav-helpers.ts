@@ -19,7 +19,7 @@ import type { NavigationState } from '../../shared/types'
  * - sessions: a session is selected
  * - settings: a subpage is selected (bare `settings` route → false)
  * - sources / skills / specs / automations / hooks: a detail item is selected
- * - pages / workflows: always — both render full-width in the content panel
+ * - pages / workflows / work items: always — they render full-width in the content panel
  *   (no navigator list to fall back to)
  */
 export function isDetailNavState(navState: NavigationState | null): boolean {
@@ -40,6 +40,7 @@ export function isDetailNavState(navState: NavigationState | null): boolean {
     case 'pages':
     case 'artifacts':
     case 'workflows':
+    case 'workItems':
       return true
   }
 }

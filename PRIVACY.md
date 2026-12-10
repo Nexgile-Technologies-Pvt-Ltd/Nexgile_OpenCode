@@ -1,8 +1,8 @@
 # Nexgile Code Privacy Policy
 
-Last updated: 30 November 2026
+Last updated: 3 December 2026
 
-This policy explains what data the Nexgile Code desktop app ("the app"), published by Nexgile Technologies Pvt Ltd ("Nexgile", "we"), handles, what leaves your computer, and the choices you have. It covers the desktop app for macOS, Windows and Linux. It is published at [code.nexgile.com/privacy](https://code.nexgile.com/privacy), and the app shows the same text from **Settings > App > Privacy**.
+This policy explains what data the Nexgile Code desktop app ("the app"), published by Nexgile Technologies Pvt Ltd ("Nexgile", "we"), handles, what leaves your computer, and the choices you have. It covers the desktop app for macOS, Windows and Linux. Nexgile's hosted products, Cloud and Specs, have their own privacy notice, at `/legal/privacy` in their web app. It is published at [code.nexgile.com/privacy](https://code.nexgile.com/privacy), and the app shows the same text from **Settings > App > Privacy**.
 
 ## The short version
 
@@ -10,7 +10,7 @@ This policy explains what data the Nexgile Code desktop app ("the app"), publish
 - Your API keys and sign-in tokens are stored encrypted on your computer, with the key kept in your OS keychain (macOS Keychain, Windows DPAPI, or the Linux Secret Service) when one is available.
 - The app talks to the AI provider **you** choose. Your prompts and the files you share with the agent go to that provider, under that provider's terms.
 - Crash reports are **off** until you turn them on. Apart from them, the app contacts Nexgile only to check for updates (and to load the online help pages you open).
-- Two requests go to Google that you did not choose: the app's fonts and, on Linux and Windows, a spell check dictionary. See [Requests to Google](#requests-to-google).
+- One request goes to Google that you did not choose: on Linux and Windows, a spell check dictionary. See [Requests to Google](#requests-to-google).
 - Nexgile does not sell data, show ads, or run analytics in the app.
 
 ## Data stored on your computer
@@ -35,10 +35,11 @@ The app is a client for AI models and tools that you connect:
 
 ## Requests to Google
 
-Electron, the framework the app is built on, and the app's windows make two requests to Google that you do not choose. Neither carries your work, your settings or an ID of your installation; Google sees your IP address, as any web server does.
+Electron, the framework the app is built on, makes one request to Google that you do not choose. It carries none of your work, your settings or an ID of your installation; Google sees your IP address, as any web server does.
 
-- **Fonts.** The app's windows load the Inter and JetBrains Mono fonts from Google Fonts (`fonts.googleapis.com` and `fonts.gstatic.com`), unless they are already cached.
 - **Spell check dictionary.** On Linux and Windows, Electron downloads the spell check dictionary for your language from Google's servers (`redirector.gvt1.com`) into the `Dictionaries` folder of the OS app-data folder, when it does not have it yet. macOS uses its own spell checker.
+
+The app's fonts (Inter and JetBrains Mono) ship with the app, so its windows ask no font host for them.
 
 ## Crash reports (opt-in)
 
@@ -55,7 +56,7 @@ A crash report can contain:
 
 While crash reports are on, the app also tells Sentry when a session of the app starts and ends and whether it crashed (release health), so we can see how often a version crashes. These go through the same switch.
 
-Before a report is sent, the app removes authorization headers, cookies, API keys, tokens and passwords that it can recognise, replaces your home folder with `~` and your user name with `<user>` wherever they appear, removes the text of prompts and messages it finds in the report's extra data, and leaves out your computer's name. Error messages and log lines can still contain fragments of what you were doing, such as the name of a file in a project or part of a prompt. We use crash reports only to diagnose and fix problems. Sentry processes them for us as a data processor. We keep crash reports for up to 90 days. Uninstalling the app deletes nothing in Sentry; see [Your rights](#your-rights) to have reports deleted.
+Before a report is sent, the app removes authorization headers, cookies, API keys, tokens and passwords that it can recognise, replaces your home folder with `~` and your user name with `<user>` wherever they appear, removes the text of prompts and messages it finds in the report's extra data, and leaves out your computer's name. Error messages and log lines can still contain fragments of what you were doing, such as the name of a file in a project or part of a prompt. We use crash reports only to diagnose and fix problems. Sentry (Functional Software, Inc.) processes them for us as a data processor, in its United States data region. We keep crash reports for up to 90 days. Uninstalling the app deletes nothing in Sentry; see [Your rights](#your-rights) to have reports deleted.
 
 Builds that were compiled without a Nexgile Sentry key (for example builds from source) cannot send crash reports at all, whatever the setting.
 
@@ -63,13 +64,17 @@ Builds that were compiled without a Nexgile Sentry key (for example builds from 
 
 The app checks [code.nexgile.com/releases](https://code.nexgile.com/releases/) for a new version when it starts and when you press **Settings > App > Check Now**, and reads the list of published versions there (for **Install a different version**) each time you open **Settings > App**. Each check is a download request: the host sees your IP address, as any web server does, and the request names the app version, operating system and architecture. It also carries an `x-user-staging-id` header: a random ID that electron-updater, the update library, makes once per installation (in the app-data folder) so that a release can be offered to a random share of installations first. A check sends nothing about your work. The host keeps its access logs (IP addresses and user agents) only as long as its provider's retention, which our release documentation records.
 
+The check also sends a random identifier that the app creates once (the file `.updaterId` in the app's data folder, sent as the `x-user-staging-id` request header). It decides whether your install is among the share of installs a new version is offered to first. It is not linked to you, your account or your work, and deleting the file makes the app create a new one.
+
+When crash reports are on, a failed update check, download or install is reported too, with the stage it failed at and the version being fetched. Web addresses in it lose their query strings and your home folder and user name are removed first.
+
 ## Children
 
 The app is not directed at children under 16.
 
 ## Your rights
 
-You can turn crash reports off at any time. To ask what crash report data we hold about your installation, or to have it deleted, write to <privacy contact> with the **Crash report ID** from Settings > App > Privacy (copy it before you turn crash reports off, which deletes it). We find that installation's reports by the ID, delete them and tell you when it is done. Please do not post personal data in a public issue.
+You can turn crash reports off at any time. To ask what crash report data we hold about your installation, or to have it deleted, write to [privacy@nexgile.com](mailto:privacy@nexgile.com) with the **Crash report ID** from Settings > App > Privacy (copy it before you turn crash reports off, which deletes it). We find that installation's reports by the ID, delete them and tell you when it is done. Please do not post personal data in a public issue.
 
 ## Changes to this policy
 
@@ -77,4 +82,4 @@ We will update the "Last updated" date above and describe material changes in th
 
 ## Contact
 
-Nexgile Technologies Pvt Ltd — <privacy contact>
+Nexgile Technologies Pvt Ltd: [privacy@nexgile.com](mailto:privacy@nexgile.com). To report a security problem, see the [security policy](https://code.nexgile.com/security) or write to [security@nexgile.com](mailto:security@nexgile.com).

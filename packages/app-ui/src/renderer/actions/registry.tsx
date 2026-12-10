@@ -6,6 +6,7 @@ import { isMac } from '@/lib/platform'
 import { getKeybindingContext, evaluateWhen, hotkeyAllowedInTerminal } from './keybinding-context'
 import { isEditorChordKey } from '@/lib/editor-chords'
 import { formatHotkeyDisplay, formatHotkeyKeys, hotkeysEqual, matchesHotkey } from './hotkeys'
+import { defaultHotkeyOf, effectiveHotkey } from './effective-hotkey'
 
 /** Effective overrides for known actions: hotkey, or null when the user removed the shortcut. */
 export type ActionOverrides = Partial<Record<ActionId, string | null>>
@@ -169,11 +170,9 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
     return handlers.some(handler => !handler.enabled || handler.enabled())
   }, [])
 
-  // Get hotkey for action. Depends on the overrides so consumers re-render when they change.
-  const getHotkey = useCallback((actionId: ActionId): string | null => {
-    if (actionId in userOverrides) return userOverrides[actionId] ?? null
-    return actions[actionId].defaultHotkey
-  }, [userOverrides])
+  // Get hotkey for action: the person's override, the host's default, the action's (WEB-12). Depends on the
+  // overrides so consumers re-render when they change.
+  const getHotkey = useCallback((actionId: ActionId): string | null => effectiveHotkey(actionId, userOverrides), [userOverrides])
 
   // Get display string
   const getHotkeyDisplay = useCallback((actionId: ActionId): string | null => {
@@ -195,7 +194,7 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
   const isOverridden = useCallback((actionId: ActionId) => {
     if (!(actionId in userOverrides)) return false
     const override = userOverrides[actionId] ?? null
-    const fallback = actions[actionId].defaultHotkey
+    const fallback = defaultHotkeyOf(actionId)
     return override === null ? fallback !== null : fallback === null || !hotkeysEqual(override, fallback)
   }, [userOverrides])
 
@@ -208,7 +207,7 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
   }, [getHotkey])
 
   const setKeybinding = useCallback(async (actionId: ActionId, hotkey: string | null | undefined) => {
-    const defaultKey = actions[actionId].defaultHotkey
+    const defaultKey = defaultHotkeyOf(actionId)
     let change: KeybindingChange
     if (hotkey === undefined || (hotkey !== null && defaultKey !== null && hotkeysEqual(hotkey, defaultKey))) {
       // Picking the default again is a reset, so the file only lists real changes
@@ -252,9 +251,7 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
 
       // Check all actions for matching hotkey
       for (const [actionId, action] of Object.entries(actions)) {
-        const hotkey = actionId in overrides
-          ? overrides[actionId as ActionId] ?? null
-          : (action as ActionDefinition).defaultHotkey
+        const hotkey = effectiveHotkey(actionId as ActionId, overrides)
         if (!hotkey || !matchesHotkey(e, hotkey)) continue
 
         // Keys typed into the terminal belong to the shell

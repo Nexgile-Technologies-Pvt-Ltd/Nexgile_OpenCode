@@ -1,0 +1,241 @@
+/**
+ * SAG-08 (#413): the detached checkout of an agent job on the cloud runner. A check reads the code at a known commit
+ * without touching any checkout a thread or a person uses:
+ *
+ *   git -C <repositoryPath> fetch origin +<ref>:refs/nexgile/agent-jobs/<jobId>/head
+ *   git -C <repositoryPath> worktree add --detach <workspace root>/.agent-jobs/<jobId> <commit>
+ *
+ * The turn's session works in that folder; after the turn (success, failure, cancel or timeout) the worktree is
+ * removed with `git worktree remove --force` and the temporary refs deleted. A runner stopped during a turn leaves both
+ * behind: the next checkout job removes every `.agent-jobs` folder and temporary ref of a job not running.
+ *
+ * Input checks first (`specAgentCheckoutProblem`, and `repositoryPath` must be one of the runner's connected
+ * checkouts): a request that fails them ends `ref_not_found` before any `git` process of the job starts. A repository
+ * the runner does not have or has not cloned (connected to the project after its agent workspace was made, before the
+ * runner's next heartbeat) first makes the runner read its connected list again and clone what is new (`refresh`),
+ * once. Every `git` call gets its arguments as an array (the runner's `spawnCodeIndexGit`: no shell, hooks off, no
+ * prompt). With `diffBase` (SAG-06) the base branch is fetched too and the changed files since the merge base are
+ * summarised for `{{DIFF_STAT}}`.
+ *
+ * Errors carry short codes only, never Git's text (it can hold paths or a remote's message).
+ */
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import {
+  escapeUntrustedData,
+  specAgentCheckoutProblem,
+  SPEC_AGENT_DIFF_MAX_FILES_DEFAULT,
+  type SpecAgentCheckoutError,
+  type SpecAgentCheckoutRequest,
+} from '@nexgile/shared/specs'
+import type { CodeIndexGit } from './repo-code-indexes.ts'
+
+/** The folder of the jobs' worktrees, inside the workspace root (beside the checkouts, never inside one). */
+export const AGENT_JOB_CHECKOUT_FOLDER = '.agent-jobs'
+/** The temporary refs' namespace in each clone: `<prefix><jobId>/head` and, with `diffBase`, `<prefix><jobId>/base`. */
+export const AGENT_JOB_REF_PREFIX = 'refs/nexgile/agent-jobs/'
+
+const FETCH_TIMEOUT_MS = 90_000
+const WORKTREE_TIMEOUT_MS = 120_000
+const LOCAL_TIMEOUT_MS = 30_000
+
+export interface AgentJobCheckoutDeps {
+  /** `NEXGILE_WORKSPACE_ROOT`: the checkouts live below it, the jobs' worktrees in `<root>/.agent-jobs`. */
+  workspaceRoot: string
+  /** RUN-03's connected checkouts (their `mountPath`). */
+  repositories(): ReadonlyArray<{ path: string }>
+  /**
+   * RUN-03: read the connected list again and clone what is new; resolves when that sync ended. Asked once when a
+   * job names a repository the runner does not have, or has not cloned. Absent: no second look.
+   */
+  refresh?(): Promise<void>
+  git: CodeIndexGit
+  log?: (message: string) => void
+}
+
+export type PreparedAgentJobCheckout =
+  | { ok: true; path: string; repositoryPath: string; commit: string; diffStat?: string }
+  | { ok: false; error: SpecAgentCheckoutError; detail: string }
+
+export function agentJobCheckoutPath(workspaceRoot: string, jobId: string): string {
+  return join(workspaceRoot, AGENT_JOB_CHECKOUT_FOLDER, jobId)
+}
+
+const tempRef = (jobId: string) => `${AGENT_JOB_REF_PREFIX}${jobId}/head`
+const baseRef = (jobId: string) => `${AGENT_JOB_REF_PREFIX}${jobId}/base`
+const COMMIT = /^[0-9a-f]{40,64}$/
+
+function realPathOf(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+/** The connected checkout `repositoryPath` names (compared as real paths), or null. */
+export function connectedRepositoryOf(deps: Pick<AgentJobCheckoutDeps, 'repositories'>, repositoryPath: string): string | null {
+  if (!repositoryPath.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(repositoryPath)) return null
+  const wanted = resolve(repositoryPath)
+  for (const r of deps.repositories()) {
+    const path = resolve(r.path)
+    if (path === wanted || realPathOf(path) === realPathOf(wanted)) return path
+  }
+  return null
+}
+
+/** `ref_not_found` when the remote has no such ref, else `fetch_failed`: a code, never Git's text. */
+function fetchError(stderr: string): SpecAgentCheckoutError {
+  return /couldn't find remote ref|not our ref|no such ref|unknown revision|invalid refspec/i.test(stderr) ? 'ref_not_found' : 'fetch_failed'
+}
+
+/** A path from Git's output as a line of the summary: no control character (a name cannot forge a line), no data tag. */
+function safePath(path: string): string {
+  return escapeUntrustedData(path.replace(/[\u0000-\u001f\u007f]/g, '?'))
+}
+
+/**
+ * SAG-06's diff summary: `git diff --name-status` and `git diff --numstat` from the merge base to the commit (two
+ * commands: given both options, Git prints only the name-status list), at most `maxFiles` files.
+ */
+async function diffSummary(git: CodeIndexGit, repo: string, mergeBase: string, commit: string, base: string, ref: string, maxFiles: number): Promise<string | null> {
+  const names = await git(['-C', repo, 'diff', '--name-status', '--no-renames', '-z', mergeBase, commit], { timeoutMs: LOCAL_TIMEOUT_MS, maxStdoutBytes: 16 * 1024 * 1024 })
+  const counts = await git(['-C', repo, 'diff', '--numstat', '--no-renames', '-z', mergeBase, commit], { timeoutMs: LOCAL_TIMEOUT_MS, maxStdoutBytes: 16 * 1024 * 1024 })
+  if (names.code !== 0 || counts.code !== 0) return null
+  const files: Array<{ status: string; path: string }> = []
+  const n = names.stdout.split('\0')
+  for (let i = 0; i + 1 < n.length; i += 2) if (n[i]) files.push({ status: n[i]!, path: n[i + 1]! })
+  const lines = new Map<string, string>()
+  for (const entry of counts.stdout.split('\0')) {
+    const m = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(entry)
+    if (m) lines.set(m[3]!, m[1] === '-' ? 'binary' : `+${m[1]} -${m[2]}`)
+  }
+  const shown = files.slice(0, maxFiles)
+  const out = [
+    `${files.length} file${files.length === 1 ? '' : 's'} changed between ${safePath(base)} (merge base ${mergeBase.slice(0, 12)}) and ${safePath(ref)} (${commit.slice(0, 12)}).`,
+    ...shown.map((f) => `${f.status}\t${safePath(f.path)}\t${lines.get(f.path) ?? ''}`.trimEnd()),
+  ]
+  if (files.length > shown.length) out.push(`The check covered the first ${shown.length} of ${files.length} changed files.`)
+  return out.join('\n')
+}
+
+/**
+ * Removes the job's worktree and temporary refs (after its turn, and before a retry of the same job makes them again).
+ * Never throws: what cannot be removed is left to the next sweep, and logged by code.
+ */
+export async function removeAgentJobCheckout(deps: AgentJobCheckoutDeps, jobId: string, repositoryPath: string): Promise<void> {
+  const path = agentJobCheckoutPath(deps.workspaceRoot, jobId)
+  if (existsSync(path)) {
+    const removed = await deps.git(['-C', repositoryPath, 'worktree', 'remove', '--force', '--force', '--', path], { timeoutMs: LOCAL_TIMEOUT_MS })
+    if (removed.code !== 0 || existsSync(path)) {
+      try {
+        rmSync(path, { recursive: true, force: true })
+      } catch {
+        deps.log?.(`SPECS_AGENT_JOB: job ${jobId} checkout folder not removed`)
+      }
+    }
+  }
+  await deps.git(['-C', repositoryPath, 'worktree', 'prune'], { timeoutMs: LOCAL_TIMEOUT_MS })
+  for (const ref of [tempRef(jobId), baseRef(jobId)]) {
+    await deps.git(['-C', repositoryPath, 'update-ref', '-d', ref], { timeoutMs: LOCAL_TIMEOUT_MS })
+  }
+}
+
+/**
+ * Removes what earlier jobs left (a runner stopped during a turn): every folder of `.agent-jobs` and every temporary
+ * ref of a job not in `active`, in each connected checkout. Returns how many folders and refs went.
+ */
+export async function sweepAgentJobCheckouts(deps: AgentJobCheckoutDeps, active: ReadonlySet<string>): Promise<number> {
+  let removed = 0
+  const folder = join(deps.workspaceRoot, AGENT_JOB_CHECKOUT_FOLDER)
+  let entries: string[] = []
+  try {
+    entries = existsSync(folder) ? readdirSync(folder) : []
+  } catch {
+    entries = []
+  }
+  for (const name of entries) {
+    if (active.has(name)) continue
+    try {
+      rmSync(join(folder, name), { recursive: true, force: true })
+      removed++
+    } catch {
+      deps.log?.('SPECS_AGENT_JOB: a stale checkout folder was not removed')
+    }
+  }
+  for (const r of deps.repositories()) {
+    const repo = resolve(r.path)
+    if (!existsSync(join(repo, '.git'))) continue
+    await deps.git(['-C', repo, 'worktree', 'prune'], { timeoutMs: LOCAL_TIMEOUT_MS })
+    const refs = await deps.git(['-C', repo, 'for-each-ref', '--format=%(refname)', AGENT_JOB_REF_PREFIX], { timeoutMs: LOCAL_TIMEOUT_MS })
+    if (refs.code !== 0) continue
+    for (const ref of refs.stdout.split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const job = ref.slice(AGENT_JOB_REF_PREFIX.length).split('/')[0] ?? ''
+      if (!ref.startsWith(AGENT_JOB_REF_PREFIX) || active.has(job)) continue
+      if ((await deps.git(['-C', repo, 'update-ref', '-d', ref], { timeoutMs: LOCAL_TIMEOUT_MS })).code === 0) removed++
+    }
+  }
+  return removed
+}
+
+/**
+ * Makes the job's detached checkout. The checks of the request run first, with no `git` process; then what earlier
+ * jobs left is swept, the ref (and `diffBase`) fetched into the temporary refs, and the worktree added at the commit.
+ */
+export async function prepareAgentJobCheckout(
+  deps: AgentJobCheckoutDeps,
+  jobId: string,
+  req: SpecAgentCheckoutRequest,
+  active: ReadonlySet<string> = new Set(),
+): Promise<PreparedAgentJobCheckout> {
+  const problem = specAgentCheckoutProblem(req)
+  if (problem) return { ok: false, error: 'ref_not_found', detail: `invalid_${problem}` }
+  let repo = connectedRepositoryOf(deps, req.repositoryPath)
+  if ((!repo || !existsSync(join(repo, '.git'))) && deps.refresh) {
+    // connected since the runner last read its list (SAG-01 follow-up): read it again, clone, look once more
+    try {
+      await deps.refresh()
+    } catch {
+      deps.log?.('SPECS_AGENT_JOB: the connected repositories could not be read again')
+    }
+    repo = connectedRepositoryOf(deps, req.repositoryPath)
+  }
+  if (!repo) return { ok: false, error: 'ref_not_found', detail: 'unknown_repository' }
+  if (!existsSync(join(repo, '.git'))) return { ok: false, error: 'ref_not_found', detail: 'no_clone' }
+  const path = agentJobCheckoutPath(deps.workspaceRoot, jobId)
+
+  await sweepAgentJobCheckouts(deps, new Set([...active, jobId]))
+  // A retry of the same job (platform-api's queue delivers at least once) starts from nothing
+  await removeAgentJobCheckout(deps, jobId, repo)
+
+  const fail = async (error: SpecAgentCheckoutError, detail: string): Promise<PreparedAgentJobCheckout> => {
+    await removeAgentJobCheckout(deps, jobId, repo)
+    return { ok: false, error, detail }
+  }
+  const fetched = await deps.git(['-C', repo, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', `+${req.ref}:${tempRef(jobId)}`], { timeoutMs: FETCH_TIMEOUT_MS })
+  if (fetched.code !== 0) return fail(fetchError(fetched.stderr), fetched.timedOut ? 'fetch_timeout' : 'fetch')
+  const head = await deps.git(['-C', repo, 'rev-parse', '--verify', '--quiet', `${tempRef(jobId)}^{commit}`], { timeoutMs: LOCAL_TIMEOUT_MS })
+  const commit = head.stdout.trim()
+  if (head.code !== 0 || !COMMIT.test(commit)) return fail('ref_not_found', 'no_commit')
+
+  let diffStat: string | undefined
+  if (req.diffBase !== undefined) {
+    const base = await deps.git(['-C', repo, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', `+refs/heads/${req.diffBase}:${baseRef(jobId)}`], { timeoutMs: FETCH_TIMEOUT_MS })
+    if (base.code !== 0) return fail(fetchError(base.stderr), base.timedOut ? 'base_fetch_timeout' : 'base_fetch')
+    const mb = await deps.git(['-C', repo, 'merge-base', baseRef(jobId), commit], { timeoutMs: LOCAL_TIMEOUT_MS })
+    const mergeBase = mb.stdout.trim()
+    if (mb.code !== 0 || !COMMIT.test(mergeBase)) return fail('ref_not_found', 'no_merge_base')
+    const summary = await diffSummary(deps.git, repo, mergeBase, commit, req.diffBase, req.ref, req.maxFiles ?? SPEC_AGENT_DIFF_MAX_FILES_DEFAULT)
+    if (summary === null) return fail('fetch_failed', 'diff')
+    diffStat = summary
+  }
+
+  try {
+    mkdirSync(join(deps.workspaceRoot, AGENT_JOB_CHECKOUT_FOLDER), { recursive: true })
+  } catch {
+    return fail('fetch_failed', 'folder')
+  }
+  const added = await deps.git(['-C', repo, 'worktree', 'add', '--detach', '--force', '--', path, commit], { timeoutMs: WORKTREE_TIMEOUT_MS })
+  if (added.code !== 0 || !existsSync(path)) return fail('fetch_failed', added.timedOut ? 'worktree_timeout' : 'worktree')
+  return { ok: true, path, repositoryPath: repo, commit, ...(diffStat !== undefined ? { diffStat } : {}) }
+}

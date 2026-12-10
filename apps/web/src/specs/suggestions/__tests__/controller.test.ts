@@ -1,0 +1,139 @@
+/**
+ * SPC-04's Suggesting controller as SPC-03's page uses it: a writer's marks are registered with
+ * `specs.suggestions.register`, a commenter's draft is created with `specs.suggestions.create` and an
+ * Idempotency-Key, refusals are said through `ctx.notify`, and turning it off gives the editor back.
+ */
+import { describe, expect, test } from 'bun:test'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { ySyncPlugin } from '@tiptap/y-tiptap'
+import { N, SPEC_COLLAB_FIELD, specSchema, suggestionsIn, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
+import { createSuggestModeController, REFUSAL_KEYS, UNREGISTERED_STORAGE_PREFIX } from '../controller'
+import { draftsOf } from '../suggest-remote'
+import { fakeEditor, settle } from './fake-editor'
+
+const KIND: SpecDocumentKind = 'design'
+const ORG = '01a2273d-97a2-7000-9e62-0000000000b1'
+const DOC = '01a2273d-97a2-7000-9e62-0000000000b2'
+const USER = '01a2273d-97a2-7000-9e62-0000000000b3'
+const MD = '# Design\n\nThe session expires after 15 minutes.\n'
+const messages = LOCALE_REGISTRY.en.messages as Record<string, string>
+
+function bound() {
+  const ydoc = yjsAdapter.fromMarkdown(MD, KIND)
+  return EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
+}
+
+/** The position of `text` in the document. */
+function at(state: EditorState, text: string): number {
+  let found = -1
+  state.doc.descendants((node, p) => {
+    if (found < 0 && node.isText && node.text!.includes(text)) found = p + node.text!.indexOf(text)
+    return found < 0
+  })
+  return found
+}
+
+function client(mine: string[] = []) {
+  const calls: Array<{ id: string; input: Record<string, unknown>; opts?: Record<string, unknown> }> = []
+  return {
+    calls,
+    call: (async (id: string, input: Record<string, unknown>, opts?: Record<string, unknown>) => {
+      calls.push({ id, input, ...(opts ? { opts } : {}) })
+      if (id === 'specs.suggestions.list') return { items: mine.map((sid) => ({ id: sid, source: 'person', authorUserId: USER, updatedAt: 'x' })), nextCursor: null }
+      if (id === 'specs.suggestions.create') return { id: 'created1' }
+      return {}
+    }) as never,
+  }
+}
+
+// the page keeps one records store per document: each test opens its own document
+let docs = 0
+const ctx = (access: 'write' | 'read', notes: string[], documentId = DOC) => ({ orgId: ORG, documentId, kind: KIND, access, userId: USER, t: (k: string) => k, notify: (k: string) => void notes.push(k) })
+
+describe('createSuggestModeController', () => {
+  test('a writer: marks in the document, the record registered once; refusals said; off gives the editor back', async () => {
+    const c = client()
+    const notes: string[] = []
+    const controller = createSuggestModeController({ client: c, storage: null, target: null })
+    const { editor, view } = fakeEditor(bound())
+    const dispatch = view.props.dispatchTransaction
+    controller.enable(editor as never, ctx('write', notes))
+    const pos = at(view.state, ' minutes')
+    view.dispatch(view.state.tr.insertText('x', pos))
+    view.dispatch(view.state.tr.insertText('y', pos + 1))
+    await settle()
+    const registers = c.calls.filter((x) => x.id === 'specs.suggestions.register')
+    expect(registers).toHaveLength(1)
+    const id = (registers[0]!.input.body as { id: string }).id
+    expect(registers[0]!.input).toMatchObject({ params: { orgId: ORG, documentId: DOC }, body: { id, kind: 'insert' } })
+    expect(suggestionsIn(view.state.doc).get(id)?.inserted).toBe('xy')
+    view.dispatch(view.state.tr.addMark(pos, pos + 1, view.state.schema.marks[N.bold]!.create()))
+    expect(notes).toEqual([REFUSAL_KEYS.formatting])
+    controller.disable(editor as never)
+    expect(view.props.dispatchTransaction).toBe(dispatch)
+    for (const key of Object.values(REFUSAL_KEYS)) expect(messages[key]).toBeString()
+  })
+
+  test('a writer’s earlier pending insertion is theirs to remove', async () => {
+    const c = client(['earlier'])
+    const controller = createSuggestModeController({ client: c, storage: null, target: null })
+    const state = bound()
+    const pos = at(state, ' minutes')
+    const tr = state.tr.insertText('old', pos).addMark(pos, pos + 3, state.schema.marks[N.suggestionInsert]!.create({ suggestionId: 'earlier' }))
+    const { editor, view } = fakeEditor(state.apply(tr))
+    controller.enable(editor as never, ctx('write', [], `01a2273d-97a2-7000-9e62-0000000000c${++docs}`))
+    await settle()
+    view.dispatch(view.state.tr.delete(pos, pos + 3))
+    expect(suggestionsIn(view.state.doc).size).toBe(0)
+    expect(view.state.doc.textContent).toBe(state.doc.textContent)
+  })
+
+  test('a commenter: drafts, created through the API with an Idempotency-Key; nothing in the shared document', async () => {
+    const c = client()
+    const controller = createSuggestModeController({ client: c, storage: null, target: null })
+    const { editor, view } = fakeEditor(bound())
+    controller.enable(editor as never, ctx('read', []))
+    const doc = view.state.doc
+    let from = -1
+    doc.descendants((node, p) => {
+      if (from < 0 && node.isText && node.text!.includes('15 minutes')) from = p + node.text!.indexOf('15 minutes')
+      return from < 0
+    })
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, from, from + 10)))
+    const plugin = view.state.plugins.find((p) => (p as unknown as { key: string }).key.startsWith('specSuggestRemote'))!
+    ;(plugin.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, from, from + 10, '30 minutes')
+    ;(plugin.props as { handleDOMEvents: { blur: (v: unknown) => boolean } }).handleDOMEvents.blur(view)
+    await settle()
+    const create = c.calls.find((x) => x.id === 'specs.suggestions.create')!
+    expect(create.input).toMatchObject({ params: { orgId: ORG, documentId: DOC }, body: { kind: 'replace', text: '30 minutes', anchor: { quote: { exact: '15 minutes' } } } })
+    expect(typeof (create.opts as { idempotencyKey?: string }).idempotencyKey).toBe('string')
+    expect(view.state.doc.eq(doc)).toBe(true)
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'created1' }])
+    controller.disable(editor as never)
+    expect(draftsOf(view.state)).toEqual([])
+  })
+
+  test('a writer’s unregistered ids wait in storage per person and document', async () => {
+    const items = new Map<string, string>()
+    const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) }
+    let offline = true
+    const failing = {
+      call: (async (id: string) => {
+        if (id === 'specs.suggestions.register' && offline) throw Object.assign(new Error('x'), { status: 0, code: 'network' })
+        return { items: [], nextCursor: null }
+      }) as never,
+    }
+    const controller = createSuggestModeController({ client: failing, storage, target: null })
+    const { editor, view } = fakeEditor(bound())
+    controller.enable(editor as never, ctx('write', []))
+    view.dispatch(view.state.tr.insertText('x', 5))
+    await settle()
+    const stored = items.get(`${UNREGISTERED_STORAGE_PREFIX}${USER}.${DOC}`)
+    expect(JSON.parse(stored!)).toHaveLength(1)
+    // The registrar retries for the page's life: back online, its next retry empties the queue and it stops, so it
+    // does not go on failing through the test files that run after this one
+    offline = false
+    controller.disable(editor as never)
+  })
+})

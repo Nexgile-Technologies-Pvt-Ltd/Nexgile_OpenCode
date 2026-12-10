@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import {
+  isMergeRequestUrl,
   isPrAddress,
   isThreadPrButton,
   prBaseBranch,
@@ -14,6 +15,7 @@ import {
   threadPrBody,
   threadPrButtons,
   threadPrInstruction,
+  threadPrLabelKeys,
   threadPrStatusKeys,
   threadPullRequestRules,
 } from '../pull-requests.ts'
@@ -67,6 +69,16 @@ describe('threadPullRequestRules', () => {
     const custom = threadPullRequestRules({ ...where, landing: 'custom', landingPrompt: 'Open draft PRs.\nLabel them wip.' })
     expect(custom).toContain('  > Open draft PRs.\n  > Label them wip.')
     expect(custom).toContain('whatever it says, never merge a pull request on your own')
+  })
+
+  it('HND-02: with a title prefix, the gh command and a rule say the PR title starts with it; without one, nothing changes', () => {
+    const rules = threadPullRequestRules({ ...where, landing: 'pr', titlePrefix: 'NEX-12: ' })
+    expect(rules).toContain('--title "NEX-12: <what it changes>"')
+    expect(rules).toContain('- The title of every pull request you open starts with "NEX-12: ", as your task says.')
+    expect(rules).toContain('Never merge a pull request on your own')
+    const plain = threadPullRequestRules({ ...where, landing: 'pr' })
+    expect(plain).toContain('--title "<what it changes>"')
+    expect(plain).not.toContain('The title of every pull request')
   })
 
   it('repeats every landing but "only when I ask" as the reminder', () => {
@@ -157,5 +169,97 @@ describe('the PR card', () => {
   it('writes the Create PR body from the last report', () => {
     const body = threadPrBody({ title: 'Fix login', lastReport: { at: 'x', report: { outcome: 'finished', summary: 'Login works again.', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } } })
     expect(body).toBe('Login works again.\n\nOpened by Nexgile OpenCode from the thread "Fix login".')
+  })
+
+  it('HND-02: a work item thread\'s Create PR body names the item before the "Opened by" line', () => {
+    const body = threadPrBody({
+      title: 'NEX-12: Fix login',
+      workItem: { id: 'wi_1', key: 'NEX-12', url: 'https://app.example.test/items/NEX-12', runId: 'run_1' },
+      lastReport: { at: 'x', report: { outcome: 'finished', summary: 'Login works again.', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } },
+    })
+    expect(body).toBe('Login works again.\n\nWork item: [NEX-12](https://app.example.test/items/NEX-12)\n\nOpened by Nexgile OpenCode from the thread "NEX-12: Fix login".')
+  })
+})
+
+describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud runner)', () => {
+  const branch = 'nexgile/thread-1/fix-login'
+  const MR = 'https://gitlab.example.com/acme/platform/api/-/merge_requests/12'
+
+  it('the rules: push only, no gh or glab; with "Open a pull request" it is opened when the turn ends; Merge it is the app\'s', () => {
+    const rules = threadPullRequestRules({ branch, base: 'origin/main', landing: 'pr', requests: 'host' })
+    expect(rules).toContain(`merge request from \`${branch}\` into \`main\` on this repository's GitLab`)
+    expect(rules).toContain('there is no `gh` or `glab` for it here')
+    expect(rules).toContain(`push with \`git push -u origin ${branch}\`, as a command of its own: when your turn ends with your branch pushed, the merge request is opened from it`)
+    expect(rules).toContain('The person merges it with Merge it on your card; the app does it, never you.')
+    expect(rules).not.toMatch(/gh pr (create|merge)/)
+    // Without requests: the GitHub rules, as before
+    expect(threadPullRequestRules({ branch, base: 'origin/main', landing: 'pr' })).toContain('gh pr create')
+  })
+
+  it('the other landings: push, and the person opens it with Create PR', () => {
+    expect(threadPullRequestRules({ branch, base: 'origin/main', landing: 'push_branch', requests: 'host' })).toContain('The person opens a merge request from it with Create PR on your card.')
+    const asked = threadPullRequestRules({ branch, base: 'origin/main', landing: 'pr_when_asked', requests: 'host' })
+    expect(asked).toContain('commit it on your branch without pushing it')
+    expect(asked).toContain('they open the merge request from your branch with Create PR on your card')
+    const custom = threadPullRequestRules({ branch, base: 'origin/develop', landing: 'custom', landingPrompt: 'Ask Sam first.\nThen push.', requests: 'host' })
+    expect(custom).toContain('  > Ask Sam first.\n  > Then push.')
+    expect(custom).toContain('into `develop`')
+    expect(custom).toContain('Where it asks for a merge request, push your branch: the person opens it with Create PR on your card.')
+  })
+
+  it('the landing reminder for "Open a pull request" says the merge request is opened at turn end; the others are unchanged', () => {
+    expect(threadLandingReminder({ landing: 'pr', requests: 'host' })).toContain('the merge request is opened from it when your turn ends')
+    expect(threadLandingReminder({ landing: 'push_branch', requests: 'host' })).toBe(threadLandingReminder({ landing: 'push_branch' }))
+    expect(threadLandingReminder({ landing: 'pr_when_asked', requests: 'host' })).toBeUndefined()
+  })
+
+  it('the first message carries the host rules', () => {
+    const message = buildThreadFirstMessage({
+      projectName: 'Shop', title: 'Fix login', task: 'Fix the login form', by: 'person',
+      worktree: { branch, base: 'origin/main', trailer: 'Nexgile-Thread: 1/2' },
+      landing: { landing: 'pr', requests: 'host' },
+    } as never)
+    expect(message).toContain('there is no `gh` or `glab` for it here')
+    expect(message).not.toContain('gh pr create')
+  })
+
+  it('the buttons\' instructions name !N and no gh; Merge it sends nothing (the app merges)', () => {
+    for (const action of ['resolve_conflicts', 'fix_ci', 'address_comments'] as const) {
+      const text = threadPrInstruction(action, { number: 12 }, 'origin/main', 'host')!
+      expect(text).toContain('merge request !12')
+      expect(text).not.toMatch(/\bgh\b/)
+    }
+    expect(threadPrInstruction('resolve_conflicts', { number: 12 }, 'origin/main', 'host')).toContain('Never rebase or force-push.')
+    expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'host')).toBeUndefined()
+    expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main')).toContain('gh pr merge 12')
+  })
+
+  it('a merge request\'s address: its project path, opened from a card only over https without dot segments', () => {
+    expect(isMergeRequestUrl(MR)).toBe(true)
+    expect(isMergeRequestUrl(`${MR}#note_4`)).toBe(true)
+    expect(isMergeRequestUrl('https://gitlab.example.com/acme/api/-/merge_requests/x')).toBe(false)
+    expect(isMergeRequestUrl('https://github.com/acme/shop/pull/7')).toBe(false)
+    expect(prRepoOf(MR)).toBe('acme/platform/api')
+    expect(prRepoOf('https://git.example.com:8443/gitlab/team/app/-/merge_requests/3')).toBe('gitlab/team/app')
+    expect(isPrAddress(MR)).toBe(true)
+    expect(isPrAddress(MR.replace('https:', 'http:'))).toBe(false)
+    expect(isPrAddress('https://gitlab.example.com/acme/../x/-/merge_requests/1')).toBe(false)
+    expect(isPrAddress('https://gitlab.example.com/acme/./x/-/merge_requests/1')).toBe(false)
+    expect(isPrAddress('javascript://gitlab.example.com/a/b/-/merge_requests/1')).toBe(false)
+  })
+
+  it('the card names a merge request !12 and a pull request #12, in English as shipped', () => {
+    const text = (key: string, values: Record<string, string | number>) =>
+      (en as Record<string, string>)[key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
+    const named = (url: string | undefined) => {
+      const keys = threadPrLabelKeys(url)
+      return { badge: text(keys.badge, { pr: 12, badge: 'Checks failing' }), title: text(keys.title, { pr: 12 }) }
+    }
+    expect(named(MR)).toEqual({ badge: '!12 Checks failing', title: 'Merge request !12' })
+    expect(named('https://gitlab.example.com/gitlab/acme/api/-/merge_requests/12/diffs')).toEqual({ badge: '!12 Checks failing', title: 'Merge request !12' })
+    expect(named('https://github.com/acme/shop/pull/12')).toEqual({ badge: '#12 Checks failing', title: 'Pull request #12' })
+    expect(named(undefined)).toEqual({ badge: '#12 Checks failing', title: 'Pull request #12' })
+    // A GitLab issue is not a merge request
+    expect(named('https://gitlab.example.com/acme/api/-/issues/12').title).toBe('Pull request #12')
   })
 })

@@ -44,15 +44,18 @@ beforeAll(() => {
 afterAll(() => { server?.stop(true) })
 
 /** Runs the script (asynchronously: the release server lives in this process). */
-async function install(args: string[], opts: { yq?: string } = {}): Promise<{ exitCode: number; output: string; home: string }> {
+async function install(args: string[], opts: { yq?: string; ldconfig?: string } = {}): Promise<{ exitCode: number; output: string; home: string }> {
   const home = mkdtempSync(join(tmpdir(), 'nexgile-install-'))
   let path = process.env.PATH ?? '/usr/bin:/bin'
-  if (opts.yq !== undefined) {
-    // A stand-in `yq` ahead of any real one
+  const fakes = Object.entries({ yq: opts.yq, ldconfig: opts.ldconfig }).filter((e): e is [string, string] => e[1] !== undefined)
+  if (fakes.length) {
+    // Stand-ins ahead of any real ones
     const bin = join(home, 'fake-bin')
     mkdirSync(bin)
-    writeFileSync(join(bin, 'yq'), opts.yq)
-    chmodSync(join(bin, 'yq'), 0o755)
+    for (const [name, body] of fakes) {
+      writeFileSync(join(bin, name), body)
+      chmodSync(join(bin, name), 0o755)
+    }
     path = `${bin}:${path}`
   }
   const run = Bun.spawn(['bash', SCRIPT, ...args], {
@@ -114,6 +117,33 @@ describe.skipIf(!linuxX64)('install-app.sh', () => {
       }
     }, 30_000)
   }
+
+  // The AppImage needs FUSE 2's library (installing.md "Linux"). The script used to look for `fusermount` and to
+  // suggest `sudo apt install fuse libfuse2`: Ubuntu 22.04 and later have fuse3's fusermount3 only, and there the
+  // `fuse` package replaces fuse3, which the desktop depends on (found by DSK-09's walk of the guide).
+  it('without libfuse.so.2 names the guide\'s FUSE 2 packages and --appimage-extract-and-run, never the fuse package', async () => {
+    const { exitCode, output, home } = await install(['v0.15.7'], { ldconfig: '#!/bin/sh\necho "3 libs found in cache"\n' })
+    try {
+      expect(exitCode).toBe(0)
+      expect(output).toContain('FUSE 2 (libfuse.so.2) not found')
+      for (const pkg of ['sudo apt install libfuse2t64', 'sudo apt install libfuse2', 'sudo dnf install fuse-libs', 'sudo pacman -S fuse2']) expect(output).toContain(pkg)
+      expect(output).toContain(`${join(home, '.nexgile-opencode', 'app', APPIMAGE)} --appimage-extract-and-run`)
+      expect(output).not.toMatch(/install fuse |install fuse$/m)
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('with libfuse.so.2 installed says nothing about FUSE, whatever fusermount there is', async () => {
+    const ldconfig = '#!/bin/sh\necho "\tlibfuse.so.2 (libc6,x86-64) => /lib/x86_64-linux-gnu/libfuse.so.2"\n'
+    const { exitCode, output, home } = await install(['v0.15.7'], { ldconfig })
+    try {
+      expect(exitCode).toBe(0)
+      expect(output).not.toContain('FUSE')
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 30_000)
 
   it('stops on an unknown version without installing anything', async () => {
     const { exitCode, output, home } = await install(['9.9.9'])

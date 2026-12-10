@@ -175,7 +175,7 @@ describe('notifications.unsubscribe', () => {
   test('digest scope turns off every batched type; all scope suppresses the address until the person turns an email back on', async () => {
     const admin = ctx.members.A.admin
     expect((await oneClick(tokenFor(admin, 'digest'))).status).toBe(200)
-    expect((await emailSwitches(admin)).map((r) => r.type)).toEqual(['member.joined', 'thread.finished', 'thread.turn_finished'])
+    expect((await emailSwitches(admin)).map((r) => r.type)).toEqual(['member.joined', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'thread.finished', 'thread.turn_finished'])
     expect((await oneClick(tokenFor(admin, 'all'))).status).toBe(200)
     const hash = addressHash(admin.email)
     expect((await w.t.admin`select reason from email_suppressions where address_hash = ${hash}`) as unknown).toEqual([{ reason: 'unsubscribed_all' }])

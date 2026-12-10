@@ -1,0 +1,691 @@
+/**
+ * The agent job dispatcher (SAG-01 step 5), in the worker role. Jobs reach it through PLT-02's queue (the payload
+ * holds ids only), never through a scan of `agent_jobs` (row-level security would hide other organisations' rows):
+ *
+ * - `specs.agent_job.dispatch` (`{ jobId }`, dedupe key `agent-job:<jobId>`, 4 attempts): in the job's organisation it
+ *   locks the row and does nothing unless it is `queued` (a job PLT-02's sweeper put back runs twice without a second
+ *   runner call). With `specs.agent_drafting` off the job ends `refused` / `feature_disabled` with no runner call.
+ *   Under the organisation's agent-jobs lock it counts the jobs `dispatched` or `running`: at
+ *   `SPECS_AGENT_ORG_CONCURRENT_JOBS` the job stays `queued` and the same kind is enqueued again 10 seconds later
+ *   (`agent-job:<jobId>:<n>`). Otherwise it builds the prompt from the stored Markdown (pending suggestions excluded),
+ *   marks the job `dispatched` and enqueues its watchdog; then, outside the transaction, it finds or makes the
+ *   project's agent workspace (PLT-07's `createAgentWorkspace`, kept in `spec_projects.agent_workspace_id`; one made
+ *   earlier first takes the project's connected repositories when they changed, `setAgentWorkspaceRepositories`),
+ *   opens the `specs:agentJobFinished` subscription and calls `specs:runAgentJob` (PLT-15, `service: 'specs-agent'`,
+ *   acting for the person who asked or the automation; `wake` true, so a stopped runner is started). When the runner
+ *   answers, the job is `running` and the PLT-02 job completes; the wait goes on in this process (`waitForResult`).
+ * - A runner that cannot be reached puts the job back to `queued` and fails the PLT-02 job, which PLT-02 retries with
+ *   its backoff (`min(2^attempts × 10 s, 1 h)`); after the 4th attempt the job ends `failed` / `runner_unavailable`.
+ * - The wait reads the job's status every 2 seconds (a cancel stops the runner's turn) and the kill switch every 10
+ *   (off: the turn is stopped and the job ends `canceled` / `feature_disabled`). The answer becomes suggestions
+ *   through the kind's `onResult`; a failed turn ends with its code (`cost_limit`, `timeout`, `turn_failed`), and the
+ *   job keeps the model, tokens and cost.
+ * - `specs.agent_job.watchdog` (`timeoutMs + 60 s` after dispatch): a job still `dispatched` or `running` then (the
+ *   instance that waited for it restarted) ends `failed` / `lost`.
+ * - `specs.agent_job.retention` (daily): rows older than a year are deleted, organisation by organisation.
+ *
+ * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { AgentJobErrorCode } from '@nexgile/platform-client'
+import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
+import { ApiError } from '../../http/errors.ts'
+import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
+import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
+import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import type { RunnerServices } from '../../modules/runners/index.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { AgentJobTargetGone, registerDocumentJobKinds } from './document-kinds.ts'
+import { registerAgentCheckKinds } from './kinds/index.ts'
+import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
+import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from './runner-workspace.ts'
+import {
+  actingForOf,
+  agentJobKind,
+  agentJobsEnv,
+  DISPATCH_JOB,
+  DISPATCH_MAX_ATTEMPTS,
+  finishJob,
+  observeFinished,
+  RETENTION_JOB,
+  stopRunnerJob,
+  WATCHDOG_JOB,
+  type AgentJobOutcome,
+  type AgentJobRequestPlan,
+  type AgentJobsEnv,
+  type FinishInput,
+} from './service.ts'
+import { readJob, type AgentJobRow } from './store.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** A job over the concurrency limit is looked at again this much later. */
+export const CONCURRENCY_RETRY_MS = 10_000
+/** The watchdog ends a job this long after its timeout. */
+export const WATCHDOG_GRACE_MS = 60_000
+/** The in-process wait gives the runner's own timeout this much more before it gives up. */
+export const WAIT_GRACE_MS = 30_000
+/** Rows are kept this long (spend reports), then deleted. */
+export const RETENTION_DAYS = 365
+/** SAG-08: a check's report (customer content) is cleared this long after the job ended; its counts stay. */
+export const RESULT_RETENTION_DAYS = 90
+/** SAG-08: how long `specs:runAgentJob` may take to answer when the runner makes a checkout first. */
+export const CHECKOUT_CALL_TIMEOUT_MS = 300_000
+const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
+const RETENTION_BATCH = 500
+/** The project's agent workspace gets at most this many repositories (PLT-07's limit). */
+const AGENT_WORKSPACE_REPOSITORIES = 5
+
+const PUSH = 'specs:agentJobFinished'
+
+// ── waits in this process ───────────────────────────────────────────────────
+
+const waits = new Set<Promise<void>>()
+
+/** Resolves when every wait this process started has ended (tests, shutdown). */
+export async function agentJobWaitsIdle(): Promise<void> {
+  while (waits.size > 0) await Promise.allSettled([...waits])
+}
+
+/** Waits that run now in this process. */
+export const agentJobWaits = (): number => waits.size
+
+function track(p: Promise<void>): void {
+  waits.add(p)
+  void p.finally(() => waits.delete(p))
+}
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+
+/** Ends `jobId` in its own transaction when it is not final yet; returns the row it ended (for `observeFinished`). */
+async function endJob(env: AgentJobsEnv, orgId: string, jobId: string, f: FinishInput, opts: { onlyIf?: (job: AgentJobRow) => boolean } = {}): Promise<AgentJobRow | null> {
+  const row = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const job = await readJob(tx, jobId, { lock: true })
+      if (!job || job.finishedAt || (opts.onlyIf && !opts.onlyIf(job))) return null
+      return finishJob(env, tx, job, f)
+    },
+    { name: 'specs.agent_jobs.finish' },
+  )
+  if (row) observeFinished(env, row)
+  return row
+}
+
+/** Puts a dispatched job back to `queued` (its PLT-02 job will be tried again). */
+async function requeue(env: AgentJobsEnv, orgId: string, jobId: string): Promise<void> {
+  await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.agent_jobs.requeue')`update agent_jobs set status = 'queued', runner_session_id = null where id = ${jobId} and org_id = ${tx.orgId} and status = 'dispatched'`,
+    { name: 'specs.agent_jobs.requeue' },
+  )
+}
+
+/** The value of a `specs:agentJobFinished` push: `(workspaceId, result)` from a runner, or the result itself. */
+export function resultOfPush(value: unknown): SpecAgentJobResult | null {
+  const v = Array.isArray(value) ? value[value.length - 1] : value
+  if (!v || typeof v !== 'object') return null
+  const r = v as Partial<SpecAgentJobResult>
+  if (typeof r.jobId !== 'string' || typeof r.ok !== 'boolean' || !r.usage || typeof r.usage !== 'object') return null
+  return r as SpecAgentJobResult
+}
+
+const usageOf = (r: SpecAgentJobResult): NonNullable<FinishInput['usage']> => ({
+  ...(typeof r.usage.model === 'string' && r.usage.model ? { model: r.usage.model } : {}),
+  inputTokens: Number.isFinite(r.usage.inputTokens) ? r.usage.inputTokens : 0,
+  outputTokens: Number.isFinite(r.usage.outputTokens) ? r.usage.outputTokens : 0,
+  costUsd: Number.isFinite(r.usage.costUsd) ? r.usage.costUsd : 0,
+})
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0, ms)))
+
+// ── dispatch ────────────────────────────────────────────────────────────────
+
+interface Prepared {
+  job: AgentJobRow
+  plan: AgentJobRequestPlan
+  workspaceId: string | null
+  ownerUserId: string | null
+  /** `owner/name` of the project's repositories (SAG-07's code search). */
+  repositoryNames: string[]
+  repositoryIds: string[]
+  /** The repositories the project's agent workspace has now (empty without one). */
+  workspaceRepositoryIds: string[]
+}
+
+type PhaseOne = { kind: 'skip' } | { kind: 'requeued' } | { kind: 'ended'; row: AgentJobRow } | ({ kind: 'go' } & Prepared)
+
+export async function projectRunnerFacts(
+  tx: OrgTx,
+  projectId: string,
+): Promise<{ workspaceId: string | null; ownerUserId: string | null; repositoryIds: string[]; repositoryNames: string[]; workspaceRepositoryIds: string[] }> {
+  const [project] = await tx.named('specs.agent_jobs.project')<{ workspaceId: string | null; createdBy: string | null }>`
+    select agent_workspace_id as "workspaceId", created_by as "createdBy" from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
+  // The owner: the project's creator while still an owner, else its longest-standing owner.
+  const owners = await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
+    select user_id as "userId" from spec_project_members where org_id = ${tx.orgId} and project_id = ${projectId} and role = 'owner' order by created_at, user_id`
+  const ownerUserId = owners.find((o) => o.userId === project?.createdBy)?.userId ?? owners[0]?.userId ?? null
+  const repos = await tx.named('specs.agent_jobs.project_repositories')<{ id: string; fullName: string }>`
+    select c.git_repository_id as id, r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null order by c.created_at, c.id limit ${AGENT_WORKSPACE_REPOSITORIES}`
+  const workspaceId = project?.workspaceId ?? null
+  const held = workspaceId
+    ? await tx.named('specs.agent_jobs.workspace_repositories')<{ id: string }>`
+        select repository_id::text as id from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by position`
+    : []
+  return { workspaceId, ownerUserId, repositoryIds: repos.map((r) => r.id), repositoryNames: repos.map((r) => r.fullName), workspaceRepositoryIds: held.map((r) => r.id) }
+}
+
+/** Whether the project's agent workspace holds other repositories than the project's connected ones. */
+export function agentWorkspaceRepositoriesDiffer(facts: { repositoryIds: readonly string[]; workspaceRepositoryIds: readonly string[] }): boolean {
+  const want = new Set(facts.repositoryIds.map((id) => id.toLowerCase()))
+  const held = new Set(facts.workspaceRepositoryIds.map((id) => id.toLowerCase()))
+  return want.size !== held.size || [...want].some((id) => !held.has(id))
+}
+
+/**
+ * Give the project's agent workspace the project's connected repositories when they differ (a repository connected
+ * or disconnected after the workspace was made). A failure is logged and the job or turn goes on with what the
+ * workspace has: a check on a repository it lacks then ends as before (`checkout_failed`).
+ */
+export async function followProjectRepositories(
+  runners: Pick<RunnerServices, 'setAgentWorkspaceRepositories'>,
+  logger: Logger,
+  orgId: string,
+  workspaceId: string,
+  facts: { repositoryIds: readonly string[]; workspaceRepositoryIds: readonly string[] },
+  ids: Record<string, string>,
+): Promise<void> {
+  if (!agentWorkspaceRepositoriesDiffer(facts)) return
+  try {
+    const change = await runners.setAgentWorkspaceRepositories(orgId, workspaceId, facts.repositoryIds)
+    logger.info('The project agent workspace took the project\'s repositories', { event: 'specs.agent_workspace.repositories_changed', org_id: orgId, workspace_id: workspaceId, added: change.added.length, removed: change.removed.length, ...ids })
+  } catch (err) {
+    logger.warn('The project agent workspace could not take the project\'s repositories', { event: 'specs.agent_workspace.repositories_failed', org_id: orgId, workspace_id: workspaceId, detail: detailOf(err), ...ids })
+  }
+}
+
+async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const env = agentJobsEnv()
+  const jobId = String(payload.jobId ?? '')
+  const orgId = ctx.orgId
+  if (!orgId || !UUID.test(jobId)) {
+    ctx.log.warn('Agent job dispatch without a job', { event: 'specs.agent_job.dispatch_invalid' })
+    return
+  }
+  const wait = Number.isInteger(payload.wait) ? Number(payload.wait) : 0
+  const one: PhaseOne = await env.db.withOrg(
+    orgId,
+    async (tx): Promise<PhaseOne> => {
+      const job = await readJob(tx, jobId, { lock: true })
+      if (!job || job.status !== 'queued') return { kind: 'skip' }
+      const kind = agentJobKind(job.kind)
+      if (!kind) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'turn_failed', errorDetail: 'unknown_kind' }) }
+      if (!env.flagEnabled('specs.agent_drafting', { orgId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) })) {
+        return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'feature_disabled' }) }
+      }
+      if (!job.requestedBy) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'target_gone', errorDetail: 'requester_deleted' }) }
+      await lockOrgAgentJobs(tx)
+      if ((await activeRunningJobs(tx)) >= env.config.orgConcurrentJobs) {
+        const n = wait + 1
+        await ctx.queue.enqueue(
+          { kind: DISPATCH_JOB, payload: { jobId, wait: n }, dedupeKey: `agent-job:${jobId}:${n}`, maxAttempts: DISPATCH_MAX_ATTEMPTS, runAt: new Date(ctx.now().getTime() + CONCURRENCY_RETRY_MS) },
+          tx,
+        )
+        return { kind: 'requeued' }
+      }
+      const facts = await projectRunnerFacts(tx, job.projectId)
+      let plan: AgentJobRequestPlan
+      try {
+        plan = await kind.buildRequest(tx, job, { repositoryAvailable: facts.repositoryIds.length > 0 })
+      } catch (err) {
+        if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
+        throw err
+      }
+      await tx.named('specs.agent_jobs.dispatched')`update agent_jobs set status = 'dispatched' where id = ${job.id} and org_id = ${tx.orgId}`
+      const deadline = ctx.now().getTime() + env.config.jobTimeoutMs + WATCHDOG_GRACE_MS
+      await ctx.queue.enqueue(
+        { kind: WATCHDOG_JOB, payload: { jobId, deadline }, dedupeKey: `agent-job-watchdog:${jobId}:${wait}:${ctx.attempt}`, maxAttempts: 3, runAt: new Date(deadline) },
+        tx,
+      )
+      return { kind: 'go', job: { ...job, status: 'dispatched' }, plan, ...facts }
+    },
+    { name: 'specs.agent_jobs.dispatch' },
+  )
+  if (one.kind === 'ended') {
+    observeFinished(env, one.row)
+    if (one.row.status === 'refused') ctx.log.info('Agent job refused: the kill switch is off', { event: 'specs.agent_job.refused', job_id: jobId, org_id: orgId, limit: 'feature_disabled' })
+    return
+  }
+  if (one.kind !== 'go') return
+  await run(env, ctx, one)
+}
+
+/** Ends the job `runner_unavailable` on the last attempt, else puts it back and fails the PLT-02 job (retried with backoff). */
+async function unreachable(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, err: unknown, detail: string): Promise<void> {
+  const permanent = err instanceof ApiError || (err instanceof RunnerCallError && err.reason === 'refused')
+  if (permanent || ctx.attempt >= ctx.maxAttempts) {
+    await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: detail })
+    ctx.log.warn('Agent job: the runner could not be reached', { event: 'specs.agent_job.runner_unavailable', job_id: job.id, org_id: job.orgId, attempt: ctx.attempt, detail })
+    return
+  }
+  await requeue(env, job.orgId, job.id)
+  throw err
+}
+
+const detailOf = (err: unknown): string => {
+  if (err instanceof RunnerCallError) return `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200)
+  if (err instanceof ApiError) return err.code
+  return err instanceof Error ? err.name : 'error'
+}
+
+/**
+ * SAG-02: the knowledge snippets of a draft or refine job, searched as the person who asked in a transaction of its
+ * own (after the dispatch: a failed search must not undo it), and the file versions they quote kept in
+ * `agent_jobs.knowledge_used`. The kill switch off, no hit, or a search that fails: none, and the job goes on.
+ */
+async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Promise<SpecAgentKnowledgeSnippet[]> {
+  const input = p.plan.knowledgeSearch
+  if (!input || !env.searchKnowledge) return []
+  const search = env.searchKnowledge
+  try {
+    return await env.db.withOrg(
+      job.orgId,
+      async (tx) => {
+        const found = await search(tx, input)
+        if (found.used.length > 0) {
+          // an array is bound inside an object: Bun's driver sends a bare array as a PostgreSQL array
+          await tx.named('specs.agent_jobs.knowledge_used')`update agent_jobs set knowledge_used = ${{ used: found.used }}::jsonb -> 'used' where id = ${job.id} and org_id = ${tx.orgId}`
+        }
+        return found.snippets
+      },
+      { userId: input.viewerId, name: 'specs.agent_jobs.knowledge' },
+    )
+  } catch (err) {
+    env.logger.warn('Agent job: the knowledge search failed, the job goes on without it', { event: 'specs.agent_job.knowledge_search_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+    return []
+  }
+}
+
+/**
+ * SAG-07: passages of the project's code for a design target, searched in the agent workspace's index once the
+ * workspace runs (at most 5 hits and 6,000 characters). No index to use, no hit, or a search that fails: none, and
+ * the job goes on.
+ */
+async function codeOf(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, p: Prepared, actingFor: PlatformCallActingFor): Promise<SpecAgentCodeSnippet[]> {
+  const search = p.plan.codeSearch
+  if (!search || !env.searchCode || p.repositoryNames.length === 0) return []
+  try {
+    const hits = await env.searchCode({
+      orgId: job.orgId,
+      workspaceId,
+      repositories: p.repositoryNames,
+      query: search.query,
+      maxHits: SPEC_AGENT_CODE_SNIPPETS_MAX,
+      maxChars: SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS,
+      actingFor,
+    })
+    return hits ?? []
+  } catch (err) {
+    env.logger.warn('Agent job: the code search failed, the job goes on without code', { event: 'specs.agent_job.code_search_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+    return []
+  }
+}
+
+/**
+ * SAG-06: the plan's `prepare` (the prompt made outside the transaction). Null when the job ended or was put back (then
+ * the PLT-02 job is failed, to be tried again).
+ */
+async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, prepare: () => Promise<string>): Promise<string | null> {
+  try {
+    return await prepare()
+  } catch (err) {
+    if (err instanceof AgentJobTargetGone) {
+      await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: err.code, errorDetail: err.detail })
+      return null
+    }
+    if (ctx.attempt >= ctx.maxAttempts) {
+      await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: `prepare:${detailOf(err)}` })
+      ctx.log.warn('Agent job: its prompt could not be made', { event: 'specs.agent_job.prepare_failed', job_id: job.id, org_id: job.orgId, attempt: ctx.attempt, detail: detailOf(err) })
+      return null
+    }
+    await requeue(env, job.orgId, job.id)
+    throw err
+  }
+}
+
+/** The prompt with what the searches found: the plan's own when they found nothing. */
+async function promptWithContext(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, p: Prepared, actingFor: PlatformCallActingFor): Promise<string> {
+  const knowledge = await knowledgeOf(env, job, p)
+  const codeSnippets = await codeOf(env, job, workspaceId, p, actingFor)
+  if (knowledge.length === 0 && codeSnippets.length === 0) return p.plan.prompt
+  if (p.plan.render) return p.plan.render({ knowledge, codeSnippets })
+  return codeSnippets.length > 0 && p.plan.codeSearch ? p.plan.codeSearch.render(codeSnippets) : p.plan.prompt
+}
+
+async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<void> {
+  const { job } = p
+  // SAG-06: before any runner is woken (a pull request that is gone ends the job here)
+  const prepared = p.plan.prepare ? await preparedPrompt(env, ctx, job, p.plan.prepare) : undefined
+  if (prepared === null) return
+  // The project's agent workspace, made on its first job (owned by the project's owner, with its repositories).
+  let workspaceId = p.workspaceId
+  if (!workspaceId) {
+    if (!p.ownerUserId) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'no_project_owner' }))
+    try {
+      const ws = await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds })
+      workspaceId = ws.id
+      await env.db.withOrg(
+        job.orgId,
+        (tx) => tx.named('specs.agent_jobs.keep_workspace')`update spec_projects set agent_workspace_id = ${ws.id} where org_id = ${tx.orgId} and id = ${job.projectId}`,
+        { name: 'specs.agent_jobs.keep_workspace' },
+      )
+    } catch (err) {
+      return unreachable(env, ctx, job, err, `workspace:${detailOf(err)}`)
+    }
+  } else {
+    await followProjectRepositories(env.runners, env.logger, job.orgId, workspaceId, p, { job_id: job.id })
+  }
+  const target: RunnerCallTarget = { orgId: job.orgId, workspaceId }
+  const actingFor = actingForOf(job)
+  let runnerWs: RunnerWorkspace
+  try {
+    runnerWs = await runnerWorkspaceId(env.runnerCalls, target, { service: 'specs-agent', actingFor })
+  } catch (err) {
+    return unreachable(env, ctx, job, err, detailOf(err))
+  }
+  const prompt = prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))
+  const request: SpecAgentJobRequest = {
+    jobId: job.id,
+    prompt,
+    maxCostUsd: job.maxCostUsd,
+    timeoutMs: env.config.jobTimeoutMs,
+    // SAG-08: a check reads a detached checkout at a known commit, which the runner makes for the turn; other kinds
+    // work in the runner's checkouts folder (RUN-03 checks each repository out below it), the one working folder a
+    // runner accepts besides its temporary folder; the engine workspace's own folder (`rootPath`) is its config.
+    // SAG-05's Suggest themes reads no file (`noFiles`): no working folder at all
+    ...(p.plan.checkout ? { checkout: p.plan.checkout } : p.repositoryIds.length > 0 && !p.plan.noFiles ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
+  }
+  // The subscription is opened before the call, so the answer cannot arrive before it.
+  const abort = new AbortController()
+  const it = env.runnerCalls.subscribeRunner(target, PUSH, { service: 'specs-agent', actingFor, signal: abort.signal })[Symbol.asyncIterator]()
+  const first = it.next()
+  first.catch(() => {})
+  let sessionId: string
+  let baseCommit: string | null = null
+  try {
+    // A checkout fetches first (up to 90 s, its worktree up to 120 s more)
+    const answer = await env.runnerCalls.callRunner<{ sessionId?: unknown; checkout?: { commit?: unknown; error?: unknown } }>(target, 'specs:runAgentJob', [runnerWs.id, request], {
+      service: 'specs-agent',
+      actingFor,
+      timeoutMs: request.checkout ? CHECKOUT_CALL_TIMEOUT_MS : 60_000,
+    })
+    const checkoutError = answer?.checkout?.error
+    if (typeof checkoutError === 'string') {
+      abort.abort()
+      await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'checkout_failed', errorDetail: checkoutError === 'fetch_failed' ? 'fetch_failed' : 'ref_not_found' })
+      return
+    }
+    if (typeof answer?.sessionId !== 'string' || !answer.sessionId) throw new RunnerCallError('runner_error', 'specs:runAgentJob answered no session', 'no_session')
+    sessionId = answer.sessionId
+    const commit = answer.checkout?.commit
+    if (typeof commit === 'string' && COMMIT.test(commit)) baseCommit = commit
+  } catch (err) {
+    abort.abort()
+    if (err instanceof RunnerCallError && err.reason === 'runner_error') {
+      if (/workspace not found/i.test(err.message)) forgetRunnerWorkspace(workspaceId)
+      await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: detailOf(err) })
+      return
+    }
+    return unreachable(env, ctx, job, err, detailOf(err))
+  }
+  const started = await env.db.withOrg(
+    job.orgId,
+    async (tx) => {
+      const current = await readJob(tx, job.id, { lock: true })
+      if (!current || current.status !== 'dispatched') return null
+      await tx.named('specs.agent_jobs.running')`
+        update agent_jobs set status = 'running', started_at = ${new Date(env.now())}, workspace_id = ${workspaceId}, runner_session_id = ${sessionId.slice(0, 200)},
+          base_commit = coalesce(${baseCommit}, base_commit)
+        where id = ${job.id} and org_id = ${tx.orgId}`
+      return readJob(tx, job.id)
+    },
+    { name: 'specs.agent_jobs.running' },
+  )
+  if (!started) {
+    // Cancelled (or ended by the watchdog) while the runner was being reached: stop the turn it just began.
+    abort.abort()
+    await stopRunnerJob(env, { ...job, workspaceId }, runnerWs.id)
+    return
+  }
+  ctx.log.info('Agent job dispatched', { event: 'specs.agent_job.dispatched', job_id: job.id, org_id: job.orgId, kind: job.kind, attempt: ctx.attempt })
+  track(waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan).catch((err) => {
+    env.logger.error('Agent job wait failed', { event: 'specs.agent_job.wait_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+  }))
+}
+
+// ── the wait ────────────────────────────────────────────────────────────────
+
+interface Subscription {
+  it: AsyncIterator<unknown>
+  first: Promise<IteratorResult<unknown>>
+  abort: AbortController
+}
+
+async function readStatus(env: AgentJobsEnv, job: AgentJobRow): Promise<AgentJobRow | null> {
+  return env.db.withOrg(job.orgId, (tx) => readJob(tx, job.id), { name: 'specs.agent_jobs.status' })
+}
+
+async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: string, sub: Subscription, plan: AgentJobRequestPlan): Promise<void> {
+  const pollMs = env.waitPollMs ?? 2_000
+  const flagPollMs = env.flagPollMs ?? 10_000
+  const deadline = Date.now() + env.config.jobTimeoutMs + WAIT_GRACE_MS
+  let lastFlag = Date.now()
+  let next = sub.first
+  try {
+    for (;;) {
+      const left = deadline - Date.now()
+      if (left <= 0) {
+        await stopRunnerJob(env, job, runnerWsId)
+        await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'timeout', errorDetail: 'no_answer' })
+        return
+      }
+      const step = await Promise.race([
+        next.then(
+          (r) => ({ type: 'value' as const, r }),
+          (e: unknown) => ({ type: 'error' as const, e }),
+        ),
+        sleep(Math.min(pollMs, left)).then(() => ({ type: 'tick' as const })),
+      ])
+      if (step.type === 'value') {
+        if (step.r.done) {
+          await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'lost', errorDetail: 'subscription_closed' })
+          return
+        }
+        const result = resultOfPush(step.r.value)
+        if (!result || result.jobId !== job.id) {
+          next = sub.it.next()
+          continue
+        }
+        sub.abort.abort()
+        await processResult(env, job, result, plan)
+        return
+      }
+      if (step.type === 'error') {
+        await stopRunnerJob(env, job, runnerWsId)
+        await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'lost', errorDetail: detailOf(step.e) })
+        return
+      }
+      const now = await readStatus(env, job)
+      if (!now || now.finishedAt) {
+        // cancelled by someone (or ended by the watchdog): the turn stops
+        await stopRunnerJob(env, job, runnerWsId)
+        return
+      }
+      if (Date.now() - lastFlag >= flagPollMs) {
+        lastFlag = Date.now()
+        if (!env.flagEnabled('specs.agent_drafting', { orgId: job.orgId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) })) {
+          await stopRunnerJob(env, job, runnerWsId)
+          await endJob(env, job.orgId, job.id, { status: 'canceled', errorCode: 'feature_disabled' })
+          return
+        }
+      }
+    }
+  } finally {
+    sub.abort.abort()
+    void sub.it.return?.().catch(() => {})
+  }
+}
+
+const RUNNER_ERRORS: Readonly<Record<string, AgentJobErrorCode>> = { cost_limit: 'cost_limit', timeout: 'timeout', canceled: 'canceled', turn_failed: 'turn_failed' }
+
+/** The runner's answer: a failed turn ends with its code; a reply becomes suggestions through the kind. */
+async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAgentJobResult, plan: AgentJobRequestPlan): Promise<void> {
+  const usage = usageOf(result)
+  if (!result.ok || typeof result.reply !== 'string') {
+    const code = (result.error && RUNNER_ERRORS[result.error]) || 'turn_failed'
+    await endJob(env, job.orgId, job.id, {
+      status: code === 'canceled' ? 'canceled' : 'failed',
+      errorCode: code,
+      errorDetail: result.ok ? 'no_reply' : (result.detail ?? null),
+      usage,
+    })
+    return
+  }
+  const current = await readStatus(env, job)
+  if (!current || current.finishedAt) return
+  const kind = agentJobKind(job.kind)
+  let outcome: AgentJobOutcome
+  try {
+    if (!kind) throw new Error('unknown kind')
+    outcome = await kind.onResult(env, current, { ...result, reply: result.reply }, plan.context)
+  } catch (err) {
+    env.logger.error('Agent job: the answer could not become suggestions', { event: 'specs.agent_job.result_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+    outcome = { error: 'turn_failed', detail: 'suggestions_failed' }
+  }
+  const counts = { suggestionCount: outcome.suggestionCount ?? 0, skippedCount: outcome.skippedCount ?? 0 }
+  const ended = await endJob(
+    env,
+    job.orgId,
+    job.id,
+    'error' in outcome ? { status: outcome.status ?? 'failed', errorCode: outcome.error, errorDetail: outcome.detail ?? null, ...counts, usage } : { status: 'succeeded', ...counts, usage },
+  )
+  if (!ended && counts.suggestionCount > 0) {
+    // cancelled while its suggestions were written: they stay pending until a person accepts or rejects them (logged, ids only)
+    env.logger.warn('Agent job ended before its suggestions were counted', { event: 'specs.agent_job.late_suggestions', job_id: job.id, org_id: job.orgId, suggestion_count: counts.suggestionCount })
+  }
+}
+
+// ── watchdog and retention ──────────────────────────────────────────────────
+
+async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const env = agentJobsEnv()
+  const jobId = String(payload.jobId ?? '')
+  const orgId = ctx.orgId
+  if (!orgId || !UUID.test(jobId)) return
+  const planned = typeof payload.deadline === 'number' ? payload.deadline : 0
+  const nowMs = ctx.now().getTime()
+  const outcome = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const job = await readJob(tx, jobId, { lock: true })
+      if (!job || job.finishedAt || job.status === 'queued') return null
+      // A later attempt started after this watchdog was set: its own deadline counts.
+      const due = Math.max(planned, job.startedAt ? job.startedAt.getTime() + env.config.jobTimeoutMs + WATCHDOG_GRACE_MS : 0)
+      if (due > nowMs) {
+        await ctx.queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId, deadline: due }, dedupeKey: `agent-job-watchdog:${jobId}:at:${due}`, maxAttempts: 3, runAt: new Date(due) }, tx)
+        return null
+      }
+      return finishJob(env, tx, job, { status: 'failed', errorCode: 'lost', errorDetail: job.status })
+    },
+    { name: 'specs.agent_jobs.watchdog' },
+  )
+  if (!outcome) return
+  observeFinished(env, outcome)
+  ctx.log.warn('Agent job lost: no answer within its timeout', { event: 'specs.agent_job.lost', job_id: jobId, org_id: orgId })
+  await stopRunnerJob(env, outcome, outcome.workspaceId ? await runnerWorkspaceId(env.runnerCalls, { orgId, workspaceId: outcome.workspaceId }, { service: 'specs-agent', actingFor: actingForOf(outcome), wake: false }).then((w) => w.id, () => null) : null)
+}
+
+/** Deletes rows created more than `RETENTION_DAYS` before `nowMs`; returns how many. */
+export async function sweepAgentJobs(env: Pick<AgentJobsEnv, 'db'>, nowMs: number): Promise<number> {
+  const cutoff = new Date(nowMs - RETENTION_DAYS * 86_400_000)
+  let deleted = 0
+  for (;;) {
+    const due = await env.db.system(
+      'retention.sweep',
+      (tx) => tx.named('specs.agent_jobs.retention_due')<{ org_id: string; id: string }>`select org_id, id from agent_jobs where created_at < ${cutoff} order by created_at limit ${RETENTION_BATCH}`,
+      { name: 'specs.agent_jobs.retention_due' },
+    )
+    if (due.length === 0) return deleted
+    const byOrg = new Map<string, string[]>()
+    for (const r of due) byOrg.set(r.org_id, [...(byOrg.get(r.org_id) ?? []), r.id])
+    let round = 0
+    for (const [orgId, ids] of byOrg) {
+      const rows = await env.db.withOrg(
+        orgId,
+        (tx) => tx.named('specs.agent_jobs.retention')`delete from agent_jobs where org_id = ${orgId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and created_at < ${cutoff} returning id`,
+        { name: 'specs.agent_jobs.retention' },
+      )
+      round += rows.length
+    }
+    deleted += round
+    if (round === 0) return deleted
+  }
+}
+
+/**
+ * SAG-08: clears the report of jobs that ended more than `RESULT_RETENTION_DAYS` before `nowMs`, keeping its kind and
+ * counts; returns how many.
+ */
+export async function clearAgentJobResults(env: Pick<AgentJobsEnv, 'db'>, nowMs: number): Promise<number> {
+  const cutoff = new Date(nowMs - RESULT_RETENTION_DAYS * 86_400_000)
+  let cleared = 0
+  for (;;) {
+    const due = await env.db.system(
+      'retention.sweep',
+      (tx) => tx.named('specs.agent_jobs.result_due')<{ org_id: string; id: string }>`
+        select org_id, id from agent_jobs where result is not null and finished_at < ${cutoff} and not (result ? 'cleared') order by finished_at limit ${RETENTION_BATCH}`,
+      { name: 'specs.agent_jobs.result_due' },
+    )
+    if (due.length === 0) return cleared
+    const byOrg = new Map<string, string[]>()
+    for (const r of due) byOrg.set(r.org_id, [...(byOrg.get(r.org_id) ?? []), r.id])
+    let round = 0
+    for (const [orgId, ids] of byOrg) {
+      const rows = await env.db.withOrg(
+        orgId,
+        (tx) => tx.named('specs.agent_jobs.result_clear')`
+          update agent_jobs set result = jsonb_build_object('kind', coalesce(result->'kind', to_jsonb(kind)), 'counts', coalesce(result->'counts', '{}'::jsonb), 'cleared', true)
+          where org_id = ${orgId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and finished_at < ${cutoff} and not (result ? 'cleared') returning id`,
+        { name: 'specs.agent_jobs.result_clear' },
+      )
+      round += rows.length
+    }
+    cleared += round
+    if (round === 0) return cleared
+  }
+}
+
+/** The worker's agent job kinds: dispatch, watchdog and the daily retention. */
+export function registerAgentJobJobs(registry: JobRegistry): void {
+  registerDocumentJobKinds()
+  registerAgentCheckKinds()
+  if (!registry.has(DISPATCH_JOB)) {
+    registry.register(DISPATCH_JOB, { samplePayload: { jobId: '01a2273d-97a2-7000-9e62-918f72541c99' }, maxAttempts: DISPATCH_MAX_ATTEMPTS, handler: dispatch })
+  }
+  if (!registry.has(WATCHDOG_JOB)) {
+    registry.register(WATCHDOG_JOB, { samplePayload: { jobId: '01a2273d-97a2-7000-9e62-918f72541c99', deadline: 1_764_000_000_000 }, maxAttempts: 3, handler: watchdog })
+  }
+  if (!registry.has(RETENTION_JOB)) {
+    registry.register(RETENTION_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: 86_400 },
+      maxAttempts: 3,
+      async handler(_payload, ctx) {
+        const deleted = await sweepAgentJobs({ db: ctx.db }, ctx.now().getTime())
+        const cleared = await clearAgentJobResults({ db: ctx.db }, ctx.now().getTime())
+        ctx.log.info('Agent job retention done', { event: 'specs.agent_job.retention', deleted, cleared })
+      },
+    })
+  }
+}

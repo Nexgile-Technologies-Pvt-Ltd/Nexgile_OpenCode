@@ -30,6 +30,34 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 | [App settings and preferences](./app-settings.md) | `config.json`, `preferences.json` and the Settings screens |
 | [Sharing](./sharing.md) | Sharing sessions and pages |
 
+## Cloud and Specs
+
+Nexgile Cloud runs the same agent in workspaces in the cloud, which you open in your browser and share with your
+organisation. Nexgile Specs, in the same web app, is where a team writes specs together, approves them and tracks
+their work items. These pages are for Cloud and Specs, not for the desktop app.
+
+| Page | What it covers |
+|---|---|
+| [Getting started with Cloud](./cloud-getting-started.md) | From a new account to a first finished task: the terms, the GitHub App, a repository, an AI connection |
+| [Cloud workspaces](./cloud-workspaces.md) | What a workspace is, stopping when idle and waking, what it keeps, limits, unused workspaces |
+| [Tasks in Cloud](./cloud-tasks.md) | Giving the agent work, following and answering it, stopping it, its pull requests |
+| [Repositories in Cloud](./cloud-repositories.md) | What the GitHub App may do and why, private repositories, trusting a repository, removing access |
+| [AI connections in Cloud](./cloud-ai-connections.md) | API keys, models, which sign-ins work in the cloud, the organisation's shared keys |
+| [What Cloud does not do yet](./cloud-differences.md) | What the desktop app does that Cloud does not, and what to do instead |
+| [Security in Cloud](./cloud-security.md) | How workspaces are kept apart, what they may reach, how keys and secrets are kept, what staff can see, reporting a vulnerability |
+| [Running an organisation in Cloud](./cloud-admin.md) | Roles, invitations, members who leave, secrets, usage, the audit log, exporting and deleting |
+| [Notifications in Cloud](./cloud-notifications.md) | What you are told about, in the app, by email and in your browser, and how to choose |
+| [Plans and billing in Cloud](./cloud-billing.md) | Plans and limits, changing plans, invoices, failed payments |
+| [Single sign-on for Cloud and Specs](./cloud-sso.md) | Verified domains, OpenID Connect and SAML, requiring it, the owners' way in when the provider fails |
+| [The Cloud API](./cloud-api.md) | API tokens and scopes, calls, errors, rate limits, the reference |
+| [Get help with Cloud and Specs](./cloud-help.md) | Reaching support, when we answer, the status page, what to send |
+| [Getting started with Specs](./specs-getting-started.md) | Opening Specs, a project and its people, a repository, a first spec and its requirements |
+| [Editing specs](./specs-editing.md) | Writing together, modes, suggestions, comments, versions, working offline |
+| [Approvals in Specs](./specs-approvals.md) | Phases, approving, asking for review, reopening, who may approve |
+| [Work items in Specs](./specs-work-items.md) | From tasks to items, the table, board and roadmap, pull requests, Run in cloud |
+| [The agent in Specs](./specs-agents.md) | Drafting and refining with the agent, analysis, checking against code, asking the agent, its limits |
+| [Connect a coding agent to Specs](./specs-mcp.md) | Claude Code, Cursor and other agents through MCP, signing in, what they may do |
+
 ## Reference for the agent
 
 | Page | What it covers |

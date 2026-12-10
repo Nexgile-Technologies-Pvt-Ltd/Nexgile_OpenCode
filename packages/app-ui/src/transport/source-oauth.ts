@@ -13,6 +13,12 @@ export interface SourceOAuthArgs {
   authRequestId?: string
   /** Replace the live sign-in for this source (its browser window was closed or lost) */
   restart?: boolean
+  /**
+   * The browser blocked the sign-in's window (the web app, WEB-16): the card that started the sign-in shows a
+   * "Continue sign-in" link to this provider address, which opens it in a new tab from the person's click. The
+   * desktop never calls it.
+   */
+  onSignInLink?: (authUrl: string) => void
 }
 
 export interface SourceOAuthResult {
@@ -64,25 +70,48 @@ export function createSignInRunner(
 /**
  * Wait until a flow this client joined ends and report how it ended. Gives up when the flow's
  * lifetime runs out or `signal` aborts (the user restarted the sign-in).
+ *
+ * `nudge` subscribes to a hint that the flow may have ended (the web app's `/oauth/done` page,
+ * WEB-16): the next status check then runs at once instead of after the interval. It returns
+ * the unsubscribe.
  */
 export async function waitForJoinedOAuthFlow(
   invoke: Invoke,
   flowId: string,
-  opts: { timeoutMs: number; signal?: AbortSignal; pollIntervalMs?: number },
+  opts: { timeoutMs: number; signal?: AbortSignal; pollIntervalMs?: number; nudge?: (wake: () => void) => () => void },
 ): Promise<SourceOAuthResult> {
   const deadline = Date.now() + opts.timeoutMs
   const interval = opts.pollIntervalMs ?? POLL_INTERVAL_MS
-  while (Date.now() < deadline) {
-    await sleep(Math.min(interval, deadline - Date.now()), opts.signal)
-    if (opts.signal?.aborted) return SIGN_IN_RESTARTED
-    try {
-      const status = await invoke('oauth:status', { flowId })
-      if (!status.live) return status.outcome ?? { success: false, error: 'The sign-in ended without completing.' }
-    } catch {
-      // Transport hiccup: keep waiting until the deadline
+  let woken = false
+  let endNap: (() => void) | null = null
+  const unsubscribe = opts.nudge?.(() => {
+    woken = true
+    endNap?.()
+  })
+  try {
+    while (Date.now() < deadline) {
+      if (!woken) {
+        const nap = new AbortController()
+        endNap = () => nap.abort()
+        const onAbort = () => nap.abort()
+        opts.signal?.addEventListener('abort', onAbort, { once: true })
+        await sleep(Math.min(interval, deadline - Date.now()), nap.signal)
+        opts.signal?.removeEventListener('abort', onAbort)
+        endNap = null
+      }
+      woken = false
+      if (opts.signal?.aborted) return SIGN_IN_RESTARTED
+      try {
+        const status = await invoke('oauth:status', { flowId })
+        if (!status.live) return status.outcome ?? { success: false, error: 'The sign-in ended without completing.' }
+      } catch {
+        // Transport hiccup: keep waiting until the deadline
+      }
     }
+    return SIGN_IN_TIMED_OUT
+  } finally {
+    unsubscribe?.()
   }
-  return SIGN_IN_TIMED_OUT
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<null> {

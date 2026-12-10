@@ -10,7 +10,11 @@ export const ROLE_ACTION_NAMES = [
   'org.read',
   'org.update',
   'org.delete',
+  // OPS-07: the one action on a deleted organisation (before its hardDeleteAfter); every other one answers 404.
+  'org.restore',
   'org.transfer',
+  // OPS-07: exporting the organisation's data (owners and admins).
+  'org.export',
   'member.list',
   'member.leave',
   'member.invite',
@@ -23,11 +27,23 @@ export const ROLE_ACTION_NAMES = [
   'usage.read',
   'api_token.service.manage',
   'billing.manage',
+  // Single sign-on: verified domains, identity providers and enforcement (PLT-18).
+  'org.sso.manage',
   'workspace.list',
   'workspace.create',
   'workspace.manage',
   // Creating a spec project is an organisation action (SPC-01); everything inside a project is a resource grant.
   'specs.project.create',
+  // SPC-14: searching Specs; the search itself keeps to the projects the person can view (their project roles).
+  'specs.search',
+  // SAG-04: Pause all automations of the organisation, and resume them (owners and admins).
+  'automations.pause',
+  // SAG-03: the organisation's Skills Library: read it and install a skill for yourself (every member), publish
+  // (editors and above), review (owners and admins).
+  'skills.read',
+  'skills.publish',
+  'skills.review',
+  'skills.install',
 ] as const
 
 /**
@@ -59,8 +75,38 @@ export const SPECS_RESOURCE_ACTION_NAMES = [
   'specs.repo.import',
 ] as const
 
-/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones). */
-export const RESOURCE_ONLY_ACTION_NAMES = ['workspace.connect', 'workspace.secret.manage', ...SPECS_RESOURCE_ACTION_NAMES] as const
+/**
+ * Knowledge files (SAG-02): reading a project's or the organisation's files, and adding, renaming, moving and
+ * deleting them. Only the `knowledge_file`, `knowledge_project` and `knowledge_org` resolvers (src/knowledge/authz.ts)
+ * give them: a project's files follow the person's project role, the organisation's files their organisation role.
+ */
+export const KNOWLEDGE_RESOURCE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage'] as const
+
+/**
+ * Feedback and themes (SAG-05): reading a project's inbox and themes, triaging them (status, theme, duplicates, links,
+ * themes, the form), and sending feedback. Only the `feedback_project`, `feedback_item`, `feedback_theme` and
+ * `feedback_link` resolvers (src/feedback/authz.ts) give them, from the person's project role; a token's
+ * `feedback:write` scope narrows a token to `feedback.submit`.
+ */
+export const FEEDBACK_RESOURCE_ACTION_NAMES = ['feedback.read', 'feedback.triage', 'feedback.submit'] as const
+
+/**
+ * Automations (SAG-04): reading a project's automations and their runs (every project role), and creating, editing,
+ * enabling, disabling, deleting and running them (Editor and above). Only the `automation_project`, `automation` and
+ * `automation_run` resolvers (src/automations/authz.ts) give them, from the person's project role. The risky settings
+ * also need the project's Admin or Owner role, which the handler checks.
+ */
+export const AUTOMATION_RESOURCE_ACTION_NAMES = ['automations.read', 'automations.manage'] as const
+
+/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones, SAG-05 the feedback ones, SAG-04 the automation ones). */
+export const RESOURCE_ONLY_ACTION_NAMES = [
+  'workspace.connect',
+  'workspace.secret.manage',
+  ...SPECS_RESOURCE_ACTION_NAMES,
+  ...KNOWLEDGE_RESOURCE_ACTION_NAMES,
+  ...FEEDBACK_RESOURCE_ACTION_NAMES,
+  ...AUTOMATION_RESOURCE_ACTION_NAMES,
+] as const
 
 export const ACTIONS = [...ROLE_ACTION_NAMES, ...RESOURCE_ONLY_ACTION_NAMES] as const
 

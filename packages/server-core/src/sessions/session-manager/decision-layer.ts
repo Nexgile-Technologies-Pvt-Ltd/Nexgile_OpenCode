@@ -245,6 +245,8 @@ export async function steerQueuedIfDecided(
       optimisticMessageId: payload.optimisticMessageId,
     }, managed.workspace.id)
     this.persistSession(managed)
+    // Steered in, it has no turn of its own to react after (see sendMessage): its reaction now
+    void this.reactToPersonMessage(managed, userMessage, payload.optimisticMessageId)
   } catch (e) {
     sessionLog.warn(`[mid-turn] Steering a queued message failed for session ${managed.id}:`, e)
   }

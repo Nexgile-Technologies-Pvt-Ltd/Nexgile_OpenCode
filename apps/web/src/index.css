@@ -11,9 +11,13 @@
 @source "./**/*.{ts,tsx}";
 @source "../../../packages/ui/src/components/ui/LoadingIndicator.tsx";
 @source "../../../packages/ui/src/components/ui/StyledDropdown.tsx";
+/* WEB-18's usage chart (settings/pages/UsageChart.tsx) */
+@source "../../../packages/ui/src/components/charts/ArtifactChart.tsx";
 
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
+/* SPC-03's spec editor */
+@import "./specs/editor/editor.css";
 
 /* Shared components own responsive layout. The web host alone follows the
  * visible viewport (keyboard resize/pan), via viewport.ts. Dynamic viewport units
@@ -43,8 +47,10 @@ html {
 
 /* Phone widths: a touch type scale (design spec §7.16). UI labels step up a size, reading copy is
  * 16/26, and every text field is at least 16px so iOS Safari doesn't zoom the page when it gets
- * focus. Same 768px breakpoint as the shared app's shell (WEB-12 polishes the phone layout). */
-@media (max-width: 768px) {
+ * focus. One breakpoint (WEB-12): below 768px, exactly where the shared app's shell turns compact
+ * (`isAutoCompact`: width < 768) and Tailwind's `md:` stops applying; 767.98 keeps a fractional
+ * width such as 767.5px (a zoomed page) on the phone side. */
+@media (max-width: 767.98px) {
   :root {
     --fs-caption: 12px;  --lh-caption: 16px;
     --fs-label-sm: 13px; --lh-label-sm: 18px;
@@ -61,4 +67,53 @@ html {
   [contenteditable="true"] {
     font-size: 16px !important;
   }
+}
+
+/* WEB-12: the shell's own pages stop their transitions and animations when the person asks for less motion
+ * (the shared app's screens have their own rules: `motion-reduce:` and `prefers-reduced-motion`). */
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-frame] *,
+  [data-shell-frame] *::before,
+  [data-shell-frame] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* WEB-12: a control of the shared app that shows only while the pointer is over its row (`group-hover:opacity-100`,
+ * `group-hover/row:opacity-100`, `hidden group-hover/row:flex`) also shows while the row holds the focus, in compact
+ * mode and on a screen without hover, so the keyboard and a tap reach it. Web only: the desktop keeps its look. */
+:is(.group, [class*="group/"]):focus-within :is([class*="group-hover:opacity-100"], [class*="group-hover/"][class*=":opacity-100"]),
+[data-compact] :is([class*="group-hover:opacity-100"], [class*="group-hover/"][class*=":opacity-100"]) {
+  opacity: 1;
+}
+
+:is(.group, [class*="group/"]):focus-within [class*="group-hover/row:flex"],
+[data-compact] [class*="group-hover/row:flex"] {
+  display: flex;
+}
+
+@media (hover: none) {
+  :is([class*="group-hover:opacity-100"], [class*="group-hover/"][class*=":opacity-100"]) {
+    opacity: 1;
+  }
+
+  [class*="group-hover/row:flex"] {
+    display: flex;
+  }
+}
+
+/* The web host's notices (host/page.ts, HOST_NOTICE_CLASS): an upload's reason with its wait, a
+ * storage failure's reference or a file's path is needed whole, so their title wraps and their
+ * description shows up to four lines. The app's own toasts keep their single-line title. */
+[data-sonner-toast].web-host-notice [data-title] {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+
+[data-sonner-toast].web-host-notice [data-description] {
+  -webkit-line-clamp: 4 !important;
+  overflow-wrap: anywhere !important;
 }

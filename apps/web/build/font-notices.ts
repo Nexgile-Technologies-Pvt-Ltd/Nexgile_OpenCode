@@ -2,8 +2,9 @@
  * The licences of the fonts the web app serves itself (WEB-10 step 5), as `dist/licenses/fonts.txt`.
  *
  * Inter and JetBrains Mono are under the SIL Open Font License 1.1, which asks that the licence go
- * with the font files: the build copies each package's LICENSE beside them until OPS-14's
- * third-party list for apps/web covers every package the build includes.
+ * with the font files: the build copies each package's LICENSE beside them. OPS-14's
+ * THIRD_PARTY_LICENSES.txt (vite-plugins/third-party-licenses.ts) lists them too, with every other
+ * package the build includes.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

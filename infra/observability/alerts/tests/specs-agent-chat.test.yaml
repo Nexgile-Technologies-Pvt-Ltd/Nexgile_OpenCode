@@ -1,0 +1,84 @@
+# promtool unit tests of ../specs-agent-chat.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts
+# when Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../specs-agent-chat.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Ordinary use on two instances: most answers done, a few canceled, a rare failure, the tools rarely unreachable.
+  # Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="a",outcome="done"}'
+        values: '0+2x90'
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="b",outcome="done"}'
+        values: '0+1x90'
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="a",outcome="canceled"}'
+        values: '0+0.5x90'
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="b",outcome="failed"}'
+        values: '0+0.2x90'
+      - series: 'specs_agent_chat_tools_unreachable_total{job="nexgile-platform-api",instance="a"}'
+        values: '0+0.2x90'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsAgentChatTurnsFailing, exp_alerts: [] }
+      - { eval_time: 60m, alertname: SpecsAgentChatToolsUnreachable, exp_alerts: [] }
+
+  # Very little use, every answer failed: fewer than 10 turns in 30 minutes, so nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="a",outcome="failed"}'
+        values: '0+0.2x90'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsAgentChatTurnsFailing, exp_alerts: [] }
+
+  # Half of the answers fail on two instances: one ticket. Timeouts and cost limits are their own outcomes and do not
+  # count as failed.
+  - interval: 1m
+    input_series:
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="a",outcome="done"}'
+        values: '0+1x90'
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="a",outcome="failed"}'
+        values: '0+1x90'
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="b",outcome="done"}'
+        values: '0+1x90'
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="b",outcome="failed"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SpecsAgentChatTurnsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-09, service: nexgile-platform-api }
+            exp_annotations:
+              title: Ask the agent answers failing
+              summary: 'More than 20% of Ask the agent answers ended failed in the last 30 minutes.'
+              description: '50% of the answers that ended; people see "The agent could not answer" under their question. The specs.agent_chat.turn_finished lines carry the chat ids and error codes.'
+              runbook_url: docs/runbooks/specs-agent-chat.md
+
+  # Timeouts and cost limits only: not failures of the service, nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="a",outcome="timeout"}'
+        values: '0+1x90'
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="a",outcome="cost_limit"}'
+        values: '0+1x90'
+      - series: 'specs_agent_chat_turns_total{job="nexgile-platform-api",instance="a",outcome="done"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsAgentChatTurnsFailing, exp_alerts: [] }
+
+  # One answer a minute without the tools (15 in 15 minutes): one ticket.
+  - interval: 1m
+    input_series:
+      - series: 'specs_agent_chat_tools_unreachable_total{job="nexgile-platform-api",instance="a"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SpecsAgentChatToolsUnreachable
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-09, service: nexgile-platform-api }
+            exp_annotations:
+              title: Ask the agent answering without the Specs tools
+              summary: 'More than 10 Ask the agent answers in 15 minutes were made without the Specs MCP tools.'
+              description: '15 answers could not read the specs, the knowledge base or the code: the runners cannot reach SPECS_AGENT_MCP_URL (egress), or /mcp refuses the agent tokens. Answers say "The Specs tools were not reachable for this answer".'
+              runbook_url: docs/runbooks/specs-agent-chat.md#answers-without-the-specs-tools

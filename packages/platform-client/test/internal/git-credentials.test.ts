@@ -9,7 +9,7 @@ const entry = {
   host: '127.0.0.1:4110',
   apiUrl: 'http://127.0.0.1:4110',
   username: 'x-access-token',
-  token: 'ghs_0123456789abcdefghijABCDEFGHIJ012345',
+  token: 'ghs_0123456789abcdefghijABCDEFGHIJ012345', // gitleaks:allow: a test value, not a secret (OPS-05)
   expiresAt: '2026-11-29T12:00:00.000Z',
   repositories: ['acme-dev/hello-world'],
   botLogin: 'nexgile-dev[bot]',
@@ -61,5 +61,19 @@ describe('GitCredentialsResponse', () => {
     }
     expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, token: 'glpat a' }] })).toThrow()
     expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, provider: 'bitbucket' }] })).toThrow()
+  })
+
+  test("RUN-19: an entry's baseUrl (with a sub-path) and scopes; a connection PLT-06 marked invalid in unavailable", () => {
+    const gitlab = { provider: 'gitlab', host: 'git.example.com', username: 'nexgile', token: 'gl-test-token', expiresAt: null, repositories: ['group/sub/app'], baseUrl: 'https://git.example.com/gitlab', scopes: ['api', 'write_repository'] }
+    const unavailable = [{ provider: 'generic', host: 'git.example.org', repositories: ['team/app'], reason: 'credential_invalid', message: 'The access token of the Git connection to git.example.org is not valid: an owner or admin must replace it.' }]
+    expect(GitCredentialsResponse.parse({ credentials: [entry, gitlab], unavailable })).toEqual({ credentials: [entry, gitlab], unavailable } as never)
+    // Both are optional: a platform before RUN-19 sends neither
+    expect(GitCredentialsResponse.parse({ credentials: [{ ...gitlab, baseUrl: undefined, scopes: undefined }] }).unavailable).toBeUndefined()
+    for (const baseUrl of ['ftp://git.example.com', 'git.example.com/gitlab', 'javascript:alert(1)']) {
+      expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, baseUrl }] })).toThrow()
+    }
+    expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, scopes: [''] }] })).toThrow()
+    expect(() => GitCredentialsResponse.parse({ credentials: [], unavailable: [{ ...unavailable[0], provider: 'github' }] })).toThrow()
+    expect(() => GitCredentialsResponse.parse({ credentials: [], unavailable: [{ ...unavailable[0], message: 'x'.repeat(501) }] })).toThrow()
   })
 })

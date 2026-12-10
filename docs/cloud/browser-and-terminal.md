@@ -1,0 +1,93 @@
+# The terminal and the Browser panel in the web app
+
+A cloud workspace runs its shells and its browser on the workspace's runner, not on your computer. The web app shows
+them in the same panels as the desktop app: the terminal under a chat, and the Browser panel beside it. Both buttons are
+in the chat's title bar. They show only when the workspace's runner offers them.
+
+## The terminal
+
+- **Open it** with the terminal button in the chat's title bar, or Ctrl+` (Ctrl+` on a Mac too). The shell starts in the
+  chat's folder on the runner. Commands run there, in the workspace's sandbox, with the workspace's network rules.
+- **Dev servers the agent starts** get their own tab, named "Nexgile: <command>", and the panel opens on it.
+- **After a dropped connection**, the page says it is reconnecting. Once it is back, each terminal shows the runner's copy
+  of its screen. What was printed meanwhile is there, once.
+- **Links.** Only `http:` and `https:` links open when you click them. A link to an address inside the workspace
+  (`localhost`, `127.0.0.1`, `[::1]` or `0.0.0.0`, such as a dev server's) opens in the chat's Browser panel, because your
+  own browser cannot reach the runner. Any other address opens in a new tab of your browser.
+- **Output is text.** Whatever a program prints, markup included, shows as written and never runs in the page.
+- **Shortcuts your browser keeps.** Your browser keeps Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac) for
+  itself and never passes them to the page, so they cannot reach the shell. While the terminal has the keyboard and its
+  shell runs, closing the tab asks first.
+- **Copy and paste.** With text selected, Ctrl+C copies it (Cmd+C on a Mac); Ctrl+Shift+C copies too. Ctrl+Shift+V
+  pastes (Ctrl+V too on Windows, Cmd+V on a Mac). The page reads your clipboard only when you press that key while the
+  terminal has the keyboard. Your browser may ask once whether the page may read the clipboard; if it refuses, the
+  terminal says so and pastes nothing.
+- **If you can only view the workspace.** A viewer's terminal shows "View only" and the output of the chat's terminal
+  as an editor left it, read again every second. You cannot type in it, restart it or end it. Until an editor opens the
+  chat's terminal, it says that none is open yet.
+- **Turned off for now.** An operator can turn the workspace's terminals off for a while. The terminal then says "The
+  terminal is turned off for now" instead of an error, the runner stops its shells, and the terminal button opens
+  nothing until it is back (its tooltip says the feature is turned off for now). When it is back, within about a
+  minute, the button works again and the terminal starts again, without reloading the page.
+
+## The Browser panel
+
+The Browser panel shows a live picture of the runner's browser. It draws the page as the runner sends it, and sends your
+mouse, keys and pastes back to the page when the browser is yours to use.
+
+- **Watching.** A chat's own browser is the agent's. You see what it does, but your clicks and keys do not reach the
+  page. The session bar above the page says who drives it.
+- **Taking over.** Press Take over in the session bar to use the page yourself, for example to sign in or solve a
+  check. The page is laid out for your panel's size, and your mouse, wheel, keys and input method (Japanese, Chinese,
+  accents) go to it. The agent's next step waits until you press Give back. A tab you open yourself in the panel takes
+  your input at once.
+- **Leaving the page with the keyboard.** While the page has the keyboard, it gets every key, Tab included. Press
+  Escape twice, quickly, to move the focus back to the panel's tabs.
+- **Pasting.** Ctrl+V (Cmd+V on a Mac) pastes your clipboard into the page. Your browser may ask once whether the site
+  may read the clipboard; if it refuses, the panel says so and sends nothing. A paste can be at most 10,000 characters.
+- **Another member has it.** While another member of the workspace has the browser, the panel says "View only" with
+  their name, and your input does not go to the page. The workspace's owner gets "Take it from" to take it over. While
+  another member signs in after the agent asked for it, or after a security check, you see no picture until they give it
+  back.
+- **If you can only view the workspace.** You watch the chat's browser once the agent or an editor has opened it; until
+  then the panel says that none is open yet. The address shows as text, and nothing in the panel changes the page: there
+  is no Take over, no new tab, no Select element, Annotate or recording, and the agent's requests show what it asks
+  without Done or Skip.
+- **When you are not looking.** While the page's tab is hidden or the panel is closed, the runner sends it no pictures.
+  Shown again, the page is back within about two seconds.
+- **The panel's menu** (the "…" button) reloads the page, copies its address, or opens the address in a new tab of your
+  own browser. A new tab works only for a public address: one inside the workspace, such as `localhost`, says that it
+  opens only in the panel.
+- **Kept sign-ins live in the workspace.** When you sign in to one of the project's test environments in the panel and
+  keep the sign-in (Save in "Remember this sign-in"), it is kept in the workspace's credential store on the runner for
+  30 days, not on your computer. Every member's browser sessions in this workspace use it. Nothing is kept for
+  production.
+- **What the web app leaves out.** The runner has no window to open, so there is no Open window, and Settings > Browser
+  has no separate-window switches. Your own Chrome and importing cookies from the browsers on your computer are desktop
+  features, so Settings > Browser does not show them.
+- **Turned off for now.** An operator can turn the workspace's browser off for a while. The Browser panel then says "The
+  browser is turned off for now", the runner closes its pages, and the browser button opens nothing until it is back.
+  When it is back, within about a minute, the panel shows the chat's browser again, without reloading the page.
+- **Shortcuts your browser keeps.** As in the terminal, Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac)
+  stay with your browser and never reach the page.
+
+## Addresses inside the workspace
+
+A dev server in the workspace listens on the runner, for example on `http://localhost:3000`. Clicking that address, in
+the terminal, in a chat or on a thread app's Open, opens it in the chat's Browser panel, where the runner's browser
+reaches the sandbox that runs the server. Where the runner has no Browser panel, a notice says the address is inside the
+workspace, and nothing opens.
+
+The runner's browser reaches the dev servers the workspace starts as dev servers (the ones the agent starts, each in
+its own terminal tab "Nexgile: <command>", a thread's app and a project's Run) and the servers you start yourself in a
+chat's terminal, for example with `npm run dev &`. When two of them use the same port, the agent's browser in a chat
+opens its own chat's server first; a tab you open in the Browser panel opens the newest one. Only this workspace's
+browser reaches them: not the public network, not another workspace, and not the runner itself. When a port has
+nothing listening, the Browser panel says that nothing listens on it.
+
+A server you started in the terminal stops with the shell: when you type `exit`, close or restart the terminal or
+delete the chat, when an operator turns the terminal off, and when the workspace's runner stops. To keep a server
+running after you close the terminal, ask the agent to start it as a dev server.
+
+On the local stack (`NEXGILE_DEV_RUNNERS=provider`), platform-api starts each workspace's runner behind RUN-09's egress
+gateway, so the runner's browser reaches these servers, and the sites the gateway allows, as it does in the cloud.

@@ -12,7 +12,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, ClipboardList, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -660,6 +660,16 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="app-port" data-thread-id={entry.threadId} data-port={entry.port}>
             <Play className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>{t('threads.chat.appPort', { title: thread?.title ?? '', port: entry.port ?? 0, wanted: entry.wantedPort ?? 0 })}</span>
+          </li>
+        )
+      }
+      if (entry.event === 'work_item_run') {
+        // HND-02: the thread was started from a work item (Run in cloud, or HND-03 on the desktop).
+        const person = entry.requestedBy?.trim()
+        return (
+          <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="work-item-run" data-thread-id={entry.threadId} data-work-item={entry.workItemKey}>
+            <ClipboardList className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{person ? t('threads.chat.workItemRun', { key: entry.workItemKey ?? '', person }) : t('threads.chat.workItemRunNoPerson', { key: entry.workItemKey ?? '' })}</span>
           </li>
         )
       }

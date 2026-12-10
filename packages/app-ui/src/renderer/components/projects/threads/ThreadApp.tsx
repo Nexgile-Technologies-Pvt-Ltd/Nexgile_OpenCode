@@ -19,6 +19,7 @@ import { useFileThumbnail } from '@/lib/file-thumbnail'
 import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
+import { useThreadDesktopActions } from './desktop-only'
 
 /** How often the apps are read again while one runs (its output, and whether it stopped). */
 const POLL_MS = 3_000
@@ -198,6 +199,8 @@ function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { vid
 export function ReportPictures({ report, threadId, workspaceId, projectSlug }: { report: ThreadReport; threadId: string; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
   const openReportFile = useOpenReportFile()
+  // Open trace runs the trace viewer on the person's computer: not in the web app (WEB-05)
+  const canOpenTrace = useThreadDesktopActions().openTrace
   const shots = report.screenshots ?? []
   const recordings = report.recordings ?? []
   if (shots.length === 0 && recordings.length === 0) return null
@@ -242,7 +245,7 @@ export function ReportPictures({ report, threadId, workspaceId, projectSlug }: {
                       {t('threads.report.watch')}
                     </Button>
                   )}
-                  {recording.trace && (
+                  {recording.trace && canOpenTrace && (
                     <Button
                       size="sm"
                       variant="ghost"

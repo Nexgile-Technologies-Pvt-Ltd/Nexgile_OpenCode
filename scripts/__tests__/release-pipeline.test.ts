@@ -6,21 +6,56 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { createHash } from 'crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { basename, join } from 'path'
+import { basename, isAbsolute, join } from 'path'
 import yaml from 'js-yaml'
 import {
   addToVersionsIndex,
   archFromFileName,
+  generated,
   mergeFeeds,
   parseFeed,
   prepareRelease,
+  setStagingPercentage,
+  stagingPercentageOf,
+  type PreparedRelease,
   type UpdateFeed,
 } from '../release/feed'
 import { DirectoryStore, s3ConfigFromEnv } from '../release/store'
-import { copyRelease, parseArgs, publishRelease, publishReport, publishSite, publishSummary, verifyPublished } from '../release/publish'
-import { describePlan, planMacSigning, planWindowsSigning, releaseSigningArgs } from '../release/signing'
+import {
+  addUpdateSignature,
+  channelMetadata,
+  contentTypeFor,
+  copyRelease,
+  DEFAULT_ROLLOUT_START_PERCENT,
+  parseArgs,
+  parseRolloutPercent,
+  publishRelease,
+  publishReport,
+  publishSite,
+  publishSummary,
+  RELEASE_KEY_FILE,
+  rolloutPercentFor,
+  signForApp,
+  UPDATE_KEYS_DIR,
+  updateKeyIdsIn,
+  verifyPublished,
+} from '../release/publish'
+import { checkKeyFolder, githubEnvLines, keyIdOfPem, main as updateKeyMain, makeThrowawayKey, signFolder } from '../release/update-key'
+import { parseSha256Sums as parseUpdateSums, updatePublicKey, updateSigningKey, verifyUpdateSums } from '../../packages/shared/src/version/update-signature'
+import {
+  channelFolder,
+  CHANNEL_FEEDS,
+  main as rolloutMain,
+  parseRolloutArgs,
+  pointChannelTo,
+  pointSummary,
+  rolloutSummary,
+  setRollout,
+} from '../release/rollout'
+import { AZURE_KEY_VAULT_SIGN_HOOK, describePlan, planMacSigning, planWindowsSigning, releaseSigningArgs } from '../release/signing'
+import { azureSignToolArgs, sign as azureKeyVaultSign } from '../release/azure-key-vault-sign.cjs'
 import {
   checkAuthenticode,
   checkMacDetails,
@@ -43,6 +78,8 @@ import {
   releaseTagProblem,
 } from '../check-version'
 import { BUILD_MATRIX, main as matrixMain, matrixFor, matrixOutputs, ONLY_VALUES, parseOnly, publishes, requiredBuildsFor } from '../release/matrix'
+import { main as updateE2eMain, updateE2eMatrix, updateTestVersion } from '../release/update-e2e'
+import { compareVersions } from '../../packages/shared/src/version/manifest'
 import { bulletsUnderHeadings, main as notesMain, notesVersion, releaseNotesFor, summarize, SUMMARY_MAX } from '../release/notes'
 import { branchProblem, isLinuxJob, judgeRun, GATE_WORKFLOWS, main as gateMain, newestRun, runGate, type GateIo, type RunJob, type WorkflowRun } from '../release/gate'
 import {
@@ -377,7 +414,7 @@ describe('signing configuration', () => {
     APPLE_TEAM_ID: 'TEAM123',
     APPLE_API_KEY: '-----BEGIN PRIVATE KEY-----', // APPLE_API_KEY_P8
     APPLE_API_KEY_ID: 'ABC123DEF4',
-    APPLE_API_ISSUER: '69a6de7e-0000-47e3-e053-5b8c7c11a4d1',
+    APPLE_API_ISSUER: '69a6de7e-0000-47e3-e053-5b8c7c11a4d1', // gitleaks:allow: a test value, not a secret (OPS-05)
     APPLE_ID: '',
     APPLE_APP_SPECIFIC_PASSWORD: '',
   }
@@ -431,12 +468,98 @@ describe('signing configuration', () => {
 
     const pfx = planWindowsSigning({ WIN_CSC_LINK: 'x', WIN_CSC_KEY_PASSWORD: 'p', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' })
     expect(pfx).toMatchObject({ method: 'certificate-file', missing: [], builderArgs: ['-c.win.signtoolOptions.publisherName=Nexgile'] })
-    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs[0]).toBe('-c.win.signtoolOptions.certificateSha1=ABC')
+    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs).toEqual([
+      '-c.win.signtoolOptions.certificateSha1=ABC',
+      '-c.win.signtoolOptions.publisherName=Nexgile',
+    ])
+    // No hash list on the command line: electron-builder reads `-c.….signingHashAlgorithms=sha256` as a string,
+    // which its schema refuses (Windows signing on 9beabbef8); the list is in electron-builder.yml
+    for (const plan of [pfx, planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC' }), planWindowsSigning({ NEXGILE_AZURE_KEY_VAULT_URL: 'u' })]) {
+      expect(plan.builderArgs.filter(arg => arg.includes('signingHashAlgorithms'))).toEqual([])
+    }
 
     const none = planWindowsSigning({})
     expect(none.method).toBe('unsigned')
     expect(() => releaseSigningArgs(none)).toThrow(/Windows signing method[\s\S]*NEXGILE_WIN_PUBLISHER_NAME/)
     expect(planWindowsSigning({ NEXGILE_AZURE_SIGNING_ENDPOINT: 'e' }).missing).toContain('AZURE_CLIENT_SECRET')
+  })
+
+  describe('a certificate in Azure Key Vault (DSK-02, the method when Artifact Signing is not open to the company)', () => {
+    const keyVault = {
+      NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile Technologies Private Limited',
+      NEXGILE_AZURE_KEY_VAULT_URL: 'https://nexgile-signing.vault.azure.net',
+      NEXGILE_AZURE_KEY_VAULT_CERTIFICATE: 'nexgile-code-signing',
+      AZURE_TENANT_ID: 'tenant', AZURE_CLIENT_ID: 'client', AZURE_CLIENT_SECRET: 'not-a-real-secret',
+    }
+
+    it('signs through the sign hook with SHA-256 only, and names the publisher', () => {
+      const plan = planWindowsSigning(keyVault)
+      expect(plan.method).toBe('azure-key-vault')
+      expect(plan.missing).toEqual([])
+      expect(plan.builderArgs).toEqual([
+        `-c.win.signtoolOptions.sign=${AZURE_KEY_VAULT_SIGN_HOOK}`,
+        '-c.win.signtoolOptions.publisherName=Nexgile Technologies Private Limited',
+      ])
+      // electron-builder runs in apps/electron, so the hook's path is absolute and the file is there
+      expect(isAbsolute(AZURE_KEY_VAULT_SIGN_HOOK)).toBe(true)
+      expect(existsSync(AZURE_KEY_VAULT_SIGN_HOOK)).toBe(true)
+      expect(describePlan(plan)).toBe('win32: azure-key-vault, publisher "Nexgile Technologies Private Limited"')
+      expect(releaseSigningArgs(plan)).toEqual(['-c.forceCodeSigning=true'])
+    })
+
+    it('names what is missing, and Artifact Signing wins when both are set', () => {
+      expect(planWindowsSigning({ NEXGILE_AZURE_KEY_VAULT_URL: 'https://v.vault.azure.net' }).missing).toEqual([
+        'NEXGILE_AZURE_KEY_VAULT_CERTIFICATE', 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET',
+        expect.stringMatching(/^NEXGILE_WIN_PUBLISHER_NAME \(.*legal name/),
+      ])
+      expect(() => releaseSigningArgs(planWindowsSigning({ NEXGILE_AZURE_KEY_VAULT_CERTIFICATE: 'c' }))).toThrow(/NEXGILE_AZURE_KEY_VAULT_URL/)
+      const both = planWindowsSigning({ ...keyVault, NEXGILE_AZURE_SIGNING_ENDPOINT: 'e', NEXGILE_AZURE_SIGNING_ACCOUNT: 'a', NEXGILE_AZURE_SIGNING_PROFILE: 'p' })
+      expect(both.method).toBe('azure-trusted-signing')
+      expect(planWindowsSigning({}).missing[0]).toContain('NEXGILE_AZURE_KEY_VAULT_*')
+    })
+
+    it('runs AzureSignTool with an RFC 3161 timestamp and SHA-256 digests on the file electron-builder names', () => {
+      const file = 'C:\\build\\release\\Nexgile-Code-x64.exe'
+      expect(azureSignToolArgs({ path: file, name: 'Nexgile Code', site: 'https://code.nexgile.com' }, keyVault)).toEqual([
+        'sign',
+        '--azure-key-vault-url', 'https://nexgile-signing.vault.azure.net',
+        '--azure-key-vault-certificate', 'nexgile-code-signing',
+        '--azure-key-vault-tenant-id', 'tenant',
+        '--azure-key-vault-client-id', 'client',
+        '--azure-key-vault-client-secret', 'not-a-real-secret',
+        '--file-digest', 'sha256',
+        '--timestamp-rfc3161', 'http://timestamp.digicert.com',
+        '--timestamp-digest', 'sha256',
+        '--description', 'Nexgile Code',
+        '--description-url', 'https://code.nexgile.com',
+        '--verbose', file,
+      ])
+      // electron-builder's rfc3161TimeStampServer setting replaces the default server
+      const custom = azureSignToolArgs({ path: file, options: { signtoolOptions: { rfc3161TimeStampServer: 'http://ts.example' } } }, keyVault)
+      expect(custom[custom.indexOf('--timestamp-rfc3161') + 1]).toBe('http://ts.example')
+      expect(() => azureSignToolArgs({ path: file }, { ...keyVault, AZURE_CLIENT_SECRET: ' ' })).toThrow(/^AZURE_CLIENT_SECRET is not set/)
+    })
+
+    it('signs each file once, and a failure names the file but never the command line with the secret', async () => {
+      const calls: { tool: string; args: string[] }[] = []
+      const ok = (tool: string, args: string[]) => { calls.push({ tool, args }); return { status: 0, signal: null } }
+      await azureKeyVaultSign({ path: 'a.exe', hash: 'sha1' }, undefined, { env: keyVault, run: ok as never })
+      await azureKeyVaultSign({ path: 'a.exe', hash: 'sha256' }, undefined, { env: keyVault, run: ok as never })
+      await azureKeyVaultSign({ path: 'b.exe' }, undefined, { env: { ...keyVault, NEXGILE_AZURE_SIGN_TOOL: 'C:\\tools\\azuresigntool.exe' }, run: ok as never })
+      expect(calls.map(c => [c.tool, c.args.at(-1)])).toEqual([['azuresigntool', 'a.exe'], ['C:\\tools\\azuresigntool.exe', 'b.exe']])
+
+      const failed = azureKeyVaultSign({ path: 'a.exe' }, undefined, { env: keyVault, run: (() => ({ status: 1, signal: null })) as never })
+      await expect(failed).rejects.toThrow('azuresigntool could not sign a.exe (exit code 1); its output is above')
+      const missing = azureKeyVaultSign({ path: 'a.exe' }, undefined, {
+        env: keyVault,
+        run: (() => ({ status: null, signal: null, error: Object.assign(new Error('spawnSync azuresigntool ENOENT'), { code: 'ENOENT' }) })) as never,
+      })
+      await expect(missing).rejects.toThrow(/^Could not run azuresigntool to sign a\.exe \(ENOENT\)\. Install it with "dotnet tool install --global AzureSignTool --version 7\.0\.1"/)
+      for (const attempt of [failed, missing]) {
+        const message = await attempt.catch((error: Error) => error.message)
+        expect(message).not.toContain('not-a-real-secret')
+      }
+    })
   })
 })
 
@@ -456,13 +579,15 @@ describe('signature checks', () => {
     const details = parseCodesignDetails(signedApp)
     expect(details).toEqual({
       authorities: ['Developer ID Application: Nexgile Technologies Private Limited (TEAM123)', 'Developer ID Certification Authority', 'Apple Root CA'],
-      teamId: 'TEAM123', runtime: true, timestamped: true,
+      teamId: 'TEAM123', runtime: true, timestamped: true, adhoc: false,
     })
     expect(spctlAcceptsNotarized(accepted)).toBe(true)
     expect(checkMacDetails('Nexgile Code.app', details, accepted, 'TEAM123')).toEqual([])
 
     expect(spctlAcceptsNotarized('Nexgile Code.app: accepted\nsource=Developer ID')).toBe(false)
     const adhoc = parseCodesignDetails('CodeDirectory v=20400 flags=0x2(adhoc)\nTeamIdentifier=not set')
+    expect(adhoc.adhoc).toBe(true)
+    expect(parseCodesignDetails('Signature=adhoc\nTeamIdentifier=not set').adhoc).toBe(true)
     const problems = checkMacDetails('Nexgile Code.app', adhoc, 'Nexgile Code.app: rejected', 'TEAM123')
     expect(problems.join('\n')).toMatch(/not signed with a Developer ID[\s\S]*team none[\s\S]*hardened runtime[\s\S]*timestamp[\s\S]*Gatekeeper/)
   })
@@ -1187,6 +1312,7 @@ describe('the kept copy, the result line and the summary of a publish (DSK-04 st
     const summary = join(work, 'summary.md')
     const env = { ...process.env }
     delete env.NEXGILE_LINUX_GPG_PRIVATE_KEY
+    delete env.NEXGILE_UPDATE_SIGNING_KEY
     const result = spawnSync('bun', [join(REPO, 'scripts/release/publish.ts'), '--artifacts', builds, '--version', '1.3.0', '--require', ALL.join(','),
       '--notes', 'Faster; Fixes', '--dry-run', join(work, 'site'), '--copy-to', join(work, 'copy'), '--github-output', output, '--summary', summary], { encoding: 'utf-8', env })
     expect(result.status).toBe(0)
@@ -1401,9 +1527,11 @@ describe('the GitHub Release (DSK-04 step 5)', () => {
     })
     expect(step.run).toContain('bun scripts/release/github-release.ts --dir dist/github-release --result "$PUBLISH_RESULT" --summary "$GITHUB_STEP_SUMMARY"')
     expect(step.run).toContain('--dry-run')
-    // Only this job may write to the repository
+    // Only this job may write to the repository; update-e2e (DSK-05) may only start a workflow run
     for (const [name, other] of Object.entries(workflow.jobs as Record<string, any>)) {
-      if (name !== 'github-release') expect([name, JSON.stringify(other.permissions ?? {})]).toEqual([name, expect.not.stringContaining('write')])
+      if (name === 'github-release') continue
+      if (name === 'update-e2e') expect(other.permissions).toEqual({ actions: 'write' })
+      else expect([name, JSON.stringify(other.permissions ?? {})]).toEqual([name, expect.not.stringContaining('write')])
     }
     expect(workflow.permissions).toEqual({ contents: 'read' })
   })
@@ -1453,5 +1581,922 @@ describe('docs/release.md (DSK-04 step 9)', () => {
 
   it('names the version folder <version>/, never v<version>/', () => {
     expect(doc()).not.toMatch(/v<version>\//)
+  })
+})
+
+describe('staged rollout and the way back (DSK-05)', () => {
+  type Edition = 'standard' | 'taa'
+  const S3_SECRETS = ['NEXGILE_RELEASES_S3_BUCKET', 'NEXGILE_RELEASES_S3_ENDPOINT', 'NEXGILE_RELEASES_S3_REGION', 'NEXGILE_RELEASES_S3_PREFIX', 'NEXGILE_RELEASES_S3_ACCESS_KEY_ID', 'NEXGILE_RELEASES_S3_SECRET_ACCESS_KEY']
+  const quiet = { out: () => {}, err: () => {} }
+
+  /** Every platform's build, with the Linux arm64 feed too, so the channel has all four feeds. */
+  async function publishVersion(site: DirectoryStore, version: string, options: { rollout?: number | null; edition?: Edition; linuxArm64?: boolean; signed?: boolean } = {}) {
+    const builds = join(work, `builds-${version}-${options.edition ?? 'standard'}`)
+    fakeAllBuilds(builds, version)
+    if (options.linuxArm64 !== false) fakeBuild(join(builds, 'build-linux-arm64'), 'latest-linux-arm64.yml', version, ['Nexgile-Code-arm64.AppImage'])
+    let release: PreparedRelease = await prepareRelease(builds, { version, releasesUrl: RELEASES_URL, require: ALL })
+    if (options.signed) {
+      release = { ...release, metadata: [...release.metadata, generated('SHA256SUMS.asc', `signature of the SHA256SUMS of ${version}\n`), generated(RELEASE_KEY_FILE, 'public key\n')] }
+    }
+    const result = await publishRelease(site, release, { channel: version.includes('-') ? 'beta' : 'stable', edition: options.edition, rollout: options.rollout })
+    return { release, result }
+  }
+
+  /** Every file under `root` with the SHA-256 of its content, keyed like the bucket. */
+  function tree(root: string): Map<string, string> {
+    const out = new Map<string, string>()
+    const walk = (dir: string, prefix: string) => {
+      if (!existsSync(dir)) return
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const key = prefix ? `${prefix}/${entry.name}` : entry.name
+        if (entry.isDirectory()) walk(join(dir, entry.name), key)
+        else out.set(key, createHash('sha256').update(readFileSync(join(dir, entry.name))).digest('hex'))
+      }
+    }
+    walk(root, '')
+    return out
+  }
+  function changedKeys(before: Map<string, string>, after: Map<string, string>): string[] {
+    return [...new Set([...before.keys(), ...after.keys()])].filter(key => before.get(key) !== after.get(key)).sort()
+  }
+  const at = (root: string, key: string) => join(root, ...key.split('/'))
+  const feedAt = (root: string, key: string) => parseFeed(readFileSync(at(root, key), 'utf-8'), key)
+  const feedKeys = (folder: string) => CHANNEL_FEEDS.map(name => `${folder}/${name}`).sort()
+
+  it('publish --rollout puts the share in the latest/ and beta/ feeds only, never in releases/<version>/', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    const { release, result } = await publishVersion(site, '1.2.0', { rollout: 10 })
+    expect(result).toMatchObject({ movedLatest: true, movedBeta: true, rollout: 10 })
+    for (const key of [...feedKeys('releases/latest'), ...feedKeys('releases/beta')]) {
+      expect([key, feedAt(root, key).stagingPercentage]).toEqual([key, 10])
+      expect(site.headers.get(key)).toEqual({ contentType: 'text/yaml; charset=utf-8', cacheControl: 'no-cache' })
+      // Apart from the field, the channel's feed is the version folder's
+      const name = key.split('/').at(-1)!
+      expect(setStagingPercentage(feedAt(root, key), null)).toEqual(feedAt(root, `releases/1.2.0/${name}`))
+    }
+    for (const key of feedKeys('releases/1.2.0')) expect(readFileSync(at(root, key), 'utf-8')).not.toContain('stagingPercentage')
+    for (const name of ['manifest.json', 'SHA256SUMS']) {
+      expect(readFileSync(at(root, `releases/latest/${name}`)).equals(readFileSync(at(root, `releases/1.2.0/${name}`)))).toBe(true)
+    }
+    expect(channelMetadata(release, null)).toBe(release.metadata)
+    expect(channelMetadata(release, 100)).toBe(release.metadata)
+
+    const report = publishReport(result, release, { edition: 'standard', signingKey: null, dryRun: false })
+    expect(report.rollout).toBe(10)
+    expect(publishSummary(report)).toContain('| Rollout | 10% of installs (raise it with `bun run release:rollout 1.2.0 --percent <n>` or the Rollout workflow) |')
+    expect(publishSummary({ ...report, rollout: null })).toContain('| Rollout | every install |')
+    expect(publishSummary({ ...report, movedLatest: false, movedBeta: false, rollout: null })).toContain('| Rollout | no channel feed moved |')
+
+    // The check of the live site expects the share in the channel folders and none in the version folder
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const file = at(root, decodeURIComponent(new URL(req.url).pathname).split('/').filter(Boolean).join('/'))
+        return existsSync(file) ? new Response(Bun.file(file)) : new Response('not found', { status: 404 })
+      },
+    })
+    try {
+      const url = `http://127.0.0.1:${server.port}`
+      await verifyPublished(url, release, { latest: true, beta: true, rollout: 10 })
+      await expect(verifyPublished(url, release, { latest: true, beta: true })).rejects.toThrow(/releases\/latest\/latest.yml: content differs/)
+    } finally {
+      server.stop(true)
+    }
+
+    // A release older than the newest moves no channel feed, so it reports no share
+    const older = await publishVersion(site, '1.1.9', { rollout: 10 })
+    expect(older.result).toMatchObject({ movedLatest: false, movedBeta: false, rollout: null })
+  })
+
+  it('a release starts at the by-hand input, else the start share for stable and every install for beta', () => {
+    // The command alone changes nothing: every install, as before DSK-05
+    expect(rolloutPercentFor('stable', {})).toBeNull()
+    expect(rolloutPercentFor('stable', { rolloutStart: DEFAULT_ROLLOUT_START_PERCENT })).toBe(10)
+    expect(rolloutPercentFor('beta', { rolloutStart: 10 })).toBeNull()
+    expect(rolloutPercentFor('stable', { rolloutStart: 10, rollout: 0 })).toBe(0)
+    expect(rolloutPercentFor('beta', { rolloutStart: 10, rollout: 30 })).toBe(30)
+    expect(rolloutPercentFor('stable', { rolloutStart: 10, rollout: 100 })).toBeNull()
+    expect(parseArgs(['--artifacts', 'a', '--rollout', '25', '--rollout-start=5'])).toMatchObject({ rollout: 25, rolloutStart: 5 })
+    expect(parseRolloutPercent('25%')).toBe(25)
+    expect(parseRolloutPercent(' 0 ')).toBe(0)
+    expect(parseRolloutPercent('100')).toBe(100)
+    for (const bad of ['101', '-1', '12.5', 'ten', '1e2', '0x10', '1000']) expect(() => parseRolloutPercent(bad)).toThrow('must be a whole number from 0 to 100')
+    expect(() => parseArgs(['--rollout-start', '150'])).toThrow('--rollout-start must be a whole number')
+    expect(() => parseArgs(['--rollout', ''])).toThrow('--rollout needs a value')
+  })
+
+  it('release.yml starts a stable release at NEXGILE_ROLLOUT_START_PERCENT, else 10, and takes the by-hand input', () => {
+    const workflow = releaseWorkflow()
+    expect(workflow.on.workflow_dispatch.inputs.rollout_percent).toMatchObject({ type: 'string', default: '' })
+    const step = stepNamed(workflow.jobs.publish, 'Publish to the update feed')
+    expect(step.env.ROLLOUT).toBe('${{ inputs.rollout_percent }}')
+    expect(step.env.ROLLOUT_START).toBe('${{ vars.NEXGILE_ROLLOUT_START_PERCENT }}')
+    expect(step.run).toContain(`args+=(--rollout-start "\${ROLLOUT_START:-${DEFAULT_ROLLOUT_START_PERCENT}}")`)
+    expect(step.run).toContain('if [ -n "$ROLLOUT" ]; then args+=(--rollout "$ROLLOUT"); fi')
+
+    // What a stable and a beta release get from those flags, through the command itself
+    const env = { ...process.env }
+    delete env.NEXGILE_LINUX_GPG_PRIVATE_KEY
+    delete env.NEXGILE_UPDATE_SIGNING_KEY
+    for (const [version, share] of [['1.4.0', 10], ['1.5.0-beta.1', null]] as const) {
+      const builds = join(work, `builds-${version}`)
+      fakeAllBuilds(builds, version)
+      fakeBuild(join(builds, 'build-linux-arm64'), 'latest-linux-arm64.yml', version, ['Nexgile-Code-arm64.AppImage'])
+      const site = join(work, 'site')
+      const run = spawnSync('bun', [join(REPO, 'scripts/release/publish.ts'), '--artifacts', builds, '--version', version, '--require', ALL.join(','),
+        '--rollout-start', String(DEFAULT_ROLLOUT_START_PERCENT), '--dry-run', site], { encoding: 'utf-8', env })
+      expect(run.status).toBe(0)
+      const channel = version.includes('-') ? 'beta' : 'latest'
+      for (const key of feedKeys(`releases/${channel}`)) expect([key, stagingPercentageOf(feedAt(site, key))]).toEqual([key, share])
+      for (const key of feedKeys(`releases/${version}`)) expect(readFileSync(at(site, key), 'utf-8')).not.toContain('stagingPercentage')
+      const report = JSON.parse(run.stdout.trim().split('\n').at(-1)!.slice('result '.length))
+      expect(report.rollout).toBe(share)
+    }
+  })
+
+  it('release:rollout <version> --percent 25 --dry-run changes only the four feeds of releases/latest/', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    await publishVersion(site, '1.2.0', { rollout: 10 })
+    await publishVersion(site, '1.3.0-beta.1') // releases/beta/ now serves the beta
+    const before = tree(root)
+    const lines: string[] = []
+    const summary = join(work, 'summary.md')
+    expect(await rolloutMain(['1.2.0', '--percent', '25', '--dry-run', root, '--summary', summary], {}, { out: line => lines.push(line), err: line => lines.push(line) })).toBe(0)
+
+    expect(changedKeys(before, tree(root))).toEqual(feedKeys('releases/latest'))
+    for (const key of feedKeys('releases/latest')) expect(feedAt(root, key).stagingPercentage).toBe(25)
+    expect(lines).toContain('releases/latest/latest.yml (1.2.0): 10% -> 25%')
+    expect(lines).toContain('releases/beta/ serves 1.3.0-beta.1; those feeds are left as they are')
+    const text = readFileSync(summary, 'utf-8')
+    expect(text).toContain('### Dry run: Nexgile Code 1.2.0 offered to 25% of installs on the stable channel')
+    for (const key of feedKeys('releases/latest')) expect(text).toContain(`| \`${key}\` | 10% | 25% |`)
+    // The job summary of rollout.yml is the same table ($GITHUB_STEP_SUMMARY)
+    const fromEnv = join(work, 'step-summary.md')
+    expect(await rolloutMain(['1.2.0', '--percent', '30', '--dry-run', root], { GITHUB_STEP_SUMMARY: fromEnv }, quiet)).toBe(0)
+    expect(readFileSync(fromEnv, 'utf-8')).toContain('| `releases/latest/latest.yml` | 25% | 30% |')
+  })
+
+  it('refuses a version the channel does not serve, and then changes nothing', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    const errors: string[] = []
+    const capture = { out: () => {}, err: (line: string) => errors.push(line) }
+    expect(await rolloutMain(['1.2.0', '--percent', '25', '--dry-run', root], {}, capture)).toBe(1)
+    expect(errors.at(-1)).toBe('release:rollout refused: releases/latest/ has no update feed: nothing is published to the stable channel')
+
+    await publishVersion(site, '1.2.0', { rollout: 10 })
+    await publishVersion(site, '1.3.0-beta.1')
+    const before = tree(root)
+    expect(await rolloutMain(['1.1.0', '--percent', '25', '--dry-run', root], {}, capture)).toBe(1)
+    expect(errors.at(-1)).toBe('release:rollout refused: A rollout applies only to the version the stable channel serves: releases/latest/ serves 1.2.0, not 1.1.0')
+    expect(await rolloutMain(['1.2.0', '--percent', '25', '--channel', 'beta', '--dry-run', root], {}, capture)).toBe(1)
+    expect(errors.at(-1)).toContain('the beta channel serves: releases/beta/ serves 1.3.0-beta.1, not 1.2.0')
+    expect(changedKeys(before, tree(root))).toEqual([])
+
+    // A channel whose feeds disagree (a publish cut short) is refused as a whole: no feed is written
+    const mixed = parseFeed(readFileSync(at(root, 'releases/latest/latest.yml'), 'utf-8'), 'latest.yml')
+    writeFileSync(at(root, 'releases/latest/latest.yml'), yaml.dump({ ...mixed, version: '1.1.9' }))
+    const mixedBefore = tree(root)
+    await expect(setRollout(site, { version: '1.2.0', percent: 50 })).rejects.toThrow('releases/latest/latest.yml serves 1.1.9, not 1.2.0')
+    expect(changedKeys(mixedBefore, tree(root))).toEqual([])
+    await expect(setRollout(site, { version: '1.2.0', percent: 12.5 })).rejects.toThrow('whole number from 0 to 100')
+  })
+
+  it('--percent 0 halts the release, and --percent 100 removes the field so the feed is the version folder\'s again', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    await publishVersion(site, '1.2.0', { rollout: 10 })
+    await publishVersion(site, '1.3.0-beta.1')
+    expect(await rolloutMain(['1.2.0', '--percent', '0', '--dry-run', root], {}, quiet)).toBe(0)
+    for (const key of feedKeys('releases/latest')) {
+      expect(feedAt(root, key).stagingPercentage).toBe(0)
+      expect(readFileSync(at(root, key), 'utf-8')).toContain('stagingPercentage: 0\n')
+    }
+    expect(await rolloutMain(['1.2.0', '--percent', '100', '--dry-run', root], {}, quiet)).toBe(0)
+    for (const name of CHANNEL_FEEDS) {
+      expect(readFileSync(at(root, `releases/latest/${name}`)).equals(readFileSync(at(root, `releases/1.2.0/${name}`)))).toBe(true)
+    }
+    // Again at 100: nothing to write
+    const before = tree(root)
+    const result = await setRollout(site, { version: '1.2.0', percent: 100 })
+    expect(result.changes.every(change => !change.written && change.before === null && change.after === null)).toBe(true)
+    expect(changedKeys(before, tree(root))).toEqual([])
+    expect(rolloutSummary(result, false)).toContain('| `releases/latest/latest.yml` | 100% (no field) | 100% (no field) (unchanged) |')
+
+    // A field electron-updater cannot read reaches everyone; the rollout rewrites it
+    writeFileSync(at(root, 'releases/latest/latest.yml'), yaml.dump({ ...feedAt(root, 'releases/latest/latest.yml'), stagingPercentage: 'soon' }))
+    expect(stagingPercentageOf(feedAt(root, 'releases/latest/latest.yml'))).toBeNull()
+    await setRollout(site, { version: '1.2.0', percent: 100 })
+    expect(readFileSync(at(root, 'releases/latest/latest.yml'), 'utf-8')).not.toContain('stagingPercentage')
+  })
+
+  it('on the stable channel, releases/beta/ follows while it serves the same version', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    await publishVersion(site, '1.2.0', { rollout: 10 })
+    const before = tree(root)
+    const halt = await setRollout(site, { version: '1.2.0', percent: 0 })
+    expect(halt.changes.map(c => c.key).sort()).toEqual([...feedKeys('releases/latest'), ...feedKeys('releases/beta')].sort())
+    expect(halt.notes).toEqual([])
+    expect(changedKeys(before, tree(root))).toEqual([...feedKeys('releases/beta'), ...feedKeys('releases/latest')].sort())
+    // The beta channel alone changes beta/ only
+    const betaOnly = await setRollout(site, { version: '1.2.0', percent: 40, channel: 'beta' })
+    expect(betaOnly.changes.map(c => c.key).sort()).toEqual(feedKeys('releases/beta'))
+    expect(feedAt(root, 'releases/latest/latest.yml').stagingPercentage).toBe(0)
+  })
+
+  it('the TAA edition has its own feeds, and a platform without a feed is left out', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    await publishVersion(site, '1.2.0', { rollout: 10 })
+    await publishVersion(site, '1.2.0', { rollout: 10, edition: 'taa', linuxArm64: false })
+    const before = tree(root)
+    const lines: string[] = []
+    expect(await rolloutMain(['1.2.0', '--percent', '50', '--edition', 'taa', '--dry-run', root], {}, { out: line => lines.push(line), err: line => lines.push(line) })).toBe(0)
+    const taaFeeds = (folder: string) => feedKeys(folder).filter(key => !key.endsWith('latest-linux-arm64.yml'))
+    expect(changedKeys(before, tree(root))).toEqual([...taaFeeds('releases/taa/beta'), ...taaFeeds('releases/taa/latest')].sort())
+    expect(lines).toContain('releases/taa/latest/latest-linux-arm64.yml is not published (no linux arm64 build), so there is nothing to change')
+    expect(channelFolder('taa', 'beta')).toBe('releases/taa/beta')
+    expect(channelFolder('standard', 'stable')).toBe('releases/latest')
+  })
+
+  it('reads its arguments strictly', () => {
+    expect(parseRolloutArgs(['v1.2.0', '--percent=25%'])).toEqual({ version: '1.2.0', percent: 25, channel: 'stable', edition: 'standard' })
+    expect(parseRolloutArgs(['1.2.0', '--point-latest-to', 'v1.1.0', '--channel', 'beta', '--edition', 'taa', '--dry-run', 'out'])).toEqual({
+      version: '1.2.0', pointLatestTo: '1.1.0', channel: 'beta', edition: 'taa', dryRun: 'out',
+    })
+    const cases: Array<[string[], RegExp]> = [
+      [[], /Name the version/],
+      [['--percent', '25'], /Name the version/],
+      [['1.2.0'], /either --percent/],
+      [['1.2.0', '--percent', '25', '--point-latest-to', '1.1.0'], /either --percent/],
+      [['1.2.0', '--percent', '150'], /--percent must be a whole number/],
+      [['latest', '--percent', '25'], /The version must be a version/],
+      [['1.2.0', '--point-latest-to', '../1.1.0'], /--point-latest-to must be a version/],
+      [['1.2.0', '--percent', '25', '--bogus'], /Unknown option --bogus/],
+      [['1.2.0', '1.3.0', '--percent', '5'], /Unknown option 1.3.0/],
+      [['1.2.0', '--percent', '5', '--channel', 'nightly'], /stable or beta/],
+      [['1.2.0', '--percent', '5', '--edition', 'pro'], /standard or taa/],
+    ]
+    for (const [argv, message] of cases) expect(() => parseRolloutArgs(argv)).toThrow(message)
+  })
+
+  it('a usage mistake exits 2 with the usage line, and a real run needs the bucket settings', async () => {
+    const errors: string[] = []
+    expect(await rolloutMain(['1.2.0'], {}, { out: () => {}, err: line => errors.push(line) })).toBe(2)
+    expect(errors.at(-1)).toStartWith('usage: bun run release:rollout <version>')
+    expect(await rolloutMain(['1.2.0', '--percent', '0'], {}, { out: () => {}, err: line => errors.push(line) })).toBe(1)
+    expect(errors.at(-1)).toContain('Missing release upload settings: NEXGILE_RELEASES_S3_BUCKET')
+  })
+
+  it('--point-latest-to serves the earlier release byte for byte; the bad release keeps its own folder', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    await publishVersion(site, '1.1.0', { signed: true })
+    await publishVersion(site, '1.2.0', { rollout: 10, signed: true })
+    // The runbook halts first, then points latest/ back
+    expect(await rolloutMain(['1.2.0', '--percent', '0', '--dry-run', root], {}, quiet)).toBe(0)
+    const before = tree(root)
+    const summary = join(work, 'summary.md')
+    expect(await rolloutMain(['1.2.0', '--point-latest-to', '1.1.0', '--dry-run', root, '--summary', summary], {}, quiet)).toBe(0)
+
+    const previous = readdirSync(at(root, 'releases/1.1.0')).sort()
+    expect(previous).toEqual(expect.arrayContaining(['manifest.json', 'SHA256SUMS', 'SHA256SUMS.asc', RELEASE_KEY_FILE, ...CHANNEL_FEEDS, 'Nexgile-Code-x64.exe']))
+    for (const folder of ['latest', 'beta']) {
+      for (const name of previous) {
+        expect([folder, name, readFileSync(at(root, `releases/${folder}/${name}`)).equals(readFileSync(at(root, `releases/1.1.0/${name}`)))]).toEqual([folder, name, true])
+      }
+      // The earlier release reaches every install: no field
+      for (const name of CHANNEL_FEEDS) expect(feedAt(root, `releases/${folder}/${name}`)).toMatchObject({ version: '1.1.0' })
+      for (const name of CHANNEL_FEEDS) expect(stagingPercentageOf(feedAt(root, `releases/${folder}/${name}`))).toBeNull()
+    }
+    // Only the channel folders changed: both version folders and versions.json are as they were
+    const changed = changedKeys(before, tree(root))
+    expect(changed.length).toBeGreaterThan(0)
+    expect(changed.filter(key => !key.startsWith('releases/latest/') && !key.startsWith('releases/beta/'))).toEqual([])
+    const text = readFileSync(summary, 'utf-8')
+    expect(text).toContain('### Dry run: the stable channel serves Nexgile Code 1.1.0 instead of 1.2.0')
+    expect(text).toContain(`| \`releases/latest/\` | ${previous.length} |`)
+    expect(text).toContain('Installs already on 1.2.0 stay on it')
+
+    // Repeating it is harmless, and the release taken back can no longer be rolled out
+    expect(await rolloutMain(['1.2.0', '--point-latest-to', '1.1.0', '--dry-run', root], {}, quiet)).toBe(0)
+    expect(await rolloutMain(['1.2.0', '--percent', '50', '--dry-run', root], {}, quiet)).toBe(1)
+
+    // Rolling forward: the fix, a higher version, moves latest/ again (at its start share)
+    const fix = await publishVersion(site, '1.2.1', { rollout: 10 })
+    expect(fix.result).toMatchObject({ movedLatest: true, movedBeta: true, rollout: 10 })
+    expect(feedAt(root, 'releases/latest/latest.yml')).toMatchObject({ version: '1.2.1', stagingPercentage: 10 })
+  })
+
+  it('the way back copies installers first, halts a feed the earlier release lacks and drops a signature of another SHA256SUMS', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    await publishVersion(site, '1.1.0', { linuxArm64: false })
+    await publishVersion(site, '1.2.0', { rollout: 10, signed: true })
+    const result = await pointChannelTo(site, { version: '1.2.0', target: '1.1.0' })
+    expect(result.folders).toEqual(['releases/latest', 'releases/beta'])
+    expect(result.halted).toEqual(['releases/latest/latest-linux-arm64.yml', 'releases/beta/latest-linux-arm64.yml'])
+    expect(feedAt(root, 'releases/latest/latest-linux-arm64.yml')).toMatchObject({ version: '1.2.0', stagingPercentage: 0 })
+    expect(result.removed).toEqual(['releases/latest/SHA256SUMS.asc', 'releases/beta/SHA256SUMS.asc'])
+    expect(existsSync(at(root, 'releases/latest/SHA256SUMS.asc'))).toBe(false)
+    expect(existsSync(at(root, 'releases/1.2.0/SHA256SUMS.asc'))).toBe(true)
+    // Installers before the feeds that name them; moving pointers are never cached
+    const order = result.copied
+    expect(order.indexOf('releases/latest/Nexgile-Code-x64.AppImage')).toBeLessThan(order.indexOf('releases/latest/latest-linux.yml'))
+    expect(order.indexOf('releases/latest/latest-linux.yml')).toBeLessThan(order.indexOf('releases/latest/manifest.json'))
+    expect(site.headers.get('releases/latest/manifest.json')!.cacheControl).toBe('no-cache')
+    expect(site.headers.get('releases/latest/latest-mac.yml')!.cacheControl).toBe('no-cache')
+    expect(site.headers.get('releases/latest/Nexgile-Code-x64.exe')!.cacheControl).toBe('public, max-age=300')
+    const text = pointSummary(result, false)
+    expect(text).toContain('### The stable channel serves Nexgile Code 1.1.0 instead of 1.2.0')
+    expect(text).toContain('`releases/latest/latest-linux-arm64.yml` still names 1.2.0 (1.1.0 has no such feed), halted at 0%')
+    expect(text).toContain('`releases/latest/SHA256SUMS.asc` removed (1.1.0 is not signed)')
+  })
+
+  it('the way back refuses a release that is not a whole, listed release of the channel, and then changes nothing', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    await publishVersion(site, '1.1.0')
+    await publishVersion(site, '1.2.0', { rollout: 10 })
+    await publishVersion(site, '1.3.0-beta.1')
+    await publishVersion(site, '1.1.0', { edition: 'taa' })
+    const before = tree(root)
+    await expect(pointChannelTo(site, { version: '1.2.0', target: '1.2.0' })).rejects.toThrow('names 1.2.0 itself')
+    await expect(pointChannelTo(site, { version: '1.2.0', target: '1.0.0' })).rejects.toThrow('1.0.0 is not listed in releases/versions.json')
+    await expect(pointChannelTo(site, { version: '1.2.0', target: '1.3.0-beta.1' })).rejects.toThrow('1.3.0-beta.1 is a beta release: the stable channel cannot serve it')
+    await expect(pointChannelTo(site, { version: '1.1.5', target: '1.1.0' })).rejects.toThrow('the stable channel does not serve 1.1.5: releases/latest/ serves 1.2.0')
+    // The TAA tree is separate: its channel serves 1.1.0, and 1.2.0 is no TAA release
+    await expect(pointChannelTo(site, { version: '1.1.0', target: '1.2.0', edition: 'taa' })).rejects.toThrow('1.2.0 is not listed in releases/taa/versions.json')
+    rmSync(at(root, 'releases/1.1.0/Nexgile-Code-x64.exe'))
+    const missing = tree(root)
+    await expect(pointChannelTo(site, { version: '1.2.0', target: '1.1.0' })).rejects.toThrow('releases/1.1.0/ is not a whole release:\n  releases/1.1.0/Nexgile-Code-x64.exe is missing')
+    expect(changedKeys(missing, tree(root))).toEqual([])
+    expect(changedKeys(before, missing)).toEqual(['releases/1.1.0/Nexgile-Code-x64.exe'])
+  })
+
+  const rolloutText = () => readFileSync(join(REPO, '.github', 'workflows', 'rollout.yml'), 'utf-8')
+  const rolloutWorkflow = () => yaml.load(rolloutText()) as Record<string, any>
+
+  it('rollout.yml runs by hand in the release environment with contents: read, 10 minutes and the release group', () => {
+    expect(checkWorkflow({ path: '.github/workflows/rollout.yml', text: rolloutText() })).toEqual([])
+    const workflow = rolloutWorkflow()
+    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
+    expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(['version', 'percent', 'point_latest_to', 'channel', 'edition'])
+    expect(workflow.on.workflow_dispatch.inputs.version.required).toBe(true)
+    expect(workflow.on.workflow_dispatch.inputs.channel.options).toEqual(['stable', 'beta'])
+    expect(workflow.on.workflow_dispatch.inputs.edition.options).toEqual(['standard', 'taa'])
+    expect(workflow.permissions).toEqual({ contents: 'read' })
+    // The same group as release.yml: a rollout never changes a feed while a release publishes it
+    expect(workflow.concurrency).toEqual({ group: 'release', 'cancel-in-progress': false })
+    expect(workflow.concurrency.group).toBe(releaseWorkflow().concurrency.group)
+    expect(Object.keys(workflow.jobs)).toEqual(['rollout'])
+    const job = workflow.jobs.rollout
+    expect(job['timeout-minutes']).toBe(10)
+    expect(job.environment).toBe('release')
+    expect(job.permissions).toEqual({ contents: 'read' })
+    // The bucket secrets only (GITHUB_TOKEN is the run's own read-only token, for bun install)
+    const secrets = new Set([...rolloutText().matchAll(/secrets\.([A-Z0-9_]+)/g)].map(m => m[1]!))
+    expect([...secrets].sort()).toEqual([...S3_SECRETS, 'GITHUB_TOKEN'].sort())
+    const step = stepNamed(job, 'Change the feeds')
+    expect(step.run).not.toContain('${{')
+    expect(step.run).toContain('bun run scripts/release/rollout.ts "${args[@]}"')
+    expect(existsSync(join(REPO, 'scripts/release/rollout.ts'))).toBe(true)
+  })
+
+  const bash = Bun.which('bash')
+  it.skipIf(!bash)('rollout.yml hands the inputs to the command as arguments, never as shell code', () => {
+    const step = stepNamed(rolloutWorkflow().jobs.rollout, 'Change the feeds')
+    const argsFile = join(work, 'args')
+    const run = (inputs: Record<string, string>) => {
+      const result = spawnSync(bash!, ['-c', `bun() { printf '%s\\n' "$@" > "$ARGS_FILE"; }\n${step.run}`], {
+        encoding: 'utf-8',
+        env: { PATH: process.env.PATH, ARGS_FILE: argsFile, GITHUB_STEP_SUMMARY: join(work, 'summary.md'), PERCENT: '', POINT_LATEST_TO: '', CHANNEL: 'stable', EDITION: 'standard', ...inputs },
+      })
+      expect(result.status).toBe(0)
+      return readFileSync(argsFile, 'utf-8').trimEnd().split('\n')
+    }
+    expect(run({ VERSION: '0.16.0', PERCENT: '0' })).toEqual(['run', 'scripts/release/rollout.ts', '0.16.0', '--channel', 'stable', '--edition', 'standard', '--summary', join(work, 'summary.md'), '--percent', '0'])
+    expect(run({ VERSION: '0.16.0', POINT_LATEST_TO: '0.15.11', CHANNEL: 'beta', EDITION: 'taa' })).toEqual(['run', 'scripts/release/rollout.ts', '0.16.0', '--channel', 'beta', '--edition', 'taa', '--summary', join(work, 'summary.md'), '--point-latest-to', '0.15.11'])
+    // A hostile input stays one argument, which the command then refuses as no version
+    const hostile = run({ VERSION: '0.16.0; touch pwned $(id)', PERCENT: '5' })
+    expect(hostile[2]).toBe('0.16.0; touch pwned $(id)')
+    expect(() => parseRolloutArgs(hostile.slice(2))).toThrow('The version must be a version')
+    expect(existsSync(join(work, 'pwned'))).toBe(false)
+  })
+})
+
+describe('update-e2e.yml: signed updates on macOS and Windows (DSK-05)', () => {
+  const updateText = () => readFileSync(join(REPO, '.github', 'workflows', 'update-e2e.yml'), 'utf-8')
+  const updateWorkflow = () => yaml.load(updateText()) as Record<string, any>
+  const installedPackageTest = () => readFileSync(join(REPO, 'apps', 'electron', 'e2e', 'installed-package.e2e.ts'), 'utf-8')
+
+  it('B is A with the patch raised and rc.<run>: newer than A and a release version bun run release accepts', () => {
+    expect(updateTestVersion('0.16.0', 42)).toBe('0.16.1-rc.42')
+    expect(updateTestVersion('0.16.0-rc.3', '7')).toBe('0.16.1-rc.7')
+    expect(updateTestVersion('1.2.9', 1)).toBe('1.2.10-rc.1')
+    for (const a of ['0.16.0', '0.16.0-rc.3', '0.16.0-beta.9', '1.2.9', '0.15.12-test.7']) {
+      const b = updateTestVersion(a, 1234)
+      expect([a, compareVersions(b, a) > 0]).toEqual([a, true])
+      expect([b, releaseTagProblem(`v${b}`)]).toEqual([b, undefined])
+    }
+    expect(() => updateTestVersion('latest', 1)).toThrow('Not a version: latest')
+    for (const run of ['0', '-1', '1.5', '', '1; rm -rf /']) {
+      expect(() => updateTestVersion('0.16.0', run)).toThrow('Not a run number')
+    }
+  })
+
+  it('runs on release.yml\'s macOS and Windows runners; wrong_publisher on Windows only', () => {
+    const labels = (entries: { os: string; platform: string; arch: string; type: string }[]) => entries.map(e => `${e.os} ${e.platform}-${e.arch} ${e.type}`)
+    expect(labels(updateE2eMatrix())).toEqual([
+      'macos-15 darwin-arm64 mac-zip',
+      'macos-15-intel darwin-x64 mac-zip',
+      'windows-latest win32-x64 nsis',
+      'windows-11-arm win32-arm64 nsis',
+    ])
+    // The same runners as the release builds, so A and B are built as a release builds them
+    for (const entry of updateE2eMatrix()) {
+      expect(BUILD_MATRIX).toContainEqual({ os: entry.os, platform: entry.platform, arch: entry.arch })
+    }
+    expect(labels(updateE2eMatrix({ only: 'darwin' }))).toEqual(['macos-15 darwin-arm64 mac-zip', 'macos-15-intel darwin-x64 mac-zip'])
+    expect(labels(updateE2eMatrix({ only: 'win32' }))).toEqual(['windows-latest win32-x64 nsis', 'windows-11-arm win32-arm64 nsis'])
+    expect(labels(updateE2eMatrix({ wrongPublisher: true }))).toEqual(['windows-latest win32-x64 nsis', 'windows-11-arm win32-arm64 nsis'])
+    expect(() => updateE2eMatrix({ only: 'darwin', wrongPublisher: true })).toThrow('wrong_publisher runs on Windows only')
+    expect(() => updateE2eMatrix({ only: 'linux' })).toThrow('only must be one of all, darwin, win32')
+  })
+
+  it('the command prints B and writes the matrix output; bad usage exits 2', () => {
+    const lines: string[] = []
+    expect(updateE2eMain(['version', '0.16.0', '42'], line => lines.push(line))).toBe(0)
+    expect(lines).toEqual(['0.16.1-rc.42'])
+    const output = join(work, 'github-output')
+    expect(updateE2eMain(['matrix', '--only', 'win32', '--github-output', output], () => {})).toBe(0)
+    const written = readFileSync(output, 'utf-8')
+    expect(written.startsWith('matrix=')).toBe(true)
+    expect(JSON.parse(written.slice('matrix='.length)).include.map((e: { type: string }) => e.type)).toEqual(['nsis', 'nsis'])
+    expect(updateE2eMain(['version', '0.16.0'], () => {})).toBe(2)
+    expect(updateE2eMain(['matrix', '--only', 'linux'], () => {})).toBe(2)
+    expect(updateE2eMain(['matrix', '--bogus'], () => {})).toBe(2)
+    expect(updateE2eMain([], () => {})).toBe(2)
+  })
+
+  it('update-e2e.yml builds signed A and B, installs A and runs the installed-package update test against B', () => {
+    expect(checkWorkflow({ path: '.github/workflows/update-e2e.yml', text: updateText() })).toEqual([])
+    const workflow = updateWorkflow()
+    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
+    const inputs = workflow.on.workflow_dispatch.inputs
+    expect(Object.keys(inputs)).toEqual(['signed', 'wrong_publisher', 'only'])
+    expect(inputs.signed).toMatchObject({ type: 'boolean', default: true })
+    expect(inputs.wrong_publisher).toMatchObject({ type: 'boolean', default: false })
+    expect(inputs.only.options).toEqual(['all', 'darwin', 'win32'])
+    expect(workflow.permissions).toEqual({ contents: 'read' })
+    // Its own group: an hour of update tests never holds the release group that rollout.yml's halt waits for
+    expect(workflow.concurrency['cancel-in-progress']).toBe(false)
+    expect(workflow.concurrency.group).not.toBe(releaseWorkflow().concurrency.group)
+    expect(Object.keys(workflow.jobs)).toEqual(['plan', 'update'])
+
+    const plan = workflow.jobs.plan
+    expect(plan['timeout-minutes']).toBe(10)
+    expect(plan.environment).toBeUndefined()
+    expect(stepNamed(plan, 'Runners').run).toContain('bun scripts/release/update-e2e.ts matrix "${args[@]}"')
+
+    const job = workflow.jobs.update
+    expect(job.environment).toBe('release')
+    expect(job['timeout-minutes']).toBe(180)
+    expect(job.strategy['fail-fast']).toBe(false)
+    expect(job.strategy.matrix).toBe('${{ fromJSON(needs.plan.outputs.matrix) }}')
+    // The runner release.yml signs on (a hardware-token certificate is on NEXGILE_WIN_RUNNER)
+    expect(job['runs-on']).toBe(releaseWorkflow().jobs.build['runs-on'])
+    // Every macOS and Windows signing setting the release build gets, from the same secret or variable
+    const releaseBuild = (releaseWorkflow().jobs.build.steps as Array<Record<string, any>>).find(step => String(step.run ?? '').includes('bun run scripts/build.ts'))!
+    const releaseEnv = releaseBuild.env as Record<string, string>
+    for (const [name, value] of Object.entries(releaseEnv)) {
+      if (/SLACK|MICROSOFT|LINUX/.test(name)) continue
+      if (name === 'NEXGILE_WIN_PUBLISHER_NAME') continue // set per build below
+      expect([name, job.env[name]]).toEqual([name, value])
+    }
+    for (const step of job.steps as Array<Record<string, any>>) {
+      if (typeof step.run === 'string') expect([step.name, step.run.includes('${{')]).toEqual([step.name, false])
+    }
+
+    const buildB = stepNamed(job, 'Build version B and lay it out as releases/latest/')
+    expect(buildB.run).toContain('bun run release "$B"')
+    expect(buildB.run).toContain('if [ "$SIGNED" = "true" ]; then args+=(--release); fi')
+    expect(buildB.run).toContain('--version "$B" --channel stable')
+    expect(buildB.run).toContain('--dry-run "$RUNNER_TEMP/update-site"')
+    expect(buildB.run).toContain('git checkout -- .')
+    expect(buildB.env.NEXGILE_WIN_PUBLISHER_NAME).toBe(releaseEnv.NEXGILE_WIN_PUBLISHER_NAME)
+    // Only A's build may expect another publisher (wrong_publisher)
+    const buildA = stepNamed(job, 'Build version A')
+    expect(buildA.env.NEXGILE_WIN_PUBLISHER_NAME).toContain("inputs.wrong_publisher && 'Not The Nexgile Code Publisher'")
+    expect(buildA.env.NEXGILE_WIN_PUBLISHER_NAME).toContain('vars.NEXGILE_WIN_PUBLISHER_NAME')
+    const steps = (job.steps as Array<Record<string, any>>).map(step => step.name ?? step.uses)
+    expect(steps.indexOf('Build version B and lay it out as releases/latest/')).toBeLessThan(steps.indexOf('Build version A'))
+    expect(stepNamed(job, 'Install version A (macOS)').run).toContain('ditto -x -k "apps/electron/release/Nexgile-Code-$ARCH.zip" "$HOME/Applications"')
+    expect(stepNamed(job, 'Install version A (Windows, per-user)').run).toContain("-ArgumentList '/S', '/currentuser'")
+
+    const test = stepNamed(job, 'Update A to B (installed-package.e2e.ts)')
+    expect(test.run).toContain('bun run test:e2e installed-package --retries=0 -g "$grep"')
+    expect(test.env).toMatchObject({
+      NEXGILE_E2E_PACKAGE_TYPE: '${{ matrix.type }}',
+      NEXGILE_E2E_UPDATE_DIR: '${{ runner.temp }}/update-site/releases/latest',
+      NEXGILE_E2E_UPDATE_VERSION: '${{ steps.versions.outputs.b }}',
+      NEXGILE_E2E_UPDATE_CHECKS: "${{ !inputs.wrong_publisher && '1' || '' }}",
+      NEXGILE_E2E_UPDATE_EXPECT: "${{ inputs.wrong_publisher && 'refused-publisher' || '' }}",
+    })
+    // The tests the step picks exist, under those titles
+    const titles = [...test.run.matchAll(/grep="([^"]+)"/g)].map(match => match[1]!)
+    expect(titles).toHaveLength(2)
+    for (const title of titles) expect([title, installedPackageTest().includes(`test('${title}`)]).toEqual([title, true])
+  })
+
+  const bash = Bun.which('bash')
+  it.skipIf(!bash)('the plan step refuses wrong_publisher without signing and passes the inputs as arguments', () => {
+    const step = stepNamed(updateWorkflow().jobs.plan, 'Runners')
+    const argsFile = join(work, 'plan-args')
+    const run = (inputs: Record<string, string>) => {
+      rmSync(argsFile, { force: true })
+      const result = spawnSync(bash!, ['-c', `bun() { printf '%s\\n' "$@" > "$ARGS_FILE"; }\n${step.run}`], {
+        encoding: 'utf-8',
+        env: { PATH: process.env.PATH, ARGS_FILE: argsFile, GITHUB_OUTPUT: join(work, 'out'), ONLY: 'all', SIGNED: 'true', WRONG_PUBLISHER: 'false', ...inputs },
+      })
+      return { status: result.status, stdout: result.stdout, args: existsSync(argsFile) ? readFileSync(argsFile, 'utf-8').trimEnd().split('\n') : [] }
+    }
+    expect(run({}).args).toEqual(['scripts/release/update-e2e.ts', 'matrix', '--only', 'all', '--github-output', join(work, 'out')])
+    expect(run({ ONLY: 'win32', WRONG_PUBLISHER: 'true' }).args).toEqual(['scripts/release/update-e2e.ts', 'matrix', '--only', 'win32', '--github-output', join(work, 'out'), '--wrong-publisher'])
+    const unsigned = run({ WRONG_PUBLISHER: 'true', SIGNED: 'false' })
+    expect(unsigned.status).toBe(1)
+    expect(unsigned.stdout).toContain('wrong_publisher needs signed builds')
+    expect(unsigned.args).toEqual([])
+    const hostile = run({ ONLY: 'all; touch pwned $(id)' })
+    expect(hostile.args[3]).toBe('all; touch pwned $(id)')
+    expect(updateE2eMain(['matrix', '--only', hostile.args[3]!], () => {})).toBe(2)
+    expect(existsSync(join(work, 'pwned'))).toBe(false)
+  })
+
+  it('a release candidate published by release.yml starts update-e2e.yml in a run of its own', () => {
+    const release = releaseWorkflow()
+    const job = release.jobs['update-e2e']
+    expect(job.needs).toEqual(['prepare', 'publish'])
+    expect(job.if).toContain("github.event_name == 'push'")
+    expect(job.if).toContain("contains(needs.prepare.outputs.version, '-rc.')")
+    expect(job.if).toContain("needs.publish.result == 'success'")
+    expect(job['timeout-minutes']).toBe(5)
+    expect(job.environment).toBeUndefined()
+    expect(job.permissions).toEqual({ actions: 'write' })
+    const step = stepNamed(job, 'Run update-e2e.yml on this tag')
+    expect(step.run).not.toContain('${{')
+    expect(step.run).toContain('repos/$GITHUB_REPOSITORY/actions/workflows/update-e2e.yml/dispatches')
+    expect(step.run).toContain('-f ref="$GITHUB_REF_NAME" -f \'inputs[signed]=true\'')
+    expect(existsSync(join(REPO, '.github', 'workflows', 'update-e2e.yml'))).toBe(true)
+  })
+})
+
+describe('the rollout and update documentation (DSK-05)', () => {
+  const read = (...path: string[]) => readFileSync(join(REPO, ...path), 'utf-8')
+
+  it('docs/release.md has the staged rollout, the bad-release runbook and the update tests, with every input', () => {
+    const text = read('docs', 'release.md')
+    for (const heading of ['## Staged rollout', '## A bad release', '## Update tests on macOS and Windows']) expect(text).toContain(`\n${heading}\n`)
+    // Every in-page link points at a heading of the page
+    const anchors = new Set([...text.matchAll(/^#{2,3} (.+)$/gm)].map(m => m[1]!.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ /g, '-')))
+    for (const link of text.matchAll(/\]\(#([a-z0-9-]+)\)/g)) expect([link[1], anchors.has(link[1]!)]).toEqual([link[1], true])
+    const runbook = text.slice(text.indexOf('\n## A bad release\n'), text.indexOf('\n## Update tests on macOS and Windows\n'))
+    expect(runbook).toContain('the owner (Aryan)')
+    expect(runbook).toContain('under 10 minutes from the decision')
+    expect(runbook).toContain('-f percent=0')
+    expect(runbook).toContain('--point-latest-to <previous>')
+    expect(runbook).toContain('`autoInstallOnAppQuit`')
+    expect(runbook).toContain('Roll forward')
+    expect(text).toContain('`NEXGILE_ROLLOUT_START_PERCENT`')
+    expect(text).toContain('| **rollout percent** (empty by default) |')
+    const rolloutInputs = Object.keys((yaml.load(read('.github', 'workflows', 'rollout.yml')) as any).on.workflow_dispatch.inputs)
+    for (const input of rolloutInputs) expect([input, text.includes(`| **${input.replace(/_/g, ' ')}**`)]).toEqual([input, true])
+    const updateSection = text.slice(text.indexOf('\n## Update tests on macOS and Windows\n'))
+    const updateInputs = Object.keys((yaml.load(read('.github', 'workflows', 'update-e2e.yml')) as any).on.workflow_dispatch.inputs)
+    for (const input of updateInputs) expect([input, updateSection.includes(`**${input.replace(/_/g, ' ')}**`)]).toEqual([input, true])
+  })
+
+  it('docs/ci.md lists Rollout and Update end-to-end, and PRIVACY.md the updater ID', () => {
+    const ci = read('docs', 'ci.md')
+    expect(ci).toContain('| Rollout | `rollout.yml` |')
+    expect(ci).toContain('| Update end-to-end | `update-e2e.yml` |')
+    expect(ci).toContain('`rollout_percent`')
+    const privacy = read('PRIVACY.md')
+    const updates = privacy.slice(privacy.indexOf('\n## Updates\n'), privacy.indexOf('\n## Children\n'))
+    expect(updates).toContain('`.updaterId`')
+    expect(updates).toContain('`x-user-staging-id`')
+  })
+})
+
+describe('the update signature the app checks (DSK-15)', () => {
+  async function releaseOf(version: string): Promise<PreparedRelease> {
+    const builds = join(work, `builds-${version}`)
+    fakeAllBuilds(builds, version)
+    return prepareRelease(builds, { version, releasesUrl: RELEASES_URL, require: ALL })
+  }
+  const fileOf = (release: PreparedRelease, name: string) => release.metadata.find(file => file.name === name)?.content
+  const at = (root: string, key: string) => join(root, ...key.split('/'))
+
+  it('addUpdateSignature signs the version and the exact bytes of SHA256SUMS; another version or list fails', async () => {
+    const key = makeThrowawayKey()
+    const release = await releaseOf('1.2.0')
+    const { release: signed, keyId } = addUpdateSignature(release, updateSigningKey(key.privatePem))
+    expect(keyId).toBe(key.id)
+    const sums = fileOf(signed, 'SHA256SUMS')!
+    const signature = fileOf(signed, 'SHA256SUMS.sig')!
+    expect(signature).toMatch(/^[A-Za-z0-9+/]{86}==\n$/)
+    const publicKey = updatePublicKey(key.publicPem)
+    expect(verifyUpdateSums([publicKey], '1.2.0', sums, signature)).toBe(key.id)
+    expect(verifyUpdateSums([publicKey], '1.2.1', sums, signature)).toBeNull()
+    expect(verifyUpdateSums([publicKey], '1.2.0', `${sums}${'0'.repeat(64)}  extra.deb\n`, signature)).toBeNull()
+    // Every installer is in the list the app reads, under its published name
+    expect([...parseUpdateSums(sums).keys()]).toContain('Nexgile-Code-x64.AppImage')
+    // Signing again replaces the signature; a release without SHA256SUMS cannot be signed
+    expect(addUpdateSignature(signed, updateSigningKey(key.privatePem)).release.metadata.filter(file => file.name === 'SHA256SUMS.sig')).toHaveLength(1)
+    expect(() => addUpdateSignature({ ...release, metadata: release.metadata.filter(file => file.name !== 'SHA256SUMS') }, updateSigningKey(key.privatePem))).toThrow('The release has no SHA256SUMS to sign')
+  })
+
+  it('a real release needs NEXGILE_UPDATE_SIGNING_KEY and its public key in the app; a dry run signs only when the key is set', async () => {
+    const release = await releaseOf('1.3.0')
+    const key = makeThrowawayKey()
+    const keys = join(work, 'update-keys')
+    mkdirSync(keys)
+    writeFileSync(join(keys, 'README.md'), 'the folder')
+    expect(() => signForApp(release, {}, { require: true, keysDir: keys })).toThrow('--require-signed-checksums: NEXGILE_UPDATE_SIGNING_KEY is not set')
+    expect(() => signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: ' \n' }, { require: true, keysDir: keys })).toThrow('NEXGILE_UPDATE_SIGNING_KEY is not set')
+    expect(signForApp(release, {}, { require: false, keysDir: keys })).toEqual({ release, keyId: null })
+    expect(() => signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem }, { require: true, keysDir: keys }))
+      .toThrow(`--require-signed-checksums: the update key ${key.id} is not in apps/electron/resources/update-keys (empty), so this release could not check the next one; commit its public key as ${key.id}.pem first`)
+    // A dry run (or a test build) signs with a key the app does not hold
+    const dry = signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem }, { require: false, keysDir: keys })
+    expect(dry.keyId).toBe(key.id)
+    expect(fileOf(dry.release, 'SHA256SUMS.sig')).toBeDefined()
+    // With its public key committed, a release signs; a secret stored with \n escapes works too
+    writeFileSync(join(keys, `${key.id}.pem`), key.publicPem)
+    expect(updateKeyIdsIn(keys)).toEqual([key.id])
+    const real = signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem.replace(/\n/g, '\\n') }, { require: true, keysDir: keys })
+    expect(real.keyId).toBe(key.id)
+    expect(verifyUpdateSums([updatePublicKey(key.publicPem)], '1.3.0', fileOf(real.release, 'SHA256SUMS')!, fileOf(real.release, 'SHA256SUMS.sig')!)).toBe(key.id)
+    // A public key where the private one belongs is refused without quoting it
+    expect(() => signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: key.publicPem }, { require: false, keysDir: keys })).toThrow('NEXGILE_UPDATE_SIGNING_KEY is not a PEM private key')
+    // The default folder is the one the build copies into the app
+    expect(UPDATE_KEYS_DIR).toBe(join(REPO, 'apps', 'electron', 'resources', 'update-keys'))
+  })
+
+  it('publishes SHA256SUMS.sig as text in releases/<version>/ and latest/, and the report names the key', async () => {
+    const key = makeThrowawayKey()
+    const { release } = addUpdateSignature(await releaseOf('1.4.0'), updateSigningKey(key.privatePem))
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    const result = await publishRelease(site, release, { channel: 'stable' })
+    for (const folder of ['releases/1.4.0', 'releases/latest']) {
+      expect(readFileSync(at(root, `${folder}/SHA256SUMS.sig`), 'utf-8')).toBe(fileOf(release, 'SHA256SUMS.sig'))
+    }
+    expect(site.headers.get('releases/1.4.0/SHA256SUMS.sig')!.contentType).toBe('text/plain; charset=utf-8')
+    expect(contentTypeFor('SHA256SUMS.sig')).toBe('text/plain; charset=utf-8')
+    const report = publishReport(result, release, { edition: 'standard', signingKey: null, updateKey: key.id, dryRun: false })
+    expect(report.updateKey).toBe(key.id)
+    expect(report.files).toContain('SHA256SUMS.sig')
+    expect(publishSummary(report)).toContain(`| App update key | \`${key.id}\` (SHA256SUMS.sig) |`)
+    expect(publishSummary({ ...report, updateKey: null })).toContain('| App update key | not signed: the app refuses this release\'s updates |')
+  })
+
+  it('a dry run with the key in the environment writes SHA256SUMS.sig; without it, none', () => {
+    const key = makeThrowawayKey()
+    for (const withKey of [true, false]) {
+      const version = withKey ? '1.5.0' : '1.5.1'
+      const builds = join(work, `builds-${version}`)
+      fakeAllBuilds(builds, version)
+      const env: Record<string, string | undefined> = { ...process.env }
+      delete env.NEXGILE_LINUX_GPG_PRIVATE_KEY
+      delete env.NEXGILE_UPDATE_SIGNING_KEY
+      if (withKey) env.NEXGILE_UPDATE_SIGNING_KEY = key.privatePem
+      const site = join(work, `site-${version}`)
+      const run = spawnSync('bun', [join(REPO, 'scripts/release/publish.ts'), '--artifacts', builds, '--version', version, '--require', ALL.join(','), '--dry-run', site], { encoding: 'utf-8', env })
+      expect([run.status, run.stderr.slice(0, 500)]).toEqual([0, run.stderr.slice(0, 500)])
+      expect(run.stdout).not.toContain('PRIVATE KEY')
+      const report = JSON.parse(run.stdout.trim().split('\n').at(-1)!.slice('result '.length))
+      const sig = at(site, `releases/${version}/SHA256SUMS.sig`)
+      if (withKey) {
+        expect(run.stdout).toContain(`SHA256SUMS.sig: signed for the app with update key ${key.id}`)
+        expect(report.updateKey).toBe(key.id)
+        expect(verifyUpdateSums([updatePublicKey(key.publicPem)], version, readFileSync(at(site, `releases/${version}/SHA256SUMS`)), readFileSync(sig, 'utf-8'))).toBe(key.id)
+      } else {
+        expect(run.stdout).toContain('SHA256SUMS.sig is not made (NEXGILE_UPDATE_SIGNING_KEY is not set)')
+        expect(report.updateKey).toBeNull()
+        expect(existsSync(sig)).toBe(false)
+      }
+    }
+  })
+
+  it('the way back serves the earlier release\'s own SHA256SUMS.sig, or removes one that signed another release\'s list', async () => {
+    const key = updateSigningKey(makeThrowawayKey().privatePem)
+    const publish = async (site: DirectoryStore, version: string, signed: boolean) => {
+      const release = await releaseOf(version)
+      await publishRelease(site, signed ? addUpdateSignature(release, key).release : release, { channel: 'stable' })
+    }
+    const root = join(work, 'site-signed')
+    const site = new DirectoryStore(root)
+    await publish(site, '2.1.0', true)
+    await publish(site, '2.2.0', true)
+    const back = await pointChannelTo(site, { version: '2.2.0', target: '2.1.0' })
+    expect(back.copied).toContain('releases/latest/SHA256SUMS.sig')
+    expect(readFileSync(at(root, 'releases/latest/SHA256SUMS.sig'), 'utf-8')).toBe(readFileSync(at(root, 'releases/2.1.0/SHA256SUMS.sig'), 'utf-8'))
+    expect(back.removed).toEqual([])
+
+    const otherRoot = join(work, 'site-unsigned')
+    const other = new DirectoryStore(otherRoot)
+    await publish(other, '2.1.0', false)
+    await publish(other, '2.2.0', true)
+    const unsignedBack = await pointChannelTo(other, { version: '2.2.0', target: '2.1.0' })
+    expect(unsignedBack.removed).toContain('releases/latest/SHA256SUMS.sig')
+    expect(existsSync(at(otherRoot, 'releases/latest/SHA256SUMS.sig'))).toBe(false)
+    expect(existsSync(at(otherRoot, 'releases/2.2.0/SHA256SUMS.sig'))).toBe(true)
+  })
+})
+
+describe('update-key.ts: key ids, the key folder, throwaway keys and test signing (DSK-15)', () => {
+  const quietErrors = <T>(fn: () => T): T => {
+    const error = console.error
+    console.error = () => {}
+    try { return fn() } finally { console.error = error }
+  }
+
+  it('the committed key folder holds only Ed25519 public keys named by their id, and README.md', () => {
+    const { problems, ids } = checkKeyFolder(UPDATE_KEYS_DIR)
+    expect(problems).toEqual([])
+    expect(ids).toEqual(updateKeyIdsIn(UPDATE_KEYS_DIR))
+    expect(existsSync(join(UPDATE_KEYS_DIR, 'README.md'))).toBe(true)
+  })
+
+  it('check names every file that does not belong, and id gives the same id for either half of a key', () => {
+    const key = makeThrowawayKey()
+    const other = makeThrowawayKey()
+    const dir = join(work, 'keys')
+    mkdirSync(dir)
+    writeFileSync(join(dir, `${key.id}.pem`), key.publicPem)
+    writeFileSync(join(dir, 'README.md'), 'notes')
+    expect(checkKeyFolder(dir)).toEqual({ ids: [key.id], problems: [] })
+    const out: string[] = []
+    expect(updateKeyMain(['check', dir], line => out.push(line))).toBe(0)
+    expect(out).toEqual([key.id])
+
+    writeFileSync(join(dir, 'release.pem'), other.publicPem)
+    writeFileSync(join(dir, `${other.id}.pem`), other.privatePem)
+    writeFileSync(join(dir, 'notes.txt'), 'x')
+    const { problems } = checkKeyFolder(dir)
+    expect(problems).toEqual([
+      `${other.id}.pem: This is a private key; the app holds public keys only`,
+      'notes.txt: only <key id>.pem files and README.md belong here',
+      `release.pem: this key's id is ${other.id}, so the file must be ${other.id}.pem`,
+    ])
+    expect(quietErrors(() => updateKeyMain(['check', dir], () => {}))).toBe(1)
+    expect(checkKeyFolder(join(work, 'missing')).problems).toEqual([`${join(work, 'missing')} does not exist`])
+
+    const privateFile = join(work, 'private.pem')
+    writeFileSync(privateFile, key.privatePem)
+    const ids: string[] = []
+    expect(updateKeyMain(['id', privateFile], line => ids.push(line))).toBe(0)
+    expect(ids).toEqual([key.id])
+    expect(keyIdOfPem(key.publicPem)).toBe(key.id)
+    // An empty folder is reported (a build from it refuses every update) but is not an error
+    const empty = join(work, 'empty')
+    mkdirSync(empty)
+    const said: string[] = []
+    expect(updateKeyMain(['check', empty], line => said.push(line))).toBe(0)
+    expect(said[0]).toContain('holds no update key')
+  })
+
+  it('throwaway: the public key goes into the folder, the private key masked line by line into $GITHUB_ENV or a 0600 file', () => {
+    const keys = join(work, 'keys')
+    const env = join(work, 'github-env')
+    writeFileSync(env, 'EARLIER=1\n')
+    const out: string[] = []
+    expect(updateKeyMain(['throwaway', '--keys-dir', keys, '--github-env', env], line => out.push(line))).toBe(0)
+    const { ids } = checkKeyFolder(keys)
+    expect(ids).toHaveLength(1)
+    const written = readFileSync(env, 'utf-8')
+    expect(written.startsWith('EARLIER=1\nNEXGILE_UPDATE_SIGNING_KEY<<NEXGILE_THROWAWAY_UPDATE_KEY\n-----BEGIN PRIVATE KEY-----\n')).toBe(true)
+    expect(written.endsWith('-----END PRIVATE KEY-----\nNEXGILE_THROWAWAY_UPDATE_KEY\n')).toBe(true)
+    const privatePem = written.slice(written.indexOf('-----BEGIN'), written.indexOf('NEXGILE_THROWAWAY_UPDATE_KEY\n', written.indexOf('-----BEGIN')))
+    expect(keyIdOfPem(privatePem)).toBe(ids[0]!)
+    // Every line of the key is masked before anything else is printed, and only masks carry it
+    const keyLines = privatePem.split('\n').filter(Boolean)
+    const masks = out.filter(line => line.startsWith('::add-mask::'))
+    expect(masks).toEqual(keyLines.map(line => `::add-mask::${line}`))
+    expect(out.slice(0, masks.length)).toEqual(masks)
+    for (const line of out.slice(masks.length)) for (const keyLine of keyLines.slice(1, -1)) expect(line).not.toContain(keyLine)
+    expect(out.at(-1)).toBe(`Throwaway update key ${ids[0]}: public key in ${join(keys, `${ids[0]}.pem`)}, NEXGILE_UPDATE_SIGNING_KEY set for the next steps`)
+    expect(githubEnvLines('a\r\nb\n\n').masks).toEqual(['::add-mask::a', '::add-mask::b'])
+
+    const file = join(work, 'local-key.pem')
+    expect(updateKeyMain(['throwaway', '--keys-dir', keys, '--private-out', file], () => {})).toBe(0)
+    expect(checkKeyFolder(keys).ids).toContain(keyIdOfPem(readFileSync(file, 'utf-8')))
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(quietErrors(() => updateKeyMain(['throwaway', '--keys-dir', keys], () => {}))).toBe(2)
+    expect(quietErrors(() => updateKeyMain(['throwaway', '--keys-dir'], () => {}))).toBe(2)
+    expect(quietErrors(() => updateKeyMain(['throwaway', '--nope'], () => {}))).toBe(2)
+  })
+
+  it('sign lists the installers of a folder and signs the list for the version with NEXGILE_UPDATE_SIGNING_KEY', () => {
+    const key = makeThrowawayKey()
+    const folder = join(work, 'b')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'Nexgile-Code-x64.deb'), 'deb')
+    writeFileSync(join(folder, 'Nexgile-Code-x64.rpm'), 'rpm')
+    writeFileSync(join(folder, 'latest-linux.yml'), 'feed')
+    writeFileSync(join(folder, 'VERSION'), '1.0.1-rc.7')
+    const out: string[] = []
+    expect(updateKeyMain(['sign', folder, '1.0.1-rc.7'], line => out.push(line), { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem })).toBe(0)
+    expect(out).toEqual([`${join(folder, 'SHA256SUMS')} (2 files) signed for 1.0.1-rc.7 with update key ${key.id}`])
+    const sums = readFileSync(join(folder, 'SHA256SUMS'), 'utf-8')
+    expect([...parseUpdateSums(sums).keys()].sort()).toEqual(['Nexgile-Code-x64.deb', 'Nexgile-Code-x64.rpm'])
+    expect(parseUpdateSums(sums).get('Nexgile-Code-x64.deb')).toBe(createHash('sha256').update('deb').digest('hex'))
+    expect(verifyUpdateSums([updatePublicKey(key.publicPem)], '1.0.1-rc.7', sums, readFileSync(join(folder, 'SHA256SUMS.sig'), 'utf-8'))).toBe(key.id)
+    expect(signFolder(folder, '1.0.1-rc.7', key.privatePem).keyId).toBe(key.id)
+
+    expect(quietErrors(() => updateKeyMain(['sign', folder, '1.0.1'], () => {}, {}))).toBe(2)
+    const empty = join(work, 'empty')
+    mkdirSync(empty)
+    expect(() => signFolder(empty, '1.0.0', key.privatePem)).toThrow('holds no installer to list')
+    expect(quietErrors(() => updateKeyMain(['sign', folder], () => {}, { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem }))).toBe(2)
+    expect(quietErrors(() => updateKeyMain([], () => {}))).toBe(2)
+  })
+})
+
+describe('the workflows and the update key (DSK-15)', () => {
+  const read = (...path: string[]) => readFileSync(join(REPO, ...path), 'utf-8')
+
+  it('release.yml gives publish the update key from the release environment, and only publish', () => {
+    const workflow = releaseWorkflow()
+    const step = stepNamed(workflow.jobs.publish, 'Publish to the update feed')
+    expect(step.env.NEXGILE_UPDATE_SIGNING_KEY).toBe('${{ secrets.NEXGILE_UPDATE_SIGNING_KEY }}')
+    expect(step.run).toContain('--require-signed-checksums')
+    expect(workflow.jobs.publish.environment).toBeDefined()
+  })
+
+  it('release.yml takes the release environment for a real release only: a dry run uses none, so it runs on main under the tag-only rule (DSK-04)', () => {
+    const workflow = releaseWorkflow()
+    const realReleaseOnly = "${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}"
+    const withEnvironment = Object.entries(workflow.jobs as Record<string, any>).filter(([, job]) => job.environment !== undefined).map(([name, job]) => [name, job.environment])
+    expect(withEnvironment).toEqual([['build', realReleaseOnly], ['publish', realReleaseOnly]])
+    // What the expression gives for each way the workflow starts
+    const environmentFor = (event: string, dryRun: boolean | null) => ((event === 'push' || dryRun === false) && 'release') || ''
+    expect(environmentFor('push', null)).toBe('release')
+    expect(environmentFor('workflow_dispatch', false)).toBe('release')
+    expect(environmentFor('workflow_dispatch', true)).toBe('')
+    const readers = Object.entries(workflow.jobs as Record<string, any>).filter(([, job]) => JSON.stringify(job).includes('NEXGILE_UPDATE_SIGNING_KEY')).map(([name]) => name)
+    expect(readers).toEqual(['publish'])
+  })
+
+  it('update-e2e.yml makes a throwaway update key before building B and A, and never reads the release\'s', () => {
+    const text = read('.github', 'workflows', 'update-e2e.yml')
+    expect(text).not.toContain('secrets.NEXGILE_UPDATE_SIGNING_KEY')
+    const steps = (yaml.load(text) as any).jobs.update.steps as Array<Record<string, any>>
+    const names = steps.map(step => String(step.name ?? step.uses))
+    const throwaway = names.indexOf('Make a throwaway update key')
+    expect(throwaway).toBeGreaterThan(-1)
+    expect(steps[throwaway]!.run).toBe('bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --github-env "$GITHUB_ENV"')
+    expect(throwaway).toBeLessThan(names.findIndex(name => name.startsWith('Build version B')))
+    expect(throwaway).toBeLessThan(names.findIndex(name => name.startsWith('Build version A')))
+  })
+
+  it('docs/release.md says how updates are checked, how the owner makes and changes the key, and what to do when it is lost or exposed', () => {
+    const text = read('docs', 'release.md')
+    const section = text.slice(text.indexOf('\n## How updates are checked\n'), text.indexOf('\n## Electron\n'))
+    expect(section.length).toBeGreaterThan(1000)
+    for (const needle of [
+      '`nexgile-update-v1\\n<version>\\n`', 'within 30 seconds', 'at most 64 KB', '`list-missing`', '`signature-invalid`', '`file-not-listed`', '`hash-mismatch`',
+      'This update could not be verified, so it was not installed. Try again later or download it from code.nexgile.com.',
+      '`update.reason`', '### The key folder', '`<key id>.pem`', 'openssl genpkey -algorithm ed25519 -out update-key.pem',
+      'NEXGILE_UPDATE_SIGNING_KEY', '**Changing keys.**', '**If the private key is lost**', '**If the private key is exposed:**',
+      '`no-debsig`', '`LocalFileSigLevel = Optional`', '**Earlier releases.**', '`NEXGILE_OAUTH_RELAY_URL`', 'Advisory',
+    ]) expect([needle, section.includes(needle)]).toEqual([needle, true])
+    expect(text).toContain('| `NEXGILE_UPDATE_SIGNING_KEY` | secret |')
+    expect(read('docs', 'ci.md')).toContain('signs `SHA256SUMS.sig` with `NEXGILE_UPDATE_SIGNING_KEY`')
+    // The English text in the docs is the app's own
+    expect(JSON.parse(read('packages', 'shared', 'src', 'i18n', 'locales', 'en.json'))['settings.about.updateNotVerified'])
+      .toBe('This update could not be verified, so it was not installed. Try again later or download it from code.nexgile.com.')
+  })
+
+  it('linux-packages.yml makes a throwaway update key, signs B with it, and expects the Release run\'s A to refuse B', () => {
+    const text = read('.github', 'workflows', 'linux-packages.yml')
+    expect(text).not.toContain('secrets.NEXGILE_UPDATE_SIGNING_KEY')
+    const build = (yaml.load(text) as any).jobs.build.steps as Array<Record<string, any>>
+    const names = build.map(step => String(step.name ?? step.uses))
+    const throwaway = names.indexOf("Make a throwaway update key (the release's update key is never read here)")
+    expect(build[throwaway]!.run).toBe('bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --github-env "$GITHUB_ENV"')
+    expect(throwaway).toBeLessThan(names.findIndex(name => name.startsWith('Build A')))
+    const buildB = build.find(step => String(step.name).startsWith('Build B'))!
+    expect(buildB.run).toContain('bun scripts/release/update-key.ts sign "$RUNNER_TEMP/pkgs/b" "$version_b"')
+    const install = ((yaml.load(text) as any).jobs.install.steps as Array<Record<string, any>>).find(step => String(step.name).startsWith('Install, test, update and uninstall'))!
+    expect(install.run).toContain('-e CELL_UPDATE_EXPECT')
+    expect(install.env.CELL_UPDATE_EXPECT).toBe("${{ inputs.release-artifacts && 'refused-signature' || '' }}")
+    const cell = read('scripts', 'ci', 'linux-package-cell.sh')
+    expect(cell).toContain('NEXGILE_E2E_UPDATE_EXPECT="$update_expect"')
+    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash|refused-copied-list) ;;")
   })
 })

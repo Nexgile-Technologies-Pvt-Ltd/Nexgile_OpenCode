@@ -7,8 +7,8 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -45,8 +45,45 @@ export interface AppProfile {
   dispose(): void
 }
 
-export function createProfile(): AppProfile {
-  const base = mkdtempSync(join(tmpdir(), 'nexgile-e2e-'))
+export interface ProfileOptions {
+  /**
+   * Put the profile (and so its home folder) outside every folder the app counts as a temp folder,
+   * as a real user's home is. The app treats the temp folders as connected: `/tmp` off Windows
+   * (since 069ae7642, DSK-12) and `%LOCALAPPDATA%\Temp` on Windows (folder-scope.ts
+   * `tempFolders()`). The test runner's own temp folder is one of them on Linux and on the Windows
+   * runner, so a home there is "inside" the connected folders and the folder confinement prompts
+   * (CW-41) never show, in any mode (#562).
+   */
+  outsideTemp?: boolean
+}
+
+/**
+ * Where a profile that must stay out of the temp folders is made (`ProfileOptions.outsideTemp`).
+ * Linux and macOS: `/var/tmp`, which the app does not count as temp; it is short, as it must be
+ * (Chromium's SingletonSocket under the app's temp folder in the profile must fit a Unix socket
+ * path, about 104 bytes). Windows: CI's `RUNNER_TEMP` (`D:\a\_temp` on GitHub, on another drive
+ * than the user's temp folder), else the user's profile folder; either only when it is outside
+ * %TEMP%, %TMP% and %LOCALAPPDATA%\Temp.
+ */
+function profileRootOutsideTemp(): string {
+  if (process.platform !== 'win32') {
+    mkdirSync('/var/tmp', { recursive: true })
+    return '/var/tmp'
+  }
+  const temps = [process.env.TEMP, process.env.TMP, process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Temp'), tmpdir()]
+    .filter((dir): dir is string => !!dir)
+    .map(dir => resolve(dir))
+  const insideTemp = (dir: string) => temps.some(temp => {
+    const rel = relative(temp.toLowerCase(), resolve(dir).toLowerCase())
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+  })
+  const root = [process.env.RUNNER_TEMP, homedir()].find(dir => !!dir && !insideTemp(dir))
+  if (!root) throw new Error(`No folder outside the temp folders for the test profile (${temps.join(', ')})`)
+  return root
+}
+
+export function createProfile(options: ProfileOptions = {}): AppProfile {
+  const base = mkdtempSync(join(options.outsideTemp ? profileRootOutsideTemp() : tmpdir(), 'nexgile-e2e-'))
   // A real user's home folder always exists: tests that save there (exports) and the app's
   // first-run setup must not fail on a missing folder (Windows creates nothing in it).
   const home = join(base, 'home')
@@ -86,8 +123,9 @@ export const INSTALLED_APP = process.env.NEXGILE_E2E_APP_EXECUTABLE?.trim() || n
 
 export async function launchApp(profile: AppProfile, options: LaunchOptions = {}): Promise<RunningApp> {
   const args = [...(INSTALLED_APP ? [] : [APP_DIR]), `--user-data-dir=${profile.userDataDir}`]
-  // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox.
-  if (process.platform === 'linux') args.push('--no-sandbox')
+  // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox. NEXGILE_E2E_CHROMIUM_SANDBOX=1
+  // keeps it, for an installed package whose AppArmor profile lets it make user namespaces (DSK-03).
+  if (process.platform === 'linux' && process.env.NEXGILE_E2E_CHROMIUM_SANDBOX !== '1') args.push('--no-sandbox')
   // macOS: the unsigned development build asks the Keychain for its encryption key at start (cookies, and the
   // credential store's safeStorage check), and the Keychain answers with a dialog nobody can click on a runner, so
   // the window never shows and electron.launch times out (DSK-12). Chromium's mock keychain answers at once, as in
@@ -98,6 +136,9 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   const app = await electron.launch({
     executablePath: INSTALLED_APP ?? electronBinary(),
     args,
+    // Playwright itself adds --no-sandbox on Linux unless chromiumSandbox is true, so the switch above is not the
+    // only one to leave out (the AppArmor job on 7daa8c307 found the app with --no-sandbox all the same)
+    chromiumSandbox: process.platform === 'linux' && process.env.NEXGILE_E2E_CHROMIUM_SANDBOX === '1',
     // An unpackaged app resolves its helper processes (Pi agent server,
     // interceptor) from the working directory, as `bun run electron:start` does.
     cwd: REPO_ROOT,
@@ -132,6 +173,18 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   app.process().stderr?.on('data', chunk => mainLog.push(String(chunk)))
 
   const window = await app.firstWindow()
+  // The app asks for 1400 x 900, which Linux's 1440 x 900 xvfb screen gives. The macOS and Windows runner screens are
+  // 1024 x 768 (work areas 1024 x 677 and 1024 x 720) and the window was cut to that, so side panels covered the chat
+  // and its buttons there (DSK-12, branch runs 46649632011 and 46655890748). A size set after the window opens is
+  // kept on Windows; macOS 26 cuts it to the screen unless the window may be larger than the screen, which the app
+  // allows under NEXGILE_E2E (window-manager.ts, run 48471393456).
+  await app.evaluate(({ BrowserWindow, screen }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    const area = screen.getPrimaryDisplay().workAreaSize
+    if (!win || (area.width >= 1400 && area.height >= 900)) return
+    const { width, height } = win.getBounds()
+    if (width < 1400 || height < 900) win.setSize(Math.max(width, 1400), Math.max(height, 900))
+  }).catch(() => {})
   const pageErrors: Error[] = []
   window.on('pageerror', error => pageErrors.push(error))
   await window.waitForLoadState('domcontentloaded')

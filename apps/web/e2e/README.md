@@ -46,11 +46,11 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 
 | Fixture | What it gives |
 |---|---|
-| `signInAs(page, email, returnTo = '/', { fresh })` | Signs a seeded person in (`infra/dev/seed/users.json`: `owner@acme.test`, `admin@acme.test`, `editor@acme.test`, `member@acme.test`, `viewer@acme.test`) through the development sign-in, without its page, and waits for `/api/v1/me`. The cookies are kept for the run per person in `.auth/<email>.json`; `fresh: true` signs in again (a test that signs out uses it). Returns the person's `id` and `email`. |
+| `signInAs(page, email, returnTo = '/', { fresh })` | Signs a seeded person in (`infra/dev/seed/users.json`: `owner@acme.test`, `admin@acme.test`, `editor@acme.test`, `member@acme.test`, `viewer@acme.test`) through the development sign-in, without its page, and waits for `/api/v1/me`. The cookies are kept for the run per person in `.auth/<email>.json`; `fresh: true` signs in again (a test that signs out uses it). It leaves the page for `about:blank` first and signs in without cookies, so it never ends the session of whoever was signed in before (a cached one other tests and workers use). Returns the person's `id` and `email`. |
 | `signInNew(page, email)` | Signs in someone who is not seeded (`new-<hex>@example.test`) by typing the email on the provider page. |
 | `org` | A fresh organisation for this test (`E2E <worker> <hex>`), owned by `owner@acme.test` (`test.use({ orgOwner: … })` for another owner), deleted when the test ends. Never write to the seeded Acme Dev. |
 | `addMember(org, email, role)` | Invites the person as `role` and accepts in their own browser context; returns their `userId`. |
-| `fakeGithub` | The stack's fake GitHub: `branches(repo)`, `pullRequests(repo)`, `sendWebhook(event, payload, { repo })`, `mergePullRequest(repo, number)` (SPC-12's route). A test that uses it skips in the nightly run, where the stack talks to real GitHub. |
+| `fakeGithub` | The stack's fake GitHub: `branches(repo)`, `pullRequests(repo)`, `openPullRequestsFrom(repo, branch)` and `pullRequestFiles(repo, number)` (GitHub's own `?head=<owner>:<branch>&state=open` and `/files` reads), `sendWebhook(event, payload, { repo })`, `mergePullRequest(repo, number)` (SPC-12's route). A test that uses it skips in the nightly run, where the stack talks to real GitHub. |
 | `fakeModel` | The stack's fake model (`fake-model`, a fixed reply): `baseUrl`, `model`, `requests()` (this test's requests, from its `/_dev/requests` log, keys redacted). |
 | `scriptedModel(respond)` | A model this test scripts with a function (`startFakeLlmServer`'s `respond`), reached through the stack's fake model as `model: 'scripted-<hex>'` at `baseUrl` (`stack.fakeLlmForRunner`, the address a runner reaches): an ordinary "OpenAI compatible" connection. `requests` and `close()`; removed when the test ends. |
 | `consoleGuard` (automatic) | Fails the test on any `console.error`, uncaught exception or unhandled rejection of its page. `consoleGuard.allow(textOrRegExp)` for one the test expects. |
@@ -67,6 +67,20 @@ own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
+`support/gitlab.ts` (RUN-19) is the stack's fake GitLab (`bun run cloud:dev --gitlab=fake`, `stack.fakeGitlab`):
+`fakeGitlabAnswers()` (its health check over HTTPS, trusting the fake's own certificate in `infra/.data/fake-gitlab/tls/`;
+a test skips without it with `NEEDS_FAKE_GITLAB`), `fakeGitlabToken()` (its group token, read from
+`infra/.data/fake-gitlab/token` and never printed) and `fakeGitlabMergeRequests(token)`. `gitlab-task.e2e.ts` (`@gitlab`)
+needs it and runner containers.
+`support/notifications.ts` (WEB-15) has `devNotify(org, email, type, data)`, one notification through platform-api's
+development script (`apps/platform-api/scripts/dev-notify.ts`, PLT-12's `notify()` as a product calls it),
+`freshOwner(label)` for `test.use({ orgOwner: freshOwner('…') })` (a new person each test, for journeys that change a
+person's own settings), and Mailpit's messages by address (`mailTo`, `waitForMail`, `unsubscribeLinks`) at
+`stack.mail`; neither the script nor Mailpit is on staging (`NEEDS_LOCAL_STACK`).
+`support/error-tracker-web.ts` (OPS-07) is `startErrorTrackerWeb()`: a fake error tracker that logs every request,
+and a Vite dev server of the web app on `localhost:<free port>` whose build names it in
+`NEXGILE_WEB_PUBLIC_SENTRY_DSN` (the stack's build has none, so its reporter never loads), with a cache folder of its
+own; `privacy.e2e.ts`'s consent case uses it, and `envelopeItemTypes` reads what the tracker got.
 
 ## Conventions for a new journey
 
@@ -131,8 +145,9 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 | `@smoke` | Runs first in CI and fails the job fast; the harness tests (`harness.e2e.ts`) are `@smoke`. |
 | `@nightly` | Needs real GitHub or a real model: runs only in the nightly job. |
 | `@slow` | Allowed to take more than 60 s. |
-| `@phase4` | SPC-18's journey (`specs/phase4-journey.e2e.ts`); runs in the pull-request job, not nightly. |
+| `@phase4` | SPC-18's Phase 4 acceptance journey (`specs/phase4-journey.e2e.ts`, [docs/specs/phase-4-acceptance.md](../../../docs/specs/phase-4-acceptance.md)): needs runner containers (the runner image and `NEXGILE_DEV_RUNNERS=provider`) and skips without them, saying so; not nightly. Its own CI job waits for a workflow change (see that page). |
 | `@quarantine` | Flaky; kept out of both jobs until fixed (see below), always with the issue link in the title. |
+| `@perf` | A runtime budget measured in the page (for example WEB-18's audit paging: each page within 300 ms of its answer). CI runs them in Chromium in the security job, against the same built app (`--web=dist`), and keeps them out of the stack jobs, whose development server serves unbundled modules. Locally, run them against `cloud:dev --web=dist`. |
 | `@security` | WEB-10's browser checks (`security/`): the headers and fonts, the session cookie, browser storage and sign-out, and the attacker page (`security/attacker-server.ts`, another origin of the same site) trying a form post, a `no-cors` fetch, a WebSocket, a read and a frame. CI runs them in their own job against the built app (`--web=dist`), not in the main stack step. |
 
 ## Flake policy
@@ -154,12 +169,15 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 
 `.github/workflows/web-e2e.yml` runs on every pull request that touches the web app, the shared
 packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and on every
-push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`: the development-runner
-suite first, then `cloud:dev --detach`, the `@smoke` tests, then the rest without `@nightly`,
-`@quarantine` and `@security`. It then scans the reports, traces and stack logs for the job's secret values
-(`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
-report's zip too) and uploads them only when none is found, kept 14 days, with the flaky summary
-in the job summary. On a pull request a newer push cancels the older run; on `main` a run is never
+push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
+development-runner suite in the three browsers; `stack` runs once per browser and half of the suite
+(`--project=<browser> --shard=<n>/2`, six jobs): `cloud:dev --detach`, the `@smoke` tests, then the rest without
+`@nightly`, `@quarantine` and `@security`. The whole stack suite in one job (about 1,070 tests) passed the 45-minute
+limit; the jobs now take about 25 minutes. Each job then scans its reports, traces and stack logs for the job's
+secret values (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
+report's zip too) and uploads them only when none is found (`web-e2e-dev-runner-<attempt>`,
+`web-e2e-stack-<browser>-<shard>-<attempt>`), kept 14 days, with the flaky summary in the job summary. To run one
+job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/2`. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
 
@@ -190,6 +208,17 @@ needs these repository Actions secrets, set by the repository owner:
 
 The run fails at its first step, naming each missing secret. Its cost is recorded here after its
 first week.
+
+The golden journey's `@nightly` tests on the fake GitHub (`golden-journey.nightly.e2e.ts`, WEB-05) skip in that job
+and run on the local stack with runner containers and a real model key, which the shell gives and nothing writes down:
+
+```bash
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach --web=dist
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_PROVIDER=deepseek NEXGILE_E2E_MODEL_API_KEY="$DEEPSEEK_API_KEY" \
+  bun run test:e2e:web -- golden-journey.nightly.e2e.ts --project=chromium
+```
+
+Without the key they skip. Each run makes its own organisation and repository on the fake and deletes them.
 
 ## Against staging
 

@@ -15,6 +15,11 @@ name: Release
 # - DSK-04: prepare checks the version policy and the release notes, and for a real
 #   release that the commit is on main or release/* and passed Validate and Tests;
 #   after publishing, github-release makes the GitHub Release of the tag.
+# - DSK-05: the latest/ and beta/ feeds offer a stable release to NEXGILE_ROLLOUT_START_PERCENT
+#   (10 when unset) percent of installs at first; rollout.yml raises, halts or takes it back. A release
+#   candidate then starts update-e2e.yml (signed updates on macOS and Windows) as a run of its own.
+# - DSK-15: publish signs SHA256SUMS.sig with NEXGILE_UPDATE_SIGNING_KEY; the app checks every update
+#   against it before installing. A release fails without the key or its public key in the app.
 #
 # Secrets live in the "release" environment; docs/release.md lists them and has the
 # runbook ("Cutting a release", "When a release fails").
@@ -53,6 +58,10 @@ on:
           - standard
           - taa
         default: standard
+      rollout_percent:
+        description: "Share of installs (0 to 100) offered the release at first (DSK-05); empty: NEXGILE_ROLLOUT_START_PERCENT (else 10) for a stable release, 100 for a beta"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -91,7 +100,7 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
       # The tag names the app version and follows docs/release.md "Versions", the version has its
       # release notes file, and it is newer than every published version of its line (a dry run
       # only warns about the published versions)
@@ -112,6 +121,16 @@ jobs:
         env:
           FORCE: ${{ inputs.force }}
           NEXGILE_SITE_URL: ${{ vars.NEXGILE_SITE_URL }}
+
+      - name: Check the shipped Electron is supported
+        shell: bash
+        # docs/release.md "Electron" (DSK-17): an unsupported or stale Electron stops a tagged release here
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            bun scripts/check-electron-support.ts --release
+          else
+            bun scripts/check-electron-support.ts
+          fi
 
       # A real release only from a commit of main or release/* whose newest Validate run and the
       # Linux jobs of its newest Tests run passed (scripts/release/gate.ts); a dry run skips it
@@ -140,7 +159,10 @@ jobs:
     # the certificate-store method; docs/release.md). Unset, every job uses matrix.os.
     # validate.yml and test.yml never use it (scripts/__tests__/installers.test.ts).
     runs-on: ${{ (matrix.platform == 'win32' && matrix.arch == 'x64' && vars.NEXGILE_WIN_RUNNER) || matrix.os }}
-    environment: release
+    # The release environment only for a real release: a tag push, or a run by hand with dry run off. A dry run builds
+    # unsigned and uploads nothing, so it needs none of its secrets, and with the tag-only rule (docs/release.md, owner
+    # checklist step 5) it can still run on main (DSK-04).
+    environment: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}
     timeout-minutes: 90
     strategy:
       fail-fast: true
@@ -152,7 +174,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -166,6 +188,15 @@ jobs:
       - name: Install Linux packaging tools (rpmbuild for the .rpm, bsdtar for the .pacman)
         if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y rpm libarchive-tools
+
+      # DSK-02: a certificate whose key is in Azure Key Vault Premium signs through AzureSignTool
+      # (scripts/release/azure-key-vault-sign.cjs, electron-builder's sign hook; docs/release.md)
+      - name: Install AzureSignTool (Windows signing with a certificate in Azure Key Vault)
+        if: matrix.platform == 'win32' && vars.NEXGILE_AZURE_KEY_VAULT_URL != ''
+        shell: pwsh
+        run: |
+          dotnet tool install --global AzureSignTool --version 7.0.1
+          Join-Path $env:USERPROFILE '.dotnet\tools' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Build${{ env.RELEASE == 'true' && ' and sign' || '' }}
         shell: bash
@@ -195,11 +226,14 @@ jobs:
           APPLE_API_KEY: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_P8 || '' }}
           APPLE_API_KEY_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_ID || '' }}
           APPLE_API_ISSUER: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_ISSUER || '' }}
-          # Windows: Authenticode (Artifact Signing, formerly Azure Trusted Signing; a .pfx; or a certificate in the store)
+          # Windows: Authenticode (Artifact Signing, formerly Azure Trusted Signing; a certificate in Azure Key
+          # Vault; a .pfx; or a certificate in the store)
           NEXGILE_WIN_PUBLISHER_NAME: ${{ matrix.platform == 'win32' && vars.NEXGILE_WIN_PUBLISHER_NAME || '' }}
           NEXGILE_AZURE_SIGNING_ENDPOINT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ENDPOINT || '' }}
           NEXGILE_AZURE_SIGNING_ACCOUNT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ACCOUNT || '' }}
           NEXGILE_AZURE_SIGNING_PROFILE: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_PROFILE || '' }}
+          NEXGILE_AZURE_KEY_VAULT_URL: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_KEY_VAULT_URL || '' }}
+          NEXGILE_AZURE_KEY_VAULT_CERTIFICATE: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_KEY_VAULT_CERTIFICATE || '' }}
           AZURE_TENANT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_SECRET || '' }}
@@ -299,17 +333,18 @@ jobs:
       && (needs.linux-packages.result == 'success'
       || (needs.linux-packages.result == 'skipped' && needs.prepare.outputs.linux != 'true')) }}
     runs-on: ubuntu-latest
-    environment: release
+    # As build: a dry run lays out the site without the bucket's secrets
+    environment: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}
     timeout-minutes: 30
     outputs:
-      # publish.ts's result line: channel, whether latest/ and beta/ moved, files, signing key
+      # publish.ts's result line: channel, whether latest/ and beta/ moved, files, signing key, rollout share
       result: ${{ steps.publish.outputs.result }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -337,6 +372,10 @@ jobs:
           if [ "$EDITION" = "standard" ]; then args+=(--site dist/nexgile-site); fi
           # The force input: finish a publish that stopped part-way (docs/release.md "When a release fails")
           if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          # DSK-05: the share of installs latest/ and beta/ offer the release to (docs/release.md "Staged rollout"):
+          # the input, else the variable (10 when unset) for a stable release; a beta release reaches every install
+          args+=(--rollout-start "${ROLLOUT_START:-10}")
+          if [ -n "$ROLLOUT" ]; then args+=(--rollout "$ROLLOUT"); fi
           if [ "$RELEASE" = "true" ]; then
             args+=(--require-signed-checksums --verify-url "${NEXGILE_SITE_URL:-https://code.nexgile.com}" --copy-to dist/release-copy)
           else
@@ -347,11 +386,16 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           NOTES: ${{ inputs.notes }}
           FORCE: ${{ inputs.force }}
+          ROLLOUT: ${{ inputs.rollout_percent }}
+          ROLLOUT_START: ${{ vars.NEXGILE_ROLLOUT_START_PERCENT }}
           # The manifest.json keys of the platforms built: all twelve for a release
           # (scripts/release/matrix.ts, written by prepare)
           REQUIRED_BUILDS: ${{ needs.prepare.outputs.required }}
           NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY }}
           NEXGILE_LINUX_GPG_PASSPHRASE: ${{ secrets.NEXGILE_LINUX_GPG_PASSPHRASE }}
+          # DSK-15: signs SHA256SUMS.sig, which the app checks every update against (a release needs it,
+          # and its public key in apps/electron/resources/update-keys; a dry run signs only when it is set)
+          NEXGILE_UPDATE_SIGNING_KEY: ${{ secrets.NEXGILE_UPDATE_SIGNING_KEY }}
           NEXGILE_SITE_URL: ${{ vars.NEXGILE_SITE_URL }}
           NEXGILE_RELEASES_S3_BUCKET: ${{ secrets.NEXGILE_RELEASES_S3_BUCKET }}
           NEXGILE_RELEASES_S3_ENDPOINT: ${{ secrets.NEXGILE_RELEASES_S3_ENDPOINT }}
@@ -397,7 +441,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -418,3 +462,24 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.prepare.outputs.version }}
           PUBLISH_RESULT: ${{ needs.publish.outputs.result }}
+
+  # DSK-05: a release candidate starts its update test (update-e2e.yml: signed A updates to signed B on macOS and
+  # Windows) as a run of its own, so this run, and the release concurrency group that rollout.yml shares (a halt must
+  # not wait), is not held for the hour the test takes.
+  update-e2e:
+    name: Start the update test
+    needs: [prepare, publish]
+    if: ${{ !cancelled() && github.event_name == 'push' && contains(needs.prepare.outputs.version, '-rc.') && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Run update-e2e.yml on this tag
+        shell: bash
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/update-e2e.yml/dispatches" \
+            -f ref="$GITHUB_REF_NAME" -f 'inputs[signed]=true'
+          echo "Started update-e2e.yml on $GITHUB_REF_NAME (Actions > Update end-to-end)" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}

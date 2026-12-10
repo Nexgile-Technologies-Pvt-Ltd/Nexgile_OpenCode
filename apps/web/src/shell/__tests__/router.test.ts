@@ -30,6 +30,8 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/oauth/error', 'oauthError', {}],
   ['/f/org-1/tok-2', 'feedbackForm', { orgId: 'org-1', token: 'tok-2' }],
   ['/legal/terms', 'legal', { document: 'terms' }],
+  ['/legal/subprocessors/confirm', 'subprocessorList', { action: 'confirm' }],
+  ['/legal/subprocessors/unsubscribe', 'subprocessorList', { action: 'unsubscribe' }],
 ]
 
 describe('matchShellRoute', () => {
@@ -92,8 +94,27 @@ describe('matchShellRoute', () => {
     expect(['welcome', 'orgNew', 'account'].map(name => row(name).signIn)).toEqual([true, true, true])
     // Every organisation page needs a session (and gets OrgRoute, ShellApp.tsx)
     for (const route of SHELL_ROUTES.filter(r => r.pattern.startsWith('/o/:orgSlug'))) expect(route.signIn).toBe(true)
-    // WEB-15 keeps /account/:tab
-    expect(row('accountTab').owner).toBe('WEB-15')
+  })
+
+  test("WEB-15's account tabs, inbox and unsubscribe page are built; only the unsubscribe page shows signed out", () => {
+    const row = (name: string) => SHELL_ROUTES.find(route => route.name === name)!
+    for (const name of ['account', 'accountTab', 'inbox', 'unsubscribe']) {
+      expect(row(name).owner).toBeUndefined()
+      expect(row(name).area).toBe('account')
+    }
+    expect(['account', 'accountTab', 'inbox', 'unsubscribe'].map(name => row(name).signIn)).toEqual([true, true, true, false])
+    // /account and /account/:tab are the same page (the tab list)
+    expect(row('account').page).toBe(row('accountTab').page)
+  })
+
+  test("WEB-05's workspace page and a creation's tab are built and take the whole screen", () => {
+    const row = (name: string) => SHELL_ROUTES.find(route => route.name === name)!
+    for (const name of ['workspace', 'workspaceCreation']) {
+      expect(row(name).owner).toBeUndefined()
+      expect(row(name).fullScreen).toBe(true)
+      expect(row(name).signIn).toBe(true)
+    }
+    expect(row('workspaceCreation').area).toBe('frames')
   })
 })
 

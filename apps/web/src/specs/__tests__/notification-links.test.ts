@@ -1,0 +1,106 @@
+/**
+ * SPC-16 step 9: where each `specs.*` inbox item leads. The types are those SPC-04, SPC-05, SPC-07 and SPC-10 add to
+ * PLT-12's catalogue; the link is built only from ids in the payload, each checked, and a value that fails its check
+ * gives the next shorter link. Through WEB-15's `linkFor` the link must also be a built page. SAG-04's `automations.*`
+ * types open the automation (the page the email links to).
+ */
+import { describe, expect, test } from 'bun:test'
+import { linkFor } from '../../notifications/links'
+import type { InboxItem } from '../../notifications/inbox-store'
+import { item } from '../../notifications/__tests__/fixtures'
+import { automationsNotificationLink, registerSpecsNotificationLinks, specsNotificationLink } from '../notification-links'
+
+const ORG = { slug: 'acme-dev' }
+const FULL = { projectKey: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements', threadId: 'c0ffee-1', itemKey: 'NEX-12' }
+
+function link(type: string, payload: Record<string, unknown> | null): string {
+  return specsNotificationLink({ type, payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
+}
+
+const COMMENT_TYPES = ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved', 'specs.comment.thread_created']
+const DOCUMENT_TYPES = ['specs.suggestion.created', 'specs.suggestion.decided', 'specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened']
+const ITEM_TYPES = ['specs.work_item.assigned', 'specs.work_item.blocked', 'specs.work_item.updated']
+
+describe('specsNotificationLink', () => {
+  test.each(COMMENT_TYPES)('%s opens the document with its thread', (type) => {
+    expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements?thread=c0ffee-1')
+  })
+
+  test.each(DOCUMENT_TYPES)('%s opens the document (no thread, even if the payload has one)', (type) => {
+    expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements')
+  })
+
+  test.each(ITEM_TYPES)('%s opens the work item', (type) => {
+    expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
+  })
+
+  test('missing fields give the next shorter link', () => {
+    expect(link('specs.comment.mentioned', { ...FULL, threadId: undefined })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements')
+    expect(link('specs.comment.mentioned', { ...FULL, documentKind: undefined })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle')
+    expect(link('specs.comment.mentioned', { projectKey: 'NEX' })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.comment.mentioned', {})).toBe('/o/acme-dev/specs')
+    expect(link('specs.comment.mentioned', null)).toBe('/o/acme-dev/specs')
+    expect(link('specs.work_item.assigned', { projectKey: 'NEX' })).toBe('/o/acme-dev/specs/NEX')
+  })
+
+  test('invalid fields give the next shorter link', () => {
+    // An invalid spec slug opens the project home (the acceptance criterion)
+    expect(link('specs.comment.mentioned', { ...FULL, specSlug: '../../evil' })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.comment.mentioned', { ...FULL, specSlug: 'Dark Mode' })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.phase.approved', { ...FULL, specSlug: 42 })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.comment.mentioned', { ...FULL, documentKind: 'steering' })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle')
+    expect(link('specs.comment.mentioned', { ...FULL, documentKind: '../x' })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle')
+    expect(link('specs.comment.mentioned', { ...FULL, threadId: 'x" onclick=1' })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements')
+    expect(link('specs.comment.mentioned', { ...FULL, threadId: 'a'.repeat(65) })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements')
+    expect(link('specs.comment.mentioned', { ...FULL, projectKey: 'nex' })).toBe('/o/acme-dev/specs')
+    expect(link('specs.comment.mentioned', { ...FULL, projectKey: '../NEX' })).toBe('/o/acme-dev/specs')
+    // A work item of another project, or a key that is not one, opens the project home
+    expect(link('specs.work_item.assigned', { ...FULL, itemKey: 'NC-12' })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.work_item.assigned', { ...FULL, itemKey: 'NEX-1234567' })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.work_item.assigned', { ...FULL, itemKey: 'NEX-1/../x' })).toBe('/o/acme-dev/specs/NEX')
+  })
+
+  test('a payload URL is never used', () => {
+    expect(link('specs.comment.mentioned', { url: 'https://evil.example/x', href: '//evil.example' })).toBe('/o/acme-dev/specs')
+  })
+
+  test('the organisation slug is encoded', () => {
+    expect(specsNotificationLink({ type: 'specs.comment.mentioned', payload: FULL }, { slug: 'a/b' })).toBe('/o/a%2Fb/specs/NEX/s/dark-mode-toggle/requirements?thread=c0ffee-1')
+  })
+})
+
+const AUTOMATION = '00000000-0000-4000-8000-00000000a001'
+const AUTOMATION_PAYLOAD = { automationId: AUTOMATION, projectId: '00000000-0000-4000-8000-000000000501', projectKey: 'NEX', automationName: 'Nightly refine' }
+
+describe('automationsNotificationLink (SAG-04)', () => {
+  const alink = (type: string, payload: Record<string, unknown> | null) => automationsNotificationLink({ type, payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
+
+  test.each(['automations.run_as_requested', 'automations.paused'])('%s opens the automation', (type) => {
+    expect(alink(type, { ...AUTOMATION_PAYLOAD, reason: 'failing' })).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
+  })
+
+  test('a missing or invalid id gives the project automations; a missing or invalid key the Specs home', () => {
+    expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, automationId: undefined })).toBe('/o/acme-dev/specs/NEX/automations')
+    expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, automationId: '../x' })).toBe('/o/acme-dev/specs/NEX/automations')
+    expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, automationId: `${AUTOMATION}/runs` })).toBe('/o/acme-dev/specs/NEX/automations')
+    expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, projectKey: 'nex' })).toBe('/o/acme-dev/specs')
+    expect(alink('automations.paused', null)).toBe('/o/acme-dev/specs')
+  })
+})
+
+describe('through the inbox (WEB-15 linkFor)', () => {
+  test('the specs. prefix is registered once, and each link is a built page', () => {
+    registerSpecsNotificationLinks()
+    registerSpecsNotificationLinks()
+    expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: FULL }), ORG)).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements?thread=c0ffee-1')
+    expect(linkFor(item(1, { type: 'specs.work_item.assigned', payload: FULL }), ORG)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
+    expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: { ...FULL, specSlug: '../x' } }), ORG)).toBe('/o/acme-dev/specs/NEX')
+    expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: FULL }), null)).toBeNull()
+  })
+
+  test('the automations. prefix opens a built page', () => {
+    registerSpecsNotificationLinks()
+    expect(linkFor(item(1, { type: 'automations.run_as_requested', payload: AUTOMATION_PAYLOAD }), ORG)).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
+    expect(linkFor(item(1, { type: 'automations.paused', payload: { ...AUTOMATION_PAYLOAD, automationId: 'x' } }), ORG)).toBe('/o/acme-dev/specs/NEX/automations')
+  })
+})

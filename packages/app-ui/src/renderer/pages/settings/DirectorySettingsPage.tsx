@@ -22,6 +22,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Globe, Puzzle, RefreshCw, Search, Server, Store } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
+import { useRoleAllows } from '@/host'
+import { EgressRefusedNotice, hostOf, refusedHosts } from '@/components/sources/SourceSignIn'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@nexgile/ui'
@@ -91,6 +93,8 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
   const reviewed = useReviewedInstall<CatalogInstallResult>()
   const reviewedUpdate = useReviewedInstall<PluginInstallResult>()
   const { entry } = item
+  // Installing from the catalog changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
+  const mayInstall = useRoleAllows('catalog:install')
   const kindLabel = entry.kind === 'plugin'
     ? t('settings.directory.kindPlugin')
     : entry.kind === 'mcp' ? t('settings.directory.kindMcp') : t('settings.directory.kindApi')
@@ -166,7 +170,7 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
         {busy && <Spinner className="text-sm" />}
         {item.installed ? (
           <>
-            {item.updateAvailable && (
+            {item.updateAvailable && mayInstall && (
               <Button size="sm" disabled={busy} aria-label={t('settings.plugins.updateNamed', { name: entry.name })} onClick={() => void update()}>
                 {t('settings.plugins.update')}
               </Button>
@@ -174,15 +178,17 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
             <span className="text-label-sm text-secondary">
               {entry.kind === 'plugin' ? t('settings.directory.installed') : t('settings.directory.added')}
             </span>
-            <Button variant="ghost" size="sm" disabled={busy} aria-label={t('settings.directory.removeNamed', { name: entry.name })} onClick={() => void remove()}>
-              {t('settings.directory.remove')}
-            </Button>
+            {mayInstall && (
+              <Button variant="ghost" size="sm" disabled={busy} aria-label={t('settings.directory.removeNamed', { name: entry.name })} onClick={() => void remove()}>
+                {t('settings.directory.remove')}
+              </Button>
+            )}
           </>
-        ) : (
+        ) : mayInstall ? (
           <Button size="sm" variant="secondary" disabled={busy} aria-label={t('settings.directory.addNamed', { name: entry.name })} onClick={() => void add()}>
             {t('settings.directory.add')}
           </Button>
-        )}
+        ) : null}
       </div>
       {reviewed.dialog}
       {reviewedUpdate.dialog}
@@ -192,6 +198,8 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
 
 function RegistryRow({ registry, onChanged }: { registry: CatalogRegistryStatus; onChanged: (view: CatalogSettingsView) => void }) {
   const { t } = useTranslation()
+  // Registries are settings of the workspace's runner: its owner's to change, in the cloud (WEB-16, D11)
+  const mayChange = useRoleAllows('catalog:setRegistryEnabled')
   const run = async (action: () => Promise<CatalogSettingsView>) => {
     try {
       onChanged(await action())
@@ -217,7 +225,7 @@ function RegistryRow({ registry, onChanged }: { registry: CatalogRegistryStatus;
           description={origin}
           note={[status, registry.managed ? t('settings.directory.managedByOrg') : null].filter(Boolean).join(' · ')}
           checked={registry.enabled}
-          disabled={registry.managed}
+          disabled={registry.managed || !mayChange}
           onCheckedChange={(enabled) => void run(() => window.electronAPI.setCatalogRegistryEnabled(registry.id, enabled))}
         />
       </div>
@@ -231,7 +239,7 @@ function RegistryRow({ registry, onChanged }: { registry: CatalogRegistryStatus;
           {t('mcpMarketplace.browseButton')}
         </Button>
       )}
-      {!registry.builtin && !registry.managed && registry.kind !== 'live' && (
+      {!registry.builtin && !registry.managed && registry.kind !== 'live' && mayChange && (
         <Button
           variant="ghost"
           size="sm"
@@ -251,11 +259,15 @@ function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void
   const [name, setName] = React.useState('')
   const [url, setUrl] = React.useState('')
   const [busy, setBusy] = React.useState(false)
+  // A cloud workspace reaches only its allow-list's hosts (WEB-16): say which to ask an admin for; saving goes on
+  const [refused, setRefused] = React.useState<string[]>([])
+  const mayAdd = useRoleAllows('catalog:addRegistry')
 
   const add = async () => {
     if (!url.trim()) return
     setBusy(true)
     try {
+      setRefused(await refusedHosts([hostOf(url.trim())]))
       onAdded(await window.electronAPI.addCatalogRegistry(name.trim(), url.trim()))
       setName('')
       setUrl('')
@@ -266,6 +278,7 @@ function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void
     }
   }
 
+  if (!mayAdd) return null
   return (
     <div className={cn(settingsUI.cardPadding, 'space-y-2')}>
       <div className={settingsUI.label}>{t('settings.directory.addRegistry')}</div>
@@ -291,6 +304,7 @@ function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void
           {t('settings.directory.addRegistryButton')}
         </Button>
       </div>
+      <EgressRefusedNotice refused={refused} className="flex flex-col gap-1 text-label-sm text-warning" />
     </div>
   )
 }
@@ -301,6 +315,8 @@ function shortCommit(commit?: string): string {
 
 function MarketplaceRow({ marketplace, onChanged }: { marketplace: MarketplaceStatus; onChanged: (view: MarketplacesView) => void }) {
   const { t } = useTranslation()
+  // Marketplaces are settings of the workspace's runner: its owner's to change, in the cloud (WEB-16, D11)
+  const mayChange = useRoleAllows('marketplaces:setEnabled')
   const [busy, setBusy] = React.useState<'toggle' | 'refresh' | 'remove' | null>(null)
   const run = async (kind: 'toggle' | 'refresh' | 'remove', action: () => Promise<MarketplacesView>, success?: string) => {
     setBusy(kind)
@@ -346,13 +362,13 @@ function MarketplaceRow({ marketplace, onChanged }: { marketplace: MarketplaceSt
             description={description}
             note={[state, origin].filter(Boolean).join(' · ') || undefined}
             checked={marketplace.enabled && !marketplace.blocked}
-            disabled={marketplace.locked || !!marketplace.blocked || busy !== null}
+            disabled={marketplace.locked || !!marketplace.blocked || busy !== null || !mayChange}
             onCheckedChange={(enabled) => void run('toggle', () => window.electronAPI.setMarketplaceEnabled(marketplace.id, enabled))}
           />
         </div>
         <div className="mr-4 flex shrink-0 items-center gap-1">
           {busy && <Spinner className="text-sm" />}
-          {marketplace.enabled && !marketplace.blocked && (
+          {marketplace.enabled && !marketplace.blocked && mayChange && (
             <Button
               variant="ghost"
               size="sm"
@@ -364,7 +380,7 @@ function MarketplaceRow({ marketplace, onChanged }: { marketplace: MarketplaceSt
               {t('settings.directory.refresh')}
             </Button>
           )}
-          {marketplace.origin === 'user' && (
+          {marketplace.origin === 'user' && mayChange && (
             <Button
               variant="ghost"
               size="sm"
@@ -397,12 +413,16 @@ function AddMarketplace({ onAdded }: { onAdded: (view: MarketplacesView) => void
   const [input, setInput] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  // A cloud workspace reaches only its allow-list's hosts (WEB-16): say which to ask an admin for; adding goes on
+  const [refused, setRefused] = React.useState<string[]>([])
+  const mayAdd = useRoleAllows('marketplaces:add')
 
   const add = async () => {
     if (!input.trim()) return
     setBusy(true)
     setError(null)
     try {
+      setRefused(await refusedHosts([hostOf(input.trim())]))
       const view = await window.electronAPI.addMarketplace(input.trim())
       onAdded(view)
       const added = view.marketplaces.find(m => m.id === view.changedId)
@@ -417,6 +437,7 @@ function AddMarketplace({ onAdded }: { onAdded: (view: MarketplacesView) => void
     }
   }
 
+  if (!mayAdd) return null
   return (
     <div className={cn(settingsUI.cardPadding, 'space-y-2')}>
       <div className={settingsUI.label}>{t('settings.directory.addMarketplace')}</div>
@@ -440,6 +461,7 @@ function AddMarketplace({ onAdded }: { onAdded: (view: MarketplacesView) => void
           {t('settings.directory.addMarketplaceFailed', { error })}
         </p>
       )}
+      <EgressRefusedNotice refused={refused} className="flex flex-col gap-1 text-label-sm text-warning" />
     </div>
   )
 }

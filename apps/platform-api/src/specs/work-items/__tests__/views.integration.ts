@@ -1,0 +1,706 @@
+/**
+ * SPC-11's routes on PostgreSQL through HTTP: the query (each filter and sort against the same question asked of the
+ * table in SQL, every page of a cursor walk, `fields`), the groups, bulk edit (AC4: 150 items, one history entry each;
+ * one stale item changes nothing and is named), move (AC7: the order kept, 1,000 moves and keys spread when they
+ * grow; a version conflict, a deleted phase), idempotent replays (AC12), saved views (AC3, AC15), phases, "My work"
+ * (AC10), member removal (AC16), and the 400s that open no transaction (AC11). The role matrix of each route is in
+ * src/specs/__tests__/api.integration.ts and the other-organisation cases in test/tenant-isolation.integration.ts; the
+ * 20,000-item timings in views-scale.integration.ts. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { Db } from '@nexgile/db'
+import { encodeWorkItemCursor, SavedView, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WorkItemGroups, WorkItemPhase, WorkItemQueryPage, type CreateWorkItemBody } from '@nexgile/platform-client'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { dbAuthorizer } from '../../../authz/authorize.ts'
+import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { moveWorkItem } from '../bulk.ts'
+import { itemJson } from '../records.ts'
+import { seededRandom } from '../seed-large.ts'
+import { addDependency, createWorkItem, type WorkItemsContext } from '../service.ts'
+import { createView, registerSavedViewHooks } from '../views.ts'
+import { savedViewsPart } from '../views-export.ts'
+import type { ExportPartContext } from '../../../privacy/index.ts'
+
+setDefaultTimeout(120_000)
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let A = ''
+let B = ''
+let sctx: SpecsContext
+let wctx: WorkItemsContext
+const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'outsider', Person>
+
+beforeAll(async () => {
+  registerSavedViewHooks()
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'wkv')
+  A = c.orgA.id
+  B = c.orgB.id
+  P.owner = c.members.A.owner
+  P.outsider = c.members.B.owner
+  const run = Date.now().toString(36)
+  for (const who of ['editor', 'commenter', 'viewer'] as const) {
+    P[who] = await w.signIn(`wkv-${who}-${run}@a.test`)
+    await addMember(w, A, P[who], 'editor')
+  }
+  await w.t.admin`update users set display_name = 'Eda Editor' where id = ${P.editor.userId}`
+  await w.t.admin`update users set display_name = 'Ola Owner' where id = ${P.owner.userId}`
+  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
+  wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+}, 120_000)
+
+afterAll(async () => {
+  await w?.close()
+})
+
+// each test starts with the per-person limits unused
+beforeEach(() => {
+  w.clock.now += 121_000
+})
+
+const org = (orgId = A) => `/api/v1/orgs/${orgId}`
+const api = (who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>) => w.call(who, method, path, body, headers)
+const as = (who: Person) => ({ userId: who.userId, source: 'person' as const })
+const today = () => new Date(w.clock.now).toISOString().slice(0, 10)
+const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00.000Z`) + days * 86_400_000).toISOString().slice(0, 10)
+const numbers = (items: Array<{ number: number }>) => items.map((i) => i.number)
+const count = async (q: Promise<unknown>) => ((await q) as Array<{ n: number }>)[0]?.n ?? 0
+
+let keys = 0
+/** A private project of A owned by the owner, with the editor, commenter and viewer as their names say. */
+async function aProject(): Promise<{ id: string; key: string }> {
+  const key = `V${(++keys).toString(36).toUpperCase().padStart(3, '0')}`
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, as(P.owner), { name: `Views ${key}`, key, description: 'SPC-11', visibility: 'private' })
+      await putMember(tx, sctx, as(P.owner), project.id, P.editor.userId, 'editor')
+      await putMember(tx, sctx, as(P.owner), project.id, P.commenter.userId, 'commenter')
+      await putMember(tx, sctx, as(P.owner), project.id, P.viewer.userId, 'viewer')
+      return { id: project.id, key }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+/** Items made through SPC-10's service, in order. */
+async function seed(projectId: string, list: Array<Partial<CreateWorkItemBody>>): Promise<Array<{ id: string; key: string; number: number }>> {
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const out: Array<{ id: string; key: string; number: number }> = []
+      for (const [i, b] of list.entries()) {
+        const row = await createWorkItem(tx, wctx, as(P.owner), projectId, { title: `Item ${i + 1}`, ...b } as CreateWorkItemBody)
+        out.push({ id: row.id, key: itemJson(row).key, number: row.number })
+      }
+      return out
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+/** Every page of a query (`limit` items a page), following `nextCursor`. */
+async function walk(who: Person, base: string, query: string, limit: number): Promise<{ items: any[]; pages: number }> {
+  const items: any[] = []
+  let cursor: string | null = null
+  let pages = 0
+  do {
+    const sep = query ? '&' : ''
+    const res = await api(who, 'GET', `${base}?${query}${sep}limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+    expect(res.status).toBe(200)
+    const page = WorkItemQueryPage.parse(res.body)
+    items.push(...page.items)
+    cursor = page.nextCursor
+    if (++pages > 100) throw new Error('the walk does not end')
+  } while (cursor)
+  return { items, pages }
+}
+
+/** The numbers of the project's items `where` keeps, in `order` (the question asked of the table directly). */
+async function sqlNumbers(projectId: string, where: string, order = 'w.number', params: unknown[] = []): Promise<number[]> {
+  const rows = (await w.t.admin.unsafe(
+    `select w.number from work_items w left join users ua on ua.id = w.assignee_user_id where w.project_id = $1 and (${where}) order by ${order}`,
+    [projectId, ...params] as never[],
+  )) as Array<{ number: number }>
+  return rows.map((r) => r.number)
+}
+
+describe('the query', () => {
+  let p: { id: string; key: string }
+  let phases: string[] = []
+  const base = () => `${org()}/spec-projects/${p.id}/work-items`
+
+  beforeAll(async () => {
+    p = await aProject()
+    for (const name of ['Alpha', 'Beta']) {
+      const res = await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/phases`, { name, startDate: today(), targetDate: addDays(today(), 30) })
+      expect(res.status).toBe(201)
+      phases.push(WorkItemPhase.parse(res.body).id)
+    }
+    const statuses = ['backlog', 'ready', 'in_progress', 'in_review', 'blocked', 'done'] as const
+    const titles = ['Add search', 'Export reports', 'Fix sign in', 'Speed up search', 'Document the API', 'Remove legacy exports']
+    const made = await seed(
+      p.id,
+      Array.from({ length: 30 }, (_, k) => {
+        const i = k + 1
+        const status = statuses[i % 6] as (typeof statuses)[number]
+        const due = i % 3 === 2 ? null : addDays(today(), i - 12)
+        return {
+          title: `${titles[i % titles.length]} ${i}`,
+          status,
+          ...(status === 'blocked' ? { blockedReason: 'Waits for legal' } : {}),
+          priority: WORK_ITEM_PRIORITIES[i % WORK_ITEM_PRIORITIES.length],
+          ...(i % 3 === 0 ? { assigneeId: P.editor.userId } : i % 3 === 1 ? { assigneeId: P.owner.userId } : {}),
+          ...(i % 4 === 0 ? { labels: ['UI'] } : i % 4 === 1 ? { labels: ['api', 'needs, review'] } : {}),
+          ...(i % 2 === 0 ? { phaseId: phases[0] } : i % 5 === 0 ? { phaseId: phases[1] } : {}),
+          ...(due ? { startDate: addDays(due, -3), dueDate: due } : {}),
+        }
+      }),
+    )
+    // item 7 (Ready) waits for item 8 (In progress): blocked without the Blocked status
+    await w.t.db.withOrg(A, (tx) => addDependency(tx, wctx, as(P.owner), made[6]!.id, made[7]!.id), { userId: P.owner.userId })
+    await w.t.admin`analyze work_items`
+  })
+
+  test('each filter keeps the items SQL keeps', async () => {
+    const t = today()
+    const blockedSql = `w.status = 'blocked' or exists (select 1 from work_item_dependencies d join work_items o on o.id = d.waits_for_id where d.item_id = w.id and o.status not in ('done', 'canceled'))`
+    const label = (name: string) => `exists (select 1 from work_item_label_links ll join work_item_labels l on l.id = ll.label_id where ll.item_id = w.id and lower(l.name) = '${name}')`
+    // two items by id (the live updates' read again), one in capitals
+    const [i3, i6] = (await w.t.admin`select id::text as id from work_items where project_id = ${p.id} and number in (3, 6) order by number`) as Array<{ id: string }>
+    const cases: Array<[string, string, unknown[]]> = [
+      ['status=ready,in_progress', `w.status in ('ready', 'in_progress')`, []],
+      ['labeled=true', `exists (select 1 from work_item_label_links ll where ll.item_id = w.id)`, []],
+      ['labeled=false&status=ready', `not exists (select 1 from work_item_label_links ll where ll.item_id = w.id) and w.status = 'ready'`, []],
+      ['dated=false', `w.start_date is null and w.due_date is null`, []],
+      ['dated=true&priority=high', `(w.start_date is not null or w.due_date is not null) and w.priority = 'high'`, []],
+      [`id=${i3!.id},${i6!.id.toUpperCase()}`, `w.number in (3, 6)`, []],
+      ['priority=high&priority=urgent', `w.priority in ('high', 'urgent')`, []],
+      ['assignee=me', `w.assignee_user_id = $2`, [P.editor.userId]],
+      ['assignee=none', `w.assignee_user_id is null`, []],
+      [`assignee=none,${P.owner.userId}`, `w.assignee_user_id is null or w.assignee_user_id = $2`, [P.owner.userId]],
+      ['label=ui', label('ui'), []],
+      [`label=${encodeURIComponent('needs, review')}`, label('needs, review'), []],
+      ['phase=none', `w.phase_id is null`, []],
+      [`phase=${phases[1]}`, `w.phase_id = $2`, [phases[1]]],
+      ['blocked=true', blockedSql, []],
+      ['blocked=false', `not (${blockedSql})`, []],
+      ['due=overdue', `w.due_date < $2::date and w.status not in ('done', 'canceled')`, [t]],
+      [`due=before:${addDays(t, 3)}`, `w.due_date < $2::date`, [addDays(t, 3)]],
+      [`dates=${addDays(t, -2)}..${addDays(t, 4)}`, `coalesce(w.start_date, w.due_date) <= $3::date and coalesce(w.due_date, w.start_date) >= $2::date`, [addDays(t, -2), addDays(t, 4)]],
+      ['q=search', `w.title ilike '%search%'`, []],
+      [`q=${p.key}-5`, `w.number = 5`, []],
+      ['q=17', `w.number = 17 or w.title ilike '%17%'`, []],
+      ['status=ready,in_progress,in_review&assignee=me&label=UI', `w.status in ('ready', 'in_progress', 'in_review') and w.assignee_user_id = $2 and ${label('ui')}`, [P.editor.userId]],
+    ]
+    for (const [query, where, params] of cases) {
+      const expected = await sqlNumbers(p.id, where, 'w.number', params)
+      const got = await walk(P.editor, base(), query, 200)
+      expect({ query, numbers: numbers(got.items) }).toEqual({ query, numbers: expected })
+    }
+    // `due=this_week` is Monday to Sunday of today (UTC)
+    const week = await walk(P.editor, base(), 'due=this_week', 200)
+    for (const it of week.items) expect(it.dueDate >= addDays(t, -6) && it.dueDate <= addDays(t, 6)).toBe(true)
+  })
+
+  test('each sort, walked 4 items a page, gives the order SQL gives; nulls come last both ways', async () => {
+    const prio = `array_position(array[${WORK_ITEM_PRIORITIES.map((v) => `'${v}'`).join(',')}], w.priority)`
+    const stat = `array_position(array[${WORK_ITEM_STATUSES.map((v) => `'${v}'`).join(',')}], w.status)`
+    const sorts: Array<[string, string]> = [
+      ['', 'w.number'],
+      ['sort=-key', 'w.number desc'],
+      ['sort=due_date', 'w.due_date asc nulls last, w.number'],
+      ['sort=-due_date', 'w.due_date desc nulls last, w.number'],
+      ['sort=priority,-start_date', `${prio}, w.start_date desc nulls last, w.number`],
+      ['sort=-status,title', `${stat} desc, lower(w.title) collate "C", w.number`],
+      ['sort=assignee', `lower(ua.display_name) collate "C" nulls last, w.number`],
+      ['sort=-updated_at', 'w.updated_at desc, w.number'],
+    ]
+    for (const [query, order] of sorts) {
+      const expected = await sqlNumbers(p.id, 'true', order)
+      const got = await walk(P.viewer, base(), query, 4)
+      expect({ query, numbers: numbers(got.items) }).toEqual({ query, numbers: expected })
+      expect(got.pages).toBe(Math.ceil(expected.length / 4))
+    }
+  })
+
+  test('fields returns the asked columns and those every item has; waitsFor names the item and its status', async () => {
+    const res = await api(P.viewer, 'GET', `${base()}?fields=title,status,waitsFor&q=${p.key}-7`)
+    expect(res.status).toBe(200)
+    const [it] = WorkItemQueryPage.parse(res.body).items
+    expect(Object.keys(it!).sort()).toEqual(['id', 'key', 'number', 'projectId', 'status', 'title', 'updatedAt', 'version', 'waitsFor'])
+    expect(it!.waitsFor).toEqual([{ key: `${p.key}-8`, status: 'in_progress', dueDate: null }])
+    // without fields: every column, as SPC-10 answered
+    const full = await api(P.viewer, 'GET', `${base()}?q=${p.key}-7`)
+    expect(full.body.items[0]).toMatchObject({ key: `${p.key}-7`, labels: [], description: expect.any(Object) })
+    expect('waitsFor' in full.body.items[0]).toBe(false)
+  })
+
+  test('groups: statuses in board order with empty ones, labels and phases by name with none last; the total counts an item once', async () => {
+    const byStatus = WorkItemGroups.parse((await api(P.viewer, 'GET', `${base()}/groups?groupBy=status`)).body)
+    expect(byStatus.groups.map((g) => g.value)).toEqual([...WORK_ITEM_STATUSES])
+    expect(byStatus.groups.find((g) => g.value === 'canceled')?.count).toBe(0)
+    expect(byStatus.total).toBe(30)
+    for (const g of byStatus.groups) expect(g.count).toBe((await sqlNumbers(p.id, `w.status = $2`, 'w.number', [g.value])).length)
+
+    const byLabel = WorkItemGroups.parse((await api(P.viewer, 'GET', `${base()}/groups?groupBy=label&status=ready,in_progress,in_review,blocked,backlog`)).body)
+    expect(byLabel.groups.map((g) => g.value)).toEqual(['api', 'needs, review', 'UI', null])
+    expect(byLabel.total).toBe(await count(w.t.admin`select count(*)::int as n from work_items where project_id = ${p.id} and status <> 'done'`))
+    expect(byLabel.groups.reduce((s, g) => s + g.count, 0)).toBeGreaterThan(byLabel.total)
+
+    const byPhase = WorkItemGroups.parse((await api(P.viewer, 'GET', `${base()}/groups?groupBy=phase`)).body)
+    expect(byPhase.groups.map((g) => g.name)).toEqual(['Alpha', 'Beta', null])
+    expect(byPhase.groups.map((g) => g.count)).toEqual([15, 3, 12])
+
+    const byAssignee = WorkItemGroups.parse((await api(P.viewer, 'GET', `${base()}/groups?groupBy=assignee`)).body)
+    expect(byAssignee.groups.map((g) => g.name)).toEqual(['Eda Editor', 'Ola Owner', null])
+    expect(byAssignee.truncated).toBe(false)
+  })
+})
+
+describe('AC11: refusals before any work', () => {
+  test('a bad query answers 400 validation_failed naming the field, and no transaction is opened', async () => {
+    const p = await aProject()
+    let opened = 0
+    const counting = new Proxy(w.t.db, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target)
+        if (prop === 'withOrg') {
+          return (...args: unknown[]) => {
+            opened++
+            return (value as (...a: unknown[]) => unknown).apply(target, args)
+          }
+        }
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    }) as Db
+    const app = w.app({ deps: { authorizer: dbAuthorizer(counting, { grants: w.workspaces.grants }) } })
+    const base = `${org()}/spec-projects/${p.id}/work-items`
+    const cursor = encodeWorkItemCursor({ sort: '', values: [p.key, '3'] })
+    const changed = `${cursor.slice(0, 4)}${cursor[4] === 'x' ? 'y' : 'x'}${cursor.slice(5)}`
+    const bad: Array<[string, string]> = [
+      [`${base}?colour=red`, 'colour'],
+      [`${base}?q=${'x'.repeat(201)}`, 'q'],
+      [`${base}?limit=500`, 'limit'],
+      [`${base}?sort=${encodeURIComponent('drop table')}`, 'sort.0'],
+      [`${base}?cursor=${encodeURIComponent(changed)}`, 'cursor'],
+      [`${base}?sort=priority&cursor=${encodeURIComponent(cursor)}`, 'cursor'],
+      [`${base}?status=${Array.from({ length: 51 }, () => 'ready').join(',')}`, 'status'],
+      [`${base}/groups?groupBy=colour`, 'groupBy'],
+      [`${org()}/work-items?fields=password`, 'fields.0'],
+    ]
+    for (const [path, field] of bad) {
+      const res = await app.call(P.editor, 'GET', path)
+      expect({ path, status: res.status, code: res.body.error?.code }).toEqual({ path, status: 400, code: 'validation_failed' })
+      expect(JSON.stringify(res.body.error.details)).toContain(`"path":"query.${field}"`)
+    }
+    const badBodies: Array<[string, string, unknown]> = [
+      ['PATCH', `${base}/bulk`, { items: Array.from({ length: 201 }, (_, i) => ({ key: `${p.key}-${i + 1}`, version: 1 })), set: { priority: 'high' } }],
+      ['POST', `${org()}/work-items/${p.key}-1/move`, { version: 1, status: 'ready', priority: 'high' }],
+      ['POST', `${org()}/spec-projects/${p.id}/views`, { name: 'x', kind: 'table', query: { limit: 5 } }],
+      ['POST', `${org()}/spec-projects/${p.id}/phases`, { name: 'Late', startDate: '2027-02-01', targetDate: '2027-01-01' }],
+    ]
+    for (const [method, path, body] of badBodies) {
+      const res = await app.call(P.editor, method, path, body)
+      expect({ path, status: res.status }).toEqual({ path, status: 400 })
+    }
+    expect(opened).toBe(0)
+    expect((await app.call(P.editor, 'GET', `${base}?status=ready`)).status).toBe(200)
+    expect(opened).toBe(1)
+  })
+
+  test('no session: 401 on every route; another organisation: 404', async () => {
+    const p = await aProject()
+    const [item] = await seed(p.id, [{}])
+    const phase = (await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/phases`, { name: 'Only' })).body.id as string
+    const view = (await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: 'Shared', kind: 'board', query: {}, shared: true })).body.id as string
+    const routes: Array<[string, string, unknown?]> = [
+      ['GET', `${org()}/spec-projects/${p.id}/work-items`],
+      ['GET', `${org()}/spec-projects/${p.id}/work-items/groups?groupBy=status`],
+      ['PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: [{ key: item!.key, version: 1 }], set: { priority: 'high' } }],
+      ['POST', `${org()}/work-items/${item!.key}/move`, { version: 1, priority: 'high' }],
+      ['GET', `${org()}/work-items`],
+      ['GET', `${org()}/spec-projects/${p.id}/views`],
+      ['POST', `${org()}/spec-projects/${p.id}/views`, { name: 'Mine', kind: 'table', query: {} }],
+      ['GET', `${org()}/my-work/views`],
+      ['POST', `${org()}/my-work/views`, { name: 'Mine', kind: 'table', query: {} }],
+      ['PATCH', `${org()}/views/${view}`, { name: 'Renamed' }],
+      ['DELETE', `${org()}/views/${view}`],
+      ['GET', `${org()}/spec-projects/${p.id}/phases`],
+      ['POST', `${org()}/spec-projects/${p.id}/phases`, { name: 'Next' }],
+      ['PATCH', `${org()}/phases/${phase}`, { name: 'Renamed' }],
+      ['DELETE', `${org()}/phases/${phase}`],
+    ]
+    for (const [method, path, body] of routes) expect({ path, status: (await api(null, method, path, body)).status }).toEqual({ path, status: 401 })
+    // A's project, item, phase and view through B's address, by B's owner
+    for (const [method, path, body] of routes) {
+      const other = path.replace(org(), org(B))
+      const res = await api(P.outsider, method, other, body)
+      // B's own "My work" and its views are B's: they answer as usual
+      if (other === `${org(B)}/work-items` || other.includes('/my-work/')) continue
+      expect({ other, status: res.status }).toEqual({ other, status: 404 })
+    }
+    // "My work" of A for someone outside A
+    expect((await api(P.outsider, 'GET', `${org()}/work-items`)).status).toBe(404)
+    // nothing of A changed
+    expect(await count(w.t.admin`select count(*)::int as n from spec_saved_views where project_id = ${p.id}`)).toBe(1)
+    expect(await count(w.t.admin`select count(*)::int as n from spec_project_phases where project_id = ${p.id}`)).toBe(1)
+  })
+})
+
+describe('bulk edit (AC4, AC12)', () => {
+  test('150 items: assignee and priority set, one history entry per item and one bulk entry; a stale item changes nothing and is named', async () => {
+    const p = await aProject()
+    const made = await seed(p.id, Array.from({ length: 150 }, () => ({})))
+    const before = await count(w.t.admin`select count(*)::int as n from spec_activity where project_id = ${p.id}`)
+    const body = { items: made.map((m) => ({ key: m.key, version: 1 })), set: { assignee: P.editor.userId, priority: 'high' } }
+    const res = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, body, { 'idempotency-key': `bulk-${p.key}` })
+    expect(res.status).toBe(200)
+    expect(res.body.changed).toBe(150)
+    expect(res.body.items).toHaveLength(150)
+    expect(res.body.items.every((i: any) => i.version === 2 && i.priority === 'high' && i.assigneeId === P.editor.userId)).toBe(true)
+    const updated = await count(w.t.admin`select count(*)::int as n from spec_activity where project_id = ${p.id} and verb = 'specs.work_item.updated'`)
+    expect(updated).toBe(150)
+    // SPC-10 keeps one history row per changed field: two per item here
+    expect(await count(w.t.admin`select count(*)::int as n from work_item_events where project_id = ${p.id} and field in ('assignee', 'priority')`)).toBe(300)
+    const bulk = await w.t.admin`select data from spec_activity where project_id = ${p.id} and verb = 'specs.work_items.bulk_updated'`
+    expect(bulk).toHaveLength(1)
+    expect(bulk[0]!.data).toMatchObject({ count: 150, changed: 150, fields: ['assignee', 'priority'] })
+    expect(await count(w.t.admin`select count(*)::int as n from audit_events where org_id = ${A} and action = 'specs.work_items.bulk_updated' and target_id = ${p.id}`)).toBe(1)
+
+    // the same key and body again: the answer replayed, nothing written twice
+    const again = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, body, { 'idempotency-key': `bulk-${p.key}` })
+    expect(again.status).toBe(200)
+    expect(again.headers.get('idempotent-replayed')).toBe('true')
+    expect(await count(w.t.admin`select count(*)::int as n from spec_activity where project_id = ${p.id}`)).toBe(before + 151)
+
+    // one item read at version 1 while the others are read at 2: 409, nothing changes, the stale key is named
+    const stale = { items: made.map((m, i) => ({ key: m.key, version: i === 41 ? 1 : 2 })), set: { priority: 'low' } }
+    const refused = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, stale)
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.code).toBe('version_conflict')
+    expect(refused.body.error.details.stale).toEqual([{ key: made[41]!.key, version: 2 }])
+    expect(await count(w.t.admin`select count(*)::int as n from work_items where project_id = ${p.id} and priority = 'low'`)).toBe(0)
+    expect(await count(w.t.admin`select count(*)::int as n from spec_activity where project_id = ${p.id}`)).toBe(before + 151)
+  })
+
+  test('labels added and removed; an item of another project is refused by its place; a viewer and a commenter get 403', async () => {
+    const p = await aProject()
+    const q = await aProject()
+    const made = await seed(p.id, [{ labels: ['api'] }, { labels: ['API', 'ui'] }, {}])
+    const [elsewhere] = await seed(q.id, [{}])
+    const res = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: made.map((m) => ({ key: m.key, version: 1 })), set: { labelsAdd: ['docs'], labelsRemove: ['api'] } })
+    expect(res.status).toBe(200)
+    expect(res.body.items.map((i: any) => i.labels.map((l: any) => l.name).sort())).toEqual([['docs'], ['docs', 'ui'], ['docs']])
+    const mixed = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: [{ key: made[0]!.key, version: 2 }, { key: elsewhere!.key, version: 1 }], set: { priority: 'urgent' } })
+    expect(mixed.status).toBe(400)
+    expect(mixed.body.error.details[0].path).toBe('body.items.1.key')
+    for (const who of [P.viewer, P.commenter]) {
+      expect((await api(who, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: [{ key: made[2]!.key, version: 2 }], set: { priority: 'urgent' } })).status).toBe(403)
+    }
+    // a blocked status needs its reason, item by item, and the refusal names the item
+    const blocked = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: [{ key: made[2]!.key, version: 2 }], set: { status: 'blocked' } })
+    expect(blocked.body.error.code).toBe('blocked_reason_required')
+  })
+})
+
+describe('move (AC7, AC12)', () => {
+  const order = async (projectId: string) => numbers((await walk(P.viewer, `${org()}/spec-projects/${projectId}/work-items`, 'sort=order', 200)).items)
+
+  test('a place persists; a field and a place in one change; a version conflict and a deleted phase leave the item as it was', async () => {
+    const p = await aProject()
+    const made = await seed(p.id, Array.from({ length: 5 }, () => ({ status: 'ready' as const })))
+    const [i1, i2, i3, i4, i5] = made as [(typeof made)[0], (typeof made)[0], (typeof made)[0], (typeof made)[0], (typeof made)[0]]
+    const move = (it: { key: string }, body: Record<string, unknown>, headers?: Record<string, string>) => api(P.editor, 'POST', `${org()}/work-items/${it.key}/move`, body, headers)
+
+    const placed = await move(i5, { version: 1, after: i1.key, before: i2.key }, { 'idempotency-key': `move-${p.key}` })
+    expect(placed.status).toBe(200)
+    expect(placed.body.version).toBe(2)
+    expect(await order(p.id)).toEqual([1, 5, 2, 3, 4])
+    // a place alone: one activity entry naming `order`, no history row
+    const moved = await w.t.admin`select data from spec_activity where project_id = ${p.id} and object_id = ${i5.id} and verb = 'specs.work_item.updated'`
+    expect(moved.map((r: any) => r.data.fields)).toEqual([['order']])
+    expect(await count(w.t.admin`select count(*)::int as n from work_item_events where item_id = ${i5.id} and field <> 'created'`)).toBe(0)
+    // the same key again: replayed, not moved twice
+    const again = await move(i5, { version: 1, after: i1.key, before: i2.key }, { 'idempotency-key': `move-${p.key}` })
+    expect(again.headers.get('idempotent-replayed')).toBe('true')
+    expect(again.body.version).toBe(2)
+
+    // to another column and a place: one version, the status's history row
+    const review = await move(i3, { version: 1, status: 'in_review', after: i4.key })
+    expect(review.status).toBe(200)
+    expect(review.body).toMatchObject({ status: 'in_review', version: 2 })
+    expect(await order(p.id)).toEqual([1, 5, 2, 4, 3])
+    expect((await w.t.admin`select field from work_item_events where item_id = ${i3.id} and field <> 'created'`).map((r: any) => r.field)).toEqual(['status'])
+
+    // someone else moved it first
+    const conflict = await move(i3, { version: 1, status: 'done' })
+    expect(conflict.status).toBe(409)
+    expect(conflict.body.error.code).toBe('version_conflict')
+    expect(conflict.body.error.details.current).toMatchObject({ status: 'in_review', version: 2 })
+
+    // Blocked needs a reason; with one it moves
+    expect((await move(i2, { version: 1, status: 'blocked' })).body.error.code).toBe('blocked_reason_required')
+    expect((await move(i2, { version: 1, status: 'blocked', blockedReason: 'Waits for the design review' })).body).toMatchObject({ status: 'blocked', blockedReason: 'Waits for the design review' })
+
+    // a phase deleted while the card was dragged to it: 409, the item stays
+    const phase = (await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/phases`, { name: 'Gone soon' })).body.id as string
+    expect((await api(P.editor, 'DELETE', `${org()}/phases/${phase}`)).status).toBe(204)
+    const gone = await move(i4, { version: 1, phaseId: phase, after: i5.key })
+    expect(gone.status).toBe(409)
+    expect(gone.body.error.details.reason).toBe('phase_gone')
+    expect(await order(p.id)).toEqual([1, 5, 2, 4, 3])
+
+    // Canceled through a move; a neighbour of another project is refused
+    expect((await move(i4, { version: 1, status: 'canceled' })).body.status).toBe('canceled')
+    const q = await aProject()
+    const [other] = await seed(q.id, [{}])
+    const away = await move(i1, { version: 1, after: other!.key })
+    expect(away.status).toBe(400)
+    expect(away.body.error.details[0].path).toBe('body.after')
+    // a commenter cannot move
+    expect((await api(P.commenter, 'POST', `${org()}/work-items/${i1.key}/move`, { version: 1, after: i5.key })).status).toBe(403)
+  })
+
+  test('1,000 random moves keep the order a list model gives, every key at most 64 characters; moves to one place spread the keys', async () => {
+    const p = await aProject()
+    const made = await seed(p.id, Array.from({ length: 30 }, () => ({})))
+    const model = made.map((m) => m.number)
+    const byNumber = new Map(made.map((m) => [m.number, m]))
+    const versions = new Map(made.map((m) => [m.id, 1]))
+    const r = seededRandom(11)
+    const pick = () => model[Math.floor(r() * model.length)] as number
+    let longest = 0
+    const moveOne = async (n: number, afterN: number | null, beforeN: number | null) => {
+      const it = byNumber.get(n)!
+      await w.t.db.withOrg(
+        A,
+        async (tx) => {
+          const row = await moveWorkItem(tx, wctx, as(P.editor), it.id, {
+            version: versions.get(it.id)!,
+            ...(afterN !== null ? { after: byNumber.get(afterN)!.key } : {}),
+            ...(beforeN !== null ? { before: byNumber.get(beforeN)!.key } : {}),
+          })
+          versions.set(it.id, row.version)
+          longest = Math.max(longest, row.orderKey?.length ?? 0)
+        },
+        { userId: P.editor.userId },
+      )
+      model.splice(model.indexOf(n), 1)
+      if (afterN !== null) model.splice(model.indexOf(afterN) + 1, 0, n)
+      else model.splice(model.indexOf(beforeN as number), 0, n)
+    }
+    for (let k = 0; k < 1_000; k++) {
+      const n = pick()
+      let target = pick()
+      while (target === n) target = pick()
+      const i = model.indexOf(target)
+      // after `target` (its next item as `before`, when there is one), or before it alone
+      if (r() < 0.5) await moveOne(n, target, (model[i + 1] === n ? model[i + 2] : model[i + 1]) ?? null)
+      else await moveOne(n, null, target)
+    }
+    expect(await order(p.id)).toEqual(model)
+    // always between the first two: the keys grow until they are spread again
+    const spreadBefore = await w.t.admin`select max(length(order_key))::int as n from work_items where project_id = ${p.id}`
+    for (let k = 0; k < 300; k++) {
+      const n = model[model.length - 1] as number
+      await moveOne(n, model[0] as number, model[1] as number)
+    }
+    expect(await order(p.id)).toEqual(model)
+    const lengths = await w.t.admin`select max(length(order_key))::int as max, count(distinct order_key)::int as keys, count(*)::int as n from work_items where project_id = ${p.id}`
+    expect(lengths[0]!.max).toBeLessThanOrEqual(64)
+    expect(lengths[0]!.keys).toBe(30)
+    expect(longest).toBeLessThanOrEqual(48)
+    console.log(`[spc11-move] 1,300 moves of 30 items: longest key ${longest} characters (${spreadBefore[0]!.n} after the random moves, ${lengths[0]!.max} at the end)`)
+  })
+})
+
+describe('saved views (AC3, AC15)', () => {
+  test('personal views are their owner’s alone; shared ones are seen by the project; sharing needs the right to edit items', async () => {
+    const p = await aProject()
+    const views = `${org()}/spec-projects/${p.id}/views`
+    const mine = await api(P.editor, 'POST', views, { name: 'Urgent, mine', kind: 'table', query: { assignee: ['me'], priority: ['urgent'] }, layout: { columns: [{ id: 'title', width: 320 }] } }, { 'idempotency-key': `view-${p.key}` })
+    expect(mine.status).toBe(201)
+    expect(SavedView.parse(mine.body)).toMatchObject({ projectId: p.id, ownerId: P.editor.userId, ownerName: 'Eda Editor', shared: false, outdated: false, canEdit: true })
+    const replay = await api(P.editor, 'POST', views, { name: 'Urgent, mine', kind: 'table', query: { assignee: ['me'], priority: ['urgent'] }, layout: { columns: [{ id: 'title', width: 320 }] } }, { 'idempotency-key': `view-${p.key}` })
+    expect(replay.headers.get('idempotent-replayed')).toBe('true')
+    const shared = await api(P.editor, 'POST', views, { name: 'Release board', kind: 'board', query: { status: ['ready', 'in_progress'] }, shared: true })
+    expect(shared.status).toBe(201)
+
+    const seen = async (who: Person) => (await api(who, 'GET', views)).body.items.map((v: any) => v.name)
+    expect(await seen(P.editor)).toEqual(['Urgent, mine', 'Release board'])
+    expect(await seen(P.viewer)).toEqual(['Release board'])
+    expect(await seen(P.owner)).toEqual(['Release board'])
+
+    // a commenter may keep views for themself, not share them
+    expect((await api(P.commenter, 'POST', views, { name: 'Shared by a commenter', kind: 'table', query: {}, shared: true })).status).toBe(403)
+    const own = await api(P.commenter, 'POST', views, { name: 'Mine', kind: 'table', query: {} })
+    expect(own.status).toBe(201)
+    expect((await api(P.commenter, 'PATCH', `${org()}/views/${own.body.id}`, { shared: true })).status).toBe(403)
+
+    // another person's personal view is not found, whoever asks; the shared one is changed by its owner and admins only
+    for (const who of [P.viewer, P.owner]) {
+      expect((await api(who, 'PATCH', `${org()}/views/${mine.body.id}`, { name: 'Taken' })).status).toBe(404)
+      expect((await api(who, 'DELETE', `${org()}/views/${mine.body.id}`)).status).toBe(404)
+    }
+    expect((await api(P.viewer, 'PATCH', `${org()}/views/${shared.body.id}`, { name: 'Taken' })).status).toBe(403)
+    const byAdmin = await api(P.owner, 'PATCH', `${org()}/views/${shared.body.id}`, { name: 'Release board (Q1)', layout: { swimlanes: 'assignee', collapsed: ['done', 'canceled'] } })
+    expect(byAdmin.status).toBe(200)
+    expect(byAdmin.body).toMatchObject({ name: 'Release board (Q1)', ownerId: P.editor.userId, canEdit: true })
+    // unsharing makes it the owner's alone
+    expect((await api(P.editor, 'PATCH', `${org()}/views/${shared.body.id}`, { shared: false })).body.shared).toBe(false)
+    expect(await seen(P.viewer)).toEqual([])
+    // audit: created and shared
+    const actions = await w.t.admin`select action from audit_events where org_id = ${A} and target_id in (${mine.body.id}, ${shared.body.id}) order by occurred_at, id`
+    expect(actions.map((a: any) => a.action)).toEqual(['specs.view.created', 'specs.view.created', 'specs.view.shared'])
+  })
+
+  test('a stored query that no longer parses is answered outdated, never refused; saving a query fixes it', async () => {
+    const p = await aProject()
+    const views = `${org()}/spec-projects/${p.id}/views`
+    const made = await api(P.editor, 'POST', views, { name: 'Old', kind: 'table', query: { priority: ['high'] } })
+    await w.t.admin`update spec_saved_views set query = ${{ priority: ['critical'], size: 'large' }}::jsonb where id = ${made.body.id}`
+    const listed = (await api(P.editor, 'GET', views)).body.items[0]
+    expect(listed).toMatchObject({ name: 'Old', outdated: true, query: { priority: ['critical'], size: 'large' } })
+    const fixed = await api(P.editor, 'PATCH', `${org()}/views/${made.body.id}`, { query: { priority: ['urgent'] } })
+    expect(fixed.body).toMatchObject({ outdated: false, query: { priority: ['urgent'] } })
+  })
+
+  test('limits: 100 personal views a person keeps in a project', async () => {
+    const p = await aProject()
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        for (let i = 0; i < 100; i++) await createView(tx, wctx, as(P.editor), p.id, { name: `View ${i}`, kind: 'table', query: {} })
+      },
+      { userId: P.editor.userId },
+    )
+    const over = await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: 'One more', kind: 'table', query: {} })
+    expect(over.status).toBe(422)
+    expect(over.body.error.details).toEqual({ limit: 'saved_views_per_person', max: 100 })
+    // another person is not limited by them
+    expect((await api(P.viewer, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: 'Mine', kind: 'table', query: {} })).status).toBe(201)
+  })
+})
+
+describe('phases', () => {
+  test('create, rename, reorder (the others shift), names unique ignoring case; deleting one moves its items to No phase with history', async () => {
+    const p = await aProject()
+    const phases = `${org()}/spec-projects/${p.id}/phases`
+    const ids: string[] = []
+    for (const name of ['Discovery', 'Build', 'Launch']) ids.push((await api(P.editor, 'POST', phases, { name })).body.id)
+    expect((await api(P.editor, 'POST', phases, { name: 'build' })).body.error).toMatchObject({ code: 'conflict', details: { reason: 'phase_name_taken' } })
+    expect((await api(P.viewer, 'POST', phases, { name: 'Viewers cannot' })).status).toBe(403)
+    const first = await api(P.editor, 'POST', phases, { name: 'Research', position: 0 }, { 'idempotency-key': `phase-${p.key}` })
+    expect(first.status).toBe(201)
+    expect((await api(P.editor, 'POST', phases, { name: 'Research', position: 0 }, { 'idempotency-key': `phase-${p.key}` })).headers.get('idempotent-replayed')).toBe('true')
+    const names = async () => WorkItemPhase.array().parse((await api(P.viewer, 'GET', phases)).body.items).map((x) => `${x.position}:${x.name}:${x.itemCount}`)
+    expect(await names()).toEqual(['0:Research:0', '1:Discovery:0', '2:Build:0', '3:Launch:0'])
+    expect((await api(P.editor, 'PATCH', `${org()}/phases/${ids[2]}`, { position: 1, name: 'Go live', targetDate: '2027-06-30' })).status).toBe(200)
+    expect(await names()).toEqual(['0:Research:0', '1:Go live:0', '2:Discovery:0', '3:Build:0'])
+
+    const made = await seed(p.id, [{ phaseId: ids[1] }, { phaseId: ids[1] }, { phaseId: ids[0] }])
+    expect(await names()).toEqual(['0:Research:0', '1:Go live:0', '2:Discovery:1', '3:Build:2'])
+    expect((await api(P.editor, 'DELETE', `${org()}/phases/${ids[1]}`)).status).toBe(204)
+    expect(await names()).toEqual(['0:Research:0', '1:Go live:0', '2:Discovery:1'])
+    const after = await w.t.admin`select number, phase_id, version from work_items where project_id = ${p.id} order by number`
+    expect(after.map((r: any) => [r.number, r.phase_id, r.version])).toEqual([
+      [made[0]!.number, null, 2],
+      [made[1]!.number, null, 2],
+      [made[2]!.number, ids[0], 1],
+    ])
+    expect(await count(w.t.admin`select count(*)::int as n from work_item_events where project_id = ${p.id} and field = 'phase' and new is null`)).toBe(2)
+    const audit = await w.t.admin`select action, details from audit_events where org_id = ${A} and action = 'specs.phase.deleted' and target_id = ${ids[1]}`
+    expect(audit[0]?.details).toMatchObject({ phaseId: ids[1], items: 2 })
+  })
+})
+
+describe('My work (AC10) and member removal (AC16)', () => {
+  test("My work lists the person's items in every project they can view, and none from a project they were removed from", async () => {
+    const p1 = await aProject()
+    const p2 = await aProject()
+    await seed(p1.id, [{ assigneeId: P.editor.userId, priority: 'urgent' }, { assigneeId: P.owner.userId }, { assigneeId: P.editor.userId }])
+    await seed(p2.id, [{ assigneeId: P.editor.userId }])
+    const mine = async () => (await walk(P.editor, `${org()}/work-items`, 'sort=key', 50)).items.filter((i) => i.key.startsWith(p1.key) || i.key.startsWith(p2.key)).map((i) => i.key)
+    expect(await mine()).toEqual([`${p1.key}-1`, `${p1.key}-3`, `${p2.key}-1`])
+    // filters and groups work across projects too
+    const urgent = await api(P.editor, 'GET', `${org()}/work-items?priority=urgent&fields=title`)
+    expect(urgent.body.items.some((i: any) => i.key === `${p1.key}-1`)).toBe(true)
+    // removed from p2: its items leave My work
+    expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${p2.id}/members/${P.editor.userId}`)).status).toBe(204)
+    expect(await mine()).toEqual([`${p1.key}-1`, `${p1.key}-3`])
+    // someone else's items by asking for them: only those in projects the caller can view
+    const theirs = await api(P.editor, 'GET', `${org()}/work-items?assignee=${P.owner.userId}`)
+    expect(theirs.body.items.every((i: any) => !i.key.startsWith(p2.key))).toBe(true)
+    // My work views: personal, without a project
+    const v = await api(P.editor, 'POST', `${org()}/my-work/views`, { name: 'Urgent', kind: 'table', query: { priority: ['urgent'] } })
+    expect(v.status).toBe(201)
+    expect(v.body.projectId).toBeNull()
+    expect((await api(P.editor, 'GET', `${org()}/my-work/views`)).body.items.map((x: any) => x.name)).toContain('Urgent')
+    expect((await api(P.viewer, 'GET', `${org()}/my-work/views`)).body.items.map((x: any) => x.id)).not.toContain(v.body.id)
+  })
+
+  test('a person removed from the organisation loses their personal views; their shared view stays, "Former member", and an admin may change it', async () => {
+    const p = await aProject()
+    const leaver = await w.signIn(`wkv-leaver-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, leaver, 'editor')
+    await w.t.admin`update users set display_name = 'Lee Leaver' where id = ${leaver.userId}`
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, as(P.owner), p.id, leaver.userId, 'editor'), { userId: P.owner.userId })
+    const views = `${org()}/spec-projects/${p.id}/views`
+    const personal = await api(leaver, 'POST', views, { name: 'Leaver only', kind: 'table', query: {} })
+    const shared = await api(leaver, 'POST', views, { name: 'Leaver shared', kind: 'roadmap', query: {}, shared: true })
+    await api(leaver, 'POST', `${org()}/my-work/views`, { name: 'Leaver my work', kind: 'table', query: {} })
+    expect([personal.status, shared.status]).toEqual([201, 201])
+
+    expect((await api(P.owner, 'DELETE', `${org()}/members/${leaver.userId}`)).status).toBe(204)
+    expect(await count(w.t.admin`select count(*)::int as n from spec_saved_views where owner_user_id = ${leaver.userId} and not shared`)).toBe(0)
+    const listed = (await api(P.owner, 'GET', views)).body.items
+    expect(listed).toHaveLength(1)
+    // a former member's name is no longer the organisation's to show: the page says "Former member"
+    expect(listed[0]).toMatchObject({ name: 'Leaver shared', ownerId: leaver.userId, ownerName: null, ownerFormer: true, canEdit: true })
+    expect((await api(P.owner, 'PATCH', `${org()}/views/${shared.body.id}`, { name: 'Roadmap (kept)' })).body.name).toBe('Roadmap (kept)')
+    expect((await api(P.editor, 'PATCH', `${org()}/views/${shared.body.id}`, { name: 'Not an admin' })).status).toBe(403)
+  })
+})
+
+describe('the personal export', () => {
+  test("saved-views.json holds the views the person owns (personal, shared and My work), and no one else's", async () => {
+    const p = await aProject()
+    const personal = await api(P.viewer, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: 'Viewer only', kind: 'table', query: { status: ['ready'] }, layout: { columns: [{ id: 'title' }] } })
+    const myWork = await api(P.viewer, 'POST', `${org()}/my-work/views`, { name: 'Viewer my work', kind: 'board', query: { priority: ['urgent'] } })
+    const others = await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: 'Editor shared', kind: 'roadmap', query: {}, shared: true })
+    expect([personal.status, myWork.status, others.status]).toEqual([201, 201, 201])
+    const files: Record<string, unknown> = {}
+    const counts: Record<string, number> = {}
+    const ctx = {
+      userId: P.viewer.userId,
+      db: w.t.db,
+      archive: {
+        addJson: (name: string, value: unknown) => void (files[name] = value),
+        addRedactedJson: (name: string, value: unknown) => void (files[name] = value),
+      },
+      count: (name: string, n: number) => void (counts[name] = (counts[name] ?? 0) + n),
+    } as unknown as ExportPartContext
+    await savedViewsPart(ctx)
+    const views = files['saved-views.json'] as Array<Record<string, unknown>>
+    expect(views.find((v) => v.id === personal.body.id)).toEqual({
+      id: personal.body.id,
+      orgId: A,
+      projectId: p.id,
+      ownerUserId: P.viewer.userId,
+      name: 'Viewer only',
+      kind: 'table',
+      query: { status: ['ready'] },
+      layout: { columns: [{ id: 'title' }] },
+      shared: false,
+      position: 0,
+      createdAt: personal.body.createdAt,
+      updatedAt: personal.body.updatedAt,
+    })
+    expect(views.find((v) => v.id === myWork.body.id)).toMatchObject({ projectId: null, name: 'Viewer my work' })
+    expect(views.some((v) => v.id === others.body.id)).toBe(false)
+    expect(views.every((v) => v.ownerUserId === P.viewer.userId)).toBe(true)
+    expect(counts.savedViews).toBe(views.length)
+  })
+})

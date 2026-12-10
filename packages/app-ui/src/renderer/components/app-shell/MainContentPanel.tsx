@@ -39,6 +39,7 @@ import {
   isArtifactsNavigation,
   isHooksNavigation,
   isWorkflowsNavigation,
+  isWorkItemsNavigation,
 } from '@/contexts/NavigationContext'
 import { useSessionSelection, useIsMultiSelectActive, useSelectedIds, useSelectionCount } from '@/hooks/useSession'
 import { sourceSelection, skillSelection, automationSelection } from '@/hooks/useEntitySelection'
@@ -53,9 +54,11 @@ import { PageView } from '../pages/PageView'
 import { ArtifactView } from '../artifacts/ArtifactView'
 import { ArtifactsGallery } from '../artifacts/ArtifactsGallery'
 import { WorkflowsPage } from '../workflows/WorkflowsPage'
+import { WorkItemsPage } from '@/pages/work-items/WorkItemsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
 import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendResourceToWorkspaceDialog'
+import { sharedProjectId } from '@/lib/project-move'
 
 // The board view, an automation's details and the detail pages below load on demand, outside the startup bundle.
 const KanbanBoardContainer = React.lazy(() => import('./kanban/KanbanBoardContainer').then(m => ({ default: m.KanbanBoardContainer })))
@@ -96,6 +99,8 @@ export function MainContentPanel({
     onSessionStatusChange,
     onArchiveSession,
     onSessionLabelsChange,
+    projectMenuOptions,
+    onSetSessionProjects,
     sessionStatuses,
     labels,
     onTestAutomation,
@@ -215,6 +220,13 @@ export function MainContentPanel({
       onSessionStatusChange(sessionId, status)
     })
   }, [selectedIds, onSessionStatusChange])
+
+  const activeProjectId = useMemo(() => sharedProjectId(selectedMetas, selectedIds.size), [selectedMetas, selectedIds])
+
+  // One command for the whole selection: the server moves the chats nested under them too
+  const handleBatchSetProject = useCallback((projectId: string | null) => {
+    onSetSessionProjects?.([...selectedIds], projectId)
+  }, [selectedIds, onSetSessionProjects])
 
   const handleBatchArchive = useCallback(() => {
     selectedIds.forEach(sessionId => {
@@ -486,6 +498,15 @@ export function MainContentPanel({
     )
   }
 
+  // Work items (HND-03) - full width: the person's cloud work items and the selected item's page
+  if (isWorkItemsNavigation(navState)) {
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <WorkItemsPage selected={navState.details ? { organisation: navState.details.organisation, key: navState.details.key } : null} />
+      </Panel>
+    )
+  }
+
   // Projects navigator - show project detail page or empty state
   if (isProjectsNavigation(navState)) {
     const projectDetails = navState.details
@@ -528,6 +549,9 @@ export function MainContentPanel({
             labels={labels}
             appliedLabelIds={appliedLabelIds}
             onToggleLabel={handleBatchToggleLabel}
+            projects={projectMenuOptions}
+            activeProjectId={activeProjectId}
+            onSetProject={onSetSessionProjects ? handleBatchSetProject : undefined}
             onArchive={handleBatchArchive}
             onClearSelection={clearMultiSelect}
           />

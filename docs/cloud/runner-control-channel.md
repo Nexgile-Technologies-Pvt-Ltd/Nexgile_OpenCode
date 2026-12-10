@@ -103,6 +103,10 @@ installation tokens).
 | `POST /internal/v1/runner/file-transfers` | session | 60 per minute | none until the download is stored |
 | `PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber` | session | 6,000 per minute (with the content reads) | none (a part shows nothing) |
 | `POST /internal/v1/runner/file-transfers/:transferId/complete` | session | 120 per minute | `workspace.file_downloaded` (the person as actor) |
+| `POST /internal/v1/runner/source-sign-ins` | session | 120 per minute | none: a recorded sign-in changes no setting; how it ends is `source.signed_in` ([sources.md](sources.md#routes)) |
+| `GET /internal/v1/runner/ai-settings` | session | 120 per hour | `ai_connection.delivered` (connection ids only), once per instance and version that hands out a key ([organisation-ai.md](organisation-ai.md#the-runners-side)) |
+| `GET /internal/v1/runner/library-skills` | session | 30 per hour | none (reads only): the Skills Library skills the workspace loads (SAG-03) |
+| `GET /internal/v1/runner/library-skills/:name/versions/:version/bundle` | session | 200 per hour | none (reads only): the tar of a version that list may hold, streamed, never a signed address (SAG-03) |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,
@@ -172,7 +176,7 @@ Every `settings.heartbeatSeconds` the runner posts a `RunnerHeartbeat`:
 answer:
 
 ```json
-{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "protectorKeyId": "wk_v1_0f4e7d1c", "disabledFeatures": ["cloud.tasks.start"] }
+{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "protectorKeyId": "wk_v1_0f4e7d1c", "aiSettingsVersion": 3, "disabledFeatures": ["cloud.tasks.start"] }
 ```
 
 - `desiredState: 'stopped'` tells the runner to drain (RUN-08 finishes or saves its work, then exits) before the
@@ -181,6 +185,9 @@ answer:
   `repositoriesVersion` as above; `protectorKeyId` is the workspace's current protector key. The runner refetches only
   when one changes (RUN-03, RUN-04). A workspace without a protector key answers 503 `unavailable`
   (`details.reason: protector_key_missing`) and logs `runner_protector_key_missing`.
+- `aiSettingsVersion` is the organisation's AI settings version (WEB-17, `org_ai_settings.version`; 0 before the
+  organisation's first change). It moves with every change to a shared AI connection or the AI policy, and the runner
+  fetches `ai-settings` again when it differs from the version it applied ([organisation-ai.md](organisation-ai.md)).
 - `disabledFeatures` comes from `registerDisabledFeaturesSource(source)` (`heartbeat.ts`): OPS-16 registers its flag
   evaluation there, `(orgId, workspaceId) => Promise<readonly string[]>`, so a kill switch such as
   `cloud.tasks.start` reaches the runner within one heartbeat. With no source the field is left out. A source that
@@ -219,6 +226,11 @@ repo, event }]`, where `event` is an event name such as `push` or `event.action`
   `check_run`, `check_suite` and `workflow_run` by their `pull_requests`); a trigger matches `event` or
   `event.action`. Each matching workspace is woken with PLT-07's `wake(orgId, workspaceId, 'github_event')`: audited
   `workspace.started` (`reason: github_event`) with actor `webhook` `github:<delivery id>`, then a reconcile.
+  RUN-19: a GitLab connection's `Merge Request Hook` and `Push Hook` (PLT-06's `gitlab.webhook` job) wake the same way,
+  a merge request watch matching its `object_attributes.iid`; the reason is `gitlab_event` and the actor
+  `gitlab:<delivery id>`. A GitLab project's `repo` is its path (`group/subgroup/project`, up to 20 segments and 200
+  characters). A GitLab installed under a sub-path names its projects with that path in front, so its events match
+  no watch, and its workspaces are not woken by webhooks.
 - **At most once per workspace per 5 minutes** (`runner.github_wake:<workspace id>` in the rate-limit store, counted
   only when it woke): a busy repository never keeps a workspace from its idle stop. A held-back wake logs
   `runner_github_wake_limited`.
@@ -255,12 +267,20 @@ and when a token is near its end):
   installation is suspended or gone, 404 when a repository is no longer in its installation).
 - PLT-06: one more entry per GitLab or generic connection of the workspace's repositories (the 20 counts them too),
   `{ "provider": "gitlab" | "generic", "host", "username", "token", "expiresAt" (null when it never expires),
-  "repositories" }` with no `apiUrl` or bot: the connection's stored token, for that workspace's repositories of the
-  connection only, and only while its state is `valid` and `expiresAt` has not passed (otherwise 409 `conflict`,
-  `details.reason: credential_invalid`, which the runner shows to the person). `host` is `hostname`, or
-  `hostname:port` for a port other than 443; RUN-03's credential helper must answer only for that exact host. Audited
-  `git.token.issued` with the provider and host. Until RUN-19 the runner uses only GitHub entries
+  "repositories", "baseUrl", "scopes" }` with no `apiUrl` or bot: the connection's stored token, for that workspace's
+  repositories of the connection only, and only while its state is `valid` and `expiresAt` has not passed. `host` is
+  `hostname`, or `hostname:port` for a port other than 443; RUN-03's credential helper must answer only for that exact
+  host. `baseUrl` is the connection's URL with its sub-path, `scopes` the token's recorded scopes (RUN-19). Audited
+  `git.token.issued` with the provider and host. The runner uses them since RUN-19
   ([git-hosts.md](git-hosts.md#runners)).
+- RUN-19: a connection whose token is not valid or has expired is listed in `unavailable`, `[{ "provider", "host",
+  "repositories", "reason": "credential_invalid", "message" }]` (present only when not empty, at most 20), and logs
+  `runner_git_credentials_unavailable`; the rest of the answer is unaffected. Before RUN-19 it made the whole answer
+  409 `conflict`.
+- RUN-19: `register` and `GET workspace` list GitLab and generic repositories with `provider` (absent for GitHub's,
+  as before). Their `fullName` is the project path (`group/subgroup/project`) and their `mountPath`
+  `/data/workspace/<fullName>`, or `/data/workspace/<host>/<fullName>` when that path equals or contains a GitHub
+  repository's (compared case-insensitively).
 
 ### protector-key
 
@@ -323,7 +343,7 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `session.turn_finished` | model, counts | stored; PLT-11 counts turns |
 | `task.finished` | task id, outcome, duration | activity rows |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
-| `runner.warning` | a `code` | stored, for on-call |
+| `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |
 
 Adding a type: add its strict `data` schema to `RUNNER_EVENT_TYPES` (every string with a `max()`), a sample to
 `packages/platform-client/test/internal/runner-events.test.ts`, and a row above. An older platform answers
@@ -333,7 +353,7 @@ Adding a type: add its strict `data` schema to `RUNNER_EVENT_TYPES` (every strin
 types, for PLT-11, PLT-12 and OPS-04. A sink gets the checked event and `{ tx, orgId, workspaceId, runnerInstanceId,
 log }`, runs inside the transaction that stores the event (so it writes nothing when the event is a repeat), must
 finish quickly and must not call the network: one that has work to do enqueues a job in `tx`. `createRunnerControl`
-wires PLT-10's audit and activity sinks itself, before the registered ones.
+wires PLT-10's audit and activity sinks and WEB-17's shared-connection error sink itself, before the registered ones.
 
 ### file transfers
 
@@ -435,6 +455,17 @@ for await (const finished of runnerCalls.subscribeRunner({ orgId, workspaceId },
 }
 ```
 
+SAG-01's and SAG-09's `specs-agent` service (`sub: platform:specs-agent`) calls `workspaces:get`, `specs:runAgentJob`
+and `specs:cancelAgentJob` (agent jobs, acting for the person who asked or the automation) and `specs:agentChatSend`
+and `specs:agentChatCancel` (Ask the agent turns, acting for the person who asks); it receives `specs:agentJobFinished`
+and `specs:agentChatEvent` (a turn's text as it comes, then its end), each only on the connection that asked
+([specs-agent-chat.md](../runbooks/specs-agent-chat.md)).
+
+HND-02's `handoff` service (`sub: platform:handoff`) calls `workspaces:get`, `threads:startWorkItemThread`,
+`threads:stopThread` and `threads:getProject`, acting for the person who asked for the cloud run; it receives no
+pushes (a run's thread reports back through the runner event `work_item_thread.changed`,
+[handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
+
 Each call:
 
 1. is refused before any network call (`RunnerCallError` `refused`) when the service is not a key of
@@ -447,7 +478,9 @@ Each call:
    waits for it up to `RUNNER_START_TIMEOUT_SECONDS`; with `wake: false` a workspace that is not running now answers
    `workspace_unavailable` (`not_running`) and is left as it is;
 3. connects to the runner's RPC endpoint (from the provider) with a `WsRpcClient` and a platform-call token, or reuses
-   the open connection of the same runner instance, service and `act.sub`. A connection never reconnects by itself
+   the open connection of the same runner instance, service and `act.sub`; callers that ask while that connection is
+   still being opened share it too, so a subscription and the call made right after it are on one connection (a
+   runner answers some calls with a push to the connection that asked, such as SAG-01's `specs:agentJobFinished`). A connection never reconnects by itself
    (a token is used once at the runner) and is closed after 60 s without a call or a subscription. A runner opens
    its RPC listener a moment after it registers and answers health (RUN-01's runner loads its engine first; about a
    second after the workspace is `running` in the live check), so during the first 30 s after the instance became
@@ -480,7 +513,9 @@ JWKS; one per connection) carries `PlatformCallClaims` (`@nexgile/platform-clien
 `act.sub` is the person's id or `automation:<id>`; `exp - iat` is 60 s. RUN-01 checks the signature against the JWKS,
 `typ`, `iss`, `aud`, `ws`, `rid` (its own instance), that `jti` was not used, and that the service is in the same
 `PLATFORM_SERVICES`; the connection may then call only the service's `channels` and receives only its `pushes`, and
-the runner logs `act.sub`.
+the runner logs `act.sub`. The handshake names no workspace: the runner serves one engine workspace, so it gives the
+connection that one (OPS-07), and a channel that reads the request's workspace (`sessions:export`) answers as it does
+for a person after `window:switchWorkspace`.
 
 ### Adding a service's allow-list entry
 

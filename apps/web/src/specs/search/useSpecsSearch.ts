@@ -1,0 +1,76 @@
+/**
+ * The search of the box and the page (SPC-14): `GET …/specs-search` 200 ms after the query last changed, the call
+ * before it cancelled, so the results are always those of the words on screen. The page reads more with `more()`
+ * (the next 50, up to the API's ten pages). A search is never retried (`retry: false`): one stopped at 3 s says so
+ * at once, and the next key press searches again.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { SpecsSearchResult } from '@nexgile/platform-client'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import type { SpecsProblem } from '../specs-errors'
+import { SEARCH_DEBOUNCE_MS, searchProblem } from './model'
+
+export interface SpecsSearchState {
+  /** The query these results are for ('' when nothing is searched). */
+  query: string
+  status: 'idle' | 'loading' | 'done' | 'error'
+  items: SpecsSearchResult[]
+  nextCursor: string | null
+  problem: SpecsProblem | null
+  /** `more()` is reading the next page. */
+  loadingMore: boolean
+}
+
+export const IDLE_SEARCH: SpecsSearchState = { query: '', status: 'idle', items: [], nextCursor: null, problem: null, loadingMore: false }
+
+const aborted = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
+
+export function useSpecsSearch(orgId: string, query: string, options: { limit: number; client: SpecsClient; debounceMs?: number }): SpecsSearchState & { more(): void; retry(): void } {
+  const { limit, client, debounceMs = SEARCH_DEBOUNCE_MS } = options
+  const [state, setState] = useState<SpecsSearchState>(IDLE_SEARCH)
+  const [round, setRound] = useState(0)
+  const controller = useRef<AbortController | null>(null)
+  useEffect(() => {
+    controller.current?.abort()
+    if (query === '') {
+      setState(IDLE_SEARCH)
+      return
+    }
+    // the results shown stay until the new ones arrive (no flash of an empty list while typing)
+    setState(prev => ({ ...prev, status: 'loading', problem: null, loadingMore: false }))
+    const ac = new AbortController()
+    controller.current = ac
+    const timer = setTimeout(() => {
+      client.call('specs.search.query', { params: { orgId }, query: { q: query, limit } }, { signal: ac.signal, retry: false }).then(
+        page => {
+          if (!ac.signal.aborted) setState({ query, status: 'done', items: page.items, nextCursor: page.nextCursor, problem: null, loadingMore: false })
+        },
+        error => {
+          if (!ac.signal.aborted && !aborted(error)) setState({ query, status: 'error', items: [], nextCursor: null, problem: searchProblem(error), loadingMore: false })
+        },
+      )
+    }, debounceMs)
+    return () => {
+      clearTimeout(timer)
+      ac.abort()
+    }
+  }, [client, debounceMs, limit, orgId, query, round])
+
+  const more = useCallback(() => {
+    const cursor = state.nextCursor
+    if (!cursor || state.loadingMore || state.status !== 'done') return
+    const ac = controller.current ?? new AbortController()
+    setState(prev => ({ ...prev, loadingMore: true }))
+    client.call('specs.search.query', { params: { orgId }, query: { q: state.query, limit, cursor } }, { signal: ac.signal, retry: false }).then(
+      page => {
+        if (!ac.signal.aborted) setState(prev => (prev.query === state.query ? { ...prev, items: [...prev.items, ...page.items], nextCursor: page.nextCursor, loadingMore: false } : prev))
+      },
+      error => {
+        if (!ac.signal.aborted && !aborted(error)) setState(prev => (prev.query === state.query ? { ...prev, loadingMore: false, problem: searchProblem(error) } : prev))
+      },
+    )
+  }, [client, limit, orgId, state.loadingMore, state.nextCursor, state.query, state.status])
+
+  const retry = useCallback(() => setRound(r => r + 1), [])
+  return { ...state, more, retry }
+}

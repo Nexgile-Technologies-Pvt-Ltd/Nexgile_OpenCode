@@ -63,9 +63,12 @@ export type RunnerLogEvent =
   | 'github.token_refresh'
   | 'git.credential_request'
   | 'git.credential_socket'
+  | 'git.host_tokens'
+  | 'gitlab.request'
   | 'github.checkout'
   | 'github.git_home_config'
   | 'github.workspace'
+  | 'code_index.refresh'
   // Repository trust (trust/service.ts, RUN-05): never a file's content, only names and counts
   | 'trust.changed'
   | 'trust.files_changed'
@@ -98,13 +101,34 @@ export type RunnerLogEvent =
   | 'runner.telemetry_export_failed'
   | 'usage.event'
   | 'usage.marks'
+  // OPS-04: the task durability ledger (telemetry/turn-ledger.ts): counts of cut and lost turns, never a session's content
+  | 'turn_ledger.cut'
+  | 'turn_ledger.lost'
+  | 'turn_ledger.unwritable'
   // The Browser panel's channels (handlers.ts, RUN-14): a failed call, the page named by its host only
   | 'browser.panel_call_failed'
+  // Settings > Browser (browser-settings.ts, RUN-18): test accounts by key name and project files by path in their
+  // repository, results and reasons, never a value or a file's content
+  | 'browser.secret_saved'
+  | 'browser.project_file'
+  // A test account typed by name (browser.ts, RUN-18): the account's fill name, its `secret:` key, the environment and
+  // the result, never a value
+  | 'browser.secret_typed'
+  // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
+  // file name or a page
+  | 'browser.recording'
+  // Recorded workflows (browser-workflows.ts, RUN-18): what happened, a browser's id and a step count, never a
+  // workflow's name or a file
+  | 'browser.workflow'
   // The sandbox for commands (RUN-16): the process hardening, the bubblewrap probe and refusals; a purpose, a reason
   // or a path class, never a command line, a path or a file's text
   | 'runner.hardened'
   | 'runner.sandbox'
   | 'sandbox.launch_refused'
+  | 'runner.git_sandbox'
+  | 'git.sandbox_refused'
+  | 'runner.key_proxy'
+  | 'key_proxy.refused'
   | 'sandbox.file_tool_refused'
   // The artifact pages (artifacts.ts, RUN-15): kinds, results, times and sizes, never a name, a document or a page's content
   | 'runner.artifact_pages'
@@ -136,6 +160,22 @@ export type RunnerLogEvent =
   // folder, debug types, results and seconds, never a path, a document's text, a program's output or a value
   | 'lsp.server_state'
   | 'debug.session'
+  // Source sign-ins (sources/, WEB-16): `source.signin` (step `start` or `complete`, the source's slug, the flow id,
+  // the result and a reason code, the caller's or acted-for `sub`), never a state, code, token or URL;
+  // `source.folder_refused` (a local folder source outside the workspace, the caller's `sub`, never the path)
+  | 'source.signin'
+  | 'source.folder_refused'
+  // The organisation's AI settings (providers/org-ai-settings.ts, WEB-17; component `providers`): `apply` (result,
+  // `settings_version`, counts, the managed policy keys), `fetch` (a failure's status and code) and `restore` (what a
+  // restart wrote again), never a key, a model list, an address or a glob; `connection_error` (a chat on a shared
+  // connection failed: its slug, the error's code and whether the warning was sent; never the error's text)
+  | 'org_ai_settings.apply'
+  | 'org_ai_settings.fetch'
+  | 'org_ai_settings.restore'
+  | 'org_ai_settings.connection_error'
+  // The organisation's Skills Library (library-skills.ts, SAG-03): one line per sync (result, changed, the revision's
+  // first 12 characters, how many skills load, a failure's code), never a skill's name, a file or a reason's text
+  | 'skills.library_sync'
 
 export type LogLevel = RunnerLogLevel
 
@@ -179,7 +219,7 @@ export function redact(value: string): string {
 }
 
 /** Components named otherwise than their events' first part (RUN-11's `provider.*` events are `providers`). */
-const COMPONENT_NAMES: Readonly<Record<string, string>> = { provider: 'providers' }
+const COMPONENT_NAMES: Readonly<Record<string, string>> = { provider: 'providers', org_ai_settings: 'providers' }
 
 /** The event's component: its name's first part (`volume.claim` → `volume`). */
 const componentOf = (event: string) => {

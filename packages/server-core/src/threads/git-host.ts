@@ -1,0 +1,59 @@
+/**
+ * RUN-19 step 4: the Git host a thread's pull request lives on. The desktop keeps `ThreadGitHub` (the person's `gh`);
+ * the cloud runner installs its own with `setThreadGitHost` (GitHub through `gh`, GitLab's merge requests through
+ * GitLab's API), read at each call so it may come after the threads service was made.
+ *
+ * A host whose requests the agent cannot open itself (no CLI for them: a GitLab project on the runner) answers
+ * `requestsBy` with `'host'`: the thread then only pushes its branch, and the runner opens the merge request when the
+ * thread's turn ends (as the project's landing says) and merges it on **Merge it**.
+ */
+import { ThreadGitHub } from './github'
+
+export type ThreadGitHost = Pick<
+  ThreadGitHub,
+  'prForBranch' | 'prCreate' | 'branchOnRemote' | 'prBody' | 'prEditBody' | 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'
+> &
+  Partial<Pick<ThreadGitHub, 'baseFailingChecks'>> & {
+    /** Who opens and merges the requests of the repository at `cwd`: the thread with `gh` (`agent`, the default) or this host. */
+    requestsBy?(cwd: string): Promise<'agent' | 'host'>
+  }
+
+let installed: ThreadGitHost | null = null
+
+/** The host's own Git host for threads (the cloud runner), or null for `gh` again. The desktop never sets it. */
+export function setThreadGitHost(host: ThreadGitHost | null): void {
+  installed = host
+}
+
+/** The installed host's answer for `cwd`, else `agent`. */
+export async function requestsByOf(host: ThreadGitHost, cwd: string): Promise<'agent' | 'host'> {
+  return (await host.requestsBy?.(cwd).catch(() => 'agent' as const)) ?? 'agent'
+}
+
+/** `setThreadGitHost`'s host when one is set, else `fallback`: decided at each call. */
+export function routedThreadGitHost(fallback: ThreadGitHost): ThreadGitHost {
+  const pick = (): ThreadGitHost => installed ?? fallback
+  return {
+    prForBranch: (cwd, branch) => pick().prForBranch(cwd, branch),
+    prCreate: (cwd, options) => pick().prCreate(cwd, options),
+    branchOnRemote: (cwd, branch) => pick().branchOnRemote(cwd, branch),
+    prBody: (cwd, pr) => pick().prBody(cwd, pr),
+    prEditBody: (cwd, pr, body) => pick().prEditBody(cwd, pr, body),
+    prView: (cwd, pr) => pick().prView(cwd, pr),
+    prInlineComments: (cwd, pr) => pick().prInlineComments(cwd, pr),
+    viewerLogin: (cwd, pr) => pick().viewerLogin(cwd, pr),
+    mergeMethod: (cwd, pr) => pick().mergeMethod(cwd, pr),
+    prMerge: (cwd, pr, options) => pick().prMerge(cwd, pr, options),
+    baseFailingChecks: async (cwd, pr, branch) => {
+      const host = pick()
+      if (!host.baseFailingChecks) throw new Error('This Git host cannot tell what fails on the base branch.')
+      return host.baseFailingChecks(cwd, pr, branch)
+    },
+    requestsBy: cwd => requestsByOf(pick(), cwd),
+  }
+}
+
+/** The default for a thread service without a `github` of its own: `gh`, unless the host installed its own. */
+export function defaultThreadGitHost(): ThreadGitHost {
+  return routedThreadGitHost(new ThreadGitHub())
+}

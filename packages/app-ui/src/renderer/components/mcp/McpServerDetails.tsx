@@ -20,6 +20,7 @@ import { FileText, SquareFunction } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
 import { getDateLocale } from '@nexgile/shared/i18n'
 import { Switch } from '@/components/ui/switch'
+import { useRoleAllows } from '@/host'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SettingsMenuSelect } from '@/components/settings'
 import { cn } from '@/lib/utils'
@@ -153,6 +154,7 @@ export function McpServerDetails({ workspaceId, slug, readOnlyText, refreshKey }
   refreshKey: string
 }) {
   const { t } = useTranslation()
+  const mayChange = useRoleAllows('mcpConfig:serverSetToolEnabled')
   const [detail, setDetail] = React.useState<McpServerDetail | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [tab, setTab] = React.useState('tools')
@@ -209,7 +211,9 @@ export function McpServerDetails({ workspaceId, slug, readOnlyText, refreshKey }
     )
   }
 
-  const readOnly = detail.settingsReadOnly
+  // A server's settings are the workspace's: only its owner changes them in the cloud (WEB-16, D11)
+  const ownerOnly = !mayChange && !detail.settingsReadOnly
+  const readOnly = detail.settingsReadOnly || ownerOnly
   const resources = detail.resources
   const timeoutValue = (MCP_TIMEOUT_OPTIONS as readonly number[]).includes(detail.timeoutSeconds) ? String(detail.timeoutSeconds) : '60'
 
@@ -273,7 +277,8 @@ export function McpServerDetails({ workspaceId, slug, readOnlyText, refreshKey }
       </Tabs>
 
       {readOnly ? (
-        readOnlyText ? <p className="text-caption text-secondary">{readOnlyText}</p> : null
+        ownerOnly ? <p className="text-caption text-secondary">{t('cloud.sources.ownerOnly')}</p>
+          : readOnlyText ? <p className="text-caption text-secondary">{readOnlyText}</p> : null
       ) : (
         <div className="flex flex-col gap-1.5" data-testid="mcp-network-timeout">
           <div className="flex items-center gap-3">

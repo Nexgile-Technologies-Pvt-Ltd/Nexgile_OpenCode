@@ -16,9 +16,11 @@ async function run(argv: string[], env: Record<string, string>) {
 }
 
 describe('scripts/storage.ts', () => {
-  test('arguments: check, and demo --org <slug or id> [--as <email>]', () => {
+  test('arguments: check [--replication], and demo --org <slug or id> [--as <email>]', () => {
     expect(parseStorageArgs(['check'])).toEqual({ command: 'check' })
-    expect(() => parseStorageArgs(['check', '--fix'])).toThrow('check takes no arguments')
+    expect(parseStorageArgs(['check', '--replication'])).toEqual({ command: 'check', replication: true })
+    expect(() => parseStorageArgs(['check', '--fix'])).toThrow('check takes only --replication')
+    expect(() => parseStorageArgs(['check', '--replication', '--fix'])).toThrow('check takes only --replication')
     expect(parseStorageArgs(['demo', '--org', 'acme-dev'])).toEqual({ command: 'demo', org: 'acme-dev' })
     expect(parseStorageArgs(['demo', '--org', '0195D8A4-6C1E-7A00-8000-00000000000A', '--as', 'owner@acme.test'])).toEqual({
       command: 'demo',
@@ -56,7 +58,6 @@ describe('scripts/storage.ts', () => {
       DATABASE_URL: 'postgres://nexgile_app:unused@db.invalid:5432/nexgile?sslmode=require',
       DATABASE_SYSTEM_URL: 'postgres://nexgile_system:unused@db.invalid:5432/nexgile?sslmode=require',
       PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
-      PLATFORM_ALLOW_LOCAL_KEYS: '1',
       PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
       OBJECT_STORAGE_DRIVER: 's3',
       OBJECT_STORAGE_ENDPOINT: 'https://s3.invalid',
@@ -64,6 +65,9 @@ describe('scripts/storage.ts', () => {
       PLATFORM_EMAIL_FROM: 'no-reply@example.com',
       PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
       PLATFORM_MAX_RUNNING_RUNNERS: '100',
+      // PLT-19: staging needs the cloud; staging may keep the local key provider (D2), production may not (PLT-20)
+      NEXGILE_CLOUD: 'aws',
+      PLATFORM_KEY_PROVIDER: 'local',
     }
     const started = Date.now()
     const r = await run(['demo', '--org', 'acme-dev'], staging)
@@ -73,9 +77,9 @@ describe('scripts/storage.ts', () => {
     expect(Date.now() - started).toBeLessThan(2000)
   })
 
-  test('check reads S3 bucket settings only: another driver exits 1 naming it', async () => {
+  test('check reads S3, GCS, Azure Blob and OCI bucket settings only: another driver exits 1 naming it', async () => {
     const r = await run(['check'], { NEXGILE_ENV: 'test', DATABASE_URL: 'postgres://nexgile_app:unused@127.0.0.1:1/nexgile', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, OBJECT_STORAGE_DRIVER: 'memory' })
     expect(r.code).toBe(1)
-    expect(r.err).toContain('check reads the settings of S3 buckets; OBJECT_STORAGE_DRIVER is memory')
+    expect(r.err).toContain('check reads the settings of S3, GCS, Azure Blob or OCI buckets; OBJECT_STORAGE_DRIVER is memory')
   })
 })

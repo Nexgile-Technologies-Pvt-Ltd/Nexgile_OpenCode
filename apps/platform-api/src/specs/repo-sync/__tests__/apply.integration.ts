@@ -1,0 +1,615 @@
+/**
+ * SPC-13 M2 on PostgreSQL: imports from the in-memory Git host (step 12), with SPC-02's co-editing service and
+ * SPC-10's work item sync running, and the webhook follow-up of a merged export.
+ *
+ * - After an export's pull request is merged (its `closed` delivery sets the sync states), the Conductor ticks task 2.1
+ *   on `main`: the import gives `tasks_status_only`, the item of 2.1 becomes Done, and a colleague's concurrent edit of
+ *   task 3's title stays.
+ * - Both sides changed the same requirement: `conflict`; apply without a resolution is 422; "Take theirs" gives the
+ *   repository's text in that region and keeps the rest merged.
+ * - An export refused with `repository_changed` goes through after an import ("Keep ours").
+ * - A folder `Bad_Name`, a 600 KB file and a symlink are refused (the 600 KB blob is never read) and the rest is
+ *   imported: a new spec with the approvals of its `workflow.json` (source `import`); more than 2,000 files is 422.
+ * - A steering file with extra front matter keys round-trips through import and export byte for byte; once imported
+ *   its name is locked (`name_locked`, the exported-document check main.ts registers).
+ * - SPC-09: a system design document is exported to its own path only; another project imports it as a system design
+ *   document (no steering document), and after its front matter loses `kind` the import keeps it one (`kind_from_export`).
+ * - A merged pull request of a branch this service did not create changes no sync state.
+ * - An apply that stops at a file keeps the files before it, and applying again continues; an applied or discarded
+ *   import is 409; an export running is 409 `export_running`; 10 previews an hour.
+ * - The routes: a Commenter 403, another organisation 404, the kill switch 403 on preview and apply.
+ *
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import type { ApiError } from '../../../http/errors.ts'
+import { createCapturingLogger } from '../../../observability/logger.ts'
+import { approvalsEnv } from '../../approvals.ts'
+import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { createProjectDoc, updateProjectDoc } from '../../project-docs.ts'
+import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { generateWorkItems } from '../../work-items/generate.ts'
+import { startWorkItems, workItemsEnv } from '../../work-items/sync.ts'
+import { runExport, startExport, type ExportEnv } from '../export.ts'
+import { gitBlobSha } from '../git-host.ts'
+import { applyImport, discardImport, previewImport, type ImportEnv } from '../import.ts'
+import { registerDocumentExportedCheck, trySyncLock } from '../store.ts'
+import { followPullRequest } from '../webhook.ts'
+import { InMemoryGitHostClient } from './memory-host.ts'
+
+setDefaultTimeout(60_000)
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let collab: CollabService
+let stopWorkItems: () => void
+let A = ''
+let sctx: SpecsContext
+const P = {} as Record<'owner' | 'editor' | 'commenter' | 'outsider', Person>
+const log = createCapturingLogger({ env: 'test', version: 'test' })
+const results: string[] = []
+let host: InMemoryGitHostClient
+
+const exportEnv = (): ExportEnv => ({
+  db: w.t.db,
+  events: { audit: w.deps.auditSink },
+  maxDocumentBytes: 524_288,
+  host: () => host,
+  publicUrl: 'https://app.nexgile.test',
+  now: () => w.clock.now,
+  logger: log.logger,
+  sleep: async () => {},
+})
+
+const importEnv = (): ImportEnv => ({
+  db: w.t.db,
+  specs: sctx,
+  approvals: { ...approvalsEnv(w.deps), now: () => w.clock.now },
+  host: () => host,
+  maxDocumentBytes: 524_288,
+  now: () => w.clock.now,
+  logger: log.logger,
+  imports: { inc: (labels) => void results.push(String(labels?.result)) },
+})
+
+const REQUIREMENTS = `# Requirements Document
+
+## Introduction
+
+Members sign in.
+
+## Requirements
+
+### Requirement 1: Sign in
+
+**User Story:** As a member, I want to sign in, so that I can work.
+
+#### Acceptance Criteria
+
+1. WHEN a member signs in THEN the system SHALL open the projects page
+
+### Requirement 2: Sign out
+
+**User Story:** As a member, I want to sign out, so that nobody else uses my session.
+
+#### Acceptance Criteria
+
+1. WHEN a member signs out THEN the system SHALL open the sign-in page
+`
+const DESIGN = '# Design Document\n\n## Overview\n\nA sign-in page.\n'
+const TASKS = `# Implementation Plan
+
+- [x] 1. Set up the project
+  - _Requirements: 1.1_
+
+- [ ] 2. Build the sign-in page
+  - [ ] 2.1 Add the form
+    - _Requirements: 1.1_
+  - [ ] 2.2 Add the error message
+    - _Requirements: 1.1_
+
+- [ ] 3. Add the projects page
+  - _Requirements: 1.1_
+`
+
+let n = 0
+interface Made {
+  projectId: string
+  key: string
+  specId: string
+  slug: string
+  docs: Record<string, string>
+  repositoryId: string
+  gitRepositoryId: string
+}
+
+/** A project with one feature spec and a connected repository (rows as PLT-05's sync writes them). */
+async function newProject(): Promise<Made> {
+  const i = ++n
+  const now = new Date(w.clock.now)
+  const installationId = Bun.randomUUIDv7()
+  const gitRepositoryId = Bun.randomUUIDv7()
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${installationId}, ${A}, 'github', ${String(820_000 + i)}, ${`imp-${i}`}, 'organization', 'selected', ${{ contents: 'write', pull_requests: 'write' }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+    values (${gitRepositoryId}, ${A}, ${installationId}, 'github', ${String(920_000 + i)}, ${`imp-${i}/specs`}, 'main', true, ${`https://github.test/imp-${i}/specs`}, ${`https://github.test/imp-${i}/specs.git`}, ${now}, ${now})`
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+  const key = `IM${i}`
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, actor, { name: `Import ${i}`, key, description: 'SPC-13', visibility: 'private' })
+      await putMember(tx, sctx, actor, project.id, P.editor.userId, 'editor')
+      await putMember(tx, sctx, actor, project.id, P.commenter.userId, 'commenter')
+      const { spec, documents } = await createSpec(tx, sctx, actor, project.id, { name: 'Login', type: 'feature', flow: 'requirements-first', markdown: { requirements: REQUIREMENTS, design: DESIGN, tasks: TASKS } })
+      const connection = await connectRepository(tx, sctx, actor, project.id, { gitRepositoryId })
+      return { projectId: project.id, key, specId: spec.id, slug: spec.slug, docs: Object.fromEntries(documents.map((d) => [d.kind, d.id])), repositoryId: connection.id, gitRepositoryId }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+/** An import, as the project's owner (`repo.import` is for Admins and the Owner). */
+const preview = (m: Made, body: Record<string, unknown> = {}, who: Person = P.owner) =>
+  previewImport(importEnv(), { orgId: A, projectId: m.projectId, actor: { userId: who.userId, source: 'person' }, body: { repositoryId: m.repositoryId, ...body } as never })
+const apply = (importId: string, resolutions?: Record<string, unknown>) => applyImport(importEnv(), { orgId: A, importId, actor: { userId: P.owner.userId, source: 'person' }, ...(resolutions ? { resolutions: resolutions as never } : {}) })
+
+async function markdownOf(documentId: string): Promise<string> {
+  const [row] = await w.t.admin`select markdown from spec_documents where id = ${documentId}`
+  return (row as { markdown: string }).markdown
+}
+
+const tick = (ms: number) => new Promise((r) => setTimeout(r, ms))
+async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, ms = 8000): Promise<T> {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await read()
+    if (ok(v)) return v
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await tick(25)
+  }
+}
+
+/** Changes a document's text as a person's edit would (SPC-02's server change), and waits for its Markdown. */
+async function edit(documentId: string, change: (md: string) => string): Promise<string> {
+  let text = ''
+  await applyServerChange(A, documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => {
+    text = change(adapter.toMarkdown(doc, kind))
+    return adapter.applyMarkdown(doc, text, kind, 'api')
+  })
+  await until(() => markdownOf(documentId), (md) => md === text, 'the edit to be materialized')
+  return text
+}
+
+/** Exports the project, merges the pull request on the host and delivers GitHub's `closed` event; the merge commit. */
+async function exportAndMerge(m: Made, body: Record<string, unknown> = {}): Promise<{ branch: string; mergeSha: string }> {
+  const { exportId } = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, ...body } as never })
+  await runExport(exportEnv(), A, exportId)
+  const [row] = await w.t.admin`select branch, pr_number as "prNumber", status from spec_exports where id = ${exportId}`
+  const { branch, prNumber } = row as { branch: string; prNumber: number }
+  const mergeSha = host.merge(prNumber)
+  const changed = await followPullRequest(
+    { db: w.t.db, logger: log.logger },
+    { provider: 'github', orgId: A, repositoryId: m.gitRepositoryId, event: 'pull_request', action: 'closed', deliveryId: Bun.randomUUIDv7(), payload: { number: prNumber, pull_request: { number: prNumber, merged: true, merge_commit_sha: mergeSha, head: { ref: branch } } } },
+  )
+  expect(changed).toBe(1)
+  return { branch, mergeSha }
+}
+
+const syncStateOf = async (documentId: string) =>
+  (await w.t.admin`select path, base_markdown as "baseMarkdown", base_blob_sha as "baseBlobSha", base_commit_sha as "baseCommitSha" from spec_sync_states where document_id = ${documentId}`)[0] as
+    | { path: string; baseMarkdown: string; baseBlobSha: string; baseCommitSha: string }
+    | undefined
+
+const statusOf = (files: Array<{ path: string; status: string; reason: string | null }>) => Object.fromEntries(files.map((f) => [f.path.replace(/^\.nexgile\//, ''), f.reason ? `${f.status}:${f.reason}` : f.status]))
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'rsi')
+  A = c.orgA.id
+  P.owner = c.members.A.owner
+  P.editor = c.members.A.editor
+  P.commenter = c.members.A.viewer
+  P.outsider = c.members.B.owner
+  sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  const config = { ...w.config.specsCollab, groupCommitMs: 20, materializeDebounceMs: 30, materializeMaxMs: 200 }
+  collab = await startCollab({ db: w.t.db, config, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
+  stopWorkItems = startWorkItems(workItemsEnv(w.deps))
+}, 120_000)
+
+afterAll(async () => {
+  stopWorkItems?.()
+  await collab?.close()
+  // no file text is ever in a log line of an import
+  expect(log.lines.join('\n')).not.toContain('Members sign in')
+  await w?.close()
+}, 60_000)
+
+beforeEach(() => {
+  host = new InMemoryGitHostClient('main', { 'README.md': '# Specs\n' })
+  results.length = 0
+  // each test starts with the hourly limits unused
+  w.clock.now += 3_700_000
+})
+
+describe('after a merged export', () => {
+  test("the Conductor's tick on main is tasks_status_only: the item of 2.1 becomes Done and a colleague's title edit stays", async () => {
+    const m = await newProject()
+    const generated = await generateWorkItems(workItemsEnv(w.deps), A, m.specId, { userId: P.editor.userId, source: 'person' })
+    expect(generated.created).toEqual([1, 2, 3, 4, 5].map((i) => `${m.key}-${i}`))
+    const withItems = await until(() => markdownOf(m.docs.tasks!), (md) => md.includes(`_Item: ${m.key}-5_`), 'the _Item: lines')
+    const { mergeSha } = await exportAndMerge(m)
+    const path = `.nexgile/specs/${m.slug}/tasks.md`
+    expect(host.fileAt('main', path)).toBe(withItems)
+    // the merged export is the sync base of each file, at the merge commit
+    expect(await syncStateOf(m.docs.tasks!)).toEqual({ path, baseMarkdown: withItems, baseBlobSha: gitBlobSha(new TextEncoder().encode(withItems)), baseCommitSha: mergeSha })
+    expect((await w.t.admin`select status from spec_exports where project_id = ${m.projectId}`).map((r: { status: string }) => r.status)).toEqual(['merged'])
+
+    // on main, the Conductor ticks 2.1 and records its branch; here, a colleague renames task 3 meanwhile
+    const ticked = withItems.replace(/- \[ \] 2\.1 Add the form\n((?: {4}- _[^\n]*\n)*)/, (_all, meta: string) => `- [x] 2.1 Add the form\n${meta}    - _Branch: nexgile/task-2-1_\n`)
+    expect(ticked).not.toBe(withItems)
+    host.push('main', { [path]: ticked }, 'Conductor: task 2.1 done')
+    const renamed = await edit(m.docs.tasks!, (md) => md.replace('3. Add the projects page', '3. Add the projects page with search'))
+
+    const imp = await preview(m)
+    expect(statusOf(imp.files)).toEqual({
+      [`specs/${m.slug}/design.md`]: 'unchanged',
+      [`specs/${m.slug}/requirements.md`]: 'unchanged',
+      [`specs/${m.slug}/tasks.md`]: 'tasks_status_only',
+      [`specs/${m.slug}/workflow.json`]: 'unchanged',
+    })
+    const done = await apply(imp.id)
+    expect(done.status).toBe('applied')
+    const md = await markdownOf(m.docs.tasks!)
+    expect(md).toContain('3. Add the projects page with search')
+    expect(md).toContain('- [x] 2.1 Add the form')
+    expect(md).toContain('_Branch: nexgile/task-2-1_')
+    expect(md.replace('- [x] 2.1', '- [ ] 2.1').replace('    - _Branch: nexgile/task-2-1_\n', '')).toBe(renamed)
+    const item = await until(
+      async () => (await w.t.admin`select status, title from work_items where project_id = ${m.projectId} and number = 3`)[0] as { status: string; title: string },
+      (r) => r.status === 'done',
+      `${m.key}-3 to be Done`,
+    )
+    expect(item.title).toBe('Add the form')
+    expect(await syncStateOf(m.docs.tasks!)).toMatchObject({ baseMarkdown: ticked })
+    // the import versions bracket the change, by the importing person
+    const versions = await w.t.admin`select created_by as "createdBy" from spec_document_versions where document_id = ${m.docs.tasks!} and kind = 'import'`
+    expect(versions.map((v: { createdBy: string }) => v.createdBy)).toEqual([P.owner.userId, P.owner.userId])
+    // `files` counts every file the apply went through (the unchanged ones get their sync state too)
+    const [audit] = await w.t.admin`select actor_id as "actorId", details from audit_events where org_id = ${A} and action = 'specs.repo.imported' and target_id = ${imp.id}`
+    expect(audit).toMatchObject({ actorId: P.owner.userId, details: { repository_id: m.repositoryId, files: 4, specs_created: 0, approvals: 0 } })
+    expect(results).toEqual(['previewed', 'applied'])
+    // the stored plan of an applied import keeps no text
+    const [plan] = await w.t.admin`select plan::text as plan from spec_imports where id = ${imp.id}`
+    expect((plan as { plan: string }).plan).not.toContain('Add the form')
+    // nothing left to import
+    expect(Object.values(statusOf((await preview(m)).files))).toEqual(['unchanged', 'unchanged', 'unchanged', 'unchanged'])
+  })
+
+  test('both sides changed one requirement: conflict; apply without a resolution is 422; "Take theirs" gives their region and keeps the rest merged', async () => {
+    const m = await newProject()
+    await exportAndMerge(m)
+    const path = `.nexgile/specs/${m.slug}/requirements.md`
+    const theirs = REQUIREMENTS.replace('open the projects page', 'open the dashboard').replace('open the sign-in page', 'open the goodbye page')
+    host.push('main', { [path]: theirs })
+    const mine = await edit(m.docs.requirements!, (md) => md.replace('open the projects page', 'open the last project they used').replace('Members sign in.', 'Members of an organisation sign in.'))
+
+    const imp = await preview(m)
+    const file = imp.files.find((f) => f.path === path)!
+    expect(file.status).toBe('conflict')
+    expect(file.chunks.filter((ch) => ch.kind === 'conflict')).toEqual([
+      {
+        kind: 'conflict',
+        mine: '1. WHEN a member signs in THEN the system SHALL open the last project they used\n',
+        theirs: '1. WHEN a member signs in THEN the system SHALL open the dashboard\n',
+        base: '1. WHEN a member signs in THEN the system SHALL open the projects page\n',
+      },
+    ])
+    const refused = await apply(imp.id).catch((e) => e)
+    expect(refused).toMatchObject({ code: 'unresolved_conflicts', status: 422, details: { paths: [path], reason: 'missing' } })
+    expect(await markdownOf(m.docs.requirements!)).toBe(mine)
+
+    await apply(imp.id, { [path]: { take: 'theirs' } })
+    // their region exactly, their other change, and our change outside the conflict
+    expect(await markdownOf(m.docs.requirements!)).toBe(theirs.replace('Members sign in.', 'Members of an organisation sign in.'))
+    expect(await syncStateOf(m.docs.requirements!)).toMatchObject({ baseMarkdown: theirs })
+    // applying again: 409
+    expect(await apply(imp.id).catch((e) => e)).toMatchObject({ code: 'conflict', status: 409, details: { reason: 'import_applied' } })
+  })
+})
+
+describe('import before export', () => {
+  test('an export refused with repository_changed goes through after an import that keeps ours', async () => {
+    const m = await newProject()
+    const path = `.nexgile/specs/${m.slug}/requirements.md`
+    host.push('main', { [path]: '# Requirements Document\n\nWritten on the desktop.\n' })
+    const start = () => startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId } as never })
+    expect(await start().catch((e) => e)).toMatchObject({ code: 'repository_changed', status: 409, details: { paths: [path] } })
+
+    const imp = await preview(m)
+    // no sync base yet: the two texts are one conflicting region
+    expect(imp.files.map((f) => [f.path, f.status])).toEqual([[path, 'conflict']])
+    await apply(imp.id, { [path]: { take: 'mine' } })
+    expect(await markdownOf(m.docs.requirements!)).toBe(REQUIREMENTS)
+    expect(await syncStateOf(m.docs.requirements!)).toMatchObject({ baseMarkdown: '# Requirements Document\n\nWritten on the desktop.\n' })
+
+    const { exportId } = await start()
+    await runExport(exportEnv(), A, exportId)
+    const [row] = await w.t.admin`select status, branch from spec_exports where id = ${exportId}`
+    expect((row as { status: string }).status).toBe('opened')
+    expect(host.fileAt((row as { branch: string }).branch, path)).toBe(REQUIREMENTS)
+  })
+})
+
+describe('what an import refuses', () => {
+  test('a folder Bad_Name, a 600 KB file and a symlink are refused (the big blob is never read); a new spec is made with its approvals', async () => {
+    const m = await newProject()
+    const big = 'x'.repeat(600 * 1024)
+    const workflow = JSON.stringify({ version: 1, flow: 'requirements-first', approvals: { requirements: { approvedAt: '2026-11-30T10:00:00.000Z' } }, createdAt: '2026-11-30T09:00:00.000Z', updatedAt: '2026-11-30T10:00:00.000Z' }, null, 2) + '\n'
+    host.push('main', {
+      '.nexgile/specs/Bad_Name/requirements.md': '# Requirements Document\n',
+      '.nexgile/specs/billing/requirements.md': REQUIREMENTS.replace('Members sign in.', 'Members pay.'),
+      '.nexgile/specs/billing/design.md': big,
+      '.nexgile/specs/billing/workflow.json': workflow,
+      '.nexgile/specs/linked/requirements.md': { mode: '120000', type: 'blob', content: '../billing/requirements.md' },
+    })
+    const imp = await preview(m)
+    expect(statusOf(imp.files)).toEqual({
+      'specs/Bad_Name': 'refused:invalid_name',
+      'specs/billing/design.md': 'refused:too_large',
+      'specs/billing/requirements.md': 'new',
+      'specs/billing/workflow.json': 'new',
+      'specs/linked/requirements.md': 'refused:not_a_file',
+    })
+    const bigSha = gitBlobSha(new TextEncoder().encode(big))
+    expect(host.blobReads).not.toContain(bigSha)
+    expect(imp.files.find((f) => f.path.endsWith('workflow.json'))!.approvals).toEqual(['requirements'])
+
+    const done = await apply(imp.id)
+    expect(done.applied.sort()).toEqual(['.nexgile/specs/billing/requirements.md', '.nexgile/specs/billing/workflow.json'])
+    expect(host.blobReads).not.toContain(bigSha)
+    const [spec] = await w.t.admin`select id, type, workflow from specs where project_id = ${m.projectId} and slug = 'billing' and deleted_at is null`
+    const s = spec as { id: string; type: string; workflow: { approvals: Record<string, unknown> } }
+    expect([s.type, Object.keys(s.workflow.approvals)]).toEqual(['feature', ['requirements']])
+    const [doc] = await w.t.admin`select id, markdown, lock from spec_documents where spec_id = ${s.id} and kind = 'requirements'`
+    expect(doc).toMatchObject({ markdown: REQUIREMENTS.replace('Members sign in.', 'Members pay.'), lock: 'approved' })
+    const approvals = await w.t.admin`select user_id as "userId", source from spec_phase_approvals where spec_id = ${s.id}`
+    expect(approvals).toEqual([{ userId: P.owner.userId, source: 'import' }])
+    const [audit] = await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.repo.imported' and target_id = ${imp.id}`
+    expect((audit as { details: unknown }).details).toEqual({ repository_id: m.repositoryId, files: 2, specs_created: 1, approvals: 1 })
+  })
+
+  test('more than 2,000 files: 422 import_too_large, and nothing is stored or read', async () => {
+    const m = await newProject()
+    host.push('main', Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`.nexgile/steering/doc-${i}.md`, `# Doc ${i}\n`])))
+    expect(await preview(m).catch((e) => e)).toMatchObject({ code: 'import_too_large', status: 422, details: { limit: 'files_per_import', max: 2000 } })
+    expect(host.blobReads).toHaveLength(0)
+    expect(await w.t.admin`select 1 from spec_imports where project_id = ${m.projectId}`).toHaveLength(0)
+  })
+
+  test('a ref that is neither a branch nor a commit: 404 ref_not_found; a commit sha reads that commit', async () => {
+    const m = await newProject()
+    expect(await preview(m, { ref: 'nope' }).catch((e) => e)).toMatchObject({ code: 'not_found', status: 404, details: { reason: 'ref_not_found', ref: 'nope' } })
+    const sha = host.push('main', { '.nexgile/steering/tech.md': '# Tech\n' })
+    host.push('main', { '.nexgile/steering/tech.md': '# Tech, later\n' })
+    const imp = await preview(m, { ref: sha })
+    expect([imp.ref, imp.commitSha, imp.files.map((f) => f.status)]).toEqual([sha, sha, ['new']])
+  })
+})
+
+describe('steering documents', () => {
+  test('a steering file with extra front matter keys round-trips through import and export byte for byte', async () => {
+    const m = await newProject()
+    const text = '---\ninclusion: fileMatch\nfileMatchPattern: "apps/web/**/*.tsx"\nowner: web-team\nreviewed: 2026-11-30\n---\n\n# Web conventions\n\nUse the design tokens.\n'
+    host.push('main', { '.nexgile/steering/web.md': text })
+    const imp = await preview(m)
+    expect(imp.files.map((f) => [f.path, f.status, f.kind])).toEqual([['.nexgile/steering/web.md', 'new', 'steering']])
+    await apply(imp.id)
+    const [doc] = await w.t.admin`select id, kind, name, markdown from spec_documents where project_id = ${m.projectId} and name = 'web' and deleted_at is null`
+    expect(doc).toMatchObject({ kind: 'steering', name: 'web', markdown: text })
+    // its name is now its file name in the repository: a rename is 409 name_locked (SPC-08), its title can change
+    const unregister = registerDocumentExportedCheck()
+    try {
+      const actor = { userId: P.owner.userId, source: 'person' as const }
+      const id = (doc as { id: string }).id
+      const renamed = await w.t.db.withOrg(A, (tx) => updateProjectDoc(tx, sctx, actor, id, { name: 'web-rules' }), { userId: P.owner.userId }).catch((e: unknown) => e)
+      expect((renamed as ApiError).code).toBe('name_locked')
+      expect((await w.t.db.withOrg(A, (tx) => updateProjectDoc(tx, sctx, actor, id, { title: 'Web rules' }), { userId: P.owner.userId })).title).toBe('Web rules')
+    } finally {
+      unregister()
+    }
+
+    const { exportId } = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, includeProjectDocuments: true } as never })
+    await runExport(exportEnv(), A, exportId)
+    const [row] = await w.t.admin`select branch, status from spec_exports where id = ${exportId}`
+    expect((row as { status: string }).status).toBe('opened')
+    expect(host.fileAt((row as { branch: string }).branch, '.nexgile/steering/web.md')).toBe(text)
+  })
+})
+
+describe('system design documents (SPC-09)', () => {
+  test('export then import gives the same system design document and no steering document; once its front matter loses kind, the import keeps it one', async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const [auth, gateway] = await w.t.db.withOrg(
+      A,
+      async (tx) => [
+        await createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', name: 'auth', title: 'Auth service', scope: 'service' }),
+        await createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', name: 'gateway', title: 'Gateway', scope: 'module', exportPath: 'docs/architecture/gateway.md' }),
+      ],
+      { userId: P.owner.userId },
+    )
+    const text = await markdownOf(auth!.id)
+    expect(text).toContain('kind: system-design\nscope: service\n')
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    // each document is written to its own path and nowhere else
+    expect(host.fileAt('main', '.nexgile/steering/design-auth.md')).toBe(text)
+    expect(host.fileAt('main', 'docs/architecture/gateway.md')).toBe(await markdownOf(gateway!.id))
+    expect(host.pathsAt('main').filter((p) => !p.startsWith('.nexgile/specs/'))).toEqual(['.nexgile/steering/design-auth.md', 'README.md', 'docs/architecture/gateway.md'])
+
+    // another project connected to the same repository imports it as a system design document, not a steering one
+    const other = await newProject()
+    const first = await preview(other)
+    expect(first.files.filter((f) => !f.path.startsWith('.nexgile/specs/')).map((f) => [f.path, f.status, f.kind, f.note ?? null])).toEqual([['.nexgile/steering/design-auth.md', 'new', 'system_design', null]])
+    await apply(first.id)
+    const made = await w.t.admin`select kind, name, design_scope as scope, export_path as "exportPath", repository_id as "repositoryId", markdown from spec_documents where project_id = ${other.projectId} and spec_id is null and deleted_at is null`
+    expect(made).toEqual([{ kind: 'system_design', name: 'auth', scope: 'service', exportPath: '.nexgile/steering/design-auth.md', repositoryId: other.repositoryId, markdown: text }])
+
+    // the desktop's steering editor rewrites the front matter with its own keys only: the sync state keeps the kind
+    const rewritten = text.replace('kind: system-design\nscope: service\n', '')
+    expect(rewritten).not.toContain('kind:')
+    host.push('main', { '.nexgile/steering/design-auth.md': rewritten })
+    const second = await preview(m)
+    expect(second.files.filter((f) => f.path.startsWith('.nexgile/steering/')).map((f) => [f.path, f.status, f.kind, f.note ?? null])).toEqual([['.nexgile/steering/design-auth.md', 'fast_forward', 'system_design', 'kind_from_export']])
+    await apply(second.id)
+    const kept = await w.t.admin`select id, kind, design_scope as scope, markdown from spec_documents where project_id = ${m.projectId} and spec_id is null and deleted_at is null order by name`
+    expect(kept).toEqual([
+      { id: auth!.id, kind: 'system_design', scope: 'service', markdown: rewritten },
+      { id: gateway!.id, kind: 'system_design', scope: 'module', markdown: await markdownOf(gateway!.id) },
+    ])
+  })
+})
+
+describe('the webhook follow-up', () => {
+  test('a merged pull request of a branch this service did not create changes no sync state; a closed export pull request is closed', async () => {
+    const m = await newProject()
+    const deliver = (branch: string, number: number, merged: boolean) =>
+      followPullRequest(
+        { db: w.t.db, logger: log.logger },
+        { provider: 'github', orgId: A, repositoryId: m.gitRepositoryId, event: 'pull_request', action: 'closed', deliveryId: Bun.randomUUIDv7(), payload: { number, pull_request: { number, merged, merge_commit_sha: merged ? 'e'.repeat(40) : null, head: { ref: branch } } } },
+      )
+    expect(await deliver('feature/login', 1, true)).toBe(0)
+    expect(await deliver('nexgile/specs/im-20261203-0900', 99, true)).toBe(0)
+    expect(await w.t.admin`select 1 from spec_sync_states where repository_id = ${m.repositoryId}`).toHaveLength(0)
+
+    const { exportId } = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId } as never })
+    await runExport(exportEnv(), A, exportId)
+    const [row] = await w.t.admin`select branch, pr_number as "prNumber" from spec_exports where id = ${exportId}`
+    const { branch, prNumber } = row as { branch: string; prNumber: number }
+    // the export's branch with another number is not this export's pull request
+    expect(await deliver(branch, prNumber + 1, true)).toBe(0)
+    expect(await deliver(branch, prNumber, false)).toBe(1)
+    expect((await w.t.admin`select status from spec_exports where id = ${exportId}`)[0]).toEqual({ status: 'closed' })
+    expect(await w.t.admin`select 1 from spec_sync_states where repository_id = ${m.repositoryId}`).toHaveLength(0)
+    // a redelivery changes nothing more
+    expect(await deliver(branch, prNumber, true)).toBe(0)
+  })
+})
+
+describe('applying', () => {
+  test('an apply that stops at a file keeps the files before it; applying again continues', async () => {
+    const m = await newProject()
+    await exportAndMerge(m)
+    const dir = `.nexgile/specs/${m.slug}`
+    host.push('main', { [`${dir}/design.md`]: DESIGN.replace('A sign-in page.', 'A sign-in page with a logo.'), [`${dir}/requirements.md`]: REQUIREMENTS.replace('Members sign in.', 'Members sign in daily.') })
+    const imp = await preview(m)
+    expect(statusOf(imp.files)).toMatchObject({ [`specs/${m.slug}/design.md`]: 'fast_forward', [`specs/${m.slug}/requirements.md`]: 'fast_forward' })
+    // requirements is approved after the preview: its file is refused at apply; design (before it) stays applied
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${m.docs.requirements!}`
+    const err = await apply(imp.id).catch((e) => e)
+    expect(err).toMatchObject({ code: 'document_locked', details: { paths: [`${dir}/requirements.md`] } })
+    const [failed] = await w.t.admin`select status, applied, error from spec_imports where id = ${imp.id}`
+    expect(failed).toEqual({ status: 'failed', applied: [`${dir}/design.md`], error: 'document_locked' })
+    expect(await markdownOf(m.docs.design!)).toContain('with a logo')
+    const [audit] = await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.repo.import_failed' and target_id = ${imp.id}`
+    expect((audit as { details: unknown }).details).toEqual({ repository_id: m.repositoryId, error: 'document_locked', applied: 1 })
+
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${m.docs.requirements!}`
+    const done = await apply(imp.id)
+    expect([done.status, done.applied]).toEqual(['applied', [`${dir}/design.md`, `${dir}/requirements.md`, `${dir}/tasks.md`, `${dir}/workflow.json`]])
+    expect(await markdownOf(m.docs.requirements!)).toContain('Members sign in daily.')
+    // the design document was applied once
+    expect(await w.t.admin`select 1 from spec_document_versions where document_id = ${m.docs.design!} and kind = 'import'`).toHaveLength(2)
+  })
+
+  test('an export running: 409 export_running; a discarded import: 409, and it keeps no conflict text', async () => {
+    const m = await newProject()
+    const path = `.nexgile/specs/${m.slug}/requirements.md`
+    host.push('main', { [path]: '# Requirements Document\n\nWritten on the desktop, secretly.\n' })
+    const imp = await preview(m)
+    const { exportId } = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.owner.userId, source: 'person' }, body: { repositoryId: m.repositoryId, overwriteRepositoryChanges: true } as never })
+    const running = await apply(imp.id, { [path]: { take: 'theirs' } }).catch((e) => e)
+    expect(running).toMatchObject({ code: 'export_running', status: 409, details: { exportId, startedBy: { userId: P.owner.userId } } })
+    expect(await markdownOf(m.docs.requirements!)).toBe(REQUIREMENTS)
+
+    await discardImport(importEnv(), A, imp.id, { userId: P.owner.userId, source: 'person' })
+    const [row] = await w.t.admin`select status, plan::text as plan from spec_imports where id = ${imp.id}`
+    expect((row as { status: string }).status).toBe('discarded')
+    expect((row as { plan: string }).plan).not.toContain('secretly')
+    expect(await apply(imp.id, { [path]: { take: 'theirs' } }).catch((e) => e)).toMatchObject({ code: 'conflict', details: { reason: 'import_discarded' } })
+  })
+
+  test('an export cannot start while an import is applied, nor an apply while an export starts: 409 export_running (import_running)', async () => {
+    const m = await newProject()
+    host.push('main', { '.nexgile/steering/tech.md': '# Tech\n' })
+    const imp = await preview(m)
+    // the apply's lock, held by another transaction
+    const exportRefused = await w.t.db.withOrg(A, async (tx) => {
+      expect(await trySyncLock(tx, m.projectId, m.repositoryId, 'exclusive')).toBe(true)
+      return startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.owner.userId, source: 'person' }, body: { repositoryId: m.repositoryId } as never }).catch((e) => e)
+    })
+    expect(exportRefused).toMatchObject({ code: 'export_running', status: 409, details: { reason: 'import_running' } })
+    expect(await w.t.admin`select 1 from spec_exports where project_id = ${m.projectId}`).toHaveLength(0)
+    // an export's start sharing it
+    const applyRefused = await w.t.db.withOrg(A, async (tx) => {
+      expect(await trySyncLock(tx, m.projectId, m.repositoryId, 'shared')).toBe(true)
+      return apply(imp.id).catch((e) => e)
+    })
+    expect(applyRefused).toMatchObject({ code: 'export_running', status: 409, details: { reason: 'import_running' } })
+    expect((await apply(imp.id)).status).toBe('applied')
+  })
+
+  test('10 previews an hour per project: the 11th answers 429 with Retry-After', async () => {
+    const m = await newProject()
+    for (let i = 0; i < 10; i++) await preview(m)
+    const err = await preview(m).catch((e) => e)
+    expect(err).toMatchObject({ code: 'rate_limited', status: 429, details: { limit: 'imports_per_hour' } })
+    expect(Number(err.headers['Retry-After'])).toBeGreaterThan(0)
+  })
+})
+
+describe('the routes', () => {
+  const appWith = (deps: Record<string, unknown> = {}) => w.app({ deps: { git: { ...w.deps.git, app: { slug: 'nexgile-test' } as never }, ...deps } })
+  const importsPath = (m: Made) => `/api/v1/orgs/${A}/spec-projects/${m.projectId}/imports`
+
+  test('an Editor or Commenter gets 403, another organisation 404, a signed-out caller 401; an import reads back for a Commenter and the Owner discards it', async () => {
+    const m = await newProject()
+    const app = appWith()
+    expect((await app.call(P.commenter, 'POST', importsPath(m), { repositoryId: m.repositoryId })).status).toBe(403)
+    expect((await app.call(P.editor, 'POST', importsPath(m), { repositoryId: m.repositoryId })).status).toBe(403)
+    expect((await app.call(P.outsider, 'POST', importsPath(m), { repositoryId: m.repositoryId })).status).toBe(404)
+    expect((await app.call(null, 'POST', importsPath(m), { repositoryId: m.repositoryId })).status).toBe(401)
+    expect(await w.t.admin`select 1 from spec_imports where project_id = ${m.projectId}`).toHaveLength(0)
+
+    host.push('main', { '.nexgile/steering/tech.md': '# Tech\n' })
+    const imp = await preview(m)
+    const got = await app.call(P.commenter, 'GET', `/api/v1/orgs/${A}/spec-imports/${imp.id}`)
+    expect([got.status, got.body.status, got.body.repository, got.body.files.length]).toEqual([200, 'previewed', `imp-${n}/specs`, 1])
+    expect((await app.call(P.outsider, 'GET', `/api/v1/orgs/${A}/spec-imports/${imp.id}`)).status).toBe(404)
+    expect((await app.call(P.commenter, 'POST', `/api/v1/orgs/${A}/spec-imports/${imp.id}/apply`, {})).status).toBe(403)
+    expect((await app.call(P.editor, 'DELETE', `/api/v1/orgs/${A}/spec-imports/${imp.id}`)).status).toBe(403)
+    expect((await app.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/spec-imports/${imp.id}`)).status).toBe(204)
+    const again = await app.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-imports/${imp.id}/apply`, {})
+    expect([again.status, again.body.error.details.reason]).toEqual([409, 'import_discarded'])
+  })
+
+  test('with specs.repo_sync off: preview and apply 403 feature_disabled', async () => {
+    const m = await newProject()
+    host.push('main', { '.nexgile/steering/tech.md': '# Tech\n' })
+    const imp = await preview(m)
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.repo_sync', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    const off = appWith({ flags })
+    const create = await off.call(P.owner, 'POST', importsPath(m), { repositoryId: m.repositoryId })
+    expect([create.status, create.body.error.code]).toEqual([403, 'feature_disabled'])
+    const applied = await off.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-imports/${imp.id}/apply`, {})
+    expect([applied.status, applied.body.error.code]).toEqual([403, 'feature_disabled'])
+    // reading the preview still works
+    expect((await off.call(P.commenter, 'GET', `/api/v1/orgs/${A}/spec-imports/${imp.id}`)).status).toBe(200)
+    flags.stop?.()
+  })
+})

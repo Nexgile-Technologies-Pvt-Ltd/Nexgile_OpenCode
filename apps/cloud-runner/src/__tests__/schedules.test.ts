@@ -148,7 +148,9 @@ describe('RUN-08 ScheduleWatch', () => {
     const w = new ScheduleWatch({ configDir, matchers: () => { ticks++; return [] }, nextCronRun, switchedOff: () => true, intervalMs: 30 })
     w.start()
     const after = ticks
-    await Bun.sleep(200)
+    // 30 ms apart: three within 200 ms, unless the machine is busy (a loaded runner gave 1 in 200 ms, DSK-06)
+    const end = Date.now() + 3_000
+    while (ticks - after < 3 && Date.now() < end) await Bun.sleep(10)
     expect(ticks - after).toBeGreaterThanOrEqual(3)
     w.stop()
     const stopped = ticks

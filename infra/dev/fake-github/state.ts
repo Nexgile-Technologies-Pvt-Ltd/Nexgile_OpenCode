@@ -88,6 +88,8 @@ export class FakeState {
   readonly pulls: Pull[] = []
   readonly checkRuns: CheckRun[] = []
   readonly statuses: CommitStatus[] = []
+  /** Installations uninstalled through `DELETE /app/installations/:id` (OPS-07's deletion job), in call order. */
+  readonly uninstalled: number[] = []
   private nextId = 1
   private readonly nextNumber = new Map<string, number>()
 
@@ -126,6 +128,19 @@ export class FakeState {
       ? this.fixtures.repositories.filter(r => r.fullName.split('/')[0]!.toLowerCase() === inst.account.toLowerCase()).map(r => r.fullName)
       : inst.repositories
     return names.map(n => this.repo(n)).filter((r): r is FixtureRepository => !!r)
+  }
+
+  /**
+   * Uninstall the App from an installation, as `DELETE /app/installations/:id` does on GitHub: the installation and
+   * its tokens are gone and its id is recorded in `uninstalled`. False for an unknown installation.
+   */
+  uninstall(id: number): boolean {
+    const index = this.fixtures.installations.findIndex(i => i.id === id)
+    if (index < 0) return false
+    this.fixtures.installations.splice(index, 1)
+    for (const [token, t] of this.installationTokens) if (t.installationId === id) this.installationTokens.delete(token)
+    this.uninstalled.push(id)
+    return true
   }
 
   /** Installations whose `GET /user/installations` lists this person. */
@@ -199,7 +214,7 @@ export class FakeState {
     return this.reposOf(actor).some(r => r.fullName.toLowerCase() === fullName.toLowerCase())
   }
 
-  canWrite(actor: Actor, fullName: string, permission: 'contents' | 'pull_requests' | 'checks' | 'statuses' = 'contents'): boolean {
+  canWrite(actor: Actor, fullName: string, permission: 'contents' | 'pull_requests' | 'issues' | 'checks' | 'statuses' = 'contents'): boolean {
     if (!this.canRead(actor, fullName)) return false
     if (actor.kind === 'user') return true
     const p = actor.token.permissions[permission]
@@ -374,7 +389,19 @@ export class FakeState {
       comments: [], reviews: [], reviewComments: [],
     }
     this.pulls.push(p)
+    this.syncPullRef(p)
     return p
+  }
+
+  /**
+   * GitHub's `refs/pull/<n>/head` (SAG-06 step 9): the pull request's head commit, which a runner fetches. Moved
+   * when the pull request is opened, read (`GET …/pulls/:number`) or pushed to through `_dev/pulls/…/push`.
+   */
+  syncPullRef(p: Pull): void {
+    const sha = this.headSha(p)
+    if (!sha) return
+    const r = git(['update-ref', `refs/pull/${p.number}/head`, sha], { cwd: this.gitDir(p.repo) })
+    if (r.code !== 0) throw new Error(`git update-ref refs/pull/${p.number}/head failed: ${r.stderr.trim()}`)
   }
 
   updatePull(p: Pull, changes: { title?: string; body?: string; base?: string; state?: 'open' | 'closed' }): Pull {

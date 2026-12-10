@@ -11,12 +11,19 @@
  * - `error`: `ErrorScreen` with Retry (`runner_disconnected` or unknown closes `ERROR_AFTER_CLOSES` times in a row);
  * - `protocolError`: `ErrorScreen` whose Retry loads the page again (`protocol_violation`; reported once);
  * - `failed`: the workspace failed (WEB-04's failed view, with Try again);
- * - `notFound`: no such workspace for this person (the not-found page);
+ * - `capacity`: the workspace is stopped and its start was refused with 503 `capacity_full` (OPS-13: the environment
+ *   runs as many runners as it may): `cloud.capacity.full` with Retry, which starts it again;
+ * - `notFound`: no such workspace for this person (the not-found page), also once the owner took their access away;
  * - `gone`: deleted (the page goes to the Agents home);
- * - `signIn`: the session ended (the page goes to sign-in).
+ * - `signIn`: the session ended (the page goes to sign-in). A `session_ended` close about the workspace (the owner
+ *   changed the person's role, or took the access away) asks the platform instead (`workspace_access`).
  *
- * While a screen needs the person (`limited`, `error`, `failed`), and while the platform is asked what a close means,
+ * While a screen needs the person (`limited`, `error`, `failed`, `capacity`), and while the platform is asked what a close means,
  * the client is held (`CloudRpcClient.hold`): nothing reconnects behind the screen.
+ *
+ * Every reconnect after a close reads `workspaces.get` again (step 5) and passes it to `onWorkspace`, so a role the
+ * owner changed meanwhile applies after the next connect. That read changes no screen: what a close means is the
+ * closes' business.
  */
 import { PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import type { TransportConnectionState } from '@nexgile/app-ui/transport/client'
@@ -30,9 +37,9 @@ import {
   WAKING_RETRY_AFTER_MS,
   type CloseVerdict,
 } from './close-codes'
-import { isGone, mayConnect } from './platform'
+import { isGone, mayConnect, noWorkspaceAccess } from './platform'
 
-export type WatchScreen = 'none' | 'waking' | 'wakingSlow' | 'limited' | 'error' | 'protocolError' | 'failed' | 'notFound' | 'gone' | 'signIn'
+export type WatchScreen = 'none' | 'waking' | 'wakingSlow' | 'limited' | 'error' | 'protocolError' | 'failed' | 'capacity' | 'notFound' | 'gone' | 'signIn'
 
 export interface WatchSnapshot {
   screen: WatchScreen
@@ -80,11 +87,18 @@ function statusOf(error: unknown): number | null {
   return error instanceof PlatformApiError ? error.status : null
 }
 
+/** OPS-13: every runner the environment may run is running (503 `capacity_full`, `Retry-After: 60`). */
+function capacityFull(error: unknown): boolean {
+  return error instanceof PlatformApiError && error.code === 'capacity_full'
+}
+
 export class ConnectionWatch {
   private snapshot: WatchSnapshot = { screen: 'none', lastCloseCode: null, workspace: null, closesInRow: 0 }
   private readonly listeners = new Set<() => void>()
   private readonly unsubscribe: () => void
   private previous: TransportConnectionState | null = null
+  /** Whether the client has been connected before: a later connect is a reconnect. */
+  private connectedOnce = false
   private run: { kind: 'limited' | 'error' | null; count: number } = { kind: null, count: 0 }
   private wakingSince: number | null = null
   private wakingTimer: unknown = null
@@ -127,7 +141,12 @@ export class ConnectionWatch {
     const previous = this.previous
     this.previous = state
     if (state.status === 'connected') {
-      if (previous?.status !== 'connected') this.onConnected()
+      if (previous?.status !== 'connected') {
+        const reconnect = this.connectedOnce
+        this.connectedOnce = true
+        this.onConnected()
+        if (reconnect) void this.readWorkspace()
+      }
       return
     }
     this.cancelStable()
@@ -171,6 +190,9 @@ export class ConnectionWatch {
       case 'workspace_state':
         void this.askPlatform('unavailable')
         return
+      case 'workspace_access':
+        void this.askPlatform('access')
+        return
       case 'ask_platform':
         void this.askPlatform('refused')
         return
@@ -205,7 +227,7 @@ export class ConnectionWatch {
   }
 
   /** A screen that needs the person: nothing reconnects until Retry. */
-  private holdOn(screen: 'limited' | 'error' | 'failed'): void {
+  private holdOn(screen: 'limited' | 'error' | 'failed' | 'capacity'): void {
     if (!this.held) {
       this.deps.client.hold()
       this.held = true
@@ -238,10 +260,12 @@ export class ConnectionWatch {
   }
 
   /**
-   * `unavailable` (4102) or `refused` (an upgrade refused before the socket opened): the platform says what it means.
-   * Once per close: the client holds meanwhile, so no second attempt (and no second question) starts.
+   * `unavailable` (4102), `refused` (an upgrade refused before the socket opened) or `access` (4106 because the owner
+   * changed this person's access, step 5): the platform says what it means. With access left, the client reconnects
+   * and the page follows the role `workspaces.get` gives. Once per close: the client holds meanwhile, so no second
+   * attempt (and no second question) starts.
    */
-  private async askPlatform(why: 'unavailable' | 'refused'): Promise<void> {
+  private async askPlatform(why: 'unavailable' | 'refused' | 'access'): Promise<void> {
     if (this.asking) return
     this.asking = true
     this.deps.client.hold()
@@ -263,9 +287,12 @@ export class ConnectionWatch {
       try {
         ws = (await this.deps.platform.call('workspaces.get', { params: { orgId: this.deps.orgId, workspaceId: this.deps.workspaceId } })).workspace
       } catch (error) {
-        if (statusOf(error) === 404) {
+        const gone = statusOf(error) === 404
+        if (gone || noWorkspaceAccess(error)) {
           this.deps.client.destroy()
-          this.set({ screen: why === 'refused' ? 'notFound' : 'gone' })
+          // 4102's workspace went away; a refused upgrade, or access taken away (404, or 403 for a member of the
+          // organisation), is not found for this person
+          this.set({ screen: gone && why === 'unavailable' ? 'gone' : 'notFound' })
           next = 'stop'
           return
         }
@@ -297,7 +324,12 @@ export class ConnectionWatch {
         return
       }
       if (ws.state === 'stopped' || ws.state === 'stopping') {
-        await this.startOnce(ws)
+        if ((await this.startOnce(ws)) === 'capacity') {
+          // Nothing will wake it: say so, and Retry starts it again
+          this.holdOn('capacity')
+          next = 'stop'
+          return
+        }
         this.startWaking()
         return
       }
@@ -318,8 +350,23 @@ export class ConnectionWatch {
     }
   }
 
-  /** `workspaces.start`, at most once per `START_AT_MOST_EVERY_MS` from this tab. */
-  private async startOnce(ws: Workspace): Promise<void> {
+  /** After a reconnect: the workspace as the platform has it now (its role), for the page. */
+  private async readWorkspace(): Promise<void> {
+    try {
+      const { workspace } = await this.deps.platform.call('workspaces.get', { params: { orgId: this.deps.orgId, workspaceId: this.deps.workspaceId } })
+      if (this.disposed) return
+      this.deps.onWorkspace?.(workspace)
+      this.set({ workspace })
+    } catch (error) {
+      this.log('reading the workspace after a reconnect failed', error instanceof Error ? error.message : error)
+    }
+  }
+
+  /**
+   * `workspaces.start`, at most once per `START_AT_MOST_EVERY_MS` from this tab. `capacity` when the platform refused it
+   * with 503 `capacity_full`; that start does not count, so Retry can start it again.
+   */
+  private async startOnce(ws: Workspace): Promise<'capacity' | void> {
     if (ws.state !== 'stopped') return
     const now = this.now()
     if (this.lastStartAt !== null && now - this.lastStartAt < START_AT_MOST_EVERY_MS) return
@@ -330,10 +377,14 @@ export class ConnectionWatch {
       this.set({ workspace: answer.workspace })
     } catch (error) {
       this.log('workspaces.start failed', error instanceof Error ? error.message : error)
+      if (capacityFull(error)) {
+        this.lastStartAt = null
+        return 'capacity'
+      }
     }
   }
 
-  /** Retry on `wakingSlow`, `limited`, `error` and `failed`: reconnect now and start a new run. */
+  /** Retry on `wakingSlow`, `limited`, `error`, `failed` and `capacity`: reconnect now and start a new run. */
   retry(): void {
     if (this.disposed) return
     this.run = { kind: null, count: 0 }

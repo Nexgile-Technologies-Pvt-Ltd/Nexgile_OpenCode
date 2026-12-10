@@ -24,6 +24,7 @@ import {
   SettingsCardFooter,
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
+import { useRoleAllows } from '@/host'
 
 /** Fired on window after the approved list changes, so open source pages refresh their warnings. */
 export const MCP_APPROVED_ENV_VARS_CHANGED = 'nexgile:mcp-approved-env-vars-changed'
@@ -35,6 +36,8 @@ export function notifyMcpApprovedEnvVarsChanged(settings: McpApprovedEnvVarSetti
 const toText = (variables: readonly string[]) => variables.join('\n')
 
 export function McpEnvVariablesSettings() {
+  // The approved variables reach every member's MCP servers: the workspace's owner only, in the cloud (WEB-16, D11)
+  const readOnly = !useRoleAllows('settings:setMcpApprovedEnvVars')
   const { t } = useTranslation()
   const [settings, setSettings] = useState<McpApprovedEnvVarSettings | null>(null)
   const [text, setText] = useState('')
@@ -147,7 +150,7 @@ export function McpEnvVariablesSettings() {
               </div>
               <p className={settingsUI.description}>{t('settings.mcpEnvVars.compactDesc')}</p>
             </div>
-            <Button variant="ghost" size="sm" disabled={!settings || isSaving} onClick={() => { setBulkEditing(!bulkEditing); setNewVariable(''); setAddError(undefined) }}>
+            <Button variant="ghost" size="sm" disabled={!settings || isSaving || readOnly} onClick={() => { setBulkEditing(!bulkEditing); setNewVariable(''); setAddError(undefined) }}>
               {bulkEditing ? <List aria-hidden /> : <SquarePen aria-hidden />}
               {t(bulkEditing ? 'settings.mcpEnvVars.showList' : 'settings.mcpEnvVars.editList')}
             </Button>
@@ -187,7 +190,7 @@ export function McpEnvVariablesSettings() {
                   {filteredEntries.map(entry => (
                     <li key={entry} className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-background py-0.5 pl-2.5 pr-0.5">
                       <code className="break-all text-label-sm" title={entry}>{entry}</code>
-                      <IconButton size="sm" aria-label={t('settings.mcpEnvVars.remove', { name: entry })} icon={<X className="size-3" />} disabled={isSaving} onClick={() => { edit(toText(entries.filter(value => value !== entry))); inputRef.current?.focus() }} />
+                      <IconButton size="sm" aria-label={t('settings.mcpEnvVars.remove', { name: entry })} icon={<X className="size-3" />} disabled={isSaving || readOnly} onClick={() => { edit(toText(entries.filter(value => value !== entry))); inputRef.current?.focus() }} />
                     </li>
                   ))}
                   {filteredEntries.length === 0 && <li className="py-3 text-label-sm text-secondary">{t(query.trim() ? 'settings.mcpEnvVars.noMatches' : 'settings.mcpEnvVars.empty')}</li>}
@@ -200,8 +203,8 @@ export function McpEnvVariablesSettings() {
                       event.preventDefault()
                       addVariables()
                     }
-                  }} disabled={isSaving} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="min-h-control max-h-24 min-w-0 flex-1 resize-none font-mono text-label-sm" />
-                  <Button type="submit" variant="secondary" size="md" disabled={isSaving || !newVariable.trim()}><Plus aria-hidden />{t('settings.mcpEnvVars.add')}</Button>
+                  }} disabled={isSaving || readOnly} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="min-h-control max-h-24 min-w-0 flex-1 resize-none font-mono text-label-sm" />
+                  <Button type="submit" variant="secondary" size="md" disabled={isSaving || readOnly || !newVariable.trim()}><Plus aria-hidden />{t('settings.mcpEnvVars.add')}</Button>
                 </div>
                 {addError ? <p id={`${editorId}-add-error`} role="alert" className="whitespace-pre-line text-label-sm text-destructive">{addError}</p> : <p id={`${editorId}-add-help`} className={settingsUI.descriptionSmall}>{t('settings.mcpEnvVars.addHelp')}</p>}
               </form>
@@ -214,6 +217,7 @@ export function McpEnvVariablesSettings() {
           </details>
         </div>
         <SettingsCardFooter className="flex-wrap">
+          {readOnly && <span className="mr-auto text-label-sm text-secondary" data-testid="mcp-env-owner-only">{t('cloud.sources.ownerOnly')}</span>}
           {saveError && <span className="mr-auto text-label-sm text-destructive" role="alert">{saveError}</span>}
           {!saveError && justSaved && !isDirty && (
             <span className="mr-auto text-label-sm text-secondary" role="status">{t('settings.mcpEnvVars.saved')}</span>
@@ -223,7 +227,7 @@ export function McpEnvVariablesSettings() {
             variant="ghost"
             size="md"
             onClick={() => void save(null)}
-            disabled={isSaving || !settings || (settings.isDefault && !isDirty)}
+            disabled={isSaving || readOnly || !settings || (settings.isDefault && !isDirty)}
           >
             {t('settings.mcpEnvVars.useDefaults')}
           </Button>
@@ -236,7 +240,7 @@ export function McpEnvVariablesSettings() {
             variant="primary"
             size="md"
             onClick={() => void save(entries)}
-            disabled={!isDirty || isSaving || invalid.length > 0 || newVariable.trim().length > 0}
+            disabled={!isDirty || isSaving || readOnly || invalid.length > 0 || newVariable.trim().length > 0}
             aria-label={t('settings.mcpEnvVars.save')}
           >
             {isSaving ? (

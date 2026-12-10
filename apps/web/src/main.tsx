@@ -1,6 +1,7 @@
 /**
- * The web app's entry (WEB-01): i18n, the crash reporter and its policy violation reports (WEB-10),
- * the viewport, then the shell.
+ * The web app's entry (WEB-01): i18n and the page's `lang` (WEB-12), the crash reporter and its
+ * policy violation reports (WEB-10), the viewport, then the shell, or the unsupported-browser page
+ * while a required browser feature is missing (WEB-12, `browser-support/`).
  * The shared app (`packages/app-ui`) loads only on a workspace page (`pages/WorkspaceAppPage`).
  */
 // First: before any module makes a zod schema (WEB-10, no eval under the policy)
@@ -10,16 +11,24 @@ import { setupI18n } from '@nexgile/shared/i18n'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { crashBeforeSend } from '@/host/crash-filter'
+import { installHtmlLang } from './html-lang'
+import { missingFeatures } from './browser-support/check'
+import { browserBreadcrumb, continuedAnyway, showsUnsupportedPage } from './browser-support/gate'
+import { BrowserSupportGate } from './browser-support/UnsupportedBrowserPage'
 import { webCrashReporter, webLogger } from './host/shell-host'
 import { installCspReporter } from './security/csp-reporter'
 import { ShellApp } from './shell/ShellApp'
 import { installViewportRoot } from './viewport'
 // WEB-10: Inter and JetBrains Mono from the app's own origin (no font request to a third party)
-import './fonts.css'
+import '@nexgile/ui/styles/fonts.css'
 import './index.css'
 
 // Before any rendering, as the desktop entry does
-setupI18n([LanguageDetector, initReactI18next])
+const i18n = setupI18n([LanguageDetector, initReactI18next])
+// WEB-12: `<html lang>` follows the app's language from here on
+installHtmlLang(i18n)
+// WEB-12: right after i18n, so the unsupported page has its words
+const missing = missingFeatures().required
 
 try {
   webCrashReporter.init({ beforeSend: crashBeforeSend })
@@ -33,4 +42,11 @@ const root = document.getElementById('root')!
 const cleanupViewport = installViewportRoot(root)
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 
-ReactDOM.createRoot(root).render(<ShellApp />)
+if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
+const continueAnyway = () => webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_continue_anyway', missing, navigator.userAgent))
+
+ReactDOM.createRoot(root).render(
+  <BrowserSupportGate missing={missing} onContinue={continueAnyway}>
+    <ShellApp />
+  </BrowserSupportGate>,
+)

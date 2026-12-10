@@ -19,6 +19,7 @@ import { readLocalStackEnv } from '../../dr/env-file.ts'
 import { seedOrgsAndMembers, type SeedPerson } from '../../dev/seed/orgs-and-members.ts'
 import { call, callOk, signIn, type Session } from '../../tests/isolation/helpers/http.ts'
 import type { IsolationTarget } from '../../tests/isolation/helpers/target.ts'
+import { mainRepositoryOf } from '../../tests/isolation/helpers/world.ts'
 import { loadScripts, startLoadModel, type LoadModel } from '../fake-llm/model.ts'
 
 export const LOAD_DOMAIN = 'load.test'
@@ -157,13 +158,13 @@ export async function ensureRunningWorkspaces(target: IsolationTarget, orgs: rea
       await call(target, org.owner, 'POST', `${base}/workspaces/${w.id}/stop`)
       log(`stopped ${org.slug}/${w.name} (not part of this run)`)
     }
-    const repositories = await listAll<{ id: string }>(target, org.owner, `${base}/repositories`)
+    const repositories = await listAll<{ id: string; fullName: string }>(target, org.owner, `${base}/repositories`)
     if (repositories.length === 0) throw new Error(`${org.slug} has no repository (its GitHub installation seed did not run)`)
     for (let n = 1; n <= spread[i]!; n++) {
       const name = `load-${n}`
       let ws = existing.find((w) => w.name === name)
       if (!ws) {
-        const made = await callOk<{ workspace: { id: string; name: string; state: string } }>(target, org.owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [repositories[0]!.id] }, 201)
+        const made = await callOk<{ workspace: { id: string; name: string; state: string } }>(target, org.owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [mainRepositoryOf(repositories)!.id] }, 201)
         ws = made.workspace
         log(`created ${org.slug}/${name}`)
       }
@@ -210,23 +211,44 @@ export interface LocalModel {
   close(): Promise<void>
 }
 
-/** Starts the load fake model and registers it with the stack's fake model front. */
-export async function startLocalModel(stack: LocalStack, turnSeconds: readonly [number, number]): Promise<LocalModel> {
+export interface FrontRoute {
+  /** The model id the runners use (`scripted-<8 hex>`), forwarded by the front to the model. */
+  modelId: string
+  /** The base URL the runner containers use. */
+  runnerBaseUrl: string
+  remove(): Promise<void>
+}
+
+/** Registers a model served on this machine at `baseUrl` with the stack's fake model front, which the runners reach. */
+export async function routeThroughFront(stack: LocalStack, baseUrl: string): Promise<FrontRoute> {
   const port = stack.env.NEXGILE_DEV_LLM_PORT || '4120'
   const front = `http://127.0.0.1:${port}`
-  const model = startLoadModel({ scripts: loadScripts(), turnSeconds })
   const modelId = `scripted-${randomBytes(4).toString('hex')}`
-  const r = await fetch(`${front}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: modelId, baseUrl: model.baseUrl }) })
-  if (!r.ok) {
+  const r = await fetch(`${front}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: modelId, baseUrl }) })
+  if (!r.ok) throw new Error(`the stack's fake model at ${front} refused the load model (${r.status}): is fake-llm running? (bun run cloud:status)`)
+  return {
+    modelId,
+    runnerBaseUrl: `http://host.docker.internal:${port}/v1`,
+    remove: async () => void (await fetch(`${front}/_dev/upstreams/${modelId}`, { method: 'DELETE' }).catch(() => {})),
+  }
+}
+
+/** Starts the load fake model and registers it with the stack's fake model front. */
+export async function startLocalModel(stack: LocalStack, turnSeconds: readonly [number, number]): Promise<LocalModel> {
+  const model = startLoadModel({ scripts: loadScripts(), turnSeconds })
+  let route: FrontRoute
+  try {
+    route = await routeThroughFront(stack, model.baseUrl)
+  } catch (error) {
     await model.close()
-    throw new Error(`the stack's fake model at ${front} refused the load model (${r.status}): is fake-llm running? (bun run cloud:status)`)
+    throw error
   }
   return {
     model,
-    modelId,
-    runnerBaseUrl: `http://host.docker.internal:${port}/v1`,
+    modelId: route.modelId,
+    runnerBaseUrl: route.runnerBaseUrl,
     close: async () => {
-      await fetch(`${front}/_dev/upstreams/${modelId}`, { method: 'DELETE' }).catch(() => {})
+      await route.remove()
       await model.close()
     },
   }

@@ -1,0 +1,56 @@
+/**
+ * RUN-20: starts the runner's key proxy and sets the broker the agent backends ask for grants
+ * (`@nexgile/shared/agent/key-broker`). From then on no agent process the runner starts holds a provider key: Pi and
+ * the Claude Code CLI get a per-session token and the proxy's address, and the proxy puts the key in.
+ */
+import { setAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
+import type { LlmConnection } from '@nexgile/shared/config'
+import { createRunnerKeyBroker } from './broker.ts'
+import { startKeyProxy, type AwsCredentials, type KeyProxy, type KeyProxyOutcome, type PeerEnviron } from './proxy.ts'
+
+export interface RunnerKeyProxyOptions {
+  connection: (slug: string) => LlmConnection | null
+  loadKey: (slug: string) => Promise<string | null>
+  /** A Bedrock connection's access keys (RUN-23). */
+  loadAwsCredentials?: (slug: string) => Promise<(AwsCredentials & { region?: string }) | null>
+  piBaseUrls: (provider: string) => readonly string[]
+  httpHosts?: readonly string[]
+  onOutcome?: (outcome: KeyProxyOutcome) => void
+  /** For tests: how a connection's process is found (default: `/proc` on Linux). */
+  peerEnviron?: PeerEnviron | false
+}
+
+export interface RunnerKeyProxy {
+  readonly proxy: KeyProxy
+  /** Ends a session's grants (the session was deleted or its agent stopped). */
+  revokeSession(sessionId: string): void
+  /** Unsets the broker and closes the proxy: agent processes started after this hold no grant. */
+  stop(): Promise<void>
+}
+
+export async function startRunnerKeyProxy(opts: RunnerKeyProxyOptions): Promise<RunnerKeyProxy> {
+  const proxy = await startKeyProxy({
+    ...(opts.onOutcome ? { onOutcome: opts.onOutcome } : {}),
+    ...(opts.peerEnviron !== undefined ? { peerEnviron: opts.peerEnviron } : {}),
+  })
+  const broker = createRunnerKeyBroker({
+    proxy,
+    connection: opts.connection,
+    loadKey: opts.loadKey,
+    ...(opts.loadAwsCredentials ? { loadAwsCredentials: opts.loadAwsCredentials } : {}),
+    piBaseUrls: opts.piBaseUrls,
+    ...(opts.httpHosts ? { httpHosts: opts.httpHosts } : {}),
+  })
+  setAgentKeyBroker(broker)
+  let stopped = false
+  return {
+    proxy,
+    revokeSession: sessionId => broker.revokeSession(sessionId),
+    async stop() {
+      if (stopped) return
+      stopped = true
+      setAgentKeyBroker(null)
+      await proxy.stop()
+    },
+  }
+}

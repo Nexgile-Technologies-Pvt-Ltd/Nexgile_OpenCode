@@ -1,6 +1,7 @@
 /**
  * The in-app notification routes (PLT-12 step 11): the signed-in person's own inbox and switches, session only (a
- * page of the web app), CSRF on writes. Reads 120 a minute per person, writes 60.
+ * page of the web app), CSRF on writes. Reads 120 a minute per person, writes 60. WEB-15 adds the reset of one
+ * organisation's switches (`me.notificationPreferences.reset`).
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import type { HandlerDef } from '../http/bind-routes.ts'
@@ -46,6 +47,7 @@ export function notificationHandlers(deps: AppDeps): {
   'me.notifications.archive': HandlerDef<Routes['me.notifications.archive']>
   'me.notificationPreferences.get': HandlerDef<Routes['me.notificationPreferences.get']>
   'me.notificationPreferences.put': HandlerDef<Routes['me.notificationPreferences.put']>
+  'me.notificationPreferences.reset': HandlerDef<Routes['me.notificationPreferences.reset']>
   'me.notifications.stream': HandlerDef<Routes['me.notifications.stream']>
 } {
   const inbox = new Inbox(deps.db)
@@ -142,6 +144,35 @@ export function notificationHandlers(deps: AppDeps): {
             { name: 'notifications.resubscribe' },
           )
         }
+        return { items: (await inbox.preferences(userId)).map(prefJson) }
+      },
+    },
+
+    // WEB-15's "Reset to my default": the organisation follows the person's switches for every organisation again.
+    'me.notificationPreferences.reset': {
+      authz: signedIn,
+      rateLimit: WRITES,
+      audit: { none: 'recorded as notification.preferences_changed in the transaction of the change' },
+      async handle(ctx, { query }) {
+        const userId = userOf(ctx)
+        const removed = await inbox.resetPreferences(userId, query.orgId, async (tx, orgId, changed) => {
+          await deps.auditSink.record(
+            {
+              action: 'notification.preferences_changed',
+              orgId,
+              actor: { type: 'user', id: userId },
+              target: { type: 'user', id: userId },
+              outcome: 'success',
+              details: { changes: changed.map((c) => ({ type: c.type, channel: c.channel, enabled: c.enabled })) },
+              requestId: ctx.requestId,
+              ip: ctx.clientIp,
+              userAgent: ctx.headers.get('user-agent'),
+            },
+            tx,
+          )
+        })
+        // Another organisation's id is the same as one that does not exist.
+        if (removed === null) throw new ApiError('not_found')
         return { items: (await inbox.preferences(userId)).map(prefJson) }
       },
     },

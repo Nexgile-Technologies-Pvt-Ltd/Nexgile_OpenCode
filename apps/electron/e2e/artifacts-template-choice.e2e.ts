@@ -9,11 +9,13 @@
  *   template's file under docs/artifact-templates/, which the guide also allows), and it
  *   was one that fits the request. The first template listed is the best fit; the others listed
  *   are also reasonable. For a dashboard or KPI request, a `data` dashboard in a named design
- *   style (ART-56) fits too.
- * - One artifact was made, an html page (or that styled dashboard).
+ *   style (ART-56) fits too. For a page people use (a tracker, a calculator), an `app` from the
+ *   starter of that name fits too: the guide makes such a page an app since ART-72 (#314, #552).
+ * - One artifact was made, an html page (or that styled dashboard, or that app).
  * - The request's own facts are on the page: each listed figure or name appears.
  * - None of the template's example sentences is left on the page. A sentence of 28 characters or
- *   more from the template's text that turns up verbatim counts as leaked example content.
+ *   more from the template's text (an app's starter: its JSX text and strings) that turns up
+ *   verbatim counts as leaked example content.
  *
  * Needs DEEPSEEK_API_KEY (skipped otherwise). TEMPLATE_CHOICE_ONLY=<id,id> runs only those cases.
  * Each case is its own test, so `--workers=3` runs three at once. E2E_SCREENSHOT_DIR keeps a
@@ -21,12 +23,13 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel } from './support/chat'
 import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
 import { DESIGN_STYLE_IDS } from '@nexgile/shared/artifacts/design-styles'
 import { getDesignTemplate } from '@nexgile/shared/artifacts/design-templates'
+import { getAppStarter } from '@nexgile/shared/artifacts/app-starters'
 import { currentWorkspace, listArtifactsViaRpc, openArtifactPage, readVersionFromDisk } from './support/artifacts'
 import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
@@ -44,6 +47,8 @@ interface ChoiceCase {
   dataOk?: boolean
   /** A tool people use: the test adds an entry through its form and checks it is still there when the page opens again. */
   use?: boolean
+  /** A page people use: an `app` from the starter that fits is what the guide asks for (ART-72, #552); the html template fits too. */
+  appOk?: boolean
 }
 
 export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
@@ -138,12 +143,14 @@ export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
   {
     id: 'tracker',
     use: true,
+    appOk: true,
     fits: ['tool-tracker'],
     prompt: 'Make a page we can use to track the candidates in our hiring pipeline: name, role, stage (applied, screen, interview, offer, hired), owner and next step. Start with these: Priya Nair (backend engineer, interview, owner Sam), Jonas Berg (designer, screen, owner Mia), Leila Haddad (data analyst, offer, owner Sam). We need to filter by stage and add new candidates.',
     facts: ['Priya Nair', 'Jonas Berg', 'Leila Haddad'],
   },
   {
     id: 'calculator',
+    appOk: true,
     fits: ['tool-calculator'],
     prompt: 'Make an interactive page that works out the monthly repayment on a car loan: the person enters the price, the deposit, the interest rate and the term in months, and sees the monthly payment, the total interest and the total cost. Start with a price of $32,000, a $4,000 deposit, 6.9% interest over 60 months.',
     facts: ['32,000', '6.9'],
@@ -158,6 +165,7 @@ export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
   {
     id: 'habit-app',
     use: true,
+    appOk: true,
     fits: ['tool-tracker', 'tool-calculator'],
     prompt: 'Build me a habit tracker app where I can add habits and tick them off each day of the week. Start with: Read 20 pages, Walk 8,000 steps, No phone after 22:00.',
     facts: ['Read 20 pages', 'No phone after 22:00'],
@@ -185,6 +193,24 @@ function exampleSentences(template: string): string[] {
     .replace(/<[^>]+>/g, '\n')
     .replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&#39;|&rsquo;/g, "'")
   return [...new Set(text.split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length >= 28))]
+}
+
+/** A starter's notices for the app's own states (saving off, a read-only copy, a value out of range): an app keeps them. */
+const STARTER_STATE_NOTICES = ['Saving is off:', 'This copy is read-only.', 'What you add is kept with', 'Left empty, it is Unassigned.', 'The results show again once']
+
+/**
+ * An app starter's own sentences (artifact-templates/<id>.tsx): its JSX text and string literals
+ * of 28 characters or more, without class names, comments, anything that reads as code, and
+ * its notices for the app's own states.
+ */
+function starterSentences(starter: string): string[] {
+  const file = join(TEMPLATES, `${starter}.tsx`)
+  if (!existsSync(file)) return []
+  const source = readFileSync(file, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ' ')
+    .replace(/className=(["'])[^"']*\1/g, ' ')
+  const words = [...source.matchAll(/>([^<>]+)<|(["'`])((?:(?!\2)[^\\\n]|\\.)+)\2/g)].map(m => m[1] ?? m[3] ?? '')
+  return [...new Set(words.flatMap(s => s.split(/\$?\{[^}]*\}|\n/)).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length >= 28 && !/[(){}=;<>[\]]/.test(s) && !STARTER_STATE_NOTICES.some(n => s.startsWith(n))))]
 }
 
 /** The page's text, for the facts and the leak check. */
@@ -222,28 +248,102 @@ async function allowPrompts(window: Page, until: () => boolean): Promise<number>
   return allowed
 }
 
+/** Fields a person types an entry's words into. */
+const TEXT_FIELDS = 'input:not([type]), input[type="text"], textarea'
+/** A value for an empty field of another kind, filled only when its form requires it. */
+const REQUIRED_VALUES: Record<string, string> = { number: '1', date: '2026-12-01', time: '09:00', email: 'zed.quinn@example.com', tel: '020 7946 0000', url: 'https://example.com' }
+/** The button that adds what an add form holds. */
+const SUBMIT = /^\+?\s*(?:add|save|create|submit)\b/i
+
+/**
+ * Fills an add form's empty fields as a person would: the first text field gets the entry's
+ * name, the other text fields "E2E n", and a required field of another kind a plain value.
+ */
+async function fillAddForm(scope: Locator, mark: string): Promise<void> {
+  const fields = scope.locator('input:visible, textarea:visible')
+  let texts = 0
+  for (let i = 0, n = await fields.count(); i < n; i++) {
+    const field = fields.nth(i)
+    const { type, empty, required, locked } = await field.evaluate(el => {
+      const input = el as HTMLInputElement | HTMLTextAreaElement
+      return { type: input instanceof HTMLTextAreaElement ? 'text' : input.type, empty: input.value === '', required: input.required || input.getAttribute('aria-required') === 'true', locked: input.readOnly || input.disabled }
+    })
+    if (!empty || locked) continue
+    const value = type === 'text' ? (texts++ === 0 ? mark : `E2E ${texts - 1}`) : required ? REQUIRED_VALUES[type] : undefined
+    if (value !== undefined) await field.fill(value)
+  }
+}
+
+/**
+ * The add form a click on the page's Add button opened: a form that expands, or a dialog (#551).
+ * It is the one with an empty text field that was not on screen before the click (those carry
+ * `data-e2e-shown`); its own add button is marked `data-e2e-submit`. Null when the click added
+ * the entry, or opened nothing within 5 s.
+ */
+async function openedAddForm(body: Locator, mark: string): Promise<Locator | null> {
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    const found = await body.evaluate((root, { fields, submit, mark }) => {
+      if (root.textContent?.includes(mark)) return 'added'
+      const shown = (el: Element) => (el as HTMLElement).checkVisibility()
+      const field = [...root.querySelectorAll<HTMLInputElement>(fields)].find(f => !f.hasAttribute('data-e2e-shown') && shown(f) && f.value === '')
+      if (!field) return null
+      const adds = new RegExp(submit, 'i')
+      const label = (b: Element) => (b instanceof HTMLInputElement ? b.value : b.getAttribute('aria-label') || b.textContent || '').trim()
+      // Its own button: in its dialog, else in its form, else in the nearest box around it that has one
+      for (let box: Element | null = field.closest('dialog, [role="dialog"]') ?? field.closest('form') ?? field.parentElement; box; box = box.parentElement) {
+        const buttons = [...box.querySelectorAll('button, input[type="submit"]')].filter(shown)
+        const others = buttons.filter(b => !b.hasAttribute('data-e2e-add'))
+        const button = others.filter(b => adds.test(label(b))).at(-1) ?? others.find(b => b.getAttribute('type') === 'submit') ?? buttons.find(b => b.hasAttribute('data-e2e-add'))
+        if (!button) continue
+        box.setAttribute('data-e2e-opened', '')
+        button.setAttribute('data-e2e-submit', '')
+        return 'opened'
+      }
+      return null
+    }, { fields: TEXT_FIELDS, submit: SUBMIT.source, mark })
+    if (found === 'added') return null
+    if (found === 'opened') return body.locator('[data-e2e-opened]')
+    await body.page().waitForTimeout(250)
+  }
+  return null
+}
+
+/** Allows the page's first save: it asks once, a moment after the person's click (isVisible does not wait). */
+async function allowFirstSave(window: Page): Promise<void> {
+  const question = window.getByTestId('artifact-capability-question')
+  if (await question.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) await question.getByTestId('artifact-capability-allow').click()
+  await expect(question).toHaveCount(0)
+}
+
 /**
  * Uses a tool as a person would: fills its add form, adds the entry (allowing the page to save
  * when it asks, now that the person acted) and checks the entry is still there after the page
- * is opened again, so it was saved, not only drawn.
+ * is opened again, so it was saved, not only drawn. The add form is on the page (the
+ * tool-tracker template), or the first Add button opens it (#551): a form that expands, or a
+ * dialog, which is then filled and added with its own button.
  */
 async function useTool(window: Page, id: string): Promise<void> {
   const MARK = 'Zed Quinn'
   const frame = () => window.frameLocator('[data-testid="artifact-view"] [data-artifact-html] iframe')
   await openArtifactPage(window, id)
+  const body = frame().locator('body')
   const add = frame().getByRole('button', { name: /^\+?\s*add\b/i }).first()
   await expect(add).toBeVisible({ timeout: 20_000 })
-  const form = frame().locator('form').filter({ has: add })
-  const scope = (await form.count()) ? form.first() : frame().locator('body')
-  const fields = scope.locator('input[type=text]:visible, input:not([type]):visible')
-  const count = await fields.count()
-  for (let i = 0; i < count; i++) await fields.nth(i).fill(i === 0 ? MARK : `E2E ${i}`)
+  // What is on screen before the click, so a form the click opens can be told apart
+  await body.evaluate((root, fields) => root.querySelectorAll(fields).forEach(f => (f as HTMLElement).checkVisibility() && f.setAttribute('data-e2e-shown', '')), TEXT_FIELDS)
+  await add.evaluate(el => el.setAttribute('data-e2e-add', ''))
+  const own = add.locator('xpath=ancestor::form[1]')
+  await fillAddForm((await own.count()) ? own : body, MARK)
   await add.click()
-  const question = window.getByTestId('artifact-capability-question')
-  // The first save asks once (isVisible does not wait, and the question comes a moment after the click)
-  if (await question.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) await question.getByTestId('artifact-capability-allow').click()
-  await expect(question).toHaveCount(0)
-  await expect(frame().locator('body'), 'the added entry shows').toContainText(MARK, { timeout: 15_000 })
+  await allowFirstSave(window)
+  const opened = await openedAddForm(body, MARK)
+  if (opened) {
+    await fillAddForm(opened, MARK)
+    await opened.locator('[data-e2e-submit]').click()
+    await allowFirstSave(window)
+  }
+  await expect(body, 'the added entry shows').toContainText(MARK, { timeout: 15_000 })
   await navigateAway(window)
   await openArtifactPage(window, id)
   await expect(frame().locator('body'), 'the added entry is still there when the page opens again').toContainText(MARK, { timeout: 20_000 })
@@ -282,23 +382,26 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       const artifacts = await listArtifactsViaRpc(window, ws)
       const calls = proxy.toolCalls().map(c => ({ name: c.name.replace(/^mcp__session__/, ''), args: c.arguments ?? {} }))
       // A template is read with create_artifact { template } (an earlier name such as "report" counts as its
-      // template), or as its file under docs/artifact-templates/ with a file read or a shell command, as the guide allows
+      // template), or as its file under docs/artifact-templates/ with a file read or a shell command, as the guide allows.
+      // An app's starter is read the same ways (`create_artifact { type: "app", template }`, or its .tsx file)
       const read = calls.flatMap(c => {
         if (c.name === 'create_artifact' && typeof c.args.template === 'string') return [getDesignTemplate(c.args.template)?.id ?? (c.args.template as string)]
         if (c.name === 'create_artifact' || c.name === 'write' || c.name === 'edit') return []
-        return [...JSON.stringify(c.args).matchAll(/artifact-templates[\\/]+([a-z-]+)\.html/g)].map(m => m[1]!).filter(t => getDesignTemplate(t))
+        return [...JSON.stringify(c.args).matchAll(/artifact-templates[\\/]+([a-z-]+)\.(?:html|tsx)/g)].map(m => m[1]!).filter(t => getDesignTemplate(t) || getAppStarter(t))
       })
       const artifact = artifacts[0]!
       const version = readVersionFromDisk(ws, artifact.id)
       // A tool's starting rows are the page's too: the guide has them written with write_rows, not in the HTML
       const rowsFile = join(ws.rootPath, 'artifacts', artifact.id, 'db.json')
       const rows = existsSync(rowsFile) ? readFileSync(rowsFile, 'utf8') : ''
-      const text = pageText(version.content) + ' ' + rows
+      // An app's version is its TSX module: its words and figures are in the source
+      const app = artifact.type === 'app'
+      const text = (app ? version.content : pageText(version.content)) + ' ' + rows
       // The page follows the last template read before it was written
       const chosen = read.at(-1)
-      const leaked = [...new Set(read)].filter(t => getDesignTemplate(t)).flatMap(t => exampleSentences(t)).filter(s => text.includes(s))
-      // A figure may be written 84300, or stored as a number with its unit apart (a dashboard's "value": 41, "unit": "%")
-      const plain = text.replace(/(\d),(\d)/g, '$1$2')
+      const leaked = [...new Set(read)].flatMap(t => app ? starterSentences(t) : getDesignTemplate(t) ? exampleSentences(t) : []).filter(s => text.includes(s))
+      // A figure may be written 84300 (32_000 in code), or stored as a number with its unit apart (a dashboard's "value": 41, "unit": "%")
+      const plain = text.replace(/(\d)[,_](\d)/g, '$1$2')
       const bare = (f: string) => f.replace(/(\d),(\d)/g, '$1$2').replace(/^[$£€]|%$/g, '')
       const missing = item.facts.filter(f => !text.includes(f) && !plain.includes(bare(f)))
       const dataStyle = artifact.type === 'data' ? (() => { try { return JSON.parse(version.content).style as string | undefined } catch { return undefined } })() : undefined
@@ -320,7 +423,7 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       if (artifact.type === 'data' && item.dataOk) {
         expect(DESIGN_STYLE_IDS as readonly string[], `${item.id}: a dashboard in a design style`).toContain(dataStyle)
       } else {
-        expect(artifact.type, `${item.id}: an html page`).toBe('html')
+        expect(artifact.type, `${item.id}: an html page${item.appOk ? ' or an app' : ''}`).toBe(app && item.appOk ? 'app' : 'html')
         expect(read, `${item.id}: the model read no template before writing`).not.toHaveLength(0)
         expect(item.fits, `${item.id}: read ${read.join(', ')}`).toContain(chosen)
       }

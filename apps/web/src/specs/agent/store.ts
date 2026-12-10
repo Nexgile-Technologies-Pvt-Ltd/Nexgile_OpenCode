@@ -1,0 +1,237 @@
+/**
+ * One document's agent job for the page (SAG-01 step 8), shared by the three buttons and the job panel: the newest job
+ * of the document, the instruction box of Refine with agent and Ask agent, and the sentence of a refused request.
+ *
+ * - `load()` reads the document's newest job (`GET …/agent-jobs?documentId=…&limit=1`), so a job started in another
+ *   tab, or before the page was opened, shows here too.
+ * - `start(body)` sends `POST …/agent-jobs` with an `Idempotency-Key` made for that press (the client sends it again
+ *   on a retry, and the server answers the same job). One press at a time.
+ * - While the job is not final it is read again every 2 seconds (`GET …/agent-jobs/:id`), slower after failed reads
+ *   (at most 30 s), and no more once it is final or the page closed it.
+ * - `cancel()` asks the server to stop it (the person who asked, or an Admin).
+ *
+ * The store never changes the document: the agent's answer arrives as SPC-04 suggestions through SPC-02's sync.
+ */
+import { createIdempotencyKey, type AgentJob, type AgentJobKindName, type AgentJobSelection, type CreateAgentJobBody, type PlatformClient } from '@nexgile/platform-client'
+import { agentProblem, isActive, type AgentProblem } from './model'
+
+export const POLL_MS = 2000
+export const POLL_MAX_MS = 30_000
+/** How many of the document's newest jobs a store of some kinds looks through. */
+export const KINDS_LOOKBACK = 20
+
+/** A refine waiting for its instruction: Refine with agent (no passage) or Ask agent (the selected passage). */
+export interface Composing {
+  selection: AgentJobSelection | null
+}
+
+export interface AgentJobState {
+  /** The document's newest job; null when it has none; undefined until the first read answered. */
+  job: AgentJob | null | undefined
+  composing: Composing | null
+  /** A create or cancel is on its way. */
+  busy: boolean
+  problem: AgentProblem | null
+  /** Increases when the job becomes final (the panel reads the run's suggestions again). */
+  finishedVersion: number
+}
+
+export interface AgentJobStoreOptions {
+  client: Pick<PlatformClient, 'call'>
+  orgId: string
+  projectId: string
+  documentId: string
+  /**
+   * SAG-08: only jobs of these kinds (the Analyze tab's store reads the document's newest analysis, among its last 20
+   * jobs); the job is read whole once (`GET`, with its report), since the list leaves the report out.
+   */
+  kinds?: readonly AgentJobKindName[]
+  pollMs?: number
+  setTimer?: (fn: () => void, ms: number) => unknown
+  clearTimer?: (handle: unknown) => void
+  newKey?: () => string
+}
+
+export interface AgentJobStore {
+  snapshot(): AgentJobState
+  subscribe(listener: () => void): () => void
+  load(): Promise<void>
+  start(body: Omit<CreateAgentJobBody, 'selection'> & { selection?: AgentJobSelection | undefined }): Promise<boolean>
+  compose(c: Composing): void
+  closeComposer(): void
+  cancel(): Promise<void>
+  /** Shows a sentence without a request (a passage too long for Ask agent). */
+  showProblem(problem: AgentProblem | null): void
+  stop(): void
+}
+
+export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
+  const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
+  const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
+  const pollMs = o.pollMs ?? POLL_MS
+  const newKey = o.newKey ?? createIdempotencyKey
+  const listeners = new Set<() => void>()
+  let state: AgentJobState = { job: undefined, composing: null, busy: false, problem: null, finishedVersion: 0 }
+  let timer: unknown = null
+  let delay = pollMs
+  let stopped = false
+  // a read that started before a newer job arrived must not put the older one back
+  let generation = 0
+
+  const set = (patch: Partial<AgentJobState>) => {
+    state = { ...state, ...patch }
+    for (const listener of [...listeners]) listener()
+  }
+
+  const params = { orgId: o.orgId, projectId: o.projectId }
+
+  const unschedule = () => {
+    if (timer !== null) clearTimer(timer)
+    timer = null
+  }
+
+  const schedule = () => {
+    unschedule()
+    if (stopped || !isActive(state.job ?? null)) return
+    timer = setTimer(() => {
+      timer = null
+      void poll()
+    }, delay)
+  }
+
+  /** A newer answer for the job shown (never an older job over a newer one). */
+  const accept = (job: AgentJob | null) => {
+    const before = state.job
+    if (before && job && before.id !== job.id && Date.parse(job.createdAt) < Date.parse(before.createdAt)) return
+    const finished = before !== undefined && before !== null && job !== null && before.id === job.id && isActive(before) && !isActive(job)
+    set({ job, ...(finished ? { finishedVersion: state.finishedVersion + 1 } : {}) })
+  }
+
+  const poll = async () => {
+    const job = state.job
+    if (stopped || !job || !isActive(job)) return
+    const gen = generation
+    try {
+      const answer = await o.client.call('specs.agentJobs.get', { params: { orgId: o.orgId, jobId: job.id } })
+      if (stopped || gen !== generation) return
+      delay = pollMs
+      accept(answer.job)
+    } catch (error) {
+      if (stopped || gen !== generation) return
+      const problem = agentProblem(error)
+      // the job (or access to its project) is gone: nothing more to read
+      if (problem.key === 'specs.agent.errors.gone' || problem.key === 'specs.agent.errors.forbidden') {
+        set({ job: null, problem })
+        return
+      }
+      delay = Math.min(delay * 2, POLL_MAX_MS)
+    }
+    schedule()
+  }
+
+  return {
+    snapshot: () => state,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+
+    async load() {
+      const gen = ++generation
+      try {
+        const page = await o.client.call('specs.agentJobs.list', { params, query: { documentId: o.documentId, limit: o.kinds ? KINDS_LOOKBACK : 1 } })
+        if (stopped || gen !== generation) return
+        let job = (o.kinds ? page.jobs.find((j) => (o.kinds as readonly string[]).includes(j.kind)) : page.jobs[0]) ?? null
+        if (job && o.kinds && job.result === undefined) {
+          job = (await o.client.call('specs.agentJobs.get', { params: { orgId: o.orgId, jobId: job.id } })).job
+          if (stopped || gen !== generation) return
+        }
+        accept(job)
+      } catch (error) {
+        if (stopped || gen !== generation) return
+        if (state.job === undefined) set({ job: null })
+        const problem = agentProblem(error)
+        if (!problem.silent) set({ problem })
+      }
+      delay = pollMs
+      schedule()
+    },
+
+    async start(body) {
+      if (state.busy || stopped) return false
+      set({ busy: true, problem: null })
+      const key = newKey()
+      try {
+        const answer = await o.client.call('specs.agentJobs.create', { params, body: body as CreateAgentJobBody }, { idempotencyKey: key })
+        if (stopped) return false
+        generation++
+        delay = pollMs
+        set({ job: answer.job, composing: null, busy: false })
+        schedule()
+        return true
+      } catch (error) {
+        if (stopped) return false
+        const problem = agentProblem(error)
+        set({ busy: false, problem: problem.silent ? null : problem })
+        return false
+      }
+    },
+
+    compose(c) {
+      set({ composing: c, problem: null })
+    },
+    closeComposer() {
+      set({ composing: null })
+    },
+
+    async cancel() {
+      const job = state.job
+      if (!job || !isActive(job) || state.busy || stopped) return
+      set({ busy: true, problem: null })
+      try {
+        const answer = await o.client.call('specs.agentJobs.cancel', { params: { orgId: o.orgId, jobId: job.id } })
+        if (stopped) return
+        set({ busy: false })
+        accept(answer.job)
+        schedule()
+      } catch (error) {
+        if (stopped) return
+        const problem = agentProblem(error)
+        set({ busy: false, problem: problem.silent ? null : problem })
+      }
+    },
+
+    showProblem(problem) {
+      set({ problem })
+    },
+
+    stop() {
+      stopped = true
+      unschedule()
+      listeners.clear()
+    },
+  }
+}
+
+const stores = new Map<string, AgentJobStore>()
+
+/**
+ * The page's store of one document (the buttons and the panel share it); read once when made. `kinds`: a store of
+ * those kinds only (SAG-08's Analyze tab), kept apart from the document's store of every kind.
+ */
+export function agentJobStoreFor(client: Pick<PlatformClient, 'call'>, ctx: { orgId: string; projectId: string; documentId: string }, kinds?: readonly AgentJobKindName[]): AgentJobStore {
+  const key = `${ctx.orgId}:${ctx.documentId}${kinds ? `:${kinds.join(',')}` : ''}`
+  let store = stores.get(key)
+  if (!store) {
+    store = createAgentJobStore({ client, orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, ...(kinds ? { kinds } : {}) })
+    stores.set(key, store)
+    void store.load()
+  }
+  return store
+}
+
+/** Stops and forgets every store (hot reload, tests). */
+export function resetAgentJobStores(): void {
+  for (const store of stores.values()) store.stop()
+  stores.clear()
+}

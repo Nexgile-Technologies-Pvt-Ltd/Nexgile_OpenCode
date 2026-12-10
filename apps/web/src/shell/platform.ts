@@ -14,12 +14,24 @@
  * - A 403 `org_suspended` (OPS-13: an operator suspended the organisation while the page was open) goes to the
  *   session too, which reads `GET /api/v1/me` again; the membership then says `suspended` and `OrgRoute` shows the
  *   suspension page.
+ * - A 403 `legal_not_accepted` (OPS-14: the terms, acceptable use policy and privacy notice must be accepted first, at
+ *   the first sign-in or after a version that asks for it) goes to the session, which shows the acceptance screen.
+ * - A 403 `sso_required` (PLT-18: the organisation asks its members to sign in through its own identity provider)
+ *   goes to the session with its `details.signInUrl` (`/api/v1/auth/sso/<slug>?returnTo=…`): the tab shows
+ *   `web.signIn.ssoRequired`, then signs in there and comes back to the same page.
+ * - Every other answer of 400 or more is the client's error handler's (OPS-09): its request id (the body's `requestId`,
+ *   else the `X-Request-Id` header, as `PlatformApiError` reads it) becomes the tab's last one (`last-request-id.ts`),
+ *   which the Help menu's "Report a problem" puts in its draft. A 401 keeps none: the session handles it.
  */
 import { createPlatformClient, type PlatformClient } from '@nexgile/platform-client'
+import { rememberRequestId } from './last-request-id'
 import { safeReturnTo } from './return-to'
+import { withTraceparent } from './traceparent'
 
 /** The path every `details.signInUrl` of `reauth_required` starts with (PLT-03). */
 const SIGN_IN_ROUTE = '/api/v1/auth/sign-in'
+/** The path every `details.signInUrl` of `sso_required` starts with (PLT-18's `sso.auth.start`). */
+const SSO_SIGN_IN_ROUTE = '/api/v1/auth/sso/'
 
 /**
  * The `signInUrl` of a `reauth_required` answer when it is the platform's own sign-in path
@@ -32,14 +44,36 @@ export function reauthSignInUrl(details: unknown): string | null {
   return url === SIGN_IN_ROUTE || url.startsWith(`${SIGN_IN_ROUTE}?`) ? url : null
 }
 
-/** The `error.code` of an answer's body (read from a copy), or null. */
-async function errorCodeOf(res: Response): Promise<string | null> {
+/**
+ * The `signInUrl` of a `sso_required` answer when it is the platform's own start of a sign-in through an
+ * organisation's provider (`/api/v1/auth/sso/<slug>…` on this origin, safe by the `returnTo` rule), else null.
+ */
+export function ssoSignInUrl(details: unknown): string | null {
+  const url = (details as { signInUrl?: unknown } | null | undefined)?.signInUrl
+  if (typeof url !== 'string' || safeReturnTo(url) !== url) return null
+  return url.startsWith(SSO_SIGN_IN_ROUTE) && url.length > SSO_SIGN_IN_ROUTE.length ? url : null
+}
+
+/** The `error.code` and `error.details` of an answer's body (read from a copy), or null. */
+async function errorOf(res: Response): Promise<{ code: string; details: unknown } | null> {
   try {
-    const body = (await res.clone().json()) as { error?: { code?: unknown } }
-    return typeof body?.error?.code === 'string' ? body.error.code : null
+    const body = (await res.clone().json()) as { error?: { code?: unknown; details?: unknown } }
+    return typeof body?.error?.code === 'string' ? { code: body.error.code, details: body.error.details } : null
   } catch {
     return null
   }
+}
+
+/** The request id of a failed answer: its body's `error.requestId` (read from a copy), else its `X-Request-Id`. */
+async function requestIdOfAnswer(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.clone().json()) as { error?: { requestId?: unknown } }
+    const id = body?.error?.requestId
+    if (typeof id === 'string' && id) return id
+  } catch {
+    // Not JSON (a proxy's error page): the header may still have it
+  }
+  return res.headers.get('x-request-id')
 }
 
 /** Reads a 401's error body (a copy of it) and returns the sign-in address of `reauth_required`. */
@@ -60,6 +94,10 @@ export interface WebPlatformClientOptions {
   onUnauthorized(reauthUrl: string | null): void
   /** Called on every 403 `org_suspended` (OPS-13). */
   onOrgSuspended?(): void
+  /** Called on every 403 `sso_required` (PLT-18) with its checked sign-in address. */
+  onSsoRequired?(signInUrl: string): void
+  /** Called on every 403 `legal_not_accepted` (OPS-14). */
+  onLegalNotAccepted?(): void
   /** Tests pass their own. */
   fetch?: FetchLike
 }
@@ -76,9 +114,20 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     auth: { type: 'cookie' },
     clientName: 'web',
     fetch: (async (url: string, init: RequestInit) => {
-      const res = await baseFetch(url, init)
+      // OPS-04: every call starts a trace that platform-api continues (traceparent.ts)
+      const res = await baseFetch(url, withTraceparent(init))
+      // Before the page sees the error, so "Report a problem" already carries its id
+      if (res.status >= 400 && res.status !== 401) rememberRequestId(await requestIdOfAnswer(res))
       if (res.status === 401) reauth = await reauthOf(res)
-      else if (res.status === 403 && options.onOrgSuspended && (await errorCodeOf(res)) === 'org_suspended') options.onOrgSuspended()
+      else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted)) {
+        const error = await errorOf(res)
+        if (error?.code === 'org_suspended') options.onOrgSuspended?.()
+        else if (error?.code === 'legal_not_accepted') options.onLegalNotAccepted?.()
+        else if (error?.code === 'sso_required') {
+          const url = ssoSignInUrl(error.details)
+          if (url) options.onSsoRequired?.(url)
+        }
+      }
       return res
     }) as typeof fetch,
     onUnauthorized: () => {
@@ -91,6 +140,8 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
 
 let unauthorizedHandler: (reauthUrl: string | null) => void = () => {}
 let orgSuspendedHandler: () => void = () => {}
+let ssoRequiredHandler: (signInUrl: string) => void = () => {}
+let legalNotAcceptedHandler: () => void = () => {}
 
 /** `session.ts` installs what a 401 does (one handler for the tab). */
 export function setUnauthorizedHandler(handler: (reauthUrl: string | null) => void): void {
@@ -102,5 +153,20 @@ export function setOrgSuspendedHandler(handler: () => void): void {
   orgSuspendedHandler = handler
 }
 
+/** `session.ts` installs what a 403 `sso_required` does (PLT-18). */
+export function setSsoRequiredHandler(handler: (signInUrl: string) => void): void {
+  ssoRequiredHandler = handler
+}
+
+/** `session.ts` installs what a 403 `legal_not_accepted` does (OPS-14). */
+export function setLegalNotAcceptedHandler(handler: () => void): void {
+  legalNotAcceptedHandler = handler
+}
+
 /** The tab's client. */
-export const platform: PlatformClient = createWebPlatformClient({ onUnauthorized: url => unauthorizedHandler(url), onOrgSuspended: () => orgSuspendedHandler() })
+export const platform: PlatformClient = createWebPlatformClient({
+  onUnauthorized: url => unauthorizedHandler(url),
+  onOrgSuspended: () => orgSuspendedHandler(),
+  onSsoRequired: url => ssoRequiredHandler(url),
+  onLegalNotAccepted: () => legalNotAcceptedHandler(),
+})

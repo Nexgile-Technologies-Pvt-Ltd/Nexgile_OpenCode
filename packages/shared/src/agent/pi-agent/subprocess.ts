@@ -10,11 +10,8 @@ import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { getProxyEnvVars } from '../../config/proxy-env.ts'
-import { getExtraCommandEnv } from '../extra-env.ts'
-import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../../sandbox/command-env.ts'
-import { isSandboxForced } from '../../sandbox/settings.ts'
 import { wrapChildCommand } from '../../utils/child-command-wrapper.ts'
+import { bunStartFlags } from '../../utils/bun-start-flags.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
@@ -33,7 +30,10 @@ import { describeRunToolScript, RUN_TOOL_SCRIPT_INPUT_SCHEMA, type ScriptTool } 
 import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
-import { PiAgent } from '../pi-agent.ts'
+import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
+import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, type AgentKeyGrant } from '../key-broker.ts'
+import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
+import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
 
 /**
  * Look up the bound project (if any) and return a snapshot for system-prompt injection.
@@ -103,8 +103,23 @@ export async function ensureSubprocess(this: PiAgent): Promise<void> {
     await this.subprocessReady;
     return;
   }
+  // A start already under way: wait for it. spawnSubprocess sets `subprocess` only after its
+  // awaits (credentials, provider env), so a second caller in that time started a second process:
+  // the chat's emoji reaction asks the session's agent just as its turn starts (#561), and the
+  // turn's prompt and the reaction went to two processes, one of them left running. (Checked
+  // after the process exists: the start's own requests once it is ready come back here.)
+  if (this.subprocessStarting) {
+    await this.subprocessStarting;
+    return;
+  }
 
-  await this.spawnSubprocess();
+  const starting = this.spawnSubprocess();
+  this.subprocessStarting = starting;
+  try {
+    await starting;
+  } finally {
+    if (this.subprocessStarting === starting) this.subprocessStarting = null;
+  }
 }
 
 /**
@@ -144,6 +159,9 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   if (interceptorPath) {
     args.unshift('--require', interceptorPath);
   }
+  // The subprocess starts in the session's folder (a checkout an agent writes): Bun must not read its bunfig.toml
+  // (a preload would run outside the sandbox, with the session's credentials) nor its .env (RUN-21)
+  args.unshift(...bunStartFlags(nodePath));
 
   // Resolve credentials before spawning so we can derive AWS env vars
   // from the same fetch that produces piAuth (single source of truth).
@@ -163,41 +181,83 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   // Retrieve auth credentials for the subprocess.
   // Custom endpoint mode must NOT fall back to global API keys — keyless local endpoints
   // are valid, and non-local endpoints should fail explicitly instead of using unrelated creds.
-  const piAuth = await this.getPiAuth();
+  // Neither may a connection of another provider: the legacy key is an Anthropic key.
+  let piAuth = await this.getPiAuth();
   const isCustomEndpointMode = !!runtime.customEndpoint;
-  const legacyApiKey = (!piAuth && !isCustomEndpointMode) ? await this.getApiKey() : undefined;
+  const mayUseLegacyKey = !runtime.piAuthProvider || runtime.piAuthProvider === 'anthropic';
+  let legacyApiKey = (!piAuth && !isCustomEndpointMode && mayUseLegacyKey) ? await this.getApiKey() : undefined;
   if (isCustomEndpointMode && !piAuth) {
     this.debug('Custom endpoint mode: no provider credential configured, sending empty API key');
+  }
+
+  // RUN-20: in the cloud runner the subprocess never holds the provider key. It gets a token for this session and the
+  // runner's key proxy address; its network interceptor sends the provider's requests there, and the proxy puts the
+  // key in place of the token. A credential the proxy cannot stand in for (a sign-in, Google credentials that sign
+  // each request) is refused before anything starts.
+  // RUN-23: Bedrock's AWS SDK does not go through the interceptor: its endpoint becomes the proxy's address for the
+  // connection's runtime endpoint (sent as the VPC endpoint the Pi server registers), and access keys become the
+  // token as access key id with a placeholder secret; the proxy signs each request again with the real keys.
+  const connectionOptions: ProviderOptions | undefined = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.providerOptions : undefined;
+  const bedrockEndpoint = runtime.piAuthProvider === 'amazon-bedrock'
+    ? bedrockRuntimeEndpoint(connectionOptions?.bedrock, piAuth?.credential.type === 'iam' ? piAuth.credential.region : undefined)
+    : null;
+  let keyGrant: AgentKeyGrant | null;
+  let providerOptions = connectionOptions;
+  try {
+    keyGrant = await grantProviderKey.call(this, {
+      sessionId,
+      piProvider: runtime.piAuthProvider,
+      baseUrl: bedrockEndpoint?.url ?? runtime.baseUrl,
+      hasCredential: !!piAuth || !!legacyApiKey,
+      interceptor: !!interceptorPath,
+    });
+    if (keyGrant && bedrockEndpoint) {
+      const proxied = keyGrant.proxied(bedrockEndpoint.url);
+      if (!proxied) {
+        keyGrant.revoke();
+        throw new KeyBrokerRefusal('The cloud could not route this Amazon Bedrock connection through the runner\'s key proxy.');
+      }
+      providerOptions = { ...connectionOptions, bedrock: { ...connectionOptions?.bedrock, region: bedrockEndpoint.region, vpcEndpoint: proxied.replace(/\/+$/, '') } };
+    }
+  } catch (error) {
+    this.subprocessReadyReject?.(error instanceof Error ? error : new Error(String(error)));
+    throw error;
+  }
+  if (keyGrant) {
+    if (piAuth?.credential.type === 'api_key') piAuth = { ...piAuth, credential: { type: 'api_key', key: keyGrant.token } };
+    if (piAuth?.credential.type === 'iam') {
+      const { region } = piAuth.credential;
+      piAuth = { ...piAuth, credential: { type: 'iam', accessKeyId: keyGrant.token, secretAccessKey: KEY_PROXY_PLACEHOLDER_AWS_SECRET, ...(region ? { region } : {}) } };
+    }
+    if (legacyApiKey) legacyApiKey = keyGrant.token;
   }
 
   // Derive AWS env vars from the piAuth credential (single fetch, no race).
   const awsEnv = this.buildAwsEnv(piAuth, runtime);
   const providerEnv = await this.buildProviderEnv(runtime);
+  const env = buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir });
+  if (keyGrant) Object.assign(env, keyProxyEnv(env, keyGrant));
 
   // Spawn the subprocess (through the cloud runner's process limits for the agent when it set them, RUN-09 and RUN-16)
   const launch = wrapChildCommand(nodePath, args, 'agent');
-  const child = spawn(launch.command, launch.args, {
-    cwd,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    env: {
-      // Without the runner's variables and the AI connections' credentials in the cloud (RUN-16); as is on the desktop
-      ...withoutDeniedEnv(process.env),
-      ...getProxyEnvVars(),
-      // The cloud runner's workspace secrets (RUN-04); empty on the desktop
-      ...getExtraCommandEnv(),
-      ...this.config.envOverrides,
-      ...awsEnv,
-      ...providerEnv,
-      // RUN-16: the subprocess needs the connection's provider variables, its Bash commands must not get them
-      ...(isSandboxForced() ? { [COMMAND_ENV_DENY_ENV]: [...Object.keys(awsEnv), ...Object.keys(providerEnv)].join(',') } : {}),
-      // Pass session dir for cross-process toolMetadataStore
-      ...(sessionDir ? { NEXGILE_SESSION_DIR: sessionDir } : {}),
-      // Propagate debug mode
-      NEXGILE_DEBUG: (process.argv.includes('--debug') || process.env.NEXGILE_DEBUG === '1') ? '1' : '0',
-    },
-  });
+  let child: ReturnType<typeof spawn>;
+  try {
+    child = spawn(launch.command, launch.args, {
+      cwd,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env,
+    });
+  } catch (error) {
+    keyGrant?.revoke();
+    throw error;
+  }
 
   this.subprocess = child;
+  // The token dies with the process
+  if (keyGrant) {
+    child.once('exit', () => keyGrant.revoke());
+    child.once('error', () => keyGrant.revoke());
+  }
 
   // Set up readline for JSONL parsing from stdout
   this.readline = createInterface({
@@ -259,12 +319,14 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     providerType: this.config.providerType,
     authType: this.config.authType,
     workspaceId: this.config.workspace.id,
+    // The only provider the session may authenticate, also without piAuth (`environment` auth).
+    piAuthProvider: runtime.piAuthProvider,
     piAuth,
     baseUrl: runtime.baseUrl,
     customEndpoint: runtime.customEndpoint,
     customModels: runtime.customModels,
     // Provider-specific options (PRV-02): applied to each request by the subprocess
-    providerOptions: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.providerOptions : undefined,
+    providerOptions,
     // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info
     modelSettings: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined,
     autoCompactWindow: this.config.autoCompactWindow,
@@ -396,4 +458,48 @@ export function syncProxyTools(this: PiAgent): void {
   this.send({ type: 'register_tools', tools, disabledTools });
   this.sentProxyTools = json;
   this.debug(`Sent ${tools.length} proxy tools to the subprocess`);
+}
+
+/**
+ * RUN-20: the key proxy grant for this subprocess, or null without a broker (the desktop) or without a credential to
+ * keep out (a keyless endpoint). Throws `KeyBrokerRefusal` when the connection cannot be used that way.
+ */
+async function grantProviderKey(this: PiAgent, opts: {
+  sessionId: string;
+  piProvider?: string;
+  baseUrl?: string;
+  hasCredential: boolean;
+  interceptor: boolean;
+}): Promise<AgentKeyGrant | null> {
+  const broker = getAgentKeyBroker();
+  if (!broker || !opts.hasCredential) return null;
+  const slug = this.config.connectionSlug;
+  if (!slug) throw new KeyBrokerRefusal('The cloud runs agents only with an AI connection whose key it holds.');
+  // Without the interceptor nothing would send the provider's requests to the proxy
+  if (!opts.interceptor) throw new KeyBrokerRefusal('The cloud cannot start this agent: its network interceptor, which sends provider requests through the key proxy, is missing.');
+  const grant = await broker.grant({
+    sessionId: opts.sessionId,
+    connectionSlug: slug,
+    backend: 'pi',
+    ...(opts.piProvider ? { piProvider: opts.piProvider } : {}),
+    ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
+    pid: () => this.subprocess?.pid,
+  });
+  if (grant) this.debug(`Provider key held by the runner's key proxy (${grant.hosts.length} host(s))`);
+  return grant;
+}
+
+/**
+ * The subprocess's variables for the proxy: its address, the hosts it stands for, and loopback kept off any HTTP proxy.
+ * Its Bash commands do not get the two proxy variables (`COMMAND_ENV_DENY_ENV`): a command has no use for the address.
+ */
+export function keyProxyEnv(env: NodeJS.ProcessEnv, grant: Pick<AgentKeyGrant, 'proxyUrl' | 'hosts'>): Record<string, string> {
+  const list = (value: string | undefined, add: string[]) => [...new Set([...(value ?? '').split(',').map(s => s.trim()).filter(Boolean), ...add])].join(',');
+  return {
+    [KEY_PROXY_URL_ENV]: grant.proxyUrl,
+    [KEY_PROXY_HOSTS_ENV]: grant.hosts.join(','),
+    NO_PROXY: list(env.NO_PROXY, ['127.0.0.1', 'localhost']),
+    no_proxy: list(env.no_proxy ?? env.NO_PROXY, ['127.0.0.1', 'localhost']),
+    [COMMAND_ENV_DENY_ENV]: list(env[COMMAND_ENV_DENY_ENV], [KEY_PROXY_URL_ENV, KEY_PROXY_HOSTS_ENV]),
+  };
 }

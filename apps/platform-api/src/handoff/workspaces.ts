@@ -1,0 +1,73 @@
+/**
+ * Where a cloud run may run (HND-02 steps 8 and 9): a person's interactive workspaces that they may work in (its owner
+ * or an editor; a viewer only reads, and an editor who became an organisation viewer counts as one) and that hold a
+ * repository connected to the project, and the one they used most recently (where they ran last, else the one active
+ * last). The Run in cloud dialog offers them (`specs.cloudRuns.options`); `startCloudTask` takes the most recent one
+ * when an automation names no workspace.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { OrgRole, WorkspaceRole } from '@nexgile/platform-client'
+import { effectiveRole } from '../modules/runners/access.ts'
+import { uuidArray } from '../specs/work-items/rules.ts'
+
+export interface ProjectRepository {
+  id: string
+  fullName: string
+  defaultBranch: string | null
+}
+
+export interface RunnableWorkspace {
+  id: string
+  name: string
+  state: string
+  /** The project's repositories the workspace holds, in the workspace's order. */
+  repositories: string[]
+  lastRun: Date | null
+  lastActive: Date | null
+}
+
+interface WorkspaceRow extends Omit<RunnableWorkspace, 'repositories'> {
+  role: WorkspaceRole | null
+  orgRole: OrgRole | null
+  repositories: string[] | null
+}
+
+/** The repositories connected to the project (not removed), oldest connection first. */
+export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ProjectRepository[]> {
+  return tx.named('handoff.options.repositories')<ProjectRepository>`
+    select r.id, r.full_name as "fullName", r.default_branch as "defaultBranch"
+    from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
+    order by c.created_at, c.id limit 100`
+}
+
+/**
+ * `userId`'s workspaces they may work in that hold one of `repositoryIds`, oldest first (`onlyId`: that workspace
+ * only). An unknown, deleted or `specs_agent` workspace, or one they are not on, is left out.
+ */
+export async function runnableWorkspaces(tx: OrgTx, userId: string, repositoryIds: readonly string[], onlyId?: string): Promise<RunnableWorkspace[]> {
+  if (repositoryIds.length === 0) return []
+  const rows = await tx.named('handoff.options.workspaces')<WorkspaceRow>`
+    select w.id, w.name, w.state, a.role, m.role as "orgRole", w.last_active_at as "lastActive",
+      array(select wr.repository_id::text from workspace_repositories wr
+            where wr.org_id = w.org_id and wr.workspace_id = w.id and wr.repository_id = any(${uuidArray(repositoryIds)}::uuid[]) order by wr.position) as repositories,
+      (select max(x.created_at) from work_item_runs x where x.org_id = w.org_id and x.workspace_id = w.id and x.requested_by = ${userId}) as "lastRun"
+    from workspaces w
+      join workspace_access a on a.workspace_id = w.id and a.user_id = ${userId}
+      join memberships m on m.org_id = w.org_id and m.user_id = ${userId}
+    where w.org_id = ${tx.orgId} and w.kind = 'interactive' and w.state not in ('deleted', 'deleting') and w.desired_state <> 'deleted'
+      and (${onlyId ?? null}::uuid is null or w.id = ${onlyId ?? null}::uuid)
+    order by w.created_at, w.id limit 500`
+  return rows
+    .filter((w) => {
+      const role = effectiveRole(w.role, w.orgRole)
+      return (role === 'owner' || role === 'editor') && (w.repositories?.length ?? 0) > 0
+    })
+    .map((w) => ({ id: w.id, name: w.name, state: w.state, repositories: w.repositories ?? [], lastRun: w.lastRun, lastActive: w.lastActive }))
+}
+
+/** The workspace used most recently: where the person ran last, else the one active last; null for none. */
+export function mostRecentlyUsed<T extends Pick<RunnableWorkspace, 'lastRun' | 'lastActive'>>(workspaces: readonly T[]): T | null {
+  const ranked = [...workspaces].sort((a, b) => (b.lastRun?.getTime() ?? 0) - (a.lastRun?.getTime() ?? 0) || (b.lastActive?.getTime() ?? 0) - (a.lastActive?.getTime() ?? 0))
+  return ranked[0] ?? null
+}

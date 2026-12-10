@@ -10,7 +10,7 @@
  *
  * Only what exists is returned, resolved; nothing when the folder is in no repository or `.git` is unreadable.
  */
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 function real(path: string): string {
@@ -83,4 +83,42 @@ export function gitWriteFolders(cwd: string): string[] {
   }
   const within = (path: string) => path === top || path.startsWith(`${top}${sep}`)
   return [...new Set(folders)].filter(path => !within(path))
+}
+
+/**
+ * The repository's git folder for `cwd` (`.git` of a checkout, or the `commondir` of a linked worktree's git folder),
+ * or null. RUN-21 lists the repository's linked worktrees from it.
+ */
+export function commonGitDir(cwd: string): string | null {
+  const dotGit = findDotGit(real(cwd))
+  if (!dotGit) return null
+  if (isDirectory(dotGit)) return real(dotGit)
+  const gitDir = gitdirOf(dotGit)
+  if (!gitDir || !isDirectory(gitDir)) return null
+  const common = commonDirOf(gitDir)
+  return common && isDirectory(common) ? common : gitDir
+}
+
+/**
+ * The folders of a repository's linked worktrees, as `<common>/worktrees/<name>/gitdir` names them (each names the
+ * worktree's `.git` file), resolved; at most `max`, only those that exist. Nothing is checked here: the names are the
+ * repository's own to write, so a caller binds them only after its own checks (RUN-21).
+ */
+export function linkedWorktreeFolders(commonDir: string, max = 256): string[] {
+  const out: string[] = []
+  let names: string[] = []
+  try {
+    names = readdirSync(join(commonDir, 'worktrees'))
+  } catch {
+    return out
+  }
+  for (const name of names.slice(0, max)) {
+    try {
+      const target = readFileSync(join(commonDir, 'worktrees', name, 'gitdir'), 'utf8').trim()
+      if (!target) continue
+      const folder = dirname(isAbsolute(target) ? target : resolve(commonDir, 'worktrees', name, target))
+      if (isDirectory(folder)) out.push(real(folder))
+    } catch { /* an unreadable entry: git skips it too */ }
+  }
+  return [...new Set(out)]
 }

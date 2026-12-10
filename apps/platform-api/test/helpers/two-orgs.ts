@@ -22,7 +22,21 @@ import { platformTestDb, type PlatformTestDb } from './platform-db.ts'
 import { authHeaders, signIn, testAppFetch, type FetchLike, type SignedIn } from './sign-in.ts'
 import { checkGuardedValues, describeGuard, guardText } from './secret-guard.ts'
 import { buildTestApp, type TestApp } from './test-app.ts'
-import { registerSpecsResolvers } from '../../src/specs/authz.ts'
+import { authorizeSpecs, registerSpecsResolvers } from '../../src/specs/authz.ts'
+import { registerCommentResolvers } from '../../src/specs/comments.ts'
+import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
+import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
+import { registerAgentChatResolver } from '../../src/specs/agent-chat/handlers.ts'
+import { registerKnowledgeResolvers } from '../../src/knowledge/authz.ts'
+import { registerDriftResolver } from '../../src/drift/routes.ts'
+import { registerFeedbackResolvers } from '../../src/feedback/authz.ts'
+import { registerAutomationResolvers } from '../../src/automations/authz.ts'
+import { registerCloudRunResolver } from '../../src/handoff/handlers.ts'
+import { registerSpecAttachmentHooks } from '../../src/modules/storage/classes.ts'
+import { registerAttachmentResolver, specAttachmentHooks } from '../../src/specs/attachments.ts'
+import { registerWorkItemResolver } from '../../src/specs/work-items/records.ts'
+import { registerVersionResolver } from '../../src/specs/versions/store.ts'
+import { registerExportResolver, registerImportResolver } from '../../src/specs/repo-sync/store.ts'
 import { TestWorkspaces } from './test-workspace-grants.ts'
 
 export const BASE = 'http://localhost:8080'
@@ -102,6 +116,33 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   const workspaces = new TestWorkspaces()
   // SPC-01: the spec_project, spec and spec_document resolvers, as the service registers them in defaultResourceGrants
   registerSpecsResolvers(workspaces.grants)
+  // SPC-04: the spec_suggestion resolver
+  registerSuggestionResolver(workspaces.grants)
+  // SAG-01: the spec_agent_job resolver
+  registerAgentJobResolver(workspaces.grants)
+  // SAG-09: the spec_agent_chat resolver
+  registerAgentChatResolver(workspaces.grants)
+  // SAG-02: knowledge files, a project's files and the organisation's files
+  registerKnowledgeResolvers(workspaces.grants)
+  // SAG-06: the spec_drift_check resolver
+  registerDriftResolver(workspaces.grants)
+  registerFeedbackResolvers(workspaces.grants)
+  // SAG-04: a project's automations, an automation and a run
+  registerAutomationResolvers(workspaces.grants)
+  // SPC-05: the spec_comment_thread and spec_comment resolvers
+  registerCommentResolvers(workspaces.grants)
+  // SPC-10: the spec_work_item resolver
+  registerWorkItemResolver(workspaces.grants)
+  // SPC-06: the spec_document_version resolver
+  registerVersionResolver(workspaces.grants)
+  // SPC-13: the spec_export resolver
+  registerExportResolver(workspaces.grants)
+  registerImportResolver(workspaces.grants)
+  // HND-02: the work_item_run resolver
+  registerCloudRunResolver(workspaces.grants)
+  // SPC-17: the spec_attachment resolver, and the storage class's rules for its objects (decided through this registry)
+  registerAttachmentResolver(workspaces.grants)
+  registerSpecAttachmentHooks(specAttachmentHooks((tx, actor, action, target) => authorizeSpecs(tx, actor, action, target, workspaces.grants)))
   const auditLog = createCapturingLogger({ env: 'test', version: 'test' })
   // The log guard (PLT-09) searches every log line and answer of the world.
   const answers: string[] = []

@@ -95,6 +95,14 @@ run "certificate_outside_the_zone_is_refused" {
   expect_failures = [var.certificate_names]
 }
 
+run "cdn_name_outside_certificate_names_is_refused" {
+  command = plan
+  variables {
+    cdn_certificate_names = ["frames.staging.example.com"]
+  }
+  expect_failures = [var.cdn_certificate_names]
+}
+
 run "zone_with_trailing_dot_is_refused" {
   command = plan
   variables {

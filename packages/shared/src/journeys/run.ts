@@ -19,6 +19,12 @@
  * one the project's Playwright has not installed is "not checked", never failed), and keeps proof
  * of every journey, passed or failed: its final screenshot, trace and video, in the run's folder.
  *
+ * In the cloud (RUN-18) the rerun runs in the runner's sandbox, as every command the engine starts does (RUN-16's
+ * launcher): Playwright Test runs the project's own code, so it gets the chat's sandbox, without the runner's
+ * variables, with the run's folder writable and the sandbox's egress proxy as its browsers' only way out
+ * (`JOURNEY_PROXY_VARIABLE`; Playwright's browsers never read `HTTPS_PROXY`). With the forced mode on and no
+ * launcher it does not run. The desktop sets neither, so its reruns are unchanged.
+ *
  * Node-only. Every text that leaves is scrubbed of the account values the run was given.
  */
 
@@ -30,6 +36,8 @@ import { ACCOUNT_FIELDS, nameSegment, parseSecretRef, type AccountField, type Br
 import { browserProjectApprovalState, readBrowserProjectFile } from '../config/browser-project-approval.ts'
 import { redactFilledValues, resolveAccountValue } from '../config/browser-test-accounts.ts'
 import { resolveEnvironmentNetwork, type EnvironmentNetwork } from '../config/browser-environment-network.ts'
+import { getCommandLauncher } from '../sandbox/command-launcher.ts'
+import { isSandboxForced } from '../sandbox/settings.ts'
 import { checkJourneyFiles } from './files.ts'
 import { readTracePageHealth, type JourneyPageHealth } from './page-health.ts'
 import { renderJourneyGrid } from './grid.ts'
@@ -114,6 +122,10 @@ export interface ExecuteRequest {
   env: Record<string, string | undefined>
   timeoutMs: number
   signal?: AbortSignal
+  /** The chat the rerun is for: in the cloud its sandbox is the chat's (RUN-18). */
+  sessionId?: string
+  /** Folders the rerun writes besides `cwd` (the run's folder): writable in the cloud's sandbox. */
+  writable?: string[]
 }
 
 export interface ExecuteOutcome {
@@ -129,6 +141,8 @@ export interface RunJourneysContext {
   /** Where this run's config, reports, traces and screenshots go (outside the project) */
   runsDir: string
   signal?: AbortSignal
+  /** The chat the rerun is for (the cloud runs it in that chat's sandbox) */
+  sessionId?: string
   /** Runs one environment's command (tests replace it) */
   execute?: (request: ExecuteRequest) => Promise<ExecuteOutcome>
   now?: () => Date
@@ -251,11 +265,59 @@ export function findNode(env: NodeJS.ProcessEnv = process.env): { command: strin
     : { command: process.execPath, env: {} }
 }
 
-function defaultExecute(request: ExecuteRequest): Promise<ExecuteOutcome> {
+/** In the cloud, when the runner's sandbox is not set up: the rerun does not run. */
+export const JOURNEYS_NO_LAUNCHER = 'Journeys rerun only in the sandbox in the cloud, and the sandbox is not set up.'
+
+/**
+ * The proxy the rerun's browsers use when the environment names none: in the cloud, the sandbox's egress proxy
+ * (the only way out of its network). Set only by `defaultExecute` after the launcher planned the command.
+ */
+export const JOURNEY_PROXY_VARIABLE = 'NEXGILE_JOURNEY_PROXY'
+
+function definedEnv(env: Record<string, string | undefined>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [name, value] of Object.entries(env)) if (typeof value === 'string') out[name] = value
+  return out
+}
+
+/**
+ * Runs the rerun's command: through RUN-16's launcher when the host set one (the cloud runner's bubblewrap), the
+ * sandbox's proxy handed to the browsers; refused when the sandbox is forced and there is none; else as it is.
+ */
+export async function defaultExecute(request: ExecuteRequest): Promise<ExecuteOutcome> {
+  let file = request.command
+  let args = request.args
+  let env: Record<string, string | undefined> = request.env
+  const launcher = getCommandLauncher()
+  if (launcher) {
+    try {
+      const plan = await launcher({
+        command: request.command,
+        args: request.args,
+        cwd: request.cwd,
+        env: definedEnv(request.env),
+        purpose: 'other',
+        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+        ...(request.writable?.length ? { writable: request.writable } : {}),
+      })
+      file = plan.file
+      args = plan.args
+      const proxy = plan.env.HTTPS_PROXY || plan.env.https_proxy || plan.env.HTTP_PROXY || plan.env.http_proxy
+      env = { ...plan.env, ...(proxy ? { [JOURNEY_PROXY_VARIABLE]: proxy } : {}) }
+    } catch (error) {
+      return { code: null, stdout: '', stderr: error instanceof Error ? error.message : String(error), timedOut: false }
+    }
+  } else if (isSandboxForced()) {
+    return { code: null, stdout: '', stderr: JOURNEYS_NO_LAUNCHER, timedOut: false }
+  } else {
+    // Only a launcher's plan names the rerun's proxy
+    env = { ...env }
+    delete env[JOURNEY_PROXY_VARIABLE]
+  }
   return new Promise((resolve) => {
-    const child = execFile(request.command, request.args, {
+    const child = execFile(file, args, {
       cwd: request.cwd,
-      env: request.env as NodeJS.ProcessEnv,
+      env: env as NodeJS.ProcessEnv,
       timeout: request.timeoutMs,
       maxBuffer: 16 * 1024 * 1024,
       windowsHide: true,
@@ -356,6 +418,8 @@ export function buildRerunConfig(input: {
     "    screenshot: 'on',",
     "    video: 'on',",
     ...networkUseLines(input.network),
+    // In the cloud's sandbox (RUN-18) its egress proxy is the browsers' only way out, unless the environment names one
+    ...(input.network?.proxy ? [] : [`    ...(process.env.${JOURNEY_PROXY_VARIABLE} ? { proxy: { server: process.env.${JOURNEY_PROXY_VARIABLE}, bypass: 'localhost,127.0.0.1,[::1],*.localhost' } } : {}),`]),
     '  },',
     '  projects: [',
     ...projects,
@@ -686,6 +750,8 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
         env,
         timeoutMs: RUN_JOURNEYS_TIMEOUT_MS,
         signal: context.signal,
+        ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+        writable: [folder],
       })
       if (context.signal?.aborted) return { ok: false, error: 'The rerun was stopped.' }
 

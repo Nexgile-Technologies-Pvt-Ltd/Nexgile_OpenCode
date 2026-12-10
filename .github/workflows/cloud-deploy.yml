@@ -1,0 +1,625 @@
+# Cloud deploy (OPS-03 M2 and M3; docs/cloud/deploy.md, "Staging deploys (M2)" and "Production promotion and
+# rollback (M3)"). Every push to main builds one release and deploys it to staging; a push that adds only
+# deploy/promotions/production/<sha>.json (the merge of an approved promotion pull request) promotes that release to
+# production. What each step does is in scripts/deploy/; `deploy.ts plan` prints a deploy without the cloud.
+#
+# - route: which of the two this push is (deploy.ts route). Until the repository variable NEXGILE_CLOUD_DEPLOY is
+#   `on` (#580 A: staging applied, its deploy role and variables in place), every job after it is skipped with a
+#   note, so main stays green.
+# - images: each image built, scanned (cloud-ci's CRITICAL gate), pushed to staging's registry and named by digest,
+#   signed with cosign keyless signing (this workflow on main is the identity deploy.ts verifies), its CycloneDX
+#   SBOM attested.
+# - web: the web app and the frames built for staging and for production (infra/deploy/web-env/), once each.
+# - staging: the release manifest, kept as the artefact release-<sha> (90 days) and in the ops bucket; the
+#   migrations forward from the release staging serves (migrations-forward.ts); the staging builds staged; then
+#   `deploy.ts apply deploy --env staging`. One deploy at a time (deploy-staging, never cancelled).
+# - promote: promotion-check.ts first, before any AWS credential; the production builds of the staging run staged;
+#   then `deploy.ts apply promote`, which verifies, copies (oras, with the signatures) and deploys to production.
+# - runner-promote (by hand: a release's SHA and the environment): `deploy.ts apply runner-promote`, which stops at
+#   its runner alert check until OPS-04 has those alerts.
+#
+# No third-party action gets the job's token: AWS credentials come from aws-oidc.ts (GitHub OIDC to STS), cosign and
+# oras from install-tools.sh (pinned Go modules).
+name: Cloud deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      runner_promote:
+        description: "Runner promotion: the release whose runner image every wake gets (24 h after its deploy, with no runner alert)"
+        required: true
+        type: string
+      environment:
+        description: "Where"
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+
+permissions:
+  contents: read
+
+env:
+  # The scanners, pinned by digest (the same pins as cloud-ci.yml).
+  SYFT_IMAGE: anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
+jobs:
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      kind: ${{ steps.route.outputs.kind }}
+      sha: ${{ steps.route.outputs.sha }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Route
+        id: route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENABLED: ${{ vars.NEXGILE_CLOUD_DEPLOY }}
+          BEFORE: ${{ github.event.before }}
+          RUNNER_PROMOTE: ${{ inputs.runner_promote }}
+        run: |
+          if [ "$ENABLED" != "on" ]; then
+            echo "Waits for #580 A: the repository variable NEXGILE_CLOUD_DEPLOY is not on (staging and its deploy role are not in place), so nothing deploys." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "kind=waiting" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if ! printf '%s' "$RUNNER_PROMOTE" | grep -Eq '^[0-9a-f]{40}$'; then
+              echo "runner_promote must be a release's full commit SHA" >&2
+              exit 1
+            fi
+            { echo "kind=runner-promote"; echo "sha=$RUNNER_PROMOTE"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The files this push changed (a promotion pull request's merge adds its one file and nothing else)
+          changed="$RUNNER_TEMP/changed.txt"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            : > "$changed"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '.files[].filename' > "$changed"
+          fi
+          bun scripts/deploy/deploy.ts route --files "$changed" --github-output "$GITHUB_OUTPUT"
+
+  images:
+    name: images (${{ matrix.image }})
+    needs: route
+    if: ${{ needs.route.outputs.kind == 'staging' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    environment: staging
+    permissions:
+      contents: read
+      # cosign keyless signing and the AWS deploy role, both through GitHub OIDC
+      id-token: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: platform-api
+            dockerfile: infra/Dockerfile.api
+          - image: cloud-runner
+            dockerfile: infra/Dockerfile.runner
+          # OPS-06: the daily dump job and the weekly drill's check (envs' backups.image takes its digest)
+          - image: backup
+            dockerfile: infra/Dockerfile.backup
+    env:
+      REGISTRY: ${{ vars.NEXGILE_STAGING_REGISTRY }}
+      TAG: ${{ vars.NEXGILE_STAGING_REGISTRY }}/${{ matrix.image }}:${{ github.sha }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Make room for the image
+        if: ${{ matrix.image == 'cloud-runner' }}
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: cosign and oras
+        run: bash scripts/deploy/install-tools.sh "$RUNNER_TEMP/bin"
+
+      - name: AWS credentials (staging deploy role)
+        env:
+          ROLE: ${{ vars.NEXGILE_STAGING_DEPLOY_ROLE }}
+        run: bun scripts/deploy/aws-oidc.ts --role "$ROLE" --region "$(jq -r .region infra/deploy/environments/staging.json)"
+
+      - name: Registry sign-in
+        run: aws ecr get-login-password | docker login --username AWS --password-stdin "${REGISTRY%%/*}"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Version
+        id: version
+        run: |
+          echo "version=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' apps/electron/package.json | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          tags: ${{ env.TAG }}
+          load: true
+          push: false
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=cloud-ci-${{ matrix.image }}
+          provenance: false
+
+      # The same gate as cloud-ci.yml: a CRITICAL finding that has a fix stops the release before it is pushed.
+      - name: Vulnerability scan
+        run: |
+          mkdir -p trivy-cache
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/trivy-cache:/root/.cache" "$TRIVY_IMAGE" \
+            image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --format table "$TAG"
+
+      - name: Push by digest
+        id: push
+        run: |
+          docker push "$TAG"
+          ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$TAG")"
+          if ! printf '%s' "$ref" | grep -Eq '@sha256:[0-9a-f]{64}$'; then
+            echo "no digest for $TAG (got '$ref')" >&2
+            exit 1
+          fi
+          mkdir -p images
+          echo "$ref" > "images/${{ matrix.image }}.ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "${{ matrix.image }}: $ref" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: SBOM (CycloneDX)
+        run: |
+          mkdir -p sbom
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom:/out" "$SYFT_IMAGE" \
+            "docker:$TAG" -o "cyclonedx-json=/out/sbom-${{ matrix.image }}.cdx.json"
+
+      - name: Sign and attest the SBOM (keyless)
+        env:
+          REF: ${{ steps.push.outputs.ref }}
+        run: |
+          cosign sign --yes "$REF"
+          cosign attest --yes --type cyclonedx --predicate "sbom/sbom-${{ matrix.image }}.cdx.json" "$REF"
+
+      - name: Keep the digest and the SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-${{ matrix.image }}
+          path: |
+            images/${{ matrix.image }}.ref
+            sbom/sbom-${{ matrix.image }}.cdx.json
+          retention-days: 90
+
+  web:
+    needs: route
+    if: ${{ needs.route.outputs.kind == 'staging' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      # @vscode/ripgrep's postinstall downloads its binary through the GitHub API, which answers 403 without a token.
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # One build per environment from the same commit: the NEXGILE_WEB_PUBLIC_* values are fixed at build time.
+      # A build that would use a never-resolving domain (its variable unset) must not be deployed, so it stops here.
+      - name: Build the web app and the frames for staging and production
+        env:
+          NEXGILE_STAGING_DOMAIN: ${{ vars.NEXGILE_STAGING_DOMAIN }}
+          NEXGILE_STAGING_FRAMES_DOMAIN: ${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}
+          NEXGILE_PRODUCTION_DOMAIN: ${{ vars.NEXGILE_PRODUCTION_DOMAIN }}
+          NEXGILE_PRODUCTION_FRAMES_DOMAIN: ${{ vars.NEXGILE_PRODUCTION_FRAMES_DOMAIN }}
+        run: |
+          mkdir -p dist
+          for env in staging production; do
+            bun scripts/deploy/web-env.ts "$env" --release "$GITHUB_SHA" > "web-env-$env.out"
+            if grep -q '^note:' "web-env-$env.out"; then
+              grep '^note:' "web-env-$env.out" >&2
+              exit 1
+            fi
+            grep -E '^[A-Z][A-Z0-9_]*=' "web-env-$env.out" > "web-env-$env.txt"
+            (
+              while IFS= read -r line; do export "$line"; done < "web-env-$env.txt"
+              bun run web:build
+            )
+            rm -rf "dist/web-$env" "dist/frames-$env"
+            mv apps/web/dist "dist/web-$env"
+            mv apps/web/dist-frames "dist/frames-$env"
+          done
+
+      - name: Keep the builds
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-builds
+          path: |
+            dist/
+            web-env-staging.txt
+            web-env-production.txt
+          retention-days: 90
+
+  staging:
+    needs: [route, images, web]
+    if: ${{ needs.route.outputs.kind == 'staging' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: staging
+      url: https://app.${{ vars.NEXGILE_STAGING_DOMAIN }}
+    # One staging deploy at a time, in merge order; a running deploy is never cancelled. (GitHub keeps one waiting
+    # run per group: a third push while one runs and one waits replaces the waiting one, whose changes it holds.)
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      # The GitHub deployment record (github-deployments.ts) and the release staging serves now
+      deployments: write
+    services:
+      postgres:
+        # The image infra/compose.yaml pins, for the migrations-forward check
+        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+        env:
+          POSTGRES_USER: nexgile
+          POSTGRES_PASSWORD: nexgile-dev
+          POSTGRES_DB: nexgile
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexgile -d nexgile"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      MANIFEST: deploy/manifests/${{ github.sha }}.json
+      GITHUB_TOKEN: ${{ github.token }}
+      # infra/deploy/environments/staging.json names these as {VARIABLES}
+      NEXGILE_STAGING_REGISTRY: ${{ vars.NEXGILE_STAGING_REGISTRY }}
+      NEXGILE_STAGING_WEB_BUCKET: ${{ vars.NEXGILE_STAGING_WEB_BUCKET }}
+      NEXGILE_STAGING_FRAMES_BUCKET: ${{ vars.NEXGILE_STAGING_FRAMES_BUCKET }}
+      NEXGILE_STAGING_DOMAIN: ${{ vars.NEXGILE_STAGING_DOMAIN }}
+      NEXGILE_STAGING_FRAMES_DOMAIN: ${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Image digests and SBOMs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: image-*
+          merge-multiple: true
+
+      - name: Web builds
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web-builds
+
+      - name: Release manifest
+        run: |
+          bun scripts/deploy/manifest.ts build --sha "$GITHUB_SHA" \
+            --image "platform-api=$(cat images/platform-api.ref)" --image "cloud-runner=$(cat images/cloud-runner.ref)" \
+            --image "backup=$(cat images/backup.ref)" \
+            --web-staging dist/web-staging --web-staging-env web-env-staging.txt \
+            --web-production dist/web-production --web-production-env web-env-production.txt \
+            --frames-staging dist/frames-staging --frames-production dist/frames-production \
+            --sbom platform-api=sbom-platform-api.cdx.json --sbom cloud-runner=sbom-cloud-runner.cdx.json --sbom backup=sbom-backup.cdx.json \
+            --out "$MANIFEST"
+          bun scripts/deploy/manifest.ts check "$MANIFEST"
+
+      # Promotion and rollback take the manifest and the builds from here: nothing is rebuilt
+      - name: Keep the release
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ github.sha }}
+          path: |
+            deploy/manifests/
+            dist/
+            web-env-staging.txt
+            web-env-production.txt
+          retention-days: 90
+
+      - name: Migrations forward from the release staging serves
+        env:
+          TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/nexgile
+        run: |
+          bun scripts/deploy/github-deployments.ts current --environment staging --github-output serving.txt
+          base="$(sed -n 's/^sha=//p' serving.txt)"
+          if [ -z "$base" ]; then
+            echo "Staging serves no release yet: nothing to migrate forward from."
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$base"
+          bun scripts/deploy/migrations-forward.ts --base-ref "$base"
+
+      - name: cosign and oras
+        run: bash scripts/deploy/install-tools.sh "$RUNNER_TEMP/bin"
+
+      - name: AWS credentials (staging deploy role)
+        env:
+          ROLE: ${{ vars.NEXGILE_STAGING_DEPLOY_ROLE }}
+        run: |
+          region="$(jq -r .region infra/deploy/environments/staging.json)"
+          bun scripts/deploy/aws-oidc.ts --role "$ROLE" --region "$region"
+          echo "NEXGILE_DEPLOY_S3_REGION=$region" >> "$GITHUB_ENV"
+          aws eks update-kubeconfig --name "$(jq -r .cluster infra/deploy/environments/staging.json)" --region "$region"
+
+      - name: Stage the staging builds
+        run: |
+          bun scripts/deploy/web-publish.ts stage --dist dist/web-staging --prefix "web/$GITHUB_SHA/staging/" --bucket "$NEXGILE_STAGING_WEB_BUCKET"
+          bun scripts/deploy/web-publish.ts stage --dist dist/frames-staging --prefix "frames/$GITHUB_SHA/staging/" --bucket "$NEXGILE_STAGING_FRAMES_BUCKET"
+
+      - name: The manifest in the ops bucket
+        env:
+          OPS_BUCKET: ${{ vars.NEXGILE_STAGING_OPS_BUCKET }}
+        run: |
+          if [ -z "$OPS_BUCKET" ]; then
+            echo "Waits for #580 A: NEXGILE_STAGING_OPS_BUCKET is not set; the manifest is kept as the run's artefact only."
+            exit 0
+          fi
+          aws s3 cp "$MANIFEST" "s3://$OPS_BUCKET/deploy/manifests/$GITHUB_SHA.json"
+
+      - name: The runner image every wake gets now
+        id: runner
+        run: |
+          ns="$(jq -r .namespace infra/deploy/environments/staging.json)"
+          stable="$(kubectl exec --namespace "$ns" deployment/platform-api --container platform-api -- bun scripts/settings.ts get runner_image | jq -r '.image // empty')"
+          if [ -z "$stable" ]; then
+            stable="$(jq -r '.images["cloud-runner"]' "$MANIFEST")"
+            echo "No runner_image setting yet: this release's runner image is the stable one (no canary)."
+          fi
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to staging
+        env:
+          STABLE: ${{ steps.runner.outputs.stable }}
+        run: bun scripts/deploy/deploy.ts apply deploy --env staging --manifest "$MANIFEST" --runner-stable "$STABLE"
+
+      - name: Record a failed deploy
+        if: ${{ failure() && hashFiles(format('deploy/manifests/{0}.json', github.sha)) != '' }}
+        run: |
+          bun scripts/deploy/github-deployments.ts record --manifest "$MANIFEST" --environment staging --state failure \
+            --log-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+      - name: Deploy marker
+        run: |
+          echo "Waits for OPS-04: the deploy marker goes to its backend once it exists."
+
+  promote:
+    needs: route
+    if: ${{ needs.route.outputs.kind == 'promote' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: https://app.${{ vars.NEXGILE_PRODUCTION_DOMAIN }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      deployments: write
+      # promotion-check.ts reads the promotion pull request and its reviews
+      pull-requests: read
+      # the staging run's artefacts
+      actions: read
+    env:
+      SHA: ${{ needs.route.outputs.sha }}
+      MANIFEST: deploy/manifests/${{ needs.route.outputs.sha }}.json
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      NEXGILE_PRODUCTION_REGISTRY: ${{ vars.NEXGILE_PRODUCTION_REGISTRY }}
+      NEXGILE_PRODUCTION_WEB_BUCKET: ${{ vars.NEXGILE_PRODUCTION_WEB_BUCKET }}
+      NEXGILE_PRODUCTION_FRAMES_BUCKET: ${{ vars.NEXGILE_PRODUCTION_FRAMES_BUCKET }}
+      NEXGILE_PRODUCTION_DOMAIN: ${{ vars.NEXGILE_PRODUCTION_DOMAIN }}
+      NEXGILE_PRODUCTION_FRAMES_DOMAIN: ${{ vars.NEXGILE_PRODUCTION_FRAMES_DOMAIN }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: The staging run of the release
+        id: staging-run
+        run: |
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-deploy.yml/runs?head_sha=$SHA&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "No successful Cloud deploy run of $SHA: only a release that passed staging is promoted." >&2
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: The release's manifest and builds
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ needs.route.outputs.sha }}
+          run-id: ${{ steps.staging-run.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      # Before any AWS credential: the promotion pull request was approved by a code owner and staging ran this release
+      - name: Promotion approval
+        run: bun scripts/deploy/promotion-check.ts --commit "$GITHUB_SHA" --manifest "$MANIFEST"
+
+      - name: cosign and oras
+        run: bash scripts/deploy/install-tools.sh "$RUNNER_TEMP/bin"
+
+      - name: AWS credentials (production deploy role)
+        env:
+          ROLE: ${{ vars.NEXGILE_PRODUCTION_DEPLOY_ROLE }}
+        run: |
+          region="$(jq -r .region infra/deploy/environments/production.json)"
+          bun scripts/deploy/aws-oidc.ts --role "$ROLE" --region "$region"
+          echo "NEXGILE_DEPLOY_S3_REGION=$region" >> "$GITHUB_ENV"
+          aws eks update-kubeconfig --name "$(jq -r .cluster infra/deploy/environments/production.json)" --region "$region"
+
+      # The copy reads staging's registry (OPS-02 lets production's deploy role pull from it) and writes production's
+      - name: Registry sign-in
+        run: |
+          password="$(aws ecr get-login-password)"
+          for host in "${NEXGILE_PRODUCTION_REGISTRY%%/*}" $(jq -r '.images[]' "$MANIFEST" | sed 's#/.*##' | sort -u); do
+            printf '%s' "$password" | docker login --username AWS --password-stdin "$host"
+          done
+
+      - name: Stage the production builds made in the staging run
+        run: |
+          bun scripts/deploy/web-publish.ts stage --dist dist/web-production --prefix "web/$SHA/production/" --bucket "$NEXGILE_PRODUCTION_WEB_BUCKET"
+          bun scripts/deploy/web-publish.ts stage --dist dist/frames-production --prefix "frames/$SHA/production/" --bucket "$NEXGILE_PRODUCTION_FRAMES_BUCKET"
+
+      - name: The runner image every wake gets now
+        id: runner
+        run: |
+          ns="$(jq -r .namespace infra/deploy/environments/production.json)"
+          stable="$(kubectl exec --namespace "$ns" deployment/platform-api --container platform-api -- bun scripts/settings.ts get runner_image | jq -r '.image // empty')"
+          if [ -z "$stable" ]; then
+            stable="$NEXGILE_PRODUCTION_REGISTRY/cloud-runner@$(jq -r '.images["cloud-runner"]' "$MANIFEST" | sed 's/.*@//')"
+            echo "No runner_image setting yet: this release's runner image is the stable one (no canary)."
+          fi
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+
+      - name: Promote to production
+        env:
+          STABLE: ${{ steps.runner.outputs.stable }}
+        run: bun scripts/deploy/deploy.ts apply promote --manifest "$MANIFEST" --runner-stable "$STABLE" --commit "$GITHUB_SHA"
+
+      - name: Record a failed promotion
+        if: ${{ failure() && hashFiles(format('deploy/manifests/{0}.json', needs.route.outputs.sha)) != '' }}
+        run: |
+          bun scripts/deploy/github-deployments.ts record --manifest "$MANIFEST" --environment production --state failure \
+            --log-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  runner-promote:
+    needs: route
+    if: ${{ needs.route.outputs.kind == 'runner-promote' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    env:
+      SHA: ${{ needs.route.outputs.sha }}
+      TARGET: ${{ inputs.environment }}
+      MANIFEST: deploy/manifests/${{ needs.route.outputs.sha }}.json
+      GH_TOKEN: ${{ github.token }}
+      NEXGILE_STAGING_REGISTRY: ${{ vars.NEXGILE_STAGING_REGISTRY }}
+      NEXGILE_STAGING_WEB_BUCKET: ${{ vars.NEXGILE_STAGING_WEB_BUCKET }}
+      NEXGILE_STAGING_FRAMES_BUCKET: ${{ vars.NEXGILE_STAGING_FRAMES_BUCKET }}
+      NEXGILE_STAGING_DOMAIN: ${{ vars.NEXGILE_STAGING_DOMAIN }}
+      NEXGILE_STAGING_FRAMES_DOMAIN: ${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}
+      NEXGILE_PRODUCTION_REGISTRY: ${{ vars.NEXGILE_PRODUCTION_REGISTRY }}
+      NEXGILE_PRODUCTION_WEB_BUCKET: ${{ vars.NEXGILE_PRODUCTION_WEB_BUCKET }}
+      NEXGILE_PRODUCTION_FRAMES_BUCKET: ${{ vars.NEXGILE_PRODUCTION_FRAMES_BUCKET }}
+      NEXGILE_PRODUCTION_DOMAIN: ${{ vars.NEXGILE_PRODUCTION_DOMAIN }}
+      NEXGILE_PRODUCTION_FRAMES_DOMAIN: ${{ vars.NEXGILE_PRODUCTION_FRAMES_DOMAIN }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: The staging run of the release
+        id: staging-run
+        run: |
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-deploy.yml/runs?head_sha=$SHA&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "No successful Cloud deploy run of $SHA." >&2
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: The release's manifest
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ needs.route.outputs.sha }}
+          run-id: ${{ steps.staging-run.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: AWS credentials (the environment's deploy role)
+        env:
+          ROLE: ${{ inputs.environment == 'production' && vars.NEXGILE_PRODUCTION_DEPLOY_ROLE || vars.NEXGILE_STAGING_DEPLOY_ROLE }}
+        run: |
+          region="$(jq -r .region "infra/deploy/environments/$TARGET.json")"
+          bun scripts/deploy/aws-oidc.ts --role "$ROLE" --region "$region"
+          aws eks update-kubeconfig --name "$(jq -r .cluster "infra/deploy/environments/$TARGET.json")" --region "$region"
+
+      - name: Every wake on the release's runner image
+        run: bun scripts/deploy/deploy.ts apply runner-promote --env "$TARGET" --manifest "$MANIFEST"

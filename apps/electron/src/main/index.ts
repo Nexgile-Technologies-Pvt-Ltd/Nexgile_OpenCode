@@ -9,6 +9,7 @@ import { loadShellEnv } from './shell-env'
 loadShellEnv()
 
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
+import { applyAppChromiumFeatures } from './chromium-features'
 import { randomUUID } from 'crypto'
 import { homedir, userInfo } from 'os'
 import * as Sentry from '@sentry/electron/main'
@@ -18,8 +19,10 @@ import {
   buildCrashReportTags,
   consentGatedTransport,
   dropBreadcrumbsBeforeConsent,
+  endCrashReportingSession,
   getCrashReportingDsn,
   readLinuxPackageType,
+  refreshCrashReportTags,
   setCrashReportUserSink,
 } from './crash-reporting'
 import { rememberPick, withStartFolder } from './dialog-start-folder'
@@ -37,6 +40,8 @@ const crashRedaction: EventRedactionContext = {
   userName: (() => { try { return userInfo().username } catch { return undefined } })(),
   caseInsensitive: process.platform !== 'linux',
 }
+// DSK-08: reads the tags again for each report, once config can be read (set where the tags are first set below)
+let currentCrashReportTags: (() => Record<string, string>) | null = null
 Sentry.init({
   dsn: sentryDsn,
   environment: app.isPackaged ? 'production' : 'development',
@@ -66,6 +71,9 @@ Sentry.init({
         }
       }
     }
+
+    // DSK-08: the connection as it is now; onboarding and Settings change it after the tags were set
+    refreshCrashReportTags(event, currentCrashReportTags)
 
     // DSK-08: the home folder, the user name, credentials in text and the person's words, everywhere
     // in the event (renderer events pass here too, after the renderer's own redaction)
@@ -142,6 +150,7 @@ import { handleDeepLink, isSharedArtifactPath, openSharedArtifactFile } from './
 import { initBackgroundMode, onBackgroundSettingsChanged, setBackgroundSettings, shouldKeepRunningInBackground, wasLaunchedAtLogin } from './background'
 import { createAppTray, destroyAppTray, refreshAppTray } from './tray'
 import { getSchedulesPaused } from '@nexgile/shared/config/storage'
+import { initCrafty, type CraftyController } from './crafty'
 import { BrowserPaneManager } from './browser-pane-manager'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { registerThumbnailScheme, registerThumbnailHandler } from './thumbnail-protocol'
@@ -153,7 +162,7 @@ import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
 import { registerPiModelImageInputResolver, registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels, piModelAcceptsImages } from '@nexgile/shared/config'
 import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showProjectNotification, updateBadgeCount } from './notifications'
-import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
+import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, setUpdateErrorReporter, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
 import { startOutputLogBroadcast } from './diagnostics'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
 import type { EventSink } from '@nexgile/server-core/transport'
@@ -281,6 +290,7 @@ let browserPaneManager: BrowserPaneManager | null = null
 let oauthFlowStore: OAuthFlowStore | null = null
 let moduleSink: EventSink | null = null
 let moduleClientResolver: ((webContentsId: number) => string | undefined) | null = null
+let craftyController: CraftyController | null = null
 
 // Store pending deep link if app not ready yet (cold start). On Windows and Linux a link
 // that launches the app arrives in argv (macOS delivers it through open-url instead).
@@ -291,6 +301,10 @@ let pendingDeepLink: string | null = process.platform === 'darwin'
 // Set app name early (before app.whenReady) to ensure correct macOS menu bar title
 // Supports multi-instance dev: NEXGILE_APP_NAME env var (e.g., "Craft Agents [1]")
 app.setName(process.env.NEXGILE_APP_NAME || 'Nexgile Code')
+
+// Chromium features, before ready: on macOS and Windows a closed app frame's process is not kept
+// for the next frame, so an app opened after a hung app is not put in the hung process (#555)
+applyAppChromiumFeatures(app.commandLine)
 
 // Register as default protocol client for nexgilecode:// URLs
 // This must be done before app.whenReady() on some platforms
@@ -636,7 +650,15 @@ app.whenReady().then(async () => {
       e.returnValue = e.sender.id
     })
     ipcMain.on('__get-workspace-id', (e) => {
-      e.returnValue = windowManager?.getWorkspaceForWindow(e.sender.id) ?? ''
+      // The Nexgile Assist window isn't a managed window; its controller names its target workspace.
+      e.returnValue = windowManager?.getWorkspaceForWindow(e.sender.id)
+        ?? craftyController?.workspaceForWebContents(e.sender.id)
+        ?? ''
+    })
+    // HND-05: the window's workspace when it is a cloud workspace (its target, no token), else null
+    ipcMain.on('__get-workspace-cloud', (e) => {
+      const id = windowManager?.getWorkspaceForWindow(e.sender.id)
+      e.returnValue = (id ? getWorkspaceByNameOrId(id)?.cloud : null) ?? null
     })
 
     // Sandboxed-preload bridge (issue #9): shell actions and the OAuth callback
@@ -1004,6 +1026,34 @@ app.whenReady().then(async () => {
       setupAppTray()
     }
 
+    // Nexgile Assist (internally Crafty, upstream v0.16): the system-wide helper, macOS only.
+    // Registers its IPC either way so Settings can show why it's unavailable; starts only when its
+    // setting is on.
+    if (process.platform === 'darwin') {
+      craftyController = initCrafty({
+        windowManager: windows,
+        sessionManager,
+        openSession: async (workspaceId, sessionId) => {
+          // A click in Nexgile Assist, whose window never activates the app: bring it in front of the app you were in
+          app.focus({ steal: true })
+          const url = `${DEEPLINK_SCHEME}://workspace/${workspaceId}/allSessions/session/${sessionId}`
+          const result = await handleDeepLink(url, windows, moduleSink ?? undefined, moduleClientResolver ?? undefined)
+          if (!result.success) mainLog.warn('[crafty] could not open the session', { sessionId, error: result.error })
+        },
+        openCraft: async (workspaceId) => {
+          const window = workspaceId ? windows.focusOrCreateWindow(workspaceId) : windows.getLastActiveWindow()
+          if (!window || window.isDestroyed()) {
+            mainLog.warn('[crafty] no app window to open', { workspaceId })
+            return
+          }
+          if (window.isMinimized()) window.restore()
+          app.focus({ steal: true })
+          window.show()
+          window.focus()
+        },
+      })
+    }
+
     // Run credential health check at startup to detect issues early
     // (corruption, machine migration, missing credentials for default connection)
     {
@@ -1034,13 +1084,17 @@ app.whenReady().then(async () => {
     // Derives values from the default LLM connection instead of legacy config fields.
     try {
       const { getLlmConnection, getDefaultLlmConnection, getUpdateChannel } = await import('@nexgile/shared/config')
-      const defaultConnSlug = getDefaultLlmConnection()
-      Sentry.setTags(buildCrashReportTags({
-        ...crashReportPlatform,
-        updateChannel: getUpdateChannel(),
-        connection: defaultConnSlug ? getLlmConnection(defaultConnSlug) : null,
-        workspaceCount: getWorkspaces().length,
-      }))
+      const tagsNow = () => {
+        const defaultConnSlug = getDefaultLlmConnection()
+        return buildCrashReportTags({
+          ...crashReportPlatform,
+          updateChannel: getUpdateChannel(),
+          connection: defaultConnSlug ? getLlmConnection(defaultConnSlug) : null,
+          workspaceCount: getWorkspaces().length,
+        })
+      }
+      Sentry.setTags(tagsNow())
+      currentCrashReportTags = tagsNow
     } catch (err) {
       mainLog.warn('Failed to set Sentry context tags:', err)
     }
@@ -1074,6 +1128,13 @@ app.whenReady().then(async () => {
       })
       app.relaunch()
       app.exit(0)
+    })
+    // Update failures reach the team (DSK-05): scrubbed, tagged update.stage / update.version, and
+    // sent only with the user's consent (the consent-gated transport above). A download that fails the
+    // app's own check (DSK-15) is a warning message tagged update.reason.
+    setUpdateErrorReporter((error, context) => {
+      if (context.level === 'warning') Sentry.captureMessage(error.message, { level: 'warning', tags: context.tags })
+      else Sentry.captureException(error, { tags: context.tags })
     })
     // NEXGILE_FORCE_DEV_UPDATES=1 runs the update flow unpackaged (end-to-end tests)
     if (app.isPackaged || process.env.NEXGILE_FORCE_DEV_UPDATES === '1') {
@@ -1201,6 +1262,9 @@ async function performQuitCleanup(): Promise<void> {
     mainLog.error('Failed to stop the Office add-ins bridge:', error)
   }
 
+  // Release Nexgile Assist's global shortcut, window and native host
+  craftyController?.dispose()
+
   // Clean up browser pane instances
   if (browserPaneManager) {
     browserPaneManager.destroyAll()
@@ -1292,6 +1356,9 @@ app.on('before-quit', async (event) => {
   if (sessionManager) {
     event.preventDefault()
     await performQuitCleanup()
+    // app.exit() skips will-quit, where Sentry ends this run's release-health session (DSK-16): end it first, or
+    // every quit is reported as abnormal on the next start
+    await endCrashReportingSession(app)
     app.exit(0)
   }
 })

@@ -68,7 +68,7 @@ export class ProviderUnavailableError extends Error {
 /** The provider refused the sign-in, or its answer did not verify. `reason` is the audit reason of step 10. */
 export class IdentityRejectedError extends Error {
   constructor(
-    readonly reason: 'token_invalid' | 'provider_error',
+    readonly reason: 'token_invalid' | 'provider_error' | 'attribute_missing',
     message: string,
     /** The provider's OAuth error code (for example `invalid_grant`), safe to log. */
     readonly providerCode?: string,

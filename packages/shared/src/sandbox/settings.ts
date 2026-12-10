@@ -171,6 +171,47 @@ export function egressAllowListFromEnv(env: NodeJS.ProcessEnv = process.env): st
   return [...new Set(raw.split(',').map(normalizeDomainPattern).filter((d): d is string => !!d))];
 }
 
+/** One entry of `NEXGILE_EGRESS_ALLOWED_DOMAINS`: its host pattern and the port it names (null: none). */
+export interface EgressLimitEntry {
+  pattern: string;
+  port: number | null;
+}
+
+/**
+ * `NEXGILE_EGRESS_ALLOWED_DOMAINS` with the port each entry names (`host.docker.internal:4110` → port 4110), or null
+ * when it is not set. RUN-09's gateway reads the same entries with their ports; `egressAllowListFromEnv` drops them.
+ */
+export function egressLimitEntriesFromEnv(env: NodeJS.ProcessEnv = process.env): EgressLimitEntry[] | null {
+  const raw = env[EGRESS_ALLOWED_DOMAINS_ENV];
+  if (raw === undefined) return null;
+  const entries: EgressLimitEntry[] = [];
+  for (const text of raw.split(',')) {
+    const pattern = normalizeDomainPattern(text);
+    if (!pattern) continue;
+    const authority = text.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split(/[/?#]/, 1)[0] ?? '';
+    const named = /^(?:\[[^\]]+\]|[^:]+):(\d{1,5})$/.exec(authority);
+    const port = named ? Number(named[1]) : null;
+    if (port !== null && (port < 1 || port > 65535)) continue;
+    if (!entries.some(e => e.pattern === pattern && e.port === port)) entries.push({ pattern, port });
+  }
+  return entries;
+}
+
+/**
+ * Whether forced mode lets `host:port` through the session's own proxy, by the ports of
+ * `NEXGILE_EGRESS_ALLOWED_DOMAINS` (RUN-16, #474): a host that list names only with ports (`host.docker.internal:4110`)
+ * may be reached on those ports alone. A host it also names without a port, a host it does not name (the host check
+ * decides that), the desktop and a runner without the list are not limited here.
+ */
+export function egressPortAllowed(host: string, port: number, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (!isSandboxForced(env)) return true;
+  const entries = egressLimitEntriesFromEnv(env);
+  if (!entries) return true;
+  const matching = entries.filter(entry => isHostAllowed(host, [entry.pattern]));
+  if (matching.length === 0 || matching.some(entry => entry.port === null)) return true;
+  return matching.some(entry => entry.port === port);
+}
+
 /** True when every host `pattern` matches is also matched by one of `patterns`. */
 function patternCovered(pattern: string, patterns: readonly string[]): boolean {
   if (!pattern.startsWith('*.')) return isHostAllowed(pattern, patterns);

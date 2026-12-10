@@ -16,6 +16,8 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 
 /** THR-14: the largest recording a report card plays as its thumbnail. */
 export const RECORDING_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
+/** HND-02: how long a work item thread's start waits for its worktree, to answer with its branch. */
+export const WORK_ITEM_BRANCH_WAIT_MS = 10_000
 import { resolve as resolvePath, sep } from 'node:path'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
@@ -91,6 +93,18 @@ import {
   type ThreadRecord,
 } from '@nexgile/shared/threads/types'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
+import {
+  cloudTaskThreadTask,
+  cloudTaskThreadTitle,
+  threadCloudRunId,
+  workItemDoneWhen,
+  workItemThreadTask,
+  workItemThreadTitle,
+  type StartWorkItemThreadRequest,
+  type StartWorkItemThreadResult,
+  type WorkItemThreadRefusal,
+} from '@nexgile/shared/threads/work-items'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from './coordinator'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
@@ -101,10 +115,11 @@ import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/
 import type { ThreadRecording } from '@nexgile/shared/threads/types'
 import { spawn } from 'node:child_process'
 import type { ThreadWorktrees } from './worktrees'
-import { ThreadGitHub } from './github'
+import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './notifier'
 import { StatusBoardKeeper } from './status-board'
+import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged } from './work-item-events'
 import { appClosedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import { createProjectWithContext } from '@nexgile/shared/projects'
 import {
@@ -136,8 +151,8 @@ export interface ThreadsServiceHost {
   devServers?: () => DevServerHost | null
   /** THR-14: how a thread's app is checked and its port picked (tests). */
   apps?: Omit<ThreadAppsDeps, 'host'>
-  /** THR-15/16: the GitHub CLI (tests); default `gh` on the PATH. */
-  github?: ThreadGitHub
+  /** THR-15/16: the Git host of threads' pull requests (tests); default `gh` on the PATH, or the host's own (RUN-19, `setThreadGitHost`). */
+  github?: ThreadGitHost
   /** THR-16: the PR watcher's ticks (tests). */
   prWatchTimers?: PrWatcherTimers
   /**
@@ -185,6 +200,13 @@ export interface ThreadsServiceHost {
    * project (roles are RUN-10's checks): the runner, not a window, runs it.
    */
   singleWindowOwner?: boolean
+  /**
+   * HND-02: a work item thread changed (its state, PR, branch or stop reason; at most one every 2 s per thread).
+   * The cloud runner sends it to the platform as `work_item_thread.changed`; absent (the desktop): nothing is read.
+   */
+  workItemChanged?: (change: WorkItemThreadChanged) => void
+  /** HND-02: the 2 s spacing's clock and timers (tests). */
+  workItemEventTimers?: WorkItemEventTimers
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -252,7 +274,7 @@ export class ThreadsService {
   private coordinatorInstance: ProjectCoordinator | null = null
   private runnerInstance: ThreadRunner | null = null
   private prWatcherInstance: ThreadPrWatcher | null = null
-  private readonly githubCli: ThreadGitHub
+  private readonly githubCli: ThreadGitHost
   /** THR-16: the projects the app has open (their page opened them since it started), watched for PRs. */
   private readonly openProjects = new Map<string, { workspaceId: string; projectId: string }>()
   /** THR-23: the window (RPC client) that runs each project (`workspace/project`): the first that opened it. */
@@ -261,12 +283,16 @@ export class ThreadsService {
   private readonly viewing = new Map<string, string>()
   private notifierInstance: ThreadNotifier | null = null
   private statusBoardInstance: StatusBoardKeeper | null = null
+  private workItemEventsInstance: WorkItemThreadEvents | null = null
+  /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
+  private readonly workItemListeners = new Set<(change: WorkItemThreadChanged) => void>()
   private githubEventsInstance: GitHubEventWatcher | null = null
   /** The hourly look at the open projects' idle threads (resolved after 7 days). */
   private idleSweep: ReturnType<typeof setInterval> | null = null
 
   constructor(readonly host: ThreadsServiceHost) {
-    this.githubCli = host.github ?? new ThreadGitHub()
+    // RUN-19: the host's own Git host when it installed one (the cloud runner), else `gh`
+    this.githubCli = host.github ?? defaultThreadGitHost()
   }
 
   /** The projects' coordinators (THR-03). Throws when this host runs no sessions. */
@@ -1324,6 +1350,151 @@ export class ThreadsService {
   }
 
   /**
+   * HND-02: a thread for a work item (`threads:startWorkItemThread`; HND-03 calls it on the desktop). The project is
+   * `request.projectId` when given, else the project whose folder is `request.folder`, else a new one for that folder
+   * (named after the repository, with `threadsOpenPullRequests` from `request.openPullRequest`, default on). The
+   * thread is "NEX-12: <title>" in a worktree of its own, with the item's criteria as its "Done when" lines and
+   * `workItem` on its record. A second call for the same run (`input.item.runId`) gets the first thread back, so a
+   * retry never starts two. Refusals are codes (`WORK_ITEM_THREAD_REFUSALS`), never thrown.
+   *
+   * A cloud task (`request.task`, `startCloudTask` for SAG-04) is a thread titled by its prompt's first line with
+   * `cloudTask` on its record. `openPullRequest: false` makes a thread that opens no pull request
+   * (`ThreadRecord.noPullRequest`), and `enabledSourceSlugs` the only sources its session may use (`sources`).
+   */
+  async startWorkItemThread(workspaceId: string, request: StartWorkItemThreadRequest): Promise<StartWorkItemThreadResult> {
+    const refuse = (code: WorkItemThreadRefusal, message: string): StartWorkItemThreadResult => {
+      this.host.log?.info(`[threads] work item thread refused: ${code}`)
+      return { ok: false, code, message }
+    }
+    if (!(this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled) return refuse('threads_off', 'Threads is off in this workspace\'s settings.')
+    const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+    const input = request?.input
+    const task = request?.task
+    const item = input?.item
+    if (input && task) return refuse('invalid_input', 'A thread is started for a work item or for a task, not both.')
+    if (task) {
+      if (!text(task.runId) || !text(task.prompt) || !text(task.repository)) return refuse('invalid_input', 'A cloud task needs its run id, its prompt and the repository.')
+    } else if (!item || !text(item.id) || !text(item.key) || !text(item.runId) || !text(input.title) || !/^https?:\/\//i.test(text(item.url))) {
+      return refuse('invalid_input', 'A work item thread needs the item\'s id, key, address, title and run id.')
+    } else if (!Array.isArray(input.acceptance) || typeof input.brief !== 'string' || !text(input.repository)) {
+      return refuse('invalid_input', 'A work item thread needs the item\'s brief, its acceptance criteria and the repository.')
+    }
+    if (request.mode !== undefined && request.mode !== 'code' && request.mode !== 'chat') return refuse('invalid_input', `There is no mode "${String(request.mode)}" a work item thread runs in.`)
+    const sources = request.enabledSourceSlugs === undefined ? undefined : request.enabledSourceSlugs
+    if (sources !== undefined && (!Array.isArray(sources) || sources.length > 100 || sources.some(slug => !text(slug)))) {
+      return refuse('invalid_input', 'The sources a thread may use are a list of at most 100 source names.')
+    }
+    const budget = request.budgetUsd === undefined ? undefined : parseBudget(request.budgetUsd)
+    if (request.budgetUsd !== undefined && (typeof request.budgetUsd !== 'number' || budget === undefined)) {
+      return refuse('budget_invalid', `A budget is an amount in USD above 0 and at most ${MAX_BUDGET_USD}.`)
+    }
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
+    const workItem = input && item ? { id: text(item.id), key: text(item.key), url: text(item.url), runId: text(item.runId) } : undefined
+    const runId = workItem?.runId ?? text(task?.runId)
+    const repositoryName = text(input?.repository ?? task?.repository)
+    const noPullRequest = request.openPullRequest === false
+
+    // The same run again (a retry after a lost answer): its first thread, wherever it is
+    for (const project of loadWorkspaceProjects(root)) {
+      let threads: ThreadRecord[]
+      try {
+        threads = readThreadsIndex(root, project.config.slug).threads
+      } catch {
+        continue
+      }
+      const same = threads.find(th => threadCloudRunId(th) === runId)
+      if (same) {
+        this.host.log?.info(`[threads] ${project.config.slug}: run ${runId} already has thread ${same.id}`)
+        return { ok: true, projectId: project.config.id, threadId: same.id, ...(same.branch ? { branch: same.branch } : {}) }
+      }
+    }
+
+    // The project: by id, else the one whose folder is the checkout, else a new one for it
+    const realFolder = (raw: string): string => {
+      const abs = resolvePath(expandPath(raw))
+      try {
+        return realpathSync(abs)
+      } catch {
+        return abs
+      }
+    }
+    let project: LoadedProject | undefined
+    if (request.projectId) {
+      project = loadProjectById(root, request.projectId) ?? loadProject(root, request.projectId) ?? undefined
+      if (!project) return refuse('project_not_found', `There is no project ${request.projectId} in this workspace.`)
+    } else {
+      const folder = text(request.folder)
+      if (!folder) return refuse('invalid_input', 'A work item thread needs the project or the checkout\'s folder.')
+      if (!existsSync(expandPath(folder))) return refuse('folder_missing', `The folder ${folder} does not exist.`)
+      const wanted = realFolder(folder)
+      project = loadWorkspaceProjects(root).find(p => !p.config.archivedAt && p.config.workingDirectory?.trim() && realFolder(p.config.workingDirectory) === wanted)
+        ?? loadWorkspaceProjects(root).find(p => p.config.workingDirectory?.trim() && realFolder(p.config.workingDirectory) === wanted)
+      if (!project) {
+        if (!isFolderTrusted(wanted)) return refuse('folder_not_trusted', `The folder ${folder} is not trusted.`)
+        const config = createProjectWithContext(root, {
+          name: repositoryName.slice(0, 100),
+          workingDirectory: wanted,
+          threadsOpenPullRequests: request.openPullRequest ?? true,
+        })
+        this.host.log?.info(`[threads] made the project ${config.slug} for the work item threads of ${wanted}`)
+        this.host.onProjectChanged?.(workspaceId)
+        project = this.project(workspaceId, config.id)
+      }
+    }
+    const { config } = project
+    const folder = config.workingDirectory?.trim()
+    if (!folder || !existsSync(expandPath(folder))) return refuse('folder_missing', `The project "${config.name}" has no folder on this computer.`)
+    if (!isFolderTrusted(expandPath(folder))) return refuse('folder_not_trusted', `The folder of "${config.name}" is not trusted.`)
+    if (config.archivedAt) return refuse('paused', `"${config.name}" is archived.`)
+    if (readThreadsIndex(root, config.slug).paused) return refuse('paused', `"${config.name}" is paused.`)
+    const capRefusal = this.dailyCapRefusal()
+    if (capRefusal) return refuse('daily_cap', capRefusal)
+    const usage = await this.host.sessions?.getProjectUsage?.(workspaceId, config.id).catch(() => null)
+    if (usage?.reached) return refuse('cost_limit', `"${config.name}" has reached its cost limit.`)
+
+    let started: { threadId: string }
+    try {
+      const common = {
+        ...(budget !== undefined ? { budgetUsd: budget } : {}),
+        ...(request.mode === 'chat' ? { mode: 'chat' as const } : {}),
+        ...(noPullRequest ? { noPullRequest: true } : {}),
+        ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
+      }
+      started = task
+        ? this.coordinator.startWorkItemThread(workspaceId, project, {
+          title: cloudTaskThreadTitle(task.prompt),
+          task: cloudTaskThreadTask({ ...task, noPullRequest }),
+          doneWhen: [],
+          cloudTask: { runId },
+          requestedBy: text(task.requestedBy),
+          ...common,
+        })
+        : this.coordinator.startWorkItemThread(workspaceId, project, {
+          title: workItemThreadTitle(workItem!.key, input!.title),
+          task: workItemThreadTask({ ...input!, item: workItem!, noPullRequest }),
+          doneWhen: workItemDoneWhen(input!.acceptance.filter((line): line is string => typeof line === 'string')),
+          workItem: workItem!,
+          requestedBy: text(input!.requestedBy),
+          ...common,
+        })
+    } catch (error) {
+      if (error instanceof ThreadStartRefusal) {
+        // The Daily cap was reached meanwhile, or RUN-09's full volume
+        return this.dailyCapRefusal() ? refuse('daily_cap', error.message) : refuse('disk_full', error.message)
+      }
+      throw error
+    }
+    this.host.log?.info(`[threads] ${config.slug}: run ${runId}${workItem ? ` of ${workItem.key}` : ' (a cloud task)'} started thread ${started.threadId}`)
+    // Its branch, once the runner made its worktree (it starts at once when the project has a place)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([this.runner.schedule(workspaceId, config.id), new Promise<void>(resolve => { timer = setTimeout(resolve, WORK_ITEM_BRANCH_WAIT_MS) })])
+    clearTimeout(timer)
+    const now = readThreadsIndex(root, config.slug).threads.find(th => th.id === started.threadId)
+    return { ok: true, projectId: config.id, threadId: started.threadId, ...(now?.branch ? { branch: now.branch } : {}) }
+  }
+
+  /**
    * THR-20: **Copy wake link**: a scheduled task's link (its row on the Scheduled tasks tab) or a
    * thread's own (its More actions), with a random token kept in the project's own records, made
    * the first time it is copied; the same link after that.
@@ -1597,7 +1768,7 @@ export class ThreadsService {
       folder,
       files: files.map(f => f.path),
       trailer: threadTrailer(config.id, threadId),
-      landing: threadLandingReminder(landing),
+      landing: threadLandingReminder({ ...landing, requests: await requestsByOf(this.githubCli, made.workDir) }),
     }))
     this.host.log?.info(`[threads] ${config.slug}: chat ${sessionId} moved to thread ${threadId} in ${made.worktree} on ${made.branch} (${files.length} file(s))`)
     return { outcome: 'moved', projectId: config.id, projectSlug: config.slug, threadId, files: files.map(f => f.path) }
@@ -1648,6 +1819,44 @@ export class ThreadsService {
     this.host.onChanged({ workspaceId, projectId })
     this.notifier?.changed(workspaceId, projectId)
     this.statusBoards?.changed(workspaceId, projectId)
+    this.workItemEvents?.changed(workspaceId, projectId)
+  }
+
+  /**
+   * HND-03: follow work item threads' changes in this process (the desktop app's runs of its work items, which the
+   * host's `workItemChanged` does not take there). Same changes, same 2 s spacing. Returns the unsubscribe.
+   */
+  onWorkItemThreadChanged(listener: (change: WorkItemThreadChanged) => void): () => void {
+    this.workItemListeners.add(listener)
+    return () => {
+      this.workItemListeners.delete(listener)
+    }
+  }
+
+  /** HND-02: what work item threads tell the platform (and HND-03's listeners); null where no one takes them. */
+  get workItemEvents(): WorkItemThreadEvents | null {
+    if (!this.host.workItemChanged && this.workItemListeners.size === 0) return null
+    this.workItemEventsInstance ??= new WorkItemThreadEvents({
+      project: (workspaceId, projectId) => {
+        const root = this.host.resolveWorkspaceRoot(workspaceId)
+        const project = root ? loadProjectById(root, projectId) : null
+        return root && project ? { root, slug: project.config.slug } : null
+      },
+      // The host's hook is read at each change (the cloud runner may install it after the service was made)
+      emit: (change) => {
+        this.host.workItemChanged?.(change)
+        for (const listener of [...this.workItemListeners]) {
+          try {
+            listener(change)
+          } catch (error) {
+            this.host.log?.warn(`[threads] a work item listener failed: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
+      },
+      ...(this.host.log ? { log: this.host.log } : {}),
+      ...(this.host.workItemEventTimers ? { timers: this.host.workItemEventTimers } : {}),
+    })
+    return this.workItemEventsInstance
   }
 }
 
@@ -1663,13 +1872,36 @@ export function configureThreadsService(factory: () => ThreadsServiceHost): void
   hostFactory = factory
 }
 
+const startListeners = new Set<(service: ThreadsService) => void>()
+
 export function getThreadsService(): ThreadsService {
   if (!instance) {
     if (!hostFactory) throw new Error('Threads service is not configured')
-    instance = new ThreadsService(hostFactory())
-    instance.host.log?.info('[threads] service started')
+    const made = new ThreadsService(hostFactory())
+    instance = made
+    made.host.log?.info('[threads] service started')
+    for (const listener of [...startListeners]) listener(made)
   }
   return instance
+}
+
+/**
+ * HND-03: `fn` runs once the service is made (at once when it already is), without making it: the desktop's work
+ * items follow their threads only once something started the service. Returns the unsubscribe.
+ */
+export function whenThreadsServiceStarts(fn: (service: ThreadsService) => void): () => void {
+  if (instance) {
+    fn(instance)
+    return () => {}
+  }
+  const once = (service: ThreadsService) => {
+    startListeners.delete(once)
+    fn(service)
+  }
+  startListeners.add(once)
+  return () => {
+    startListeners.delete(once)
+  }
 }
 
 export function threadsServiceStarted(): boolean {
@@ -1680,4 +1912,5 @@ export function threadsServiceStarted(): boolean {
 export function resetThreadsServiceForTests(): void {
   instance = null
   hostFactory = null
+  startListeners.clear()
 }

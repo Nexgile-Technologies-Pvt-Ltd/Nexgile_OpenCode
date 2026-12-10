@@ -41,6 +41,8 @@ const PRELOAD_ONLY = [
   'showBrowserPanelMenu', 'setConfirmDialogHandler', 'onTransportConnectionStateChanged', 'reconnectTransport',
   'isChannelAvailable', 'getSystemWarnings', 'getWindowVibrancy', 'removeWorkspace', 'getDefaultZoomLevel',
   'setDefaultZoomLevel', 'transferSessionToWorkspace', 'onTransferProgress', 'changeLanguage', 'getFilePath',
+  // HND-05: the desktop window's cloud workspace
+  'getActiveCloudWorkspace', 'onActiveCloudWorkspaceChanged',
 ]
 
 const table = METHOD_DISPOSITIONS as Readonly<Record<string, Disposition>>
@@ -185,6 +187,6 @@ describe('method coverage (WEB-02)', () => {
     console.log(`[web-02] ${channelMapMethods.length} channel map methods, ${localOnlyMethods.length} local-only and ${PRELOAD_ONLY.length} preload-only classified, ${Object.keys(table).length} in all`)
     for (const [key, count] of [...counts].sort()) console.log(`[web-02]   ${key}: ${count}`)
     expect(localOnlyMethods.length).toBeGreaterThanOrEqual(321)
-    expect(PRELOAD_ONLY).toHaveLength(19)
+    expect(PRELOAD_ONLY).toHaveLength(21)
   })
 })

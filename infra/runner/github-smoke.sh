@@ -28,6 +28,14 @@
 #                               (localhost:4112, infra/.data/fake-github/tls/cert.pem)
 #   GITHUB_SMOKE_RPC_PORT, GITHUB_SMOKE_HEALTH_PORT   the runner's ports on the host network (default 9110, 9111)
 #   RUNNER_SMOKE_DOCKER_ARGS    more `docker run` arguments (for example a proxy and its CA)
+#   GITHUB_SMOKE_BRIDGE_HOST    with a fake GitHub on this host: the address of Docker's bridge on it (default: the
+#                               bridge network's gateway, often 172.17.0.1)
+#
+# A fake GitHub on this host (a loopback GITHUB_TEST_WEB_URL): since RUN-21 the runner's own Git runs in RUN-16's
+# sandbox, whose network is its own, so the container's 127.0.0.1 is out of its reach (as the runner's other loopback
+# listeners must be). The runner then reaches the fake as a provider-mode runner of the local stack does: the clone URL
+# names host.docker.internal, the dev relay (infra/dev/relay.ts) forwards the bridge address to the fake, and the
+# workspace's egress limit names that host.
 set -uo pipefail
 
 for name in GITHUB_TEST_APP_ID GITHUB_TEST_APP_PRIVATE_KEY_FILE GITHUB_TEST_INSTALLATION_ID GITHUB_TEST_REPO GITHUB_TEST_UNCONNECTED_REPO; do
@@ -73,6 +81,7 @@ rpc_port="${GITHUB_SMOKE_RPC_PORT:-9110}"
 health_port="${GITHUB_SMOKE_HEALTH_PORT:-9111}"
 mkdir -p "$work/platform" "$work/cred"
 chmod 0777 "$work/cred"
+relay_pid=""
 # shellcheck disable=SC2206 # word splitting is the point: a list of docker run arguments
 extra_args=(${RUNNER_SMOKE_DOCKER_ARGS:-})
 platform_pid=""
@@ -86,6 +95,7 @@ cleanup() {
   docker rm -f "$run_id" > /dev/null 2>&1 || true
   docker volume rm -f "$volume" > /dev/null 2>&1 || true
   if [ -n "$platform_pid" ]; then kill "$platform_pid" 2> /dev/null || true; fi
+  if [ -n "$relay_pid" ]; then kill "$relay_pid" 2> /dev/null || true; fi
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -107,9 +117,27 @@ bot_id="${identity#* }"
 bot_login="$app_slug[bot]"
 pass "the test App is $app_slug (bot user ${bot_id:-unknown})"
 
-# 3. The fake platform: register lists the repository under /data/workspace, git-credentials mints from the App.
+# 3. A fake GitHub on this host: the runner's Git reaches it through the dev relay on Docker's bridge (see above).
+runner_web="$web"
+local_args=()
+web_host="$(sed -E 's#^[a-z]+://([^/:]+).*#\1#' <<< "$web")"
+if [[ "$web_host" =~ ^(127\.[0-9.]+|localhost|\[::1\])$ ]]; then
+  web_port="$(sed -nE 's#^[a-z]+://[^/]+:([0-9]+).*#\1#p' <<< "$web")"
+  if [ -z "$web_port" ]; then echo "FAIL a fake GitHub on this host needs a port in GITHUB_TEST_WEB_URL ($web)"; exit 1; fi
+  bridge="${GITHUB_SMOKE_BRIDGE_HOST:-$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}' 2> /dev/null)}"
+  if [ -z "$bridge" ]; then echo "FAIL no address for Docker's bridge network (set GITHUB_SMOKE_BRIDGE_HOST)"; exit 1; fi
+  NEXGILE_ENV=development bun infra/dev/relay.ts --host "$bridge" --ports "$web_port" > "$work/relay.log" 2>&1 &
+  relay_pid=$!
+  for _ in $(seq 1 50); do grep -q . "$work/relay.log" && break; sleep 0.1; done
+  if ! kill -0 "$relay_pid" 2> /dev/null; then echo "FAIL the dev relay did not start on $bridge:"; tail -n 5 "$work/relay.log"; exit 1; fi
+  runner_web="$(sed -E "s#^([a-z]+://)[^/:]+#\1host.docker.internal#" <<< "$web")"
+  local_args=(--add-host=host.docker.internal:host-gateway -e "NEXGILE_EGRESS_ALLOWED_DOMAINS=github.com,api.github.com,host.docker.internal:$web_port")
+  echo "the runner reaches the fake GitHub at $runner_web (relay on $bridge:$web_port)"
+fi
+
+# 4. The fake platform: register lists the repository under /data/workspace, git-credentials mints from the App.
 bun run apps/cloud-runner/scripts/dev-platform.ts serve --dir "$work/platform" --port 0 \
-  --github "$api" --github-web "$web" --repos "$repo" --mount-root /data/workspace \
+  --github "$api" --github-web "$runner_web" --repos "$repo" --mount-root /data/workspace \
   --github-key "$key_file" --app-id "$GITHUB_TEST_APP_ID" --app-slug "$app_slug" ${bot_id:+--bot-user-id "$bot_id"} \
   --installation "$GITHUB_TEST_INSTALLATION_ID" > "$work/platform.log" 2>&1 &
 platform_pid=$!
@@ -129,11 +157,14 @@ dev_args=()
 if [ -n "${GITHUB_TEST_DEV_GH_HOST:-}" ]; then
   dev_args+=(-e "NEXGILE_DEV_GH_HOST=$GITHUB_TEST_DEV_GH_HOST")
   if [ -n "${GITHUB_TEST_DEV_GH_CA_FILE:-}" ]; then
-    dev_args+=(-v "$GITHUB_TEST_DEV_GH_CA_FILE:/etc/nexgile-dev/fake-github-ca.pem:ro" -e NEXGILE_DEV_GH_CA_FILE=/etc/nexgile-dev/fake-github-ca.pem)
+    # docker run -v needs an absolute path (a relative one is read as a volume name and refused)
+    if [ ! -r "$GITHUB_TEST_DEV_GH_CA_FILE" ]; then echo "FAIL GITHUB_TEST_DEV_GH_CA_FILE cannot be read"; exit 1; fi
+    dev_ca="$(cd "$(dirname "$GITHUB_TEST_DEV_GH_CA_FILE")" && pwd)/$(basename "$GITHUB_TEST_DEV_GH_CA_FILE")"
+    dev_args+=(-v "$dev_ca:/etc/nexgile-dev/fake-github-ca.pem:ro" -e NEXGILE_DEV_GH_CA_FILE=/etc/nexgile-dev/fake-github-ca.pem)
   fi
 fi
 
-# 4. The runner in platform mode, on the host network (it reaches the fake platform on 127.0.0.1).
+# 5. The runner in platform mode, on the host network (it reaches the fake platform on 127.0.0.1).
 docker volume create "$volume" > /dev/null
 # RUN-16: the image sets NEXGILE_SANDBOX_REQUIRED=1, so bubblewrap must work: RUN-09's seccomp profile and an unmasked /proc
 sandbox_args=(--security-opt "seccomp=$root/infra/runner/security/seccomp-runner.json" --security-opt systempaths=unconfined)
@@ -143,7 +174,7 @@ if ! docker run -d --name "$run_id" --network host --read-only "${sandbox_args[@
   -v "$volume:/data" -v "$work/cred:/run/nexgile-cred" \
   -e NEXGILE_RUNNER_MODE=platform -e NEXGILE_ENV=development \
   -e NEXGILE_RPC_HOST=127.0.0.1 -e "NEXGILE_RPC_PORT=$rpc_port" -e NEXGILE_HEALTH_HOST=127.0.0.1 -e "NEXGILE_HEALTH_PORT=$health_port" \
-  "${env_args[@]}" ${dev_args[@]+"${dev_args[@]}"} ${extra_args[@]+"${extra_args[@]}"} "$image" > /dev/null; then
+  "${env_args[@]}" ${dev_args[@]+"${dev_args[@]}"} ${local_args[@]+"${local_args[@]}"} ${extra_args[@]+"${extra_args[@]}"} "$image" > /dev/null; then
   echo "FAIL the container did not start"
   exit 1
 fi
@@ -158,19 +189,19 @@ if [ "$ready" = 1 ]; then pass "GET /ready answered 200"; else fail "the runner 
 ex() { docker exec -w "/data/workspace/$repo" "$run_id" sh -c "$1"; }
 log="$(docker logs "$run_id" 2>&1)"
 
-# 5. The clone.
+# 6. The clone.
 if ex 'test -d .git' && grep 'github.checkout' <<< "$log" | grep -q '"action":"clone","result":"ok"'; then
   pass "cloned $repo into /data/workspace/$repo ($(grep 'github.checkout' <<< "$log" | grep -o '"seconds":[0-9.]*' | head -n 1))"
 else
   fail "no clone of $repo: $(grep 'github.checkout' <<< "$log" | tail -n 1)"
 fi
-if ex '! grep -Eq "x-access-token|ghs_" .git/config' && [ "$(ex 'git remote get-url origin')" = "$web/$repo.git" ]; then
-  pass "origin is $web/$repo.git and .git/config holds no token"
+if ex '! grep -Eq "x-access-token|ghs_" .git/config' && [ "$(ex 'git remote get-url origin')" = "$runner_web/$repo.git" ]; then
+  pass "origin is $runner_web/$repo.git and .git/config holds no token"
 else
   fail ".git/config names a token or another origin"
 fi
 
-# 6. A push, a pull request and its author.
+# 7. A push, a pull request and its author.
 if ex "git checkout -q -b '$branch' && git commit -q --allow-empty -m 'RUN-03 smoke test' && git push -q -u origin '$branch'" 2> "$work/push.err"; then
   pass "pushed $branch"
 else
@@ -187,8 +218,8 @@ if [ -n "$pr_url" ]; then
   esac
 fi
 
-# 7. A repository that is not connected, and the command environment.
-if ex "git clone -q '$web/$other.git' /tmp/not-connected" 2> "$work/other.err"; then
+# 8. A repository that is not connected, and the command environment.
+if ex "git clone -q '$runner_web/$other.git' /tmp/not-connected" 2> "$work/other.err"; then
   fail "the clone of $other (not connected) succeeded"
 elif grep -q 'This repository is not connected to this cloud workspace.' "$work/other.err"; then
   pass "a clone of $other fails with \"This repository is not connected to this cloud workspace.\""
@@ -201,7 +232,7 @@ else
   pass "a command's environment holds no GH_TOKEN, GITHUB_TOKEN or ghs_ value"
 fi
 
-# 8. No token in /data or the runner's log.
+# 9. No token in /data or the runner's log.
 hits="$(docker exec "$run_id" sh -c 'grep -rlE "ghs_|x-access-token" /data 2> /dev/null | wc -l' | tr -d ' ')"
 if [ "$hits" = 0 ]; then pass 'grep -r "ghs_\|x-access-token" /data: 0 files'; else fail "grep -r \"ghs_\\|x-access-token\" /data: $hits files"; fi
 if docker logs "$run_id" 2>&1 | grep -Eq 'ghs_[A-Za-z0-9_]{8,}'; then fail "the runner's log holds a token"; else pass "the runner's log holds no token"; fi

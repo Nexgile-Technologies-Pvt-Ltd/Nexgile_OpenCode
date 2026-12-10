@@ -16,11 +16,13 @@ import { bearerToken } from './middleware/authenticate.ts'
 import { clientIpMiddleware } from './middleware/client-ip.ts'
 import { constantTimeEqual } from './middleware/csrf.ts'
 import { requestIdMiddleware } from './middleware/request-id.ts'
-import { CORS_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from './middleware/security-headers.ts'
+import { CORS_ALLOWED_HEADERS, CORS_ANY_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from './middleware/security-headers.ts'
 import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.ts'
 import { DEV_OBJECTS_PATH } from '../modules/storage/dev-signing.ts'
 import type { DevObjectStore } from '../modules/storage/local-stores.ts'
 import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storage/object-store.ts'
+import { MCP_ROUTE_ID, mcpGate } from '../mcp/gate.ts'
+import { SPECS_MCP_PATH } from '@nexgile/platform-client/mcp-tools'
 
 export interface PlatformApp {
   app: Hono<AppEnv>
@@ -91,8 +93,18 @@ function onError(deps: AppDeps) {
       apiError = new ApiError(codeForStatus(err.status))
     } else if (isKeyUnavailable(err)) {
       // A key or value that cannot be opened (PLT-09): logged as secret_decrypt_failed where it failed; never retried with another key.
-      log.warn('A key needed by this request is unavailable', { event: 'key_unavailable', route: c.get('routeId') ?? 'unmatched', reason: err.reason })
-      apiError = new ApiError('unavailable')
+      // With a KMS provider (PLT-20), provider_unavailable carries the key id and the service's short code.
+      log.warn('A key needed by this request is unavailable', {
+        event: 'key_unavailable',
+        route: c.get('routeId') ?? 'unmatched',
+        reason: err.reason,
+        ...(err.kekId ? { kek_id: err.kekId } : {}),
+        ...(err.code ? { code: err.code } : {}),
+      })
+      apiError =
+        err.reason === 'provider_unavailable'
+          ? new ApiError('unavailable', 'The key service is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
+          : new ApiError('unavailable')
     } else if (err instanceof ObjectStoreUnavailableError) {
       // Object storage did not answer or refused (PLT-17): 503, so a client offers Retry (WEB-14's upload toast).
       log.warn('Object storage is unavailable', { event: 'storage_unavailable', route: c.get('routeId') ?? 'unmatched', op: err.op, code: err.reason })
@@ -104,6 +116,14 @@ function onError(deps: AppDeps) {
       apiError = new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
     } else {
       log.error('Request failed', { event: 'request_failed', route: c.get('routeId') ?? 'unmatched', err })
+      // OPS-04 step 7: the exception, its request (scrubbed by beforeSend) and the person's account id only
+      const principal = c.get('principal')
+      deps.errorReporter.capture(err, {
+        request: { method: c.req.method, url: c.req.url, headers: c.req.raw.headers },
+        userId: principal && 'userId' in principal ? principal.userId : undefined,
+        route: c.get('routeId') ?? 'unmatched',
+        requestId,
+      })
       apiError = new ApiError('internal')
     }
     return toErrorResponse(apiError, requestId)
@@ -124,14 +144,23 @@ function notFound(bound: BoundRoute[]) {
   }
 }
 
-/** CORS preflight for the allowed origins that differ from the public origin. */
+/** CORS preflight for the allowed origins that differ from the public origin, and for any origin on `cors: 'any'` routes. */
 function preflight(deps: AppDeps, bound: BoundRoute[]) {
   return (c: Context<AppEnv>): Response => {
-    const methods = [...new Set(bound.filter((r) => r.pattern.test(c.req.path)).map((r) => r.method))]
+    const matched = bound.filter((r) => r.pattern.test(c.req.path))
+    const methods = [...new Set(matched.map((r) => r.method))]
     if (methods.length === 0) return toErrorResponse(new ApiError('not_found'), c.get('requestId'))
     const origin = c.req.header('origin')
     const headers = new Headers({ Allow: [...methods, 'OPTIONS'].join(', ') })
-    if (isCorsOrigin(deps.config, origin)) {
+    const anyOrigin = [...new Set(matched.filter((r) => r.corsAny).map((r) => r.method))]
+    if (anyOrigin.length > 0) {
+      // No credentials: these routes read no cookie, so a page on any origin learns nothing it could not fetch itself.
+      c.set('corsAny', true)
+      headers.set('Access-Control-Allow-Origin', '*')
+      headers.set('Access-Control-Allow-Methods', anyOrigin.join(', '))
+      headers.set('Access-Control-Allow-Headers', CORS_ANY_ALLOWED_HEADERS)
+      headers.set('Access-Control-Max-Age', '600')
+    } else if (isCorsOrigin(deps.config, origin)) {
       headers.set('Access-Control-Allow-Methods', methods.join(', '))
       headers.set('Access-Control-Allow-Headers', CORS_ALLOWED_HEADERS)
       headers.set('Access-Control-Max-Age', '600')
@@ -174,6 +203,8 @@ function devObjectsRoute(app: Hono<AppEnv>, deps: AppDeps): BoundRoute[] {
 
 export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Record<string, unknown>): PlatformApp {
   const app = baseApp(deps, 'public')
+  // HND-01: the MCP endpoint's preflight, Origin check, per-address limit and kill switch come before its token check.
+  if (MCP_ROUTE_ID in routes) app.use(SPECS_MCP_PATH, mcpGate(deps))
   const devObjects = devObjectsRoute(app, deps)
   const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects]
   app.options('*', preflight(deps, bound))

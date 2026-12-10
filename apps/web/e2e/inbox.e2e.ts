@@ -1,0 +1,562 @@
+/**
+ * WEB-15's bell, toasts, browser notifications, live stream and `/inbox` on the local stack, in Chromium, Firefox and
+ * WebKit. Notifications come from platform-api's development script (`devNotify`, WEB-15 step 12), which calls
+ * PLT-12's `notify()` as a product does; one test goes the real way, a thread scripted with `scriptedModel` that
+ * finishes, so RUN-08's `notifyThreads` reaches PLT-15 and PLT-12's runner event sink makes `thread.finished`.
+ *
+ * Each test has a person of its own (`freshOwner`) with the test's organisation: the bell counts the person's
+ * notifications of their current organisation, and two workers run at once in CI.
+ *
+ * - `thread.needs_you` for the person's workspace: the bell goes 0 → 1 within 3 s without a reload, a toast shows the
+ *   thread's title, the polite live region reads the count out; a title that is an HTML `img` tag shows as text in
+ *   the toast, the bell popover, the inbox and the browser notification, and the test fails on any `dialog`.
+ * - PLT-12 refuses a `projectSlug` of `../../evil`; one that still reaches the page (put in the list's answer by
+ *   `page.route`) gives a link under `/o/<slug>/agents/w/<id>`; `quota.warning` links to WEB-18's usage page.
+ * - The inbox: newest first, "Load more", "Archive", and "Mark all as read" setting every open tab's count to 0
+ *   within 3 s. "Load more" pressed with the keyboard keeps the focus while a page loads, and the last page moves it
+ *   to the first new item (the button is gone).
+ * - Four tabs hold one stream; closing the tab that holds it moves it to another within 5 s, and a notification sent
+ *   during the switch appears once.
+ * - The stream answered 503: the bell keeps its count with no error toast, the next open comes after PLT-12's
+ *   `retry: 5000`, and once it opens a notification made meanwhile appears once with the right count.
+ * - Hidden tabs, permission granted, WEB-02's switch on: one browser notification across three tabs; clicking it
+ *   opens the workspace page on the project and the item is read. Playwright's permissions differ between browsers:
+ *   the test grants `notifications` in each project and checks the browser notification where the page sees it
+ *   granted: Chromium (through the Permissions API, see the test) and Firefox; Playwright's WebKit is skipped.
+ * - Isolation: another person's notification, and one of an organisation the person left, are not in their bell or
+ *   inbox (the person's own there: their notice and PLT-04's `member.joined` for the member they added).
+ * - Leaving pages while the bell, the toaster and the notification runtime still load (their code held back 1.5 s)
+ *   leaves no error on the page (Firefox and WebKit reported the cancelled import as uncaught, and React the failed
+ *   lazy bell), and the next page has the bell and the toaster.
+ * - Stream event to visible count under 3 s at p95 over 50 events, and 500 items paged into the inbox at 390 px with
+ *   no Chromium long task (over 50 ms) while a page is added (`@slow`; other browsers log their longest frame gap).
+ */
+import { randomBytes, randomUUID } from 'node:crypto'
+import type { BrowserContext, Page, Request } from '@playwright/test'
+import type { NotificationItem, Workspace } from '@nexgile/platform-client'
+import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { deleteOrg, expect, signedInRequestContext, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
+import { devNotify, freshOwner, localStack, NEEDS_LOCAL_STACK } from './support/notifications.ts'
+import { recordOrg } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { askedBy, cardState, lastToolCallName, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
+import { en } from './support/session-checks.ts'
+import { stack } from './support/stack.ts'
+import { holds } from './support/waits.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+
+test.use({ orgOwner: freshOwner('inbox') })
+test.skip(!localStack(), NEEDS_LOCAL_STACK)
+
+const XSS_TITLE = '<img src=x onerror=alert(1)>'
+const STREAM = /\/api\/v1\/me\/notifications\/stream(\?|$)/
+
+const bell = (page: Page) => page.locator('[data-notification-bell]')
+const unread = (page: Page) => bell(page).getAttribute('data-unread')
+const toasts = (page: Page) => page.locator('[data-sonner-toast]')
+const inboxItems = (page: Page) => page.locator('[data-inbox-item]')
+const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+const title = (type: string) => en(`web.notifications.types.${type}.title`)
+
+/** The test's organisation as the person's current one (the bell counts it), on its Agents home. */
+async function openAgents(page: Page, org: TestOrg): Promise<void> {
+  await page.goto(`/o/${org.slug}/agents`)
+  await expect(page.locator('h1').first()).toBeVisible()
+  await expect(bell(page)).toHaveAttribute('data-unread', /^\d+$/)
+}
+
+/** A workspace of the person in the organisation (created, not opened): `thread.*` notifications name it. */
+async function ownWorkspace(org: TestOrg, fakeGithub: FakeGithubHelpers): Promise<Workspace> {
+  const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  return asOwner(org, async client => (await client.call('workspaces.create', {
+    params: { orgId: org.id },
+    body: { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
+  })).workspace)
+}
+
+/** The person's notifications on the server (every organisation unless one is named). */
+async function serverItems(page: Page, orgId?: string): Promise<NotificationItem[]> {
+  const { items } = await platformClient(page.request).call('me.notifications.list', { query: { limit: 100, ...(orgId ? { orgId } : {}) } })
+  return [...items]
+}
+
+/** Turns `type`'s email off for every organisation, so a test that makes many sends no mail. */
+async function noEmail(page: Page, type: string): Promise<void> {
+  await platformClient(page.request).call('me.notificationPreferences.put', { body: { items: [{ orgId: null, type, channel: 'email', enabled: false }] } })
+}
+
+/** Fails the test on any `dialog` (an `alert` from markup that ran). */
+function noDialogs(page: Page): void {
+  page.on('dialog', (dialog) => {
+    void dialog.dismiss()
+    throw new Error(`a ${dialog.type()} opened: ${dialog.message().slice(0, 100)}`)
+  })
+}
+
+/** The stream requests of a context, with the page that sent each and when. */
+function recordStreams(context: BrowserContext): Array<{ page: Page | null; at: number; request: Request }> {
+  const streams: Array<{ page: Page | null; at: number; request: Request }> = []
+  context.on('request', (request) => {
+    if (!STREAM.test(new URL(request.url()).pathname + new URL(request.url()).search)) return
+    let page: Page | null = null
+    try {
+      page = request.frame().page()
+    } catch {
+      // A request of a worker has no frame
+    }
+    streams.push({ page, at: Date.now(), request })
+  })
+  return streams
+}
+
+test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the title, the count is read out; HTML in a title stays text', async ({ page, org, fakeGithub }) => {
+  noDialogs(page)
+  const workspace = await ownWorkspace(org, fakeGithub)
+  try {
+    await openAgents(page, org)
+    await expect(bell(page)).toHaveAttribute('data-unread', '0')
+    const announce = page.locator('[data-notification-announce]')
+    await expect(announce).toHaveAttribute('role', 'status')
+    await expect(announce).toHaveAttribute('aria-live', 'polite')
+
+    const threadTitle = `Checkout question ${randomBytes(3).toString('hex')}`
+    await devNotify(org, org.owner.email, 'thread.needs_you', { title: threadTitle, projectSlug: 'hello-world' })
+    const sent = Date.now()
+    await expect(bell(page)).toHaveAttribute('data-unread', '1', { timeout: 3_000 })
+    console.log(`[web-e2e] thread.needs_you: script to bell count in ${Date.now() - sent} ms`)
+    const toast = toasts(page).filter({ hasText: threadTitle })
+    await expect(toast).toBeVisible()
+    await expect(toast).toContainText(title('thread.needs_you'))
+    await expect(toast.getByRole('button', { name: en('web.notifications.toast.view') })).toBeVisible()
+    await expect(announce).toHaveText(en('web.notifications.bell.announce_one', { count: 1 }))
+    await shot(page, 'bell-and-toast')
+
+    // An HTML title: literal text in the toast, the bell popover and the inbox
+    await devNotify(org, org.owner.email, 'thread.needs_you', { title: XSS_TITLE, projectSlug: 'hello-world' })
+    await expect(bell(page)).toHaveAttribute('data-unread', '2', { timeout: 3_000 })
+    await expect(toasts(page).filter({ hasText: XSS_TITLE })).toBeVisible()
+    await bell(page).click()
+    const menu = page.locator('[data-notification-menu]')
+    await expect(menu).toBeVisible()
+    await expect(menu.locator('[data-notification-subject]', { hasText: XSS_TITLE })).toHaveText(XSS_TITLE)
+    await expect(menu.locator('[data-notification-subject]', { hasText: threadTitle })).toBeVisible()
+    await expectNoSeriousViolations(page, { include: '[data-notification-menu]' })
+    await shot(page, 'bell-popover')
+    await page.keyboard.press('Escape')
+
+    // PLT-12 refuses a projectSlug that tries to climb out; one that still arrives (an older server, a bad row: set by
+    // page.route on the list) gives a link that stays under the workspace's address. quota.warning opens the usage page
+    await expect(devNotify(org, org.owner.email, 'thread.failed', { title: 'Climbing out', projectSlug: '../../evil' })).rejects.toThrow(/projectSlug/)
+    await devNotify(org, org.owner.email, 'thread.failed', { title: 'Climbing out', projectSlug: 'hello-world' })
+    await devNotify(org, org.owner.email, 'quota.warning')
+    await page.route(/\/api\/v1\/me\/notifications\?/, async (route) => {
+      const answer = await route.fetch()
+      const body = (await answer.json()) as { items: Array<{ payload: Record<string, unknown> }> }
+      for (const item of body.items) if (item.payload.title === 'Climbing out') item.payload.projectSlug = '../../evil'
+      await route.fulfill({ response: answer, json: body })
+    })
+    await page.goto('/inbox')
+    await expect(inboxItems(page)).toHaveCount(4)
+    await expect(page.locator('[data-inbox-subject]', { hasText: XSS_TITLE })).toHaveText(XSS_TITLE)
+    expect(await page.locator('img[src="x"]').count()).toBe(0)
+    const climbing = inboxItems(page).filter({ hasText: 'Climbing out' }).locator('[data-inbox-link]')
+    const href = (await climbing.getAttribute('href'))!
+    expect(href).toBe(`/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent('projects/project/../../evil')}`)
+    expect(new URL(href, stack.web).pathname).toBe(`/o/${org.slug}/agents/w/${workspace.id}`)
+    const quota = inboxItems(page).filter({ hasText: title('quota.warning') })
+    await expect(quota).toHaveCount(1)
+    await expect(quota.locator('[data-inbox-link]')).toHaveAttribute('href', `/o/${org.slug}/settings/usage`)
+    await expectNoSeriousViolations(page)
+    await shot(page, 'inbox')
+  } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
+    await deleteWorkspaces(org)
+  }
+})
+
+test('the inbox: newest first, Load more, Archive; Mark all as read sets every open tab to 0 within 3 s', async ({ page, org, context }) => {
+  await noEmail(page, 'git.token_expiring')
+  // One page is 25 (INBOX_PAGE_SIZE): 26 make a second page
+  for (let n = 1; n <= 26; n++) await devNotify(org, org.owner.email, 'git.token_expiring', { label: `Item ${String(n).padStart(2, '0')}` })
+  await openAgents(page, org)
+  await expect(bell(page)).toHaveAttribute('data-unread', '26')
+  await expect(bell(page).locator('[data-notification-badge]')).toHaveText('26')
+  const other = await context.newPage()
+  await openAgents(other, org)
+
+  await page.goto('/inbox')
+  await expect(inboxItems(page)).toHaveCount(25)
+  const subjects = () => page.locator('[data-inbox-subject]').allTextContents()
+  expect(await subjects()).toEqual(Array.from({ length: 25 }, (_, i) => `Item ${String(26 - i).padStart(2, '0')}`))
+  // With the keyboard: the last page takes "Load more" away, and the focus goes to the first new item, not the page
+  await page.getByRole('button', { name: en('web.notifications.inbox.loadMore'), exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(inboxItems(page)).toHaveCount(26)
+  expect((await subjects()).at(-1)).toBe('Item 01')
+  await expect(page.locator('[data-inbox-more]')).toHaveCount(0)
+  await expect(inboxItems(page).filter({ hasText: 'Item 01' }).locator(':focus')).toHaveCount(1)
+
+  // Archive takes the item away, here and on the server
+  const newest = inboxItems(page).filter({ hasText: 'Item 26' })
+  await newest.getByRole('button', { name: en('web.notifications.inbox.archiveOf', { title: title('git.token_expiring') }) }).click()
+  await expect(newest).toHaveCount(0)
+  await expect.poll(async () => (await serverItems(page, org.id)).some(i => (i.payload as { label?: string }).label === 'Item 26')).toBe(false)
+  await expect(bell(other)).toHaveAttribute('data-unread', '25', { timeout: 3_000 })
+
+  await page.getByRole('button', { name: en('web.notifications.markAllRead'), exact: true }).click()
+  const clicked = Date.now()
+  await expect(bell(page)).toHaveAttribute('data-unread', '0', { timeout: 3_000 })
+  await expect(bell(other)).toHaveAttribute('data-unread', '0', { timeout: 3_000 })
+  console.log(`[web-e2e] mark all as read reached the other tab in ${Date.now() - clicked} ms`)
+  await expect(page.locator('[data-inbox-item][data-unread]')).toHaveCount(0)
+  expect((await serverItems(page, org.id)).every(i => i.readAt !== null)).toBe(true)
+  await expectNoSeriousViolations(page)
+})
+
+test('four tabs hold one stream; closing its tab moves it within 5 s, and a notification sent meanwhile shows once', async ({ page, org, context }) => {
+  await noEmail(page, 'git.token_expiring')
+  const streams = recordStreams(context)
+  const tabs = [page, await context.newPage(), await context.newPage(), await context.newPage()]
+  for (const tab of tabs) await openAgents(tab, org)
+  await expect.poll(() => streams.length).toBe(1)
+  // Settled: still one two seconds later
+  await holds(() => streams.length, 1, 2_000, 'stream requests of four tabs')
+  const leader = streams[0]!.page
+  expect(leader, 'the stream belongs to a tab').not.toBeNull()
+
+  await leader!.close()
+  const closed = Date.now()
+  await devNotify(org, org.owner.email, 'git.token_expiring', { label: 'During the switch' })
+  await expect.poll(() => streams.length, { timeout: 5_000 }).toBe(2)
+  console.log(`[web-e2e] the stream moved to another tab in ${streams[1]!.at - closed} ms`)
+  const rest = tabs.filter(t => t !== leader)
+  expect(rest).toContain(streams[1]!.page)
+  for (const tab of rest) await expect(bell(tab)).toHaveAttribute('data-unread', '1', { timeout: 10_000 })
+  await rest[0]!.goto('/inbox')
+  await expect(inboxItems(rest[0]!).filter({ hasText: 'During the switch' })).toHaveCount(1)
+  await expect(inboxItems(rest[0]!)).toHaveCount(1)
+})
+
+test('stream answered 503: the count stays with no error toast, it retries after 5 s, and what came meanwhile shows once', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 503/)
+  await noEmail(page, 'git.token_expiring')
+  await devNotify(org, org.owner.email, 'git.token_expiring', { label: 'Before the outage' })
+  const opens: number[] = []
+  await page.route(STREAM, async (route) => {
+    opens.push(Date.now())
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Down', requestId: 'req_e2e' } }) })
+  })
+  await openAgents(page, org)
+  await expect(bell(page)).toHaveAttribute('data-unread', '1')
+  await expect.poll(() => opens.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+  expect(opens[1]! - opens[0]!, 'the wait before the second open').toBeGreaterThanOrEqual(4_500)
+
+  await devNotify(org, org.owner.email, 'git.token_expiring', { label: 'During the outage' })
+  await holds(() => unread(page), '1', 1_000, 'the bell count during the outage')
+  await expect(toasts(page).and(page.locator('[data-type="error"]'))).toHaveCount(0)
+
+  await page.unroute(STREAM)
+  await expect(bell(page)).toHaveAttribute('data-unread', '2', { timeout: 60_000 })
+  await page.goto('/inbox')
+  await expect(inboxItems(page).filter({ hasText: 'During the outage' })).toHaveCount(1)
+  await expect(inboxItems(page)).toHaveCount(2)
+  await expect(toasts(page).and(page.locator('[data-type="error"]'))).toHaveCount(0)
+})
+
+test('hidden tabs: one browser notification across three tabs; clicking it opens the workspace on the project and reads the item', async ({ page, org, context, browserName, fakeGithub, consoleGuard }) => {
+  noDialogs(page)
+  // The workspace the click opens is created, not started: its page's runner connection may be refused meanwhile
+  consoleGuard.allow(/WebSocket connection to '.*\/workspaces\/[^/]+\/rpc' failed/)
+  // Playwright's permissions differ between browsers: confirm `notifications` in this one
+  let granted = false
+  try {
+    await context.grantPermissions(['notifications'], { origin: stack.web })
+    granted = true
+  } catch (error) {
+    console.log(`[web-e2e] ${browserName}: Playwright cannot grant notifications (${String(error).slice(0, 120)})`)
+  }
+  const tabs = [page, await context.newPage(), await context.newPage()]
+  // Chromium's headless shell says `denied` after the grant: there the page reads the Permissions API's answer.
+  // WebKit says `default`, and asking its Permissions API about notifications crashes Playwright's WebKit build after
+  // a grant (the browser disconnects), so WebKit skips below.
+  for (const tab of tabs) await tab.addInitScript(recordingNotifications, { askPermissionsApi: browserName === 'chromium' })
+  await openAgents(page, org)
+  const permission = await page.evaluate(async () => {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+  })
+  console.log(`[web-e2e] ${browserName}: notifications granted by Playwright: ${granted}; permission the page reads: ${permission}`)
+  test.skip(permission !== 'granted', `${browserName}: the page does not see Playwright's notifications grant (WebKit: see above)`)
+
+  const workspace = await ownWorkspace(org, fakeGithub)
+  try {
+    for (const tab of tabs) await openAgents(tab, org)
+    for (const tab of tabs) await tab.evaluate(() => (window as unknown as { __setHidden(v: boolean): void }).__setHidden(true))
+
+    await devNotify(org, org.owner.email, 'thread.needs_you', { title: XSS_TITLE, projectSlug: 'hello-world' })
+    for (const tab of tabs) await expect(bell(tab)).toHaveAttribute('data-unread', '1', { timeout: 5_000 })
+    const shownIn = async () => Promise.all(tabs.map(tab => tab.evaluate(() => (window as unknown as { __shownNotifications: Array<{ title: string; body: string; tag: string }> }).__shownNotifications.map(n => ({ title: n.title, body: n.body, tag: n.tag })))))
+    await expect.poll(async () => (await shownIn()).flat().length).toBe(1)
+    await holds(async () => (await shownIn()).flat().length, 1, 1_000, 'browser notifications across the tabs')
+    const all = await shownIn()
+    expect(all.flat()).toHaveLength(1)
+    const shown = all.flat()[0]!
+    expect(shown.title).toBe(title('thread.needs_you'))
+    expect(shown.body).toBe(XSS_TITLE)
+    expect(shown.tag).toMatch(/^nexgile-notification-/)
+    // A hidden tab shows no toast
+    for (const tab of tabs) await expect(toasts(tab)).toHaveCount(0)
+
+    const owner = tabs[all.findIndex(list => list.length === 1)]!
+    await owner.evaluate(() => (window as unknown as { __shownNotifications: Array<{ click(): void }> }).__shownNotifications[0]!.click())
+    await expect(owner).toHaveURL(`${stack.web}/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent('projects/project/hello-world')}`)
+    await expect.poll(async () => (await serverItems(page, org.id))[0]?.readAt ?? null).not.toBeNull()
+  } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
+    await deleteWorkspaces(org)
+  }
+})
+
+/**
+ * An init script: the tab's `Notification` records what it shows, and `__setHidden` makes the page hidden, as a tab in
+ * the background is. The permission is the browser's own: `Notification.permission`, or with `askPermissionsApi`
+ * (Chromium's headless shell, which leaves `Notification.permission` at `denied` although Playwright granted it) the
+ * Permissions API's answer for `notifications`, which reports the grant.
+ */
+function recordingNotifications({ askPermissionsApi }: { askPermissionsApi: boolean }): void {
+  const Real = window.Notification
+  const shown: Array<{ title: string; body: string; tag: string; click(): void }> = []
+  ;(window as unknown as { __shownNotifications: typeof shown }).__shownNotifications = shown
+  if (Real) {
+    let permission: string = Real.permission
+    if (askPermissionsApi) {
+      void navigator.permissions?.query({ name: 'notifications' as PermissionName }).then((status) => {
+        if (status.state === 'granted') permission = 'granted'
+      }).catch(() => {})
+    }
+    class Recording {
+      onclick: ((this: unknown, ev: unknown) => unknown) | null = null
+      constructor(title: string, options: { body?: string; tag?: string } = {}) {
+        shown.push({ title, body: options.body ?? '', tag: options.tag ?? '', click: () => this.onclick?.call(this, {}) })
+      }
+      close() {}
+      static get permission() { return permission }
+      static requestPermission() { return Real.requestPermission() }
+    }
+    ;(window as unknown as { Notification: unknown }).Notification = Recording
+  }
+  let hidden = false
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') })
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+  ;(window as unknown as { __setHidden(v: boolean): void }).__setHidden = (v) => {
+    hidden = v
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+}
+
+test('isolation: another person\'s notification and one of an organisation the person left are not theirs', async ({ page, org, addMember }) => {
+  await noEmail(page, 'git.token_expiring')
+  await addMember(org, 'member@acme.test', 'editor')
+  await devNotify(org, 'member@acme.test', 'git.token_expiring', { label: 'For the member only' })
+  await devNotify(org, org.owner.email, 'git.token_expiring', { label: 'For the owner' })
+
+  // An organisation of someone else that the person joins, gets a notification in, then leaves
+  const other = await signedInRequestContext('owner@acme.test')
+  const hex = randomBytes(4).toString('hex')
+  const made = (await platformClient(other.request).call('orgs.create', { body: { name: `E2E inbox left ${hex}`, slug: `e2e-inbox-left-${hex}` } })).org
+  const left: TestOrg = { id: made.id, slug: made.slug, name: made.name, owner: { email: other.user.email, userId: other.user.id } }
+  recordOrg(left)
+  try {
+    const personId = await addMember(left, org.owner.email, 'viewer')
+    await devNotify(left, org.owner.email, 'git.token_expiring', { label: 'Before leaving' })
+    expect((await serverItems(page)).map(i => (i.payload as { label?: string }).label)).toContain('Before leaving')
+    await platformClient(page.request).call('orgs.members.remove', { params: { orgId: left.id, userId: personId } })
+
+    // The person's own: their token notice and PLT-04's member.joined for member@acme.test
+    const own = await platformClient(page.request).call('me.notifications.unreadCount', { query: { orgId: org.id } })
+    expect(own.count).toBe(2)
+    await openAgents(page, org)
+    await expect(bell(page)).toHaveAttribute('data-unread', '2')
+    await page.goto('/inbox')
+    // With one organisation left the inbox offers no organisation choice
+    const choose = page.locator('[data-inbox-org]')
+    if (await choose.count()) await choose.selectOption('all')
+    await expect(inboxItems(page)).toHaveCount(2)
+    await expect(inboxItems(page).filter({ hasText: 'For the owner' })).toHaveCount(1)
+    await expect(inboxItems(page).filter({ hasText: title('member.joined') })).toHaveCount(1)
+    await expect(inboxItems(page).filter({ hasText: 'For the member only' })).toHaveCount(0)
+    await expect(inboxItems(page).filter({ hasText: 'Before leaving' })).toHaveCount(0)
+    const items = await serverItems(page)
+    expect(items.map(i => i.orgId).every(id => id === org.id)).toBe(true)
+    expect(items.map(i => (i.payload as { label?: string }).label).filter(Boolean)).toEqual(['For the owner'])
+  } finally {
+    await deleteOrg(left).catch(() => {})
+    await other.request.dispose()
+  }
+})
+
+test('leaving pages while the notification code loads leaves no error, and the next page has the bell', async ({ page, org }) => {
+  // The dev server's module or the built chunk of each part, and the store they share
+  const late = /\/(?:NotificationBell|ShellToaster|runtime|inbox-store)[^/]*\.(?:tsx?|js)(?:\?|$)/
+  // Held back only while `holding` (a route removed while its requests wait made WebKit fail the next page's own
+  // scripts once in nine runs)
+  let holding = true
+  await page.route(late, async (route) => {
+    if (holding) await new Promise(resolve => setTimeout(resolve, 1_500))
+    await route.continue().catch(() => {})
+  })
+  for (let visit = 0; visit < 3; visit++) {
+    await page.goto(`/o/${org.slug}/settings/general?visit=${visit}`)
+    await expect(page.locator('h1').first()).toBeVisible()
+  }
+  holding = false
+  await page.goto(`/o/${org.slug}/settings/members`)
+  await expect(bell(page)).toBeVisible()
+  await expect(page.locator('section[aria-label^="Notifications"]')).toBeAttached()
+  // consoleGuard: no uncaught error and no React error for the parts that never arrived
+})
+
+test('stream event to visible count: under 3 s at p95 over 50 events @slow', async ({ page, org }) => {
+  test.setTimeout(240_000)
+  await noEmail(page, 'git.token_expiring')
+  await openAgents(page, org)
+  const timings: number[] = []
+  for (let n = 1; n <= 50; n++) {
+    await devNotify(org, org.owner.email, 'git.token_expiring', { label: `Timing ${n}` })
+    const sent = Date.now()
+    await expect(bell(page)).toHaveAttribute('data-unread', String(n), { timeout: 10_000 })
+    timings.push(Date.now() - sent)
+  }
+  const sorted = [...timings].sort((a, b) => a - b)
+  const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1]!
+  console.log(`[web-e2e] stream to count over 50 events: median ${sorted[24]} ms, p95 ${p95} ms, max ${sorted.at(-1)} ms`)
+  expect(p95).toBeLessThan(3_000)
+})
+
+test('500 items: each "Load more" renders its page without a frame over 50 ms, at 390 px too @slow', async ({ page, org, browserName }) => {
+  test.setTimeout(180_000)
+  // 500 items in pages of 25, from page.route (PLT-12 allows 10 notifications a minute per type and person)
+  const now = Date.now()
+  const all = Array.from({ length: 500 }, (_, n) => ({
+    id: randomUUID(),
+    orgId: org.id,
+    type: 'git.token_expiring',
+    createdAt: new Date(now - n * 60_000).toISOString(),
+    readAt: null,
+    actor: null,
+    resource: null,
+    payload: { installationId: randomUUID(), host: 'gitlab.example.test', label: `Synthetic ${n + 1}`, expiresAt: new Date(now + 86_400_000).toISOString() },
+  }))
+  await page.route(/\/api\/v1\/me\/notifications\?/, async (route) => {
+    const url = new URL(route.request().url())
+    const start = Number(url.searchParams.get('cursor') ?? '0')
+    const limit = Number(url.searchParams.get('limit') ?? '25')
+    await route.fulfill({ json: { items: all.slice(start, start + limit), nextCursor: start + limit < all.length ? String(start + limit) : null } })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openAgents(page, org)
+  await page.goto('/inbox')
+  await expect(inboxItems(page)).toHaveCount(25)
+  // The longest gap between two animation frames while a page is added (every browser), and Chromium's long tasks
+  await page.evaluate(() => {
+    const w = window as unknown as { __longTasks: number[]; __maxFrameGap: number; __frames: boolean }
+    w.__longTasks = []
+    w.__maxFrameGap = 0
+    if (PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
+      new PerformanceObserver(list => { for (const e of list.getEntries()) w.__longTasks.push(e.duration) }).observe({ type: 'longtask' })
+    }
+    let last = performance.now()
+    const tick = (t: number) => {
+      if (w.__frames) w.__maxFrameGap = Math.max(w.__maxFrameGap, t - last)
+      last = t
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  const more = page.getByRole('button', { name: en('web.notifications.inbox.loadMore'), exact: true })
+  const gaps: number[] = []
+  for (let shown = 50; shown <= 500; shown += 25) {
+    await page.evaluate(() => {
+      const w = window as unknown as { __maxFrameGap: number; __frames: boolean }
+      w.__maxFrameGap = 0
+      w.__frames = true
+    })
+    // Pressed with the keyboard: the button keeps the focus while its page loads
+    await more.focus()
+    await page.keyboard.press('Enter')
+    await expect(inboxItems(page)).toHaveCount(shown)
+    if (shown < 500) await expect(more).toBeFocused()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    gaps.push(await page.evaluate(() => {
+      const w = window as unknown as { __maxFrameGap: number; __frames: boolean }
+      w.__frames = false
+      return Math.round(w.__maxFrameGap)
+    }))
+  }
+  await expect(more).toHaveCount(0)
+  // The last page took the button away: the focus is on the first of its items
+  await expect(inboxItems(page).nth(475).locator(':focus')).toHaveCount(1)
+  await expect(inboxItems(page).nth(475)).toContainText('Synthetic 476')
+  const longTasks = await page.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks.map(Math.round))
+  console.log(`[web-e2e] ${browserName}: 500 items; longest frame gap per page ${JSON.stringify(gaps)}; long tasks ${JSON.stringify(longTasks)}`)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  if (browserName === 'chromium') expect(longTasks, 'Chromium long tasks (each over 50 ms) while pages were added').toEqual([])
+})
+
+test.describe('the real way', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
+  test('a scripted thread that finishes makes thread.finished, which reaches the bell @slow', async ({ page, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(300_000)
+    const hex = randomBytes(3).toString('hex')
+    const threadTitle = `Tidy the readme ${hex}`
+    const cue = `Please tidy the readme ${hex}`
+    let started = false
+    const model = await scriptedModel((body) => {
+      if (askedBy(body) === 'reviewer') return { content: autoModeVerdict('allow') }
+      if (!started && askedBy(body) === 'coordinator' && personSaid(body).includes(cue)) {
+        started = true
+        return { toolCalls: [{ name: offeredToolName(body, /start_thread$/)!, arguments: { title: threadTitle, task: 'Tidy the README.' } }] }
+      }
+      if (askedBy(body) === 'thread' && allMessagesText(body).includes(threadTitle)) {
+        if (lastMessageRole(body) === 'tool' && lastToolCallName(body)?.endsWith('report_to_project')) return { content: 'Reported.' }
+        return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: 'The README is tidy.', did: 'Tidied the README.' } }] }
+      }
+      return askedBy(body) === 'coordinator' ? { content: 'NO_REPLY' } : undefined
+    }, { reply: 'OK.' })
+    try {
+      const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
+      await startThreadsWithoutAsking(page, route)
+      const input = page.getByTestId('project-chat-input')
+      await input.fill(cue)
+      await input.press('Enter')
+      await expect(threadCard(page, threadTitle)).toBeVisible({ timeout: 60_000 })
+      await expect(cardState(page, threadTitle)).toHaveAttribute('data-thread-state', 'finished', { timeout: 120_000 })
+
+      // PLT-12 made thread.finished from the runner's event; the shared app has the bell at its top right (on the
+      // desktop layout in the title-bar controls, in the compact one in the top bar)
+      await expect.poll(async () => (await serverItems(page, org.id)).filter(i => i.type === 'thread.finished').length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1)
+      const item = (await serverItems(page, org.id)).find(i => i.type === 'thread.finished')!
+      expect((item.payload as { workspaceId?: string }).workspaceId).toBe(workspace.id)
+      await expect(page.locator('[data-titlebar-host-end] [data-notification-bell]')).not.toHaveAttribute('data-unread', '0', { timeout: 10_000 })
+      // The shell's bell and the inbox say the same
+      await page.goto('/inbox')
+      await expect(inboxItems(page).filter({ hasText: title('thread.finished') }).first()).toBeVisible()
+      await expect(bell(page)).not.toHaveAttribute('data-unread', '0')
+      // Also the time the page needs to load the rest of its code: closed while it still does, WebKit reports each
+      // import it cut as an uncaught error
+      await expectNoSeriousViolations(page)
+    } finally {
+      // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+      // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+      await page.close()
+      await deleteWorkspaces(org)
+    }
+  })
+})

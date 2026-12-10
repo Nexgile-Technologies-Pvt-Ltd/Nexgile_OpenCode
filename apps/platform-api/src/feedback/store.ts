@@ -1,0 +1,610 @@
+/**
+ * The feedback tables (SAG-05 step 1): numbers, items, themes, links and the form, read and written inside the
+ * caller's `withOrg` transaction. Answers are built here too (`itemJson`, `themeJson`, `linkJson`).
+ *
+ * Numbers: `FB-<n>` and `THM-<n>` come from `feedback_counters` with an upsert that returns the previous value in the
+ * insert's transaction; the counter row is locked until the transaction ends, so concurrent inserts of a project
+ * never share a number and a rolled-back insert gives its number back.
+ *
+ * Times are kept to the millisecond (`updatedAt` is what a triage change names, compared as the client got it).
+ */
+import { randomBytes } from 'node:crypto'
+import type { OrgTx } from '@nexgile/db'
+import {
+  feedbackKey,
+  FEEDBACK_FORM_TOKEN_PATTERN,
+  themeKey,
+  type FeedbackItem,
+  type FeedbackLink,
+  type FeedbackLinkFromKind,
+  type FeedbackLinkToKind,
+  type FeedbackListQuery,
+  type FeedbackMetadata,
+  type FeedbackSource,
+  type FeedbackStatus,
+  type FeedbackSubmitter,
+  type FeedbackSummary,
+  type Theme,
+  type ThemeCounts,
+  type ThemeStatus,
+} from '@nexgile/platform-client'
+import { ApiError } from '../http/errors.ts'
+import { attachmentsOfItem } from './attachment-store.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** A Postgres uuid[] literal of checked ids (Bun binds a JS array as comma text, which PostgreSQL refuses as an array). */
+export function uuidArray(ids: readonly string[]): string {
+  for (const id of ids) if (!UUID.test(id)) throw new TypeError('feedback: not an id')
+  return `{${ids.join(',')}}`
+}
+
+/** Who sent an item, as stored (`feedback_items.submitter`). `userId` becomes null when OPS-07 deletes the person. */
+export type StoredSubmitter =
+  | { kind: 'member'; userId: string | null }
+  | { kind: 'external'; name?: string; email?: string }
+  | { kind: 'api_token'; tokenId: string; userId: string | null }
+  | { kind: 'mcp_client'; clientName: string; userId: string | null }
+
+export interface ItemRow {
+  id: string
+  orgId: string
+  projectId: string
+  number: number
+  title: string
+  body: string
+  source: FeedbackSource
+  submitter: StoredSubmitter
+  metadata: FeedbackMetadata
+  status: FeedbackStatus
+  themeId: string | null
+  duplicateOf: string | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+export interface ThemeRow {
+  id: string
+  orgId: string
+  projectId: string
+  number: number
+  title: string
+  description: string | null
+  status: ThemeStatus
+  createdBy: string | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+export interface LinkRow {
+  id: string
+  projectId: string
+  fromKind: FeedbackLinkFromKind
+  fromId: string
+  toKind: FeedbackLinkToKind
+  toId: string
+  createdBy: string | null
+  createdAt: Date
+}
+
+export interface FormRow {
+  orgId: string
+  projectId: string
+  token: string
+  enabled: boolean
+  allowAnonymous: boolean
+  intro: string | null
+  updatedBy: string | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+/** A millisecond time (what JSON carries), so `updatedAt` compares exactly. */
+export const msTime = (ms: number): Date => new Date(Math.floor(ms))
+
+const iso = (d: Date): string => new Date(d).toISOString()
+
+// ---- numbers ----
+
+/** The next `FB` or `THM` number of the project, taken in `tx` (the counter row stays locked until it ends). */
+export async function takeNumber(tx: OrgTx, projectId: string, kind: 'item' | 'theme'): Promise<number> {
+  const rows = await tx.named('feedback.number')<{ number: number }>`
+    insert into feedback_counters (org_id, project_id, kind, next_number) values (${tx.orgId}, ${projectId}, ${kind}, 2)
+    on conflict (org_id, project_id, kind) do update set next_number = feedback_counters.next_number + 1
+    returning next_number - 1 as number`
+  const n = rows[0]?.number
+  if (!n) throw new Error('feedback: the counter returned no number')
+  return n
+}
+
+// ---- items ----
+
+export interface NewItem {
+  projectId: string
+  title: string
+  body: string
+  source: FeedbackSource
+  submitter: StoredSubmitter
+  metadata: FeedbackMetadata
+  now: Date
+}
+
+export async function insertItem(tx: OrgTx, input: NewItem): Promise<ItemRow> {
+  const number = await takeNumber(tx, input.projectId, 'item')
+  const id = Bun.randomUUIDv7()
+  const rows = await tx.named('feedback.item_insert')<ItemRow>`
+    insert into feedback_items (id, org_id, project_id, number, title, body, source, submitter, metadata, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${input.projectId}, ${number}, ${input.title}, ${input.body}, ${input.source}, ${input.submitter as never}::jsonb,
+      ${input.metadata as never}::jsonb, ${input.now}, ${input.now})
+    returning id, org_id as "orgId", project_id as "projectId", number, title, body, source, submitter, metadata, status,
+      theme_id as "themeId", duplicate_of as "duplicateOf", created_at as "createdAt", updated_at as "updatedAt"`
+  return rows[0]!
+}
+
+export async function readItem(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<ItemRow | null> {
+  if (!UUID.test(id)) return null
+  const rows = opts.forUpdate
+    ? await tx.named('feedback.item_lock')<ItemRow>`
+        select id, org_id as "orgId", project_id as "projectId", number, title, body, source, submitter, metadata, status,
+          theme_id as "themeId", duplicate_of as "duplicateOf", created_at as "createdAt", updated_at as "updatedAt"
+        from feedback_items where org_id = ${tx.orgId} and id = ${id} for update`
+    : await tx.named('feedback.item')<ItemRow>`
+        select id, org_id as "orgId", project_id as "projectId", number, title, body, source, submitter, metadata, status,
+          theme_id as "themeId", duplicate_of as "duplicateOf", created_at as "createdAt", updated_at as "updatedAt"
+        from feedback_items where org_id = ${tx.orgId} and id = ${id}`
+  return rows[0] ?? null
+}
+
+/** Change an item's triage fields; `updated_at` moves on at least a millisecond, so every change has a new value. */
+export async function writeItemTriage(tx: OrgTx, id: string, next: { status: FeedbackStatus; themeId: string | null; duplicateOf: string | null }, now: Date): Promise<ItemRow> {
+  const rows = await tx.named('feedback.item_triage')<ItemRow>`
+    update feedback_items set status = ${next.status}, theme_id = ${next.themeId}, duplicate_of = ${next.duplicateOf},
+      updated_at = greatest(${now}::timestamptz, date_trunc('milliseconds', updated_at) + interval '1 millisecond')
+    where org_id = ${tx.orgId} and id = ${id}
+    returning id, org_id as "orgId", project_id as "projectId", number, title, body, source, submitter, metadata, status,
+      theme_id as "themeId", duplicate_of as "duplicateOf", created_at as "createdAt", updated_at as "updatedAt"`
+  if (!rows[0]) throw new ApiError('not_found')
+  return rows[0]
+}
+
+/** The project's web form items since `since` (the form's daily count). */
+export async function webFormItemsSince(tx: OrgTx, projectId: string, since: Date): Promise<number> {
+  const rows = await tx.named('feedback.web_form_count')<{ n: number }>`
+    select count(*)::int as n from feedback_items
+    where org_id = ${tx.orgId} and project_id = ${projectId} and source = 'web_form' and created_at >= ${since}`
+  return rows[0]?.n ?? 0
+}
+
+interface SummaryRow {
+  id: string
+  projectId: string
+  number: number
+  title: string
+  source: FeedbackSource
+  status: FeedbackStatus
+  themeId: string | null
+  themeNumber: number | null
+  themeTitle: string | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+const decodeCursor = (cursor: string | undefined): number | null => {
+  if (cursor === undefined) return null
+  const text = /^[A-Za-z0-9_-]{1,40}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
+  const m = /^f\.([1-9][0-9]{0,8})$/.exec(text)
+  if (!m) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+  return Number(m[1])
+}
+const encodeCursor = (number: number): string => Buffer.from(`f.${number}`, 'utf8').toString('base64url')
+
+/** `%`, `_` and `\` typed by a person match themselves. */
+const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+
+/**
+ * The inbox: newest first (by number), filtered by status, theme (`none`: no theme), source and a search of title and
+ * body; a search that is an item's key (`FB-12`) also finds that item.
+ */
+export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQuery): Promise<{ items: FeedbackSummary[]; nextCursor: string | null }> {
+  const before = decodeCursor(q.cursor)
+  const theme = q.theme && q.theme !== 'none' ? q.theme : null
+  const noTheme = q.theme === 'none'
+  const like = q.query ? likePattern(q.query) : null
+  // a key typed in the search (`FB-12`, any case) also finds that item, whatever its text says
+  const keyed = q.query ? /^fb-([1-9][0-9]{0,8})$/i.exec(q.query.trim()) : null
+  const keyNumber = keyed ? Number(keyed[1]) : null
+  const rows = await tx.named('feedback.items_list')<SummaryRow>`
+    select i.id, i.project_id as "projectId", i.number, i.title, i.source, i.status, i.theme_id as "themeId",
+      t.number as "themeNumber", t.title as "themeTitle", i.created_at as "createdAt", i.updated_at as "updatedAt"
+    from feedback_items i
+    left join feedback_themes t on t.org_id = i.org_id and t.id = i.theme_id
+    where i.org_id = ${tx.orgId} and i.project_id = ${projectId}
+      and (${before}::int is null or i.number < ${before}::int)
+      and (${q.status ?? null}::text is null or i.status = ${q.status ?? null}::text)
+      and (${q.source ?? null}::text is null or i.source = ${q.source ?? null}::text)
+      and (${theme}::uuid is null or i.theme_id = ${theme}::uuid)
+      and (not ${noTheme}::boolean or i.theme_id is null)
+      and (${like}::text is null or i.title ilike ${like}::text or i.body ilike ${like}::text or i.number = ${keyNumber}::int)
+    order by i.number desc
+    limit ${q.limit + 1}`
+  const more = rows.length > q.limit
+  const page = rows.slice(0, q.limit)
+  const last = page[page.length - 1]
+  return {
+    items: page.map((r) => ({
+      id: r.id,
+      key: feedbackKey(r.number),
+      number: r.number,
+      projectId: r.projectId,
+      title: r.title,
+      source: r.source,
+      status: r.status,
+      theme: r.themeId && r.themeNumber ? { id: r.themeId, key: themeKey(r.themeNumber), title: r.themeTitle ?? '' } : null,
+      createdAt: iso(r.createdAt),
+      updatedAt: iso(r.updatedAt),
+    })),
+    nextCursor: more && last ? encodeCursor(last.number) : null,
+  }
+}
+
+// ---- who sent it ----
+
+interface PersonRow {
+  id: string
+  displayName: string | null
+  deleted: boolean
+}
+
+async function people(tx: OrgTx, ids: readonly string[]): Promise<Map<string, PersonRow>> {
+  const unique = [...new Set(ids.filter((id) => UUID.test(id)))]
+  if (unique.length === 0) return new Map()
+  const rows = await tx.named('feedback.people')<PersonRow>`
+    select u.id, u.display_name as "displayName", (u.deleted_at is not null) as deleted
+    from users u where u.id = any(${uuidArray(unique)}::uuid[])`
+  return new Map(rows.map((r) => [r.id, r]))
+}
+
+/**
+ * The submitter as the caller may see it: an outsider's name and email only for people who may triage. A person
+ * OPS-07 deleted (`userId` null, or the account marked deleted) is `deleted` ("Deleted user"); a person who is no
+ * longer a member keeps the id without a name ("Former member": PLT-04's `users` policy shows only members).
+ */
+export async function submitterJson(tx: OrgTx, s: StoredSubmitter, canTriage: boolean): Promise<FeedbackSubmitter> {
+  if (s.kind === 'external') return canTriage ? { kind: 'external', name: s.name ?? null, email: s.email ?? null } : { kind: 'external' }
+  const person = s.userId ? (await people(tx, [s.userId])).get(s.userId) : undefined
+  const deleted = !s.userId || Boolean(person?.deleted)
+  const userId = deleted ? null : s.userId
+  const displayName = person && !person.deleted ? person.displayName : null
+  switch (s.kind) {
+    case 'member':
+      return { kind: 'member', userId, displayName, deleted }
+    case 'api_token':
+      return { kind: 'api_token', tokenId: s.tokenId, userId, displayName }
+    case 'mcp_client':
+      return { kind: 'mcp_client', clientName: s.clientName, userId, displayName }
+  }
+}
+
+// ---- themes ----
+
+export async function insertTheme(tx: OrgTx, input: { projectId: string; title: string; description: string | null; createdBy: string | null; now: Date }): Promise<ThemeRow> {
+  const number = await takeNumber(tx, input.projectId, 'theme')
+  const rows = await tx.named('feedback.theme_insert')<ThemeRow>`
+    insert into feedback_themes (id, org_id, project_id, number, title, description, created_by, created_at, updated_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${input.projectId}, ${number}, ${input.title}, ${input.description}, ${input.createdBy}, ${input.now}, ${input.now})
+    returning id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
+      created_at as "createdAt", updated_at as "updatedAt"`
+  return rows[0]!
+}
+
+export async function readTheme(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<ThemeRow | null> {
+  if (!UUID.test(id)) return null
+  const rows = opts.forUpdate
+    ? await tx.named('feedback.theme_lock')<ThemeRow>`
+        select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
+          created_at as "createdAt", updated_at as "updatedAt"
+        from feedback_themes where org_id = ${tx.orgId} and id = ${id} for update`
+    : await tx.named('feedback.theme')<ThemeRow>`
+        select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
+          created_at as "createdAt", updated_at as "updatedAt"
+        from feedback_themes where org_id = ${tx.orgId} and id = ${id}`
+  return rows[0] ?? null
+}
+
+export async function writeTheme(tx: OrgTx, id: string, next: { title: string; description: string | null; status: ThemeStatus }, now: Date): Promise<ThemeRow> {
+  const rows = await tx.named('feedback.theme_update')<ThemeRow>`
+    update feedback_themes set title = ${next.title}, description = ${next.description}, status = ${next.status},
+      updated_at = greatest(${now}::timestamptz, date_trunc('milliseconds', updated_at) + interval '1 millisecond')
+    where org_id = ${tx.orgId} and id = ${id}
+    returning id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
+      created_at as "createdAt", updated_at as "updatedAt"`
+  if (!rows[0]) throw new ApiError('not_found')
+  return rows[0]
+}
+
+const emptyCounts = (): ThemeCounts => ({ total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 })
+
+/** Each theme's items by status (themes without items have zero counts). */
+export async function themeCounts(tx: OrgTx, themeIds: readonly string[]): Promise<Map<string, ThemeCounts>> {
+  const out = new Map<string, ThemeCounts>(themeIds.map((id) => [id, emptyCounts()]))
+  if (themeIds.length === 0) return out
+  const rows = await tx.named('feedback.theme_counts')<{ themeId: string; status: FeedbackStatus; n: number }>`
+    select theme_id as "themeId", status, count(*)::int as n from feedback_items
+    where org_id = ${tx.orgId} and theme_id = any(${uuidArray(themeIds)}::uuid[])
+    group by theme_id, status`
+  for (const r of rows) {
+    const c = out.get(r.themeId)
+    if (!c) continue
+    c[r.status] = r.n
+    c.total += r.n
+  }
+  return out
+}
+
+export function themeJson(t: ThemeRow, counts: ThemeCounts): Theme {
+  return {
+    id: t.id,
+    key: themeKey(t.number),
+    number: t.number,
+    projectId: t.projectId,
+    title: t.title,
+    description: t.description,
+    status: t.status,
+    counts,
+    createdAt: iso(t.createdAt),
+    updatedAt: iso(t.updatedAt),
+  }
+}
+
+/** The project's themes, by number; `status` filters. */
+export async function listThemes(tx: OrgTx, projectId: string, status?: ThemeStatus): Promise<Theme[]> {
+  const rows = await tx.named('feedback.themes_list')<ThemeRow>`
+    select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
+      created_at as "createdAt", updated_at as "updatedAt"
+    from feedback_themes
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (${status ?? null}::text is null or status = ${status ?? null}::text)
+    order by number
+    limit 1000`
+  const counts = await themeCounts(
+    tx,
+    rows.map((r) => r.id),
+  )
+  return rows.map((r) => themeJson(r, counts.get(r.id) ?? emptyCounts()))
+}
+
+// ---- links ----
+
+export async function insertLink(tx: OrgTx, input: Omit<LinkRow, 'id' | 'createdAt'> & { now: Date }): Promise<{ row: LinkRow; created: boolean }> {
+  const rows = await tx.named('feedback.link_insert')<LinkRow>`
+    insert into feedback_links (id, org_id, project_id, from_kind, from_id, to_kind, to_id, created_by, created_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${input.projectId}, ${input.fromKind}, ${input.fromId}, ${input.toKind}, ${input.toId}, ${input.createdBy}, ${input.now})
+    on conflict (org_id, from_kind, from_id, to_kind, to_id) do nothing
+    returning id, project_id as "projectId", from_kind as "fromKind", from_id as "fromId", to_kind as "toKind", to_id as "toId",
+      created_by as "createdBy", created_at as "createdAt"`
+  if (rows[0]) return { row: rows[0], created: true }
+  const existing = await tx.named('feedback.link_existing')<LinkRow>`
+    select id, project_id as "projectId", from_kind as "fromKind", from_id as "fromId", to_kind as "toKind", to_id as "toId",
+      created_by as "createdBy", created_at as "createdAt"
+    from feedback_links where org_id = ${tx.orgId} and from_kind = ${input.fromKind} and from_id = ${input.fromId}
+      and to_kind = ${input.toKind} and to_id = ${input.toId}`
+  return { row: existing[0]!, created: false }
+}
+
+export async function readLink(tx: OrgTx, id: string): Promise<LinkRow | null> {
+  if (!UUID.test(id)) return null
+  const rows = await tx.named('feedback.link')<LinkRow>`
+    select id, project_id as "projectId", from_kind as "fromKind", from_id as "fromId", to_kind as "toKind", to_id as "toId",
+      created_by as "createdBy", created_at as "createdAt"
+    from feedback_links where org_id = ${tx.orgId} and id = ${id}`
+  return rows[0] ?? null
+}
+
+export async function deleteLink(tx: OrgTx, id: string): Promise<boolean> {
+  const rows = await tx.named('feedback.link_delete')<{ id: string }>`delete from feedback_links where org_id = ${tx.orgId} and id = ${id} returning id`
+  return rows.length > 0
+}
+
+interface LinkViewRow extends LinkRow {
+  key: string | null
+  title: string | null
+}
+
+/** The links of an item or a theme, oldest first, with the target's key and title (null when it was deleted). */
+export async function linksOf(tx: OrgTx, fromKind: FeedbackLinkFromKind, fromId: string): Promise<FeedbackLink[]> {
+  const rows = await tx.named('feedback.links_of')<LinkViewRow>`
+    select l.id, l.project_id as "projectId", l.from_kind as "fromKind", l.from_id as "fromId", l.to_kind as "toKind", l.to_id as "toId",
+      l.created_by as "createdBy", l.created_at as "createdAt",
+      case when l.to_kind = 'work_item' then p.key || '-' || w.number::text else s.slug end as key,
+      case when l.to_kind = 'work_item' then w.title else s.title end as title
+    from feedback_links l
+    left join work_items w on l.to_kind = 'work_item' and w.org_id = l.org_id and w.id = l.to_id
+    left join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
+    left join specs s on l.to_kind = 'spec' and s.org_id = l.org_id and s.id = l.to_id and s.deleted_at is null
+    where l.org_id = ${tx.orgId} and l.from_kind = ${fromKind} and l.from_id = ${fromId}
+    order by l.created_at, l.id
+    limit 200`
+  return rows.map(linkJson)
+}
+
+/** One link with its target's key and title (null when there is no such link). */
+export async function linkView(tx: OrgTx, id: string): Promise<FeedbackLink | null> {
+  if (!UUID.test(id)) return null
+  const rows = await tx.named('feedback.link_view')<LinkViewRow>`
+    select l.id, l.project_id as "projectId", l.from_kind as "fromKind", l.from_id as "fromId", l.to_kind as "toKind", l.to_id as "toId",
+      l.created_by as "createdBy", l.created_at as "createdAt",
+      case when l.to_kind = 'work_item' then p.key || '-' || w.number::text else s.slug end as key,
+      case when l.to_kind = 'work_item' then w.title else s.title end as title
+    from feedback_links l
+    left join work_items w on l.to_kind = 'work_item' and w.org_id = l.org_id and w.id = l.to_id
+    left join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
+    left join specs s on l.to_kind = 'spec' and s.org_id = l.org_id and s.id = l.to_id and s.deleted_at is null
+    where l.org_id = ${tx.orgId} and l.id = ${id}`
+  return rows[0] ? linkJson(rows[0]) : null
+}
+
+/** Remove every link from an item or a theme (it is going away) or to a spec or a work item; the number removed. */
+export async function deleteLinksOf(tx: OrgTx, side: 'from' | 'to', kind: FeedbackLinkFromKind | FeedbackLinkToKind, id: string): Promise<number> {
+  const rows =
+    side === 'from'
+      ? await tx.named('feedback.links_delete_from')<{ id: string }>`delete from feedback_links where org_id = ${tx.orgId} and from_kind = ${kind} and from_id = ${id} returning id`
+      : await tx.named('feedback.links_delete_to')<{ id: string }>`delete from feedback_links where org_id = ${tx.orgId} and to_kind = ${kind} and to_id = ${id} returning id`
+  return rows.length
+}
+
+export function linkJson(r: LinkRow & { key?: string | null; title?: string | null }): FeedbackLink {
+  return {
+    id: r.id,
+    fromKind: r.fromKind,
+    fromId: r.fromId,
+    toKind: r.toKind,
+    toId: r.toId,
+    key: r.key ?? null,
+    title: r.title ?? null,
+    createdAt: iso(r.createdAt),
+  }
+}
+
+/** The project of a spec or a work item of the organisation (null when there is none, or it was deleted). */
+export async function projectOfTarget(tx: OrgTx, kind: FeedbackLinkToKind, id: string): Promise<string | null> {
+  if (!UUID.test(id)) return null
+  const rows =
+    kind === 'spec'
+      ? await tx.named('feedback.target_spec')<{ projectId: string }>`
+          select project_id as "projectId" from specs where org_id = ${tx.orgId} and id = ${id} and deleted_at is null`
+      : await tx.named('feedback.target_item')<{ projectId: string }>`
+          select project_id as "projectId" from work_items where org_id = ${tx.orgId} and id = ${id}`
+  return rows[0]?.projectId ?? null
+}
+
+/** The numbers of a theme's items, lowest first (at most `limit`), and how many it has. */
+export async function themeItemNumbers(tx: OrgTx, themeId: string, limit: number): Promise<{ numbers: number[]; total: number }> {
+  const rows = await tx.named('feedback.theme_items')<{ number: number; total: number }>`
+    select number, count(*) over ()::int as total from feedback_items
+    where org_id = ${tx.orgId} and theme_id = ${themeId}
+    order by number
+    limit ${limit}`
+  return { numbers: rows.map((r) => r.number), total: rows[0]?.total ?? 0 }
+}
+
+/**
+ * Whether marking `itemId` a duplicate of `targetId` would close a loop: `targetId`, or an item it duplicates (and so
+ * on), is `itemId`. Follows at most 1,000 steps.
+ */
+export async function duplicateLoop(tx: OrgTx, itemId: string, targetId: string): Promise<boolean> {
+  const rows = await tx.named('feedback.duplicate_chain')<{ id: string }>`
+    with recursive chain(id, duplicate_of, depth) as (
+      select id, duplicate_of, 1 from feedback_items where org_id = ${tx.orgId} and id = ${targetId}
+      union all
+      select i.id, i.duplicate_of, c.depth + 1 from feedback_items i join chain c on i.org_id = ${tx.orgId} and i.id = c.duplicate_of
+      where c.depth < 1000
+    )
+    select id from chain where id = ${itemId} limit 1`
+  return rows.length > 0
+}
+
+// ---- the item's answer ----
+
+/**
+ * The item as the caller sees it: the theme, the item it duplicates, the links and the files (the ready ones, and
+ * `viewerUserId`'s own that are not ready); the submitter as `canTriage` allows.
+ */
+export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, viewerUserId: string | null = null): Promise<FeedbackItem> {
+  const theme = row.themeId ? await readTheme(tx, row.themeId) : null
+  const dup = row.duplicateOf ? await readItem(tx, row.duplicateOf) : null
+  return {
+    id: row.id,
+    key: feedbackKey(row.number),
+    number: row.number,
+    projectId: row.projectId,
+    title: row.title,
+    body: row.body,
+    source: row.source,
+    status: row.status,
+    theme: theme ? { id: theme.id, key: themeKey(theme.number), title: theme.title } : null,
+    submitter: await submitterJson(tx, row.submitter, canTriage),
+    metadata: row.metadata,
+    duplicateOf: dup ? { id: dup.id, key: feedbackKey(dup.number), title: dup.title } : null,
+    links: await linksOf(tx, 'item', row.id),
+    attachments: await attachmentsOfItem(tx, row.id, viewerUserId),
+    createdAt: iso(row.createdAt),
+    updatedAt: iso(row.updatedAt),
+  }
+}
+
+// ---- the form ----
+
+/** A new link token: 32 random bytes, base64url. */
+export function newFormToken(): string {
+  const token = randomBytes(32).toString('base64url')
+  if (!FEEDBACK_FORM_TOKEN_PATTERN.test(token)) throw new Error('feedback: the form token has the wrong shape')
+  return token
+}
+
+export async function readForm(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<FormRow | null> {
+  const rows = opts.forUpdate
+    ? await tx.named('feedback.form_lock')<FormRow>`
+        select org_id as "orgId", project_id as "projectId", token, enabled, allow_anonymous as "allowAnonymous", intro,
+          updated_by as "updatedBy", created_at as "createdAt", updated_at as "updatedAt"
+        from feedback_forms where org_id = ${tx.orgId} and project_id = ${projectId} for update`
+    : await tx.named('feedback.form')<FormRow>`
+        select org_id as "orgId", project_id as "projectId", token, enabled, allow_anonymous as "allowAnonymous", intro,
+          updated_by as "updatedBy", created_at as "createdAt", updated_at as "updatedAt"
+        from feedback_forms where org_id = ${tx.orgId} and project_id = ${projectId}`
+  return rows[0] ?? null
+}
+
+/** The project's form, made (off, anonymous allowed, a new token) the first time someone opens its settings. */
+export async function ensureForm(tx: OrgTx, projectId: string, now: Date): Promise<FormRow> {
+  await tx.named('feedback.form_ensure')`
+    insert into feedback_forms (org_id, project_id, token, created_at, updated_at)
+    values (${tx.orgId}, ${projectId}, ${newFormToken()}, ${now}, ${now})
+    on conflict (org_id, project_id) do nothing`
+  return (await readForm(tx, projectId, { forUpdate: true }))!
+}
+
+export async function writeForm(
+  tx: OrgTx,
+  projectId: string,
+  next: { token: string; enabled: boolean; allowAnonymous: boolean; intro: string | null; updatedBy: string | null },
+  now: Date,
+): Promise<FormRow> {
+  const rows = await tx.named('feedback.form_update')<FormRow>`
+    update feedback_forms set token = ${next.token}, enabled = ${next.enabled}, allow_anonymous = ${next.allowAnonymous}, intro = ${next.intro},
+      updated_by = ${next.updatedBy}, updated_at = greatest(${now}::timestamptz, date_trunc('milliseconds', updated_at) + interval '1 millisecond')
+    where org_id = ${tx.orgId} and project_id = ${projectId}
+    returning org_id as "orgId", project_id as "projectId", token, enabled, allow_anonymous as "allowAnonymous", intro,
+      updated_by as "updatedBy", created_at as "createdAt", updated_at as "updatedAt"`
+  if (!rows[0]) throw new ApiError('not_found')
+  return rows[0]
+}
+
+export type PublicFormRow = FormRow & { projectName: string; projectArchived: boolean }
+
+/**
+ * The form a link names, with its project's name; null for a token the organisation does not have (or a bad one).
+ * `forUpdate` locks the form's row, so the posts of one form are counted one at a time (the day's 500).
+ */
+export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: boolean } = {}): Promise<PublicFormRow | null> {
+  if (!FEEDBACK_FORM_TOKEN_PATTERN.test(token)) return null
+  const rows = opts.forUpdate
+    ? await tx.named('feedback.form_by_token_lock')<PublicFormRow>`
+        select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro,
+          f.updated_by as "updatedBy", f.created_at as "createdAt", f.updated_at as "updatedAt",
+          p.name as "projectName", (p.archived_at is not null) as "projectArchived"
+        from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
+        join organizations o on o.id = f.org_id
+        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null
+        for update of f`
+    : await tx.named('feedback.form_by_token')<PublicFormRow>`
+        select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro,
+          f.updated_by as "updatedBy", f.created_at as "createdAt", f.updated_at as "updatedAt",
+          p.name as "projectName", (p.archived_at is not null) as "projectArchived"
+        from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
+        join organizations o on o.id = f.org_id
+        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null`
+  return rows[0] ?? null
+}
+
+export function formJson(f: FormRow) {
+  return { enabled: f.enabled, allowAnonymous: f.allowAnonymous, intro: f.intro, token: f.token, updatedAt: iso(f.updatedAt) }
+}

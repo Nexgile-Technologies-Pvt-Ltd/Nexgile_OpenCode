@@ -339,8 +339,11 @@ describe('offline copy', () => {
     const text = new Y.XmlText('Typed ')
     paragraph.insert(0, [text])
     provider.doc().getXmlFragment(SPEC_COLLAB_FIELD).push([paragraph])
-    // 1500 keystrokes, 20 ms apart by the provider's clock (30 s) and never a second apart in real time
-    const keystrokes = 3 * PREFERRED_TRIM_SIZE
+    // 1700 keystrokes, 20 ms apart by the provider's clock (34 s) and never a second apart in real time. A merge
+    // needs 500 records by y-indexeddb's count and 10 s since the last. That count is read from the database when a
+    // merge ends, which leaves out the keystrokes stored while it was read, so the third merge can come some
+    // keystrokes after the 1500th. With exactly 1500 macOS left 502 records once (DSK-12): 200 more keep it inside.
+    const keystrokes = 3 * PREFERRED_TRIM_SIZE + 200
     for (let i = 0; i < keystrokes; i++) {
       clock += OFFLINE_MERGE_EVERY_MS / 500
       text.insert(text.length, 'x')
@@ -459,6 +462,22 @@ describe('rights and closes', () => {
     expect(provider.readOnlyReason()).toBeNull()
     append(provider.doc(), 'Written after the switch.')
     await until(() => md(server.doc).includes('Written after the switch.'), 'the server has the edit')
+  })
+
+  it('opened while approved (a read ticket, locked), then reopened: access() turns write and the same connection writes (SPC-07)', async () => {
+    const server = new FakeServer()
+    server.access = 'read'
+    server.readReason = 'locked'
+    const { provider } = start(server)
+    await until(() => provider.status() === 'read-only', 'read-only')
+    expect(provider.access()).toBe('read')
+    expect(provider.readOnlyReason()).toBe('locked')
+    server.setAccess('write')
+    await until(() => provider.status() === 'synced', 'writes after the reopen')
+    expect(provider.access()).toBe('write')
+    expect(provider.readOnlyReason()).toBeNull()
+    append(provider.doc(), 'Written after the reopen.')
+    await until(() => md(server.doc).includes('Written after the reopen.'), 'the server has the edit')
   })
 
   for (const [sent, seen] of [

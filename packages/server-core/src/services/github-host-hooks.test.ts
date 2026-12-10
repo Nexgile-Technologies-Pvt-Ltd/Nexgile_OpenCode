@@ -4,18 +4,20 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { NOT_CONNECTED_MESSAGE, setGitHubApiBase, setGitHubRepoLister, setGitHubViewerLogin, setPlatformGitHubToken } from '../github-host-hooks'
+import { NOT_CONNECTED_MESSAGE, listedRepoKey, setGitHubApiBase, setGitHubRepoLister, setGitHubViewerLogin, setPlatformGitHubToken, setThreadGitHost, type ThreadGitHost } from '../github-host-hooks'
 import { listGitHubRepos } from './coding-repos/github'
-import { createWorktree, WorktreeError } from './coding-repos/worktree'
+import { createWorktree, sameRepository, WorktreeError } from './coding-repos/worktree'
 import { graphqlEndpoint } from './pr-watch/remote-url'
 import { tokenCandidates } from './pr-watch/token-chain'
 import { ThreadGitHub } from '../threads/github'
+import { defaultThreadGitHost, requestsByOf, routedThreadGitHost } from '../threads/git-host'
 
 afterEach(() => {
   setPlatformGitHubToken(null)
+  setThreadGitHost(null)
   setGitHubRepoLister(null)
   setGitHubApiBase(null)
   setGitHubViewerLogin(null)
@@ -118,6 +120,152 @@ describe('setGitHubRepoLister', () => {
   })
 })
 
+describe('setGitHubRepoLister: GitLab projects (RUN-19)', () => {
+  const HOST = 'gitlab.example.com:8443'
+  const PATH = 'acme/platform/api'
+  const gitlab = { kind: 'github' as const, provider: 'gitlab' as const, host: HOST, nameWithOwner: PATH, isPrivate: true }
+  const env = { ...process.env }
+  afterEach(() => {
+    for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key]
+    Object.assign(process.env, env)
+  })
+
+  /** A repository with one commit on main, as a bare clone source; its path. */
+  function bareRepo(root: string, name: string): string {
+    const work = join(root, `${name}-work`)
+    execFileSync('mkdir', ['-p', work])
+    const git = (...args: string[]) => execFileSync('git', ['-C', work, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'pipe' })
+    git('init', '-q', '-b', 'main')
+    git('commit', '-q', '--allow-empty', '-m', 'first')
+    const bare = join(root, `${name}.git`)
+    execFileSync('git', ['clone', '-q', '--bare', work, bare], { stdio: 'pipe' })
+    return bare
+  }
+
+  it('keys a GitLab project by its host and path, a GitHub repository by owner/name', () => {
+    expect(listedRepoKey(gitlab)).toBe('gitlab.example.com:8443/acme/platform/api')
+    expect(listedRepoKey({ nameWithOwner: 'Acme/App' })).toBe('acme/app')
+  })
+
+  it('adds the worktree to the host\'s checkout of a listed project; another host or GitHub\'s listing of the same path does not count', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'hooks-gitlab-')))
+    try {
+      const checkout = join(root, 'gitlab', PATH)
+      execFileSync('git', ['clone', '-q', bareRepo(root, 'api'), checkout], { stdio: 'pipe' })
+      setGitHubRepoLister(async () => ({
+        repos: [gitlab, { kind: 'github', nameWithOwner: 'acme/app', isPrivate: true }],
+        checkoutPaths: { [listedRepoKey(gitlab)]: checkout },
+      }))
+      const result = await createWorktree({ cloneNameWithOwner: 'Acme/Platform/API', cloneHost: 'GitLab.Example.com:8443', branch: 'feature/mr' }, { cloneRoot: join(root, 'clones') })
+      expect(result.cloned).toBe(false)
+      expect(realpathSync.native(result.path).startsWith(realpathSync.native(join(root, 'gitlab')))).toBe(true)
+      expect(readdirSync(root).includes('clones')).toBe(false)
+      for (const request of [
+        { cloneNameWithOwner: PATH, cloneHost: 'gitlab.example.com', branch: 'x' },
+        { cloneNameWithOwner: 'acme/app', cloneHost: HOST, branch: 'x' },
+      ]) {
+        const error = await createWorktree(request, { cloneRoot: join(root, 'clones') }).catch(e => e)
+        expect((error as WorktreeError).code).toBe('not-connected')
+      }
+      // A GitHub request for a GitLab project's path: not listed as GitHub's
+      const asGitHub = await createWorktree({ cloneNameWithOwner: 'acme/platform', branch: 'x' }, { cloneRoot: join(root, 'clones') }).catch(e => e)
+      expect((asGitHub as WorktreeError).code).toBe('not-connected')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('clones a listed project without a checkout with git from its clone address (never gh), into the clone folder', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'hooks-gitlab-clone-')))
+    try {
+      const bare = bareRepo(root, 'api')
+      const cloneUrl = `https://${HOST}/${PATH}.git`
+      // Git reaches the bare repository in the clone address's place, as the runner's credential helper lets it reach GitLab
+      Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${bare}.insteadOf`, GIT_CONFIG_VALUE_0: cloneUrl, PATH: `${join(root, 'no-gh')}:${process.env.PATH}` })
+      execFileSync('mkdir', ['-p', join(root, 'no-gh')])
+      writeFileSync(join(root, 'no-gh', 'gh'), '#!/bin/sh\necho "gh was run" >&2\nexit 9\n', { mode: 0o755 })
+      setGitHubRepoLister(async () => ({ repos: [gitlab], cloneUrls: { [listedRepoKey(gitlab)]: cloneUrl } }))
+      const clones = join(root, 'clones')
+      const result = await createWorktree({ cloneNameWithOwner: PATH, cloneHost: HOST, branch: 'feature/clone' }, { cloneRoot: clones })
+      expect(result.cloned).toBe(true)
+      expect(result.base).toBe('origin/main')
+      expect(execFileSync('git', ['-C', join(clones, 'api'), 'config', '--get', 'remote.origin.url'], { encoding: 'utf8' }).trim()).toBe(cloneUrl)
+      // Again: the earlier clone of the same project is reused
+      const again = await createWorktree({ cloneNameWithOwner: PATH, cloneHost: HOST, branch: 'feature/again' }, { cloneRoot: clones })
+      expect(again.cloned).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses a path or host that is not one, a GitLab request without a lister, a missing clone address and a folder of another project', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'hooks-gitlab-refuse-')))
+    try {
+      for (const [name, host] of [['acme/../etc', HOST], ['api', HOST], ['acme/platform/api', 'evil host'], ['acme/platform/api', 'h/x']]) {
+        const error = await createWorktree({ cloneNameWithOwner: name, cloneHost: host, branch: 'x' }, { cloneRoot: root }).catch(e => e)
+        expect((error as WorktreeError).code).toBe('invalid-repo')
+      }
+      expect(((await createWorktree({ cloneNameWithOwner: PATH, cloneHost: HOST, branch: 'x' }, { cloneRoot: root }).catch(e => e)) as WorktreeError).code).toBe('not-connected')
+      setGitHubRepoLister(async () => ({ repos: [gitlab] }))
+      const noUrl = await createWorktree({ cloneNameWithOwner: PATH, cloneHost: HOST, branch: 'x' }, { cloneRoot: root }).catch(e => e)
+      expect((noUrl as WorktreeError).code).toBe('clone-failed')
+      expect((noUrl as Error).message).toContain('has no clone address yet')
+      // The clone folder holds another project's clone: never reused
+      execFileSync('git', ['clone', '-q', bareRepo(root, 'other'), join(root, 'api')], { stdio: 'pipe' })
+      execFileSync('git', ['-C', join(root, 'api'), 'remote', 'set-url', 'origin', `https://${HOST}/acme/other/api.git`])
+      const other = await createWorktree({ cloneNameWithOwner: PATH, cloneHost: HOST, branch: 'x' }, { cloneRoot: root }).catch(e => e)
+      expect((other as WorktreeError).code).toBe('clone-failed')
+      expect((other as Error).message).toContain('is not a clone of acme/platform/api')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('sameRepository: GitLab\'s host and whole path, GitHub\'s owner/name', () => {
+    expect(sameRepository(`https://${HOST}/acme/platform/api.git`, PATH, HOST)).toBe(true)
+    expect(sameRepository(`https://${HOST}/gitlab/acme/platform/api/`, PATH, HOST)).toBe(true)
+    expect(sameRepository(`https://${HOST}/acme/platform/api-old.git`, PATH, HOST)).toBe(false)
+    expect(sameRepository(`https://other.example/acme/platform/api.git`, PATH, HOST)).toBe(false)
+    expect(sameRepository(`https://${HOST}/x/acme/platform/api.git`, 'platform/api', HOST)).toBe(true)
+    expect(sameRepository('git@github.com:Acme/App.git', 'acme/app')).toBe(true)
+    expect(sameRepository('not a url', PATH, HOST)).toBe(false)
+  })
+})
+
+describe('setThreadGitHost (RUN-19)', () => {
+  function host(name: string, calls: string[], requests?: 'agent' | 'host' | 'throws'): ThreadGitHost {
+    const call = (method: string) => async () => { calls.push(`${name}.${method}`); return undefined as never }
+    return {
+      prForBranch: call('prForBranch'), prCreate: call('prCreate'), branchOnRemote: call('branchOnRemote'), prBody: call('prBody'), prEditBody: call('prEditBody'),
+      prView: call('prView'), prInlineComments: call('prInlineComments'), viewerLogin: call('viewerLogin'), mergeMethod: call('mergeMethod'), prMerge: call('prMerge'),
+      ...(requests ? { requestsBy: async () => { if (requests === 'throws') throw new Error('no origin'); return requests } } : {}),
+    }
+  }
+
+  it('threads use the installed host, read at each call, and the fallback once it is cleared', async () => {
+    const calls: string[] = []
+    const routed = routedThreadGitHost(host('gh', calls))
+    await routed.prForBranch('/w', 'b')
+    setThreadGitHost(host('runner', calls, 'host'))
+    await routed.prForBranch('/w', 'b')
+    await routed.prMerge('/w', { number: 1, url: 'u', repo: 'r' }, { method: 'merge', head: 'h' })
+    expect(await routed.requestsBy!('/w')).toBe('host')
+    setThreadGitHost(null)
+    await routed.prView('/w', { number: 1, url: 'u', repo: 'r' })
+    expect(await routed.requestsBy!('/w')).toBe('agent')
+    expect(calls).toEqual(['gh.prForBranch', 'runner.prForBranch', 'runner.prMerge', 'gh.prView'])
+  })
+
+  it('requestsByOf: agent without an answer or when it fails; baseFailingChecks refused when the host has none', async () => {
+    const calls: string[] = []
+    expect(await requestsByOf(host('a', calls), '/w')).toBe('agent')
+    expect(await requestsByOf(host('a', calls, 'throws'), '/w')).toBe('agent')
+    expect(await requestsByOf(host('a', calls, 'host'), '/w')).toBe('host')
+    setThreadGitHost(host('runner', calls))
+    await expect(defaultThreadGitHost().baseFailingChecks!('/w', { number: 1, url: 'u', repo: 'r' }, 'main')).rejects.toThrow('cannot tell what fails on the base branch')
+  })
+})
+
 describe('setGitHubViewerLogin', () => {
   it('answers the bot login without running gh, and refuses a value that is not a login', async () => {
     const calls: string[][] = []
@@ -135,7 +283,7 @@ describe('setGitHubViewerLogin', () => {
 describe('the desktop calls none of the setters', () => {
   it('apps/electron names none of them', () => {
     const root = resolve(import.meta.dir, '../../../../apps/electron/src')
-    const names = /setPlatformGitHubToken|setGitHubRepoLister|setGitHubApiBase|setGitHubViewerLogin|github-host-hooks/
+    const names = /setPlatformGitHubToken|setGitHubRepoLister|setGitHubApiBase|setGitHubViewerLogin|setThreadGitHost|setExtraRemoteHosts|setMergeRequestWatchClient|github-host-hooks/
     const hits: string[] = []
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir)) {

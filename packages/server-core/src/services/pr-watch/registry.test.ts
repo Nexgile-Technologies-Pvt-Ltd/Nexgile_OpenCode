@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it } from 'bun:test'
 import type { BoundPr, PrEntry, PrWatchSessionState } from '@nexgile/shared/protocol'
 import { GitHubRequestError } from './github-client'
 import type { GqlPullRequestSummary, GqlRepoMergeSettings } from './github-queries'
 import type { LocalStatus, RepoInfo } from './local-git'
-import { PrWatchRegistry, type PrWatchDeps } from './registry'
+import { PrWatchRegistry, setMergeRequestWatchClient, type PrWatchDeps, type WatchedPr } from './registry'
+import type { RepoCoordinates } from './remote-url'
 import { POLL } from './schedule'
 
 const REPO: RepoInfo = {
@@ -450,5 +451,88 @@ describe('PrWatchRegistry auto-fix support', () => {
     const t = setup()
     const signature = await t.registry.fetchReviewSignature({ coords: { host: 'github.com', owner: 'acme', repo: 'app' }, number: 7, workspaceRootPath: '/ws' })
     expect(signature).toEqual(['r:R1', 't:T1:C1'])
+  })
+})
+
+/**
+ * RUN-19: the chat chip on a GitLab branch reads its merge request through the host's reader (the cloud runner);
+ * never GitHub's GraphQL, and nothing without a reader (the desktop).
+ */
+describe('PrWatchRegistry GitLab merge requests', () => {
+  const GL_REPO: RepoInfo = { ...REPO, root: '/work/gl', repo: { host: 'gitlab.example.com', owner: 'acme/platform', repo: 'api', kind: 'gitlab' } }
+  const MR: WatchedPr = {
+    number: 4, title: 'Add the cache', url: 'https://gitlab.example.com/acme/platform/api/-/merge_requests/4', state: 'open', headRef: 'feat/x', baseRef: 'main',
+    checks: 'pending', reviewDecision: 'none', mergeState: 'blocked', unresolvedThreads: 1, headOid: 'c'.repeat(40),
+  }
+  const reads: Array<[RepoCoordinates, string]> = []
+  let answer: WatchedPr | null | Error = MR
+  const reader = {
+    read: async (coords: RepoCoordinates, branch: string) => {
+      reads.push([coords, branch])
+      if (answer instanceof Error) throw answer
+      return answer
+    },
+  }
+
+  afterEach(() => {
+    setMergeRequestWatchClient(null)
+    reads.length = 0
+    answer = MR
+  })
+
+  it('without a reader (the desktop): not GitHub, nothing read', async () => {
+    const t = setup({ repos: { '/work/gl': GL_REPO } })
+    expect((await t.registry.subscribe(sub('s1', 'c1', '/work/gl'))).state).toEqual({ kind: 'unavailable', reason: 'not-github' })
+    expect(t.calls).toEqual([])
+  })
+
+  it('reads the branch\'s merge request through the reader, with the folder\'s local state, and no GraphQL', async () => {
+    setMergeRequestWatchClient(reader)
+    const t = setup({ repos: { '/work/gl': GL_REPO }, local: { localAhead: 2, localDirty: true } })
+    expect((await t.registry.subscribe(sub('s1', 'c1', '/work/gl'))).state).toEqual({ kind: 'loading' })
+    await t.flush()
+    const entry = firstPr(t.pushes.at(-1)?.state)
+    expect(entry?.origin).toBe('branch')
+    expect(entry?.summary).toMatchObject({ number: 4, title: 'Add the cache', url: MR.url, checks: 'pending', mergeState: 'blocked', unresolvedThreads: 1, localAhead: 2, localDirty: true, via: 'GitLab' })
+    expect(entry?.summary).not.toHaveProperty('headOid')
+    expect(reads).toEqual([[GL_REPO.repo!, 'feat/x']])
+    expect(t.calls).toEqual([])
+
+    // The pipeline passes: the next read shows it
+    answer = { ...MR, checks: 'success', mergeState: 'clean' }
+    await t.advance(t.nextDelay())
+    expect(firstPr(t.pushes.at(-1)?.state)?.summary).toMatchObject({ checks: 'success', mergeState: 'clean' })
+    expect(t.calls).toEqual([])
+  })
+
+  it('no merge request: none; a failing first read: unavailable, then shown once GitLab answers', async () => {
+    setMergeRequestWatchClient(reader)
+    answer = null
+    const t = setup({ repos: { '/work/gl': GL_REPO } })
+    await t.registry.subscribe(sub('s1', 'c1', '/work/gl'))
+    await t.flush()
+    expect(t.pushes.at(-1)?.state).toEqual({ kind: 'none' })
+
+    answer = new Error('Could not read merge request !4: 503')
+    const u = setup({ repos: { '/work/gl': GL_REPO } })
+    await u.registry.subscribe(sub('s2', 'c2', '/work/gl'))
+    await u.flush()
+    expect(u.pushes.at(-1)?.state).toEqual({ kind: 'unavailable', reason: 'error' })
+    answer = MR
+    await u.advance(u.nextDelay())
+    expect(firstPr(u.pushes.at(-1)?.state)?.summary.number).toBe(4)
+  })
+
+  it('GitHub-only actions refuse a GitLab merge request without asking GitHub', async () => {
+    setMergeRequestWatchClient(reader)
+    const t = setup({ repos: { '/work/gl': GL_REPO } })
+    await t.registry.subscribe(sub('s1', 'c1', '/work/gl'))
+    await t.flush()
+    const coords = GL_REPO.repo!
+    await expect(t.registry.setAutoMerge({ coords, number: 4, workspaceRootPath: '/ws', enabled: true })).rejects.toThrow('use Merge when ready on the thread\'s card')
+    await expect(t.registry.verifyPr({ coords, number: 4, workspaceRootPath: '/ws' })).rejects.toThrow('GitLab merge requests are watched from their branch only.')
+    expect(await t.registry.fetchReviewSignature({ coords, number: 4, workspaceRootPath: '/ws' })).toBeNull()
+    expect(await t.registry.getDetails('s1', 'gitlab.example.com/acme/platform/api#4', 'c1')).toBeNull()
+    expect(t.calls).toEqual([])
   })
 })

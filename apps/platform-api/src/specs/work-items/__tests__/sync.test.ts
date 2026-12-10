@@ -1,0 +1,255 @@
+/**
+ * Keeping tasks.md and its work items in step (SPC-10 step 5), without a database: `planSync` and `applyDocOps` run on
+ * real documents (SPC-15's Yjs adapter, as the server's `applyServerChange` runs them), with the records kept in memory
+ * the way sync.ts stores them. Each case runs a second sync and expects nothing more to change (no loop).
+ */
+import { describe, expect, test } from 'bun:test'
+import type { WorkItemStatus } from '@nexgile/platform-client'
+import { parseSpecMarkdown, readSpecTasks, yjsAdapter } from '@nexgile/spec-editor'
+import { parseTasksMd, selectRunnableTasks } from '@nexgile/spec-model'
+import { applyDocOps, planSync, type DocOpsResult, type PlanItem, type StoredTaskRef } from '../tasks-doc.ts'
+
+const SPEC = '01a2273d-97a2-7000-9e62-0000000000c1'
+const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
+
+const LINKED = `# Implementation Plan
+
+- [ ] 1. Set up the project structure
+  - Create the folders
+  - _Requirements: 1.1, 2.3_
+  - _Item: NEX-1_
+- [ ] 2. Implement the data models
+  - _Depends: 1_
+  - _Item: NEX-2_
+  - [x] 2.1 Create the User model
+    - _Requirements: 1.2_
+    - _Item: NEX-3_
+  - [ ]* 2.2 Write unit tests for the User model
+    - _Item: NEX-4_
+- [-] 3. Wire the API
+  - _Item: NEX-5_
+`
+
+const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
+const ref = (taskId: string, mark: StoredTaskRef['mark']): StoredTaskRef => ({ specId: SPEC, documentId: DOC, taskId, mark })
+
+/** The five items generation made for LINKED, as it stores them. */
+function generated(): PlanItem[] {
+  return [
+    { id: id(1), key: 'NEX-1', status: 'ready', title: 'Set up the project structure', parentId: null, requirementIds: ['1.1', '2.3'], taskRef: ref('1', ' '), pendingLink: false, detached: false },
+    { id: id(2), key: 'NEX-2', status: 'ready', title: 'Implement the data models', parentId: null, requirementIds: [], taskRef: ref('2', ' '), pendingLink: false, detached: false },
+    { id: id(3), key: 'NEX-3', status: 'done', title: 'Create the User model', parentId: id(2), requirementIds: ['1.2'], taskRef: ref('2.1', 'x'), pendingLink: false, detached: false },
+    { id: id(4), key: 'NEX-4', status: 'ready', title: 'Write unit tests for the User model', parentId: id(2), requirementIds: [], taskRef: ref('2.2', ' '), pendingLink: false, detached: false },
+    { id: id(5), key: 'NEX-5', status: 'in_progress', title: 'Wire the API', parentId: null, requirementIds: [], taskRef: ref('3', '-'), pendingLink: false, detached: false },
+  ]
+}
+
+/** A document and its records, synced the way reconcileSpec does it. */
+class World {
+  doc = yjsAdapter.fromMarkdown(LINKED, 'tasks')
+  items = generated()
+  docChanges = 0
+  history: Array<{ key: string; field: string; value: unknown }> = []
+
+  get md(): string {
+    return yjsAdapter.toMarkdown(this.doc, 'tasks')
+  }
+  item(key: string): PlanItem {
+    return this.items.find((i) => i.key === key) as PlanItem
+  }
+  /** A person's edit of the document. */
+  type(change: (md: string) => string): void {
+    yjsAdapter.applyMarkdown(this.doc, change(this.md), 'tasks', 'person')
+  }
+  /** A change on the record (the API), as service.ts makes it. */
+  setStatus(key: string, status: WorkItemStatus): void {
+    const item = this.item(key)
+    if (item.status === 'canceled' && status !== 'canceled' && item.taskRef) item.taskRef = { ...item.taskRef, line: 'wanted' }
+    item.status = status
+  }
+  sync(): ReturnType<typeof planSync> {
+    const tasks = readSpecTasks(yjsAdapter.read(this.doc, 'tasks'))
+    const plan = planSync({ specId: SPEC, documentId: DOC, tasks, items: this.items })
+    for (const [itemId, change] of plan.changes) {
+      const item = this.items.find((i) => i.id === itemId) as PlanItem
+      for (const [field, value] of Object.entries(change)) this.history.push({ key: item.key, field, value })
+      if (change.title !== undefined) item.title = change.title
+      if (change.parentId !== undefined) item.parentId = change.parentId
+      if (change.requirementIds !== undefined) item.requirementIds = change.requirementIds
+      if (change.status !== undefined) item.status = change.status
+      if (change.detached !== undefined) item.detached = change.detached
+    }
+    for (const [itemId, r] of plan.refs) (this.items.find((i) => i.id === itemId) as PlanItem).taskRef = r
+    for (const itemId of plan.clearPending) (this.items.find((i) => i.id === itemId) as PlanItem).pendingLink = false
+    if (plan.docOps.length) {
+      let result!: DocOpsResult
+      yjsAdapter.edit(this.doc, 'tasks', (tr) => (result = applyDocOps(tr, plan.docOps)), 'work_items')
+      this.docChanges++
+      for (const op of plan.docOps) {
+        if (op.kind === 'insert' && result.inserted.has(op.itemId)) (this.items.find((i) => i.id === op.itemId) as PlanItem).taskRef = { specId: SPEC, documentId: DOC, taskId: result.inserted.get(op.itemId) as string, mark: op.mark }
+        if (op.kind === 'mark' && result.marked.has(op.key)) {
+          const item = this.item(op.key)
+          item.taskRef = { ...(item.taskRef as StoredTaskRef), mark: op.mark }
+        }
+      }
+    }
+    return plan
+  }
+  /** Sync until nothing changes; how many syncs changed something. */
+  settle(): number {
+    let busy = 0
+    for (let i = 0; i < 5; i++) {
+      const plan = this.sync()
+      if (plan.changes.size === 0 && plan.docOps.length === 0) return busy
+      busy++
+    }
+    throw new Error('the sync loops')
+  }
+}
+
+const boxOf = (md: string, key: string) => {
+  const task = readSpecTasks(parseSpecMarkdown(md, 'tasks').doc).find((t) => t.itemKey === key)
+  return task ? task.state : null
+}
+
+describe('a box ticked in tasks.md', () => {
+  test('ticking 2.1 sets NEX-3 Done; [-] on 1 sets NEX-1 In progress; un-ticking sets Ready; one history event each, no document change', () => {
+    const w = new World()
+    w.items[2]!.status = 'ready'
+    w.items[2]!.taskRef = ref('2.1', ' ')
+    w.type((md) => md.replace('- [x] 2.1', '- [ ] 2.1'))
+    // the record already says Ready: nothing to do
+    expect(w.settle()).toBe(0)
+    w.type((md) => md.replace('- [ ] 2.1', '- [x] 2.1').replace('- [ ] 1.', '- [-] 1.'))
+    expect(w.settle()).toBe(1)
+    expect([w.item('NEX-3').status, w.item('NEX-1').status]).toEqual(['done', 'in_progress'])
+    expect(w.history).toEqual([
+      { key: 'NEX-1', field: 'status', value: 'in_progress' },
+      { key: 'NEX-3', field: 'status', value: 'done' },
+    ])
+    expect(w.docChanges).toBe(0)
+  })
+
+  test('[~] written by the Conductor changes no status; [-] on an In review item keeps In review', () => {
+    const w = new World()
+    w.items[4]!.status = 'in_review'
+    w.type((md) => md.replace('- [ ] 1.', '- [~] 1.'))
+    expect(w.settle()).toBe(0)
+    expect([w.item('NEX-1').status, w.item('NEX-5').status]).toEqual(['ready', 'in_review'])
+  })
+})
+
+describe('a status changed on the record', () => {
+  test('In review writes [-]; Blocked writes [ ]; In progress again writes [-]; each is one document change and no history event', () => {
+    const w = new World()
+    w.setStatus('NEX-4', 'in_review')
+    expect(w.settle()).toBe(1)
+    expect(boxOf(w.md, 'NEX-4')).toBe('-')
+    w.setStatus('NEX-4', 'blocked')
+    expect(w.settle()).toBe(1)
+    expect(boxOf(w.md, 'NEX-4')).toBe(' ')
+    w.setStatus('NEX-4', 'in_progress')
+    expect(w.settle()).toBe(1)
+    expect(boxOf(w.md, 'NEX-4')).toBe('-')
+    expect(w.docChanges).toBe(3)
+    expect(w.history).toEqual([])
+  })
+
+  test('a status that keeps the box writes nothing (Ready on [ ], In review on [-])', () => {
+    const w = new World()
+    w.setStatus('NEX-1', 'backlog')
+    w.setStatus('NEX-5', 'in_review')
+    expect(w.settle()).toBe(0)
+    expect(w.docChanges).toBe(0)
+  })
+})
+
+describe('cancel and restore', () => {
+  test('canceling NEX-5 removes its line, and the Conductor no longer sees it; restoring puts it back with its key and number', () => {
+    const w = new World()
+    w.setStatus('NEX-5', 'canceled')
+    expect(w.settle()).toBe(1)
+    expect(w.md).not.toContain('Wire the API')
+    expect(selectRunnableTasks(parseTasksMd(w.md), { includeOptional: true }).map((t) => t.id)).not.toContain('3')
+    expect(w.item('NEX-5').detached).toBe(false)
+    w.setStatus('NEX-5', 'in_progress')
+    expect(w.settle()).toBe(1)
+    expect(w.md).toContain('- [-] 3. Wire the API\n  - _Item: NEX-5_')
+    expect(w.item('NEX-5').taskRef).toEqual(ref('3', '-'))
+  })
+
+  test('a line of a canceled item put back in the document is removed again', () => {
+    const w = new World()
+    w.setStatus('NEX-5', 'canceled')
+    w.settle()
+    w.type((md) => `${md}- [ ] 3. Wire the API\n  - _Item: NEX-5_\n`)
+    expect(w.settle()).toBe(1)
+    expect(w.md).not.toContain('NEX-5')
+  })
+
+  test('restoring a sub-task puts it back under its parent with the next free id when its own is taken', () => {
+    const w = new World()
+    w.setStatus('NEX-4', 'canceled')
+    w.settle()
+    w.type((md) => md.replace('    - _Item: NEX-3_\n', '    - _Item: NEX-3_\n  - [ ] 2.2 Something new\n'))
+    w.setStatus('NEX-4', 'ready')
+    w.settle()
+    const tasks = readSpecTasks(parseSpecMarkdown(w.md, 'tasks').doc)
+    expect(tasks.find((t) => t.itemKey === 'NEX-4')).toMatchObject({ id: '2.3', parentId: '2', title: 'Write unit tests for the User model' })
+  })
+})
+
+describe('lines changed in the document', () => {
+  test('title, parent and requirement ids follow the line; the `_Depends:` line gives the dependencies', () => {
+    const w = new World()
+    w.type((md) => md.replace('2.1 Create the User model', '2.1 Create the Account model').replace('_Requirements: 1.2_', '_Requirements: 1.2, 1.3_').replace('- [-] 3. Wire the API\n  - _Item: NEX-5_', '  - [-] 2.3 Wire the API\n    - _Item: NEX-5_'))
+    const plan = w.sync()
+    expect(plan.dependencies.get(id(2))).toEqual([id(1)])
+    expect(w.item('NEX-3')).toMatchObject({ title: 'Create the Account model', requirementIds: ['1.2', '1.3'] })
+    expect(w.item('NEX-5')).toMatchObject({ parentId: id(2), taskRef: ref('2.3', '-') })
+    expect(w.settle()).toBe(0)
+  })
+
+  test('a linked line deleted detaches its item; undoing the deletion re-attaches it', () => {
+    const w = new World()
+    const before = w.md
+    w.type((md) => md.replace('- [-] 3. Wire the API\n  - _Item: NEX-5_\n', ''))
+    w.settle()
+    expect(w.item('NEX-5')).toMatchObject({ detached: true, status: 'in_progress' })
+    w.type(() => before)
+    w.settle()
+    expect(w.item('NEX-5').detached).toBe(false)
+    expect(w.docChanges).toBe(0)
+  })
+
+  test('renumbering keeps each item on its line (the key, not the number)', () => {
+    const w = new World()
+    w.type((md) => md.replace('- [-] 3. Wire the API', '- [-] 4. Wire the API'))
+    w.settle()
+    expect(w.item('NEX-5').taskRef?.taskId).toBe('4')
+    expect(w.history).toEqual([])
+  })
+})
+
+describe('items that ask for a line', () => {
+  test('an item made on the record for the spec gets a line at the end of its parent with the next free id and its `_Item:` line', () => {
+    const w = new World()
+    w.items.push({ id: id(6), key: 'NEX-6', status: 'ready', title: 'Write the docs', parentId: id(2), requirementIds: ['2.1'], taskRef: null, pendingLink: false, detached: false })
+    w.items.push({ id: id(7), key: 'NEX-7', status: 'in_progress', title: 'Ship it', parentId: null, requirementIds: [], taskRef: null, pendingLink: false, detached: false })
+    expect(w.settle()).toBe(1)
+    const tasks = readSpecTasks(parseSpecMarkdown(w.md, 'tasks').doc)
+    expect(tasks.find((t) => t.itemKey === 'NEX-6')).toMatchObject({ id: '2.3', parentId: '2', state: ' ', requirements: ['2.1'] })
+    expect(tasks.find((t) => t.itemKey === 'NEX-7')).toMatchObject({ id: '4', parentId: null, state: '-' })
+    expect(parseTasksMd(w.md).tasks.map((t) => t.id)).toEqual(['1', '2', '2.1', '2.2', '2.3', '3', '4'])
+  })
+
+  test('a pending item whose line has its key is linked (pending cleared); one without its line waits for generation', () => {
+    const w = new World()
+    w.items[0]!.pendingLink = true
+    w.items.push({ id: id(8), key: 'NEX-8', status: 'ready', title: 'Stopped run', parentId: null, requirementIds: [], taskRef: ref('9', ' '), pendingLink: true, detached: false })
+    const plan = w.sync()
+    expect(plan.clearPending).toEqual([id(1)])
+    expect(plan.changes.has(id(8))).toBe(false)
+    expect(plan.docOps).toEqual([])
+  })
+})

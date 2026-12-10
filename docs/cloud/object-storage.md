@@ -38,6 +38,7 @@ may read it.
 | `dev_demo` | PLT-17 | `objects` | 1 MiB | `text/plain` | a browser | 1 day | no | the person who uploaded it | 5 minutes |
 | `workspace_upload` | WEB-14 | `exports` | 480 MiB | any | a browser | 1 day | no | the person who uploaded it (the runner reads it over the internal API) | 5 minutes |
 | `workspace_download` | WEB-14 | `exports` | 2 GiB | any | the service, in parts | 1 day | no | the person who asked for it | 5 minutes |
+| `feedback_attachment` | SAG-05 | `objects` | 10 MiB | PNG, JPEG, GIF, WebP, PDF, `text/plain`, `application/json` | a browser or an API client | until its item is deleted | yes | whoever may read the feedback item, once the file passed its checks (before that, its uploader) | 5 minutes |
 
 `dev_demo` exists only in `development` and `test` (`storage.ts demo` and the tests use it). `personal_export` is the
 one class that belongs to a person instead of an organisation: its rows have no organisation and its keys are under
@@ -45,7 +46,7 @@ one class that belongs to a person instead of an organisation: its rows have no 
 and the workspace's runner ([files-in-the-browser.md](files-in-the-browser.md)); the workspace volume stays the place
 where files live.
 
-**Adding a class** (SAG-02 `knowledge`, SPC-17 and SAG-05 `spec_attachment`, SAG-03 `skill_bundle`, WEB-14
+**Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
@@ -90,9 +91,12 @@ organisation and downloads as `x`.
    `unsupported_media_type` with `details.accepted`; a type with parameters is refused, because the browser must
    send exactly the signed value), and the quota (402, below). It inserts a `pending` row and answers
    `{ object, upload: { url, method: 'PUT', headers: { 'Content-Type' }, expiresAt } }`: a signed PUT valid 15
-   minutes. The browser sets `Content-Length` itself; it is signed too.
+   minutes (`azure-blob` adds `x-ms-blob-type: BlockBlob` to the headers). The browser sets `Content-Length` itself;
+   it is signed too, except by `azure-blob`.
 2. **The browser** sends the bytes: `fetch(upload.url, { method: 'PUT', headers: upload.headers, body: file })`. The
-   storage service refuses (403) another type, another length, and a URL past its expiry.
+   storage service refuses (403) another type, another length, and a URL past its expiry. An Azure SAS cannot bind
+   the type and length, so with `azure-blob` such an upload is stored and step 4 rejects it (`size_mismatch`,
+   `type_mismatch`) and deletes it.
 3. **The browser** calls `POST /api/v1/orgs/:orgId/objects/:objectId/complete`. Only the person who started the
    upload may (everyone else gets 404). A `pending` object becomes `verifying` and one `storage.verify` job is queued
    (`dedupeKey` `storage.verify:<id>`); a second call, also at the same moment, changes nothing and answers the
@@ -208,6 +212,7 @@ before the script path):
 
 ```bash
 cd apps/platform-api && bun --env-file=../../infra/.env.local scripts/storage.ts check
+cd apps/platform-api && bun --env-file=../../infra/.env.local scripts/storage.ts check --replication   # and the copy in the backup region (OPS-06)
 ```
 
 It reads both buckets' settings with the service's own credentials and prints one line per setting and bucket:
@@ -227,6 +232,75 @@ after each staging and production deploy, and OPS-02 sets the values.
 The local server (OPS-01) has no encryption key and may refuse lifecycle rules. With `NEXGILE_ENV=development`,
 `encryption` and `lifecycle` problems are therefore warnings; in every other environment every problem is an error.
 Against a fresh local stack the check prints `ok` for the other settings, a warning for encryption, and exits 0.
+
+With `OBJECT_STORAGE_DRIVER=gcs` (PLT-19) the same rows are read from each bucket's Cloud Storage metadata, with the
+service's token:
+
+| Setting | `objects` | `exports` |
+|---|---|---|
+| `exists` | the bucket's metadata answers | the same |
+| `versioning` | `versioning.enabled` | off |
+| `public_access_block` | public access prevention `enforced`, uniform bucket-level access on | the same |
+| `anonymous_access` | an anonymous listing and read get 401 or 403 | the same |
+| `encryption` | a default Cloud KMS key (`encryption.defaultKmsKeyName`) | the same |
+| `lifecycle` | `Delete` at age 1 under `.uploads/` (what multipart uploads left); `Delete` 35 days after an object becomes non-current | `Delete` at age 1 under `.uploads/`; `Delete` at age 8 |
+| `cors` | `PUT`, and nothing else, from `PLATFORM_PUBLIC_URL`'s origin; `responseHeader` with `content-type` and `x-goog-content-length-range` | `PUT` and `GET` from that origin |
+
+With `OBJECT_STORAGE_DRIVER=azure-blob` (PLT-19) most rows are the storage account's, read through Azure Resource
+Manager at `OBJECT_STORAGE_AZURE_RESOURCE_ID` with an Entra token for `https://management.azure.com` (the identity needs
+`Reader` on the account); the data plane reports neither versioning, public access, lifecycle rules nor the key.
+Without the resource id the check reports one `exists` error per container, naming the setting.
+
+| Setting | `objects` | `exports` |
+|---|---|---|
+| `exists` | the container (Resource Manager) | the same |
+| `versioning` | blob versioning on, and blob soft delete off (a delete of every version must be final) | the same: Azure versions a whole account |
+| `public_access_block` | the account's `allowBlobPublicAccess` false and `allowSharedKeyAccess` false (only Entra identities reach the data); the container's public access `None` | the same |
+| `anonymous_access` | an anonymous listing and read get 401, 403 or 409 | the same |
+| `encryption` | a customer-managed key in Key Vault (`Microsoft.Keyvault`, OPS-02) | the same |
+| `lifecycle` | a rule deleting blobs under `.uploads/` after 1 day; previous versions deleted after 35 days | `.uploads/` after 1 day; blobs deleted after 8 days and their previous versions after 1 day |
+| `cors` | the account's rules (Azure has no container CORS): `PUT` and `GET` from `PLATFORM_PUBLIC_URL`'s origin with the headers `content-type` and `x-ms-blob-type`, and no other origin | the same rule |
+
+With `NEXGILE_CLOUD=oci` the `s3` driver talks to OCI's S3 Compatibility API, which reports neither public access nor
+lifecycle rules, so the check reads OCI's own Object Storage API (`GetBucket`, `GetObjectLifecyclePolicy`), signed
+with the API key of the OCI CLI's config file (`OCI_CLI_CONFIG_FILE`, default `~/.oci/config`; profile
+`OCI_CLI_PROFILE`, default `DEFAULT`). The namespace and region come from `OBJECT_STORAGE_ENDPOINT`
+(`<namespace>.compat.objectstorage.<region>.oraclecloud.com`). The key's user needs `inspect buckets` and
+`read buckets` on both buckets.
+
+| Setting | `objects` | `exports` |
+|---|---|---|
+| `exists` | `GetBucket` answers | the same |
+| `versioning` | `Enabled` | not enabled |
+| `public_access_block` | `publicAccessType` `NoPublicAccess` | the same |
+| `anonymous_access` | an anonymous listing and read of the native API are refused (404 `BucketNotFound` for a private bucket) | the same |
+| `encryption` | a Vault key (`kmsKeyId`) | the same |
+| `lifecycle` | `ABORT` of `multipart-uploads` after 1 day; `DELETE` of `previous-object-versions` after 35 days | `ABORT` after 1 day; `DELETE` of `objects` after 8 days |
+| `cors` | OCI has no CORS setting in either API: the check sends the S3 Compatibility endpoint the preflight a browser sends before an upload (`OPTIONS`, `PUT`, `content-type`, from `PLATFORM_PUBLIC_URL`'s origin) and reports whether it is allowed | the same, with `GET` |
+
+### The replica: `check --replication`
+
+`storage.ts check --replication` also reads OPS-06's copy of `objects` in the backup region
+([backups.md](backups.md#each-clouds-copies)), with the same credentials
+(`apps/platform-api/src/modules/storage/replication-check.ts`). OPS-03 runs it after each staging and production deploy.
+
+| Bucket | Setting | Expected |
+|---|---|---|
+| `objects` | `replication` | an enabled rule for the whole bucket (no prefix, tag or size filter) copies every new version and its delete markers to `OBJECT_STORAGE_REPLICA_BUCKET` |
+| the replica | `versioning` | `Enabled` |
+| the replica | `lifecycle` | non-current versions expire after 35 days at most, as in `objects` |
+
+Without `OBJECT_STORAGE_REPLICA_BUCKET` the one line is an error in staging and production, and a warning in
+development. The local server has no replication API, so in development a missing rule and a missing lifecycle rule
+are warnings too; a replica that does not answer is an error everywhere. On AWS, platform-api's role may read objects'
+replication rule and the replica's versioning and lifecycle (`ReadTheReplicationRule`, `ReadTheReplicaSettings` in
+`infra/tofu/modules/object-storage/aws`), and no object of the replica. The GCS, Azure and OCI copies (a dual-region
+bucket, geo-redundant storage, a replication policy) are checked by OpenTofu's tests; there the command prints a
+warning that it did not read them (#580 D).
+
+Against the local stack, with a versioned bucket carrying the 35-day rule as `OBJECT_STORAGE_REPLICA_BUCKET`, it
+printed `ok` for the replica's versioning and lifecycle, a warning for the replication rule (none locally), and exited
+0 (10 December 2026).
 
 ## Scanning uploads
 
@@ -266,12 +340,17 @@ On call, a person's report is followed by object id: the `objects` row (state, c
 ## Drivers
 
 `OBJECT_STORAGE_DRIVER` picks one implementation of `ObjectStore`
-(`apps/platform-api/src/modules/storage/object-store.ts`). All three pass the same contract tests
-(`store-contract.ts`).
+(`apps/platform-api/src/modules/storage/object-store.ts`). All five pass the same contract tests
+(`store-contract.ts`). Two flags of a contract run say what a service cannot check: `verifiesSignatures: false` (an
+emulator that takes any signature: fake-gcs-server) skips the refusals of a changed or expired link, and
+`bindsUploadLimits: false` (`azure-blob`: a SAS binds no request header) skips the refusal of a longer or mistyped
+signed upload, which `storage.verify` rejects instead.
 
 | Driver | Where | Keeps objects in | Signed URLs |
 |---|---|---|---|
-| `s3` | The local stack (SeaweedFS, OPS-01), staging, production. The default, and the only one `staging` and `production` accept | The two buckets | Signed by the S3 service's own scheme (SigV4) |
+| `s3` | The local stack (SeaweedFS, OPS-01), staging, production on AWS and OCI. The default | The two buckets | Signed by the S3 service's own scheme (SigV4) |
+| `gcs` | Staging and production on Google Cloud (`NEXGILE_CLOUD=gcp`'s default, PLT-19) | The two buckets | V4 signed URLs, signed by the service account through IAM `signBlob` |
+| `azure-blob` | Staging and production on Azure (`NEXGILE_CLOUD=azure`'s default, PLT-19) | Two containers of one storage account | User delegation SAS, with a key Azure issues for the Entra identity |
 | `fs` | Default when `NEXGILE_ENV=test`; development without the local stack | `OBJECT_STORAGE_FS_DIR/<bucket role>/<key>` (default `apps/platform-api/.data/objects`, ignored by git) | The development route below |
 | `memory` | Unit tests and the test processes of `test/helpers/process.ts` | The process's memory; versions in the `objects` role | The development route below |
 
@@ -319,14 +398,94 @@ Checked on Bun 1.3.10 against SeaweedFS 4.55 (the probe is on #455):
 The presigning client uses `requestChecksumCalculation: 'WHEN_REQUIRED'`, so no checksum of an empty body lands in an
 upload URL. Signed URLs use `OBJECT_STORAGE_PUBLIC_ENDPOINT`; every other call uses `OBJECT_STORAGE_ENDPOINT`.
 
+### The `gcs` driver (PLT-19)
+
+`apps/platform-api/src/modules/storage/gcs-store.ts` speaks Cloud Storage's JSON API with Bun's `fetch`; there is no
+static key.
+
+- **Credentials.** An access token from the GKE metadata server (the Kubernetes service account's Google service
+  account, workload identity), kept until five minutes before it expires; concurrent calls share one token request.
+  Signed URLs are signed by that service account with the IAM Credentials `signBlob` call, as Google's libraries do on
+  GKE. `OBJECT_STORAGE_GCS_SERVICE_ACCOUNT` names another signing account, `OBJECT_STORAGE_GCS_IAM_ENDPOINT` moves
+  `signBlob` (Private Service Connect), and `GCE_METADATA_HOST` moves the metadata server (tests).
+- **Roles** (OPS-02 grants them): `roles/storage.objectUser` on both buckets; `roles/iam.serviceAccountTokenCreator`
+  on the signing account (for `signBlob`); and `storage.buckets.get` on both buckets for `storage.ts check` (for
+  example `roles/storage.legacyBucketReader`).
+
+| Operation | How |
+|---|---|
+| `put` | An array in one media upload. A stream as a resumable upload in chunks of 8 MiB (`UPLOAD_CHUNK_BYTES`, a multiple of 256 KiB as GCS wants), so about one chunk is held; what the service did not keep of a chunk is sent again. The session URL must be on `OBJECT_STORAGE_ENDPOINT`'s origin, and a failure cancels it. `versionId` is the object's generation |
+| `get` | `alt=media`: a range in one request; a whole object as ranges of 2 MiB, every range after the first pinned to the first one's generation (`generation=`), so an object written again during the read ends it with `changed` |
+| `head`, `list` | The object's metadata; a listing of current objects |
+| `deleteObject`, `deleteKeys`, `deletePrefix` | Every generation is listed (`versions=true`) and deleted by its generation, which deletes it for good in a versioned bucket (a delete without one only makes the object non-current) |
+| Multipart | GCS's JSON API has no S3-style parts, and a resumable upload takes its bytes in order only, while parts come in any order and may be written again. Each part is an object `.uploads/<upload id>/p<n>`, next to the upload's `meta` object (its key and type, so an upload id works for its own key only); `completeMultipart` checks the parts, joins them with `compose` (32 at a time, as a tree when there are more) and deletes the folder. The buckets' lifecycle rule deletes what an upload left under `.uploads/` after a day |
+| `presignPut`, `presignGet` | V4 signed URLs on the XML API (`gcs-sign.ts`, checked against Google's conformance vectors). See "Signed URLs" |
+| `check` | The marker's metadata; a 404 is told apart from a missing bucket by a listing |
+
+Errors carry a GCS error reason (`backendError`, `status_503` …) or a short code (`credentials_metadata_token_status_403`,
+`session_elsewhere`), never a URL, a session id, a token or a signature.
+
+**Tests.** `test/gcs-store.test.ts` runs the whole contract against stand-ins for the metadata server, `signBlob` and a
+versioned Cloud Storage that checks signatures (`test/helpers/gcp-standin.ts`), and what a real service is not made to
+do (expiring and refused tokens, a chunk kept short, a session on another origin, a compose tree).
+`test/gcs-store.integration.ts` runs the contract and `storage.ts check` against fake-gcs-server
+(`TEST_GCS_EMULATOR_URL`; CI starts it). fake-gcs-server 1.52 takes any signature, expiry, content type and length, and
+deletes the live object whatever generation is named, so there the contract runs with `verifiesSignatures: false` and
+both buckets are without versions. OPS-17's conformance runs take the whole contract to real Cloud Storage.
+
+### The `azure-blob` driver (PLT-19)
+
+`apps/platform-api/src/modules/storage/azure-blob-store.ts` speaks Azure Blob Storage's REST API (service version
+`2023-11-03`) with Bun's `fetch`. A bucket is a container of the storage account `OBJECT_STORAGE_AZURE_ACCOUNT`; the
+endpoint is `https://<account>.blob.core.windows.net` unless `OBJECT_STORAGE_ENDPOINT` says otherwise. There is no
+account key.
+
+- **Credentials.** Entra Workload ID: AKS writes the pod's projected service account token to
+  `AZURE_FEDERATED_TOKEN_FILE`, and the driver exchanges it at Entra (`AZURE_AUTHORITY_HOST`, `AZURE_TENANT_ID`,
+  `AZURE_CLIENT_ID`) for an access token, kept until five minutes before it expires; the file is read again for each
+  new token, since the kubelet rotates it. Concurrent calls share one token request. Signed URLs use a user delegation
+  key Azure issues for that identity, kept for a day (at most 7).
+- **Roles** (OPS-02 grants them): blob read, write, delete and `deleteBlobVersion/action` on both containers
+  (Storage Blob Data Contributor cannot delete a previous version; OPS-02's role `nexgile-<env>-object-data` has
+  those four and nothing else, where Storage Blob Data Owner would also manage the containers), `Storage Blob
+  Delegator` on the account (the user delegation key), and `Reader` on the account for `storage.ts check`.
+
+| Operation | How |
+|---|---|
+| `put` | An array, or a stream that ends within one block, as one `Put Blob`; a longer stream as blocks of 8 MiB (`BLOCK_BYTES`, `Put Block`) joined by `Put Block List`, so about one block is held. A failed stream leaves uncommitted blocks, which Azure drops after 7 days. `versionId` is the blob's version id |
+| `get` | A range in one request; a whole blob as ranges of 2 MiB, every range after the first pinned to the first one's ETag (`If-Match`), so a blob written again during the read ends it with `changed` |
+| `head`, `list` | The blob's properties; a listing of current blobs |
+| `deleteObject`, `deleteKeys`, `deletePrefix` | The blob is deleted (Azure refuses its current version by id and keeps it as a previous version), then every version listed (`include=versions`) is deleted by its id, which deletes it for good with blob soft delete off |
+| Multipart | Parts are blocks of the blob itself (`Put Block`; the block id names the upload and the part, so a part written again replaces its block), and `completeMultipart` checks them (`Get Block List`) and commits them with `Put Block List`. The upload's key and type are a small blob `.uploads/<upload id>`, so an upload id works for its own key only and its absence means the upload is gone. An abort deletes it and the uncommitted blocks of a key with no blob yet; the lifecycle rule deletes records left under `.uploads/` after a day |
+| `presignPut`, `presignGet` | User delegation SAS (`azure-sas.ts`, checked against Microsoft's `@azure/storage-blob` 12.29.1). See "Signed URLs" |
+| `check` | The marker's properties; a missing blob is told apart from a missing container by Azure's error code |
+
+Errors carry an Azure error code (`ServerBusy`, `AuthorizationPermissionMismatch` …) or a short code
+(`entra_token_status_401_invalid_client_AADSTS700016`, `federated_token_unreadable`), never a URL, a SAS, a token or a
+key.
+
+**Tests.** `test/azure-blob-store.test.ts` runs the whole contract against stand-ins for Entra and a versioned Blob
+Storage that checks every SAS field (`test/helpers/azure-standin.ts`), and what a real service is not made to do
+(expiring, refused and rotated tokens, a busy service, deletes across listing pages, a blob written again during a
+read). `test/azure-blob-store.integration.ts` runs the contract, a two-block streamed put and ObjectsService (a signed
+upload and download that Azurite checks; a longer or mistyped upload rejected by `storage.verify`) against Azurite
+3.35 over HTTPS (`TEST_AZURITE_URL`, `TEST_AZURITE_CA_FILE`; CI starts it). Azurite keeps no versions, so there the
+contract runs without them. `test/cloud-storage-logs.test.ts` checks that no log line of the `gcs` and `azure-blob`
+drivers carries a token, a key or a signed URL. OPS-17's conformance runs take the whole contract to real Blob Storage.
+
 ## Signed URLs
 
-- **Upload (`presignPut`)** signs the content type and the exact length (`X-Amz-SignedHeaders=content-length;content-type;host`).
-  The browser sends the returned headers with the body. A different type, a longer or shorter body, or a use after
-  the expiry is refused by the storage service with 403. A URL used again within its lifetime overwrites the object
+- **Upload (`presignPut`)** signs the content type and the exact length (`s3`:
+  `X-Amz-SignedHeaders=content-length;content-type;host`; `gcs`: `content-type` and
+  `x-goog-content-length-range: <n>,<n>`). The browser sends the returned headers with the body. A different type, a
+  longer or shorter body, or a use after the expiry is refused by the storage service with 403. `azure-blob` signs a
+  SAS for creating and writing that one blob (`sp=cw`, `sr=b`) until the expiry (`spr=https` when the endpoint is https):
+  Azure refuses a changed link or a use after the expiry, but a SAS signs no request header, so the type and length
+  are checked by `storage.verify` (see "Uploading from a browser"). A URL used again within its lifetime overwrites the object
   (S3 allows this), so a download always pins the version that was checked after the upload ("Downloading").
 - **Download (`presignGet`)** always answers as an attachment with the given name and type
-  (`response-content-disposition`, `response-content-type`), and can pin a version. The download name is cleaned first:
+  (`response-content-disposition`, `response-content-type`; a SAS's `rscd` and `rsct`), and can pin a version (with
+  `azure-blob`, `sr=bv` and `versionid`). The download name is cleaned first:
   no path, no control or bidirectional-override characters, at most 255 characters, `download` when nothing is left.
   The header carries an ASCII `filename` and the full `filename*=UTF-8''…` form:
 
@@ -356,7 +515,13 @@ The route exists only when the store is `fs` or `memory`. Building the app with 
 The variables are in the configuration table of [platform-api.md](platform-api.md) (`OBJECT_STORAGE_*` and
 `PLATFORM_DEFAULT_STORAGE_BYTES_MAX`). The rules startup applies:
 
-- `staging` and `production` accept only `s3`, and only `https` endpoints.
+- `staging` and `production` accept `s3`, `gcs` and `azure-blob`, and only `https` endpoints.
+- `gcs` takes no static key and no replica bucket (workload identity; a dual-region bucket keeps the second copy).
+- `azure-blob` takes no static key and no replica bucket (Entra Workload ID; geo-redundant storage keeps the second
+  copy). It needs `OBJECT_STORAGE_AZURE_ACCOUNT`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+  `AZURE_FEDERATED_TOKEN_FILE` (AKS sets the last three in a pod labelled `azure.workload.identity/use=true`), and
+  `OBJECT_STORAGE_AZURE_RESOURCE_ID`, when set, must name that account. Another driver refuses the
+  `OBJECT_STORAGE_AZURE_*` settings.
 - `OBJECT_STORAGE_ACCESS_KEY_ID` and `OBJECT_STORAGE_SECRET_ACCESS_KEY` come together or not at all. Neither means the
   provider's default credentials (workload identity, OPS-02). Both can come from `_FILE` variables, and neither is
   ever logged: the startup line shows only `object_storage_access: static` or `provider_default`.

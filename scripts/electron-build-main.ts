@@ -7,8 +7,10 @@ import { spawn } from "bun";
 import { copyFileSync, existsSync, readFileSync, statSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { buildAppBuildWorker } from "./build/app-build-worker";
+import { compileCraftyInput } from "./build/crafty-input";
 import { writeCopiedFilesMeta } from "./licenses/collect";
-import { EDITION_MARKER_FILE, editionBunDefineArgs, editionDefineFlag, editionMarker, resolveBuildEdition, type BuildEdition } from "./build/edition";
+import { EDITION_MARKER_FILE, editionDefineFlag, editionMarker, editionViteDefine, resolveBuildEdition, type BuildEdition } from "./build/edition";
+import { buildPiAgentServer as bundlePiAgentServer } from "../packages/pi-agent-server/build.ts";
 
 const ROOT_DIR = join(import.meta.dir, "..");
 const DIST_DIR = join(ROOT_DIR, "apps/electron/dist");
@@ -18,12 +20,12 @@ const INTERCEPTOR_OUTPUT = join(DIST_DIR, "interceptor.cjs");
 const EXTENSION_HOST_SOURCE = join(ROOT_DIR, "apps/electron/src/extension-host/index.ts");
 const EXTENSION_HOST_OUTPUT = join(DIST_DIR, "extension-host.cjs");
 const SESSION_TOOLS_CORE_DIR = join(ROOT_DIR, "packages/session-tools-core");
-const PI_AGENT_SERVER_DIR = join(ROOT_DIR, "packages/pi-agent-server");
-const PI_AGENT_SERVER_OUTPUT = join(PI_AGENT_SERVER_DIR, "dist/index.js");
 // Call MCP tools as code (MCP-09): the script sandbox's worker and QuickJS wasm, next to main.cjs
 // (packages/shared/src/agent/tool-script/run-tool-script.ts resolveCodemodeRuntime)
 const CODEMODE_WORKER_OUTPUT = join(DIST_DIR, "codemode-worker.mjs");
 const CODEMODE_WASM_OUTPUT = join(DIST_DIR, "quickjs.wasm");
+const CRAFTY_NATIVE_SOURCE = join(ROOT_DIR, "apps/electron/src/crafty-native/host.ts");
+const CRAFTY_NATIVE_OUTPUT = join(DIST_DIR, "crafty-native.cjs");
 // DSK-14: every bundle writes the list of files it contains here (esbuild/Bun metafiles), and
 // scripts/licenses/collect.ts lists the packages they come from in THIRD_PARTY_LICENSES.txt
 const META_DIR = join(DIST_DIR, "meta");
@@ -239,35 +241,43 @@ async function buildCodemodeRuntime(): Promise<void> {
 }
 
 // Build the Pi Agent Server (subprocess for Pi SDK sessions)
-// Optional: skips if package directory is missing (e.g., not synced to OSS).
 async function buildPiAgentServer(edition: BuildEdition): Promise<void> {
-  if (!existsSync(join(PI_AGENT_SERVER_DIR, "src"))) {
-    console.log("⏭️  Pi agent server skipped (package not found)");
-    return;
-  }
-
   console.log("🥧 Building Pi Agent Server...");
+  try {
+    // PRV-07: the edition is baked into the Pi agent server too; DSK-14: its metafile lists the bundled packages
+    await bundlePiAgentServer(undefined, { define: editionViteDefine(edition), metafile: join(META_DIR, "pi-agent-server.json") });
+  } catch (err) {
+    console.error("❌ Pi agent server build failed:", err);
+    process.exit(1);
+  }
+  console.log("✅ Pi agent server built successfully");
+}
 
-  // Ensure dist directory exists
-  const distDir = join(PI_AGENT_SERVER_DIR, "dist");
-  if (!existsSync(distDir)) {
-    mkdirSync(distDir, { recursive: true });
+// Build Crafty's native host (spike): a utility process that loads the selection-hook N-API
+// module. The module stays external; electron-builder.yml ships it (and node-gyp-build, which
+// loads its prebuild) from the root node_modules into app/node_modules on macOS. It's declared in
+// the root package.json, not the app's, so @electron/rebuild never compiles it.
+async function buildCraftyNative(): Promise<void> {
+  console.log("🖱️  Building Crafty native host...");
+
+  for (const pkg of ["selection-hook", "node-gyp-build"]) {
+    if (!existsSync(join(ROOT_DIR, "node_modules", pkg, "package.json"))) {
+      console.error(`❌ ${pkg} not found in the root node_modules, where electron-builder.yml ships it from. Run 'bun install'.`);
+      process.exit(1);
+    }
   }
 
-  // Use --target=bun --format=esm because the Pi SDK (@earendil-works/pi-coding-agent)
-  // is ESM-only. --target=node --format=cjs leaves ESM deps as external require()
-  // calls that fail at runtime since there are no node_modules relative to dist/.
   const proc = spawn({
     cmd: [
-      "bun", "build",
-      join(PI_AGENT_SERVER_DIR, "src/index.ts"),
-      "--outfile", PI_AGENT_SERVER_OUTPUT,
-      "--target", "bun",
-      "--format", "esm",
-      "--external", "koffi",
-      `--metafile=${join(META_DIR, "pi-agent-server.json")}`,
-      // PRV-07: the edition is baked into the Pi agent server too
-      ...editionBunDefineArgs(edition),
+      "bun", "run", "esbuild",
+      CRAFTY_NATIVE_SOURCE,
+      "--bundle",
+      "--platform=node",
+      "--format=cjs",
+      `--outfile=${CRAFTY_NATIVE_OUTPUT}`,
+      `--metafile=${join(META_DIR, "crafty-native.json")}`,
+      "--external:electron",
+      "--external:selection-hook",
     ],
     cwd: ROOT_DIR,
     stdout: "inherit",
@@ -275,19 +285,31 @@ async function buildPiAgentServer(edition: BuildEdition): Promise<void> {
   });
 
   const exitCode = await proc.exited;
-
   if (exitCode !== 0) {
-    console.error("❌ Pi agent server build failed with exit code", exitCode);
+    console.error("❌ Crafty native host build failed with exit code", exitCode);
     process.exit(exitCode);
   }
 
-  // Verify output exists
-  if (!existsSync(PI_AGENT_SERVER_OUTPUT)) {
-    console.error("❌ Pi agent server output not found at", PI_AGENT_SERVER_OUTPUT);
+  if (!existsSync(CRAFTY_NATIVE_OUTPUT)) {
+    console.error("❌ Crafty native host output not found at", CRAFTY_NATIVE_OUTPUT);
     process.exit(1);
   }
 
-  console.log("✅ Pi agent server built successfully");
+  console.log("✅ Crafty native host built successfully");
+}
+
+// Crafty's native input addon (spike: the double-tap trigger), loaded by the native host. Without it
+// the double-tap is gone, so a Mac build fails rather than ship without it.
+async function buildCraftyInput(): Promise<void> {
+  if (process.platform !== "darwin") return;
+  console.log("⌘  Building Crafty native input addon...");
+  try {
+    await compileCraftyInput(ROOT_DIR);
+  } catch (error) {
+    console.error("❌ Crafty native input addon build failed:", error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+  console.log("✅ Crafty native input addon built successfully");
 }
 
 async function main(): Promise<void> {
@@ -322,6 +344,10 @@ async function main(): Promise<void> {
   console.log("🧩 Building the app compiler worker...");
   await buildAppBuildWorker(DIST_DIR);
   console.log("✅ App compiler worker built");
+
+  // Build Crafty's native host (utility process with the selection-hook module)
+  await buildCraftyNative();
+  await buildCraftyInput();
 
   const buildDefines = [...getBuildDefines(), editionDefineFlag(edition)];
 
@@ -359,6 +385,9 @@ async function main(): Promise<void> {
       // fails every Telegram API call with a TypeError.
       "--alias:node-fetch=./apps/electron/src/main/shims/node-fetch.cjs",
       "--alias:abort-controller=./apps/electron/src/main/shims/abort-controller.cjs",
+      // DSK-14 (#441): libheif (LGPL-3.0) stays its own file, dist/resources/libheif/libheif-bundle.js, that a
+      // person can replace; the shim loads it at run time (scripts/build/libheif.ts)
+      "--alias:libheif-js/wasm-bundle=./apps/electron/src/main/shims/libheif-js.cjs",
       ...buildDefines,
     ],
     cwd: ROOT_DIR,

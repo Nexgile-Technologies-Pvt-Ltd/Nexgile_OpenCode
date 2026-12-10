@@ -318,6 +318,7 @@ import type {
   SessionCommand,
   ShareResult,
   RefreshTitleResult,
+  ProjectMoveResult,
   FileSearchResult,
   SessionSearchResult,
   LlmConnectionSetup,
@@ -401,6 +402,8 @@ export interface ElectronAPI {
   getUnreadSummary(): Promise<UnreadSummary>
   markAllSessionsRead(workspaceId: string): Promise<void>
   getSessionMessages(sessionId: string): Promise<Session | null>
+  /** One session without its messages (servers before `sessions:getMetadata` reject it). */
+  getSessionMetadata(sessionId: string): Promise<Session | null>
   createSession(workspaceId: string, options?: CreateSessionOptions): Promise<Session>
   deleteSession(sessionId: string): Promise<void>
   sendMessage(sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachmentType[], options?: SendMessageOptions): Promise<void>
@@ -450,7 +453,9 @@ export interface ElectronAPI {
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setAdditionalDirectories' }>): Promise<{ dirs: string[] }>
   /** Editor commands (MSH-09): the result for the request's kind */
   sessionCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(sessionId: string, command: { type: 'editorCommand'; request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }> }): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
-  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'planPreviewEdit' | 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' | 'editorCommand' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
+  /** `undefined` from a server older than project families (it moved only `sessionId`). */
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setProjectId' | 'restoreProjectIds' }>): Promise<ProjectMoveResult | undefined>
+  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'planPreviewEdit' | 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' | 'editorCommand' | 'setProjectId' | 'restoreProjectIds' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
 
   // Server info (the embedded local server's home directory)
   getServerHomeDir(): Promise<string>
@@ -461,6 +466,8 @@ export interface ElectronAPI {
   getDefaultZoomLevel?(): Promise<number>
   /** Saves and applies the default zoom; resolves to the stored (snapped) level. */
   setDefaultZoomLevel?(level: number): Promise<number>
+  /** Nexgile Assist, the system-wide helper (internally `crafty`; Electron on macOS only; see `shared/crafty.ts`). */
+  crafty?: import('./crafty').CraftyApi
 
   // Session transfer between local workspaces (main-process orchestrated)
   transferSessionToWorkspace(sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number): Promise<{ sessionId: string }>
@@ -565,6 +572,10 @@ export interface ElectronAPI {
   getTransportConnectionState(): Promise<TransportConnectionState>
   onTransportConnectionStateChanged(callback: (state: TransportConnectionState) => void): () => void
   reconnectTransport(): Promise<void>
+  /** Preload-local (HND-05): the active cloud workspace of this window, null for a local one. Absent in other hosts. */
+  getActiveCloudWorkspace?(): import('@nexgile/core/types').CloudWorkspaceTarget | null
+  /** Preload-local (HND-05): called after each switch with the cloud workspace, or null. */
+  onActiveCloudWorkspaceChanged?(callback: (cloud: import('@nexgile/core/types').CloudWorkspaceTarget | null) => void): () => void
 
   /** Fired after a WebSocket reconnect. isStale=true means buffer was evicted — full refresh needed. */
   onReconnected(callback: (isStale: boolean) => void): () => void
@@ -656,7 +667,14 @@ export interface ElectronAPI {
   deferSetup(): Promise<{ success: boolean }>
 
   // ChatGPT OAuth (for Codex chatgptAuthTokens mode)
-  startChatGptOAuth(connectionSlug: string): Promise<{ success: boolean; error?: string }>
+  /**
+   * Signs in to ChatGPT for the connection. On the desktop the tokens are stored when it answers. In the web app
+   * (WEB-06) the browser cannot reach the sign-in's registered `localhost` address, so it answers `pastedAddress`
+   * once the sign-in page opened: the person pastes the address it ended on into `completeChatGptOAuthFromUrl`.
+   */
+  startChatGptOAuth(connectionSlug: string): Promise<{ success: boolean; error?: string; pastedAddress?: { flowId: string } }>
+  /** Finishes a ChatGPT sign-in from the address its last page ended on (RUN-11 step 6; the web app's flow). */
+  completeChatGptOAuthFromUrl(flowId: string, pastedUrl: string): Promise<{ success: boolean; error?: string }>
   cancelChatGptOAuth(): Promise<{ success: boolean }>
   getChatGptAuthStatus(connectionSlug: string): Promise<{ authenticated: boolean; expiresAt?: number; hasRefreshToken?: boolean }>
   chatGptLogout(connectionSlug: string): Promise<{ success: boolean }>
@@ -739,10 +757,23 @@ export interface ElectronAPI {
   // OAuth (server-owned credentials, client-orchestrated flow). One flow per workspace + source:
   // a call while another session's sign-in for the source is live waits for that one instead.
   // `restart` replaces the live sign-in (its browser window was closed or lost).
-  performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean }): Promise<{ success: boolean; error?: string; email?: string }>
+  // `onSignInLink`: the browser blocked the sign-in's window (web app, WEB-16), so the card shows this provider address
+  // as a "Continue sign-in" link.
+  performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean; onSignInLink?: (authUrl: string) => void }): Promise<{ success: boolean; error?: string; email?: string }>
   /** Complete the source's running sign-in with a pasted code or redirect address (MCP-06). False when none is waiting or nothing usable was pasted. */
   submitOAuthCode(args: { sourceSlug: string; code: string }): Promise<boolean>
   oauthRevoke(sourceSlug: string): Promise<{ success: boolean }>
+  /**
+   * Which of these hosts a cloud workspace's network allow-list lets through (WEB-16, runner only: call it only when
+   * `isChannelAvailable('cloud-workspace:check-egress')`). At most 20 hosts.
+   */
+  checkEgress(args: { hosts: string[] }): Promise<{ allowed: string[]; refused: string[] }>
+  /**
+   * RUN-11's provider policy of a cloud workspace (WEB-06, runner only: call it only when
+   * `isChannelAvailable('cloud-workspace:get-provider-policy')`): the sign-ins offered now and whether members may add
+   * the workspace's own AI connections.
+   */
+  getCloudProviderPolicy(): Promise<import('@nexgile/shared/config/provider-availability').CloudProviderPolicy>
 
   // Session content search (full-text search via ripgrep)
   searchSessionContent(workspaceId: string, query: string, searchId?: string): Promise<SessionSearchResult[]>
@@ -779,6 +810,11 @@ export interface ElectronAPI {
   syncOrgSkills(): Promise<import('@nexgile/shared/skills/org-skills-types').OrgSkillsState>
   addOrgSkillsRepository(input: import('@nexgile/shared/skills/org-skills-types').OrgSkillsRepositoryInput): Promise<{ ok: true; id: string } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
   removeOrgSkillsRepository(id: string): Promise<{ ok: true } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
+  /** Publish to organisation (SAG-03): the skill folder, sent to the organisation's Skills Library with the cloud account */
+  publishSkillToLibrary(workspaceId: string, request: import('@nexgile/shared/skills/library-publish-types').SkillPublishRequest): Promise<import('@nexgile/shared/skills/library-publish-types').SkillPublishResult>
+  /** Install for me (SAG-03): the active skills of a Skills Library entry's organisation, and installing one for this person */
+  getLibraryCatalog(orgId: string): Promise<import('@nexgile/shared/skills/library-install-types').LibraryCatalogResult>
+  setLibraryInstallForMe(orgId: string, skillId: string, installed: boolean): Promise<import('@nexgile/shared/skills/library-install-types').LibraryInstallForMeResult>
   // Servers started by skills (MCP-11)
   listSkillMcpServers(workspaceId: string): Promise<import('@nexgile/shared/skills/skill-mcp-types').SkillMcpServerEntry[]>
   decideSkillMcp(decision: import('@nexgile/shared/skills/skill-mcp-types').SkillMcpDecision): Promise<number>
@@ -1157,6 +1193,34 @@ export interface ElectronAPI {
   signOutNexgileAccount(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
   checkNexgileLicense(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
 
+  // Nexgile Cloud: the cloud account of this computer and this workspace's `nexgile-specs` source (HND-03)
+  getCloudSpecsStatus(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  signInToCloudSpecs(workspaceId: string, address: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsSignInResult>
+  cancelCloudSpecsSignIn(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  signOutCloudSpecs(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  signOutCloudAccount(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  setCloudAddress(workspaceId: string, address: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  /** A workspace's cloud status changed (null: the cloud account, so every workspace) */
+  onCloudSpecsChanged(callback: (workspaceId: string | null) => void): () => void
+  /** The cloud workspaces the computer's cloud account may open, per organisation (HND-05) */
+  listCloudWorkspaces(): Promise<import('@nexgile/shared/cloud/types').CloudWorkspaceList>
+  /** The cloud account's own sign-in, before opening a cloud workspace (HND-05) */
+  signInToCloudAccount(): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
+  /** Adds a cloud workspace to this computer's list (HND-05) */
+  addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
+
+  // Work items from Nexgile Cloud, run on this computer (HND-03)
+  listWorkItems(workspaceId: string, filter?: import('@nexgile/shared/cloud/work-items').WorkItemsListFilter): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsListResult>
+  getWorkItem(workspaceId: string, key: string, organisation?: string): Promise<import('@nexgile/shared/cloud/work-items').WorkItemGetResult>
+  setWorkItemStatus(workspaceId: string, key: string, status: import('@nexgile/shared/cloud/work-items').DesktopSetStatus, options?: { organisation?: string; takeOver?: boolean }): Promise<import('@nexgile/shared/cloud/work-items').WorkItemSetStatusResult>
+  startWorkItemThread(workspaceId: string, key: string, options?: import('@nexgile/shared/cloud/work-items').WorkItemStartOptions): Promise<import('@nexgile/shared/cloud/work-items').WorkItemStartResult>
+  startWorkItemSpecTask(workspaceId: string, key: string, options?: import('@nexgile/shared/cloud/work-items').WorkItemStartOptions): Promise<import('@nexgile/shared/cloud/work-items').WorkItemStartResult>
+  getWorkItemLocalTargets(workspaceId: string, key: string, organisation?: string): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsResult<{ targets: import('@nexgile/shared/cloud/work-items').WorkItemLocalTarget[] }>>
+  /** Send again what waits for an item: its outbox entries and a comment shown as Not sent */
+  retryWorkItem(workspaceId: string, key: string, organisation?: string): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsResult<{ sent: boolean }>>
+  /** A work item changed (its key), or the workspace's list (null) */
+  onWorkItemsChanged(callback: (workspaceId: string, key: string | null) => void): () => void
+
   // OpenTelemetry export of agent activity (#80)
   /** Managed settings (MDM / Group Policy / policy file) in force on this computer (issue #79) */
   getManagedSettings(): Promise<import('@nexgile/shared/managed-settings/types').ManagedSettingsState>
@@ -1314,7 +1378,8 @@ export interface ElectronAPI {
     /** What the agent did in a browser, oldest first, for the step rail (BRW-05) */
     steps(id: string): Promise<import('@nexgile/shared/protocol').BrowserStep[]>
     /** Open a file one of the browser's steps produced (BRW-05) */
-    openStepArtifact(id: string, filePath: string): Promise<void>
+    /** The desktop opens the file; the cloud runner answers its place in the workspace's folder (WEB-08, WEB-09) */
+    openStepArtifact(id: string, filePath: string): Promise<void | { path: string }>
     /** Record a GIF of the browser from the panel's toolbar, or stop (any) recording and save it (BRW-08) */
     record(id: string, op: 'start' | 'stop'): Promise<import('@nexgile/shared/protocol').BrowserRecordingSummary | null>
     /** Select an element (BRW-07): the picker runs in the page until a click (the element) or a cancel (null) */
@@ -1339,6 +1404,21 @@ export interface ElectronAPI {
     onStateChanged(callback: (info: BrowserInstanceInfo) => void): () => void
     onRemoved(callback: (id: string) => void): () => void
     onInteracted(callback: (id: string) => void): () => void
+    /**
+     * The live view of a cloud browser (RUN-14), which the web app's Browser panel draws (WEB-08, `LiveBrowserView`).
+     * The desktop's main process answers none of these (its panel is a real browser view): its host says they are
+     * unavailable (`CLOUD_LIVE_VIEW_METHODS`).
+     */
+    /** Frames of the browser for this client, at most `options`' size; the answer is the size they come in now. */
+    watch(id: string, options: import('@nexgile/shared/protocol').BrowserPanelWatchOptions): Promise<import('@nexgile/shared/protocol').BrowserPanelWatchResult>
+    unwatch(id: string): Promise<void>
+    /** The frame `seq` is drawn: the next one may come. */
+    frameAck(id: string, seq: number): Promise<void>
+    /** The person's mouse, wheel, keys and text, in the frame's pixels; at most 50 events a call. */
+    input(id: string, events: import('@nexgile/shared/protocol').BrowserPanelInput | import('@nexgile/shared/protocol').BrowserPanelInput[]): Promise<import('@nexgile/shared/protocol').BrowserPanelInputResult>
+    /** Lay the page out at this size (CSS pixels): the holder's panel, after Take over. */
+    setViewSize(id: string, size: import('@nexgile/shared/protocol').BrowserPanelViewSize): Promise<import('@nexgile/shared/protocol').BrowserPanelViewSize>
+    onFrame(callback: (id: string, frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
   }
 
   // Cookie import into the built-in browser (issue #74)
@@ -1496,7 +1576,8 @@ export interface ElectronAPI {
     approveProjectFile(workspaceId: string, digest: string): Promise<BrowserProjectFileInfo>
     revokeProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
     createProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
-    openProjectFile(workspaceId: string): Promise<string>
+    /** The desktop opens the file in the person's editor and answers its path; the runner answers `{ path }` for the web app to open (WEB-09) */
+    openProjectFile(workspaceId: string): Promise<string | { path: string }>
     /** Which of these `secret:` keys have a value saved in the keychain */
     getSavedSecrets(keys: string[]): Promise<string[]>
     setSecret(key: string, value: string): Promise<void>
@@ -1702,7 +1783,7 @@ export interface ElectronAPI {
   /** The version (current when `n` is left out) with its content, or `{ error: 'unreadable' }` when its files are gone. */
   getArtifactVersion(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactVersionResult>
   /** ART-68: the page a version of a page artifact shows: an app's built page, an html version's content */
-  getArtifactPage(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/shared/artifacts/page-types').ArtifactPageResult>
+  getArtifactPage(workspaceId: string, id: string, n?: number, options?: import('@nexgile/shared/artifacts/page-types').ArtifactPageOptions): Promise<import('@nexgile/shared/artifacts/page-types').ArtifactPageResult>
   /** ART-20: a render check picture of version `n` (`390-light.jpg`…) as a data: URL, or null. */
   getArtifactCheckPicture(workspaceId: string, id: string, n: number, file: string): Promise<string | null>
   /** Runs the render check on version `n` (one the person wrote); the result arrives as a `checked` change. */
@@ -2002,10 +2083,23 @@ export interface WorkflowsNavigationState {
 }
 
 /**
+ * Work items navigation state (HND-03, #435)
+ *
+ * Full-width view (like workflows): the person's Nexgile Cloud work items on the left; `details`
+ * selects one item (by its organisation's slug and key), whose page shows on the right.
+ */
+export interface WorkItemsNavigationState {
+  navigator: 'workItems'
+  details: { type: 'item'; organisation: string; key: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/**
  * Unified navigation state
  */
 export type NavigationState =
   | WorkflowsNavigationState
+  | WorkItemsNavigationState
   | SessionsNavigationState
   | SourcesNavigationState
   | SettingsNavigationState
@@ -2064,6 +2158,10 @@ export const isArtifactsNavigation = (
 export const isWorkflowsNavigation = (
   state: NavigationState
 ): state is WorkflowsNavigationState => state.navigator === 'workflows'
+
+export const isWorkItemsNavigation = (
+  state: NavigationState
+): state is WorkItemsNavigationState => state.navigator === 'workItems'
 
 export const DEFAULT_NAVIGATION_STATE: NavigationState = {
   navigator: 'sessions',
@@ -2133,6 +2231,10 @@ export const getNavigationStateKey = (state: NavigationState): string => {
       return `workflows/run/${state.details.workflowSlug}/${state.details.runId}`
     }
     return 'workflows'
+  }
+  if (state.navigator === 'workItems') {
+    if (state.details?.type === 'item') return `work-items/item/${state.details.organisation}/${state.details.key}`
+    return 'work-items'
   }
   if (state.navigator === 'settings') {
     if (state.subpage === null) return 'settings'
@@ -2246,6 +2348,16 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
       return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
     }
     return { navigator: 'workflows', details: null }
+  }
+
+  // Handle work items
+  if (key === 'work-items') return { navigator: 'workItems', details: null }
+  if (key.startsWith('work-items/item/')) {
+    const [organisation, itemKey] = key.slice(16).split('/')
+    if (organisation && itemKey) {
+      return { navigator: 'workItems', details: { type: 'item', organisation, key: itemKey } }
+    }
+    return { navigator: 'workItems', details: null }
   }
 
   // Handle settings

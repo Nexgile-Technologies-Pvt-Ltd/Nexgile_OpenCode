@@ -44,6 +44,34 @@ describe('cloud-runner.yml', () => {
   })
 })
 
+describe('the kill-switch job (OPS-16 AC2)', () => {
+  const job = (workflow.jobs as Record<string, { env?: Record<string, string>; if?: string; steps?: Array<{ name?: string; run?: string; uses?: string; with?: Record<string, unknown> }> }>)['kill-switch']!
+  const steps = job.steps ?? []
+  const at = (name: string) => steps.findIndex((step) => step.name === name)
+
+  test('runs the task kill switch case against cloud:dev with workspaces in containers of the image it builds', () => {
+    expect(job.env).toEqual({ RUNNER_IMAGE: 'nexgile/cloud-runner:dev', NEXGILE_DEV_RUNNERS: 'provider' })
+    expect(job.if).toContain("inputs.jobs == 'kill-switch'")
+    const build = steps[at('Build the image')]!
+    expect(build.with).toMatchObject({ file: 'infra/Dockerfile.runner', tags: '${{ env.RUNNER_IMAGE }}', load: true, 'cache-from': 'type=gha,scope=cloud-runner-amd64' })
+    expect(steps[at('Load the AppArmor profile')]!.run).toBe('sudo infra/runner/security/load-apparmor.sh --require')
+    expect(steps[at('Start the local stack (runner containers)')]!.run).toBe('bun run cloud:dev --detach')
+    expect(steps[at('Task kill switch (Chromium)')]!.run).toBe('bun run test:e2e:web -- --project=chromium --grep "the task kill switch"')
+    // The image exists and the profile is loaded before the stack starts; the case runs after it
+    expect(at('Build the image')).toBeLessThan(at('Start the local stack (runner containers)'))
+    expect(at('Load the AppArmor profile')).toBeLessThan(at('Start the local stack (runner containers)'))
+    expect(at('Start the local stack (runner containers)')).toBeLessThan(at('Task kill switch (Chromium)'))
+    // The grep names a describe block that exists, so the job cannot pass by running nothing
+    expect(readFileSync(join(ROOT, 'apps/web/e2e/reconnect.e2e.ts'), 'utf8')).toContain("test.describe('the task kill switch', () => {")
+  })
+
+  test('the stack stops and the artifacts are scanned for secrets before they are uploaded, whatever the result', () => {
+    expect(steps[at('Stop the local stack')]).toMatchObject({ if: 'always()', run: 'bun run cloud:down || true' })
+    expect(steps[at('Scan the logs, traces and reports for secrets')]!.run).toContain('--env-file infra/.env.local --public-from infra/.env.example')
+    expect(steps[at('Upload the report, traces and stack logs')]).toMatchObject({ if: "always() && steps.secret-scan.outcome == 'success'" })
+  })
+})
+
 describe('the image smokes and AppArmor', () => {
   const image = workflow.jobs.image?.steps ?? []
   const smokes: Array<[string, string]> = [['Smoke test', 'bash infra/runner/smoke-test.sh'], ['Browser smoke', 'bash infra/runner/browser-smoke.sh']]
@@ -79,6 +107,17 @@ describe('infra/Dockerfile.runner', () => {
     expect(playwright).toContain('/usr/local/bin/node node_modules/playwright/cli.js install --with-deps chromium')
     expect(playwright).toContain(`/usr/local/bin/node -e 'console.log(require("playwright-core").chromium.executablePath())'`)
     expect(playwright).not.toMatch(/\bbun (node_modules\/playwright\/cli\.js|-e)/)
+  })
+
+  test('the Node.js layer leaves out the npm, npx and corepack it ships: nothing runs them, and npm\'s own cross-spawn failed the image scan (OPS-03)', () => {
+    const node = runs[nodeLayer]!
+    expect(node).toMatch(/rm -rf \/opt\/node\/include \/opt\/node\/lib\/node_modules\/npm \/opt\/node\/lib\/node_modules\/corepack \/opt\/node\/bin\/npm \/opt\/node\/bin\/npx \/opt\/node\/bin\/corepack;/)
+    // A later Node.js that bundles another module fails the build instead of shipping it unscanned
+    expect(node).toContain('test "$(ls /opt/node/lib/node_modules | wc -l)" = 0;')
+    expect(node.indexOf('/opt/node/bin/corepack;')).toBeLessThan(node.indexOf('ln -s /opt/node/bin/node /usr/local/bin/node'))
+    // Only `node` is linked onto PATH
+    expect(dockerfile).not.toMatch(/ln -s \/opt\/node\/bin\/(?!node )/)
+    expect(dockerfile).not.toMatch(/ENV PATH=[^\n]*\/opt\/node\/bin/)
   })
 
   test('runInstructions joins continued lines and keeps the order', () => {

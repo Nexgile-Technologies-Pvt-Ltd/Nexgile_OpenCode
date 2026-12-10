@@ -1,0 +1,576 @@
+/**
+ * Ask the agent on the project's agent runner (SAG-09 steps 2 and 4): the platform-api instance that stored a turn
+ * (`sendMessage` → `env.startTurn`) holds it until it ends.
+ *
+ * - The prompt is made here (`agent-chat-prompt.ts`): the project, the chat's document with its text, the project's
+ *   other documents the person can read (ids and titles, and their text for `promptWithoutTools`), the repositories,
+ *   and the conversation so far. The runner only runs it.
+ * - With OPS-16's `specs.mcp` on, the person gets a `specs:read` token of the first-party client `nexgile-specs-agent`
+ *   (HND-06's `issueInternalAgentToken`), living the turn's timeout plus a minute and at most 15 minutes, revoked
+ *   when the turn ends however it ends. It goes to the runner only, never to a log.
+ * - PLT-15's `subscribeRunner` on `specs:agentChatEvent` is opened before `callRunner('specs:agentChatSend')`. The
+ *   deltas of this chat's answer are appended to its `text` at most every 250 ms; each write bumps `seq` and sends
+ *   `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')` in its transaction, for the event streams (events.ts).
+ * - Every 2 s the answer's status is read (cancel and delete end it in the database; the runner is then told to
+ *   stop), every 10 s the kill switch `specs.agent_chat` (off: the answer ends `canceled` with `feature_disabled`).
+ *   The instance's own deadline is the turn's timeout plus 30 s (`timeout`); a lost runner connection ends the answer
+ *   `runner_unavailable`.
+ * - The PLT-02 job `agent_chat.watchdog`, enqueued with the answer (service.ts), ends an answer still streaming two
+ *   minutes after the turn's timeout `failed` / `lost`: the instance that held it went away. An instance that shuts
+ *   down ends the turns it holds `lost` itself (`stopAgentChatTurns`), so a deploy does not leave answers waiting.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { AGENT_CHAT_LIMITS } from '@nexgile/platform-client'
+import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { AGENT_CHAT_PROMPT_DOCUMENT_CHARS, buildAgentChatInstructions, renderAgentChatTurn, type AgentChatPromptDocument, type AgentChatTurnMessage } from '@nexgile/shared/specs/agent-chat-prompt'
+import { specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import type { JobRegistry } from '../../jobs/registry.ts'
+import { issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
+import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import type { RunnerServices } from '../../modules/runners/index.ts'
+import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
+import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
+import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { configuredAgentChatEnv } from './env.ts'
+import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
+import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
+
+export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
+/** The holding instance's deadline is the turn's timeout plus this. */
+export const TURN_GRACE_MS = 30_000
+/** Documents the prompt names at most (the context document first). */
+export const PROMPT_DOCUMENTS_MAX = 200
+/** How long `specs:agentChatSend` may take: the runner checks `/mcp` (5 s) and makes the session first. */
+const SEND_CALL_TIMEOUT_MS = 60_000
+const SERVICE = 'specs-agent'
+const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
+
+export interface AgentChatTurnsDeps {
+  runnerCalls: RunnerCallDeps
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  /** OPS-16's `specs.mcp` (the tools) and `specs.knowledge` (SAG-02's tools in the prompt). */
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
+  /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
+  mcpUrl: string
+  /** Text is written at most this often (default 250 ms). */
+  flushMs?: number
+  /** The answer's status is read this often (default 2 s), the kill switch this often (default 10 s). */
+  statusPollMs?: number
+  flagPollMs?: number
+  /** The holding instance's deadline after the turn's timeout (default TURN_GRACE_MS). */
+  graceMs?: number
+  /** How long the runner keeps the chat's session after a turn (default its own, 30 minutes). */
+  idleMs?: number
+  /** The model the runner's session uses (default the workspace's). */
+  llmConnection?: string
+  model?: string
+}
+
+interface HeldTurn {
+  turn: AgentChatTurnStart
+  stopped: boolean
+  /** This instance shuts down: the answer ends `failed` / `lost` once the runner was told to stop. */
+  lost: boolean
+  /** Ends the hold (the answer was ended elsewhere); the caller tells the runner. */
+  stop(): void
+}
+
+const held = new Map<string, HeldTurn>()
+const tracked = new Set<Promise<void>>()
+
+/** Turns this instance holds now (tests, shutdown). */
+export function heldAgentChatTurns(): number {
+  return held.size
+}
+
+/** Resolves once every turn this instance holds has ended (tests, shutdown). */
+export async function agentChatTurnsIdle(): Promise<void> {
+  while (tracked.size > 0) await Promise.allSettled([...tracked])
+}
+
+/**
+ * Shutdown: every turn this instance holds is told to stop on its runner and ends `failed` / `lost` (best effort; the
+ * watchdog ends what is left). Resolves once they ended.
+ */
+export async function stopAgentChatTurns(): Promise<void> {
+  for (const h of held.values()) {
+    h.lost = true
+    h.stop()
+  }
+  await agentChatTurnsIdle()
+}
+
+/** `env` with the runner side of this module as its `startTurn` and `stopTurn` (main.ts; tests). */
+export function withAgentChatTurns(env: AgentChatEnv, deps: AgentChatTurnsDeps): AgentChatEnv {
+  const turns = agentChatTurns(deps)
+  const out: AgentChatEnv = { ...env, startTurn: (turn) => turns.start(out, turn), stopTurn: (turn) => turns.stop(out, turn) }
+  return out
+}
+
+/**
+ * The egress host of the Specs MCP address for `specs_agent` runners (PLT-06's form: `host`, or `host:port` for a port
+ * other than 443). Empty when the address is not a URL.
+ */
+export function agentChatEgressHosts(mcpUrl: string): string[] {
+  try {
+    const u = new URL(mcpUrl)
+    const port = u.port || (u.protocol === 'http:' ? '80' : '443')
+    return [port === '443' ? u.hostname : `${u.hostname}:${port}`]
+  } catch {
+    return []
+  }
+}
+
+function track(p: Promise<void>): void {
+  tracked.add(p)
+  void p.finally(() => tracked.delete(p))
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0, ms)))
+const actingForOf = (turn: Pick<AgentChatTurnStart, 'userId'>): PlatformCallActingFor => ({ userId: turn.userId })
+const detailOf = (err: unknown): string => {
+  if (err instanceof RunnerCallError) return `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200)
+  return err instanceof Error ? err.name : 'error'
+}
+
+// ── the prompt ──────────────────────────────────────────────────────────────
+
+interface DocumentRow {
+  id: string
+  kind: string
+  title: string
+  specName: string | null
+  chars: number
+}
+
+/** The project's documents for the prompt (the context document first), with text for those within the budget. */
+async function promptDocuments(tx: OrgTx, projectId: string, contextId: string | null): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] }> {
+  const rows = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
+    select d.id, d.kind, d.title, s.title as "specName", char_length(d.markdown) as chars
+    from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
+    limit ${PROMPT_DOCUMENTS_MAX}`
+  // text only for what the prompt can carry: the context document first, then the others in order
+  // ids of documents only (uuids), so the array literal needs no quoting
+  const withText: string[] = []
+  let budget = AGENT_CHAT_PROMPT_DOCUMENT_CHARS
+  for (const r of rows) {
+    if (budget <= 0) break
+    withText.push(r.id)
+    budget -= r.chars
+  }
+  const texts = new Map<string, string>()
+  if (withText.length > 0) {
+    const found = await tx.named('specs.agent_chat.prompt_texts')<{ id: string; markdown: string }>`
+      select id, left(markdown, ${AGENT_CHAT_PROMPT_DOCUMENT_CHARS}) as markdown from spec_documents where org_id = ${tx.orgId} and id = any(${`{${withText.join(',')}}`}::uuid[])`
+    for (const f of found) texts.set(f.id, f.markdown)
+  }
+  const docOf = (r: DocumentRow): AgentChatPromptDocument => ({ id: r.id, kind: r.kind, title: r.title, specName: r.specName, markdown: texts.get(r.id) ?? null })
+  const context = contextId ? rows.find((r) => r.id === contextId) : undefined
+  return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf) }
+}
+
+type Prepared =
+  | { kind: 'final' }
+  | { kind: 'gone'; detail: string }
+  | {
+      kind: 'go'
+      request: Omit<SpecAgentChatRequest, 'mcp'>
+      tools: boolean
+      workspaceId: string | null
+      ownerUserId: string | null
+      repositoryIds: string[]
+      workspaceRepositoryIds: string[]
+    }
+
+/** Reads what the turn needs as the person who asks, and makes its prompts. */
+async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<Prepared> {
+  const tools = deps.toolFlag('specs.mcp', { orgId: turn.orgId, userId: turn.userId })
+  const knowledge = tools && deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId })
+  return env.db.withOrg(
+    turn.orgId,
+    async (tx): Promise<Prepared> => {
+      const answer = await readMessage(tx, turn.messageId)
+      if (!answer || answer.status !== 'streaming') return { kind: 'final' }
+      const chat = await readChat(tx, turn.chatId)
+      const project = await findLiveProject(tx, turn.projectId)
+      if (!chat || chat.deletedAt || !project) return { kind: 'gone', detail: 'project_or_chat_gone' }
+      const { allowed } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
+      if (!allowed.includes('project.view')) return { kind: 'gone', detail: 'no_access' }
+      const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
+        select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
+        where p.id = ${project.id} and p.org_id = ${tx.orgId}`
+      const facts = await projectRunnerFacts(tx, project.id)
+      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, chat.context.documentId ?? null) : { context: null, others: [] }
+      const all = await readMessages(tx, chat.id)
+      const question = all.find((m) => m.id === turn.questionId)
+      if (!question) return { kind: 'gone', detail: 'question_gone' }
+      const messages: AgentChatTurnMessage[] = all
+        .filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled'))
+        .map((m) => ({ role: m.role, text: m.text }))
+      messages.push({ role: 'person', text: question.text })
+      const base = {
+        project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
+        contextDocument: docs.context,
+        documents: docs.others,
+        repositories: facts.repositoryNames,
+        knowledgeAvailable: knowledge,
+      }
+      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true })
+      const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
+      const request: Omit<SpecAgentChatRequest, 'mcp'> = {
+        chatId: turn.chatId,
+        messageId: turn.messageId,
+        prompt: renderAgentChatTurn({ instructions: withTools, messages, continued: false }),
+        promptWithoutTools: renderAgentChatTurn({ instructions: withoutTools, messages, continued: false }),
+        followUp: renderAgentChatTurn({ instructions: withTools, messages, continued: true }),
+        maxCostUsd: turn.maxCostUsd,
+        timeoutMs: env.config.chatTimeoutMs,
+        // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
+        ...(facts.repositoryNames.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: facts.repositoryNames } : {}),
+        ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}),
+        ...(deps.model ? { model: deps.model } : {}),
+        ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
+      }
+      return { kind: 'go', request, tools, workspaceId: facts.workspaceId, ownerUserId: facts.ownerUserId, repositoryIds: facts.repositoryIds, workspaceRepositoryIds: facts.workspaceRepositoryIds }
+    },
+    { userId: turn.userId, name: 'specs.agent_chat.prepare' },
+  )
+}
+
+// ── the turn ────────────────────────────────────────────────────────────────
+
+/**
+ * What `AgentChatEnv.startTurn` and `stopTurn` are with a runner: `start` holds the turn in the background (it never
+ * throws; the answer ends with a code when something fails), `stop` tells the runner to stop the chat's turn.
+ */
+export function agentChatTurns(deps: AgentChatTurnsDeps): { start: (env: AgentChatEnv, turn: AgentChatTurnStart) => void; stop: (env: AgentChatEnv, turn: Pick<AgentChatTurnStart, 'orgId' | 'chatId' | 'messageId' | 'userId'>) => Promise<void> } {
+  return {
+    start(env, turn) {
+      track(runTurn(env, deps, turn))
+    },
+    async stop(env, turn) {
+      const here = held.get(turn.messageId)
+      here?.stop()
+      // the runner is told here too: the instance that holds the turn may be another one (it also sees the answer
+      // end at its next status read, within 2 s), or gone
+      const workspaceId = await env.db.withOrg(
+        turn.orgId,
+        async (tx) => {
+          const [row] = await tx.named('specs.agent_chat.workspace')<{ workspaceId: string | null }>`
+            select p.agent_workspace_id as "workspaceId" from spec_agent_chats c join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
+            where c.id = ${turn.chatId} and c.org_id = ${tx.orgId}`
+          return row?.workspaceId ?? null
+        },
+        { name: 'specs.agent_chat.workspace' },
+      )
+      if (!workspaceId) return
+      const target: RunnerCallTarget = { orgId: turn.orgId, workspaceId }
+      const ws = await runnerWorkspaceId(deps.runnerCalls, target, { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: 10_000 })
+      await cancelOnRunner(env, deps, target, ws.id, turn)
+    },
+  }
+}
+
+async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, turn: Pick<AgentChatTurnStart, 'orgId' | 'chatId' | 'userId'>): Promise<void> {
+  try {
+    await deps.runnerCalls.callRunner(target, 'specs:agentChatCancel', [runnerWsId, turn.chatId], { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: 10_000 })
+  } catch (err) {
+    env.logger.info('Ask the agent: the runner was not told to stop', { event: 'specs.agent_chat.cancel_unsent', org_id: turn.orgId, chat_id: turn.chatId, reason: detailOf(err) })
+  }
+}
+
+async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<void> {
+  const deadline = Date.now() + env.config.chatTimeoutMs + (deps.graceMs ?? TURN_GRACE_MS)
+  const abort = new AbortController()
+  const self: HeldTurn = {
+    turn,
+    stopped: false,
+    lost: false,
+    stop: () => {
+      self.stopped = true
+      abort.abort()
+    },
+  }
+  held.set(turn.messageId, self)
+  const end = async (input: Omit<FinishTurnInput, 'orgId' | 'messageId'>) => {
+    await finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, ...input })
+  }
+  const unavailable = async (detail: string) => {
+    env.logger.warn('Ask the agent: the runner could not be reached', { event: 'specs.agent_chat.runner_unavailable', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, detail })
+    await end({ status: 'failed', errorCode: 'runner_unavailable' })
+  }
+  let token: string | null = null
+  try {
+    const p = await prepare(env, deps, turn)
+    if (p.kind === 'final') return
+    if (p.kind === 'gone') {
+      env.logger.info('Ask the agent turn ended before it started', { event: 'specs.agent_chat.turn_gone', org_id: turn.orgId, chat_id: turn.chatId, detail: p.detail })
+      return void (await end({ status: 'failed', errorCode: 'turn_failed' }))
+    }
+    // the project's agent workspace, made on its first job or chat (owned by the project's owner, with its repositories)
+    let workspaceId = p.workspaceId
+    if (!workspaceId) {
+      if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
+      try {
+        const ws = await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds })
+        workspaceId = ws.id
+        await env.db.withOrg(
+          turn.orgId,
+          (tx) => tx.named('specs.agent_chat.keep_workspace')`update spec_projects set agent_workspace_id = ${ws.id} where org_id = ${tx.orgId} and id = ${turn.projectId} and agent_workspace_id is null`,
+          { name: 'specs.agent_chat.keep_workspace' },
+        )
+      } catch (err) {
+        return void (await unavailable(`workspace:${detailOf(err)}`))
+      }
+    } else {
+      await followProjectRepositories(deps.runners, env.logger, turn.orgId, workspaceId, p, { chat_id: turn.chatId, message_id: turn.messageId })
+    }
+    const target: RunnerCallTarget = { orgId: turn.orgId, workspaceId }
+    let runnerWsId: string
+    try {
+      runnerWsId = (await runnerWorkspaceId(deps.runnerCalls, target, { service: SERVICE, actingFor: actingForOf(turn) })).id
+    } catch (err) {
+      return void (await unavailable(detailOf(err)))
+    }
+    if (self.stopped) return
+    if (p.tools) {
+      const ttlSeconds = Math.min(900, Math.ceil(env.config.chatTimeoutMs / 1000) + 60)
+      token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes: ['specs:read'], ttlSeconds, now: new Date(env.now()) })).accessToken
+    }
+    const request: SpecAgentChatRequest = { ...p.request, ...(token ? { mcp: { url: deps.mcpUrl, token } } : {}) }
+    // The subscription is opened before the call, so no event can come before it.
+    const it = deps.runnerCalls.subscribeRunner(target, AGENT_CHAT_EVENT, { service: SERVICE, actingFor: actingForOf(turn), signal: abort.signal })[Symbol.asyncIterator]()
+    const first = it.next()
+    first.catch(() => {})
+    let start: SpecAgentChatStart
+    try {
+      start = await deps.runnerCalls.callRunner<SpecAgentChatStart>(target, 'specs:agentChatSend', [runnerWsId, request], { service: SERVICE, actingFor: actingForOf(turn), timeoutMs: SEND_CALL_TIMEOUT_MS })
+    } catch (err) {
+      abort.abort()
+      if (self.stopped) return
+      if (err instanceof RunnerCallError && err.reason === 'runner_error') {
+        if (/workspace not found/i.test(err.message)) forgetRunnerWorkspace(workspaceId)
+        env.logger.warn('Ask the agent: the runner refused the turn', { event: 'specs.agent_chat.turn_refused', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, detail: detailOf(err) })
+        return void (await end({ status: 'failed', errorCode: 'turn_failed' }))
+      }
+      return void (await unavailable(detailOf(err)))
+    }
+    env.logger.info('Ask the agent turn running', {
+      event: 'specs.agent_chat.turn_running',
+      org_id: turn.orgId,
+      chat_id: turn.chatId,
+      message_id: turn.messageId,
+      session_id: typeof start?.sessionId === 'string' ? start.sessionId.slice(0, 200) : null,
+      continued: start?.continued === true,
+      tools_reachable: start?.toolsReachable === true,
+    })
+    if (self.stopped) {
+      abort.abort()
+      return void (await cancelOnRunner(env, deps, target, runnerWsId, turn))
+    }
+    await hold(env, deps, turn, self, { it, first, abort, deadline }, () => cancelOnRunner(env, deps, target, runnerWsId, turn))
+  } catch (err) {
+    env.logger.error('Ask the agent turn failed', { event: 'specs.agent_chat.turn_error', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' })
+    await end({ status: 'failed', errorCode: 'turn_failed' }).catch(() => {})
+  } finally {
+    abort.abort()
+    held.delete(turn.messageId)
+    if (self.lost) {
+      env.logger.warn('Ask the agent turn ended: this instance shuts down', { event: 'specs.agent_chat.lost', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
+      await end({ status: 'failed', errorCode: 'lost' }).catch(() => {})
+    }
+    if (token) {
+      await revokeInternalAgentToken(env.db, token, new Date(env.now())).catch((err: unknown) => {
+        env.logger.warn('Ask the agent: the turn token was not revoked (it expires by itself)', { event: 'specs.agent_chat.token_not_revoked', org_id: turn.orgId, chat_id: turn.chatId, error: err instanceof Error ? err.name : 'error' })
+      })
+    }
+  }
+}
+
+// ── holding the turn ────────────────────────────────────────────────────────
+
+interface Held {
+  it: AsyncIterator<unknown>
+  first: Promise<IteratorResult<unknown>>
+  abort: AbortController
+  deadline: number
+}
+
+/** Appends text to the streaming answer and notifies; null when the answer is no longer streaming. */
+async function appendText(env: AgentChatEnv, turn: AgentChatTurnStart, text: string): Promise<number | null> {
+  return env.db.withOrg(
+    turn.orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.agent_chat.append')<{ seq: number }>`
+        update spec_agent_chat_messages set text = left(text || ${text}, ${AGENT_CHAT_LIMITS.textChars}), seq = seq + 1
+        where id = ${turn.messageId} and org_id = ${tx.orgId} and status = 'streaming' returning seq`
+      const seq = rows[0]?.seq
+      if (seq === undefined) return null
+      await notifyAnswer(tx, turn.chatId, turn.messageId, seq)
+      return seq
+    },
+    { name: 'specs.agent_chat.append' },
+  )
+}
+
+async function stillStreaming(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<boolean> {
+  return env.db.withOrg(
+    turn.orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.agent_chat.status')<{ status: string }>`select status from spec_agent_chat_messages where id = ${turn.messageId} and org_id = ${tx.orgId}`
+      return rows[0]?.status === 'streaming'
+    },
+    { name: 'specs.agent_chat.status' },
+  )
+}
+
+function usageOf(e: SpecAgentChatEvent): FinishTurnInput['usage'] {
+  const u = e.usage
+  if (!u || typeof u !== 'object') return null
+  return {
+    ...(typeof u.model === 'string' && u.model ? { model: u.model } : {}),
+    costUsd: Number.isFinite(u.costUsd) ? u.costUsd : 0,
+    toolCalls: Number.isFinite(u.toolCalls) ? u.toolCalls : null,
+  }
+}
+
+function commitsOf(e: SpecAgentChatEvent): Map<string, string> | undefined {
+  if (!e.commits || typeof e.commits !== 'object') return undefined
+  const out = new Map<string, string>()
+  for (const [repo, commit] of Object.entries(e.commits)) if (typeof commit === 'string' && COMMIT.test(commit)) out.set(repo.toLowerCase(), commit)
+  return out.size > 0 ? out : undefined
+}
+
+/** The final state an `error` event gives the answer. */
+function endOfError(e: SpecAgentChatEvent): Omit<FinishTurnInput, 'orgId' | 'messageId'> {
+  const common = { usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true }
+  if (e.error === 'canceled') return { status: 'canceled', ...common }
+  if (e.error === 'cost_limit' || e.error === 'timeout') return { status: 'failed', errorCode: e.error, ...common }
+  return { status: 'failed', errorCode: 'turn_failed', ...common }
+}
+
+async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, cancel: () => Promise<void>): Promise<void> {
+  const flushMs = deps.flushMs ?? 250
+  const statusPollMs = deps.statusPollMs ?? 2_000
+  const flagPollMs = deps.flagPollMs ?? 10_000
+  const log = env.logger
+  const ids = { org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId }
+  let pending = ''
+  let lastFlush = 0
+  let lastStatus = Date.now()
+  let lastFlag = Date.now()
+  let lastSeq = 0
+  let firstText = false
+  let next = sub.first
+  const finish = async (input: Omit<FinishTurnInput, 'orgId' | 'messageId'>) => {
+    sub.abort.abort()
+    await finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, ...input })
+  }
+  /** Writes what is pending; false when the answer ended elsewhere (canceled, deleted, the watchdog). */
+  const flush = async (): Promise<boolean> => {
+    if (!pending) return true
+    const text = pending
+    pending = ''
+    lastFlush = Date.now()
+    return (await appendText(env, turn, text)) !== null
+  }
+  const endedElsewhere = async () => {
+    sub.abort.abort()
+    log.info('Ask the agent turn ended elsewhere; the runner is told to stop', { event: 'specs.agent_chat.ended_elsewhere', ...ids })
+    await cancel()
+  }
+  for (;;) {
+    if (self.stopped) return void (await cancel())
+    const now = Date.now()
+    if (now >= sub.deadline) {
+      await flush().catch(() => true)
+      await cancel()
+      log.warn('Ask the agent turn passed its deadline', { event: 'specs.agent_chat.deadline', ...ids })
+      return void (await finish({ status: 'failed', errorCode: 'timeout' }))
+    }
+    if (now - lastFlag >= flagPollMs) {
+      lastFlag = now
+      if (!env.flagEnabled('specs.agent_chat', { orgId: turn.orgId, userId: turn.userId })) {
+        await flush().catch(() => true)
+        await cancel()
+        log.info('Ask the agent turn stopped by the kill switch', { event: 'specs.agent_chat.kill_switch', ...ids })
+        return void (await finish({ status: 'canceled', errorCode: 'feature_disabled' }))
+      }
+    }
+    if (now - lastStatus >= statusPollMs) {
+      lastStatus = now
+      if (!(await stillStreaming(env, turn))) return void (await endedElsewhere())
+    }
+    if (pending && now - lastFlush >= flushMs && !(await flush())) return void (await endedElsewhere())
+    const wait = Math.min(pending ? Math.max(0, flushMs - (Date.now() - lastFlush)) : statusPollMs, sub.deadline - Date.now(), flagPollMs)
+    const step = await Promise.race([
+      next.then(
+        (r) => ({ type: 'value' as const, r }),
+        (e: unknown) => ({ type: 'error' as const, e }),
+      ),
+      sleep(wait).then(() => ({ type: 'tick' as const })),
+    ])
+    if (step.type === 'tick') continue
+    if (self.stopped) return void (await cancel())
+    if (step.type === 'error' || step.r.done) {
+      if (sub.abort.signal.aborted) return
+      // the connection to the runner was lost: its events cannot reach this instance any more
+      await flush().catch(() => true)
+      log.warn('Ask the agent: the runner connection was lost during the turn', { event: 'specs.agent_chat.runner_lost', ...ids, detail: step.type === 'error' ? detailOf(step.e) : 'subscription_closed' })
+      await cancel()
+      return void (await finish({ status: 'failed', errorCode: 'runner_unavailable' }))
+    }
+    next = sub.it.next()
+    const e = specAgentChatEventOf(step.r.value)
+    if (!e || e.chatId.toLowerCase() !== turn.chatId || e.messageId.toLowerCase() !== turn.messageId || e.seq <= lastSeq) continue
+    lastSeq = e.seq
+    if (e.kind === 'delta') {
+      if (!e.text) continue
+      if (!firstText) {
+        firstText = true
+        env.metrics.firstToken.observe({}, Math.max(0, env.now() - turn.startedAt) / 1000)
+      }
+      pending += e.text
+      continue
+    }
+    if (!(await flush())) return void (await endedElsewhere())
+    if (e.kind === 'done') {
+      const commits = commitsOf(e)
+      return void (await finish({ status: 'done', text: e.text ?? '', usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true, ...(commits ? { commits } : {}) }))
+    }
+    return void (await finish(endOfError(e)))
+  }
+}
+
+// ── the watchdog ────────────────────────────────────────────────────────────
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The worker's `agent_chat.watchdog`: an answer still streaming at its time is ended `failed` / `lost`. */
+export function registerAgentChatTurnJobs(registry: JobRegistry): void {
+  if (registry.has(AGENT_CHAT_WATCHDOG_JOB)) return
+  registry.register(AGENT_CHAT_WATCHDOG_JOB, {
+    samplePayload: { messageId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+    maxAttempts: 3,
+    async handler(payload, ctx) {
+      const messageId = String(payload.messageId ?? '').toLowerCase()
+      if (!ctx.orgId || !UUID.test(messageId)) return
+      const env = configuredAgentChatEnv()
+      if (!env) throw new Error('Ask the agent is not configured in this process (configureAgentChat)')
+      const ended = await ctx.db.withOrg(
+        ctx.orgId,
+        async (tx) => {
+          const message = await readMessage(tx, messageId, { lock: true })
+          return message && message.status === 'streaming' ? finishTurnIn(env, tx, message, { status: 'failed', errorCode: 'lost' }) : null
+        },
+        { name: 'specs.agent_chat.watchdog' },
+      )
+      if (!ended) return
+      ended.observe()
+      ctx.log.warn('Ask the agent answer ended by the watchdog: the instance that held it went away', { event: 'specs.agent_chat.lost', org_id: ctx.orgId, chat_id: ended.chat.id, message_id: messageId })
+    },
+  })
+}

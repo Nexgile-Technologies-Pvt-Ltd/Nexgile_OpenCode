@@ -5,16 +5,26 @@
  * Each connection is opened as a browser tab opens it (driver/gateway.ts), ramped up over a few seconds, then calls
  * `server:getStatus` (the channel PLT-08's probe prefers: a read every runner answers without asking anyone) once a
  * second from its own random phase. The round trip the driver measures includes the gateway's added latency, so a
- * round trip p95 within 50 ms bounds the added latency p95 within 50 ms from above; staging also reads the gateway's
- * own `gateway_relay_latency_seconds` from OPS-04's store. A close the driver did not ask for is an unexpected
- * disconnect.
+ * round trip p95 within 50 ms bounds the added latency p95 within 50 ms from above; the gateway's own
+ * `gateway_relay_latency_seconds` p95 comes from OPS-04's store (driver/store.ts), and so does the memory per
+ * connection: the API instances' resident memory with every connection open, less what it was before the first. A
+ * close the driver did not ask for is an unexpected disconnect.
  */
 import { defaultChannel } from '../../../apps/platform-api/scripts/gateway-probe.ts'
 import type { Session } from '../../tests/isolation/helpers/http.ts'
 import { describeGatewayClose, GatewayRpc } from '../driver/gateway.ts'
 import { ensureLoadPeople, ensureRunningWorkspaces, localOrgs, localStack, shareWorkspace, signInAll, stopWorkspaces, type LoadWorkspace } from '../driver/local.ts'
 import { metric, Samples, Tally } from '../driver/stats.ts'
-import { NOT_COLLECTED_LOCALLY, type Scenario, type ScenarioContext, type ScenarioRun } from './types.ts'
+import { QUERIES, type ServerMetrics, type Window } from '../driver/store.ts'
+import type { Scenario, ScenarioContext, ScenarioRun } from './types.ts'
+
+/** L2's server side: the gateway's added latency over the calls, and the memory each open connection costs. */
+export async function readGatewayServerMetrics(server: ServerMetrics, calls: Window, before: Date, connections: number): Promise<void> {
+  await server.read('gateway.added_latency.p95_ms', QUERIES.gatewayAdded(calls), calls.end, (s) => s * 1000)
+  if (connections > 0) await server.read('gateway.memory_per_connection_kib', QUERIES.memoryPerConnection(calls, before, connections), calls.end, (b) => b / 1024)
+  else server.skip('gateway.memory_per_connection_kib', 'no connection opened')
+  await server.read('gateway.connections.server_max', QUERIES.gatewayConnectionsMax(calls), calls.end)
+}
 
 export function planL2(scale: number) {
   const runners = Math.max(1, Math.round(100 * scale))
@@ -73,6 +83,8 @@ export const L2: Scenario = {
     let failed = 0
     const open: GatewayRpc[] = []
     const tabs: Array<{ rpc: GatewayRpc; channel: string }> = []
+    const before = new Date()
+    let calling: Window = { start: before, end: before }
     try {
       // Ramp: one connection every 50 ms, so the upgrade rate is not what is measured
       for (const a of assignment) {
@@ -103,6 +115,7 @@ export const L2: Scenario = {
         }
       }
       const end = performance.now() + ctx.durationMs
+      calling = { start: new Date(), end: new Date(Date.now() + ctx.durationMs) }
       await Promise.all(
         tabs.map(async ({ rpc, channel }) => {
           await Bun.sleep(Math.random() * 1000)
@@ -122,12 +135,15 @@ export const L2: Scenario = {
           }
         }),
       )
+      calling = { start: calling.start, end: new Date() }
     } finally {
       for (const rpc of open) await rpc.close()
       if (!process.env.NEXGILE_LOAD_KEEP_RUNNERS) await stopWorkspaces(stack.target, workspaces)
     }
     const s = rtt.summary()
     const opened = connect.count
+    await ctx.settle()
+    await readGatewayServerMetrics(ctx.server, calling, before, opened)
     return {
       load: { ...plan, durationSeconds: ctx.durationMs / 1000 },
       limits,
@@ -142,10 +158,7 @@ export const L2: Scenario = {
         'gateway.rpc_errors.ratio': calls ? failed / calls : null,
         // Connections that never opened count as disconnects too: the scenario needs every one of them
         'gateway.unexpected_disconnects': unexpected + (plan.connections - opened),
-        'gateway.added_latency.p95_ms': null,
-        'gateway.memory_per_connection_kib': null,
       },
-      notCollected: { 'gateway.added_latency.p95_ms': NOT_COLLECTED_LOCALLY, 'gateway.memory_per_connection_kib': NOT_COLLECTED_LOCALLY },
       notes: problems.notes(),
     }
   },

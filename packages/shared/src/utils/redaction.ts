@@ -180,9 +180,17 @@ export interface EventRedactionContext {
   caseInsensitive?: boolean;
 }
 
-/** What replaces the home folder and the user name in a crash report. */
+/** What replaces the home folder, the user name and an email address in a crash report. */
 export const HOME_PLACEHOLDER = '~';
 export const USER_PLACEHOLDER = '<user>';
+export const EMAIL_PLACEHOLDER = '<email>';
+
+/**
+ * An email address inside free text (DSK-08: no email in a crash report). The part before `@` must not follow
+ * another address character or a path separator, so `node_modules/@scope/pkg`, `assets/icon@2x.png` and
+ * `pkg@1.2.3` (no letters after the last dot) stay; a home folder named like an address is already `~`.
+ */
+const EMAIL_PATTERN = /(?<![A-Za-z0-9._%+\-/\\])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-])/g;
 
 /**
  * Keys whose values are the person's own words or files (a prompt, a message, a file's text), not
@@ -212,7 +220,7 @@ function homeSpellings(home: string): string[] {
   return [...spellings].sort((a, b) => b.length - a.length);
 }
 
-/** Builds the string redaction a report's text gets: home folder, user name, then credentials. */
+/** Builds the string redaction a report's text gets: home folder, user name, credentials, then email addresses. */
 export function eventTextRedactor(context: EventRedactionContext): (text: string) => string {
   const flags = context.caseInsensitive === false ? 'g' : 'gi';
   const home = context.home ? homeSpellings(context.home) : [];
@@ -226,7 +234,7 @@ export function eventTextRedactor(context: EventRedactionContext): (text: string
     let out = text;
     if (homePattern) out = out.replace(homePattern, HOME_PLACEHOLDER);
     if (userPattern) out = out.replace(userPattern, USER_PLACEHOLDER);
-    return redactSecretsInText(out);
+    return redactSecretsInText(out).replace(EMAIL_PATTERN, EMAIL_PLACEHOLDER);
   };
 }
 
@@ -234,7 +242,8 @@ export function eventTextRedactor(context: EventRedactionContext): (text: string
  * Remove personal data from a Sentry event in place before it is sent (DSK-08). Every string in it
  * (exception values, stack frame `filename`, `abs_path` and `module`, `message`, breadcrumb
  * messages, `extra`, `contexts`, `tags`, debug image paths) loses the home folder (to `~`), the
- * OS user name (to `<user>`) and credential-looking values (`[REDACTED]`, as Export logs does);
+ * OS user name (to `<user>`), credential-looking values (`[REDACTED]`, as Export logs does) and email
+ * addresses (to `<email>`);
  * frame paths keep their file names and line numbers, and are rewritten the same way as the debug
  * images, so source maps still match. Values of content keys (a prompt, a message's text) in
  * `extra` and breadcrumb `data` are removed, and `server_name` (the machine's name) is dropped.

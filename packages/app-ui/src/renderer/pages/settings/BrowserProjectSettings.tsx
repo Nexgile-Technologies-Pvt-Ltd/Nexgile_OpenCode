@@ -5,14 +5,16 @@
  *   changed since you approved it…), what it allows, blocks and may run, and Review and approve.
  * - Test accounts: the accounts of the approved file's environments, where each value comes from,
  *   and the keychain value of each `secret:` ref (Set… / Change… / Remove).
- * - Saved sign-ins: the sign-ins kept for this folder's environments (Forget / Forget all).
+ * - Saved sign-ins: the sign-ins kept for this folder's environments (Forget / Forget all). In the web app (WEB-08)
+ *   they are kept in the workspace for every member, not in the person's keychain, and the section says so.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
-import type { BrowserProjectFileInfo, BrowserSavedSignIn } from '../../../shared/types'
+import { useHostCapabilities } from '@/host'
+import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '../../../shared/types'
 import { SettingsCard, SettingsCardFooter, SettingsRow, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 
@@ -58,6 +60,19 @@ function useProjectFile() {
 }
 
 type ProjectFile = ReturnType<typeof useProjectFile>
+
+type ProjectFileOpener = Pick<ElectronAPI, 'openFile'> & { browserSettings: Pick<ElectronAPI['browserSettings'], 'openProjectFile'> }
+
+/**
+ * "Open file": the desktop opens it in the person's editor; in the browser the runner answers its path and the web
+ * app opens it (WEB-09). Answers the path, so the card's details stay as they are.
+ */
+export async function openBrowserProjectFile(workspaceId: string, api: ProjectFileOpener = window.electronAPI): Promise<string> {
+  const opened = await api.browserSettings.openProjectFile(workspaceId)
+  if (typeof opened === 'string') return opened
+  await api.openFile(opened.path)
+  return opened.path
+}
 
 /** "This project's .nexgile/browser.json", inside the Sites section. */
 export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
@@ -117,7 +132,7 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
           </Button>
         )}
         {info.exists && (
-          <Button variant="ghost" size="md" onClick={() => { void run(id => window.electronAPI.browserSettings.openProjectFile(id)) }}>
+          <Button variant="ghost" size="md" onClick={() => { void run(id => openBrowserProjectFile(id)) }}>
             {t('settings.browser.sites.openFile')}
           </Button>
         )}
@@ -255,6 +270,7 @@ export function BrowserSavedSignInsSection({ project }: { project: ProjectFile }
   const { t, i18n } = useTranslation()
   const { workspaceId, info } = project
   const [signIns, setSignIns] = useState<BrowserSavedSignIn[] | null>(null)
+  const inWorkspace = useHostCapabilities().kind === 'web'
 
   useEffect(() => {
     if (!workspaceId) return
@@ -264,7 +280,7 @@ export function BrowserSavedSignInsSection({ project }: { project: ProjectFile }
   const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage)
 
   return (
-    <SettingsSection title={t('settings.browser.signIns.label')} description={t('settings.browser.signIns.description')}>
+    <SettingsSection title={t('settings.browser.signIns.label')} description={inWorkspace ? t('cloud.browser.signInsDescription') : t('settings.browser.signIns.description')}>
       <SettingsCard>
         {info === null ? (
           <SettingsRow label={t('settings.browser.signIns.notReady')} />

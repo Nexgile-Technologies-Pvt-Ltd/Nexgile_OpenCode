@@ -88,6 +88,10 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'ss' || row_to_json(t)::text from specs t where org_id = ${a}
       union all select 'sd' || row_to_json(t)::text from spec_documents t where org_id = ${a}
       union all select 'sv' || row_to_json(t)::text from spec_document_versions t where org_id = ${a}
+      union all select 'se' || row_to_json(t)::text from spec_exports t where org_id = ${a}
+      union all select 'sy' || row_to_json(t)::text from spec_sync_states t where org_id = ${a}
+      union all select 'sl' || row_to_json(t)::text from spec_document_links t where org_id = ${a}
+      union all select 'sk' || row_to_json(t)::text from spec_document_link_checks t where org_id = ${a}
       union all select 'sa' || row_to_json(t)::text from spec_activity t where org_id = ${a}
     ) rows`
   return (row as { h: string }).h
@@ -212,7 +216,7 @@ export async function mixedIdsPass(input: PassInput): Promise<PassResult> {
 }
 
 /** A request on the internal listener with the person's cookie (or none), as `WorldApp.call` does on the public one. */
-async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 'csrfToken'> | null, method: string, path: string, body: unknown): Promise<{ status: number; body: any }> {
+async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 'csrfToken'> | null, method: string, path: string, body: unknown): Promise<{ status: number; body: any; headers?: Headers }> {
   const headers: Record<string, string> = who ? { cookie: who.cookie, 'x-csrf-token': who.csrfToken } : {}
   if (body !== undefined) headers['content-type'] = 'application/json'
   const res = await app.request(path, { listener: 'internal', method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
@@ -226,7 +230,8 @@ async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 
 
 /**
  * Every route that is not public answers 401 `unauthenticated` without a cookie and with a revoked session's cookie (a
- * webhook whose fixture declares `signedOut`: that answer instead).
+ * webhook whose fixture declares `signedOut`: that answer instead; a route whose setup declares `signedOutRedirect`:
+ * that redirect).
  */
 export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'cookie' | 'csrfToken'>): Promise<PassResult> {
   const problems: string[] = []
@@ -243,10 +248,16 @@ export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'coo
       ['revoked session', revoked],
     ] as const) {
       const { method, path, body } = requestFor(route, signedOut?.request ?? s?.input ?? {})
-      // Runner routes live on the internal listener (the public one answers 404): a cookie is no runner credential.
-      const answer = route.auth === 'runner' ? await internalCall(input.app, who, method, path, body) : await input.app.call(who, method, path, body)
+      // Runner and operator routes live on the internal listener (the public one answers 404): a cookie is neither a
+      // runner credential nor the operator token.
+      const answer = route.auth === 'runner' || route.auth === 'operator' ? await internalCall(input.app, who, method, path, body) : await input.app.call(who, method, path, body)
       calls++
-      if (answer.status !== want.status || answer.body?.error?.code !== want.code) {
+      const redirect = s?.signedOutRedirect
+      if (redirect) {
+        if (answer.status !== redirect.status || answer.headers?.get('location') !== redirect.location) {
+          problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.headers?.get('location') ?? ''}, expected ${redirect.status} ${redirect.location}`)
+        }
+      } else if (answer.status !== want.status || answer.body?.error?.code !== want.code) {
         problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.body?.error?.code ?? ''}, expected ${want.status} ${want.code}`)
       }
     }

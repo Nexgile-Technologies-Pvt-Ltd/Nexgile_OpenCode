@@ -1,0 +1,101 @@
+/**
+ * SAG-09 step 5: the token the Ask the agent chat's runner session calls HND-01's `/mcp` with, as the person who asks.
+ *
+ * `issueInternalAgentToken({ userId, orgId, projectId, scopes, ttlSeconds })` makes one access token for the
+ * first-party client `nexgile-specs-agent`: audience `/mcp`, scope `specs:read` only, at most 15 minutes, no refresh
+ * token. It goes through the person's grant for that client (made on first use, never shown in Connected apps and
+ * never counted in their 50 live grants), so HND-01 sees an ordinary token of that person and checks their rights as
+ * usual; HND-01's `CLIENT_TOOL_ALLOW_LIST` gives the client the read tools only. `revokeInternalAgentToken` ends it when
+ * the chat turn ends.
+ *
+ * The token is never logged: callers pass it on to the runner only (as the per-chat source's credential). The organisation
+ * and project are the turn's; a token carries no organisation access of its own (PLT-04 checks each call).
+ */
+import { OAUTH_SCOPES, type OAuthResourcePath, type OAuthScope } from '@nexgile/platform-client'
+import type { Db } from '@nexgile/db'
+import { textArray } from './clients.ts'
+import { INTERNAL_AGENT_CLIENT_ID, INTERNAL_AGENT_CLIENT_SEED } from './internal-agent-client.ts'
+import { issueAccessOnly } from './store.ts'
+import { hashCredential, isCredential } from './tokens.ts'
+
+export { INTERNAL_AGENT_CLIENT_ID }
+
+/** The longest life of an internal agent token. */
+export const INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS = 15 * 60
+/** The only scopes an internal agent token may carry. */
+export const INTERNAL_AGENT_SCOPES: readonly OAuthScope[] = Object.freeze(['specs:read'] as OAuthScope[])
+const RESOURCE: OAuthResourcePath = '/mcp'
+
+export interface InternalAgentTokenInput {
+  userId: string
+  orgId: string
+  projectId: string
+  /** `['specs:read']`; any other scope throws. */
+  scopes: readonly string[]
+  /** 1 to 900. */
+  ttlSeconds: number
+  now: Date
+}
+
+export interface InternalAgentToken {
+  accessToken: string
+  expiresAt: Date
+  grantId: string
+  scopes: OAuthScope[]
+}
+
+/** Puts the client back if it is missing (startup; true when it had to). A row that is there is left as it is. */
+export async function ensureInternalAgentClient(db: Db): Promise<boolean> {
+  const s = INTERNAL_AGENT_CLIENT_SEED
+  const rows = await db.system(
+    'oauth.clients',
+    (tx) => tx.named('oauth.client.internal_agent')<{ id: string }>`
+      insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources)
+      values (${s.id}, 'first_party', ${s.clientName}, ${textArray(s.redirectUris)}::text[], ${textArray(s.allowedResources)}::text[])
+      on conflict (id) do nothing
+      returning id`,
+    { name: 'oauth.client.internal_agent' },
+  )
+  return rows.length > 0
+}
+
+export async function issueInternalAgentToken(db: Db, input: InternalAgentTokenInput): Promise<InternalAgentToken> {
+  if (!Number.isInteger(input.ttlSeconds) || input.ttlSeconds < 1 || input.ttlSeconds > INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS) {
+    throw new RangeError(`an internal agent token lives 1 to ${INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS} seconds`)
+  }
+  const scopes = OAUTH_SCOPES.filter((s) => input.scopes.includes(s))
+  if (scopes.length === 0 || input.scopes.some((s) => !INTERNAL_AGENT_SCOPES.includes(s as OAuthScope))) {
+    throw new RangeError('an internal agent token carries specs:read only')
+  }
+  const expiresAt = new Date(input.now.getTime() + input.ttlSeconds * 1000)
+  return db.system(
+    'oauth.verify',
+    async (tx) => {
+      // The person's grant for the client: one live grant per person and client (made here, used for every turn)
+      const [grant] = await tx.named('oauth.grant.internal_agent')<{ id: string }>`
+        insert into oauth_grants (id, user_id, client_id, scopes, resources, created_at, last_used_at)
+        values (${Bun.randomUUIDv7()}, ${input.userId}, ${INTERNAL_AGENT_CLIENT_ID}, ${textArray(INTERNAL_AGENT_SCOPES)}::text[], ${textArray([RESOURCE])}::text[], ${input.now}, ${input.now})
+        on conflict (user_id, client_id) where revoked_at is null do update set last_used_at = excluded.last_used_at
+        returning id`
+      if (!grant) throw new Error('the internal agent grant could not be made')
+      const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt })
+      return { accessToken, expiresAt, grantId: grant.id, scopes: [...scopes] }
+    },
+    { name: 'oauth.internal_agent.issue' },
+  )
+}
+
+/** Revokes one internal agent token (the chat turn ended). True when it was live; an unknown string does nothing. */
+export async function revokeInternalAgentToken(db: Db, accessToken: string, now: Date): Promise<boolean> {
+  if (!isCredential(accessToken, 'access')) return false
+  const rows = await db.system(
+    'oauth.verify',
+    (tx) => tx.named('oauth.internal_agent.revoke')<{ token_hash: Buffer }>`
+      update oauth_tokens t set revoked_at = ${now}
+      from oauth_grants g
+      where t.token_hash = ${hashCredential(accessToken)} and t.revoked_at is null and g.id = t.grant_id and g.client_id = ${INTERNAL_AGENT_CLIENT_ID}
+      returning t.token_hash`,
+    { name: 'oauth.internal_agent.revoke' },
+  )
+  return rows.length > 0
+}

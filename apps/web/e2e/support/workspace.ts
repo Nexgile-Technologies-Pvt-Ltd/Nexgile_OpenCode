@@ -11,14 +11,19 @@
  * - `addModelConnection(page, model)`: adds an "OpenAI compatible" AI connection to the workspace's runner and makes
  *   it the default, through the RPC the settings form and onboarding send (`settings:setupLlmConnection`, then
  *   `LLM_Connection:setDefault`), called on the mounted shared app's `window.electronAPI`. The payload is what
- *   `apiSetupMethodToConnectionSetup('pi_api_key', …)` builds for that form (as OPS-01's `runner-fake-llm` seed sends);
- *   WEB-06's form steps replace it once WEB-06 lands. A new cloud workspace has no connection, so the shared app
- *   opens on onboarding until one exists; a reload then opens the screen in the address.
+ *   `apiSetupMethodToConnectionSetup('pi_api_key', …)` builds for that form (as OPS-01's `runner-fake-llm` seed sends).
+ *   Tests of other features use it to start fast; a new cloud workspace has no connection, so the shared app opens on
+ *   onboarding until one exists, and a reload then opens the screen in the address.
+ * - `addConnectionThroughForm(page, model, { key })`: the same connection added as a person adds it (WEB-06): the
+ *   provider form of onboarding or of Settings > AI > Add connection, whichever is open; the runner tests the
+ *   connection on the model before it saves it. The golden journey uses it.
+ * - `allowFakeGithubFavicon(consoleGuard)`: for tests that visit the fake GitHub's install page in Firefox.
  */
 import type { Page } from '@playwright/test'
 import type { PlatformClient, Workspace } from '@nexgile/platform-client'
 import { expect, type FakeGithubHelpers, type InstalledApp, type TestOrg } from './fixtures.ts'
 import { signedInRequestContext } from './people.ts'
+import { stack } from './stack.ts'
 import { platformClient } from './platform.ts'
 import { en } from './session-checks.ts'
 
@@ -29,12 +34,14 @@ export interface ModelEndpoint {
   /** The base URL as the runner reaches it (`fakeModel.baseUrl`, `scriptedModel(…).baseUrl`). */
   baseUrl: string
   model: string
+  /** The connection's models, `model` first (default: `model` alone). */
+  models?: string[]
 }
 
 /** Adds the connection on the mounted shared app and makes it the default; resolves to its slug. */
 export async function addModelConnection(page: Page, endpoint: ModelEndpoint): Promise<string> {
   await page.waitForFunction(() => typeof (window as unknown as { electronAPI?: unknown }).electronAPI === 'object')
-  return page.evaluate(async ({ baseUrl, model, key }) => {
+  return page.evaluate(async ({ baseUrl, model, models, key }) => {
     const api = (window as unknown as {
       electronAPI: {
         setupLlmConnection(setup: unknown): Promise<{ success: boolean; error?: string }>
@@ -46,7 +53,7 @@ export async function addModelConnection(page: Page, endpoint: ModelEndpoint): P
       credential: key,
       baseUrl,
       defaultModel: model,
-      models: [model],
+      models,
       piAuthProvider: 'openai',
       modelSelectionMode: 'userDefined3Tier',
       customEndpoint: { api: 'openai-completions' },
@@ -56,7 +63,42 @@ export async function addModelConnection(page: Page, endpoint: ModelEndpoint): P
     const made = await api.setDefaultLlmConnection(setup.slug)
     if (!made?.success) throw new Error(`LLM_Connection:setDefault failed: ${made?.error ?? 'no answer'}`)
     return setup.slug
-  }, { baseUrl: endpoint.baseUrl, model: endpoint.model, key: TEST_MODEL_KEY })
+  }, { baseUrl: endpoint.baseUrl, model: endpoint.model, models: endpoint.models ?? [endpoint.model], key: TEST_MODEL_KEY })
+}
+
+/**
+ * Adds an "OpenAI compatible" connection through the provider form, on onboarding's provider step or on Settings > AI
+ * after Add connection (the same steps): picks the provider, types `key` (default: the fake models' test key), the
+ * model and the base URL, then Finish, which has the runner test the connection on the model and save it; resolves
+ * once the form is gone (onboarding's "Get started" clicked; Settings closes it by itself). A connection added in
+ * Settings becomes the default (the first one is anyway).
+ * Only `endpoint.model` is entered: the form takes one model for this provider.
+ */
+export async function addConnectionThroughForm(page: Page, endpoint: ModelEndpoint, options: { key?: string } = {}): Promise<void> {
+  const provider = page.getByTestId('api-provider')
+  await expect(provider).toBeVisible({ timeout: 60_000 })
+  await provider.click()
+  await page.getByRole('menu').locator('[data-provider="key:custom"]').click()
+  // The form switches to the endpoint's layout (and clears the address) after the pick: type only once it has
+  await expect(page.getByRole('button', { name: 'OpenAI Compatible', exact: true })).toBeVisible()
+  const baseUrl = page.locator('#base-url')
+  await expect(baseUrl).toHaveValue('')
+  await page.locator('#api-key').fill(options.key ?? TEST_MODEL_KEY)
+  await page.locator('#connection-default-model').fill(endpoint.model)
+  await baseUrl.fill(endpoint.baseUrl)
+  const finish = page.getByTestId('provider-finish')
+  await expect(finish).toBeEnabled()
+  // Settings > AI closes its form once the connection is saved; onboarding shows "Get started"
+  const inSettings = await page.getByTestId('connection-setup').isVisible()
+  await finish.click()
+  if (inSettings) {
+    await expect(page.getByTestId('connection-setup'), 'the form closes once the runner tested and saved the connection').toHaveCount(0, { timeout: 90_000 })
+    return
+  }
+  const started = page.getByRole('button', { name: en('onboarding.welcome.getStarted') })
+  await expect(started).toBeVisible({ timeout: 90_000 })
+  await started.click()
+  await expect(started).toHaveCount(0, { timeout: 30_000 })
 }
 
 /** What `runnerCall` got: the answer, the runner's or gateway's error, or the close of a socket that never answered. */
@@ -167,18 +209,33 @@ export async function upgradeStatus(url: string, cookies: ReadonlyArray<{ name: 
   })
 }
 
-/** A running workspace on the fake App's `hello-world`, open on its page with the shared app on the project. */
+/**
+ * A running workspace on the fake App's `hello-world`, open on its page with the shared app on the project. `files`
+ * (path → text) are committed to the organisation's copy of the repository before the workspace clones it.
+ */
 export async function createReadyWorkspace(
   page: Page,
   org: TestOrg,
   deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint },
-  options: { name?: string } = {},
+  options: { name?: string; files?: Record<string, string> } = {},
 ): Promise<{ workspace: Workspace; installed: InstalledApp; route: string }> {
   const installed = await deps.fakeGithub.installApp(org, { repositories: ['hello-world'] })
-  const workspace = await asOwner(org, async client => (await client.call('workspaces.create', {
-    params: { orgId: org.id },
-    body: { name: options.name ?? 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
-  })).workspace)
+  if (options.files) await deps.fakeGithub.pushCommit(installed.repositories[0]!.fullName, options.files, 'Files for this test')
+  const workspace = await asOwner(org, async (client) => {
+    const created = (await client.call('workspaces.create', {
+      params: { orgId: org.id },
+      body: { name: options.name ?? 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
+    })).workspace
+    // A runner container starts behind RUN-09's egress gateway, whose Docker networks are made as the workspace
+    // starts. A network added on this machine makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED),
+    // which would cut the app's first load short, so the page opens once the workspace runs.
+    await expect.poll(async () => (await client.call('workspaces.get', { params: { orgId: org.id, workspaceId: created.id } })).workspace.state, {
+      timeout: 120_000,
+      intervals: [500, 1_000],
+      message: 'the new workspace runs',
+    }).toBe('running')
+    return created
+  })
   await page.goto(`/o/${org.slug}/agents/w/${workspace.id}`)
   const route = await trustAndOpen(page, deps.model)
   return { workspace, installed, route }
@@ -189,5 +246,30 @@ export async function deleteWorkspaces(org: TestOrg): Promise<void> {
   await asOwner(org, async (client) => {
     const { items } = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: 100 } })
     for (const ws of items) await client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: ws.name } }).catch(() => {})
+    // A workspace reads deleted once its runner and RUN-09's gateway network are gone. A network taken off this machine
+    // makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED), so the next test waits for that (at most
+    // 60 s; a slower delete is only logged, as cleanup never fails a test).
+    const until = Date.now() + 60_000
+    for (const ws of items) {
+      for (;;) {
+        const state = await client.call('workspaces.get', { params: { orgId: org.id, workspaceId: ws.id } })
+          .then(r => r.workspace.state as string, (err: { status?: number }) => (err.status === 404 ? 'deleted' : `error ${err.status ?? '?'}`))
+        if (state === 'deleted') break
+        if (Date.now() > until) {
+          console.warn(`[web-e2e] workspace ${ws.id} still reads ${state} 60 s after its delete`)
+          break
+        }
+        await new Promise(resolve => setTimeout(resolve, 500))
+      }
+    }
   })
+}
+
+/**
+ * Firefox's own favicon loader on the fake GitHub's install page, whose CSP (`default-src 'none'`) blocks its
+ * /favicon.ico, logs that as an error of the page; only that file of the fake is allowed.
+ */
+export function allowFakeGithubFavicon(consoleGuard: { allow(pattern: RegExp): void }): void {
+  const favicon = `${new URL(stack.fakeGithub).origin}/favicon.ico`.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+  consoleGuard.allow(new RegExp(`^\\[JavaScript Error: "Content-Security-Policy: .*\\(img-src\\) at ${favicon} because`))
 }

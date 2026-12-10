@@ -64,11 +64,12 @@ test('shows no remote-server, server-mode or messaging surface', async ({ launch
     await expect(window.getByRole('menu')).toHaveCount(0, { timeout: 2_000 })
   }).toPass({ timeout: 15_000 })
 
-  // Add Workspace: only "Create new" and "Open folder"
+  // Add Workspace: "Create new", "Open folder" and (HND-05) "Open a cloud workspace" from Nexgile Cloud, never a server
   await window.getByRole('button', { name: 'Select Workspace' }).first().click()
   await window.getByRole('menuitem', { name: 'Add Workspace…' }).click()
   await expect(window.getByRole('button', { name: /^Create new/ })).toBeVisible()
   await expect(window.getByRole('button', { name: /^Open folder/ })).toBeVisible()
+  await expect(window.getByRole('button', { name: /^Open a cloud workspace/ })).toBeVisible()
   await expect(window.getByText('Connect to remote server')).toHaveCount(0)
   await expect(window.getByText(/remote/i)).toHaveCount(0)
 

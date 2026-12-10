@@ -29,13 +29,18 @@
  *    browser's own load times from that page, recorded).
  * 4. A4: `http://127.0.0.1:<RPC port>/`, `<health port>/health`, the browser proxy's port and the canary's give the
  *    "nothing listens" page; the canary gets no request.
- * 5. A3: two sessions each run a dev server on port 3000 with a marker; each one's browser gets its own page, the
+ * 5. RUN-22 (#573): a member types `bun -e "Bun.serve({ port: 3000, ... })" &` in a session's terminal; the Browser
+ *    panel (a new tab, `browser-pane:create` then `browser-pane:navigate`, as the panel does) opens http://localhost:3000
+ *    and shows the page, and the agent's `browser_tool` in the session does too; the runner's own network does not
+ *    reach it; `exit` in the shell ends the server, removes its inbound socket and the page answers "nothing listens".
+ * 6. A3: two sessions each run a dev server on port 3000 with a marker; each one's browser gets its own page, the
  *    first again after the second started (its own first, newest second), and a third session with none gets the
  *    newest.
- * 6. A2: a project whose run command serves on PORT; the coordinator starts a thread, whose `run_app` says the app
+ * 7. A2: a project whose run command serves on PORT; the coordinator starts a thread, whose `run_app` says the app
  *    answers, whose browser opens it and whose report lists the screenshot (copied into the Library).
- * 7. With `--model deepseek`, A1 again in DeepSeek's own steps, asked in plain words.
- * 8. The log: each port-router attempt as `port_router.connect` (NEXGILE_DEBUG=1), never a socket path, a URL path
+ * 8. With `--model deepseek`, A1 again in DeepSeek's own steps, asked in plain words; then a server the member
+ *    started in that session's terminal, which DeepSeek is asked in plain words to open and name (RUN-22).
+ * 9. The log: each port-router attempt as `port_router.connect` (NEXGILE_DEBUG=1), never a socket path, a URL path
  *    or a token.
  *
  * One PASS or FAIL line per check; exit 1 on any FAIL. `--json <file>` writes the checks and the measurements. The
@@ -71,6 +76,20 @@ const DEEPSEEK_MODEL = 'deepseek-chat'
 /** The fixture dev server, outside the repository so a thread's worktree runs the same file. */
 const DEV_SERVER_PATH = '/data/workspace/.dev-smoke/dev-server.ts'
 const THREAD_BASE_PORT = 4610
+/** RUN-22: a server typed in a member's terminal, as the issue gives it (no `!`: bash expands it in double quotes). */
+function terminalServer(port: number, marker: string): string {
+  return `bun -e "Bun.serve({ port: ${port}, fetch: () => new Response('<html><title>Terminal server ${marker}</title><h1>${marker}</h1></html>', { headers: { 'content-type': 'text/html' } }) })" &`
+}
+/** Typed after it: waits until the port answers in the shell's sandbox, then prints `up-42` or `down-42`. */
+function waitListening(port: number): string {
+  return `for i in $(seq 100); do (exec 3<> /dev/tcp/127.0.0.1/${port}) 2> /dev/null && break; sleep 0.1; done; ` +
+    `(exec 3<> /dev/tcp/127.0.0.1/${port}) 2> /dev/null && echo "up-$((40+2))" || echo "down-$((40+2))"`
+}
+/** How many processes in the container (the sandboxes' included) run a bun with the marker, not counting the shell that looks. */
+function markerProcesses(marker: string): string {
+  return 'n=0; for d in /proc/[0-9]*; do [ "${d#/proc/}" = "$$" ] && continue; c=$(tr "\\0" " " < "$d/cmdline" 2> /dev/null) || continue; ' +
+    `case "$c" in *bun*${marker}*) n=$((n + 1)) ;; esac; done; echo $n`
+}
 const MB = 1024 * 1024
 
 /** `bun dev-server.ts <port> <marker>`: a page titled "Dev server <marker>"; one `hit` line per request. */
@@ -503,6 +522,20 @@ async function main(): Promise<number> {
       if (file) writeFileSync(file, bytes)
       return { bytes: bytes.length, file }
     }
+    /** A member's terminal (RUN-07): opens the session's shell; `type` sends a line, `until` waits for text it printed. */
+    const memberTerminal = async (sessionId: string) => {
+      let printed = ''
+      const off = owner.on('terminal:data', (terminalId: unknown, data: unknown) => { if (terminalId === sessionId) printed += String(data) })
+      await owner.invoke('terminal:open', sessionId, { cols: 200, rows: 50 })
+      return {
+        type: (line: string) => owner.invoke('terminal:write', sessionId, `${line}\r`),
+        until: (pattern: RegExp, ms = 30_000) => waitFor(`${pattern} in the terminal`, () => pattern.exec(screenText(printed))?.[0], ms, 100).catch(() => ''),
+        off,
+      }
+    }
+    const shellRunning = async (sessionId: string) =>
+      ((await owner.invoke('terminal:list', sessionId)) as Array<{ kind: string; running: boolean }>).some(t => t.kind === 'shell' && t.running)
+    const shellSockets = () => Number(inContainer('find /tmp -path "*/inbound/sh-*" -name in.sock 2> /dev/null | wc -l').trim())
     const connectLines = () => events(runnerLog(), 'port_router.connect')
 
     // -----------------------------------------------------------------------------------------------------------
@@ -591,8 +624,58 @@ async function main(): Promise<number> {
     check(ownAttempts.length >= own.length && ownAttempts.every(e => e.result === 'no_listener'), 'A4: each was a port_router.connect with result no_listener', ownAttempts.map(e => `${e.port} ${e.result}`).join(', '))
 
     // -----------------------------------------------------------------------------------------------------------
-    // 4. A3: two sessions on port 3000
-    console.log('4. two sessions run a dev server on port 3000 each (A3)')
+    // 4. RUN-22: a server a member starts in the session's terminal
+    console.log('4. a member starts a server in a session\'s terminal; the Browser panel opens it (RUN-22)')
+    const ts = await newSession('dev-server-smoke-terminal')
+    const term = await memberTerminal(ts)
+    await term.type(terminalServer(3000, 'term-smoke'))
+    await term.type(waitListening(3000))
+    const listening = await term.until(/^(up|down)-42$/m)
+    check(listening === 'up-42', 'RUN-22: bun -e "Bun.serve({ port: 3000, ... })" & in a member\'s terminal listens on 3000 in the shell\'s sandbox', listening || 'no answer in 30 s')
+    check(shellSockets() >= 1, 'RUN-22: the runner made the shell an inbound socket (sh-*), outside the sandboxes', `${shellSockets()} socket(s)`)
+    // What the panel does when the member clicks the printed address (app-ui `openInSessionBrowserPanel`): a new tab of
+    // its own (not the agent's browser), then `browser-pane:navigate`
+    const panel = await owner.invoke('browser-pane:create', { show: false }) as string
+    await owner.invoke('browser-pane:navigate', panel, 'http://localhost:3000')
+    const panelTitle = await waitFor('the panel\'s page', async () => {
+      const title = await owner.invoke('browser-pane:evaluate', panel, 'document.title').catch(() => '') as string
+      return title && title !== 'about:blank' ? title : ''
+    }, 15_000, 250).catch(() => '')
+    check(panelTitle === 'Terminal server term-smoke', 'RUN-22 A1: the Browser panel opens http://localhost:3000 and shows the page', panelTitle || 'no title')
+    const panelShot = await owner.invoke('browser-pane:screenshot', panel).then((shot) => {
+      const { base64, imageFormat } = shot as { base64: string; imageFormat: string }
+      const bytes = Buffer.from(base64, 'base64')
+      const file = opts.shots ? join(opts.shots, `run22-terminal-3000.${imageFormat === 'jpeg' ? 'jpg' : 'png'}`) : null
+      if (file) writeFileSync(file, bytes)
+      return { bytes: bytes.length, file }
+    }).catch(() => ({ bytes: 0, file: null }))
+    check(panelShot.bytes > 3_000, 'RUN-22 A1: the panel\'s screenshot shows the page', `${panelShot.bytes} bytes${panelShot.file ? ` at ${panelShot.file}` : ''}`)
+    const agentLook = await turn(ts, 'Open http://localhost:3000.', [guide, browse('navigate http://localhost:3000')])
+    check(lineOf(agentLook.results[1] ?? '', 'Title') === 'Terminal server term-smoke', 'RUN-22: the agent\'s browser_tool in the same session opens it too', lineOf(agentLook.results[1] ?? '', 'Title') || (agentLook.results[1] ?? '').slice(0, 160))
+    const fromRunner = inContainer('curl -s -m 3 --noproxy "*" http://127.0.0.1:3000/; echo " exit=$?"').trim()
+    check(!fromRunner.includes('term-smoke'), 'RUN-22 A2: the runner\'s own network does not reach the shell\'s server (127.0.0.1:3000 from the runner)', fromRunner.slice(0, 120))
+    const routedOk = connectLines().filter(e => e.port === 3000 && e.result === 'ok').length
+    check(routedOk >= 2, 'RUN-22: both opened it through the port router (port_router.connect ok)', `${routedOk} ok on 3000`)
+    const before = Number(inContainer(markerProcesses('term-smoke')).trim())
+    await term.type('exit')
+    const ended = await waitFor('the shell\'s end', async () => !(await shellRunning(ts)), 15_000, 200).catch(() => false)
+    const left = await waitFor('the server\'s end', () => { const n = Number(inContainer(markerProcesses('term-smoke')).trim()); return n === 0 ? 'none' : false }, 10_000, 200).catch(() => 'some')
+    term.off()
+    check(ended && before >= 1 && left === 'none', 'RUN-22 A3: exit in the shell ends it and its server (no process of it left)', `shell ended: ${ended}, server processes ${before} before, ${left} after`)
+    check(shellSockets() === 0, 'RUN-22 A3: the shell\'s inbound socket is gone', `${shellSockets()} socket(s)`)
+    await owner.invoke('browser-pane:navigate', panel, 'http://localhost:3000')
+    const closed = await waitFor('the "nothing listens" page', async () => {
+      const title = await owner.invoke('browser-pane:evaluate', panel, 'document.title').catch(() => '') as string
+      return title === 'Port 3000' ? title : ''
+    }, 15_000, 250).catch(() => '')
+    const closedText = closed ? String(await owner.invoke('browser-pane:evaluate', panel, 'document.body.innerText').catch(() => '')).trim() : ''
+    check(closed === 'Port 3000' && closedText === nothingListensText(3000), 'RUN-22 A3: after the exit the panel gets the "nothing listens" page for 3000', `${closed || 'no such page'}: ${closedText.slice(0, 90)}`)
+    measurements.run22 = { panelTitle, agentTitle: lineOf(agentLook.results[1] ?? '', 'Title'), serverProcessesBefore: before, closedTitle: closed }
+    await owner.invoke('browser-pane:destroy', panel).catch(() => {})
+
+    // -----------------------------------------------------------------------------------------------------------
+    // 5. A3: two sessions on port 3000
+    console.log('5. two sessions run a dev server on port 3000 each (A3)')
     const s2 = await newSession('dev-server-smoke-s2')
     const s3 = await newSession('dev-server-smoke-s3')
     const s4 = await newSession('dev-server-smoke-s4')
@@ -619,8 +702,8 @@ async function main(): Promise<number> {
     await shoot(s3, 'a3-session-3-port-3000').catch(() => null)
 
     // -----------------------------------------------------------------------------------------------------------
-    // 5. A2: a thread's app
-    console.log('5. a thread starts the project\'s app, opens it and reports its screenshot (A2)')
+    // 6. A2: a thread's app
+    console.log('6. a thread starts the project\'s app, opens it and reports its screenshot (A2)')
     // The runner made the clone's project at start (RUN-03)
     const projects = await owner.invoke('projects:get', workspaceId) as Array<{ config: { id: string; slug: string; workingDirectory?: string } }>
     const project = projects.find(p => p.config.workingDirectory === WORKDIR)?.config
@@ -665,9 +748,9 @@ async function main(): Promise<number> {
     if (reported) await owner.invoke('threads:stopApp', workspaceId, project.id, reported.id).catch(() => {})
 
     // -----------------------------------------------------------------------------------------------------------
-    // 6. A1 with DeepSeek, in its own steps
+    // 7. A1 with DeepSeek, in its own steps; then a member's terminal server (RUN-22)
     if (opts.model === 'deepseek') {
-      console.log('6. A1 with DeepSeek, asked in plain words')
+      console.log('7. A1 with DeepSeek, asked in plain words; then a server a member started in its terminal (RUN-22)')
       await load([])
       const deepseek = 'deepseek-dev-server-smoke'
       await owner.invoke('LLM_Connection:save', { slug: deepseek, name: 'DeepSeek', providerType: 'pi', authType: 'api_key', createdAt: Date.now() })
@@ -694,11 +777,32 @@ async function main(): Promise<number> {
       check(reply.includes('dev-smoke-deepseek'), 'DeepSeek A1: its reply names the page title', redact(reply).replace(/\s+/g, ' ').slice(0, 200))
       const dsShot = await shoot(ds, 'deepseek-localhost-5174').catch(() => ({ bytes: 0, file: null }))
       check(dsShot.bytes > 5_000, 'DeepSeek A1: the browser shows the page', `${dsShot.bytes} bytes${dsShot.file ? ` at ${dsShot.file}` : ''}`)
+
+      // RUN-22: the member starts a server in the session's terminal; DeepSeek is asked in plain words to open it
+      const dsTerm = await memberTerminal(ds)
+      await dsTerm.type(terminalServer(5175, 'term-deepseek'))
+      await dsTerm.type(waitListening(5175))
+      const dsUp = await dsTerm.until(/^(up|down)-42$/m)
+      dsTerm.off()
+      check(dsUp === 'up-42', 'DeepSeek RUN-22: the member\'s terminal server listens on 5175', dsUp || 'no answer in 30 s')
+      const askedTerm = await turn(ds, 'I started a web server in my terminal on port 5175. Open http://localhost:5175 in the browser and tell me the page title.', null, 300)
+      measurements.deepseekTerminalTurnSeconds = askedTerm.seconds
+      check(askedTerm.outcome === 'complete', 'DeepSeek RUN-22: the turn completed', `${askedTerm.outcome ?? 'still running'} ${askedTerm.error} (${askedTerm.seconds} s)`.trim())
+      const stored2 = (await owner.invoke('sessions:getMessages', ds) as { messages?: Stored[] })?.messages ?? []
+      const lastUser = stored2.map(m => m.role).lastIndexOf('user')
+      const tools2 = stored2.slice(lastUser + 1).filter(m => m.role === 'tool')
+      const opened = tools2.find(m => BROWSER_TOOL.test(m.toolName ?? '') && /localhost:5175/.test(commandOf(m)) && /Title: Terminal server term-deepseek/.test(m.toolResult ?? ''))
+      const reply2 = [...stored2].reverse().find(m => m.role === 'assistant' && (m.content ?? '').trim())?.content ?? ''
+      measurements.deepseekTerminalSteps = tools2.map(m => `${m.toolName} ${commandOf(m).slice(0, 80)}`)
+      check(!!opened, 'DeepSeek RUN-22: its browser opened http://localhost:5175 and got the terminal server\'s page', opened ? lineOf(opened.toolResult ?? '', 'Title') : `steps: ${tools2.map(m => `${m.toolName} ${commandOf(m).slice(0, 60)}`).join('; ')}`)
+      check(reply2.includes('term-deepseek'), 'DeepSeek RUN-22: its reply names the page title', redact(reply2).replace(/\s+/g, ' ').slice(0, 200))
+      const dsShot2 = await shoot(ds, 'deepseek-terminal-5175').catch(() => ({ bytes: 0, file: null }))
+      check(dsShot2.bytes > 3_000, 'DeepSeek RUN-22: the browser shows the page', `${dsShot2.bytes} bytes${dsShot2.file ? ` at ${dsShot2.file}` : ''}`)
     }
 
     // -----------------------------------------------------------------------------------------------------------
-    // 7. The log
-    console.log('7. the runner\'s log')
+    // 8. The log
+    console.log('8. the runner\'s log')
     const log = runnerLog()
     const attempts = connectLines()
     const results = [...new Set(attempts.map(e => String(e.result)))].sort()

@@ -256,7 +256,8 @@ export interface CoreBackendConfig {
   /**
    * Claude only: the credentials and endpoint of an agent that never runs postInit (the Settings
    * connection test). Its CLI starts with them and without any Claude auth variable from
-   * process.env (`buildClaudeSubprocessEnv`); postInit replaces them with what it resolves.
+   * process.env (`buildClaudeSubprocessEnv`); postInit replaces them with what it resolves, plus
+   * the connection's mini model, and never writes them to process.env.
    */
   connectionEnv?: Record<string, string>;
 
@@ -368,6 +369,14 @@ export interface ChatOptions {
    * part of the stored message or of the resend after a source activation.
    */
   turnContext?: string;
+  /**
+   * Called once, when the message has passed every hook that may refuse it (hooks.json TaskStart,
+   * UserPromptSubmit and UserPromptExpansion, and the Prompt Submit agent-event hooks), just before
+   * it goes on to the model. Not called when one refuses it. The host waits for it before anything
+   * else sends the person's words to a model (the agent's emoji reaction, #561): a prompt a hook
+   * refused reaches no model.
+   */
+  onPromptAccepted?: () => void;
 }
 
 /**
@@ -793,6 +802,9 @@ export interface AgentBackend {
 
   /** True when the session has a hooks.json hook of this event */
   hasHooksJsonEvent?(event: HookEventName): boolean;
+
+  /** True when a hook may refuse the person's message before it reaches the model (no command runs) */
+  hasPromptHooks?(): boolean;
 
   /** Guarded-mode risk check (decision model): may turn an allowed call into a permission prompt, never the reverse */
   guardedModeCheck: GuardedModeCheck | null;

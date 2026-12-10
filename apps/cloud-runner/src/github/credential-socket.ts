@@ -9,7 +9,12 @@
  *   sends it) are those of `GITHUB_WEB_URL` and the repository is connected to the workspace; otherwise
  *   `{ "error": "not_connected", "message": ... }`. Host and path are compared lower-cased, so
  *   `github.com.evil.example` or `evil.example/github.com` never get a token.
+ * - The same request for a GitLab or generic host (RUN-19) answers `{ "username": <the connection's, `nexgile` for
+ *   GitLab>, "password": "<token>" }` only from the entry whose host and sub-path match and whose repositories name
+ *   the repository (`GitHostTokens.forGit`); `http` only in development and test.
  * - `{ "op": "gh" }` answers `{ "token": "<token>", "host": "<host>" }`.
+ * - Any other `op` (RUN-19's `api` included) is `bad_request`: the runner's GitLab client takes its token from
+ *   `GitHostTokens` in the runner's own memory, so no socket hands a GitLab API token to a command.
  * - When the broker has no valid token: `{ "error": "unavailable", "message": <the broker's text> }`.
  * - Limits: one line of at most 4 KiB, read within 2 s, at most 32 connections at once; anything else gets
  *   `{ "error": "bad_request" }` and the connection is closed. A client keeps its side open until the answer
@@ -24,6 +29,7 @@ import { z } from 'zod'
 import { logEvent } from '../log.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { GitHubAccessError, UNAVAILABLE_MESSAGE, type GitHubAccess } from './token-broker.ts'
+import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 
 export const NOT_CONNECTED_MESSAGE = 'This repository is not connected to this cloud workspace.'
 export const MAX_REQUEST_BYTES = 4 * 1024
@@ -42,6 +48,8 @@ export interface CredentialSocketOptions {
   host: GitHubHost
   /** `protocol=http` gets a token only when true (development and test, the plain-HTTP fake). */
   allowHttp: boolean
+  /** RUN-19: the GitLab and generic connections' tokens, for any host other than GitHub's. */
+  hostTokens?: Pick<GitHostTokens, 'forGit'>
   maxRequestBytes?: number
   readTimeoutMs?: number
   maxConnections?: number
@@ -79,7 +87,7 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
     logEvent('git.credential_request', {
       op: fields.op.slice(0, 20),
       host: fields.host === undefined ? null : fields.host.slice(0, 120),
-      repository: fields.repository ?? null,
+      repository: fields.repository ? fields.repository.slice(0, 200) : null,
       result: fields.result,
       ...(fields.reason ? { reason: fields.reason } : {}),
     }, fields.result === 'ok' ? 'info' : 'warn')
@@ -112,6 +120,24 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
     }
     const protocol = req.protocol.toLowerCase()
     const host = req.host.toLowerCase()
+    if (host !== opts.host.host && opts.hostTokens) {
+      let found
+      try {
+        found = await opts.hostTokens.forGit(protocol, host, req.path)
+      } catch {
+        found = { kind: 'unavailable' as const, message: UNAVAILABLE_MESSAGE, repository: null }
+      }
+      if (found.kind === 'ok') {
+        log({ op: 'git', host, repository: found.repository, result: 'ok' })
+        return { username: found.entry.username, password: found.entry.token }
+      }
+      if (found.kind === 'unavailable') {
+        log({ op: 'git', host: req.host, repository: found.repository, result: 'unavailable' })
+        return { error: 'unavailable', message: found.message }
+      }
+      log({ op: 'git', host: req.host, repository: found.repository, result: 'not_connected', reason: found.reason })
+      return { error: 'not_connected', message: NOT_CONNECTED_MESSAGE }
+    }
     const repository = req.path === undefined ? null : repositoryOfPath(req.path)
     const notConnected = (reason: string): Answer => {
       log({ op: 'git', host: req.host, repository, result: 'not_connected', reason })

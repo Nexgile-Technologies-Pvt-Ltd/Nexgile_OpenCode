@@ -12,16 +12,20 @@
  * - **Order:** the sockets of `preferOwner` (the session whose browser asks) first, newest first, then all the
  *   others, newest first: as two desktop windows share `localhost`, a session whose own sandboxes have nothing on
  *   the port reaches another session's dev server of the same workspace (one runner serves one workspace).
- * - **Limits:** each attempt has 1 s for its answer; a socket that refuses the connection or is gone (its bridge
- *   was killed) is dropped until its dev server starts again; at most 64 streams are open through one socket (the
- *   bridge's own limit), and a socket at its limit is skipped.
+ * - **Limits:** each attempt has 1 s for its answer; a socket that refuses the connection (its bridge was killed) is
+ *   dropped until its dev server starts again; a socket that is not there yet (its bridge is still starting) is
+ *   skipped and asked again next time; at most 64 streams are open through one socket (the bridge's own limit), and
+ *   a socket at its limit is skipped.
  * - **Only sandboxes:** the router never connects to an address, so the runner's own ports (its RPC and health
- *   ports, the browser proxy) are never reached through it.
+ *   ports, the browser proxy) are never reached through it. Nor does it follow a link (RUN-22): the socket's folder
+ *   is writable inside its sandbox, so a command there could put a link to one of the runner's own sockets in place
+ *   of the bridge's; a path that is not a socket is dropped as gone, never connected to.
  *
  * `onAttempt` hears each `connect` with its result (`ok`, `no_listener`, `timeout`, `limit`) and duration, for
  * RUN-12's `runner_port_router_*` metrics. Nothing here logs a path or a request.
  */
 
+import { lstat } from 'node:fs/promises'
 import net from 'node:net'
 import type { Duplex } from 'node:stream'
 
@@ -84,18 +88,38 @@ type SocketAnswer =
   | { kind: 'ok'; stream: net.Socket }
   | { kind: 'err' }
   | { kind: 'gone' }
+  | { kind: 'absent' }
   | { kind: 'timeout' }
   | { kind: 'closed' }
 
-/** Codes that say the socket is not there any more: its bridge exited or was killed. */
+/**
+ * Codes that say the socket is not there any more: its bridge was killed (the file stays, and nothing accepts on
+ * it), or the path is no socket. Bun 1.3.10 reports a refused connection to a Unix socket as ENOENT, so ENOENT here,
+ * after `socketAt` found a socket, is a killed bridge too.
+ */
 const GONE_CODES = new Set(['ENOENT', 'ECONNREFUSED', 'ENOTSOCK', 'ENOTDIR', 'EACCES'])
+
+/**
+ * What is at a socket's path, the last part not followed (RUN-22): a socket, nothing yet (its bridge is still
+ * starting, or it removed the socket as its command ended), or anything else (a link, a file), never connected to.
+ */
+async function socketAt(socketPath: string): Promise<'socket' | 'absent' | 'other'> {
+  try {
+    return (await lstat(socketPath)).isSocket() ? 'socket' : 'other'
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'absent' : 'other'
+  }
+}
 
 /**
  * Asks one inbound socket for `port`. The answer is read in paused mode (`readable` and `read()`), so on `OK` the
  * bytes after the line go back with `unshift` and nothing is lost: once our `readable` listener is gone, the caller's
  * `data` listener or `pipe` makes the stream flow as on any fresh socket.
  */
-function ask(socketPath: string, port: number, attemptMs: number): Promise<SocketAnswer> {
+async function ask(socketPath: string, port: number, attemptMs: number): Promise<SocketAnswer> {
+  const at = await socketAt(socketPath)
+  if (at === 'absent') return { kind: 'absent' }
+  if (at === 'other') return { kind: 'gone' }
   return new Promise((resolve) => {
     let settled = false
     let buffered = ''

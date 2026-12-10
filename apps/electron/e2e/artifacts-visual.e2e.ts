@@ -7,7 +7,7 @@
  *   and stores nothing; a valid diagram is stored. An old version that does not parse shows
  *   the error and its source.
  * - The diagram has a Source switch; SVG and Mermaid follow the artifact's theme switch, pass
- *   axe and match their baselines in light and dark.
+ *   axe and match their baselines in light and dark (Linux; other systems attach their pictures).
  *
  * - An `html` artifact (a page, ART-10) runs in the page frame: an opaque-origin sandbox with no
  *   `allow-same-origin`, so its script cannot reach `window.parent`, the app's `localStorage` or
@@ -24,6 +24,7 @@ import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
 import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { enterWithoutConnection } from './support/setup'
 import { formatViolations, scanAccessibility } from './support/axe'
+import { expectScreenshot } from './support/artifacts'
 
 type Api = Record<string, (...args: any[]) => Promise<any>>
 
@@ -44,9 +45,6 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120">
 
 const LOGIN_FLOW = 'flowchart LR\n  A[Sign in] --> B{Face ID?}\n  B -->|yes| C[Balances]\n  B -->|no| D[PIN] --> C'
 const BAD_FLOW = 'loginflow\n  A --> B'
-
-/** The app's own UI fonts, linked by its index.html. */
-const APP_FONT_STYLESHEET = 'https://fonts.googleapis.com/css2?family=Inter:opsz'
 
 /**
  * A page that probes its sandbox from inside and shows what it found, the theme it is told, and the
@@ -170,8 +168,7 @@ test('ART-18: an SVG with a script and onload draws with both removed, with no d
   const consoleErrors: string[] = []
   window.on('dialog', dialog => { dialogs.push(dialog.message()); void dialog.dismiss() })
   window.on('console', message => {
-    // The app's own UI font stylesheet (index.html) cannot load where the network is blocked; that is not the picture's
-    if (message.type() === 'error' && !message.location().url.startsWith(APP_FONT_STYLESHEET)) consoleErrors.push(`${message.text()} ${message.location().url}`)
+    if (message.type() === 'error') consoleErrors.push(`${message.text()} ${message.location().url}`)
   })
   const requested: string[] = []
   window.on('request', request => requested.push(request.url()))
@@ -206,7 +203,7 @@ test('ART-18: an SVG with a script and onload draws with both removed, with no d
   expect(dialogs).toEqual([])
   expect(consoleErrors).toEqual([])
   // Nothing the picture names was fetched
-  expect(requested.filter(url => /^https?:/.test(url) && !url.startsWith(APP_FONT_STYLESHEET))).toEqual([])
+  expect(requested.filter(url => /^https?:/.test(url))).toEqual([])
   expect(pageErrors).toEqual([])
 })
 
@@ -270,7 +267,7 @@ test('ART-18: the diagram has a Source switch; SVG and Mermaid follow the theme 
       await window.waitForTimeout(300)
       const violations = await scanAccessibility(window, '[data-testid="artifact-content"]')
       expect(violations, `${item.name} ${theme}:\n${formatViolations(violations)}`).toEqual([])
-      await expect(content).toHaveScreenshot(`${item.name}-${theme}.png`, { animations: 'disabled', maxDiffPixelRatio: 0.01 })
+      await expectScreenshot(content, `${item.name}-${theme}.png`)
       await screenshot(window, `art18-${item.name}-${theme}`)
     }
     // The drawing's ink changed with the theme
@@ -287,7 +284,7 @@ test('ART-18: the diagram has a Source switch; SVG and Mermaid follow the theme 
   await mermaid.getByRole('button', { name: 'Diagram', exact: true }).click()
   await expect(mermaid.locator('svg').first()).toBeVisible()
   // Neither drawing fetched anything (the diagram renderer's web-font import is taken out)
-  expect(requested.filter(url => /^https?:/.test(url) && !url.startsWith(APP_FONT_STYLESHEET))).toEqual([])
+  expect(requested.filter(url => /^https?:/.test(url))).toEqual([])
   expect(pageErrors).toEqual([])
 })
 

@@ -57,6 +57,9 @@ export function getCrashReportingDsn(
 const RUNTIME_DSN_KEY = ['NEXGILE', 'SENTRY', 'DSN'].join('_')
 
 function isPackagedApp(): boolean {
+  // Outside Electron (tests, scripts) `electron` is the npm package, which downloads the Electron
+  // binary when it is missing and says so on stdout
+  if (!process.versions.electron) return false
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return (require('electron') as typeof import('electron')).app?.isPackaged === true
@@ -154,6 +157,22 @@ export function buildCrashReportTags(input: CrashReportTagInput): Record<string,
   return tags
 }
 
+/**
+ * Puts the tags as they are now on an event before it is sent. The main process reads the default AI
+ * connection at start, but onboarding and Settings change it while the app runs, so without this a report
+ * from that same session names the connection the app started with: `model: default` and
+ * `providerType: unknown` after a first run, though the user has since set up a custom endpoint. When
+ * `current` is null (config not read yet) or fails, the tags set at start stay.
+ */
+export function refreshCrashReportTags(event: { tags?: { [key: string]: unknown } }, current: (() => Record<string, string>) | null): void {
+  if (!current) return
+  try {
+    event.tags = { ...event.tags, ...current() }
+  } catch {
+    // The tags set at start stay
+  }
+}
+
 const LINUX_PACKAGE_TYPES = new Set(['deb', 'rpm', 'pacman'])
 
 /**
@@ -236,4 +255,39 @@ export function consentGatedTransport<O, T extends GateableTransport>(
     }
     return gated as T
   }
+}
+
+/** What endCrashReportingSession needs of Electron's `app`. */
+export interface WillQuitSource {
+  listeners(event: 'will-quit'): Function[]
+}
+
+/**
+ * Ends this run's release-health session before the app's own `app.exit()` (DSK-16).
+ *
+ * Sentry ends the main process's session on `will-quit`, and its handler then exits the app. The app's
+ * `before-quit` stops the quit, cleans up and calls `app.exit()`, which never emits `will-quit`: every quit left
+ * the session open on disk, and the next start reported it as "abnormal" (one error added), so release health
+ * never saw a clean exit and lost the end of every run the user did not start again. This calls the `will-quit`
+ * listeners (Sentry's is the only one) with an event nothing else has stopped, and waits at most `timeoutMs`: the
+ * handler ends the session, sends it (Sentry's own two-second flush) and exits. Without a DSN there is no listener and
+ * it returns at once.
+ */
+export async function endCrashReportingSession(app: WillQuitSource, timeoutMs = 3_000): Promise<void> {
+  const handlers = app.listeners('will-quit')
+  if (handlers.length === 0) return
+  const event = {
+    defaultPrevented: false,
+    preventDefault() {
+      this.defaultPrevented = true
+    },
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.allSettled(handlers.map(handler => Promise.resolve().then(() => handler(event)))),
+    new Promise<void>(resolve => {
+      timer = setTimeout(resolve, timeoutMs)
+    }),
+  ])
+  if (timer) clearTimeout(timer)
 }

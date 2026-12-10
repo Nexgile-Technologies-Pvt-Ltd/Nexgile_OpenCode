@@ -84,7 +84,7 @@ describe('BrowserSessionBar badges (BRW-10)', () => {
 })
 
 describe('the session bar\'s actions', () => {
-  const render = async (extra: Partial<BrowserInstanceInfo>, active = 'b-main') => {
+  const render = async (extra: Partial<BrowserInstanceInfo>, active = 'b-main', memberId?: string) => {
     const { createElement } = await import('react')
     const { renderToStaticMarkup } = await import('react-dom/server')
     const { BrowserSessionBar } = await import('../BrowserSessionBar')
@@ -94,6 +94,7 @@ describe('the session bar\'s actions', () => {
     return renderToStaticMarkup(createElement(BrowserSessionBar, {
       sessions, current: currentBrowserPanelSession(sessions, active), infos: withInfo, waitingForUser: false,
       onSelect: noop, onClose: noop, onTakeOver: noop, onGiveBack: noop, onPause: noop, onStep: noop, onResume: noop,
+      ...(memberId ? { memberId } : {}),
     }))
   }
   /** The buttons in the actions group, by their text */
@@ -124,6 +125,30 @@ describe('the session bar\'s actions', () => {
 
   it('your own browsing has no actions', async () => {
     expect(await render({}, 'b-mine')).not.toContain('data-browser-session-actions')
+  })
+
+  it('in the cloud (WEB-08), another member\'s takeover is named and neither Give back nor Take over is offered', async () => {
+    const theirs = { takeover: { kind: 'user' as const, since: 1, holder: { sub: 'u-ana', name: 'Ana' } } }
+    const html = await render(theirs, 'b-main', 'u-ben')
+    expect(html).toContain('data-driver="member"')
+    expect(html).toContain('cloud.browser.holder')
+    expect(actions(html)).toEqual(['browser.sessions.pause', 'browser.sessions.closeShort'])
+    // The holder herself gets Give back, as on the desktop
+    expect(actions(await render(theirs, 'b-main', 'u-ana'))).toEqual(['browser.sessions.pause', 'browser.sessions.giveBack', 'browser.sessions.closeShort'])
+  })
+
+  it('a workspace viewer (D11) watches: no Take over, Pause or Close', async () => {
+    const { installAppHost, resetAppHostForTests } = await import('../../../host')
+    const { createTestHost } = await import('../../../host/test')
+    const host = createTestHost()
+    installAppHost({ ...host, workspaceAccess: 'viewer', minRoleOf: channel => (channel === 'browser-pane:takeover' ? 'editor' : undefined) })
+    try {
+      const html = await render({ agentControlActive: true }, 'b-main', 'u-viewer')
+      expect(html).not.toContain('data-browser-session-actions')
+      expect(html).toContain('browser.sessions.agentWorking')
+    } finally {
+      resetAppHostForTests()
+    }
   })
 })
 

@@ -135,7 +135,7 @@ test('memory view lists global and project memories with types; delete, refresh,
     '## 2026-11-09T10:00:00.000Z — Explore login [decision]', '', 'Use the staging account for login tests.', '',
     '## 2026-11-09T11:00:00.000Z — Fix CI [gotcha]', '', 'The consent page needs a JS click.', '',
   ].join('\n'))
-  const project = 'Project: Acme'
+  const project = 'Workstream: Acme'
   await expect(window.getByRole('list', { name: project })).toBeHidden()
   await window.getByRole('button', { name: 'Refresh memory' }).click()
   await expect(entry(window, project, 'Use the staging account')).toContainText('Decision')

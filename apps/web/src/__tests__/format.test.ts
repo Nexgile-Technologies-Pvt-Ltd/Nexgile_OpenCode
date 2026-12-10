@@ -1,0 +1,188 @@
+/**
+ * WEB-12 step 8: the web app's dates, numbers, money and sizes, in a fixed language and time zone. The default
+ * language is the active one (`i18n.resolvedLanguage`), checked by switching it.
+ */
+import { afterAll, describe, expect, it } from 'bun:test'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { formatBytes as desktopFormatBytes } from '../../../../packages/shared/src/utils/binary-detection'
+import {
+  activeLanguage,
+  browserTimeZone,
+  currentZoneName,
+  currencyDigits,
+  dateTimeFormat,
+  formatBytes,
+  formatDate,
+  formatDateTime,
+  formatList,
+  formatMoney,
+  formatNumber,
+  formatRelative,
+  listFormat,
+  numberFormat,
+  relativeTimeFormat,
+} from '../format'
+
+setupI18n()
+const startLanguage = i18n.language
+afterAll(async () => {
+  await i18n.changeLanguage(startLanguage)
+})
+
+// 2026-12-01 23:30 UTC: 2 December in Kolkata (UTC+5:30), 1 December in New York
+const AT = Date.UTC(2026, 11, 1, 23, 30)
+const ISO = new Date(AT).toISOString()
+
+describe('formatDate and formatDateTime', () => {
+  it('formats in the language and time zone given', () => {
+    expect(formatDate(AT, { locale: 'en-GB', timeZone: 'Asia/Kolkata' })).toBe('2 Dec 2026')
+    expect(formatDate(AT, { locale: 'en-US', timeZone: 'America/New_York' })).toBe('Dec 1, 2026')
+    // The words between date and time come from the ICU data: "2 Dec 2026, 05:00" on Linux, "… at 05:00" on macOS
+    expect(formatDateTime(AT, { locale: 'en-GB', timeZone: 'Asia/Kolkata' })).toMatch(/^2 Dec 2026\b.*\b05:00$/)
+    expect(formatDateTime(AT, { locale: 'de', timeZone: 'UTC' })).toMatch(/^01\.12\.2026\b.*\b23:30$/)
+  })
+
+  it('takes a Date, epoch milliseconds or an ISO string alike', () => {
+    const options = { locale: 'en-GB', timeZone: 'UTC' }
+    expect(formatDate(new Date(AT), options)).toBe('1 Dec 2026')
+    expect(formatDate(ISO, options)).toBe('1 Dec 2026')
+    expect(formatDateTime(ISO, options)).toBe(formatDateTime(AT, options))
+  })
+
+  it('is empty for a time that does not parse', () => {
+    expect(formatDate('not a date')).toBe('')
+    expect(formatDateTime(Number.NaN)).toBe('')
+    expect(formatDate(new Date(Number.NaN))).toBe('')
+  })
+
+  it('without a time zone uses the browser’s', () => {
+    expect(browserTimeZone()).toBeTruthy()
+    expect(formatDateTime(AT, { locale: 'en-GB' })).toBe(formatDateTime(AT, { locale: 'en-GB', timeZone: browserTimeZone()! }))
+  })
+})
+
+describe('the browser’s time zone', () => {
+  it('is named by its current IANA name', () => {
+    expect(currentZoneName('Asia/Calcutta')).toBe('Asia/Kolkata')
+    expect(currentZoneName('Europe/Kiev')).toBe('Europe/Kyiv')
+    expect(currentZoneName('Asia/Kolkata')).toBe('Asia/Kolkata')
+    expect(currentZoneName('UTC')).toBe('UTC')
+  })
+
+  it('every renamed zone and its new name are zones Intl knows, at the same offset', () => {
+    for (const old of ['Africa/Asmera', 'America/Buenos_Aires', 'America/Godthab', 'America/Indianapolis', 'Asia/Calcutta', 'Asia/Katmandu', 'Asia/Rangoon', 'Asia/Saigon', 'Europe/Kiev', 'Pacific/Truk']) {
+      const offset = (zone: string) => formatDateTime(AT, { locale: 'en-GB', timeZone: zone })
+      expect(offset(currentZoneName(old)), old).toBe(offset(old))
+    }
+  })
+})
+
+describe('formatRelative', () => {
+  const now = AT
+  it('picks the largest unit reached, with "now" under a minute', () => {
+    expect(formatRelative(now - 30_000, now, { locale: 'en' })).toBe('now')
+    expect(formatRelative(now - 5 * 60_000, now, { locale: 'en' })).toBe('5 minutes ago')
+    expect(formatRelative(now - 3 * 3_600_000, now, { locale: 'en' })).toBe('3 hours ago')
+    expect(formatRelative(now - 86_400_000, now, { locale: 'en' })).toBe('yesterday')
+    expect(formatRelative(now - 14 * 86_400_000, now, { locale: 'en' })).toBe('2 weeks ago')
+    expect(formatRelative(now - 400 * 86_400_000, now, { locale: 'en' })).toBe('last year')
+    expect(formatRelative(now + 2 * 3_600_000, now, { locale: 'en' })).toBe('in 2 hours')
+    expect(formatRelative(new Date(now - 86_400_000).toISOString(), now, { locale: 'de' })).toBe('gestern')
+  })
+
+  it('counts elapsed time, so a day across a clock change is still a day', () => {
+    // Europe/Berlin moves its clocks on 2026-03-29 and 2026-10-25: elapsed time does not depend on the zone
+    const afterSpringChange = Date.UTC(2026, 2, 29, 12)
+    expect(formatRelative(afterSpringChange - 86_400_000, afterSpringChange, { locale: 'en' })).toBe('yesterday')
+    const afterAutumnChange = Date.UTC(2026, 9, 25, 12)
+    expect(formatRelative(afterAutumnChange - 86_400_000, afterAutumnChange, { locale: 'en' })).toBe('yesterday')
+  })
+
+  it('is empty for a time that does not parse', () => {
+    expect(formatRelative('soon', now)).toBe('')
+  })
+})
+
+describe('formatNumber and formatMoney', () => {
+  it('groups and marks decimals as the language does', () => {
+    expect(formatNumber(1234567.5, { locale: 'en' })).toBe('1,234,567.5')
+    expect(formatNumber(1234567.5, { locale: 'de' })).toBe('1.234.567,5')
+    expect(formatNumber(1234567, { locale: 'en-IN' })).toBe('12,34,567')
+  })
+
+  it('reads the amount in the currency’s minor unit', () => {
+    expect(formatMoney(2000, 'USD', { locale: 'en' })).toBe('$20.00')
+    expect(formatMoney(2000, 'JPY', { locale: 'en' })).toBe('¥2,000')
+    expect(formatMoney(1500, 'KWD', { locale: 'en' }).replace(/\u00a0/g, ' ')).toBe('KWD 1.500')
+    expect(formatMoney(2000, 'EUR', { locale: 'de' }).replace(/\u00a0/g, ' ')).toBe('20,00 €')
+    expect([currencyDigits('USD'), currencyDigits('JPY'), currencyDigits('KWD')]).toEqual([2, 0, 3])
+  })
+
+  it('shows nothing owed and a refund', () => {
+    expect(formatMoney(0, 'USD', { locale: 'en' })).toBe('$0.00')
+    expect(formatMoney(-1234, 'USD', { locale: 'en' })).toBe('-$12.34')
+    expect(formatMoney(0, 'JPY', { locale: 'en' })).toBe('¥0')
+  })
+
+  it('shows a currency Intl refuses as the amount and its code', () => {
+    expect(formatMoney(2000, 'not-a-currency', { locale: 'en' })).toBe('20.00 not-a-currency')
+    expect(currencyDigits('not-a-currency')).toBe(2)
+  })
+})
+
+describe('formatBytes', () => {
+  it('reads as the desktop’s formatBytes: the same 1,024 steps and digits', () => {
+    const sizes = [0, 1, 512, 1023, 1024, 1536, 10 * 1024, 1024 ** 2 - 1, 1024 ** 2, 3.4 * 1024 ** 2, 1024 ** 3, 1.25 * 1024 ** 3, 512 * 1024 ** 3]
+    const unitOf: Record<string, string> = { B: 'byte', KB: 'kB', MB: 'MB', GB: 'GB' }
+    for (const size of sizes) {
+      const [number, unit] = desktopFormatBytes(size).split(' ')
+      // The same number, grouped as the language groups it ("1,023")
+      expect(formatBytes(size, { locale: 'en' }).replaceAll(',', ''), `${size} bytes`).toBe(`${number} ${unitOf[unit!]}`)
+    }
+  })
+
+  it('names the unit in the person’s language', () => {
+    expect(formatBytes(1.5 * 1024 ** 2, { locale: 'de' }).replace(/\u00a0/g, ' ')).toBe('1,5 MB')
+    expect(formatBytes(512, { locale: 'de' }).replace(/\u00a0/g, ' ')).toBe('512 Byte')
+  })
+
+  it('stops at gigabytes', () => {
+    expect(formatBytes(2 * 1024 ** 4, { locale: 'en' })).toBe('2,048.0 GB')
+  })
+})
+
+describe('formatList', () => {
+  it('joins names as the language does', () => {
+    expect(formatList(['Acme', 'Globex', 'Initech'], { locale: 'en' })).toBe('Acme, Globex, and Initech')
+    expect(formatList(['Acme', 'Globex'], { locale: 'de' })).toBe('Acme und Globex')
+    expect(formatList(['a', 'b', 'c'], { locale: 'en', style: 'short' })).toBe('a, b, & c')
+  })
+})
+
+describe('the formatters', () => {
+  it('are made once per language and options', () => {
+    expect(dateTimeFormat('en', { dateStyle: 'medium' })).toBe(dateTimeFormat('en', { dateStyle: 'medium' }))
+    expect(dateTimeFormat('en', { dateStyle: 'medium' })).not.toBe(dateTimeFormat('en', { dateStyle: 'long' }))
+    expect(numberFormat('de')).toBe(numberFormat('de'))
+    expect(relativeTimeFormat('en')).toBe(relativeTimeFormat('en'))
+    expect(listFormat('en')).toBe(listFormat('en'))
+  })
+
+  it('read a language Intl refuses as English', () => {
+    expect(numberFormat('not a language!').resolvedOptions().locale).toBe('en')
+    expect(formatDate(AT, { locale: '!!', timeZone: 'UTC' })).toBe('Dec 1, 2026')
+  })
+
+  it('throw on a time zone Intl refuses, as Intl does', () => {
+    expect(() => formatDate(AT, { locale: 'en', timeZone: 'Mars/Olympus_Mons' })).toThrow(RangeError)
+  })
+})
+
+describe('the default language', () => {
+  it('is the active language', async () => {
+    await i18n.changeLanguage('en')
+    expect(activeLanguage()).toBe('en')
+    expect(formatNumber(1234.5)).toBe('1,234.5')
+    expect(formatDate(AT, { timeZone: 'UTC' })).toBe('Dec 1, 2026')
+  })
+})

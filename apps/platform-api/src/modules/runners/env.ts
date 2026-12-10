@@ -10,13 +10,15 @@
  *   only when RUNNER_OTLP_ENDPOINT is set), `NEXGILE_RUNNER_MAX_TURN_MINUTES` (OPS-13, `RUNNER_MAX_TURN_MINUTES`).
  * - Egress (RUN-09): `NEXGILE_EGRESS_BROWSE_MODE=allowlist` (the only value until D12), `NEXGILE_EGRESS_ALLOWED_DOMAINS`
  *   (comma-separated: the starting list, the organisation's hosts from PLT-04's `settings/egress`, the hosts registered
- *   for the workspace's kind and the hosts of the workspace's sources), and in staging only
+ *   for the workspace's kind and the hosts of the workspace's sources, each as the runner reaches it: RUN-19, a
+ *   connection to `localhost:4111` is `host.docker.internal:4111` in a Docker runner), and in staging only
  *   `NEXGILE_EGRESS_PRIVATE_ALLOW` for the test organisations.
  *
  * `NEXGILE_RUNNER_ALLOWED_ORIGINS` stays unset (the gateway connects without an `Origin`); `NEXGILE_CONFIG_DIR`, `HOME`
  * and `NEXGILE_WORKSPACE_ROOT` keep the image's `/data/...` defaults (RUN-02 step 4). Only ids and settings: no value
  * a person typed (the workspace's or a repository's name) is ever part of the spec.
  */
+import { SOURCE_CALLBACK_PATH } from '@nexgile/platform-client'
 import { newRunnerToken } from './credentials.ts'
 import type { OrgTx } from '@nexgile/db'
 import type { PlatformConfig } from '../../config.ts'
@@ -113,6 +115,22 @@ export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEg
   return out
 }
 
+/**
+ * RUN-19: a `host[:port]` as the runner reaches it, through the provider's `reachableFromRunner` (a loopback name
+ * becomes `host.docker.internal` for a Docker runner); any other host is returned as it was, port and all.
+ */
+export function reachableHost(provider: Pick<RunnerProvider, 'reachableFromRunner'>, host: string): string {
+  let url: URL
+  try {
+    url = new URL(`https://${host}/`)
+  } catch {
+    return host
+  }
+  const seen = new URL(provider.reachableFromRunner(url.href))
+  if (seen.hostname === url.hostname) return host
+  return url.port ? `${seen.hostname}:${url.port}` : seen.hostname
+}
+
 export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx: RunnerEnvContext): Record<string, string> {
   const env: Record<string, string> = {
     TZ: ctx.workspace.timeZone,
@@ -122,10 +140,10 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_RUNNER_ID: ctx.runnerInstanceId,
     NEXGILE_PLATFORM_URL: provider.runnerPlatformUrl,
     NEXGILE_RUNNER_TOKEN_ISSUER: config.publicUrl,
-    NEXGILE_SOURCE_OAUTH_CALLBACK_URL: `${config.publicUrl.replace(/\/+$/, '')}/api/v1/oauth/source-callback`,
+    NEXGILE_SOURCE_OAUTH_CALLBACK_URL: `${config.publicUrl.replace(/\/+$/, '')}${SOURCE_CALLBACK_PATH}`,
     NEXGILE_MANAGED_SETTINGS_FILE: '/run/nexgile/managed-settings.json',
     NEXGILE_EGRESS_BROWSE_MODE: 'allowlist',
-    NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList(ctx).join(','),
+    NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList({ ...ctx, workspaceEgressHosts: ctx.workspaceEgressHosts.map((h) => reachableHost(provider, h)) }).join(','),
     GITHUB_API_URL: provider.reachableFromRunner(config.github.apiUrl),
     GITHUB_WEB_URL: provider.reachableFromRunner(config.github.webUrl),
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),

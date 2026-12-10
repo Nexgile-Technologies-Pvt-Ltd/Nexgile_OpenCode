@@ -8,8 +8,8 @@
  *
  * Spawn sites that ask for it: command hooks (`hooks/engine.ts`), thread setup commands
  * (`server-core/src/threads/worktrees.ts`), terminal shells (RUN-07), skill `!` commands
- * (`skills/skill-shell-process.ts`) and stdio MCP servers that have no session sandbox (`mcp/stdio-launch.ts`: a
- * server's test, the Settings and pages pools). Agent Bash commands and a session's stdio MCP servers are
+ * (`skills/skill-shell-process.ts`), stdio MCP servers that have no session sandbox (`mcp/stdio-launch.ts`: a
+ * server's test, the Settings and pages pools) and `run_journeys`' Playwright Test (`journeys/run.ts`, RUN-18). Agent Bash commands and a session's stdio MCP servers are
  * sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
  */
 
@@ -21,7 +21,7 @@ export interface LaunchRequest {
   args?: string[]
   /** `command` is a shell command line (thread setup commands). */
   shell?: boolean
-  /** Where the command runs; writable inside the sandbox. */
+  /** Where the command runs; writable inside the sandbox unless `cwdReadOnly`. */
   cwd: string
   /** The environment the command would get without a launcher; the launcher returns the one it gets. */
   env: Record<string, string>
@@ -36,6 +36,15 @@ export interface LaunchRequest {
   limitsApplied?: boolean
   /** RUN-17: an inbound socket for the command (a dev server), as `SessionSandbox.wrapSpawn` makes it. */
   inbound?: { id: string }
+  /**
+   * RUN-21: the working directory stays read-only (the runner's own Git runs where the runner was started, with
+   * `-C` naming the checkout): only `writable` is writable. Without it the working directory is writable.
+   */
+  cwdReadOnly?: boolean
+  /** RUN-21: paths bound read-only (a temporary index or a patch file the runner's Git reads), when they exist. */
+  readable?: string[]
+  /** RUN-21: `blocked` gives the command no network at all, whatever the settings say; it can only narrow them. */
+  network?: 'blocked'
 }
 
 export interface LaunchPlan {

@@ -39,6 +39,7 @@ import fs from 'fs/promises';
 import { homedir } from 'os';
 import path from 'path';
 import { resolveConfigDir } from '../config/paths.ts';
+import { readLibraryBundle, sha256Hex, unpackLibraryBundle } from './library-bundle.ts';
 import { currentSkillsPolicy } from './policy-state.ts';
 import { withoutUserInfo, type SkillsPolicyDecision, type SkillsRepository } from './skills-policy.ts';
 import type {
@@ -307,6 +308,8 @@ interface EntryStateFile {
   change?: OrgSkillsChange;
   /** `folderDigest` of the copy as checked out, so a copy edited on disk is checked out again. */
   digest?: string;
+  /** A library entry's skills in use, name → the bundle's SHA-256 (an unchanged skill is copied, not downloaded). */
+  skills?: Record<string, string>;
 }
 
 const entryFolder = (root: string, entry: Pick<OrgSkillsEntry, 'id'>) => path.join(root, entry.id);
@@ -416,6 +419,8 @@ export function setOrgSkillsEnvironmentForTests(next: OrgSkillsEnvironment | und
   environmentOverride = next;
   syncing = undefined;
   listeners.clear();
+  libraryClients.clear();
+  librarySyncs.clear();
 }
 
 /**
@@ -557,6 +562,280 @@ export async function syncOrgSkillsEntry(entry: OrgSkillsEntry, env: OrgSkillsEn
   }
 }
 
+/* ------------------------------------------------------- Skills Library (SAG-03) */
+
+/** The Skills Library entries in force, written by the app that holds the cloud account (`configureLibrarySkills`). */
+export const ORG_SKILLS_LIBRARY_FILE = 'library.json';
+/** The `ref` a library entry shows: it has no branch, its `sha` is the list's revision. */
+export const LIBRARY_ENTRY_REF = 'library';
+const LIBRARY_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const LIBRARY_REVISION = /^(?:[0-9a-f]{64}|disabled)$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LIBRARY_LIST_MAX = 1000;
+
+/**
+ * What an organisation's library loads for this app: `GET /api/v1/orgs/:orgId/me/library-skills` (a desktop) or the
+ * runner route (a cloud workspace), `LibrarySkillList` of `@nexgile/platform-client`. `revision` is `disabled` while
+ * the library's kill switch is off: no skill then.
+ */
+export interface LibrarySkillListing {
+  revision: string;
+  skills: ReadonlyArray<{ name: string; version: number; sha256: string; sizeBytes: number }>;
+}
+
+/** One organisation's Skills Library, pure of transport: the desktop's and the runner's clients, and tests' fakes. */
+export interface LibrarySkillsClient {
+  orgId: string;
+  list(): Promise<LibrarySkillListing>;
+  /** The tar of one version (the canonical bundle the library stores). */
+  bundle(name: string, version: number): Promise<Uint8Array>;
+}
+
+/** A library entry: one organisation of the signed-in cloud account. No git fields: its copy comes from the client. */
+export interface LibrarySkillsEntry {
+  kind: 'library';
+  /** `library-<orgId>`. */
+  id: string;
+  orgId: string;
+  orgName: string;
+  /** The organisation's library address, as Settings shows it. */
+  shownUrl: string;
+}
+
+export interface LibrarySource {
+  orgId: string;
+  orgName: string;
+  shownUrl: string;
+}
+
+export const libraryEntryId = (orgId: string): string => `library-${orgId.toLowerCase()}`;
+
+function libraryEntryOf(source: LibrarySource): LibrarySkillsEntry | null {
+  if (!UUID.test(source.orgId)) return null;
+  return {
+    kind: 'library',
+    id: libraryEntryId(source.orgId),
+    orgId: source.orgId.toLowerCase(),
+    orgName: String(source.orgName).slice(0, 200),
+    shownUrl: withoutUserInfo(String(source.shownUrl)).slice(0, 2000),
+  };
+}
+
+/** The library entries in force (none when the file is missing or unreadable). */
+export function readLibraryEntries(root: string): LibrarySkillsEntry[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path.join(root, ORG_SKILLS_LIBRARY_FILE), 'utf8'));
+  } catch {
+    return [];
+  }
+  const list = parsed && typeof parsed === 'object' ? (parsed as { sources?: unknown }).sources : undefined;
+  if (!Array.isArray(list)) return [];
+  const out: LibrarySkillsEntry[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const value = item as Record<string, unknown>;
+    if (typeof value.orgId !== 'string' || typeof value.orgName !== 'string' || typeof value.shownUrl !== 'string') continue;
+    const entry = libraryEntryOf({ orgId: value.orgId, orgName: value.orgName, shownUrl: value.shownUrl });
+    if (entry && !out.some(e => e.id === entry.id)) out.push(entry);
+  }
+  return out;
+}
+
+/** The clients of the library entries, kept by the process that holds the account (never on disk). */
+const libraryClients = new Map<string, LibrarySkillsClient>();
+
+/**
+ * Sets the library entries in force (the organisations of the signed-in cloud account, each with its client) and
+ * writes them for every process that loads skills. With `prune` (at app start), the copies of entries no longer in
+ * force are deleted: after a sign-out, the library's skills and checkouts are gone at the next start.
+ */
+export async function configureLibrarySkills(
+  sources: ReadonlyArray<LibrarySource & { client?: LibrarySkillsClient }>,
+  options: { prune?: boolean } = {},
+  env: OrgSkillsEnvironment = environment(),
+): Promise<void> {
+  const entries: LibrarySkillsEntry[] = [];
+  libraryClients.clear();
+  for (const source of sources) {
+    const entry = libraryEntryOf(source);
+    if (!entry || entries.some(e => e.id === entry.id)) continue;
+    entries.push(entry);
+    if (source.client) libraryClients.set(entry.id, source.client);
+  }
+  const before = readLibraryEntries(env.root);
+  const same = JSON.stringify(before) === JSON.stringify(entries);
+  if (!same) {
+    await writeJsonAtomically(path.join(env.root, ORG_SKILLS_LIBRARY_FILE), {
+      version: 1,
+      sources: entries.map(e => ({ orgId: e.orgId, orgName: e.orgName, shownUrl: e.shownUrl })),
+    });
+  }
+  if (options.prune) {
+    const kept = new Set(entries.map(e => e.id));
+    const names = await fs.readdir(env.root).catch(() => [] as string[]);
+    for (const name of names) {
+      if (name.startsWith('library-') && !kept.has(name)) await fs.rm(path.join(env.root, name), { recursive: true, force: true });
+    }
+  }
+  if (!same) fireChanged();
+}
+
+class LibrarySyncError extends Error {
+  constructor(readonly error: OrgSkillsError) {
+    super(error.code);
+  }
+}
+
+/** The list as the client gave it, checked: a revision, and each skill once with a valid name, version and SHA-256. */
+function checkedListing(value: unknown): LibrarySkillListing {
+  const bad = (reason: string) => new LibrarySyncError(err('library', { reason }));
+  if (!value || typeof value !== 'object') throw bad('The library answered no list.');
+  const { revision, skills } = value as { revision?: unknown; skills?: unknown };
+  if (typeof revision !== 'string' || !LIBRARY_REVISION.test(revision)) throw bad('The library answered no revision.');
+  if (!Array.isArray(skills) || skills.length > LIBRARY_LIST_MAX) throw bad('The library answered no list.');
+  const seen = new Set<string>();
+  const out: Array<LibrarySkillListing['skills'][number]> = [];
+  for (const item of skills) {
+    const s = item as Record<string, unknown>;
+    if (!s || typeof s.name !== 'string' || s.name.length > 64 || !LIBRARY_NAME.test(s.name)) throw bad('The library listed a skill without a valid name.');
+    if (typeof s.version !== 'number' || !Number.isInteger(s.version) || s.version < 1) throw bad(`The library listed ${s.name} without a valid version.`);
+    if (typeof s.sha256 !== 'string' || !SHA256.test(s.sha256)) throw bad(`The library listed ${s.name} without a valid SHA-256.`);
+    // The library's names are unique; a repeat is ignored, the first kept
+    if (seen.has(s.name)) continue;
+    seen.add(s.name);
+    out.push({ name: s.name, version: s.version, sha256: s.sha256, sizeBytes: typeof s.sizeBytes === 'number' ? s.sizeBytes : 0 });
+  }
+  if (revision === 'disabled' && out.length > 0) throw bad('The library answered skills with revision disabled.');
+  return { revision, skills: out };
+}
+
+/**
+ * One library entry's sync: reads the list; when its revision is the one in use (and the copy is intact) does nothing
+ * else and writes nothing; otherwise downloads the skills that changed (those whose SHA-256 is the same are copied from
+ * the copy in use), checks each download's SHA-256 and the bundle rules, writes them out into
+ * `<root>/library-<orgId>/checkouts/<revision>/<name>/` beside the copy in use, then puts it in use and keeps the one
+ * before it until the next sync, as git entries do. A failure at any step keeps the copy in use and records why.
+ * Never throws.
+ */
+export async function syncLibrarySkills(
+  client: LibrarySkillsClient,
+  env: OrgSkillsEnvironment = environment(),
+  source?: LibrarySource,
+): Promise<OrgSkillsSyncResult> {
+  const entry = (source ? libraryEntryOf(source) : null) ?? readLibraryEntries(env.root).find(e => e.orgId === client.orgId.toLowerCase())
+    ?? libraryEntryOf({ orgId: client.orgId, orgName: client.orgId, shownUrl: client.orgId });
+  if (!entry) return { id: libraryEntryId(client.orgId), url: client.orgId, ref: LIBRARY_ENTRY_REF, outcome: 'invalid', error: err('library', { reason: 'Not an organisation id.' }), skills: [] };
+  const where = { id: entry.id, path: '.' };
+  const folder = entryFolder(env.root, entry);
+  const previous = readEntryState(env.root, entry);
+  const attemptedAt = env.now();
+  const base = { id: entry.id, url: entry.shownUrl, ref: LIBRARY_ENTRY_REF };
+  const previousSkills = previous?.sha ? skillNamesIn(skillsFolderOf(env.root, where, previous.sha)) : [];
+  let partial: string | undefined;
+
+  try {
+    const listing = checkedListing(await client.list().catch((error: unknown) => {
+      throw new LibrarySyncError(err('library', { reason: error instanceof Error ? error.message.slice(0, MAX_REASON_LENGTH) : 'The library did not answer.' }));
+    }));
+    const revision = listing.revision;
+    const target = checkoutFolder(env.root, entry, revision);
+    const sameRevision = previous?.sha === revision && isDirectory(target);
+    const intact = sameRevision && previous?.digest !== undefined && previous.digest === (await folderDigest(target).catch(() => undefined));
+    if (intact) {
+      // Nothing to do, and nothing written (unless the last attempt had failed)
+      if (previous?.lastError) await writeJsonAtomically(path.join(folder, 'state.json'), { ...previous, lastAttemptAt: attemptedAt, lastError: undefined } satisfies EntryStateFile);
+      return { ...base, outcome: 'upToDate', sha: revision, skills: previousSkills };
+    }
+
+    const suffix = `${process.pid}-${randomBytes(4).toString('hex')}`;
+    partial = path.join(folder, 'checkouts', `${revision}.partial-${suffix}`);
+    await fs.mkdir(partial, { recursive: true });
+    const previousFolder = previous?.sha ? checkoutFolder(env.root, entry, previous.sha) : undefined;
+    // An unchanged skill is copied from the copy in use only while that copy is as it was checked out
+    const copyFrom = !sameRevision && previousFolder && previous?.digest !== undefined && isDirectory(previousFolder)
+      && previous.digest === (await folderDigest(previousFolder).catch(() => undefined))
+      ? previousFolder
+      : undefined;
+    const hashes: Record<string, string> = {};
+    for (const skill of listing.skills) {
+      const into = path.join(partial, skill.name);
+      const kept = copyFrom && previous?.skills?.[skill.name] === skill.sha256 && isDirectory(path.join(copyFrom, skill.name));
+      if (kept) {
+        await fs.cp(path.join(copyFrom, skill.name), into, { recursive: true, verbatimSymlinks: true });
+      } else {
+        const bytes = await client.bundle(skill.name, skill.version).catch((error: unknown) => {
+          throw new LibrarySyncError(err('library', { reason: `${skill.name}: ${error instanceof Error ? error.message.slice(0, MAX_REASON_LENGTH) : 'not downloaded'}` }));
+        });
+        if (sha256Hex(bytes) !== skill.sha256) throw new LibrarySyncError(err('checksum', { name: skill.name }));
+        let bundle;
+        try {
+          bundle = readLibraryBundle(bytes);
+        } catch (error) {
+          throw new LibrarySyncError(err('library', { reason: `${skill.name}: ${error instanceof Error ? error.message.slice(0, MAX_REASON_LENGTH) : 'not a skill bundle'}` }));
+        }
+        if (bundle.name !== skill.name) throw new LibrarySyncError(err('library', { reason: `${skill.name}: the bundle holds ${bundle.name}` }));
+        unpackLibraryBundle(bundle, into);
+      }
+      hashes[skill.name] = skill.sha256;
+    }
+
+    if (sameRevision) {
+      // The copy in use was changed on disk: the fresh one takes its place
+      const replaced = `${target}.replaced-${suffix}`;
+      const movedAside = await fs.rename(target, replaced).then(() => true, () => false);
+      const placed = await fs.rename(partial, target).then(() => true, () => false);
+      await fs.rm(movedAside ? replaced : partial, { recursive: true, force: true });
+      if (!placed) await fs.rm(partial, { recursive: true, force: true });
+    } else if (isDirectory(target)) {
+      await fs.rm(target, { recursive: true, force: true });
+      await fs.rename(partial, target);
+    } else {
+      await fs.rename(partial, target);
+    }
+    partial = undefined;
+
+    const change = await changeBetween(previousFolder && isDirectory(previousFolder) && !sameRevision ? previousFolder : undefined, target, previous?.sha, revision);
+    await writeJsonAtomically(path.join(folder, 'state.json'), {
+      version: 1,
+      url: entry.shownUrl,
+      ref: LIBRARY_ENTRY_REF,
+      path: '.',
+      sha: revision,
+      syncedAt: attemptedAt,
+      lastAttemptAt: attemptedAt,
+      change,
+      digest: await folderDigest(target),
+      skills: hashes,
+    } satisfies EntryStateFile);
+
+    // Keep the copy in use and the one before it (a session may be reading it right now)
+    const keep = new Set([revision, ...(previous?.sha ? [previous.sha] : [])]);
+    for (const name of await fs.readdir(path.join(folder, 'checkouts')).catch(() => [] as string[])) {
+      const item = path.join(folder, 'checkouts', name);
+      const stale = name.includes('.partial-')
+        ? ((await fs.stat(item).catch(() => undefined))?.mtimeMs ?? 0) < Date.now() - STALE_PARTIAL_MS
+        : name.includes('.replaced-') || !keep.has(name);
+      if (stale) await fs.rm(item, { recursive: true, force: true });
+    }
+    return { ...base, outcome: 'synced', sha: revision, skills: skillNamesIn(target), change };
+  } catch (error) {
+    if (partial) await fs.rm(partial, { recursive: true, force: true }).catch(() => {});
+    const reason: OrgSkillsError = error instanceof LibrarySyncError ? error.error : err('library', { reason: error instanceof Error ? error.message.slice(0, MAX_REASON_LENGTH) : String(error) });
+    await writeJsonAtomically(path.join(folder, 'state.json'), {
+      ...(previous ?? {}),
+      version: 1,
+      url: entry.shownUrl,
+      ref: LIBRARY_ENTRY_REF,
+      path: '.',
+      lastAttemptAt: attemptedAt,
+      lastError: reason,
+    } satisfies EntryStateFile).catch(() => {});
+    return { ...base, outcome: 'error', ...(previous?.sha ? { sha: previous.sha } : {}), error: reason, skills: previousSkills };
+  }
+}
+
 /* ------------------------------------------------------------ the list */
 
 interface ConfiguredEntries {
@@ -616,6 +895,27 @@ export function listOrgSkillFolders(env: OrgSkillsEnvironment = environment()): 
     }
     folders.push({ dir, org: { id: entry.id, repository: entry.shownUrl, ref: entry.ref, sha: state.sha, syncedAt: state.syncedAt ?? 0 } });
   }
+
+  // The Skills Library entries, after the repositories: no git URL to check, the policy's librarySkills switch instead
+  // (when the policy cannot be read, the copies already synced keep loading, as the repositories' do)
+  if (configured.decision.failedClosed || configured.decision.allowLibrarySkills) {
+    for (const entry of readLibraryEntries(env.root)) {
+      const state = readEntryState(env.root, entry);
+      if (!state?.sha) continue;
+      const dir = checkoutFolder(env.root, entry, state.sha);
+      if (!isDirectory(dir)) continue;
+      const shown = `${entry.orgName} (${entry.shownUrl})`;
+      for (const name of skillNamesIn(dir)) {
+        const first = seen.get(name);
+        if (first !== undefined) problems.push(err('duplicateName', { name, url: shown, first }));
+        else seen.set(name, shown);
+      }
+      folders.push({
+        dir,
+        org: { id: entry.id, repository: entry.shownUrl, ref: LIBRARY_ENTRY_REF, sha: state.sha, syncedAt: state.syncedAt ?? 0, library: { orgId: entry.orgId, orgName: entry.orgName } },
+      });
+    }
+  }
   return { folders, problems };
 }
 
@@ -673,12 +973,81 @@ export function syncOrgSkills(env: OrgSkillsEnvironment = environment()): Promis
       changed ||= result.outcome === 'synced';
       results.push(result);
     }
+    const library = await syncLibraryEntriesWith(configured.decision, env);
+    results.push(...library.results);
+    changed ||= library.changed;
     if (changed) fireChanged();
     return results;
   })().finally(() => {
     syncing = undefined;
   });
   return syncing;
+}
+
+const librarySyncs = new Map<string, Promise<OrgSkillsSyncResult>>();
+const librarySyncListeners = new Set<(result: OrgSkillsSyncResult) => void>();
+
+/**
+ * Hears the end of every Skills Library entry's sync, whatever started it (start, the six-hour timer, Sync now, or a
+ * cloud runner's `skills:syncLibrary`): the runner logs each one. Returns the unsubscribe.
+ */
+export function onLibrarySynced(listener: (result: OrgSkillsSyncResult) => void): () => void {
+  librarySyncListeners.add(listener);
+  return () => { librarySyncListeners.delete(listener); };
+}
+
+/** One library entry's sync, joined when one is already running for it. */
+function syncLibraryEntry(entry: LibrarySkillsEntry, client: LibrarySkillsClient, env: OrgSkillsEnvironment): Promise<OrgSkillsSyncResult> {
+  let running = librarySyncs.get(entry.id);
+  if (!running) {
+    running = syncLibrarySkills(client, env, entry)
+      .then((result) => {
+        for (const listener of [...librarySyncListeners]) {
+          try {
+            listener(result);
+          } catch (error) {
+            console.error('[orgSkills] A library sync listener failed:', error);
+          }
+        }
+        return result;
+      })
+      .finally(() => librarySyncs.delete(entry.id));
+    librarySyncs.set(entry.id, running);
+  }
+  return running;
+}
+
+/** The Skills Library entries this process holds a client for (the one that holds the cloud account), as the policy allows. */
+async function syncLibraryEntriesWith(decision: SkillsPolicyDecision, env: OrgSkillsEnvironment): Promise<{ results: OrgSkillsSyncResult[]; changed: boolean }> {
+  const results: OrgSkillsSyncResult[] = [];
+  let changed = false;
+  for (const entry of readLibraryEntries(env.root)) {
+    const client = libraryClients.get(entry.id);
+    if (!client) continue;
+    const base = { id: entry.id, url: entry.shownUrl, ref: LIBRARY_ENTRY_REF, skills: [] as string[] };
+    if (decision.failedClosed) {
+      results.push({ ...base, outcome: 'skipped', error: err('policyFailedClosed', { reason: decision.failedClosed.reason }) });
+      continue;
+    }
+    if (!decision.allowLibrarySkills) {
+      results.push({ ...base, outcome: 'notAllowed', error: err('libraryOff') });
+      continue;
+    }
+    const result = await syncLibraryEntry(entry, client, env);
+    changed ||= result.outcome === 'synced';
+    results.push(result);
+  }
+  return { results, changed };
+}
+
+/**
+ * Syncs the Skills Library entries alone (after a sign-in, or at start once their clients are set), beside a sync of the
+ * repositories that may be running; announces a change when a revision in use changed.
+ */
+export async function syncLibraryEntries(env: OrgSkillsEnvironment = environment()): Promise<OrgSkillsSyncResult[]> {
+  const { results, changed } = await syncLibraryEntriesWith(env.policy(), env);
+  if (changed) fireChanged();
+  return results;
 }
 
 /** What Settings shows: every entry, its state, and the problems that are not one entry's. */
@@ -710,6 +1079,29 @@ export function getOrgSkillsState(env: OrgSkillsEnvironment = environment()): Or
       ...(allowed && state?.change ? { change: state.change } : {}),
     };
   });
+  const libraryAllowed = configured.decision.failedClosed !== undefined || configured.decision.allowLibrarySkills;
+  for (const entry of readLibraryEntries(env.root)) {
+    const state = readEntryState(env.root, entry);
+    const dir = state?.sha ? checkoutFolder(env.root, entry, state.sha) : undefined;
+    const inUse = dir !== undefined && isDirectory(dir);
+    repositories.push({
+      id: entry.id,
+      kind: 'library',
+      orgName: entry.orgName,
+      url: entry.shownUrl,
+      ref: LIBRARY_ENTRY_REF,
+      path: '.',
+      requireSignedCommits: false,
+      setBy: 'account',
+      status: !libraryAllowed ? 'notAllowed' : state?.lastError ? 'error' : inUse ? 'ok' : 'never',
+      ...(inUse && state?.sha ? { sha: state.sha } : {}),
+      ...(state?.syncedAt ? { syncedAt: state.syncedAt } : {}),
+      ...(state?.lastAttemptAt ? { lastAttemptAt: state.lastAttemptAt } : {}),
+      ...(!libraryAllowed ? { error: err('libraryOff') } : state?.lastError ? { error: state.lastError } : {}),
+      skills: libraryAllowed && inUse && dir ? skillNamesIn(dir) : [],
+      ...(libraryAllowed && state?.change ? { change: state.change } : {}),
+    });
+  }
   return {
     repositories,
     policySetsList: configured.policySetsList,

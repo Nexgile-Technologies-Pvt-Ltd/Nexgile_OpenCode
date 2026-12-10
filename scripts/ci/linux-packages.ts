@@ -54,16 +54,18 @@ export function supportedLinuxCells(): LinuxCell[] {
 }
 
 /**
- * The version of build B (the update target): A's patch number raised and a test
- * tag, so electron-updater (which updates only to a greater version) offers it,
- * and it can never be mistaken for a release: 0.15.11 → 0.15.12-test.<run>.
+ * The version of build B (the update target): A's patch number raised and the prerelease
+ * tag `rc.<run>`, so electron-updater (which updates only to a greater version) offers it:
+ * 0.15.11 → 0.15.12-rc.<run>. It follows the release tag policy (docs/release.md "Versions"),
+ * which `bun run release <B>` enforces since DSK-04; B is set in the job's checkout only and
+ * never committed, tagged or published.
  */
 export function nextTestVersion(version: string, runNumber: string | number): string {
   const match = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/.exec(version.trim())
   if (!match) throw new Error(`Not a version: ${version}`)
   const run = String(runNumber).trim()
-  if (!/^\d+$/.test(run)) throw new Error(`Not a run number: ${runNumber}`)
-  return `${match[1]}.${match[2]}.${Number(match[3]) + 1}-test.${run}`
+  if (!/^[1-9]\d*$/.test(run)) throw new Error(`Not a run number: ${runNumber}`)
+  return `${match[1]}.${match[2]}.${Number(match[3]) + 1}-rc.${run}`
 }
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
@@ -78,8 +80,12 @@ function triggers(workflow: JsonObject): string[] {
   return isObject(on) ? Object.keys(on) : []
 }
 
-/** The release key's secret, however it is written (`secrets.NAME`, `secrets['NAME']`). */
-const RELEASE_KEY = /secrets\s*(?:\.\s*NEXGILE_LINUX_GPG_(?:PRIVATE_KEY|PASSPHRASE)\b|\[\s*['"]NEXGILE_LINUX_GPG_(?:PRIVATE_KEY|PASSPHRASE)['"]\s*\])/
+/**
+ * The release keys' secrets, however they are written (`secrets.NAME`, `secrets['NAME']`): the Linux signing key and
+ * its passphrase, and the app's update key (DSK-15).
+ */
+const RELEASE_KEY_SECRETS = 'NEXGILE_LINUX_GPG_(?:PRIVATE_KEY|PASSPHRASE)|NEXGILE_UPDATE_SIGNING_KEY'
+const RELEASE_KEY = new RegExp(`secrets\\s*(?:\\.\\s*(?:${RELEASE_KEY_SECRETS})\\b|\\[\\s*['"](?:${RELEASE_KEY_SECRETS})['"]\\s*\\])`)
 
 /**
  * Problems with linux-packages.yml (empty = good):
@@ -87,7 +93,7 @@ const RELEASE_KEY = /secrets\s*(?:\.\s*NEXGILE_LINUX_GPG_(?:PRIVATE_KEY|PASSPHRA
  * - a job without `timeout-minutes`;
  * - a matrix job whose `strategy.fail-fast` is not `false` (every cell must report);
  * - a job that reads the release key (`secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY` or its
- *   passphrase) or inherits all secrets, in a workflow that `schedule` or
+ *   passphrase, or the update key `secrets.NEXGILE_UPDATE_SIGNING_KEY`) or inherits all secrets, in a workflow that `schedule` or
  *   `workflow_dispatch` can start. Such runs sign with a key made in the job; a
  *   Release run tests the packages the Release workflow already signed.
  */

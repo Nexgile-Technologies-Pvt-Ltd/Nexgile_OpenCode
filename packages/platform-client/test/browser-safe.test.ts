@@ -18,6 +18,95 @@
  * stays at the plan's 25 KB; the minified one is now 96 KB, room for the endpoint issues still to come. Revisit both
  * when an issue needs more: a route the browser never calls (a webhook, a development page) can live in platform-api's
  * own table instead (`apps/platform-api/src/modules/billing/dev-pages.ts`).
+ *
+ * WEB-16: the source sign-in routes (the hosted callback, the workspace's source list, the runner's record) took the
+ * own code past the plan's 25 KB gzip (25,385 before them, 25,932 with them; 93,026 and 95,039 minified). The gzip
+ * budget is now 27 KB. The runner channels' schemas live in `internal/source-channels.ts`, which the route table does
+ * not import, so only the record schemas reach the main entry.
+ *
+ * PLT-18: the single sign-on domain routes, which the organisation's settings page calls, took the own code past 96 KB
+ * minified (96,164 before them, 98,333 with them; gzip 26,123 and 26,621, inside 27 KB). The minified budget is now
+ * 104 KB, room for the provider routes of PLT-18's later milestones. Its identity provider routes (M2) took the own
+ * code to 102,891 minified and 27,807 gzip, past 27 KB: the budgets are now 108 KB and 29 KB, room for the SAML
+ * fields (M3) and the single sign-on settings route (M4).
+ *
+ * HND-06: the OAuth discovery documents and client registration took the own code past 108 KB minified (107,720
+ * before them, 110,655 with them; gzip 28,771 and 29,577, inside 29 KB). The budgets are now 116 KB and 31 KB, room
+ * for the consent and Connected apps routes the web app calls (HND-06 M2 and M3).
+ *
+ * SPC-04: the suggestion routes and schemas, which the editor's Suggesting mode and the Suggestions panel call, took
+ * the own code past 116 KB minified (114,922 before them, 119,839 with them; gzip 30,605 and 31,568, inside 31 KB).
+ * The budgets are now 124 KB and 33 KB, room for the bulk decision route (SPC-04 M3) and the comment routes (SPC-05).
+ *
+ * WEB-17: the organisation AI settings routes and schemas, which the web app's AI settings page calls, took the own
+ * code past 124 KB minified (125,376 before them, 130,945 with them; gzip 33,156 and 34,576, past 33 KB). The budgets
+ * are now 132 KB and 35 KB.
+ *
+ * SAG-01: the agent job routes and schemas, which the web app's agent panel calls, took the own code past 132 KB
+ * minified (134,694 before them, 138,675 with them; gzip 35,581 and 36,483, past 35 KB). The budgets are now 140 KB
+ * and 37 KB.
+ *
+ * SPC-08: the checks routes and their finding schema, which the editor's Checks tab calls for the credential check,
+ * fit in them (138,675 before them, 140,072 with them; gzip 36,483 and 36,856), and so does the traceability route
+ * (141,039; gzip 37,093).
+ *
+ * SPC-05: the comment routes and schemas, which the editor's Comments panel calls, took the own code past 140 KB
+ * minified (141,039 before them, 146,316 with them; gzip 37,093 and 38,352, past 37 KB). The budgets are now 148 KB
+ * and 39 KB, room for the version history routes (SPC-06).
+ *
+ * SPC-07: the approval routes and schemas, which the spec page's workflow bar and Approvals panel call, took the own
+ * code past 148 KB minified (147,827 before them, 154,033 with them; gzip 38,680 and 39,952, past 39 KB). The budgets
+ * are now 156 KB and 41 KB.
+ *
+ * SPC-10: the work item routes and schemas, which the item page and the list call, took the own code past 156 KB
+ * minified (154,277 before them, 166,991 with them; gzip 39,979 and 42,882, past 41 KB). The budgets are now 172 KB
+ * and 44 KB, room for the phase and view routes (SPC-11).
+ *
+ * SPC-06: the version routes and schemas, which the History tab, the compare view and the restore dialogs call, take
+ * the own code from 166,991 to 172,783 bytes minified (gzip 42,882 to 44,111), inside the 172 KB and 44 KB budgets.
+ *
+ * SPC-13: the export, archive and import routes and schemas, which the export and import dialogs, the conflict view
+ * and the sync status call, take the own code past 172 KB minified (177,097 with the export alone; gzip 45,014). The
+ * budgets are now 184 KB and 47 KB, room for the import.
+ *
+ * SPC-11: the query of the work item views (`WorkItemQuery`, its cursor, groups, bulk edit, move, "My work") and the
+ * saved view and phase routes, which the table, board and roadmap call, take the own code past 184 KB minified
+ * (183,987 before them, 197,477 with them; gzip 46,453 and 49,997, past 47 KB). The budgets are now 200 KB and 51 KB.
+ *
+ * HND-02: the cloud run routes and schemas, which the Run in cloud dialog and the run panel call, take the own code
+ * from 197,477 to 202,903 bytes minified (gzip 49,997 to 51,284), inside those budgets.
+ *
+ * SAG-08: the agent check reports and the status proposal routes, which the findings and proposals panels call, take
+ * the own code past 200 KB minified (202,953 before them, 207,281 with them; gzip 51,297 and 52,361, past 51 KB). The
+ * budgets were then 212 KB and 53 KB, room for SAG-06's drift checks, which left the own code at 212,539 bytes
+ * minified (gzip 53,342).
+ *
+ * SPC-17: the attachment routes and schemas, which the editor's image upload, the comment composer and the item's
+ * Attachments section call, take the own code past 212 KB minified (212,539 before them, 217,139 with them; gzip 53,342
+ * and 54,537, past 53 KB). The budgets were then 220 KB and 55 KB.
+ *
+ * SAG-05: the feedback inbox, theme, link and public form routes and schemas (17 routes), which the Feedback pages and
+ * the public form call, take the own code past 220 KB minified (223,451 before them, 235,128 with them; gzip 55,842
+ * and 58,591, past 55 KB). The budgets were then 236 KB and 59 KB, room for SAG-05's attachment and Suggest themes routes
+ * (its attachment routes took the own code to 238,987 bytes minified, gzip 59,253).
+ *
+ * SPC-09: the system design document routes and schemas, which the design document pages call, take the own code past
+ * 236 KB minified (238,987 before them, 242,981 with them; gzip 59,253 and 60,230). The budgets were then 244 KB and 61 KB,
+ * the same room for SAG-05's Suggest themes routes.
+ *
+ * SAG-09: the Ask the agent routes and schemas (chats, messages, citations, proposals and the stream's events), which
+ * the chat panel calls, take the own code past 244 KB minified (245,038 before them, 251,130 with them; gzip 60,602 and
+ * 62,014, past 61 KB). The budgets were then 252 KB and 63 KB, room for the stream's event schema (SAG-09 M2).
+ *
+ * SAG-04: the automation shapes (trigger, action and restrictions, with their checks) and the 14 automation routes,
+ * which the Automations pages and the editor call, take the own code past 252 KB minified (251,130 before them,
+ * 265,933 with them; gzip 62,014 and 65,609, past 63 KB). The budgets were then 268 KB and 67 KB, which keeps the room
+ * SAG-09 left for its stream's event schema.
+ *
+ * SAG-03: the Skills Library's 16 routes and schemas (skills, versions with their scan reports, installs, settings and
+ * what desktop apps load), which the library pages and the desktop's publish and sync call, take the own code past
+ * 268 KB minified (272,839 before them, 281,222 with them; gzip 67,296 and 68,952, past 67 KB). The budgets are now
+ * 280 KB and 69 KB, room for the desktop client's binary bundle body (SAG-03 M2).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -33,7 +122,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 96 * 1024, gzipBytes: 25 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 280 * 1024, gzipBytes: 69 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -173,9 +262,24 @@ describe('browser build', () => {
     expect(internal.minifiedBytes).toBeLessThanOrEqual(BUNDLE_BUDGET.minifiedBytes)
   })
 
+  test('the connect snippets entry builds for the browser with its verification record and without zod', async () => {
+    const snippets = await build(join(SRC_DIR, 'connect-snippets.ts'))
+    console.log(`[bundle] src/connect-snippets.ts: ${snippets.minifiedBytes} bytes minified, ${snippets.gzipBytes} gzip`)
+    expect(snippets.minifiedBytes).toBeLessThanOrEqual(24 * 1024)
+    expect(snippets.text).not.toContain('ZodError')
+  })
+
   test('the package exports only browser-safe entries', () => {
     const pkg = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')) as { exports: Record<string, string>; dependencies?: Record<string, string> }
-    expect(pkg.exports).toEqual({ '.': './src/index.ts', './internal': './src/internal/index.ts', './schemas/*': './src/schemas/*.ts' })
+    // HND-01: the MCP tools' schemas are their own entry, so the web app's bundle does not carry them. HND-04: so are
+    // the coding agents' setup snippets, which only the Connect a coding agent page and the guide's test read.
+    expect(pkg.exports).toEqual({
+      '.': './src/index.ts',
+      './connect-snippets': './src/connect-snippets.ts',
+      './internal': './src/internal/index.ts',
+      './mcp-tools': './src/mcp-tools.ts',
+      './schemas/*': './src/schemas/*.ts',
+    })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])
   })
 })

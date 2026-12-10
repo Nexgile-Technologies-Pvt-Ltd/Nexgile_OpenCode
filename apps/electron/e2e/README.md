@@ -28,6 +28,11 @@ process log; in CI they are uploaded as the `playwright-report-<os>` artifact (o
   config folder (`NEXGILE_CONFIG_DIR`), Electron's user-data folder and the home
   folder all point inside it, so a test never reads or changes your own
   Nexgile Code setup and is never blocked by a copy of the app you have open.
+  It is made in the system temp folder; `test.use({ profileOutsideTemp: true })`
+  makes it outside every folder the app counts as a temp folder (`/var/tmp` on
+  Linux and macOS, `RUNNER_TEMP` or the user's folder on Windows), for tests of
+  the "outside the connected folders" prompts: the app treats its temp folders
+  as connected, so a home in one would never get them.
 - `launch()`: starts the app on that profile. Close it with `app.close()` and
   call `launch()` again to test that something survives a restart.
 

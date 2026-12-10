@@ -82,6 +82,18 @@ describe('logger', () => {
     expect(entry.headers.Authorization).toBe('[REDACTED]')
   })
 
+  test('OAuth access and refresh tokens and authorization codes (HND-06) are redacted in free text, in a redirect URI too', () => {
+    const { logger, lines } = createCapturingLogger()
+    const access = `ngat_${'A1b2'.repeat(10)}xyz`
+    const refresh = `ngrt_${'C3d4'.repeat(10)}x-_`
+    const code = `ngac_${'E5f6'.repeat(10)}abc`
+    logger.info(`token answer ${access}`, { note: `rotated ${refresh}`, target: `http://localhost:6477/callback?code=${code}&state=s`, err: new Error(`bad ${code}`) })
+    const out = lines.join('\n')
+    for (const secret of [access.slice(5), refresh.slice(5), code.slice(5)]) expect([secret, out.includes(secret)]).toEqual([secret, false])
+    expect(out).toContain('ngat_[REDACTED]')
+    expect(out).toContain('state=s')
+  })
+
   test('a real request with Authorization, Cookie and X-CSRF-Token logs none of their values', async () => {
     const t = buildTestApp()
     await t.request(`/healthz?token=abc`, {
@@ -129,6 +141,15 @@ describe('logger', () => {
     expect(redactText(`glpat-${'Ab12'.repeat(7)}.01.0w1b2c3d4`)).toBe('glpat-[REDACTED]')
     expect(redactText(`https://nexgile:gldt-${'q'.repeat(20)}@gitlab.example.com/a.git`)).not.toContain('q'.repeat(20))
     expect(redactText('id nrb_abcdef12')).toBe('id nrb_[REDACTED]')
+  })
+
+  test('the signature of a signed object storage URL is redacted; the rest of the URL stays readable (PLT-17, PLT-19)', () => {
+    const s3 = 'https://s3.example.com/b/k?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=0a1b2c3d4e5f60718293a4b5c6d7e8f9&X-Amz-Expires=900'
+    expect(redactText(`PUT ${s3} failed`)).toBe('PUT https://s3.example.com/b/k?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=[REDACTED]&X-Amz-Expires=900 failed')
+    expect(redactText('https://storage.googleapis.com/b/k?X-Goog-Expires=300&X-Goog-Signature=9f8e7d6c5b4a')).toBe('https://storage.googleapis.com/b/k?X-Goog-Expires=300&X-Goog-Signature=[REDACTED]')
+    const sas = 'https://acct.blob.core.windows.net/c/k?sv=2023-11-03&sr=b&sp=r&sig=AbC%2Bd%2F9%3D&rscd=attachment'
+    expect(redactText(`"${sas}"`)).toBe('"https://acct.blob.core.windows.net/c/k?sv=2023-11-03&sr=b&sp=r&sig=[REDACTED]&rscd=attachment"')
+    expect(redactText('sig=kept because it is not in a query string')).toBe('sig=kept because it is not in a query string')
   })
 
   test('an unserialisable field never breaks logging', () => {

@@ -1,0 +1,216 @@
+/**
+ * The spec page's repository line (SPC-13 step 6), one row per repository connected to the project: "In sync with
+ * main at abc1234" (or how many documents changed here since), "Export PR #12 open" with its link, "Repository changed
+ * since last sync" with **Import**, and **Export** and **Import** for the people allowed (`repo.export`: Editors and
+ * above; `repo.import`: Admins and Owners). **Download spec** (a zip of the spec's files at their repository paths) is
+ * there for everyone who reads the spec, with or without a repository.
+ *
+ * It reads `specs.repoStatus.get` (the database only, never GitHub) when it opens, when the page's SPC-02 project
+ * event stream says something changed (`refreshKey`; an export or import records its activity there), and after its
+ * own dialogs. It opens no event stream of its own: the browser keeps six connections to the site, and each stream
+ * holds one for as long as the page is open.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { SpecProjectDetail, SpecRepoStatus } from '@nexgile/platform-client'
+import { SecondaryButton } from '../../pages/page-parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectAllows } from '../permissions'
+import { ExportDialog } from './ExportDialog'
+import { ImportDialog } from './ImportDialog'
+import { exportRequestKeys, importsFrom, repoProblem, statusItems, type StatusItem } from './model'
+import type { RepoChoice } from './parts'
+
+/** The spec's archive (`specs.archives.spec`, read with the person's session). */
+export function specArchivePath(orgId: string, specId: string): string {
+  return `/api/v1/orgs/${encodeURIComponent(orgId)}/specs/${encodeURIComponent(specId)}/archive.zip`
+}
+
+/** The project's archive (`specs.archives.project`). */
+export function projectArchivePath(orgId: string, projectId: string): string {
+  return `/api/v1/orgs/${encodeURIComponent(orgId)}/spec-projects/${encodeURIComponent(projectId)}/archive.zip`
+}
+
+const choiceOf = (s: SpecRepoStatus): RepoChoice => ({ id: s.repositoryId, fullName: s.repository, defaultBranch: s.defaultBranch, removed: s.removed, specsRoot: s.specsRoot, provider: s.provider })
+
+function Item({ item, onImport }: { item: StatusItem; onImport: ((importId: string | null) => void) | null }) {
+  const { t } = useTranslation()
+  switch (item.kind) {
+    case 'removed':
+      return <span data-repo-status="removed">{t(item.provider === 'gitlab' ? 'specs.repo.status.removedGitLab' : 'specs.repo.status.removed')}</span>
+    case 'neverSynced':
+      return <span data-repo-status="neverSynced">{t('specs.repo.status.neverSynced')}</span>
+    case 'inSync':
+      return <span data-repo-status="inSync">{item.ref ? t('specs.repo.status.inSync', { ref: item.ref, sha: item.sha }) : t('specs.repo.status.inSyncAt', { sha: item.sha })}</span>
+    case 'changedHere':
+      return <span data-repo-status="changedHere">{t('specs.repo.status.changedHere', { count: item.count, sha: item.sha })}</span>
+    case 'exporting':
+      return <span data-repo-status="exporting">{t('specs.repo.status.exporting')}</span>
+    case 'pullRequest':
+      return (
+        <a href={item.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2" data-repo-status="pullRequest" data-pull-request={item.number}>
+          {t(exportRequestKeys(item.url).status, { number: item.number })}
+        </a>
+      )
+    case 'exportFailed':
+      return <span className="text-destructive" data-repo-status="exportFailed">{t('specs.repo.status.exportFailed', { reason: t(repoProblem({ code: item.error }).key) })}</span>
+    case 'changedThere':
+      return (
+        <span className="inline-flex flex-wrap items-center gap-2" data-repo-status="changedThere">
+          {t('specs.repo.status.changedThere', { count: item.count })}
+          {onImport && (
+            <button type="button" className="rounded border border-border px-2 py-0.5 text-label-sm hover:bg-foreground/[0.06]" onClick={() => onImport(item.importId)} data-repo-status-import="">
+              {t('specs.repo.status.import')}
+            </button>
+          )}
+        </span>
+      )
+  }
+}
+
+/** One row per repository: its name, the status items, Export and Import (unit tests render it with `react-dom/server`). */
+export function StatusRows({
+  statuses,
+  mayExport,
+  mayImport,
+  onExport,
+  onImport,
+}: {
+  statuses: readonly SpecRepoStatus[]
+  mayExport: boolean
+  mayImport: boolean
+  onExport(repositoryId: string): void
+  onImport(repositoryId: string, importId: string | null): void
+}) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {statuses.map((s) => {
+        const usable = !s.removed
+        // RUN-19: a GitLab repository is exported to only
+        const importable = mayImport && usable && importsFrom(s.provider)
+        return (
+          <div key={s.repositoryId} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-repo-row={s.repository}>
+            <span className="font-mono font-medium">{s.repository}</span>
+            {statusItems(s).map((item, i) => (
+              <Item key={i} item={item} onImport={importable ? (importId) => onImport(s.repositoryId, importId) : null} />
+            ))}
+            <span className="flex gap-1">
+              {mayExport && usable && (
+                <SecondaryButton className="h-7 px-2" onClick={() => onExport(s.repositoryId)} data-repo-export={s.repository}>
+                  {t('specs.repo.export.button')}
+                </SecondaryButton>
+              )}
+              {importable && (
+                <SecondaryButton className="h-7 px-2" onClick={() => onImport(s.repositoryId, null)} data-repo-import={s.repository}>
+                  {t('specs.repo.import.button')}
+                </SecondaryButton>
+              )}
+            </span>
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+type Dialog = { kind: 'export'; repositoryId: string } | { kind: 'import'; repositoryId: string; importId: string | null } | null
+
+export function RepoSyncStatus({
+  client,
+  orgId,
+  project,
+  spec,
+  refreshKey = 0,
+  onChanged,
+}: {
+  client: SpecsClient
+  orgId: string
+  project: Pick<SpecProjectDetail, 'id' | 'allowed'>
+  spec: { id: string; slug: string; title: string }
+  /**
+   * Changes when the page saw the project's events: the line reads its status again. The page passes it instead of
+   * this line opening its own event stream, because each stream holds one of the browser's six connections to the
+   * site (HTTP/1.1), and the spec page already has several.
+   */
+  refreshKey?: number
+  /** An import was applied: the page reads the spec again. */
+  onChanged?(): void
+}) {
+  const { t } = useTranslation()
+  const [statuses, setStatuses] = useState<SpecRepoStatus[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const round = useRef(0)
+
+  const load = useCallback(async () => {
+    const mine = ++round.current
+    try {
+      const value = await client.call('specs.repoStatus.get', { params: { orgId, specId: spec.id } })
+      if (mine !== round.current) return
+      setStatuses(value.repositories)
+      setFailed(false)
+    } catch {
+      // the line is a convenience: a failed read keeps what is shown, and says so only when nothing is
+      if (mine === round.current) setFailed(true)
+    }
+  }, [client, orgId, spec.id])
+
+  useEffect(() => {
+    void load()
+  }, [load, refreshKey])
+
+  const mayExport = projectAllows(project, 'repo.export')
+  const mayImport = projectAllows(project, 'repo.import')
+  const choices = (statuses ?? []).map(choiceOf)
+  return (
+    <section aria-label={t('specs.repo.status.label')} className="flex flex-col gap-1 text-label-sm" data-repo-sync-status={statuses ? 'ready' : failed ? 'error' : 'loading'}>
+      <StatusRows
+        statuses={statuses ?? []}
+        mayExport={mayExport}
+        mayImport={mayImport}
+        onExport={(repositoryId) => setDialog({ kind: 'export', repositoryId })}
+        onImport={(repositoryId, importId) => setDialog({ kind: 'import', repositoryId, importId })}
+      />
+      {failed && !statuses && <p className="text-foreground/70" data-repo-status-failed="">{t('specs.repo.status.unavailable')}</p>}
+      <p>
+        <a href={specArchivePath(orgId, spec.id)} download className="underline underline-offset-2" data-download-spec="">{t('specs.repo.download.spec')}</a>
+      </p>
+      {dialog?.kind === 'export' && (
+        <ExportDialog
+          client={client}
+          orgId={orgId}
+          projectId={project.id}
+          repositories={choices}
+          repositoryId={dialog.repositoryId}
+          spec={{ id: spec.id, title: spec.title }}
+          onClose={() => {
+            setDialog(null)
+            void load()
+          }}
+          onImportFirst={mayImport ? (repositoryId) => setDialog({ kind: 'import', repositoryId, importId: null }) : undefined}
+          onExported={() => void load()}
+        />
+      )}
+      {dialog?.kind === 'import' && (
+        <ImportDialog
+          client={client}
+          orgId={orgId}
+          projectId={project.id}
+          repositories={choices}
+          repositoryId={dialog.repositoryId}
+          importId={dialog.importId}
+          spec={{ slug: spec.slug, title: spec.title }}
+          onClose={() => {
+            setDialog(null)
+            void load()
+          }}
+          onApplied={() => {
+            void load()
+            onChanged?.()
+          }}
+        />
+      )}
+    </section>
+  )
+}

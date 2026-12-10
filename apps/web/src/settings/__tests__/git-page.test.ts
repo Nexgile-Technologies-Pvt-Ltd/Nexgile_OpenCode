@@ -1,0 +1,122 @@
+/**
+ * WEB-07 step 5: the Git page's rules. PLT-05's callback parameters are shown by their words (never an unknown error
+ * code as it came) and then taken out of the address; owners and admins manage installations; GitHub's address for a
+ * suspended installation comes from its repositories' host; a removal's link is only an http(s) address; refusals
+ * are worded by their code. (Moved here with the page from WEB-04's install return page.)
+ */
+import { describe, expect, test } from 'bun:test'
+import { GIT_INSTALL_ERRORS, ORG_ROLES, PlatformApiError } from '@nexgile/platform-client'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
+import { gitControls, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
+
+const words = en as Record<string, string>
+
+function apiError(status: number, code: string, details?: unknown, extra: { retryAfterSeconds?: number } = {}) {
+  return new PlatformApiError({ status, code: code as never, message: `${code} (test)`, requestId: 'req_test_1', details, ...extra })
+}
+
+describe('installReturnOf', () => {
+  test('?installed=1', () => {
+    expect(installReturnOf('?installed=1')).toEqual({ kind: 'installed' })
+  })
+
+  test("each of PLT-05's codes has its words; only already_attached names the account", () => {
+    for (const code of GIT_INSTALL_ERRORS) {
+      expect(installReturnOf(`?error=${code}&account=other-org`)).toEqual({ kind: 'error', key: INSTALL_ERROR_KEYS[code], account: code === 'already_attached' ? 'other-org' : null })
+      expect(words[INSTALL_ERROR_KEYS[code]], code).toBeString()
+    }
+    expect(words['cloud.github.installError.github_unavailable']).toBe('GitHub did not answer. Try again in a moment.')
+  })
+
+  test('anything else is the generic words, never the raw value', () => {
+    for (const value of ['', 'meteor', '<script>alert(1)</script>', 'constructor', '__proto__', 'NOT_OWNER', 'not_owner ']) {
+      const shown = installReturnOf(`?error=${encodeURIComponent(value)}`)
+      expect(shown).toEqual({ kind: 'error', key: INSTALL_ERROR_OTHER_KEY, account: null })
+    }
+    expect(words[INSTALL_ERROR_OTHER_KEY]).toBeString()
+  })
+
+  test('already_attached without an account, or with an empty one, names none; a long one is cut to 255', () => {
+    expect(installReturnOf('?error=already_attached')).toEqual({ kind: 'error', key: INSTALL_ERROR_KEYS.already_attached, account: null })
+    expect(installReturnOf('?error=already_attached&account=')).toEqual({ kind: 'error', key: INSTALL_ERROR_KEYS.already_attached, account: null })
+    const shown = installReturnOf(`?error=already_attached&account=${'a'.repeat(400)}`)
+    expect(shown.kind === 'error' && shown.account?.length).toBe(255)
+  })
+
+  test('an error wins over installed=1, and nothing (or another value) is the plain settings view', () => {
+    expect(installReturnOf('?installed=1&error=not_owner').kind).toBe('error')
+    expect(installReturnOf('')).toEqual({ kind: 'none' })
+    expect(installReturnOf('?installed=0')).toEqual({ kind: 'none' })
+    expect(installReturnOf('?installed=true')).toEqual({ kind: 'none' })
+    expect(installReturnOf('installed=1')).toEqual({ kind: 'installed' })
+  })
+})
+
+describe('withoutInstallReturn', () => {
+  test('takes out installed, error and account, keeps the rest and the fragment', () => {
+    expect(withoutInstallReturn('http://localhost:5180/o/acme/settings/git?installed=1')).toBe('/o/acme/settings/git')
+    expect(withoutInstallReturn('http://localhost:5180/o/acme/settings/git?error=already_attached&account=x&tab=2#top')).toBe('/o/acme/settings/git?tab=2#top')
+  })
+
+  test('null when there is nothing to take out (no history change)', () => {
+    expect(withoutInstallReturn('http://localhost:5180/o/acme/settings/git')).toBeNull()
+    expect(withoutInstallReturn('http://localhost:5180/o/acme/settings/git?tab=2')).toBeNull()
+  })
+})
+
+describe('who manages installations', () => {
+  test('owners and admins (git.installation.manage); editors and viewers read only', () => {
+    expect(ORG_ROLES.filter(role => gitControls(role).canManage)).toEqual(['owner', 'admin'])
+  })
+})
+
+describe('what an installation is', () => {
+  test('GitHub organisation or user account, GitLab, another host', () => {
+    expect(installationTypeKey({ provider: 'github', accountType: 'Organization' })).toBe('web.settings.git.type.githubOrganization')
+    expect(installationTypeKey({ provider: 'github', accountType: 'User' })).toBe('web.settings.git.type.githubUser')
+    expect(installationTypeKey({ provider: 'gitlab', accountType: 'group' })).toBe('web.settings.git.type.gitlab')
+    expect(installationTypeKey({ provider: 'generic', accountType: 'host' })).toBe('web.settings.git.type.generic')
+    expect(selectionKey('all')).toBe('web.settings.git.selection.all')
+    expect(selectionKey('selected')).toBe('web.settings.git.selection.selected')
+    expect(selectionKey(null)).toBeNull()
+    for (const key of ['web.settings.git.type.githubOrganization', 'web.settings.git.type.githubUser', 'web.settings.git.type.gitlab', 'web.settings.git.type.generic', 'web.settings.git.selection.all', 'web.settings.git.selection.selected']) {
+      expect(words[key], key).toBeString()
+    }
+  })
+})
+
+describe('suspendedFixUrl', () => {
+  const org = { provider: 'github' as const, accountType: 'Organization', accountLogin: 'acme dev' }
+  test("GitHub's installation settings of the account, on its repositories' host", () => {
+    expect(suspendedFixUrl(org, 'https://github.com/acme-dev/hello-world')).toBe('https://github.com/organizations/acme%20dev/settings/installations')
+    expect(suspendedFixUrl({ ...org, accountType: 'User' }, 'http://127.0.0.1:4110/someone/repo')).toBe('http://127.0.0.1:4110/settings/installations')
+  })
+
+  test('no repository, an address that is not http(s), or not GitHub: no link', () => {
+    expect(suspendedFixUrl(org, undefined)).toBeNull()
+    expect(suspendedFixUrl(org, 'javascript:alert(1)')).toBeNull()
+    expect(suspendedFixUrl(org, 'not a url')).toBeNull()
+    expect(suspendedFixUrl({ ...org, provider: 'gitlab' }, 'https://gitlab.com/a/b')).toBeNull()
+  })
+})
+
+describe('safeExternalUrl', () => {
+  test('only http(s) addresses become links', () => {
+    expect(safeExternalUrl('https://github.com/organizations/acme/settings/installations/2001')).toBe('https://github.com/organizations/acme/settings/installations/2001')
+    expect(safeExternalUrl('javascript:alert(1)')).toBeNull()
+    expect(safeExternalUrl('data:text/html,hi')).toBeNull()
+    expect(safeExternalUrl('')).toBeNull()
+  })
+})
+
+describe('gitProblem', () => {
+  test('a mistyped account login, a suspended installation, the 5-minute sync wait, a lost right', () => {
+    expect(gitProblem(apiError(400, 'confirm_mismatch'))).toEqual({ key: 'web.settings.git.confirmMismatch' })
+    expect(gitProblem(apiError(409, 'conflict', { reason: 'installation_suspended' })).key).toBe('web.settings.git.suspendedRefused')
+    const wait = gitProblem(apiError(429, 'rate_limited', { retryAfterSeconds: 240 }, { retryAfterSeconds: 240 }))
+    expect(wait.retryAfterSeconds).toBe(240)
+    expect(gitProblem(apiError(403, 'forbidden'))).toMatchObject({ key: 'web.settings.notAllowed', notAllowed: true })
+    expect(gitProblem(apiError(404, 'not_found'))).toMatchObject({ gone: true })
+    for (const key of ['web.settings.git.confirmMismatch', 'web.settings.git.suspendedRefused']) expect(words[key], key).toBeString()
+  })
+})

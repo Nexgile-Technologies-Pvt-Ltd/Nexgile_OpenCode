@@ -10,7 +10,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dockerfileProblems } from '../../../image-rules.ts'
-import { answerFor, delayMs, loadModelHandler, loadScripts, position, scriptFor, splitInto, startLoadModel, type ServedRequest } from '../model.ts'
+import { AUTO_MODE_SYSTEM_PROMPT, parseAutoModeVerdict } from '../../../../packages/shared/src/agent/auto-mode/classifier-prompt.ts'
+import { answerFor, delayMs, loadModelHandler, loadScripts, position, REVIEWER, scriptFor, splitInto, startLoadModel, type ServedRequest } from '../model.ts'
 import { parseServerArgs, refuseProduction } from '../server.ts'
 
 const scripts = loadScripts()
@@ -42,6 +43,27 @@ describe('the scripts', () => {
       ['^bash$', ['command']],
     ])
     expect(load.turns[0]!.calls[1]!.arguments.command).toContain('git status')
+  })
+
+  it('fake-phase4 (SPC-18 on staging) commits a file, pushes, opens the pull request "NEX-1: …" and reports it finished', () => {
+    const phase4 = scriptFor('fake-phase4', scripts)
+    expect(phase4.name).toBe('phase4')
+    const offered = ['bash', 'session__report_to_project']
+    const messages: Msg[] = [user('Work on NEX-1.')]
+    const answers = []
+    for (let i = 0; i < 5; i++) {
+      const { answer } = answerFor(phase4, messages, offered)
+      answers.push(answer)
+      messages.push(call(), tool())
+    }
+    expect(answers.map((a) => (a.kind === 'tool' ? a.name : 'reply'))).toEqual(['bash', 'bash', 'bash', 'session__report_to_project', 'reply'])
+    const commands = answers.slice(0, 3).map((a) => (a.kind === 'tool' ? String(a.arguments.command) : ''))
+    expect(commands[0]).toContain("git commit -qm 'NEX-1: count failed sign-ins'")
+    expect(commands[1]).toBe('git push -u origin HEAD')
+    expect(commands[2]).toContain("gh pr create --base main")
+    expect(commands[2]).toContain("--title 'NEX-1: Count failed sign-ins'")
+    expect(answers[3]).toMatchObject({ arguments: { outcome: 'finished' } })
+    expect(answers[4]).toEqual({ kind: 'reply', text: expect.stringContaining('NEX-1: Count failed sign-ins') })
   })
 
   it('chooses the script by the model id fake-<name>; any other id gets fake-load', () => {
@@ -174,10 +196,30 @@ describe('the HTTP model', () => {
     expect(served.map((s) => [s.script, s.step, s.answer])).toEqual([['load', 0, 'tool'], ['load', 4, 'reply']])
   })
 
+  it("allows Auto mode's reviewer at once, streamed or not, whichever script the model names (SPC-18)", async () => {
+    const waits: number[] = []
+    const served: ServedRequest[] = []
+    const handler = loadModelHandler({ scripts, turnSeconds: [2, 10], sleep: async (ms) => void waits.push(ms) }, served)
+    const review = (model: string, stream: boolean) =>
+      handler(new Request('http://x/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model, stream, messages: [{ role: 'system', content: AUTO_MODE_SYSTEM_PROMPT }, user('<action_under_review>git push</action_under_review>')] }) }))
+    const plain = (await (await review('fake-phase4', false)).json()) as { choices: Array<{ message: { content: string }; finish_reason: string }> }
+    expect(plain.choices[0]!.finish_reason).toBe('stop')
+    expect(parseAutoModeVerdict(plain.choices[0]!.message.content)).toMatchObject({ decision: 'allow' })
+    const streamed = await (await review('fake-load', true)).text()
+    const text = streamed.split('\n\n').filter((c) => c.startsWith('data: {')).map((c) => JSON.parse(c.slice(6)).choices[0].delta.content ?? '').join('')
+    expect(parseAutoModeVerdict(text)).toMatchObject({ decision: 'allow' })
+    expect(waits.every((ms) => ms === 0)).toBe(true)
+    expect(served.map((s) => [s.model, s.script, s.answer])).toEqual([['fake-phase4', REVIEWER, 'reply'], ['fake-load', REVIEWER, 'reply']])
+    // A thread's own request still follows its script, even with the reviewer's words in it
+    const thread = (await (await handler(new Request('http://x/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: 'fake-load', messages: [user('You review one action an AI coding agent wants to take')], tools: OFFERED.map((name) => ({ type: 'function', function: { name } })) }) }))).json()) as { choices: Array<{ finish_reason: string }> }
+    expect(thread.choices[0]!.finish_reason).toBe('tool_calls')
+    expect(served.at(-1)!.script).toBe('load')
+  })
+
   it('answers /v1/models with fake-<name>, /healthz, a non-streamed completion, and 404 or 400 otherwise', async () => {
     const model = startLoadModel({ scripts, turnSeconds: [0, 0] })
     try {
-      expect(await (await fetch(`${model.baseUrl}/models`)).json()).toEqual({ object: 'list', data: [{ id: 'fake-load', object: 'model', owned_by: 'nexgile-load' }] })
+      expect(await (await fetch(`${model.baseUrl}/models`)).json()).toEqual({ object: 'list', data: [{ id: 'fake-load', object: 'model', owned_by: 'nexgile-load' }, { id: 'fake-phase4', object: 'model', owned_by: 'nexgile-load' }] })
       expect((await fetch(model.baseUrl.replace('/v1', '/healthz'))).status).toBe(200)
       const r = await fetch(`${model.baseUrl}/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'fake-load', messages: [user('x')] }) })
       expect(((await r.json()) as { choices: unknown[] }).choices[0]).toMatchObject({ message: { role: 'assistant', content: scripts.get('load')!.turns[0]!.reply }, finish_reason: 'stop' })

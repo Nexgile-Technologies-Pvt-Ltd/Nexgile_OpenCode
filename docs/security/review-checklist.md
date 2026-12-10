@@ -19,3 +19,6 @@ Use this list for every pull request that touches authentication, authorisation,
 - A new component, trust boundary or threat is added to the [threat model](threat-model.md) (components, STRIDE row, threats table).
 - A new security-relevant folder gets its line in [`.github/CODEOWNERS`](../../.github/CODEOWNERS).
 - A new finding that cannot be fixed now is recorded as [vulnerability management](vulnerability-management.md) says.
+- A provider SDK added to `apps/platform-api`, `apps/cloud-runner` or `apps/web` `package.json`, or any new third party
+  that receives customer data, gets its row in the [subprocessor register](../privacy/subprocessors.md) (OPS-07 step 9;
+  `scripts/__tests__/subprocessors.test.ts` checks the known provider packages).

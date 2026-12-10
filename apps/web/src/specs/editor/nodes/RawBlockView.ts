@@ -1,0 +1,45 @@
+/**
+ * Markdown the spec schema does not model (`rawBlock`: HTML blocks, tables, footnotes …) and the YAML front matter of
+ * steering and product documents (`frontMatter`), shown as monospace text (SPC-03 step 2). The text goes into the page
+ * as text nodes inside `<pre><code>`, so `<script>` or an `onerror` in it is only text: nothing is parsed as HTML and
+ * nothing runs. A small label says what the block is. People edit a raw block as text; front matter only through the
+ * Front matter panel (SPC-08 step 3), so its block cannot be typed into (`front-matter-guard.ts` refuses the rest).
+ */
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
+import type { Translate } from './SpecTaskItemView'
+
+export type TextBlockKind = 'raw-block' | 'front-matter'
+
+export const TEXT_BLOCK_LABELS: Record<TextBlockKind, string> = {
+  'raw-block': 'specs.editor.rawBlock.label',
+  'front-matter': 'specs.editor.frontMatter.label',
+}
+
+export function createTextBlockView(kind: TextBlockKind, node: ProseMirrorNode, view: EditorView, t: Translate): NodeView {
+  const doc = view.dom.ownerDocument
+  const dom = doc.createElement('div')
+  dom.className = `spec-text-block spec-${kind}`
+  dom.setAttribute('data-type', kind)
+
+  const label = doc.createElement('span')
+  label.className = 'spec-text-block-label'
+  label.contentEditable = 'false'
+  label.textContent = t(TEXT_BLOCK_LABELS[kind])
+
+  // front matter is changed through its panel: the browser offers no caret in it
+  if (kind === 'front-matter') dom.contentEditable = 'false'
+
+  const pre = doc.createElement('pre')
+  pre.setAttribute('aria-label', t(TEXT_BLOCK_LABELS[kind]))
+  const code = doc.createElement('code')
+  pre.append(code)
+  dom.append(label, pre)
+
+  return {
+    dom,
+    contentDOM: code,
+    update: next => next.type === node.type,
+    ignoreMutation: (mutation: ViewMutationRecord) => mutation.type !== 'selection' && label.contains(mutation.target as globalThis.Node),
+  }
+}

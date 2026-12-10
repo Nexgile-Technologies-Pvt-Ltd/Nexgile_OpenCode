@@ -1,0 +1,198 @@
+/**
+ * WEB-17's routes (schemas: `@nexgile/platform-client` schemas/ai-settings.ts and internal/ai-settings.ts; the work:
+ * service.ts).
+ *
+ * GET    /api/v1/orgs/:orgId/ai-connections                    ai.connections.list       org.read           120 a minute per person
+ * POST   /api/v1/orgs/:orgId/ai-connections                    ai.connections.create     secret.org.manage   30 a minute per person
+ * PATCH  /api/v1/orgs/:orgId/ai-connections/:connectionId      ai.connections.update     secret.org.manage   30 a minute per person
+ * PUT    /api/v1/orgs/:orgId/ai-connections/:connectionId/key  ai.connections.rotateKey  secret.org.manage   30 a minute per person
+ * DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId      ai.connections.delete     secret.org.manage   30 a minute per person
+ * GET    /api/v1/orgs/:orgId/ai-policy                         ai.policy.get             org.read           120 a minute per person
+ * PUT    /api/v1/orgs/:orgId/ai-policy                         ai.policy.put             org.update          30 a minute per person
+ * GET    /internal/v1/runner/ai-settings                       runner.aiSettings         runner session     120 an hour per runner instance
+ *
+ * Members see every connection without key data (`keyLast4: null`); owners and admins (`secret.org.manage`) see the
+ * last four characters. Every answer is `no-store`. The service writes its own audit rows in the request's transaction.
+ *
+ * The runner route: the workspace comes from the credential; the answer is never cached and never logged (the log
+ * line has counts and the version). `ai_connection.delivered` is written once per runner instance and version
+ * (`runner_deliveries`, kind `ai_settings`) when the answer hands out at least one key, and every answer counts
+ * `org_ai_settings_deliveries_total{result}`.
+ */
+import type { ROUTES } from '@nexgile/platform-client'
+import { orgScope } from '../../authz/authorize.ts'
+import { roleAllows } from '../../authz/policy.ts'
+import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { cut } from '../identity/store.ts'
+import { runnerMeta, runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
+import { createAiSettingsMetrics } from './metrics.ts'
+import { AiSettingsService, type AiSettingsActor } from './service.ts'
+
+type Routes = typeof ROUTES
+
+const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
+const RUNNER_FETCHES: RateLimitRule = { key: 'runner', limit: 120, windowSeconds: 3600 }
+const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated) in the transaction of the change'
+
+function actorOf(ctx: RequestContext): AiSettingsActor {
+  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+}
+
+const noStore = (ctx: RequestContext) => ctx.responseHeaders.set('Cache-Control', 'no-store')
+
+export interface AiSettingsHandlerOptions {
+  /** The service (tests pass one with a lower connection limit). */
+  service?: AiSettingsService
+}
+
+export function aiSettingsHandlers(
+  deps: AppDeps,
+  options: AiSettingsHandlerOptions = {},
+): {
+  'ai.connections.list': HandlerDef<Routes['ai.connections.list']>
+  'ai.connections.create': HandlerDef<Routes['ai.connections.create']>
+  'ai.connections.update': HandlerDef<Routes['ai.connections.update']>
+  'ai.connections.rotateKey': HandlerDef<Routes['ai.connections.rotateKey']>
+  'ai.connections.delete': HandlerDef<Routes['ai.connections.delete']>
+  'ai.policy.get': HandlerDef<Routes['ai.policy.get']>
+  'ai.policy.put': HandlerDef<Routes['ai.policy.put']>
+  'runner.aiSettings': HandlerDef<Routes['runner.aiSettings']>
+} {
+  const service = options.service ?? new AiSettingsService({ keys: deps.keys, audit: deps.auditSink, now: deps.now, env: deps.config.env })
+  const metrics = createAiSettingsMetrics(deps.metrics.registry)
+
+  return {
+    'ai.connections.list': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        noStore(ctx)
+        const scope = orgScope(ctx)
+        const items = await service.list(scope.tx, roleAllows(scope.role, 'secret.org.manage'))
+        return { items, limit: service.connectionsPerOrg }
+      },
+    },
+    'ai.connections.create': {
+      authz: { action: 'secret.org.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        noStore(ctx)
+        return new WithStatus(201, { connection: await service.create(orgScope(ctx).tx, actorOf(ctx), body) })
+      },
+    },
+    'ai.connections.update': {
+      authz: { action: 'secret.org.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        noStore(ctx)
+        return { connection: await service.update(orgScope(ctx).tx, actorOf(ctx), params.connectionId, body) }
+      },
+    },
+    'ai.connections.rotateKey': {
+      authz: { action: 'secret.org.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        noStore(ctx)
+        return { connection: await service.rotateKey(orgScope(ctx).tx, actorOf(ctx), params.connectionId, body.apiKey) }
+      },
+    },
+    'ai.connections.delete': {
+      authz: { action: 'secret.org.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        await service.remove(orgScope(ctx).tx, actorOf(ctx), params.connectionId)
+        return undefined
+      },
+    },
+    'ai.policy.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        noStore(ctx)
+        return { policy: await service.getPolicy(orgScope(ctx).tx) }
+      },
+    },
+    'ai.policy.put': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        noStore(ctx)
+        return { policy: await service.putPolicy(orgScope(ctx).tx, actorOf(ctx), body) }
+      },
+    },
+    'runner.aiSettings': {
+      authz: runnerRoute,
+      rateLimit: RUNNER_FETCHES,
+      audit: { none: 'the handler writes ai_connection.delivered once per runner instance and version that hands out a key' },
+      async handle(ctx) {
+        noStore(ctx)
+        const p = runnerPrincipal(ctx)
+        const meta = runnerMeta(ctx)
+        const at = new Date(deps.now())
+        try {
+          const answer = await deps.db.withOrg(
+            p.orgId,
+            async (tx) => {
+              const ws = await tx.named('ai_settings.runner_workspace')<{ id: string }>`
+                select id from workspaces where org_id = ${tx.orgId} and id = ${p.workspaceId} and state <> 'deleted'`
+              if (ws.length === 0) throw new ApiError('not_found')
+              const out = await service.forRunner(tx, p.workspaceId)
+              // An answer without a connection hands out no key: nothing to record.
+              if (out.connectionIds.length === 0) return out.answer
+              const first = await tx.named('ai_settings.runner_delivery')<{ version: string }>`
+                insert into runner_deliveries (org_id, runner_instance_id, kind, version, delivered_at)
+                values (${tx.orgId}, ${p.runnerInstanceId}, 'ai_settings', ${String(out.answer.version)}, ${at})
+                on conflict (runner_instance_id, kind, version) do nothing
+                returning version`
+              if (first.length > 0) {
+                await deps.auditSink.record(
+                  {
+                    action: 'ai_connection.delivered',
+                    orgId: p.orgId,
+                    actor: { type: 'runner', id: p.runnerInstanceId },
+                    target: { type: 'workspace', id: p.workspaceId },
+                    outcome: 'success',
+                    details: { runner_instance_id: p.runnerInstanceId, version: out.answer.version, connection_ids: out.connectionIds.slice(0, 50), count: out.connectionIds.length },
+                    ip: meta.clientIp,
+                    userAgent: meta.userAgent,
+                    requestId: meta.requestId,
+                  },
+                  tx,
+                )
+              }
+              return out.answer
+            },
+            { name: 'ai_settings.runner' },
+          )
+          metrics.deliveries.inc({ result: 'ok' })
+          meta.log.info('Organisation AI settings delivered', {
+            event: 'org_ai_settings_delivered',
+            org_id: p.orgId,
+            workspace_id: p.workspaceId,
+            runner_instance_id: p.runnerInstanceId,
+            // `version` is the logger's own field (the service's version).
+            settings_version: answer.version,
+            connections: answer.connections.length,
+          })
+          return answer
+        } catch (err) {
+          metrics.deliveries.inc({ result: 'error' })
+          throw err
+        }
+      },
+    },
+  }
+}

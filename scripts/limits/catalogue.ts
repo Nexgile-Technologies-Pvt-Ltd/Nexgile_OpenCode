@@ -15,26 +15,55 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  AGENT_CHAT_LIMITS,
+  AI_CONNECTIONS_PER_ORG,
+  AI_POLICY_GLOB_MAX,
+  AI_POLICY_LIST_MAX,
+  APPROVAL_LIMITS,
+  ATTACHMENT_LIMITS,
+  AUTOMATION_LIMITS,
+  COMMENT_LIMITS,
   EGRESS_MAX_HOSTS,
+  FEEDBACK_ATTACHMENT_LIMITS,
+  FEEDBACK_LIMITS,
   IDLE_STOP_MINUTES_DEFAULT,
   IDLE_STOP_MINUTES_MAX,
   IDLE_STOP_MINUTES_MIN,
   SECRET_VALUE_MAX_BYTES,
+  SUGGESTION_LIMITS,
+  WORK_ITEM_LIMITS,
+  VERSION_LIMITS,
+  VIEW_LIMITS,
+  WORK_ITEM_QUERY_LIMITS,
+  REPO_SYNC_LIMITS,
+  SPEC_DOCUMENT_MAX_BYTES,
+  SPECS_SEARCH_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
+import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
+import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
+import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
 import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
+import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
+import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store.ts'
+import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
 import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/modules/gateway/relay.ts'
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
+import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
+import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
+import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
+import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
+import { CHAT_STREAMS_PER_PERSON } from '../../apps/platform-api/src/specs/agent-chat/events.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 export const LIMITS_DOC = join(ROOT, 'docs', 'cloud', 'limits.md')
@@ -77,9 +106,15 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.notificationPreferences.*', 'PLT-12'],
   ['me.objects.*', 'PLT-17'],
   ['me.apiTokens.*', 'PLT-14'],
+  ['me.oauthGrants.*', 'HND-06'],
+  ['me.delete', 'OPS-07'],
+  ['me.export.*', 'OPS-07'],
+  ['legal.*', 'OPS-14'],
   ['orgs.*', 'PLT-04'],
   ['orgs.egress.*', 'RUN-09'],
   ['orgs.apiTokens.*', 'PLT-14'],
+  ['orgs.restore', 'OPS-07'],
+  ['orgs.exports.*', 'OPS-07'],
   ['invitations.*', 'PLT-04'],
   ['secrets.*', 'PLT-09'],
   ['keys.*', 'PLT-09'],
@@ -90,9 +125,50 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['repositories.*', 'PLT-05'],
   ['workspaces.*', 'PLT-07'],
   ['workspaces.rpc', 'PLT-08'],
+  ['workspaces.codeIndex.*', 'SAG-07'],
   ['specs.*', 'SPC-01'],
   ['specs.collab.*', 'SPC-02'],
   ['specs.events.*', 'SPC-02'],
+  ['specs.suggestions.*', 'SPC-04'],
+  ['specs.projectDocs.*', 'SPC-08'],
+  ['specs.agentJobs.*', 'SAG-01'],
+  ['specs.statusProposals.*', 'SAG-08'],
+  ['specs.agentChats.*', 'SAG-09'],
+  ['specs.checks.*', 'SPC-08'],
+  ['specs.versions.*', 'SPC-06'],
+  ['specs.exports.*', 'SPC-13'],
+  ['specs.archives.*', 'SPC-13'],
+  ['specs.imports.*', 'SPC-13'],
+  ['specs.repoStatus.*', 'SPC-13'],
+  ['specs.document.checks', 'SPC-08'],
+  ['specs.traceability.*', 'SPC-08'],
+  ['specs.comments.*', 'SPC-05'],
+  ['specs.approvals.*', 'SPC-07'],
+  ['specs.phases.*', 'SPC-07'],
+  ['specs.workItems.*', 'SPC-10'],
+  ['specs.workItems.pullRequests', 'SPC-12'],
+  ['specs.workItems.groups', 'SPC-11'],
+  ['specs.workItems.bulk', 'SPC-11'],
+  ['specs.workItems.move', 'SPC-11'],
+  ['specs.workItems.myWork', 'SPC-11'],
+  ['specs.views.*', 'SPC-11'],
+  ['specs.phases.list', 'SPC-11'],
+  ['specs.phases.create', 'SPC-11'],
+  ['specs.phases.update', 'SPC-11'],
+  ['specs.phases.delete', 'SPC-11'],
+  ['specs.projects.settings', 'SPC-12'],
+  ['specs.projects.updateSettings', 'SPC-12'],
+  ['specs.repositories.rescan', 'SPC-12'],
+  ['specs.cloudRuns.*', 'HND-02'],
+  ['specs.drift.*', 'SAG-06'],
+  ['specs.knowledge.*', 'SAG-02'],
+  ['specs.search.*', 'SPC-14'],
+  ['specs.feedback.*', 'SAG-05'],
+  ['specs.themes.*', 'SAG-05'],
+  ['specs.feedbackLinks.*', 'SAG-05'],
+  ['specs.themeProposals.*', 'SAG-05'],
+  ['specs.automations.*', 'SAG-04'],
+  ['skills.library.*', 'SAG-03'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -101,9 +177,18 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.*', 'PLT-15'],
   ['fileTransfers.*', 'WEB-14'],
   ['runner.fileTransfers.*', 'WEB-14'],
+  ['sourceSignIns.*', 'WEB-16'],
+  ['runner.sourceSignIns.*', 'WEB-16'],
+  ['ai.*', 'WEB-17'],
+  ['runner.aiSettings', 'WEB-17'],
+  ['runner.librarySkills.*', 'SAG-03'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
   ['billing.*', 'PLT-16'],
+  ['sso.*', 'PLT-18'],
+  ['oauth.*', 'HND-06'],
+  ['mcp.*', 'HND-01'],
+  ['ops.*', 'OPS-10'],
 ]
 
 /** The issue that owns a route, or null when no entry of ROUTE_OWNERS matches. */
@@ -121,15 +206,7 @@ export function routeOwner(id: string): string | null {
 
 /** The limits later issues add, with their owners (OPS-13 step 1's list). */
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
-  { what: 'Suggestions waiting for review in one document', variables: ['SPECS_MAX_PENDING_SUGGESTIONS'], owner: 'SPC-04' },
-  { what: 'Versions kept of one document', variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'], owner: 'SPC-06' },
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
-  { what: 'The project agent: runs, turns and tool calls', variables: ['SPECS_AGENT_*'], owner: 'SAG-01' },
-  { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
-  { what: 'Project knowledge: files, bytes and indexing', variables: ['KNOWLEDGE_*'], owner: 'SAG-02' },
-  { what: 'Feedback on specs', variables: ['FEEDBACK_*'], owner: 'SAG-05' },
-  { what: 'MCP calls from the desktop app, per person and per organisation', variables: ['MCP_*_PER_HOUR_*'], owner: 'HND-01' },
-  { what: 'Hand-off runs from the desktop app to Nexgile Cloud', variables: ['HND_CLOUD_RUN*'], owner: 'HND-02' },
 ]
 
 /** True when `name` is one of `patterns` (a name, or a prefix with `*`, which may also stand inside the name). */
@@ -166,6 +243,9 @@ const KEY_NAMES: Record<CountedKey, string> = {
   global: 'all callers together',
   workspace: 'workspace',
   installation: 'GitHub installation',
+  domain: 'domain',
+  client: 'OAuth client',
+  repository: 'repository',
 }
 
 const code = (s: string) => `\`${s}\``
@@ -258,8 +338,9 @@ function requestArea(c: PlatformConfig, routes: readonly RouteLimits[]): LimitAr
     title: 'Requests and the edge',
     intro:
       'The load balancer or WAF in front of platform-api (OPS-02\'s `api-service` module, its `edge` output) refuses ' +
-      'before platform-api sees the request; in staging only, OPS-08\'s load-test addresses are let past the rate ' +
-      'limit. See [capacity-and-cost.md](capacity-and-cost.md).',
+      'before platform-api sees the request; in staging only, OPS-08\'s load-test addresses, and the penetration ' +
+      'testers\' addresses during their window (OPS-15), are let past the rate limit. See ' +
+      '[capacity-and-cost.md](capacity-and-cost.md).',
     limits: [
       { what: 'Requests to any path', key: 'IP address', limit: withVariable(num(edge.perMinute), 'edge_rate_limit_per_minute'), window: '1 min', over: '429 from the edge', owner: 'OPS-13' },
       { what: 'A request body, at the edge', key: 'request', limit: withVariable(`${num(edge.maxBodyMb)} MB`, 'edge_max_body_mb'), window: '—', over: '413 from the edge', owner: 'OPS-13' },
@@ -276,8 +357,8 @@ function requestArea(c: PlatformConfig, routes: readonly RouteLimits[]): LimitAr
 const PLAN_LIMITS: Readonly<Record<Exclude<LimitKey, 'members.max' | 'workspaces.max' | 'runners.running.max' | 'storage.bytes.max'>, { what: string; over: string }>> = {
   'runner.resource_classes': { what: 'Resource classes a workspace may use', over: 'create, start and wake refused' },
   'runner.seconds.monthly': { what: 'Runner seconds', over: 'starts and wakes refused from 100 %; running workspaces stopped past the grace' },
-  'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: 'running workspaces stopped past the grace; agent jobs refused once SAG-01 wires it' },
-  'specs.agent_jobs.daily': { what: 'Specs agent jobs', over: 'refused once SAG-01 wires it' },
+  'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: "running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`)" },
+  'specs.agent_jobs.daily': { what: 'Specs agent jobs', over: 'new agent jobs refused' },
   'api_tokens.service.max': { what: 'Active service tokens', over: 'refused once PLT-14 wires it' },
   'quota.grace_percent': { what: 'How far past 100 % a monthly limit goes before running workspaces stop', over: 'running workspaces stop 10 min after the final notice' },
 }
@@ -313,6 +394,36 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
     limits: [
       { what: 'A session, from its sign-in', key: 'session', limit: withVariable(duration(c.identity.sessionMaxDays * 86_400), 'PLATFORM_SESSION_MAX_DAYS'), window: '—', over: '401 `unauthenticated`: sign in again', owner: 'PLT-03', variables: ['PLATFORM_SESSION_MAX_DAYS'] },
       { what: 'A session without use', key: 'session', limit: withVariable(duration(c.identity.sessionIdleDays * 86_400), 'PLATFORM_SESSION_IDLE_DAYS'), window: '—', over: '401 `unauthenticated`: sign in again', owner: 'PLT-03' },
+      {
+        what: 'An OAuth access token of an app signed in as the person ([oauth.md](oauth.md))',
+        key: 'token',
+        limit: withVariable(duration(c.oauth.accessTokenTtlSeconds), 'OAUTH_ACCESS_TOKEN_TTL_SECONDS'),
+        window: '—',
+        over: '401 `invalid_token`: the app refreshes it',
+        owner: 'HND-06',
+        variables: ['OAUTH_ACCESS_TOKEN_TTL_SECONDS'],
+      },
+      { what: 'An OAuth refresh token without use', key: 'token', limit: withVariable(duration(c.oauth.refreshIdleDays * 86_400), 'OAUTH_REFRESH_IDLE_DAYS'), window: '—', over: '400 `invalid_grant`: the app signs in again', owner: 'HND-06', variables: ['OAUTH_REFRESH_IDLE_DAYS'] },
+      {
+        what: "An app's OAuth sign-in, from its code exchange, refreshes included",
+        key: 'sign-in',
+        limit: withVariable(duration(c.oauth.refreshAbsoluteDays * 86_400), 'OAUTH_REFRESH_ABSOLUTE_DAYS'),
+        window: '—',
+        over: '400 `invalid_grant`: the app signs in again',
+        owner: 'HND-06',
+        variables: ['OAUTH_REFRESH_ABSOLUTE_DAYS'],
+      },
+      { what: 'An OAuth authorization request waiting for the person', key: 'request', limit: duration(OAUTH_REQUEST_TTL_SECONDS), window: '—', over: 'the consent page says the request is gone', owner: 'HND-06' },
+      { what: 'An OAuth authorization code', key: 'code', limit: `${duration(OAUTH_CODE_TTL_SECONDS)}, used once`, window: '—', over: '400 `invalid_grant`; a second use also ends the tokens the first gave', owner: 'HND-06' },
+      { what: 'Apps signed in as one person (live OAuth grants)', key: 'person', limit: num(MAX_LIVE_GRANTS), window: 'at once', over: 'the grant used least recently is revoked (`grant_limit`)', owner: 'HND-06' },
+      {
+        what: 'Refused OAuth bearer tokens from one address',
+        key: 'IP address',
+        limit: num(OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE),
+        window: '1 min',
+        over: "the address's next OAuth bearer requests answer 429 `rate_limited` with `Retry-After`",
+        owner: 'HND-06',
+      },
       { what: 'Organisations a person created and belongs to', key: 'person', limit: withVariable(num(c.orgs.maxOrgsPerUser), 'PLATFORM_MAX_ORGS_PER_USER'), window: 'at once', over: quota('orgs_per_user'), owner: 'PLT-04', variables: ['PLATFORM_MAX_ORGS_PER_USER'] },
       { what: 'Members and open invitations (`members.max`)', key: 'organisation', limit: withVariable(num(c.orgs.defaultMaxMembers), 'PLATFORM_DEFAULT_MAX_MEMBERS'), window: 'at once', over: quota('members'), owner: 'PLT-04, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_MEMBERS'] },
       { what: 'Workspaces (`workspaces.max`)', key: 'organisation', limit: withVariable(num(c.runners.maxWorkspaces), 'PLATFORM_DEFAULT_MAX_WORKSPACES'), window: 'at once', over: planQuota('workspaces.max'), owner: 'PLT-07, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_WORKSPACES'] },
@@ -329,6 +440,22 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       { what: 'Repositories of one workspace', key: 'workspace', limit: num(WORKSPACE_REPOSITORIES_MAX), window: '—', over: '400 `validation_failed`', owner: 'PLT-07' },
       { what: 'Hosts on the egress allow list', key: 'organisation', limit: num(EGRESS_MAX_HOSTS), window: '—', over: '400 `validation_failed`', owner: 'RUN-09' },
       { what: 'The value of one secret', key: 'secret', limit: bytes(SECRET_VALUE_MAX_BYTES), window: '—', over: '400 `validation_failed`', owner: 'PLT-09' },
+      {
+        what: 'Shared AI connections ([organisation-ai.md](organisation-ai.md))',
+        key: 'organisation',
+        limit: num(AI_CONNECTIONS_PER_ORG),
+        window: '—',
+        over: "402 `quota_exceeded` with `details.limit: 'ai_connections_per_org'`",
+        owner: 'WEB-17',
+      },
+      {
+        what: 'Entries of an allowed-models or allowed-MCP-servers list',
+        key: 'organisation',
+        limit: `${num(AI_POLICY_LIST_MAX)}, each at most ${num(AI_POLICY_GLOB_MAX)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'WEB-17',
+      },
     ],
   }
 }
@@ -389,6 +516,22 @@ function runnerArea(c: PlatformConfig): LimitArea {
       },
       { what: 'Wakes for GitHub events', key: 'workspace', limit: '1', window: duration(GITHUB_WAKE_WINDOW_SECONDS), over: 'later events in the window wake nothing', owner: 'PLT-15' },
       { what: 'Clients of one runner', key: 'runner', limit: withVariable(num(DEFAULT_MAX_CLIENTS), 'NEXGILE_RUNNER_MAX_CLIENTS'), window: 'at once', over: 'one more is closed with 4008', owner: 'RUN-01' },
+      {
+        what: 'Source sign-ins waiting for the provider ([sources.md](sources.md))',
+        key: 'workspace',
+        limit: num(SOURCE_SIGN_INS_PENDING_PER_WORKSPACE),
+        window: 'at once',
+        over: 'the runner\'s record answers 429 `rate_limited` (`too_many_pending`); the sign-in is cancelled and the tab says to try again',
+        owner: 'WEB-16',
+      },
+      {
+        what: 'A source sign-in link',
+        key: 'sign-in',
+        limit: `${duration(SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS)}, used once`,
+        window: '—',
+        over: 'the callback sends the person to `/oauth/done?result=expired`',
+        owner: 'WEB-16',
+      },
       ...classes,
     ],
   }
@@ -465,7 +608,8 @@ function specsArea(c: PlatformConfig): LimitArea {
     title: 'Specs',
     intro:
       'SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of ' +
-      '`specs.collab.ticket`); later SPC issues add theirs (see the last table).',
+      '`specs.collab.ticket`), suggestions (SPC-04), agent jobs (SAG-01), cloud runs of work items (HND-02) and knowledge files (SAG-02); later SPC ' +
+      'and SAG issues add theirs (see the last table).',
     limits: [
       row('Projects not archived', 'organisation', num(s.maxProjectsPerOrg), 'SPECS_MAX_PROJECTS_PER_ORG', 'projects_per_org'),
       row('Members', 'project', num(s.maxMembersPerProject), 'SPECS_MAX_MEMBERS_PER_PROJECT', 'members_per_project'),
@@ -473,6 +617,151 @@ function specsArea(c: PlatformConfig): LimitArea {
       row('Documents', 'project', num(s.maxDocumentsPerProject), 'SPECS_MAX_DOCUMENTS_PER_PROJECT', 'documents_per_project'),
       row('The Markdown of one document', 'document', bytes(s.maxDocumentBytes), 'SPECS_MAX_DOCUMENT_BYTES', 'document_bytes'),
       row('A spec title', 'spec', `${num(s.maxTitleChars)} characters`, 'SPECS_MAX_TITLE_CHARS', 'title_chars'),
+      { what: 'Suggestions waiting for a decision', key: 'document', limit: withVariable(num(s.maxPendingSuggestions), 'SPECS_MAX_PENDING_SUGGESTIONS'), window: '—', over: reached('pending_suggestions'), owner: 'SPC-04', variables: ['SPECS_MAX_PENDING_SUGGESTIONS'] },
+      { what: 'Suggestions created by one API token or MCP client', key: 'token or MCP client', limit: num(SUGGESTION_LIMITS.programPerMinute), window: '1 min', over: '429 `rate_limited` with `Retry-After`', owner: 'SPC-04' },
+      {
+        what: 'Suggestions from one agent run, automation, MCP client or API token',
+        key: 'source and document',
+        limit: num(SUGGESTION_LIMITS.perSourceHourly),
+        window: '1 h',
+        over: '429 `suggestions_paused` with `Retry-After` until the oldest is an hour old; the people who may decide are told once',
+        owner: 'SPC-04',
+      },
+      { what: 'Suggestions decided at once', key: 'request', limit: num(SUGGESTION_LIMITS.bulkMax), window: '—', over: '400 `validation_failed`', owner: 'SPC-04' },
+      { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
+      { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
+      {
+        what: 'The Markdown of one product, steering or system design document',
+        key: 'document',
+        limit: bytes(MAX_PROJECT_DOC_BYTES),
+        window: '—',
+        over: 'co-editing refuses growth (the socket closes with 4413) and the stored Markdown stays at the last text within the limit',
+        owner: 'SPC-08',
+      },
+      {
+        what: 'One run of the checks (`specs.checks.get`, `specs.document.checks`, `specs.traceability.get`)',
+        key: 'request',
+        limit: `${num(CHECKS_RUN_TIMEOUT_MS / 1000)} s`,
+        window: '—',
+        over: `the run is stopped: 503 \`unavailable\` with \`Retry-After: ${CHECKS_RETRY_AFTER_SECONDS}\`, nothing kept (alert \`SpecsChecksStopped\`)`,
+        owner: 'SPC-08',
+      },
+      { what: 'Runs of the checks waiting for a thread', key: 'platform-api instance', limit: num(CHECKS_MAX_QUEUED), window: 'at once', over: `503 \`unavailable\` with \`Retry-After: ${CHECKS_RETRY_AFTER_SECONDS}\``, owner: 'SPC-08' },
+      { what: 'Findings the checks list', key: 'request', limit: num(MAX_SPEC_CHECK_FINDINGS), window: '—', over: 'the rest are counted in `omitted`', owner: 'SPC-08' },
+      ...agentRows(c),
+      ...mcpRows(c),
+      ...cloudRunRows(c),
+      ...knowledgeRows(c),
+      ...feedbackRows(c),
+      ...automationRows(c),
+      {
+        what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
+        key: 'request',
+        limit: `${num(SPECS_SEARCH_LIMITS.queryChars)} characters, ${num(SPECS_SEARCH_LIMITS.pageMax)} results a page, ${num(SPECS_SEARCH_LIMITS.pages)} pages`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'SPC-14',
+      },
+      {
+        what: 'One search statement',
+        key: 'request',
+        limit: `${num(SPECS_SEARCH_LIMITS.timeoutMs / 1000)} s`,
+        window: '—',
+        over: '503 `unavailable` with `Retry-After: 5` (`details.reason`: `search_timeout`)',
+        owner: 'SPC-14',
+      },
+      { what: 'Comments written (new threads and replies)', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-05' },
+      { what: 'Comment threads', key: 'document', limit: num(COMMENT_LIMITS.threadsPerDocument), window: '—', over: reached('threads_per_document'), owner: 'SPC-05' },
+      { what: 'Comments', key: 'comment thread', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_thread'), owner: 'SPC-05' },
+      { what: 'One comment', key: 'comment', limit: `${num(COMMENT_LIMITS.bodyChars)} characters, ${num(COMMENT_LIMITS.mentionsPerComment)} mentions`, window: '—', over: '400 `validation_failed` (characters), 422 `too_many_mentions`', owner: 'SPC-05' },
+      { what: 'Editing a comment', key: 'comment', limit: `${num(COMMENT_LIMITS.editDays)} days after it was written`, window: '—', over: '403 `edit_window_closed`', owner: 'SPC-05' },
+      { what: 'Review requests', key: 'phase of a spec', limit: '1', window: `${num(APPROVAL_LIMITS.reviewRequestMinutes)} min`, over: RATE_LIMITED, owner: 'SPC-07' },
+      { what: 'People asked in one review request', key: 'review request', limit: num(APPROVAL_LIMITS.reviewRequestPeople), window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      {
+        what: 'Approvals a phase needs (`required`)',
+        key: 'spec',
+        limit: `${num(APPROVAL_LIMITS.requiredMin)} to ${num(APPROVAL_LIMITS.requiredMax)}`,
+        window: '—',
+        over: '400 `validation_failed`; more than the people who may approve: 422 `not_enough_approvers`',
+        owner: 'SPC-07',
+      },
+      { what: 'People named in an approval policy (`approvers`)', key: 'spec', limit: num(APPROVAL_LIMITS.approvers), window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      { what: 'Approval note', key: 'approval', limit: `${num(APPROVAL_LIMITS.noteChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      { what: 'Reopen reason', key: 'reopen', limit: `${num(APPROVAL_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      { what: 'Work items', key: 'spec project', limit: num(WORK_ITEM_LIMITS.itemsPerProject), window: '—', over: reached('work_items_per_project'), owner: 'SPC-10' },
+      { what: 'Items a work item waits for', key: 'work item', limit: num(WORK_ITEM_LIMITS.dependenciesPerItem), window: '—', over: reached('dependencies_per_item'), owner: 'SPC-10' },
+      { what: 'Pull requests and threads linked to a work item', key: 'work item', limit: num(WORK_ITEM_LIMITS.linksPerItem), window: '—', over: reached('links_per_item'), owner: 'SPC-10' },
+      { what: 'Work item labels', key: 'spec project', limit: num(WORK_ITEM_LIMITS.labelsPerProject), window: '—', over: reached('labels_per_project'), owner: 'SPC-10' },
+      {
+        what: 'One work item',
+        key: 'work item',
+        limit: `title ${num(WORK_ITEM_LIMITS.titleChars)} characters, each description section ${bytes(WORK_ITEM_LIMITS.sectionBytes)}, ${num(WORK_ITEM_LIMITS.acceptanceLines)} acceptance lines, ${num(WORK_ITEM_LIMITS.labelsPerItem)} labels, Blocked reason ${num(WORK_ITEM_LIMITS.blockedReasonChars)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'SPC-10',
+      },
+      { what: 'Work item comments', key: 'work item', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_item'), owner: 'SPC-10' },
+      {
+        what: 'One work item query (list, groups, "My work")',
+        key: 'request',
+        limit: `${num(WORK_ITEM_QUERY_LIMITS.pageMax)} items a page (${num(WORK_ITEM_QUERY_LIMITS.pageDefault)} by default), ${num(WORK_ITEM_QUERY_LIMITS.valuesPerFilter)} values a filter, ${num(WORK_ITEM_QUERY_LIMITS.sortKeys)} sort keys, a cursor of ${num(WORK_ITEM_QUERY_LIMITS.cursorChars)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'SPC-11',
+      },
+      { what: 'Groups one count answers', key: 'request', limit: '1,000 people, phases or labels (the largest)', window: '—', over: '`truncated: true`', owner: 'SPC-11' },
+      { what: 'Items one bulk edit changes', key: 'request', limit: num(WORK_ITEM_QUERY_LIMITS.bulkItems), window: '—', over: '400 `validation_failed`', owner: 'SPC-11' },
+      { what: 'Personal saved views', key: 'person and spec project (or "My work")', limit: num(VIEW_LIMITS.personalPerProject), window: '—', over: reached('saved_views_per_person'), owner: 'SPC-11' },
+      { what: 'Shared saved views', key: 'spec project', limit: num(VIEW_LIMITS.sharedPerProject), window: '—', over: reached('shared_views_per_project'), owner: 'SPC-11' },
+      { what: 'Phases', key: 'spec project', limit: num(VIEW_LIMITS.phasesPerProject), window: '—', over: reached('phases_per_project'), owner: 'SPC-11' },
+      { what: 'A saved view or a phase', key: 'view or phase', limit: `name ${num(VIEW_LIMITS.nameChars)} characters; a view's query and layout 16 KB each, ${num(VIEW_LIMITS.columns)} columns`, window: '—', over: '400 `validation_failed`', owner: 'SPC-11' },
+      { what: 'Work item comments written', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-10' },
+      { what: 'Work item brief (`?include=brief`)', key: 'work item', limit: `${bytes(WORK_ITEM_LIMITS.briefBytes)}; ${num(WORK_ITEM_LIMITS.briefSectionMs / 1000)} s per added section`, window: '—', over: 'the text is cut with a note; a slower or failing section is left out and logged', owner: 'SPC-10' },
+      { what: 'Version names (naming the current state, naming or renaming a version)', key: 'person', limit: num(VERSION_LIMITS.namesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'Version compares', key: 'person', limit: num(VERSION_LIMITS.comparesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'Version restores (a document, or a spec to a point in time)', key: 'person', limit: num(VERSION_LIMITS.restoresPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'A version name', key: 'version', limit: `${num(VERSION_LIMITS.nameChars)} characters, unique in its document`, window: '—', over: '400 `validation_failed`; 409 `name_taken`', owner: 'SPC-06' },
+      { what: 'Exports to a repository', key: 'spec project', limit: num(REPO_SYNC_LIMITS.exportsPerHour), window: '1 hour', over: '429 `rate_limited` (`details.limit`: `exports_per_hour`) with `Retry-After`', owner: 'SPC-13' },
+      { what: 'Running exports', key: 'spec project and repository', limit: '1', window: 'at once', over: '409 `export_running` with the running export and who started it', owner: 'SPC-13' },
+      {
+        what: 'One export, or one archive',
+        key: 'export',
+        limit: `${num(REPO_SYNC_LIMITS.specsPerTransfer)} specs, ${num(REPO_SYNC_LIMITS.filesPerTransfer)} files, paths of ${num(REPO_SYNC_LIMITS.pathChars)} characters`,
+        window: '—',
+        over: `${reached('specs_per_export')} or ${code('files_per_export')}`,
+        owner: 'SPC-13',
+      },
+      { what: 'One archive (zip)', key: 'archive', limit: bytes(REPO_SYNC_LIMITS.archiveBytes), window: '—', over: reached('archive_bytes'), owner: 'SPC-13' },
+      { what: 'The images of one export or archive', key: 'export', limit: `${bytes(ASSET_LIMITS.exportBytes)} in all (each image at most ${bytes(ATTACHMENT_LIMITS.maxBytes)})`, window: '—', over: reached('export_asset_bytes'), owner: 'SPC-17' },
+      { what: 'An export left running', key: 'export', limit: `${num(REPO_SYNC_LIMITS.abandonedAfterMinutes)} minutes after its last step`, window: 'the next export, or the hourly sweep', over: '`failed` with `error: abandoned`, which frees the project and repository', owner: 'SPC-13' },
+      { what: 'Import previews from a repository', key: 'spec project', limit: num(REPO_SYNC_LIMITS.importsPerHour), window: '1 hour', over: '429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After`', owner: 'SPC-13' },
+      { what: 'Applying an import', key: 'spec project and repository', limit: '1', window: 'at once, and none while an export runs', over: '409 `export_running` (`details.reason`: `import_running` for another apply)', owner: 'SPC-13' },
+      {
+        what: 'One import',
+        key: 'import',
+        limit: `${num(REPO_SYNC_LIMITS.specsPerTransfer)} specs, ${num(REPO_SYNC_LIMITS.filesPerTransfer)} files, ${bytes(REPO_SYNC_LIMITS.importTextBytes)} of text`,
+        window: '—',
+        over: `422 ${code('import_too_large')} (${code('details.limit')}: ${code('specs_per_import')}, ${code('files_per_import')} or ${code('import_text_bytes')})`,
+        owner: 'SPC-13',
+      },
+      { what: 'One file of an import', key: 'file', limit: bytes(SPEC_DOCUMENT_MAX_BYTES), window: '—', over: 'listed as `refused` (`too_large`) and never read', owner: 'SPC-13' },
+      {
+        what: 'Images added in the repository, one import',
+        key: 'import',
+        limit: `${num(ASSET_LIMITS.importFiles)} images and ${bytes(ASSET_LIMITS.importBytes)}; each at most ${bytes(ATTACHMENT_LIMITS.maxBytes)}, ${num(ATTACHMENT_LIMITS.imagesPerDocument)} a document`,
+        window: '—',
+        over: 'listed as `refused` (`asset_limit_reached`, `asset_too_large`) and never read',
+        owner: 'SPC-17',
+      },
+      {
+        what: 'Versions of a document',
+        key: 'document',
+        limit: withVariable(num(c.specsVersions.maxPerDocument), 'SPECS_MAX_VERSIONS_PER_DOCUMENT'),
+        window: 'hourly retention job',
+        over: `the oldest unnamed automatic versions are deleted first; past ${num(c.specsVersions.keepAllDays)} days one is kept per hour, past ${num(c.specsVersions.keepHourlyDays)} days one per day`,
+        owner: 'SPC-06',
+        variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'],
+      },
       collab('Co-editing connections', 'document', num(k.maxConnectionsPerDocument), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing connections', 'person', num(k.maxConnectionsPerPerson), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing messages', 'connection', num(k.messagesPerSecond), 'SPECS_COLLAB_MESSAGES_PER_SECOND', '1 s', `the socket closes with 4429 once its burst (${num(k.messagesBurst)}, \`SPECS_COLLAB_MESSAGES_BURST\`) is spent`),
@@ -483,6 +772,176 @@ function specsArea(c: PlatformConfig): LimitArea {
       collab('Offline edits sent without asking', 'person', `${num(k.offlineMaxDays)} days`, 'SPECS_COLLAB_OFFLINE_MAX_DAYS', '—', 'older offline edits wait for the person to send or discard them'),
     ],
   }
+}
+
+/** HND-01's Specs MCP endpoint (`POST /mcp`): the person's requests across apps, and each app's (OAuth grant's) tool calls. */
+function mcpRows(c: PlatformConfig): Limit[] {
+  const m = c.mcp
+  const row = (what: string, key: string, value: number, variable: string): Limit => ({ what, key, limit: withVariable(num(value), variable), window: '1 hour', over: RATE_LIMITED, owner: 'HND-01', variables: [variable] })
+  return [
+    row('MCP requests (`POST /mcp`), every app together', 'person', m.callsPerHourPerUser, 'MCP_CALLS_PER_HOUR_PER_USER'),
+    row('MCP tool calls of one app', 'OAuth grant', m.callsPerHourPerGrant, 'MCP_CALLS_PER_HOUR_PER_GRANT'),
+    row('MCP tool calls that change something (status, links, comments, suggestions) of one app', 'OAuth grant', m.writesPerHourPerGrant, 'MCP_WRITES_PER_HOUR_PER_GRANT'),
+  ]
+}
+
+/** HND-02's cloud runs of work items: each refusal of the person's hour, active runs and the day's budget is counted in `handoff_budget_refusals_total{limit}`. */
+function cloudRunRows(c: PlatformConfig): Limit[] {
+  const h = c.handoff
+  const usd = (n: number) => `${n.toFixed(2)} USD`
+  const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'HND-02', variables: [variable] })
+  return [
+    row("A cloud run's budget when the request names none", 'run', usd(h.defaultBudgetUsd), 'HND_CLOUD_RUN_DEFAULT_BUDGET_USD', '—', 'the runner stops the thread at it: the run ends `stopped` / `budget_reached`'),
+    row("A cloud run's budget", 'run', usd(h.maxBudgetUsd), 'HND_CLOUD_RUN_MAX_BUDGET_USD', '—', '422 `budget_invalid` (`details.max`)'),
+    row('Cloud runs a person starts', 'person', num(h.personRunsPerHour), 'HND_CLOUD_RUNS_PER_PERSON_PER_HOUR', '1 h', RATE_LIMITED),
+    row('Cloud runs not final', 'organisation', num(h.activePerOrg), 'HND_CLOUD_RUNS_ACTIVE_PER_ORG', 'at once', '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.active_runs`)'),
+    row(
+      'Cost of cloud runs (spent by runs that finished today, plus the budget of each run not final)',
+      'organisation',
+      usd(h.orgDailyBudgetUsd),
+      'HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD',
+      '1 day (UTC)',
+      '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`)',
+    ),
+    { what: 'Cloud runs not final', key: 'work item', limit: '1', window: 'at once', over: '409 `run_active`, naming who started it', owner: 'HND-02' },
+  ]
+}
+
+/** SAG-02's knowledge files: the limits of an upload, of the converter, and of what is kept. */
+function knowledgeRows(c: PlatformConfig): Limit[] {
+  const k = c.knowledge
+  const failed = (reason: string) => `the file ends \`failed\` / ${code(reason)} (it stays downloadable)`
+  const reachedAt = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
+  const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'SAG-02', variables: [variable] })
+  return [
+    row('One knowledge file', 'file', bytes(k.fileMaxBytes), 'KNOWLEDGE_FILE_MAX_BYTES', '—', '413 `payload_too_large`'),
+    row('Knowledge files not deleted', 'project (and the organisation\'s own files)', num(k.projectMaxFiles), 'KNOWLEDGE_PROJECT_MAX_FILES', '—', reachedAt('knowledge_project_files')),
+    row('Bytes of knowledge files, every version', 'organisation', bytes(k.orgMaxBytes), 'KNOWLEDGE_ORG_MAX_BYTES', '—', reachedAt('knowledge_org_bytes')),
+    row('Versions kept of one knowledge file', 'file', num(k.versionsKept), 'KNOWLEDGE_VERSIONS_KEPT', '—', 'the oldest go first, never version 1 or the current one'),
+    row('Converting one knowledge file', 'file', duration(k.extractTimeoutMs / 1000), 'KNOWLEDGE_EXTRACT_TIMEOUT_MS', '—', failed('timeout')),
+    row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
+    row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
+    row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
+  ]
+}
+
+/** SAG-05's feedback: the fields of an item, the public form's day, and how long an outsider's name and email stay. */
+function feedbackRows(c: PlatformConfig): Limit[] {
+  const f = FEEDBACK_LIMITS
+  const invalid = '422 `invalid_feedback` naming the field; nothing is stored'
+  return [
+    { what: "A feedback item's title and text", key: 'item', limit: `${num(f.titleChars)} and ${num(f.bodyChars)} characters`, window: '—', over: invalid, owner: 'SAG-05' },
+    { what: "A feedback item's metadata (flat: text, numbers and true or false)", key: 'item', limit: bytes(f.metadataBytes), window: '—', over: invalid, owner: 'SAG-05' },
+    { what: "A public form sender's name and email", key: 'item', limit: `${num(f.nameChars)} and ${num(f.emailChars)} characters`, window: '—', over: invalid, owner: 'SAG-05' },
+    {
+      what: 'Items one public feedback form takes',
+      key: 'spec project',
+      limit: num(FORM_ITEMS_PER_DAY),
+      window: '1 day (UTC)',
+      over: '429 `rate_limited` with `Retry-After` until midnight UTC; API, MCP and member intake go on',
+      owner: 'SAG-05',
+    },
+    {
+      what: 'Files of one feedback item (screenshots, logs, PDFs; not refused)',
+      key: 'item',
+      limit: num(FEEDBACK_ATTACHMENT_LIMITS.perItem),
+      window: '—',
+      over: '422 `limit_reached` (`details.limit: attachments_per_feedback_item`)',
+      owner: 'SAG-05',
+    },
+    {
+      what: 'Adding files to feedback one sent (later: someone who triages the project)',
+      key: 'item',
+      limit: `${num(FEEDBACK_ATTACHMENT_LIMITS.submitterWindowHours)} hour after sending it`,
+      window: '—',
+      over: '403 `forbidden`',
+      owner: 'SAG-05',
+    },
+    {
+      what: "An outsider's name and email on a feedback item",
+      key: 'item',
+      limit: withVariable(`${num(c.feedback.submitterRetentionDays)} days`, 'FEEDBACK_SUBMITTER_RETENTION_DAYS'),
+      window: '—',
+      over: 'the daily `feedback.retention` job removes them; the item stays',
+      owner: 'SAG-05',
+      variables: ['FEEDBACK_SUBMITTER_RETENTION_DAYS'],
+    },
+  ]
+}
+
+/** SAG-04's automations: how many a project has, what one may ask for, and the runs of an automation and of an organisation. */
+function automationRows(c: PlatformConfig): Limit[] {
+  const a = c.automations
+  const L = AUTOMATION_LIMITS
+  const invalid = '400 `validation_failed` naming the field'
+  const skipped = (reason: string) => `the run is \`skipped\` / ${code(reason)}`
+  return [
+    {
+      what: 'Automations',
+      key: 'spec project',
+      limit: withVariable(num(a.projectMax), 'AUTOMATION_PROJECT_MAX'),
+      window: '—',
+      over: '422 `limit_reached` (`details.limit`: `automations_per_project`)',
+      owner: 'SAG-04',
+      variables: ['AUTOMATION_PROJECT_MAX'],
+    },
+    { what: "An automation's name", key: 'automation', limit: `${num(L.nameChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A cloud task's prompt, an agent job's instruction", key: 'automation', limit: `${num(L.promptChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A webhook's body template", key: 'automation', limit: bytes(L.bodyTemplateBytes), window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A webhook's headers, and its allowed hosts", key: 'automation', limit: `${num(L.webhookHeaders)} and ${num(L.webhookHosts)}`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A code push trigger's branch globs", key: 'automation', limit: `${num(L.branches)} of ${num(L.branchChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: 'Cost of one run (`maxCostUsdPerRun`)', key: 'automation', limit: "above 0, at most SAG-01's cost of one agent job", window: '—', over: invalid, owner: 'SAG-04' },
+    { what: 'Runs that start (`maxRunsPerDay`; 24 unless set)', key: 'automation', limit: `1 to ${num(L.maxRunsPerDay)}`, window: '1 day (UTC)', over: skipped('daily_limit'), owner: 'SAG-04' },
+    {
+      what: "Runs that start, all the organisation's automations together",
+      key: 'organisation',
+      limit: withVariable(num(a.orgRunsPerHour), 'AUTOMATION_ORG_RUNS_PER_HOUR'),
+      window: '1 h',
+      over: skipped('org_hourly_limit'),
+      owner: 'SAG-04',
+      variables: ['AUTOMATION_ORG_RUNS_PER_HOUR'],
+    },
+    { what: 'Depth of a chain of automations (work of one automation firing another)', key: 'run', limit: `${num(L.maxChainDepth)}`, window: '—', over: skipped('loop_guard'), owner: 'SAG-04' },
+    { what: 'Refusals in a row (a cost limit, an action its run-as person may not take)', key: 'automation', limit: num(L.failuresToPause), window: '—', over: 'the automation is paused `failing`; its creator, run-as person and the project\'s admins are told', owner: 'SAG-04' },
+  ]
+}
+
+/** SAG-01's agent jobs: each refusal is counted in `specs_agent_limit_refusals_total{limit}`. */
+function agentRows(c: PlatformConfig): Limit[] {
+  const a = c.specsAgent
+  const usd = (n: number) => `${n.toFixed(2)} USD`
+  const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'SAG-01', variables: [variable] })
+  return [
+    row("An agent job's model cost", 'job', usd(a.jobMaxCostUsd), 'SPECS_AGENT_JOB_MAX_COST_USD', '—', 'the runner stops the turn; the job ends `failed` / `cost_limit`'),
+    row('An agent job without an answer', 'job', duration(a.jobTimeoutMs / 1000), 'SPECS_AGENT_JOB_TIMEOUT_MS', '—', 'the job ends `failed` / `timeout` (or `lost` 60 s later when its instance restarted)'),
+    row('Cost of agent jobs (finished, plus the cap of each job not final)', 'organisation', usd(a.orgDailyCostUsd), 'SPECS_AGENT_ORG_DAILY_COST_USD', '1 day (UTC)', '402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`)'),
+    row('Agent jobs running', 'organisation', num(a.orgConcurrentJobs), 'SPECS_AGENT_ORG_CONCURRENT_JOBS', 'at once', 'the next job stays `queued` and is looked at again 10 s later'),
+    row('Agent jobs a person starts', 'person', num(a.personJobsPerHour), 'SPECS_AGENT_PERSON_JOBS_PER_HOUR', '1 h', "429 `rate_limited` with `Retry-After`; an automation's jobs do not count"),
+    { what: 'Agent jobs not final', key: 'document', limit: '1', window: 'at once', over: '409 `job_running`, naming who started it', owner: 'SAG-01' },
+    // SAG-09's Ask the agent (the daily cost is the organisation's agent cost above: a streaming answer reserves its cap)
+    { what: "An Ask the agent answer's model cost (reserved in the day's agent cost while it streams)", key: 'answer', limit: withVariable(usd(a.chatMaxCostUsd), 'SPECS_AGENT_CHAT_MAX_COST_USD'), window: '—', over: 'the runner stops the turn; the answer ends `failed` / `cost_limit`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_MAX_COST_USD'] },
+    { what: 'An Ask the agent answer', key: 'answer', limit: withVariable(duration(a.chatTimeoutMs / 1000), 'SPECS_AGENT_CHAT_TIMEOUT_MS'), window: '—', over: 'the answer ends `failed` / `timeout`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TIMEOUT_MS'] },
+    { what: 'Ask the agent answers a person asks for (deleted chats count)', key: 'person and organisation', limit: withVariable(num(a.chatTurnsPerPersonPerDay), 'SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'), window: '1 day (UTC)', over: '429 `rate_limited` with `Retry-After` (the next UTC midnight)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'] },
+    { what: 'Ask the agent answers streaming', key: 'chat', limit: '1', window: 'at once', over: '409 `turn_in_progress`', owner: 'SAG-09' },
+    { what: 'Ask the agent answer streams open', key: 'person, per instance', limit: num(CHAT_STREAMS_PER_PERSON), window: 'at once', over: '429 `rate_limited` (`details.limit`: `agent_chat_streams`)', owner: 'SAG-09' },
+    { what: 'Messages of an Ask the agent chat (questions and answers)', key: 'chat', limit: num(AGENT_CHAT_LIMITS.messagesPerChat), window: '—', over: '409 `chat_full`: start a new chat', owner: 'SAG-09' },
+    { what: 'A question to Ask the agent', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.messageChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SAG-09' },
+    { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
+    // SAG-08's agent checks
+    { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
+    { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },
+    // SAG-06's drift checks on pull requests
+    {
+      what: 'Drift checks a repository starts (a re-run on GitHub does not count again)',
+      key: 'repository',
+      limit: withVariable(num(c.drift.perRepositoryPerHour), 'DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR'),
+      window: '1 h',
+      over: 'the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts',
+      owner: 'SAG-06',
+      variables: ['DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR'],
+    },
+    { what: 'Drift checks', key: 'pull request head commit', limit: '1', window: '—', over: 'a second delivery for the same commit adds nothing; a newer commit cancels the older check', owner: 'SAG-06' },
+  ]
 }
 
 /** Every area of the page, in its order. */

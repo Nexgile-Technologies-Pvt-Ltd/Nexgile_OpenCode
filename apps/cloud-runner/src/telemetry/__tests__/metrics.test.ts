@@ -62,11 +62,13 @@ describe('the catalogue', () => {
       'runner_process_resident_bytes', 'runner_heap_used_bytes', 'runner_event_loop_lag_seconds', 'runner_cgroup_memory_bytes', 'runner_oom_kills_total',
       'runner_disk_used_ratio', 'runner_log_lines_dropped_total', 'runner_telemetry_dropped_total', 'runner_unhandled_rejections_total', 'runner_usage_events_dropped_total',
       'runner_github_token_refresh_total', 'runner_git_credential_requests_total', 'runner_clone_seconds', 'runner_clone_total',
+      'runner_gitlab_requests_total', 'runner_gitlab_request_seconds',
       'runner_volume_claim_total', 'runner_data_key_fetch_seconds', 'runner_credentials_locked',
       'runner_browser_calls_total', 'runner_browser_call_seconds', 'runner_browser_crashes_total', 'runner_browser_live_sessions', 'runner_browser_refused_total',
       'runner_egress_decisions_total', 'runner_egress_bytes_total', 'runner_egress_open_tunnels',
       'runner_busy', 'runner_idle_stop_total', 'runner_auto_resume_total', 'runner_schedule_missed_total', 'runner_wake_seconds', 'runner_heartbeat_failures_total',
       'runner_browser_watchers', 'runner_browser_frames_sent_total', 'runner_browser_frames_dropped_total', 'runner_browser_input_total', 'runner_browser_takeovers_total',
+      'runner_browser_secret_types_total', 'runner_browser_signin_restores_total', 'runner_browser_recordings_total',
       'runner_terminals', 'runner_terminal_output_dropped_bytes_total', 'runner_dev_servers_started_total', 'runner_pty_host_restarts_total',
     ]) expect(names).toContain(name)
   })
@@ -267,10 +269,43 @@ describe('the events earlier issues log, as their metrics', () => {
   }
 
   it('maps only events that have a metric', () => {
-    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'lsp.server_state', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'volume.claim'])
+    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'code_index.refresh', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'gitlab.request', 'lsp.server_state', 'org_ai_settings.apply', 'org_ai_settings.restore', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'runner.features', 'runner.handshake', 'source.signin', 'trust.record_mismatch', 'volume.claim'])
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
+  it('WEB-17 runner_org_ai_settings_apply_total{result} and runner_org_ai_settings_version', () => {
+    const ok = counted('org_ai_settings.apply', { result: 'ok', settings_version: 7, previous: 6 })
+    expect([ok.value('runner_org_ai_settings_apply_total', { result: 'ok' }), ok.value('runner_org_ai_settings_version')]).toEqual([1, 7])
+    // A failed apply is counted and leaves the version gauge alone
+    const failed = counted('org_ai_settings.apply', { result: 'failed', settings_version: 8, previous: 7, error: 'x' })
+    expect([failed.value('runner_org_ai_settings_apply_total', { result: 'failed' }), failed.value('runner_org_ai_settings_version')]).toEqual([1, undefined])
+    expect(counted('org_ai_settings.apply', { result: 'somewhere/else' }).value('runner_org_ai_settings_apply_total', { result: 'other' })).toBe(1)
+    // A restart sets the gauge to the kept version before any fetch
+    expect(counted('org_ai_settings.restore', { settings_version: 4, connections: 1 }).value('runner_org_ai_settings_version')).toBe(4)
+  })
+  it('WEB-16 runner_source_oauth_total{step,result}', () => {
+    expect(counted('source.signin', { step: 'start', sourceSlug: 'docs', flowId: 'f-1', result: 'recorded', sub: randomUUID() }).value('runner_source_oauth_total', { step: 'start', result: 'recorded' })).toBe(1)
+    expect(counted('source.signin', { step: 'complete', sourceSlug: 'docs', flowId: 'f-1', result: 'token_exchange_failed', providerError: 'invalid_grant' }).value('runner_source_oauth_total', { step: 'complete', result: 'token_exchange_failed' })).toBe(1)
+    // A step outside the two is other, never a free text
+    expect(counted('source.signin', { step: 'somewhere/else', result: 'ok' }).value('runner_source_oauth_total', { step: 'other', result: 'ok' })).toBe(1)
+  })
+  it('OPS-04 runner_handshakes_total{result,reason} from RUN-01\'s runner.handshake lines', () => {
+    expect(counted('runner.handshake', { result: 'refused', reason: 'signature', kid: 'unknown', ms: 1 }).value('runner_handshakes_total', { result: 'refused', reason: 'signature' })).toBe(1)
+    expect(counted('runner.handshake', { result: 'refused', reason: 'issuer', ms: 1 }).value('runner_handshakes_total', { result: 'refused', reason: 'issuer' })).toBe(1)
+    // An accepted handshake has no reason; its subject never becomes a label
+    const ok = counted('runner.handshake', { result: 'accepted', kind: 'person', sub: randomUUID(), jti: randomUUID(), ms: 2 })
+    expect(ok.value('runner_handshakes_total', { result: 'accepted', reason: 'none' })).toBe(1)
+    expect(counted('runner.handshake', { result: 'refused', reason: 'made/up' }).value('runner_handshakes_total', { result: 'refused', reason: 'other' })).toBe(1)
+  })
+  it('OPS-04 runner_trust_record_mismatches_total{reason} from RUN-05\'s trust.record_mismatch lines', () => {
+    expect(counted('trust.record_mismatch', { file: 'cloud-trust.json', reason: 'unreadable', effect: 'x' }).value('runner_trust_record_mismatches_total', { reason: 'unreadable' })).toBe(1)
+    expect(counted('trust.record_mismatch', { repository: 'acme/app', path: '/data/w', had: 'x', effect: 'y' }).value('runner_trust_record_mismatches_total', { reason: 'mismatch' })).toBe(1)
+  })
+  it('OPS-04 runner_tasks_start_off from runner.features (the missed-schedule alert waits while the switch is off)', () => {
+    expect(counted('runner.features', { disabled: ['cloud.browser_tool', 'cloud.tasks.start'], before: [] }).value('runner_tasks_start_off')).toBe(1)
+    expect(counted('runner.features', { disabled: [], before: ['cloud.tasks.start'] }).value('runner_tasks_start_off')).toBe(0)
+    expect(counted('runner.features', { disabled: ['cloud.browser_tool'], before: [] }).value('runner_tasks_start_off')).toBe(0)
+  })
   it('RUN-10 runner_rpc_refused_total{code}', () => {
     expect(counted('rpc.refused', { channel: 'x:y', code: 'FORBIDDEN_ROLE', sub: randomUUID() }).value('runner_rpc_refused_total', { code: 'FORBIDDEN_ROLE' })).toBe(1)
   })
@@ -285,6 +320,15 @@ describe('the events earlier issues log, as their metrics', () => {
     expect(m.value('runner_clone_total', { result: 'ok' })).toBe(1)
     expect(m.value('runner_clone_seconds')).toBe(1)
     expect(counted('github.checkout', { action: 'fetch', result: 'ok', seconds: 1 }).value('runner_clone_total', { result: 'ok' })).toBeUndefined()
+  })
+  it('RUN-19 runner_gitlab_requests_total{op,result} and runner_gitlab_request_seconds (every try)', () => {
+    const m = counted('gitlab.request', { op: 'current_user', host: 'gitlab.example.com', status: 200, seconds: 0.2, attempt: 1, result: 'ok' })
+    expect(m.value('runner_gitlab_requests_total', { op: 'current_user', result: 'ok' })).toBe(1)
+    expect(m.value('runner_gitlab_request_seconds')).toBe(1)
+    expect(counted('gitlab.request', { op: 'merge', status: 429, seconds: 0.1, attempt: 2, result: 'rate_limited' }).value('runner_gitlab_requests_total', { op: 'merge', result: 'rate_limited' })).toBe(1)
+    // A result outside the list is other; an operation name that is not a code is other too, never a path
+    expect(counted('gitlab.request', { op: 'merge', status: 418, result: 'teapot' }).value('runner_gitlab_requests_total', { op: 'merge', result: 'other' })).toBe(1)
+    expect(counted('gitlab.request', { op: '/projects/acme%2Fapi', status: 200, result: 'ok' }).value('runner_gitlab_requests_total', { op: 'other', result: 'ok' })).toBe(1)
   })
   it('RUN-07 runner_dev_servers_started_total{result}', () => {
     for (const result of ['started', 'reused', 'refused', 'error']) {

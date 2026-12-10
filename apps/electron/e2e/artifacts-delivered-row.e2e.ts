@@ -21,6 +21,7 @@ import { lastMessageRole, lastUserText, offeredToolName, allMessagesText, startF
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { useExistingFolder } from './support/new-project'
 import { formatViolations, scanAccessibility } from './support/axe'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -144,6 +145,7 @@ test('a thread report lists what it delivered, and each file opens inside the ap
   await window.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
 
   const input = window.getByTestId('project-chat-input')
   await input.fill('Write up the quarter, please.')

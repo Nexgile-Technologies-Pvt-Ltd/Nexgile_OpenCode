@@ -16,12 +16,56 @@ export {
   NAVIGATION_TIMEOUT_MS,
   NO_WINDOW_MESSAGE,
   PAGE_PARK_AFTER_MS,
-  RECORDING_NOT_AVAILABLE,
   RESIZE_LIMITS,
   SWEEP_INTERVAL_MS,
   SWITCH_CHECK_INTERVAL_MS,
-  TEST_ACCOUNTS_NOT_AVAILABLE,
 } from './manager'
+export {
+  type BrowserSecretStore,
+  notInCloudError,
+  NOTHING_TYPED,
+  projectEnvMissingError,
+  redactingLog,
+  secretNotSetError,
+  secretsLockedError,
+  slashKeyError,
+  type SecretTypedEvent,
+  type SecretTypeResult,
+  STORED_BROWSER_SECRETS,
+  TestAccounts,
+  TYPED_VALUES_KEPT,
+} from './secrets'
+export {
+  BrowserRecordings,
+  type BrowserRecordingEvent,
+  type BrowserRecordingResultCode,
+  describeRecording,
+  GIF_MAX,
+  openRecorderPage,
+  type RecorderPage,
+  recordingClock,
+  recordingFileName,
+  RECORDING_LIMITS,
+  recordingRunningError,
+  type RecordingHost,
+  stoppedOnItsOwn,
+  VIDEO_MAX,
+} from './recording'
+export { BrowserTracing, type BrowserTraceLog, type SavedTrace, TRACE_KEPT, TRACE_SHOT_MAX, type TracingHost } from './tracing'
+export {
+  type BrowserSignInAction,
+  exportSignIn,
+  FILE_NOT_APPROVED,
+  NOT_ON_ENVIRONMENT,
+  nothingToSave,
+  productionNeverSaved,
+  RESTORED_STORAGE_MARK,
+  restoreStorageScript,
+  type SavedSignInState,
+  SignIns,
+  type SignInStore,
+  STORED_SIGN_INS,
+} from './sign-ins'
 export {
   type BrowserLocalAnswer,
   type BrowserNetwork,
@@ -46,7 +90,7 @@ export {
   instrumentBrowserManager,
   percentile,
 } from './metrics'
-export { CHROMIUM_IDLE_CLOSE_MS, ChromiumHost, type ChromiumHostOptions, type ChromiumLauncher, CRASH_LOOP, CrashLoopError, keepBunChildPipes } from './chromium'
+export { bundledChromiumVersion, CHROMIUM_IDLE_CLOSE_MS, ChromiumHost, type ChromiumHostOptions, type ChromiumLauncher, CRASH_LOOP, CrashLoopError, keepBunChildPipes } from './chromium'
 export { checkUploadPaths, RUNNER_FILE_DIRS, type UploadRules } from './uploads'
 export { DEFAULT_VIEWPORT, mainProfileFile, PROFILE_SAVE_INTERVAL_MS, profilesRoot, WORKSPACE_PROFILE } from './profiles'
 export { SCREENSHOT_MAX } from './screenshots'
@@ -93,3 +137,4 @@ export {
   printHtmlToPdf,
   type VisualExportHost,
 } from './export-host'
+export { pageWorkflowContents, type PageWorkflowContents, WORKFLOW_WORLD_PREFIX } from './workflow-contents'

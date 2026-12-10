@@ -1,0 +1,139 @@
+/**
+ * SPC-09 steps 4 and 5 in the web app: a picked path becomes a relative link from the document's own file; Ctrl+Alt+K
+ * opens the picker; the dialog without a repository says how to get one; the link statuses in the editor ("Not on
+ * main at …", "New file" in Modules and Files, a file mark); unsafe addresses are never links (AC12) in the editor,
+ * the Links tab, "Linked from" and the Design page.
+ */
+import { describe, expect, test } from 'bun:test'
+import { EditorState } from '@tiptap/pm/state'
+import { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { N, parseSpecMarkdown, serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
+import type { DocumentLink } from '@nexgile/platform-client'
+import { render } from '../../__tests__/fixtures'
+import { LinkPickerDialog, linkPickerKeysPlugin } from '../CodeLinkPicker'
+import { DesignLists } from '../DesignPage'
+import { linkRanges } from '../LinkStatusDecorations'
+import { LinkAddress } from '../LinksPanel'
+import { checkSentence, linkBadge, linkMarkdown, opensAsLink, relativeLink } from '../links-model'
+
+const docOf = (markdown: string, kind: SpecDocumentKind) => ProseMirrorNode.fromJSON(specSchema(kind), parseSpecMarkdown(markdown, kind).doc)
+
+describe('relative links', () => {
+  test('from the document\'s own file, as the repository and GitHub read them', () => {
+    expect(relativeLink('.nexgile/steering/design-billing.md', 'src/billing/invoice.ts')).toBe('../../src/billing/invoice.ts')
+    expect(relativeLink('.nexgile/specs/demo/design.md', '.nexgile/specs/demo/tasks.md')).toBe('tasks.md')
+    expect(relativeLink('.nexgile/specs/demo/design.md', '.nexgile/steering/design-billing.md')).toBe('../../steering/design-billing.md')
+    expect(relativeLink('docs/a.md', 'docs')).toBe('.')
+    expect(relativeLink('docs/x/a.md', 'docs')).toBe('..')
+    expect(relativeLink('README.md', 'src/a.ts')).toBe('src/a.ts')
+    // without a file (no repository): from the root
+    expect(relativeLink(null, 'src/a.ts')).toBe('/src/a.ts')
+    // characters a Markdown address cannot hold are encoded (the service decodes them)
+    expect(relativeLink('a.md', 'my dir/file (1).ts')).toBe('my%20dir/file%20%281%29.ts')
+    expect(linkMarkdown('.nexgile/steering/design-x.md', 'src/[x].ts')).toBe('[\\[x\\].ts](../../src/%5Bx%5D.ts)')
+  })
+})
+
+describe('Ctrl+Alt+K', () => {
+  const press = (init: Partial<KeyboardEvent>, editable = true) => {
+    let opened = 0
+    const plugin = linkPickerKeysPlugin('doc-1', () => opened++)
+    const handled = plugin.props.handleKeyDown!.call(plugin, { editable } as never, { key: 'k', code: 'KeyK', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...init } as KeyboardEvent)
+    return { handled, opened }
+  }
+  test('Ctrl+Alt+K and Cmd+Option+K open the picker (Option changes the key on a Mac: the code is read)', () => {
+    expect(press({ ctrlKey: true, altKey: true })).toEqual({ handled: true, opened: 1 })
+    expect(press({ metaKey: true, altKey: true, key: '˚' })).toEqual({ handled: true, opened: 1 })
+    expect(press({ ctrlKey: true })).toEqual({ handled: false, opened: 0 })
+    expect(press({ ctrlKey: true, altKey: true, shiftKey: true })).toEqual({ handled: false, opened: 0 })
+    expect(press({ ctrlKey: true, altKey: true }, false)).toEqual({ handled: false, opened: 0 })
+  })
+})
+
+describe('the picker dialog', () => {
+  const props = { orgId: 'o', projectId: 'p', documentId: 'd', filePath: '.nexgile/steering/design-x.md', onChoose() {}, onClose() {} }
+  test('code without a repository says to connect one; with one, a labelled search box', () => {
+    expect(render(<LinkPickerDialog {...props} mode="code" repositoryId={null} />)).toContain('data-link-picker-no-repository')
+    const html = render(<LinkPickerDialog {...props} mode="code" repositoryId="r" />)
+    expect(html).toContain('role="combobox"')
+    expect(html).toContain('Search the repository&#x27;s files and folders')
+    expect(render(<LinkPickerDialog {...props} mode="design" repositoryId={null} />)).toContain('Search the system design documents')
+  })
+})
+
+describe('link statuses in the editor', () => {
+  const link = (href: string, status: DocumentLink['status'], sha = 'abc1234def0000000000000000000000000000ab'): Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha'> & { href: string } => ({ href, kind: 'code', status, checkedCommitSha: sha })
+  test('found: a file mark; missing: "Not on main at <commit>", or "New file" under Modules and Files', () => {
+    expect(linkBadge(link('a', 'ok'), false)).toEqual({ kind: 'ok' })
+    expect(linkBadge(link('a', 'missing'), false)).toEqual({ kind: 'notOnMain', sha: 'abc1234' })
+    expect(linkBadge(link('a', 'missing'), true)).toEqual({ kind: 'newFile' })
+    expect(linkBadge(link('a', 'unchecked'), true)).toBeNull()
+    expect(linkBadge({ ...link('a', 'ok'), kind: 'external' }, false)).toBeNull()
+  })
+
+  test('the ranges of links know the section they are in (Modules and Files of a feature design)', () => {
+    const md = ['# Design Document: Billing', '', '## Overview', '', 'See [a](../../src/a.ts).', '', '## Modules and Files', '', '- [new](../../src/new.ts) is added', '- **[bold](../../src/b.ts)**', ''].join('\n')
+    const ranges = linkRanges(docOf(md, 'design'), 'design')
+    expect(ranges.map(r => [r.href, r.inModulesAndFiles])).toEqual([
+      ['../../src/a.ts', false],
+      ['../../src/new.ts', true],
+      ['../../src/b.ts', true],
+    ])
+    // a system design document has no Modules and Files rule
+    expect(linkRanges(docOf(md, 'system_design'), 'system_design').every(r => !r.inModulesAndFiles)).toBe(true)
+  })
+
+  test('the check\'s state as a sentence: paused, suspended, removed, failed, checked', () => {
+    const base = { repositoryId: 'r', checkedAt: null, commitSha: null, attemptedAt: null, nextCheckAt: null, error: null, paused: false }
+    expect(checkSentence({ ...base, paused: true }).key).toBe('specs.designDocs.check.paused')
+    expect(checkSentence({ ...base, error: 'installation_suspended' }).key).toBe('specs.designDocs.check.suspended')
+    expect(checkSentence({ ...base, error: 'installation_removed' }).key).toBe('specs.designDocs.check.removed')
+    expect(checkSentence({ ...base, error: 'github_unavailable' }).key).toBe('specs.designDocs.check.failed')
+    expect(checkSentence({ ...base, checkedAt: '2026-12-03T10:00:00.000Z', commitSha: 'f'.repeat(40) })).toEqual({ key: 'specs.designDocs.check.checked', values: { sha: 'fffffff' } })
+  })
+})
+
+describe('unsafe addresses are text (AC12)', () => {
+  const md = '# Auth\n\n[a](javascript:alert(1)) and [b](data:text/html,x) and [c](https://example.com/x)\n'
+  test('in the editor: drawn as text (never an <a>), no status, and the stored Markdown keeps them as written', () => {
+    const doc = docOf(md, 'system_design')
+    const drawn: Array<[string, string]> = []
+    doc.descendants(node => {
+      for (const m of node.marks) {
+        if (m.type.name !== N.link) continue
+        const out = m.type.spec.toDOM!(m, true) as unknown as [string, ...unknown[]]
+        drawn.push([String(m.attrs.href), out[0]])
+      }
+    })
+    expect(drawn).toEqual([
+      ['javascript:alert(1)', 'span'],
+      ['data:text/html,x', 'span'],
+      ['https://example.com/x', 'a'],
+    ])
+    expect(linkRanges(doc, 'system_design').map(r => r.href)).toEqual(['https://example.com/x'])
+    expect(serializeSpecDoc(doc)).toBe(md)
+    expect(opensAsLink('javascript:alert(1)')).toBe(false)
+    expect(opensAsLink('data:text/html,x')).toBe(false)
+  })
+
+  test('in the Links tab, "Linked from" and on the Design page: text, never an <a>', () => {
+    for (const href of ['javascript:alert(1)', 'data:text/html,x']) {
+      const html = render(<LinkAddress link={{ kind: 'external', href }} />)
+      expect(html).not.toContain('<a')
+      expect(html).toContain('data-link-text')
+    }
+    expect(render(<LinkAddress link={{ kind: 'external', href: 'https://example.com/x' }} />)).toContain('rel="noopener noreferrer nofollow"')
+    const page = render(
+      <DesignLists
+        orgSlug="acme"
+        projectKey="NEX"
+        orgId="o"
+        client={{ call: async () => ({}) } as never}
+        items={[{ id: '00000000-0000-4000-8000-000000000001', projectId: 'p', name: 'auth', title: 'Auth service', scope: 'service', exportPath: '.nexgile/steering/design-auth.md', repositoryId: null, revision: 1, links: { code: 1, document: 0, external: 2, ok: 1, missing: 0, outsideRepo: 0, unchecked: 2 }, checkedAt: null, createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z' }]}
+      />,
+    )
+    expect(page).toContain('data-design-scope="service"')
+    expect(page).toContain('href="/o/acme/specs/NEX/design/auth"')
+    expect(page).not.toContain('javascript:')
+  })
+})

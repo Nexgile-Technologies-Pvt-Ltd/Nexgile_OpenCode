@@ -1,0 +1,68 @@
+/**
+ * WEB-15 step 1: the account area's tabs. One array (`ACCOUNT_TABS`) later issues add to; `/account` and
+ * `/account/profile` are the profile; an unknown tab is not found; the API tokens tab shows only while
+ * platform-client's ROUTES has PLT-14's `me.apiTokens.list`, and Connected apps while it has HND-06's `me.oauthGrants.list`.
+ */
+import { describe, expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { ROUTES } from '@nexgile/platform-client'
+import { ACCOUNT_TABS, accountTabOf, accountTabPath, hasRoute, visibleAccountTabs, type AccountTab } from '../AccountLayout'
+
+describe('ACCOUNT_TABS', () => {
+  test("profile, notifications, api-tokens, HND-06's connected-apps and OPS-07's privacy, each with its label key and page", () => {
+    expect(ACCOUNT_TABS.map(tab => [tab.id, tab.labelKey])).toEqual([
+      ['profile', 'web.account.tabs.profile'],
+      ['notifications', 'web.account.tabs.notifications'],
+      ['api-tokens', 'web.account.tabs.apiTokens'],
+      ['connected-apps', 'web.account.tabs.connectedApps'],
+      ['privacy', 'web.account.tabs.privacy'],
+    ])
+    for (const tab of ACCOUNT_TABS) expect(typeof tab.load).toBe('function')
+  })
+
+  test('/account and /account/profile are the profile; an unknown tab is not found', () => {
+    expect(accountTabOf(undefined)?.id).toBe('profile')
+    expect(accountTabOf('')?.id).toBe('profile')
+    expect(accountTabOf('profile')?.id).toBe('profile')
+    expect(accountTabOf('notifications')?.id).toBe('notifications')
+    expect(accountTabOf('security')).toBeNull()
+    expect(accountTabOf('../inbox')).toBeNull()
+    expect([accountTabPath('profile'), accountTabPath('api-tokens')]).toEqual(['/account', '/account/api-tokens'])
+  })
+
+  test("the API tokens tab follows PLT-14's route ids: with them it shows, without them it is not found", () => {
+    expect(hasRoute('me.apiTokens.list')).toBe(true)
+    expect(accountTabOf('api-tokens')?.id).toBe('api-tokens')
+    const withoutPlt14 = Object.fromEntries(Object.entries(ROUTES).filter(([id]) => !id.startsWith('me.apiTokens.')))
+    expect(hasRoute('me.apiTokens.list', withoutPlt14)).toBe(false)
+    const tabs: AccountTab[] = ACCOUNT_TABS.map(tab => (tab.id === 'api-tokens' ? { ...tab, available: () => hasRoute('me.apiTokens.list', withoutPlt14) } : tab))
+    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'connected-apps', 'privacy'])
+    expect(accountTabOf('api-tokens', tabs)).toBeNull()
+  })
+
+  test("the Connected apps tab follows HND-06's route ids (/account/connected-apps)", () => {
+    expect(hasRoute('me.oauthGrants.list')).toBe(true)
+    expect(accountTabOf('connected-apps')?.id).toBe('connected-apps')
+    expect(accountTabPath('connected-apps')).toBe('/account/connected-apps')
+    const withoutHnd06 = Object.fromEntries(Object.entries(ROUTES).filter(([id]) => !id.startsWith('me.oauthGrants.')))
+    const tabs: AccountTab[] = ACCOUNT_TABS.map(tab => (tab.id === 'connected-apps' ? { ...tab, available: () => hasRoute('me.oauthGrants.list', withoutHnd06) } : tab))
+    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'api-tokens', 'privacy'])
+    expect(accountTabOf('connected-apps', tabs)).toBeNull()
+  })
+
+  // Vite serves src/ as its root and answers an address without an extension with the module of that name, so a file
+  // src/account/connected-apps.ts would answer a reload of /account/connected-apps with its source in development
+  test('no module in src/account has the name of a tab, so a reload of the tab is the page in development', () => {
+    const dir = join(import.meta.dir, '..')
+    for (const tab of ACCOUNT_TABS) {
+      for (const ext of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.json']) expect(existsSync(join(dir, `${tab.id}${ext}`))).toBe(false)
+      expect(existsSync(join(dir, tab.id, 'index.ts'))).toBe(false)
+    }
+  })
+
+  test('a tab another issue adds is one entry', () => {
+    const tabs: AccountTab[] = [...ACCOUNT_TABS, { id: 'security', labelKey: 'web.account.tabs.security', load: async () => ({ default: () => null }) }]
+    expect(accountTabOf('security', tabs)?.id).toBe('security')
+  })
+})

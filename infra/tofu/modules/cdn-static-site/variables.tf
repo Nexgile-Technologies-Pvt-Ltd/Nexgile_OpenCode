@@ -37,6 +37,18 @@ variable "bucket_name" {
   }
 }
 
+variable "origin" {
+  description = "Where the CDN reads the bucket: object-storage's cdn_origins[bucket], the origin's host name and, where the CDN reaches it over a private connection (Azure Front Door's Private Link), the resource that connection targets. Google Cloud's load balancer names the bucket by bucket_name instead."
+  type = object({
+    host                   = string
+    private_link_target_id = optional(string, "")
+  })
+  validation {
+    condition     = can(regex("^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$", var.origin.host))
+    error_message = "origin.host is a host name (object-storage's cdn_origins), without a scheme, port or path."
+  }
+}
+
 variable "host_name" {
   description = "Host name the CDN answers on: app.<domain> or app.staging.<domain>, or frames.<frames domain>."
   type        = string
@@ -71,6 +83,49 @@ variable "api_origin_url" {
   validation {
     condition     = var.api_origin_url == null || can(regex("^https://[a-z0-9.-]+(:[0-9]+)?/?$", var.api_origin_url))
     error_message = "api_origin_url must be an https:// origin."
+  }
+}
+
+variable "api_load_balancer" {
+  description = "api-service's load_balancer output ({ id }), where the CDN reaches the API's load balancer from inside the network rather than over the internet (on AWS, a CloudFront VPC origin to the internal load balancer). Null: api_origin_url is reached over the internet. An object, so the plan knows one is given while its id does not exist yet."
+  type = object({
+    id = string
+  })
+  default = null
+  validation {
+    condition     = var.api_load_balancer == null || var.api_origin_url != null
+    error_message = "api_load_balancer goes with api_origin_url."
+  }
+}
+
+variable "api_edge" {
+  description = "api-service's edge output (OPS-13 step 5), on a cloud whose CDN enforces it because only the CDN sees the client's address (AWS): the per-IP rate limit on the API's paths, with the staging-only exempt ranges, and the body-size limit. Null: the API's own load balancer enforces it."
+  type = object({
+    rate_limit = object({
+      key            = string
+      paths          = string
+      requests       = number
+      window_seconds = number
+      status         = number
+      exempt_cidrs   = list(string)
+    })
+    max_body = object({
+      bytes  = number
+      status = number
+    })
+  })
+  default = null
+  validation {
+    condition     = var.api_edge == null || var.api_origin_url != null
+    error_message = "api_edge goes with api_origin_url."
+  }
+  validation {
+    condition = var.api_edge == null || try(
+      var.api_edge.rate_limit.key == "client_ip" && var.api_edge.rate_limit.requests >= 60 && var.api_edge.rate_limit.requests <= 1200 &&
+      var.api_edge.rate_limit.window_seconds == 60 && var.api_edge.max_body.bytes >= 1 && var.api_edge.max_body.bytes <= 50 * 1024 * 1024,
+      false
+    )
+    error_message = "api_edge must be api-service's edge output: a per-client-IP limit of 60 to 1,200 requests a minute and a body limit of at most 50 MB (OPS-13)."
   }
 }
 
@@ -110,5 +165,24 @@ variable "frames_only" {
   validation {
     condition     = var.frames_only == (var.bucket == "web-frames") && (!var.frames_only || (var.api_origin_url == null && length(var.path_routes) == 0))
     error_message = "web-frames needs frames_only = true and no API origin or path routes (it serves frame.html and its kit only); web-static needs frames_only = false."
+  }
+}
+
+variable "oci" {
+  description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
+  type = object({
+    tenancy_id     = string
+    compartment_id = string
+    region         = string
+  })
+  default = null
+  validation {
+    condition = var.oci == null || try(
+      can(regex("^ocid1\\.tenancy\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.tenancy_id)) &&
+      can(regex("^ocid1\\.(compartment|tenancy)\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.compartment_id)) &&
+      can(regex("^[a-z]+-[a-z]+-[0-9]+$", var.oci.region)),
+      false
+    )
+    error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
   }
 }

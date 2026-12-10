@@ -25,23 +25,56 @@ export function signInPath(email: string, returnTo = '/'): string {
   return `/api/v1/auth/sign-in?loginHint=${encodeURIComponent(email)}&returnTo=${encodeURIComponent(returnTo)}`
 }
 
-/** Waits until `/api/v1/me` answers 200 for `email` in `request`'s cookies. */
-export async function waitForSignedIn(request: APIRequestContext, email: string, timeout = 15_000): Promise<{ id: string; email: string }> {
+/**
+ * OPS-14: accepts, in `request`'s cookies, the legal documents `GET /api/v1/legal/required` lists (the two calls of the
+ * web app's acceptance screen, whose own test is legal.e2e.ts); answers whether there was anything to accept.
+ */
+export async function acceptLegalDocuments(request: APIRequestContext): Promise<boolean> {
+  const r = await request.get(`${stack.web}/api/v1/legal/required`, { failOnStatusCode: false })
+  if (r.status() !== 200) throw new Error(`GET /api/v1/legal/required answered ${r.status()}`)
+  const body = (await r.json()) as { required: Array<{ document: string; version: string }>; csrfToken: string }
+  if (body.required.length === 0) return false
+  const accepted = await request.post(`${stack.web}/api/v1/legal/accept`, {
+    headers: { origin: new URL(stack.web).origin, 'x-csrf-token': body.csrfToken },
+    data: body.required.map(({ document, version }) => ({ document, version })),
+    failOnStatusCode: false,
+  })
+  if (accepted.status() !== 200) throw new Error(`POST /api/v1/legal/accept answered ${accepted.status()}: ${(await accepted.text()).slice(0, 300)}`)
+  return true
+}
+
+/**
+ * `/api/v1/me` for `email` in `request`'s cookies, once it answers 200; `accepted` says whether the legal documents had
+ * to be accepted first (403 `legal_not_accepted`, OPS-14), so a page that loaded meanwhile shows the acceptance screen.
+ */
+async function signedInMe(request: APIRequestContext, email: string, timeout = 15_000): Promise<{ me: { id: string; email: string }; accepted: boolean }> {
   const deadline = Date.now() + timeout
   const pauses = [100, 250, 500, 1000]
   let last = 'no answer'
+  let accepted = false
   for (let attempt = 0; ; attempt++) {
     const r = await request.get(`${stack.web}/api/v1/me`, { failOnStatusCode: false })
     if (r.status() === 200) {
       const body = (await r.json()) as { user: { id: string; email: string | null } }
-      if ((body.user.email ?? '').toLowerCase() === email.toLowerCase()) return { id: body.user.id, email: body.user.email! }
+      if ((body.user.email ?? '').toLowerCase() === email.toLowerCase()) return { me: { id: body.user.id, email: body.user.email! }, accepted }
       last = `signed in as ${body.user.email}`
+    } else if (r.status() === 403 && ((await r.json().catch(() => ({}))) as { error?: { code?: string } }).error?.code === 'legal_not_accepted') {
+      accepted = (await acceptLegalDocuments(request)) || accepted
+      last = 'legal_not_accepted'
     } else {
       last = `status ${r.status()}`
     }
     if (Date.now() >= deadline) throw new Error(`GET /api/v1/me never answered 200 for ${email} within ${timeout / 1000} s (last: ${last})`)
     await new Promise(resolve => setTimeout(resolve, pauses[Math.min(attempt, pauses.length - 1)]))
   }
+}
+
+/**
+ * Waits until `/api/v1/me` answers 200 for `email` in `request`'s cookies, accepting the legal documents first when it
+ * answers 403 `legal_not_accepted` (OPS-14: someone the run signs in for the first time).
+ */
+export async function waitForSignedIn(request: APIRequestContext, email: string, timeout = 15_000): Promise<{ id: string; email: string }> {
+  return (await signedInMe(request, email, timeout)).me
 }
 
 interface CachedSignIn {
@@ -96,6 +129,9 @@ async function landed(page: Page): Promise<void> {
 
 /** Signs `email` in on `page` (see the file header); resolves with their user id. */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
+  // Leave the page first: its polls (WEB-15's unread count) would otherwise run with the cookies swapped below
+  // and the browser would log the 401 or 404 they get as errors (consoleGuard)
+  if (page.url() !== 'about:blank') await page.goto('about:blank')
   const staging = STAGING_DIR()
   if (staging) {
     await page.context().addCookies(readStagingCookies(staging, email))
@@ -116,12 +152,16 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
         return { id: body.user.id, email: body.user.email! }
       }
       // The cached session ended (someone signed it out): sign in again below
-      await page.context().clearCookies()
     }
   }
+  // Without the session in the browser: a sign-in that brings someone's session ends it (`replaced`, or `reauth` for
+  // the same person), and that may be the run's cached session another test or worker is using
+  await page.context().clearCookies()
   await page.goto(signInPath(email, returnTo))
-  const me = await waitForSignedIn(page.request, email)
+  const { me, accepted } = await signedInMe(page.request, email)
   if (!options.fresh) writeCache(email, await webCookies(page))
+  // Someone signed in for the first time landed on the acceptance screen: the page they asked for, now
+  if (accepted) await page.goto(returnTo)
   await landed(page)
   return me
 }
@@ -164,7 +204,14 @@ export async function signInNew(page: Page, email: string, returnTo = '/'): Prom
   await page.getByLabel('Someone else:').fill(email)
   await pressOnProvider(page, page.getByRole('button', { name: 'Sign in', exact: true }))
   await expect(page).toHaveURL(url => url.origin === new URL(stack.web).origin, { timeout: 15_000 })
-  const me = await waitForSignedIn(page.request, email)
+  const { me, accepted } = await signedInMe(page.request, email)
+  // A new person lands on the acceptance screen (OPS-14): accepted above, so the page they asked for. That page is
+  // left only once it shows (its h1): leaving it while its route's module still loads cancels the lazy import, React's
+  // boundary logs the error object, and Firefox's console gives only "JSHandle@object", which no allowance can match
+  if (accepted) {
+    await landed(page)
+    await page.goto(returnTo)
+  }
   await landed(page)
   return me
 }

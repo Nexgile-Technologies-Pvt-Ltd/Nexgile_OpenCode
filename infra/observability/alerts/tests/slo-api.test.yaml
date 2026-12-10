@@ -142,7 +142,7 @@ tests:
           - exp_labels: { severity: ticket, owner: OPS-04, service: opentelemetry-collector }
             exp_annotations:
               title: Collector dropping data
-              summary: The collector has failed to send or refused more than 1% of telemetry for 15 minutes.
+              summary: The collector has failed to send, failed to queue or refused more than 1% of telemetry for 15 minutes.
               description: 2.5% of spans, metric points and log records were lost.
               runbook_url: docs/runbooks/collector-dropping-data.md
   - interval: 1m
@@ -151,3 +151,37 @@ tests:
         values: '0+950x40'
     alert_rule_test:
       - { eval_time: 35m, alertname: CollectorDroppingData, exp_alerts: [] }
+
+  # Production's shape (collector/production.yaml): one exporter and one OTLP receiver carry all three signals, so the
+  # counters of spans, metric points and log records have the same labels. For 20 minutes 10 a minute are lost against
+  # 1990 sent (0.5%): nothing. Then 40 a minute (failed sends, a full queue, memory-limit refusals) against 1960 sent
+  # (2%): a ticket once that has lasted 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_sent_spans_total{exporter="otlp_http/grafana_cloud"}'
+        values: '0+990x20 20760+960x29'
+      - series: 'otelcol_exporter_sent_metric_points_total{exporter="otlp_http/grafana_cloud"}'
+        values: '0+500x50'
+      - series: 'otelcol_exporter_sent_log_records_total{exporter="otlp_http/grafana_cloud"}'
+        values: '0+500x50'
+      - series: 'otelcol_exporter_send_failed_spans_total{exporter="otlp_http/grafana_cloud"}'
+        values: '0+5x20 110+10x29'
+      - series: 'otelcol_exporter_send_failed_log_records_total{exporter="otlp_http/grafana_cloud"}'
+        values: '0+5x20 110+10x29'
+      - series: 'otelcol_exporter_enqueue_failed_metric_points_total{exporter="otlp_http/grafana_cloud"}'
+        values: '0+0x20 10+10x29'
+      - series: 'otelcol_receiver_refused_spans_total{receiver="otlp",transport="http"}'
+        values: '0+0x20 10+10x29'
+      - series: 'otelcol_receiver_refused_log_records_total{receiver="otlp",transport="http"}'
+        values: '0+0x50'
+    alert_rule_test:
+      - { eval_time: 20m, alertname: CollectorDroppingData, exp_alerts: [] }
+      - eval_time: 45m
+        alertname: CollectorDroppingData
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: opentelemetry-collector }
+            exp_annotations:
+              title: Collector dropping data
+              summary: The collector has failed to send, failed to queue or refused more than 1% of telemetry for 15 minutes.
+              description: 2% of spans, metric points and log records were lost.
+              runbook_url: docs/runbooks/collector-dropping-data.md

@@ -9,7 +9,12 @@
  * - Transport rules: `protocol.allow = never`, `protocol.https.allow = always`, and `protocol.http.allow = always`
  *   only in development and test (the plain-HTTP fake GitHub), so a `.gitmodules` or remote that uses `ext::`,
  *   `file://`, `ssh://` or `git://` cannot make the runner's Git run a command or read a local folder.
+ * - RUN-19: per GitLab or generic host of the workspace's connections, `[credential "<its URL>"]` with the same helper
+ *   lines, and `[url "<its URL>/"] insteadOf = git@<host>:` and `ssh://git@<host>/` (a GitLab under a sub-path
+ *   serves SSH without it, so `git@git.example.com:group/project.git` becomes `https://git.example.com/gitlab/...`).
  * - `[user]`: the App's bot (PLT-05's `botIdentity()`, from the token answer).
+ * - RUN-19, development and test only: `[http "https://<NEXGILE_DEV_GITLAB_HOST>/"] sslCAInfo`, the fake GitLab's
+ *   certificate for its address only (`gitlab/dev-ca.ts`).
  *
  * The file starts with a marker line. A `.gitconfig` without it (a person's own HOME in dev mode) is never
  * overwritten: the runner then logs `github.git_home_config` `skipped` and its own Git commands still pass the
@@ -19,6 +24,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { logEvent } from '../log.ts'
 import type { GitHubHost } from './host.ts'
+import type { DevGitLabCa } from '../gitlab/dev-ca.ts'
 
 export const GITCONFIG_MARKER = '# Written by the Nexgile cloud runner at each start (RUN-03). Your own settings go in ~/.config/git/config.'
 
@@ -28,6 +34,10 @@ export interface GitConfigOptions {
   helpersDir: string
   allowHttp: boolean
   identity?: { name: string; email: string } | null
+  /** RUN-19: the GitLab and generic hosts (`webBase` with its sub-path, and the host name SSH remotes use). */
+  extraHosts?: ReadonlyArray<{ webBase: string; sshHost: string }>
+  /** RUN-19, development and test only: the fake GitLab's certificate for its address. */
+  devGitLabCa?: DevGitLabCa | null
 }
 
 /** The file's text. Values are quoted for Git's config syntax. */
@@ -48,15 +58,36 @@ export function renderGitConfig(opts: GitConfigOptions): string {
     `[url ${q(`${web}/`)}]`,
     `\tinsteadOf = ${q(`git@${opts.host.hostname}:`)}`,
     `\tinsteadOf = ${q(`ssh://git@${opts.host.hostname}/`)}`,
+    ...extraHostLines(opts, q, helper),
     '[protocol]',
     '\tallow = never',
     '[protocol "https"]',
     '\tallow = always',
     ...(opts.allowHttp ? ['[protocol "http"]', '\tallow = always'] : []),
+    ...(opts.devGitLabCa ? [`[http ${q(opts.devGitLabCa.url)}]`, `\tsslCAInfo = ${q(opts.devGitLabCa.caFile)}`] : []),
     ...(opts.identity ? ['[user]', `\tname = ${q(opts.identity.name)}`, `\temail = ${q(opts.identity.email)}`] : []),
     '',
   ]
   return lines.join('\n')
+}
+
+/** The blocks of the GitLab and generic hosts, once per URL, in a stable order; none for GitHub's own host. */
+function extraHostLines(opts: GitConfigOptions, q: (v: string) => string, helper: string): string[] {
+  const seen = new Set<string>([opts.host.webBase.toLowerCase()])
+  const ssh = new Set<string>([opts.host.hostname.toLowerCase()])
+  const lines: string[] = []
+  for (const h of [...(opts.extraHosts ?? [])].sort((a, b) => a.webBase.localeCompare(b.webBase))) {
+    const web = h.webBase.replace(/\/+$/, '')
+    if (!/^https?:\/\/[^\s"\\]+$/.test(web) || seen.has(web.toLowerCase())) continue
+    seen.add(web.toLowerCase())
+    lines.push(`[credential ${q(web)}]`, '\thelper =', `\thelper = ${q(helper)}`, '\tuseHttpPath = true')
+    const sshHost = h.sshHost.toLowerCase()
+    // one SSH rewrite per host name (two sub-paths on one host cannot both take `git@host:`)
+    if (!/^[a-z0-9.-]+$/.test(sshHost) || ssh.has(sshHost)) continue
+    ssh.add(sshHost)
+    lines.push(`[url ${q(`${web}/`)}]`, `\tinsteadOf = ${q(`git@${sshHost}:`)}`, `\tinsteadOf = ${q(`ssh://git@${sshHost}/`)}`)
+  }
+  return lines
 }
 
 /** Writes `<home>/.gitconfig`; `skipped` when a file the runner did not write is there. */
@@ -74,6 +105,6 @@ export function writeRunnerGitConfig(opts: GitConfigOptions): 'written' | 'uncha
   const tmp = `${file}.tmp-${process.pid}`
   writeFileSync(tmp, text, { mode: 0o644 })
   renameSync(tmp, file)
-  logEvent('github.git_home_config', { result: 'written', host: opts.host.host, identity: opts.identity ? opts.identity.name : null })
+  logEvent('github.git_home_config', { result: 'written', host: opts.host.host, identity: opts.identity ? opts.identity.name : null, extraHosts: (opts.extraHosts ?? []).map(h => h.webBase) })
   return 'written'
 }

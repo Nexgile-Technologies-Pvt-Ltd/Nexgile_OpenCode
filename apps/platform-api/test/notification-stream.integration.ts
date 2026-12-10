@@ -3,7 +3,8 @@
  * PLT-02's real listener. Latency after the producing commit (p95 over 100 notifications, printed), `retry`,
  * `Last-Event-ID`, the unread count, 5 streams a person (a sixth is 429), PLATFORM_SSE_MAX (503), the listener's
  * connection terminated (`event: resync` within 2 s, and a notification created meanwhile still arrives), another
- * person's stream carrying nothing of A, the keep-alive comment, signed out, shutdown.
+ * person's stream carrying nothing of A, the keep-alive comment, signed out, shutdown; a row that commits after a newer
+ * one still arrives.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -163,6 +164,32 @@ describe('the stream', () => {
     await Promise.all([s.cancel(), outsider.cancel()])
   })
 
+  test('a notification whose transaction commits after a newer one still arrives (ids are taken before the commit; OPS-08 L9)', async () => {
+    const editor = ctx.members.A.editor
+    const s = await open(editor)
+    await s.next((e) => e.event === 'unread')
+    const earlyKey = Bun.randomUUIDv7()
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let notified!: () => void
+    const taken = new Promise<void>((r) => (notified = r))
+    const early = w.t.db.withOrg(A(), async (tx) => {
+      await notifier.notify(tx, { type: 'workspace.failed', orgId: A(), recipients: [editor.userId], payload: { workspaceId: Bun.randomUUIDv7(), workspaceName: 'early', reason: 'crash_loop' }, dedupeKey: earlyKey })
+      notified()
+      await gate
+    })
+    await taken
+    await Bun.sleep(5)
+    const late = await notifyOne(editor, 'late')
+    await s.next(isNotification(late))
+    release()
+    await early
+    const [row] = (await w.t.admin`select id from notifications where dedupe_key = ${earlyKey}`) as Array<{ id: string }>
+    expect(row!.id < late).toBe(true)
+    await s.next(isNotification(row!.id))
+    await s.cancel()
+  })
+
   test('a sixth concurrent stream of one person answers 429; signed out answers 401', async () => {
     const admin = ctx.members.A.admin
     const five = await Promise.all(Array.from({ length: 5 }, () => open(admin)))
@@ -204,6 +231,32 @@ describe('the stream', () => {
     const after = await notifyOne(owner, 'after')
     await s.next(isNotification(after), 3000)
     await s.cancel()
+  })
+
+  test('the first stream after a quiet spell (no stream open for longer than two beats) is not told to resync', async () => {
+    const capture = createCapturingLogger()
+    const streams = new NotificationStreams({ db: w.t.db, inbox: new Inbox(w.t.db), log: capture.logger, max: 10, heartbeatMs: 100 })
+    const app = w.app({ deps: { notificationStreams: streams } })
+    const owner = ctx.members.A.owner
+    const first = await open(owner, app)
+    await first.next((e) => e.event === 'unread')
+    await first.cancel()
+    await first.done
+    for (let waited = 0; streams.size > 0 && waited < 2000; waited += 20) await Bun.sleep(20)
+    expect(streams.size).toBe(0)
+    // Longer than two beats with nothing open: no ping goes out meanwhile
+    await Bun.sleep(500)
+    const second = await open(owner, app)
+    await second.next((e) => e.event === 'unread')
+    // Several beats later: no resync, never polling, and the listener still delivers
+    await Bun.sleep(500)
+    expect(second.events.filter((e) => e.event === 'resync')).toEqual([])
+    expect(streams.polling).toBe(false)
+    expect(capture.entries().filter((r) => r.event === 'notification_stream_resync')).toEqual([])
+    const id = await notifyOne(owner, 'after a quiet spell')
+    await second.next(isNotification(id), 3000)
+    await second.cancel()
+    await streams.close()
   })
 
   test('a comment line keeps the stream open; shutdown ends every stream', async () => {

@@ -1,0 +1,189 @@
+/**
+ * What SPC-14's search indexes, as chunks (pure; the indexer in `indexer.ts` reads the sources and writes the rows).
+ *
+ * - **A document** is cut into its top-level blocks with SPC-15's `splitSpecBlocks`, and the blocks are grouped under
+ *   their nearest heading into chunks of at most `SEARCH_CHUNK_CHARS` characters. A block longer than that is cut at
+ *   line ends (then at spaces). `headingPath` is the headings above the chunk joined with " > ", without the
+ *   document's title (an H1 that opens the document). Front matter and fenced code are text like the rest; HTML
+ *   comments are not indexed.
+ * - **A comment** is one chunk: its body with mentions written as `@Name`, then the quote of its thread.
+ * - **A work item** is one chunk: key, title, purpose, acceptance lines, out of scope and label names.
+ *
+ * U+E000 and U+E001 are removed from every text: the query marks matches with them (`ts_headline`), so a document
+ * cannot forge a mark. `hashChunk` covers the heading path, the anchor and the text, so the indexer compares chunks
+ * by hash and rewrites only those that changed: a change to one paragraph rewrites its chunk (and at most the next
+ * one of its section, when the paragraph grew past the limit).
+ */
+import { createHash } from 'node:crypto'
+import { COMMENT_MENTION } from '@nexgile/platform-client'
+import { splitSpecBlocks, type SpecDocumentKind } from '@nexgile/spec-editor'
+
+/** At most this many characters in a document chunk. */
+export const SEARCH_CHUNK_CHARS = 2000
+/** At most this many characters in a comment or work item chunk (the column allows 65,536). */
+export const SEARCH_RECORD_CHARS = 60_000
+/** At most this many characters of headings above a chunk. */
+export const SEARCH_HEADING_PATH_CHARS = 1000
+
+export type ChunkAnchor = Record<string, string | number | boolean>
+
+export interface SearchChunk {
+  chunkIndex: number
+  headingPath: string | null
+  anchor: ChunkAnchor
+  text: string
+  textHash: string
+}
+
+const PRIVATE_MARKS = /[]/g
+const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g
+const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/
+const FRONT_MATTER_BLOCK = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
+const TASK_ID = /^\s*[-*+] \[[ xX~-]\][ \t]+(?:\*\*)?(\d+(?:\.\d+)*)\b/m
+
+/** Text as it is indexed: without the two private marks. */
+export function cleanSearchText(text: string): string {
+  return text.replace(PRIVATE_MARKS, '')
+}
+
+/** A heading's words: no `#`, emphasis, code ticks or link targets. */
+export function headingText(raw: string): string {
+  return cleanSearchText(raw)
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`~]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export function hashChunk(headingPath: string | null, anchor: ChunkAnchor, text: string): string {
+  const keys = Object.keys(anchor).sort()
+  const anchorText = JSON.stringify(keys.map((k) => [k, anchor[k]]))
+  return createHash('sha256').update(`${headingPath ?? ''}\u0000${anchorText}\u0000${text}`).digest('hex')
+}
+
+function chunk(chunkIndex: number, headingPath: string | null, anchor: ChunkAnchor, text: string): SearchChunk {
+  return { chunkIndex, headingPath, anchor, text, textHash: hashChunk(headingPath, anchor, text) }
+}
+
+/** `text` cut into pieces of at most `max` characters, at line ends, else at spaces, else anywhere. */
+export function cutText(text: string, max: number): string[] {
+  const out: string[] = []
+  let rest = text
+  while (rest.length > max) {
+    const window = rest.slice(0, max)
+    let at = window.lastIndexOf('\n')
+    if (at < max / 2) at = Math.max(window.lastIndexOf(' '), at)
+    if (at < max / 4) at = max - 1
+    // never cut a surrogate pair
+    const code = rest.charCodeAt(at)
+    if (code >= 0xd800 && code <= 0xdbff) at -= 1
+    out.push(rest.slice(0, at + 1))
+    rest = rest.slice(at + 1)
+  }
+  if (rest.length > 0) out.push(rest)
+  return out
+}
+
+interface Section {
+  path: string | null
+  /** Each block of the section: its number in the document (from 0, as SPC-15's `splitSpecBlocks` and the editor count the top-level blocks) and its text. */
+  blocks: Array<{ block: number; text: string }>
+}
+
+/** The document's sections: the blocks under each heading (a heading starts its own section). */
+function sectionsOf(markdown: string, kind: SpecDocumentKind): Section[] {
+  const blocks = splitSpecBlocks(markdown, kind)
+  const sections: Section[] = []
+  const stack: Array<{ level: number; text: string }> = []
+  let current: Section = { path: null, blocks: [] }
+  // the blocks joined are the document, so a block is front matter when it ends inside it
+  const frontMatter = FRONT_MATTER_BLOCK.exec(markdown)
+  const frontMatterEnd = frontMatter ? frontMatter[0].length : 0
+  // nothing but front matter so far: an H1 here is the document's title
+  let atStart = true
+  let offset = 0
+  for (const [index, raw] of blocks.entries()) {
+    offset += raw.length
+    const isFrontMatter = offset <= frontMatterEnd
+    const text = cleanSearchText(raw).replace(HTML_COMMENT, '')
+    const heading = isFrontMatter ? null : ATX_HEADING.exec(raw.split(/\r?\n/, 1)[0] ?? '')
+    const isTitle = heading !== null && heading[1]!.length === 1 && atStart
+    if (!isFrontMatter && text.trim() !== '') atStart = false
+    if (heading) {
+      const level = heading[1]!.length
+      if (current.blocks.length > 0) sections.push(current)
+      while (stack.length > 0 && stack[stack.length - 1]!.level >= level) stack.pop()
+      // the document's title is not part of the path
+      if (!isTitle) stack.push({ level, text: headingText(heading[2] ?? '') })
+      const path = stack.map((h) => h.text).filter(Boolean).join(' > ').slice(0, SEARCH_HEADING_PATH_CHARS) || null
+      current = { path, blocks: [] }
+    }
+    if (text.trim() !== '') current.blocks.push({ block: index, text })
+  }
+  if (current.blocks.length > 0) sections.push(current)
+  return sections
+}
+
+/** A document's chunks, in document order. */
+export function documentChunks(markdown: string, kind: SpecDocumentKind): SearchChunk[] {
+  const out: SearchChunk[] = []
+  for (const section of sectionsOf(markdown, kind)) {
+    let text = ''
+    let start: { block: number; part?: number } | null = null
+    const flush = () => {
+      if (start === null || text.trim() === '') return
+      const anchor: ChunkAnchor = { block: start.block, ...(start.part !== undefined ? { part: start.part } : {}) }
+      const task = TASK_ID.exec(text)
+      if (task) anchor.taskId = task[1]!
+      out.push(chunk(out.length, section.path, anchor, text))
+      text = ''
+      start = null
+    }
+    for (const b of section.blocks) {
+      if (b.text.length > SEARCH_CHUNK_CHARS) {
+        flush()
+        cutText(b.text, SEARCH_CHUNK_CHARS).forEach((piece, part) => {
+          start = { block: b.block, part }
+          text = piece
+          flush()
+        })
+        continue
+      }
+      if (text.length + b.text.length > SEARCH_CHUNK_CHARS) flush()
+      if (start === null) start = { block: b.block }
+      text += b.text
+    }
+    flush()
+  }
+  return out
+}
+
+/** A comment body as it is searched: mentions as `@Name`. */
+export function commentSearchText(body: string): string {
+  return body.replace(new RegExp(COMMENT_MENTION.source, 'g'), (_m, name: string) => `@${name}`)
+}
+
+/** A comment's one chunk, or none for a deleted (empty) comment. */
+export function commentChunk(input: { body: string; quote: string | null; threadId: string; resolved: boolean }): SearchChunk | null {
+  const body = cleanSearchText(commentSearchText(input.body)).trim()
+  if (!body) return null
+  const quote = input.quote ? cleanSearchText(input.quote).trim() : ''
+  const text = (quote ? `${body}\n\n> ${quote.replace(/\n/g, '\n> ')}` : body).slice(0, SEARCH_RECORD_CHARS)
+  return chunk(0, null, { threadId: input.threadId, resolved: input.resolved }, text)
+}
+
+export interface WorkItemSource {
+  key: string
+  title: string
+  purpose: string
+  acceptance: readonly string[]
+  outOfScope: string
+  labels: readonly string[]
+}
+
+/** A work item's one chunk. */
+export function workItemChunk(item: WorkItemSource): SearchChunk {
+  const parts = [`${item.key} ${item.title}`, item.purpose, item.acceptance.map((line) => `- ${line}`).join('\n'), item.outOfScope, item.labels.join(', ')]
+  const text = cleanSearchText(parts.map((p) => p.trim()).filter(Boolean).join('\n\n')).slice(0, SEARCH_RECORD_CHARS)
+  return chunk(0, null, { key: item.key }, text)
+}

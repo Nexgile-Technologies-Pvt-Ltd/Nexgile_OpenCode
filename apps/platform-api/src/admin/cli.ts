@@ -18,6 +18,12 @@
  *   bun run admin suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
  *   bun run admin unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
  *   bun run admin abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
+ *   bun run admin delete --user <email> --reason "<ticket>" --operator <email>
+ *   bun run admin feedback-find --email <address> [--erase --reason "<ticket>" --operator <email>]
+ *   bun run admin oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
+ *   bun run admin oauth enable-client --client <client id> --reason "<text>" --operator <email>
+ *   bun run admin subprocessors list
+ *   bun run admin subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]
  *
  * Every `flags` change needs `--reason` and `--operator` (refused without, before anything is read), and writes its
  * `feature_flag_changes` row and the `admin.flag_changed` audit event; every `beta` change writes
@@ -26,7 +32,21 @@
  * (log lines carry no email address, OPS-04). `suspend` and `unsuspend` (OPS-13, suspension.ts) need `--reason` and
  * `--operator` too, write `admin.suspended` / `admin.unsuspended` and log the same name; asking for the state the target
  * is already in prints "already suspended" or "not suspended", writes nothing and exits 0. `abuse list` (OPS-13,
- * abuse.ts) prints the abuse detector's signals and writes nothing. Exit code 0 when done, 1 when the change or the
+ * abuse.ts) prints the abuse detector's signals and writes nothing. `delete` (OPS-07, delete.ts) asks for a person's
+ * account to be deleted as `DELETE /api/v1/me` does (support's side of docs/runbooks/privacy-requests.md); it needs
+ * `--reason` (the ticket) and `--operator`, writes `privacy.deletion_requested` with both, refuses a sole owner of an
+ * organisation with other members (listing them, exit 1), and for a person already deleted prints the open request
+ * and changes nothing. `feedback-find` (SAG-05, feedback/privacy.ts) prints the ids of the feedback items whose outsider
+ * submitter gave that email address (any case), one `<organisation id> <item id>` line each, and writes nothing; with
+ * `--erase` (and `--reason`, the ticket, and `--operator`) it removes the name and email from them and writes
+ * `feedback.submitter_erased` in each organisation. `oauth revoke-client` (HND-06, docs/runbooks/oauth.md) revokes every live grant of an OAuth
+ * client and its tokens, and with `--disable` turns the client off (not Nexgile's own client); `oauth enable-client`
+ * turns it back on. Both need `--reason` and `--operator` and write `oauth.client_changed` (and `oauth.grant_revoked`
+ * per grant). `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
+ * confirmed addresses of the subprocessor-change list that a new provider starts processing customer data on
+ * `--starts`, which must be at least 30 days away; without `--send` it only says how many addresses would be told. It
+ * writes `legal.subprocessor_notice_sent`, and the same provider and date are never sent twice. `subprocessors list`
+ * prints the list's counts and the notices sent, never an address. Exit code 0 when done, 1 when the change or the
  * database refused it (or the target does not exist), 2 for usage.
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -53,7 +73,15 @@ import { changeFlag, FlagChangeError, flagHistory, listStoredFlags } from '../fl
 import { createNotifier } from '../notifications/notify.ts'
 import { createLogger, type Logger } from '../observability/logger.ts'
 import { ABUSE_LIST_DEFAULT_LIMIT, ABUSE_LIST_MAX_LIMIT, AbuseListOrgNotFound, formatAbuseSignals, listAbuseSignals, parseSince, type AbuseSince } from './abuse.ts'
+import { adminDeleteUser, DeleteTargetNotFound } from './delete.ts'
+import { eraseFeedbackSubmitter, findFeedbackByEmail } from '../feedback/privacy.ts'
 import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
+import { BREACH_DATA_KINDS, BreachNoticeOrgNotFound, INCIDENT_REFERENCE, sendBreachNotice, type BreachDataKind } from '../privacy/breach-notice.ts'
+import { changeClient } from '../modules/oauth/grants.ts'
+import { checkStartDate, describeList, sendNotice, SubprocessorNoticeError } from '../legal/subprocessor-list.ts'
+
+/** Longest `--reason` of the oauth commands (it is kept in the audit row's details). */
+export const OAUTH_ADMIN_REASON_MAX = 200
 
 export const ADMIN_USAGE = `Usage: bun run admin <command>
   flags list
@@ -68,7 +96,15 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   beta invite --waitlist <id> --operator <email>
   suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
   unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
-  abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]`
+  abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
+  delete --user <email> --reason "<ticket>" --operator <email>
+  feedback-find --email <address> [--erase --reason "<ticket>" --operator <email>]
+  breach-notice --org <id> [--org <id>...] --incident <reference> --detected <ISO time> --data <personal,customer-content,credential>
+      --operator <email> [--send]
+  oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
+  oauth enable-client --client <client id> --reason "<text>" --operator <email>
+  subprocessors list
+  subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]`
 
 export class AdminUsageError extends Error {
   override readonly name = 'AdminUsageError'
@@ -98,6 +134,13 @@ export type AdminCommand =
   | { kind: 'beta.invite'; waitlistId: string; operator: string }
   | { kind: 'suspend' | 'unsuspend'; target: SuspensionTarget; reason: string; operator: string }
   | { kind: 'abuse.list'; org: string | null; since: AbuseSince; limit: number }
+  | { kind: 'delete'; email: string; reason: string; operator: string }
+  | { kind: 'feedback-find'; email: string; erase: { reason: string; operator: string } | null }
+  | { kind: 'breach-notice'; orgIds: string[]; incident: string; detectedAt: Date; data: BreachDataKind[]; operator: string; send: boolean }
+  | { kind: 'oauth.revoke-client'; clientId: string; disable: boolean; reason: string; operator: string }
+  | { kind: 'oauth.enable-client'; clientId: string; reason: string; operator: string }
+  | { kind: 'subprocessors.list' }
+  | { kind: 'subprocessors.notify'; provider: string; purpose: string; startsOn: string; operator: string; send: boolean }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}$/
@@ -168,6 +211,41 @@ function parseSuspension(kind: 'suspend' | 'unsuspend', args: readonly string[])
   return { kind, target, reason: requireReason(o.one, kind === 'suspend' ? 'a suspension' : 'lifting a suspension', SUSPENSION_REASON_MAX), operator: requireOperator(o.one) }
 }
 
+/** `subprocessors list` and `subprocessors notify` (OPS-14): the start date's 30 days are checked when it runs. */
+function parseSubprocessors(command: string | undefined, args: readonly string[]): AdminCommand {
+  if (command === 'list') {
+    if (readOptions(args, {}).positional.length > 0) throw new AdminUsageError('subprocessors list takes no arguments')
+    return { kind: 'subprocessors.list' }
+  }
+  if (command !== 'notify') throw new AdminUsageError('subprocessors needs list or notify')
+  const o = readOptions(args, { provider: 'one', purpose: 'one', starts: 'one', operator: 'one', send: 'flag' })
+  if (o.positional.length > 0) throw new AdminUsageError('subprocessors notify takes options only')
+  const provider = o.one.get('provider')?.trim() ?? ''
+  if (!provider || provider.length > 200) throw new AdminUsageError('subprocessors notify needs --provider "<name>" of at most 200 characters')
+  const purpose = o.one.get('purpose')?.trim() ?? ''
+  if (!purpose || purpose.length > 500) throw new AdminUsageError('subprocessors notify needs --purpose "<what it does>" of at most 500 characters')
+  const startsOn = o.one.get('starts')?.trim() ?? ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) throw new AdminUsageError('subprocessors notify needs --starts <YYYY-MM-DD>, the day it starts processing customer data')
+  return { kind: 'subprocessors.notify', provider, purpose, startsOn, operator: requireOperator(o.one), send: o.flags.has('send') }
+}
+
+/** `breach-notice` (OPS-07, docs/runbooks/data-breach.md step 4): organisations by id, the incident, its time and data. */
+function parseBreachNotice(args: readonly string[]): AdminCommand {
+  const o = readOptions(args, { org: 'many', incident: 'one', detected: 'one', data: 'one', operator: 'one', send: 'flag' })
+  if (o.positional.length > 0) throw new AdminUsageError('breach-notice takes options only')
+  const orgIds = (o.many.get('org') ?? []).map((v) => v.trim())
+  if (orgIds.length === 0) throw new AdminUsageError('breach-notice needs --org <organisation id> (repeat it for each organisation)')
+  for (const id of orgIds) if (!UUID.test(id)) throw new AdminUsageError('--org needs an organisation id (the incident timeline names organisations by id)')
+  const incident = o.one.get('incident')?.trim() ?? ''
+  if (!INCIDENT_REFERENCE.test(incident)) throw new AdminUsageError('--incident needs the incident\'s reference: letters, digits, ".", "_" and "-", at most 64')
+  const detectedText = o.one.get('detected')?.trim() ?? ''
+  const detectedAt = new Date(detectedText)
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(detectedText) || Number.isNaN(detectedAt.getTime())) throw new AdminUsageError('--detected needs the time the incident was found, as an ISO time such as 2026-12-01T08:15:00Z')
+  const data = [...new Set((o.one.get('data') ?? '').split(',').map((v) => v.trim()).filter(Boolean))]
+  if (data.length === 0 || data.some((d) => !(BREACH_DATA_KINDS as readonly string[]).includes(d))) throw new AdminUsageError(`--data needs one or more of ${BREACH_DATA_KINDS.join(', ')}, separated by commas`)
+  return { kind: 'breach-notice', orgIds, incident, detectedAt, data: data as BreachDataKind[], operator: requireOperator(o.one), send: o.flags.has('send') }
+}
+
 function requireKey(value: string | undefined): FlagKey {
   if (!value) throw new AdminUsageError('name a flag key')
   if (!isFlagKey(value) || !flagDefinition(value)) throw new AdminUsageError(`unknown flag "${value.slice(0, 100)}" (bun run admin flags list shows them)`)
@@ -178,6 +256,28 @@ function requireKey(value: string | undefined): FlagKey {
 export function parseAdminArgs(argv: readonly string[]): AdminCommand {
   const [area, command, ...rest] = argv
   if (area === 'suspend' || area === 'unsuspend') return parseSuspension(area, argv.slice(1))
+  if (area === 'breach-notice') return parseBreachNotice(argv.slice(1))
+  if (area === 'subprocessors') return parseSubprocessors(command, rest)
+  if (area === 'feedback-find') {
+    const o = readOptions(argv.slice(1), { email: 'one', erase: 'flag', reason: 'one', operator: 'one' })
+    if (o.positional.length > 0) throw new AdminUsageError('feedback-find takes options only')
+    const email = o.one.get('email')?.trim() ?? ''
+    if (!email) throw new AdminUsageError('feedback-find needs --email <address>')
+    if (!EMAIL.test(email) || email.length > 254) throw new AdminUsageError('--email needs an email address')
+    if (!o.flags.has('erase')) {
+      if (o.one.has('reason') || o.one.has('operator')) throw new AdminUsageError('--reason and --operator go with --erase')
+      return { kind: 'feedback-find', email, erase: null }
+    }
+    return { kind: 'feedback-find', email, erase: { reason: requireReason(o.one, 'erasing a submitter', 200), operator: requireOperator(o.one) } }
+  }
+  if (area === 'delete') {
+    const o = readOptions(argv.slice(1), { user: 'one', reason: 'one', operator: 'one' })
+    if (o.positional.length > 0) throw new AdminUsageError('delete takes options only')
+    const email = o.one.get('user')?.trim() ?? ''
+    if (!email) throw new AdminUsageError('delete needs --user <email>')
+    if (!EMAIL.test(email) || email.length > 320) throw new AdminUsageError('--user needs an email address')
+    return { kind: 'delete', email, reason: requireReason(o.one, 'a deletion', 200), operator: requireOperator(o.one) }
+  }
   if (area === 'flags') {
     switch (command) {
       case 'list': {
@@ -284,6 +384,18 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
         throw new AdminUsageError(command ? `unknown beta command "${command.slice(0, 40)}"` : 'name a beta command (add, remove, list, waitlist, invite)')
     }
   }
+  if (area === 'oauth') {
+    if (command !== 'revoke-client' && command !== 'enable-client') {
+      throw new AdminUsageError(command ? `unknown oauth command "${command.slice(0, 40)}"` : 'name an oauth command (revoke-client, enable-client)')
+    }
+    const o = readOptions(rest, command === 'revoke-client' ? { client: 'one', disable: 'flag', reason: 'one', operator: 'one' } : { client: 'one', reason: 'one', operator: 'one' })
+    if (o.positional.length > 0) throw new AdminUsageError(`oauth ${command} takes options only`)
+    const clientId = o.one.get('client')?.trim() ?? ''
+    if (!clientId || clientId.length > 200) throw new AdminUsageError(`oauth ${command} needs --client <client id> (an ngc_ id, a metadata document URL or a first-party id)`)
+    const reason = requireReason(o.one, `oauth ${command}`, OAUTH_ADMIN_REASON_MAX)
+    const operator = requireOperator(o.one)
+    return command === 'revoke-client' ? { kind: 'oauth.revoke-client', clientId, disable: o.flags.has('disable'), reason, operator } : { kind: 'oauth.enable-client', clientId, reason, operator }
+  }
   if (area === 'abuse') {
     if (command !== 'list') throw new AdminUsageError(command ? `unknown abuse command "${command.slice(0, 40)}"` : 'name an abuse command (list)')
     const o = readOptions(rest, { org: 'one', since: 'one', limit: 'one' })
@@ -297,7 +409,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     if (org !== undefined && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(org.trim().toLowerCase())) throw new AdminUsageError('--org is an organisation slug')
     return { kind: 'abuse.list', org: org === undefined ? null : org.trim().toLowerCase(), since, limit: limit ? Number(limit) : ABUSE_LIST_DEFAULT_LIMIT }
   }
-  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend or abuse)` : 'name an area: flags, beta, suspend, unsuspend or abuse')
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth')
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -448,7 +560,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
   try {
     return await execute(cmd, db, config, logger, io, options.now)
   } catch (e) {
-    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound) {
+    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof SubprocessorNoticeError) {
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
@@ -563,6 +675,23 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       io.out(`Send them the sign-up link: ${config.publicUrl.replace(/\/+$/, '')}/sign-up`)
       return 0
     }
+    case 'breach-notice': {
+      // privacy.breach_notice carries no secret, so its email is never encrypted (notify.ts encrypts only sensitive types).
+      const notifier = createNotifier({
+        authorizer: dbAuthorizer(db),
+        encryptForOrg: () => Promise.reject(new Error('admin: no breach notice is encrypted')),
+        ...(now ? { now: () => now().getTime() } : {}),
+      })
+      const results = await sendBreachNotice({ db, audit, notifier }, cmd)
+      for (const r of results) {
+        if (!cmd.send) io.out(`${r.orgId}: ${r.owners} ${r.owners === 1 ? 'owner' : 'owners'}${r.owners === 0 ? ' (nobody to tell)' : ''}`)
+        else if (r.told > 0) io.out(`${r.orgId}: told ${r.told} of ${r.owners} ${r.owners === 1 ? 'owner' : 'owners'}`)
+        else io.out(`${r.orgId}: incident ${cmd.incident}'s notice had already reached its ${r.owners} ${r.owners === 1 ? 'owner' : 'owners'}; nobody was told again`)
+        if (cmd.send && r.told > 0) logger.info('A breach notice was sent', { event: 'privacy.breach_notice_sent', org_id: r.orgId, incident: cmd.incident, owners: r.told })
+      }
+      if (!cmd.send) io.out('nothing was sent; run it again with --send to tell these owners')
+      return 0
+    }
     case 'suspend':
     case 'unsuspend': {
       const suspend = cmd.kind === 'suspend'
@@ -590,6 +719,79 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       if (r.targetKind !== 'user') io.out(`${r.runnersStopped} runner(s) asked to stop; the worker stops them within 60 s.`)
       if (r.targetKind === 'organization') io.out("Every gateway connection of the organisation closes now; its owners get an email.")
       if (r.targetKind === 'user') io.out(`${r.sessionsEnded} session(s) ended.`)
+      return 0
+    }
+    case 'feedback-find': {
+      if (!cmd.erase) {
+        const found = await findFeedbackByEmail(db, cmd.email)
+        for (const f of found) io.out(`${f.orgId} ${f.itemId}`)
+        io.out(`${found.length} feedback ${found.length === 1 ? 'item' : 'items'} found`)
+        logger.info('Feedback items looked up by email', { event: 'feedback.find', items: found.length })
+        return 0
+      }
+      const changed = await eraseFeedbackSubmitter(db, audit, cmd.email, cmd.erase)
+      io.out(`${changed} feedback ${changed === 1 ? 'item' : 'items'}: name and email removed`)
+      logger.info("An outsider's name and email were removed from feedback items", { event: 'feedback.submitter_erased', items: changed })
+      return 0
+    }
+    case 'delete': {
+      const r = await adminDeleteUser({ db, config, logger, auditSink: audit, now: now ? () => now().getTime() : Date.now }, cmd.email, { reason: cmd.reason, operator: cmd.operator })
+      if (r.kind === 'sole_owner') {
+        io.err(`admin: person ${r.userId} is the only owner of organisations with other members; nothing was changed. Another member must own them first:`)
+        for (const o of r.orgs) io.err(`  ${o.id}\t${o.name}`)
+        return 1
+      }
+      if (r.kind === 'already') {
+        io.out(r.request ? `person ${r.userId} is already deleted: request ${r.request.id}, data deleted after ${r.request.hardDeleteAfter.toISOString()}; nothing was changed` : `person ${r.userId} is already deleted; nothing was changed`)
+        return 0
+      }
+      io.out(`person ${r.userId}: deletion request ${r.request.id}; their data is deleted after ${r.request.hardDeleteAfter.toISOString()}`)
+      io.out(`${r.sessionsEnded} session(s) ended; ${r.orgsDeleted} organisation(s) where they were the only member deleted with them.`)
+      return 0
+    }
+    case 'oauth.revoke-client':
+    case 'oauth.enable-client': {
+      const action = cmd.kind === 'oauth.enable-client' ? 'enable' : cmd.disable ? 'disable' : 'revoke'
+      const r = await changeClient(db, audit, cmd.clientId, { action, operator: cmd.operator, reason: cmd.reason, now: now ? now() : new Date() })
+      if (r.kind === 'not_found') {
+        io.err(`admin: no OAuth client ${JSON.stringify(cmd.clientId.slice(0, 200))}`)
+        return 1
+      }
+      if (r.kind === 'first_party') {
+        io.err("admin: Nexgile's own client cannot be turned off; revoke its grants without --disable, or turn specs.oauth_registration or specs.mcp off")
+        return 1
+      }
+      logger.info('An OAuth client was changed by an operator', { event: 'oauth.client_changed', client_id: r.clientId, action, grants_revoked: r.grantsRevoked, disabled: r.disabled })
+      if (action === 'enable') io.out(r.changed ? `client ${r.clientId} is turned on again` : `client ${r.clientId} is not turned off; nothing was changed`)
+      else {
+        io.out(`client ${r.clientId}: ${r.grantsRevoked} grant(s) revoked; their tokens stop working on the next request`)
+        if (action === 'disable') io.out(`client ${r.clientId} is turned off: authorize shows the error page and the token endpoint refuses it`)
+      }
+      return 0
+    }
+    case 'subprocessors.list': {
+      const { counts, notices } = await describeList(db)
+      io.out(`confirmed\t${counts.confirmed}`)
+      io.out(`waiting for confirmation\t${counts.pending}`)
+      for (const n of notices) io.out(`${n.createdAt.toISOString()}\t${n.id}\t${n.provider}\tstarts ${n.startsOn}\t${n.recipients} told\t${n.createdBy}\t${n.purpose}`)
+      return 0
+    }
+    case 'subprocessors.notify': {
+      const at = now ? now() : new Date()
+      checkStartDate(cmd.startsOn, at)
+      if (!cmd.send) {
+        const { counts } = await describeList(db)
+        io.out(`${counts.confirmed} confirmed ${counts.confirmed === 1 ? 'address' : 'addresses'} would be told that ${cmd.provider} starts on ${cmd.startsOn}`)
+        io.out('nothing was sent; publish the subprocessors page with the new row first, then run it again with --send')
+        return 0
+      }
+      const r = await sendNotice({ db, auditSink: audit }, cmd, at, Math.floor(config.email.maxPerMinute / 2))
+      if (!r.created) {
+        io.out(`notice ${r.noticeId} for ${cmd.provider} starting ${cmd.startsOn} was sent before, to ${r.recipients}; nobody was told again`)
+        return 0
+      }
+      logger.info('A subprocessor notice was sent', { event: 'legal.subprocessor_notice_sent', notice_id: r.noticeId, starts_on: cmd.startsOn, recipients: r.recipients })
+      io.out(`notice ${r.noticeId}: ${r.recipients} ${r.recipients === 1 ? 'email' : 'emails'} queued; the worker sends them (legal.subprocessor_email)`)
       return 0
     }
     case 'abuse.list': {

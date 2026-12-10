@@ -1,0 +1,463 @@
+/**
+ * The table's data (SPC-11 steps 3 and 7), apart from React, so it is tested with a fake client:
+ *
+ * - the groups route's counts when the table is grouped, then each open section's pages of 200, read when the
+ *   section's last row scrolls into view (`loadMore`);
+ * - live changes (`recheck`): the items an event named are read again in one request with the view's own filters and
+ *   their ids, then each goes back in its place in the section it belongs to now (`memberOf`, `mergeChanged`); the
+ *   group counts are read again with them. More than 50 at once, or a stream that came back after a drop, reads the
+ *   rows again from the top (`refresh`);
+ * - an edit shows at once and is sent with the version read; the answer replaces it. A 409 puts the other person's
+ *   change in place; a 503, a network error or no answer within 10 s puts the row back as it was and keeps the change
+ *   for **Try again**; any other refusal puts it back and says why;
+ * - a bulk edit (at most 200 items, all or none) is sent with an `Idempotency-Key` that a **Try again** reuses, so a
+ *   retry after a lost answer replays the first answer instead of failing on the versions it changed.
+ *
+ * "My work" (no project) reads `specs.workItems.myWork` and is never grouped by the groups route.
+ *
+ * The board and the roadmap use the same store: the board's columns are sections (50 cards each, every open column
+ * read at once) and a card's drop is `move` (shown at once, put back as it was when it fails, like an edit); the
+ * roadmap reads every page of the window it shows (`readAll`, with the window as an `extra` filter) and saves a bar's
+ * dates with `edit`.
+ */
+import {
+  createIdempotencyKey,
+  WORK_ITEM_QUERY_LIMITS,
+  type BulkUpdateWorkItemsBody,
+  type MoveWorkItemBody,
+  type PlatformClient,
+  type UpdateWorkItemBody,
+  type WorkItemGroupField,
+  type WorkItemListItem,
+  type WorkItemQueryField,
+  type WorkItemQueryPage,
+  type WorkItemViewQuery,
+} from '@nexgile/platform-client'
+import { codeOf, isHandledBySession, reasonOf, statusOf } from '../../../shell/errors'
+import { neighboursAt } from './board-model'
+import { GROUP_FIELDS } from './columns'
+import { LIVE_MAX_IDS } from './live'
+import { listQuery, viewSearch, type ViewFilters } from './query-url'
+import { emptySection, findItem, groupFilter, keptInSection, memberOf, mergeChanged, patchItems, sectionsOfGroups, withPage, type Section } from './sections'
+
+export type TableClient = Pick<PlatformClient, 'call'>
+
+/** Rows one read brings. */
+export const TABLE_PAGE = WORK_ITEM_QUERY_LIMITS.pageMax
+/** A write with no answer after this long is shown as not saved. */
+export const WRITE_TIMEOUT_MS = 10_000
+/** Sections read on a first look; the others start when their rows scroll into view. */
+export const FIRST_SECTIONS = 4
+
+/** Where the rows come from: a project's items, or (no project) the person's "My work". */
+export interface TableScope {
+  orgId: string
+  projectId: string | null
+}
+
+export interface TableQuery {
+  filters: ViewFilters
+  sort: readonly string[]
+  group: WorkItemGroupField | null
+  fields: readonly WorkItemQueryField[]
+  /** Filters of the page itself, on every read: the roadmap's window (`dates`), its Unscheduled list (`dated=false`). */
+  extra?: Partial<WorkItemViewQuery>
+}
+
+export interface TableStoreOptions {
+  /** Items a read brings (200; the board's columns 50). */
+  pageSize?: number
+  writeTimeoutMs?: number
+  /** Sections read on a first look (4; the board reads every open column). */
+  firstSections?: number
+  /** Read every page of the open sections, not only the first (the roadmap's window; at most `READ_ALL_PAGES`). */
+  readAll?: boolean
+}
+
+/** The most pages `readAll` reads of one section (10,000 items of 200). */
+export const READ_ALL_PAGES = 50
+
+/** Where a card goes: a column (made when it was empty) and its place among the column's cards. */
+export interface MoveTarget {
+  sectionId: string
+  value: string | null
+  name: string | null
+  index: number
+}
+
+/** A write that failed, as the page tells it. */
+export interface WriteFailure {
+  /** `notSaved`: no answer, 5xx or a network error (Try again); `conflict`: someone changed it first; `refused`: any other answer. */
+  kind: 'notSaved' | 'conflict' | 'refused'
+  error: unknown
+  /** The items it named (the stale ones of a bulk edit). */
+  keys: string[]
+  /** Sends the same change again (`notSaved` only). */
+  retry: (() => void) | null
+  /** A card moved to Canceled whose task line has open sub-tasks: cancels them with it, once the person says so. */
+  withChildren?: (() => void) | null
+}
+
+export interface TableSnapshot {
+  /** The first read (or the read after a change of the query). */
+  status: 'loading' | 'ready' | 'error'
+  error: unknown
+  sections: readonly Section[]
+  /** Items that match the filters, when the table is grouped. */
+  total: number | null
+  /** More than 1,000 groups: the 1,000 with most items are shown. */
+  truncated: boolean
+  /** Items with an edit on its way. */
+  saving: ReadonlySet<string>
+  failure: WriteFailure | null
+  /** A bulk edit is on its way. */
+  bulkBusy: boolean
+}
+
+const INITIAL: TableSnapshot = { status: 'loading', error: null, sections: [], total: null, truncated: false, saving: new Set(), failure: null, bulkBusy: false }
+
+/** Which kind of failure an error of a write is. */
+export function failureKind(error: unknown): WriteFailure['kind'] {
+  const code = codeOf(error)
+  if (code === 'version_conflict') return 'conflict'
+  if (isHandledBySession(error)) return 'refused'
+  const status = statusOf(error)
+  if (code === 'timeout' || code === 'network' || code === 'unavailable' || code === 'internal' || (status !== undefined && status >= 500)) return 'notSaved'
+  if (status === undefined && code === undefined) return 'notSaved'
+  return 'refused'
+}
+
+/** The keys of a bulk edit's 409 (`details.stale`). */
+export function staleKeys(error: unknown): string[] {
+  const details = (error as { details?: unknown } | null)?.details
+  const stale = details && typeof details === 'object' ? (details as { stale?: unknown }).stale : undefined
+  if (!Array.isArray(stale)) return []
+  return stale.map((s) => (s && typeof s === 'object' ? (s as { key?: unknown }).key : undefined)).filter((k): k is string => typeof k === 'string')
+}
+
+function timeoutError(): Error {
+  return Object.assign(new Error('No answer within 10 seconds.'), { code: 'timeout' })
+}
+
+/** The fields of an answer that the listed item holds (the answer is the whole item; the list asked for some). */
+function sameFields(item: WorkItemListItem, answer: Record<string, unknown>): Partial<WorkItemListItem> {
+  const out: Record<string, unknown> = {}
+  for (const k of new Set([...Object.keys(item), 'version', 'updatedAt'])) if (k in answer) out[k] = answer[k]
+  return out as Partial<WorkItemListItem>
+}
+
+export class TableStore {
+  private state: TableSnapshot = INITIAL
+  private listeners = new Set<() => void>()
+  private round = 0
+  private query: TableQuery | null = null
+  private collapsed: ReadonlySet<string> = new Set()
+
+  constructor(
+    private readonly client: TableClient,
+    readonly scope: TableScope,
+    private readonly opts: TableStoreOptions = {},
+  ) {}
+
+  getSnapshot = (): TableSnapshot => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private set(next: Partial<TableSnapshot>): void {
+    this.state = { ...this.state, ...next }
+    for (const l of [...this.listeners]) l()
+  }
+
+  private setSections(change: (sections: readonly Section[]) => readonly Section[]): void {
+    this.set({ sections: change(this.state.sections) })
+  }
+
+  private updateSection(id: string, change: (s: Section) => Section): void {
+    this.setSections((all) => all.map((s) => (s.id === id ? change(s) : s)))
+  }
+
+  private get fields(): WorkItemQueryField[] {
+    const q = this.query
+    if (!q) return []
+    return [...new Set([...q.fields, ...(q.group ? GROUP_FIELDS[q.group] : [])])].sort()
+  }
+
+  /** Sets what the table shows. A changed query reads from the top; folding or opening groups reads nothing again. */
+  setQuery(query: TableQuery, collapsed: ReadonlySet<string>): void {
+    const same = this.query !== null && queryId(this.query) === queryId(query)
+    this.collapsed = collapsed
+    if (same) {
+      this.setSections((all) => all.map((s) => (s.collapsed === collapsed.has(s.id) ? s : { ...s, collapsed: collapsed.has(s.id) })))
+      return
+    }
+    this.query = query
+    this.round++
+    this.set({ status: 'loading', error: null, sections: [], total: null, truncated: false, failure: null })
+    void this.refresh()
+  }
+
+  /** Reads the groups and the first page of the open sections again (the rows read past it go until scrolled to). */
+  async refresh(): Promise<void> {
+    const q = this.query
+    if (!q) return
+    const mine = ++this.round
+    try {
+      let sections: Section[]
+      let total: number | null = null
+      let truncated = false
+      if (q.group && this.scope.projectId) {
+        const g = await this.client.call('specs.workItems.groups', {
+          params: { orgId: this.scope.orgId, projectId: this.scope.projectId },
+          query: { ...q.filters, ...(q.extra ?? {}), groupBy: q.group } as never,
+        })
+        if (mine !== this.round) return
+        sections = sectionsOfGroups(g.groups, [], this.collapsed)
+        total = g.total
+        truncated = g.truncated
+      } else {
+        sections = [emptySection()]
+      }
+      const first = sections.filter((s) => !s.collapsed && !s.complete).slice(0, this.opts.firstSections ?? FIRST_SECTIONS)
+      const pages = await Promise.all(first.map((s) => this.list(q, s, null)))
+      if (mine !== this.round) return
+      const read = new Map(first.map((s, i) => [s.id, pages[i]!]))
+      sections = sections.map((s) => {
+        const page = read.get(s.id)
+        return page ? withPage(s, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, s)) : s
+      })
+      this.set({ status: 'ready', error: null, sections, total, truncated })
+      if (this.opts.readAll) await this.readRest(mine)
+    } catch (error) {
+      if (mine !== this.round) return
+      // a quiet read again that fails keeps the rows shown
+      if (this.state.status === 'ready') return
+      this.set({ status: 'error', error })
+    }
+  }
+
+  /** `readAll`: the pages after the first of each open section, one section after another. */
+  private async readRest(mine: number): Promise<void> {
+    for (let page = 1; page < READ_ALL_PAGES; page++) {
+      const next = this.state.sections.find((s) => !s.collapsed && !s.complete && s.status !== 'error')
+      if (!next || mine !== this.round) return
+      await this.loadMore(next.id)
+    }
+  }
+
+  /** Reads a section's next page (its "more" row came into view, or Retry). */
+  async loadMore(sectionId: string): Promise<void> {
+    const q = this.query
+    const section = this.state.sections.find((s) => s.id === sectionId)
+    if (!q || !section || section.complete || section.collapsed || section.status === 'loading') return
+    const mine = this.round
+    this.updateSection(sectionId, (s) => ({ ...s, status: 'loading', error: null }))
+    try {
+      const page = await this.list(q, section, section.cursor)
+      if (mine !== this.round) return
+      this.updateSection(sectionId, (s) => withPage(s, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, s)))
+    } catch (error) {
+      if (mine !== this.round) return
+      this.updateSection(sectionId, (s) => ({ ...s, status: 'error', error }))
+    }
+  }
+
+  /**
+   * Items another person (or this one) changed: read again and put in place; too many reads every row again. The group
+   * counts are read again too (with no ids: only them, after a phase changed).
+   */
+  async recheck(ids: ReadonlySet<string>): Promise<void> {
+    const q = this.query
+    if (!q || (ids.size === 0 && !q.group)) return
+    if (ids.size > LIVE_MAX_IDS) return this.refresh()
+    const mine = this.round
+    try {
+      const [page, groups] = await Promise.all([
+        ids.size > 0 ? this.read(q, { id: [...ids] }, null, LIVE_MAX_IDS) : Promise.resolve<WorkItemQueryPage>({ items: [], nextCursor: null }),
+        q.group && this.scope.projectId
+          ? this.client.call('specs.workItems.groups', { params: { orgId: this.scope.orgId, projectId: this.scope.projectId }, query: { ...q.filters, ...(q.extra ?? {}), groupBy: q.group } as never })
+          : Promise.resolve(null),
+      ])
+      if (mine !== this.round) return
+      // an item with an edit on its way keeps the edit shown: the edit's own answer reads it again
+      const named = new Set([...ids].filter((id) => !this.state.saving.has(id)))
+      // in the cards' own order, a changed card with a key among cards read without one means the server gave every
+      // card a key (someone's first reorder): the others' keys are new too, so everything is read again
+      if (q.sort.includes('order') && page.items.some((i) => named.has(i.id) && i.orderKey) && this.state.sections.some((s) => s.items.some((i) => !named.has(i.id) && !i.orderKey))) {
+        return this.refresh()
+      }
+      this.setSections((all) => {
+        const base = groups ? sectionsOfGroups(groups.groups, all, this.collapsed) : all
+        return base.map((s) => mergeChanged(s, named, page.items.filter((i) => memberOf(i, q.group, s) && keptInSection(i, q.filters, q.group, s)), q.sort))
+      })
+      if (groups) this.set({ total: groups.total, truncated: groups.truncated })
+    } catch {
+      // the next event, the next minute or a reload reads them again
+    }
+  }
+
+  /** One item's change, shown at once (`shown`) and sent with the version read. Resolves whether it was saved. */
+  async edit(id: string, change: Omit<UpdateWorkItemBody, 'version'>, shown: Partial<WorkItemListItem>): Promise<boolean> {
+    const item = findItem(this.state.sections, id)
+    if (!item || this.state.saving.has(id)) return false
+    const before = Object.fromEntries(Object.keys(shown).map((k) => [k, (item as Record<string, unknown>)[k]])) as Partial<WorkItemListItem>
+    this.set({ saving: new Set([...this.state.saving, id]), failure: null, sections: patchItems(this.state.sections, id, shown) })
+    const done = () => new Set([...this.state.saving].filter((x) => x !== id))
+    try {
+      const answer = await this.write((signal) =>
+        this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key: item.key }, body: { ...change, version: item.version } as UpdateWorkItemBody }, { signal }),
+      )
+      this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(item, answer as unknown as Record<string, unknown>)) })
+      // it may belong elsewhere now (another group, another place, out of the filters)
+      void this.recheck(new Set([id]))
+      return true
+    } catch (error) {
+      const kind = failureKind(error)
+      this.set({
+        saving: done(),
+        sections: patchItems(this.state.sections, id, before),
+        failure: { kind, error, keys: [item.key], retry: kind === 'notSaved' ? () => void this.edit(id, change, shown) : null },
+      })
+      if (kind === 'conflict') void this.recheck(new Set([id]))
+      return false
+    }
+  }
+
+  /** One change to many items of the project (all or none). Resolves whether it was saved. */
+  async bulk(ids: readonly string[], set: BulkUpdateWorkItemsBody['set'], idempotencyKey: string = createIdempotencyKey()): Promise<boolean> {
+    const projectId = this.scope.projectId
+    const items = ids.map((id) => findItem(this.state.sections, id)).filter((i): i is WorkItemListItem => i !== null)
+    if (!projectId || items.length === 0 || items.length > WORK_ITEM_QUERY_LIMITS.bulkItems || this.state.bulkBusy) return false
+    this.set({ bulkBusy: true, failure: null })
+    try {
+      await this.write((signal) =>
+        this.client.call(
+          'specs.workItems.bulk',
+          { params: { orgId: this.scope.orgId, projectId }, body: { items: items.map((i) => ({ key: i.key, version: i.version })), set } },
+          { signal, idempotencyKey },
+        ),
+      )
+      this.set({ bulkBusy: false })
+      void this.recheck(new Set(items.map((i) => i.id)))
+      return true
+    } catch (error) {
+      const kind = failureKind(error)
+      const stale = kind === 'conflict' ? staleKeys(error) : []
+      this.set({ bulkBusy: false, failure: { kind, error, keys: stale, retry: kind === 'notSaved' ? () => void this.bulk(ids, set, idempotencyKey) : null } })
+      if (kind === 'conflict') void this.recheck(new Set(items.filter((i) => stale.includes(i.key)).map((i) => i.id)))
+      return false
+    }
+  }
+
+  /**
+   * A card dropped into a column, or moved with "Move to…": shown there at once and sent with the version read, its
+   * new neighbours (`after`, `before`) and the column's field (`change`). A failure puts it back where it was; a 409
+   * reads it again, so it lands where the other person's change put it.
+   */
+  async move(id: string, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>, idempotencyKey: string = createIdempotencyKey()): Promise<boolean> {
+    const item = findItem(this.state.sections, id)
+    const from = this.state.sections.find((s) => s.items.some((i) => i.id === id))
+    if (!item || !from || this.state.saving.has(id)) return false
+    const fromIndex = from.items.findIndex((i) => i.id === id)
+    const target = this.state.sections.find((s) => s.id === to.sectionId) ?? { ...emptySection(to.sectionId, to.value, to.name, 0), complete: true }
+    const { after, before, index: at } = neighboursAt(target.items, id, to.index)
+    const moved = { ...item, ...shown }
+    const across = from.id !== target.id
+    this.set({
+      saving: new Set([...this.state.saving, id]),
+      failure: null,
+      sections: placeCard(this.state.sections, from.id, target, id, moved, at, across),
+    })
+    const done = () => new Set([...this.state.saving].filter((x) => x !== id))
+    try {
+      const answer = await this.write((signal) =>
+        this.client.call(
+          'specs.workItems.move',
+          { params: { orgId: this.scope.orgId, key: item.key }, body: { version: item.version, ...(after ? { after } : {}), ...(before ? { before } : {}), ...change } as MoveWorkItemBody },
+          { signal, idempotencyKey },
+        ),
+      )
+      this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(moved, answer as unknown as Record<string, unknown>)) })
+      // a place among other cards may have given every card of the project a new key (the server spreads the keys when
+      // a neighbour has none yet, or when they grow too long), so the card's column is read again, not the card alone
+      const placed = after !== undefined || before !== undefined
+      const column = placed ? this.state.sections.find((s) => s.items.some((i) => i.id === id)) : undefined
+      void this.recheck(new Set(column ? column.items.map((i) => i.id) : [id]))
+      return true
+    } catch (error) {
+      const kind = failureKind(error)
+      const current = this.state.sections.find((s) => s.items.some((i) => i.id === id))
+      const home = this.state.sections.find((s) => s.id === from.id) ?? from
+      this.set({
+        saving: done(),
+        sections: current ? placeCard(this.state.sections, current.id, home, id, item, fromIndex, current.id !== home.id) : this.state.sections,
+        failure: {
+          kind,
+          error,
+          keys: [item.key],
+          retry: kind === 'notSaved' ? () => void this.move(id, to, change, shown, idempotencyKey) : null,
+          withChildren: change.status === 'canceled' && !change.children && reasonOf(error) === 'has_children' ? () => void this.move(id, to, { ...change, children: true }, shown) : null,
+        },
+      })
+      if (kind === 'conflict') void this.recheck(new Set([id]))
+      return false
+    }
+  }
+
+  dismissFailure(): void {
+    if (this.state.failure) this.set({ failure: null })
+  }
+
+  private async write<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(timeoutError()), this.opts.writeTimeoutMs ?? WRITE_TIMEOUT_MS)
+    try {
+      return await run(ctl.signal)
+    } catch (error) {
+      throw ctl.signal.aborted ? (ctl.signal.reason ?? timeoutError()) : error
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /** A section's page: the view's filters and the group's value. */
+  private list(q: TableQuery, section: Section, cursor: string | null): Promise<WorkItemQueryPage> {
+    return this.read(q, q.group ? groupFilter(q.group, section) : {}, cursor, this.opts.pageSize ?? TABLE_PAGE)
+  }
+
+  private read(q: TableQuery, filters: Record<string, unknown>, cursor: string | null, limit: number): Promise<WorkItemQueryPage> {
+    const query = listQuery(q, this.fields, limit, { cursor, filters: { ...(q.extra ?? {}), ...filters } })
+    return this.scope.projectId
+      ? this.client.call('specs.workItems.list', { params: { orgId: this.scope.orgId, projectId: this.scope.projectId }, query })
+      : this.client.call('specs.workItems.myWork', { params: { orgId: this.scope.orgId }, query })
+  }
+}
+
+/** What makes two queries read the same rows. */
+function queryId(q: TableQuery): string {
+  return `${viewSearch({ view: null, filters: q.filters, sort: [...q.sort], group: q.group })}|${[...q.fields].sort().join(',')}|${JSON.stringify(q.extra ?? {})}`
+}
+
+/**
+ * The sections with a card taken out of `fromId` and put at `index` of `target` (added when it was not there), the
+ * counts moved with it when it changed column.
+ */
+function placeCard(sections: readonly Section[], fromId: string, target: Section, id: string, card: WorkItemListItem, index: number, across: boolean): Section[] {
+  const withTarget = sections.some((s) => s.id === target.id) ? [...sections] : [...sections, target]
+  return withTarget.map((s) => {
+    let items = s.items
+    let count = s.count
+    if (s.id === fromId) {
+      items = items.filter((i) => i.id !== id)
+      if (across && count !== null) count = Math.max(0, count - 1)
+    }
+    if (s.id === target.id) {
+      const rest = items.filter((i) => i.id !== id)
+      items = [...rest.slice(0, index), card, ...rest.slice(index)]
+      if (across && count !== null) count += 1
+    }
+    return items === s.items && count === s.count ? s : { ...s, items, count }
+  })
+}

@@ -51,6 +51,12 @@ OPS-08 replaces these with measured values: the runners one host runs at the p95
 times the most hosts the budget (`monthly_budget_usd`, OPS-02's `budgets` module) pays for. A larger or smaller host
 pool changes the cap in the same pull request.
 
+In production, the launch stage sets the cap below what the hosts can run (the owner's decision on #464; the stage
+limits of [docs/launch/cloud.md](../launch/cloud.md#stages), confirmed on #422): 20 or less in the closed beta, 50% of
+OPS-08's measured capacity in the open beta, and the measured capacity at general availability. The stage-change pull
+request sets `api.max_running_runners` to the new stage's value, and launch gate G10 checks the cap the launch status
+reports.
+
 ## How long one turn may run
 
 `RUNNER_MAX_TURN_MINUTES` (platform-api, default 240, 1 to 1,440) is passed to every runner as
@@ -71,7 +77,8 @@ platform-api sees the request:
 - a body over 50 MB (413).
 
 Neither may be looser (the module's validation). In staging only, `edge_allowed_cidrs` lets OPS-08's load-test
-generators past the rate limit (never the body limit); production refuses any entry. The staging check (1,500
+generators, and OPS-15's penetration testers during their window, past the rate limit (never the body limit);
+production refuses any entry. The staging check (1,500
 requests a minute from one address, refused above 1,200 without platform-api's `http_requests_total` rising) runs
 once OPS-02's staging base is applied.
 
@@ -85,7 +92,7 @@ once OPS-02's staging base is applied.
 | A forgotten runner | the workspace's idle stop (`idleStopMinutes`, 5 to 240, default 30) | [workspaces-and-runners.md](workspaces-and-runners.md) |
 | One runaway turn | `RUNNER_MAX_TURN_MINUTES` | this page |
 | Host pool | `runner_hosts.max_hosts` | [runner-hosting.md](runner-hosting.md) |
-| Spend alerts | `monthly_budget_usd` | `infra/tofu/modules/budgets` |
+| Spend alerts | `monthly_budget_usd`; a day that cost more than 150 percent of the 7 days before (`EnvironmentCostAnomaly`, ticket, [cost.md](../runbooks/cost.md)) | `infra/tofu/modules/budgets`; `infra/observability/alerts/cost.yaml` |
 
 ## Load tests
 

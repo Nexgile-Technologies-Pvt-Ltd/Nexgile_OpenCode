@@ -1,0 +1,492 @@
+/**
+ * WEB-17's organisation AI settings (docs/cloud/organisation-ai.md): shared AI connections and the policies of the
+ * organisation's cloud workspaces, over migration 0043.
+ *
+ * - Every write runs in the binder's organisation transaction, takes the organisation's AI settings lock (so the
+ *   50-connection limit, the slug rule and the versions hold), raises `org_ai_settings.version` (the heartbeat's
+ *   `aiSettingsVersion`) and writes its audit row in the same transaction.
+ * - A connection's key is encrypted with PLT-09's `encryptForOrg` (label `org-ai-connection`, the row id as the value's
+ *   id) and stored packed (`packEncrypted`); only `forRunner` decrypts it, for one answer. `key_last4` is what owners
+ *   and admins see; no answer and no audit row carries the key.
+ * - `PATCH` and `PUT ai-policy` compare `expectedVersion` with the row's version first: another answers 409
+ *   `conflict` with `{ reason: 'version_conflict', currentVersion }` and changes nothing.
+ * - Deleting the connection the policy names as its default clears that default (and raises the policy's version).
+ * - The last error a workspace reported for a connection (`lastError`, errors.ts) is shown to owners and admins. A new
+ *   key, or a change of the provider, address or models, clears it and sets `errors_from_version` to the new version,
+ *   so a report from a runner still on the settings before does not count.
+ */
+import type { OrgTx } from '@nexgile/db'
+import {
+  AI_CONNECTION_ERROR_CODES,
+  AI_CONNECTIONS_PER_ORG,
+  ORG_CONNECTION_SLUG_PREFIX,
+  type AiConnection,
+  type AiConnectionErrorCode,
+  type AiPermissionMode,
+  type AiPolicy,
+  type AiProviderType,
+  type AiWorkspaceScope,
+  type CreateAiConnectionBody,
+  type PutAiPolicyBody,
+  type UpdateAiConnectionBody,
+} from '@nexgile/platform-client'
+import type { RunnerAiConnection, RunnerAiPolicy, RunnerAiSettingsResponse } from '@nexgile/platform-client/internal'
+import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { NexgileEnv } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
+import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import { bytes } from '../keys/crypto.ts'
+import type { KeyServices } from '../keys/index.ts'
+import { textArray } from '../oauth/clients.ts'
+import { connectionIssues, last4, refuseIssues, scopeIssues, uniqueList } from './validate.ts'
+
+/** PLT-09's label of a connection key (associated data `org-ai-connection:<orgId>:<connectionId>:<keyVersion>`). */
+export const AI_KEY_LABEL = 'org-ai-connection'
+
+export interface AiSettingsActor {
+  userId: string
+  requestId: string
+  ip: string
+  userAgent: string | null
+}
+
+export interface AiSettingsServiceOptions {
+  keys: Pick<KeyServices, 'encryptForOrg' | 'decryptForOrg'>
+  audit: AuditSink
+  now: () => number
+  env: NexgileEnv
+  /** At most this many connections an organisation (default `AI_CONNECTIONS_PER_ORG`; tests lower it). */
+  connectionsPerOrg?: number
+}
+
+interface ConnectionRow {
+  id: string
+  slug: string
+  name: string
+  provider_type: AiProviderType
+  preset_id: string
+  base_url: string | null
+  models: string[]
+  default_model: string | null
+  key_last4: string
+  workspace_scope: AiWorkspaceScope
+  version: number
+  created_at: Date
+  updated_at: Date
+  last_error_code: string | null
+  last_error_at: Date | null
+  last_error_workspace_id: string | null
+}
+
+interface PolicyRow {
+  allowed_models: string[] | null
+  allowed_mcp_servers: string[] | null
+  default_permission_mode: AiPermissionMode | null
+  allow_workspace_connections: boolean
+  default_connection_slug: string | null
+  version: number
+  updated_at: Date
+}
+
+const iso = (d: Date) => new Date(d).toISOString()
+
+const ERROR_CODES: ReadonlySet<string> = new Set(AI_CONNECTION_ERROR_CODES)
+
+/** Workspace id → its name, for the workspaces that reported the last errors. */
+type WorkspaceNames = ReadonlyMap<string, string>
+
+function lastErrorOf(r: ConnectionRow, names: WorkspaceNames): AiConnection['lastError'] {
+  if (!r.last_error_code || !r.last_error_at || !ERROR_CODES.has(r.last_error_code)) return null
+  const workspaceId = r.last_error_workspace_id
+  return { code: r.last_error_code as AiConnectionErrorCode, at: iso(r.last_error_at), workspaceId, workspaceName: workspaceId ? (names.get(workspaceId) ?? null) : null }
+}
+
+function connectionOf(r: ConnectionRow, workspaceIds: string[], showKey: boolean, names: WorkspaceNames = new Map()): AiConnection {
+  return {
+    id: r.id,
+    slug: r.slug,
+    name: r.name,
+    providerType: r.provider_type,
+    presetId: r.preset_id,
+    baseUrl: r.base_url,
+    models: Array.isArray(r.models) ? r.models : [],
+    defaultModel: r.default_model,
+    keyLast4: showKey ? r.key_last4 : null,
+    workspaceScope: r.workspace_scope,
+    workspaceIds: r.workspace_scope === 'selected' ? workspaceIds : [],
+    version: Number(r.version),
+    createdAt: iso(r.created_at),
+    updatedAt: iso(r.updated_at),
+    lastError: showKey ? lastErrorOf(r, names) : null,
+  }
+}
+
+function policyOf(r: PolicyRow | undefined): AiPolicy {
+  if (!r) return { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: true, defaultConnectionSlug: null, version: 0, updatedAt: null }
+  return {
+    allowedModels: r.allowed_models,
+    allowedMcpServers: r.allowed_mcp_servers,
+    defaultPermissionMode: r.default_permission_mode,
+    allowWorkspaceConnections: r.allow_workspace_connections,
+    defaultConnectionSlug: r.default_connection_slug,
+    version: Number(r.version),
+    updatedAt: iso(r.updated_at),
+  }
+}
+
+function versionConflict(currentVersion: number): ApiError {
+  return new ApiError('conflict', 'Someone else changed these settings; nothing was changed.', { details: { reason: 'version_conflict', currentVersion } })
+}
+
+const textList = (list: readonly string[] | null) => (list === null ? null : textArray(list))
+
+const columns = (tx: OrgTx) =>
+  tx.fragment`id, slug, name, provider_type, preset_id, base_url, models, default_model, key_last4, workspace_scope, version, created_at, updated_at,
+    last_error_code, last_error_at, last_error_workspace_id`
+
+/** The organisation's `aiSettingsVersion` (0 before its first change), in the caller's transaction. */
+export async function aiSettingsVersion(tx: OrgTx): Promise<number> {
+  const rows = await tx.named('ai_settings.version')<{ version: number }>`select version from org_ai_settings where org_id = ${tx.orgId}`
+  return Number(rows[0]?.version ?? 0)
+}
+
+export class AiSettingsService {
+  private readonly o: AiSettingsServiceOptions
+  readonly connectionsPerOrg: number
+
+  constructor(options: AiSettingsServiceOptions) {
+    this.o = options
+    this.connectionsPerOrg = options.connectionsPerOrg ?? AI_CONNECTIONS_PER_ORG
+  }
+
+  /** Every connection of the organisation, by name; `showKey` adds each key's last four characters. */
+  async list(tx: OrgTx, showKey: boolean): Promise<AiConnection[]> {
+    const rows = await tx.named('ai_settings.connections_list')<ConnectionRow>`
+      select ${columns(tx)} from org_ai_connections where org_id = ${tx.orgId} order by lower(name), slug`
+    const scoped = await this.workspacesOf(tx, null)
+    const names = showKey ? await this.workspaceNames(tx, rows) : new Map<string, string>()
+    return rows.map((r) => connectionOf(r, scoped.get(r.id) ?? [], showKey, names))
+  }
+
+  async create(tx: OrgTx, actor: AiSettingsActor, body: CreateAiConnectionBody): Promise<AiConnection> {
+    const models = [...new Set(body.models ?? [])]
+    const workspaceIds = [...new Set(body.workspaceIds ?? [])]
+    refuseIssues([
+      ...connectionIssues({ presetId: body.presetId, providerType: body.providerType, baseUrl: body.baseUrl ?? null, models, defaultModel: body.defaultModel ?? null }, this.o.env),
+      ...scopeIssues(body.workspaceScope, workspaceIds),
+    ])
+    await this.lock(tx)
+    await this.checkWorkspaces(tx, workspaceIds)
+    const [count] = await tx.named('ai_settings.connections_count')<{ n: number }>`select count(*)::int as n from org_ai_connections where org_id = ${tx.orgId}`
+    if (Number(count?.n ?? 0) >= this.connectionsPerOrg) {
+      throw new ApiError('quota_exceeded', `This organisation has ${this.connectionsPerOrg} AI connections, the most it can hold.`, {
+        details: { limit: 'ai_connections_per_org', max: this.connectionsPerOrg },
+      })
+    }
+    const taken = await tx.named('ai_settings.slug_taken')`select 1 from org_ai_connections where org_id = ${tx.orgId} and slug = ${body.slug}`
+    if (taken.length > 0) throw new ApiError('conflict', 'Another AI connection of this organisation has this slug.', { details: { reason: 'slug_taken' } })
+
+    const id = Bun.randomUUIDv7()
+    const now = new Date(this.o.now())
+    const sealed = await this.o.keys.encryptForOrg(tx, { label: AI_KEY_LABEL, id }, body.apiKey)
+    const version = await this.bump(tx, now)
+    const [row] = await tx.named('ai_settings.connection_insert')<ConnectionRow>`
+      insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, base_url, models, default_model, key_ciphertext, key_last4,
+        workspace_scope, errors_from_version, created_by, updated_by, created_at, updated_at)
+      values (${id}, ${tx.orgId}, ${body.slug}, ${body.name}, ${body.providerType}, ${body.presetId}, ${body.baseUrl ?? null}, (${{ v: models }}::jsonb)->'v',
+        ${body.defaultModel ?? null}, ${packEncrypted(sealed)}, ${last4(body.apiKey)}, ${body.workspaceScope}, ${version}, ${actor.userId}, ${actor.userId}, ${now}, ${now})
+      returning ${columns(tx)}`
+    if (!row) throw new Error('ai_settings.connection_insert returned no row')
+    await this.setWorkspaces(tx, id, body.workspaceScope === 'selected' ? workspaceIds : [])
+    await this.record(tx, actor, 'ai_connection.created', id, {
+      slug: row.slug,
+      preset_id: row.preset_id,
+      provider_type: row.provider_type,
+      workspace_scope: row.workspace_scope,
+      workspaces: row.workspace_scope === 'selected' ? workspaceIds.length : 0,
+      models: models.length,
+    })
+    return connectionOf(row, workspaceIds, true)
+  }
+
+  async update(tx: OrgTx, actor: AiSettingsActor, connectionId: string, body: UpdateAiConnectionBody): Promise<AiConnection> {
+    await this.lock(tx)
+    const current = await this.find(tx, connectionId, true)
+    if (Number(current.version) !== body.expectedVersion) throw versionConflict(Number(current.version))
+    const before = (await this.workspacesOf(tx, connectionId)).get(connectionId) ?? []
+    const next = {
+      name: body.name ?? current.name,
+      presetId: body.presetId ?? current.preset_id,
+      providerType: body.providerType ?? current.provider_type,
+      baseUrl: body.baseUrl === undefined ? current.base_url : body.baseUrl,
+      models: body.models === undefined ? (current.models ?? []) : [...new Set(body.models)],
+      defaultModel: body.defaultModel === undefined ? current.default_model : body.defaultModel,
+      workspaceScope: body.workspaceScope ?? current.workspace_scope,
+    }
+    const scopeChanged = body.workspaceScope !== undefined && body.workspaceScope !== current.workspace_scope
+    // The workspaces kept when only the scope's list is left out: a scope that stays `selected` keeps its list.
+    const workspaceIds = next.workspaceScope === 'all' ? [] : body.workspaceIds !== undefined ? [...new Set(body.workspaceIds)] : scopeChanged ? [] : before
+    refuseIssues([
+      ...connectionIssues({ presetId: next.presetId, providerType: next.providerType, baseUrl: next.baseUrl, models: next.models, defaultModel: next.defaultModel }, this.o.env),
+      ...scopeIssues(next.workspaceScope, next.workspaceScope === 'all' ? body.workspaceIds : workspaceIds),
+    ])
+    await this.checkWorkspaces(tx, workspaceIds)
+
+    const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i])
+    const changed: AuditDetailsOf<'ai_connection.updated'>['changed'] = []
+    if (next.name !== current.name) changed.push('name')
+    if (next.presetId !== current.preset_id) changed.push('preset_id')
+    if (next.providerType !== current.provider_type) changed.push('provider_type')
+    if (next.baseUrl !== current.base_url) changed.push('base_url')
+    if (!same(next.models, current.models ?? [])) changed.push('models')
+    if (next.defaultModel !== current.default_model) changed.push('default_model')
+    if (next.workspaceScope !== current.workspace_scope) changed.push('workspace_scope')
+    const workspacesChanged = !same([...workspaceIds].sort(), [...before].sort())
+    if (workspacesChanged) changed.push('workspaces')
+    if (changed.length === 0) return connectionOf(current, before, true, await this.workspaceNames(tx, [current]))
+
+    const now = new Date(this.o.now())
+    const version = await this.bump(tx, now)
+    // A new provider, address or model list may have fixed what failed: errors count again from this version
+    const resetErrors = changed.some((c) => c === 'preset_id' || c === 'provider_type' || c === 'base_url' || c === 'models' || c === 'default_model')
+    const [row] = await tx.named('ai_settings.connection_update')<ConnectionRow>`
+      update org_ai_connections set name = ${next.name}, preset_id = ${next.presetId}, provider_type = ${next.providerType}, base_url = ${next.baseUrl},
+        models = (${{ v: next.models }}::jsonb)->'v', default_model = ${next.defaultModel}, workspace_scope = ${next.workspaceScope},
+        version = version + 1, updated_by = ${actor.userId}, updated_at = ${now},
+        last_error_code = case when ${resetErrors} then null else last_error_code end,
+        last_error_at = case when ${resetErrors} then null else last_error_at end,
+        last_error_workspace_id = case when ${resetErrors} then null else last_error_workspace_id end,
+        errors_from_version = case when ${resetErrors} then ${version} else errors_from_version end
+      where org_id = ${tx.orgId} and id = ${connectionId}
+      returning ${columns(tx)}`
+    if (!row) throw new Error('ai_settings.connection_update: the locked row is gone')
+    if (workspacesChanged) await this.setWorkspaces(tx, connectionId, workspaceIds)
+    await this.record(tx, actor, 'ai_connection.updated', connectionId, { slug: row.slug, changed, workspace_scope: row.workspace_scope, workspaces: workspaceIds.length })
+    return connectionOf(row, workspaceIds, true, await this.workspaceNames(tx, [row]))
+  }
+
+  async rotateKey(tx: OrgTx, actor: AiSettingsActor, connectionId: string, apiKey: string): Promise<AiConnection> {
+    await this.lock(tx)
+    await this.find(tx, connectionId, true)
+    const now = new Date(this.o.now())
+    const sealed = await this.o.keys.encryptForOrg(tx, { label: AI_KEY_LABEL, id: connectionId }, apiKey)
+    const version = await this.bump(tx, now)
+    const [row] = await tx.named('ai_settings.connection_rotate')<ConnectionRow>`
+      update org_ai_connections set key_ciphertext = ${packEncrypted(sealed)}, key_last4 = ${last4(apiKey)}, version = version + 1,
+        updated_by = ${actor.userId}, updated_at = ${now},
+        last_error_code = null, last_error_at = null, last_error_workspace_id = null, errors_from_version = ${version}
+      where org_id = ${tx.orgId} and id = ${connectionId}
+      returning ${columns(tx)}`
+    if (!row) throw new Error('ai_settings.connection_rotate: the locked row is gone')
+    await this.record(tx, actor, 'ai_connection.key_rotated', connectionId, { slug: row.slug })
+    return connectionOf(row, (await this.workspacesOf(tx, connectionId)).get(connectionId) ?? [], true)
+  }
+
+  /** Deletes a connection (and its workspace list); clears the policy's default when it named this one. */
+  async remove(tx: OrgTx, actor: AiSettingsActor, connectionId: string): Promise<void> {
+    await this.lock(tx)
+    const [row] = await tx.named('ai_settings.connection_delete')<{ slug: string }>`
+      delete from org_ai_connections where org_id = ${tx.orgId} and id = ${connectionId} returning slug`
+    if (!row) throw new ApiError('not_found')
+    const now = new Date(this.o.now())
+    await tx.named('ai_settings.policy_default_cleared')`
+      update org_ai_policies set default_connection_slug = null, version = version + 1, updated_at = ${now}
+      where org_id = ${tx.orgId} and default_connection_slug = ${row.slug}`
+    await this.bump(tx, now)
+    await this.record(tx, actor, 'ai_connection.deleted', connectionId, { slug: row.slug })
+  }
+
+  async getPolicy(tx: OrgTx): Promise<AiPolicy> {
+    const rows = await tx.named('ai_settings.policy_get')<PolicyRow>`
+      select allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug, version, updated_at
+      from org_ai_policies where org_id = ${tx.orgId}`
+    return policyOf(rows[0])
+  }
+
+  async putPolicy(tx: OrgTx, actor: AiSettingsActor, body: PutAiPolicyBody): Promise<AiPolicy> {
+    await this.lock(tx)
+    const current = await this.getPolicy(tx)
+    if (current.version !== body.expectedVersion) throw versionConflict(current.version)
+    if (body.defaultConnectionSlug !== null) {
+      const found = await tx.named('ai_settings.policy_default_exists')`select 1 from org_ai_connections where org_id = ${tx.orgId} and slug = ${body.defaultConnectionSlug}`
+      if (found.length === 0) refuseIssues([{ path: 'body.defaultConnectionSlug', message: 'web.settings.ai.defaultConnectionUnknown' }])
+    }
+    const next = {
+      allowedModels: uniqueList(body.allowedModels),
+      allowedMcpServers: uniqueList(body.allowedMcpServers),
+      defaultPermissionMode: body.defaultPermissionMode,
+      allowWorkspaceConnections: body.allowWorkspaceConnections,
+      defaultConnectionSlug: body.defaultConnectionSlug,
+    }
+    const sameList = (a: readonly string[] | null, b: readonly string[] | null) => (a === null || b === null ? a === b : a.length === b.length && a.every((v, i) => v === b[i]))
+    const details: AuditDetailsOf<'ai_policy.updated'> = { changed: [] }
+    if (!sameList(next.allowedModels, current.allowedModels)) {
+      details.changed.push('allowed_models')
+      details.allowed_models = next.allowedModels
+    }
+    if (!sameList(next.allowedMcpServers, current.allowedMcpServers)) {
+      details.changed.push('allowed_mcp_servers')
+      details.allowed_mcp_servers = next.allowedMcpServers
+    }
+    if (next.defaultPermissionMode !== current.defaultPermissionMode) {
+      details.changed.push('default_permission_mode')
+      details.default_permission_mode = next.defaultPermissionMode
+    }
+    if (next.allowWorkspaceConnections !== current.allowWorkspaceConnections) {
+      details.changed.push('allow_workspace_connections')
+      details.allow_workspace_connections = next.allowWorkspaceConnections
+    }
+    if (next.defaultConnectionSlug !== current.defaultConnectionSlug) {
+      details.changed.push('default_connection_slug')
+      details.default_connection_slug = next.defaultConnectionSlug
+    }
+    if (details.changed.length === 0 && current.version > 0) return current
+
+    const now = new Date(this.o.now())
+    const [row] = await tx.named('ai_settings.policy_put')<PolicyRow>`
+      insert into org_ai_policies (org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug,
+        version, updated_by, updated_at)
+      values (${tx.orgId}, ${textList(next.allowedModels)}::text[], ${textList(next.allowedMcpServers)}::text[], ${next.defaultPermissionMode},
+        ${next.allowWorkspaceConnections}, ${next.defaultConnectionSlug}, 1, ${actor.userId}, ${now})
+      on conflict (org_id) do update set allowed_models = excluded.allowed_models, allowed_mcp_servers = excluded.allowed_mcp_servers,
+        default_permission_mode = excluded.default_permission_mode, allow_workspace_connections = excluded.allow_workspace_connections,
+        default_connection_slug = excluded.default_connection_slug, version = org_ai_policies.version + 1, updated_by = excluded.updated_by,
+        updated_at = excluded.updated_at
+      returning allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug, version, updated_at`
+    await this.bump(tx, now)
+    await this.audit(tx, actor, 'ai_policy.updated', { type: 'organization', id: tx.orgId }, details)
+    return policyOf(row)
+  }
+
+  /**
+   * PLT-15's `ai-settings` answer for one workspace's runner, in the caller's transaction: the connections whose scope
+   * includes the workspace with their keys decrypted, the policy's managed keys, and the version of that moment. A key
+   * that fails to decrypt fails the whole answer (`KeyUnavailableError`, 503): never a partial list.
+   */
+  async forRunner(tx: OrgTx, workspaceId: string): Promise<{ answer: RunnerAiSettingsResponse; connectionIds: string[] }> {
+    const version = await aiSettingsVersion(tx)
+    const rows = await tx.named('ai_settings.runner_connections')<ConnectionRow & { key_ciphertext: Uint8Array }>`
+      select c.id, c.slug, c.name, c.provider_type, c.preset_id, c.base_url, c.models, c.default_model, c.key_ciphertext
+      from org_ai_connections c
+      where c.org_id = ${tx.orgId}
+        and (c.workspace_scope = 'all' or exists (
+          select 1 from org_ai_connection_workspaces w where w.org_id = ${tx.orgId} and w.connection_id = c.id and w.workspace_id = ${workspaceId}))
+      order by c.slug`
+    const decoder = new TextDecoder()
+    const connections: RunnerAiConnection[] = []
+    for (const r of rows) {
+      const plain = await this.o.keys.decryptForOrg(tx, { label: AI_KEY_LABEL, id: r.id }, unpackEncrypted(bytes(r.key_ciphertext)))
+      const apiKey = decoder.decode(plain)
+      plain.fill(0)
+      connections.push({
+        slug: `${ORG_CONNECTION_SLUG_PREFIX}${r.slug}`,
+        name: r.name,
+        providerType: r.provider_type,
+        presetId: r.preset_id,
+        ...(r.base_url ? { baseUrl: r.base_url } : {}),
+        models: Array.isArray(r.models) ? r.models : [],
+        ...(r.default_model ? { defaultModel: r.default_model } : {}),
+        apiKey,
+      })
+    }
+    const p = await this.getPolicy(tx)
+    const listed = new Set(rows.map((r) => r.slug))
+    const policy: RunnerAiPolicy = {
+      ...(p.allowedModels !== null ? { allowedModels: p.allowedModels } : {}),
+      ...(p.allowedMcpServers !== null ? { allowedMcpServers: p.allowedMcpServers } : {}),
+      ...(p.defaultPermissionMode !== null ? { defaultPermissionMode: p.defaultPermissionMode } : {}),
+      allowWorkspaceConnections: p.allowWorkspaceConnections,
+      ...(p.defaultConnectionSlug !== null && listed.has(p.defaultConnectionSlug) ? { defaultConnectionSlug: `${ORG_CONNECTION_SLUG_PREFIX}${p.defaultConnectionSlug}` } : {}),
+    }
+    return { answer: { version, connections, policy }, connectionIds: rows.map((r) => r.id) }
+  }
+
+  /** One writer of an organisation's AI settings at a time: the limit, the slugs and the versions stay true until commit. */
+  private async lock(tx: OrgTx): Promise<void> {
+    await tx.named('ai_settings.lock')`select pg_advisory_xact_lock(hashtextextended(${`ai-settings:${tx.orgId}`}, 0))`
+  }
+
+  private async find(tx: OrgTx, connectionId: string, forUpdate: boolean): Promise<ConnectionRow> {
+    const rows = forUpdate
+      ? await tx.named('ai_settings.connection_lock')<ConnectionRow>`
+          select ${columns(tx)} from org_ai_connections where org_id = ${tx.orgId} and id = ${connectionId} for update`
+      : await tx.named('ai_settings.connection_get')<ConnectionRow>`
+          select ${columns(tx)} from org_ai_connections where org_id = ${tx.orgId} and id = ${connectionId}`
+    const row = rows[0]
+    if (!row) throw new ApiError('not_found')
+    return row
+  }
+
+  /** The names of the workspaces that reported the rows' last errors (a deleted workspace has none). */
+  private async workspaceNames(tx: OrgTx, rows: readonly ConnectionRow[]): Promise<WorkspaceNames> {
+    const ids = [...new Set(rows.flatMap((r) => (r.last_error_code && r.last_error_workspace_id ? [r.last_error_workspace_id] : [])))]
+    if (ids.length === 0) return new Map()
+    const found = await tx.named('ai_settings.error_workspace_names')<{ id: string; name: string }>`
+      select id, name from workspaces where org_id = ${tx.orgId} and id = any(${textArray(ids)}::uuid[]) and state <> 'deleted'`
+    return new Map(found.map((w) => [w.id, w.name]))
+  }
+
+  /** Connection id → its workspaces (one connection, or every one with `null`). */
+  private async workspacesOf(tx: OrgTx, connectionId: string | null): Promise<Map<string, string[]>> {
+    const rows = await tx.named('ai_settings.connection_workspaces')<{ connection_id: string; workspace_id: string }>`
+      select connection_id, workspace_id from org_ai_connection_workspaces
+      where org_id = ${tx.orgId} and (${connectionId}::uuid is null or connection_id = ${connectionId}::uuid)
+      order by connection_id, workspace_id`
+    const out = new Map<string, string[]>()
+    for (const r of rows) out.set(r.connection_id, [...(out.get(r.connection_id) ?? []), r.workspace_id])
+    return out
+  }
+
+  /** 400 naming `body.workspaceIds` when one is not a workspace of this organisation (or is being deleted). */
+  private async checkWorkspaces(tx: OrgTx, workspaceIds: readonly string[]): Promise<void> {
+    if (workspaceIds.length === 0) return
+    const rows = await tx.named('ai_settings.workspaces_check')<{ id: string }>`
+      select id from workspaces where org_id = ${tx.orgId} and id = any(${textArray(workspaceIds)}::uuid[]) and state <> 'deleted' and desired_state <> 'deleted'`
+    if (rows.length !== workspaceIds.length) refuseIssues([{ path: 'body.workspaceIds', message: 'web.settings.ai.workspaceUnknown' }])
+  }
+
+  private async setWorkspaces(tx: OrgTx, connectionId: string, workspaceIds: readonly string[]): Promise<void> {
+    await tx.named('ai_settings.connection_workspaces_clear')`delete from org_ai_connection_workspaces where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+    if (workspaceIds.length === 0) return
+    await tx.named('ai_settings.connection_workspaces_set')`
+      insert into org_ai_connection_workspaces (org_id, connection_id, workspace_id)
+      select ${tx.orgId}, ${connectionId}, w from unnest(${textArray(workspaceIds)}::uuid[]) as w`
+  }
+
+  /** Raises the organisation's `aiSettingsVersion`. */
+  private async bump(tx: OrgTx, now: Date): Promise<number> {
+    const [row] = await tx.named('ai_settings.version_bump')<{ version: number }>`
+      insert into org_ai_settings (org_id, version, updated_at) values (${tx.orgId}, 1, ${now})
+      on conflict (org_id) do update set version = org_ai_settings.version + 1, updated_at = excluded.updated_at
+      returning version`
+    return Number(row?.version ?? 0)
+  }
+
+  private record<A extends 'ai_connection.created' | 'ai_connection.updated' | 'ai_connection.key_rotated' | 'ai_connection.deleted'>(
+    tx: OrgTx,
+    actor: AiSettingsActor,
+    action: A,
+    connectionId: string,
+    details: AuditDetailsOf<A>,
+  ): Promise<void> {
+    return this.audit(tx, actor, action, { type: 'org_ai_connection', id: connectionId }, details)
+  }
+
+  private audit<A extends AuditAction>(tx: OrgTx, actor: AiSettingsActor, action: A, target: { type: string; id: string }, details: AuditDetailsOf<A>): Promise<void> {
+    return this.o.audit.record(
+      {
+        orgId: tx.orgId,
+        actor: { type: 'user', id: actor.userId },
+        action,
+        target,
+        outcome: 'success',
+        requestId: actor.requestId,
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+        details,
+      },
+      tx,
+    )
+  }
+}

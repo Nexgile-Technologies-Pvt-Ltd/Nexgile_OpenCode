@@ -1,0 +1,328 @@
+/**
+ * The feedback pages' rules and words (SAG-05 step 6), with no React, so the tests read them directly:
+ *
+ * - who may triage (the project's Editors, Admins and Owners: the server's `feedback.triage`; the pages only mirror it);
+ * - the inbox's filters in the address (`?status=new&theme=none&source=api&q=export`), read once when the page opens
+ *   and written back without a history entry;
+ * - the words of a status, a source, a theme status and of who sent an item;
+ * - the sentence of a refused call (`feedbackProblem`), with the form field it belongs under;
+ * - Suggest themes' proposals grouped by the theme they put items in, and the counts of its report.
+ *
+ * Feedback is written by people outside the organisation: every title, text, name and metadata value is shown as text
+ * (React escapes it), never as HTML.
+ */
+import {
+  FEEDBACK_KEY_PATTERN,
+  FEEDBACK_SOURCES,
+  FEEDBACK_STATUSES,
+  THEME_KEY_PATTERN,
+  type AgentJob,
+  type FeedbackFieldProblem,
+  type FeedbackSource,
+  type FeedbackStatus,
+  type FeedbackSubmitter,
+  type SpecProjectDetail,
+  type ThemeProposal,
+  type ThemeStatus,
+} from '@nexgile/platform-client'
+import { codeOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { FEEDBACK_TRIAGERS } from '../permissions'
+import { specsProblem } from '../specs-errors'
+
+export const STATUS_KEYS: Readonly<Record<FeedbackStatus, string>> = {
+  new: 'specs.feedback.status.new',
+  triaged: 'specs.feedback.status.triaged',
+  planned: 'specs.feedback.status.planned',
+  done: 'specs.feedback.status.done',
+  declined: 'specs.feedback.status.declined',
+  duplicate: 'specs.feedback.status.duplicate',
+}
+
+export const SOURCE_KEYS: Readonly<Record<FeedbackSource, string>> = {
+  web_form: 'specs.feedback.source.webForm',
+  api: 'specs.feedback.source.api',
+  mcp: 'specs.feedback.source.mcp',
+  member: 'specs.feedback.source.member',
+}
+
+export const THEME_STATUS_KEYS: Readonly<Record<ThemeStatus, string>> = {
+  open: 'specs.feedback.themes.status.open',
+  planned: 'specs.feedback.themes.status.planned',
+  shipped: 'specs.feedback.themes.status.shipped',
+  archived: 'specs.feedback.themes.status.archived',
+}
+
+/** The statuses a person sets by hand: Duplicate comes with "Mark as duplicate of", which names the other item. */
+export const SETTABLE_STATUSES: readonly FeedbackStatus[] = FEEDBACK_STATUSES.filter((s) => s !== 'duplicate')
+
+/** Whether the person may triage (status, theme, duplicates, links, themes, the form, Suggest themes). */
+export function mayTriage(project: Pick<SpecProjectDetail, 'myRole'>): boolean {
+  return FEEDBACK_TRIAGERS.includes(project.myRole)
+}
+
+// ── the inbox's filters ────────────────────────────────────────────────────
+
+export interface InboxFilters {
+  status: FeedbackStatus | null
+  /** A theme's id, `none` (items without a theme), or null (any). */
+  theme: string | null
+  source: FeedbackSource | null
+  /** Searches title and body; a key (`FB-12`) finds that item. */
+  query: string
+}
+
+export const NO_FILTERS: InboxFilters = { status: null, theme: null, source: null, query: '' }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const QUERY_MAX = 200
+
+/** The filters of an address's query string; anything it does not know is left out. */
+export function filtersOfSearch(search: string): InboxFilters {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
+  const status = params.get('status')
+  const theme = params.get('theme')
+  const source = params.get('source')
+  return {
+    status: status && (FEEDBACK_STATUSES as readonly string[]).includes(status) ? (status as FeedbackStatus) : null,
+    theme: theme && (theme === 'none' || UUID.test(theme)) ? theme : null,
+    source: source && (FEEDBACK_SOURCES as readonly string[]).includes(source) ? (source as FeedbackSource) : null,
+    query: (params.get('q') ?? '').slice(0, QUERY_MAX),
+  }
+}
+
+/** The query string of `filters` (`''` without any), in a fixed order. */
+export function searchOfFilters(filters: InboxFilters): string {
+  const params = new URLSearchParams()
+  if (filters.status) params.set('status', filters.status)
+  if (filters.theme) params.set('theme', filters.theme)
+  if (filters.source) params.set('source', filters.source)
+  if (filters.query.trim()) params.set('q', filters.query.trim())
+  const out = params.toString()
+  return out ? `?${out}` : ''
+}
+
+export function hasFilters(filters: InboxFilters): boolean {
+  return Boolean(filters.status || filters.theme || filters.source || filters.query.trim())
+}
+
+/** `specs.feedback.list`'s query for `filters` (one page of 50, or the page after `cursor`). */
+export function listQueryOf(filters: InboxFilters, cursor?: string | null, limit = 50) {
+  const query = filters.query.trim()
+  return {
+    limit,
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.theme ? { theme: filters.theme } : {}),
+    ...(filters.source ? { source: filters.source } : {}),
+    ...(query ? { query } : {}),
+    ...(cursor ? { cursor } : {}),
+  }
+}
+
+export function isFeedbackKey(value: string): boolean {
+  return FEEDBACK_KEY_PATTERN.test(value)
+}
+
+export function isThemeKey(value: string): boolean {
+  return THEME_KEY_PATTERN.test(value)
+}
+
+// ── who sent an item ───────────────────────────────────────────────────────
+
+type T = (key: string, values?: Record<string, unknown>) => string
+
+/**
+ * Who sent an item, in words. An outsider's name and email are in the answer only for people who may triage; without
+ * them the item reads "Someone outside the organisation".
+ */
+export function submitterWords(submitter: FeedbackSubmitter, t: T): string {
+  switch (submitter.kind) {
+    case 'member':
+      if (submitter.deleted) return t('specs.feedback.item.deletedUser')
+      return submitter.displayName ?? t('specs.feedback.item.unnamedMember')
+    case 'external': {
+      const name = submitter.name?.trim()
+      const email = submitter.email?.trim()
+      if (name && email) return t('specs.feedback.item.externalNamed', { name, email })
+      if (name || email) return (name || email) as string
+      return t('specs.feedback.item.external')
+    }
+    case 'api_token':
+      return t('specs.feedback.item.viaToken', { name: submitter.displayName ?? t('specs.feedback.item.deletedUser') })
+    case 'mcp_client':
+      return t('specs.feedback.item.viaMcp', { client: submitter.clientName, name: submitter.displayName ?? t('specs.feedback.item.deletedUser') })
+  }
+}
+
+// ── a refused call ─────────────────────────────────────────────────────────
+
+export type FeedbackField = 'title' | 'body' | 'name' | 'email' | 'metadata' | 'description' | 'intro'
+
+export interface FeedbackProblem {
+  key: string
+  values?: Record<string, string | number>
+  /** The field the sentence belongs under. */
+  field?: FeedbackField
+  /** A 401 or the like: the session shows what happens next. */
+  silent?: boolean
+  /** A 403: the person may no longer do this. */
+  notAllowed?: boolean
+  /** A 404: the item, theme, proposal or form is gone (or was never visible). */
+  gone?: boolean
+  /** Trying again may work. */
+  retryable?: boolean
+  /** 409 `version_conflict`: someone changed the item since it was read (the item as it is now, from the answer). */
+  conflict?: boolean
+  /** 409 `stale`: a proposal's item was triaged since the run. */
+  stale?: boolean
+}
+
+const FIELD_RULE_KEYS: Readonly<Record<FeedbackFieldProblem['rule'], string>> = {
+  required: 'specs.feedback.errors.required',
+  max_chars: 'specs.feedback.errors.maxChars',
+  control_characters: 'specs.feedback.errors.controlCharacters',
+  single_line: 'specs.feedback.errors.singleLine',
+  email: 'specs.feedback.errors.email',
+  metadata_size: 'specs.feedback.errors.metadata',
+  metadata_value: 'specs.feedback.errors.metadata',
+  metadata_key: 'specs.feedback.errors.metadata',
+}
+
+const FIELDS: readonly FeedbackField[] = ['title', 'body', 'name', 'email', 'metadata', 'description', 'intro']
+
+/** The sentence of one field's problem (`checkFeedbackFields`, or the server's 422 `invalid_feedback`). */
+export function fieldProblem(problem: Pick<FeedbackFieldProblem, 'field' | 'rule' | 'max'>): FeedbackProblem {
+  const name = problem.field.replace(/^body\./, '').split('.')[0] as FeedbackField
+  return {
+    key: FIELD_RULE_KEYS[problem.rule] ?? 'specs.feedback.errors.invalid',
+    ...(problem.max !== undefined ? { values: { max: problem.max } } : {}),
+    ...(FIELDS.includes(name) ? { field: name } : {}),
+  }
+}
+
+/** The details of an API error (`details.current` of a 409, `details.field` of a 422). */
+export function detailsOf(error: unknown): Record<string, unknown> | null {
+  const details = (error as { details?: unknown } | null | undefined)?.details
+  return details && typeof details === 'object' && !Array.isArray(details) ? (details as Record<string, unknown>) : null
+}
+
+/** The sentence of a failed feedback call. */
+export function feedbackProblem(error: unknown): FeedbackProblem {
+  if (isHandledBySession(error)) return { key: 'specs.feedback.errors.unexpected', silent: true }
+  const code = codeOf(error)
+  const status = statusOf(error)
+  if (code === 'invalid_feedback') {
+    const field = detailString(error, 'field')
+    const rule = detailString(error, 'rule') as FeedbackFieldProblem['rule'] | undefined
+    const max = detailsOf(error)?.max
+    if (field && rule) return fieldProblem({ field, rule, ...(typeof max === 'number' ? { max } : {}) })
+    return { key: 'specs.feedback.errors.invalid' }
+  }
+  if (code === 'version_conflict') return { key: 'specs.feedback.errors.versionConflict', conflict: true }
+  if (code === 'stale') return { key: 'specs.feedback.proposals.errors.stale', stale: true }
+  if (code === 'invalid_target' && (detailString(error, 'reason') ?? reasonOf(error)) === 'no_new_items') return { key: 'specs.feedback.suggest.errors.noNewItems' }
+  if (code === 'limit_reached') return { key: 'specs.feedback.errors.limitReached' }
+  if (code === 'rate_limited' || status === 429) return { key: 'specs.feedback.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) }, retryable: true }
+  if (code === 'feature_disabled') return { key: 'specs.feedback.errors.disabled' }
+  const p = specsProblem(error)
+  return {
+    key: p.key,
+    ...(p.values ? { values: p.values } : {}),
+    ...(p.notAllowed ? { notAllowed: true } : {}),
+    ...(p.gone ? { gone: true } : {}),
+    ...(p.retryable ? { retryable: true } : {}),
+    ...(p.silent ? { silent: true } : {}),
+  }
+}
+
+/** The sentence of a failed post of the public form (signed out: the words never name a project or a team). */
+export function publicFormProblem(error: unknown): FeedbackProblem {
+  const code = codeOf(error)
+  const status = statusOf(error)
+  if (code === 'invalid_feedback') return feedbackProblem(error)
+  if (code === 'feature_disabled') return { key: 'specs.feedback.form.closed', gone: true }
+  if (status === 404 || code === 'not_found') return { key: 'specs.feedback.public.notFound', gone: true }
+  if (code === 'unauthenticated' || status === 401) return { key: 'specs.feedback.public.signInNeeded', silent: true }
+  if (code === 'csrf_invalid') return { key: 'specs.feedback.public.reload', retryable: true }
+  if (code === 'rate_limited' || status === 429) return { key: 'specs.feedback.public.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) } }
+  if (code === 'network' || code === 'timeout') return { key: 'specs.feedback.public.offline', retryable: true }
+  return { key: 'specs.feedback.public.failed', retryable: true }
+}
+
+// ── Suggest themes ─────────────────────────────────────────────────────────
+
+export const GROUP_FEEDBACK_KIND = 'group_feedback'
+
+export interface ProposalGroup {
+  /** The theme's id, or the new theme's ref (`new:1`). */
+  id: string
+  title: string
+  /** An existing theme's key (`THM-3`), null for a new one not made yet. */
+  themeKey: string | null
+  /** The agent's description of a new theme. */
+  description: string | null
+  isNew: boolean
+  proposals: ThemeProposal[]
+}
+
+/**
+ * The proposals by the theme they put their items in, in the order the agent gave them: an existing theme, or a new
+ * one (the first accept makes it, after which its proposals carry the theme).
+ */
+export function groupProposals(proposals: readonly ThemeProposal[]): ProposalGroup[] {
+  const groups = new Map<string, ProposalGroup>()
+  // a new theme an accept made: its other proposals still name the ref, so the ref and the theme are one group
+  const madeFrom = new Map<string, string>()
+  for (const p of proposals) if (p.newTheme && p.theme) madeFrom.set(p.newTheme.ref, p.theme.id)
+  for (const p of proposals) {
+    const id = p.theme?.id ?? (p.newTheme ? (madeFrom.get(p.newTheme.ref) ?? p.newTheme.ref) : p.id)
+    let group = groups.get(id)
+    if (!group) {
+      group = {
+        id,
+        title: p.theme?.title ?? p.newTheme?.title ?? '',
+        themeKey: p.theme?.key ?? null,
+        description: p.newTheme?.description ?? null,
+        isNew: p.newTheme !== null,
+        proposals: [],
+      }
+      groups.set(id, group)
+    }
+    if (!group.themeKey && p.theme) {
+      group.themeKey = p.theme.key
+      group.title = p.theme.title
+    }
+    group.proposals.push(p)
+  }
+  return [...groups.values()]
+}
+
+export function openProposals(proposals: readonly ThemeProposal[]): ThemeProposal[] {
+  return proposals.filter((p) => p.state === 'open')
+}
+
+export interface SuggestCounts {
+  /** New items the run read (at most 200). */
+  items: number
+  /** New items left for another run. */
+  more: number
+  proposals: number | null
+  newThemes: number | null
+  skipped: number | null
+}
+
+/** The counts of a Suggest themes job's report (`result.counts`), or null before it has one. */
+export function suggestCounts(job: Pick<AgentJob, 'result'> | null | undefined): SuggestCounts | null {
+  const result = job?.result
+  if (!result || result.kind !== GROUP_FEEDBACK_KIND) return null
+  const counts = (result as { counts?: Record<string, number> }).counts ?? {}
+  const n = (k: string) => (typeof counts[k] === 'number' ? counts[k]! : null)
+  return { items: n('items') ?? 0, more: n('more') ?? 0, proposals: n('proposals'), newThemes: n('newThemes'), skipped: n('skipped') }
+}
+
+/** The sentence of a Suggest themes job that ended without proposals, or null. */
+export function suggestEndKey(job: Pick<AgentJob, 'status' | 'errorCode' | 'errorDetail'>): string | null {
+  if (job.status === 'succeeded' || job.status === 'queued' || job.status === 'dispatched' || job.status === 'running') return null
+  if (job.errorCode === 'no_verdict') return 'specs.feedback.suggest.noGrouping'
+  if (job.errorCode === 'target_gone') return 'specs.feedback.suggest.noNewItems'
+  return null
+}

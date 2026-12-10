@@ -1,6 +1,7 @@
 /**
  * .github/workflows/test.yml (Tests): the parts other issues depend on. A main run is never
  * cancelled, so main keeps a perf-<os> artifact for the trend report's baseline (DSK-10, docs/ci.md),
+ * macOS end-to-end runs nightly and by hand only (DSK-12 step 8),
  * shard 1 measures runtime performance before the shard's tests (a shard that runs out of time still
  * has the numbers), and the Windows e2e build packs and unpacks with GNU tar (#392).
  */
@@ -12,11 +13,11 @@ import yaml from 'js-yaml'
 const ROOT = resolve(import.meta.dir, '../..')
 const text = readFileSync(join(ROOT, '.github/workflows/test.yml'), 'utf8')
 
-interface Step { name?: string; id?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; with?: { path?: string } }
+interface Step { name?: string; id?: string; uses?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; 'timeout-minutes'?: number; with?: { path?: string } }
 const workflow = yaml.load(text) as {
-  on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown }
+  on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown; schedule?: { cron: string }[] }
   concurrency: { group: string; 'cancel-in-progress': string | boolean }
-  jobs: Record<string, { steps?: Step[] }>
+  jobs: Record<string, { steps?: Step[]; strategy?: { matrix: Record<string, unknown> }; 'continue-on-error'?: string | boolean }>
 }
 const step = (job: string, name: string): Step => {
   const found = workflow.jobs[job]?.steps?.find(s => s.name === name)
@@ -25,12 +26,42 @@ const step = (job: string, name: string): Step => {
 }
 
 describe('test.yml', () => {
-  test('a pull request cancels its older run; a push to main or a run by hand is never cancelled', () => {
+  test('a pull request cancels its older run; a push to main, the nightly run or a run by hand is never cancelled', () => {
     expect(workflow.on.push.branches).toEqual(['main'])
     expect(workflow.on).toHaveProperty('pull_request')
     expect(workflow.on).toHaveProperty('workflow_dispatch')
-    expect(workflow.concurrency.group).toBe('tests-${{ github.workflow }}-${{ github.ref }}')
+    // The nightly run waits in a group of its own: a newer push waiting on main would otherwise drop it
+    expect(workflow.concurrency.group).toBe("tests-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}")
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
+  })
+
+  test('every job that installs gives bun install 10 minutes and a second try (a macOS e2e install hung 44 minutes)', () => {
+    for (const job of ['unit', 'e2e-build', 'e2e']) {
+      const first = step(job, 'Install dependencies')
+      const second = step(job, 'Install dependencies (second try)')
+      expect({ job, id: first.id, run: first.run, limit: first['timeout-minutes'], goesOn: first['continue-on-error'] })
+        .toEqual({ job, id: 'install', run: 'bun install --frozen-lockfile', limit: 10, goesOn: true })
+      expect({ job, if: second.if, run: second.run, limit: second['timeout-minutes'], goesOn: second['continue-on-error'] })
+        .toEqual({ job, if: "steps.install.outcome != 'success'", run: 'bun install --frozen-lockfile', limit: 10, goesOn: undefined })
+      const steps = workflow.jobs[job]!.steps!
+      expect(steps.indexOf(second)).toBe(steps.indexOf(first) + 1)
+    }
+  })
+
+  test('macOS end-to-end runs nightly and by hand; pushes and pull requests run it on Linux and Windows (DSK-12 step 8)', () => {
+    expect(workflow.on.schedule).toEqual([{ cron: '41 3 * * *' }])
+    const allThree = '["ubuntu-latest", "macos-latest", "windows-latest"]'
+    const nightlyOrByHand = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+    for (const job of ['e2e-build', 'e2e', 'merge-reports', 'perf-report']) {
+      expect({ job, os: workflow.jobs[job]!.strategy!.matrix.os }).toEqual({ job, os: `\${{ fromJSON(${nightlyOrByHand} && '${allThree}' || '["ubuntu-latest", "windows-latest"]') }}` })
+    }
+    // The unit job keeps macOS on every push and pull request
+    expect(String(workflow.jobs.unit!.strategy!.matrix.os)).toContain(`'${allThree}'`)
+  })
+
+  test('a macOS unit failure fails the run like a Linux one; only Windows stays advisory (DSK-12, DSK-06)', () => {
+    // By image name, so the by-hand images count with their OS: macos-15-intel fails the run, windows-11-arm does not
+    expect(workflow.jobs.unit!['continue-on-error']).toBe("${{ startsWith(matrix.os, 'windows') }}")
   })
 
   test('the e2e build is packed and unpacked with --force-local on Windows only (GNU tar reads D: as a host)', () => {
@@ -62,7 +93,39 @@ describe('test.yml', () => {
     for (const run of runs) {
       expect(run.env?.NEXGILE_E2E_SKIP_PERFORMANCE).toBe('1')
       expect(run.env).not.toHaveProperty('NEXGILE_PERF_REPORT')
-      expect(run.run).toContain('--shard=${{ matrix.shard }}/4')
+      expect(run.run).toContain('--shard=${{ matrix.shard }}/8')
+    }
+  })
+
+  // Run 46730050153 (1 Dec): every shard of 4 reached the 45-minute limit; docs/ci.md "Shards"
+  test('the shard list, the job name and both run steps name the same shard count', () => {
+    const e2e = workflow.jobs.e2e as unknown as { name: string; strategy: { matrix: { shard: number[] } } }
+    const shards = e2e.strategy.matrix.shard
+    expect(shards).toEqual(Array.from({ length: 8 }, (_, i) => i + 1))
+    expect(e2e.name).toBe(`End-to-end (\${{ matrix.os }}, shard \${{ matrix.shard }}/${shards.length})`)
+    for (const name of ['Run end-to-end tests (Linux)', 'Run end-to-end tests (macOS, Windows)']) {
+      expect(step('e2e', name).run).toContain(`--shard=\${{ matrix.shard }}/${shards.length} `)
+    }
+  })
+
+  // Run 46926933968 (2 Dec): the Office exports in artifacts-export.e2e.ts and artifacts-rtl-and-fit.e2e.ts failed with "spawn uv ENOENT"
+  test('the e2e job installs uv before its tests, with the same pinned action as the unit job', () => {
+    const steps = workflow.jobs.e2e!.steps!
+    const setupUv = (job: string) => workflow.jobs[job]!.steps!.find(s => s.uses?.startsWith('astral-sh/setup-uv@'))
+    expect(setupUv('e2e')?.uses).toMatch(/^astral-sh\/setup-uv@[0-9a-f]{40}$/)
+    expect(setupUv('e2e')?.uses).toBe(setupUv('unit')!.uses!)
+    for (const name of ['Measure runtime performance', 'Run end-to-end tests (Linux)', 'Run end-to-end tests (macOS, Windows)']) {
+      expect(steps.indexOf(setupUv('e2e')!)).toBeLessThan(steps.indexOf(step('e2e', name)))
+    }
+  })
+
+  // Run 46998633348 (3 Dec): hooks-json.e2e.ts:188 failed with "pnpm: command not found" on the Ubuntu runner
+  test('the e2e job installs a pinned pnpm before its tests', () => {
+    const steps = workflow.jobs.e2e!.steps!
+    const pnpm = step('e2e', 'Install pnpm')
+    expect(pnpm.run).toMatch(/^npm install -g pnpm@\d+\.\d+\.\d+$/)
+    for (const name of ['Measure runtime performance', 'Run end-to-end tests (Linux)', 'Run end-to-end tests (macOS, Windows)']) {
+      expect(steps.indexOf(pnpm)).toBeLessThan(steps.indexOf(step('e2e', name)))
     }
   })
 

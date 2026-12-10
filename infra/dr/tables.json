@@ -5,6 +5,9 @@
   "activity_events": {
     "optional": true
   },
+  "agent_jobs": {
+    "optional": true
+  },
   "api_tokens": {
     "optional": true
   },
@@ -18,6 +21,17 @@
     "optional": false
   },
   "audit_export_locks": {
+    "optional": true,
+    "counts": false
+  },
+  "automation_debounce": {
+    "optional": true,
+    "counts": false
+  },
+  "automation_runs": {
+    "optional": true
+  },
+  "automations": {
     "optional": true
   },
   "beta_allowlist": {
@@ -35,8 +49,18 @@
   "billing_webhook_events": {
     "optional": true
   },
-  "email_outbox": {
+  "data_exports": {
     "optional": true
+  },
+  "deletion_requests": {
+    "optional": true
+  },
+  "drift_checks": {
+    "optional": true
+  },
+  "email_outbox": {
+    "optional": true,
+    "counts": false
   },
   "email_suppressions": {
     "optional": true
@@ -47,14 +71,34 @@
   "feature_flags": {
     "optional": true
   },
+  "feedback_attachments": {
+    "optional": true
+  },
+  "feedback_counters": {
+    "optional": true
+  },
+  "feedback_forms": {
+    "optional": true
+  },
+  "feedback_items": {
+    "optional": true
+  },
+  "feedback_links": {
+    "optional": true
+  },
+  "feedback_themes": {
+    "optional": true
+  },
   "file_transfers": {
     "optional": true
   },
   "gateway_connections": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "git_install_attempts": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "git_installations": {
     "optional": true
@@ -63,13 +107,42 @@
     "optional": true
   },
   "idempotency_keys": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "invitations": {
     "optional": true
   },
   "jobs": {
-    "optional": false
+    "optional": false,
+    "counts": false
+  },
+  "knowledge_chunks": {
+    "optional": true
+  },
+  "knowledge_files": {
+    "optional": true
+  },
+  "knowledge_links": {
+    "optional": true
+  },
+  "knowledge_versions": {
+    "optional": true
+  },
+  "legal_acceptances": {
+    "optional": true
+  },
+  "library_settings": {
+    "optional": true
+  },
+  "library_skill_installs": {
+    "optional": true
+  },
+  "library_skill_versions": {
+    "optional": true
+  },
+  "library_skills": {
+    "optional": true
   },
   "memberships": {
     "optional": false
@@ -80,7 +153,42 @@
   "notifications": {
     "optional": true
   },
+  "oauth_clients": {
+    "optional": true
+  },
+  "oauth_codes": {
+    "optional": true,
+    "counts": false
+  },
+  "oauth_grants": {
+    "optional": true
+  },
+  "oauth_requests": {
+    "optional": true,
+    "counts": false
+  },
+  "oauth_tokens": {
+    "optional": true
+  },
   "objects": {
+    "optional": true
+  },
+  "org_ai_connection_workspaces": {
+    "optional": true
+  },
+  "org_ai_connections": {
+    "optional": true
+  },
+  "org_ai_policies": {
+    "optional": true
+  },
+  "org_ai_settings": {
+    "optional": true
+  },
+  "org_domains": {
+    "optional": true
+  },
+  "org_identity_providers": {
     "optional": true
   },
   "org_keys": {
@@ -105,7 +213,8 @@
     "optional": true
   },
   "rate_limit_windows": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "repositories": {
     "optional": true
@@ -138,18 +247,47 @@
     "optional": true
   },
   "sign_in_attempts": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "signing_keys": {
     "optional": false
   },
+  "source_sign_ins": {
+    "optional": true
+  },
   "spec_activity": {
     "optional": true
   },
+  "spec_agent_chat_messages": {
+    "optional": true
+  },
+  "spec_agent_chats": {
+    "optional": true
+  },
+  "spec_attachments": {
+    "optional": true
+  },
   "spec_collab_tickets": {
+    "optional": true,
+    "counts": false
+  },
+  "spec_comment_reads": {
+    "optional": true
+  },
+  "spec_comment_threads": {
+    "optional": true
+  },
+  "spec_comments": {
     "optional": true
   },
   "spec_doc_clients": {
+    "optional": true
+  },
+  "spec_document_link_checks": {
+    "optional": true
+  },
+  "spec_document_links": {
     "optional": true
   },
   "spec_document_snapshots": {
@@ -164,7 +302,25 @@
   "spec_documents": {
     "optional": true
   },
+  "spec_exports": {
+    "optional": true
+  },
+  "spec_github_deliveries": {
+    "optional": true
+  },
+  "spec_imports": {
+    "optional": true
+  },
+  "spec_phase_approvals": {
+    "optional": true
+  },
+  "spec_phase_reopens": {
+    "optional": true
+  },
   "spec_project_members": {
+    "optional": true
+  },
+  "spec_project_phases": {
     "optional": true
   },
   "spec_project_repositories": {
@@ -173,10 +329,41 @@
   "spec_projects": {
     "optional": true
   },
+  "spec_review_requests": {
+    "optional": true
+  },
+  "spec_saved_views": {
+    "optional": true
+  },
+  "spec_search_chunks": {
+    "optional": true
+  },
+  "spec_suggestions": {
+    "optional": true
+  },
+  "spec_sync_states": {
+    "optional": true
+  },
   "specs": {
     "optional": true
   },
+  "sso_break_glass_uses": {
+    "optional": true
+  },
+  "sso_saml_assertions": {
+    "optional": true,
+    "counts": false
+  },
   "storage_usage": {
+    "optional": true
+  },
+  "subprocessor_notices": {
+    "optional": true
+  },
+  "subprocessor_subscribers": {
+    "optional": true
+  },
+  "theme_proposals": {
     "optional": true
   },
   "usage_daily": {
@@ -198,6 +385,33 @@
     "optional": true
   },
   "webhook_deliveries": {
+    "optional": true
+  },
+  "work_item_comments": {
+    "optional": true
+  },
+  "work_item_dependencies": {
+    "optional": true
+  },
+  "work_item_events": {
+    "optional": true
+  },
+  "work_item_label_links": {
+    "optional": true
+  },
+  "work_item_labels": {
+    "optional": true
+  },
+  "work_item_links": {
+    "optional": true
+  },
+  "work_item_runs": {
+    "optional": true
+  },
+  "work_item_status_proposals": {
+    "optional": true
+  },
+  "work_items": {
     "optional": true
   },
   "workspace_access": {

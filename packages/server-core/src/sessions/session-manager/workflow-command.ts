@@ -11,13 +11,14 @@ import type { Message } from '@nexgile/core/types'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import type { MessageAdmission } from '../../handlers/session-manager-interface'
 
 export async function handleWorkflowRunMessage(
   this: SessionManager,
   managed: ManagedSession,
   message: string,
   options: SendMessageOptions | undefined,
-  onAck?: (messageId: string) => void,
+  onAck?: (messageId: string, outcome: MessageAdmission) => void,
 ): Promise<void> {
   const handler = this.workflowCommandHandler
   if (!handler) return
@@ -36,7 +37,7 @@ export async function handleWorkflowRunMessage(
   managed.lastMessageRole = 'user'
   this.persistSession(managed)
   await this.flushSession(sessionId)
-  onAck?.(userMessage.id)
+  onAck?.(userMessage.id, 'started')
   this.sendEvent({ type: 'user_message', sessionId, message: userMessage, status: 'accepted', optimisticMessageId: options?.optimisticMessageId }, workspaceId)
 
   let result: { ok: boolean; message: string }

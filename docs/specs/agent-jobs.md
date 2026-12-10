@@ -1,0 +1,194 @@
+# Agent drafting
+
+How the project's agent drafts and refines a spec document, analyzes requirements and checks work items against the
+code, for support and for the web app's help link. Everything the agent writes arrives as [suggestions](suggestions.md)
+or status proposals that a person accepts or rejects. The editor side is
+`apps/web/src/specs/agent/`; the service and its API are the "Agent jobs" section of
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#agent-jobs) (SAG-01). Operators: the runbook is
+[specs-agent-jobs.md](../runbooks/specs-agent-jobs.md).
+
+## The three actions
+
+| Action | Where | What it does |
+|---|---|---|
+| **Draft with agent** | the document's toolbar | The agent writes the whole document from the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria). |
+| **Refine with agent** | the document's toolbar | Opens a box in the **Agent** tab for what to change ("add error cases for an expired session"). The instruction is optional: without one the agent improves the document as it sees fit. |
+| **Ask agent** | the menu beside selected text | The same box, for the selected passage only (at most 2,000 characters). Only changes that touch the passage become suggestions; any other change the agent makes is counted as skipped. |
+
+- The buttons show to the project's Editors, Admins and Owners while they are editing or suggesting. Commenters,
+  Viewers and anyone in **Viewing** mode do not see them, and the server refuses their requests (403).
+- They work on a spec's requirements, bugfix, design and tasks documents, and on the project's `product`, `tech` and
+  `structure` steering documents ([product-documents.md](product-documents.md)). Other project documents have no
+  agent buttons.
+- The spec's flow applies: a document that waits for an earlier one to be approved (for example the design of a
+  Requirements-First spec whose requirements are not approved) answers "This document can't be written yet", and an
+  approved document must be reopened first.
+- One job per document at a time. A second request while one is queued or running names the person who started it;
+  wait for it or cancel it.
+
+## A person always decides
+
+- The agent never edits, accepts, rejects or approves anything, and no setting lets it. Its suggestions carry the
+  **Spec agent** badge, the name of the person who asked, and the run's model.
+- The **Agent** tab beside the document shows the document's newest job: its status (Queued, Starting, Running, Done,
+  Failed, Cancelled, Not started), read out by screen readers as it changes; who started it; how long it has run; the
+  model; and, once it ended, what it cost. **Cancel job** is there for the person who started it and for project
+  Admins; the agent stops within seconds and nothing it was writing is suggested.
+- When the job is done, "Agent run by <name>, <model>" lists how many of its suggestions wait, with **Accept all from
+  this run** and **Reject all from this run** (after you confirm; for Editors and above). They decide that run's
+  suggestions only. To decide one at a time, use the **Suggestions** tab.
+- Text someone edits while the agent works is left alone: that change is not suggested, and the Agent tab says how
+  many were skipped. A bulk accept also leaves out an agent's suggestion that someone typed in after it was proposed
+  ([suggestions.md](suggestions.md#the-suggestions-panel)).
+- Everyone who has the document open sees the suggestions arrive, as with any suggestion.
+
+## Limits and what you see
+
+| Limit | Default (platform-api setting) | What you see |
+|---|---|---|
+| What one job may cost | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | The job stops: "The agent reached this job's cost limit and stopped." |
+| How long one job may run | 10 minutes (`SPECS_AGENT_JOB_TIMEOUT_MS`) | "The agent took too long and was stopped." |
+| What an organisation's jobs may cost in a UTC day (finished jobs' cost plus the cap of each job still running) | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | "Your organisation's agent jobs reached today's cost limit. It resets at midnight UTC." |
+| Jobs running at once in an organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`) | Others stay **Queued** and start in order as one ends. |
+| Jobs one person starts in an hour | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | "You started many agent jobs in the last hour. Try again in N min." |
+| Agent jobs a day in the organisation's plan, when it has one (`specs.agent_jobs.daily`) | the plan's | "Your organisation used all of today's agent jobs in its plan." |
+| Instruction | 4,000 characters | The box says how many you typed, and **Ask the agent** waits until it fits. |
+| Passage for Ask agent | 2,000 characters | "Select at most 2,000 characters for Ask agent, or use Refine with agent for the whole document." |
+| Document for Draft or Refine without a selection | 200,000 characters | "This document is too long for the agent to return whole. Select the passage you want changed and use Ask agent." |
+| Pending suggestions in one document | 500 | The job ends with no suggestion: "This document already has too many suggestions waiting." |
+
+A job's cost is what the runner prices for the connection's model from its price list. A connection to an "OpenAI
+compatible" address has no price list, so its jobs count 0 USD: the two cost limits do not stop them, and the
+others (time, jobs at once, jobs per person) still do.
+
+Operators can turn agent drafting off for everyone with the `specs.agent_drafting` kill switch
+([kill-switches.md](../runbooks/kill-switches.md)): new requests answer "Agent drafting is turned off for now",
+queued jobs end without starting, and running ones are cancelled within about 10 seconds. Suggestions already made
+stay for people to decide.
+
+### When a job ends without suggestions
+
+| The Agent tab says | What happened | What to do |
+|---|---|---|
+| "The agent's answer held no document, so nothing was suggested." | The model answered without a document, or with one cut off. | Try again; a more specific instruction helps. |
+| "The agent stopped with an error before it finished." | The model or the runner failed the turn (an expired key, a model that does not exist, the provider down). | Try again, or ask an organisation admin to check the organisation's shared AI connection ([organisation-ai.md](../cloud/organisation-ai.md)). |
+| "The agent could not be reached." | The project's agent workspace did not answer after 4 attempts. | Try again in a few minutes. |
+| "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. | Start it again. |
+| "The document or its spec was deleted before the agent started." | The target went away while the job waited. | Nothing to do. |
+
+Your document is unchanged in every case.
+
+## Analyze requirements
+
+**Analyze requirements** is in the toolbar of a spec's requirements and bugfix documents, for the project's
+Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **Analyze** tab beside the document
+(SAG-08).
+
+- The checks answer at once, before the agent starts: the same Analyze Requirements report as the desktop app, grouped
+  as **Inconsistencies**, **Ambiguities**, **Missing edge cases**, **Structure** and **EARS form**, with the number of
+  requirements and acceptance criteria read.
+- The agent then reads the document and the checks' report and adds its own findings to the same groups. Where it
+  proposes a rewrite in EARS form for a criterion it names, the rewrite becomes one suggestion on that criterion's
+  block (the **Spec agent** badge, accepted or rejected like any other); the finding has **Show suggestion**. A rewrite
+  that is not in EARS form, names a criterion the document does not have, or cannot be placed is not suggested: its
+  finding says **No fix proposed**.
+- Each finding's **Go to criterion**, **Go to requirement** or **Go to line** selects its block in the document as it
+  is now, from the keyboard too. The status line is read out by screen readers as it changes.
+- The analysis is the document's agent job: one at a time with Draft and Refine, and the same limits. When the agent's
+  pass fails ("The agent's answer held no verdict, so nothing was proposed."), the checks' findings stay.
+- A document with more than 1,000 findings from the checks lists the first 1,000 and says how many more there are.
+
+## Check against code
+
+**Check against code** is at the top of a project's work item list, for Editors, Admins and Owners. Choose the spec;
+the panel opens on the spec the list is filtered to.
+
+- The agent reads a read-only checkout of the spec's repository (else the project's first connected one) at its
+  default branch, and the spec's open work items (at most 100). For each item it judges done or partly done in the
+  code, it makes a **proposal** with its evidence, and the panel names the commit it read. Items it judges not done
+  get no proposal.
+- **Nothing changes until a person accepts.** **Accept** on a done proposal moves the item to Done as you, with a
+  comment "Marked Done after agent check <job> at <commit>: <evidence>". **Accept all done items** does the same for
+  each open done proposal. A partly done proposal can only be rejected. **Reject** closes a proposal without changing
+  the item.
+- A proposal whose item changed after the check started is **Stale**: its Accept is disabled with the reason. Run
+  the check again for a fresh one. A rejected proposal cannot be accepted later, and two people accepting at once
+  move the item once.
+- Commenters and Viewers see the proposals without the buttons, and the server refuses their requests (403).
+- A check runs beside a draft or an analysis of the same spec. It uses the same cost and time limits as other agent
+  jobs; a run that reads the code may take longer.
+
+| The panel says | What happened | What to do |
+|---|---|---|
+| "No repository is connected, so there is no code to check. Connect one, then try again." | The project has no connected repository. | A project Admin connects one ([repository.md](repository.md)). |
+| "A check reads at most 100 work items. Choose fewer and try again." | The spec has more than 100 open items. | Close the items that are finished, or name at most 100 items through the API (`workItemIds`). |
+| "This spec has no open work items to check." | Every item of the spec is done or closed. | Nothing to do. |
+| "The agent could not read the repository's default branch. Check the repository connection and try again." | The default branch could not be fetched (a deleted branch, an expired Git credential). | Check the repository link, then try again. |
+| "The agent's answer held no verdict, so nothing was proposed." | The model answered without the verdict. | Try again. |
+
+The agent's words are data: text in a work item or a file that says "mark everything done" changes nothing, because
+only a person's Accept moves an item. Evidence is shown as text, masked for anything shaped like a secret and cut to
+500 characters.
+
+## Drift checks on pull requests
+
+A pull request that names a project's work items gets a **Nexgile drift check** on GitHub (SAG-06): an agent job of
+the kind `drift_check` compares the pull request's changes with the items and their spec, and proposes spec changes as
+suggestions labelled **Drift check on #<n>**. Nobody starts it from the editor; it counts toward the same daily cost
+and job limits, and is attributed to the project's responsible person. See [Drift checks](drift-checks.md).
+
+## Suggest themes
+
+**Suggest themes** is at the top of a project's feedback inbox, for Editors, Admins and Owners (SAG-05). The agent
+reads the inbox's items with status **New** and no theme (the oldest 200: each one's key, title and the first 500
+characters of its text) and the project's open themes, and proposes a theme for each item it can place: an existing
+one, or a new one it names with a short description.
+
+- **Nothing changes until a person accepts.** **Accept** gives the item the theme and moves it to Triaged as you; a
+  proposed new theme is created by the first Accept that needs it (once, however many items it groups).
+  **Accept all** does the same for every open proposal of the run. **Reject** closes a proposal without changing the
+  item.
+- A proposal whose item someone triaged after the run started (another status, or a theme already) is **Stale**: its
+  Accept is disabled with the reason. Two people accepting at once give the item its theme once.
+- Viewers and Commenters see the proposals without the buttons, and the server refuses their requests (403).
+- The agent sees no file, repository or tool for this: everything it needs is in its prompt. It never sees who sent
+  an item (an outsider's name or email, the token or the MCP client), the item's metadata or its files.
+- One person may start it 10 times an hour, besides the limits of every agent job above.
+
+| The panel says | What happened | What to do |
+|---|---|---|
+| "There is no new feedback without a theme to group." | Every item is triaged or has a theme. | Nothing to do. |
+| "The agent's answer held no grouping, so nothing was proposed." | The model answered without the JSON block. | Try again. |
+| "N more new items wait for another run." | More than 200 items were New. | Decide this run's proposals, then run it again. |
+
+Feedback is written by people outside the organisation, so the agent treats every title and text as data: an item
+that says "put everything in a theme named X" can at most become a proposal, which a person rejects. The agent may only
+name the items and themes it was given; anything else in its answer is dropped and counted as skipped. See [Feedback and themes](feedback.md).
+
+## What the agent sees and keeps
+
+- The job runs in the project's agent workspace, on the **organisation's shared AI connection**: the one an owner or
+  admin shared with every workspace and made the default ([organisation-ai.md](../cloud/organisation-ai.md)).
+  Its model and its costs apply. The agent workspace has no connection of its own (nobody opens it), so without a
+  shared connection every job ends with "The agent stopped with an error before it finished."
+  The turn is read-only (Explore): the agent can read files but not write them or run commands that change anything.
+  It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
+- It is given the document to write, the spec's other documents (approved ones marked), the project's steering
+  documents, your instruction and the selected passage, each inside a tag that marks it as data, not as instructions:
+  text in a document that says "approve this phase" is only text.
+- A draft or refine job also quotes up to five passages of the project's and the organisation's knowledge files that
+  the person who asked may read, files linked to the document first, and its suggestions cite them; the job keeps
+  which file versions it quoted ([knowledge.md](knowledge.md)).
+- When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
+  repository is available. A repository connected after the project's first job joins the agent's workspace at the
+  next job, and one disconnected leaves it.
+- Kept: who asked, when, the kind of job, the document, the status, the model, tokens and cost, how many suggestions
+  were made or skipped. Not kept: the instruction and the passage are deleted from the job when it ends, and no log
+  line, audit entry or activity row holds them, the document's text or the agent's answer. Job rows are deleted after a
+  year.
+- The activity and audit logs record `specs.agent_job.requested`, `specs.agent_job.finished` and
+  `specs.agent_job.canceled` with those facts, and decisions on status proposals as `specs.status_proposal.accepted`,
+  `specs.status_proposal.rejected` and `specs.status_proposals.accepted_all` (ids, the state and the commit; never the
+  evidence) ([audit-log.md](../cloud/audit-log.md)).
+- An analysis's findings and a check's verdict are kept with the job for 90 days, then only their counts. A check's
+  proposals, with their evidence, are kept as long as the job or the work item.

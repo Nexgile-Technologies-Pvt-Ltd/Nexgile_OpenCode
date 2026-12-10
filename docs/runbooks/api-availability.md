@@ -1,3 +1,8 @@
+---
+owner: OPS-04
+last_reviewed: 2026-11-30
+alerts: [ApiAvailabilityBudgetBurnFast, ApiAvailabilityBudgetBurnSlow, ApiAvailabilityBudgetBurnTicket, ApiServerErrors]
+---
 # API availability
 
 Status: Draft (OPS-04 M1, #463). Alerts: `ApiAvailabilityBudgetBurnFast` and `ApiAvailabilityBudgetBurnSlow` (page),
@@ -18,7 +23,7 @@ not count. The beta target is 99.5% over 30 days, so the error budget is 0.5% of
 - **`ApiServerErrors`** (ticket, PLT-01): more than 1% 5xx answers for 5 minutes.
 
 It does not tell you whether the gateway's WebSocket connections fail (the gateway SLO does) or whether the web app loads
-(the synthetic checks do, OPS-04 M3).
+(the synthetic checks do, OPS-04 M3's `nexgile_synthetic_web_up`).
 
 ## Dashboard
 
@@ -32,7 +37,7 @@ Until OPS-04 M2's SLO overview dashboard exists, use Explore in Grafana (locally
 
 ## First 5 minutes
 
-1. Acknowledge the page and say in the incident channel that you are looking (OPS-04 M3's process).
+1. Acknowledge the page and say in the incident channel that you are looking ([incident-response.md](incident-response.md)).
 2. Was there a deploy in the last hour? Look at the deploy history (OPS-03's deploy job, and the deploy markers on the
    graphs once OPS-04 M2 has them). If the failures started with it, roll back (below).
 3. Is it every route or a few? Run the "which routes fail" query.

@@ -28,6 +28,7 @@ import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { CREDENTIAL_FILE, DockerRunnerProvider } from '../../apps/platform-api/src/modules/runners/providers/docker.ts'
 import { runnerLabels, volumeSpec, type RunnerSpec } from '../../apps/platform-api/src/modules/runners/provider.ts'
+import { loadDockerRunnerSecurity } from '../../apps/platform-api/src/modules/runners/providers/docker-security.ts'
 import { connectRpc, type RpcConn } from '../../apps/cloud-runner/src/__tests__/helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from '../../apps/cloud-runner/src/__tests__/helpers/fake-platform.ts'
 import { freePort } from '../../apps/cloud-runner/src/__tests__/helpers/runner-process.ts'
@@ -110,6 +111,12 @@ async function ready(container: string): Promise<boolean> {
 
 const token = () => `bench_${randomBytes(32).toString('base64url')}`
 
+/**
+ * RUN-09's profile, as platform-api's Docker provider gives every runner (`providerFor`, RUNNER_DOCKER_SECURITY_DIR):
+ * since RUN-16 a runner without it cannot start bubblewrap and never becomes ready, so a bench without it timed out.
+ */
+const runnerSecurity = () => loadDockerRunnerSecurity(process.env.RUNNER_DOCKER_SECURITY_DIR || resolve(import.meta.dir, 'security'))
+
 function baseSpec(opts: Options, ids: { orgId: string; workspaceId: string }, runnerInstanceId: string, bootstrapToken: string, env: Record<string, string>): RunnerSpec {
   return {
     ...ids,
@@ -119,7 +126,7 @@ function baseSpec(opts: Options, ids: { orgId: string; workspaceId: string }, ru
     volume: volumeSpec('small'),
     env,
     bootstrapToken,
-    security: { profile: 'none' },
+    security: runnerSecurity(),
     labels: runnerLabels({ ...ids, runnerInstanceId }),
   }
 }

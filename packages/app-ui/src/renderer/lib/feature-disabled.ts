@@ -12,3 +12,14 @@ export const FEATURE_DISABLED_KEY = 'web.flags.disabled'
 export function isFeatureDisabled(error: unknown): boolean {
   return !!error && typeof error === 'object' && (error as { code?: unknown }).code === FEATURE_DISABLED_CODE
 }
+
+/**
+ * A change a workspace viewer's screens still sent, which RUN-10's guard refused (`FORBIDDEN_ROLE`, WEB-05 step 5).
+ * The web host already shows `cloud.workspace.viewOnlyRefused` for every such call, so a composer shows nothing of its
+ * own (no second toast, no error turn) and keeps what the person typed. The desktop's own server never answers it.
+ */
+export const FORBIDDEN_ROLE_CODE = 'FORBIDDEN_ROLE'
+
+export function isForbiddenRole(error: unknown): boolean {
+  return !!error && typeof error === 'object' && (error as { code?: unknown }).code === FORBIDDEN_ROLE_CODE
+}

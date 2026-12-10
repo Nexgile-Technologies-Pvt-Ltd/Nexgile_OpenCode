@@ -131,7 +131,7 @@ describe('heartbeat', () => {
   })
 
   test('the answer: desiredState and the versions; disabledFeatures and aiSettingsVersion are optional', () => {
-    const answer = { desiredState: 'running', secretsVersion: 'sv_0123456789abcdefghijkl', repositoriesVersion: 'rv_0123456789abcdefghijkl', protectorKeyId: 'wk_v1_0f4e7d1c' }
+    const answer = { desiredState: 'running', secretsVersion: 'sv_0123456789abcdefghijkl', repositoriesVersion: 'rv_0123456789abcdefghijkl', protectorKeyId: 'wk_v1_0f4e7d1c' } // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(RunnerHeartbeatResponse.safeParse(answer).success).toBe(true)
     expect(RunnerHeartbeatResponse.safeParse({ ...answer, desiredState: 'stopped', disabledFeatures: ['cloud.tasks.start'], aiSettingsVersion: 3 }).success).toBe(true)
     expect(RunnerHeartbeatResponse.safeParse({ ...answer, desiredState: 'deleted' }).success).toBe(false)
@@ -151,7 +151,7 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("thirteen runner routes under /internal/v1/runner/ (PLT-15's eight and WEB-14's five), auth runner, scope none, in ROUTES", () => {
+  test("fifteen runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's and WEB-17's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
@@ -166,6 +166,10 @@ describe('the routes', () => {
       'runner.fileTransfers.create': 'POST /internal/v1/runner/file-transfers',
       'runner.fileTransfers.upload': 'PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber',
       'runner.fileTransfers.complete': 'POST /internal/v1/runner/file-transfers/:transferId/complete',
+      'runner.sourceSignIns.create': 'POST /internal/v1/runner/source-sign-ins',
+      'runner.aiSettings': 'GET /internal/v1/runner/ai-settings',
+      'runner.librarySkills.list': 'GET /internal/v1/runner/library-skills',
+      'runner.librarySkills.bundle': 'GET /internal/v1/runner/library-skills/:name/versions/:version/bundle',
     })
     for (const r of Object.values(RUNNER_ROUTES)) {
       expect([r.id, r.auth, r.scope]).toEqual([r.id, 'runner', 'none'])

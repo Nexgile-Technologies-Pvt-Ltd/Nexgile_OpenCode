@@ -156,3 +156,31 @@ run "missing_owner_tag_is_refused" {
   }
   expect_failures = [var.tags]
 }
+
+run "a_conformance_run_says_conformance" {
+  command = plan
+  variables {
+    env = "confab12cd"
+  }
+
+  assert {
+    condition     = local.conformance && local.tags["nexgile:env"] == "conformance"
+    error_message = "An OPS-17 conformance run (env conf<run>) tags its resources nexgile:env = conformance."
+  }
+}
+
+run "a_conformance_env_without_its_run_is_refused" {
+  command = plan
+  variables {
+    env = "conf"
+  }
+  expect_failures = [var.env]
+}
+
+run "a_conformance_env_longer_than_production_is_refused" {
+  command = plan
+  variables {
+    env = "conformance"
+  }
+  expect_failures = [var.env]
+}

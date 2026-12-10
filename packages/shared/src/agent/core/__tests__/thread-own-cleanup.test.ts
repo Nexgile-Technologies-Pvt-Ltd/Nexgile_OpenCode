@@ -48,13 +48,18 @@ afterEach(() => {
 });
 
 const ctx = (workingDirectory = worktree) => ({ workingDirectory, protectedFolders: [configDir] });
+// A path as a command line names it: quoted, since a Windows path's backslashes are escapes to the shell (unquoted,
+// C:\Users\... read as the relative C:Users...), and a link's target that exists on every OS (DSK-06)
+const q = (path: string) => `'${path}'`;
+const ELSEWHERE = process.platform === 'win32' ? homedir() : '/etc';
+const link = (target: string, path: string) => symlinkSync(target, path, process.platform === 'win32' ? 'junction' : undefined);
 const grant = () => ({ worktree, since });
 
 describe('threadOwnCleanup: files in its own worktree', () => {
   it('deletes build output and scratch files git does not track', () => {
     expect(threadOwnCleanup('rm -rf bin', grant(), ctx())).toBe(true);
     expect(threadOwnCleanup('rm bin/app src/scratch.txt', grant(), ctx())).toBe(true);
-    expect(threadOwnCleanup(`rm -f ${join(worktree, 'bin', 'app')}`, grant(), ctx('/'))).toBe(true);
+    expect(threadOwnCleanup(`rm -f ${q(join(worktree, 'bin', 'app'))}`, grant(), ctx('/'))).toBe(true);
     // Already gone: nothing to lose.
     expect(threadOwnCleanup('rm -f coverage.out', grant(), ctx())).toBe(true);
   });
@@ -63,7 +68,7 @@ describe('threadOwnCleanup: files in its own worktree', () => {
     expect(threadOwnCleanup('rm README.md', grant(), ctx())).toBe(false);
     expect(threadOwnCleanup('rm -rf src', grant(), ctx())).toBe(false);
     expect(threadOwnCleanup('rm -rf .', grant(), ctx())).toBe(false);
-    expect(threadOwnCleanup(`rm -rf ${worktree}`, grant(), ctx('/'))).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${q(worktree)}`, grant(), ctx('/'))).toBe(false);
     expect(threadOwnCleanup('rm -rf .git', grant(), ctx())).toBe(false);
     expect(threadOwnCleanup('rm -rf bin README.md', grant(), ctx())).toBe(false);
   });
@@ -75,24 +80,24 @@ describe('threadOwnCleanup: files in its own worktree', () => {
   });
 
   it('asks for a link, even one inside the worktree', () => {
-    symlinkSync('/etc', join(worktree, 'link'));
+    link(ELSEWHERE, join(worktree, 'link'));
     expect(threadOwnCleanup('rm -rf link', grant(), ctx())).toBe(false);
     expect(threadOwnCleanup('rm -rf link/hosts', grant(), ctx())).toBe(false);
   });
 
   it('reads a relative path from every folder the line changes to, and asks for one it cannot follow', () => {
-    expect(threadOwnCleanup(`cd ${worktree} && rm -rf bin`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`cd ${q(worktree)} && rm -rf bin`, grant(), ctx())).toBe(true);
     expect(threadOwnCleanup('cd /etc && rm -rf bin', grant(), ctx())).toBe(false);
     // A temp folder of before the thread: its bin is not the thread's.
     mkdirSync(join(outside, 'bin'));
-    expect(threadOwnCleanup(`cd ${outside} && rm -rf bin`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
+    expect(threadOwnCleanup(`cd ${q(outside)} && rm -rf bin`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
     expect(threadOwnCleanup('cd src && rm scratch.txt', grant(), ctx())).toBe(false);
     expect(threadOwnCleanup('cd - && rm -rf bin', grant(), ctx())).toBe(false);
   });
 
   it('asks for anything outside the worktree that is not a temp file of its own', () => {
     expect(threadOwnCleanup('rm -rf /etc/hosts', grant(), ctx())).toBe(false);
-    expect(threadOwnCleanup(`rm -rf ${join(homedir(), 'nexgile-own-cleanup-missing')}`, grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${q(join(homedir(), 'nexgile-own-cleanup-missing'))}`, grant(), ctx())).toBe(false);
     expect(threadOwnCleanup('rm -rf ../../usr', grant(), ctx())).toBe(false);
   });
 });
@@ -102,33 +107,33 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
     const dir = join(outside, 'scratch');
     mkdirSync(dir);
     writeFileSync(join(dir, 'script.py'), 'print(1)');
-    expect(threadOwnCleanup(`rm ${join(dir, 'script.py')}`, grant(), ctx())).toBe(true);
-    expect(threadOwnCleanup(`rm -rf ${dir}`, grant(), ctx())).toBe(true);
-    expect(threadOwnCleanup(`rm -rf ${join(outside, 'gone')}`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm ${q(join(dir, 'script.py'))}`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm -rf ${q(dir)}`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm -rf ${q(join(outside, 'gone'))}`, grant(), ctx())).toBe(true);
   });
 
   it('asks for a temp file made before the thread was', () => {
     writeFileSync(join(outside, 'old.txt'), 'x');
-    expect(threadOwnCleanup(`rm ${join(outside, 'old.txt')}`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
-    expect(threadOwnCleanup(`rm -rf ${outside}`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm ${q(join(outside, 'old.txt'))}`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${q(outside)}`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
   });
 
   it('asks for the temp folder itself, the app\'s folders and a grant with no start time', () => {
-    expect(threadOwnCleanup(`rm -rf ${tmpdir()}`, grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${q(tmpdir())}`, grant(), ctx())).toBe(false);
     writeFileSync(join(configDir, 'config.json'), '{}');
-    expect(threadOwnCleanup(`rm -rf ${configDir}`, grant(), ctx())).toBe(false);
-    expect(threadOwnCleanup(`rm -f ${join(configDir, 'config.json')}`, grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${q(configDir)}`, grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -f ${q(join(configDir, 'config.json'))}`, grant(), ctx())).toBe(false);
     writeFileSync(join(outside, 'new.txt'), 'x');
-    expect(threadOwnCleanup(`rm ${join(outside, 'new.txt')}`, { worktree }, ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm ${q(join(outside, 'new.txt'))}`, { worktree }, ctx())).toBe(false);
   });
 
   it('asks for a temp folder holding a link', () => {
     const dir = join(outside, 'with-link');
     mkdirSync(dir);
-    symlinkSync('/etc', join(dir, 'etc'));
+    link(ELSEWHERE, join(dir, 'etc'));
     // The link itself is made since: rm removes the link, not /etc. Its folder is still its own.
-    expect(threadOwnCleanup(`rm -rf ${dir}`, grant(), ctx())).toBe(true);
-    expect(threadOwnCleanup(`rm -rf ${join(dir, 'etc')}`, grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${q(dir)}`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm -rf ${q(join(dir, 'etc'))}`, grant(), ctx())).toBe(false);
   });
 });
 

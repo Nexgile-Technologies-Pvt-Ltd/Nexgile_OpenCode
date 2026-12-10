@@ -4,11 +4,11 @@
 # the provider; until then only the stub exists.
 
 variable "env" {
-  description = "Environment: staging or production."
+  description = "Environment: staging or production, or conf<run> for an OPS-17 conformance run (conf and up to 6 lowercase letters and digits, so no name is longer than production's)."
   type        = string
   validation {
-    condition     = contains(["staging", "production"], var.env)
-    error_message = "env must be staging or production."
+    condition     = contains(["staging", "production"], var.env) || can(regex("^conf[a-z0-9]{1,6}$", var.env))
+    error_message = "env must be staging or production, or conf and up to 6 lowercase letters and digits (an OPS-17 conformance run)."
   }
 }
 
@@ -18,6 +18,25 @@ variable "tags" {
   validation {
     condition     = contains(keys(var.tags), "nexgile:owner") && contains(keys(var.tags), "nexgile:cost-center")
     error_message = "tags must set nexgile:owner and nexgile:cost-center (OPS-02 step 10)."
+  }
+}
+
+variable "cluster_id" {
+  description = "The environment's cluster (the cluster module's cluster_id), which the runners' node pool joins (D2)."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.cluster_id)) > 0
+    error_message = "cluster_id must name the environment's cluster."
+  }
+}
+
+variable "namespace" {
+  description = "The runners' namespace (the cluster module's namespaces.runners). Only platform-api creates pods in it (OPS-11)."
+  type        = string
+  default     = "nexgile-runners"
+  validation {
+    condition     = can(regex("^nexgile-[a-z0-9-]{1,54}$", var.namespace))
+    error_message = "namespace must be a nexgile-<name> namespace."
   }
 }
 
@@ -71,7 +90,7 @@ variable "max_hosts" {
 }
 
 variable "runtime" {
-  description = "The isolation boundary: a sandboxed container runtime (gVisor, Kata) on dedicated hosts, or a managed microVM service. Never a plain container: tenants must not share a kernel (plan §7.2, RUN-09). user_namespaces is RUN-09's hostUsers: false."
+  description = "The isolation boundary: a sandboxed container runtime (gVisor, Kata) on dedicated hosts, or a microVM per pod (AWS's isolated-sandbox, D2). Never a plain container: tenants must not share a kernel (plan §7.2, RUN-09). user_namespaces is RUN-09's hostUsers: false. Only a microVM runtime may leave it false, since each pod already has its own guest kernel: AWS's isolated-sandbox does not start a pod with hostUsers: false (#437)."
   type = object({
     isolation       = string
     runtime_class   = optional(string, "nexgile-runner")
@@ -82,8 +101,8 @@ variable "runtime" {
     error_message = "runtime.isolation must be sandboxed-runtime or microvm; a plain container is not an isolation boundary between tenants."
   }
   validation {
-    condition     = var.runtime.user_namespaces
-    error_message = "runtime.user_namespaces must be true: RUN-09's profile runs every runner in its own user namespace (hostUsers: false)."
+    condition     = var.runtime.user_namespaces || var.runtime.isolation == "microvm"
+    error_message = "runtime.user_namespaces must be true with a sandboxed runtime: RUN-09's profile runs every runner in its own user namespace (hostUsers: false). Only a microVM runtime, where each pod has its own guest kernel, may leave it false."
   }
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{1,62}$", var.runtime.runtime_class))
@@ -249,5 +268,24 @@ variable "internal_dns_zones" {
   validation {
     condition     = length(var.internal_dns_zones) >= 1 && alltrue([for z in var.internal_dns_zones : can(regex("^[a-z0-9][a-z0-9.-]*[a-z0-9]$", z))])
     error_message = "internal_dns_zones must list at least one lower-case zone name."
+  }
+}
+
+variable "oci" {
+  description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
+  type = object({
+    tenancy_id     = string
+    compartment_id = string
+    region         = string
+  })
+  default = null
+  validation {
+    condition = var.oci == null || try(
+      can(regex("^ocid1\\.tenancy\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.tenancy_id)) &&
+      can(regex("^ocid1\\.(compartment|tenancy)\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.compartment_id)) &&
+      can(regex("^[a-z]+-[a-z]+-[0-9]+$", var.oci.region)),
+      false
+    )
+    error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
   }
 }

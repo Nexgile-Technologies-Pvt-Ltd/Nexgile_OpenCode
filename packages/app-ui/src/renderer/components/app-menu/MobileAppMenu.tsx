@@ -102,7 +102,8 @@ export function MobileAppMenu(props: AppMenuProps) {
   const [isDebugMode, setIsDebugMode] = useState(false)
 
   useEffect(() => {
-    window.electronAPI.isDebugMode().then(setIsDebugMode)
+    // A failed call (a web workspace page between two connections) is not debug mode, as in DesktopAppMenu
+    window.electronAPI.isDebugMode().then(setIsDebugMode, () => setIsDebugMode(false))
   }, [])
 
   const settingsItems = useSettingsMenuItems()

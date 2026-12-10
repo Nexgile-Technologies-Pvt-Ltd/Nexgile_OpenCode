@@ -4,7 +4,7 @@
  * receives and shows as a chip (collapsed badge) in the transcript.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -23,9 +23,13 @@ let web: Server
 let webOrigin: string
 let repo: string
 
-/** The session's chat turns (not the connection check or the background title request). */
+/**
+ * The session's chat turns: they offer the agent's tools. The connection check and the background
+ * requests (title, emoji reaction, next-message suggestion) offer none, and the reaction request
+ * carries the person's text without its context blocks.
+ */
 function chatRequests() {
-  return llm.requests.filter(r => r.body?.stream === true && !lastUserText(r.body).startsWith('What topic'))
+  return llm.requests.filter(r => r.body?.stream === true && Array.isArray(r.body?.tools) && r.body.tools.length > 0)
 }
 
 function gitIn(dir: string, ...args: string[]): void {
@@ -36,7 +40,11 @@ test.beforeEach(async () => {
   llm = await startFakeLlmServer({ reply: REPLY })
 
   // A small repository with one uncommitted edit.
-  repo = mkdtempSync(join(tmpdir(), 'nexgile-e2e-repo-'))
+  // macOS: the temp folder is under /var, a link to /private/var, and Git names a repository by its real path (the
+  // macOS e2e of run 48471393456 got /private/var in the git and repository tags); Linux has no such link, and Windows
+  // keeps the temp folder's own spelling
+  const made = mkdtempSync(join(tmpdir(), 'nexgile-e2e-repo-'))
+  repo = process.platform === 'darwin' ? realpathSync(made) : made
   mkdirSync(join(repo, 'src', 'widgets'), { recursive: true })
   writeFileSync(join(repo, 'README.md'), '# Widget repo\n\nBuilds widgets.\n')
   writeFileSync(join(repo, 'src', 'index.ts'), 'export const answer = 41\n')

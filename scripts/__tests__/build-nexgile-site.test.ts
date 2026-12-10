@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import {
   buildNexgileSite,
   checkSecurityTxt,
@@ -11,6 +11,7 @@ import {
   securityTxt,
   SECURITY_TXT_MIN_DAYS_LEFT,
   SECURITY_TXT_VALID_DAYS,
+  SITE_NOTICE_FILES,
 } from '../build-nexgile-site'
 import { DOCS, GET_HELP_PAGE, INSTALLING_PAGE, getDocTarget, type DocFeature } from '../../packages/shared/src/docs/doc-links'
 import { DOWNLOAD_PAGE_CSP, installerFileName } from '../nexgile-site/download-site'
@@ -35,6 +36,28 @@ function releaseManifest(version: string) {
   })
   return { version, build_time: '2026-11-30T00:00:00.000Z', build_timestamp: 1, binaries }
 }
+
+/** Every link of a published docs page leads to a file of the site, and every #anchor to a heading there. */
+function expectLinksResolve(outDir: string, page: string): void {
+  const html = readFileSync(join(outDir, 'docs', page, 'index.html'), 'utf-8')
+  for (const url of urls(html)) {
+    if (/^(https?:|mailto:)/.test(url)) continue
+    const [path, anchor] = url.split('#') as [string, string | undefined]
+    // A page is a folder's index.html; a file (OPS-14's NOTICE.txt and LICENSE.txt in the footer) is itself
+    const target = path === '' ? join(outDir, 'docs', page, 'index.html') : /\.\w+$/.test(path) ? join(outDir, 'docs', page, path) : join(outDir, 'docs', page, path, 'index.html')
+    expect({ page, url, exists: existsSync(target) }).toEqual({ page, url, exists: true })
+    if (anchor) expect({ page, url, anchor: readFileSync(target, 'utf-8').includes(`id="${anchor}"`) }).toEqual({ page, url, anchor: true })
+  }
+}
+
+/** OPS-09's Cloud help pages, step 2 of the issue. */
+const CLOUD_PAGES = [
+  'cloud-getting-started', 'cloud-workspaces', 'cloud-tasks', 'cloud-repositories', 'cloud-ai-connections', 'cloud-differences', 'cloud-security',
+  'cloud-admin', 'cloud-notifications', 'cloud-billing', 'cloud-sso', 'cloud-api', 'cloud-help',
+] as const
+
+/** OPS-09's Specs help pages, step 4 of the issue. */
+const SPECS_PAGES = ['specs-getting-started', 'specs-editing', 'specs-approvals', 'specs-work-items', 'specs-agents', 'specs-mcp'] as const
 
 async function withSite<T>(fn: (outDir: string) => Promise<T>): Promise<T> {
   const outDir = mkdtempSync(join(tmpdir(), 'nexgile-site-'))
@@ -250,16 +273,7 @@ describe('buildNexgileSite', () => {
       const { pages } = await buildNexgileSite({ outDir })
       expect(pages).toContain(INSTALLING_PAGE)
       expect(pages).toContain(GET_HELP_PAGE)
-      for (const page of [INSTALLING_PAGE, GET_HELP_PAGE, 'app-settings', 'index']) {
-        const html = readFileSync(join(outDir, 'docs', page, 'index.html'), 'utf-8')
-        for (const url of urls(html)) {
-          if (/^(https?:|mailto:)/.test(url)) continue
-          const [path, anchor] = url.split('#') as [string, string | undefined]
-          const target = path === '' ? join(outDir, 'docs', page, 'index.html') : join(outDir, 'docs', page, path, 'index.html')
-          expect({ page, url, exists: existsSync(target) }).toEqual({ page, url, exists: true })
-          if (anchor) expect({ page, url, anchor: readFileSync(target, 'utf-8').includes(`id="${anchor}"`) }).toEqual({ page, url, anchor: true })
-        }
-      }
+      for (const page of [INSTALLING_PAGE, GET_HELP_PAGE, 'app-settings', 'index']) expectLinksResolve(outDir, page)
       const installing = readFileSync(join(outDir, 'docs', INSTALLING_PAGE, 'index.html'), 'utf-8')
       for (const section of ['supported-systems', 'download', 'checking-a-download', 'macos', 'windows', 'linux', 'updates', 'uninstall', 'remove-your-data', 'troubleshooting']) {
         expect({ section, present: installing.includes(`id="${section}"`) }).toEqual({ section, present: true })
@@ -267,6 +281,69 @@ describe('buildNexgileSite', () => {
       const help = readFileSync(join(outDir, 'docs', GET_HELP_PAGE, 'index.html'), 'utf-8')
       expect(help).toContain('Export Logs')
       expect(help).toContain('[REDACTED]')
+    })
+  })
+
+  it('publishes the thirteen Cloud help pages (OPS-09), listed on the docs home, each naming its product first, and their links and anchors resolve', async () => {
+    const cloudPages = readdirSync(DOCS_SOURCE).filter(file => file.startsWith('cloud-') && file.endsWith('.md')).map(file => file.slice(0, -3))
+    expect(cloudPages.toSorted()).toEqual([...CLOUD_PAGES].toSorted())
+    await withSite(async outDir => {
+      const { pages } = await buildNexgileSite({ outDir })
+      const home = readFileSync(join(outDir, 'docs', 'index.html'), 'utf-8')
+      for (const page of CLOUD_PAGES) {
+        expect({ page, published: pages.includes(page), listed: home.includes(`href="./${page}/"`) }).toEqual({ page, published: true, listed: true })
+        const source = readFileSync(join(DOCS_SOURCE, `${page}.md`), 'utf-8')
+        const intro = source.split('\n\n').find(block => !block.startsWith('#') && !block.startsWith('<!--'))!
+        expect({ page, intro: /^This page is for Nexgile Cloud\b/.test(intro) }).toEqual({ page, intro: true })
+        if (page !== 'cloud-differences') expect({ page, screens: source.includes('**Screens on this page:**') }).toEqual({ page, screens: true })
+        if (page !== 'cloud-differences' && page !== 'cloud-help') expect({ page, failures: source.includes('\n## When something goes wrong\n') }).toEqual({ page, failures: true })
+        expectLinksResolve(outDir, page)
+      }
+    })
+  })
+
+  it('publishes the six Specs help pages (OPS-09), listed on the docs home, each naming its product first, and their links and anchors resolve', async () => {
+    const specsPages = readdirSync(DOCS_SOURCE).filter(file => file.startsWith('specs-') && file.endsWith('.md')).map(file => file.slice(0, -3))
+    expect(specsPages.toSorted()).toEqual([...SPECS_PAGES].toSorted())
+    await withSite(async outDir => {
+      const { pages } = await buildNexgileSite({ outDir })
+      const home = readFileSync(join(outDir, 'docs', 'index.html'), 'utf-8')
+      for (const page of SPECS_PAGES) {
+        expect({ page, published: pages.includes(page), listed: home.includes(`href="./${page}/"`) }).toEqual({ page, published: true, listed: true })
+        const source = readFileSync(join(DOCS_SOURCE, `${page}.md`), 'utf-8')
+        const intro = source.split('\n\n').find(block => !block.startsWith('#') && !block.startsWith('<!--'))!
+        expect({ page, intro: /^This page is for Nexgile Specs\b/.test(intro) }).toEqual({ page, intro: true })
+        expect({ page, screens: source.includes('**Screens on this page:**') }).toEqual({ page, screens: true })
+        expect({ page, failures: source.includes('\n## When something goes wrong\n') }).toEqual({ page, failures: true })
+        expect({ page, reportsProblems: source.includes('**Help > Report a problem**') }).toEqual({ page, reportsProblems: true })
+        expectLinksResolve(outDir, page)
+      }
+    })
+  })
+
+  it('publishes LICENSE.txt and NOTICE.txt as the repository has them, linked from the footer of every docs and policy page (OPS-14)', async () => {
+    await withSite(async outDir => {
+      const repo = join(import.meta.dir, '..', '..')
+      const result = await buildNexgileSite({ outDir })
+      expect(result.notices).toEqual([join(outDir, 'LICENSE.txt'), join(outDir, 'NOTICE.txt')])
+      expect(Object.keys(SITE_NOTICE_FILES)).toEqual(['LICENSE.txt', 'NOTICE.txt'])
+      for (const [name, source] of Object.entries(SITE_NOTICE_FILES)) {
+        expect({ name, same: readFileSync(join(outDir, name)).equals(readFileSync(join(repo, source))) }).toEqual({ name, same: true })
+      }
+      expect(readFileSync(join(outDir, 'NOTICE.txt'), 'utf-8')).toContain('Craft Agents')
+      const pages = [
+        ...result.pages.map(page => join(outDir, 'docs', page, 'index.html')),
+        join(outDir, 'docs', 'index.html'),
+        ...result.policyPages,
+      ]
+      for (const file of pages) {
+        const html = readFileSync(file, 'utf-8')
+        const footer = /<footer>([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? ''
+        const links = [...footer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(m => [m[2], m[1]] as const)
+        expect({ file, names: links.map(([name]) => name) }).toEqual({ file, names: ['Notices', 'License'] })
+        for (const [, href] of links) expect({ file, href, exists: existsSync(join(dirname(file), href)) }).toEqual({ file, href, exists: true })
+        expect(join(dirname(file), links[0]![1])).toBe(join(outDir, 'NOTICE.txt'))
+      }
     })
   })
 

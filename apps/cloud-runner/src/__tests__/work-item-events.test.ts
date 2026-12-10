@@ -1,0 +1,82 @@
+/**
+ * HND-02 (#411) step 3: a work item thread's change becomes PLT-15's runner event `work_item_thread.changed`, as
+ * platform-api's schema takes it; a change the schema would refuse is logged (thread id and state only) and not sent.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
+import type { RunnerEventEntry } from '../events-outbox.ts'
+import { setLogWriters } from '../log.ts'
+import { WORK_ITEM_THREAD_EVENT, workItemThreadEvent, workItemThreadNotifier, type WorkItemThreadChangedInput } from '../work-item-events.ts'
+
+let lines: string[]
+let restoreLog: () => void
+beforeEach(() => {
+  lines = []
+  restoreLog = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l), error: l => lines.push(l) })
+})
+afterEach(() => restoreLog())
+
+const NOW = Date.parse('2026-12-02T10:00:05.000Z')
+const change = (over: Partial<WorkItemThreadChangedInput> = {}): WorkItemThreadChangedInput => ({
+  workspaceId: 'ws_local',
+  projectId: 'prj_1',
+  runId: '7d1f5b0c-3a2e-4c1d-9f00-0a1b2c3d4e5f',
+  threadId: 'thr_abc',
+  state: 'finished',
+  pr: { url: 'https://github.com/acme/shop/pull/7', number: 7, state: 'open' },
+  branch: 'nexgile/thread-ab12cd34/nex-3-add-a-health-check',
+  summary: 'Added GET /health; tests pass.',
+  spentUsd: 0.42,
+  at: '2026-12-02T10:00:04.000Z',
+  ...over,
+})
+
+describe('workItemThreadEvent', () => {
+  it('is the runner event platform-api takes, about the thread, without the local workspace or project', () => {
+    const event = workItemThreadEvent(change(), () => NOW)!
+    expect(event).toMatchObject({ type: WORK_ITEM_THREAD_EVENT, at: '2026-12-02T10:00:05.000Z', threadId: 'thr_abc' })
+    expect(event.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(event.data).toEqual({
+      runId: '7d1f5b0c-3a2e-4c1d-9f00-0a1b2c3d4e5f',
+      threadId: 'thr_abc',
+      state: 'finished',
+      pr: { url: 'https://github.com/acme/shop/pull/7', number: 7, state: 'open' },
+      branch: 'nexgile/thread-ab12cd34/nex-3-add-a-health-check',
+      summary: 'Added GET /health; tests pass.',
+      spentUsd: 0.42,
+      at: '2026-12-02T10:00:04.000Z',
+    })
+    expect(RUNNER_EVENT_TYPES[WORK_ITEM_THREAD_EVENT].safeParse(event.data).success).toBe(true)
+    expect(JSON.stringify(event)).not.toContain('ws_local')
+    expect(JSON.stringify(event)).not.toContain('prj_1')
+  })
+
+  it('leaves out what the thread does not have yet', () => {
+    const event = workItemThreadEvent(change({ state: 'queued', pr: undefined, branch: undefined, summary: undefined, spentUsd: 0 }), () => NOW)!
+    expect(event.data).toEqual({ runId: change().runId, threadId: 'thr_abc', state: 'queued', spentUsd: 0, at: '2026-12-02T10:00:04.000Z' })
+  })
+
+  it('a stopped thread carries its stop code', () => {
+    expect(workItemThreadEvent(change({ state: 'stopped', stopReason: 'cost_limit' }), () => NOW)!.data).toMatchObject({ state: 'stopped', stopReason: 'cost_limit' })
+  })
+
+  it('one the schema would refuse is not sent, and the log names the thread and state only', () => {
+    for (const bad of [change({ state: 'exploded' }), change({ summary: 'x'.repeat(2_001) }), change({ spentUsd: -1 })]) {
+      expect(workItemThreadEvent(bad, () => NOW)).toBeNull()
+    }
+    expect(lines).toHaveLength(3)
+    expect(lines.every(l => l.includes('work_item_change_not_sent') && l.includes('thr_abc'))).toBe(true)
+    expect(lines.join('\n')).not.toContain('xxxxxxxxxx')
+  })
+})
+
+describe('workItemThreadNotifier', () => {
+  it('hands each change to the outbox as one event, and nothing for one that is refused', () => {
+    const batches: RunnerEventEntry[][] = []
+    const notify = workItemThreadNotifier({ emit: events => { batches.push(events) }, now: () => NOW })
+    notify(change({ state: 'working', pr: undefined }))
+    notify(change({ state: 'nonsense' }))
+    notify(change())
+    expect(batches.map(b => b.map(e => (e.data as { state: string }).state))).toEqual([['working'], ['finished']])
+  })
+})

@@ -5,6 +5,7 @@
 @source "../renderer/App.tsx";
 @source "../renderer/main.tsx";
 @source "../renderer/components/**/*.{ts,tsx,jsx}";
+@source "../renderer/crafty/**/*.{ts,tsx,jsx}";
 @source "../renderer/contexts/**/*.{ts,tsx,jsx}";
 @source "../renderer/hooks/**/*.{ts,tsx,jsx}";
 @source "../renderer/pages/**/*.{ts,tsx,jsx}";
@@ -19,6 +20,8 @@
    elevation, motion and z-index. Also consumed by the viewer and marketing via @nexgile/ui/styles. */
 @import "../../../../packages/ui/src/styles/tokens.css";
 @import "../../../../packages/ui/src/styles/base.css";
+/* The app's own Inter and JetBrains Mono (FND-02): no window asks Google Fonts for them */
+@import "../../../../packages/ui/src/styles/fonts.css";
 
 /* Fill the space assigned by the pane while keeping tall messages reachable. */
 @utility pane-empty {
@@ -131,6 +134,19 @@ body {
 .titlebar-no-drag {
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+/* The connection banner (TransportConnectionBanner) is the desktop window's top row: its ends clear the macOS traffic
+   lights and the Windows caption buttons (HND-05). Compact keeps the TopBar above it, so it has no window controls. */
+.shell-banner {
+  padding-left: max(1rem, var(--banner-stoplight, 0px));
+  padding-right: calc(1rem + var(--banner-caption, 0px));
+}
+@media (max-width: 768px) {
+  .shell-banner {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
 }
 
 [data-window-caption]::backdrop,

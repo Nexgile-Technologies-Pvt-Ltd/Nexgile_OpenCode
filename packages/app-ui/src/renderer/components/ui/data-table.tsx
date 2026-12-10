@@ -251,7 +251,7 @@ export function DataTable<TData, TValue>({
   )
 
   const tableBody = (
-    <TableBody role={role('rowgroup')}>
+    <TableBody role={split ? 'none' : undefined}>
       {table.getRowModel().rows?.length ? (
         table.getRowModel().rows.map((row) => (
           <TableRow
@@ -346,10 +346,14 @@ export function DataTable<TData, TValue>({
             <TableHeader role="rowgroup">{headerRows}</TableHeader>
           </table>
         </div>
+        {/* The rows' group, and focusable so they scroll from the keyboard too (axe: scrollable-region-focusable;
+            a focusable element in a table must have a table role, so the group is this box, not its tbody) */}
         <div
           ref={splitRefs.bodyScrollRef}
           data-table-body-scroll=""
-          className="overflow-auto"
+          role="rowgroup"
+          tabIndex={0}
+          className="overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           style={{ maxHeight: bodyMaxHeight }}
         >
           <table ref={splitRefs.bodyTableRef} role="presentation" className={cn(TABLE_CLASS, 'w-full')}>

@@ -1,0 +1,271 @@
+/**
+ * Connect a coding agent, `/o/:orgSlug/specs/connect-agent` (HND-04 step 4): how to connect Claude Code, Cursor, VS
+ * Code with Copilot, Codex and six other agents to the Specs MCP endpoint, with the snippet for this cloud's address
+ * (`connectSnippets`, the guide's one source), **Copy**, where the snippet goes, the steps with the test prompt, the
+ * sign-in note, and "Use an API token instead" (the token form, which reads `NEXGILE_TOKEN`, or Cursor's
+ * `NEXGILE_MCP_AUTH`, from the environment and links to the API tokens page). Under the snippet: "Verified with …"
+ * from the verification record, or "Not verified yet", and "Last connected" from the person's grants
+ * (`GET /api/v1/me/oauth-grants`, read again on focus and every 30 s, so a client that just signed in shows within a
+ * minute).
+ *
+ * Linked from the Specs home and from each work item ("Work on this in your editor"). The organisation does not change
+ * the snippets: a token or grant is the person's, and a token belongs to the organisation it was made in.
+ */
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { OAuthGrantItem, PlatformClient } from '@nexgile/platform-client'
+import { CONNECT_TOKEN_ENV, hasTokenForm, type CodingClient, type ConnectSnippet } from '@nexgile/platform-client/connect-snippets'
+import { formatRelative } from '../../format'
+import { SecondaryButton } from '../../pages/page-parts'
+import { isHandledBySession } from '../../shell/errors'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { usePageHeadingFocus } from '../../shell/page-heading'
+import { platform } from '../../shell/platform'
+import { ShellLink } from '../components/parts'
+import { specsHomePath } from '../paths'
+import { DEFAULT_CLIENT, formOf, isCodingClient, lastConnectedGrant, mcpUrlOf, snippetsFor, stepValues, verifiedLine } from './connect-agent-model'
+
+/** Where the person makes a personal API token (WEB-15's account tab). */
+export const API_TOKENS_PAGE = '/account/api-tokens'
+/** Where the person sees and revokes the apps they signed in to (HND-06). */
+export const CONNECTED_APPS_PAGE = '/account/connected-apps'
+
+const REFRESH_MS = 30_000
+
+/** Where the snippet goes, by its placement's scope (keys named in full for the i18n lints). */
+const WHERE_KEYS = { project: 'specs.connectAgent.where.project', user: 'specs.connectAgent.where.user', command: 'specs.connectAgent.where.command' } as const
+/** The snippet's label, by its format. */
+const FORMAT_KEYS = { json: 'specs.connectAgent.format.json', toml: 'specs.connectAgent.format.toml', shell: 'specs.connectAgent.format.shell' } as const
+
+export interface ConnectAgentViewProps {
+  orgSlug: string
+  mcpUrl: string
+  /** `YYYY-MM-DD`: which verification rows are recent enough. */
+  today: string
+  now: number
+  client: CodingClient
+  wantsToken: boolean
+  /** null while loading or when they could not be read. */
+  grants: readonly OAuthGrantItem[] | null
+  copied: 'yes' | 'no' | null
+  onClient(client: CodingClient): void
+  onToken(wantsToken: boolean): void
+  onCopy(text: string): void
+}
+
+/** The page without its data hooks (unit tests render it with `react-dom/server`). */
+export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsToken, grants, copied, onClient, onToken, onCopy }: ConnectAgentViewProps) {
+  const { t, i18n } = useTranslation()
+  const id = useId()
+  const heading = usePageHeadingFocus()
+  const all = useMemo(() => snippetsFor(mcpUrl, today), [mcpUrl, today])
+  const auth = formOf(client, wantsToken)
+  const snippet = (auth === 'token' ? all.token : all.oauth).find((s) => s.client === client)!
+  const required = all.oauth.filter((s) => s.required)
+  const others = all.oauth.filter((s) => !s.required)
+  const tokenPossible = hasTokenForm(client)
+  const verified = verifiedLine(snippet, i18n.language || undefined)
+  const grant = grants ? lastConnectedGrant(grants, client) : null
+  const values = stepValues(snippet)
+  const option = (s: ConnectSnippet) => (
+    <option key={s.client} value={s.client}>
+      {s.displayName}
+    </option>
+  )
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 font-sans text-foreground" data-connect-agent-page="">
+      <header className="flex flex-col gap-2">
+        <nav aria-label={t('specs.project.breadcrumb')}>
+          <ShellLink href={specsHomePath(orgSlug)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline">{t('specs.project.home.title')}</ShellLink>
+        </nav>
+        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('specs.connectAgent.title')}</h1>
+        <p className="text-label-sm text-foreground/70">{t('specs.connectAgent.intro')}</p>
+        <p className="text-label-sm">
+          {t('specs.connectAgent.serverAddress')} <code className="break-all rounded bg-foreground/5 px-1 font-mono" data-connect-agent-url="">{mcpUrl}</code>
+        </p>
+      </header>
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-client`} className="text-label-sm font-medium">{t('specs.connectAgent.clientLabel')}</label>
+          <select
+            id={`${id}-client`}
+            value={client}
+            onChange={(event) => isCodingClient(event.target.value) && onClient(event.target.value)}
+            className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            data-connect-agent-client=""
+          >
+            <optgroup label={t('specs.connectAgent.groupRequired')}>{required.map(option)}</optgroup>
+            <optgroup label={t('specs.connectAgent.groupOther')}>{others.map(option)}</optgroup>
+          </select>
+        </div>
+        <label className="flex items-center gap-2 text-label-sm">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={auth === 'token'}
+            disabled={!tokenPossible}
+            aria-describedby={tokenPossible ? undefined : `${id}-no-token`}
+            onChange={(event) => onToken(event.target.checked)}
+            className="h-4 w-4 accent-accent"
+            data-connect-agent-token-switch=""
+          />
+          {t('specs.connectAgent.useToken')}
+        </label>
+      </div>
+      {!tokenPossible && (
+        <p id={`${id}-no-token`} className="-mt-4 text-label-sm text-foreground/70" data-connect-agent-no-token="">
+          {t('specs.connectAgent.noTokenForm', { client: snippet.displayName })}
+        </p>
+      )}
+
+      <section aria-labelledby={`${id}-setup`} className="flex flex-col gap-3" data-connect-agent-setup={`${client}:${auth}`}>
+        <h2 id={`${id}-setup`} className="text-label font-semibold">{t('specs.connectAgent.setupHeading', { client: snippet.displayName })}</h2>
+        <p className="text-label-sm text-foreground/80" data-connect-agent-signin="">
+          {auth === 'token' ? t('specs.connectAgent.tokenNote', { env: snippet.tokenEnv ?? CONNECT_TOKEN_ENV }) : t('specs.connectAgent.oauthNote')}
+          {auth === 'token' && (
+            <>
+              {' '}
+              <ShellLink href={API_TOKENS_PAGE} className="underline underline-offset-2" data-connect-agent-tokens-link="">{t('specs.connectAgent.tokensLink')}</ShellLink>
+            </>
+          )}
+        </p>
+        <p className="text-label-sm" data-connect-agent-where={snippet.placement.scope}>
+          {t(WHERE_KEYS[snippet.placement.scope], { path: snippet.placement.path ?? '' })}
+        </p>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span id={`${id}-snippet-label`} className="text-label-sm font-medium">{t(FORMAT_KEYS[snippet.format])}</span>
+            <SecondaryButton onClick={() => onCopy(snippet.text)} aria-describedby={`${id}-copied`} data-connect-agent-copy="">{t('specs.connectAgent.copy')}</SecondaryButton>
+          </div>
+          <pre
+            aria-labelledby={`${id}-snippet-label`}
+            tabIndex={0}
+            className="overflow-x-auto whitespace-pre rounded-md border border-border bg-foreground/[0.03] p-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            data-connect-agent-snippet=""
+          >
+            <code>{snippet.text}</code>
+          </pre>
+          <p id={`${id}-copied`} role="status" aria-live="polite" className="min-h-5 text-label-sm text-foreground/70" data-connect-agent-copied={copied ?? ''}>
+            {copied === 'yes' ? t('specs.connectAgent.copied') : copied === 'no' ? t('specs.connectAgent.copyFailed') : ''}
+          </p>
+        </div>
+        <ol className="flex list-decimal flex-col gap-1 pl-5 text-label-sm" data-connect-agent-steps="">
+          {snippet.steps.map((key) => (
+            <li key={key}>{t(key, values)}</li>
+          ))}
+        </ol>
+        <p className="text-label-sm text-foreground/70" data-connect-agent-verified={snippet.verified ? 'yes' : 'no'}>
+          {t(verified.key, verified.values)}
+          {snippet.proposed && <> {t('specs.connectAgent.proposed')}</>}{' '}
+          <a href={snippet.docsUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">{t('specs.connectAgent.docsLink', { client: snippet.displayName })}</a>
+        </p>
+        <p className="text-label-sm" data-connect-agent-last={grant ? 'yes' : grants ? 'never' : 'unknown'}>
+          {grant ? (
+            <>
+              {t('specs.connectAgent.lastConnected', { app: grant.client.name, when: formatRelative(grant.lastUsedAt ?? grant.createdAt, now, { locale: i18n.language || undefined }) })}{' '}
+              <ShellLink href={CONNECTED_APPS_PAGE} className="underline underline-offset-2">{t('specs.connectAgent.connectedAppsLink')}</ShellLink>
+            </>
+          ) : grants ? (
+            t('specs.connectAgent.neverConnected', { client: snippet.displayName })
+          ) : null}
+        </p>
+      </section>
+
+      <section aria-labelledby={`${id}-cannot`} className="flex flex-col gap-1 text-label-sm text-foreground/80">
+        <h2 id={`${id}-cannot`} className="text-label font-semibold text-foreground">{t('specs.connectAgent.limitsHeading')}</h2>
+        <p>{t('specs.connectAgent.limits')}</p>
+      </section>
+    </div>
+  )
+}
+
+/** `?client=<id>` and `?token=1` keep the person's choice in the address, so a link can open one client's setup. */
+function readChoice(): { client: CodingClient; wantsToken: boolean } {
+  const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search)
+  const client = params.get('client')
+  return { client: isCodingClient(client) ? client : DEFAULT_CLIENT, wantsToken: params.get('token') === '1' }
+}
+
+function writeChoice(client: CodingClient, wantsToken: boolean): void {
+  if (typeof history === 'undefined') return
+  const url = new URL(location.href)
+  url.searchParams.set('client', client)
+  if (wantsToken) url.searchParams.set('token', '1')
+  else url.searchParams.delete('token')
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`)
+}
+
+export default function ConnectAgentPage({ client: api = platform }: { client?: Pick<PlatformClient, 'call'> }) {
+  const org = useCurrentOrg()
+  const [choice, setChoice] = useState(readChoice)
+  const [resource, setResource] = useState<string | null>(null)
+  const [grants, setGrants] = useState<readonly OAuthGrantItem[] | null>(null)
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    let live = true
+    api.call('oauth.resourceMetadataMcp', {}).then(
+      (doc) => live && setResource(doc.resource),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [api])
+
+  const loadGrants = useCallback(async () => {
+    try {
+      const list = await api.call('me.oauthGrants.list', {})
+      setGrants(list.grants)
+    } catch (error) {
+      // the session's own refusals sign the tab in again; anything else leaves the line out
+      if (!isHandledBySession(error)) setGrants(null)
+    }
+    setNow(Date.now())
+  }, [api])
+
+  useEffect(() => {
+    void loadGrants()
+    const timer = setInterval(() => void loadGrants(), REFRESH_MS)
+    const onFocus = () => void loadGrants()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [loadGrants])
+
+  const change = (next: { client: CodingClient; wantsToken: boolean }) => {
+    setChoice(next)
+    setCopied(null)
+    writeChoice(next.client, next.wantsToken)
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied('yes')
+    } catch {
+      setCopied('no')
+    }
+  }
+
+  const mcpUrl = mcpUrlOf(resource, location.origin)
+  return (
+    <ConnectAgentView
+      orgSlug={org.slug}
+      mcpUrl={mcpUrl}
+      today={new Date(now).toISOString().slice(0, 10)}
+      now={now}
+      client={choice.client}
+      wantsToken={choice.wantsToken}
+      grants={grants}
+      copied={copied}
+      onClient={(client) => change({ client, wantsToken: choice.wantsToken })}
+      onToken={(wantsToken) => change({ client: choice.client, wantsToken })}
+      onCopy={(text) => void copy(text)}
+    />
+  )
+}

@@ -75,7 +75,7 @@ export function createSessionAuthenticator(options: SessionAuthenticatorOptions)
           idleExpiresAt = session.idleExpiresAt
         }
       }
-      const principal: Principal = { kind: 'user', userId: session.userId, sessionId: session.id }
+      const principal: Principal = { kind: 'user', userId: session.userId, sessionId: session.id, identityProviderId: session.identityProviderId }
       SESSIONS.set(principal, {
         sessionId: session.id,
         userId: session.userId,

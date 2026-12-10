@@ -1,0 +1,290 @@
+/**
+ * Billing (WEB-18 step 3): `/o/<slug>/settings/billing`, for owners (`billing.manage`).
+ *
+ * - The subscription (`billing.get`): provider, status, plan, period end, "cancels at the end of the period", and the
+ *   billing email (editable, `billing.email.update`). With billing off (`enabled: false`, or a 409 `billing_disabled`)
+ *   the page says billing is managed by Nexgile and shows no buttons. `past_due` shows a warning with "Update payment
+ *   method" (the portal).
+ * - "Choose a plan" (`billing.plans.list`): name, price (`Intl.NumberFormat` from `amountMinor` and `currency`), a few
+ *   limits; the current plan is marked, a plan that cannot be bought here has no button.
+ * - "Manage billing" (`billing.portal`) and a plan's button (`billing.checkout` with its `planId` and an
+ *   `Idempotency-Key`) go to the returned `url` only when its origin is in `allowedRedirectOrigins`
+ *   (`billing-redirect.ts`); anything else is refused with `web.settings.billing.unexpectedRedirect` and reported.
+ * - Refusals are worded (`billing-model.ts`): `already_subscribed` moves the focus to "Manage billing".
+ * - Back from the provider (`?checkout=success`, or the note made before leaving), `billing.get` is read every 2 s for
+ *   up to 30 s until it shows the change.
+ */
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { BillingPlanList } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { followBillingRedirect } from '../billing-redirect'
+import { LoadFailed } from '../components/LoadFailed'
+import { ProblemNotice } from '../components/ProblemNotice'
+import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { useLoaded } from '../components/use-loaded'
+import { formatDate } from '../format'
+import { reportSettingsProblem } from '../settings-crash'
+import { formatLimitValue, formatPrice } from '../usage-format'
+import {
+  BILLING_DISABLED_KEY,
+  billingProblem,
+  billingStatusKey,
+  checkoutKey,
+  checkoutReturnOf,
+  forgetBillingLeave,
+  pollBilling,
+  readBillingLeave,
+  rememberBillingLeave,
+  withoutCheckoutReturn,
+  type BillingProblem,
+  type BillingViewData,
+} from './billing-model'
+import { LIMIT_KEYS } from './usage-model'
+
+type Plan = z.infer<typeof BillingPlanList>['items'][number]
+
+/** The limits a plan card shows. */
+const CARD_LIMITS = ['members.max', 'workspaces.max', 'runner.seconds.monthly', 'storage.bytes.max'] as const
+
+function tabStorage(): Storage | null {
+  try {
+    return window.sessionStorage
+  } catch {
+    return null
+  }
+}
+
+type Waiting = { status: 'none' } | { status: 'waiting' } | { status: 'settled' } | { status: 'late' }
+
+export default function BillingPage() {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const locale = i18n.language || 'en'
+  const id = useId()
+  const [returned] = useState(() => checkoutReturnOf(window.location.search))
+  const [leave] = useState(() => readBillingLeave(tabStorage(), org.orgId, Date.now()))
+  const billing = useLoaded(`billing:${org.orgId}`, () => platform.call('billing.get', { params: { orgId: org.orgId } }))
+  const plans = useLoaded(`billing-plans:${org.orgId}`, () => platform.call('billing.plans.list', { params: { orgId: org.orgId } }))
+  const [problem, setProblem] = useState<BillingProblem | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const [waiting, setWaiting] = useState<Waiting>({ status: 'none' })
+  const manage = useRef<HTMLButtonElement>(null)
+  const setBilling = billing.set
+  const refreshPlans = plans.refresh
+
+  // Back from the provider: wait for its webhook to show in billing.get, then take ?checkout= out of the address.
+  // The plans were read before the change arrived, so they are read again when the wait ends (the current plan)
+  useEffect(() => {
+    const clean = withoutCheckoutReturn(window.location.href)
+    if (clean) window.history.replaceState(window.history.state, '', clean)
+    forgetBillingLeave(tabStorage(), org.orgId)
+    if (returned === 'cancelled' || (returned !== 'success' && !leave)) return
+    let stopped = false
+    setWaiting({ status: 'waiting' })
+    pollBilling(leave, {
+      read: () => platform.call('billing.get', { params: { orgId: org.orgId } }),
+      sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+      now: () => Date.now(),
+      onView: view => {
+        if (!stopped) setBilling(view)
+      },
+      cancelled: () => stopped,
+    }).then(
+      result => {
+        if (stopped) return
+        setWaiting({ status: result.settled ? 'settled' : 'late' })
+        refreshPlans()
+      },
+      () => {
+        if (!stopped) setWaiting({ status: 'late' })
+      },
+    )
+    return () => {
+      stopped = true
+    }
+  }, [returned, leave, org.orgId, setBilling, refreshPlans])
+
+  const view = billing.state.status === 'ready' ? billing.state.data : null
+  const disabled = (view && !view.enabled) || problem?.disabled === true
+
+  async function go(kind: 'portal' | 'checkout', planId?: string) {
+    if (busy || !view) return
+    setBusy(planId ?? kind)
+    setProblem(null)
+    try {
+      const answer =
+        kind === 'portal'
+          ? await platform.call('billing.portal', { params: { orgId: org.orgId } })
+          : await platform.call('billing.checkout', { params: { orgId: org.orgId }, body: { planId: planId! } }, { idempotencyKey: checkoutKey() })
+      rememberBillingLeave(tabStorage(), org.orgId, view, Date.now())
+      if (!followBillingRedirect(answer.url, view.allowedRedirectOrigins)) {
+        forgetBillingLeave(tabStorage(), org.orgId)
+        setProblem({ key: 'web.settings.billing.unexpectedRedirect' })
+        setBusy(null)
+      }
+    } catch (error) {
+      const worded = billingProblem(error)
+      if (worded.key === 'web.common.unexpected' || worded.key === 'web.common.unexpectedWithId') reportSettingsProblem(error, 'billing')
+      setProblem(worded)
+      if (worded.hidePlan && planId) setHidden(prev => new Set([...prev, planId]))
+      setBusy(null)
+      if (worded.focusManage) requestAnimationFrame(() => manage.current?.focus())
+    }
+  }
+
+  return (
+    <SettingsColumn wide>
+      <SettingsPageHeading title={t('web.settings.billing.title')}>{t('web.settings.billing.description')}</SettingsPageHeading>
+
+      {returned === 'cancelled' && <Notice tone="info">{t('web.settings.billing.checkoutCancelled')}</Notice>}
+      {waiting.status === 'waiting' && <p role="status" className="text-label-sm text-foreground/70" data-billing-waiting="">{t('web.settings.billing.waiting')}</p>}
+      {waiting.status === 'settled' && view && <p role="status" className="text-label-sm text-foreground" data-billing-settled="">{t('web.settings.billing.settled', { status: t(billingStatusKey(view.status)) })}</p>}
+      {waiting.status === 'late' && <Notice tone="info">{t('web.settings.billing.late')}</Notice>}
+
+      {billing.state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {billing.state.status === 'error' && (billingProblem(billing.state.error).disabled ? <Notice tone="info">{t(BILLING_DISABLED_KEY)}</Notice> : <LoadFailed error={billing.state.error} onRetry={billing.reload} name="billing" />)}
+
+      {view && (
+        <>
+          <SettingsSection id={`${id}-subscription`} title={t('web.settings.billing.subscription')}>
+            {disabled && (
+              <p className="text-label-sm" data-billing-disabled="">{t(BILLING_DISABLED_KEY)}</p>
+            )}
+            {view.status === 'past_due' && !disabled && (
+              <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-billing-past-due="">
+                <span className="flex-1">{t('web.settings.billing.pastDue')}</span>
+                <SecondaryButton onClick={() => void go('portal')} aria-disabled={busy !== null}>{t('web.settings.billing.updatePayment')}</SecondaryButton>
+              </div>
+            )}
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-label-sm sm:grid-cols-2" data-billing-view="">
+              <Row label={t('web.settings.billing.plan')}><span data-billing-plan={view.plan.id}>{view.plan.name}</span></Row>
+              <Row label={t('web.settings.billing.statusLabel')}><span data-billing-status={view.status ?? 'none'}>{t(billingStatusKey(view.status))}</span></Row>
+              {view.currentPeriodEnd && (
+                <Row label={t(view.cancelAtPeriodEnd ? 'web.settings.billing.endsOn' : 'web.settings.billing.renewsOn')}>{formatDate(view.currentPeriodEnd, locale) ?? ''}</Row>
+              )}
+              <Row label={t('web.settings.billing.provider')}><span data-billing-provider={view.provider}>{view.provider}</span></Row>
+            </dl>
+            {view.cancelAtPeriodEnd && <p className="text-label-sm text-foreground/80" data-billing-cancels="">{t('web.settings.billing.cancelsAtPeriodEnd')}</p>}
+            {!disabled && (
+              <div className="flex flex-wrap gap-2">
+                <PrimaryButton ref={manage} onClick={() => void go('portal')} aria-disabled={busy !== null} data-billing-manage="">
+                  {busy === 'portal' ? t('web.settings.billing.opening') : t('web.settings.billing.manage')}
+                </PrimaryButton>
+              </div>
+            )}
+            <ProblemNotice problem={problem && !problem.disabled ? problem : null} />
+            {!disabled && <BillingEmail view={view} onSaved={email => billing.set({ ...view, billingEmail: email })} />}
+          </SettingsSection>
+
+          <SettingsSection id={`${id}-plans`} title={t('web.settings.billing.choosePlan')}>
+            {plans.state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+            {plans.state.status === 'error' && <LoadFailed error={plans.state.error} onRetry={plans.reload} name="billing-plans" />}
+            {plans.state.status === 'ready' && (
+              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" data-billing-plans="">
+                {plans.state.data.items.map(plan => (
+                  <PlanCard key={plan.id} plan={plan} locale={locale} canBuy={!disabled && plan.purchasable && !plan.current && !hidden.has(plan.id)} busy={busy} onChoose={() => void go('checkout', plan.id)} />
+                ))}
+              </ul>
+            )}
+          </SettingsSection>
+        </>
+      )}
+    </SettingsColumn>
+  )
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3 border-b border-border/50 py-1">
+      <dt className="text-foreground/70">{label}</dt>
+      <dd className="text-right font-medium">{children}</dd>
+    </div>
+  )
+}
+
+function PlanCard({ plan, locale, canBuy, busy, onChoose }: { plan: Plan; locale: string; canBuy: boolean; busy: string | null; onChoose(): void }) {
+  const { t } = useTranslation()
+  const price = plan.displayPrice ? formatPrice(plan.displayPrice, locale) : null
+  return (
+    <li className={`flex flex-col gap-2 rounded-md border p-4 ${plan.current ? 'border-accent' : 'border-border'}`} data-billing-plan-card={plan.id}>
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-label font-semibold">{plan.name}</h3>
+        {plan.current && <span className="rounded bg-accent/10 px-1.5 text-label-sm text-foreground" data-billing-current="">{t('web.settings.billing.currentPlan')}</span>}
+      </div>
+      <p className="text-label-sm" data-billing-price="">
+        {price && plan.displayPrice ? t(plan.displayPrice.interval === 'year' ? 'web.settings.billing.pricePerYear' : 'web.settings.billing.pricePerMonth', { price }) : t('web.settings.billing.noPrice')}
+      </p>
+      <dl className="flex flex-col gap-0.5 text-label-sm text-foreground/80">
+        {CARD_LIMITS.filter(key => Object.hasOwn(plan.limits, key)).map(key => (
+          <div key={key} className="flex justify-between gap-2">
+            <dt>{t(LIMIT_KEYS[key]!)}</dt>
+            <dd className="tabular-nums">{formatLimitValue(key, plan.limits[key] ?? null, locale) ?? t('web.settings.usage.noLimit')}</dd>
+          </div>
+        ))}
+      </dl>
+      {canBuy && (
+        <PrimaryButton onClick={onChoose} aria-disabled={busy !== null} className="self-start" aria-label={t('web.settings.billing.chooseOf', { name: plan.name })} data-billing-choose={plan.id}>
+          {busy === plan.id ? t('web.settings.billing.opening') : t('web.settings.billing.choose')}
+        </PrimaryButton>
+      )}
+    </li>
+  )
+}
+
+function BillingEmail({ view, onSaved }: { view: BillingViewData; onSaved(email: string): void }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const id = useId()
+  const [email, setEmail] = useState(view.billingEmail ?? '')
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState<BillingProblem | null>(null)
+  const [saved, setSaved] = useState(false)
+  const changed = email.trim() !== (view.billingEmail ?? '')
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (saving || !changed) return
+    setSaving(true)
+    setProblem(null)
+    setSaved(false)
+    try {
+      const answer = await platform.call('billing.email.update', { params: { orgId: org.orgId }, body: { billingEmail: email.trim() } })
+      onSaved(answer.billingEmail)
+      setSaved(true)
+    } catch (error) {
+      const worded = billingProblem(error)
+      setProblem(worded.fields?.includes('billingEmail') ? { key: 'web.settings.billing.emailInvalid' } : worded)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={event => void save(event)} className="flex flex-col gap-2 sm:max-w-md" data-billing-email-form="">
+      <TextField
+        id={`${id}-email`}
+        type="email"
+        label={t('web.settings.billing.email')}
+        hint={t('web.settings.billing.emailHint')}
+        value={email}
+        autoComplete="email"
+        maxLength={254}
+        onChange={event => {
+          setEmail(event.target.value)
+          setSaved(false)
+        }}
+        error={problem?.key === 'web.settings.billing.emailInvalid' ? t(problem.key) : null}
+      />
+      <div className="flex items-center gap-3">
+        <SecondaryButton type="submit" aria-disabled={saving || !changed} data-billing-email-save="">{saving ? t('web.settings.billing.emailSaving') : t('web.settings.billing.emailSave')}</SecondaryButton>
+        <span role="status" className="text-label-sm text-foreground/70">{saved ? t('web.settings.billing.emailSaved') : ''}</span>
+      </div>
+      <ProblemNotice problem={problem && problem.key !== 'web.settings.billing.emailInvalid' ? problem : null} />
+    </form>
+  )
+}

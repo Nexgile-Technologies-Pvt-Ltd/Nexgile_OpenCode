@@ -13,9 +13,14 @@
  *   success; no second request while one is in flight; a 429 holds the button for its `Retry-After`.
  * - The repository list (`RepositoryBrowser`): the server's `query` 300 ms after the last keystroke, 100 a page with
  *   "Load more", one installation at a time; an answer for an older search is dropped.
+ * - Opened from another page (HND-02's Run in cloud dialog): `?repository=owner/name` is chosen when the page opens
+ *   (when the organisation has it and it is not archived), and `?returnTo=<path>` is where Create goes, with
+ *   `workspace=<the new id>` added, instead of the workspace's page.
  */
+import { browserTimeZone, currentZoneName } from '../../format'
 import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type Repository, type Workspace } from '@nexgile/platform-client'
 import { codeOf, invalidFields, isHandledBySession, reasonOf, retryAfterOf } from '../../shell/errors'
+import { safeReturnTo } from '../../shell/return-to'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import type { AgentsClient } from './workspaces-store'
 
@@ -52,17 +57,21 @@ export function defaultNameFor(fullName: string): string {
   return name.slice(0, WORKSPACE_NAME_MAX)
 }
 
-/** The browser's time zone when it is an IANA name PLT-07 takes, else UTC. */
-export function presetTimeZone(resolve: () => string | undefined = () => Intl.DateTimeFormat().resolvedOptions().timeZone): string {
+/**
+ * The browser's time zone when it is an IANA name PLT-07 takes, else UTC. By its current name (`Asia/Kolkata`, where
+ * Chromium and WebKit answer `Asia/Calcutta`; WEB-12, `format.ts`).
+ */
+export function presetTimeZone(resolve: () => string | null | undefined = browserTimeZone): string {
   try {
-    const zone = resolve()
+    const resolved = resolve()
+    const zone = resolved ? currentZoneName(resolved) : null
     return zone && isTimeZone(zone) ? zone : 'UTC'
   } catch {
     return 'UTC'
   }
 }
 
-/** The time zone choices: every IANA name the browser knows, with UTC and the preset, sorted, each once. */
+/** The time zone choices: every IANA name the browser knows (by its current name), with UTC and the preset, sorted, each once. */
 export function timeZoneChoices(preset: string, supported: () => string[] = () => (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? []): string[] {
   let names: string[]
   try {
@@ -70,7 +79,7 @@ export function timeZoneChoices(preset: string, supported: () => string[] = () =
   } catch {
     names = []
   }
-  return [...new Set([...names, 'UTC', preset])].filter(isTimeZone).sort((a, b) => a.localeCompare(b))
+  return [...new Set([...names.map(currentZoneName), 'UTC', preset])].filter(isTimeZone).sort((a, b) => a.localeCompare(b))
 }
 
 /** The initials shown for an installation's account (no image is fetched): the first letters of its first two words. */
@@ -374,4 +383,27 @@ export class RepositoryBrowser {
     this.snapshot = { ...this.snapshot, ...change }
     for (const listener of this.listeners) listener()
   }
+}
+
+/** What the address asks of the page: a repository to choose, and where to go after Create (a checked path). */
+export function newWorkspaceRequest(search: string): { repository: string | null; returnTo: string | null } {
+  const params = new URLSearchParams(search)
+  const repository = params.get('repository')?.trim() ?? ''
+  const back = safeReturnTo(params.get('returnTo'))
+  return { repository: /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repository) && repository.length <= 100 ? repository : null, returnTo: back === '/' ? null : back }
+}
+
+/** The repository the address names, among a search's answer: same `owner/name` without case, not archived. */
+export function requestedRepository(items: readonly Repository[], fullName: string): Repository | null {
+  const wanted = fullName.toLowerCase()
+  return offered(items).find(r => r.fullName.toLowerCase() === wanted) ?? null
+}
+
+/** Where Create goes: `returnTo` with the new workspace's id, else the workspace's page (`fallback`). */
+export function afterCreatePath(returnTo: string | null, workspaceId: string, fallback: string): string {
+  if (!returnTo) return fallback
+  const at = returnTo.indexOf('?')
+  const params = new URLSearchParams(at === -1 ? '' : returnTo.slice(at + 1))
+  params.set('workspace', workspaceId)
+  return `${at === -1 ? returnTo : returnTo.slice(0, at)}?${params.toString()}`
 }

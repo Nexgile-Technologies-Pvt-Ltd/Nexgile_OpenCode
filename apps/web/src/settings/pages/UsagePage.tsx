@@ -1,0 +1,323 @@
+/**
+ * Usage and plan (WEB-18 step 2): `/o/<slug>/settings/usage`, listed for every member.
+ *
+ * - The plan block (`plan.get`, every member): the plan's name, each limit with its value ("No limit" for none) and
+ *   when the monthly limits reset.
+ * - For owners and admins (`usage.read`):
+ *   - the meters of the current or previous period (`usage.summary`): used, limit and a bar with its percent as text,
+ *     marked at 80% and 100% (PLT-11's warning levels);
+ *   - the daily view (`usage.daily`): a meter, a range of UTC days (at most 400) and a grouping, as a bar chart of the
+ *     day's totals and a table;
+ *   - "Export CSV" (`usage.export` through `client.download`) for the range: `day,meter,dimension,quantity`. A failed
+ *     export says why and offers Retry.
+ */
+import { lazy, Suspense, useId, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { roleAllows, type UsageSummary, type Workspace } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { allMembers } from '../all-members'
+import { saveBlobAs } from '../audit-export'
+import { LoadFailed } from '../components/LoadFailed'
+import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { useLoaded } from '../components/use-loaded'
+import { formatShortDateTime } from '../format'
+import { reportSettingsProblem } from '../settings-crash'
+import { settingsProblem, type SettingsProblem } from '../settings-errors'
+import { barWidth, formatDay, formatLimitValue, formatMeterValue, meterLevel, USAGE_WARNING_PERCENT } from '../usage-format'
+import {
+  CHART_UNIT_KEYS,
+  chartValue,
+  DAILY_GROUP_KEYS,
+  DAILY_GROUPS,
+  DAILY_ROWS_SHOWN,
+  dailyRangeProblem,
+  dailyRows,
+  dailyTotals,
+  defaultDailyRange,
+  LIMIT_KEYS,
+  METER_KEYS,
+  usageExportFileName,
+  type DailyGroup,
+} from './usage-model'
+
+const UsageChart = lazy(() => import('./UsageChart'))
+
+const FIELD = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
+export default function UsagePage() {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const meters = roleAllows(org.role, 'usage.read')
+  return (
+    <SettingsColumn wide>
+      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}</SettingsPageHeading>
+      <PlanBlock />
+      {meters && <MetersSection />}
+      {meters && <DailySection />}
+    </SettingsColumn>
+  )
+}
+
+function PlanBlock() {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const locale = i18n.language || 'en'
+  const { state, reload } = useLoaded(`plan:${org.orgId}`, () => platform.call('plan.get', { params: { orgId: org.orgId } }))
+  const id = useId()
+  return (
+    <SettingsSection id={`${id}-plan`} title={t('web.settings.usage.plan.title')}>
+      {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="plan" />}
+      {state.status === 'ready' && (
+        <div className="flex flex-col gap-3" data-usage-plan={state.data.plan.id}>
+          <p className="text-label">
+            <span className="font-semibold" data-usage-plan-name="">{state.data.plan.name}</span>
+            <span className="text-foreground/70"> · {t('web.settings.usage.plan.resets', { date: formatShortDateTime(state.data.periodEnd, locale) ?? '' })}</span>
+          </p>
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-label-sm sm:grid-cols-2">
+            {Object.entries(state.data.limits).map(([key, value]) => (
+              <div key={key} className="flex justify-between gap-3 border-b border-border/50 py-1" data-usage-limit={key}>
+                <dt className="text-foreground/70">{LIMIT_KEYS[key] ? t(LIMIT_KEYS[key]!) : key}</dt>
+                <dd className="text-right font-medium tabular-nums">{formatLimitValue(key, value, locale) ?? t('web.settings.usage.noLimit')}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </SettingsSection>
+  )
+}
+
+type Summary = z.infer<typeof UsageSummary>
+
+function MetersSection() {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const locale = i18n.language || 'en'
+  const id = useId()
+  const [period, setPeriod] = useState<'current' | 'previous'>('current')
+  const { state, reload } = useLoaded(`usage:${org.orgId}:${period}`, () => platform.call('usage.summary', { params: { orgId: org.orgId }, query: { period } }))
+
+  return (
+    <SettingsSection id={`${id}-meters`} title={t('web.settings.usage.meters.title')}>
+      <fieldset className="flex flex-wrap items-center gap-4 text-label-sm">
+        <legend className="sr-only">{t('web.settings.usage.meters.period')}</legend>
+        {(['current', 'previous'] as const).map(p => (
+          <label key={p} className="flex items-center gap-1.5">
+            <input type="radio" name={`${id}-period`} value={p} checked={period === p} onChange={() => setPeriod(p)} data-usage-period={p} />
+            {t(p === 'current' ? 'web.settings.usage.meters.current' : 'web.settings.usage.meters.previous')}
+          </label>
+        ))}
+        {state.status === 'ready' && (
+          <span className="text-foreground/70" data-usage-period-range="">
+            {t('web.settings.usage.meters.range', { from: formatDay(state.data.period.start, locale), to: formatDay(state.data.period.end, locale) })}
+          </span>
+        )}
+      </fieldset>
+      {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-summary" />}
+      {state.status === 'ready' && <MetersTable summary={state.data} />}
+    </SettingsSection>
+  )
+}
+
+function MetersTable({ summary }: { summary: Summary }) {
+  const { t, i18n } = useTranslation()
+  const id = useId()
+  const locale = i18n.language || 'en'
+  if (summary.meters.length === 0) return <p className="text-label-sm text-foreground/70">{t('web.settings.usage.meters.empty')}</p>
+  return (
+    // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
+    <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
+      <table className="w-full border-collapse text-left text-label-sm" data-usage-meters="">
+        <caption id={`${id}-caption`} className="sr-only">{t('web.settings.usage.meters.caption')}</caption>
+        <thead className="bg-foreground/[0.03] text-foreground/70">
+          <tr>
+            <th scope="col" className="px-3 py-2 font-medium">{t('web.settings.usage.meters.meter')}</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">{t('web.settings.usage.meters.used')}</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">{t('web.settings.usage.meters.limit')}</th>
+            <th scope="col" className="px-3 py-2 font-medium">{t('web.settings.usage.meters.percent')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {summary.meters.map(m => {
+            const level = meterLevel(m.percent)
+            const estimate = m.meter === 'ai.cost_estimate_microusd'
+            const used = formatMeterValue(m.meter, m.used, locale)
+            const limit = m.limit === null ? null : formatMeterValue(m.meter, m.limit, locale)
+            return (
+              <tr key={m.meter} className="border-t border-border align-middle" data-usage-meter={m.meter} data-usage-used={m.used} data-usage-limit-value={m.limit ?? ''} data-usage-percent={m.percent ?? ''} data-usage-level={level}>
+                <th scope="row" className="px-3 py-2 font-normal">{METER_KEYS[m.meter] ? t(METER_KEYS[m.meter]!) : m.meter}</th>
+                <td className="px-3 py-2 text-right tabular-nums">{estimate ? t('web.settings.usage.estimate', { amount: used }) : used}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{limit ?? t('web.settings.usage.noLimit')}</td>
+                <td className="px-3 py-2">
+                  {m.percent === null ? (
+                    <span className="text-foreground/60">{t('web.settings.usage.meters.noPercent')}</span>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative h-2 w-24 shrink-0 rounded-full bg-foreground/10" aria-hidden="true">
+                        <div className={`h-2 rounded-full ${level === 'reached' ? 'bg-destructive' : level === 'warning' ? 'bg-info' : 'bg-accent'}`} style={{ width: `${barWidth(m.percent)}%` }} />
+                        <span className="absolute -top-0.5 h-3 w-px bg-foreground/60" style={{ left: `${USAGE_WARNING_PERCENT}%` }} />
+                      </div>
+                      <span className="tabular-nums">{t('web.settings.usage.meters.percentValue', { percent: m.percent })}</span>
+                      {level === 'warning' && <span className="rounded bg-info/10 px-1.5 text-foreground" data-usage-mark="80">{t('web.settings.usage.meters.warning')}</span>}
+                      {level === 'reached' && <span className="rounded bg-destructive/10 px-1.5 text-destructive" data-usage-mark="100">{t('web.settings.usage.meters.reached')}</span>}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+type ExportState = { status: 'idle' } | { status: 'running' } | { status: 'failed'; problem: SettingsProblem }
+
+function DailySection() {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const locale = i18n.language || 'en'
+  const id = useId()
+  const [meter, setMeter] = useState('runner.seconds')
+  const [range, setRange] = useState(() => defaultDailyRange(Date.now()))
+  const [group, setGroup] = useState<DailyGroup>('')
+  const [exporting, setExporting] = useState<ExportState>({ status: 'idle' })
+  const rangeProblem = dailyRangeProblem(range)
+  const query = rangeProblem ? null : { meter, from: range.from, to: range.to, ...(group ? { groupBy: group } : {}) }
+  const { state, reload } = useLoaded(`daily:${org.orgId}:${JSON.stringify(query)}`, () =>
+    query ? platform.call('usage.daily', { params: { orgId: org.orgId }, query: query as never }) : Promise.resolve({ series: [] }),
+  )
+  const names = useGroupNames(org.orgId, group)
+
+  const rows = useMemo(() => (state.status === 'ready' ? dailyRows(state.data) : []), [state])
+  const chart = useMemo(() => {
+    if (state.status !== 'ready' || rangeProblem) return null
+    const totals = dailyTotals(state.data, range)
+    const unit = CHART_UNIT_KEYS[meter] ? t(CHART_UNIT_KEYS[meter]!) : ''
+    const label = METER_KEYS[meter] ? t(METER_KEYS[meter]!) : meter
+    return {
+      kind: 'bar' as const,
+      title: t('web.settings.usage.daily.chartTitle', { meter: label }),
+      labels: totals.map(d => formatDay(d.day, locale)),
+      series: [{ name: unit ? `${label} (${unit})` : label, values: totals.map(d => chartValue(meter, d.quantity)) }],
+      ...(unit ? { yLabel: unit } : {}),
+    }
+  }, [state, range, meter, rangeProblem, t, locale])
+
+  async function exportCsv() {
+    if (exporting.status === 'running' || rangeProblem) return
+    setExporting({ status: 'running' })
+    try {
+      const res = await platform.download('usage.export', { params: { orgId: org.orgId }, query: { from: range.from, to: range.to } })
+      saveBlobAs(await res.blob(), usageExportFileName(org.slug, range))
+      setExporting({ status: 'idle' })
+    } catch (error) {
+      const problem = settingsProblem(error)
+      if (problem.key === 'web.common.unexpected' || problem.key === 'web.common.unexpectedWithId') reportSettingsProblem(error, 'usage')
+      setExporting({ status: 'failed', problem })
+    }
+  }
+
+  const groupName = (key: string) => (key === 'total' ? t('web.settings.usage.daily.total') : names.get(key) ?? key)
+
+  return (
+    <SettingsSection id={`${id}-daily`} title={t('web.settings.usage.daily.title')}>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1.5 text-label-sm">
+          <span className="font-medium">{t('web.settings.usage.daily.meter')}</span>
+          <select value={meter} onChange={e => setMeter(e.target.value)} className={FIELD} data-usage-daily-meter="">
+            {Object.keys(METER_KEYS).map(m => <option key={m} value={m}>{t(METER_KEYS[m]!)}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1.5 text-label-sm">
+          <span className="font-medium">{t('web.settings.usage.daily.from')}</span>
+          <input type="date" value={range.from} onChange={e => setRange(r => ({ ...r, from: e.target.value }))} aria-invalid={rangeProblem ? true : undefined} aria-describedby={rangeProblem ? `${id}-range-problem` : undefined} className={FIELD} data-usage-daily-from="" />
+        </label>
+        <label className="flex flex-col gap-1.5 text-label-sm">
+          <span className="font-medium">{t('web.settings.usage.daily.to')}</span>
+          <input type="date" value={range.to} onChange={e => setRange(r => ({ ...r, to: e.target.value }))} aria-invalid={rangeProblem ? true : undefined} aria-describedby={rangeProblem ? `${id}-range-problem` : undefined} className={FIELD} data-usage-daily-to="" />
+        </label>
+        <label className="flex flex-col gap-1.5 text-label-sm">
+          <span className="font-medium">{t('web.settings.usage.daily.groupBy')}</span>
+          <select value={group} onChange={e => setGroup(e.target.value as DailyGroup)} className={FIELD} data-usage-daily-group="">
+            {DAILY_GROUPS.map(g => <option key={g} value={g}>{t(DAILY_GROUP_KEYS[g])}</option>)}
+          </select>
+        </label>
+        <PrimaryButton onClick={() => void exportCsv()} aria-disabled={exporting.status === 'running' || !!rangeProblem} className="ml-auto" data-usage-export="">
+          {exporting.status === 'running' ? t('web.settings.usage.export.running') : t('web.settings.usage.export.button')}
+        </PrimaryButton>
+      </div>
+      {rangeProblem && <p id={`${id}-range-problem`} className="text-label-sm text-destructive">{t(rangeProblem, { max: 400 })}</p>}
+      {exporting.status === 'failed' && !exporting.problem.silent && (
+        <div className="flex flex-col items-start gap-2" data-usage-export-failed="">
+          <Notice>{t(exporting.problem.key, exporting.problem.values)}</Notice>
+          <SecondaryButton onClick={() => void exportCsv()} data-usage-export-retry="">{t('cloud.common.retry')}</SecondaryButton>
+        </div>
+      )}
+
+      {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-daily" />}
+      {state.status === 'ready' && !rangeProblem && (
+        <>
+          {chart && (
+            <Suspense fallback={null}>
+              <UsageChart spec={chart} />
+            </Suspense>
+          )}
+          {rows.length === 0 ? (
+            <p className="text-label-sm text-foreground/70" data-usage-daily-empty="">{t('web.settings.usage.daily.empty')}</p>
+          ) : (
+            <div className="relative max-h-[28rem] overflow-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-daily-caption`} tabIndex={0}>
+              <table className="w-full border-collapse text-left text-label-sm" data-usage-daily="">
+                <caption id={`${id}-daily-caption`} className="sr-only">{t('web.settings.usage.daily.caption', { meter: METER_KEYS[meter] ? t(METER_KEYS[meter]!) : meter })}</caption>
+                <thead className="sticky top-0 bg-background text-foreground/70">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 font-medium">{t('web.settings.usage.daily.day')}</th>
+                    {group && <th scope="col" className="px-3 py-2 font-medium">{t(DAILY_GROUP_KEYS[group])}</th>}
+                    <th scope="col" className="px-3 py-2 text-right font-medium">{t('web.settings.usage.daily.quantity')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.slice(0, DAILY_ROWS_SHOWN).map(row => (
+                    <tr key={`${row.day}:${row.key}`} className="border-t border-border" data-usage-daily-row={row.day}>
+                      <td className="px-3 py-1.5">{formatDay(row.day, locale)}</td>
+                      {group && <td className="max-w-[16rem] break-all px-3 py-1.5">{groupName(row.key)}</td>}
+                      <td className="px-3 py-1.5 text-right tabular-nums">{formatMeterValue(meter, row.quantity, locale)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {rows.length > DAILY_ROWS_SHOWN && <p className="px-3 py-2 text-label-sm text-foreground/70">{t('web.settings.usage.daily.more', { shown: DAILY_ROWS_SHOWN, total: rows.length })}</p>}
+            </div>
+          )}
+        </>
+      )}
+    </SettingsSection>
+  )
+}
+
+/** Names for a grouping's ids: workspaces (`workspaces.list`) and members (`orgs.members.list`). */
+function useGroupNames(orgId: string, group: DailyGroup): Map<string, string> {
+  const { state } = useLoaded(`names:${orgId}:${group}`, async () => {
+    const names = new Map<string, string>()
+    if (group === 'workspace') {
+      let cursor: string | undefined
+      for (let page = 0; page < 10; page++) {
+        const answer: { items: Workspace[]; nextCursor: string | null } = await platform.call('workspaces.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+        for (const ws of answer.items) names.set(ws.id, ws.name)
+        if (!answer.nextCursor) break
+        cursor = answer.nextCursor
+      }
+    } else if (group === 'user') {
+      for (const member of await allMembers(orgId)) names.set(member.userId, member.displayName || member.email || member.userId)
+    }
+    return names
+  })
+  return state.status === 'ready' ? state.data : new Map()
+}

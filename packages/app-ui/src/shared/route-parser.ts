@@ -37,7 +37,7 @@ export interface ParsedRoute {
 // Compound Route Types (new format)
 // =============================================================================
 
-export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'steering' | 'automations' | 'hooks' | 'projects' | 'pages' | 'artifacts' | 'workflows' | 'settings'
+export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'steering' | 'automations' | 'hooks' | 'projects' | 'pages' | 'artifacts' | 'workflows' | 'workItems' | 'settings'
 
 export interface ParsedCompoundRoute {
   /** The navigator type */
@@ -65,7 +65,7 @@ export interface ParsedCompoundRoute {
  * Known prefixes that indicate a compound route
  */
 const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'steering', 'automations', 'hooks', 'projects', 'pages', 'artifacts', 'workflows', 'settings'
+  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'steering', 'automations', 'hooks', 'projects', 'pages', 'artifacts', 'workflows', 'work-items', 'settings'
 ]
 
 /** `{scope}/{name}` id of a steering file route. */
@@ -255,6 +255,20 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
       return {
         navigator: 'workflows',
         details: { type: 'run', id: `${segments[2]}/${segments[3]}` },
+      }
+    }
+    return null
+  }
+
+  // Work items (HND-03): work-items/item/{organisation}/{KEY} (details id = "{organisation}/{KEY}")
+  if (first === 'work-items') {
+    if (segments.length === 1) {
+      return { navigator: 'workItems', details: null }
+    }
+    if (segments[1] === 'item' && segments[2] && segments[3]) {
+      return {
+        navigator: 'workItems',
+        details: { type: 'item', id: `${segments[2]}/${segments[3]}` },
       }
     }
     return null
@@ -450,6 +464,11 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
     return `workflows/run/${parsed.details.id}`
   }
 
+  if (parsed.navigator === 'workItems') {
+    if (!parsed.details) return 'work-items'
+    return `work-items/item/${parsed.details.id}`
+  }
+
   // Sessions navigator
   // Board is a standalone view of all sessions; emit its own prefix.
   if (parsed.viewMode === 'board') return 'board'
@@ -615,6 +634,14 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
     return { type: 'view', name: 'workflow-run', id: compound.details.id, params: {} }
   }
 
+  // Work items
+  if (compound.navigator === 'workItems') {
+    if (!compound.details) {
+      return { type: 'view', name: 'work-items', params: {} }
+    }
+    return { type: 'view', name: 'work-item', id: compound.details.id, params: {} }
+  }
+
   // Pages
   if (compound.navigator === 'pages') {
     if (!compound.details) {
@@ -712,6 +739,12 @@ export function parseRouteToNavigationState(
 }
 
 /** Hooks navigation state from a details id `{scope}/{hookId}` (no details when it is malformed). */
+/** `{organisation}/{KEY}` of a work item route. */
+function workItemDetails(id: string | undefined): { type: 'item'; organisation: string; key: string } | null {
+  const [organisation, key] = id?.split('/') ?? []
+  return organisation && key ? { type: 'item', organisation, key } : null
+}
+
 function hooksNavigationState(detailsId: string | undefined): NavigationState {
   const [scope, hookId] = (detailsId ?? '').split('/')
   if (scope && hookId && (HOOK_ROUTE_SCOPES as readonly string[]).includes(scope)) {
@@ -814,6 +847,11 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
       return { navigator: 'workflows', details: null }
     }
     return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
+  }
+
+  // Work items
+  if (compound.navigator === 'workItems') {
+    return { navigator: 'workItems', details: workItemDetails(compound.details?.id) }
   }
 
   // Pages
@@ -947,6 +985,10 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
       }
       return { navigator: 'workflows', details: null }
     }
+    case 'work-items':
+      return { navigator: 'workItems', details: null }
+    case 'work-item':
+      return { navigator: 'workItems', details: workItemDetails(parsed.id) }
     case 'pages':
       // The Pages home is the Artifacts gallery now (ART-27 #260)
       return { navigator: 'artifacts', details: null }
@@ -1101,6 +1143,13 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
     return {
       navigator: 'workflows',
       details: state.details ? { type: 'run', id: `${state.details.workflowSlug}/${state.details.runId}` } : null,
+    }
+  }
+
+  if (state.navigator === 'workItems') {
+    return {
+      navigator: 'workItems',
+      details: state.details ? { type: 'item', id: `${state.details.organisation}/${state.details.key}` } : null,
     }
   }
 

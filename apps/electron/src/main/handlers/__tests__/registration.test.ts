@@ -140,6 +140,11 @@ async function getExpectedChannels(): Promise<Set<string>> {
     modes,
     artifacts,
     designSystem,
+    specAgentJobs,
+    specAgentChat,
+    threadsWorkItems,
+    workItems,
+    cloudSpecs,
   ] = await Promise.all([
     import('@nexgile/server-core/handlers/rpc/auth'),
     import('@nexgile/server-core/handlers/rpc/automations'),
@@ -186,6 +191,12 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/modes'),
     import('@nexgile/server-core/handlers/rpc/artifacts'),
     import('@nexgile/server-core/handlers/rpc/design-system'),
+    import('@nexgile/server-core/handlers/rpc/spec-agent-jobs'),
+    import('@nexgile/server-core/handlers/rpc/spec-agent-chat'),
+    import('@nexgile/server-core/handlers/rpc/threads-work-items'),
+    // HND-03: the desktop's Work items and its Nexgile Cloud sign-in
+    import('@nexgile/server-core/handlers/rpc/work-items'),
+    import('@nexgile/server-core/handlers/rpc/cloud-specs'),
   ])
 
   // GUI handler channels (remain in electron)
@@ -220,6 +231,11 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...mcpConfig.HANDLED_CHANNELS,
     ...mcpServers.HANDLED_CHANNELS,
     ...specs.HANDLED_CHANNELS,
+    ...specAgentJobs.HANDLED_CHANNELS,
+    ...specAgentChat.HANDLED_CHANNELS,
+    ...threadsWorkItems.HANDLED_CHANNELS,
+    ...workItems.HANDLED_CHANNELS,
+    ...cloudSpecs.HANDLED_CHANNELS,
     ...steering.HANDLED_CHANNELS,
     ...steeringDocs.HANDLED_CHANNELS,
     ...customAgents.HANDLED_CHANNELS,
@@ -296,6 +312,13 @@ describe('RPC handler registration', () => {
       .sort()
 
     expect(duplicates).toEqual([])
+  })
+
+  it('registers no codebaseIndex handler: the hosted code index is the cloud runner\'s only (SAG-07)', async () => {
+    const { registerAllRpcHandlers } = await import('../index')
+    registerAllRpcHandlers(createMockServer(), createMockDeps())
+    expect(registeredChannels.filter(ch => ch.startsWith('codebaseIndex:'))).toEqual([])
+    expect(registeredChannels).toContain('chatContext:resolve')
   })
 
   it('keeps onboarding channels in registration coverage', async () => {

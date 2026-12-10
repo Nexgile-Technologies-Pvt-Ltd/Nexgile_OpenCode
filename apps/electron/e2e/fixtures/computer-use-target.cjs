@@ -6,8 +6,11 @@
 const { app, BrowserWindow, Menu, ipcMain } = require('electron')
 const { writeFileSync } = require('node:fs')
 
-// The app name becomes the window's app identity (Linux WM_CLASS).
+// The window's app identity is "CuTarget", as a real app's is its own name. On Linux that is
+// WM_CLASS, which since Electron 45 follows the desktop name, not app.setName (without it the
+// window is "electron", like every other Electron app).
 app.setName('CuTarget')
+if (process.platform === 'linux') app.setDesktopName('CuTarget')
 Menu.setApplicationMenu(null)
 
 const out = process.env.CU_TARGET_OUT

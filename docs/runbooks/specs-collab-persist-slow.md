@@ -1,3 +1,8 @@
+---
+owner: SPC-02
+last_reviewed: 2026-11-30
+alerts: [SpecsCollabPersistSlow, SpecsCollabBufferHigh]
+---
 # Co-editing updates stored slowly
 
 Status: Proposed with SPC-02 (#415). Alerts: `SpecsCollabPersistSlow` (page) and `SpecsCollabBufferHigh` (page), in

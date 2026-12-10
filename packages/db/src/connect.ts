@@ -2,7 +2,7 @@
  * createDb: three pools on Bun's `SQL`.
  *
  * - app (`DATABASE_URL`, role `nexgile_app`, no BYPASSRLS): `withOrg`, `withUser` and the package's own platform rows;
- * - system (`DATABASE_SYSTEM_URL`, role `nexgile_system`, BYPASSRLS): `system(task)` only;
+ * - system (`DATABASE_SYSTEM_URL`, role `nexgile_system`, every row through the `platform_roles` policy): `system(task)` only;
  * - ping (one connection on the app URL): the readiness check, so a busy pool does not fail readiness.
  *
  * Each transaction sets `statement_timeout` (DATABASE_STATEMENT_TIMEOUT_MS) and passes a gate that waits at most

@@ -9,6 +9,20 @@
         }
       ],
       "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    },
+    {
+      "name": "backup-writer",
+      "credentials": [
+        {
+          "accessKey": "nexgile-backup",
+          "secretKey": "nexgile-dev-backup-s3"
+        }
+      ],
+      "actions": ["Write:nexgile-dev-backups"]
+    },
+    {
+      "name": "anonymous",
+      "actions": ["Read:nexgile-dev-releases"]
     }
   ]
 }

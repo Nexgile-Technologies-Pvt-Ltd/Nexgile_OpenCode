@@ -8,7 +8,8 @@
  *   script as `.sh`.
  * - A 2,000-line `code` artifact scrolls with no long task over 50 ms.
  * - Invalid Mermaid inside a doc shows its error and its source.
- * - Both pass axe and match their baselines in the artifact's light and dark.
+ * - Both pass axe and match their baselines in the artifact's light and dark (Linux; other systems attach
+ *   their pictures).
  *
  * Set E2E_SCREENSHOT_DIR to a folder to keep screenshots.
  */
@@ -21,6 +22,8 @@ import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { enterWithoutConnection } from './support/setup'
 import { formatViolations, scanAccessibility } from './support/axe'
+import { expectScreenshot } from './support/artifacts'
+import { clipboardText } from './support/clipboard'
 
 type Api = Record<string, (...args: any[]) => Promise<any>>
 
@@ -165,7 +168,7 @@ test('ART-17: the agent makes a doc and a code artifact; the doc opens fast with
 
   // Copy: the raw Markdown. Download: <name>.md with the same text.
   await window.getByTestId('artifact-view').getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(BRIEF)
+  await expect.poll(() => clipboardText(app)).toBe(BRIEF)
   const folder = mkdtempSync(join(tmpdir(), 'art17-'))
   await answerSaveDialog(app, join(folder, 'Mobile banking brief.md'))
   await window.getByTestId('artifact-view').getByRole('button', { name: 'Download', exact: true }).click()
@@ -198,7 +201,7 @@ test('ART-17: the agent makes a doc and a code artifact; the doc opens fast with
   await screenshot(window, 'art17-code')
 
   await window.getByTestId('artifact-view').getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(SCRIPT)
+  await expect.poll(() => clipboardText(app)).toBe(SCRIPT)
   await answerSaveDialog(app, join(folder, 'Documents backup script.sh'))
   await window.getByTestId('artifact-view').getByRole('button', { name: 'Download', exact: true }).click()
   await expect.poll(() => savedAs(app)).toEqual([expect.stringMatching(/\.sh$/)])
@@ -241,11 +244,7 @@ test('ART-17: doc and code match their baselines and pass axe in the artifact\'s
       await window.evaluate(() => document.fonts.ready)
       const violations = await scanAccessibility(window, '[data-testid="artifact-content"]')
       expect(violations, `${item.name} ${theme}:\n${formatViolations(violations)}`).toEqual([])
-      await expect(content).toHaveScreenshot(`${item.name}-${theme}.png`, {
-        mask: [content.locator('.artifact-doc-byline time')],
-        animations: 'disabled',
-        maxDiffPixelRatio: 0.01,
-      })
+      await expectScreenshot(content, `${item.name}-${theme}.png`, { mask: [content.locator('.artifact-doc-byline time')] })
       await screenshot(window, `art17-${item.name}-${theme}`)
     }
   }

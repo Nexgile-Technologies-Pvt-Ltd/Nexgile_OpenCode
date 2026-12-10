@@ -1,0 +1,932 @@
+/**
+ * SPC-10 on PostgreSQL through HTTP: keys (parallel creates, a deleted item's number never reused, the project key
+ * locked), versions, statuses and their rules, dependencies and loops, links (connected repositories only, one link
+ * per pull request), deletion, comments, history, activity and audit, the brief, member removal, and the limits; and
+ * (M2) items and live tasks.md documents through SPC-02's co-editing service: generation from an approved tasks phase
+ * and from the route, ticks in the document, write-backs of record changes, cancel and restore, copied keys, a run
+ * stopped before its `_Item:` lines, a concurrent edit, claims.
+ * The role matrix of every route is in src/specs/__tests__/api.integration.ts and the other-organisation cases in
+ * test/tenant-isolation.integration.ts. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { WorkItemDetail, WorkItemEventsPage, WorkItemsPage } from '@nexgile/platform-client'
+import { readSpecTasks, parseSpecMarkdown } from '@nexgile/spec-editor'
+import { parseTasksMd, selectRunnableTasks } from '@nexgile/spec-model'
+import { parseTasks } from '@nexgile/spec-model/grammar'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { ApiError } from '../../../http/errors.ts'
+import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
+import { createCapturingLogger } from '../../../observability/logger.ts'
+import { recordSpecsEvent, specsActivityJobKind } from '../../activity.ts'
+import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { registerSpecsJobs } from '../../jobs.ts'
+import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { createSpecsNotifier } from '../../../notifications/producers.ts'
+import { MetricsRegistry } from '../../../observability/metrics.ts'
+import { countWorkItems, startWorkItemsGauge } from '../metrics.ts'
+import { RECONCILE_JOB } from '../queue.ts'
+import { addDependency, addLink, createWorkItem, updateWorkItem, type WorkItemsContext } from '../service.ts'
+import { registerWorkItemJobs, startWorkItems, workItemsEnv, type WorkItemsEnv } from '../sync.ts'
+
+setDefaultTimeout(60_000)
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let A = ''
+let B = ''
+let sctx: SpecsContext
+let wctx: WorkItemsContext
+const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'outsider', Person>
+
+const REQUIREMENTS = `# Requirements: Login flow
+
+## Requirement 1: Sign in
+
+**User Story:** As a person, I want to sign in with email, so that I need no password.
+
+### Acceptance Criteria
+
+1. WHEN a person asks for a link THE SYSTEM SHALL email one within a minute
+2. THE SYSTEM SHALL accept each link once
+`
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'wki')
+  A = c.orgA.id
+  B = c.orgB.id
+  P.owner = c.members.A.owner
+  P.outsider = c.members.B.owner
+  const run = Date.now().toString(36)
+  for (const who of ['editor', 'commenter', 'viewer'] as const) {
+    P[who] = await w.signIn(`wki-${who}-${run}@a.test`)
+    await addMember(w, A, P[who], 'editor')
+  }
+  await w.t.admin`update users set display_name = 'Eda Editor' where id = ${P.editor.userId}`
+  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
+  wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+}, 120_000)
+
+afterAll(async () => {
+  await w?.close()
+})
+
+// each test starts with the per-person write limits unused
+beforeEach(() => {
+  w.clock.now += 121_000
+})
+
+const org = (orgId = A) => `/api/v1/orgs/${orgId}`
+const api = (who: Person | null, method: string, path: string, body?: unknown) => w.call(who, method, path, body)
+const item = (key: string, orgId = A) => `${org(orgId)}/work-items/${key}`
+const scalar = async (q: Promise<unknown>) => Object.values(((await q) as Array<Record<string, unknown>>)[0] ?? {})[0]
+
+let keys = 0
+/** A project of A owned by the owner, with the editor, commenter and viewer, a feature spec and its requirements text. */
+async function aProject(opts: { repository?: string } = {}): Promise<{ id: string; key: string; specId: string; slug: string; tasksDocumentId: string }> {
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  const key = `W${(++keys).toString(36).toUpperCase().padStart(3, '0')}`
+  const repo = opts.repository ? await aRepository(opts.repository) : null
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, owner, { name: `Items ${key}`, key, description: 'SPC-10', visibility: 'private' })
+      await putMember(tx, sctx, owner, project.id, P.editor.userId, 'editor')
+      await putMember(tx, sctx, owner, project.id, P.commenter.userId, 'commenter')
+      await putMember(tx, sctx, owner, project.id, P.viewer.userId, 'viewer')
+      const { spec, documents } = await createSpec(tx, sctx, owner, project.id, { name: 'Login flow', type: 'feature', description: 'Sign in with email' })
+      const requirements = documents.find((d) => d.kind === 'requirements')!
+      await tx.named('test.requirements')`update spec_documents set markdown = ${REQUIREMENTS} where id = ${requirements.id}`
+      if (repo) await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo })
+      return { id: project.id, key, specId: spec.id, slug: spec.slug, tasksDocumentId: documents.find((d) => d.kind === 'tasks')!.id }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+/** A repository of A's GitHub installation named `fullName` (rows as PLT-05's sync writes them). */
+async function aRepository(fullName: string): Promise<string> {
+  const inst = Bun.randomUUIDv7()
+  const id = Bun.randomUUIDv7()
+  const n = ++keys
+  const now = new Date(w.clock.now)
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${inst}, ${A}, 'github', ${String(700_000 + n)}, ${`wki-${n}`}, 'organization', 'selected', ${{ metadata: 'read' }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+    values (${id}, ${A}, ${inst}, 'github', ${String(910_000 + n)}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, ${now}, ${now})`
+  return id
+}
+
+async function create(who: Person, projectId: string, body: Record<string, unknown>) {
+  const res = await api(who, 'POST', `${org()}/spec-projects/${projectId}/work-items`, body)
+  return res
+}
+
+describe('keys', () => {
+  test('items are numbered from 1 in the project; 50 parallel creates get 50 different numbers; the key is locked', async () => {
+    const p = await aProject()
+    const first = await create(P.editor, p.id, { title: 'Sign in with email', specId: p.specId })
+    expect(first.status).toBe(201)
+    expect(WorkItemDetail.parse(first.body)).toMatchObject({ key: `${p.key}-1`, number: 1, status: 'backlog', priority: 'none', type: 'feature', version: 1, createdBy: P.editor.userId })
+    const many = await Promise.all(Array.from({ length: 50 }, (_, i) => create(P.owner, p.id, { title: `Parallel ${i}` })))
+    expect(many.map((r) => r.status)).toEqual(Array(50).fill(201))
+    const numbers = many.map((r) => r.body.number as number).sort((a, b) => a - b)
+    expect(numbers).toEqual(Array.from({ length: 50 }, (_, i) => i + 2))
+    // SPC-01: the key cannot change once an item has one
+    const rename = await api(P.owner, 'PATCH', `${org()}/spec-projects/${p.id}`, { key: 'WNEW' })
+    expect(rename.status).toBe(409)
+    expect(rename.body.error.code).toBe('key_locked')
+  })
+
+  test('an item reads by key and by id; a bug spec makes bugs; a deleted item is gone and its number is never used again', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'First', description: { purpose: 'Why', acceptance: ['It works'], outOfScope: 'Not this' }, labels: ['UI', 'Auth'] })
+    expect((await api(P.viewer, 'GET', item(made.body.key))).body.id).toBe(made.body.id)
+    expect((await api(P.viewer, 'GET', item(made.body.id))).body.key).toBe(made.body.key)
+    expect(made.body.labels.map((l: { name: string }) => l.name)).toEqual(['Auth', 'UI'])
+    expect(made.body.description).toEqual({ purpose: 'Why', acceptance: ['It works'], outOfScope: 'Not this' })
+    expect((await api(P.owner, 'DELETE', item(made.body.key))).status).toBe(204)
+    expect((await api(P.owner, 'GET', item(made.body.key))).status).toBe(404)
+    const next = await create(P.editor, p.id, { title: 'Second' })
+    expect(next.body.number).toBe(2)
+    // an item of a bugfix spec is a bug unless the body says otherwise
+    const bug = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, { name: 'Broken reset', type: 'bugfix', description: 'x' }), { userId: P.owner.userId })
+    expect((await create(P.editor, p.id, { title: 'Fix it', specId: bug.spec.id })).body.type).toBe('bug')
+  })
+
+  test('the same Idempotency-Key twice makes one item and answers the second time with the first answer', async () => {
+    const p = await aProject()
+    const path = `${org()}/spec-projects/${p.id}/work-items`
+    const key = `wki-${Bun.randomUUIDv7()}`
+    const first = await w.call(P.editor, 'POST', path, { title: 'Only once' }, { 'Idempotency-Key': key })
+    const again = await w.call(P.editor, 'POST', path, { title: 'Only once' }, { 'Idempotency-Key': key })
+    expect([first.status, again.status]).toEqual([201, 201])
+    expect(again.body.id).toBe(first.body.id)
+    expect(again.headers.get('Idempotent-Replayed')).toBe('true')
+    expect(await scalar(w.t.admin`select count(*)::int from work_items where project_id = ${p.id}`)).toBe(1)
+    // the same key with another body is refused, not a second item
+    const other = await w.call(P.editor, 'POST', path, { title: 'Something else' }, { 'Idempotency-Key': key })
+    expect(other.status).toBe(409)
+    expect(other.body.error.details.reason).toBe('idempotency_key_reused')
+    expect(await scalar(w.t.admin`select count(*)::int from work_items where project_id = ${p.id}`)).toBe(1)
+  })
+
+  test('a 301-character title is 400; signed out is 401; a key of another organisation is 404', async () => {
+    const p = await aProject()
+    const long = await create(P.editor, p.id, { title: 'x'.repeat(301) })
+    expect(long.status).toBe(400)
+    expect(long.body.error.code).toBe('validation_failed')
+    const made = await create(P.editor, p.id, { title: 'Mine' })
+    expect((await api(null, 'GET', item(made.body.key))).status).toBe(401)
+    expect((await api(P.outsider, 'GET', item(made.body.key))).status).toBe(404)
+    expect((await api(P.outsider, 'GET', item(made.body.key, B))).status).toBe(404)
+    expect((await api(P.outsider, 'PATCH', item(made.body.key, B), { version: 1, title: 'B was here' })).status).toBe(404)
+    expect((await api(P.owner, 'GET', item(made.body.key))).body.title).toBe('Mine')
+  })
+})
+
+describe('changes', () => {
+  test('an update names the version it read: an old one is 409 version_conflict with the item as it is now', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Versioned' })
+    const ok = await api(P.editor, 'PATCH', item(made.body.key), { version: 1, title: 'Versioned twice', priority: 'high' })
+    expect(ok.status).toBe(200)
+    expect(ok.body).toMatchObject({ version: 2, title: 'Versioned twice', priority: 'high' })
+    const stale = await api(P.owner, 'PATCH', item(made.body.key), { version: 1, priority: 'low' })
+    expect(stale.status).toBe(409)
+    expect(stale.body.error.code).toBe('version_conflict')
+    expect(stale.body.error.details.current).toMatchObject({ key: made.body.key, version: 2, priority: 'high' })
+    // a change that changes nothing writes nothing and keeps the version
+    const same = await api(P.editor, 'PATCH', item(made.body.key), { version: 2, priority: 'high' })
+    expect(same.body.version).toBe(2)
+  })
+
+  test('two saves of the same version that change different fields: one is 200, the other 409 with the saved item', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Raced' })
+    const answers = await Promise.all([
+      api(P.editor, 'PATCH', item(made.body.key), { version: 1, title: 'Raced and renamed' }),
+      api(P.owner, 'PATCH', item(made.body.key), { version: 1, priority: 'urgent' }),
+    ])
+    expect(answers.map((r) => r.status).sort()).toEqual([200, 409])
+    const lost = answers.find((r) => r.status === 409)!
+    expect(lost.body.error.code).toBe('version_conflict')
+    expect(lost.body.error.details.current.version).toBe(2)
+    const now = (await api(P.viewer, 'GET', item(made.body.key))).body
+    expect(now.version).toBe(2)
+    // exactly one of the two changes was kept
+    expect([now.title === 'Raced and renamed', now.priority === 'urgent'].filter(Boolean)).toHaveLength(1)
+  })
+
+  test('a description section of 16 KB is kept; one byte more is 400 and nothing changes', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Long purpose' })
+    const full = 'é'.repeat(8192)
+    const ok = await api(P.editor, 'PATCH', item(made.body.key), { version: 1, description: { purpose: full } })
+    expect(ok.status).toBe(200)
+    expect(ok.body.description.purpose).toBe(full)
+    const over = await api(P.editor, 'PATCH', item(made.body.key), { version: 2, description: { outOfScope: `${full}x` } })
+    expect(over.status).toBe(400)
+    expect(over.body.error.code).toBe('validation_failed')
+    const acceptance = await create(P.editor, p.id, { title: 'Long acceptance', description: { acceptance: ['a'.repeat(8192), 'b'.repeat(8192)] } })
+    expect(acceptance.status).toBe(400)
+    const after = (await api(P.viewer, 'GET', item(made.body.key))).body
+    expect(after).toMatchObject({ version: 2, description: { purpose: full, outOfScope: '' } })
+  })
+
+  test('Blocked needs a reason; another status clears it; cancel and restore come back to the status it had', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Blockable', status: 'in_progress' })
+    const noReason = await api(P.editor, 'PATCH', item(made.body.key), { version: 1, status: 'blocked' })
+    expect(noReason.status).toBe(422)
+    expect(noReason.body.error.code).toBe('blocked_reason_required')
+    const blocked = await api(P.editor, 'PATCH', item(made.body.key), { version: 1, status: 'blocked', blockedReason: 'The SMTP secret is missing' })
+    expect(blocked.body).toMatchObject({ status: 'blocked', blockedReason: 'The SMTP secret is missing', blockedBy: { userId: P.editor.userId, source: 'person' } })
+    const back = await api(P.editor, 'PATCH', item(made.body.key), { version: 2, status: 'in_progress' })
+    expect(back.body).toMatchObject({ status: 'in_progress', blockedReason: null, blockedBy: null })
+    const canceled = await api(P.editor, 'POST', `${item(made.body.key)}/cancel`, {})
+    expect(canceled.body.status).toBe('canceled')
+    expect((await api(P.editor, 'POST', `${item(made.body.key)}/cancel`, {})).body.version).toBe(canceled.body.version)
+    const restored = await api(P.editor, 'POST', `${item(made.body.key)}/restore`, {})
+    expect(restored.body.status).toBe('in_progress')
+    const again = await api(P.editor, 'POST', `${item(made.body.key)}/restore`, {})
+    expect(again.status).toBe(409)
+    expect(again.body.error.details.reason).toBe('not_canceled')
+    // a Blocked item canceled without its reason comes back Ready
+    const b2 = await create(P.editor, p.id, { title: 'Blocked then canceled', status: 'blocked', blockedReason: 'Waiting' })
+    await api(P.editor, 'POST', `${item(b2.body.key)}/cancel`, {})
+    expect((await api(P.editor, 'POST', `${item(b2.body.key)}/restore`, {})).body).toMatchObject({ status: 'ready', blockedReason: null })
+  })
+
+  test('assignees may edit the project; parents of the project only, never below the item; due dates not before start', async () => {
+    const p = await aProject()
+    const parent = await create(P.editor, p.id, { title: 'Parent' })
+    const child = await create(P.editor, p.id, { title: 'Child', parent: parent.body.key, assigneeId: P.editor.userId, startDate: '2026-12-01', dueDate: '2026-12-10' })
+    expect(child.body).toMatchObject({ parentKey: parent.body.key, assigneeId: P.editor.userId, assigneeName: 'Eda Editor', startDate: '2026-12-01', dueDate: '2026-12-10' })
+    const refusals = [
+      await create(P.editor, p.id, { title: 'x', assigneeId: P.commenter.userId }),
+      await create(P.editor, p.id, { title: 'x', assigneeId: P.outsider.userId }),
+      await create(P.editor, p.id, { title: 'x', startDate: '2026-12-10', dueDate: '2026-12-01' }),
+      await api(P.editor, 'PATCH', item(parent.body.key), { version: 1, parent: child.body.key }),
+      await api(P.editor, 'PATCH', item(parent.body.key), { version: 1, parent: parent.body.key }),
+    ]
+    expect(refusals.map((r) => `${r.status} ${r.body.error.code}`)).toEqual(Array(5).fill('400 validation_failed'))
+    const other = await aProject()
+    const elsewhere = await create(P.owner, other.id, { title: 'Elsewhere' })
+    expect((await create(P.editor, p.id, { title: 'x', parent: elsewhere.body.key })).status).toBe(400)
+    const page = WorkItemDetail.parse((await api(P.viewer, 'GET', item(parent.body.key))).body)
+    expect(page.children.map((ch) => ch.key)).toEqual([child.body.key])
+  })
+
+  test('the history lists each change with its source; description text is not kept in it, nor in the audit rows', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Historic', description: { purpose: 'A private purpose' } })
+    await api(P.editor, 'PATCH', item(made.body.key), { version: 1, status: 'ready', description: { purpose: 'Another private purpose' } })
+    const events = WorkItemEventsPage.parse((await api(P.viewer, 'GET', `${item(made.body.key)}/events`)).body)
+    const byField = Object.fromEntries(events.items.map((e) => [e.field, e]))
+    expect(byField.status).toMatchObject({ old: 'backlog', new: 'ready', source: 'person', actorUserId: P.editor.userId, actorName: 'Eda Editor' })
+    expect(byField.purpose).toMatchObject({ old: null, new: null })
+    expect(byField.created?.new).toMatchObject({ key: made.body.key, title: 'Historic', status: 'backlog' })
+    const audit = (await w.t.admin`select action, details from audit_events where org_id = ${A} and target_id = ${made.body.id} order by occurred_at, id`) as Array<{ action: string; details: Record<string, unknown> }>
+    expect(audit.map((a) => a.action)).toEqual(['specs.work_item.created', 'specs.work_item.updated'])
+    expect(audit[1]!.details).toMatchObject({ item: made.body.key, fields: expect.arrayContaining(['status', 'purpose']), statusFrom: 'backlog', statusTo: 'ready' })
+    expect(JSON.stringify(audit)).not.toContain('private purpose')
+    const activity = (await w.t.admin`select verb, data from spec_activity where org_id = ${A} and object_type = 'work_item' and object_id = ${made.body.id} order by id`) as Array<{ verb: string; data: Record<string, unknown> }>
+    expect(activity.map((a) => a.verb)).toEqual(['specs.work_item.created', 'specs.work_item.updated'])
+    expect(JSON.stringify(activity)).not.toContain('private purpose')
+  })
+})
+
+describe('dependencies', () => {
+  test('an item waits for another of the project; a loop is 409 dependency_cycle naming it; adding twice changes nothing', async () => {
+    const p = await aProject()
+    const [a, b, cc] = await Promise.all(['A', 'B', 'C'].map((t) => create(P.editor, p.id, { title: t })))
+    const ab = await api(P.editor, 'POST', `${item(a!.body.key)}/dependencies`, { waitsFor: b!.body.key })
+    expect(ab.status).toBe(200)
+    expect(ab.body.waitsFor).toEqual([expect.objectContaining({ key: b!.body.key, origin: 'record', status: 'backlog' })])
+    expect((await api(P.editor, 'POST', `${item(a!.body.key)}/dependencies`, { waitsFor: b!.body.key })).body.waitsFor).toHaveLength(1)
+    await api(P.editor, 'POST', `${item(b!.body.key)}/dependencies`, { waitsFor: cc!.body.key })
+    const loop = await api(P.editor, 'POST', `${item(cc!.body.key)}/dependencies`, { waitsFor: a!.body.key })
+    expect(loop.status).toBe(409)
+    expect(loop.body.error.code).toBe('dependency_cycle')
+    expect(loop.body.error.details.path).toEqual([cc!.body.key, a!.body.key, b!.body.key, cc!.body.key])
+    const self = await api(P.editor, 'POST', `${item(a!.body.key)}/dependencies`, { waitsFor: a!.body.key })
+    expect(self.body.error.code).toBe('dependency_cycle')
+    expect((await api(P.viewer, 'GET', item(b!.body.key))).body.blocks).toEqual([expect.objectContaining({ key: a!.body.key })])
+    const other = await aProject()
+    const elsewhere = await create(P.owner, other.id, { title: 'Elsewhere' })
+    expect((await api(P.editor, 'POST', `${item(a!.body.key)}/dependencies`, { waitsFor: elsewhere.body.key })).status).toBe(400)
+    const removed = await api(P.editor, 'DELETE', `${item(a!.body.key)}/dependencies/${b!.body.key}`)
+    expect(removed.body.waitsFor).toEqual([])
+    expect((await api(P.editor, 'DELETE', `${item(a!.body.key)}/dependencies/${b!.body.key}`)).status).toBe(404)
+  })
+
+  test('parallel adds cannot close a loop between them', async () => {
+    const p = await aProject()
+    const [a, b] = await Promise.all(['A', 'B'].map((t) => create(P.editor, p.id, { title: t })))
+    const answers = await Promise.all([
+      api(P.editor, 'POST', `${item(a!.body.key)}/dependencies`, { waitsFor: b!.body.key }),
+      api(P.owner, 'POST', `${item(b!.body.key)}/dependencies`, { waitsFor: a!.body.key }),
+    ])
+    expect(answers.map((r) => r.status).sort()).toEqual([200, 409])
+    expect(await scalar(w.t.admin`select count(*)::int from work_item_dependencies where project_id = ${p.id}`)).toBe(1)
+  })
+
+  test('the 51st dependency of an item is 422 limit_reached', async () => {
+    const p = await aProject()
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const items = []
+        for (let i = 0; i < 52; i++) items.push(await createWorkItem(tx, wctx, owner, p.id, { title: `Item ${i}` }))
+        for (let i = 1; i <= 50; i++) await addDependency(tx, wctx, owner, items[0]!.id, items[i]!.id)
+        return items.map((it) => `${p.key}-${it.number}`)
+      },
+      { userId: P.owner.userId },
+    )
+    const res = await api(P.editor, 'POST', `${item(made[0]!)}/dependencies`, { waitsFor: made[51] })
+    expect(res.status).toBe(422)
+    expect(res.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'dependencies_per_item', max: 50 } })
+  })
+})
+
+describe('links', () => {
+  test('a pull request of a connected repository is linked once (200 with the link the second time); others are 422', async () => {
+    const p = await aProject({ repository: `acme-wki/web-${Date.now().toString(36)}` })
+    const [{ fullName }] = (await w.t.admin`select r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id where c.project_id = ${p.id}`) as Array<{ fullName: string }>
+    const made = await create(P.editor, p.id, { title: 'Linked' })
+    const url = `https://github.com/${fullName}/pull/42`
+    const first = await api(P.editor, 'POST', `${item(made.body.key)}/links`, { kind: 'pull_request', url })
+    expect(first.status).toBe(201)
+    expect(first.body).toMatchObject({ kind: 'pull_request', origin: 'manual', ref: { repo: fullName, number: 42, url, title: null, state: null, checks: null, review: null } })
+    const second = await api(P.owner, 'POST', `${item(made.body.key)}/links`, { kind: 'pull_request', url: `https://github.com/${fullName.toUpperCase()}/pull/42/` })
+    expect(second.status).toBe(200)
+    expect(second.body.id).toBe(first.body.id)
+    const unknown = await api(P.editor, 'POST', `${item(made.body.key)}/links`, { kind: 'pull_request', url: 'https://github.com/someone-else/web/pull/1' })
+    expect(unknown.status).toBe(422)
+    expect(unknown.body.error.code).toBe('repository_not_connected')
+    const thread = await api(P.editor, 'POST', `${item(made.body.key)}/links`, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: 'thr_1' })
+    expect(thread.status).toBe(201)
+    const page = WorkItemDetail.parse((await api(P.viewer, 'GET', item(made.body.key))).body)
+    expect(page.links.map((l) => l.id)).toEqual([first.body.id, thread.body.id])
+  })
+
+  test('the 51st link of an item is 422 limit_reached', async () => {
+    const p = await aProject()
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const made = await create(P.editor, p.id, { title: 'Well linked' })
+    const workspaceId = Bun.randomUUIDv7()
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        for (let i = 0; i < 50; i++) await addLink(tx, wctx, owner, made.body.id, { kind: 'thread', workspaceId, threadId: `thr_${i}` })
+      },
+      { userId: P.owner.userId },
+    )
+    const res = await api(P.editor, 'POST', `${item(made.body.key)}/links`, { kind: 'thread', workspaceId, threadId: 'thr_50' })
+    expect(res.status).toBe(422)
+    expect(res.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'links_per_item', max: 50 } })
+    expect(await scalar(w.t.admin`select count(*)::int from work_item_links where item_id = ${made.body.id}`)).toBe(50)
+  })
+
+  test('an item with links cannot be deleted (409 work_item_linked) until they are unlinked; deleting is for admins', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Delete me' })
+    const link = await api(P.editor, 'POST', `${item(made.body.key)}/links`, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: 'thr_2' })
+    const refused = await api(P.owner, 'DELETE', item(made.body.key))
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.code).toBe('work_item_linked')
+    expect((await api(P.editor, 'DELETE', item(made.body.key))).status).toBe(403)
+    expect((await api(P.editor, 'DELETE', `${item(made.body.key)}/links/${link.body.id}`)).status).toBe(204)
+    expect((await api(P.editor, 'DELETE', `${item(made.body.key)}/links/${link.body.id}`)).status).toBe(404)
+    expect((await api(P.owner, 'DELETE', item(made.body.key))).status).toBe(204)
+    const audit = (await w.t.admin`select action from audit_events where org_id = ${A} and target_id = ${made.body.id} order by occurred_at, id`) as Array<{ action: string }>
+    expect(audit.map((a) => a.action)).toEqual(['specs.work_item.created', 'specs.work_item.linked', 'specs.work_item.unlinked', 'specs.work_item.deleted'])
+  })
+})
+
+describe('comments', () => {
+  test('commenters comment but cannot edit; a credential is refused and nothing is stored', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Discussed' })
+    const posted = await api(P.commenter, 'POST', `${item(made.body.key)}/comments`, { body: 'Does this cover SSO?' })
+    expect(posted.status).toBe(201)
+    expect(posted.body).toMatchObject({ authorUserId: P.commenter.userId, source: 'person', body: 'Does this cover SSO?' })
+    expect((await api(P.commenter, 'PATCH', item(made.body.key), { version: 1, title: 'Renamed' })).status).toBe(403)
+    expect((await api(P.viewer, 'POST', `${item(made.body.key)}/comments`, { body: 'Me too' })).status).toBe(403)
+    const key = ['sk', 'live', 'Zq8wE2rT4yU6iO8pA1sD'].join('-')
+    const secret = await api(P.commenter, 'POST', `${item(made.body.key)}/comments`, { body: `Deploy with ${key}` })
+    expect(secret.status).toBe(422)
+    expect(secret.body.error.code).toBe('secret_in_comment')
+    expect(secret.text).not.toContain(key)
+    const list = await api(P.viewer, 'GET', `${item(made.body.key)}/comments`)
+    expect(list.body.items.map((x: { body: string }) => x.body)).toEqual(['Does this cover SSO?'])
+    const audit = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.work_item.commented' and target_id = ${made.body.id}`) as Array<{ details: Record<string, unknown> }>
+    expect(audit).toHaveLength(1)
+    expect(JSON.stringify(audit)).not.toContain('SSO')
+  })
+})
+
+describe('the brief', () => {
+  test('?include=brief holds the title, the text of each linked criterion and the path of tasks.md', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Email sign-in link', specId: p.specId, requirementIds: ['1.1', '1.2', '9.9'], description: { purpose: 'Sign in without a password.' } })
+    const res = await api(P.viewer, 'GET', `${item(made.body.key)}?include=brief`)
+    expect(res.status).toBe(200)
+    const brief = res.body.brief as string
+    expect(brief).toContain(`# ${made.body.key}: Email sign-in link`)
+    expect(brief).toContain('**1.1** WHEN a person asks for a link THE SYSTEM SHALL email one within a minute')
+    expect(brief).toContain('**1.2** THE SYSTEM SHALL accept each link once')
+    expect(brief).toContain('**9.9** (not in the requirements document any more)')
+    expect(brief).toContain(`.nexgile/specs/${p.slug}/tasks.md`)
+    expect(res.body.criteria).toEqual([
+      { id: '1.1', text: 'WHEN a person asks for a link THE SYSTEM SHALL email one within a minute' },
+      { id: '1.2', text: 'THE SYSTEM SHALL accept each link once' },
+      { id: '9.9', text: null },
+    ])
+    expect((await api(P.viewer, 'GET', item(made.body.key))).body.brief).toBeUndefined()
+  })
+})
+
+describe('the list', () => {
+  test('filters by status, assignee (me, none), spec, label and words of the title or the key, in pages', async () => {
+    const p = await aProject()
+    const mine = await create(P.editor, p.id, { title: 'Mine to do', assigneeId: P.editor.userId, status: 'ready', labels: ['Backend'] })
+    await create(P.editor, p.id, { title: 'Nobody yet', specId: p.specId })
+    await create(P.editor, p.id, { title: 'Also 100% nobody' })
+    const list = (q: string, who: Person = P.editor) => api(who, 'GET', `${org()}/spec-projects/${p.id}/work-items${q}`).then((r) => WorkItemsPage.parse(r.body).items.map((i) => i.title))
+    expect(await list('')).toEqual(['Mine to do', 'Nobody yet', 'Also 100% nobody'])
+    expect(await list('?assignee=me')).toEqual(['Mine to do'])
+    expect(await list('?assignee=me', P.owner)).toEqual([])
+    expect(await list('?assignee=none')).toEqual(['Nobody yet', 'Also 100% nobody'])
+    expect(await list('?status=ready')).toEqual(['Mine to do'])
+    expect(await list(`?specId=${p.specId}`)).toEqual(['Nobody yet'])
+    expect(await list('?label=backend')).toEqual(['Mine to do'])
+    expect(await list('?q=nobody')).toEqual(['Nobody yet', 'Also 100% nobody'])
+    expect(await list('?q=100%25')).toEqual(['Also 100% nobody'])
+    expect(await list(`?q=${mine.body.key}`)).toEqual(['Mine to do'])
+    const first = await api(P.editor, 'GET', `${org()}/spec-projects/${p.id}/work-items?limit=2`)
+    expect(first.body.items).toHaveLength(2)
+    const second = await api(P.editor, 'GET', `${org()}/spec-projects/${p.id}/work-items?limit=2&cursor=${encodeURIComponent(first.body.nextCursor)}`)
+    expect(second.body.items.map((i: { title: string }) => i.title)).toEqual(['Also 100% nobody'])
+    expect(second.body.nextCursor).toBeNull()
+  })
+})
+
+describe('members', () => {
+  test("removing a person from the project unassigns their open items with a system event; done items keep them", async () => {
+    const p = await aProject()
+    const open = await create(P.owner, p.id, { title: 'Open', assigneeId: P.editor.userId, status: 'in_progress' })
+    const done = await create(P.owner, p.id, { title: 'Done', assigneeId: P.editor.userId, status: 'done' })
+    const countNotes = () => scalar(w.t.admin`select count(*)::int from notifications where org_id = ${A} and type like 'specs.work_item.%'`)
+    const before = await countNotes()
+    expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${p.id}/members/${P.editor.userId}`)).status).toBe(204)
+    const after = await api(P.owner, 'GET', item(open.body.key))
+    expect(after.body).toMatchObject({ assigneeId: null, version: 2 })
+    expect((await api(P.owner, 'GET', item(done.body.key))).body.assigneeId).toBe(P.editor.userId)
+    const events = await api(P.owner, 'GET', `${item(open.body.key)}/events`)
+    expect(events.body.items.find((e: { field: string }) => e.field === 'assignee')).toMatchObject({ source: 'system', actorUserId: null, old: P.editor.userId, new: null })
+    // the removal itself notifies nobody (the two creates told the editor they were assigned)
+    expect(await countNotes()).toBe(before)
+  })
+})
+
+describe('notifications', () => {
+  /** The notifications of `type` a person got about items of the project `projectKey`. */
+  const notes = async (projectKey: string, userId: string, type: string) =>
+    (await w.t.admin`
+      select payload, dedupe_key as "dedupeKey" from notifications
+      where org_id = ${A} and user_id = ${userId} and type = ${type} and payload->>'projectKey' = ${projectKey} order by created_at`) as Array<{ payload: Record<string, unknown>; dedupeKey: string }>
+
+  test('assigning an item to another Editor notifies that Editor once, a burst of edits too; assigning yourself notifies nobody', async () => {
+    const p = await aProject()
+    const a = await create(P.owner, p.id, { title: 'Assign me' })
+    let res = await api(P.owner, 'PATCH', item(a.body.key), { version: a.body.version, assigneeId: P.editor.userId })
+    expect(res.status).toBe(200)
+    res = await api(P.owner, 'PATCH', item(a.body.key), { version: res.body.version, assigneeId: null })
+    res = await api(P.owner, 'PATCH', item(a.body.key), { version: res.body.version, assigneeId: P.editor.userId })
+    expect(res.status).toBe(200)
+    const got = await notes(p.key, P.editor.userId, 'specs.work_item.assigned')
+    expect(got).toHaveLength(1)
+    expect(Object.keys(got[0]!.payload).sort()).toEqual(['actorName', 'itemKey', 'projectId', 'projectKey'])
+    expect(got[0]!.payload).toMatchObject({ projectId: p.id, projectKey: p.key, itemKey: a.body.key })
+    expect(got[0]!.dedupeKey).toBe(`work-item:${p.id}:${a.body.key}:assigned:${Math.floor(w.clock.now / 300_000)}`)
+    // made already assigned to someone else: one more; the editor taking another item themselves: none
+    const b = await create(P.owner, p.id, { title: 'Made for the editor', assigneeId: P.editor.userId })
+    expect(b.status).toBe(201)
+    const c = await create(P.owner, p.id, { title: 'Self' })
+    expect((await api(P.editor, 'PATCH', item(c.body.key), { version: c.body.version, assigneeId: P.editor.userId })).status).toBe(200)
+    expect((await notes(p.key, P.editor.userId, 'specs.work_item.assigned')).map((n) => n.payload.itemKey)).toEqual([a.body.key, b.body.key])
+    expect(await notes(p.key, P.owner.userId, 'specs.work_item.assigned')).toHaveLength(0)
+  })
+
+  test("an agent setting Blocked notifies the assignee once with the reason; a person blocking their own item notifies nobody; a takeOver tells the previous assignee once", async () => {
+    const nctx: WorkItemsContext = { ...wctx, notifier: createSpecsNotifier(w.deps.notifier) }
+    const p = await aProject()
+    const a = await create(P.owner, p.id, { title: 'Block me', assigneeId: P.owner.userId, status: 'in_progress' })
+    const mcp = { userId: P.editor.userId, source: 'mcp' as const }
+    const asEditor = <T>(fn: (tx: Parameters<Parameters<typeof w.t.db.withOrg>[1]>[0]) => Promise<T>) => w.t.db.withOrg(A, fn, { userId: P.editor.userId })
+    await asEditor((tx) => updateWorkItem(tx, nctx, mcp, a.body.id, { status: 'blocked', blockedReason: 'Waiting for the sandbox account' }))
+    const blocked = await notes(p.key, P.owner.userId, 'specs.work_item.blocked')
+    expect(blocked).toHaveLength(1)
+    expect(blocked[0]!.payload).toMatchObject({ projectKey: p.key, itemKey: a.body.key, reason: 'Waiting for the sandbox account' })
+    expect(await notes(p.key, P.editor.userId, 'specs.work_item.blocked')).toHaveLength(0)
+
+    // the agent takes the owner's item over: the owner is told once; the editor (whose agent it is) is not "assigned"
+    const taken = await asEditor((tx) => updateWorkItem(tx, nctx, mcp, a.body.id, { status: 'in_progress', takeOver: true }))
+    expect(taken.assigneeId).toBe(P.editor.userId)
+    expect(await notes(p.key, P.owner.userId, 'specs.work_item.unassigned')).toHaveLength(1)
+    expect(await notes(p.key, P.editor.userId, 'specs.work_item.assigned')).toHaveLength(0)
+
+    // the editor (a person) blocking the item they now hold tells the owner, who created it, and nobody else
+    const now = (await api(P.editor, 'GET', item(a.body.key))).body
+    w.clock.now += 600_000
+    expect((await api(P.editor, 'PATCH', item(a.body.key), { version: now.version, status: 'blocked', blockedReason: 'Waiting again' })).status).toBe(200)
+    expect((await notes(p.key, P.owner.userId, 'specs.work_item.blocked')).map((n) => n.payload.reason)).toEqual(['Waiting for the sandbox account', 'Waiting again'])
+    expect(await notes(p.key, P.editor.userId, 'specs.work_item.blocked')).toHaveLength(0)
+  })
+})
+
+describe('specs_work_items', () => {
+  test("counts every organisation's items by status (no project label) and survives a failed count", async () => {
+    const before = await countWorkItems(w.t.db)
+    const p = await aProject()
+    await create(P.owner, p.id, { title: 'Counted in review', status: 'in_review' })
+    await create(P.owner, p.id, { title: 'Counted done', status: 'done' })
+    const gauge = new MetricsRegistry().gauge('specs_work_items', 'test', ['status'])
+    const warnings: unknown[] = []
+    const sampler = startWorkItemsGauge({ db: w.t.db, gauge, lifecycle: { onShutdown: () => {} }, logger: { warn: (...a: unknown[]) => void warnings.push(a) }, intervalMs: 3_600_000 })
+    await sampler.sample()
+    expect(gauge.get({ status: 'in_review' })).toBe(before.in_review + 1)
+    expect(gauge.get({ status: 'done' })).toBe(before.done + 1)
+    expect(gauge.get({ status: 'canceled' })).toBe(before.canceled)
+    // a count that fails keeps the values and logs
+    const broken = startWorkItemsGauge({ db: { system: () => Promise.reject(new Error('down')) } as never, gauge, lifecycle: { onShutdown: () => {} }, logger: { warn: (...a: unknown[]) => void warnings.push(a) }, intervalMs: 3_600_000 })
+    await broken.sample()
+    sampler.stop()
+    broken.stop()
+    expect(gauge.get({ status: 'in_review' })).toBe(before.in_review + 1)
+    expect(JSON.stringify(warnings)).toContain('specs.work_items.count_failed')
+  })
+})
+
+describe('limits', () => {
+  test('the 20,001st item of a project is 422 limit_reached, and the refusal takes no number', async () => {
+    const p = await aProject()
+    await w.t.admin`
+      insert into work_items (id, org_id, project_id, number, title, created_at, updated_at)
+      select gen_random_uuid(), ${A}, ${p.id}, g, 'Bulk ' || g, now(), now() from generate_series(1, 20000) g`
+    await w.t.admin`update spec_projects set next_item_number = 20001 where id = ${p.id}`
+    const res = await create(P.editor, p.id, { title: 'One too many' })
+    expect(res.status).toBe(422)
+    expect(res.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'work_items_per_project', max: 20_000 } })
+    expect(await scalar(w.t.admin`select next_item_number from spec_projects where id = ${p.id}`)).toBe(20_001)
+    // the list still pages through them by key
+    const page = await api(P.viewer, 'GET', `${org()}/spec-projects/${p.id}/work-items?limit=100&q=19999`)
+    expect(page.body.items.map((i: { key: string }) => i.key)).toEqual([`${p.key}-19999`])
+  })
+})
+
+// ---- M2: items and live tasks.md documents ----
+
+/** The PLAN sample of the SPC-10 seed, with a `_Depends:` line on task 2. */
+const PLAN = `# Implementation Plan
+
+- [ ] 1. Set up the project structure
+  - Create the folders
+  - _Requirements: 1.1, 2.3_
+- [ ] 2. Implement the data models
+  - _Depends: 1_
+  - [x] 2.1 Create the User model
+    - _Requirements: 1.2_
+  - [ ]* 2.2 Write unit tests for the User model
+- [-] 3. Wire the API
+`
+
+describe('tasks.md', () => {
+  let collab: CollabService
+  let stopWorkItems: () => void
+  let env: WorkItemsEnv
+  let queue: JobQueue
+  const registry = new JobRegistry()
+  /** Server changes of work items to refuse before letting them through (a run stopped before its `_Item:` lines). */
+  let refuseDocWrites = 0
+  const GENERATE_JOB = specsActivityJobKind('work-items.generate')
+
+  beforeAll(async () => {
+    // main.ts: the co-editing service, the sync of each new revision, generation on an approved tasks phase, and the
+    // worker's jobs
+    const config = { ...w.config.specsCollab, groupCommitMs: 20, materializeDebounceMs: 50, materializeMaxMs: 300, compactAfterUpdates: 100_000, compactAfterBytes: 64 * 1024 * 1024 }
+    collab = await startCollab({ db: w.t.db, config, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
+    env = {
+      ...workItemsEnv(w.deps),
+      applyServerChange: (orgId, documentId, source, mutate) => {
+        if (refuseDocWrites > 0) {
+          refuseDocWrites--
+          return Promise.reject(new ApiError('unavailable', 'The change could not be stored; try again.'))
+        }
+        return applyServerChange(orgId, documentId, source, mutate)
+      },
+    }
+    stopWorkItems = startWorkItems(env)
+    registerSpecsJobs(registry)
+    registerWorkItemJobs(registry)
+    queue = createJobQueue(w.t.db)
+  }, 60_000)
+
+  afterAll(async () => {
+    stopWorkItems?.()
+    await collab?.close()
+  })
+
+  /** Claim the queued jobs of `kind` and run them as the worker does; each run's error, or null. */
+  async function runJobs(kind: string): Promise<Array<Error | null>> {
+    const def = registry.get(kind)
+    if (!def) throw new Error(`${kind} is not registered`)
+    const log = createCapturingLogger({ env: 'test', version: 'test' })
+    const out: Array<Error | null> = []
+    for (const job of await queue.claim('wki-worker', [kind], 100, 60)) {
+      const ctx: JobContext = { jobId: job.id, kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date() }
+      try {
+        await def.handler(job.payload, ctx)
+        await queue.complete(job.id, 'wki-worker')
+        out.push(null)
+      } catch (err) {
+        await queue.fail(job.id, 'wki-worker', err)
+        out.push(err as Error)
+      }
+    }
+    return out
+  }
+
+  const tick = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  /** The syncs that new revisions start run after the change returns; give them time to finish. */
+  const settle = () => tick(500)
+  async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, ms = 5000): Promise<T> {
+    const end = Date.now() + ms
+    for (;;) {
+      const v = await read()
+      if (ok(v)) return v
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+      await tick(25)
+    }
+  }
+
+  let plans = 0
+  /** A project of A with a feature spec whose tasks.md is `tasks`. */
+  async function aPlan(tasks = PLAN) {
+    const p = await aProject()
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, owner, p.id, { name: `Plan ${++plans}`, type: 'feature', description: 'SPC-10 M2', markdown: { tasks } }), { userId: P.owner.userId })
+    return { ...p, planId: made.spec.id, documentId: made.documents.find((d) => d.kind === 'tasks')!.id }
+  }
+  const markdown = async (documentId: string) => (await scalar(w.t.admin`select markdown from spec_documents where id = ${documentId}`)) as string
+  const linesOf = async (documentId: string) => readSpecTasks(parseSpecMarkdown(await markdown(documentId), 'tasks').doc)
+  const boxOf = async (documentId: string, key: string) => (await linesOf(documentId)).find((t) => t.itemKey === key)?.state ?? null
+  const getItem = async (key: string) => (await api(P.viewer, 'GET', item(key))).body
+  const generate = (specId: string, who: Person = P.editor) => api(who, 'POST', `${org()}/specs/${specId}/work-items/generate`)
+  /** An edit of the document as a person's would arrive (one stored update, materialized at once). */
+  async function typeInto(documentId: string, change: (md: string) => string): Promise<void> {
+    await applyServerChange(A, documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, change(adapter.toMarkdown(doc, kind)), kind, 'test'))
+  }
+  async function approvePhase(projectId: string, specId: string, phase: string): Promise<void> {
+    await w.t.db.withOrg(
+      A,
+      (tx) =>
+        recordSpecsEvent(tx, { audit: w.deps.auditSink }, { projectId, verb: 'specs.phase.approved', objectType: 'approval', objectId: specId, specId, source: 'person', actorUserId: P.owner.userId, data: { specId, phase, versionId: Bun.randomUUIDv7() } as never }),
+      { userId: P.owner.userId },
+    )
+  }
+  const workItemWrites = async (documentId: string) => (await scalar(w.t.admin`select count(*)::int from spec_document_updates where document_id = ${documentId} and source = 'server' and source_ref->>'kind' = 'work_items'`)) as number
+  const statusEvents = (itemId: string) => scalar(w.t.admin`select count(*)::int from work_item_events where item_id = ${itemId} and field = 'status'`)
+
+  test('approving the tasks phase makes NEX-1 to NEX-5 with parents from the nesting, one `_Item:` line each, and both readers agree', async () => {
+    const s = await aPlan()
+    const before = parseTasks(PLAN).diagnostics.map((d) => d.code)
+    await approvePhase(s.id, s.planId, 'requirements')
+    await approvePhase(s.id, s.planId, 'tasks')
+    expect(await runJobs(GENERATE_JOB)).toEqual([null, null])
+    const keys = [1, 2, 3, 4, 5].map((n) => `${s.key}-${n}`)
+    const list = WorkItemsPage.parse((await api(P.viewer, 'GET', `${org()}/spec-projects/${s.id}/work-items?specId=${s.planId}`)).body)
+    expect(list.items.map((i) => [i.key, i.title, i.parentKey, i.status, i.requirementIds, i.pendingLink, i.taskRef?.taskId])).toEqual([
+      [keys[0], 'Set up the project structure', null, 'ready', ['1.1', '2.3'], false, '1'],
+      [keys[1], 'Implement the data models', null, 'ready', [], false, '2'],
+      [keys[2], 'Create the User model', keys[1], 'done', ['1.2'], false, '2.1'],
+      [keys[3], 'Write unit tests for the User model', keys[1], 'ready', [], false, '2.2'],
+      [keys[4], 'Wire the API', null, 'in_progress', [], false, '3'],
+    ])
+    expect((await getItem(keys[0]!)).description.purpose).toBe('Create the folders')
+    const md = await markdown(s.documentId)
+    expect([...(md.match(/_Item: [A-Z0-9]+-\d+_/g) ?? [])]).toEqual(keys.map((k) => `_Item: ${k}_`))
+    expect((await linesOf(s.documentId)).map((t) => t.itemKey)).toEqual(keys)
+    expect(parseTasksMd(md).tasks.map((t) => t.id)).toEqual(['1', '2', '2.1', '2.2', '3'])
+    const grammar = parseTasks(md)
+    expect(grammar.tasks.map((t) => t.id)).toEqual(['1', '2', '2.1', '2.2', '3'])
+    expect(grammar.diagnostics.map((d) => d.code)).toEqual(before)
+    // `_Depends: 1_` on task 2: NEX-2 waits for NEX-1, so NEX-1 waiting for NEX-2 would be a loop
+    expect((await getItem(keys[1]!)).waitsFor).toEqual([expect.objectContaining({ key: keys[0], origin: 'tasks' })])
+    const loop = await api(P.editor, 'POST', `${item(keys[0]!)}/dependencies`, { waitsFor: keys[1] })
+    expect(loop.status).toBe(409)
+    expect(loop.body.error.code).toBe('dependency_cycle')
+    // the history says where the items came from, as the approver
+    const created = (await api(P.viewer, 'GET', `${item(keys[2]!)}/events`)).body.items.find((e: { field: string }) => e.field === 'created')
+    expect(created).toMatchObject({ source: 'tasks_md', actorUserId: P.owner.userId })
+  })
+
+  test('generating again makes nothing; renumbering task 3 to 4 keeps it linked to NEX-5', async () => {
+    const s = await aPlan()
+    const first = await generate(s.planId)
+    expect(first.status).toBe(200)
+    expect(first.body).toEqual({ created: [1, 2, 3, 4, 5].map((n) => `${s.key}-${n}`), linked: 0 })
+    expect((await generate(s.planId)).body).toEqual({ created: [], linked: 0 })
+    await typeInto(s.documentId, (md) => md.replace('- [-] 3. Wire the API', '- [-] 4. Wire the API'))
+    await until(() => getItem(`${s.key}-5`), (it) => it.taskRef?.taskId === '4', 'the item to follow its line')
+    expect((await generate(s.planId)).body).toEqual({ created: [], linked: 0 })
+    expect(await markdown(s.documentId)).toContain(`- [-] 4. Wire the API\n  - _Item: ${s.key}-5_`)
+    expect(await scalar(w.t.admin`select count(*)::int from work_items where spec_id = ${s.planId}`)).toBe(5)
+  })
+
+  test('ticking 2.1 sets NEX-3 Done within 5 s; In review, Blocked and In progress on NEX-4 write [-], [ ] and [-]; one event and one change each', async () => {
+    const s = await aPlan(PLAN.replace('- [x] 2.1', '- [ ] 2.1'))
+    await generate(s.planId)
+    const [k3, k4] = [`${s.key}-3`, `${s.key}-4`]
+    const writes = await workItemWrites(s.documentId)
+    const started = Date.now()
+    await typeInto(s.documentId, (md) => md.replace('- [ ] 2.1', '- [x] 2.1'))
+    const done = await until(() => getItem(k3), (it) => it.status === 'done', 'NEX-3 to be Done')
+    expect(Date.now() - started).toBeLessThan(5000)
+    await settle()
+    expect(await workItemWrites(s.documentId)).toBe(writes)
+    expect(await statusEvents(done.id)).toBe(1)
+    const events = (await api(P.viewer, 'GET', `${item(k3)}/events`)).body.items
+    expect(events.find((e: { field: string }) => e.field === 'status')).toMatchObject({ source: 'tasks_md', old: 'ready', new: 'done', actorUserId: null })
+
+    const steps: Array<[string, string, Record<string, unknown>]> = [
+      ['in_review', '-', {}],
+      ['blocked', ' ', { blockedReason: 'Waiting for the API keys' }],
+      ['in_progress', '-', {}],
+    ]
+    for (const [status, box, extra] of steps) {
+      const current = await getItem(k4)
+      const res = await api(P.editor, 'PATCH', item(k4), { version: current.version, status, ...extra })
+      expect(res.status).toBe(200)
+      expect((await runJobs(RECONCILE_JOB)).filter(Boolean)).toEqual([])
+      await settle()
+      expect(await boxOf(s.documentId, k4)).toBe(box as ' ' | '-')
+    }
+    expect(await workItemWrites(s.documentId)).toBe(writes + 3)
+    const four = await getItem(k4)
+    expect(await statusEvents(four.id)).toBe(3)
+    expect(four).toMatchObject({ status: 'in_progress', version: 4 })
+  })
+
+  test('canceling NEX-5 removes its line and the Conductor no longer sees it; restoring puts it back with `_Item: NEX-5_`', async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    const [k2, k3, k4, k5] = [2, 3, 4, 5].map((n) => `${s.key}-${n}`) as [string, string, string, string]
+    expect((await api(P.editor, 'POST', `${item(k5)}/cancel`, {})).body.status).toBe('canceled')
+    await runJobs(RECONCILE_JOB)
+    const canceled = await markdown(s.documentId)
+    expect(canceled).not.toContain('Wire the API')
+    expect(selectRunnableTasks(parseTasksMd(canceled), { includeOptional: true }).map((t) => t.id)).toEqual(['1', '2.2'])
+    await settle()
+    expect((await getItem(k5)).detachedAt).toBeNull()
+    expect((await api(P.editor, 'POST', `${item(k5)}/restore`, {})).body.status).toBe('in_progress')
+    await runJobs(RECONCILE_JOB)
+    expect(await markdown(s.documentId)).toContain(`- [-] 3. Wire the API\n  - _Item: ${k5}_`)
+    expect(selectRunnableTasks(parseTasksMd(await markdown(s.documentId)), { includeOptional: true }).map((t) => t.id)).toEqual(['1', '2.2', '3'])
+
+    // a line with sub-tasks: 409 until the person confirms; then the open sub-task goes too, and the Done one is detached
+    const refused = await api(P.editor, 'POST', `${item(k2)}/cancel`, {})
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.details).toEqual({ reason: 'has_children', children: [k4] })
+    expect((await api(P.editor, 'POST', `${item(k2)}/cancel`, { children: true })).status).toBe(200)
+    expect((await getItem(k4)).status).toBe('canceled')
+    await runJobs(RECONCILE_JOB)
+    await until(() => getItem(k3), (it) => it.detachedAt !== null, 'the Done sub-task to be detached')
+    const md = await markdown(s.documentId)
+    expect(md).not.toContain('Implement the data models')
+    expect(md).not.toContain('Write unit tests')
+    expect((await getItem(k3)).status).toBe('done')
+
+    // "Put back in tasks.md": the detached item is attached again and gets a line with its key and box
+    const back = await api(P.editor, 'POST', `${item(k3)}/restore`, {})
+    expect(back.status).toBe(200)
+    expect(back.body).toMatchObject({ status: 'done', detachedAt: null })
+    expect((await runJobs(RECONCILE_JOB)).filter(Boolean)).toEqual([])
+    // its parent's line is gone, so it goes at the end of the plan with the next free id there
+    expect(await markdown(s.documentId)).toContain(`- [x] 4. Create the User model\n  - _Requirements: 1.2_\n  - _Item: ${k3}_`)
+    await settle()
+    expect((await getItem(k3)).detachedAt).toBeNull()
+    const events = (await api(P.viewer, 'GET', `${item(k3)}/events`)).body.items as Array<{ field: string; old: unknown; new: unknown }>
+    expect(events.find((e) => e.field === 'detached' && e.new === false)).toBeDefined()
+    // an item that is neither canceled nor detached has nothing to restore
+    const again = await api(P.editor, 'POST', `${item(k3)}/restore`, {})
+    expect(again.status).toBe(409)
+    expect(again.body.error.details).toMatchObject({ reason: 'not_canceled' })
+  })
+
+  test('a line pasted with `_Item: NEX-2_` gets a new item, its meta line is rewritten, and its history says "copied from NEX-2"', async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    const k2 = `${s.key}-2`
+    await typeInto(s.documentId, (md) => `${md}- [ ] 4. A pasted copy of task 2\n  - _Item: ${k2}_\n`)
+    await settle()
+    const made = await generate(s.planId)
+    expect(made.body).toEqual({ created: [`${s.key}-6`], linked: 0 })
+    const md = await markdown(s.documentId)
+    expect(md).toContain(`- [ ] 4. A pasted copy of task 2\n  - _Item: ${s.key}-6_`)
+    expect(md.split(`_Item: ${k2}_`).length).toBe(2)
+    const events = (await api(P.viewer, 'GET', `${item(`${s.key}-6`)}/events`)).body.items
+    expect(events.find((e: { field: string }) => e.field === 'copiedFrom')).toMatchObject({ old: k2, new: `${s.key}-6` })
+    expect((await getItem(k2)).taskRef.taskId).toBe('2')
+  })
+
+  test('a run stopped after its items and before its `_Item:` lines: the retry ends with five items, five lines and nothing pending', async () => {
+    const s = await aPlan()
+    refuseDocWrites = 1
+    await approvePhase(s.id, s.planId, 'tasks')
+    const first = await runJobs(GENERATE_JOB)
+    expect(first).toHaveLength(1)
+    expect(first[0]).toBeInstanceOf(ApiError)
+    expect(await scalar(w.t.admin`select count(*)::int from work_items where spec_id = ${s.planId} and pending_link`)).toBe(5)
+    expect(await markdown(s.documentId)).not.toContain('_Item:')
+    // the job's retry, now rather than after its backoff
+    await w.t.admin`update jobs set run_at = now() where kind = ${GENERATE_JOB} and status = 'failed'`
+    expect(await runJobs(GENERATE_JOB)).toEqual([null])
+    expect(await scalar(w.t.admin`select count(*)::int from work_items where spec_id = ${s.planId}`)).toBe(5)
+    expect(await scalar(w.t.admin`select count(*)::int from work_items where spec_id = ${s.planId} and pending_link`)).toBe(0)
+    expect((await markdown(s.documentId)).match(/_Item: [A-Z0-9]+-\d+_/g)).toHaveLength(5)
+    expect((await linesOf(s.documentId)).map((t) => t.itemKey)).toEqual([1, 2, 3, 4, 5].map((n) => `${s.key}-${n}`))
+  })
+
+  test('a concurrent edit of tasks.md while generation writes its `_Item:` lines: both changes are kept', async () => {
+    const s = await aPlan()
+    const [made] = await Promise.all([generate(s.planId), typeInto(s.documentId, (md) => md.replace('Wire the API', 'Wire the REST API'))])
+    expect(made.status).toBe(200)
+    expect(made.body.created).toHaveLength(5)
+    await settle()
+    const md = await markdown(s.documentId)
+    expect(md).toContain('Wire the REST API')
+    expect(md.match(/_Item: [A-Z0-9]+-\d+_/g)).toHaveLength(5)
+    await until(() => getItem(`${s.key}-5`), (it) => it.title === 'Wire the REST API', 'the title to follow the line')
+  })
+
+  test('an item made on the record for the spec gets its line; a linked line owns the title; claims of an agent', async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    const [k1, k2] = [`${s.key}-1`, `${s.key}-2`]
+    const made = await create(P.editor, s.id, { title: 'Write the docs', specId: s.planId, parent: k2, requirementIds: ['1.3'] })
+    expect(made.status).toBe(201)
+    await runJobs(RECONCILE_JOB)
+    expect(await markdown(s.documentId)).toContain(`  - [ ] 2.3 Write the docs\n    - _Requirements: 1.3_\n    - _Item: ${made.body.key}_`)
+    await settle()
+    expect((await getItem(made.body.key)).taskRef).toEqual({ specId: s.planId, documentId: s.documentId, taskId: '2.3' })
+
+    const one = await getItem(k1)
+    const rename = await api(P.editor, 'PATCH', item(k1), { version: one.version, title: 'Renamed on the page' })
+    expect(rename.status).toBe(400)
+    expect(rename.body.error.details).toEqual([{ path: 'body.title', message: 'is set by its task line in tasks.md' }])
+    expect((await api(P.editor, 'PATCH', item(k1), { version: one.version, priority: 'high' })).status).toBe(200)
+
+    // an MCP client acting for the editor: In progress on an unassigned item takes it; on the owner's, 409 unless takeOver
+    const mcp = { userId: P.editor.userId, source: 'mcp' as const }
+    const ids = Object.fromEntries((await Promise.all([k1, k2].map(getItem))).map((it) => [it.key, it.id]))
+    const taken = await w.t.db.withOrg(A, (tx) => updateWorkItem(tx, wctx, mcp, ids[k1], { status: 'in_progress' }), { userId: P.editor.userId })
+    expect(taken.assigneeId).toBe(P.editor.userId)
+    await api(P.owner, 'PATCH', item(k2), { version: (await getItem(k2)).version, assigneeId: P.owner.userId })
+    const refused = await w.t.db.withOrg(A, (tx) => updateWorkItem(tx, wctx, mcp, ids[k2], { status: 'in_progress' }), { userId: P.editor.userId }).catch((e: unknown) => e)
+    expect(refused).toMatchObject({ code: 'assigned_to_other', status: 409, details: { assigneeId: P.owner.userId } })
+    const takeOver = await w.t.db.withOrg(A, (tx) => updateWorkItem(tx, wctx, mcp, ids[k2], { status: 'in_progress', takeOver: true }), { userId: P.editor.userId })
+    expect(takeOver).toMatchObject({ status: 'in_progress', assigneeId: P.editor.userId })
+    await runJobs(RECONCILE_JOB)
+    expect(await boxOf(s.documentId, k2)).toBe('-')
+  })
+
+  test("SPC-06's restore of a tasks.md version without an item's line detaches the item; the other items keep theirs (#476 AC9)", async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    await settle()
+    const five = await api(P.owner, 'POST', `${org()}/documents/${s.documentId}/versions`, { name: 'Five items' })
+    expect(five.status).toBe(201)
+    const made = await create(P.editor, s.id, { title: 'Write the docs', specId: s.planId, parent: `${s.key}-2` })
+    expect(made.status).toBe(201)
+    await runJobs(RECONCILE_JOB)
+    expect(await markdown(s.documentId)).toContain(`_Item: ${made.body.key}_`)
+    await settle()
+    expect((await getItem(made.body.key)).detachedAt).toBeNull()
+
+    const revision = (await scalar(w.t.admin`select revision::int from spec_documents where id = ${s.documentId}`)) as number
+    const restored = await api(P.owner, 'POST', `${org()}/document-versions/${five.body.id}/restore`, { revision })
+    expect(restored.status).toBe(200)
+    await until(() => getItem(made.body.key), (it) => it.detachedAt !== null, 'the item without a line to be detached')
+    await runJobs(RECONCILE_JOB)
+    await settle()
+    expect(await markdown(s.documentId)).not.toContain(made.body.key)
+    for (const n of [1, 2, 3, 4, 5]) expect((await getItem(`${s.key}-${n}`)).detachedAt).toBeNull()
+  })
+})

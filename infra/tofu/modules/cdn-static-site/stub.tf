@@ -5,5 +5,6 @@
 locals {
   outputs = {
     cdn_host_name = "stub-cdn-${replace(var.host_name, ".", "-")}.invalid"
+    dns_records   = [{ type = "CNAME", values = ["stub-cdn-${replace(var.host_name, ".", "-")}.invalid"] }]
   }
 }

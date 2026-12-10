@@ -86,8 +86,11 @@ describe('TLS to the database (production)', () => {
         PLATFORM_OIDC_CLIENT_ID: 'nexgile-web',
         DATABASE_URL: urlFor(ROLES.plain),
         DATABASE_SYSTEM_URL: `${urlFor(ROLES.bypass)}?sslmode=require`,
-        // PLT-09: production also refuses the local key provider without this opt-in; set so DATABASE_URL is the one problem.
-        PLATFORM_ALLOW_LOCAL_KEYS: '1',
+        // PLT-19: production needs the cloud; PLT-20: its key provider is NEXGILE_CLOUD's aws-kms (a key ARN, and no
+        // local master key), so DATABASE_URL is the one problem: startup stops at the configuration, before any KMS call.
+        NEXGILE_CLOUD: 'aws',
+        PLATFORM_KMS_KEY_ID: 'arn:aws:kms:us-east-2:111111111111:key/1234abcd-12ab-34cd-56ef-1234567890ab',
+        PLATFORM_MASTER_KEY: '',
         // PLT-15: production also refuses a plain-HTTP internal listener without this opt-in.
         PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
         // PLT-17: production takes only the s3 driver (baseEnv's memory store is refused there).

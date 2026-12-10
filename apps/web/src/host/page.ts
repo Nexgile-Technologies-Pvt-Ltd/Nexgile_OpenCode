@@ -5,9 +5,18 @@
 import { toast } from '@/lib/host-toast'
 import type { BroadcastChannelLike, HostToast, NotificationApi, WebPage } from './methods/types'
 
+/**
+ * The class of the host's notices: their sentence, path or reference is what the person needs, so
+ * `index.css` lets their title wrap and their description run to four lines, where the app's own
+ * toasts keep one line (design spec D10). A busy upload's wait and a storage failure's reference
+ * were cut off at 356 px (WEB-14).
+ */
+export const HOST_NOTICE_CLASS = 'web-host-notice'
+
 function showToast({ message, description, kind, action, secondaryAction, sticky, id, onDismiss }: HostToast): void {
   const options = {
     description,
+    className: HOST_NOTICE_CLASS,
     // A notice shown again with its id replaces the one on screen (an upload's progress, WEB-14);
     // sonner keeps the old buttons unless the new options name theirs, so both slots are always set
     ...(id !== undefined ? { id, action: undefined, cancel: undefined } : {}),

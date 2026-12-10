@@ -12,7 +12,12 @@
  *   `cloud:status`. Stopping sends SIGTERM, so cloud:dev stops its host services.
  * - Tests isolate by organisation (the `org` fixture), so two workers in CI share one stack.
  * - Tags: `@smoke` (runs first), `@nightly` (real GitHub and a real model only), `@slow`,
- *   `@phase4` (SPC-18's journey), `@quarantine` (flaky, kept out of the required job).
+ *   `@phase4` (SPC-18's journey), `@quarantine` (flaky, kept out of the required job), `@perf` (a runtime
+ *   budget: CI runs these on the built app in Chromium, in the security job's built-app stack, not on the stack
+ *   jobs' development server).
+ * - Projects: `chromium`, `firefox` and `webkit` (desktop, 1280 px) run every file but `touch.e2e.ts`;
+ *   `mobile-chromium` (Pixel 7 at 390 × 844) and `mobile-webkit` (iPhone 13) run `accessibility.e2e.ts` and
+ *   `touch.e2e.ts` (WEB-12); `edge` (Microsoft Edge) only with `NEXGILE_E2E_EDGE=1`, in the nightly run.
  * - WEB-01's development-runner suite (`dev-runner/`) has its own config; the two never run at once
  *   (the same ports).
  * - Against staging (`E2E_STORAGE_STATE_DIR`, OPS-03) no stack is started.
@@ -38,6 +43,10 @@ const results = join(here, 'test-results', step)
 // Loaded in the runner and again in each worker, which inherits the runner's environment: one id per
 // run, so the workers share the run's cached sign-ins (support/fixtures.ts) and never reuse an older run's
 process.env.NEXGILE_E2E_RUN_ID ||= randomUUID()
+
+/** The files the phone projects run (WEB-12 step 11); touch gestures run only there. */
+const MOBILE_ONLY = ['**/accessibility.e2e.ts', '**/touch.e2e.ts']
+const DESKTOP_IGNORE = ['dev-runner/**', '**/touch.e2e.ts']
 
 export default defineConfig({
   testDir: here,
@@ -66,19 +75,34 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: DESKTOP_IGNORE },
     // Firefox's own opener-policy handling off: Playwright's driver loses navigations with it (support/firefox.ts)
-    { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: FIREFOX_LAUNCH_OPTIONS } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: FIREFOX_LAUNCH_OPTIONS }, testIgnore: DESKTOP_IGNORE },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: DESKTOP_IGNORE },
+    // WEB-12 step 11: phones, for the accessibility walk and touch gestures only (Firefox has no mobile mode in
+    // Playwright: its tests set 390 px with page.setViewportSize)
+    { name: 'mobile-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: MOBILE_ONLY },
+    { name: 'mobile-webkit', use: { ...devices['iPhone 13'] }, testMatch: MOBILE_ONLY },
+    // Microsoft Edge, in the nightly run (web-e2e-nightly.yml sets NEXGILE_E2E_EDGE=1 after `playwright install msedge`)
+    ...(process.env.NEXGILE_E2E_EDGE === '1'
+      ? [{ name: 'edge', use: { ...devices['Desktop Edge'], channel: 'msedge' }, testIgnore: DESKTOP_IGNORE }]
+      : []),
   ],
   webServer: staging
     ? undefined
     : {
         command: 'bun run cloud:dev',
         cwd: root,
-        // OPS-04's Help menu shows only with a status page (help-menu.e2e.ts); a placeholder address is enough
+        // OPS-04's "Service status" shows only with a status page and OPS-09's "Report a problem" only with a support
+        // address (help-menu.e2e.ts), and OPS-10's "Send feedback" only with a feedback address (beta.e2e.ts);
+        // placeholder addresses are enough
         env: Object.fromEntries(
-          Object.entries({ ...process.env, NEXGILE_WEB_PUBLIC_STATUS_URL: process.env.NEXGILE_WEB_PUBLIC_STATUS_URL || 'http://127.0.0.1:5180/status-page-e2e' })
+          Object.entries({
+            ...process.env,
+            NEXGILE_WEB_PUBLIC_STATUS_URL: process.env.NEXGILE_WEB_PUBLIC_STATUS_URL || 'http://127.0.0.1:5180/status-page-e2e',
+            NEXGILE_WEB_PUBLIC_FEEDBACK_URL: process.env.NEXGILE_WEB_PUBLIC_FEEDBACK_URL || 'http://127.0.0.1:5180/feedback-e2e',
+            NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL: process.env.NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL || 'support-e2e@nexgile.test',
+          })
             .filter((e): e is [string, string] => typeof e[1] === 'string'),
         ),
         url: `${stack.web}/`,

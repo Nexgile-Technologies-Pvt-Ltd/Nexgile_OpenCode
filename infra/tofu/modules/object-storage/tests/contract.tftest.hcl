@@ -53,6 +53,29 @@ run "five_buckets_encrypted_private_with_plt17_settings" {
     condition     = output.endpoint != "" && output.public_endpoint != "" && output.platform_api_identity != ""
     error_message = "Every output of the contract must be present."
   }
+  assert {
+    condition     = alltrue([for k, v in output.driver_settings : can(regex("^OBJECT_STORAGE_[A-Z_]+$", k)) && v != ""])
+    error_message = "driver_settings are platform-api's OBJECT_STORAGE_* settings, each with a value."
+  }
+  assert {
+    condition     = toset(keys(output.cdn_origins)) == toset(["web-static", "web-frames"]) && output.cdn_origins["web-static"].host == "nexgile-staging-web-static.stub.invalid"
+    error_message = "cdn_origins names the origin of web-static and web-frames, and of no other bucket."
+  }
+}
+
+run "allowed_cidrs_are_narrow_public_ranges" {
+  command = plan
+  variables {
+    allowed_cidrs = ["203.0.113.7/32", "198.51.100.0/24"]
+  }
+}
+
+run "an_open_or_private_allowed_range_is_refused" {
+  command = plan
+  variables {
+    allowed_cidrs = ["0.0.0.0/0", "10.1.2.3/32", "203.0.113.0/16", "2001:db8::1/128"]
+  }
+  expect_failures = [var.allowed_cidrs]
 }
 
 run "public_defaults_to_false" {
@@ -151,4 +174,60 @@ run "production_without_deletion_protection_is_refused" {
     deletion_protection = false
   }
   expect_failures = [var.deletion_protection]
+}
+
+run "a_conformance_run_says_conformance" {
+  command = plan
+  variables {
+    env = "confab12cd"
+  }
+
+  assert {
+    condition     = local.conformance && local.tags["nexgile:env"] == "conformance"
+    error_message = "An OPS-17 conformance run (env conf<run>) tags its resources nexgile:env = conformance."
+  }
+}
+
+run "a_conformance_env_without_its_run_is_refused" {
+  command = plan
+  variables {
+    env = "conf"
+  }
+  expect_failures = [var.env]
+}
+
+run "a_conformance_env_longer_than_production_is_refused" {
+  command = plan
+  variables {
+    env = "conformance"
+  }
+  expect_failures = [var.env]
+}
+
+# OPS-06 step 5
+run "a_replica_region_names_the_replica" {
+  command = plan
+  variables {
+    replica_region = "us-west-2"
+  }
+  assert {
+    condition     = output.replica.bucket == "nexgile-staging-objects-replica" && output.replica.region == "us-west-2"
+    error_message = "The replica of objects is <prefix>-<env>-objects-replica in replica_region."
+  }
+}
+
+run "no_replica_without_a_replica_region" {
+  command = plan
+  assert {
+    condition     = output.replica == null
+    error_message = "Without replica_region nothing is copied."
+  }
+}
+
+run "a_replica_region_is_a_region_name" {
+  command = plan
+  variables {
+    replica_region = "West US"
+  }
+  expect_failures = [var.replica_region]
 }

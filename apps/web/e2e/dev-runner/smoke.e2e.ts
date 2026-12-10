@@ -10,8 +10,8 @@
  *    app's history without re-mounting the page (no second WebSocket).
  * 3. A wrong token shows the error screen (`role="alert"`) with Retry and not the shared app; the
  *    right token and Retry show the shared app.
- * 4. `/does-not-exist` is the not-found page (HTTP 200, link to `/`); `/legal/terms` names its
- *    route and OPS-14. `/` follows the session (WEB-03): with no platform-api behind this suite's
+ * 4. `/does-not-exist` is the not-found page (HTTP 200, link to `/`); `/f/<org>/<token>` names its
+ *    route and SAG-05. `/` follows the session (WEB-03): with no platform-api behind this suite's
  *    dev server it is the error screen, with a link to the development runner.
  * 5. axe-core finds no serious or critical violation (apps/electron/quality/budgets.json) on
  *    `/__dev/runner`, the not-found page, a placeholder page and the error screen, light and dark.
@@ -38,6 +38,12 @@ import {
   WORKSPACE_SLUG,
   workspaceSwitcher,
 } from './support'
+
+/**
+ * A page that needs no session: SAG-05's public feedback form. Every reserved route is built now (SAG-05 built this
+ * one, OPS-14 the legal pages), so no address shows WEB-01's placeholder any more.
+ */
+const SIGNED_OUT_PATH = '/f/00000000-0000-4000-8000-000000000001/e2e-token'
 
 let llm: FakeLlmServer
 
@@ -157,16 +163,19 @@ test('a wrong token shows the error screen with Retry; the right token and Retry
   expect(seen.otherHosts).toEqual([])
 })
 
-test('an unknown address is the not-found page with HTTP 200; a reserved one names its route and issue', async ({ page }) => {
+test('an unknown address is the not-found page with HTTP 200; a page that needs no session opens signed out', async ({ page }) => {
   const response = await page.goto('/does-not-exist')
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Go to the start page' })).toHaveAttribute('href', '/')
 
-  // A placeholder that needs no session (the organisation pages are behind WEB-03's sign-in guard)
-  await page.goto('/legal/terms')
-  await expect(page.getByRole('heading', { name: 'Not built yet' })).toBeVisible()
-  await expect(page.locator('[data-route-pattern="/legal/:document"]')).toContainText('OPS-14')
+  // A page that needs no session (the organisation pages are behind WEB-03's sign-in guard): the feedback form asks
+  // platform-api for the form, which this suite does not run, so it says the form could not be opened and offers
+  // Retry, at its own address and without sending the visitor to the sign-in page
+  await page.goto(SIGNED_OUT_PATH)
+  await expect(page.getByRole('heading', { name: 'This form could not be opened' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`${SIGNED_OUT_PATH}$`))
 
   // The start page asks the platform who is signed in; this suite runs no platform-api, so it is the
   // error screen, and in a development build it links to the development runner
@@ -190,9 +199,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await page.goto('/does-not-exist')
         await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
       }],
-      ['a placeholder page', async () => {
-        await page.goto('/legal/terms')
-        await expect(page.getByRole('heading', { name: 'Not built yet' })).toBeVisible()
+      ['a page that needs no session', async () => {
+        await page.goto(SIGNED_OUT_PATH)
+        await expect(page.getByRole('heading', { name: 'This form could not be opened' })).toBeVisible({ timeout: 30_000 })
       }],
       ['the start page without platform-api', async () => {
         await page.goto('/')

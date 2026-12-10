@@ -31,7 +31,9 @@ describe('electron-builder.yml', () => {
     // Signing comes from the environment (scripts/release/signing.ts), never from committed settings
     expect(config.mac.identity).toBeUndefined()
     expect(config.win.azureSignOptions).toBeUndefined()
-    expect(config.win.signtoolOptions).toBeUndefined()
+    // Only the hash: SHA-256 for every signtool method and the Key Vault hook. It is a list, which the command
+    // line cannot give (a string there fails electron-builder's schema), so it is the one Windows setting here.
+    expect(config.win.signtoolOptions).toEqual({ signingHashAlgorithms: ['sha256'] })
   })
 
   it('publishes to the Nexgile update feed', () => {
@@ -72,6 +74,26 @@ const realElectronFiles = (): ElectronVersionFiles => ({
   builderYml: readFileSync(join(ROOT, 'apps', 'electron', 'electron-builder.yml'), 'utf-8'),
   installedPackageJson: readFileSync(join(ROOT, 'node_modules', 'electron', 'package.json'), 'utf-8'),
   bunLock: readFileSync(join(ROOT, 'bun.lock'), 'utf-8'),
+})
+
+describe('the Electron fuses (DSK-17)', () => {
+  it('sets the four fuses docs/release.md lists, and no asar fuse while the app is not in an asar archive', () => {
+    expect(config.electronFuses).toEqual({
+      runAsNode: true,
+      enableCookieEncryption: true,
+      enableNodeOptionsEnvironmentVariable: false,
+      enableNodeCliInspectArguments: true,
+    })
+    expect(config.asar).toBe(false)
+  })
+
+  it('docs/release.md names each fuse with the value electron-builder.yml gives it', () => {
+    const doc = readFileSync(resolve(import.meta.dir, '..', '..', 'docs', 'release.md'), 'utf-8')
+    const section = doc.slice(doc.indexOf('### Electron fuses'), doc.indexOf('## Supported systems'))
+    for (const [name, value] of Object.entries(config.electronFuses as Record<string, boolean>)) {
+      expect(section).toContain(`\`${name}: ${value}\``)
+    }
+  })
 })
 
 describe('the Electron version (DSK-17)', () => {

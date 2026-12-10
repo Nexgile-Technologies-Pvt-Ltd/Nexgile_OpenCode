@@ -1,0 +1,29 @@
+# gitleaks fingerprints of findings that are not secrets (OPS-05, #481; .gitleaks.toml says when to use this file).
+# Each line is commit:file:rule:line, with its reason on the comment above it. These are test values or
+# configuration words in commits from the 8 days before 2026-12-09, which the nightly scan's history window
+# (--since=8.days.ago) still reads; the files themselves no longer trip the scan (gitleaks:allow on the line, or
+# the literal moved, as the reasons say). Lines can go once their commit is more than 8 days old.
+
+# A made-up work item key (`itemKey: 'FB-123456789'`) in a test of the specs paths (SPC); gitleaks:allow since.
+f78077472a1d11a8527bdd3cb5c557dd4e860de5:apps/web/src/specs/__tests__/paths.test.ts:generic-api-key:40
+# A made-up signed-link token of the subprocessor list test (OPS-14); gitleaks:allow since.
+c0cb96d988741321bcbb114924b96d625b77d68a:apps/web/src/legal/__tests__/subprocessor-list.test.ts:generic-api-key:10
+# The key_algorithm value EC_prime256v1, a certificate's algorithm name, not a key; OPS-02 moved it to a local in 7e17ce8.
+7fddda8bee8fdce4e586421e23644f783ff3cc42:infra/tofu/modules/dns-tls/aws/main.tf:generic-api-key:58
+a2350bf56c6dc3052fd42909338dedf5c4355b20:infra/tofu/modules/dns-tls/aws/main.tf:generic-api-key:39
+# `password_type = "VAULT_SECRET"`, the name of where the password is read from, not a password; moved to a local in 7e17ce8.
+37a5d4614a185a8a261a473602e9e75af828a018:infra/tofu/modules/postgres/oci/tests/oci.tftest.hcl:hashicorp-tf-password:87
+37a5d4614a185a8a261a473602e9e75af828a018:infra/tofu/modules/postgres/oci/main.tf:hashicorp-tf-password:150
+# A made-up GitHub token shape that the spec checks must refuse (SAG); gitleaks:allow since.
+f69212e60bc7f2ec2bb6e6bade8640ab777e40dc:apps/platform-api/src/specs/checks/__tests__/runner.test.ts:github-pat:32
+# `apiKey: 'sk-test-12345678'` and `'sk-abcdefgh1234'`, made-up keys of the AI settings tests (WEB-06); gitleaks:allow since.
+414f0fc215d9eb8ecea206a559752065c8d37d69:apps/platform-api/src/modules/ai-settings/__tests__/validate.test.ts:generic-api-key:76
+414f0fc215d9eb8ecea206a559752065c8d37d69:packages/platform-client/test/ai-settings.test.ts:generic-api-key:24
+414f0fc215d9eb8ecea206a559752065c8d37d69:packages/platform-client/test/ai-settings.test.ts:generic-api-key:106
+414f0fc215d9eb8ecea206a559752065c8d37d69:packages/platform-client/test/ai-settings.test.ts:generic-api-key:140
+# `'sk-0123456789abcdefXYZ'` and a call that names getApiKey, in the credential-at-rest test of the runner (WEB-06); gitleaks:allow since.
+4144af6128417a22394ee33f535df524dfbceab7:apps/cloud-runner/src/__tests__/credential-at-rest.integration.test.ts:generic-api-key:91
+4144af6128417a22394ee33f535df524dfbceab7:apps/cloud-runner/src/__tests__/credential-at-rest.integration.test.ts:generic-api-key:186
+# This file's own line 11 in 9cf5b98 quoted that assignment in its comment, which the generic rule reads as a key; the
+# comment no longer quotes it.
+9cf5b98c2efe47b1b49b69739010c1cbfd08abe7:.gitleaksignore:generic-api-key:11

@@ -1,0 +1,152 @@
+/**
+ * WEB-15 step 9: the API token rules. Name and expiry checks, role-disabled scopes, the body sent, the list of one
+ * organisation sorted by expiry with "Expires soon", and the fake of PLT-14's routes the tests use.
+ */
+import { describe, expect, test } from 'bun:test'
+import { API_TOKEN_SCOPES, CreatePersonalTokenBody, type ApiToken } from '@nexgile/platform-client'
+import { createWebPlatformClient } from '../../shell/platform'
+import { fakeFetch, IDS } from '../../shell/__tests__/fake-fetch'
+import { fakeApiTokens } from '../tokens/__fixtures__/fake-api-tokens'
+import {
+  createTokenBody,
+  EXPIRY_DAY_CHOICES,
+  expiresInDays,
+  expiresSoon,
+  expiryDateBounds,
+  initialTokenForm,
+  loadMyTokens,
+  scopeAllowed,
+  scopeGroups,
+  tokenFormProblems,
+  tokensOf,
+  TOKEN_LIST_PAGES_MAX,
+  type TokenFormValues,
+} from '../tokens/token-form'
+
+const NOW = new Date(2026, 11, 1, 12, 0)
+
+describe('the form', () => {
+  test('starts empty with 90 days; offers 7, 30, 90, 180 and 366 days', () => {
+    expect(initialTokenForm()).toEqual({ name: '', scopes: [], expiry: { kind: 'days', days: 90 } })
+    expect([...EXPIRY_DAY_CHOICES]).toEqual([7, 30, 90, 180, 366])
+  })
+
+  test('name 1 to 80 characters (trimmed), at least one allowed scope, a valid expiry', () => {
+    expect(tokenFormProblems(initialTokenForm(), 'owner', NOW)).toEqual({ name: 'web.apiTokens.create.nameRequired', scopes: 'web.apiTokens.create.scopesRequired' })
+    expect(tokenFormProblems({ name: '   ', scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBe('web.apiTokens.create.nameRequired')
+    expect(tokenFormProblems({ name: 'x'.repeat(81), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBe('web.apiTokens.create.nameTooLong')
+    expect(tokenFormProblems({ name: ` ${'x'.repeat(80)} `, scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW)).toEqual({})
+    // A viewer's audit scope does not count as a scope
+    expect(tokenFormProblems({ name: 'CI', scopes: ['audit:read'], expiry: { kind: 'days', days: 30 } }, 'viewer', NOW).scopes).toBe('web.apiTokens.create.scopesRequired')
+  })
+
+  test('accented letters and emoji are names too, counted as PLT-14 counts them, so the page never sends a name it refuses', () => {
+    // The server's `.max(80)` counts code points (zod 4.6): 80 emoji (160 UTF-16 units) are a name, 81 are over on both sides
+    for (const name of ['Déploiement ünïcode', 'CI 🚀', '🔑'.repeat(40), '🔑'.repeat(41), '🔑'.repeat(80), '🔑'.repeat(81), 'é'.repeat(80), 'é'.repeat(81)]) {
+      const form: TokenFormValues = { name, scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }
+      const pageAccepts = tokenFormProblems(form, 'owner', NOW).name === undefined
+      const serverAccepts = CreatePersonalTokenBody.safeParse({ name, scopes: ['org:read'], expiresInDays: 30 }).success
+      // What the page sends is the name as typed (trimmed)
+      if (pageAccepts) expect(createTokenBody(form, 'owner', NOW)?.name).toBe(name)
+      expect({ name, pageAccepts }).toEqual({ name, pageAccepts: serverAccepts })
+    }
+    expect(tokenFormProblems({ name: '🔑'.repeat(80), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBeUndefined()
+    expect(tokenFormProblems({ name: '🔑'.repeat(81), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBe('web.apiTokens.create.nameTooLong')
+  })
+
+  test('a date from tomorrow to 366 days ahead; today, the past, day 367 or a made-up date are refused', () => {
+    const { min, max } = expiryDateBounds(NOW)
+    expect([min, max]).toEqual(['2026-12-02', '2027-12-02'])
+    expect(expiresInDays({ kind: 'date', date: '2026-12-02' }, NOW)).toBe(1)
+    expect(expiresInDays({ kind: 'date', date: '2027-12-02' }, NOW)).toBe(366)
+    expect(expiresInDays({ kind: 'date', date: '2027-12-03' }, NOW)).toBeNull()
+    expect(expiresInDays({ kind: 'date', date: '2026-12-01' }, NOW)).toBeNull()
+    expect(expiresInDays({ kind: 'date', date: '2026-02-30' }, NOW)).toBeNull()
+    expect(expiresInDays({ kind: 'date', date: '' }, NOW)).toBeNull()
+    expect(expiresInDays({ kind: 'days', days: 0 }, NOW)).toBeNull()
+    expect(tokenFormProblems({ name: 'CI', scopes: ['org:read'], expiry: { kind: 'date', date: '' } }, 'owner', NOW).expiry).toBe('web.apiTokens.create.expiryInvalid')
+  })
+
+  test('scopes above the role are disabled; the body keeps only allowed scopes, in PLT-14 order', () => {
+    const audit = API_TOKEN_SCOPES.find(s => s.scope === 'audit:read')!
+    expect(scopeAllowed(audit, 'admin')).toBe(true)
+    expect(scopeAllowed(audit, 'editor')).toBe(false)
+    expect(scopeAllowed(API_TOKEN_SCOPES.find(s => s.scope === 'workspaces:write')!, 'editor')).toBe(true)
+    expect(createTokenBody({ name: ' CI ', scopes: ['workspaces:read', 'audit:read', 'org:read'], expiry: { kind: 'days', days: 30 } }, 'editor', NOW)).toEqual({ name: 'CI', scopes: ['org:read', 'workspaces:read'], expiresInDays: 30 })
+    expect(createTokenBody(initialTokenForm(), 'owner', NOW)).toBeNull()
+  })
+
+  test('scope groups follow the areas, each scope once', () => {
+    const groups = scopeGroups()
+    expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs'])
+    expect(groups.flatMap(g => g.scopes).length).toBe(API_TOKEN_SCOPES.length)
+  })
+})
+
+const token = (overrides: Partial<ApiToken>): ApiToken => ({
+  id: '00000000-0000-4000-8000-000000000701',
+  orgId: IDS.acme,
+  kind: 'personal',
+  name: 'CI',
+  displayPrefix: 'ngp_AbCd',
+  scopes: ['org:read'],
+  role: null,
+  owner: { userId: IDS.user, displayName: 'Owner' },
+  createdBy: { userId: IDS.user, displayName: 'Owner' },
+  creatorIsMember: true,
+  createdAt: '2026-11-01T00:00:00.000Z',
+  expiresAt: '2026-12-30T00:00:00.000Z',
+  lastUsedAt: null,
+  state: 'active',
+  revokedAt: null,
+  revokedReason: null,
+  ...overrides,
+})
+
+describe('the list', () => {
+  test('one organisation, revoked ones left out, the soonest to expire first', () => {
+    const items = [
+      token({ id: '00000000-0000-4000-8000-000000000701', name: 'late', expiresAt: '2027-02-01T00:00:00.000Z' }),
+      token({ id: '00000000-0000-4000-8000-000000000702', name: 'soon', expiresAt: '2026-12-05T00:00:00.000Z' }),
+      token({ id: '00000000-0000-4000-8000-000000000703', name: 'gone', state: 'revoked' }),
+      token({ id: '00000000-0000-4000-8000-000000000704', name: 'other org', orgId: IDS.beta }),
+      token({ id: '00000000-0000-4000-8000-000000000705', name: 'old', state: 'expired', expiresAt: '2026-11-20T00:00:00.000Z' }),
+    ]
+    expect(tokensOf(items, IDS.acme).map(t => t.name)).toEqual(['old', 'soon', 'late'])
+  })
+
+  test('"Expires soon": an active token within 7 days', () => {
+    const now = new Date('2026-12-01T00:00:00.000Z')
+    expect(expiresSoon(token({ expiresAt: '2026-12-08T00:00:00.000Z' }), now)).toBe(true)
+    expect(expiresSoon(token({ expiresAt: '2026-12-08T00:00:01.000Z' }), now)).toBe(false)
+    expect(expiresSoon(token({ expiresAt: '2026-12-02T00:00:00.000Z', state: 'expired' }), now)).toBe(false)
+  })
+
+  test('loads every page, and stops after the page limit', async () => {
+    let pages = 0
+    const { fetch } = fakeFetch(() => {
+      pages++
+      return { status: 200, body: { items: [token({ id: `00000000-0000-4000-8000-${String(pages).padStart(12, '0')}` })], nextCursor: `c${pages}` } }
+    })
+    const c = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+    const all = await loadMyTokens(c)
+    expect(pages).toBe(TOKEN_LIST_PAGES_MAX)
+    expect(all).toHaveLength(TOKEN_LIST_PAGES_MAX)
+  })
+})
+
+describe('the fake of PLT-14 (__fixtures__/fake-api-tokens.ts)', () => {
+  test('makes 53-character ngp_ tokens, keeps 20 active a person and organisation, and refuses a repeated name', () => {
+    const fake = fakeApiTokens({ userId: IDS.user })
+    const create = (name: string, orgId: string = IDS.acme) => fake.handle({ method: 'POST', path: `/api/v1/orgs/${orgId}/me/api-tokens`, headers: {}, body: { name, scopes: ['org:read'], expiresInDays: 30 } })!
+    const first = create('CI')
+    expect(first.status).toBe(201)
+    expect((first.body as { token: string }).token).toMatch(/^ngp_[A-Za-z0-9_-]{49}$/)
+    expect((create('CI').body as { error: { details: unknown } }).error.details).toEqual({ reason: 'name_taken' })
+    for (let n = 2; n <= 20; n++) expect(create(`t${n}`).status).toBe(201)
+    expect((create('t21').body as { error: { details: unknown } }).error.details).toEqual({ reason: 'token_limit' })
+    expect(create('t21', IDS.beta).status).toBe(201)
+    expect(fake.handle({ method: 'POST', path: `/api/v1/orgs/${IDS.acme}/me/api-tokens`, headers: {}, body: { name: 'x', scopes: ['nope'] } })!.status).toBe(400)
+    expect(fakeApiTokens({ userId: IDS.user, reauth: true }).handle({ method: 'POST', path: `/api/v1/orgs/${IDS.acme}/me/api-tokens`, headers: {}, body: { name: 'x', scopes: ['org:read'] } })!.status).toBe(401)
+  })
+})

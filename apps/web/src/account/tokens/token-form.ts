@@ -1,0 +1,178 @@
+/**
+ * The API token dialogs' rules (WEB-15 step 9), apart from React so they can be tested alone; WEB-18's service
+ * tokens use them too.
+ *
+ * - Name: 1 to 80 characters (trimmed); unique among the person's active tokens there, which only the server knows
+ *   (409 `name_taken`).
+ * - Expiry: 7, 30, 90 (the default), 180 or 366 days, or a date from tomorrow up to 366 days ahead, sent as
+ *   `expiresInDays`.
+ * - Scopes: PLT-14's `API_TOKEN_SCOPES`, grouped by area; a scope above the person's role is shown disabled, since
+ *   the token would act with the intersection of both. At least one.
+ * - Each refusal has its words (`tokenProblem`), and the dialog keeps what was typed.
+ */
+import type { z } from 'zod'
+import { API_TOKEN_EXPIRY_DAYS, API_TOKEN_SCOPES, PERSONAL_TOKENS_MAX, type ApiToken, type ApiTokenScope, type ApiTokenScopeInfo, type CreatedApiToken, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { codeOf, invalidFields, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+
+export const TOKEN_NAME_MAX = 80
+export const EXPIRY_DAY_CHOICES = [7, 30, 90, 180, 366] as const
+export const DEFAULT_EXPIRY_DAYS = API_TOKEN_EXPIRY_DAYS.default
+/** Tokens that expire within this many days carry "Expires soon". */
+export const EXPIRES_SOON_DAYS = 7
+
+const DAY_MS = 86_400_000
+const ROLE_RANK: Readonly<Record<OrgRole, number>> = { viewer: 0, editor: 1, admin: 2, owner: 3 }
+
+/** A `201` answer: the token (shown once) and its row. */
+export type CreatedToken = z.infer<typeof CreatedApiToken>
+
+export type ExpiryChoice = { kind: 'days'; days: number } | { kind: 'date'; date: string }
+
+export interface TokenFormValues {
+  name: string
+  scopes: ApiTokenScope[]
+  expiry: ExpiryChoice
+}
+
+export function initialTokenForm(): TokenFormValues {
+  return { name: '', scopes: [], expiry: { kind: 'days', days: DEFAULT_EXPIRY_DAYS } }
+}
+
+/** Whether the role reaches the scope's lowest role. */
+export function scopeAllowed(info: Pick<ApiTokenScopeInfo, 'minRole'>, role: OrgRole): boolean {
+  return ROLE_RANK[role] >= ROLE_RANK[info.minRole]
+}
+
+/** The scopes by area, in PLT-14's order. */
+export function scopeGroups(scopes: readonly ApiTokenScopeInfo[] = API_TOKEN_SCOPES): Array<{ area: ApiTokenScopeInfo['area']; scopes: ApiTokenScopeInfo[] }> {
+  const groups: Array<{ area: ApiTokenScopeInfo['area']; scopes: ApiTokenScopeInfo[] }> = []
+  for (const info of scopes) {
+    const group = groups.find(g => g.area === info.area)
+    if (group) group.scopes.push(info)
+    else groups.push({ area: info.area, scopes: [info] })
+  }
+  return groups
+}
+
+function localDay(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function dayStart(day: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (!match) return null
+  const at = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return localDay(at) === day ? at.getTime() : null
+}
+
+/** The first and last day a date expiry may name (`min` and `max` of the date field). */
+export function expiryDateBounds(now: Date): { min: string; max: string } {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return { min: localDay(new Date(today.getTime() + 1.5 * DAY_MS)), max: localDay(new Date(today.getTime() + (API_TOKEN_EXPIRY_DAYS.max + 0.5) * DAY_MS)) }
+}
+
+/** The `expiresInDays` of a choice, or null for a date that is not one, in the past or too far ahead. */
+export function expiresInDays(choice: ExpiryChoice, now: Date): number | null {
+  if (choice.kind === 'days') return Number.isInteger(choice.days) && choice.days >= API_TOKEN_EXPIRY_DAYS.min && choice.days <= API_TOKEN_EXPIRY_DAYS.max ? choice.days : null
+  const at = dayStart(choice.date)
+  if (at === null) return null
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const days = Math.round((at - today) / DAY_MS)
+  return days >= API_TOKEN_EXPIRY_DAYS.min && days <= API_TOKEN_EXPIRY_DAYS.max ? days : null
+}
+
+export interface TokenFormProblems {
+  name?: string
+  scopes?: string
+  expiry?: string
+}
+
+/** What the dialog says before sending anything (en.json keys). */
+export function tokenFormProblems(values: TokenFormValues, role: OrgRole, now: Date): TokenFormProblems {
+  const problems: TokenFormProblems = {}
+  const name = values.name.trim()
+  if (!name) problems.name = 'web.apiTokens.create.nameRequired'
+  // Counted in code points, as the server's zod `.max(80)` counts them (zod 4.6), so an emoji is one, not two
+  else if ([...name].length > TOKEN_NAME_MAX) problems.name = 'web.apiTokens.create.nameTooLong'
+  const allowed = values.scopes.filter(scope => {
+    const info = API_TOKEN_SCOPES.find(s => s.scope === scope)
+    return info && scopeAllowed(info, role)
+  })
+  if (allowed.length === 0) problems.scopes = 'web.apiTokens.create.scopesRequired'
+  if (expiresInDays(values.expiry, now) === null) problems.expiry = 'web.apiTokens.create.expiryInvalid'
+  return problems
+}
+
+/** The body of `me.apiTokens.create` (and WEB-18's service token create, with its role). */
+export function createTokenBody(values: TokenFormValues, role: OrgRole, now: Date): { name: string; scopes: ApiTokenScope[]; expiresInDays: number } | null {
+  if (Object.keys(tokenFormProblems(values, role, now)).length > 0) return null
+  const scopes = API_TOKEN_SCOPES.filter(info => values.scopes.includes(info.scope) && scopeAllowed(info, role)).map(info => info.scope)
+  return { name: values.name.trim(), scopes, expiresInDays: expiresInDays(values.expiry, now)! }
+}
+
+export interface TokenProblem {
+  key: string
+  values?: Record<string, string | number>
+  /** The field it is about: the dialog shows it under that field (`role`: WEB-18's Role select, shown by the page). */
+  field?: 'name' | 'scopes' | 'expiry' | 'role'
+  /** The session sends the person to sign in again (`reauth_required`). */
+  reauth?: boolean
+  /** A plan limit (WEB-18's service tokens): the words get a link to the usage page. */
+  usageLink?: boolean
+}
+
+/** The words for a refused create or revoke (PLT-14 step 7). */
+export function tokenProblem(error: unknown): TokenProblem {
+  const code = codeOf(error)
+  const status = statusOf(error)
+  if (code === 'reauth_required') return { key: 'web.apiTokens.error.reauth', reauth: true }
+  if (code === 'conflict' || status === 409) {
+    const reason = reasonOf(error)
+    if (reason === 'token_limit') return { key: 'web.apiTokens.error.tokenLimit', values: { max: PERSONAL_TOKENS_MAX } }
+    if (reason === 'name_taken') return { key: 'web.apiTokens.error.nameTaken', field: 'name' }
+  }
+  if (code === 'validation_failed') {
+    const fields = invalidFields(error)
+    if (fields.includes('scopes')) return { key: 'web.apiTokens.error.scopeUnknown', field: 'scopes' }
+    if (fields.includes('name')) return { key: 'web.apiTokens.create.nameTooLong', field: 'name' }
+    if (fields.includes('expiresInDays')) return { key: 'web.apiTokens.create.expiryInvalid', field: 'expiry' }
+  }
+  if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
+  if (status === 403 || code === 'forbidden') return { key: 'web.apiTokens.error.notAllowed' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const requestId = requestIdOf(error)
+  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+}
+
+/** The tokens of one organisation the tab lists: not revoked, the soonest to expire first. */
+export function tokensOf(items: readonly ApiToken[], orgId: string): ApiToken[] {
+  return items.filter(token => token.orgId === orgId && token.state !== 'revoked').sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt) || a.name.localeCompare(b.name))
+}
+
+/** An active token that expires within 7 days. */
+export function expiresSoon(token: Pick<ApiToken, 'state' | 'expiresAt'>, now: Date): boolean {
+  if (token.state !== 'active') return false
+  const left = Date.parse(token.expiresAt) - now.getTime()
+  return left >= 0 && left <= EXPIRES_SOON_DAYS * DAY_MS
+}
+
+/** Pages of `me.apiTokens.list` read at most (100 tokens each). */
+export const TOKEN_LIST_PAGES_MAX = 20
+
+/** Every token of the person, in every organisation (`me.apiTokens.list`, page after page). */
+export async function loadMyTokens(client: Pick<PlatformClient, 'call'>): Promise<ApiToken[]> {
+  const items: ApiToken[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < TOKEN_LIST_PAGES_MAX; page++) {
+    const answer = await client.call('me.apiTokens.list', { query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    items.push(...answer.items)
+    if (!answer.nextCursor) break
+    cursor = answer.nextCursor
+  }
+  return items
+}
+
+/** "Revoke" (`DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId`). */
+export async function revokeMyToken(client: Pick<PlatformClient, 'call'>, token: Pick<ApiToken, 'orgId' | 'id'>): Promise<void> {
+  await client.call('me.apiTokens.revoke', { params: { orgId: token.orgId, tokenId: token.id } })
+}

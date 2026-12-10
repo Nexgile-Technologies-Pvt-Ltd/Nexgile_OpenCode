@@ -16,6 +16,16 @@ import { platformClient } from './support/platform.ts'
 import { stack } from './support/stack.ts'
 import { lastUserText } from '../../electron/e2e/support/fake-llm-server.ts'
 
+/**
+ * The fake model as this test process reaches it. `baseUrl` is the runner's address for it, which names
+ * `host.docker.internal` for runner containers (`NEXGILE_DEV_RUNNERS=provider`): that name is the host as a container
+ * sees it and does not resolve on a Linux host, so the harness's own calls use the host's address of the same server.
+ */
+const fromTests = (baseUrl: string): string => {
+  expect(baseUrl).toBe(stack.fakeLlmForRunner)
+  return `${stack.fakeLlm}/v1`
+}
+
 test.describe('the web suite harness @smoke', () => {
   test('the sign-in page loads with no console error and no serious axe violation', async ({ page }) => {
     await page.goto('/sign-in')
@@ -75,9 +85,9 @@ test.describe('the web suite harness @smoke', () => {
     expect(scripted.baseUrl).toBe(stack.fakeLlmForRunner)
     expect(scripted.model).toMatch(/^scripted-[0-9a-f]{8}$/)
     // An ordinary "OpenAI compatible" call to the stack's fake model, as a runner makes it
-    const models = (await (await fetch(`${scripted.baseUrl}/models`)).json()) as { data: Array<{ id: string }> }
+    const models = (await (await fetch(`${fromTests(scripted.baseUrl)}/models`)).json()) as { data: Array<{ id: string }> }
     expect(models.data.map(m => m.id)).toContain(scripted.model)
-    const response = await fetch(`${scripted.baseUrl}/chat/completions`, {
+    const response = await fetch(`${fromTests(scripted.baseUrl)}/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer any-key' },
       body: JSON.stringify({ model: scripted.model, stream: true, messages: [{ role: 'user', content: 'ping from the harness' }] }),
@@ -95,7 +105,7 @@ test.describe('the web suite harness @smoke', () => {
 
   test('a real model answers through the runner\'s fake model address, its key never logged @nightly', async ({ realModel, fakeModel }) => {
     expect(realModel.baseUrl).toBe(stack.fakeLlmForRunner)
-    const response = await fetch(`${realModel.baseUrl}/chat/completions`, {
+    const response = await fetch(`${fromTests(realModel.baseUrl)}/chat/completions`, {
       method: 'POST',
       // What a runner sends: any key, the stack's fake model address, the scripted id
       headers: { 'content-type': 'application/json', authorization: 'Bearer not-the-real-key' },
@@ -118,7 +128,7 @@ test.describe('the web suite harness @smoke', () => {
   test('the fake model\'s log holds this test\'s requests only', async ({ fakeModel }) => {
     expect(await fakeModel.requests()).toEqual([])
     const marker = `harness ${randomBytes(4).toString('hex')}`
-    const r = await fetch(`${fakeModel.baseUrl}/chat/completions`, {
+    const r = await fetch(`${fromTests(fakeModel.baseUrl)}/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model: fakeModel.model, messages: [{ role: 'user', content: marker }] }),
@@ -136,9 +146,13 @@ test.describe('the web suite harness @smoke', () => {
     expect(delivery.status).toBeGreaterThanOrEqual(200)
   })
 
-  test('the fake GitHub merges a pull request through SPC-12\'s route', async ({ fakeGithub }) => {
-    test.skip(true, 'POST /_dev/pulls/:owner/:repo/:number/merge comes with SPC-12 step 9 (#421)')
-    await fakeGithub.mergePullRequest('acme-dev/hello-world', 1)
+  test('the fake GitHub opens and merges a pull request through SPC-12\'s routes', async ({ fakeGithub }) => {
+    const head = `harness-${Date.now().toString(36)}`
+    const number = await fakeGithub.openPullRequest('acme-dev/hello-world', { title: 'Harness pull request', head })
+    await fakeGithub.mergePullRequest('acme-dev/hello-world', number)
+    const pr = (await fakeGithub.pullRequests('acme-dev/hello-world')).find(p => p.number === number)
+    expect(pr?.state).toBe('closed')
+    expect(pr?.head.ref).toBe(head)
   })
 
   test('axe runs under a policy without \'unsafe-eval\', with no bypassCSP', async ({ page, consoleGuard, cspGuard }) => {

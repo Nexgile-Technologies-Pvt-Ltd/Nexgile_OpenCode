@@ -44,7 +44,10 @@ export function SettingsCard({ children, className, divided = true }: SettingsCa
     >
       {divided && childArray.length > 1
         ? childArray.map((child, index) => (
-            <React.Fragment key={index}>
+            // Keyed by the child's own key (its place among the children, from toArray), not by its
+            // index among the rows shown: a row that appears or goes away above, such as the update
+            // channel once it has loaded, would otherwise remount every row under it
+            <React.Fragment key={React.isValidElement(child) && child.key != null ? child.key : index}>
               {index > 0 && <SettingsCardDivider />}
               {child}
             </React.Fragment>

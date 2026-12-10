@@ -44,6 +44,11 @@ export interface SessionRuntimeHooks {
   /** THR-23: whether the app is in front, and the RPC client of the window that has the focus. */
   threadsFocus?: () => { focused: boolean; clientId: string | null }
   /**
+   * HND-02: a work item thread changed (its state, PR, branch or stop reason; at most one every 2 s per thread). The
+   * cloud runner sends it to the platform as `work_item_thread.changed`; absent elsewhere (the desktop has none).
+   */
+  workItemThreadChanged?: (change: import('../../threads/work-item-events').WorkItemThreadChanged) => void
+  /**
    * Spec task runs (the Specs panel's Run all Tasks), for `spec_checkpoint`: whether a spec's tasks
    * are running, and starting a run (resolves with what started, throws why it did not).
    */

@@ -13,8 +13,8 @@ run "contracts_compose" {
     error_message = "The app host routes the API paths to the platform-api load balancer."
   }
   assert {
-    condition     = output.api_environment["NEXGILE_ENV"] == var.env && output.api_environment["DATABASE_URL_FILE"] == "/run/secrets/DATABASE_URL"
-    error_message = "platform-api gets NEXGILE_ENV and its secrets as files."
+    condition     = output.api_environment["NEXGILE_ENV"] == var.env && output.api_environment["DATABASE_URL_FILE"] == "/run/secrets/DATABASE_URL" && output.api_environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/INTERNAL_TLS_KEY"
+    error_message = "platform-api gets NEXGILE_ENV, its secrets as files, and the internal listener's certificate and key (D2)."
   }
   assert {
     condition     = tonumber(output.api_environment["PLATFORM_MAX_RUNNING_RUNNERS"]) >= 1
@@ -29,8 +29,16 @@ run "contracts_compose" {
     error_message = "The api-service never gets the migrator's credentials."
   }
   assert {
+    condition     = module.api.public_url == "https://api-origin.${var.domain}" && module.cdn_app.routes[0].origin_url == module.api.public_url
+    error_message = "The CDN reaches platform-api's load balancer by its origin host, which dns-tls certifies in the environment's region."
+  }
+  assert {
     condition     = output.deploy_subject == "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:${var.env}"
     error_message = "The deploy role trusts only this environment's jobs."
+  }
+  assert {
+    condition     = output.cluster_id == "nexgile-${var.env}" && module.runner_hosts.runner_settings.namespace == "nexgile-runners"
+    error_message = "One cluster per environment; the runners keep to their own namespace in it."
   }
   assert {
     condition     = length(output.nat_egress_ips) == length(var.zones) && length(output.budget_alerts) == 4

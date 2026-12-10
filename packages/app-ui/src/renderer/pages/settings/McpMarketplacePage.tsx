@@ -36,6 +36,7 @@ import { activeSessionIdAtom } from '@/atoms/sessions'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
+import { useRoleAllows } from '@/host'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type {
   CatalogListingEntry,
@@ -125,6 +126,8 @@ function scopeLabel(t: (key: string) => string, install: McpInstallSummary): str
 function useInstallActions(workspaceId: string, onChanged: () => void) {
   const { t } = useTranslation()
   const [busy, setBusy] = React.useState(false)
+  // Installing, updating and removing change every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
+  const mayChange = useRoleAllows('mcpConfig:marketplaceInstall')
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
     try {
@@ -154,7 +157,7 @@ function useInstallActions(workspaceId: string, onChanged: () => void) {
     }
     toast.success(t('mcpMarketplace.installed.uninstalled', { name: install.displayName }), { description: install.configPath })
   })
-  return { busy, run, update, uninstall }
+  return { busy, run, update, uninstall, mayChange }
 }
 
 function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChanged }: {
@@ -166,7 +169,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
 }) {
   const { t } = useTranslation()
   const entry = item.entry as McpCatalogEntry
-  const { busy, run, update, uninstall } = useInstallActions(workspaceId, onChanged)
+  const { busy, run, update, uninstall, mayChange } = useInstallActions(workspaceId, onChanged)
   const installs = item.mcpInstalls ?? []
   const outdated = installs.filter(i => i.updateAvailable)
   const state = installs.length === 0 && !item.installedAs ? 'available' : outdated.length > 0 ? 'update' : 'installed'
@@ -249,7 +252,9 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {busy && <Spinner className="text-sm" />}
-        {state === 'available' ? (
+        {!mayChange ? (
+          state !== 'available' && <span className="text-label-sm text-secondary">{t(installs.length === 0 ? 'settings.directory.added' : 'mcpMarketplace.state.installed')}</span>
+        ) : state === 'available' ? (
           <Button
             size="sm"
             variant="secondary"
@@ -293,7 +298,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
 function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem; workspaceId: string; onChanged: () => void }) {
   const { t } = useTranslation()
   const { install } = item
-  const { busy, update, uninstall } = useInstallActions(workspaceId, onChanged)
+  const { busy, update, uninstall, mayChange } = useInstallActions(workspaceId, onChanged)
   return (
     <div
       className={cn(settingsUI.cardPadding, 'flex items-start gap-3')}
@@ -332,14 +337,16 @@ function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {busy && <Spinner className="text-sm" />}
-        {install.updateAvailable && (
+        {install.updateAvailable && mayChange && (
           <Button size="sm" variant="secondary" disabled={busy} aria-label={t('mcpMarketplace.installed.updateNamed', { name: install.displayName })} onClick={() => void update([install])}>
             {t('mcpMarketplace.installed.update')}
           </Button>
         )}
-        <Button variant="ghost" size="sm" disabled={busy} aria-label={t('mcpMarketplace.installed.uninstallNamed', { name: install.displayName })} onClick={() => void uninstall(install)}>
-          {t('mcpMarketplace.installed.uninstall')}
-        </Button>
+        {mayChange && (
+          <Button variant="ghost" size="sm" disabled={busy} aria-label={t('mcpMarketplace.installed.uninstallNamed', { name: install.displayName })} onClick={() => void uninstall(install)}>
+            {t('mcpMarketplace.installed.uninstall')}
+          </Button>
+        )}
       </div>
     </div>
   )

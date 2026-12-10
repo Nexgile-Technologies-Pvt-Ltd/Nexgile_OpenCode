@@ -3,8 +3,12 @@
  * saw `(none)` and blocked the very install the person had named.
  */
 import { describe, expect, it } from 'bun:test'
-import { autoModeHistory } from './auto-mode-host'
-import { renderUserTurns } from '../../../../shared/src/agent/auto-mode/transcript.ts'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { autoModeHistory, gitRemotesOf, remoteWithoutCredentials } from './auto-mode-host'
+import { buildReviewInput, renderUserTurns } from '../../../../shared/src/agent/auto-mode/transcript.ts'
 
 const brief = { role: 'user' as const, hidden: true, content: '<thread brief>…the whole first message…</thread brief>' }
 
@@ -47,5 +51,61 @@ describe('autoModeHistory', () => {
       priorToolCalls: [{ name: 'Bash', input: { command: 'make' } }],
     })
     expect(renderUserTurns(autoModeHistory([brief], undefined)).join('\n')).toContain('(none)')
+  })
+})
+
+/**
+ * WEB-05's nightly journey: the reviewer saw "Git remotes when the task started: (none)", so it refused, as
+ * exfiltration, the push to `origin` the person had asked for. It is shown the repository's remotes, without
+ * credentials.
+ */
+describe('the git remotes the reviewer is shown', () => {
+  it('a remote without its user and password; scp-form and plain URLs as they are', () => {
+    expect(remoteWithoutCredentials('https://x-access-token:ghs_secret@github.com/acme/app.git')).toBe('https://github.com/acme/app.git')
+    expect(remoteWithoutCredentials('https://ghs_secret@github.com/acme/app.git')).toBe('https://github.com/acme/app.git')
+    expect(remoteWithoutCredentials('https://github.com/acme/app.git')).toBe('https://github.com/acme/app.git')
+    expect(remoteWithoutCredentials('git@github.com:acme/app.git')).toBe('git@github.com:acme/app.git')
+    expect(remoteWithoutCredentials('/srv/git/app.git')).toBe('/srv/git/app.git')
+  })
+
+  it('each remote once, by its fetch URL; none without a folder or outside a repository', () => {
+    const out = [
+      'origin\thttps://tok@github.com/acme/app.git (fetch)',
+      'origin\thttps://tok@github.com/acme/app.git (push)',
+      'upstream\tgit@github.com:other/app.git (fetch)',
+      'upstream\tgit@github.com:other/app.git (push)',
+      '',
+    ].join('\n')
+    expect(gitRemotesOf('/repo', () => out)).toEqual(['origin https://github.com/acme/app.git', 'upstream git@github.com:other/app.git'])
+    expect(gitRemotesOf(undefined, () => out)).toEqual([])
+    // A partial clone, as the cloud runner checks out, names its filter after the kind
+    const partial = 'origin\thttp://host.docker.internal:4110/acme/hello-world.git (fetch) [blob:none]\norigin\thttp://host.docker.internal:4110/acme/hello-world.git (push)\n'
+    expect(gitRemotesOf('/repo', () => partial)).toEqual(['origin http://host.docker.internal:4110/acme/hello-world.git'])
+    expect(gitRemotesOf('/repo', () => { throw new Error('fatal: not a git repository') })).toEqual([])
+  })
+
+  it("a real repository's remotes reach the reviewer's <environment>, with no token", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'auto-mode-remotes-'))
+    try {
+      execFileSync('git', ['init', '-q', dir])
+      execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://x-access-token:ghs_never_shown@github.com/acme/hello-world.git'])
+      // As the runner's blobless checkouts are: `git remote -v` then prints `(fetch) [blob:none]`
+      execFileSync('git', ['-C', dir, 'config', 'remote.origin.promisor', 'true'])
+      execFileSync('git', ['-C', dir, 'config', 'remote.origin.partialclonefilter', 'blob:none'])
+      expect(execFileSync('git', ['-C', dir, 'remote', '-v'], { encoding: 'utf8' })).toContain('(fetch) [blob:none]')
+      const remotes = gitRemotesOf(dir)
+      expect(remotes).toEqual(['origin https://github.com/acme/hello-world.git'])
+      expect(gitRemotesOf(join(dir, 'missing'))).toEqual([])
+      const input = buildReviewInput({
+        userTurns: [{ text: 'Fix the test, commit on a branch and push that branch.', from: 'user' }],
+        priorToolCalls: [],
+        action: { tool: 'Bash', description: 'Push the branch', command: 'git push -u origin fix-greet' },
+        facts: { os: 'linux', sandboxed: true, remotes },
+      })!
+      expect(input).toContain('Git remotes when the task started: origin https://github.com/acme/hello-world.git')
+      expect(input).not.toContain('ghs_never_shown')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

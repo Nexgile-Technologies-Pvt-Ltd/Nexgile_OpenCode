@@ -10,8 +10,12 @@
  * - Events are `{ id, type, verb, objectType, objectId, documentId?, at }`; pages listen for `document.changed`,
  *   `comment.changed`, `suggestion.changed`, `approval.changed`, `work_item.changed`, … An event that does not read as
  *   one is ignored.
+ * - The subscribers of one project on a page share one `EventSource` (SAG-09 follow-up). A spec page subscribed four
+ *   times (the page, approvals, comments, versions), and with the notifications stream and an agent chat's answer that
+ *   made six open requests to one host: Chrome's limit over HTTP/1.1, so the chat's Cancel was queued and never sent.
+ *   A subscriber that resumes from its own `lastEventId` keeps a stream of its own.
  */
-import { backoffDelay } from './provider.ts'
+import { backoffDelay } from './backoff.ts'
 
 /** One event of the project event stream (`SpecsProjectEvent` of `@nexgile/platform-client`). */
 export interface ProjectEvent {
@@ -82,10 +86,13 @@ export function projectEventsUrl(baseUrl: string, orgId: string, projectId: stri
   return lastEventId && EVENT_ID.test(lastEventId) ? `${path}?lastEventId=${lastEventId}` : path
 }
 
-/** Calls `onEvent` for every event of the project until `close()`. */
-export function subscribeProjectEvents(orgId: string, projectId: string, onEvent: (e: ProjectEvent) => void, opts: SubscribeProjectEventsOptions = {}): { close(): void } {
-  const ES = opts.EventSource ?? (globalThis as { EventSource?: EventSourceFactory }).EventSource
-  if (!ES) throw new Error('subscribeProjectEvents: no EventSource in this environment')
+/** One open stream and what it tells: the events and its status. */
+interface StreamListener {
+  onEvent(e: ProjectEvent): void
+  onStatus(s: ProjectEventsStatus): void
+}
+
+function openStream(ES: EventSourceFactory, orgId: string, projectId: string, opts: SubscribeProjectEventsOptions, to: StreamListener): { close(): void } {
   const min = opts.backoff?.minMs ?? 1000
   const max = opts.backoff?.maxMs ?? 30_000
   let lastId: string | null = opts.lastEventId ?? null
@@ -94,22 +101,21 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
   let attempt = 0
   let stopped = false
 
-  const status = (s: ProjectEventsStatus) => opts.onStatus?.(s)
   const connect = () => {
     timer = null
     if (stopped) return
-    status(attempt === 0 ? 'connecting' : 'reconnecting')
+    to.onStatus(attempt === 0 ? 'connecting' : 'reconnecting')
     const es = new ES(projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, lastId), { withCredentials: true })
     source = es
     es.onopen = () => {
       attempt = 0
-      status('open')
+      to.onStatus('open')
     }
     es.onmessage = (m) => {
       const e = parseProjectEvent(m.data)
       if (!e) return
       lastId = e.id
-      onEvent(e)
+      to.onEvent(e)
     }
     es.onerror = () => {
       if (stopped || source !== es) return
@@ -119,7 +125,7 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
         source = null
         timer = setTimeout(connect, backoffDelay(attempt++, min, max, opts.random))
       }
-      status('reconnecting')
+      to.onStatus('reconnecting')
     }
   }
   connect()
@@ -130,6 +136,91 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
       if (timer) clearTimeout(timer)
       source?.close()
       source = null
+    },
+  }
+}
+
+interface SharedStream {
+  listeners: Set<StreamListener>
+  status: ProjectEventsStatus
+  stream: { close(): void } | null
+}
+
+/** The shared streams, by EventSource class, then by URL (without `?lastEventId=`). */
+const shared = new WeakMap<EventSourceFactory, Map<string, SharedStream>>()
+
+/** Passes a call on to every listener, even when one of them throws (that error is thrown afterwards, on its own). */
+function tellEach(listeners: Iterable<StreamListener>, call: (l: StreamListener) => void): void {
+  for (const l of [...listeners]) {
+    try {
+      call(l)
+    } catch (err) {
+      queueMicrotask(() => {
+        throw err
+      })
+    }
+  }
+}
+
+/** How many open `EventSource`s the page's subscribers share (tests). */
+export function sharedProjectStreams(ES: EventSourceFactory): number {
+  return shared.get(ES)?.size ?? 0
+}
+
+/**
+ * Calls `onEvent` for every event of the project until `close()`. Subscribers of the same project share one
+ * `EventSource`, opened with the first one's options and closed with the last; a later one starts from the events that
+ * arrive after it subscribed, and hears the stream's status at once. One with `lastEventId` gets a stream of its own.
+ */
+export function subscribeProjectEvents(orgId: string, projectId: string, onEvent: (e: ProjectEvent) => void, opts: SubscribeProjectEventsOptions = {}): { close(): void } {
+  const ES = opts.EventSource ?? (globalThis as { EventSource?: EventSourceFactory }).EventSource
+  if (!ES) throw new Error('subscribeProjectEvents: no EventSource in this environment')
+  const status = (s: ProjectEventsStatus) => opts.onStatus?.(s)
+
+  if (opts.lastEventId !== undefined) {
+    const own = openStream(ES, orgId, projectId, opts, { onEvent, onStatus: status })
+    let closed = false
+    return {
+      close() {
+        if (closed) return
+        closed = true
+        own.close()
+        status('closed')
+      },
+    }
+  }
+
+  const key = projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, null)
+  let byUrl = shared.get(ES)
+  if (!byUrl) shared.set(ES, (byUrl = new Map()))
+  const me: StreamListener = { onEvent, onStatus: status }
+  let entry = byUrl.get(key)
+  if (entry) {
+    entry.listeners.add(me)
+    status(entry.status)
+  } else {
+    const made: SharedStream = { listeners: new Set([me]), status: 'connecting', stream: null }
+    entry = made
+    byUrl.set(key, made)
+    made.stream = openStream(ES, orgId, projectId, opts, {
+      onEvent: (e) => tellEach(made.listeners, (l) => l.onEvent(e)),
+      onStatus: (s) => {
+        made.status = s
+        tellEach(made.listeners, (l) => l.onStatus(s))
+      },
+    })
+  }
+  const mine = entry
+  let closed = false
+  return {
+    close() {
+      if (closed) return
+      closed = true
+      mine.listeners.delete(me)
+      if (mine.listeners.size === 0) {
+        mine.stream?.close()
+        if (byUrl.get(key) === mine) byUrl.delete(key)
+      }
       status('closed')
     },
   }

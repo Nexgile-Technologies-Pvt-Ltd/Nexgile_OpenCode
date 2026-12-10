@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
+import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as loadRaw, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
 
 /** RUN-09's folder in this checkout. */
 const SECURITY_DIR = resolve(import.meta.dir, '../../../infra/runner/security')
@@ -19,21 +19,38 @@ const BASE = {
   ...DB,
   PLATFORM_OIDC_CLIENT_ID: 'nexgile-web',
   PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
-  PLATFORM_ALLOW_LOCAL_KEYS: '1',
   PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
   PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
   PLATFORM_EMAIL_FROM: 'Nexgile <no-reply@example.com>',
   PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
   PLATFORM_MAX_RUNNING_RUNNERS: '100',
 }
-const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
+/** A KMS key ARN of the right form (PLT-20's aws-kms; nothing calls it here). */
+const TEST_KMS_ARN = 'arn:aws:kms:us-east-2:111111111111:key/1234abcd-12ab-34cd-56ef-1234567890ab'
+/**
+ * PLT-19: staging and production need NEXGILE_CLOUD. The tests of other sections run as `aws`: staging with the local
+ * key provider set explicitly, production with NEXGILE_CLOUD's aws-kms (PLT-20: production refuses local), without
+ * BASE's local master key. A test that sets the provider or the key itself wins.
+ */
+const STRICT_CLOUD = { NEXGILE_CLOUD: 'aws', PLATFORM_KEY_PROVIDER: 'local' }
+const PRODUCTION_CLOUD = { NEXGILE_CLOUD: 'aws', PLATFORM_KMS_KEY_ID: TEST_KMS_ARN }
+function withCloud<T extends Record<string, string | undefined>>(env: T): T {
+  if (env.NEXGILE_ENV === 'staging') return { ...STRICT_CLOUD, ...env }
+  if (env.NEXGILE_ENV !== 'production') return env
+  const out: Record<string, string | undefined> = { ...PRODUCTION_CLOUD, ...env }
+  if ((out.PLATFORM_KEY_PROVIDER ?? 'aws-kms') !== 'local' && out.PLATFORM_MASTER_KEY === TEST_MASTER_KEY) out.PLATFORM_MASTER_KEY = undefined
+  return out as T
+}
+/** The loader every section test uses (`loadRaw` for the NEXGILE_CLOUD tests themselves). */
+const load = (env: Record<string, string | undefined> = process.env) => loadRaw(withCloud(env))
+const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...withCloud(env) })
 
 const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 function problems(env: Record<string, string>, base: Record<string, string> = BASE): string[] {
   try {
-    load({ ...base, ...env })
+    load({ ...base, ...withCloud({ ...base, ...env }) })
   } catch (err) {
     expect(err).toBeInstanceOf(ConfigError)
     return [...(err as ConfigError).problems]
@@ -205,15 +222,15 @@ describe('database settings (PLT-02)', () => {
 
   test('defaults', () => {
     const c = loadConfig()
-    expect(c.database).toEqual({ url: DB.DATABASE_URL, systemUrl: DB.DATABASE_SYSTEM_URL, poolMax: 20, statementTimeoutMs: 15000, acquireTimeoutMs: 5000 })
+    expect(c.database).toEqual({ url: DB.DATABASE_URL, systemUrl: DB.DATABASE_SYSTEM_URL, poolMax: 20, statementTimeoutMs: 15000, acquireTimeoutMs: 5000, storageLimitBytes: null })
     expect(c.rateLimitStore).toBe('memory')
     expect(c.jobs).toEqual({ pollMs: 1000, concurrency: 8, lockSeconds: 300 })
     expect(loadConfig(prod).rateLimitStore).toBe('postgres')
   })
 
   test('values parse', () => {
-    const c = loadConfig({ DATABASE_POOL_MAX: '1', DATABASE_STATEMENT_TIMEOUT_MS: '500', DATABASE_ACQUIRE_TIMEOUT_MS: '250', PLATFORM_RATE_LIMIT_STORE: 'postgres', PLATFORM_JOBS_POLL_MS: '50', PLATFORM_JOBS_CONCURRENCY: '2', PLATFORM_JOBS_LOCK_SECONDS: '2' })
-    expect(c.database).toMatchObject({ poolMax: 1, statementTimeoutMs: 500, acquireTimeoutMs: 250 })
+    const c = loadConfig({ DATABASE_POOL_MAX: '1', DATABASE_STATEMENT_TIMEOUT_MS: '500', DATABASE_ACQUIRE_TIMEOUT_MS: '250', DATABASE_STORAGE_LIMIT_BYTES: '107374182400', PLATFORM_RATE_LIMIT_STORE: 'postgres', PLATFORM_JOBS_POLL_MS: '50', PLATFORM_JOBS_CONCURRENCY: '2', PLATFORM_JOBS_LOCK_SECONDS: '2' })
+    expect(c.database).toMatchObject({ poolMax: 1, statementTimeoutMs: 500, acquireTimeoutMs: 250, storageLimitBytes: 107374182400 })
     expect(c.rateLimitStore).toBe('postgres')
     expect(c.jobs).toEqual({ pollMs: 50, concurrency: 2, lockSeconds: 2 })
   })
@@ -265,6 +282,18 @@ describe('database settings (PLT-02)', () => {
     expect(loadConfig({ ...prod, PLATFORM_RATE_LIMIT_FACTOR: '1' }).rateLimitFactor).toBe(1)
   })
 
+  test('PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS (OPS-07): 0 by default, 0 to 400 days in development and test, refused in staging and production', () => {
+    expect(loadConfig().privacyClockOffsetDays).toBe(0)
+    expect(loadConfig({ PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '8' }).privacyClockOffsetDays).toBe(8)
+    expect(loadConfig({ NEXGILE_ENV: 'test', PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '91' }).privacyClockOffsetDays).toBe(91)
+    for (const bad of ['-1', '401', '1.5', 'week']) expect(problems({ PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: bad }).join('\n')).toContain('PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS')
+    expect(problems({ ...prod, PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '8' })).toContain(
+      'PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: must not be set in production (it moves the deletion and retention clock, for development and tests only)',
+    )
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '1' }).join('\n')).toContain('PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: must not be set in staging')
+    expect(loadConfig({ ...prod, PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '0' }).privacyClockOffsetDays).toBe(0)
+  })
+
   test('staging and production need the postgres rate-limit store', () => {
     expect(problems({ ...prod, PLATFORM_RATE_LIMIT_STORE: 'memory' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE: must be postgres in production')
     expect(problems({ PLATFORM_RATE_LIMIT_STORE: 'redis' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE')
@@ -306,6 +335,7 @@ describe('identity settings (PLT-03)', () => {
       sessionIdleDays: 7,
       sessionMaxDays: 30,
       allowedEmailDomains: [],
+      staffEmailDomains: [],
     })
   })
 
@@ -350,6 +380,12 @@ describe('identity settings (PLT-03)', () => {
     expect(problems({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: 'localhost' }).join('\n')).toContain('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS')
   })
 
+  test("OPS-10: the staff email domains are read the same way, and none are set by default", () => {
+    expect(loadConfig({ PLATFORM_STAFF_EMAIL_DOMAINS: ' Nexgile.test,@nexgile.test, ops.nexgile.test' }).identity.staffEmailDomains).toEqual(['nexgile.test', 'ops.nexgile.test'])
+    expect(loadConfig({}).identity.staffEmailDomains).toEqual([])
+    expect(problems({ PLATFORM_STAFF_EMAIL_DOMAINS: 'nexgile.test,staff' })).toContain('PLATFORM_STAFF_EMAIL_DOMAINS: "staff" is not a domain like example.com')
+  })
+
   test('the client secret can come from a file and never appears in redactedConfig', () => {
     const path = join(dir, 'oidc-secret')
     writeFileSync(path, 'oidc-client-secret-value\n')
@@ -387,41 +423,48 @@ describe('audit settings (PLT-10)', () => {
   })
 })
 
-describe('key settings (PLT-09)', () => {
+describe('key settings (PLT-09, PLT-20)', () => {
   const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
   const noKeys = (() => {
-    const { PLATFORM_MASTER_KEY: _k, PLATFORM_ALLOW_LOCAL_KEYS: _a, ...rest } = BASE
+    const { PLATFORM_MASTER_KEY: _k, ...rest } = BASE
     return rest
   })()
   const sixteen = Buffer.alloc(16, 7).toString('base64')
+  const localProd = { ...prod, PLATFORM_KEY_PROVIDER: 'local', PLATFORM_MASTER_KEY: TEST_MASTER_KEY }
 
-  test('production starts with a 32-byte key, the local provider and PLATFORM_ALLOW_LOCAL_KEYS=1', () => {
+  test('production starts with NEXGILE_CLOUD=aws\'s aws-kms and a key ARN, with no master key in the environment', () => {
     const c = loadConfig(prod)
-    expect(c.keys.provider).toBe('local')
-    expect(c.keys.allowLocalKeys).toBe(true)
-    expect(c.keys.masterKey.length).toBe(32)
+    expect(c.keys.provider).toBe('aws-kms')
+    expect(c.keys.kms).toMatchObject({ keyId: TEST_KMS_ARN, previousKeyIds: [], endpoint: null })
+    expect(c.keys.masterKey.length).toBe(0)
   })
 
-  test('production refuses no PLATFORM_MASTER_KEY, a 16-byte key, and local keys without PLATFORM_ALLOW_LOCAL_KEYS=1', () => {
-    expect(problems({ ...prod, PLATFORM_ALLOW_LOCAL_KEYS: '1' }, noKeys).join('\n')).toContain('PLATFORM_MASTER_KEY is required')
-    const short = problems({ ...prod, PLATFORM_MASTER_KEY: sixteen })
-    expect(short.join('\n')).toContain('PLATFORM_MASTER_KEY')
-    expect(short.join('\n')).not.toContain(sixteen)
-    for (const allow of [undefined, '0', 'false', 'no', 'off']) {
-      const env: Record<string, string> = { ...prod, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }
+  test('production refuses local whatever PLATFORM_ALLOW_LOCAL_KEYS says (PLT-20 step 4)', () => {
+    for (const allow of [undefined, '1', 'true', '0', 'false']) {
+      const env: Record<string, string> = { ...localProd }
       if (allow !== undefined) env.PLATFORM_ALLOW_LOCAL_KEYS = allow
-      const p = problems(env, noKeys).join('\n')
-      expect([allow, p]).toEqual([allow, expect.stringContaining('PLATFORM_ALLOW_LOCAL_KEYS')])
+      const p = problems(env).join('\n')
+      expect([allow, p]).toEqual([allow, expect.stringContaining("PLATFORM_KEY_PROVIDER: production refuses local")])
     }
   })
 
-  test('only production needs the deliberate opt-in (staging, development and test start without it)', () => {
-    expect(load({ ...noKeys, ...prod, NEXGILE_ENV: 'staging', PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.allowLocalKeys).toBe(false)
-    expect(load({ ...noKeys, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.allowLocalKeys).toBe(false)
+  test('local still needs a 32-byte PLATFORM_MASTER_KEY, never echoed (staging, development and test)', () => {
+    const staging = { ...prod, NEXGILE_ENV: 'staging', PLATFORM_KEY_PROVIDER: 'local' }
+    expect(problems(staging, noKeys).join('\n')).toContain('PLATFORM_MASTER_KEY is required')
+    const short = problems({ ...staging, PLATFORM_MASTER_KEY: sixteen })
+    expect(short.join('\n')).toContain('PLATFORM_MASTER_KEY')
+    expect(short.join('\n')).not.toContain(sixteen)
+    expect(load({ ...noKeys, ...staging, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys).toMatchObject({ provider: 'local', kms: null })
+    expect(load({ ...noKeys, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.provider).toBe('local')
+    // PLATFORM_ALLOW_LOCAL_KEYS is still accepted (deployments that set it keep starting) but changes nothing
+    expect(load({ ...noKeys, ...staging, PLATFORM_MASTER_KEY: TEST_MASTER_KEY, PLATFORM_ALLOW_LOCAL_KEYS: '1' }).keys.provider).toBe('local')
   })
 
-  test('any provider but local stops startup naming PLATFORM_KEY_PROVIDER, in every environment', () => {
-    for (const env of [{}, prod]) expect(problems({ ...env, PLATFORM_KEY_PROVIDER: 'gcp-kms' }).join('\n')).toContain('PLATFORM_KEY_PROVIDER')
+  test('an unknown provider stops startup naming PLATFORM_KEY_PROVIDER and the five providers, in every environment', () => {
+    for (const env of [{}, prod]) {
+      const p = problems({ ...env, PLATFORM_KEY_PROVIDER: 'vault-kms' }).join('\n')
+      expect(p).toContain('PLATFORM_KEY_PROVIDER: "vault-kms" is not a key provider (local, aws-kms, gcp-kms, azure-key-vault, oci-vault')
+    }
   })
 
   test('the platform secrets (built-in OAuth clients) are read, with _FILE, and only their names are shown', () => {
@@ -536,12 +579,15 @@ describe('runner settings (PLT-07)', () => {
       volumeRetentionDays: 7,
       otlpEndpoint: null,
       tlsCaFile: null,
+      runtimeClass: null,
+      pendingProvider: null,
       egressPrivateAllow: [],
       docker: {
         network: 'nexgile-runners',
         platformUrl: 'http://host.docker.internal:8081',
         bootstrapDir: resolve(process.cwd(), '.data/runner-bootstrap'),
         devGhCaFile: resolve(process.cwd(), '../../infra/.data/fake-github/tls/cert.pem'),
+        devGitLabCaFile: resolve(process.cwd(), '../../infra/.data/fake-gitlab/tls/cert.pem'),
         securityDir: SECURITY_DIR,
       },
     })
@@ -572,9 +618,10 @@ describe('runner settings (PLT-07)', () => {
       RUNNER_DOCKER_PLATFORM_URL: 'http://host.docker.internal:4101/',
       RUNNER_DOCKER_BOOTSTRAP_DIR: '/var/tmp/nexgile-bootstrap',
       RUNNER_DOCKER_DEV_GH_CA_FILE: 'certs/ca.pem',
+      RUNNER_DOCKER_DEV_GITLAB_CA_FILE: '/srv/fake-gitlab/cert.pem',
     })
     // An absolute path stays as it is; Windows puts the working drive in front (DSK-06)
-    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), securityDir: SECURITY_DIR })
+    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), devGitLabCaFile: resolve('/srv/fake-gitlab/cert.pem'), securityDir: SECURITY_DIR })
     expect(loadConfig({ PLATFORM_INTERNAL_PORT: '4101' }).runners.docker.platformUrl).toBe('http://host.docker.internal:4101')
     for (const [name, value, message] of [
       ['RUNNER_DOCKER_NETWORK', '-runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
@@ -585,6 +632,7 @@ describe('runner settings (PLT-07)', () => {
       ['RUNNER_DOCKER_PLATFORM_URL', 'http://host.docker.internal:8081/?a=1', 'RUNNER_DOCKER_PLATFORM_URL: must not contain a user name, password, query'],
       ['RUNNER_DOCKER_BOOTSTRAP_DIR', '/tmp/a,b', 'RUNNER_DOCKER_BOOTSTRAP_DIR: must not contain a comma'],
       ['RUNNER_DOCKER_DEV_GH_CA_FILE', '/tmp/ca,readonly=false.pem', 'RUNNER_DOCKER_DEV_GH_CA_FILE: must not contain a comma'],
+      ['RUNNER_DOCKER_DEV_GITLAB_CA_FILE', '/tmp/ca,readonly=false.pem', 'RUNNER_DOCKER_DEV_GITLAB_CA_FILE: must not contain a comma'],
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(message)])
     }
@@ -798,7 +846,7 @@ describe('internal listener transport (PLT-15 step 9)', () => {
 
 describe('the specs limits (SPC-01)', () => {
   test('defaults, overrides, the startup line, and out-of-range values stop startup naming the variable', () => {
-    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200 })
+    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200, maxPendingSuggestions: 500 })
     const c = loadConfig({
       SPECS_MAX_PROJECTS_PER_ORG: '3',
       SPECS_MAX_MEMBERS_PER_PROJECT: '4',
@@ -806,9 +854,10 @@ describe('the specs limits (SPC-01)', () => {
       SPECS_MAX_DOCUMENTS_PER_PROJECT: '6',
       SPECS_MAX_DOCUMENT_BYTES: '1024',
       SPECS_MAX_TITLE_CHARS: '1',
+      SPECS_MAX_PENDING_SUGGESTIONS: '7',
     })
-    expect(c.specs).toEqual({ maxProjectsPerOrg: 3, maxMembersPerProject: 4, maxSpecsPerProject: 5, maxDocumentsPerProject: 6, maxDocumentBytes: 1024, maxTitleChars: 1 })
-    expect(redactedConfig(c)).toMatchObject({ specs_max_projects_per_org: 3, specs_max_members_per_project: 4, specs_max_specs_per_project: 5, specs_max_documents_per_project: 6, specs_max_document_bytes: 1024, specs_max_title_chars: 1 })
+    expect(c.specs).toEqual({ maxProjectsPerOrg: 3, maxMembersPerProject: 4, maxSpecsPerProject: 5, maxDocumentsPerProject: 6, maxDocumentBytes: 1024, maxTitleChars: 1, maxPendingSuggestions: 7 })
+    expect(redactedConfig(c)).toMatchObject({ specs_max_projects_per_org: 3, specs_max_members_per_project: 4, specs_max_specs_per_project: 5, specs_max_documents_per_project: 6, specs_max_document_bytes: 1024, specs_max_title_chars: 1, specs_max_pending_suggestions: 7 })
     for (const [name, value] of [
       ['SPECS_MAX_PROJECTS_PER_ORG', '0'],
       ['SPECS_MAX_PROJECTS_PER_ORG', '100001'],
@@ -818,6 +867,8 @@ describe('the specs limits (SPC-01)', () => {
       ['SPECS_MAX_DOCUMENT_BYTES', '1023'],
       ['SPECS_MAX_DOCUMENT_BYTES', '524289'],
       ['SPECS_MAX_TITLE_CHARS', '201'],
+      ['SPECS_MAX_PENDING_SUGGESTIONS', '0'],
+      ['SPECS_MAX_PENDING_SUGGESTIONS', '501'],
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
     }
@@ -839,12 +890,12 @@ describe('object storage settings (PLT-17)', () => {
   })
 
   test('production refuses the fs and memory drivers and an http: endpoint, naming the variable', () => {
-    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
-    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'memory' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3, gcs or azure-blob in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'memory' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3, gcs or azure-blob in production')
     expect(problems({ ...prod, OBJECT_STORAGE_ENDPOINT: 'http://s3.internal:9000' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be https in production')
     expect(problems({ ...prod, OBJECT_STORAGE_PUBLIC_ENDPOINT: 'http://s3.example.com' }).join('\n')).toContain('OBJECT_STORAGE_PUBLIC_ENDPOINT: must be https in production')
     expect(problems({ ...prod, OBJECT_STORAGE_REPLICA_BUCKET: 'nexgile-replica', OBJECT_STORAGE_REPLICA_ENDPOINT: 'http://replica.internal' }).join('\n')).toContain('OBJECT_STORAGE_REPLICA_ENDPOINT: must be https in production')
-    expect(problems({ NEXGILE_ENV: 'staging', OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in staging')
+    expect(problems({ NEXGILE_ENV: 'staging', OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3, gcs or azure-blob in staging')
     // s3 over https is accepted in production (with the rest of a production configuration).
     let left: string[] = []
     try {
@@ -880,6 +931,69 @@ describe('object storage settings (PLT-17)', () => {
     expect(shown).toContain('"object_storage_access":"static"')
     expect(shown).not.toContain('secret-from-file-value')
     expect(shown).not.toContain('AKIDFROMFILE')
+  })
+
+  test('gcs (PLT-19): accepted in production; workload identity only (no static key, no replica); its own settings', () => {
+    let left: string[] = []
+    try {
+      load({ ...BASE, ...prod, NEXGILE_CLOUD: 'gcp', OBJECT_STORAGE_BUCKET: 'acme-objects', OBJECT_STORAGE_EXPORTS_BUCKET: 'acme-exports', OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'platform-api@acme-prod.iam.gserviceaccount.com' })
+    } catch (err) {
+      left = [...(err as ConfigError).problems]
+    }
+    expect(left.join('\n')).not.toContain('OBJECT_STORAGE')
+    const c = loadConfig({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'platform-api@acme.iam.gserviceaccount.com', GCE_METADATA_HOST: '169.254.169.254:80' })
+    expect(c.storage).toMatchObject({ driver: 'gcs', endpoint: null, gcs: { serviceAccount: 'platform-api@acme.iam.gserviceaccount.com', iamEndpoint: null, metadataHost: '169.254.169.254:80' } })
+    expect(loadConfig({ OBJECT_STORAGE_DRIVER: 'gcs' }).storage.gcs).toEqual({ serviceAccount: null, iamEndpoint: null, metadataHost: null })
+    expect(loadConfig({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_IAM_ENDPOINT: 'http://127.0.0.1:8085/' }).storage.gcs.iamEndpoint).toBe('http://127.0.0.1:8085')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_IAM_ENDPOINT: 'http://iam.internal' }).join('\n')).toContain('OBJECT_STORAGE_GCS_IAM_ENDPOINT: must be https in production')
+    expect(problems({ OBJECT_STORAGE_GCS_IAM_ENDPOINT: 'https://iamcredentials.googleapis.com' })).toEqual(['OBJECT_STORAGE_GCS_IAM_ENDPOINT: only the gcs driver reads it (OBJECT_STORAGE_DRIVER is s3)'])
+    expect(redactedConfig(c)).toMatchObject({ object_storage_driver: 'gcs', object_storage_access: 'workload_identity' })
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_ACCESS_KEY_ID: 'GOOG1EXAMPLE', OBJECT_STORAGE_SECRET_ACCESS_KEY: 'hmac-value' })).toEqual([
+      "OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the gcs driver uses workload identity (the metadata server's token), never a static key; unset them",
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_REPLICA_BUCKET: 'acme-replica' })).toEqual(['OBJECT_STORAGE_REPLICA_BUCKET: the gcs driver has no replica bucket (a dual-region bucket keeps the second copy); unset it'])
+    expect(problems({ OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'platform-api@acme.iam.gserviceaccount.com' })).toEqual(['OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: only the gcs driver reads it (OBJECT_STORAGE_DRIVER is s3)'])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'not an email' }).join('\n')).toContain('OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: must be a service account email')
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', GCE_METADATA_HOST: 'http://metadata' }).join('\n')).toContain('GCE_METADATA_HOST: must be a host or host:port')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_ENDPOINT: 'http://gcs.internal' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be https in production')
+  })
+
+  test('azure-blob (PLT-19): accepted in production; Entra Workload ID only (no account key, no replica); its own settings', () => {
+    const identity = { AZURE_TENANT_ID: '7f3c1b8e-0d4a-4c2e-9a51-3e6b2f0c9d11', AZURE_CLIENT_ID: '2b9e4f60-71ac-4d3b-8e05-c4a1d7f2e6b3', AZURE_FEDERATED_TOKEN_FILE: '/var/run/secrets/azure/tokens/azure-identity-token' }
+    const resourceId = '/subscriptions/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0/resourceGroups/nexgile-prod/providers/Microsoft.Storage/storageAccounts/acmeobjects'
+    let left: string[] = []
+    try {
+      load({ ...BASE, ...prod, NEXGILE_CLOUD: 'azure', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_AZURE_RESOURCE_ID: resourceId, OBJECT_STORAGE_BUCKET: 'objects', OBJECT_STORAGE_EXPORTS_BUCKET: 'exports' })
+    } catch (err) {
+      left = [...(err as ConfigError).problems]
+    }
+    expect(left.join('\n')).not.toMatch(/OBJECT_STORAGE|AZURE_/)
+    const c = loadConfig({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_AZURE_RESOURCE_ID: resourceId, AZURE_AUTHORITY_HOST: 'https://login.microsoftonline.com/' })
+    expect(c.storage).toMatchObject({ driver: 'azure-blob', endpoint: null, gcs: { serviceAccount: null }, azure: { account: 'acmeobjects', resourceId, armEndpoint: null, ...{ tenantId: identity.AZURE_TENANT_ID, clientId: identity.AZURE_CLIENT_ID, federatedTokenFile: identity.AZURE_FEDERATED_TOKEN_FILE }, authorityHost: 'https://login.microsoftonline.com' } })
+    expect(loadConfig({}).storage.azure).toBeNull()
+    expect(redactedConfig(c)).toMatchObject({ object_storage_driver: 'azure-blob', object_storage_access: 'workload_identity' })
+    // what AKS workload identity sets is required; the account too
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob' })).toEqual([
+      'OBJECT_STORAGE_AZURE_ACCOUNT, AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_FEDERATED_TOKEN_FILE: required by the azure-blob driver (the storage account, and the workload identity AKS sets in a pod labelled azure.workload.identity/use=true)',
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_ACCESS_KEY_ID: 'acmeobjects', OBJECT_STORAGE_SECRET_ACCESS_KEY: 'account-key-value' })).toEqual([
+      'OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the azure-blob driver uses Entra Workload ID, never an account key; unset them',
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_REPLICA_BUCKET: 'replica' })).toEqual([
+      'OBJECT_STORAGE_REPLICA_BUCKET: the azure-blob driver has no replica bucket (geo-redundant storage keeps the second copy); unset it',
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'otheraccount', OBJECT_STORAGE_AZURE_RESOURCE_ID: resourceId })).toEqual([
+      'OBJECT_STORAGE_AZURE_RESOURCE_ID: must name the storage account OBJECT_STORAGE_AZURE_ACCOUNT names (otheraccount)',
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'Acme_Objects' }).join('\n')).toContain('OBJECT_STORAGE_AZURE_ACCOUNT: must be a storage account name')
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_AZURE_RESOURCE_ID: '/subscriptions/x/acmeobjects' }).join('\n')).toContain('OBJECT_STORAGE_AZURE_RESOURCE_ID: must be /subscriptions/')
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, AZURE_TENANT_ID: 'contoso.onmicrosoft.com', OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects' }).join('\n')).toContain('AZURE_TENANT_ID: must be a tenant id (a GUID)')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', AZURE_AUTHORITY_HOST: 'http://login.internal/' }).join('\n')).toContain('AZURE_AUTHORITY_HOST: must be https in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_AZURE_ARM_ENDPOINT: 'http://arm.internal' }).join('\n')).toContain('OBJECT_STORAGE_AZURE_ARM_ENDPOINT: must be https in production')
+    // only the azure-blob driver reads its OBJECT_STORAGE_AZURE_* settings; AKS's AZURE_* variables may be there for others
+    expect(problems({ OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects' })).toEqual(['OBJECT_STORAGE_AZURE_ACCOUNT: only the azure-blob driver reads it (OBJECT_STORAGE_DRIVER is s3)'])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_AZURE_RESOURCE_ID: resourceId })).toEqual(['OBJECT_STORAGE_AZURE_RESOURCE_ID: only the azure-blob driver reads it (OBJECT_STORAGE_DRIVER is gcs)'])
+    expect(loadConfig({ ...identity }).storage).toMatchObject({ driver: 's3', azure: null })
   })
 })
 
@@ -1014,5 +1128,97 @@ describe('private Git hosts (PLT-06)', () => {
       expect(problems({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: bad }).join('\n')).toContain(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${bad}" is not a CIDR`)
     }
     expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
+  })
+})
+
+describe('NEXGILE_CLOUD (PLT-19)', () => {
+  // D2's table, written out here rather than read from CLOUD_DEFAULTS, so a wrong cell in config.ts fails.
+  // `pending` cells name a provider that is not built yet: the runner provider stays unset, a key provider stops
+  // startup naming the issue that builds it. Every storage driver of the table is built (azure-blob since PLT-19 M3).
+  const TABLE = {
+    aws: { runner: { pending: 'kubernetes' }, runtime: 'isolated-sandbox', storage: 's3', keys: 'aws-kms' },
+    gcp: { runner: { pending: 'kubernetes' }, runtime: 'microvm', storage: 'gcs', keys: 'gcp-kms' },
+    azure: { runner: { pending: 'kubernetes' }, runtime: 'kata-vm-isolation', storage: 'azure-blob', keys: 'azure-key-vault' },
+    oci: { runner: { pending: 'kubernetes' }, runtime: 'kata', storage: 's3', keys: 'oci-vault' },
+    local: { runner: 'docker', runtime: null, storage: 's3', keys: 'local' },
+  } as const
+  const raw = (env: Record<string, string>) => loadRaw({ ...BASE, ...env })
+  const rawProblems = (env: Record<string, string>) => {
+    try {
+      raw(env)
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError)
+      return [...(err as ConfigError).problems]
+    }
+    return []
+  }
+
+  for (const [cloud, row] of Object.entries(TABLE)) {
+    test(`${cloud}: each default of the table, and each explicit setting wins`, () => {
+      // what the cloud's key provider needs (PLT-20): its key id (and OCI Vault's crypto endpoint), and no local master key
+      const kmsNeeds: Record<string, Record<string, string>> = {
+        aws: { PLATFORM_KMS_KEY_ID: TEST_KMS_ARN },
+        gcp: { PLATFORM_KMS_KEY_ID: 'projects/nexgile-test/locations/us-central1/keyRings/nexgile-test/cryptoKeys/workspace-secrets' },
+        azure: { PLATFORM_KMS_KEY_ID: 'https://nexgile-test-ab12c.vault.azure.net/keys/workspace-secrets' },
+        oci: { PLATFORM_KMS_KEY_ID: 'ocid1.key.oc1.iad.abcdefghijkl.abuwcljrsxyz0123456789', PLATFORM_KMS_ENDPOINT: 'https://abcdefghijkl-crypto.kms.us-ashburn-1.oraclecloud.com' },
+        local: {},
+      }
+      const explicitKeys: Record<string, string> = cloud === 'local' ? {} : { PLATFORM_MASTER_KEY: '', ...kmsNeeds[cloud] }
+      // what the cloud's own driver needs (azure-blob: the account and AKS's workload identity variables)
+      const identity: Record<string, string> = cloud === 'azure' ? { AZURE_TENANT_ID: '7f3c1b8e-0d4a-4c2e-9a51-3e6b2f0c9d11', AZURE_CLIENT_ID: '2b9e4f60-71ac-4d3b-8e05-c4a1d7f2e6b3', AZURE_FEDERATED_TOKEN_FILE: '/var/run/secrets/azure/tokens/azure-identity-token' } : {}
+      const driverNeeds: Record<string, string> = cloud === 'azure' ? { ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'nexgiletest' } : {}
+      const explicitStorage: Record<string, string> = driverNeeds
+      const c = raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...explicitStorage })
+      expect(c.cloud).toBe(cloud as never)
+      // RUNNER_PROVIDER
+      if (typeof row.runner === 'string') expect([c.runners.provider, c.runners.pendingProvider]).toEqual([row.runner as never, null])
+      else expect([c.runners.provider, c.runners.pendingProvider]).toEqual([null, row.runner.pending])
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...explicitStorage, RUNNER_PROVIDER: 'fake' }).runners).toMatchObject({ provider: 'fake', pendingProvider: null })
+      // RUNNER_K8S_RUNTIME_CLASS
+      expect(c.runners.runtimeClass).toBe(row.runtime)
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...explicitStorage, RUNNER_K8S_RUNTIME_CLASS: 'gvisor' }).runners.runtimeClass).toBe('gvisor')
+      // OBJECT_STORAGE_DRIVER (every cloud's driver is built since PLT-19's azure-blob)
+      expect(c.storage.driver).toBe(row.storage as never)
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...identity, OBJECT_STORAGE_DRIVER: 'memory' }).storage.driver).toBe('memory')
+      // PLATFORM_KEY_PROVIDER (every cloud's KMS is built since PLT-20); an explicit local wins
+      expect(c.keys.provider).toBe(row.keys as never)
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitStorage, PLATFORM_KEY_PROVIDER: 'local' }).keys.provider).toBe('local')
+      if (cloud !== 'local') {
+        expect(c.keys.kms?.keyId).toBe(kmsNeeds[cloud]?.PLATFORM_KMS_KEY_ID as string)
+        // the cloud's KMS needs its key id: without one, startup names the variable and the form it takes
+        expect(rawProblems({ NEXGILE_CLOUD: cloud, ...explicitStorage, PLATFORM_MASTER_KEY: '' }).join('\n')).toContain(`PLATFORM_KMS_KEY_ID: required with PLATFORM_KEY_PROVIDER=${row.keys}`)
+      }
+    })
+  }
+
+  test('unset: no cloud, and every default stays as before PLT-19 (Docker and s3 in development, the fake and fs in test)', () => {
+    const dev = raw({})
+    expect([dev.cloud, dev.runners.provider, dev.runners.pendingProvider, dev.runners.runtimeClass, dev.storage.driver, dev.keys.provider]).toEqual([null, 'docker', null, null, 's3', 'local'])
+    const t = raw({ NEXGILE_ENV: 'test' })
+    expect([t.cloud, t.runners.provider, t.storage.driver]).toEqual([null, 'fake', 'fs'])
+  })
+
+  test('staging and production: required, local refused, anything else not a cloud; aws starts with aws-kms', () => {
+    const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_MASTER_KEY: '', PLATFORM_KMS_KEY_ID: TEST_KMS_ARN }
+    for (const env of ['staging', 'production']) {
+      expect(rawProblems({ ...prod, NEXGILE_ENV: env })).toContain(
+        `NEXGILE_CLOUD: required in ${env} (aws, gcp, azure or oci: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`,
+      )
+      expect(rawProblems({ ...prod, NEXGILE_ENV: env, NEXGILE_CLOUD: 'local' })).toContain(`NEXGILE_CLOUD: local is for development and test only, not ${env}`)
+    }
+    expect(rawProblems({ NEXGILE_CLOUD: 'ibm' })).toEqual(['NEXGILE_CLOUD: "ibm" is not one of aws, gcp, azure, oci, local'])
+    const c = raw({ ...prod, NEXGILE_CLOUD: 'aws' })
+    expect([c.cloud, c.runners.provider, c.runners.pendingProvider, c.runners.runtimeClass, c.storage.driver, c.keys.provider]).toEqual(['aws', null, 'kubernetes', 'isolated-sandbox', 's3', 'aws-kms'])
+    // the startup line says which cloud and what is pending, and names the KMS key
+    expect(redactedConfig(c)).toMatchObject({ cloud: 'aws', runner_provider: null, runner_provider_pending: 'kubernetes', runner_runtime_class: 'isolated-sandbox', object_storage_driver: 's3', kek_provider: 'aws-kms', master_kek_id: TEST_KMS_ARN })
+    // a set value is checked as before: docker is still refused in production, whatever the cloud
+    expect(rawProblems({ ...prod, NEXGILE_CLOUD: 'aws', RUNNER_PROVIDER: 'docker' }).join('\n')).toContain('RUNNER_PROVIDER: docker is for development and test only')
+  })
+
+  test('RUNNER_K8S_RUNTIME_CLASS is a Kubernetes name', () => {
+    expect(raw({ RUNNER_K8S_RUNTIME_CLASS: 'kata-vm-isolation' }).runners.runtimeClass).toBe('kata-vm-isolation')
+    for (const bad of ['Kata', 'kata_vm', '-kata', 'a'.repeat(64)]) {
+      expect(rawProblems({ RUNNER_K8S_RUNTIME_CLASS: bad }).join('\n')).toContain('RUNNER_K8S_RUNTIME_CLASS: ')
+    }
   })
 })

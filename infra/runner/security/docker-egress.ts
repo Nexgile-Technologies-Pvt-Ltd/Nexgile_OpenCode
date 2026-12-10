@@ -13,6 +13,11 @@
  * Docker publishes no port of a container that is only on an `--internal` network (checked on Docker
  * Engine 29.9.3: `docker inspect` shows `"9100/tcp": null`), so the runner's RPC and health ports are
  * published on the gateway instead (`publish`) and relayed to the runner by name.
+ *
+ * The gateway resolves names through Docker's resolver, which asks the host's servers. When `externalNetwork`
+ * carries the label `nexgile.egress.dns=<IPv4 address>`, Docker asks that server instead (`--dns`): the
+ * break-out suite's resolver, which logs every query, when the suite runs against the local stack
+ * (`BREAKOUT_TARGET=stack`, README "The break-out suite").
  */
 export interface WorkspaceEgress {
   /** The internal network to start the runner on: `dockerRunArgs({ seccompFile, network })` */
@@ -40,7 +45,8 @@ export interface StartWorkspaceEgressOptions {
   platformUrl: string
   /**
    * The ports PLT-07 would have published on the runner (its RPC and health ports), published on the gateway
-   * and relayed to `runnerHost` (the runner container's name on the internal network).
+   * and relayed to `runnerHost` (the runner container's name on the internal network). A `hostPort` of 0 lets
+   * Docker pick a free host port (platform-api's wiring does that); `workspaceEgressPorts` reads which one.
    */
   publish?: { runnerHost: string; ports: Array<{ hostPort: number; runnerPort: number }>; bindAddress?: string }
   /** How long to wait for the gateway to listen (default 30 s) */
@@ -75,6 +81,8 @@ export const GATEWAY_RUN_ARGS: readonly string[] = [
 
 const LABEL = 'nexgile.egress.workspace'
 const WORKSPACE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/
+/** The label of `externalNetwork` that names the DNS server the gateway asks (an IPv4 address) */
+export const DNS_LABEL = 'nexgile.egress.dns'
 
 export class DockerEgressError extends Error {
   constructor(message: string) {
@@ -102,6 +110,21 @@ async function mustDocker(args: string[], what: string): Promise<string> {
 export function gatewayName(workspaceId: string): string {
   if (!WORKSPACE_ID.test(workspaceId)) throw new DockerEgressError(`workspace id ${JSON.stringify(workspaceId)} cannot name a Docker network`)
   return `${GATEWAY_PREFIX}${workspaceId}`
+}
+
+/**
+ * The DNS server `externalNetwork`'s `nexgile.egress.dns` label names (`docker network inspect`'s `.Labels` value),
+ * or null without one. Anything but a dotted IPv4 address stops the start: Docker would refuse it, or a name would
+ * need a resolver to find the resolver.
+ */
+export function gatewayDns(label: string | undefined): string | null {
+  const value = (label ?? '').trim()
+  if (!value) return null
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(value)
+  if (!m || m.slice(1).some(part => Number(part) > 255 || (part.length > 1 && part.startsWith('0')))) {
+    throw new DockerEgressError(`the network's ${DNS_LABEL} label must be an IPv4 address, not ${JSON.stringify(value.slice(0, 80))}`)
+  }
+  return value
 }
 
 /** `host:port` of platformUrl, for the gateway's allow-list */
@@ -156,6 +179,38 @@ async function waitListening(name: string, since: string, timeoutMs: number): Pr
   }
 }
 
+/** The gateway's own variables: a gateway is reused only when each has the value it would be created with */
+const GATEWAY_ENV_KEYS = ['NEXGILE_ENV', 'NEXGILE_EGRESS_ALLOWED_DOMAINS', 'NEXGILE_EGRESS_WORKSPACE_ID', 'NEXGILE_EGRESS_PORT', 'NEXGILE_EGRESS_PRIVATE_ALLOW', 'NEXGILE_EGRESS_RELAYS'] as const
+
+/**
+ * Whether the existing gateway `name` was made from `image` (the image it runs is the one the name points at now),
+ * with these variables and these published ports; false when it cannot be read.
+ */
+async function gatewayMatches(name: string, image: string, env: Array<[string, string]>, published: Array<{ hostPort: number; runnerPort: number }>, bind: string, dns: string | null): Promise<boolean> {
+  const inspected = await docker(['container', 'inspect', '--format', '{{.Image}}\t{{json .Config.Env}}\t{{json .HostConfig.PortBindings}}\t{{json .HostConfig.Dns}}', name])
+  const wanted = await docker(['image', 'inspect', '--format', '{{.Id}}', image])
+  if (inspected.code !== 0 || wanted.code !== 0) return false
+  const [imageId, envJson, bindingsJson, dnsJson] = inspected.out.split('\t')
+  if (imageId !== wanted.out) return false
+  let actualEnv: string[]
+  let bindings: Record<string, Array<{ HostIp?: string; HostPort?: string }> | null> | null
+  let actualDns: string[]
+  try {
+    actualEnv = (JSON.parse(envJson ?? '[]') as string[] | null) ?? []
+    bindings = JSON.parse(bindingsJson ?? 'null') as typeof bindings
+    actualDns = (JSON.parse(dnsJson ?? 'null') as string[] | null) ?? []
+  } catch {
+    return false
+  }
+  if (JSON.stringify(actualDns) !== JSON.stringify(dns ? [dns] : [])) return false
+  const valueOf = (entries: string[], key: string) => entries.find(e => e.startsWith(`${key}=`))?.slice(key.length + 1)
+  const own = env.map(([key, value]) => `${key}=${value}`)
+  if (GATEWAY_ENV_KEYS.some(key => valueOf(actualEnv, key) !== valueOf(own, key))) return false
+  const actualPorts = Object.entries(bindings ?? {}).flatMap(([port, list]) => (list ?? []).map(b => `${port}=${b.HostIp ?? ''}:${b.HostPort ?? ''}`)).sort()
+  const wantedPorts = published.map(port => `${port.runnerPort}/tcp=${bind}:${port.hostPort || ''}`).sort()
+  return JSON.stringify(actualPorts) === JSON.stringify(wantedPorts)
+}
+
 /** Networks a container is on */
 async function networksOf(name: string): Promise<string[]> {
   const out = await mustDocker(['container', 'inspect', '--format', '{{json .NetworkSettings.Networks}}', name], `inspecting ${name}`)
@@ -170,24 +225,17 @@ export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): P
   const entry = platformEntry(opts.platformUrl)
   const published = opts.publish?.ports.map(port => ({ ...port })) ?? []
   for (const port of published) {
-    if (![port.hostPort, port.runnerPort].every(p => Number.isInteger(p) && p >= 1 && p <= 65535)) throw new DockerEgressError('publish ports must be from 1 to 65535')
+    const valid = (p: number, min: number) => Number.isInteger(p) && p >= min && p <= 65535
+    if (!valid(port.hostPort, 0) || !valid(port.runnerPort, 1)) throw new DockerEgressError('publish ports must be from 1 to 65535 (a host port of 0 lets Docker pick one)')
   }
   if (published.length && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(opts.publish!.runnerHost)) throw new DockerEgressError('publish.runnerHost must be the runner container\'s name')
   const result: WorkspaceEgress = { network: name, gateway: name, runnerEnv: runnerEnvFor(name), published }
 
-  if ((await docker(['network', 'inspect', opts.externalNetwork])).code !== 0) throw new DockerEgressError(`the network ${opts.externalNetwork} does not exist`)
+  const external = await docker(['network', 'inspect', '--format', `{{index .Labels "${DNS_LABEL}"}}`, opts.externalNetwork])
+  if (external.code !== 0) throw new DockerEgressError(`the network ${opts.externalNetwork} does not exist`)
+  const dns = gatewayDns(external.out === '<no value>' ? '' : external.out)
   if ((await docker(['network', 'inspect', name])).code !== 0) {
     await mustDocker(['network', 'create', '--internal', '--label', `${LABEL}=${opts.workspaceId}`, name], `creating the network ${name}`)
-  }
-
-  const existing = await containerState(name)
-  if (existing?.running) return result
-  if (existing) {
-    // Stopped (a host restart, or someone stopped it): start the same container again
-    const since = new Date(Date.now() - 1000).toISOString()
-    await mustDocker(['start', name], `starting the egress gateway ${name}`)
-    await waitListening(name, since, opts.readyTimeoutMs ?? 30_000)
-    return result
   }
 
   const allowed = [opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS ?? '', entry].map(text => text.trim()).filter(Boolean).join(',')
@@ -200,15 +248,33 @@ export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): P
   if (opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW) env.push(['NEXGILE_EGRESS_PRIVATE_ALLOW', opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW])
   if (published.length) env.push(['NEXGILE_EGRESS_RELAYS', published.map(port => `${port.runnerPort}=${opts.publish!.runnerHost}:${port.runnerPort}`).join(',')])
   const bind = opts.publish?.bindAddress ?? '127.0.0.1'
+
+  const existing = await containerState(name)
+  if (existing && !(await gatewayMatches(name, opts.image, env, published, bind, dns))) {
+    // Made with another allow-list, relays, DNS server or image (an organisation's egress hosts changed, a new runner
+    // image): the gateway reads them only at start, so it is replaced while no runner uses it (PLT-07 starts it before
+    // the runner)
+    await mustDocker(['rm', '-f', name], `replacing the egress gateway ${name}`)
+  } else if (existing?.running) {
+    return result
+  } else if (existing) {
+    // Stopped (a host restart, or someone stopped it): start the same container again
+    const since = new Date(Date.now() - 1000).toISOString()
+    await mustDocker(['start', name], `starting the egress gateway ${name}`)
+    await waitListening(name, since, opts.readyTimeoutMs ?? 30_000)
+    return result
+  }
+
   const since = new Date(Date.now() - 1000).toISOString()
   // On the external network first: Docker publishes ports only there, and it gives the gateway its route out
   await mustDocker([
     'create', '--name', name, '--label', `${LABEL}=${opts.workspaceId}`,
     '--network', opts.externalNetwork,
     '--add-host=host.docker.internal:host-gateway',
+    ...(dns ? ['--dns', dns] : []),
     ...GATEWAY_RUN_ARGS,
     ...env.flatMap(([key, value]) => ['-e', `${key}=${value}`]),
-    ...published.flatMap(port => ['-p', `${bind}:${port.hostPort}:${port.runnerPort}`]),
+    ...published.flatMap(port => ['-p', `${bind}:${port.hostPort || ''}:${port.runnerPort}`]),
     '-w', GATEWAY_WORKDIR,
     '--entrypoint', 'bun',
     opts.image, ...GATEWAY_COMMAND,
@@ -227,6 +293,39 @@ export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): P
     throw new DockerEgressError(`the egress gateway ${name} is on ${networks.join(', ')}, not on ${opts.externalNetwork} and ${name}`)
   }
   return result
+}
+
+/**
+ * The host ports a gateway's `docker container inspect` shows for the runner's RPC and health ports
+ * (`{{json .NetworkSettings.Ports}}`: `{"9100/tcp": [{"HostIp": "127.0.0.1", "HostPort": "49153"}], ...}`), or
+ * null unless both are published.
+ */
+export function publishedRunnerPorts(portsJson: string, runnerPorts: { rpc: number; health: number }): { rpc: number; health: number } | null {
+  let ports: Record<string, Array<{ HostPort?: string }> | null> | null
+  try {
+    ports = JSON.parse(portsJson || 'null') as typeof ports
+  } catch {
+    return null
+  }
+  const hostPort = (runnerPort: number): number | null => {
+    const value = Number(ports?.[`${runnerPort}/tcp`]?.[0]?.HostPort)
+    return Number.isInteger(value) && value >= 1 && value <= 65535 ? value : null
+  }
+  const rpc = hostPort(runnerPorts.rpc)
+  const health = hostPort(runnerPorts.health)
+  return rpc !== null && health !== null ? { rpc, health } : null
+}
+
+/**
+ * The host ports (on the bind address, 127.0.0.1 by default) the workspace's running gateway publishes for the
+ * runner's RPC and health ports; null while it has none (no gateway, or it is not running). PLT-07's `status`
+ * builds the runner's endpoint from them (the seam's `ports`), so a reused gateway's ports are read, not remembered.
+ */
+export async function workspaceEgressPorts(workspaceId: string, runnerPorts: { rpc: number; health: number }): Promise<{ rpc: number; health: number } | null> {
+  const result = await docker(['container', 'inspect', '--format', '{{.State.Running}}\t{{json .NetworkSettings.Ports}}', gatewayName(workspaceId)])
+  if (result.code !== 0) return null
+  const [running, portsJson] = result.out.split('\t')
+  return running === 'true' ? publishedRunnerPorts(portsJson ?? '', runnerPorts) : null
 }
 
 /** Removes the gateway container and its network (PLT-07's `delete` and orphan clean-up; not `stop`). */

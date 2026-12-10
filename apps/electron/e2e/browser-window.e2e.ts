@@ -11,8 +11,9 @@
  *   running, the user with control and the call the agent waits to make). Touching the window
  *   takes the session over, as Take over does.
  */
+import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { setUpFakeModel, startNewSession } from './support/chat'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
@@ -76,6 +77,38 @@ test('the expanded browser address field fills the row after the navigation butt
   })).toBe(true)
 })
 
+/**
+ * A tab's close button: beside the `tab` element, in the tab's box (WEB-08: a tab may not hold a control, so the
+ * button is the mouse's, hidden from assistive tech and the Tab order).
+ */
+function closeButtonOf(tab: Locator): Locator {
+  return tab.locator('xpath=..').locator('.browser-tab-close')
+}
+
+/**
+ * Puts the system's pointer on `target`, where the test's mouse is about to click, as a person's pointer is. On Linux
+ * (X11, xvfb on CI) the pointer otherwise stays at the screen's centre, over the app's window, and Chromium moves the
+ * page's hover to it whenever the window's native views change (choosing a browser tab docks its page), so the hover
+ * the click left on the tab would end up on whatever is at the centre. Uses xdotool (installed on CI for
+ * computer-use.e2e.ts); macOS and Windows keep the hover where the test's mouse is.
+ */
+async function pointerOn(app: ElectronApplication, window: Page, target: Locator): Promise<void> {
+  if (process.platform !== 'linux' || !process.env.DISPLAY) return
+  const box = (await target.boundingBox())!
+  const host = await app.browserWindow(window)
+  const { x, y, zoom } = await host.evaluate((win: Electron.BrowserWindow) => ({ ...win.getContentBounds(), zoom: win.webContents.getZoomFactor() }))
+  const at = [x + (box.x + box.width / 2) * zoom, y + (box.y + box.height / 2) * zoom].map(n => String(Math.round(n)))
+  // Not `mousemove --sync`: it can wait forever (it once timed out here when a repeat of the test found the pointer
+  // already there). Move, then wait until X reports the pointer at the spot.
+  const where = () => execFileSync('xdotool', ['getmouselocation', '--shell'], { encoding: 'utf8', timeout: 5_000 })
+  try {
+    execFileSync('xdotool', ['mousemove', ...at], { timeout: 5_000 })
+    await expect.poll(() => /X=(\d+)\s+Y=(\d+)/.exec(where())?.slice(1, 3), { timeout: 5_000 }).toEqual(at)
+  } catch (error) {
+    throw new Error(`xdotool could not move the pointer (this test needs it on Linux with X11): ${String(error)}`)
+  }
+}
+
 test('browser tabs shrink from titles to icons without scrolling and close inside their own tab', async ({ launch }) => {
   fake = await startFakeLlmServer({ reply: 'ok' })
   const { app, window } = await launch()
@@ -99,25 +132,32 @@ test('browser tabs shrink from titles to icons without scrolling and close insid
     const bounds = (await tab.boundingBox())!
     expect(bounds.x).toBeGreaterThanOrEqual(stripBounds.x - 0.5)
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(stripBounds.x + stripBounds.width + 0.5)
-    const close = (await tab.getByRole('button', { name: 'Close tab' }).boundingBox())!
+    const close = (await closeButtonOf(tab).boundingBox())!
     expect(close.x).toBeGreaterThanOrEqual(bounds.x)
     expect(close.x + close.width).toBeLessThanOrEqual(bounds.x + bounds.width + 0.5)
   }
 
   const middle = tabs.nth(2)
   const closedTab = await middle.elementHandle()
+  // Selected and under the pointer, the compact tab offers Close where its icon was
+  await pointerOn(app, window, middle)
   await middle.click()
   await expect(middle).toHaveAttribute('aria-selected', 'true')
-  const closeMiddle = middle.getByRole('button', { name: 'Close tab' })
+  const closeMiddle = closeButtonOf(middle)
   await expect(closeMiddle).toHaveCSS('opacity', '1')
   await strip.screenshot({ path: test.info().outputPath('compact-tabs.png') })
+  // The pointer goes back on the tab's box first (it holds the caption and Close): on Windows the hover was gone by
+  // the click (CI run 48431981712), so the click's hit test found the tab's icon where Close shows and waited 30 s
+  await middle.locator('xpath=..').hover()
   await closeMiddle.click()
   await expect(tabs).toHaveCount(5)
   expect(await closedTab!.evaluate(el => el.isConnected)).toBe(false)
   await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
 
+  // The keyboard closes the focused tab with Delete (the close button is the mouse's)
   await tabs.last().click()
-  await tabs.last().getByRole('button', { name: 'Close tab' }).press('Enter')
+  await expect(tabs.last()).toHaveAttribute('aria-keyshortcuts', 'Delete')
+  await tabs.last().press('Delete')
   await expect(tabs).toHaveCount(4)
   await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
   await window.locator('[data-browser-tab-row]').getByRole('button', { name: 'Expand', exact: true }).click()
@@ -425,7 +465,21 @@ test('with the inline Browser panel off, a session the agent opens shows in its 
   expect(pageErrors).toEqual([])
 })
 
+/**
+ * Linux with no window manager running (xvfb alone, as the CI job runs it). On X11 the window manager is what
+ * maximizes a window: without one `maximize()` changes nothing and `isMaximized()` stays false. A real Linux desktop
+ * always runs one.
+ */
+function linuxWithoutWindowManager(): boolean {
+  if (process.platform !== 'linux') return false
+  const check = spawnSync('xprop', ['-root', '_NET_SUPPORTING_WM_CHECK'], { encoding: 'utf8' })
+  return check.status !== 0 || !/window id/.test(check.stdout ?? '')
+}
+
 test("Open window: maximized, restored or resized, the window's toolbar and page fill it (BRW-13)", async ({ launch }) => {
+  // Quarantined on Linux without a window manager (FND-02 #392, agreed with Dubey on 2 Dec 2026): it runs once the
+  // Linux job starts one (openbox under xvfb), and passes there and on Windows. Owner: #564.
+  test.fixme(linuxWithoutWindowManager(), 'maximizing needs a window manager on Linux (#564)')
   test.setTimeout(180_000)
   fake = await startFakeLlmServer({ reply: 'ok' })
   const { app, window, pageErrors } = await launch()

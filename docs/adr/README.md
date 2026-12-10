@@ -6,15 +6,15 @@ The decisions D1 to D12 come from the platform plan (`docs/platform-restructure-
 
 | Number | Title | Decision | Status | Date | Decided by |
 |---|---|---|---|---|---|
-| 0001 | [Keep merging upstream Craft Agents releases](0001-keep-merging-upstream.md) | D1 | Proposed | 2026-11-29 | Aryan (owner) |
-| 0002 | [Runner hosting behind a RunnerProvider interface](0002-runner-hosting.md) | D2 | Proposed | 2026-11-29 | Aryan (owner) |
-| 0003 | [One web app and one API for Cloud and Specs](0003-one-web-app-one-api.md) | D3 | Proposed | 2026-11-29 | Aryan (owner) |
-| 0004 | [Identity through an OIDC IdentityProvider](0004-identity.md) | D4 | Proposed | 2026-11-29 | Aryan (owner) |
-| 0005 | [Real-time editing library for Specs](0005-realtime-editing.md) | D5 | Proposed | 2026-11-29 | Aryan (owner) |
-| 0006 | [Product names, i18n prefixes and web route words](0006-product-names.md) | D6 | Proposed | 2026-11-29 | Aryan (owner) |
-| 0007 | [Database and migrations for the control plane](0007-database.md) | D7 | Proposed | 2026-11-29 | Aryan or the approver he names |
-| 0008 | [HTTP framework and schemas for platform-api](0008-http-framework.md) | D8 | Proposed | 2026-11-29 | Aryan or the approver he names |
-| 0009 | [Billing and email providers](0009-billing-and-email.md) | D9 | Proposed | 2026-11-29 | Aryan or the approver he names |
-| 0010 | [Observability for the cloud services](0010-observability.md) | D10 | Proposed | 2026-11-29 | Aryan or the approver he names |
-| 0011 | [Workspace sharing: who may connect to a workspace runner](0011-workspace-sharing.md) | D11 | Proposed | 2026-11-29 | Aryan (owner) |
-| 0012 | [Agent browser egress in the cloud](0012-agent-browser-egress.md) | D12 | Proposed | 2026-11-29 | The security owner named by Aryan (not named yet) |
+| 0001 | [Keep merging upstream Craft Agents releases](0001-keep-merging-upstream.md) | D1 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0002 | [Runner hosting behind a RunnerProvider interface](0002-runner-hosting.md) | D2 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0003 | [One web app and one API for Cloud and Specs](0003-one-web-app-one-api.md) | D3 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0004 | [Identity through an OIDC IdentityProvider](0004-identity.md) | D4 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0005 | [Real-time editing library for Specs](0005-realtime-editing.md) | D5 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0006 | [Product names, i18n prefixes and web route words](0006-product-names.md) | D6 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0007 | [Database and migrations for the control plane](0007-database.md) | D7 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0008 | [HTTP framework and schemas for platform-api](0008-http-framework.md) | D8 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0009 | [Billing and email providers](0009-billing-and-email.md) | D9 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0010 | [Observability for the cloud services](0010-observability.md) | D10 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0011 | [Workspace sharing: who may connect to a workspace runner](0011-workspace-sharing.md) | D11 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
+| 0012 | [Agent browser egress in the cloud](0012-agent-browser-egress.md) | D12 | Accepted | 2026-12-03 | Aryan (owner, acting as security owner), delegated to dev209 on 2026-12-02 |

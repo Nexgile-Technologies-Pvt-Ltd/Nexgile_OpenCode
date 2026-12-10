@@ -1,27 +1,19 @@
 /**
- * Recording a workflow in the built-in browser (issue #76): start and stop recording a tab, and
- * save the steps as a skill in the workspace the user is in.
+ * Recording a workflow in the built-in browser (issue #76) on the desktop. The handlers live in
+ * server-core (RUN-18 step 6, `@nexgile/server-core/handlers/rpc/browser-workflows`) so the cloud runner
+ * can register the same ones; the desktop gives them its one recorder, a tab's WebContents and the
+ * chat's folder, and lets the agent's "record a test" request (BRW-09) use the same recorder.
  */
 
-import { RPC_CHANNELS, type RecordingMode, type SaveJourneyTestRequest, type SaveWorkflowRequest } from '@nexgile/app-ui/shared/types'
-import type { RpcServer } from '@nexgile/server-core/transport'
-import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import { getWorkspaceSkillsPath } from '@nexgile/shared/workspaces'
-import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { defaultJourneyName } from '@nexgile/app-ui/shared/browser-journey-test'
-import { fileURLToPath } from 'url'
-import { WorkflowRecorder, saveJourneyTest, saveWorkflowSkill } from '../browser-workflow-recorder'
+import { defaultJourneyName } from '@nexgile/shared/browser-workflow/journey-test'
+import { isUnderFolder, registerBrowserWorkflowHandlers as registerCore } from '@nexgile/server-core/handlers/rpc/browser-workflows'
+import type { RpcServer } from '@nexgile/server-core/transport'
+import { WorkflowRecorder, saveJourneyTest } from '../browser-workflow-recorder'
 import type { HandlerDeps } from './handler-deps'
 
-export const HANDLED_CHANNELS = [
-  RPC_CHANNELS.browserWorkflow.START,
-  RPC_CHANNELS.browserWorkflow.STOP,
-  RPC_CHANNELS.browserWorkflow.STATUS,
-  RPC_CHANNELS.browserWorkflow.SAVE,
-  RPC_CHANNELS.browserWorkflow.SAVE_TEST,
-] as const
+export { HANDLED_CHANNELS, isUnderFolder } from '@nexgile/server-core/handlers/rpc/browser-workflows'
 
 export function registerBrowserWorkflowHandlers(server: RpcServer, deps: HandlerDeps): void {
   // The app's own pages load from its renderer folder (next to the main bundle), wherever it is installed
@@ -56,50 +48,14 @@ export function registerBrowserWorkflowHandlers(server: RpcServer, deps: Handler
     }
   }
 
-  server.handle(RPC_CHANNELS.browserWorkflow.START, (_ctx, instanceId: string, mode?: RecordingMode) => {
-    const contents = deps.browserPaneManager?.instances.get(instanceId)?.pageView.webContents
-    if (!contents || contents.isDestroyed()) throw new Error('That browser tab is closed')
-    deps.platform.logger.info(`[browser-workflow] recording ${instanceId}`)
-    return recorder.start(instanceId, contents, mode === 'test' ? 'test' : 'workflow')
+  registerCore(server, {
+    recorderFor: () => recorder,
+    contents: (instanceId) => {
+      const contents = deps.browserPaneManager?.instances.get(instanceId)?.pageView.webContents
+      if (!contents || contents.isDestroyed()) throw new Error('That browser tab is closed')
+      return contents
+    },
+    sessionFolder: sessionId => deps.sessionManager?.getSessionWorkingDirectory(sessionId) ?? null,
+    log: deps.platform.logger,
   })
-
-  server.handle(RPC_CHANNELS.browserWorkflow.STOP, () => {
-    const steps = recorder.stop()
-    deps.platform.logger.info(`[browser-workflow] stopped with ${steps.length} steps`)
-    return steps
-  })
-
-  server.handle(RPC_CHANNELS.browserWorkflow.STATUS, () => recorder.status())
-
-  server.handle(RPC_CHANNELS.browserWorkflow.SAVE, (ctx, request: SaveWorkflowRequest) => {
-    const workspace = ctx.workspaceId ? getWorkspaceByNameOrId(ctx.workspaceId) : null
-    if (!workspace) throw new Error('Open a workspace to save the workflow in')
-    if (!request || typeof request.name !== 'string' || !Array.isArray(request.steps)) throw new Error('Nothing to save')
-    const result = saveWorkflowSkill(getWorkspaceSkillsPath(workspace.rootPath), request)
-    invalidateSkillsCache()
-    deps.platform.logger.info(`[browser-workflow] saved ${result.slug} (${request.steps.length} steps) in ${workspace.rootPath}`)
-    return result
-  })
-
-  // Record test (BRW-09): the journey goes in the chat's own folder, where run_journeys reruns it
-  server.handle(RPC_CHANNELS.browserWorkflow.SAVE_TEST, (_ctx, request: SaveJourneyTestRequest) => {
-    if (!request || typeof request.name !== 'string' || !Array.isArray(request.steps) || typeof request.sessionId !== 'string') throw new Error('Nothing to save')
-    const folder = deps.sessionManager?.getSessionWorkingDirectory(request.sessionId)
-    if (!folder) throw new Error('This chat has no folder. Choose a folder for the chat, then record the test again.')
-    const result = saveJourneyTest(folder, request)
-    deps.platform.logger.info(`[browser-workflow] saved test ${result.relative} (${result.stepCount} steps)`)
-    return result
-  })
-}
-
-/** Whether `url` is a file: URL inside `folder`. */
-export function isUnderFolder(url: string, folder: string): boolean {
-  if (!/^file:/i.test(url)) return false
-  try {
-    const path = fileURLToPath(url)
-    const prefix = folder.endsWith('/') || folder.endsWith('\\') ? folder : `${folder}${process.platform === 'win32' ? '\\' : '/'}`
-    return process.platform === 'win32' ? path.toLowerCase().startsWith(prefix.toLowerCase()) : path.startsWith(prefix)
-  } catch {
-    return false
-  }
 }

@@ -1,0 +1,257 @@
+/**
+ * One attachment upload from the browser (SPC-17): the editor's pasted, dropped and inserted images, the comment
+ * composer's **Attach** and the work item's **Attachments** section all call `uploadAttachment`.
+ *
+ * The file is hashed (WEB-14's `hashInWorker`), the create route checks the right, the limits and the quota and answers
+ * a signed `PUT` (one `Idempotency-Key` per file, kept for its retries), the bytes go to storage with
+ * `XMLHttpRequest` (upload progress), `objects.complete` hands them to PLT-17's verification, and `…/info` is read every
+ * second until the server's inspection made the attachment `ready` or refused it, for at most
+ * `ATTACHMENT_LIMITS.pollSeconds` (then "Still checking this file"; `waitUntilReady` waits again without sending the
+ * file again).
+ *
+ * Every failure is an `AttachmentUploadError` whose `reason` names the sentence the person reads
+ * (`attachmentFailureKey`); a failure worth trying again (storage or the network) says so with `retryable`. Names and
+ * URLs are never reported.
+ */
+import {
+  ATTACHMENT_LIMITS,
+  attachmentContentType,
+  createIdempotencyKey,
+  isAttachmentImageType,
+  isPlatformApiError,
+  type AttachmentSummary,
+  type AttachmentTargetType,
+  type PlatformClient,
+} from '@nexgile/platform-client'
+import { hashInWorker } from '../../../host/files/hash'
+import { SignedPutError, xhrPut, type UploadFile } from '../../../host/files/large-files'
+
+/** What the person is told: `specs.editor.attachments.<reason>` (`attachmentFailureKey`). */
+export type AttachmentFailure =
+  | 'quotaExceeded'
+  | 'uploadsPaused'
+  | 'tooLarge'
+  | 'typeNotAllowed'
+  | 'secretFound'
+  | 'imageTooLarge'
+  | 'limitReached'
+  | 'rateLimited'
+  | 'noAccess'
+  | 'stillChecking'
+  | 'uploadFailed'
+  | 'cancelled'
+
+export class AttachmentUploadError extends Error {
+  constructor(
+    readonly reason: AttachmentFailure,
+    readonly detail: { code?: string; requestId?: string; rule?: string; retryAfterSeconds?: number; attachmentId?: string } = {},
+  ) {
+    super(`attachment upload failed: ${reason}${detail.code ? ` (${detail.code})` : ''}`)
+    this.name = 'AttachmentUploadError'
+  }
+
+  /** Storage or the network failed, or the check took too long: the same file may go through on a retry. */
+  get retryable(): boolean {
+    return this.reason === 'uploadFailed' || this.reason === 'stillChecking' || this.reason === 'rateLimited'
+  }
+}
+
+const FAILURE_KEYS: Record<AttachmentFailure, string> = {
+  quotaExceeded: 'specs.editor.attachments.quotaExceeded',
+  uploadsPaused: 'specs.editor.attachments.uploadsPaused',
+  tooLarge: 'specs.editor.attachments.tooLarge',
+  typeNotAllowed: 'specs.editor.attachments.typeNotAllowed',
+  secretFound: 'specs.editor.attachments.secretFound',
+  imageTooLarge: 'specs.editor.attachments.imageTooLarge',
+  limitReached: 'specs.editor.attachments.limitReached',
+  rateLimited: 'specs.editor.attachments.rateLimited',
+  noAccess: 'specs.editor.attachments.noAccess',
+  stillChecking: 'specs.editor.attachments.stillChecking',
+  uploadFailed: 'specs.editor.attachments.uploadFailed',
+  cancelled: 'specs.editor.attachments.cancelled',
+}
+
+/** The i18n key of a failure. */
+export function attachmentFailureKey(reason: AttachmentFailure): string {
+  return FAILURE_KEYS[reason]
+}
+
+/** The reason an error of a step of the upload is shown with. */
+export function attachmentFailure(error: unknown, signal?: AbortSignal): AttachmentUploadError {
+  if (error instanceof AttachmentUploadError) return error
+  if (signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) return new AttachmentUploadError('cancelled')
+  if (error instanceof SignedPutError) return new AttachmentUploadError('uploadFailed', { code: `storage_${error.status}` })
+  if (!isPlatformApiError(error)) return new AttachmentUploadError('uploadFailed')
+  const detail = {
+    code: error.code,
+    ...(error.requestId ? { requestId: error.requestId } : {}),
+    ...(error.retryAfterSeconds !== undefined ? { retryAfterSeconds: error.retryAfterSeconds } : {}),
+  }
+  const details = (error.details ?? {}) as { rule?: unknown; attachmentId?: unknown }
+  switch (error.code) {
+    case 'quota_exceeded':
+      return new AttachmentUploadError('quotaExceeded', detail)
+    case 'feature_disabled':
+      return new AttachmentUploadError('uploadsPaused', detail)
+    case 'payload_too_large':
+      return new AttachmentUploadError('tooLarge', detail)
+    case 'unsupported_media_type':
+    case 'type_not_allowed':
+      return new AttachmentUploadError('typeNotAllowed', detail)
+    case 'secret_in_attachment':
+      return new AttachmentUploadError('secretFound', { ...detail, ...(typeof details.rule === 'string' ? { rule: details.rule } : {}) })
+    case 'image_too_large':
+      return new AttachmentUploadError('imageTooLarge', detail)
+    case 'limit_reached':
+      return new AttachmentUploadError('limitReached', detail)
+    case 'rate_limited':
+      return new AttachmentUploadError('rateLimited', detail)
+    case 'forbidden':
+    case 'not_found':
+      return new AttachmentUploadError('noAccess', detail)
+    default:
+      // 0 (no answer), 5xx, `conflict` (`upload_rejected`: the stored copy is not the file), anything else
+      return new AttachmentUploadError('uploadFailed', detail)
+  }
+}
+
+/**
+ * A name the create route takes: control characters and line breaks become spaces, at most 200 characters keeping
+ * the extension, and `image.<ext>` (from the type) for a pasted image the browser left unnamed.
+ */
+export function attachmentName(name: string, contentType: string): string {
+  let clean = name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim()
+  if (!clean) clean = `${isAttachmentImageType(contentType) ? 'image' : 'file'}.${EXTENSIONS[contentType] ?? 'bin'}`
+  if (clean.length <= ATTACHMENT_LIMITS.nameChars) return clean
+  const ext = /\.[A-Za-z0-9]{1,10}$/.exec(clean)?.[0] ?? ''
+  return `${clean.slice(0, ATTACHMENT_LIMITS.nameChars - ext.length)}${ext}`
+}
+
+const EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'text/markdown': 'md',
+  'text/csv': 'csv',
+  'application/json': 'json',
+}
+
+export interface UploadTarget {
+  orgId: string
+  projectId: string
+  targetType: AttachmentTargetType
+  targetId: string
+}
+
+export interface UploadProgressEvent {
+  phase: 'hashing' | 'uploading' | 'checking'
+  /** 0 to 100 while uploading. */
+  percent?: number
+}
+
+export interface AttachmentUploadDeps {
+  client: Pick<PlatformClient, 'call'>
+  /** SHA-256 hex of the file (tests pass their own). */
+  hash?: (file: UploadFile) => Promise<string>
+  put?: typeof xhrPut
+  sleep?: (ms: number) => Promise<void>
+  now?: () => number
+}
+
+export interface UploadOptions {
+  signal?: AbortSignal
+  onProgress?: (event: UploadProgressEvent) => void
+  /** Kept for the retries of one file, so a retried create answers the same attachment. */
+  idempotencyKey?: string
+}
+
+const POLL_MS = 1000
+
+const defaultSleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        reject(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'))
+      },
+      { once: true },
+    )
+  })
+
+/** Uploads `file` to `target` and waits until it is ready; the ready attachment, or an `AttachmentUploadError`. */
+export async function uploadAttachment(deps: AttachmentUploadDeps, target: UploadTarget, file: UploadFile, options: UploadOptions = {}): Promise<AttachmentSummary> {
+  const { signal, onProgress } = options
+  const contentType = attachmentContentType(file.name, file.type ?? '')
+  // refused here, before any byte is read (the server would answer the same)
+  if (file.size > ATTACHMENT_LIMITS.maxBytes) throw new AttachmentUploadError('tooLarge')
+  if (file.size === 0) throw new AttachmentUploadError('typeNotAllowed')
+  if (target.targetType === 'document' && !isAttachmentImageType(contentType)) throw new AttachmentUploadError('typeNotAllowed')
+  const sleep = deps.sleep ?? ((ms: number) => defaultSleep(ms, signal))
+  const now = deps.now ?? Date.now
+  let attachmentId: string | undefined
+  try {
+    onProgress?.({ phase: 'hashing' })
+    const sha256 = await (deps.hash ?? ((f: UploadFile) => hashInWorker(f, signal ? { signal } : {})))(file)
+    const created = await deps.client.call(
+      'specs.attachments.create',
+      {
+        params: { orgId: target.orgId, projectId: target.projectId },
+        body: { targetType: target.targetType, targetId: target.targetId, name: attachmentName(file.name, contentType), contentType, sizeBytes: file.size, sha256 },
+      },
+      { idempotencyKey: options.idempotencyKey ?? createIdempotencyKey(), ...(signal ? { signal } : {}) },
+    )
+    attachmentId = created.attachment.id
+    onProgress?.({ phase: 'uploading', percent: 0 })
+    await (deps.put ?? xhrPut)(created.upload.url, created.upload.headers, file, {
+      ...(signal ? { signal } : {}),
+      onProgress: (sent, total) => onProgress?.({ phase: 'uploading', percent: total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0 }),
+    })
+    await deps.client.call('objects.complete', { params: { orgId: target.orgId, objectId: created.objectId } }, signal ? { signal } : {})
+    return await pollUntilReady(deps, target.orgId, attachmentId, { sleep, now, ...(signal ? { signal } : {}), ...(onProgress ? { onProgress } : {}) })
+  } catch (error) {
+    const failure = attachmentFailure(error, signal)
+    if (attachmentId && !failure.detail.attachmentId) failure.detail.attachmentId = attachmentId
+    throw failure
+  }
+}
+
+async function pollUntilReady(
+  deps: AttachmentUploadDeps,
+  orgId: string,
+  attachmentId: string,
+  opts: { sleep: (ms: number) => Promise<void>; now: () => number; signal?: AbortSignal; onProgress?: (event: UploadProgressEvent) => void },
+): Promise<AttachmentSummary> {
+  opts.onProgress?.({ phase: 'checking' })
+  const until = opts.now() + ATTACHMENT_LIMITS.pollSeconds * 1000
+  for (;;) {
+    const info = await deps.client.call('specs.attachments.info', { params: { orgId, attachmentId } }, opts.signal ? { signal: opts.signal } : {})
+    if (info.status === 'ready') return info
+    if (opts.now() >= until) throw new AttachmentUploadError('stillChecking', { attachmentId })
+    await opts.sleep(POLL_MS)
+  }
+}
+
+/**
+ * Waits again for an upload that was still being checked ("Still checking this file", then Retry): `…/info` every
+ * second for at most `ATTACHMENT_LIMITS.pollSeconds`, without sending the file again.
+ */
+export async function waitUntilReady(deps: AttachmentUploadDeps, orgId: string, attachmentId: string, options: Pick<UploadOptions, 'signal' | 'onProgress'> = {}): Promise<AttachmentSummary> {
+  const { signal, onProgress } = options
+  try {
+    return await pollUntilReady(deps, orgId, attachmentId, {
+      sleep: deps.sleep ?? ((ms: number) => defaultSleep(ms, signal)),
+      now: deps.now ?? Date.now,
+      ...(signal ? { signal } : {}),
+      ...(onProgress ? { onProgress } : {}),
+    })
+  } catch (error) {
+    const failure = attachmentFailure(error, signal)
+    if (!failure.detail.attachmentId) failure.detail.attachmentId = attachmentId
+    throw failure
+  }
+}

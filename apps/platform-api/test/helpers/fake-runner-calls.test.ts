@@ -68,7 +68,7 @@ describe('createFakeRunnerCalls', () => {
     const runner = createFakeRunnerCalls()
     expect((await refusal(runner.deps.callRunner(target, 'sessions:list', [], asUser))).detail).toBe('channel_not_allowed')
     expect((await refusal(runner.deps.callRunner(target, 'test:tick', [], asUser))).detail).toBe('channel_not_allowed')
-    expect((await refusal(runner.deps.callRunner(target, 'test:echo', [], { service: 'specs-agent', actingFor: { userId: USER } }))).detail).toBe('service_unknown')
+    expect((await refusal(runner.deps.callRunner(target, 'test:echo', [], { service: 'no-such-service', actingFor: { userId: USER } }))).detail).toBe('service_unknown')
     expect((await refusal(runner.deps.callRunner(target, 'test:echo', [], { service: '__proto__', actingFor: { userId: USER } }))).detail).toBe('service_unknown')
     expect((await refusal(runner.deps.callRunner(target, 'test:echo', [], { service: 'test', actingFor: { userId: 'nobody' } }))).detail).toBe('acting_for_invalid')
     expect((await refusal(runner.deps.callRunner(target, 'test:echo', [], { ...asUser, timeoutMs: 0 }))).detail).toBe('timeout_invalid')

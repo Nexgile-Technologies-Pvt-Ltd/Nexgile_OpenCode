@@ -30,3 +30,15 @@ export async function sendPrompt(window: Page, prompt: string): Promise<void> {
   await window.getByRole('button', { name: 'Send message' }).click()
   await expect(transcriptMessage(window, prompt)).toBeVisible()
 }
+
+/**
+ * Closes the Session details panel, as a person would before clicking what it covers. Open by default
+ * (6aa5a55) and one choice for every chat, it is drawn on top of the transcript's right side while a
+ * side pane is open (the artifact panel, the plan preview), over an artifact card's buttons or Accept
+ * Plan; a new plan opens it again. (browser-sessions, composer-media and specialist-modes close it so.)
+ */
+export async function closeSessionDetails(window: Page): Promise<void> {
+  const details = window.locator('[data-session-details]')
+  if (await details.isVisible()) await details.getByRole('button', { name: 'Close session details', exact: true }).click()
+  await expect(details).toBeHidden()
+}

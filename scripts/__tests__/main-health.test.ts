@@ -6,7 +6,7 @@ import { describe, expect, it } from 'bun:test'
 import yaml from 'js-yaml'
 import { readFileSync } from 'fs'
 import { join, resolve } from 'path'
-import { ISSUE_LABEL, ISSUE_TITLE, WATCHED_WORKFLOWS, decide, main, type Api, type Environment } from '../ci/main-health'
+import { ISSUE_LABEL, ISSUE_TITLE, WATCHED_WORKFLOWS, decide, main, watchedEvents, type Api, type Environment } from '../ci/main-health'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 
@@ -40,7 +40,10 @@ describe('decide', () => {
 
 interface FakeIssue { number: number; title: string; state: 'open' | 'closed'; labels: string[]; comments: string[]; body: string }
 
-/** An in-memory GitHub with just the endpoints main-health uses. */
+/**
+ * An in-memory GitHub with just the endpoints main-health uses. `otherRuns` gives the latest run's conclusion per
+ * workflow file, for the event that counts for it; `test.yml@schedule` is Tests' nightly run.
+ */
 function fakeGitHub(options: { otherRuns?: Record<string, string>; jobs?: { name: string; conclusion: string | null }[] } = {}) {
   const issues: FakeIssue[] = []
   const labels = new Set<string>()
@@ -61,9 +64,11 @@ function fakeGitHub(options: { otherRuns?: Record<string, string>; jobs?: { name
       const runs = url.pathname.match(/\/actions\/workflows\/([\w.-]+)\/runs$/)
       if (runs) {
         expect(url.searchParams.get('branch')).toBe('main')
-        // Each workflow's runs of the event that counts for it (pushes; the weekly Linux packages schedule)
-        expect(url.searchParams.get('event')).toBe(runs[1] === 'linux-packages.yml' ? 'schedule' : 'push')
-        const conclusion = options.otherRuns?.[runs[1]!]
+        // Each workflow's runs of the events that count for it (pushes; the weekly Linux packages schedule; Tests' nightly run)
+        const event = url.searchParams.get('event')
+        const counted = runs[1] === 'linux-packages.yml' ? ['schedule'] : runs[1] === 'test.yml' ? ['push', 'schedule'] : ['push']
+        expect(counted).toContain(event!)
+        const conclusion = options.otherRuns?.[runs[1] === 'test.yml' && event === 'schedule' ? 'test.yml@schedule' : runs[1]!]
         return { workflow_runs: conclusion ? [{ conclusion }] : [] } as T
       }
       throw new Error(`unexpected GET ${path}`)
@@ -164,13 +169,37 @@ describe('main (against a fake GitHub)', () => {
     expect(github.writes).toEqual([])
   })
 
-  it('a failed scheduled Linux packages run opens the issue; a scheduled Tests run or a dispatched one does not count', async () => {
+  it('a failed scheduled Linux packages run opens the issue; a scheduled Validate run or a dispatched one does not count', async () => {
     const github = fakeGitHub()
-    expect(await main(env(runEvent('Tests', 'failure', { event: 'schedule' })), github.api)).toBe('none')
+    expect(await main(env(runEvent('Validate', 'failure', { event: 'schedule' })), github.api)).toBe('none')
     expect(await main(env(runEvent('Linux packages', 'failure', { event: 'workflow_dispatch' })), github.api)).toBe('none')
+    expect(await main(env(runEvent('Tests', 'failure', { event: 'workflow_dispatch' })), github.api)).toBe('none')
     expect(github.writes).toEqual([])
     expect(await main(env(runEvent('Linux packages', 'failure', { event: 'schedule' })), github.api)).toBe('open')
     expect(github.issues[0]!.body).toContain('Linux packages')
+  })
+
+  it('a failed nightly Tests run opens the issue, and a green push run does not close it until a nightly run passes (DSK-12 step 8)', async () => {
+    expect(watchedEvents('Tests')).toEqual(['push', 'schedule'])
+    expect(watchedEvents('Validate')).toEqual(['push'])
+    expect(watchedEvents('Linux packages')).toEqual(['schedule'])
+    expect(watchedEvents('toString')).toEqual([])
+    const github = fakeGitHub({ otherRuns: { 'test.yml@schedule': 'failure', 'test.yml': 'success' } })
+    expect(await main(env(runEvent('Tests', 'failure', { event: 'schedule' })), github.api)).toBe('open')
+    expect(github.issues[0]!.body).toContain('**Tests**')
+    // The push run passing is not the nightly run passing
+    expect(await main(env(runEvent('Tests', 'success')), github.api)).toBe('none')
+    expect(github.issues[0]!.state).toBe('open')
+    // The next nightly run passes, and so did the last push run
+    expect(await main(env(runEvent('Tests', 'success', { event: 'schedule' })), github.api)).toBe('close')
+    expect(github.issues[0]!.state).toBe('closed')
+  })
+
+  it('a green nightly Tests run does not close the issue while the last push run of Tests failed', async () => {
+    const github = fakeGitHub({ otherRuns: { 'test.yml': 'failure' } })
+    await main(env(runEvent('Tests', 'failure')), github.api)
+    expect(await main(env(runEvent('Tests', 'success', { event: 'schedule' })), github.api)).toBe('none')
+    expect(github.issues[0]!.state).toBe('open')
   })
 
   it('a passing Tests run keeps the issue open while the last scheduled Linux packages run failed', async () => {
@@ -209,22 +238,24 @@ describe('main (against a fake GitHub)', () => {
 describe('main-health.yml', () => {
   const workflow = yaml.load(readFileSync(join(ROOT, '.github', 'workflows', 'main-health.yml'), 'utf-8')) as Record<string, any>
 
-  it('runs after Validate, Tests and Linux packages on main, and by hand with simulate', () => {
+  it('runs after Validate, Tests, Cloud CI and Linux packages on main, and by hand with simulate', () => {
     expect(workflow.on.workflow_run.workflows.sort()).toEqual(Object.keys(WATCHED_WORKFLOWS).sort())
     expect(workflow.on.workflow_run.branches).toEqual(['main'])
     expect(workflow.on.workflow_dispatch.inputs.simulate.options).toEqual(['failure', 'success'])
   })
 
   it('watches the files of the workflows it names', () => {
-    for (const [name, { file, event }] of Object.entries(WATCHED_WORKFLOWS)) {
+    for (const [name, { file }] of Object.entries(WATCHED_WORKFLOWS)) {
       const watched = yaml.load(readFileSync(join(ROOT, '.github', 'workflows', file), 'utf-8')) as { name: string; on: Record<string, unknown> }
       expect(watched.name).toBe(name)
-      expect(Object.keys(watched.on)).toContain(event)
+      for (const event of watchedEvents(name)) expect({ name, on: Object.keys(watched.on) }).toEqual({ name, on: expect.arrayContaining([event]) })
     }
-    // The job's own filter lets exactly those events through
+    // The job's own filter lets exactly those events through: every push, and the schedules of Linux packages and Tests
     const filter = String(workflow.jobs.report.if)
     expect(filter).toContain("github.event.workflow_run.event == 'push'")
-    expect(filter).toContain("github.event.workflow_run.event == 'schedule' && github.event.workflow_run.name == 'Linux packages'")
+    const scheduled = Object.keys(WATCHED_WORKFLOWS).filter(name => watchedEvents(name).includes('schedule'))
+    expect(scheduled).toEqual(['Tests', 'Linux packages'])
+    expect(filter).toContain("github.event.workflow_run.event == 'schedule' && (github.event.workflow_run.name == 'Linux packages' || github.event.workflow_run.name == 'Tests')")
   })
 
   it('has only issues: write and actions: read, one run at a time and a 5-minute timeout', () => {

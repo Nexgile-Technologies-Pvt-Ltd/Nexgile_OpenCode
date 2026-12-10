@@ -20,6 +20,7 @@ import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { installFakeCommand } from './support/fake-command'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -232,6 +233,7 @@ async function newProject(app: ElectronApplication, window: Page, folder: string
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
   // Threads run as the workspace's Execute mode says (not auto mode), so they push without asking.
   await window.evaluate(async (projectSlug) => {
     const api = (window as unknown as { electronAPI: any }).electronAPI

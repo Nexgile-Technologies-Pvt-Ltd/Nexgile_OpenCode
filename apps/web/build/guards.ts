@@ -8,6 +8,8 @@
  * - the development runner connection (`DEV_RUNNER_MARKER`) must not reach a production chunk,
  *   nor the call counter of the development and test builds (`PENDING_CALLS_GLOBAL`, WEB-02), nor
  *   their frame reports (`FRAME_REPORTS_GLOBAL`, WEB-13);
+ * - a staging or production build (`NEXGILE_ENV`) must not set `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS`, the local
+ *   stack's model addresses the AI connection form accepts (WEB-06);
  * - `dist/bundle-report.json` records the initial JavaScript and CSS of the shell entry and of the
  *   shared app's lazy chunk group, in bytes and gzip bytes (WEB-12 enforces budgets on it).
  */
@@ -118,16 +120,40 @@ export function bundleReport(bundle: OutputBundle, appModule = '/packages/app-ui
   }
 }
 
+/** The `NEXGILE_ENV` values of builds people use: the local stack's addresses never reach them (WEB-06). */
+const DEPLOYED_ENVIRONMENTS = new Set(['production', 'staging'])
+
+/**
+ * Why this build may not run (WEB-06 step 4), or null: a staging or production build in which
+ * `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS` is set would let the AI connection form accept local addresses.
+ */
+export function devEndpointHostsProblem(env: { NEXGILE_ENV?: string; NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS?: string }): string | null {
+  const environment = env.NEXGILE_ENV?.trim().toLowerCase()
+  if (!environment || !DEPLOYED_ENVIRONMENTS.has(environment) || !env.NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS?.trim()) return null
+  return `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS is set in a ${environment} build (NEXGILE_ENV=${environment}): it lets the AI connection form accept the local stack's addresses and is for development builds only. Unset it.`
+}
+
 export interface WebBuildGuardOptions {
   /** Where `bundle-report.json` goes (relative to `build.outDir`). Default `bundle-report.json`. */
   reportFileName?: string
 }
 
 export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
+  let envProblem: string | null = null
   return {
     name: 'nexgile:web-build-guards',
     apply: 'build',
     enforce: 'post',
+    configResolved(config) {
+      // Vite's `env` holds the build's NEXGILE_WEB_PUBLIC_ variables from the environment and the .env files
+      envProblem = devEndpointHostsProblem({
+        NEXGILE_ENV: process.env.NEXGILE_ENV,
+        NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS: (config.env as Record<string, string | undefined>).NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS ?? process.env.NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS,
+      })
+    },
+    buildStart() {
+      if (envProblem) this.error(envProblem)
+    },
     generateBundle(_outputOptions, bundle) {
       const forbidden = findForbiddenWebModules(this.getModuleIds())
       if (forbidden.length > 0) {

@@ -20,6 +20,10 @@
  * version's build, unless this app's kit is newer (`isNewerAppKit`): then the TSX is built again
  * here, and the page that came is kept only when that build fails. Each version sent adds its TSX
  * and its build, so a copy opened again and again keeps every version with the page it showed.
+ *
+ * The rows a page keeps (ART-46) never travel: they can be private (a person's tasks, notes or
+ * answers). The record says how many stayed behind (`rowsLeftOut`, #550), and the copy's viewer says
+ * so, so the receiver does not take an empty app for a broken one.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -46,6 +50,9 @@ import { artifactTypeRefusal, isExportFormatAllowed, type ArtifactsPolicyState }
 import { checkArtifactVersionSecrets, findSecretsInData, describeSecretFindings } from '@nexgile/shared/artifacts/secret-check'
 import { artifactKitAppVersions } from '@nexgile/shared/artifacts/kit-catalog'
 import { artifactPaths, listArtifactConfigs, readArtifactPageContent } from '@nexgile/shared/artifacts/store'
+import { declaredCapabilities } from '@nexgile/shared/artifacts/capabilities'
+import { isPageType } from '@nexgile/shared/artifacts/page-types'
+import { readArtifactRows } from '@nexgile/shared/artifacts/rows'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import type { ArtifactService, ArtifactWorkspace, ArtifactWriter, ShippedAppPage } from './service'
 
@@ -79,6 +86,20 @@ async function dataSnapshot(rootPath: string, id: string): Promise<unknown> {
     return snapshot && typeof snapshot === 'object' && snapshot.series && typeof snapshot.series === 'object' ? { series: snapshot.series } : undefined
   } catch {
     return undefined
+  }
+}
+
+/**
+ * How many rows a page keeps that a copy leaves behind (#550): only a page that declares `db` reads
+ * its rows, so rows written beside any other page are not counted. 0 when unreadable.
+ */
+async function rowsLeftOutOf(rootPath: string, config: ArtifactConfig, page: string): Promise<number> {
+  if (!isPageType(config.type) || !declaredCapabilities(config, page).includes('db')) return 0
+  try {
+    const kept = await readArtifactRows(rootPath, config.id)
+    return kept.collections.reduce((sum, collection) => sum + collection.rows.length, 0)
+  } catch {
+    return 0
   }
 }
 
@@ -126,6 +147,7 @@ export async function shareArtifact(request: ArtifactShareRequest, deps: ShareAr
     if (findings.length > 0) throw new ArtifactShareError('secret', `"${config.name}"'s built page holds what looks like ${describeSecretFindings(findings)}, so it cannot be sent.`)
     built = { html, appKit: (deps.appKit ?? artifactKitAppVersions)() }
   }
+  const rowsLeftOut = await rowsLeftOutOf(deps.workspace.rootPath, config, built?.html ?? content)
 
   // Every copy of this artifact carries the same share id
   let shareId = config.shareId
@@ -147,6 +169,7 @@ export async function shareArtifact(request: ArtifactShareRequest, deps: ShareAr
     version: { n, createdAt: read.version.createdAt },
     ...(config.capabilities?.length ? { capabilities: config.capabilities } : {}),
     ...(comments.length > 0 ? { comments } : {}),
+    ...(rowsLeftOut > 0 ? { rowsLeftOut } : {}),
   }
   const from = request.includeName ? deps.senderName?.()?.trim() : undefined
   const bytes = buildArtifactBundle({
@@ -211,7 +234,15 @@ export async function importArtifactBundle(bytes: Uint8Array, fileName: string, 
   const shippedPage = shippedPageOf(bundle, deps)
   const file = fileName.split(/[\\/]/).pop() || fileName
   const at = deps.now?.() ?? new Date().toISOString()
-  const sharedFrom = { shareId: record.shareId, version: record.version.n, ...(manifest.from ? { from: manifest.from } : {}), file, at }
+  const sharedFrom = {
+    shareId: record.shareId,
+    version: record.version.n,
+    ...(manifest.from ? { from: manifest.from } : {}),
+    file,
+    at,
+    // #550: the sender's rows stayed with them; the viewer says how many
+    ...(record.rowsLeftOut ? { rowsLeftOut: record.rowsLeftOut } : {}),
+  }
 
   const existing = (await listArtifactConfigs(deps.workspace.rootPath)).find((config) => config.origin === 'imported' && config.shared?.shareId === record.shareId)
   if (existing) {

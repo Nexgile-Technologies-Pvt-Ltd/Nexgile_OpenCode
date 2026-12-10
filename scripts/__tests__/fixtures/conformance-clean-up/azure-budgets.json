@@ -1,0 +1,34 @@
+{
+  "value": [
+    {
+      "id": "/subscriptions/22222222-2222-2222-2222-222222222222/providers/Microsoft.Consumption/budgets/nexgile-confab12cd-monthly",
+      "name": "nexgile-confab12cd-monthly",
+      "type": "Microsoft.Consumption/budgets",
+      "properties": {
+        "category": "Cost",
+        "amount": 300,
+        "timeGrain": "Monthly"
+      }
+    },
+    {
+      "id": "/subscriptions/22222222-2222-2222-2222-222222222222/providers/Microsoft.Consumption/budgets/nexgile-conformance-account",
+      "name": "nexgile-conformance-account",
+      "type": "Microsoft.Consumption/budgets",
+      "properties": {
+        "category": "Cost",
+        "amount": 300,
+        "timeGrain": "Monthly"
+      }
+    },
+    {
+      "id": "/subscriptions/22222222-2222-2222-2222-222222222222/providers/Microsoft.Consumption/budgets/nexgile-confgone01-monthly",
+      "name": "nexgile-confgone01-monthly",
+      "type": "Microsoft.Consumption/budgets",
+      "properties": {
+        "category": "Cost",
+        "amount": 300,
+        "timeGrain": "Monthly"
+      }
+    }
+  ]
+}

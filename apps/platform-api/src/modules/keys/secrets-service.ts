@@ -6,6 +6,8 @@
  *   `label`, scope, kind; never the value or the hint).
  * - `put` serialises writes of one scope (an advisory lock), so the limits hold and two creates of one name with
  *   `If-None-Match: *` give one 201 and one 412; the insert is `on conflict do nothing` as well.
+ * - `resolveOrgSecrets` (SAG-04's webhook headers): organisation secrets by name, in the caller's transaction, expired
+ *   ones left out; it sets `last_used_at` on what it returns.
  * - `resolveForWorkspace`: the organisation's secrets shared with workspaces plus the workspace's own, the workspace's
  *   winning on equal names, expired ones left out; it sets `last_used_at` on what it returns. A value that fails to
  *   decrypt fails the whole call (`KeyUnavailableError`, 503): never partial data. `resolveWithVersion` (PLT-15's
@@ -33,7 +35,7 @@ import type { PlatformConfig, PlatformSecretName } from '../../config.ts'
 import { PLATFORM_SECRET_NAMES } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { bytes, type OrgKeyring } from './crypto.ts'
+import { bytes, ORG_KEY_ROTATED, type OrgKeyring } from './crypto.ts'
 
 export type SecretScope = { scope: 'org' } | { scope: 'workspace'; workspaceId: string }
 
@@ -287,6 +289,31 @@ export class SecretsService {
     return `sv_${hash.digest('base64url').slice(0, 22)}`
   }
 
+  /**
+   * Organisation secrets by name (SAG-04: a webhook header's `secretRef`), in the caller's transaction. A name the
+   * organisation has no live secret of is left out of the answer; a value that fails to decrypt fails the call.
+   */
+  async resolveOrgSecrets(tx: OrgTx, names: readonly string[]): Promise<Record<string, string>> {
+    if (names.length === 0) return {}
+    const now = new Date(this.now())
+    const rows = await tx.named('secrets.resolve_org')<{ id: string; name: string; ciphertext: Uint8Array; iv: Uint8Array; tag: Uint8Array; key_version: number }>`
+      update secrets set last_used_at = ${now}
+      where org_id = ${tx.orgId} and scope = 'org' and name = any(${`{${names.map((n) => `"${n.replace(/["\\]/g, '')}"`).join(',')}}`}::text[]) and (expires_at is null or expires_at > ${now})
+      returning id, name, ciphertext, iv, tag, key_version`
+    return this.decryptRows(tx, rows)
+  }
+
+  private async decryptRows(tx: OrgTx, rows: ReadonlyArray<{ id: string; name: string; ciphertext: Uint8Array; iv: Uint8Array; tag: Uint8Array; key_version: number }>): Promise<Record<string, string>> {
+    const out: Record<string, string> = {}
+    const decoder = new TextDecoder()
+    for (const r of rows) {
+      const plain = await this.keyring.decrypt(tx, { label: SECRET_LABEL, id: r.id }, { ciphertext: bytes(r.ciphertext), iv: bytes(r.iv), tag: bytes(r.tag), keyVersion: Number(r.key_version) })
+      out[r.name] = decoder.decode(plain)
+      plain.fill(0)
+    }
+    return out
+  }
+
   private async resolveIn(tx: OrgTx, workspaceId: string, now: Date): Promise<Record<string, string>> {
     const orgId = tx.orgId
     const rows = await tx.named('secrets.resolve')<{ id: string; name: string; ciphertext: Uint8Array; iv: Uint8Array; tag: Uint8Array; key_version: number }>`
@@ -301,14 +328,7 @@ export class SecretsService {
       )
       update secrets set last_used_at = ${now} where org_id = ${orgId} and id in (select id from chosen)
       returning id, name, ciphertext, iv, tag, key_version`
-    const out: Record<string, string> = {}
-    const decoder = new TextDecoder()
-    for (const r of rows) {
-      const plain = await this.keyring.decrypt(tx, { label: SECRET_LABEL, id: r.id }, { ciphertext: bytes(r.ciphertext), iv: bytes(r.iv), tag: bytes(r.tag), keyVersion: Number(r.key_version) })
-      out[r.name] = decoder.decode(plain)
-      plain.fill(0)
-    }
-    return out
+    return this.decryptRows(tx, rows)
   }
 
   /**
@@ -342,6 +362,32 @@ export class SecretsService {
       },
       { name: 'secrets.delete_workspace' },
     )
+  }
+
+  /**
+   * Crypto-shreds a deleted organisation (OPS-07 deletion step 5): its data keys are deleted first, so every value
+   * they encrypted (secrets, Git connection tokens, encrypted email data, and the copies inside backups) can no longer
+   * be read, and every instance drops its cached keys (`org_key_rotated`); then the rows of its secrets, workspace
+   * protector keys and Git connection tokens. Safe to run again. The organisation's own audit rows go with it, so this
+   * writes none; the deletion request records the counts.
+   */
+  async deleteOrgSecrets(orgId: string): Promise<{ dataKeys: number; secrets: number; workspaceKeys: number; gitTokens: number }> {
+    const counts = await this.db.withOrg(
+      orgId,
+      async (tx) => {
+        const dataKeys = await tx.named('keys.org_keys_shred')`delete from org_keys where org_id = ${orgId} returning version`
+        await tx.named('keys.org_keys_shred_notify')`select pg_notify(${ORG_KEY_ROTATED}, ${orgId})`
+        const secrets = await tx.named('secrets.delete_org_all')`delete from secrets where org_id = ${orgId} returning id`
+        const workspaceKeys = await tx.named('keys.workspace_keys_delete_org')`delete from workspace_keys where org_id = ${orgId} returning version`
+        const gitTokens = await tx.named('git.tokens_delete_org')`delete from git_token_credentials where org_id = ${orgId} returning installation_id`
+        return { dataKeys: dataKeys.length, secrets: secrets.length, workspaceKeys: workspaceKeys.length, gitTokens: gitTokens.length }
+      },
+      { name: 'keys.org_shred' },
+    )
+    // This instance drops them now; the others on the notification, when the transaction commits.
+    this.keyring.drop(orgId)
+    this.logger?.info("A deleted organisation's data keys and secrets were deleted", { event: 'org_secrets_shredded', org_id: orgId, data_keys_deleted: counts.dataKeys, values_deleted: counts.secrets, protector_rows_deleted: counts.workspaceKeys, git_tokens_deleted: counts.gitTokens })
+    return counts
   }
 
   /** A platform secret of the environment (OAuth client values for runners); null when it is not set. */

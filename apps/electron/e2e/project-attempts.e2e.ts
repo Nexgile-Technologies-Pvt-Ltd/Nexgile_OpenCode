@@ -61,6 +61,8 @@ function attempt(body: any, report: string, bash: string | undefined): FakeTurn 
 test.beforeEach(async () => {
   llm = await startFakeLlmServer({
     reply: 'ok',
+    // A thread runs in Auto mode, whose reviewer checks each command: allow the ones the thread was asked to run
+    autoModeReview: 'allow',
     respond: (body) => {
       const startAttempts = offeredToolName(body, /start_attempts$/)
       if (startAttempts) return coordinator(body, startAttempts)

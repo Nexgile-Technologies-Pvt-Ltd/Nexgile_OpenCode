@@ -1,0 +1,138 @@
+/**
+ * `/account/privacy` (OPS-07 step 5 and 7): "Data and privacy", the person's own data.
+ *
+ * - "Download my data": an archive of the person's profile, memberships and what they wrote in every organisation
+ *   they belong to (`me.export.*`, 5 a day), listed with its state; Download opens a fresh link (`ExportsSection`).
+ * - "Error reports": browser error reports are off until the person turns them on here (WEB-02's answer, kept per
+ *   browser, `host/crash.ts`); the reporter loads and sends nothing before. A build without an error tracker address
+ *   keeps the answer and says that nothing is sent.
+ * - "Delete account": a dialog that asks for the account's email address (or a phrase, for an account without one),
+ *   traps the focus and closes on Escape (`SettingsDialog`). `DELETE /api/v1/me`: 202 signs the tab out and `/sign-in`
+ *   says until when the data stays; 409 `sole_owner` lists the organisations to hand over first; 401
+ *   `reauth_required` takes the person to sign in again and back here.
+ */
+import { formatList } from '../format'
+import { useId, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { DELETION_GRACE_DAYS, PERSONAL_EXPORTS_PER_DAY, EXPORT_RETENTION_DAYS } from '@nexgile/platform-client'
+import { readCrashConsent, writeCrashConsent } from '../host/crash'
+import { webCrashReporter } from '../host/shell-host'
+import { DangerButton } from '../pages/page-parts'
+import { accountDeletedPath } from '../privacy/account-deleted'
+import { ExportsSection } from '../privacy/ExportsSection'
+import { ExportsStore } from '../privacy/exports'
+import { deleteAccountProblem } from '../privacy/privacy-errors'
+import { ConfirmByTyping } from '../settings/components/ConfirmByTyping'
+import { SettingsSection } from '../settings/components/SettingsPageHeading'
+import { platform } from '../shell/platform'
+import { sessionStore, useSession } from '../shell/session'
+
+/** The names joined as the person's language joins a list ("Acme, Globex and Initech"). */
+function joinNames(names: string[], locale: string): string {
+  return formatList(names, { locale })
+}
+
+export default function PrivacyTab() {
+  const { t } = useTranslation()
+  const store = useMemo(
+    () =>
+      new ExportsStore({
+        kind: 'personal',
+        api: {
+          list: async () => (await platform.call('me.export.list', {})).exports,
+          create: idempotencyKey => platform.call('me.export.create', {}, { idempotencyKey }),
+          get: exportId => platform.call('me.export.get', { params: { exportId } }),
+        },
+      }),
+    [],
+  )
+
+  return (
+    <div className="flex flex-col gap-8" data-privacy-tab="">
+      <SettingsSection id="account-privacy-export" title={t('web.privacy.export.title')}>
+        <p className="text-label-sm text-foreground/70">{t('web.privacy.export.description', { max: PERSONAL_EXPORTS_PER_DAY, days: EXPORT_RETENTION_DAYS })}</p>
+        <ExportsSection store={store} startLabel={t('web.privacy.export.action')} name="personal" />
+      </SettingsSection>
+      <SettingsSection id="account-privacy-crash-reports" title={t('web.privacy.crashReports.title')}>
+        <CrashReportsSwitch />
+      </SettingsSection>
+      <SettingsSection id="account-privacy-delete" title={t('web.privacy.delete.title')} danger>
+        <DeleteAccount />
+      </SettingsSection>
+    </div>
+  )
+}
+
+/** The error-report switch (step 7). */
+function CrashReportsSwitch() {
+  const { t } = useTranslation()
+  const id = useId()
+  const [on, setOn] = useState(() => readCrashConsent() === 'granted')
+  const [kept, setKept] = useState(true)
+
+  const change = (next: boolean) => {
+    const answer = next ? 'granted' : 'denied'
+    // The reporter keeps the answer for this page even when the browser refuses to store it
+    setKept(writeCrashConsent(answer))
+    webCrashReporter.consentChanged(answer)
+    setOn(next)
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p id={`${id}-description`} className="text-label-sm text-foreground/70">{t('web.privacy.crashReports.description')}</p>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-description`}
+          onClick={() => change(!on)}
+          data-crash-reports-switch=""
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+        >
+          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+        </button>
+        <span id={`${id}-label`} className="text-label-sm font-medium">{t('web.privacy.crashReports.enable')}</span>
+      </div>
+      {!webCrashReporter.enabled && <p className="text-label-sm text-foreground/60" data-crash-reports-unavailable="">{t('web.privacy.crashReports.unavailable')}</p>}
+      {!kept && <p role="status" className="text-label-sm text-foreground/60">{t('web.privacy.crashReports.notKept')}</p>}
+    </div>
+  )
+}
+
+/** "Delete account" and its dialog. */
+function DeleteAccount() {
+  const { t, i18n } = useTranslation()
+  const { session } = useSession()
+  const [open, setOpen] = useState(false)
+  const email = session?.user.email ?? null
+  const phrase = t('web.privacy.delete.confirmPhrase')
+
+  return (
+    <>
+      <p className="text-label-sm text-foreground/70">{t('web.privacy.delete.description', { days: DELETION_GRACE_DAYS })}</p>
+      <div>
+        <DangerButton onClick={() => setOpen(true)} disabled={!session}>{t('web.privacy.delete.action')}</DangerButton>
+      </div>
+      {open && (
+        <ConfirmByTyping
+          name="delete-account"
+          title={t('web.privacy.delete.confirmTitle')}
+          description={<p>{t('web.privacy.delete.confirmDescription', { days: DELETION_GRACE_DAYS })}</p>}
+          expected={email ?? phrase}
+          typeLabel={email ? t('web.privacy.delete.typeEmail') : t('web.privacy.delete.typePhrase')}
+          confirmLabel={t('web.privacy.delete.action')}
+          busyLabel={t('web.privacy.delete.deleting')}
+          describe={error => deleteAccountProblem(error, names => joinNames(names, i18n.language || 'en'))}
+          onClose={() => setOpen(false)}
+          onConfirm={async () => {
+            const answer = await platform.call('me.delete', {})
+            await sessionStore.ended(accountDeletedPath(answer.hardDeleteAfter))
+          }}
+        />
+      )}
+    </>
+  )
+}

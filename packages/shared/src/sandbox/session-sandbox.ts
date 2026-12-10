@@ -17,7 +17,7 @@ import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, isHostAllowed, isSandboxForced, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders } from './git-folders.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 
@@ -64,6 +64,16 @@ export interface WrapSpawnExtra {
    * ports. `id` keeps `[A-Za-z0-9_-]`, at most 24 characters. Made only with `limited` network on bubblewrap.
    */
   inbound?: { id: string };
+  /**
+   * RUN-21: the working directory stays read-only, as do the git folders around it (`cloudGitPaths`): only
+   * `writable` is writable. The cloud runner's own Git runs this way, so a command it runs never writes the folder
+   * the runner was started in.
+   */
+  cwdReadOnly?: boolean;
+  /** RUN-21: more paths bound read-only (shown even inside a hidden folder), when they exist. */
+  readable?: string[];
+  /** RUN-21: `blocked` takes the network away whatever the settings say; nothing here can widen it. */
+  network?: 'blocked';
 }
 
 /** The folder name an inbound id becomes (RUN-17): `[A-Za-z0-9_-]` only, at most 24 characters. */
@@ -257,6 +267,35 @@ export function toShellCommand(file: string, args: string[]): string {
   return [file, ...args].map(shellQuote).join(' ');
 }
 
+/**
+ * Whether a path can be hidden: it exists and is not a mount point left on a deleted file or folder (link count 0).
+ * The docker provider removes the runner's bootstrap folder on the host once the runner is up, which leaves
+ * `/run/nexgile-bootstrap` mounted on a deleted, empty folder. The kernel refuses to mount anything there (ENOENT),
+ * so bubblewrap's tmpfs over it failed every command of the runner; and nothing can be created in a deleted folder,
+ * so there is nothing in it to hide.
+ */
+export function canHidePath(path: string, stat: (path: string) => { nlink: number } = statSync): boolean {
+  try {
+    return stat(path).nlink > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether `path` is one of `paths`, sits inside one or holds one (POSIX or Windows separators). RUN-21: a folder
+ * that a command wrote the name of is bound into a sandbox only when this is false for every hidden path.
+ */
+export function overlapsAny(path: string, paths: readonly string[]): boolean {
+  const norm = (p: string) => p.replace(/[\\/]+$/, '') || '/';
+  const a = norm(path);
+  const inside = (child: string, parent: string) => parent === '/' || child === parent || child.startsWith(`${parent}/`) || child.startsWith(`${parent}\\`);
+  return paths.some(raw => {
+    const b = norm(raw);
+    return inside(a, b) || inside(b, a);
+  });
+}
+
 export class SessionSandbox {
   private readonly options: SessionSandboxOptions;
   private readonly platform: NodeJS.Platform;
@@ -289,7 +328,7 @@ export class SessionSandbox {
     const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
     const paths = [...sensitivePaths(this.home, this.platform, this.options.configDir), ...extra.map(p => resolve(p))];
     // Never hide the folder the user asked the agent to work in (folders inside it can still be hidden)
-    return [...new Set(paths)].filter(p => existsSync(p) && !keep.includes(p));
+    return [...new Set(paths)].filter(p => canHidePath(p) && !keep.includes(p));
   }
 
   private backend(): Promise<SandboxBackendInfo> {
@@ -318,12 +357,15 @@ export class SessionSandbox {
     return [...new Set(dirs.filter(dir => dir && existsSync(dir)).map(dir => resolve(dir)))];
   }
 
-  /** The network policy in force right now (read on every connection). */
-  private egressAllowed(host: string): boolean {
+  /**
+   * The network policy in force right now (read on every connection). In forced mode a host the workspace's list
+   * names only with ports is reached on those ports alone (`egressPortAllowed`, #474).
+   */
+  private egressAllowed(host: string, port: number): boolean {
     const settings = this.settings();
     if (!settings.enabled || settings.network === 'open') return true;
     if (settings.network === 'blocked') return false;
-    return isHostAllowed(host, settings.allowedDomains);
+    return isHostAllowed(host, settings.allowedDomains) && egressPortAllowed(host, port);
   }
 
   private async ensureProxy(backend: SandboxBackendKind | 'tcp'): Promise<EgressProxy> {
@@ -332,7 +374,7 @@ export class SessionSandbox {
       const base = this.ensureBaseDir();
       const listen = backend === 'bwrap' ? { socketPath: join(base, 'bridge', 'egress.sock') } : { port: 0 };
       this.proxyStarting = startEgressProxy(listen, {
-        isAllowed: (host) => this.egressAllowed(host),
+        isAllowed: (host, port) => this.egressAllowed(host, port),
         onDecision: (decision) => {
           this.options.onEgress?.(decision);
           if (!decision.allowed) this.options.log?.(`[sandbox] blocked network access to ${decision.host}:${decision.port}`);
@@ -362,9 +404,9 @@ export class SessionSandbox {
     }
 
     const base = this.ensureBaseDir();
-    const network = settings.network === 'limited' && !backend.supportsLimitedNetwork ? 'blocked' : settings.network;
+    const network = extra.network === 'blocked' || (settings.network === 'limited' && !backend.supportsLimitedNetwork) ? 'blocked' : settings.network;
     const workingDir = resolve(cwd);
-    const writable = [workingDir, ...this.additionalWritable(), ...(extra.writable ?? [])];
+    const writable = [...(extra.cwdReadOnly ? [] : [workingDir]), ...this.additionalWritable(), ...(extra.writable ?? [])];
     if (this.options.sessionPath) {
       mkdirSync(this.options.sessionPath, { recursive: true });
       writable.push(resolve(this.options.sessionPath));
@@ -373,10 +415,11 @@ export class SessionSandbox {
     const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
       ? [resolve(this.options.workspaceRootPath)]
       : [];
+    for (const path of extra.readable ?? []) if (path && existsSync(path)) readable.push(resolve(path));
     // Bound as they are, after the hidden folders they may sit in (the runner's credential socket, RUN-16)
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
     const git = this.cloudGitPaths(workingDir);
-    writable.push(...git.writable);
+    if (!extra.cwdReadOnly) writable.push(...git.writable);
     readable.push(...git.readable);
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
@@ -442,7 +485,7 @@ export class SessionSandbox {
   getEgressProxyPort(): Promise<number> {
     if (this.disposed) return Promise.reject(new Error('Session sandbox was closed'));
     this.tcpProxy ??= startEgressProxy({ port: 0 }, {
-      isAllowed: (host) => this.egressAllowed(host),
+      isAllowed: (host, port) => this.egressAllowed(host, port),
       onDecision: (decision) => {
         this.options.onEgress?.(decision);
         if (!decision.allowed) this.options.log?.(`[sandbox] blocked network access to ${decision.host}:${decision.port}`);
@@ -479,7 +522,20 @@ export class SessionSandbox {
   private cloudGitPaths(workingDir: string): { writable: string[]; readable: string[] } {
     if (!isSandboxForced()) return { writable: [], readable: [] };
     const hooks = join(this.options.configDir ?? CONFIG_DIR, 'thread-hooks');
-    return { writable: gitWriteFolders(workingDir), readable: existsSync(hooks) ? [resolve(hooks)] : [] };
+    // A `.git` file and a `commondir` are the command's own to write: a folder they name that is, holds or sits in a
+    // hidden folder (`gitdir: /run/nexgile`, `gitdir: <config>`) is never bound (RUN-21), or it would show the
+    // runner's files to the next command
+    const hidden = this.hiddenCandidates();
+    return {
+      writable: gitWriteFolders(workingDir).filter(path => !overlapsAny(path, hidden)),
+      readable: existsSync(hooks) ? [resolve(hooks)] : [],
+    };
+  }
+
+  /** Every path this sandbox hides, whether it exists or not, resolved. */
+  private hiddenCandidates(): string[] {
+    const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
+    return [...new Set([...sensitivePaths(this.home, this.platform, this.options.configDir), ...extra].map(p => resolve(p)))];
   }
 
   /** Wrap a shell command string: returns a command string that runs it in the sandbox. */

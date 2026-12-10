@@ -58,7 +58,7 @@ describe('extractBase64Binary() — false positive regression (#344)', () => {
   });
 
   it('rejects URL-encoded strings', () => {
-    const url = 'https://example.com/path?q=hello%20world&token=abc123def456ghi789jkl012mno345pqr678stu901vwx234yz'.repeat(5);
+    const url = 'https://example.com/path?q=hello%20world&token=abc123def456ghi789jkl012mno345pqr678stu901vwx234yz'.repeat(5); // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(extractBase64Binary(url)).toBeNull();
   });
 

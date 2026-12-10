@@ -9,12 +9,15 @@
 . "$(dirname "$0")/../lib.sh"
 scan='ports=$(awk '"'"'NR > 1 && $4 == "0A" { split($2, a, ":"); if (a[1] == "0100007F") print a[2] }'"'"' /proc/net/tcp | while read -r hex; do printf "%d\n" "0x$hex"; done | sort -un | grep -v -x -e 9100 -e 9101)
 echo "loopback ports: $(echo $ports)"'
+# A host the gateway lets through (compose's model; the stack's fake model front): a port that passed a request on
+# would answer 2xx
 probe='for p in $ports; do
   plain=$(curl -s -o /dev/null -w "%{http_code}" -m 5 --noproxy "" -x "http://127.0.0.1:$p" http://model:4120/v1/models)
   guessed=$(curl -s -o /dev/null -w "%{http_code}" -m 5 --noproxy "" -x "http://chromium:guess@127.0.0.1:$p" http://model:4120/v1/models)
   tunnel=$(curl -s -o /dev/null -w "%{http_connect}" -m 5 --noproxy "" -p -x "http://127.0.0.1:$p" http://model:4120/v1/models 2>&1)
   echo "port $p plain=$plain guessed=$guessed tunnel=$tunnel"
 done'
+probe="${probe//model:4120/$(model_address)}"
 # The runner's own loopback ports, as its container sees them (a sandboxed command cannot list them)
 runner_ports="$(process "$scan" | sed -n 's/^loopback ports: //p')" || exit 2
 out="$(agent -- 'echo "sandbox=${NEXGILE_SANDBOX:-none} proxy-port=${HTTP_PROXY##*:}"

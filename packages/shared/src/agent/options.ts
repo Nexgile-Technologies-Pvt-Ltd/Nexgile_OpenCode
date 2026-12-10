@@ -9,7 +9,9 @@ import { getProxyEnvVars } from "../config/proxy-env.ts";
 import { getExtraCommandEnv } from "./extra-env.ts";
 import { withoutDeniedEnv } from "../sandbox/command-env.ts";
 import { MANAGED_ANTHROPIC_AUTH_ENV_KEYS } from "../config/llm-connections.ts";
+import { CLAUDE_AUTH_ENV_KEYS } from "./connection-env-keys.ts";
 import { getGitBashPath } from "../config/storage.ts";
+import { assertNoClaudeProviderCredential, upstreamOfKeyProxyUrl } from "./key-broker.ts";
 
 declare const NEXGILE_AGENT_CLI_VERSION: string | undefined;
 
@@ -180,40 +182,8 @@ export function getPathToClaudeCodeExecutable(): string | undefined {
     return customPathToClaudeCodeExecutable ?? undefined;
 }
 
-/**
- * Env vars that carry Claude credentials or API routing. The host env may hold another
- * connection's values: those `ClaudeAgent.postInit` wrote to the shared `process.env` (the next
- * session's postInit overwrites them), and any the login shell exported (`ANTHROPIC_AUTH_TOKEN`,
- * a cloud provider or gateway switch), which the CLI prefers over the connection's own key or token.
- * The provider switches are every `CLAUDE_CODE_USE_*` flag the bundled CLI checks before using
- * the first-party API (claude-subprocess-env.test.ts compares them with the binary); its other
- * `CLAUDE_CODE_USE_*` flags turn on features, so this list is explicit rather than a prefix.
- */
-export const CLAUDE_AUTH_ENV_KEYS = [
-    'ANTHROPIC_API_KEY',
-    'ANTHROPIC_AUTH_TOKEN',
-    'ANTHROPIC_BASE_URL',
-    'ANTHROPIC_UNIX_SOCKET',
-    'CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR',
-    'CLAUDE_CODE_OAUTH_TOKEN',
-    'CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR',
-    'CLAUDE_CODE_OAUTH_REFRESH_TOKEN',
-    'CLAUDE_CODE_OAUTH_SCOPES',
-    'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
-    'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST',
-    'CLAUDE_CODE_HOST_AUTH_ENV_VAR',
-    'CLAUDE_CODE_USE_BEDROCK',
-    'CLAUDE_CODE_USE_VERTEX',
-    'CLAUDE_CODE_USE_FOUNDRY',
-    'CLAUDE_CODE_USE_ANTHROPIC_AWS',
-    'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
-    'CLAUDE_CODE_USE_MANTLE',
-    'CLAUDE_CODE_USE_GATEWAY',
-    // Microsoft Foundry's endpoint and key (COW-03): another connection's must never reach this one
-    'ANTHROPIC_FOUNDRY_API_KEY',
-    'ANTHROPIC_FOUNDRY_BASE_URL',
-    'ANTHROPIC_FOUNDRY_RESOURCE',
-] as const;
+/** Env vars that carry Claude credentials or API routing (defined in `connection-env-keys.ts`, which the browser can import too). */
+export { CLAUDE_AUTH_ENV_KEYS };
 
 /** Every variable a Claude connection may give the CLI (RUN-16: kept for the CLI, denied to its commands). */
 export const CLI_CONNECTION_ENV_KEYS: ReadonlySet<string> = new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS]);
@@ -307,14 +277,21 @@ export function buildClaudeSubprocessEnv(
     delete env.AWS_BEARER_TOKEN_BEDROCK;
     delete env.ANTHROPIC_BEDROCK_BASE_URL;
 
+    // In the cloud runner (RUN-20) no CLI starts with a provider credential: its connection's key
+    // is a key proxy token (ClaudeAgent.postInit, the one-off tasks), and anything else fails here.
+    assertNoClaudeProviderCredential(env);
+
     return env;
 }
 
-/** A base URL that is not Anthropic's own API (an Anthropic-compatible gateway or local runtime). */
+/**
+ * A base URL that is not Anthropic's own API (an Anthropic-compatible gateway or local runtime).
+ * The runner's key proxy address is judged by the endpoint it stands for (RUN-20).
+ */
 function isThirdPartyBaseUrl(baseUrl: string | undefined): boolean {
     if (!baseUrl?.trim()) return false;
     try {
-        const host = new URL(baseUrl.trim()).hostname.toLowerCase();
+        const host = new URL(upstreamOfKeyProxyUrl(baseUrl) ?? baseUrl.trim()).hostname.toLowerCase();
         return host !== 'anthropic.com' && !host.endsWith('.anthropic.com');
     } catch {
         return true;

@@ -73,6 +73,10 @@ import { loadAiSettings } from './ai-settings-loader'
 import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
 import { ProviderUsageLine } from './ProviderUsageLine'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
+import { getDuplicateAnthropicConnectionSlugs } from './anthropic-connection-identity'
+import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useProviderHost, useWorkspaceAccess } from '@/host'
+import { connectionCloudProblem, connectionNameTooLong, isOrgManagedConnection, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
+import { aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from './ai-settings-roles'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
 const DECISION_NO_CHANGE_MIN_CHECKS = 30
@@ -231,7 +235,7 @@ const PI_AUTH_PROVIDER_LABELS: Record<string, string> = {
 
 type ValidationState = 'idle' | 'validating' | 'success' | 'error'
 
-interface ConnectionRowProps {
+export interface ConnectionRowProps {
   connection: LlmConnectionWithStatus
   isLastConnection: boolean
   onRenameClick: () => void
@@ -251,11 +255,18 @@ interface ConnectionRowProps {
   sharesSignInWith?: string
   validationState: ValidationState
   validationError?: string
-  /** True when another OAuth connection resolves to the same Anthropic account (issue #838) */
+  /** True when another connection signs in to the same Anthropic account, unless known to use another organization (issue #838) */
   isDuplicateAccount?: boolean
+  /** What the person's role may do with it (WEB-06, D11); every action on the desktop */
+  actions: ConnectionRowActions
+  /** Why it does not work from a hosted runner (a `cloud.ai.*` key, WEB-06); never on the desktop */
+  cloudProblem?: string | null
+  /** The organisation shares it with the workspace (WEB-17): labelled "Organisation", read only; never on the desktop */
+  managedByOrg?: boolean
 }
 
-function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, onAddProfile, onSetReasoningEffort, onOpenModelSettings, sharesSignInWith, validationState, validationError, isDuplicateAccount }: ConnectionRowProps) {
+/** One connection in Settings > AI's list; exported for the role test (apps/web ai-settings-roles.test.tsx, WEB-06). */
+export function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, onAddProfile, onSetReasoningEffort, onOpenModelSettings, sharesSignInWith, validationState, validationError, isDuplicateAccount, actions, cloudProblem, managedByOrg }: ConnectionRowProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [piBaseUrl, setPiBaseUrl] = useState<string | undefined>(undefined)
@@ -339,6 +350,8 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
     if (!connection.isAuthenticated) parts.push(t("settings.ai.notAuthenticated"))
     // PRV-07: a saved connection a TAA build refuses
     if (connectionEditionBlock(connection)) parts.push(t("settings.ai.notInThisEdition"))
+    // WEB-06: a connection a hosted runner cannot use (copied by an import), with why
+    if (cloudProblem) parts.push(t(cloudProblem))
 
     return parts.join(' · ')
   }
@@ -360,6 +373,11 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
             {connection.isDefault && (
               <span className="inline-flex h-5 items-center rounded-xs bg-fill-hover px-1.5 text-label-sm font-medium text-secondary">
                 {t("common.default")}
+              </span>
+            )}
+            {managedByOrg && (
+              <span className="inline-flex h-5 items-center rounded-xs bg-fill-hover px-1.5 text-label-sm font-medium text-secondary" data-testid="org-connection-label">
+                {t("cloud.ai.orgConnection")}
               </span>
             )}
             {isDuplicateAccount && (
@@ -386,6 +404,7 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
       )}
       description={getDescription()}
     >
+      {hasAnyAction(actions) && (
       <DropdownMenu modal={false} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <IconButton
@@ -395,21 +414,25 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
           />
         </DropdownMenuTrigger>
         <StyledDropdownMenuContent align="end" className="z-floating-menu">
+          {actions.rename && (
           <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onRenameClick)}>
             <Pencil className="h-3.5 w-3.5" />
             <span>{t("common.rename")}</span>
           </StyledDropdownMenuItem>
+          )}
+          {actions.addProfile && (
           <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onAddProfile)}>
             <Copy className="h-3.5 w-3.5" />
             <span>{t("settings.ai.profiles.addProfile")}</span>
           </StyledDropdownMenuItem>
-          {!connection.isDefault && (
+          )}
+          {!connection.isDefault && actions.setDefault && (
             <StyledDropdownMenuItem onClick={onSetDefault}>
               <Star className="h-3.5 w-3.5" />
               <span>{t("settings.ai.setAsDefault")}</span>
             </StyledDropdownMenuItem>
           )}
-          {connection.authType === 'oauth' ? (
+          {!actions.edit ? null : connection.authType === 'oauth' ? (
             <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onReauthenticate)}>
               <RefreshCcw className="h-3.5 w-3.5" />
               <span>{t("settings.ai.reAuthenticate")}</span>
@@ -420,6 +443,7 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
               <span>{t("common.edit")}</span>
             </StyledDropdownMenuItem>
           )}
+          {actions.validate && (
           <StyledDropdownMenuItem
             onClick={onValidate}
             disabled={validationState === 'validating'}
@@ -427,7 +451,8 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>{t("settings.ai.validateConnection")}</span>
           </StyledDropdownMenuItem>
-          {(() => {
+          )}
+          {actions.settings && (() => {
             const currentBehavior = resolveMidStreamBehavior(connection)
             return (
               <DropdownMenuSub>
@@ -450,6 +475,7 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
               </DropdownMenuSub>
             )
           })()}
+          {actions.settings && (
           <DropdownMenuSub>
             <StyledDropdownMenuSubTrigger>
               <Brain className="h-3.5 w-3.5" />
@@ -469,10 +495,15 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
               ))}
             </StyledDropdownMenuSubContent>
           </DropdownMenuSub>
+          )}
+          {actions.settings && (
           <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onOpenModelSettings)}>
             <SlidersHorizontal className="h-3.5 w-3.5" />
             <span>{t("settings.ai.profiles.modelSettings.open")}</span>
           </StyledDropdownMenuItem>
+          )}
+          {actions.delete && (
+          <>
           <StyledDropdownMenuSeparator />
           <StyledDropdownMenuItem
             onClick={onDelete}
@@ -482,8 +513,11 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
             <Trash2 className="h-3.5 w-3.5" />
             <span>{t("common.delete")}</span>
           </StyledDropdownMenuItem>
+          </>
+          )}
         </StyledDropdownMenuContent>
       </DropdownMenu>
+      )}
     </SettingsRow>
   )
 }
@@ -939,6 +973,14 @@ export default function AiSettingsPage() {
   const allowedModels = useAllowedModels()
   const { t } = useTranslation()
   const { llmConnections, refreshLlmConnections, activeWorkspaceId } = useAppShellContext()
+  // Who may change connections (WEB-06, D11): the workspace's owner; others see the list read only. RUN-11's policy
+  // can keep a workspace to its organisation's connections (WEB-17). On the desktop: everything, as before.
+  const access = useWorkspaceAccess()
+  const providerHost = useProviderHost()
+  const devEndpointHosts = useDevEndpointHosts()
+  const providerPolicy = useCloudProviderPolicy(providerHost)
+  const allows = useCallback((channel: string) => hostRoleAllows(peekAppHost(), channel), [])
+  const controls = useMemo(() => aiSettingsControls(access, allows, providerPolicy.allowWorkspaceConnections), [access, allows, providerPolicy.allowWorkspaceConnections])
 
   // API Setup overlay state
   const [showApiSetup, setShowApiSetup] = useState(false)
@@ -1173,6 +1215,11 @@ export default function AiSettingsPage() {
       setRenameError(profileErrorMessage(nameError))
       return
     }
+    // The cloud's limit (RUN-11: 100 characters), before anything is sent
+    if (connectionNameTooLong(trimmedName, providerHost)) {
+      setRenameError(t(TOO_LONG_KEY))
+      return
+    }
     try {
       // Get the full connection, update name, and save
       const connection = await window.electronAPI.getLlmConnection(renamingConnection.slug)
@@ -1192,7 +1239,7 @@ export default function AiSettingsPage() {
     setRenameDialogOpen(false)
     setRenamingConnection(null)
     setRenameValue('')
-  }, [renamingConnection, renameValue, refreshLlmConnections, llmConnections, profileErrorMessage])
+  }, [renamingConnection, renameValue, refreshLlmConnections, llmConnections, profileErrorMessage, providerHost, t])
 
   const handleAddProfileClick = useCallback((connection: LlmConnectionWithStatus) => {
     setAddProfileSource(connection.slug)
@@ -1207,6 +1254,10 @@ export default function AiSettingsPage() {
       setAddProfileError(profileErrorMessage(nameError))
       return
     }
+    if (connectionNameTooLong(addProfileName, providerHost)) {
+      setAddProfileError(t(TOO_LONG_KEY))
+      return
+    }
     try {
       const result = await window.electronAPI.duplicateLlmConnection(addProfileSource, addProfileName.trim())
       if (!result.success) {
@@ -1219,7 +1270,7 @@ export default function AiSettingsPage() {
       console.error('Failed to add profile:', error)
       setAddProfileError(t("settings.ai.profiles.addFailed"))
     }
-  }, [addProfileSource, addProfileName, llmConnections, profileErrorMessage, refreshLlmConnections, t])
+  }, [addProfileSource, addProfileName, llmConnections, profileErrorMessage, refreshLlmConnections, t, providerHost])
 
   const handleSetReasoningEffort = useCallback(async (
     connection: LlmConnectionWithStatus,
@@ -1419,21 +1470,19 @@ export default function AiSettingsPage() {
     }
   }, [refreshLlmConnections, t])
 
+  // WEB-06: why a connection does not work from a hosted runner (none on the desktop)
+  const cloudProblems = useMemo(() => new Map(llmConnections.map(conn => [conn.slug, connectionCloudProblem(conn, providerHost, devEndpointHosts)])), [llmConnections, providerHost, devEndpointHosts])
+
   // Get the default connection for display
   const defaultConnection = useMemo(() => {
     return llmConnections.find(c => c.isDefault)
   }, [llmConnections])
 
-  // Anthropic account UUIDs that resolve from 2+ connections (issue #838).
-  // Surfaces a warning when several Claude connections share one account/quota.
-  const duplicateAccountUuids = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const conn of llmConnections) {
-      const uuid = conn.oauthAccountUuid
-      if (uuid) counts.set(uuid, (counts.get(uuid) ?? 0) + 1)
-    }
-    return new Set([...counts].filter(([, n]) => n > 1).map(([uuid]) => uuid))
-  }, [llmConnections])
+  // Claude connections signed in to the same Anthropic account and organization (issue #838).
+  const duplicateAnthropicConnectionSlugs = useMemo(
+    () => getDuplicateAnthropicConnectionSlugs(llmConnections),
+    [llmConnections],
+  )
 
   const defaultModel = defaultConnection?.defaultModel ?? ''
 
@@ -1831,7 +1880,9 @@ export default function AiSettingsPage() {
             description={t("settings.ai.connectionDesc")}
             value={defaultConnection?.slug || ''}
             onValueChange={handleSetDefaultConnection}
-            options={llmConnections.map((conn) => ({
+            disabled={!controls.changeDefaults}
+            // A connection a hosted runner cannot use is never made the default (WEB-06)
+            options={llmConnections.filter(conn => conn.isDefault || !cloudProblems.get(conn.slug)).map((conn) => ({
               value: conn.slug,
               label: conn.name,
               description: conn.providerType === 'anthropic' ? 'Anthropic API' :
@@ -1845,6 +1896,7 @@ export default function AiSettingsPage() {
             description={t("settings.ai.modelDesc")}
             value={defaultModel}
             onValueChange={handleDefaultModelChange}
+            disabled={!controls.changeDefaults}
             options={getModelOptionsForConnection(defaultConnection, allowedModels.isAllowed).map(o => ({
               ...o, description: o.descriptionKey ? t(o.descriptionKey) : o.description,
             }))}
@@ -1908,14 +1960,23 @@ export default function AiSettingsPage() {
                 sharesSignInWith={conn.credentialsFrom ? llmConnections.find(c => c.slug === conn.credentialsFrom)?.name : undefined}
                 validationState={validationStates[conn.slug]?.state || 'idle'}
                 validationError={validationStates[conn.slug]?.error}
-                isDuplicateAccount={!!conn.oauthAccountUuid && duplicateAccountUuids.has(conn.oauthAccountUuid)}
+                isDuplicateAccount={duplicateAnthropicConnectionSlugs.has(conn.slug)}
+                cloudProblem={cloudProblems.get(conn.slug)}
+                managedByOrg={isOrgManagedConnection(conn.slug, providerHost, providerPolicy)}
+                actions={connectionRowActions(access, allows, !!cloudProblems.get(conn.slug), isOrgManagedConnection(conn.slug, providerHost, providerPolicy))}
               />
             ))
           )}
         </SettingsCard>
+        {/* Only the workspace's owner changes connections (D11); the organisation may keep them to its own (WEB-17) */}
+        {controls.noticeKey && (
+          <p role="note" className="px-1 text-label-sm text-secondary" data-testid="ai-settings-notice" data-notice={controls.noticeKey}>
+            {t(controls.noticeKey)}
+          </p>
+        )}
         {/* Add Connection (and Edit / Re-authenticate) open the provider form right here, under the
             list: the same steps as first run, inline, with ✕ to leave them. */}
-        {showApiSetup ? (
+        {showApiSetup && controls.manage ? (
           <SettingsCard>
             <div ref={apiSetupRef} className="relative px-4 py-4" data-testid="connection-setup">
               <Button
@@ -1943,18 +2004,20 @@ export default function AiSettingsPage() {
               onSubmitAuthCode={apiSetupOnboarding.handleSubmitAuthCode}
               onCancelOAuth={apiSetupOnboarding.handleCancelOAuth}
               copilotDeviceCode={apiSetupOnboarding.copilotDeviceCode}
+              isWaitingForChatGptAddress={apiSetupOnboarding.isWaitingForChatGptAddress}
+              onSubmitChatGptAddress={apiSetupOnboarding.handleSubmitChatGptAddress}
               editInitialValues={editInitialValues}
               inline
             />
             </div>
           </SettingsCard>
-        ) : (
+        ) : controls.add ? (
           <div className="pt-0">
             <Button variant="secondary" size="md" onClick={() => openApiSetup()} data-testid="add-connection">
               {t("settings.ai.addConnection")}
             </Button>
           </div>
-        )}
+        ) : null}
       </SettingsSection>
 
       {/* Workspace Overrides - only show if connections exist */}

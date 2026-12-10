@@ -127,8 +127,9 @@ test('/schedule in a project takes the prompt from the conversation and belongs 
   await expect(dialog).toBeHidden()
 
   // A time the form cannot read: it says the task starts on the default schedule.
+  // ("tomorrow at 10" is read now, as a one-time task: schedule-text.ts parseOnceText.)
   await composer(window).click()
-  await window.keyboard.type('/schedule tomorrow at 10 send the notes')
+  await window.keyboard.type('/schedule in the morning send the notes')
   await window.keyboard.press('Escape')
   await window.getByRole('button', { name: 'Send message' }).click()
   await expect(dialog).toBeVisible()

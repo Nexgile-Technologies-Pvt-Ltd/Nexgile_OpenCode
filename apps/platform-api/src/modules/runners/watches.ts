@@ -21,6 +21,12 @@
  * safe (a workspace woken already is `limited` or `already`).
  *
  * Counted in `runner_github_wakes_total{outcome}` (`woken`, `limited`, `refused`).
+ *
+ * RUN-19: GitLab too. A watch's repository may be a GitLab project path with subgroups (`group/sub/project`, up to 20
+ * segments), and PLT-06's `Merge Request Hook` names its merge request by `object_attributes.iid`, so a stopped
+ * workspace whose thread watches that merge request is woken the same way (reason `gitlab_event`, actor
+ * `gitlab:<delivery id>`, the same 5-minute limit and counter) and its watcher reads it at once. Without a webhook,
+ * the watcher reads it on its schedule when the workspace runs.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { RunnerHeartbeat, WorkspaceInfo } from '@nexgile/platform-client/internal'
@@ -37,7 +43,8 @@ export const GITHUB_WAKE_WINDOW_SECONDS = 300
 /** Pull request numbers read from one event (a check suite can name many). */
 export const MAX_EVENT_PULL_REQUESTS = 50
 
-const REPO = /^[a-z0-9_.-]{1,100}\/[a-z0-9_.-]{1,100}$/
+/** `owner/name`, or (RUN-19) a GitLab project path with subgroups: 2 to 20 segments, at most 200 characters. */
+const REPO = /^[a-z0-9_.-]{1,100}(?:\/[a-z0-9_.-]{1,100}){1,19}$/
 const TRIGGER_EVENT = /^[a-z_]{1,40}(\.[a-z_]{1,40})?$/
 const MAX_PR_NUMBER = 2_147_483_647
 
@@ -45,11 +52,11 @@ export type RunnerWatch = { kind: 'pull_request'; repo: string; number: number }
 
 const keyOf = (w: RunnerWatch) => (w.kind === 'pull_request' ? `pr\u0000${w.repo}\u0000${w.number}` : `tr\u0000${w.repo}\u0000${w.event}`)
 
-/** A repository name as watches store it, or null when it is not `owner/name`. */
+/** A repository name as watches store it, or null when it is not `owner/name` (or a GitLab `group/…/project`). */
 export function watchRepo(repo: unknown): string | null {
   if (typeof repo !== 'string') return null
   const r = repo.trim().toLowerCase()
-  if (!REPO.test(r) || r.split('/').some((part) => part === '.' || part === '..')) return null
+  if (r.length > 200 || !REPO.test(r) || r.split('/').some((part) => part === '.' || part === '..')) return null
   return r
 }
 
@@ -115,7 +122,7 @@ export async function storeWatches(
 const objectOf = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 const numberOf = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_PR_NUMBER ? v : null)
 
-/** The pull request numbers a GitHub event names (at most MAX_EVENT_PULL_REQUESTS). */
+/** The pull request numbers a GitHub event names, or the merge request a GitLab `Merge Request Hook` names (at most MAX_EVENT_PULL_REQUESTS). */
 export function pullRequestNumbersOf(event: string, payload: unknown): number[] {
   const body = objectOf(payload)
   if (!body) return []
@@ -128,6 +135,7 @@ export function pullRequestNumbersOf(event: string, payload: unknown): number[] 
     add(objectOf(body.pull_request)?.number)
     add(body.number)
   }
+  if (event === 'Merge Request Hook') add(objectOf(body.object_attributes)?.iid)
   const issue = objectOf(body.issue)
   if (issue && objectOf(issue.pull_request)) add(issue.number)
   for (const name of ['check_run', 'check_suite', 'workflow_run']) {
@@ -146,7 +154,8 @@ interface WatchMatchRow {
 
 /** The stopped workspaces of the event's organisation with a watch the event matches. */
 export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
-  if (e.provider !== 'github' || !e.repositoryId) return []
+  // A GitHub repository, or (RUN-19) a GitLab project of a PLT-06 connection: both are rows of `repositories`
+  if (!e.repositoryId) return []
   const rows = await db.withOrg(
     e.orgId,
     (tx) => tx.named('runners.watches_match')<WatchMatchRow>`
@@ -185,7 +194,7 @@ export async function wakeForGitEvent(o: Omit<RunnerGitHubWakesOptions, 'bus'>, 
   const out = new Map<string, GitHubWakeOutcome>()
   for (const workspaceId of await workspacesToWake(o.db, e)) {
     const key = `runner.github_wake:${workspaceId}`
-    const fields = { org_id: e.orgId, workspace_id: workspaceId, github_event: e.event, github_action: e.action, delivery_id: e.deliveryId }
+    const fields = { org_id: e.orgId, workspace_id: workspaceId, provider: e.provider, github_event: e.event, github_action: e.action, delivery_id: e.deliveryId }
     if (!(await o.rateLimitStore.peek(key, 1, GITHUB_WAKE_WINDOW_SECONDS)).allowed) {
       out.set(workspaceId, 'limited')
       o.metrics.runnerGitHubWakes.inc({ outcome: 'limited' })
@@ -193,7 +202,7 @@ export async function wakeForGitEvent(o: Omit<RunnerGitHubWakesOptions, 'bus'>, 
       continue
     }
     try {
-      const result = await o.runners.wake(e.orgId, workspaceId, 'github_event', { actor: { type: 'webhook', id: `github:${e.deliveryId}`.slice(0, 200) } })
+      const result = await o.runners.wake(e.orgId, workspaceId, e.provider === 'gitlab' ? 'gitlab_event' : 'github_event', { actor: { type: 'webhook', id: `${e.provider}:${e.deliveryId}`.slice(0, 200) } })
       out.set(workspaceId, result)
       if (result === 'woken') {
         await o.rateLimitStore.hit(key, 1, GITHUB_WAKE_WINDOW_SECONDS)
@@ -218,7 +227,8 @@ const registered = new WeakMap<GitEventBus, () => void>()
  */
 export function registerRunnerGitHubWakes(o: RunnerGitHubWakesOptions): () => void {
   registered.get(o.bus)?.()
-  const off = o.bus.subscribe(GITHUB_WAKE_SUBSCRIBER, { provider: 'github' }, async (e) => {
+  // GitHub's events, and GitLab's merge requests (RUN-19)
+  const off = o.bus.subscribe(GITHUB_WAKE_SUBSCRIBER, {}, async (e) => {
     await wakeForGitEvent(o, e)
   })
   let removed = false

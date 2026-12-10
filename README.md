@@ -86,6 +86,8 @@ Press **Shift+Tab** in the chat to cycle modes.
 
 Your workspaces, chats and credentials stay on your computer. Messages go only to the AI provider you configure. Crash reports are **opt-in**: the app asks once, and you can change it in **Settings > App > Privacy**. Nothing is sent to Nexgile until you agree. Read the full [privacy policy](PRIVACY.md).
 
+The hosted products, Cloud and Specs, have their own privacy notice, terms of service, acceptable use policy, subprocessor list, cookie notice and data processing agreement: the web app publishes them at `/legal/privacy`, `/legal/terms` and the other `/legal/*` pages, from the texts in [apps/web/src/legal/](apps/web/src/legal/) ([how they are published](docs/legal/publishing.md)).
+
 ## Development
 
 ```bash
@@ -131,6 +133,20 @@ SLACK_OAUTH_CLIENT_SECRET=your-slack-client-secret
 Even with a DSN, no crash report is sent unless the user opts in.
 
 **Note:** Google OAuth credentials are not baked into the build. Users provide their own through the source configuration, see below.
+
+**Microsoft without `MICROSOFT_OAUTH_CLIENT_ID`:** a Microsoft source can bring its own app registration instead. Register an app in the Microsoft Entra admin center with the redirect URIs `https://code.nexgile.com/auth/callback` (the sign-in relay; a build with `NEXGILE_OAUTH_RELAY_URL` set uses that address instead) and `http://localhost/callback` under **Mobile and desktop applications** (not Web, no client secret), then add its IDs to the source's `config.json`:
+
+```json
+{
+  "api": {
+    "microsoftService": "outlook",
+    "microsoftOAuthClientId": "your-application-client-id",
+    "microsoftTenantId": "your-directory-tenant-id"
+  }
+}
+```
+
+`microsoftTenantId` is needed only for a single-tenant app. Changing `microsoftOAuthClientId` signs the source out; sign in again afterwards.
 
 ### Google OAuth Setup (Gmail, Calendar, Drive, YouTube, Search Console)
 
@@ -268,7 +284,7 @@ Configuration is stored at `~/.nexgile-opencode/` (override with `NEXGILE_CONFIG
 
 ### Automations
 
-Automations let you automate workflows by triggering actions when events happen — labels change, sessions start, tools run, or on a cron schedule.
+Automations let you automate workflows by triggering actions when events happen in the desktop app: a label is added or removed, the label configuration changes, a session's status or flag changes, the permission mode changes, or a cron schedule comes due.
 
 **Just ask the agent:**
 - "Set up a daily standup briefing every weekday at 9am"
@@ -306,9 +322,9 @@ Or configure manually in `~/.nexgile-opencode/workspaces/{id}/automations.json`:
 
 **Prompt actions** create a new agent session with a prompt. They support `@mentions` for sources and skills, and environment variables like `$NEXGILE_LABEL` and `$NEXGILE_SESSION_ID` are expanded automatically.
 
-**Supported events:** `LabelAdd`, `LabelRemove`, `PermissionModeChange`, `FlagChange`, `SessionStatusChange`, `SchedulerTick`, `PreToolUse`, `PostToolUse`, `SessionStart`, `SessionEnd`, and more.
+**Supported events:** `LabelAdd`, `LabelRemove`, `LabelConfigChange`, `PermissionModeChange`, `FlagChange`, `SessionStatusChange` and `SchedulerTick`. Agent hook events are accepted in the file but run no action.
 
-See the [Automations documentation](packages/agent-resources/resources/docs/automations.md) for the full reference (in the app: Help > Help & Documentation > Automations).
+See the [Automations documentation](packages/agent-resources/resources/docs/automations.md) for the full reference (in the app: Help > Help & Documentation > Automations). Automations of a Specs project in the web app are a separate feature that runs on the server; [docs/specs/automations.md](docs/specs/automations.md) explains how they differ.
 
 ## Advanced Features
 
@@ -349,6 +365,7 @@ Nexgile_OpenCode/
 │   │       ├── shared/        # Client-side types, routes, settings registry
 │   │       └── transport/     # RPC client
 │   ├── core/                  # Shared types
+│   ├── protocol/              # RPC channels, events and data shapes between clients and hosts
 │   ├── pi-agent-server/       # Pi agent subprocess (JSONL over stdio)
 │   ├── server-core/           # RPC handlers and session management
 │   ├── session-mcp-server/    # Session tools exposed over MCP
@@ -406,6 +423,8 @@ Logs are written to:
 
 Nexgile Code is licensed under the Apache License 2.0, see [LICENSE](LICENSE). It includes software from Craft Agents, Copyright 2026 Craft Docs Ltd., also under the Apache License 2.0; see [NOTICE](NOTICE).
 
+The cloud web app shows the licence, NOTICE, [TRADEMARK.md](TRADEMARK.md) and the list of the third-party packages it includes at `/legal/notices`; each container image holds the same files in `/usr/share/doc/nexgile/`, and `bun run licenses:check` checks every dependency's licence against [scripts/licenses/policy.json](scripts/licenses/policy.json). Dependencies that come with terms beyond their licence are in [docs/legal/third-party-terms.md](docs/legal/third-party-terms.md).
+
 This project uses the [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk), which is subject to [Anthropic's Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms).
 
 "Craft" and "Craft Agents" are trademarks of Craft Docs Ltd. and are used here only to describe where Nexgile Code comes from. See [TRADEMARK.md](TRADEMARK.md).
@@ -427,7 +446,7 @@ Settings > App > Sandbox. Off by default; once on, commands cannot change anythi
 
 | Platform | Sandbox | Notes |
 |---|---|---|
-| Linux | [bubblewrap](https://github.com/containers/bubblewrap) | `sudo apt install bubblewrap socat` (or your distribution's packages). The Claude backend's Bash also needs socat; without it, Claude sessions get no Bash tool while the sandbox is on |
+| Linux | [bubblewrap](https://github.com/containers/bubblewrap) | `sudo apt install bubblewrap socat` (or your distribution's packages). The Claude backend's Bash also needs socat, and a user namespace inside bubblewrap's, which AppArmor's limit on unprivileged user namespaces refuses (Ubuntu 23.10 and later); without either, Claude sessions get no Bash tool while the sandbox is on and Settings says why |
 | macOS | `sandbox-exec` (Seatbelt) | Built in |
 | Windows | WSL2 + bubblewrap in the Linux VM | `wsl --install`, then `sudo apt install bubblewrap` inside it. Pi commands run in Linux; Limited network falls back to Blocked. Claude sessions get no Bash tool while the sandbox is on |
 
