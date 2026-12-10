@@ -674,11 +674,14 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
     logFile = join(await app.evaluate(({ app }) => app.getPath('logs')), 'main.log')
     // Past onboarding, with a custom endpoint, as the other update tests
     llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
-    await setUpCustomEndpoint(window, llm.baseUrl)
     if (ROLLOUT_RECORD) {
-      // The rehearsal's builds carry the capture endpoint's DSN: this install agrees to crash reports
-      await window.getByTestId('crash-reporting-consent').getByRole('button', { name: 'Send crash reports' }).click({ timeout: 60_000 })
+      // The rehearsal's builds carry the capture endpoint's DSN, so the crash-report question opens as onboarding
+      // ends, over its last screen: this install agrees to crash reports
+      await window.addLocatorHandler(window.getByTestId('crash-reporting-consent'), async consent => {
+        await consent.getByRole('button', { name: 'Send crash reports' }).click()
+      }, { times: 1 })
     }
+    await setUpCustomEndpoint(window, llm.baseUrl)
     await openSettingsPage(window, 'App')
     let ui = updateControls(window)
 
