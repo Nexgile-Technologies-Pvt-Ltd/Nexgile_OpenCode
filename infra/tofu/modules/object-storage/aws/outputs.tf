@@ -22,7 +22,7 @@ output "public_endpoint" {
 }
 
 output "driver_settings" {
-  description = "Further platform-api settings its storage driver needs on this cloud (OBJECT_STORAGE_REGION on AWS; OBJECT_STORAGE_AZURE_ACCOUNT and OBJECT_STORAGE_AZURE_RESOURCE_ID on Azure), merged into its environment; empty where it needs none."
+  description = "Further platform-api settings its storage driver needs on this cloud (OBJECT_STORAGE_REGION on AWS and OCI; OBJECT_STORAGE_AZURE_ACCOUNT and OBJECT_STORAGE_AZURE_RESOURCE_ID on Azure), merged into its environment; empty where it needs none."
   value       = local.outputs.driver_settings
 }
 
