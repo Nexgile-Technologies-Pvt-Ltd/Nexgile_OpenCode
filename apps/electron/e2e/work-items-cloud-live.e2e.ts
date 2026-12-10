@@ -45,7 +45,15 @@ async function sendTyped(window: Page, text: string): Promise<void> {
 async function webSession(): Promise<{ api: APIRequestContext; orgId: string; userId: string }> {
   const api = await playwrightRequest.newContext({ baseURL: staging })
   await api.get(`/api/v1/auth/sign-in?loginHint=${encodeURIComponent(EMAIL)}&returnTo=%2F`)
-  const me = (await (await api.get('/api/v1/me')).json()) as { user: { id: string }; memberships: Array<{ orgId: string; slug: string }> }
+  // A person who has not accepted the current legal documents gets 403 legal_not_accepted until they do (OPS-14)
+  let response = await api.get('/api/v1/me')
+  if (response.status() === 403) {
+    const legal = (await (await api.get('/api/v1/legal/required')).json()) as { csrfToken: string; required: Array<{ document: string; version: string }> }
+    await api.post('/api/v1/legal/accept', { headers: { origin: staging!, 'x-csrf-token': legal.csrfToken }, data: legal.required.map(d => ({ document: d.document, version: d.version })) })
+    response = await api.get('/api/v1/me')
+  }
+  expect(response.status(), `${EMAIL} signs in on staging`).toBe(200)
+  const me = (await response.json()) as { user: { id: string }; memberships: Array<{ orgId: string; slug: string }> }
   const org = me.memberships.find(m => m.slug === 'acme-dev') ?? me.memberships[0]!
   return { api, orgId: org.orgId, userId: me.user.id }
 }
