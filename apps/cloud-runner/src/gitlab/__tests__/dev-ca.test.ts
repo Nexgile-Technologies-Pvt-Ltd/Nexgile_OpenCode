@@ -121,8 +121,8 @@ describe('real Git against the fake GitLab over HTTPS with its own certificate',
     }
     const without = await lsRemote([])
     expect(without.status).not.toBe(0)
-    // OpenSSL's and GnuTLS's wording
-    expect(without.stderr).toMatch(/SSL certificate problem|self[- ]signed|unable to get local issuer|server certificate verification failed/i)
+    // OpenSSL's and GnuTLS's wording (newer GnuTLS builds: "SSL certificate verification failed: certificate signer not trusted")
+    expect(without.stderr).toMatch(/SSL certificate problem|self[- ]signed|unable to get local issuer|certificate verification failed|signer not trusted/i)
     const withCa = await lsRemote(devGitLabCaArgs(ca))
     expect([withCa.status, withCa.stderr.trim()]).toEqual([0, ''])
     expect(withCa.stdout).toMatch(/^[0-9a-f]{40}\trefs\/heads\/main\n$/)
