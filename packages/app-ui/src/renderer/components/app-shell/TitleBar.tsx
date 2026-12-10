@@ -45,11 +45,16 @@ export const TITLE_BAR_CAPTION_INSET = INSETS.caption
 /** Floating title-bar controls sit over the panels' header row: above --z-panel (50), below popovers/modals */
 const TITLE_BAR_CONTROLS_Z = 'calc(var(--z-panel) + 1)'
 /**
+ * The top of the app's box: the window's top, or below a host's own band above the app (the web workspace page's
+ * View only banner and time zone notice), which the host sets as --host-top-inset on that box. TopBar's top.
+ */
+export const HOST_TOP = 'var(--host-top-inset, 0px)'
+/**
  * The header row's top: under the connection banner while it shows (TransportConnectionBanner sets
  * --shell-banner-height), which pushes the panels down. Without it the controls floated over the banner's
- * Retry and Sign in (HND-05).
+ * Retry and Sign in (HND-05). Both start at the top of the app's box (HOST_TOP).
  */
-const TITLE_BAR_TOP = 'var(--shell-banner-height, 0px)'
+const TITLE_BAR_TOP = `calc(${HOST_TOP} + var(--shell-banner-height, 0px))`
 /** First glyph of the row lands on the 16px gutter (28px buttons pad 6px) */
 const ROW_EDGE_PADDING = 10
 /** Title-bar icon buttons (TopBarButton) are 28px square */

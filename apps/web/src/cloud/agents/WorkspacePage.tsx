@@ -27,7 +27,7 @@
  * runner answers (no first screen and no wait for trust, since a creation runs nothing), and the creation's view
  * names the tab.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
@@ -128,6 +128,26 @@ function ViewOnlyBanner() {
       <span className="text-foreground/75">{t('cloud.workspace.viewOnlyDescription')}</span>
     </div>
   )
+}
+
+/**
+ * The box the shared app fills, below the page's banners. The app's top bar is position: fixed at the top (a desktop
+ * window's own top), so this box tells it where it starts (--host-top-inset), kept current as a banner comes, goes or
+ * wraps. Only the bar moves: the menus and drag clones the app places by viewport coordinates stay where they are.
+ */
+function AppBox({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element) return
+    const place = () => element.style.setProperty('--host-top-inset', `${Math.max(0, element.getBoundingClientRect().top)}px`)
+    place()
+    // The box fills the page below the banners, so a banner's height change is a change of this box's height
+    const observer = new ResizeObserver(place)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return <div ref={box} className="relative min-h-0 flex-1">{children}</div>
 }
 
 export interface WorkspacePageProps extends ShellPageProps {
@@ -349,7 +369,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
         {(access === 'owner' || access === 'editor') && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} />}
-        <div className="relative min-h-0 flex-1">
+        <AppBox>
           <WorkspaceAppPage
             connection={() => { throw new Error('the workspace page passes its host') }}
             host={host}
@@ -359,7 +379,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
             memberId={memberId}
             featureFlags={featureFlags}
           />
-        </div>
+        </AppBox>
         {overlay}
       </div>
     )

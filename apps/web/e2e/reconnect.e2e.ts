@@ -38,7 +38,7 @@
  *
  * Every test needs runner containers (`NEEDS_RUNNER_CONTAINERS`).
  */
-import type { Page, Request, WebSocketRoute } from '@playwright/test'
+import type { Locator, Page, Request, WebSocketRoute } from '@playwright/test'
 import { autoModeVerdict, isAutoModeReview, lastMessageRole, lastUserText, offeredToolName, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { internalMetric, setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -110,6 +110,19 @@ function recordWorkspaceCalls(page: Page, workspaceId: string) {
  * text goes on with the error's stack, one line per frame; Firefox's names only the error's class.
  */
 const CUT_OFF_CHAT_READ = /^Failed to handle session_created event: Error(: Connection lost)?(\n|$)/
+
+/**
+ * The shared app's top bar (its bell) starts below a banner of the page's own (`data-view-only`, `data-timezone-notice`):
+ * the bar is position: fixed, and the page tells it where the app's box starts (--host-top-inset).
+ */
+async function expectTopBarBelow(page: Page, banner: Locator): Promise<void> {
+  const above = (await banner.boundingBox())!
+  const bell = (await page.locator('[data-notification-bell]').boundingBox())!
+  const bottom = above.y + above.height
+  expect(bell.y, 'the top of the top bar’s bell, against the bottom of the banner above the app').toBeGreaterThanOrEqual(bottom - 1)
+  // and in the bar right below it (the bar is 44 px tall, 56 px at phone width), not pushed down twice
+  expect(bell.y + bell.height, 'the bottom of the bell, against the bottom of a top bar right below the banner').toBeLessThanOrEqual(bottom + 56 + 1)
+}
 
 const reports = (page: Page) => page.evaluate(() => (window as unknown as { __nexgileWorkspaceReports?: Array<{ message: string; tags: Record<string, string> }> }).__nexgileWorkspaceReports ?? [])
 const overlay = (page: Page, label: string) => page.locator(`[data-workspace-overlay="${label}"]`)
@@ -736,6 +749,9 @@ test.describe('coming back', () => {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await expect(page.getByTestId('project-chat-input')).toBeVisible()
+      // The owner's time zone notice, when it is offered, sits above the app's top bar at both widths
+      const notice = page.locator('[data-timezone-notice]')
+      if (await notice.isVisible()) await expectTopBarBelow(page, notice)
       await expectNoSeriousViolations(page)
       await page.screenshot({ path: test.info().outputPath(`project-thread-working-${width}.png`) })
     }
@@ -875,6 +891,7 @@ test.describe('several tabs and several people', () => {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await expect(banner).toBeVisible()
+      await expectTopBarBelow(page, banner)
       await expectNoSeriousViolations(page)
       await page.screenshot({ path: test.info().outputPath(`view-only-${width}.png`) })
     }
@@ -886,6 +903,13 @@ test.describe('several tabs and several people', () => {
     await expect(banner).toHaveCount(0, { timeout: 60_000 })
     await expect(projectHeading(page)).toBeVisible({ timeout: 60_000 })
     expect(new URL(page.url()).pathname).toBe(`/o/${org.slug}/agents/w/${workspace.id}`)
+    // The top bar follows the banner up: right below the editor's time zone notice when one is offered, else at the top
+    await expect.poll(async () => {
+      const notice = await page.locator('[data-timezone-notice]').boundingBox()
+      const top = notice ? notice.y + notice.height : 0
+      const bell = (await page.locator('[data-notification-bell]').boundingBox())!
+      return bell.y >= top - 1 && bell.y + bell.height <= top + 56 + 1
+    }, { message: 'the bell in the row right below the time zone notice, or in the top row without one' }).toBe(true)
     await input.fill(text)
     await input.press('Enter')
     await expect(chatTurns(page, 'user', text)).toHaveCount(1, { timeout: 30_000 })
