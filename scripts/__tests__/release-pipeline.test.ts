@@ -572,13 +572,15 @@ describe('signature checks', () => {
     const details = parseCodesignDetails(signedApp)
     expect(details).toEqual({
       authorities: ['Developer ID Application: Nexgile Technologies Private Limited (TEAM123)', 'Developer ID Certification Authority', 'Apple Root CA'],
-      teamId: 'TEAM123', runtime: true, timestamped: true,
+      teamId: 'TEAM123', runtime: true, timestamped: true, adhoc: false,
     })
     expect(spctlAcceptsNotarized(accepted)).toBe(true)
     expect(checkMacDetails('Nexgile Code.app', details, accepted, 'TEAM123')).toEqual([])
 
     expect(spctlAcceptsNotarized('Nexgile Code.app: accepted\nsource=Developer ID')).toBe(false)
     const adhoc = parseCodesignDetails('CodeDirectory v=20400 flags=0x2(adhoc)\nTeamIdentifier=not set')
+    expect(adhoc.adhoc).toBe(true)
+    expect(parseCodesignDetails('Signature=adhoc\nTeamIdentifier=not set').adhoc).toBe(true)
     const problems = checkMacDetails('Nexgile Code.app', adhoc, 'Nexgile Code.app: rejected', 'TEAM123')
     expect(problems.join('\n')).toMatch(/not signed with a Developer ID[\s\S]*team none[\s\S]*hardened runtime[\s\S]*timestamp[\s\S]*Gatekeeper/)
   })
