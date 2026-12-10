@@ -68,8 +68,8 @@ what each one already runs besides its `load-<n>` workspaces, stops load workspa
 
 **Between runs.** platform-api runs with `bun --watch` locally, so changing one of its files restarts it and drops
 every gateway connection (L2 then reports them as unexpected disconnects). A dead instance's connections still count
-toward PLT-08's limits for 90 s, so a run started within that time is refused 429 `too_many_connections`: wait
-90 s, or clear the registry as [runner-gateway.md](../../docs/cloud/runner-gateway.md) says.
+toward PLT-08's limits for 25 s, so a run started within that time is refused 429 `too_many_connections`: wait
+25 s, or clear the registry as [runner-gateway.md](../../docs/cloud/runner-gateway.md) says.
 
 ## The scenarios
 
@@ -80,7 +80,8 @@ toward PLT-08's limits for 90 s, so a run started within that time is refused 42
 | L3 Runners | 100 runners, a scripted turn every 30 s | 5 runners | task start p95 ≤ 5 s, no runner killed for memory, no lost turn |
 | L4 Wake storm | 100 stopped workspaces woken within 60 s; then the cap lowered to admit half | 5 woken within 3 s; cap admits 2 | wake p50 ≤ 20 s, p95 ≤ 45 s, every wake connects, refusals at the cap `capacity_full` in < 1 s |
 | L9 Events, mail and files | 50 runners × 2 events/s; 20 uploads/s of 1 MB | 3 runners; 1 upload/s | events accepted p95 ≤ 200 ms, notification on the person's stream p95 ≤ 5 s, none missing, oldest email in the outbox ≤ 2 min, upload ready p95 ≤ 5 s, none failed, storage use equal to its objects |
-| L5 to L8, GA | soak, co-editing, MCP, failure, GA | M2 and M3 | see `budgets.json` |
+| L8 Failure | L1's rate and 1,600 tabs; one API instance killed, then one runner host with a thread turn on each runner | 10 requests/s, 80 tabs on 5 runners | API errors back to normal ≤ 30 s and tabs reconnected ≤ 30 s after the API kill; no turn lost on the killed host |
+| L5 to L7, GA | soak, co-editing, MCP, GA | M2 and M3 | see `budgets.json` |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -108,6 +109,14 @@ result shows it as "not checked locally".
   supervisor with `PLATFORM_MAX_RUNNING_RUNNERS`; in staging `kubectl set env` on the deployment), opens all of them
   at once, and times the refusals (4102 `workspace_capacity`). The cap is put back whatever happens. Locally this
   needs Linux (the service's environment comes from `/proc`).
+- **L8** runs L1's request rate and browser tabs (`driver/tab.ts`: each reopens after a close as the web app does,
+  every second at the longest) on the load runners, then kills platform-api (`driver/control.ts`: locally SIGKILL to
+  its process group and a start, as an orchestrator restarts a dead container). Recovery is from the kill to the end of
+  the last failed request, reconnect the slowest tab's close to its next working connection. Then every load runner
+  gets a thread with a turn running (the scenario's own fake model starts it from the project chat and holds the
+  turn) and the runner host goes (`docker kill` of the load runners); RUN-08 must resume every thread and each must
+  report finished. The host's tabs are timed too but not held to 30 s: a runner replacing a dead one waits for the dead
+  one's volume lease to go stale (RUN-04, 90 s), so they come back after about 80 s. Locally the run needs Linux.
 - **L9** gives each running load workspace's runner instance a session credential of its own for the run (a
   `runner_credentials` row written with the stack's administrator URL, revoked at the end; the token stays in
   memory) and sends runner events one call each, as the runner's outbox does, to the internal listener: turn usage,

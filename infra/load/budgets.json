@@ -67,9 +67,10 @@
       "title": "Failure: L1 plus L2, then one API instance and one runner host killed",
       "thresholds": [
         { "id": "api-recovery", "metric": "failure.api_recovery_ms", "op": "<=", "value": 30000, "unit": "ms", "source": "driver", "describe": "API errors back to normal" },
-        { "id": "reconnect", "metric": "failure.reconnect_ms", "op": "<=", "value": 30000, "unit": "ms", "source": "driver", "describe": "clients reconnected" },
+        { "id": "reconnect", "metric": "failure.reconnect_ms", "op": "<=", "value": 30000, "unit": "ms", "source": "driver", "describe": "clients reconnected after the API instance kill" },
         { "id": "lost-turns", "metric": "failure.lost_turns", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "turns lost on the killed host" }
-      ]
+      ],
+      "record": ["failure.api_failed_requests", "failure.host_reconnect_ms", "failure.api_tabs_dropped", "failure.host_tabs_dropped", "failure.threads", "failure.threads_resumed", "failure.thread_finished.max_ms", "failure.runners_killed", "api.latency.p95_ms", "api.requests", "gateway.rpc_calls", "gateway.rpc_failed"]
     },
     "L9": {
       "title": "Events, mail and files: 50 runners x 2 events/s, 20 uploads/s of 1 MB",
