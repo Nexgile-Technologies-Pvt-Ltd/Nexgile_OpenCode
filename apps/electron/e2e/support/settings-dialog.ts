@@ -23,3 +23,18 @@ export async function closeSettings(window: Page): Promise<void> {
   await window.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await expect(window.getByRole('dialog')).toBeHidden()
 }
+
+/**
+ * Settings → Appearance → Font: Inter, the font the app ships (FND-02). A screenshot of the app's own text then looks
+ * the same on any machine. The default, System, is whatever font the machine gives `system-ui`: Inter where the
+ * baselines were made, DejaVu Sans on GitHub's Ubuntu runner, whose wider text failed the screenshots there.
+ */
+export async function useInterFont(window: Page): Promise<void> {
+  await openSettingsPage(window, 'Appearance')
+  const font = window.getByRole('radiogroup', { name: 'Font' }).getByRole('radio', { name: 'Inter' })
+  await font.click()
+  await expect(font).toHaveAttribute('aria-checked', 'true')
+  await closeSettings(window)
+  await expect(window.locator('html[data-font="inter"]')).toHaveCount(1)
+  await window.evaluate(() => document.fonts.ready.then(() => undefined))
+}

@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
+import { useInterFont } from './support/settings-dialog'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import type { ArtifactType } from '@nexgile/core/types'
@@ -152,6 +153,8 @@ test('ART-28: thumbnails are captured per version, light and dark, and the galle
     nativeTheme.themeSource = 'light'
   })
   await enterWithoutConnection(window)
+  // Its baselines draw the app's text in Inter: pick the font the app ships, so the machine's system font does not count
+  await useInterFont(window)
   const ws = await workspaceId(window)
   await window.evaluate(() => {
     const api = (globalThis as unknown as { electronAPI: Api }).electronAPI
