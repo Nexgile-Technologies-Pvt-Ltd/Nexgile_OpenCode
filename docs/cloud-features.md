@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-893 channels.
+911 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 712 | 0 |
+| Served by runner | 715 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 127 | |
+| Not offered | 142 | |
 
 ### Planned, by issue
 
@@ -833,7 +833,7 @@ Works in the cloud:
 
 ### specs
 
-18 channels: 16 work, 2 not offered.
+21 channels: 19 work, 2 not offered.
 
 Works in the cloud:
 
@@ -855,6 +855,9 @@ Works in the cloud:
 | `specs:runAgentJob` | Served by runner | platform services only | SAG-01: one hidden Explore turn that drafts or refines a spec document, from platform-api's specs-agent service on the project's agent workspace. Its working folder only inside the checkouts folder (runner override). |
 | `specs:cancelAgentJob` | Served by runner | platform services only | SAG-01: stops a running agent job's turn, from platform-api's specs-agent service (runner only). |
 | `specs:agentJobFinished` | Served by runner | sent to clients | SAG-01: the agent job's answer, pushed only to the specs-agent connection that started it (runner only). |
+| `specs:agentChatSend` | Served by runner | platform services only | SAG-09: one Ask the agent turn in a hidden Explore session kept for the chat, read tools only, from platform-api's specs-agent service on the project's agent workspace. Its working folder only inside the checkouts folder (runner override). |
+| `specs:agentChatCancel` | Served by runner | platform services only | SAG-09: stops a chat's running turn, from platform-api's specs-agent service (runner only). |
+| `specs:agentChatEvent` | Served by runner | sent to clients | SAG-09: an Ask the agent turn's text, then its end, pushed only to the specs-agent connection that started it (runner only). |
 
 Not offered:
 
@@ -1361,13 +1364,13 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a GitLab connection shows its merge request, read with GitLab's API (RUN-19). |
 | `prWatch:unsubscribe` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:refresh` | Served by runner | viewer and up | As on the desktop. |
-| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. |
-| `prWatch:bind` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a GitLab merge request: its details are on the thread's card (RUN-19). |
+| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A GitLab merge request is refused: it is watched from its branch only (RUN-19). |
 | `prWatch:unbind` | Served by runner | editor and up | As on the desktop. |
-| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a GitLab merge request: Merge when ready on the thread's card merges it (RUN-19). |
 | `prWatch:setAutoFix` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
@@ -1902,6 +1905,39 @@ Planned:
 | `account:cancelSignIn` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:signOut` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:checkLicense` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
+
+### cloudSpecs
+
+7 channels: 0 work, 7 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `cloudSpecs:getStatus` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:cancelSignIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signOut` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signOutAccount` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:setAddress` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:changed` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+
+### workItems
+
+8 channels: 0 work, 8 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `workItems:list` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:get` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:setStatus` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:startThread` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:startSpecTask` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:localTargets` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:retry` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:changed` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
 
 ### cloudWorkspace
 

@@ -34,6 +34,8 @@ export interface HttpMcpClientConfig {
   transport: 'http';
   url: string;
   headers?: Record<string, string>;
+  /** The fetch the transport uses (HND-03 reads each answer's status and Retry-After through it). */
+  fetch?: typeof fetch;
 }
 
 /**
@@ -304,6 +306,7 @@ export class CraftMcpClient implements PoolClient {
           requestInit: {
             headers: config.headers,
           },
+          ...(config.fetch ? { fetch: config.fetch } : {}),
         }
       );
     }

@@ -13,6 +13,10 @@
  * claim race), links, comments with the secret check, a suggestion, the per-grant write limit, a 250,000-character
  * document in pages, two instances, the agent client's allow-list, the kill switch, the legal check, requestId
  * replay, input limits, and the desktop's `CraftMcpClient`. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ *
+ * SAG-02 M3: `search_knowledge` and `read_knowledge_file` on notes of NEX and of organisation A converted by the
+ * ingest job: hits with the organisation, a whole file, one section and pages; not_found for Erin; the agent client's
+ * token reads them; nothing while the kill switch `specs.knowledge` is off.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -23,8 +27,16 @@ import { AUDIT_ACTIONS } from '../src/audit/catalogue.ts'
 import { auditEventProblems, createAuditSink } from '../src/audit/sink.ts'
 import { FlagService } from '../src/flags/flags.ts'
 import { changeFlag, dbFlagSource } from '../src/flags/store.ts'
+import { generateApiToken } from '../src/auth/api-token-format.ts'
+import { createNote } from '../src/knowledge/files.ts'
+import { processExtractor } from '../src/knowledge/extractor.ts'
+import { createIngestHandler } from '../src/knowledge/ingest.ts'
+import { INGEST_JOB } from '../src/knowledge/queue.ts'
+import { createTheme, triageItem, updateTheme } from '../src/feedback/service.ts'
+import { readItem as readFeedbackItem } from '../src/feedback/store.ts'
 import { createLegalGate } from '../src/legal/acceptance.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
+import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { connectRepository } from '../src/specs/store.ts'
@@ -226,7 +238,7 @@ async function withClient<T>(client: Client, fn: (c: Client) => Promise<T>): Pro
 }
 
 describe('reading work items', () => {
-  test("the client lists the ten tools; Dana's list_work_items is NEX-2 and NEX-4; anyone lists the four open ones, every status all five", async () => {
+  test("the client lists every tool; Dana's list_work_items is NEX-2 and NEX-4; anyone lists the four open ones, every status all five", async () => {
     await withClient(await clientOf(P.dana), async (c) => {
       expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
       const mine = await call(c, 'list_work_items')
@@ -566,6 +578,118 @@ describe('clients and instances', () => {
 
 })
 
+// ---- SAG-02 M3: the knowledge tools ----------------------------------------------------------------------------------
+
+describe('knowledge (SAG-02)', () => {
+  /** A word no other test file writes, so organisation A's other notes never match. */
+  const WORD = `quokkaflume${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 6)}`
+  const ingest = createIngestHandler(() => ({
+    objects: w.deps.objects,
+    extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }),
+    config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 },
+    enabled: () => true,
+    auditSink: w.deps.auditSink,
+  }))
+  let handbook = ''
+  let orgNote = ''
+  let long = ''
+
+  /** A note of NEX (or of the organisation), converted by the ingest job. */
+  async function note(projectId: string | null, name: string, markdown: string): Promise<string> {
+    const file = await createNote(w.t.db, { audit: w.deps.auditSink, config: w.config.knowledge }, w.deps.objects, { userId: P.owner.userId }, { orgId: f.orgA.id, projectId, name, markdown })
+    const jobs = (await w.t.admin`select id, payload from jobs where kind = ${INGEST_JOB} and status = 'queued' and payload->>'fileId' = ${file.id}`) as Array<{ id: string; payload: Record<string, unknown> }>
+    for (const j of jobs) {
+      await ingest(j.payload, { orgId: f.orgA.id, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) })
+      await w.t.admin`update jobs set status = 'done' where id = ${j.id}`
+    }
+    return file.id
+  }
+
+  beforeAll(async () => {
+    handbook = await note(f.project.id, 'Release handbook.md', `# Release handbook\n\n## Trains\n\nThe ${WORD} release train leaves on Thursdays.\n\n## Freezes\n\nNo merges during a freeze.\n`)
+    orgNote = await note(null, 'Company glossary.md', `# Glossary\n\nA ${WORD} is the company's word for a release train.\n`)
+    const paragraph = `${'Every release note names its owner and its date. '.repeat(20).trim()}\n\n`
+    long = await note(f.project.id, 'Long history.md', `# History\n\n${paragraph.repeat(75)}`)
+  }, 120_000)
+
+  test('search_knowledge finds the NEX note in the project and the organisation\'s note without one; read_knowledge_file reads it whole and one section', async () => {
+    await withClient(await clientOf(P.dana), async (c) => {
+      const inProject = await call(c, 'search_knowledge', { project: f.project.key, query: `${WORD} train` })
+      expect(inProject.isError).toBeUndefined()
+      const ids = inProject.structuredContent.hits.map((h: { fileId: string }) => h.fileId)
+      expect(ids).toContain(handbook)
+      expect(ids).toContain(orgNote)
+      expect(inProject.structuredContent.hits.find((h: { fileId: string }) => h.fileId === handbook)).toMatchObject({ organisation: f.orgA.slug, name: 'Release handbook.md', headingPath: ['Release handbook', 'Trains'] })
+      expect(inProject.content[0]?.text).toContain(`(file ${handbook})`)
+      // without a project, the organisation's own files only
+      const orgOnly = await call(c, 'search_knowledge', { organisation: f.orgA.slug, query: WORD })
+      expect(orgOnly.structuredContent.hits.map((h: { fileId: string }) => h.fileId)).toEqual([orgNote])
+      const none = await call(c, 'search_knowledge', { project: f.project.key, query: 'xylophonequartz' })
+      expect(none.structuredContent.hits).toEqual([])
+      expect(none.content[0]?.text).toContain('No knowledge file matches')
+
+      const whole = await call(c, 'read_knowledge_file', { fileId: handbook })
+      expect(whole.isError).toBeUndefined()
+      expect(whole.structuredContent).toMatchObject({ fileId: handbook, name: 'Release handbook.md', version: 1, status: 'ready', next: null })
+      expect(whole.structuredContent.text).toContain('## Trains')
+      expect(whole.structuredContent.text).toContain('No merges during a freeze.')
+      const section = await call(c, 'read_knowledge_file', { fileId: handbook, section: 'Freezes' })
+      expect(section.structuredContent.text).toContain('No merges during a freeze.')
+      expect(section.structuredContent.text).not.toContain('Thursdays')
+      const missing = await call(c, 'read_knowledge_file', { fileId: handbook, section: 'Hotfixes' })
+      expect(missing.structuredContent.text).toBe('')
+      expect(missing.content[0]?.text).toContain('No text of Release handbook.md is under a heading "Hotfixes"')
+    })
+  })
+
+  test('read_knowledge_file pages a long note with a cursor; the pages join to the whole text', async () => {
+    await withClient(await clientOf(P.viktor, 'Viktor agent'), async (c) => {
+      const first = await call(c, 'read_knowledge_file', { fileId: long })
+      expect(first.isError).toBeUndefined()
+      const total = first.structuredContent.total as number
+      expect(total).toBeGreaterThan(50_000)
+      expect(first.structuredContent.text.length).toBeLessThanOrEqual(50_000)
+      expect(first.structuredContent.next).toBe(String(first.structuredContent.text.length))
+      expect(first.content[0]?.text).toContain(`call again with cursor ${first.structuredContent.next}`)
+      const second = await call(c, 'read_knowledge_file', { fileId: long, cursor: first.structuredContent.next })
+      expect(second.structuredContent.next).toBeNull()
+      expect((first.structuredContent.text + second.structuredContent.text).length).toBe(total)
+      expect(codeOf(await call(c, 'read_knowledge_file', { fileId: long, cursor: '-1' }))).toBe('invalid_input')
+    })
+  })
+
+  test('Erin, of organisation B only, finds nothing and gets not_found for the file; the agent client\'s token searches and reads', async () => {
+    await withClient(await clientOf(P.erin, 'Erin agent'), async (c) => {
+      expect(codeOf(await call(c, 'read_knowledge_file', { fileId: handbook }))).toBe('not_found')
+      expect(codeOf(await call(c, 'read_knowledge_file', { fileId: Bun.randomUUIDv7() }))).toBe('not_found')
+      expect((await call(c, 'search_knowledge', { query: WORD })).structuredContent.hits).toEqual([])
+      expect(codeOf(await call(c, 'search_knowledge', { project: f.project.key, query: WORD }))).toBe('not_found')
+    })
+    await withClient(await clientOf(P.dana, 'Ask the agent', { scopes: ['specs:read'], clientId: SPECS_AGENT_CLIENT_ID }), async (c) => {
+      const hits = await call(c, 'search_knowledge', { project: f.project.key, query: WORD })
+      expect(hits.structuredContent.hits.map((h: { fileId: string }) => h.fileId)).toContain(handbook)
+      expect((await call(c, 'read_knowledge_file', { fileId: handbook })).structuredContent.name).toBe('Release handbook.md')
+    })
+  })
+
+  test('with specs.knowledge off the tools find nothing within 30 s; on again, they find the note', async () => {
+    const audit = createAuditSink({ db: w.t.db, env: 'test' })
+    await withClient(await clientOf(P.dana), async (c) => {
+      const found = async () => (await call(c, 'search_knowledge', { project: f.project.key, query: WORD })).structuredContent.hits.length > 0
+      expect(await found()).toBe(true)
+      await changeFlag(w.t.db, 'specs.knowledge', () => ({ enabled: false }), { audit, operator: OPERATOR, reason: 'SAG-02 integration test' })
+      try {
+        await within(30_000, async () => !(await found()))
+        expect(codeOf(await call(c, 'read_knowledge_file', { fileId: handbook }))).toBe('not_found')
+      } finally {
+        await changeFlag(w.t.db, 'specs.knowledge', () => ({ enabled: true }), { audit, operator: OPERATOR, reason: 'SAG-02 integration test done' })
+      }
+      await within(30_000, found)
+      expect((await call(c, 'read_knowledge_file', { fileId: handbook })).isError).toBeUndefined()
+    })
+  })
+})
+
 // ---- M3: the audit event, the logs and the metrics ----------------------------------------------------------------
 
 /** A registered client of its own, so its grant is new and every event of it is this describe's. */
@@ -588,6 +712,167 @@ const toolEvents = (grantId: string): Promise<AuditRow[]> =>
     select org_id, actor_type, actor_id, target_type, target_id, outcome, request_id, details
     from audit_events where action = 'mcp.tool_called' and details->>'grantId' = ${grantId}
     order by occurred_at, id` as Promise<AuditRow[]>
+
+describe('feedback (SAG-05)', () => {
+  interface FeedbackRow {
+    id: string
+    number: number
+    title: string
+    body: string
+    source: string
+    submitter: Record<string, unknown>
+    metadata: Record<string, unknown>
+  }
+  const feedbackOf = async (id: string) =>
+    ((await w.t.admin`select id, number, title, body, source, submitter, metadata from feedback_items where id = ${id}`) as FeedbackRow[])[0] ?? null
+  const countOf = async () => ((await w.t.admin`select count(*)::int as n from feedback_items where project_id = ${f.project.id}`) as Array<{ n: number }>)[0]!.n
+
+  test('submit_feedback puts an item with source MCP in the project inbox, the next FB number, as the person through the client; viewers may send; others get not_found', async () => {
+    await withClient(await clientOf(P.dana, 'Feedback agent'), async (c) => {
+      const sent = await call(c, 'submit_feedback', {
+        project: f.project.key,
+        title: 'Export button does nothing on Safari',
+        body: 'Clicking **Export** on Safari 18 shows no file.\n\nSteps: open a spec, press Export.',
+        metadata: { app: '2.4.1', beta: true, retries: 2 },
+      })
+      expect(sent.isError).toBeUndefined()
+      const out = sent.structuredContent.item as { id: string; key: string; url: string }
+      const row = await feedbackOf(out.id)
+      expect(row).toMatchObject({
+        source: 'mcp',
+        title: 'Export button does nothing on Safari',
+        submitter: { kind: 'mcp_client', clientName: 'Feedback agent', userId: P.dana.userId },
+        metadata: { app: '2.4.1', beta: true, retries: 2 },
+      })
+      expect(out.key).toBe(`FB-${row!.number}`)
+      expect(out.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/${row!.number}`)
+      expect(sent.content[0]?.text).toContain(out.key)
+      // the activity event SAG-04 reads, and the audit row (the person, ids only)
+      const activity = (await w.t.admin`select source, actor_user_id, data from spec_activity where verb = 'specs.feedback.created' and object_id = ${out.id}`) as Array<{ source: string; actor_user_id: string; data: unknown }>
+      expect(activity).toEqual([{ source: 'mcp', actor_user_id: P.dana.userId, data: { itemId: out.id, projectId: f.project.id, source: 'mcp' } }])
+      const audit = (await w.t.admin`select actor_type, actor_id, details from audit_events where action = 'feedback.item_created' and target_id = ${out.id}`) as Array<{ actor_type: string; actor_id: string; details: unknown }>
+      expect(audit).toEqual([{ actor_type: 'user', actor_id: P.dana.userId, details: { project_id: f.project.id, number: row!.number, source: 'mcp' } }])
+      // the tool's own audit event names the project, never the text
+      const called = (await w.t.admin`select details from audit_events where action = 'mcp.tool_called' and details->>'tool' = 'submit_feedback' order by occurred_at desc limit 1`) as Array<{ details: Record<string, unknown> }>
+      expect(JSON.stringify(called)).not.toContain('Safari')
+      // by project id too, and with the organisation named
+      const byId = await call(c, 'submit_feedback', { organisation: f.orgA.slug, project: f.project.id, title: 'Second', body: 'Again.' })
+      expect((await feedbackOf(byId.structuredContent.item.id))!.number).toBe(row!.number + 1)
+    })
+    await withClient(await clientOf(P.viktor, 'Viewer agent'), async (c) => {
+      const sent = await call(c, 'submit_feedback', { project: f.project.key, title: 'From a viewer', body: 'Viewers send feedback too.' })
+      expect(sent.isError).toBeUndefined()
+      expect((await feedbackOf(sent.structuredContent.item.id))?.submitter).toMatchObject({ kind: 'mcp_client', clientName: 'Viewer agent', userId: P.viktor.userId })
+    })
+    const before = await countOf()
+    await withClient(await clientOf(P.erin), async (c) => {
+      expect(codeOf(await call(c, 'submit_feedback', { project: f.project.key, title: 'Not mine', body: 'Should not land.' }))).toBe('not_found')
+      expect(codeOf(await call(c, 'submit_feedback', { project: f.project.id, title: 'Not mine', body: 'Should not land.' }))).toBe('not_found')
+    })
+    expect(await countOf()).toBe(before)
+  })
+
+  test('submit_feedback: field limits answer invalid_input naming the field; a requestId replay writes once; 120 items an hour per sign-in', async () => {
+    // a client of its own, so that using up its sign-in's limit leaves Dana's other sign-ins alone
+    await w.t.admin`
+      insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources)
+      values ('mcp-feedback-probe', 'registered', 'Feedback probe', array['http://127.0.0.1:7000/callback'], array['/mcp'])
+      on conflict (id) do nothing`
+    const grant = await tokenOf(P.dana, ['specs:read', 'specs:write'], 'mcp-feedback-probe')
+    const c = await connect(grant.accessToken, 'Limits agent', '1.0.0', app)
+    try {
+      const before = await countOf()
+      const long = await call(c, 'submit_feedback', { project: f.project.key, title: 'x'.repeat(201), body: 'b' })
+      expect(codeOf(long)).toBe('invalid_input')
+      expect(long.structuredContent.details).toMatchObject({ field: 'body.title', rule: 'max_chars', max: 200 })
+      const blank = await call(c, 'submit_feedback', { project: f.project.key, title: '   ', body: 'b' })
+      expect([codeOf(blank), blank.structuredContent.details?.field]).toEqual(['invalid_input', 'body.title'])
+      const meta = await call(c, 'submit_feedback', { project: f.project.key, title: 't', body: 'b', metadata: { a: 'x'.repeat(2100), b: 'y'.repeat(2100) } })
+      expect([codeOf(meta), meta.structuredContent.details?.rule]).toEqual(['invalid_input', 'metadata_size'])
+      // 200 emoji are 200 characters: within the limit
+      const emoji = await call(c, 'submit_feedback', { project: f.project.key, title: '🚀'.repeat(200), body: 'b' })
+      expect(emoji.isError).toBeUndefined()
+      expect(await countOf()).toBe(before + 1)
+
+      const args = { project: f.project.key, title: 'Retried', body: 'Sent twice by a flaky client.', requestId: `fb-${Date.now().toString(36)}` }
+      const first = await call(c, 'submit_feedback', args)
+      const again = await call(c, 'submit_feedback', args)
+      expect(again.structuredContent).toEqual(first.structuredContent)
+      expect(await countOf()).toBe(before + 2)
+      expect(codeOf(await call(c, 'submit_feedback', { ...args, title: 'Other' }))).toBe('request_id_reused')
+
+      // the 120 an hour of this sign-in are used up: rate_limited, and nothing is stored
+      const store = app.deps.rateLimitStore
+      for (let i = 0; i < 120 * (store.factor ?? 1); i++) await store.hit(`feedback|token|3600|oauth:${grant.grantId}`, 120, 3600)
+      const over = await call(c, 'submit_feedback', { project: f.project.key, title: 'One too many', body: 'b' })
+      expect(codeOf(over)).toBe('rate_limited')
+      expect(await countOf()).toBe(before + 2)
+      // another sign-in of the same person has its own count
+      await withClient(await clientOf(P.dana, 'Second agent'), async (c2) => {
+        expect((await call(c2, 'submit_feedback', { project: f.project.key, title: 'From another sign-in', body: 'b' })).isError).toBeUndefined()
+      })
+    } finally {
+      await c.close()
+    }
+  })
+
+  test('list_feedback_themes lists the themes with their counts to anyone with a role; a status filter; not_found for others; the Ask the agent client may call it but not submit_feedback', async () => {
+    const env = { audit: w.deps.auditSink, now: () => w.clock.now }
+    const ids = await f.inA(async (tx) => {
+      const a = await createTheme(tx, env, { userId: P.owner.userId }, f.project.id, { title: 'Export problems', description: 'Exports that fail' })
+      const b = await createTheme(tx, env, { userId: P.owner.userId }, f.project.id, { title: 'Dark mode' })
+      await updateTheme(tx, env, { userId: P.owner.userId }, b.id, { status: 'planned' })
+      return { a: a.id, b: b.id, aNumber: a.number, bNumber: b.number }
+    }, P.owner.userId)
+    await withClient(await clientOf(P.dana), async (c) => {
+      const sent = await call(c, 'submit_feedback', { project: f.project.key, title: 'Export fails again', body: 'b' })
+      w.clock.now += 1000
+      const item = await f.inA((tx) => readFeedbackItem(tx, sent.structuredContent.item.id), P.owner.userId)
+      await f.inA((tx) => triageItem(tx, env, { userId: P.owner.userId }, item!.id, { themeId: ids.a, status: 'triaged', updatedAt: item!.updatedAt.toISOString() }), P.owner.userId)
+    })
+    await withClient(await clientOf(P.viktor), async (c) => {
+      const all = await call(c, 'list_feedback_themes', { project: f.project.key })
+      expect(all.isError).toBeUndefined()
+      expect(all.structuredContent.project).toEqual({ id: f.project.id, key: f.project.key, name: f.project.name })
+      const themes = all.structuredContent.themes as Array<{ key: string; title: string; status: string; counts: Record<string, number>; url: string }>
+      const exportTheme = themes.find((t) => t.key === `THM-${ids.aNumber}`)
+      expect(exportTheme).toMatchObject({ title: 'Export problems', description: 'Exports that fail', status: 'open', counts: { total: 1, triaged: 1, new: 0 } })
+      expect(exportTheme?.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/themes/${ids.aNumber}`)
+      expect(all.content[0]?.text).toContain(`THM-${ids.aNumber}`)
+      const planned = await call(c, 'list_feedback_themes', { project: f.project.key, status: 'planned' })
+      expect(planned.structuredContent.themes.map((t: { key: string }) => t.key)).toEqual([`THM-${ids.bNumber}`])
+      const shipped = await call(c, 'list_feedback_themes', { project: f.project.key, status: 'shipped' })
+      expect(shipped.structuredContent.themes).toEqual([])
+      expect(shipped.content[0]?.text).toContain('no feedback themes with status shipped')
+      // no item text and no submitter in the answer
+      expect(JSON.stringify(all.structuredContent)).not.toContain('Export fails again')
+    })
+    await withClient(await clientOf(P.erin), async (c) => {
+      expect(codeOf(await call(c, 'list_feedback_themes', { project: f.project.key }))).toBe('not_found')
+    })
+    // a token with specs:read only reads themes; the Ask the agent client lists the tool and cannot send feedback
+    await withClient(await clientOf(P.viktor, 'Read only', { scopes: ['specs:read'] }), async (c) => {
+      expect((await call(c, 'list_feedback_themes', { project: f.project.key })).isError).toBeUndefined()
+    })
+    // submit_feedback is a write: a specs:read token gets HTTP 403 insufficient_scope and nothing is stored
+    const before = await countOf()
+    const readOnly = await tokenOf(P.viktor, ['specs:read'])
+    const res = await app.fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${readOnly.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'submit_feedback', arguments: { project: f.project.key, title: 'No scope', body: 'b' } } }),
+    })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"')
+    expect(await countOf()).toBe(before)
+    await withClient(await clientOf(P.dana, 'Ask the agent', { clientId: SPECS_AGENT_CLIENT_ID, scopes: ['specs:read'] }), async (c) => {
+      const names = (await c.listTools()).tools.map((t) => t.name)
+      expect(names).toContain('list_feedback_themes')
+      expect(names).not.toContain('submit_feedback')
+      expect((await call(c, 'list_feedback_themes', { project: f.project.key })).isError).toBeUndefined()
+    })
+  })
+})
 
 describe('audit, logs and metrics', () => {
   beforeAll(async () => {
@@ -679,6 +964,204 @@ describe('audit, logs and metrics', () => {
     expect(text).toMatch(/^mcp_tool_duration_ms_bucket\{tool="list_work_items",le="\+Inf"\} [1-9]/m)
     expect(text).toMatch(/^mcp_clients_active [1-9]/m)
     expect(text).not.toMatch(UUID_LABEL)
+  })
+})
+
+// ---- HND-04: personal API tokens -------------------------------------------------------------------------------
+
+/** A personal API token of `who` in `orgId`, made as PLT-14's create route makes it; `expired` ends it an hour ago. */
+async function apiTokenOf(who: { userId: string }, orgId: string, scopes: string[], options: { name?: string; expired?: boolean } = {}): Promise<{ id: string; token: string }> {
+  const now = w.clock.now
+  const at = options.expired ? now - 2 * 86_400_000 : now
+  const { row, token } = await w.t.db.withOrg(
+    orgId,
+    (tx) =>
+      insertToken(tx, {
+        kind: 'personal',
+        userId: who.userId,
+        name: options.name ?? 'Token agent',
+        scopes,
+        serviceRole: null,
+        createdBy: who.userId,
+        createdAt: new Date(at),
+        expiresAt: new Date(options.expired ? now - 3_600_000 : now + 7 * 86_400_000),
+      }),
+    { userId: who.userId },
+  )
+  return { id: row.id, token }
+}
+
+const tokenEvents = (tokenId: string): Promise<AuditRow[]> =>
+  w.t.admin`
+    select org_id, actor_type, actor_id, target_type, target_id, outcome, request_id, details
+    from audit_events where action = 'mcp.tool_called' and actor_type = 'api_token' and actor_id = ${tokenId}
+    order by occurred_at, id` as Promise<AuditRow[]>
+
+const postMcp = (token: string, message: unknown, via: Pick<WorldApp, 'fetch'> = app) =>
+  via.fetch(`${BASE}/mcp`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify(message),
+  })
+
+describe('personal API tokens (HND-04)', () => {
+  test("a token with specs:read and specs:write lists Dana's items and starts one: history source mcp, the audit actor is the token", async () => {
+    const item = items.items[K[3]!]!
+    // NEX-4 back to Ready (earlier tests block it), still Dana's
+    await f.inA((tx) => updateWorkItem(tx, { audit: f.ctx.audit, now: Date.now }, f.people.owner, item.id, { status: 'ready', assigneeId: P.dana.userId }), P.owner.userId)
+    const name = `Dana's laptop ${Date.now().toString(36)}`
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['specs:read', 'specs:write'], { name })
+    const body = `Token check ${Date.now().toString(36)}: starting with the data models.`
+    await withClient(await connect(t.token, 'Token agent', '1.2.3', app), async (c) => {
+      expect((await c.listTools()).tools.map((x) => x.name).sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
+      const who = await call(c, 'whoami')
+      expect(who.structuredContent.client.name).toBe(name)
+      expect(who.content[0]?.text).toContain(`through the API token "${name}"`)
+      // Dana's own open items only (NEX-1 too when she won the claim race above)
+      const mine = await call(c, 'list_work_items')
+      expect(mine.structuredContent.items.map((i: { key: string }) => i.key)).toEqual(expect.arrayContaining([K[1], K[3]]))
+      expect(mine.structuredContent.items.every((i: { assignee: { id: string } }) => i.assignee.id === P.dana.userId)).toBe(true)
+      const started = await call(c, 'update_work_item_status', { item: K[3]!, status: 'in_progress' })
+      expect(codeOf(started)).toBeNull()
+      expect(codeOf(await call(c, 'add_comment', { item: K[3]!, body }))).toBeNull()
+    })
+    expect((await itemNow(K[3]!)).status).toBe('in_progress')
+    // the history shows the source mcp, as for an OAuth client (naming the client there is HND-01's open question);
+    // the newest row by id, since the owner's reset above is timed by the real clock and the call by the world's
+    const [event] = (await w.t.admin`
+      select source, actor_user_id from work_item_events where item_id = ${item.id} and field = 'status' order by id desc limit 1`) as Array<{ source: string; actor_user_id: string }>
+    expect(event).toEqual({ source: 'mcp', actor_user_id: P.dana.userId })
+    const [info] = (await w.t.admin`select last_client_info as info from api_tokens where id = ${t.id}`) as Array<{ info: unknown }>
+    expect(info?.info).toEqual({ mcpClient: { name: 'Token agent', version: '1.2.3' } })
+
+    const rows = await tokenEvents(t.id)
+    expect(rows.map((r) => [r.details.tool, r.outcome])).toEqual([
+      ['whoami', 'success'],
+      ['list_work_items', 'success'],
+      ['update_work_item_status', 'success'],
+      ['add_comment', 'success'],
+    ])
+    for (const r of rows) {
+      expect(r).toMatchObject({ org_id: f.orgA.id, actor_type: 'api_token', actor_id: t.id })
+      expect(r.details).toMatchObject({ clientId: 'api_token', clientName: 'Token agent', clientVersion: '1.2.3', grantId: null })
+      const target = r.target_type ? { type: r.target_type, id: r.target_id! } : undefined
+      expect(auditEventProblems(AUDIT_ACTIONS['mcp.tool_called'], { details: r.details, ...(target ? { target } : {}) })).toEqual([])
+    }
+    expect(JSON.stringify(rows)).not.toContain(body)
+    // the request lines name the token by id; no line holds the token or the comment
+    expect(app.logs().some((l) => l.event === 'mcp.request' && l.actor_type === 'api_token' && l.actor_id === t.id && l.method === 'tools/call')).toBe(true)
+    expect(app.lines.join('\n')).not.toContain(t.token)
+    expect(app.lines.join('\n')).not.toContain(body)
+    const metrics = await (await app.request('/metrics', { listener: 'internal' })).text()
+    expect(metrics).toMatch(/^mcp_tool_calls_total\{tool="update_work_item_status",outcome="success",client_kind="api_token"\} [1-9]/m)
+    expect(metrics).not.toMatch(UUID_LABEL)
+    expect(metrics).not.toContain("Dana's laptop")
+  })
+
+  test('a token with only specs:read lists, and gets 403 insufficient_scope on update_work_item_status; nothing changes', async () => {
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'])
+    const before = await itemNow(K[1]!)
+    await withClient(await connect(t.token, 'Read-only agent', '1.0.0', app), async (c) => {
+      expect(codeOf(await call(c, 'list_work_items'))).toBeNull()
+    })
+    const res = await postMcp(t.token, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_work_item_status', arguments: { item: K[1], status: 'in_review' } } })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"')
+    expect(((await res.json()) as { error: { message: string } }).error.message).toContain('API token that has the specs:write scope')
+    expect((await itemNow(K[1]!)).version).toBe(before.version)
+    expect((await tokenEvents(t.id)).at(-1)).toMatchObject({ outcome: 'denied', details: { tool: 'update_work_item_status', code: 'insufficient_scope', grantId: null } })
+  })
+
+  test('a token without a specs scope gets 403 insufficient_scope before anything runs', async () => {
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['org:read'])
+    const res = await postMcp(t.token, { jsonrpc: '2.0', id: 1, method: 'ping' })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('www-authenticate')).toBe('Bearer error="insufficient_scope", scope="specs:read specs:write"')
+    expect(((await res.json()) as { error: { details: unknown } }).error.details).toEqual({ requiredScopes: ['specs:read', 'specs:write'] })
+  })
+
+  test("a token sees only its organisation: whoami lists it alone, and an item of Dana's other organisation is not found", async () => {
+    await w.t.admin`insert into memberships (org_id, user_id, role) values (${f.orgB.id}, ${P.dana.userId}, 'viewer') on conflict do nothing`
+    try {
+      const t = await apiTokenOf(P.dana, f.orgB.id, ['specs:read', 'specs:write'], { name: 'Dana in B' })
+      await withClient(await connect(t.token, 'Org B agent', '1.0.0', app), async (c) => {
+        const who = await call(c, 'whoami')
+        expect(who.structuredContent.organisations.map((o: { id: string }) => o.id)).toEqual([f.orgB.id])
+        expect(codeOf(await call(c, 'get_work_item', { item: K[1]! }))).toBe('not_found')
+        expect(codeOf(await call(c, 'get_work_item', { item: K[1]!, organisation: f.orgA.slug }))).toBe('not_found')
+        expect((await call(c, 'list_work_items', { assignee: 'anyone' })).structuredContent.items).toEqual([])
+      })
+      // the same person through OAuth sees both
+      await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+        const who = await call(c, 'whoami')
+        expect(who.structuredContent.organisations.map((o: { id: string }) => o.id).sort()).toEqual([f.orgA.id, f.orgB.id].sort())
+      })
+    } finally {
+      await w.t.admin`delete from memberships where org_id = ${f.orgB.id} and user_id = ${P.dana.userId}`
+    }
+  })
+
+  test('expired, revoked, unknown and malformed ngp_ tokens and an ngs_ service token get the same 401 and challenge; the log names the reason', async () => {
+    const expired = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'], { expired: true })
+    const revoked = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'])
+    await w.t.admin`update api_tokens set revoked_at = now(), revoked_reason = 'revoked' where id = ${revoked.id}`
+    const service = await w.t.db.withOrg(
+      f.orgA.id,
+      (tx) =>
+        insertToken(tx, {
+          kind: 'service',
+          userId: null,
+          name: 'CI service',
+          scopes: ['specs:read'],
+          serviceRole: 'editor',
+          createdBy: P.owner.userId,
+          createdAt: new Date(w.clock.now),
+          expiresAt: new Date(w.clock.now + 86_400_000),
+        }),
+      { userId: P.owner.userId },
+    )
+    const unknown = generateApiToken('personal').token
+    const cases: Array<[string, string]> = [
+      ['expired', expired.token],
+      ['revoked', revoked.token],
+      ['unknown', unknown],
+      ['malformed', 'ngp_not-a-real-token'],
+      ['service_token', service.token],
+    ]
+    // a fresh address: PLT-14 counts refused bearer tokens per address
+    const via = w.app({ deps: { flags } })
+    const answers: Array<{ status: number; challenge: string | null; error: Record<string, unknown> }> = []
+    for (const [, token] of cases) {
+      const res = await postMcp(token, { jsonrpc: '2.0', id: 1, method: 'ping' }, via)
+      // the same body but for the request's own id
+      const { requestId: _own, ...error } = ((await res.json()) as { error: Record<string, unknown> }).error
+      answers.push({ status: res.status, challenge: res.headers.get('www-authenticate'), error })
+    }
+    const challenge = `Bearer error="invalid_token", resource_metadata="${BASE}/.well-known/oauth-protected-resource/mcp"`
+    for (const a of answers) expect(a).toEqual({ status: 401, challenge, error: answers[0]!.error })
+    expect(answers[0]!.error.code).toBe('unauthenticated')
+    const reasons = via.logs().filter((l) => l.event === 'mcp_auth_failed').map((l) => l.reason)
+    expect(reasons).toEqual(cases.map(([reason]) => reason))
+    const text = via.lines.join('\n')
+    for (const [, token] of cases) expect(text).not.toContain(token)
+    const metrics = await (await via.request('/metrics', { listener: 'internal' })).text()
+    for (const [reason] of cases) expect(metrics).toMatch(new RegExp(`^mcp_auth_failures_total\\{reason="${reason}"\\} [1-9]`, 'm'))
+  })
+
+  test('the 61st write of an hour from one personal token answers 429 with Retry-After', async () => {
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['specs:read', 'specs:write'])
+    const write = (id: number) => postMcp(t.token, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'update_work_item_status', arguments: { item: K[3], status: 'in_progress' } } })
+    for (let i = 1; i <= 60; i++) expect((await write(i)).status).toBe(200)
+    const over = await write(61)
+    expect(over.status).toBe(429)
+    expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0)
+  })
+
+  test('a token revoked between two calls is refused on the next one', async () => {
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'])
+    expect((await postMcp(t.token, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(200)
+    await w.t.admin`update api_tokens set revoked_at = now(), revoked_reason = 'revoked' where id = ${t.id}`
+    expect((await postMcp(t.token, { jsonrpc: '2.0', id: 2, method: 'ping' })).status).toBe(401)
   })
 })
 

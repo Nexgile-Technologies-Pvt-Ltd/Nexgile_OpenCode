@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { alertFiles, checkAlerts, headingAnchor, readAlertFile, RUNBOOK_SECTIONS, runbookProblems } from '../../infra/observability/check-alerts.ts'
+import { readRunbooks } from '../runbooks/runbooks.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 
@@ -23,10 +24,11 @@ describe('the repository', () => {
     for (const r of rules.filter((x) => x.labels.severity === 'page')) expect([r.alert, r.annotations.runbook_url!.includes('#')]).toEqual([r.alert, false])
   })
 
-  test('every runbook but the index and the ones started by people (security incidents, personal data breaches) is named by a rule', () => {
+  test('every runbook but the index and the ones people start (front matter `alerts: []`, OPS-09) is named by a rule', () => {
     const named = new Set(alertFiles(ROOT).flatMap((f) => readAlertFile(f).rules.map((r) => r.annotations.runbook_url!.split('#')[0])))
-    const runbooks = readdirSync(join(ROOT, 'docs', 'runbooks')).filter((f) => f.endsWith('.md') && !['README.md', 'security-incident.md', 'data-breach.md'].includes(f))
-    for (const f of runbooks) expect([f, named.has(`docs/runbooks/${f}`)]).toEqual([f, true])
+    const { runbooks, problems } = readRunbooks(ROOT)
+    expect(problems).toEqual([])
+    for (const r of runbooks) expect([r.file, named.has(`docs/runbooks/${r.file}`)]).toEqual([r.file, r.alerts.length > 0])
   })
 })
 

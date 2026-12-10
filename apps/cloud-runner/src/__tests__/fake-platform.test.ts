@@ -3,7 +3,8 @@
  * it mints (checked against PLT-09's and PLT-15's claim schemas), its routes and what it records.
  * Each issue adds its routes' default answers here, parsed with the schemas of
  * `@nexgile/platform-client/internal` (RUN-04: register, refresh, protector-key, secrets, heartbeat; RUN-03:
- * workspace and git-credentials, with and without the fake GitHub; WEB-16: source-sign-ins).
+ * workspace and git-credentials, with and without the fake GitHub; RUN-19: GitLab and generic hosts; WEB-16:
+ * source-sign-ins).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, statSync } from 'node:fs'
@@ -334,6 +335,56 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       await p.stop()
       await gh.stop()
       seen = []
+    }
+  })
+
+  it('RUN-19 with GitLab and generic hosts beside the fake GitHub: register lists them with provider; git-credentials answers each token, an invalid host in unavailable', async () => {
+    const gh = await startFakeGitHub({ port: 0 })
+    const token = `fake-gitlab-${'t'.repeat(20)}`
+    const p = await startFakePlatform({
+      github: { apiUrl: gh.apiUrl, webUrl: gh.webUrl, appId: gh.appId, appSlug: gh.appSlug, privateKeyPem: gh.privateKeyPem, installationId: 1001, repositories: ['acme-dev/hello-world'] },
+      gitHosts: [
+        { provider: 'gitlab', baseUrl: 'http://127.0.0.1:4111/gitlab', repositories: ['acme/platform/api'], token, expiresAt: Date.parse('2027-01-01T00:00:00Z') },
+        { provider: 'generic', baseUrl: 'https://git.example.com', repositories: ['srv/tools'], token: 'generic-token-1', invalid: true },
+      ],
+    })
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect(reg.workspace.repositories.slice(1)).toEqual([
+        { id: 'repo-gitlab-acme-platform-api', fullName: 'acme/platform/api', cloneUrl: 'http://127.0.0.1:4111/gitlab/acme/platform/api.git', defaultBranch: 'main', mountPath: '/data/workspace/acme/platform/api', provider: 'gitlab' },
+        { id: 'repo-generic-srv-tools', fullName: 'srv/tools', cloneUrl: 'https://git.example.com/srv/tools.git', defaultBranch: 'main', mountPath: '/data/workspace/srv/tools', provider: 'generic' },
+      ])
+      const answer = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, {})).json())
+      expect(answer.credentials.map(c => c.provider)).toEqual(['github', 'gitlab'])
+      expect(answer.credentials[0]!.repositories).toEqual(['acme-dev/hello-world'])
+      expect(answer.credentials[1]).toEqual({ provider: 'gitlab', host: '127.0.0.1:4111', username: 'nexgile', token, expiresAt: '2027-01-01T00:00:00.000Z', repositories: ['acme/platform/api'], baseUrl: 'http://127.0.0.1:4111/gitlab', scopes: ['api', 'read_repository', 'write_repository'] })
+      expect(answer.unavailable).toEqual([{ provider: 'generic', host: 'git.example.com', repositories: ['srv/tools'], reason: 'credential_invalid', message: 'The access token of the Git connection to git.example.com is not valid: an owner or admin must replace it.' }])
+      // One GitLab repository by id: no GitHub token is minted for it
+      const minted = p.gitTokens().length
+      const one = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, { repositoryIds: ['repo-gitlab-acme-platform-api'] })).json())
+      expect(one).toEqual({ credentials: [answer.credentials[1]!] })
+      expect(p.gitTokens()).toHaveLength(minted)
+      // A token replaced in PLT-06 is answered from then on; the repository list stays
+      p.setGitHosts([{ provider: 'gitlab', baseUrl: 'http://127.0.0.1:4111/gitlab', repositories: ['acme/platform/api'], token: 'replaced-token-2', scopes: ['read_repository', 'write_repository'] }])
+      const again = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, { repositoryIds: ['repo-gitlab-acme-platform-api'] })).json())
+      expect(again.credentials[0]).toMatchObject({ token: 'replaced-token-2', expiresAt: null, scopes: ['read_repository', 'write_repository'] })
+      expect(p.repositories()).toHaveLength(3)
+    } finally {
+      await p.stop()
+      await gh.stop()
+    }
+  })
+
+  it('RUN-19 with a GitLab host alone: no fake GitHub is needed', async () => {
+    const p = await startFakePlatform({ gitHosts: [{ provider: 'gitlab', baseUrl: 'https://gitlab.example.com', repositories: ['g/p'], token: 'only-gitlab-token' }] })
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect(reg.workspace.repositories.map(r => r.provider)).toEqual(['gitlab'])
+      const answer = GitCredentialsResponse.parse(await (await call(p, 'POST', 'git-credentials', reg.sessionToken, {})).json())
+      expect(answer.credentials).toEqual([expect.objectContaining({ provider: 'gitlab', host: 'gitlab.example.com', token: 'only-gitlab-token', repositories: ['g/p'] })])
+      expect(answer.unavailable).toBeUndefined()
+    } finally {
+      await p.stop()
     }
   })
 

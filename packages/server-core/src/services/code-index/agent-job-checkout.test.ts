@@ -120,7 +120,8 @@ describe('prepareAgentJobCheckout', () => {
     const prepared = await prepareAgentJobCheckout(d, 'job-1', { repositoryPath: f.clone, ref: 'refs/heads/main' })
     expect(prepared).toEqual({ ok: true, path: join(f.root, AGENT_JOB_CHECKOUT_FOLDER, 'job-1'), repositoryPath: f.clone, commit: pushed })
     if (!prepared.ok) return
-    expect(readFileSync(join(prepared.path, 'src', 'mail', 'welcome.ts'), 'utf-8')).toBe('export const welcome = 1\n')
+    // Git for Windows checks files out with CRLF (core.autocrlf)
+    expect(readFileSync(join(prepared.path, 'src', 'mail', 'welcome.ts'), 'utf-8').replace(/\r\n/g, '\n')).toBe('export const welcome = 1\n')
     expect(existsSync(join(prepared.path, 'notes', 'draft.md'))).toBe(false)
     expect(git(prepared.path, 'rev-parse', 'HEAD')).toBe(pushed)
     // Detached: no branch made, none moved
@@ -207,6 +208,42 @@ describe('prepareAgentJobCheckout', () => {
     const r = await prepareAgentJobCheckout(d, 'job-link', { repositoryPath: link, ref: 'refs/heads/main' })
     expect(r).toMatchObject({ ok: true, repositoryPath: f.clone })
     await removeAgentJobCheckout(d, 'job-link', f.clone)
+  })
+
+  it('a repository the runner does not have or has not cloned yet: the connected list is read again once (refresh), then the job goes on', async () => {
+    const f = fixture()
+    // the runner's list before the change has no repository; the refresh finds the clone RUN-03's sync made
+    let list: Array<{ path: string }> = []
+    let refreshes = 0
+    const d = { ...deps(f), repositories: () => list, refresh: async () => { refreshes++; list = [{ path: f.clone }] } }
+    const late = await prepareAgentJobCheckout(d, 'job-late', { repositoryPath: f.clone, ref: 'refs/heads/main' })
+    expect(late).toMatchObject({ ok: true, repositoryPath: f.clone })
+    expect(refreshes).toBe(1)
+    await removeAgentJobCheckout(d, 'job-late', f.clone)
+    // a repository the runner has: no refresh
+    expect(await prepareAgentJobCheckout(d, 'job-known', { repositoryPath: f.clone, ref: 'refs/heads/main' })).toMatchObject({ ok: true })
+    expect(refreshes).toBe(1)
+    await removeAgentJobCheckout(d, 'job-known', f.clone)
+
+    // listed, but its clone is made by the refresh
+    const pending = join(f.root, 'acme', 'pending')
+    const cloning = { ...deps(f), repositories: () => [{ path: pending }], refresh: async () => { git(tmp, 'clone', '-q', f.remote, pending) } }
+    expect(await prepareAgentJobCheckout(cloning, 'job-cloned', { repositoryPath: pending, ref: 'refs/heads/main' })).toMatchObject({ ok: true, repositoryPath: pending })
+    await removeAgentJobCheckout(cloning, 'job-cloned', pending)
+
+    // still not there after the refresh, or a refresh that fails: one look, then unknown_repository / no_clone
+    let asked = 0
+    const never = { ...deps(f), repositories: () => [{ path: join(f.root, 'acme', 'never') }], refresh: async () => { asked++ } }
+    expect(await prepareAgentJobCheckout(never, 'job-never', { repositoryPath: join(f.root, 'acme', 'other'), ref: 'refs/heads/main' })).toEqual({ ok: false, error: 'ref_not_found', detail: 'unknown_repository' })
+    expect(await prepareAgentJobCheckout(never, 'job-never', { repositoryPath: join(f.root, 'acme', 'never'), ref: 'refs/heads/main' })).toEqual({ ok: false, error: 'ref_not_found', detail: 'no_clone' })
+    expect(asked).toBe(2)
+    const failing = { ...deps(f), repositories: () => [], refresh: async () => { throw new Error('platform down') } }
+    expect(await prepareAgentJobCheckout(failing, 'job-failing', { repositoryPath: f.clone, ref: 'refs/heads/main' })).toEqual({ ok: false, error: 'ref_not_found', detail: 'unknown_repository' })
+    expect(failing.logs).toEqual(['SPECS_AGENT_JOB: the connected repositories could not be read again'])
+    // a request that fails the input checks never asks
+    expect(await prepareAgentJobCheckout(never, 'job-bad', { repositoryPath: join(f.root, 'acme', 'other'), ref: 'main' })).toMatchObject({ detail: 'invalid_ref' })
+    expect(asked).toBe(2)
+    expect(existsSync(join(f.root, AGENT_JOB_CHECKOUT_FOLDER, 'job-never'))).toBe(false)
   })
 
   it('ends ref_not_found for a ref the remote does not have, fetch_failed when the remote cannot be reached, and leaves nothing', async () => {

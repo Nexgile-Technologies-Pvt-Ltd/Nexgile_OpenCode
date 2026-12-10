@@ -82,6 +82,12 @@ export const ERROR_CODES = {
   not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
   /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
+  /** SAG-05: a feedback field breaks its limit (`details.field`, `details.rule`, `details.max`): too long, not one line, not an email address. */
+  invalid_feedback: { status: 422, i18nKey: 'specs.feedback.errors.invalid' },
+  /** SAG-04: an automation's action names an agent job kind that cannot be automated, or a target its project does not have (`details.field`). */
+  invalid_action: { status: 422, i18nKey: 'specs.automations.errors.invalidAction' },
+  /** SAG-04: a webhook run was refused before any connection (scheme, host not allowed, a private address); a run's `errorCode`. */
+  webhook_refused: { status: 422, i18nKey: 'specs.automations.errors.webhookRefused' },
   // SPC-04: tracked suggestions.
   /** The suggestion's anchor is not in the document's current text. */
   anchor_not_found: { status: 409, i18nKey: 'specs.suggestions.errors.anchorNotFound' },
@@ -113,6 +119,20 @@ export const ERROR_CODES = {
   phase_approved: { status: 409, i18nKey: 'specs.agent.errors.phaseApproved' },
   /** An agent job of this document is not final yet (`details`: `jobId`, `requestedBy`, `requestedByName`). */
   job_running: { status: 409, i18nKey: 'specs.agent.errors.jobRunning' },
+  // SAG-09: Ask the agent.
+  /** An answer of this chat is still streaming: wait for it or cancel it. */
+  turn_in_progress: { status: 409, i18nKey: 'specs.agent.chat.errors.turnInProgress' },
+  /** The chat holds `AGENT_CHAT_LIMITS.messagesPerChat` (200) messages: start a new chat (`details.max`). */
+  chat_full: { status: 409, i18nKey: 'specs.agent.chat.errors.chatFull' },
+  /** The proposal's button was pressed already (`details.applied`: what it made). */
+  proposal_applied: { status: 409, i18nKey: 'specs.agent.chat.errors.proposalApplied' },
+  // SAG-08: agent checks and status proposals.
+  /** A check against code of more than 100 work items (`details.max`, `details.count`): choose fewer. */
+  too_many_items: { status: 422, i18nKey: 'specs.agent.check.errors.tooManyItems' },
+  /** The project has no connected repository, so there is no code to check. */
+  no_repository: { status: 409, i18nKey: 'specs.agent.check.errors.noRepository' },
+  /** The status proposal can no longer be accepted: its work item changed since the check, or it was rejected. */
+  stale: { status: 409, i18nKey: 'specs.agent.check.errors.stale' },
   // SPC-05: threaded comments.
   /** A mentioned person cannot read the document (`details.userIds`). */
   mention_not_member: { status: 422, i18nKey: 'specs.comments.errors.mentionNotMember' },
@@ -166,6 +186,8 @@ export const ERROR_CODES = {
   waits_for_open: { status: 409, i18nKey: 'specs.cloudRun.errors.waitsForOpen' },
   /** The budget is not above 0 and at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (`details.max`). */
   budget_invalid: { status: 422, i18nKey: 'specs.cloudRun.errors.budgetInvalid' },
+  /** `startCloudTask`: the person an automation runs as cannot work in the workspace (owner or editor), or has none that holds the project's repository. */
+  run_as_no_access: { status: 403, i18nKey: 'specs.cloudRun.errors.runAsNoAccess' },
   // SPC-06: versions.
   /** The two versions of a compare belong to different documents. */
   different_documents: { status: 422, i18nKey: 'specs.versions.errors.differentDocuments' },
@@ -184,6 +206,18 @@ export const ERROR_CODES = {
   unresolved_conflicts: { status: 422, i18nKey: 'specs.repo.errors.unresolvedConflicts' },
   /** An import would read more than 2,000 files, 200 specs or 50 MB of text (`details.limit`, `details.max`). */
   import_too_large: { status: 422, i18nKey: 'specs.repo.errors.importTooLarge' },
+  // SPC-17: attachments of spec documents, comments and work items (their files are deleted).
+  /** The bytes are not of the declared type, or of no type attachments take (HTML declared as PNG, a ZIP declared as PDF, an empty file). */
+  type_not_allowed: { status: 422, i18nKey: 'specs.editor.attachments.typeNotAllowed' },
+  /** A text file holds what looks like a credential (`details.rule`, never the value). */
+  secret_in_attachment: { status: 422, i18nKey: 'specs.editor.attachments.secretFound' },
+  /** An image wider or taller than 20,000 pixels, or with more than 100 million (`details.width`, `details.height`). */
+  image_too_large: { status: 422, i18nKey: 'specs.editor.attachments.imageTooLarge' },
+  // SPC-09: system design documents.
+  /** Another document of the project already writes this file in the repository (`details.path`). */
+  export_path_taken: { status: 409, i18nKey: 'specs.designDocs.errors.exportPathTaken' },
+  /** The document has been exported: its file in the repository (path and repository) can no longer change. */
+  export_path_locked: { status: 409, i18nKey: 'specs.designDocs.errors.exportPathLocked' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

@@ -1,0 +1,35 @@
+# Alerts as code for Ask the agent (SAG-09, apps/platform-api/src/specs/agent-chat). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts (with the promtool tests in
+# tests/specs-agent-chat.test.yaml) and apps/platform-api/src/specs/agent-chat/__tests__/alerts.test.ts (every metric a
+# rule reads is registered).
+#
+# No label carries an organisation, project, person, chat or message id: turns are counted by outcome only, and the
+# specs.agent_chat.turn_finished lines carry the ids.
+
+groups:
+  - name: specs-agent-chat
+    rules:
+      - alert: SpecsAgentChatTurnsFailing
+        expr: |
+          (
+            sum(increase(specs_agent_chat_turns_total{job="nexgile-platform-api",outcome="failed"}[30m]))
+            /
+            sum(increase(specs_agent_chat_turns_total{job="nexgile-platform-api"}[30m]))
+          ) > 0.2
+          and
+          sum(increase(specs_agent_chat_turns_total{job="nexgile-platform-api"}[30m])) >= 10
+        labels: { severity: ticket, owner: SAG-09, service: nexgile-platform-api }
+        annotations:
+          title: Ask the agent answers failing
+          summary: 'More than 20% of Ask the agent answers ended failed in the last 30 minutes.'
+          description: '{{ $value | humanizePercentage }} of the answers that ended; people see "The agent could not answer" under their question. The specs.agent_chat.turn_finished lines carry the chat ids and error codes.'
+          runbook_url: docs/runbooks/specs-agent-chat.md
+      - alert: SpecsAgentChatToolsUnreachable
+        expr: |
+          sum(increase(specs_agent_chat_tools_unreachable_total{job="nexgile-platform-api"}[15m])) > 10
+        labels: { severity: ticket, owner: SAG-09, service: nexgile-platform-api }
+        annotations:
+          title: Ask the agent answering without the Specs tools
+          summary: 'More than 10 Ask the agent answers in 15 minutes were made without the Specs MCP tools.'
+          description: '{{ $value | humanize }} answers could not read the specs, the knowledge base or the code: the runners cannot reach SPECS_AGENT_MCP_URL (egress), or /mcp refuses the agent tokens. Answers say "The Specs tools were not reachable for this answer".'
+          runbook_url: docs/runbooks/specs-agent-chat.md#answers-without-the-specs-tools

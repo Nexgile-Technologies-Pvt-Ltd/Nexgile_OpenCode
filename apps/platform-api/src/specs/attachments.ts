@@ -1,0 +1,850 @@
+/**
+ * Images and files attached to spec documents, comments and work items (SPC-17). The bytes are PLT-17 objects of the
+ * class `spec_attachment` (modules/storage/classes.ts); `spec_attachments` (migration 0066) says what each one belongs
+ * to, its state and who added it.
+ *
+ * Routes (`@nexgile/platform-client` schemas/specs-attachments.ts):
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/attachments   specs.attachments.create
+ * GET    /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.read
+ * GET    /api/v1/orgs/:orgId/attachments/:attachmentId/info         specs.attachments.info
+ * DELETE /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.delete
+ * GET    /api/v1/orgs/:orgId/work-items/:key/attachments            specs.attachments.listForItem
+ * and each comment of SPC-05's thread payload lists its ready attachments (`attachmentsOfComments`).
+ *
+ * Rights. `authorize()` first resolves the project (the `spec_attachment` resolver: an attachment of a deleted document
+ * or spec is gone) with `specs.project.view`, so anyone without a role on it gets 404. Then, by target:
+ * - upload: a document needs `specs.document.suggest` (every role that may edit may suggest, and a suggestion may add an
+ *   image to an approved document), and takes images only; a comment needs `specs.document.comment` on its document and
+ *   must be the caller's own, not deleted; a work item needs `specs.workItem.write`;
+ * - read: `specs.document.read` on the document (document and comment targets) or `specs.project.view` (work items);
+ *   an attachment that is not `ready` is seen by its uploader only (404 for anyone else);
+ * - delete: the uploader within 24 hours, or, after that, `specs.comment.moderate` (a comment's) and
+ *   `specs.workItem.write` (a work item's); 403 otherwise.
+ *
+ * Upload. In one transaction: the target's row is locked (`for update`), the per-target count is taken (20 per work
+ * item, 5 per comment, 200 images per document, not counting deleted or refused ones: 422 `limit_reached`), PLT-17's
+ * `createUpload` signs the PUT (its 413, 415 and 402 pass through; OPS-16's `cloud.uploads` gates this route), and the
+ * row is written `uploading`. 60 uploads per person an hour (the route's rate limit, 429). After the browser's PUT and
+ * `objects.complete`, storage.verify makes the object `ready` and the class's `onReady` enqueues
+ * `specs.attachments.inspect` in the same transaction; a rejected object turns the attachment `refused`
+ * (`upload_rejected`).
+ *
+ * Inspection (`specs.attachments.inspect`, attachment-inspect.ts): reads the bytes outside any transaction, then in one
+ * transaction makes the attachment `ready` (with an image's width and height, and the `specs.attachment.added`
+ * activity and audit row) or `refused`, and deletes a refused file. Safe to run twice; an attachment deleted meanwhile
+ * has its file deleted.
+ *
+ * Read. 302 to PLT-17's signed URL (5 minutes) with `Cache-Control: private, no-store`; 409 `object_not_ready` while
+ * uploading; 404 once refused, or once deleted (a comment's or a work item's); 410 `gone` when the file is missing. A
+ * document image stays readable after it was deleted, while its file is there: the sweep keeps the file as long as a
+ * version of the document or its current text uses the image's URL (restoring an old version shows it again).
+ *
+ * Retention (`specs.attachments.sweep`, daily, batches of 500, resumable): deleted more than 30 days ago and unused (a
+ * document image: no version and not the current text) → file and row deleted; `uploading` older than 24 hours and
+ * `refused` older than a day → deleted; a comment that was deleted, or a work item that is gone, takes its attachments
+ * with it; `spec_attachment` objects whose row is gone (a hard-deleted project's cascade) are deleted.
+ *
+ * Observability: `specs_attachments_uploaded_total{type}`, `specs_attachments_refused_total{reason}`,
+ * `specs_attachments_inspect_duration_seconds`; logs `specs.attachment.refused` (ids, reason, type, size) and
+ * `specs.attachments.swept` (counts). Logs, metrics and audit rows carry ids, type and size: never a file name or bytes.
+ */
+import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
+import {
+  ATTACHMENT_IMAGE_TYPES,
+  ATTACHMENT_LIMITS,
+  attachmentUrl,
+  isAttachmentImageType,
+  type AttachmentRefusal,
+  type AttachmentStatus,
+  type AttachmentSummary,
+  type AttachmentTargetType,
+  type SPECS_ATTACHMENT_ROUTES,
+} from '@nexgile/platform-client'
+import type { AuditSink } from '../audit/sink.ts'
+import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import type { RequestContext } from '../http/context.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import type { JobRegistry } from '../jobs/registry.ts'
+import { callerUserId, type ObjectRow, type SpecAttachmentHooks } from '../modules/storage/classes.ts'
+import type { ObjectsService } from '../modules/storage/objects-service.ts'
+import type { Logger } from '../observability/logger.ts'
+import type { Counter, Histogram, MetricsRegistry } from '../observability/metrics.ts'
+import { recordSpecsEvent, type SpecsEventSource } from './activity.ts'
+import { inspectAttachment, type InspectVerdict } from './attachment-inspect.ts'
+import { allowedSpecsActions, findLiveProject, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
+import { findItem, itemResource, requireItem } from './work-items/records.ts'
+
+export const INSPECT_JOB = 'specs.attachments.inspect'
+export const SWEEP_JOB = 'specs.attachments.sweep'
+export const SWEEP_EVERY_SECONDS = 86_400
+/** Rows per query of the sweep. */
+export const SWEEP_BATCH = 500
+/** A deleted attachment's file is kept this long (and longer while a version uses a document image). */
+export const DELETED_RETENTION_DAYS = 30
+/** An attachment still `uploading` after this long is abandoned. */
+export const UPLOADING_RETENTION_HOURS = 24
+/** A refused attachment's row is kept this long (its file went when it was refused). */
+export const REFUSED_RETENTION_DAYS = 1
+const HOUR_MS = 3_600_000
+const DAY_MS = 86_400_000
+
+/** 60 uploads per person an hour (step 4), besides the specs write limit. */
+export const UPLOADS_PER_PERSON: RateLimitRule = { key: 'user', limit: ATTACHMENT_LIMITS.uploadsPerHour, windowSeconds: 3600 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** A Postgres uuid[] literal (Bun binds a JS array as comma text). */
+function uuidArray(ids: readonly string[]): string {
+  for (const id of ids) if (!UUID.test(id)) throw new TypeError('spec_attachments: not an id')
+  return `{${ids.join(',')}}`
+}
+
+// ── records ─────────────────────────────────────────────────────────────────
+
+export interface AttachmentRow {
+  id: string
+  orgId: string
+  projectId: string
+  targetType: AttachmentTargetType
+  targetId: string
+  documentId: string | null
+  name: string
+  contentType: string
+  sizeBytes: number
+  sha256: string
+  objectId: string | null
+  status: AttachmentStatus
+  refuseReason: AttachmentRefusal | null
+  refuseRule: string | null
+  width: number | null
+  height: number | null
+  createdBy: string | null
+  createdByName: string | null
+  createdAt: Date
+  readyAt: Date | null
+  deletedAt: Date | null
+}
+
+const COLUMNS = (tx: Tx) => tx.fragment`
+  a.id, a.org_id as "orgId", a.project_id as "projectId", a.target_type as "targetType", a.target_id as "targetId",
+  a.document_id as "documentId", a.name, a.content_type as "contentType", a.size_bytes::int as "sizeBytes", a.sha256,
+  a.object_id as "objectId", a.status, a.refuse_reason as "refuseReason", a.refuse_rule as "refuseRule", a.width, a.height,
+  a.created_by as "createdBy", u.display_name as "createdByName", a.created_at as "createdAt", a.ready_at as "readyAt",
+  a.deleted_at as "deletedAt"`
+
+async function readAttachment(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<AttachmentRow | null> {
+  if (!UUID.test(id)) return null
+  const rows = opts.forUpdate
+    ? await tx.named('specs.attachments.lock')<AttachmentRow>`
+        select ${COLUMNS(tx)} from spec_attachments a left join users u on u.id = a.created_by
+        where a.id = ${id} and a.org_id = ${tx.orgId} for update of a`
+    : await tx.named('specs.attachments.read')<AttachmentRow>`
+        select ${COLUMNS(tx)} from spec_attachments a left join users u on u.id = a.created_by
+        where a.id = ${id} and a.org_id = ${tx.orgId}`
+  return rows[0] ?? null
+}
+
+async function attachmentOfObject(tx: Tx, orgId: string, objectId: string): Promise<AttachmentRow | null> {
+  const rows = await tx.named('specs.attachments.of_object')<AttachmentRow>`
+    select ${COLUMNS(tx)} from spec_attachments a left join users u on u.id = a.created_by
+    where a.object_id = ${objectId} and a.org_id = ${orgId}`
+  return rows[0] ?? null
+}
+
+export function attachmentJson(a: AttachmentRow): AttachmentSummary {
+  return {
+    id: a.id,
+    projectId: a.projectId,
+    targetType: a.targetType,
+    targetId: a.targetId,
+    documentId: a.documentId,
+    name: a.name,
+    contentType: a.contentType,
+    sizeBytes: a.sizeBytes,
+    status: a.status,
+    width: a.width,
+    height: a.height,
+    url: attachmentUrl(a.orgId, a.id),
+    createdBy: a.createdBy,
+    createdByName: a.createdByName,
+    createdAt: a.createdAt.toISOString(),
+  }
+}
+
+/** The ready, not deleted attachments of these targets, oldest first, by target id. */
+async function readyAttachmentsOf(tx: OrgTx, targetType: AttachmentTargetType, targetIds: readonly string[]): Promise<Map<string, AttachmentSummary[]>> {
+  const out = new Map<string, AttachmentSummary[]>()
+  if (targetIds.length === 0) return out
+  const rows = await tx.named('specs.attachments.of_targets')<AttachmentRow>`
+    select ${COLUMNS(tx)} from spec_attachments a left join users u on u.id = a.created_by
+    where a.org_id = ${tx.orgId} and a.target_type = ${targetType} and a.target_id = any(${uuidArray(targetIds)}::uuid[])
+      and a.status = 'ready' and a.deleted_at is null
+    order by a.target_id, a.created_at, a.id`
+  for (const r of rows) out.set(r.targetId, [...(out.get(r.targetId) ?? []), attachmentJson(r)])
+  return out
+}
+
+/** SPC-05's thread payload: each comment's ready attachments (none for a deleted comment). */
+export function attachmentsOfComments(tx: OrgTx, commentIds: readonly string[]): Promise<Map<string, AttachmentSummary[]>> {
+  return readyAttachmentsOf(tx, 'comment', commentIds)
+}
+
+// ── the resolver and the rights ─────────────────────────────────────────────
+
+/** `spec_attachment`: its project, null when it is not there or its document (or the document's spec) is deleted. */
+export function registerAttachmentResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
+  if (registry.get('spec_attachment')) return
+  registry.register(
+    specsResolver('spec_attachment', async (tx, id) => {
+      const rows = await tx.named('specs.authz.attachment')<{ projectId: string; gone: boolean }>`
+        select a.project_id as "projectId", (d.id is not null and (d.deleted_at is not null or s.deleted_at is not null)) as gone
+        from spec_attachments a
+        left join spec_documents d on d.id = a.document_id and d.org_id = a.org_id
+        left join specs s on s.id = d.spec_id and s.org_id = d.org_id
+        where a.id = ${id} and a.org_id = ${tx.orgId}`
+      const row = rows[0]
+      return row && !row.gone ? { projectId: row.projectId } : null
+    }),
+  )
+}
+
+export const attachmentResource = (i: { params: { orgId: string; attachmentId: string } }): ResourceRef => ({ type: 'spec_attachment', id: i.params.attachmentId, orgId: i.params.orgId })
+
+/** Whether the attachment's target is still there: a comment not deleted, a work item not gone (a document: the resolver checked). */
+async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'targetId'>): Promise<boolean> {
+  if (a.targetType === 'comment') {
+    const rows = await tx.named('specs.attachments.comment_alive')<{ id: string }>`
+      select id from spec_comments where id = ${a.targetId} and org_id = ${tx.orgId} and deleted_at is null`
+    return rows.length > 0
+  }
+  if (a.targetType === 'work_item') return (await findItem(tx, a.targetId)) !== null
+  return true
+}
+
+/** Throws 404 (or 403) unless `userId` may read the attachment's target now. */
+async function checkRead(tx: OrgTx, userId: string, a: AttachmentRow, check: SpecsCheck): Promise<void> {
+  const actor = { userId, source: 'person' as const }
+  if (a.targetType === 'work_item') await check(tx, actor, 'project.view', { projectId: a.projectId })
+  else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string })
+}
+
+/**
+ * The attachment as `userId` may see it, or 404: not ready (uploading or refused) is the uploader's only; a deleted one
+ * is nobody's, except a document image while `readDeletedImage` (the read route: an old version may show it).
+ */
+async function visibleAttachment(tx: OrgTx, userId: string, id: string, check: SpecsCheck, opts: { forUpdate?: boolean; readDeletedImage?: boolean } = {}): Promise<AttachmentRow> {
+  const a = await readAttachment(tx, id, opts)
+  if (!a) throw new ApiError('not_found')
+  if (a.status !== 'ready' && a.createdBy !== userId) throw new ApiError('not_found')
+  if (a.deletedAt && !(opts.readDeletedImage && a.targetType === 'document')) throw new ApiError('not_found')
+  if (!(await targetAlive(tx, a))) throw new ApiError('not_found')
+  await checkRead(tx, userId, a, check)
+  return a
+}
+
+/** PLT-17's `canRead` for a `spec_attachment` object (`objects.get`, `objects.downloadUrl`): the read rule of its attachment. */
+async function canReadObject(ctx: RequestContext, object: ObjectRow, check: SpecsCheck): Promise<boolean> {
+  const userId = callerUserId(ctx)
+  if (!userId || !object.orgId) return false
+  const tx = orgScope(ctx).tx
+  const a = await attachmentOfObject(tx, object.orgId, object.id)
+  if (!a) return false
+  try {
+    await visibleAttachment(tx, userId, a.id, check)
+    return true
+  } catch (err) {
+    if (err instanceof ApiError && (err.code === 'not_found' || err.code === 'forbidden')) return false
+    throw err
+  }
+}
+
+/** Enqueues only inside the transaction that made the object ready. */
+const IN_TX = createJobQueue(
+  new Proxy({} as Db, {
+    get() {
+      throw new Error('specs.attachments.inspect is enqueued in the transaction of storage.verify only')
+    },
+  }),
+)
+
+/**
+ * The class hooks (modules/storage/classes.ts), registered at startup: `check` decides reads (`specsCheckOf(deps)`). On
+ * `ready` the inspection is enqueued in verify's transaction; on `rejected` the attachment is refused (`upload_rejected`).
+ */
+export function specAttachmentHooks(check: SpecsCheck): SpecAttachmentHooks {
+  return {
+    canRead: (ctx, object) => canReadObject(ctx, object, check),
+    async onReady(tx, object) {
+      if (!object.orgId) return
+      const a = await attachmentOfObject(tx, object.orgId, object.id)
+      if (!a || a.status !== 'uploading') return
+      await IN_TX.enqueue(
+        { kind: INSPECT_JOB, orgId: object.orgId, payload: { orgId: object.orgId, attachmentId: a.id }, dedupeKey: `specs-attachment-inspect:${a.id}` },
+        tx as Tx & { orgId?: string },
+      )
+    },
+    async onRejected(tx, object) {
+      if (!object.orgId) return
+      await tx.named('specs.attachments.upload_rejected')`
+        update spec_attachments set status = 'refused', refuse_reason = 'upload_rejected'
+        where object_id = ${object.id} and org_id = ${object.orgId} and status = 'uploading'`
+    },
+  }
+}
+
+// ── metrics ─────────────────────────────────────────────────────────────────
+
+export interface AttachmentMetrics {
+  uploaded: Pick<Counter, 'inc'>
+  refused: Pick<Counter, 'inc'>
+  inspectSeconds: Pick<Histogram, 'observe'>
+}
+
+const INSPECT_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] as const
+const metricsByRegistry = new WeakMap<MetricsRegistry, AttachmentMetrics>()
+
+export function createAttachmentMetrics(registry: MetricsRegistry): AttachmentMetrics {
+  let m = metricsByRegistry.get(registry)
+  if (!m) {
+    m = {
+      uploaded: registry.counter('specs_attachments_uploaded_total', 'Attachments of spec documents, comments and work items that passed their checks, by content type.', ['type']),
+      refused: registry.counter('specs_attachments_refused_total', 'Attachments refused, by reason (type_not_allowed, secret_in_attachment, image_too_large, limit_reached, upload_rejected).', ['reason']),
+      inspectSeconds: registry.histogram('specs_attachments_inspect_duration_seconds', 'Time specs.attachments.inspect took for one attachment (reading its bytes and checking them).', [], INSPECT_BUCKETS),
+    }
+    metricsByRegistry.set(registry, m)
+  }
+  return m
+}
+
+// ── activity ────────────────────────────────────────────────────────────────
+
+async function specIdOf(tx: OrgTx, a: AttachmentRow): Promise<string | null> {
+  const rows = a.documentId
+    ? await tx.named('specs.attachments.spec_of_document')<{ specId: string | null }>`select spec_id as "specId" from spec_documents where id = ${a.documentId} and org_id = ${tx.orgId}`
+    : await tx.named('specs.attachments.spec_of_item')<{ specId: string | null }>`select spec_id as "specId" from work_items where id = ${a.targetId} and org_id = ${tx.orgId}`
+  return rows[0]?.specId ?? null
+}
+
+async function recordAttachment(
+  tx: OrgTx,
+  audit: AuditSink,
+  verb: 'specs.attachment.added' | 'specs.attachment.deleted',
+  a: AttachmentRow,
+  actor: { userId: string | null; source: SpecsEventSource },
+  meta?: { requestId?: string | null; ip?: string | null; userAgent?: string | null },
+): Promise<void> {
+  const specId = await specIdOf(tx, a)
+  await recordSpecsEvent(tx, { audit }, {
+    projectId: a.projectId,
+    verb,
+    objectType: 'spec_attachment',
+    objectId: a.id,
+    ...(specId ? { specId } : {}),
+    ...(a.documentId ? { documentId: a.documentId } : {}),
+    source: actor.source,
+    actorUserId: actor.userId,
+    data: { project_id: a.projectId, attachment_id: a.id, target_type: a.targetType, target_id: a.targetId, content_type: a.contentType, size_bytes: a.sizeBytes },
+    ...(meta ? { meta } : {}),
+  })
+}
+
+/**
+ * An image of a document that an import brought from the repository (SPC-17 step 8, repo-sync/import.ts): its bytes
+ * were checked as an upload's are and stored by the server, so it is `ready` at once (activity and audit
+ * `specs.attachment.added`).
+ */
+export async function addImportedImage(
+  tx: OrgTx,
+  audit: AuditSink,
+  a: { id: string; projectId: string; documentId: string; name: string; contentType: string; sizeBytes: number; sha256: string; objectId: string; width: number; height: number },
+  actor: { userId: string | null; source: SpecsEventSource },
+): Promise<void> {
+  await tx.named('specs.attachments.insert_imported')`
+    insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, object_id, status, width, height, created_by, created_at, ready_at)
+    values (${a.id}, ${tx.orgId}, ${a.projectId}, 'document', ${a.documentId}, ${a.documentId}, ${a.name}, ${a.contentType}, ${a.sizeBytes}, ${a.sha256},
+            ${a.objectId}, 'ready', ${a.width}, ${a.height}, ${actor.userId}, now(), now())`
+  await recordAttachment(tx, audit, 'specs.attachment.added', (await readAttachment(tx, a.id))!, actor)
+}
+
+// ── the upload ──────────────────────────────────────────────────────────────
+
+interface LockedTarget {
+  documentId: string | null
+}
+
+const LIMITS: Record<AttachmentTargetType, { max: number; limit: string }> = {
+  work_item: { max: ATTACHMENT_LIMITS.perWorkItem, limit: 'attachments_per_work_item' },
+  comment: { max: ATTACHMENT_LIMITS.perComment, limit: 'attachments_per_comment' },
+  document: { max: ATTACHMENT_LIMITS.imagesPerDocument, limit: 'images_per_document' },
+}
+
+/**
+ * Locks the target's row (so parallel uploads count one after another) and checks the caller's right on it. 404 when
+ * it is not in the project or gone; 403 without the right (or another person's comment).
+ */
+async function lockTarget(tx: OrgTx, userId: string, projectId: string, targetType: AttachmentTargetType, targetId: string, check: SpecsCheck): Promise<LockedTarget> {
+  const actor = { userId, source: 'person' as const }
+  if (targetType === 'document') {
+    const rows = await tx.named('specs.attachments.lock_document')<{ projectId: string }>`
+      select d.project_id as "projectId" from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
+      where d.id = ${targetId} and d.org_id = ${tx.orgId} and d.deleted_at is null and s.deleted_at is null for update of d`
+    if (rows[0]?.projectId !== projectId) throw new ApiError('not_found')
+    await check(tx, actor, 'document.suggest', { projectId, documentId: targetId })
+    return { documentId: targetId }
+  }
+  if (targetType === 'comment') {
+    const rows = await tx.named('specs.attachments.lock_comment')<{ projectId: string; documentId: string; authorUserId: string | null }>`
+      select t.project_id as "projectId", t.document_id as "documentId", c.author_user_id as "authorUserId"
+      from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
+      where c.id = ${targetId} and c.org_id = ${tx.orgId} and c.deleted_at is null for update of c`
+    const row = rows[0]
+    if (!row || row.projectId !== projectId) throw new ApiError('not_found')
+    await check(tx, actor, 'document.comment', { projectId, documentId: row.documentId })
+    if (row.authorUserId !== userId) throw new ApiError('forbidden', 'Files can be attached to your own comments only.')
+    return { documentId: row.documentId }
+  }
+  const item = await findItem(tx, targetId)
+  if (!item || item.projectId !== projectId) throw new ApiError('not_found')
+  await tx.named('specs.attachments.lock_item')`select id from work_items where id = ${item.id} and org_id = ${tx.orgId} for update`
+  await check(tx, actor, 'workItem.write', { projectId })
+  return { documentId: null }
+}
+
+async function countOn(tx: OrgTx, targetType: AttachmentTargetType, targetId: string): Promise<number> {
+  const rows = await tx.named('specs.attachments.count')<{ n: number }>`
+    select count(*)::int as n from spec_attachments
+    where org_id = ${tx.orgId} and target_type = ${targetType} and target_id = ${targetId} and deleted_at is null and status <> 'refused'`
+  return rows[0]?.n ?? 0
+}
+
+// ── the inspection ──────────────────────────────────────────────────────────
+
+export interface AttachmentJobsEnv {
+  db: Db
+  objects: Pick<ObjectsService, 'read' | 'delete'>
+  auditSink: AuditSink
+  metrics: AttachmentMetrics
+}
+
+/** The whole stream, or an error past `max` bytes (the object was verified at its declared size, at most the class limit). */
+async function readAll(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of stream) {
+    size += chunk.byteLength
+    if (size > max) throw new Error('specs.attachments.inspect: the object is larger than an attachment may be')
+    chunks.push(chunk)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const c of chunks) {
+    out.set(c, at)
+    at += c.byteLength
+  }
+  return out
+}
+
+export type InspectOutcome = 'ready' | 'refused' | 'skipped'
+
+/** `specs.attachments.inspect` for one attachment (file comment). */
+export async function inspectAttachmentJob(env: AttachmentJobsEnv, log: Pick<Logger, 'info'>, orgId: string, attachmentId: string): Promise<InspectOutcome> {
+  const started = performance.now()
+  const a = await env.db.withOrg(orgId, (tx) => readAttachment(tx, attachmentId), { name: 'specs.attachments.inspect.read' })
+  if (!a || a.status !== 'uploading') return 'skipped'
+  let verdict: InspectVerdict | { ok: false; reason: 'upload_rejected' }
+  if (a.deletedAt || !a.objectId) {
+    verdict = { ok: false, reason: 'upload_rejected' }
+  } else {
+    try {
+      verdict = inspectAttachment(await readAll(await env.objects.read(orgId, a.objectId), ATTACHMENT_LIMITS.maxBytes), a.contentType)
+    } catch (err) {
+      // the object went (deleted with its attachment, or swept): nothing to inspect
+      if (!(err instanceof ApiError && err.code === 'not_found')) throw err
+      verdict = { ok: false, reason: 'upload_rejected' }
+    }
+  }
+  const outcome = await env.db.withOrg(
+    orgId,
+    async (tx): Promise<InspectOutcome> => {
+      const cur = await readAttachment(tx, attachmentId, { forUpdate: true })
+      if (!cur || cur.status !== 'uploading') return 'skipped'
+      if (cur.deletedAt) {
+        if (cur.objectId) await env.objects.delete(tx, orgId, cur.objectId)
+        return 'skipped'
+      }
+      if (verdict.ok) {
+        await tx.named('specs.attachments.ready')`
+          update spec_attachments set status = 'ready', width = ${verdict.width}, height = ${verdict.height}, ready_at = now()
+          where id = ${attachmentId} and org_id = ${orgId}`
+        await recordAttachment(tx, env.auditSink, 'specs.attachment.added', cur, cur.createdBy ? { userId: cur.createdBy, source: 'person' } : { userId: null, source: 'system' })
+        return 'ready'
+      }
+      const rule = 'rule' in verdict && verdict.rule ? verdict.rule.slice(0, 100) : null
+      await tx.named('specs.attachments.refuse')`
+        update spec_attachments set status = 'refused', refuse_reason = ${verdict.reason}, refuse_rule = ${rule}
+        where id = ${attachmentId} and org_id = ${orgId}`
+      if (cur.objectId) await env.objects.delete(tx, orgId, cur.objectId)
+      return 'refused'
+    },
+    { name: 'specs.attachments.inspect' },
+  )
+  env.metrics.inspectSeconds.observe({}, (performance.now() - started) / 1000)
+  if (outcome === 'ready') env.metrics.uploaded.inc({ type: a.contentType })
+  if (outcome === 'refused' && !verdict.ok) {
+    env.metrics.refused.inc({ reason: verdict.reason })
+    log.info('Attachment refused', {
+      event: 'specs.attachment.refused',
+      org_id: orgId,
+      project_id: a.projectId,
+      attachment_id: a.id,
+      reason: verdict.reason,
+      ...('rule' in verdict && verdict.rule ? { rule: verdict.rule } : {}),
+      content_type: a.contentType,
+      size_bytes: a.sizeBytes,
+    })
+  }
+  return outcome
+}
+
+// ── the sweep ───────────────────────────────────────────────────────────────
+
+export interface SweepCounts {
+  /** `uploading` past 24 hours. */
+  abandoned: number
+  /** `refused` past a day. */
+  refused: number
+  /** Deleted past 30 days and unused. */
+  deleted: number
+  /** Deleted past 30 days, kept because a version or the current text of their document uses them. */
+  kept: number
+  /** Of a comment that was deleted or a work item that is gone. */
+  orphaned: number
+  /** `spec_attachment` objects without a row (a hard-deleted project's). */
+  objects: number
+}
+
+type DueKind = 'abandoned' | 'refused' | 'deleted' | 'orphaned'
+
+/** Whether the current text or a version of the document uses the attachment's URL. */
+async function usedByDocument(tx: OrgTx, a: AttachmentRow): Promise<boolean> {
+  if (a.targetType !== 'document' || !a.documentId) return false
+  const url = attachmentUrl(a.orgId, a.id)
+  const rows = await tx.named('specs.attachments.used')<{ used: boolean }>`
+    select (exists (select 1 from spec_documents d where d.id = ${a.documentId} and d.org_id = ${tx.orgId} and strpos(d.markdown, ${url}) > 0)
+      or exists (select 1 from spec_document_versions v where v.document_id = ${a.documentId} and v.org_id = ${tx.orgId} and strpos(v.markdown, ${url}) > 0)) as used`
+  return rows[0]?.used === true
+}
+
+/** One run of `specs.attachments.sweep` at `nowMs` (file comment). Each organisation's batch commits on its own. */
+export async function sweepAttachments(env: { db: Db; objects: Pick<ObjectsService, 'delete'> }, nowMs: number, opts: { batch?: number } = {}): Promise<SweepCounts> {
+  const batch = opts.batch ?? SWEEP_BATCH
+  const uploadingCutoff = new Date(nowMs - UPLOADING_RETENTION_HOURS * HOUR_MS)
+  const refusedCutoff = new Date(nowMs - REFUSED_RETENTION_DAYS * DAY_MS)
+  const deletedCutoff = new Date(nowMs - DELETED_RETENTION_DAYS * DAY_MS)
+  const out: SweepCounts = { abandoned: 0, refused: 0, deleted: 0, kept: 0, orphaned: 0, objects: 0 }
+  // deleted rows a version keeps are passed over by their (deleted_at, id), so a full batch of them never stops the run
+  let after: { at: Date; id: string } = { at: new Date(0), id: '00000000-0000-0000-0000-000000000000' }
+  for (;;) {
+    const due = await env.db.system(
+      'retention.sweep',
+      (tx) => tx.named('specs.attachments.sweep.due')<{ orgId: string; id: string; kind: DueKind; deletedAt: Date | null }>`
+        (select org_id as "orgId", id, 'abandoned' as kind, null::timestamptz as "deletedAt" from spec_attachments
+         where status = 'uploading' and created_at <= ${uploadingCutoff} order by created_at limit ${batch})
+        union all
+        (select org_id, id, 'refused', null from spec_attachments
+         where status = 'refused' and created_at <= ${refusedCutoff} order by created_at limit ${batch})
+        union all
+        (select org_id, id, 'deleted', deleted_at from spec_attachments
+         where status = 'ready' and deleted_at <= ${deletedCutoff} and (deleted_at, id) > (${after.at}, ${after.id}::uuid)
+         order by deleted_at, id limit ${batch})
+        union all
+        (select a.org_id, a.id, 'orphaned', null from spec_attachments a
+         where a.target_type = 'comment' and a.status <> 'refused'
+           and not exists (select 1 from spec_comments c where c.id = a.target_id and c.org_id = a.org_id and c.deleted_at is null)
+         limit ${batch})
+        union all
+        (select a.org_id, a.id, 'orphaned', null from spec_attachments a
+         where a.target_type = 'work_item' and a.status <> 'refused'
+           and not exists (select 1 from work_items w where w.id = a.target_id and w.org_id = a.org_id)
+         limit ${batch})`,
+      { name: 'specs.attachments.sweep.due' },
+    )
+    if (due.length === 0) break
+    for (const row of due) {
+      if (row.kind === 'deleted' && row.deletedAt && (row.deletedAt > after.at || (row.deletedAt.getTime() === after.at.getTime() && row.id > after.id))) {
+        after = { at: row.deletedAt, id: row.id }
+      }
+    }
+    const byOrg = new Map<string, Array<{ id: string; kind: DueKind }>>()
+    for (const row of due) byOrg.set(row.orgId, [...(byOrg.get(row.orgId) ?? []), { id: row.id, kind: row.kind }])
+    let changed = 0
+    for (const [orgId, rows] of byOrg) {
+      const n = await env.db.withOrg(
+        orgId,
+        async (tx) => {
+          const counts: SweepCounts = { abandoned: 0, refused: 0, deleted: 0, kept: 0, orphaned: 0, objects: 0 }
+          for (const { id, kind } of rows) {
+            const a = await readAttachment(tx, id, { forUpdate: true })
+            if (!a) continue
+            // the condition again, in the organisation's transaction
+            const stillDue =
+              kind === 'abandoned'
+                ? a.status === 'uploading' && a.createdAt <= uploadingCutoff
+                : kind === 'refused'
+                  ? a.status === 'refused' && a.createdAt <= refusedCutoff
+                  : kind === 'deleted'
+                    ? a.status === 'ready' && a.deletedAt !== null && a.deletedAt <= deletedCutoff
+                    : a.status !== 'refused' && !(await targetAlive(tx, a))
+            if (!stillDue) continue
+            if (kind === 'deleted' && (await usedByDocument(tx, a))) {
+              counts.kept++
+              continue
+            }
+            if (a.objectId) await env.objects.delete(tx, orgId, a.objectId)
+            await tx.named('specs.attachments.sweep.delete')`delete from spec_attachments where id = ${id} and org_id = ${orgId}`
+            counts[kind]++
+          }
+          return counts
+        },
+        { name: 'specs.attachments.sweep' },
+      )
+      for (const k of Object.keys(out) as Array<keyof SweepCounts>) out[k] += n[k]
+      changed += n.abandoned + n.refused + n.deleted + n.orphaned
+    }
+    // nothing removed and no deleted rows left to pass over: the rest is not due
+    if (changed === 0 && !due.some((r) => r.kind === 'deleted')) break
+  }
+  // objects of the class whose row went with a hard-deleted project (an hour's margin: a row and its object are made together)
+  const objectsCutoff = new Date(nowMs - HOUR_MS)
+  for (;;) {
+    const orphans = await env.db.system(
+      'retention.sweep',
+      (tx) => tx.named('specs.attachments.sweep.objects')<{ orgId: string; id: string }>`
+        select o.org_id as "orgId", o.id from objects o
+        where o.class = 'spec_attachment' and o.state in ('ready', 'verifying') and o.created_at <= ${objectsCutoff}
+          and not exists (select 1 from spec_attachments a where a.object_id = o.id)
+        order by o.created_at limit ${batch}`,
+      { name: 'specs.attachments.sweep.objects' },
+    )
+    if (orphans.length === 0) break
+    let removed = 0
+    const byOrg = new Map<string, string[]>()
+    for (const o of orphans) byOrg.set(o.orgId, [...(byOrg.get(o.orgId) ?? []), o.id])
+    for (const [orgId, ids] of byOrg) {
+      removed += await env.db.withOrg(
+        orgId,
+        async (tx) => {
+          let n = 0
+          for (const id of ids) {
+            const rows = await tx.named('specs.attachments.sweep.object_row')<{ id: string }>`select id from spec_attachments where object_id = ${id} and org_id = ${orgId}`
+            if (rows.length > 0) continue
+            await env.objects.delete(tx, orgId, id)
+            n++
+          }
+          return n
+        },
+        { name: 'specs.attachments.sweep.objects' },
+      )
+    }
+    out.objects += removed
+    if (removed === 0) break
+  }
+  return out
+}
+
+/** The worker's kinds: the inspection of each upload, and the daily sweep. */
+export function registerAttachmentJobs(registry: JobRegistry, env: () => Omit<AttachmentJobsEnv, 'db'>): void {
+  if (!registry.has(INSPECT_JOB)) {
+    registry.register(INSPECT_JOB, {
+      samplePayload: { orgId: '01a2273d-97a2-7000-9e62-918f72541c90', attachmentId: '01a2273d-97a2-7000-9e62-918f72541c94' },
+      maxAttempts: 8,
+      async handler(payload, ctx) {
+        const orgId = String(payload.orgId)
+        const attachmentId = String(payload.attachmentId)
+        if (!UUID.test(orgId) || !UUID.test(attachmentId)) throw new Error('specs.attachments.inspect: the payload names no attachment')
+        await inspectAttachmentJob({ ...env(), db: ctx.db }, ctx.log, orgId, attachmentId)
+      },
+    })
+  }
+  if (!registry.has(SWEEP_JOB)) {
+    registry.register(SWEEP_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: SWEEP_EVERY_SECONDS },
+      maxAttempts: 3,
+      async handler(_payload, ctx) {
+        const counts = await sweepAttachments({ db: ctx.db, objects: env().objects }, ctx.now().getTime())
+        ctx.log.info('Attachments swept', {
+          event: 'specs.attachments.swept',
+          abandoned: counts.abandoned,
+          refused: counts.refused,
+          deleted: counts.deleted,
+          kept: counts.kept,
+          orphaned: counts.orphaned,
+          objects: counts.objects,
+        })
+      },
+    })
+  }
+}
+
+// ── the routes ──────────────────────────────────────────────────────────────
+
+type R = typeof SPECS_ATTACHMENT_ROUTES
+
+const refusalError = (a: AttachmentRow): ApiError => {
+  switch (a.refuseReason) {
+    case 'secret_in_attachment':
+      return new ApiError('secret_in_attachment', undefined, { details: { attachmentId: a.id, ...(a.refuseRule ? { rule: a.refuseRule } : {}) } })
+    case 'image_too_large':
+      return new ApiError('image_too_large', undefined, { details: { attachmentId: a.id, maxSide: ATTACHMENT_LIMITS.maxImageSide, maxPixels: ATTACHMENT_LIMITS.maxImagePixels } })
+    case 'type_not_allowed':
+      return new ApiError('type_not_allowed', undefined, { details: { attachmentId: a.id } })
+    default:
+      return new ApiError('conflict', 'The upload did not arrive as it was announced (another size, type or SHA-256). Upload it again.', { details: { reason: 'upload_rejected', attachmentId: a.id } })
+  }
+}
+
+/** The storage service's public origin, where the read route sends browsers. */
+function storageOrigins(config: AppDeps['config']): string[] {
+  const out: string[] = []
+  for (const value of [config.storage.publicEndpoint, config.storage.endpoint]) {
+    if (!value) continue
+    try {
+      out.push(new URL(value).origin)
+    } catch {
+      // not a URL: the config refuses it at startup
+    }
+  }
+  return out
+}
+
+export function attachmentHandlers(deps: AppDeps): Handlers<R> {
+  const metrics = () => createAttachmentMetrics(deps.metrics.registry)
+  const check = specsCheckOf(deps)
+  const userOf = (ctx: RequestContext) => actorOf(ctx).userId
+
+  return {
+    'specs.attachments.create': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: [WRITES, UPLOADS_PER_PERSON],
+      audit: { none: `${OWN_AUDIT}: specs.attachment.added once the file passed its checks` },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const tx = orgScope(ctx).tx
+        if (body.targetType === 'document' && !isAttachmentImageType(body.contentType)) {
+          throw new ApiError('unsupported_media_type', 'Only images can be put into a document; attach other files to a comment or a work item.', { details: { accepted: [...ATTACHMENT_IMAGE_TYPES] } })
+        }
+        const target = await lockTarget(tx, actor.userId, params.projectId, body.targetType, body.targetId, check)
+        const limit = LIMITS[body.targetType]
+        if ((await countOn(tx, body.targetType, body.targetId)) >= limit.max) {
+          metrics().refused.inc({ reason: 'limit_reached' })
+          ctx.log.info('Attachment refused', { event: 'specs.attachment.refused', project_id: params.projectId, reason: 'limit_reached', limit: limit.limit, content_type: body.contentType, size_bytes: body.sizeBytes })
+          throw new ApiError('limit_reached', undefined, { details: { limit: limit.limit, max: limit.max } })
+        }
+        const id = Bun.randomUUIDv7()
+        const { object, upload } = await deps.objects.createUpload(tx, {
+          orgId: tx.orgId,
+          class: 'spec_attachment',
+          fileName: body.name,
+          contentType: body.contentType,
+          sizeBytes: body.sizeBytes,
+          sha256: body.sha256,
+          createdBy: actor.userId,
+          ownerRef: `spec_attachment:${id}`,
+        })
+        await tx.named('specs.attachments.insert')`
+          insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, object_id, status, created_by, created_at)
+          values (${id}, ${tx.orgId}, ${params.projectId}, ${body.targetType}, ${body.targetId}, ${target.documentId}, ${body.name}, ${object.contentType},
+                  ${body.sizeBytes}, ${body.sha256}, ${object.id}, 'uploading', ${actor.userId}, ${new Date(deps.now())})`
+        const row = (await readAttachment(tx, id)) as AttachmentRow
+        return { attachment: attachmentJson(row), upload, objectId: object.id, url: attachmentUrl(tx.orgId, id) }
+      },
+    },
+
+    'specs.attachments.read': {
+      // a redirect decides in the binder's transaction and reads in its own
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      redirectOrigins: storageOrigins,
+      async handle(ctx, { params }) {
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        const userId = userOf(ctx)
+        const object = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const a = await visibleAttachment(tx, userId, params.attachmentId, check, { readDeletedImage: true })
+            if (a.status === 'refused') throw new ApiError('not_found')
+            if (a.status === 'uploading') throw new ApiError('conflict', 'The file is not uploaded and checked yet.', { details: { reason: 'object_not_ready' } })
+            return a.objectId ? deps.objects.find(tx, a.objectId) : null
+          },
+          { userId, name: 'specs.attachments.read' },
+        )
+        if (!object || object.state === 'deleting' || object.state === 'rejected') throw new ApiError('gone', 'This file is no longer available.')
+        const link = await deps.objects.signDownload(object)
+        return { location: link.url }
+      },
+    },
+
+    'specs.attachments.info': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: attachmentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        // read as the image itself is: a deleted document image an old version shows still answers, so the editor can
+        // check which project it belongs to before drawing it
+        const a = await visibleAttachment(orgScope(ctx).tx, userOf(ctx), params.attachmentId, check, { readDeletedImage: true })
+        if (a.status === 'refused') throw refusalError(a)
+        // the file went (the sweep, or the organisation's storage was emptied): as the image itself answers
+        if (a.status === 'ready' && !a.objectId) throw new ApiError('gone', 'This file is no longer available.')
+        return attachmentJson(a)
+      },
+    },
+
+    'specs.attachments.delete': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: attachmentResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const actor = actorOf(ctx)
+        const tx = orgScope(ctx).tx
+        const a = await readAttachment(tx, params.attachmentId, { forUpdate: true })
+        if (!a || (a.status !== 'ready' && a.createdBy !== actor.userId) || !(await targetAlive(tx, a))) throw new ApiError('not_found')
+        await checkRead(tx, actor.userId, a, check)
+        if (a.deletedAt) return undefined
+        const own = a.createdBy === actor.userId && deps.now() - a.createdAt.getTime() <= ATTACHMENT_LIMITS.deleteWindowHours * HOUR_MS
+        if (!own) {
+          const project = await findLiveProject(tx, a.projectId)
+          const allowed = project ? (await allowedSpecsActions(tx, actor, project)).allowed : []
+          const moderates: SpecsAction | null = a.targetType === 'comment' ? 'comment.moderate' : a.targetType === 'work_item' ? 'workItem.write' : null
+          if (!moderates || !allowed.includes(moderates)) {
+            throw new ApiError('forbidden', a.createdBy === actor.userId ? 'Your attachment is more than 24 hours old: ask someone who moderates it to delete it.' : 'You cannot delete this attachment.')
+          }
+        }
+        await tx.named('specs.attachments.delete')`update spec_attachments set deleted_at = ${new Date(deps.now())} where id = ${a.id} and org_id = ${tx.orgId}`
+        if (a.status === 'ready') {
+          await recordAttachment(tx, deps.auditSink, 'specs.attachment.deleted', a, { userId: actor.userId, source: actor.source }, actor.meta)
+        } else if (a.objectId) {
+          // an upload given up before it was checked: its file goes now
+          await deps.objects.delete(tx, tx.orgId, a.objectId)
+        }
+        return undefined
+      },
+    },
+
+    'specs.attachments.listForItem': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const tx = orgScope(ctx).tx
+        const item = await requireItem(tx, params.key)
+        return { items: (await readyAttachmentsOf(tx, 'work_item', [item.id])).get(item.id) ?? [] }
+      },
+    },
+  }
+}

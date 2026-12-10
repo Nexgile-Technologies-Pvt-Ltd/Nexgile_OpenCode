@@ -1,3 +1,8 @@
+---
+owner: OPS-07
+last_reviewed: 2026-12-02
+alerts: [PrivacyDeletionOverdue, PrivacyDeletionStepFailing, PrivacyExportsFailing]
+---
 # Privacy requests
 
 Status: Draft (OPS-07, #383). This page covers the alerts of the deletion and export jobs (`PrivacyDeletionOverdue`,
@@ -167,16 +172,36 @@ Answer from the inventory: the `personal` rows of [data-inventory.md](../privacy
 own export (`POST /api/v1/me/export`; the account's privacy tab once OPS-07 M3 adds it), which has their account,
 sign-in identities, sign-in sessions (when, from which address and browser, never a token), memberships of every
 organisation, notification settings, notifications and the apps they allowed to act for them (OAuth grants, with each
-app's name); its `manifest.json` says what is not in it yet (comments, saved views, attachments, feedback and agent
-chats, as the issues that add them land). The rows marked
+app's name), and the feedback they sent from their account, a token or an MCP client (`feedback.json`); its
+`manifest.json` says what is not in it yet (comments, saved views, attachments and agent chats, as the issues that
+add them land). The rows marked
 `personal export` in the inventory are exactly what it holds. What they wrote inside an organisation belongs to that
 organisation's export; point them to its owners.
 
 ### An external submitter's feedback
 
-People who send feedback without an account (SAG-05) are found by email with
-`bun run admin feedback-find --email <address>` (waits for SAG-05). The submitter's name and email are removed and the
-item stays with its project.
+People who send feedback through a project's public form without an account (SAG-05) may give a name and an email.
+These are kept on the item for FEEDBACK_SUBMITTER_RETENTION_DAYS (365) and then removed by the daily
+`feedback.retention` job; the item itself stays with its project, as the organisation's content. The sender's
+address (IP) is never stored. To remove them sooner, for a deletion request:
+
+1. Check it is them: reply to the address they name and ask them to confirm from it.
+2. Find their items (ids only, `<organisation id> <item id>` per line; any case of the address; nothing is changed):
+
+   ```sh
+   bun run admin feedback-find --email <their email>
+   ```
+
+3. Remove the name and email from those items, with the ticket as the reason (one `feedback.submitter_erased` audit
+   row in each organisation, with the count, the ticket and you as the operator; never the address):
+
+   ```sh
+   bun run admin feedback-find --email <their email> --erase --reason "<ticket>" --operator <your email>
+   ```
+
+4. Reply that their name and email are gone. What they wrote stays with the organisation that runs the form (its
+   owners can be asked to remove it, as for content inside an organisation below). A member's feedback goes with their
+   account's deletion: the items stay and show "Deleted user" (the `feedback.person` step).
 
 ### Content inside an organisation
 

@@ -100,7 +100,7 @@ import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
-import { useFeatureOn, useHostCapabilities, useRoleAllows } from "@/host"
+import { peekAppHost, useFeatureOn, useHostCapabilities, useRoleAllows } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { CommandPalette } from "./CommandPalette"
@@ -152,6 +152,7 @@ import { createLabelMenuItems, filterItems as filterLabelMenuItems, type LabelMe
 import { buildLabelTree, getDescendantIds, getLabelDisplayName, flattenLabels, extractLabelId, findLabelById, sortLabelsForDisplay, matchesLabelFilter } from "@nexgile/shared/labels"
 import type { LabelConfig, LabelTreeNode } from "@nexgile/shared/labels"
 import { resolveEntityColor } from "@nexgile/shared/colors"
+import { NEXGILE_SPECS_SOURCE_SLUG } from "@nexgile/shared/cloud/config"
 import * as storage from "@/lib/local-storage"
 import { toast } from "sonner"
 import { navigate, routes } from "@/lib/navigate"
@@ -171,6 +172,7 @@ import {
   isArtifactsNavigation,
   isHooksNavigation,
   isWorkflowsNavigation,
+  isWorkItemsNavigation,
   type NavigationState,
 } from "@/contexts/NavigationContext"
 import type { SettingsSubpage } from "../../../shared/types"
@@ -457,13 +459,15 @@ function AppShellContent({
   const isArtifactsView = isArtifactsNavigation(navState)
   // Workflows too: the workflow / run list and the run's step tree share the content area.
   const isWorkflowsView = isWorkflowsNavigation(navState)
+  // Work items too (HND-03): the list and the item's page share the content area.
+  const isWorkItemsView = isWorkItemsNavigation(navState)
 
   // Desktop history lives in the sidebar: the default sessions view (all sessions) has no list
   // navigator, so a session fills the content area. Filtered views (status, label, pinned,
   // archived) keep the list. Projects render as a full-width grid / project page.
   const isHistoryView = isSessionsNavigation(navState) && navState.viewMode !== "board" && sessionFilter?.kind === "allSessions" && !allSessionsListOpen
   const isProjectsView = isProjectsNavigation(navState)
-  const isNavigatorCollapsed = isBoardView || isPagesView || isArtifactsView || isWorkflowsView || isHistoryView || isProjectsView
+  const isNavigatorCollapsed = isBoardView || isPagesView || isArtifactsView || isWorkflowsView || isWorkItemsView || isHistoryView || isProjectsView
   // The pages of the sidebar's Customize menu: their list header has a × back to the chats
   const isCustomizeView = isSourcesNavigation(navState) || isSkillsNavigation(navState) || isSpecsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState) || isSteeringNavigation(navState)
   // The title row's browser actions (globe, open browser windows) appear in session views only;
@@ -495,6 +499,10 @@ function AppShellContent({
   useBrowserPaneSync(!isAutoCompact)
   const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
+  // A host's own control at the window's top right (the web's notification bell, WEB-15): in the compact top bar,
+  // and on the desktop layout in the title-bar controls, which then show on every page
+  const titleBarHostEnd = peekAppHost()?.topBarEnd
+  const showTitleBarControls = showTitleBarActions || !!titleBarHostEnd
 
   // Desktop shell arrangement (shell-layout.ts): sidebar and list on either window edge, the code
   // editor on either side of the chat panels. Decides which headers clear the title-bar controls.
@@ -513,8 +521,8 @@ function AppShellContent({
   const floatingSidebarToggle = effectiveSidebarAndNavigatorHidden
   // The rightmost header clears the window actions / caption buttons, and the floating sidebar
   // toggle when the hidden sidebar belongs on the right
-  const titleBarTrailingInset = (showTitleBarActions ? titleBarRightInset : TITLE_BAR_CAPTION_INSET)
-    + (sidebarOnRight && floatingSidebarToggle ? titleBarFloatingToggleWidth(showTitleBarActions) : 0)
+  const titleBarTrailingInset = (showTitleBarControls ? titleBarRightInset : TITLE_BAR_CAPTION_INSET)
+    + (sidebarOnRight && floatingSidebarToggle ? titleBarFloatingToggleWidth(showTitleBarControls) : 0)
   // At the window's right edge the editor's title row also holds the title-bar controls (like the
   // sidebar on the right, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH): it is never narrower than its own row
   // beside the corner it keeps free for them (PanelHeaderRow). Only the Windows caption buttons make
@@ -2007,6 +2015,14 @@ function AppShellContent({
     navigate(routes.view.artifacts())
   }, [])
 
+  // Work items (HND-03): shown while the workspace has the Nexgile Cloud source (signed in or signed out since), on a
+  // host that has the channels (the web app is the cloud itself)
+  const canListWorkItems = isMethodAvailable('listWorkItems')
+  const showWorkItems = canListWorkItems && sources.some(source => source.config.slug === NEXGILE_SPECS_SOURCE_SLUG)
+  const handleWorkItemsClick = useCallback(() => {
+    navigate(routes.view.workItems())
+  }, [])
+
   const handleAutomationsScheduledClick = useCallback(() => {
     navigate(routes.view.automationsScheduled())
   }, [])
@@ -2325,6 +2341,7 @@ function AppShellContent({
       { id: 'nav:search', type: 'nav', action: () => setSearchPaletteOpen(true) },
       { id: 'nav:projects', type: 'nav', action: handleProjectsClick },
       { id: 'nav:artifacts', type: 'nav', action: handleArtifactsClick },
+      ...(showWorkItems ? [{ id: 'nav:work-items', type: 'nav' as const, action: handleWorkItemsClick }] : []),
       { id: 'nav:customize', type: 'nav', action: clickItem('nav:customize') },
       { id: 'nav:more', type: 'nav', action: clickItem('nav:more') },
     ]
@@ -2347,7 +2364,7 @@ function AppShellContent({
     }
     result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
     return result
-  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
+  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, showWorkItems, handleWorkItemsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2560,6 +2577,13 @@ function AppShellContent({
       active: isArtifactsNavigation(navState) && !navState.details,
       onClick: handleArtifactsClick,
     },
+    ...(showWorkItems ? [{
+      id: 'nav:work-items',
+      title: t("specs.workItems.list.title"),
+      icon: <ListTodo />,
+      active: isWorkItemsView,
+      onClick: handleWorkItemsClick,
+    }] : []),
     {
       id: 'nav:customize',
       title: t("sidebar.customize"),
@@ -3225,9 +3249,11 @@ function AppShellContent({
           would swallow their clicks. */}
       {!isAutoCompact && (
         <>
-          {/* Browser belongs to sessions: shown while a session is open */}
-          {showTitleBarActions && (
+          {/* Browser belongs to sessions: shown while a session is open; the host's control on every page */}
+          {showTitleBarControls && (
             <TitleBarActions
+              sessionControls={showTitleBarActions}
+              hostEnd={titleBarHostEnd}
               browserOpen={!!effectiveSessionId && browserDockSessions.has(effectiveSessionId)}
               onToggleBrowser={() => { if (effectiveSessionId) toggleBrowserDock({ sessionId: effectiveSessionId }) }}
               browserAvailable={browserAvailable}
@@ -3247,7 +3273,7 @@ function AppShellContent({
             <TitleBarFloatingToggle
               onToggleSidebar={handleToggleSidebarFromPointer}
               side={sidebarPosition}
-              rightOffset={showTitleBarActions ? titleBarRightInset : 0}
+              rightOffset={showTitleBarControls ? titleBarRightInset : 0}
             />
           )}
         </>

@@ -15,10 +15,8 @@ import type { ChromiumKeyProvider } from '../chromium-crypto'
 import { writeChromiumProfile, writeFirefoxProfiles } from '../fixtures'
 import { setSqliteLoaderForTests, sqliteAvailable, SqliteUnavailableError, type SqliteModule } from '../sqlite'
 
-// The tests that write and read cookie databases need node:sqlite: Bun 1.3.10, the version CI pins,
-// has none (docs/ci.md lists this skip). The app's Electron has it; the rest of the file runs anywhere.
+// The tests that write and read cookie databases need node:sqlite, which Bun has from 1.4 and the app's Electron has
 const SQLITE = sqliteAvailable()
-if (!SQLITE) console.warn(`cookie-import.test.ts: skipping the tests that open a cookie database: needs node:sqlite (Bun 1.4 or later), which Bun ${Bun.version} does not have (docs/ci.md)`)
 
 const NOW = Math.floor(Date.now() / 1000)
 const DAY = 86_400
@@ -55,7 +53,7 @@ function keys(overrides: Partial<ChromiumKeyProvider> = {}): ChromiumKeyProvider
 }
 
 describe('finding browser profiles', () => {
-  it.skipIf(!SQLITE)('lists Chrome, Edge and Firefox profiles on Linux with their display names', () => {
+  it('lists Chrome, Edge and Firefox profiles on Linux with their display names', () => {
     const env: CookieSourceEnv = { platform: 'linux', home }
     writeChromiumProfile({ browser: 'chrome', env, profileName: 'Work', cookies: [] })
     writeChromiumProfile({ browser: 'edge', env, profileDir: 'Profile 1', profileName: 'Personal', cookies: [], networkFolder: false })
@@ -75,7 +73,7 @@ describe('finding browser profiles', () => {
     expect(sources[0]!.browserName).toBe('Google Chrome')
   })
 
-  it.skipIf(!SQLITE)('looks in the macOS and Windows locations', () => {
+  it('looks in the macOS and Windows locations', () => {
     const mac: CookieSourceEnv = { platform: 'darwin', home }
     writeChromiumProfile({ browser: 'chrome', env: mac, cookies: [] })
     expect(listCookieSources(mac)[0]!.profilePath).toBe(join(home, 'Library', 'Application Support', 'Google', 'Chrome', 'Default'))
@@ -95,7 +93,7 @@ describe('finding browser profiles', () => {
   })
 })
 
-describe.skipIf(!SQLITE)('importing from Chrome and Edge', () => {
+describe('importing from Chrome and Edge', () => {
   it('decrypts Linux v10 and v11 values, with and without the host digest, and keeps attributes', async () => {
     const env: CookieSourceEnv = { platform: 'linux', home }
     writeChromiumProfile({ browser: 'chrome', env, hostDigest: true, cookies: [
@@ -209,7 +207,7 @@ describe.skipIf(!SQLITE)('importing from Chrome and Edge', () => {
   })
 })
 
-describe.skipIf(!SQLITE)('importing from Firefox', () => {
+describe('importing from Firefox', () => {
   it('imports plain values, reads millisecond expiries, and leaves out containers and expired cookies', async () => {
     const env: CookieSourceEnv = { platform: 'linux', home }
     writeFirefoxProfiles({ env, profiles: [{ name: 'default-release', path: 'p.default-release', isDefault: true, cookies: [

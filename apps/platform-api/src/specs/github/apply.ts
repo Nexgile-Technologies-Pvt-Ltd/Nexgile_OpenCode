@@ -115,7 +115,7 @@ async function linksOf(tx: OrgTx, repo: string, number: number, projectIds: read
 }
 
 /** The items of `mentions` that exist in `projects` (by key), in mention order, at most `MENTIONS_PER_PR`. */
-async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], projects: readonly ConnectedProject[]): Promise<{ items: { id: string; projectId: string; key: string }[]; overLimit: string[] }> {
+export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], projects: readonly ConnectedProject[]): Promise<{ items: { id: string; projectId: string; key: string }[]; overLimit: string[] }> {
   const byKey = new Map(projects.map((p) => [p.key, p.projectId]))
   const wanted = mentions.filter((m) => byKey.has(m.projectKey))
   if (wanted.length === 0) return { items: [], overLimit: [] }

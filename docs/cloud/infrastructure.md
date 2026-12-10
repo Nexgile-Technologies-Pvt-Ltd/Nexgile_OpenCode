@@ -191,7 +191,8 @@ If a job dies before its destroy, what its run made stays until
 step 4) deletes it. It runs daily at 06:17 UTC and by hand (inputs `cloud` and `dry_run`), one job per cloud in the
 `conformance` environment, with [`scripts/ci/conformance-clean-up.ts`](../../scripts/ci/conformance-clean-up.ts):
 
-1. **Logs in** as the conformance job does.
+1. **Logs in** as the conformance job does, once the cloud's own variables (and on OCI the client secret) are set and
+   well formed: until an account is set up, the job fails here, naming each one that is missing.
 2. **Keeps the account's budget**, `nexgile-conformance-account`: a monthly budget of
    `NEXGILE_CONFORMANCE_BUDGET_USD` on the whole project, subscription or compartment, with alerts at 50, 80 and 100%
    of actual spend and 100% of forecast spend to `NEXGILE_CONFORMANCE_ALERT_EMAILS` (on GCP also to the billing
@@ -281,7 +282,7 @@ Every human is in IAM Identity Center with MFA. Nobody has long-lived cloud keys
 | `nexgile-break-glass` | Aryan, for incidents only; every use is in the audit trail | Everything, including reading secrets and deleting audit logs | |
 | `nexgile-<env>-deploy` (`ci-access`) | GitHub Actions jobs in the GitHub environment `<env>` only, by OIDC | Push images, upload the web build, invalidate the CDN, change the services' namespaces in the cluster | Read secret values; change IAM or key policies; delete or change the database; delete a bucket or change its policy or lifecycle (an explicit deny) |
 | `nexgile-<env>-launch-status` (`ci-access`) | GitHub Actions jobs in `<env>-launch-status` | Start platform-api's `scripts/launch-status.ts` task and read its output (OPS-10) | Anything else |
-| platform-api's workload identity | platform-api's pods | Read its own secrets; read and write `objects` and `exports`; connect to the database | Reach other buckets, other secrets or the cloud's APIs beyond those |
+| platform-api's workload identity | platform-api's pods | Read its own secrets; read and write `objects` and `exports`, and read their settings (`storage.ts check`); sign their URLs (on GCP as its own service account, PLT-19); connect to the database | Reach other buckets, other secrets or the cloud's APIs beyond those; act as another service account |
 | Migration task (OPS-03) | The deploy workflow's migration job | Read `DATABASE_MIGRATOR_URL` | The service's other secrets |
 | Runners | Runner pods | Nothing: no cloud identity and no service account token | |
 | Operator (OPS-02 step 8) | **Proposed**, M4: on-call engineers | Start one-off tasks of the platform-api image (OPS-13 and OPS-16's `admin` commands, OPS-10's launch status) and run OPS-06's restores into new instances | Read secret values; change IAM |

@@ -31,10 +31,21 @@ export function parseGhRepoList(stdout: string): GitHubRepo[] {
 }
 
 /**
- * `checkoutPaths`: the host's own checkout of a listed repository, keyed by its lower-case `owner/name`;
+ * `checkoutPaths`: the host's own checkout of a listed repository, keyed by `listedRepoKey`;
  * `createWorktree` adds the worktree to that checkout instead of cloning the repository again.
+ * `cloneUrls` (RUN-19): a listed GitLab project's clone address, by the same key, for `git clone` when the host has
+ * no checkout of it yet (the host's credential helper answers; never `gh`).
  */
-export type GitHubRepoLister = () => Promise<{ repos: GitHubRepo[]; checkoutPaths?: Readonly<Record<string, string>> }>
+export type GitHubRepoLister = () => Promise<{
+  repos: GitHubRepo[]
+  checkoutPaths?: Readonly<Record<string, string>>
+  cloneUrls?: Readonly<Record<string, string>>
+}>
+
+/** How a lister keys a listed repository: GitHub's by its lower-case `owner/name`, a GitLab project by `<host>/<path>`. */
+export function listedRepoKey(repo: { nameWithOwner: string; provider?: 'gitlab'; host?: string }): string {
+  return (repo.provider ? `${repo.host ?? ''}/${repo.nameWithOwner}` : repo.nameWithOwner).toLowerCase()
+}
 
 let repoLister: GitHubRepoLister | null = null
 
@@ -83,4 +94,14 @@ export function listGitHubRepos({ fresh = false }: { fresh?: boolean } = {}): Pr
 /** `owner/repo` with GitHub's allowed characters only (it ends up in a `gh` argument and a path). */
 export function isValidNameWithOwner(value: string): boolean {
   return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value) && !value.split('/').some(part => part === '.' || part === '..')
+}
+
+/** RUN-19: a GitLab project's path (`group/sub/project`, two or more plain segments; it ends up in a path). */
+export function isValidProjectPath(value: string): boolean {
+  return /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/.test(value) && !value.split('/').some(part => part === '.' || part === '..')
+}
+
+/** RUN-19: a Git host as a lister names it (`gitlab.com`, `git.example.com:8443`, `127.0.0.1:9000`). */
+export function isValidGitHost(value: string): boolean {
+  return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/i.test(value)
 }

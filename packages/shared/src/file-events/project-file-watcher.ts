@@ -52,17 +52,29 @@ export function isInSkippedDir(relativePath: string): boolean {
   return relativePath.split('/').some(segment => WATCHER_SKIPPED_DIRS.has(segment));
 }
 
-function isFile(path: string): boolean {
+/**
+ * Whether the path is a file, and its size and modification time when it is. A time in whole seconds (FAT, HFS+)
+ * cannot tell two writes in one second apart, so it gives no stamp.
+ */
+function fileStamp(path: string): { file: boolean; stamp?: string } {
   try {
-    return statSync(path).isFile();
+    const stats = statSync(path);
+    if (!stats.isFile()) return { file: false };
+    return { file: true, stamp: stats.mtimeMs % 1000 === 0 ? undefined : `${stats.size}:${stats.mtimeMs}` };
   } catch {
-    return false;
+    return { file: false };
   }
 }
 
 export class ProjectFileWatcher {
   private readonly root: string;
   private readonly known = new Set<string>();
+  /**
+   * Each reported file's stamp when it was reported: a later event that finds the file unchanged reports nothing
+   * (a file in a new folder is reported by the folder's event and comes again with its own, and macOS can report
+   * a new file as created and then changed).
+   */
+  private readonly stamps = new Map<string, string>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private watcher: FSWatcher | null = null;
   private readonly debounceMs: number;
@@ -100,6 +112,7 @@ export class ProjectFileWatcher {
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.known.clear();
+    this.stamps.clear();
   }
 
   /** Report a change the caller knows about (e.g. a file the agent just wrote) without waiting for fs.watch. */
@@ -148,21 +161,25 @@ export class ProjectFileWatcher {
   }
 
   private resolveEvent(path: string, rel: string): void {
-    const existsNow = isFile(path);
+    const { file: existsNow, stamp } = fileStamp(path);
     const wasKnown = this.known.has(path);
     let type: ProjectFileEventType | null = null;
     if (existsNow) {
+      if (wasKnown && stamp !== undefined && this.stamps.get(path) === stamp) return;
       type = wasKnown ? 'save' : 'create';
       if (!wasKnown) this.known.add(path);
+      this.remember(path, stamp);
     } else if (wasKnown) {
       type = 'delete';
       this.known.delete(path);
+      this.stamps.delete(path);
     } else if (!existsSync(path)) {
       // A folder was removed: every known file under it is deleted
       const prefix = path + sep;
       for (const knownPath of [...this.known]) {
         if (knownPath.startsWith(prefix)) {
           this.known.delete(knownPath);
+          this.stamps.delete(knownPath);
           this.emit({ type: 'delete', path: knownPath, relativePath: toRelative(this.root, knownPath) });
         }
       }
@@ -173,6 +190,11 @@ export class ProjectFileWatcher {
       return;
     }
     this.emit({ type, path, relativePath: rel });
+  }
+
+  private remember(path: string, stamp: string | undefined): void {
+    if (stamp === undefined) this.stamps.delete(path);
+    else this.stamps.set(path, stamp);
   }
 
   private scanNewFolder(dir: string): void {
@@ -189,6 +211,7 @@ export class ProjectFileWatcher {
       if (entry.isDirectory()) this.scanNewFolder(full);
       else if (entry.isFile() && !this.known.has(full)) {
         this.known.add(full);
+        this.remember(full, fileStamp(full).stamp);
         this.emit({ type: 'create', path: full, relativePath: rel });
       }
     }

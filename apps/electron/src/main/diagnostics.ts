@@ -109,7 +109,7 @@ export function buildDebugZip(input: DebugZipInput): { data: Uint8Array; files: 
     '',
     'app-logs/      the app\'s main log (main.log, main.old.log)',
     'nexgile-logs/  Output panel channels (output-mcp.log, output-hooks.log) and the auto-update log',
-    'system-info.json  app and OS versions, update state, workspaces and their sources (no URLs or credentials)',
+    'system-info.json  app and OS versions, update state, workspaces and their sources (no URLs or credentials), Work items counts',
     ...(skipped.length > 0 ? ['', 'Files that could not be read:', ...skipped.map(s => `  ${s}`)] : []),
     '',
   ].join('\n')
@@ -128,6 +128,8 @@ export interface SystemInfoInput {
   updateInfo: unknown
   workspaces: Array<{ id: string; name: string; rootPath: string }>
   loadSources: (rootPath: string) => Array<{ config: Record<string, unknown> }>
+  /** HND-03: the Work items' counts (calls that changed items, the outbox's size and sends, runs going); no keys or text. */
+  workItems?: { syncCalls: number; outboxSize: number; outboxSends: number; activeRuns: number } | null
 }
 
 /** System information for the zip. Sources are listed without URLs, headers or credentials. */
@@ -174,6 +176,7 @@ export function buildSystemInfo(input: SystemInfoInput): Record<string, unknown>
     },
     update: input.updateInfo,
     workspaces,
+    ...(input.workItems ? { workItems: input.workItems } : {}),
   }
 }
 

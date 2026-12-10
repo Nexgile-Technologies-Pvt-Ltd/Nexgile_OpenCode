@@ -1,0 +1,347 @@
+/**
+ * Ask the agent (SAG-09): a chat per person inside a Specs project. The project's agent answers from the specs, the
+ * knowledge base and the code, citing each claim; the changes it proposes reach the product only when the person
+ * presses **Suggest this change** (SPC-04 suggestions with source `agent`) or **Create** (SPC-10 work items).
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats            specs.agentChats.list     specs.project.view (the caller's own chats)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats            specs.agentChats.create   specs.project.view (201)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.get      the chat's owner (else 404)
+ * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages                     specs.agentChats.send     the owner (202 { messageId }; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/events                       specs.agentChats.events   the owner (Server-Sent Events)
+ * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/cancel                       specs.agentChats.cancel   the owner
+ * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.delete   the owner (204)
+ * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with specs.document.suggest or specs.workItem.write
+ *
+ * Chats are personal: nobody else, not even an Admin, can list, open, stream or apply another person's chat (404).
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Page, Timestamp } from './common.ts'
+import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
+import { WORK_ITEM_LIMITS, WORK_ITEM_TYPES } from './specs-work-items.ts'
+
+/** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
+export const AGENT_CHAT_LIMITS = {
+  /** Characters of a person's message. */
+  messageChars: 4000,
+  /** Characters of any message as stored (an answer is cut there). */
+  textChars: 20_000,
+  /** Messages of one chat, questions and answers together: then `409 chat_full`, start a new chat. */
+  messagesPerChat: 200,
+  /** Characters of the history sent to the runner with a turn (the newest messages). */
+  historyChars: 50_000,
+  titleChars: 200,
+  /** Chats one page of the list holds. */
+  listMax: 100,
+  /** Proposals one answer may carry (more are dropped). */
+  proposalsPerMessage: 10,
+  /** Changes of one Suggest this change. */
+  changesPerProposal: 10,
+  /** Work items of one Propose work items. */
+  workItemsPerProposal: 20,
+  /** Citations one answer may carry (more stay plain text). */
+  citationsPerMessage: 100,
+  /** Characters of a work item's purpose an agent proposes. */
+  workItemPurposeChars: 4000,
+} as const
+
+export const AGENT_CHAT_MESSAGE_ROLES = ['person', 'agent'] as const
+export type AgentChatMessageRole = (typeof AGENT_CHAT_MESSAGE_ROLES)[number]
+
+export const AGENT_CHAT_MESSAGE_STATUSES = ['streaming', 'done', 'failed', 'canceled'] as const
+export type AgentChatMessageStatus = (typeof AGENT_CHAT_MESSAGE_STATUSES)[number]
+
+/**
+ * Why an answer failed: the turn passed `SPECS_AGENT_CHAT_MAX_COST_USD` or `SPECS_AGENT_CHAT_TIMEOUT_MS`, the runner
+ * could not be reached or the turn broke, the kill switch `specs.agent_chat` stopped it, or the instance that held it
+ * went away (`lost`). A canceled answer has status `canceled` and no code, except `feature_disabled` when the kill switch
+ * stopped it while it streamed.
+ */
+export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost'] as const
+export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
+
+/** The markers an answer cites with, as the prompt asks for them. */
+export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code'] as const
+export type AgentChatCitationKind = (typeof AGENT_CHAT_CITATION_KINDS)[number]
+
+const Marker = z.string().min(1).max(600)
+
+/** A citation the platform made a link of: the marker as it stands in the answer's text, and where it leads. */
+export const AgentChatCitation = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('doc'),
+    marker: Marker,
+    documentId: Id,
+    /** The block's id in the document (the editor scrolls to it); null when the marker named none. */
+    blockId: z.string().max(100).nullable(),
+    /** The spec of a spec document (null for a product, steering or system design document). */
+    specId: Id.nullable(),
+    specName: z.string().max(200).nullable(),
+    /** Where the chip leads: the spec's slug (a spec document), or the project document's name (product, steering or
+     * system design). Absent in answers stored before SAG-09 M3. */
+    specSlug: z.string().max(100).nullable().optional(),
+    documentName: z.string().max(64).nullable().optional(),
+    /** The document's kind (`requirements`, `design`, …) and its title, for the chip. */
+    documentKind: z.string().max(40),
+    title: z.string().max(300),
+  }),
+  z.strictObject({
+    kind: z.literal('kb'),
+    marker: Marker,
+    fileId: Id,
+    section: z.string().max(200).nullable(),
+    title: z.string().max(300),
+  }),
+  z.strictObject({
+    kind: z.literal('code'),
+    marker: Marker,
+    /** `<owner>/<name>` of a repository connected to the project. */
+    repository: z.string().max(200),
+    path: z.string().max(400),
+    line: z.number().int().min(1).max(10_000_000).nullable(),
+    /** The file on GitHub at the commit the turn read (or the default branch when it is not known). */
+    url: z.url({ protocol: /^https?$/ }).max(2048),
+  }),
+])
+export type AgentChatCitation = z.infer<typeof AgentChatCitation>
+
+/** One text change of a Suggest this change: `find` is text of the document (its only occurrence), `replace` its new text ('' deletes it). */
+export const AgentChatChange = z.strictObject({
+  find: z.string().min(1).max(SUGGESTION_LIMITS.quoteExact),
+  replace: z.string().max(SUGGESTION_LIMITS.textBytes),
+})
+export type AgentChatChange = z.infer<typeof AgentChatChange>
+
+export const AgentChatProposedItem = z.strictObject({
+  title: z.string().min(1).max(WORK_ITEM_LIMITS.titleChars),
+  purpose: z.string().max(AGENT_CHAT_LIMITS.workItemPurposeChars).optional(),
+  type: z.enum(WORK_ITEM_TYPES).optional(),
+})
+export type AgentChatProposedItem = z.infer<typeof AgentChatProposedItem>
+
+/** What happened when the person pressed the proposal's button (each proposal is applied at most once). */
+export const AgentChatApplied = z.strictObject({
+  at: Timestamp,
+  /** Suggest this change: the suggestions made, and how many changes found no unique place in the document. */
+  suggestionIds: z.array(Id).max(AGENT_CHAT_LIMITS.changesPerProposal).optional(),
+  skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.changesPerProposal).optional(),
+  /** Create: the work items made, by id and key. */
+  workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
+})
+export type AgentChatApplied = z.infer<typeof AgentChatApplied>
+
+export const AgentChatProposal = z.discriminatedUnion('kind', [
+  z.strictObject({
+    /** `p1`, `p2`, … in the answer's order. */
+    id: z.string().regex(/^p[0-9]{1,2}$/),
+    kind: z.literal('suggestion'),
+    documentId: Id,
+    /** The document's title, for the button (null when the person cannot read it any more). */
+    documentTitle: z.string().max(300).nullable(),
+    summary: z.string().max(300),
+    changes: z.array(AgentChatChange).min(1).max(AGENT_CHAT_LIMITS.changesPerProposal),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: z.string().regex(/^p[0-9]{1,2}$/),
+    kind: z.literal('work_items'),
+    summary: z.string().max(300),
+    /** The spec the items belong to (null: the project's backlog). */
+    specId: Id.nullable(),
+    items: z.array(AgentChatProposedItem).min(1).max(AGENT_CHAT_LIMITS.workItemsPerProposal),
+    applied: AgentChatApplied.nullable(),
+  }),
+])
+export type AgentChatProposal = z.infer<typeof AgentChatProposal>
+
+export const AgentChatMessage = z.strictObject({
+  id: Id,
+  chatId: Id,
+  role: z.enum(AGENT_CHAT_MESSAGE_ROLES),
+  /** The text; an answer's markers that became citations stay in it (`citations[].marker`), others were removed. */
+  text: z.string().max(AGENT_CHAT_LIMITS.textChars),
+  status: z.enum(AGENT_CHAT_MESSAGE_STATUSES),
+  errorCode: z.enum(AGENT_CHAT_ERROR_CODES).nullable(),
+  /** Bumped on every text delta of a streaming answer (the `Last-Event-ID` of the stream is `<messageId>:<seq>`). */
+  seq: z.number().int().min(0),
+  citations: z.array(AgentChatCitation).max(AGENT_CHAT_LIMITS.citationsPerMessage),
+  proposals: z.array(AgentChatProposal).max(AGENT_CHAT_LIMITS.proposalsPerMessage),
+  /** The answer was made without the Specs MCP tools (from the documents in the prompt only). */
+  toolsUnreachable: z.boolean(),
+  costUsd: z.number().min(0).nullable(),
+  model: z.string().max(100).nullable(),
+  createdAt: Timestamp,
+  finishedAt: Timestamp.nullable(),
+})
+export type AgentChatMessage = z.infer<typeof AgentChatMessage>
+
+export const AgentChatContext = z.strictObject({
+  /** The document the chat was started on: the agent reads it first. */
+  documentId: Id.optional(),
+})
+export type AgentChatContext = z.infer<typeof AgentChatContext>
+
+export const AgentChat = z.strictObject({
+  id: Id,
+  projectId: Id,
+  /** The start of the first question; '' until there is one. */
+  title: z.string().max(AGENT_CHAT_LIMITS.titleChars),
+  context: AgentChatContext,
+  messageCount: z.number().int().min(0),
+  /** True while an answer streams. */
+  streaming: z.boolean(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type AgentChat = z.infer<typeof AgentChat>
+
+export const AgentChatDetail = z.strictObject({
+  chat: AgentChat,
+  /** Every message of the chat, oldest first (at most `messagesPerChat`). */
+  messages: z.array(AgentChatMessage).max(AGENT_CHAT_LIMITS.messagesPerChat),
+})
+export type AgentChatDetail = z.infer<typeof AgentChatDetail>
+
+export const AgentChatsQuery = z.strictObject({
+  /** Only chats started on this document (the editor's panel). */
+  documentId: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(AGENT_CHAT_LIMITS.listMax).default(30),
+  cursor: z.string().min(1).max(512).optional(),
+})
+
+export const CreateAgentChatBody = z.strictObject({ context: AgentChatContext.optional() })
+export type CreateAgentChatBody = z.infer<typeof CreateAgentChatBody>
+
+export const SendAgentChatMessageBody = z.strictObject({
+  text: z
+    .string()
+    .max(AGENT_CHAT_LIMITS.messageChars * 2)
+    .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
+    .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.messageChars, { message: `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters` }),
+})
+export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
+
+export const SentAgentChatMessage = z.strictObject({
+  /** The agent's answer, streaming. */
+  messageId: Id,
+  question: AgentChatMessage,
+  answer: AgentChatMessage,
+})
+export type SentAgentChatMessage = z.infer<typeof SentAgentChatMessage>
+
+export const CanceledAgentChatTurn = z.strictObject({
+  /** False when no answer was streaming. */
+  canceled: z.boolean(),
+  message: AgentChatMessage.nullable(),
+})
+
+export const ApplyAgentChatProposalBody = z.strictObject({ proposalId: z.string().regex(/^p[0-9]{1,2}$/) })
+export type ApplyAgentChatProposalBody = z.infer<typeof ApplyAgentChatProposalBody>
+
+export const AppliedAgentChatProposal = z.strictObject({ message: AgentChatMessage, proposal: AgentChatProposal })
+export type AppliedAgentChatProposal = z.infer<typeof AppliedAgentChatProposal>
+
+/** The events of `specs.agentChats.events` (each `data:` is one JSON object). */
+export const AgentChatDeltaEvent = z.strictObject({
+  messageId: Id,
+  seq: z.number().int().min(0),
+  /** Where `text` starts in the answer (0 after a reconnect: the whole text so far). */
+  offset: z.number().int().min(0),
+  text: z.string().max(AGENT_CHAT_LIMITS.textChars),
+})
+export type AgentChatDeltaEvent = z.infer<typeof AgentChatDeltaEvent>
+export const AgentChatDoneEvent = z.strictObject({ message: AgentChatMessage })
+export type AgentChatDoneEvent = z.infer<typeof AgentChatDoneEvent>
+
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const ChatParams = z.strictObject({ orgId: Id, chatId: Id })
+
+export const SPECS_AGENT_CHAT_ROUTES = {
+  'specs.agentChats.list': defineRoute({
+    id: 'specs.agentChats.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats',
+    params: ProjectParams,
+    query: AgentChatsQuery,
+    response: Page(AgentChat),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentChats.create': defineRoute({
+    id: 'specs.agentChats.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats',
+    params: ProjectParams,
+    body: CreateAgentChatBody,
+    response: z.strictObject({ chat: AgentChat }),
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 4096,
+  }),
+  'specs.agentChats.get': defineRoute({
+    id: 'specs.agentChats.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId',
+    params: ChatParams,
+    response: AgentChatDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentChats.send': defineRoute({
+    id: 'specs.agentChats.send',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages',
+    params: ChatParams,
+    body: SendAgentChatMessageBody,
+    response: SentAgentChatMessage,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 65_536,
+  }),
+  'specs.agentChats.events': defineRoute({
+    id: 'specs.agentChats.events',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/events',
+    params: ChatParams,
+    /** Where to resume when the `Last-Event-ID` header cannot be sent (`<messageId>:<seq>`, a new EventSource after an error). */
+    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9a-fA-F-]{36}:[0-9]{1,9}$/).optional() }),
+    response: { kind: 'sse' },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentChats.cancel': defineRoute({
+    id: 'specs.agentChats.cancel',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/cancel',
+    params: ChatParams,
+    response: CanceledAgentChatTurn,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentChats.delete': defineRoute({
+    id: 'specs.agentChats.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId',
+    params: ChatParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentChats.apply': defineRoute({
+    id: 'specs.agentChats.apply',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply',
+    params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
+    body: ApplyAgentChatProposalBody,
+    response: AppliedAgentChatProposal,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 1024,
+  }),
+} as const

@@ -64,6 +64,9 @@ describe('scripts/storage.ts', () => {
       PLATFORM_EMAIL_FROM: 'no-reply@example.com',
       PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
       PLATFORM_MAX_RUNNING_RUNNERS: '100',
+      // PLT-19: staging needs the cloud; the local key provider is set as aws-kms (PLT-20) is not built yet
+      NEXGILE_CLOUD: 'aws',
+      PLATFORM_KEY_PROVIDER: 'local',
     }
     const started = Date.now()
     const r = await run(['demo', '--org', 'acme-dev'], staging)
@@ -73,9 +76,9 @@ describe('scripts/storage.ts', () => {
     expect(Date.now() - started).toBeLessThan(2000)
   })
 
-  test('check reads S3 bucket settings only: another driver exits 1 naming it', async () => {
+  test('check reads S3, GCS, Azure Blob and OCI bucket settings only: another driver exits 1 naming it', async () => {
     const r = await run(['check'], { NEXGILE_ENV: 'test', DATABASE_URL: 'postgres://nexgile_app:unused@127.0.0.1:1/nexgile', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, OBJECT_STORAGE_DRIVER: 'memory' })
     expect(r.code).toBe(1)
-    expect(r.err).toContain('check reads the settings of S3 buckets; OBJECT_STORAGE_DRIVER is memory')
+    expect(r.err).toContain('check reads the settings of S3, GCS, Azure Blob or OCI buckets; OBJECT_STORAGE_DRIVER is memory')
   })
 })

@@ -88,6 +88,9 @@ describe('TLS to the database (production)', () => {
         DATABASE_SYSTEM_URL: `${urlFor(ROLES.bypass)}?sslmode=require`,
         // PLT-09: production also refuses the local key provider without this opt-in; set so DATABASE_URL is the one problem.
         PLATFORM_ALLOW_LOCAL_KEYS: '1',
+        // PLT-19: production needs the cloud; the local key provider is set as aws-kms (PLT-20) is not built yet
+        NEXGILE_CLOUD: 'aws',
+        PLATFORM_KEY_PROVIDER: 'local',
         // PLT-15: production also refuses a plain-HTTP internal listener without this opt-in.
         PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
         // PLT-17: production takes only the s3 driver (baseEnv's memory store is refused there).

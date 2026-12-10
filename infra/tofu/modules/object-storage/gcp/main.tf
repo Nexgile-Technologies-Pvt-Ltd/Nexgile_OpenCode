@@ -3,8 +3,8 @@
 # PLT-17's versioning, lifecycle and CORS, and never force-deleted. Cloud
 # Storage's service agent may use the keys (kms/gcp grants it once per key, and
 # its key_ids wait for the grant); platform-api reads and writes
-# objects and exports as its own service account (bound to its pods through
-# Workload Identity by the api-service folder).
+# objects and exports, and signs their URLs, as its own service account (bound
+# to its pods through Workload Identity by the api-service folder).
 
 data "google_client_config" "current" {}
 
@@ -82,11 +82,31 @@ resource "google_service_account" "platform_api" {
   display_name = "nexgile ${var.env}: platform-api storage"
 }
 
+# What PLT-19's gcs driver asks of its account (docs/cloud/object-storage.md,
+# "The gcs driver"): read and write objects, every version included; read each
+# bucket's settings for `storage.ts check` (storage.buckets.get, which the
+# object roles lack); and sign URLs as itself with the IAM Credentials signBlob
+# call, which takes Token Creator on its own account (granted on that account,
+# not the project, so it cannot act as any other).
 resource "google_storage_bucket_iam_member" "platform_api" {
   for_each = local.app_access
   bucket   = google_storage_bucket.this[each.key].name
-  role     = "roles/storage.objectAdmin"
+  role     = "roles/storage.objectUser"
   member   = "serviceAccount:${google_service_account.platform_api[0].email}"
+}
+
+resource "google_storage_bucket_iam_member" "platform_api_check" {
+  for_each = local.app_access
+  bucket   = google_storage_bucket.this[each.key].name
+  role     = "roles/storage.legacyBucketReader"
+  member   = "serviceAccount:${google_service_account.platform_api[0].email}"
+}
+
+resource "google_service_account_iam_member" "platform_api_signs" {
+  count              = length(local.app_access) > 0 ? 1 : 0
+  service_account_id = google_service_account.platform_api[0].name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${google_service_account.platform_api[0].email}"
 }
 
 locals {

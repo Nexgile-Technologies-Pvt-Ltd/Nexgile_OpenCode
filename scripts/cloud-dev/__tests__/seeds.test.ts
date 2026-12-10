@@ -93,6 +93,51 @@ describe('runSeeds', () => {
     expect(readMarker(marker).a?.version).toBe(2)
   })
 
+  it('runs a seed again when the marker says it ran but its present check finds its data gone (or cannot tell)', async () => {
+    const dir = tempDir()
+    const marker = join(dir, 'seeded.json')
+    const calls: string[] = []
+    let present: boolean | 'throws' = true
+    const checked = (): DevSeed => ({
+      ...seed('buckets', { calls }),
+      async present() {
+        if (present === 'throws') throw new Error('connect ECONNREFUSED 127.0.0.1:9500')
+        return present
+      },
+    })
+    const ctx = context(dir)
+    const opts = { markerFile: marker, serviceReady: allReady }
+    expect(await runSeeds([checked(), seed('after', { calls, dependsOn: ['buckets'] })], ctx, opts)).toEqual([
+      { name: 'buckets', status: 'ran', detail: 'v1' },
+      { name: 'after', status: 'ran', detail: 'v1' },
+    ])
+    // Data still there: done, not run
+    expect((await runSeeds([checked(), seed('after', { calls, dependsOn: ['buckets'] })], ctx, opts)).map(r => r.status)).toEqual(['done', 'done'])
+    expect(calls).toEqual(['buckets', 'after'])
+
+    // Removed outside cloud:reset (the marker stays): run again; the seed after it keeps its own marker
+    present = false
+    expect(await runSeeds([checked(), seed('after', { calls, dependsOn: ['buckets'] })], ctx, opts)).toEqual([
+      { name: 'buckets', status: 'ran', detail: 'v1, its data was gone' },
+      { name: 'after', status: 'done', detail: 'v1' },
+    ])
+    expect(calls).toEqual(['buckets', 'after', 'buckets'])
+    expect(ctx.lines).toContain('[seed buckets] the data it made is gone (removed outside cloud:reset): running it again')
+
+    // A check that cannot answer runs the seed, whose own error then says why
+    present = 'throws'
+    expect((await runSeeds([checked()], ctx, opts))[0]).toEqual({ name: 'buckets', status: 'ran', detail: 'v1, its data was gone' })
+    expect(calls).toEqual(['buckets', 'after', 'buckets', 'buckets'])
+
+    // Never asked when the marker does not say it ran (first start or a version bump)
+    let asked = 0
+    const counted: DevSeed = { ...seed('fresh', { calls, version: 1 }), async present() { asked++; return true } }
+    await runSeeds([counted], ctx, opts)
+    expect(asked).toBe(0)
+    await runSeeds([counted], ctx, opts)
+    expect(asked).toBe(1)
+  })
+
   it('skips a seed whose code is not ready, with its reason, and the seeds that need it', async () => {
     const dir = tempDir()
     const marker = join(dir, 'seeded.json')

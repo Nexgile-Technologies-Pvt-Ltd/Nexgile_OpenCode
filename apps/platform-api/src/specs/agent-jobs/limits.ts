@@ -11,8 +11,8 @@
  *   organisation has that many `dispatched` or `running` (`activeRunningJobs`).
  *
  * The decisions are pure functions of what the queries count (`personRateDecision`, `dailyCostDecision`), so the
- * limits and the UTC day boundary are unit-tested without a database (`__tests__/limits.test.ts`). SAG-09 adds its
- * chat turns to `agentSpendToday`.
+ * limits and the UTC day boundary are unit-tested without a database (`__tests__/limits.test.ts`). SAG-09's Ask the
+ * agent turns count in `agentSpendToday` and take the same lock (specs/agent-chat/limits.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 
@@ -20,7 +20,7 @@ export const HOUR_MS = 3_600_000
 export const DAY_MS = 86_400_000
 
 /** The limit keys of `specs_agent_limit_refusals_total{limit}` and the `specs.agent_job.refused` log line. */
-export type AgentLimit = 'person_rate' | 'daily_cost' | 'jobs_daily'
+export type AgentLimit = 'person_rate' | 'daily_cost' | 'jobs_daily' | 'chat_turns_daily' | 'chat_daily_cost'
 
 /** The `details.limitKey` of the daily cost refusal (the PLT-11 keys of the plan's checks are their own). */
 export const DAILY_COST_LIMIT_KEY = 'specs.agent.daily_cost'
@@ -93,21 +93,27 @@ export async function lockOrgAgentJobs(tx: OrgTx): Promise<void> {
 }
 
 /**
- * What the organisation's agent jobs cost in the UTC day of `nowMs`, in US dollars: the cost of the jobs that
- * finished that day (as the runner reported it; nothing for a job that never reached a runner), plus the cap of every
- * job not final yet (a reservation, so many jobs started at once cannot pass the limit together). SAG-09 adds its chat turns here.
+ * What the organisation's agents cost in the UTC day of `nowMs`, in US dollars: the cost of the jobs that finished
+ * that day (as the runner reported it; nothing for a job that never reached a runner), plus the cap of every job not
+ * final yet (a reservation, so many jobs started at once cannot pass the limit together). SAG-09's Ask the agent turns
+ * count the same way: the cost of the answers that finished that day, plus `max_cost_usd` of each answer streaming.
  */
 export async function agentSpendToday(tx: OrgTx, orgId: string, nowMs: number): Promise<number> {
   if (tx.orgId !== orgId) throw new Error('agentSpendToday: the transaction is for another organisation')
   const { start, end } = utcDay(nowMs)
-  const rows = await tx.named('specs.agent_jobs.spend_today')<{ finished: string | null; reserved: string | null }>`
+  const rows = await tx.named('specs.agent_jobs.spend_today')<{ finished: string | null; reserved: string | null; chatFinished: string | null; chatReserved: string | null }>`
     select
       (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from agent_jobs
         where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end}) as finished,
       (select coalesce(sum(max_cost_usd), 0)::text from agent_jobs
-        where org_id = ${orgId} and status in ('queued', 'dispatched', 'running')) as reserved`
+        where org_id = ${orgId} and status in ('queued', 'dispatched', 'running')) as reserved,
+      (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from spec_agent_chat_messages
+        where org_id = ${orgId} and role = 'agent' and finished_at >= ${start} and finished_at < ${end}) as "chatFinished",
+      (select coalesce(sum(coalesce(max_cost_usd, 0)), 0)::text from spec_agent_chat_messages
+        where org_id = ${orgId} and status = 'streaming') as "chatReserved"`
   const row = rows[0]
-  return (toCents4(Number(row?.finished ?? 0)) + toCents4(Number(row?.reserved ?? 0))) / 10_000
+  const cents = [row?.finished, row?.reserved, row?.chatFinished, row?.chatReserved].reduce((sum, v) => sum + toCents4(Number(v ?? 0)), 0)
+  return cents / 10_000
 }
 
 /** The creation times of the jobs `userId` started (`source = 'person'`) in the hour before `nowMs`. */

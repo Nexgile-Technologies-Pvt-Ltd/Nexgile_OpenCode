@@ -16,7 +16,7 @@ real customer data is ever loaded into the local stack.
 
 | Tool | Minimum | Install |
 |---|---|---|
-| Bun | 1.3.10 (the version CI pins) | `curl -fsSL https://bun.sh/install \| bash -s "bun-v1.3.10"` |
+| Bun | 1.4.4 (the version CI pins) | `curl -fsSL https://bun.sh/install \| bash -s "bun-v1.4.4"` |
 | Git | 2.39 | Ubuntu: `sudo apt-get install -y git`; macOS: `xcode-select --install` or `brew install git` |
 | Docker Engine | 24.0 (proposed minimum) | Ubuntu: Docker Engine from Docker's apt repository (https://docs.docker.com/engine/install/ubuntu/), then `sudo usermod -aG docker $USER` and log in again; macOS: Docker Desktop; Windows: Docker Desktop with WSL 2 integration on for the Ubuntu distribution (https://docs.docker.com/desktop/features/wsl/), or Docker Engine installed inside WSL |
 | Docker Compose | v2.22 (proposed minimum) | the `docker-compose-plugin` package (Ubuntu) or Docker Desktop |
@@ -73,6 +73,7 @@ Flags of `cloud:dev` and `cloud:reset`:
 | `--no-web` | Do not start the web app. |
 | `--web=dev\|dist` | The Vite dev server (default) or the production build served by WEB-10's `web:serve`. With `dist` the web service runs `web:build` first, which takes about 2 minutes on 4 cores, so its start may take up to 6 minutes instead of the dev server's 90 s (a failed build stops `cloud:dev` at once). |
 | `--github=fake\|app` | The fake GitHub (default) or your own test GitHub App. |
+| `--gitlab=fake\|off` | Start the fake GitLab on `https://localhost:4111` (RUN-19; off by default), see "Fake GitLab". |
 | `--llm=fake\|real` | Configure the host runner with the fake model (default), or add nothing (you enter your own key in the web app). |
 | `--profile=<name>` | Turn on a Compose profile of `infra/compose.yaml`: `otel` (OPS-04) starts the local telemetry, see "Local telemetry". An unknown profile name is an error. |
 | `--yes` | `cloud:reset` without the question. |
@@ -201,7 +202,13 @@ host service and to `docker compose`. Rules:
 | `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` | `localhost:4112` and `infra/.data/fake-github/tls/cert.pem` (absolute path); `host.docker.internal:4112` and the mounted copy in provider mode | RUN-03 |
 | `RUNNER_PROVIDER`, `RUNNER_IMAGE`, `RUNNER_DOCKER_PLATFORM_URL`, `RUNNER_DOCKER_NETWORK` | unset in the default host mode; with `NEXGILE_DEV_RUNNERS=provider`: `docker`, `nexgile/cloud-runner:dev`, `http://host.docker.internal:4101` and `nexgile-runners` | PLT-07 |
 | `SPECS_AGENT_MCP_URL` | unset; `http://host.docker.internal:4100/mcp` in provider mode | SAG-09 |
+| `SPECS_AGENT_CHAT_MAX_COST_USD`, `SPECS_AGENT_CHAT_TIMEOUT_MS`, `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, `SPECS_AGENT_CHAT_RETENTION_DAYS` | `0.50`, `180000`, `60`, `180`: the cap and wall time of one Ask the agent turn, the turns a person starts in an organisation in a UTC day, and the days a chat not updated is kept | SAG-09 |
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1500`: room for a project of 500 specs with their three documents each (SPC-01's default is 1000) | SPC-16 |
+| `KNOWLEDGE_FILE_MAX_BYTES`, `KNOWLEDGE_PROJECT_MAX_FILES`, `KNOWLEDGE_ORG_MAX_BYTES`, `KNOWLEDGE_VERSIONS_KEPT` | `52428800` (50 MiB a file), `1000` files a project, `5368709120` (5 GiB an organisation), `20` versions a file | SAG-02 |
+| `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |
+| `KNOWLEDGE_EXTRACT_MODE`, `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` | `process` (a child process with only PATH and TMPDIR); the URL and token are for `service` mode and empty here | SAG-02 |
+| `FEEDBACK_SUBMITTER_RETENTION_DAYS` | `365`: days an outsider's name and email stay on a feedback item before `feedback.retention` removes them | SAG-05 |
+| `AUTOMATIONS_DISABLED`, `AUTOMATION_ORG_RUNS_PER_HOUR`, `AUTOMATION_PROJECT_MAX` | `false` (automations run), `120` runs an hour per organisation, `100` automations a project | SAG-04 |
 | `OBJECT_STORAGE_DRIVER`, `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `s3`, `http://127.0.0.1:9500`, `http://127.0.0.1:9500` | PLT-17 |
 | `OBJECT_STORAGE_REGION`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET`, `OBJECT_STORAGE_FORCE_PATH_STYLE` | `us-east-1`, `nexgile-dev-objects`, `nexgile-dev-exports`, `true` | PLT-17 |
 | `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | `nexgile`, `nexgile-dev-s3` (the local server's fixed development key) | PLT-17 |
@@ -222,6 +229,7 @@ them in dependency order and waits for each health check before the services tha
 | Id | Starts | Port | Health | Until its issue lands |
 |---|---|---|---|---|
 | `fake-github` | `bun --watch infra/dev/fake-github/server.ts` (not with `--github=app`) | 4110, 4112 | `GET /healthz` | always on |
+| `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange) for source sign-ins | 4130 | `GET /healthz` | always on (WEB-16) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
@@ -437,7 +445,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `GET /user`, `GET /users/:login` | The token's identity (`nexgile-dev[bot]` for an installation token), a fixture user, the bot or an organisation. |
 | `GET /installation/repositories` | The token's repositories, with `per_page` and `page` and a `Link` header. |
 | `GET /repos/:owner/:repo`, `.../branches`, `.../branches/:name` | The repository (`default_branch`) and the branches of its bare repository. |
-| `POST`, `GET /repos/:owner/:repo/pulls`, `GET .../pulls/:n/comments` | Pull requests kept in memory, numbered from 1 per repository; a second open PR from the same branch is a 422 as on GitHub. |
+| `POST`, `GET /repos/:owner/:repo/pulls`, `GET .../pulls/:n`, `GET .../pulls/:n/comments` | Pull requests kept in memory, numbered from 1 per repository; a second open PR from the same branch is a 422 as on GitHub. `GET .../pulls/:n` answers `{ number, title, body, state, draft, head: { ref, sha, repo }, base: { ref, sha } }`. Opening, reading or pushing to a pull request moves `refs/pull/<n>/head` in the bare repository to its head commit, as GitHub does, so a runner can fetch it (SAG-06). |
 | `PATCH /repos/:owner/:repo/pulls/:n` `{ title?, body?, base?, state? }` | Edits a pull request (SPC-13's next export to an open PR rewrites its description). Needs `pull_requests: write`. |
 | `GET /repos/:owner/:repo/git/trees/:sha` (`?recursive=1`), `GET .../git/blobs/:sha` | The Git Data reads of SPC-13's import, from the bare repository: a tree (`:sha` may be a commit, a branch or a tree) and a blob in base64. |
 | `POST /repos/:owner/:repo/git/blobs`, `.../git/trees`, `.../git/commits`, `.../git/refs`, `PATCH .../git/refs/heads/:branch` `{ sha, force? }` | The Git Data writes of SPC-13's export, written into the bare repository with `git hash-object -w`, `read-tree` and `update-index` on a temporary index, `commit-tree` and `update-ref` (so the exported branch is the one a runner clones). A tree takes `base_tree` and entries with `content` or `sha` (`sha: null` removes a path); an unsafe path is a 422. `POST .../git/refs` for a ref that exists is a 422 "Reference already exists"; the `PATCH` refuses a move that is not a fast-forward without `force: true` with 422 "Update is not a fast forward", as GitHub does. Writing needs `contents: write`. |
@@ -445,9 +453,12 @@ and 1003, and the three Globex people installation 1002 as well.
 | `POST /api/graphql`, `POST /graphql` | GraphQL, served by graphql-js from `infra/dev/fake-github/schema.graphql`: what `gh pr list`, `pr create`, `pr view`, `pr edit` and `pr merge`, `repo view` and the PR watcher's queries select. A stale `expectedHeadOid` fails with "Head branch was modified. Review and try the merge again." A field the schema does not have fails validation with its name, recorded with the request. |
 | `/<owner>/<repo>.git/*`, `/git/<owner>/<repo>.git/*` | Git smart HTTP through `git http-backend`, Basic auth `x-access-token:<token>`; push needs `contents: write`. |
 | `POST /_dev/webhooks/:event` | Sends a webhook to platform-api's `/api/v1/webhooks/github` (see below). |
-| `GET`, `POST /repos/:owner/:repo/issues/:n/comments`, `PATCH .../issues/comments/:id` | A pull request's issue comments (SPC-12's PR comment), kept in memory: list with `per_page` and `page`, create and edit. Writing needs `pull_requests: write`, as GitHub accepts for a pull request's comments. |
+| `GET`, `POST /repos/:owner/:repo/issues/:n/comments`, `PATCH .../issues/comments/:id` | A pull request's issue comments (SPC-12's PR comment), kept in memory: list with `per_page` and `page`, create and edit. Writing needs `pull_requests: write` or `issues: write` (SAG-06's drift check comment uses the latter), as GitHub accepts for a pull request's comments. |
 | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft? }` | No auth (SPC-12). Opens a pull request (`base` defaults to the default branch; a missing head branch is made from the base with one empty commit) and sends `pull_request` `opened`. Answers `{ number, delivery, status, response }`: the delivery id and platform-api's answer (502 when the webhook was refused, with the change made). |
 | `POST /_dev/pulls/:owner/:repo/:n/edit` `{ title?, body? }`, `.../ready`, `.../close`, `.../merge` | No auth (SPC-12). Edits it, marks a draft ready, closes it without merge or merges it, and sends `pull_request` `edited`, `ready_for_review` or `closed` (`merged: false` or `true`). The merge moves the base branch in the bare repository to a merge commit with both parents (a fast-forward tree when the base did not move; SPC-13), so `main` holds the merged files and the webhook's `merge_commit_sha` is that commit. A merge through the REST or GraphQL route only marks the pull request merged. |
+| `POST /_dev/pulls/:owner/:repo/:n/push` `{ files?: { "<path>": "<text>" \| null }, message? }` | No auth (SAG-06). One commit on the pull request's head branch (`null` deletes a path), `refs/pull/<n>/head` follows, and sends `pull_request` `synchronize`. |
+| `POST /_dev/pulls/:owner/:repo/:n/rerequest` `{ name? }` | No auth (SAG-06). Sends `check_run` `rerequested` for the check run `name` (default "Nexgile drift check") on the head commit, as GitHub's **Re-run** does. |
+| `POST /_dev/repos/:owner/:repo/visibility` `{ private }` | No auth (SAG-06). Makes the repository public or private (private by default); its webhooks' `repository.private` and REST answers follow, so the public-repository rule of drift checks can be tested. |
 | `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
 | `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
 
@@ -549,6 +560,36 @@ moving the base branch: done, above), SAG-06 (`refs/pull/<n>/head`,
 `GET .../pulls/:number`), OPS-07 (`DELETE /app/installations/:id`: done, above) and OPS-12 (the isolation
 fixtures).
 
+## Fake GitLab (`--gitlab=fake`, RUN-19)
+
+`bun run cloud:dev --gitlab=fake` also starts the fake GitLab of PLT-06's and RUN-19's tests
+(`apps/platform-api/test/fakes/fake-gitlab.ts`, one fake for both) on **https://localhost:4111**:
+
+- HTTPS only, because PLT-06 connects `https://` hosts only. Its certificate is made with `openssl` on the
+  first start in `infra/.data/fake-gitlab/tls/` (for `localhost` and `127.0.0.1`); without `openssl` the
+  service stops at once and says so.
+- The group `acme`, its subgroup `acme/platform` and the project **`acme/platform/api`** (id 101), a real
+  repository kept in `infra/.data/fake-gitlab/git/` between starts. Merge requests, pipelines and notes live
+  in memory and are gone after a restart.
+- A group access token with `api`, `read_repository` and `write_repository`, made on the first start and
+  kept in `infra/.data/fake-gitlab/token` (mode 600). It is never printed, and the stack's log filter
+  replaces it with `[redacted]` in the fake's output.
+- platform-api gets `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS=127.0.0.1/32` (added to yours) and
+  `NODE_EXTRA_CA_CERTS` set to the fake's certificate (unless you set one), so a connection to
+  `https://localhost:4111` passes PLT-06's checks. The host runner gets the same `NODE_EXTRA_CA_CERTS`
+  for its GitLab calls, and Git trusts the certificate for that address only
+  (`GIT_CONFIG_COUNT`, `http.https://localhost:4111/.sslCAInfo`). A shell that sets `GIT_SSL_CAINFO`
+  overrides that, so unset it for the runner.
+
+Connect the project as an owner of Acme Dev (Settings, Git, or PLT-06's route), reading the token from the
+file rather than pasting it anywhere else:
+
+```bash
+curl -s -X POST http://127.0.0.1:4100/api/v1/orgs/<orgId>/git/connections -H 'content-type: application/json' -b <session cookie> --data "{\"provider\":\"gitlab\",\"baseUrl\":\"https://localhost:4111\",\"token\":\"$(cat infra/.data/fake-gitlab/token)\",\"label\":\"Fake GitLab\"}"
+```
+
+The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`--gitlab=fake`).
+
 ## Test GitHub App (`--github=app`)
 
 For a manual check against real GitHub, each developer uses their own test App on their own
@@ -595,7 +636,12 @@ so bumping a seed's `version` runs it again on existing data, and `cloud:reset` 
 with the data. A seed whose code does not exist yet (for example no `organizations` table before
 PLT-04) is skipped with its reason and runs on the first start after that code lands; a seed
 whose service is not running is skipped; a failed seed stops `cloud:dev` with exit 1 and runs
-again next time. The ready table ends with one result per seed.
+again next time. A seed that is safe to run again can also give a `present` check, asked when the
+marker says it ran: when its data is gone, it runs again and its result says "its data was gone".
+`object-storage-buckets` has one, so removing the S3 volume outside `cloud:reset` (for example
+`docker volume rm nexgile-dev_s3data` or `docker volume prune`) seeds the buckets again on the next
+start instead of leaving platform-api to stop with `object_storage_unusable`. The ready table ends
+with one result per seed.
 
 | Seed | What it creates | Issue |
 |---|---|---|

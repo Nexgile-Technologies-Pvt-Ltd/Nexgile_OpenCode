@@ -20,9 +20,10 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import type { AgentJobErrorCode, AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCodeSnippet, SpecAgentJobResult } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult, SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { AgentKnowledgeInput, AgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
@@ -51,6 +52,8 @@ export interface AgentJobsMetrics {
   limitRefusals: Pick<Counter, 'inc'>
   /** Failed jobs by error code (the alert on runner_unavailable, turn_failed and lost). */
   failures: Pick<Counter, 'inc'>
+  /** SAG-08: `specs_status_proposals_total{state}` (open when made, then how each was decided). */
+  proposals?: Pick<Counter, 'inc'>
 }
 
 /** What the agent job functions need. main.ts sets it once per process (`configureAgentJobs`); tests set their own. */
@@ -74,8 +77,13 @@ export interface AgentJobsEnv {
    * without snippets). Without it no job searches.
    */
   searchCode?: (input: { orgId: string; workspaceId: string; repositories: readonly string[]; query: string; maxHits: number; maxChars: number; actingFor: PlatformCallActingFor }) => Promise<SpecAgentCodeSnippet[] | null>
+  /**
+   * SAG-02's knowledge search (knowledge/agent-context.ts) in a transaction of the job's organisation as the person who
+   * asked; it finds nothing while `specs.knowledge` is off. Without it no job searches knowledge.
+   */
+  searchKnowledge?: AgentKnowledgeSearch
   /** PLT-07's project agent workspace. */
-  runners: Pick<RunnerServices, 'createAgentWorkspace'>
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   /** SPC-04's suggestions (the agent's become whole-block suggestions). */
   suggestions: SuggestionsEnv
   /** The kind's own check of the target (`specsCheckOf(deps)`: the app's authorizer); PLT-04's default registry without it. */
@@ -116,6 +124,10 @@ export interface CreateAgentJobInput {
   requestedBy: string
   source: 'person' | 'automation'
   automationId?: string
+  /** SAG-08's `check_against_code`: work item ids or keys of the spec (its open items when absent). SAG-06: the linked items. */
+  workItemIds?: string[]
+  /** SAG-06's `drift_check`: the `drift_checks` row the job belongs to (never taken from a request body). */
+  driftCheckId?: string
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
   maxCostUsd?: number
   /** The request, for the audit row. */
@@ -128,6 +140,8 @@ export interface AgentJobTargetInfo {
   documentId: string | null
   target: AgentJobTarget | null
   baseVersions: AgentJobBaseVersion[]
+  /** SAG-08: the job's report as it starts (the deterministic findings of an analysis), stored with the row. */
+  result?: Record<string, unknown>
 }
 
 /** The runner request of one job, and what its `onResult` needs from the time it was built (kept in memory). */
@@ -139,6 +153,32 @@ export interface AgentJobRequestPlan {
    * hits. The dispatcher searches once the agent workspace runs, outside the transaction; no hit keeps `prompt`.
    */
   codeSearch?: { query: string; render(snippets: SpecAgentCodeSnippet[]): string }
+  /**
+   * SAG-02: a draft or refine job's knowledge search (the spec's name, the document's title, the introduction and the
+   * instruction). The dispatcher searches after the dispatch transaction, as the person who asked, keeps the file
+   * versions it quoted in `agent_jobs.knowledge_used`, and builds the prompt with `render`.
+   */
+  knowledgeSearch?: AgentKnowledgeInput
+  /** The prompt with what the searches found (SAG-02's knowledge, SAG-07's code); without it, `codeSearch.render`. */
+  render?(found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }): string
+  /**
+   * SAG-08: the turn reads a detached checkout of this repository at this ref (the runner's `checkout`), not the
+   * checkouts folder; the commit it read is kept in `agent_jobs.base_commit`. SAG-06 adds `diffBase` and `maxFiles`:
+   * the runner lists the changed files since the merge base where the prompt holds `{{DIFF_STAT}}`.
+   */
+  checkout?: SpecAgentCheckoutRequest
+  /**
+   * SAG-06: the prompt is made once the dispatch transaction committed, before the runner is reached (a drift check
+   * reads the pull request's title and body from GitHub there: never stored, and no network call holds the
+   * organisation's lock). Throwing `AgentJobTargetGone` ends the job with its code; any other error puts the job back
+   * (its dispatch is tried again) until the last attempt, which ends it `turn_failed`.
+   */
+  prepare?: () => Promise<string>
+  /**
+   * SAG-05: the turn reads nothing but its prompt (Suggest themes), so no working folder is sent even when the project
+   * has repositories: the runner runs it in its temporary folder.
+   */
+  noFiles?: boolean
 }
 
 export interface AgentJobBuildContext {
@@ -154,6 +194,11 @@ export type AgentJobOutcome =
 /** One kind of agent job: `draft` and `refine` here; SAG-05, SAG-06 and SAG-08 register theirs. */
 export interface AgentJobKind {
   kind: string
+  /**
+   * SAG-04: whether an automation's `agent_job` action may name this kind (422 `invalid_action` otherwise). `refine`
+   * and SAG-08's `analyze_requirements` and `check_against_code` are; a kind that needs a person's selection is not.
+   */
+  automatable?: boolean
   /** Checks the input and the person's permission and finds the target, in the request's transaction; throws the refusals of step 4. */
   authorize(tx: OrgTx, actor: SpecsActor, input: CreateAgentJobInput, env: AgentJobsEnv): Promise<AgentJobTargetInfo>
   /** The prompt, from the stored Markdown of the documents (pending suggestions excluded), in the dispatcher's transaction. */
@@ -288,11 +333,11 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   try {
     await tx.named('specs.agent_jobs.insert')`
       insert into agent_jobs (id, org_id, project_id, spec_id, document_id, kind, target, source, requested_by, automation_id, status,
-                              instruction, selection, base_versions, max_cost_usd, created_at)
+                              instruction, selection, base_versions, max_cost_usd, created_at, result)
       values (${id}, ${tx.orgId}, ${input.projectId}, ${target.specId}, ${target.documentId}, ${kind.kind}, ${target.target}, ${input.source},
               ${input.requestedBy}, ${input.automationId ?? null}, 'queued', ${input.instruction ?? null},
               ${(input.selection ?? null) as Record<string, unknown> | null}::jsonb, ${target.baseVersions as unknown as Record<string, unknown>[]}::jsonb,
-              ${cap}, ${at})`
+              ${cap}, ${at}, ${(target.result ?? null) as Record<string, unknown> | null}::jsonb)`
   } catch (err) {
     // The unique index (one job not final per document). The organisation's lock above orders requests, so only a job
     // inserted outside this function can get here; the transaction is aborted, so the refusal names nobody.

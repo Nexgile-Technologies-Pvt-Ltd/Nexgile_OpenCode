@@ -1,11 +1,16 @@
 # Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab), suggestions (SPC-04,
 # apps/platform-api/src/specs/suggestions.ts), the checks route (SPC-08, apps/platform-api/src/specs/checks),
 # versions (SPC-06, apps/platform-api/src/specs/versions), work items (SPC-10, apps/platform-api/src/specs/work-items;
-# Proposed) and their views (SPC-11, the same folder; Proposed). Prometheus rule format, as slo-api.yaml; checked by
+# Proposed), their views (SPC-11, the same folder; Proposed), the pull request sync (SPC-12,
+# apps/platform-api/src/specs/github), attachments (SPC-17, apps/platform-api/src/specs/attachments.ts) and code link
+# checks (SPC-09, apps/platform-api/src/specs/design-docs; Proposed).
+# Prometheus rule format, as slo-api.yaml; checked by
 # scripts/__tests__/runbook-links.test.ts,
 # apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts,
-# apps/platform-api/src/specs/checks/__tests__/alerts.test.ts, apps/platform-api/src/specs/versions/__tests__/alerts.test.ts
-# and apps/platform-api/src/specs/work-items/__tests__/alerts.test.ts (every metric a rule reads is registered).
+# apps/platform-api/src/specs/checks/__tests__/alerts.test.ts, apps/platform-api/src/specs/versions/__tests__/alerts.test.ts,
+# apps/platform-api/src/specs/work-items/__tests__/alerts.test.ts, apps/platform-api/src/specs/github/__tests__/alerts.test.ts,
+# apps/platform-api/src/specs/__tests__/attachment-alerts.test.ts and apps/platform-api/src/specs/design-docs/__tests__/alerts.test.ts
+# (every metric a rule reads is registered).
 #
 # Every series is per platform-api instance (`instance`); a room lives on the instances its people are connected to,
 # so a slow or disconnected instance is paged on its own. No label carries a document, project or organisation id.
@@ -168,3 +173,56 @@ groups:
           summary: A pull request read, backfill, PR comment, reconciliation or link job of the sync failed its last attempt in the last 15 minutes.
           description: '{{ $value | humanize }} jobs dead. A dead read leaves its links at their last state until the next reconciliation; a dead backfill leaves a newly connected repository''s pull requests unlinked until a re-scan; a dead comment leaves the PR comment out of date. The worker''s job_dead lines name the kind.'
           runbook_url: docs/runbooks/specs-pr-sync.md#jobs-dead
+  - name: specs-attachments
+    rules:
+      - alert: SpecsAttachmentJobsDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"specs\\.attachments\\.(inspect|sweep)"}[15m])) > 0
+        labels: { severity: ticket, owner: SPC-17, service: nexgile-platform-api }
+        annotations:
+          title: Attachment jobs dead
+          summary: An attachment inspection or the daily attachment sweep failed its last attempt in the last 15 minutes.
+          description: '{{ $value | humanize }} jobs dead. A dead inspection leaves its attachment uploading: the uploader sees "Still checking this file" and nobody else sees it, until the sweep deletes it after 24 hours. A dead sweep keeps deleted, refused and abandoned files in storage, counting toward the organisation''s quota, until a run succeeds. The worker''s job_dead lines name the kind and the error.'
+          runbook_url: docs/runbooks/specs-attachment-jobs.md
+  - name: specs-links
+    rules:
+      - alert: SpecsLinkChecksFailing
+        expr: |
+          sum(increase(specs_link_check_duration_seconds_count{job="nexgile-platform-api",result="failed"}[30m]))
+            / sum(increase(specs_link_check_duration_seconds_count{job="nexgile-platform-api"}[30m])) > 0.2
+          and sum(increase(specs_link_check_duration_seconds_count{job="nexgile-platform-api"}[30m])) > 10
+        for: 15m
+        labels: { severity: ticket, owner: SPC-09, service: nexgile-platform-api }
+        annotations:
+          title: Code link checks failing
+          summary: More than 20 % of the checks of documents' code links against their repositories failed for 15 minutes.
+          description: '{{ $value | humanizePercentage }} of checks failed. The links keep their last status and their documents show when they were last checked; checks are retried with backoff (5 attempts) or at GitHub''s rate-limit reset. The specs.links.check_failed lines give the error and GitHub''s status code.'
+          runbook_url: docs/runbooks/specs-link-checks.md
+
+  # SPC-14: the search index (Proposed with #458). The lag is measured from a source change (a document revision, a
+  # comment, a work item) to its chunks being written; the target is 5 s at the 95th percentile.
+  - name: specs-search
+    rules:
+      - alert: SpecsSearchIndexBehind
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(specs_search_index_lag_seconds_bucket{job="nexgile-platform-api"}[15m]))) > 30
+          or sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"specs\\.activity\\.search\\.index|specs\\.search\\.verify"}[15m])) > 0
+        for: 15m
+        labels: { severity: ticket, owner: SPC-14, service: nexgile-platform-api }
+        annotations:
+          title: Search index behind
+          summary: Search chunks were written more than 30 s after their change (95th percentile) for 15 minutes, or a search indexing job is dead.
+          description: 'Search may miss recent edits, comments or work items until the index catches up (specs.search.verify runs every 10 minutes). Deleted things never show: their chunks go with the deleting transaction. The specs.search.index_failed and specs.activity.handler_failed lines name the document or activity.'
+          runbook_url: docs/runbooks/specs-search-index.md
+      - alert: SpecsSearchSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route="specs.search.query"}[5m]))
+          ) > 1
+        for: 15m
+        labels: { severity: ticket, owner: SPC-14, service: nexgile-platform-api }
+        annotations:
+          title: Specs search slow
+          summary: The Specs search has answered in more than 1 s at the 95th percentile for 15 minutes.
+          description: 'p95 {{ $value | humanizeDuration }} (the target is 300 ms on 200,000 chunks of one organisation). People wait for results as they type; searches over 3 s answer 503 and count in specs_search_timeouts_total, and the specs.search.timeout lines name the organisation and the filter keys (never the words).'
+          runbook_url: docs/runbooks/specs-search-slow.md

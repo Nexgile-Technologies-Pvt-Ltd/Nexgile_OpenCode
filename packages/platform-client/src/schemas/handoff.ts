@@ -117,8 +117,11 @@ export type CreateCloudRunBody = z.input<typeof CreateCloudRunBody>
 
 export const CloudRun = z.strictObject({
   id: Id,
-  workItemId: Id,
-  itemKey: z.string().max(20),
+  /** Null for a cloud task's run (`startCloudTask` without a work item, SAG-04). */
+  workItemId: Id.nullable(),
+  itemKey: z.string().max(20).nullable(),
+  /** A cloud task's title (its prompt's first line); null for a work item's run. */
+  taskTitle: z.string().max(200).nullable(),
   projectId: Id,
   workspaceId: Id,
   /** Null once the workspace was deleted. */

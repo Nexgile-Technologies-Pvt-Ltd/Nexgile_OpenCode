@@ -203,7 +203,7 @@ describe('create', () => {
     expect({ status: renamed.status, code: renamed.body.error.code }).toEqual({ status: 409, code: 'name_taken' })
   })
 
-  test('a bad name, an unknown field, a system design or spec kind, an unknown template and a long title are 400', async () => {
+  test('a bad name, an unknown field, a system design document without a scope or with a template, a spec kind, an unknown template and a long title are 400', async () => {
     const projectId = await aProject()
     const ok = { kind: 'steering', name: 'api-rules', title: 'API rules' }
     const bad: Array<[unknown, string]> = [
@@ -213,7 +213,8 @@ describe('create', () => {
       [{ ...ok, name: 'tech.md' }, 'body.name'],
       [{ ...ok, name: '' }, 'body.name'],
       [{ ...ok, markdown: '# x' }, 'body.markdown'],
-      [{ ...ok, kind: 'system_design' }, 'body.kind'],
+      [{ ...ok, kind: 'system_design' }, 'body.scope'],
+      [{ ...ok, kind: 'system_design', scope: 'overview', template: 'tech' }, 'body.template'],
       [{ ...ok, kind: 'requirements' }, 'body.kind'],
       [{ ...ok, template: 'design' }, 'body.template'],
       [{ ...ok, title: 'x'.repeat(201) }, 'body.title'],

@@ -514,7 +514,7 @@ describe('notifications', () => {
     expect(got).toHaveLength(1)
     expect(Object.keys(got[0]!.payload).sort()).toEqual(['actorName', 'itemKey', 'projectId', 'projectKey'])
     expect(got[0]!.payload).toMatchObject({ projectId: p.id, projectKey: p.key, itemKey: a.body.key })
-    expect(got[0]!.dedupeKey).toBe(`work-item:${a.body.key}:assigned:${Math.floor(w.clock.now / 300_000)}`)
+    expect(got[0]!.dedupeKey).toBe(`work-item:${p.id}:${a.body.key}:assigned:${Math.floor(w.clock.now / 300_000)}`)
     // made already assigned to someone else: one more; the editor taking another item themselves: none
     const b = await create(P.owner, p.id, { title: 'Made for the editor', assigneeId: P.editor.userId })
     expect(b.status).toBe(201)

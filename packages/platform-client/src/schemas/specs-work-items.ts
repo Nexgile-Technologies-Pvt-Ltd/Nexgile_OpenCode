@@ -555,6 +555,8 @@ export const workItemFilterShape = {
   due: DueFilter.optional(),
   /** Items whose dates touch this range (`2026-12-01..2027-03-31`; the roadmap's visible part). */
   dates: DateRange.optional(),
+  /** Items with a start or due date (true), or neither (false): the roadmap's "Unscheduled" list. */
+  dated: Flag.optional(),
   /** Words of the title, or a key (`NEX-12`) or number. */
   q: z.string().trim().min(1).max(WORK_ITEM_LIMITS.queryChars).regex(ONE_LINE, { message: 'must not contain control characters' }).optional(),
   updatedSince: Timestamp.optional(),

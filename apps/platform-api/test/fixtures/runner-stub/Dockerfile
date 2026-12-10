@@ -4,7 +4,7 @@
 # bootstrap file, registers with NEXGILE_PLATFORM_URL and heartbeats (stub.ts); rebuild after a change. /data is created for uid 10001, as RUN-02's image does, so a new volume mounted there
 # is writable by the runner. WORKDIR matters: the base image's /home/bun/app is closed to uid 10001, and Bun 1.3.10
 # started in a folder it cannot read sees an empty process.env.
-FROM oven/bun:1.3.10-slim
+FROM oven/bun:1.4.4-slim
 RUN mkdir -p /data/config /data/home /data/workspace && chown -R 10001:10001 /data
 USER 10001:10001
 WORKDIR /stub

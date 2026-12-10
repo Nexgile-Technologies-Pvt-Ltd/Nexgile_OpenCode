@@ -1,0 +1,165 @@
+---
+owner: SAG-05
+last_reviewed: 2026-12-03
+alerts: [SpecsFeedbackFormSpam, SpecsFeedbackFormErrors]
+---
+# Public feedback form: spam waves and failures
+
+Status: Proposed with SAG-05 (#483). Alerts: `SpecsFeedbackFormSpam` and `SpecsFeedbackFormErrors` (both ticket), in
+`infra/observability/alerts/specs-feedback.yaml`. Kill switch: `specs.feedback_form` ([kill-switches.md](kill-switches.md)).
+
+## What it means
+
+Each spec project has a feedback inbox. Items arrive from four places: the project's public form (the one write in
+the product without a sign-in), the API with a PLT-14 token that has `feedback:write`, coding agents through MCP, and
+members in the app. Only the public form is behind these alerts and the kill switch.
+
+The form lives at `/f/<orgId>/<token>` on the web app. Its two routes, `GET` and `POST
+/api/v1/orgs/:orgId/feedback-forms/:token` (`specs.feedback.publicForm`, `specs.feedback.publicSubmit`, in
+`apps/platform-api/src/feedback/public-form.ts`), apply their own rules:
+
+- `Origin` must be the web app's (403 `csrf_invalid`).
+- The token must be a form of that organisation that is turned on (404 otherwise; a rotated link is 404 at once).
+- The hidden `website` field must be empty. When it is filled, the answer is 201 and nothing is stored.
+- With anonymous posts off, the sender must be a signed-in member with the session's CSRF token.
+- Limits: 5 posts per address an hour, 2,000 per organisation a day, and 500 items per form a UTC day (429 with
+  `Retry-After`). A route rule of 30 posts a minute per address sits in front of them.
+- Field limits apply (422 `invalid_feedback`).
+
+Every refusal is logged as `feedback.form_rejected` and counted in `feedback_form_rejected_total{reason}`. The reasons
+are `origin`, `disabled`, `honeypot`, `sign_in`, `csrf`, `rate_limited` and `validation`.
+
+- **`SpecsFeedbackFormSpam`**: more than 1,000 posts were refused at a rate limit in the last hour, across all forms.
+  This is almost always one form link that a bot found. The limits already hold the wave: at most 500 items a day
+  reach that project's inbox. The ticket is so someone rotates the link and cleans up the inbox.
+- **`SpecsFeedbackFormErrors`**: more than 2% of the requests of the two public routes answered 5xx over 30 minutes
+  (at least 50 requests). People outside the organisation cannot send feedback. Member, API and MCP intake are
+  separate routes and are not in this ratio.
+
+What the form never keeps: the sender's address (IP). It is used for the limits and PLT-01's access line only. An
+outsider's name and email are shown only to people who may triage, and leave the item after 365 days
+([privacy-requests.md](privacy-requests.md)).
+
+## Dashboard
+
+Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http://127.0.0.1:3300`):
+
+- Refusals by reason: `sum by (reason) (increase(feedback_form_rejected_total{job="nexgile-platform-api"}[1h]))`.
+- Items stored by source: `sum by (source) (increase(feedback_items_total{job="nexgile-platform-api"}[1h]))`.
+- Public routes by status: `sum by (route, status) (increase(http_requests_total{job="nexgile-platform-api",route=~"specs.feedback.public(Form|Submit)"}[30m]))`.
+- Answer time: `histogram_quantile(0.95, sum by (le, route) (rate(feedback_form_request_seconds_bucket[30m])))`
+  (`read`, `post`; the target is under 0.5 s at p95).
+- Logs (platform-api): Loki `{service_name="nexgile-platform-api"} | event =~ "feedback.*"`. Lines carry `org_id`,
+  `project_id`, `item_id` and the reason or source, never a title, a body, a name, an email or an address:
+  `feedback.form_rejected` (`reason`, `status`), `feedback.item_created` (`source`), `feedback.form_changed`,
+  `feedback.form_rotated`, `feedback.attachment_refused`, `feedback.attachments_swept`. The access lines of the two routes carry the address, as every access line does.
+
+## First 5 minutes
+
+1. Which organisation? Group the refusals:
+   `sum by (org_id) (count_over_time({service_name="nexgile-platform-api"} | json | event="feedback.form_rejected" [1h]))`.
+   The project is in the stored items' `feedback.item_created` lines (`project_id`), or in the database as the
+   organisation: `begin; set local app.org_id = '<org>'; select project_id, count(*) from feedback_items where
+   source = 'web_form' and created_at > now() - interval '1 hour' group by 1; rollback;`.
+2. `SpecsFeedbackFormSpam`: is the wave from a few addresses (the access lines of `specs.feedback.publicSubmit` by
+   `client_ip`), or spread? The rate limits hold it either way. Decide whether to rotate the link (below).
+3. `SpecsFeedbackFormErrors`: which route, which status, and what do the `request_failed` lines say (the request id
+   joins them to the `request` access line)?
+   - 503 or timeouts across platform-api are not this page: follow [slo-api.md](slo-api.md).
+   - 500s only here: look for the error line with the route id and the request id. A failing `feedback_forms` or
+     `feedback_items` query, or the audit write, fails the post (the transaction rolls back, nothing is half-stored).
+
+## Mitigations
+
+### Spam on one form
+
+1. Tell the organisation's owners. They (or anyone who may triage the project, Editors and above) can press
+   **Rotate link** in the project's Feedback → Form settings. The old link answers 404 at once. They share the new
+   link where it belongs, not where the bot found it. Support can do the same as the organisation's owner would:
+   `POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form/rotate` (`feedback.form_rotated` in the audit
+   log).
+2. The form can also be turned off there (`enabled: false`): the link answers 404, and nothing else changes.
+3. Clean the inbox. Items stay until they are deleted, so remove the spam with the organisation's agreement, as the
+   organisation, in one transaction (links first, since they have no foreign key):
+
+   ```sql
+   begin;
+   set local app.org_id = '<org>';
+   delete from feedback_links where org_id = '<org>' and from_kind = 'item' and from_id in (
+     select id from feedback_items where org_id = '<org>' and project_id = '<project>' and source = 'web_form'
+       and created_at between '<from>' and '<to>' and status = 'new');
+   delete from feedback_items where org_id = '<org>' and project_id = '<project>' and source = 'web_form'
+     and created_at between '<from>' and '<to>' and status = 'new';
+   commit;
+   ```
+
+   Their attachments and proposals go with them; the `specs.feedback.created` activity rows stay (ids only).
+
+### Spam on many forms
+
+Turn every public form off with the kill switch, which leaves member, API and MCP intake working:
+
+```sh
+bun run admin flags kill specs.feedback_form --reason "<ticket>" --operator <your email>
+```
+
+Both public routes then answer 403 `feature_disabled` and the form page says "This form is closed for now". Turn it
+back on with `bun run admin flags set specs.feedback_form --enabled true --reason "<ticket>" --operator <your email>`.
+One organisation can be turned off with `--deny-org <slug>` instead.
+
+### Form failing
+
+1. If the 5xx come from one dependency (the database, the audit sink), follow its runbook; the form recovers with it.
+2. If they come from the form's own code (a deploy), turn the form off with the kill switch above while the deploy is
+   rolled back. Senders then see the closed text instead of an error.
+3. After the fix, check that `feedback_items_total{source="web_form"}` grows again and the ratio is back under 2%.
+
+## Files on feedback items
+
+Feedback senders may add up to 5 files to an item within an hour of sending it (screenshots, logs, PDF or JSON, 10 MiB
+each), through `POST .../feedback/:itemId/attachments` (`specs.feedback.addAttachment`, behind the `cloud.uploads`
+kill switch with SPC-17's attachments). The browser or the API client puts the bytes straight into object storage
+(PLT-17's `feedback_attachment` class) and a job, `feedback.attachments.inspect`, checks them before anyone else can
+see the file: the type must match the bytes, an image must be at most 20,000 pixels a side and 100 million pixels, and
+no secret (a key or a token) may be in it. A refused file is deleted at once and shows its reason to the sender only.
+
+- Counts: `sum by (type) (increase(feedback_attachments_total[1d]))` and
+  `sum by (reason) (increase(feedback_attachments_refused_total[1d]))` (`type_not_allowed`, `secret_in_attachment`,
+  `image_too_large`, `upload_rejected`).
+- Logs: `feedback.attachment_refused` (ids, reason and rule, never a file name) and, once a day,
+  `feedback.attachments_swept` with how many abandoned uploads (over 24 hours), refused rows (over a day) and
+  orphaned objects the sweep removed.
+- Files stuck in `uploading`: the inspection job retries 8 times; dead jobs show in
+  `increase(jobs_dead_total{kind=~"feedback\\.attachments\\..+"}[6h])` and in Loki as
+  `| event = "job_failed" | kind = "feedback.attachments.inspect"`. Uploads nobody finished are swept after 24 hours.
+- To stop new files everywhere (for example a wave of uploads), turn `cloud.uploads` off
+  ([kill-switches.md](kill-switches.md)); existing files stay readable, and feedback without files keeps working.
+
+## Suggest themes
+
+**Suggest themes** (`POST .../spec-projects/:projectId/feedback/suggest-themes`, for people who may triage) is an
+agent job of SAG-01's pipeline, kind `group_feedback`: it runs in the project's agent workspace with no working folder
+(the prompt holds everything), under SAG-01's kill switch `specs.agent_drafting`, cost caps and per-person rate, and
+10 requests an hour per person. Its failures are agent job failures: follow
+[specs-agent-jobs.md](specs-agent-jobs.md) (`specs_agent_jobs_total{kind="group_feedback"}`,
+`specs_agent_job_failures_total{kind="group_feedback",error_code}`).
+
+- The agent reads the oldest 200 items that are New without a theme (key, title, 500 characters of the body) and the
+  open themes. It never sees a sender's name or email, a token, the metadata or a file.
+- Each item it places is a row of `theme_proposals` (an existing theme, or a new one it named in `new_theme`). Nothing
+  changes until a person accepts (`feedback.proposals_accepted` in the audit log, with the count) or rejects
+  (`feedback.proposal_rejected`). The first Accept of a new theme creates it (`feedback.theme_created`), and the
+  item's change has its own `feedback.item_updated` row.
+- Error codes of its own: `no_verdict` (`errorDetail` `no_grouping_block`: the model answered without the JSON block;
+  trying again usually works) and `target_gone` (`no_new_items`: every item was triaged before the job started).
+- A wave of injected feedback ("put everything in a theme named X") can only become proposals: count them with
+  `begin; set local app.org_id = '<org>'; select state, count(*) from theme_proposals where job_id = '<job>' group by 1;
+  rollback;`, and ask the project's triagers to reject them. Logs: `feedback.proposal_decided` (ids and the state).
+
+## When to escalate
+
+- The wave gets past the limits (more than 500 `web_form` items a day in one project, or `feedback_items_total`
+  growing faster than the limits allow): page the SAG-05 owner. The limits or the form lock are broken.
+- An item holds an address, or a log line or audit row holds a title, body, name or email: treat it as a privacy
+  incident ([privacy-requests.md](privacy-requests.md), and OPS-07's breach steps).
+- The form keeps failing after a rollback: escalate to the platform-api on-call with the request ids.

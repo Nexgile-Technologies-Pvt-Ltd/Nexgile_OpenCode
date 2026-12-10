@@ -49,7 +49,7 @@ const plan = (id: DevService['id'], c: DevContext) => planService(serviceById(id
 describe('dependency order', () => {
   it('starts every service after the services it depends on, in waves', () => {
     expect(startOrder(DEV_SERVICES)).toEqual([
-      ['fake-github', 'fake-llm', 'fake-oauth-mcp', 'dev-oidc'],
+      ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'dev-oidc'],
       ['platform-api', 'runner'],
       ['web', 'webhook-proxy', 'container-gateway'],
     ])
@@ -138,6 +138,26 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('web', ctx(root, ['up', '--web=dist']))).toEqual({ kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' })
     const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
     expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS })
+  })
+
+  it("RUN-19: the fake GitLab starts with --gitlab=fake only, over HTTPS on 4111, and platform-api and the runner trust it", () => {
+    const root = checkout({ 'infra/dev/fake-gitlab/server.ts': '' })
+    expect(plan('fake-gitlab', ctx(root))).toEqual({ kind: 'skip', reason: 'not started (without --gitlab=fake)' })
+    expect(plan('fake-gitlab', ctx(checkout(), ['up', '--gitlab=fake']))).toEqual({ kind: 'skip', reason: 'skipped (added by RUN-19)' })
+    const on = ctx(root, ['up', '--gitlab=fake'])
+    expect(plan('fake-gitlab', on)).toEqual({ kind: 'command', cwd: root, command: ['bun', '--watch', 'infra/dev/fake-gitlab/server.ts', '--port', '4111', '--data-dir', join(root, 'infra', '.data')] })
+    expect(serviceById('fake-gitlab').secretFiles!(on)).toEqual([join(root, 'infra', '.data', 'fake-gitlab', 'token')])
+    const ca = join(root, 'infra', '.data', 'fake-gitlab', 'tls', 'cert.pem')
+    // PLT-06 connects https:// hosts only and refuses private addresses unless allowed
+    expect(serviceById('platform-api').env(on)).toMatchObject({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '127.0.0.1/32', NODE_EXTRA_CA_CERTS: ca })
+    expect(serviceById('platform-api').env({ ...on, env: { ...on.env, PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' } }).PLATFORM_ALLOW_PRIVATE_GIT_HOSTS).toBe('10.0.0.0/8,127.0.0.1/32')
+    // the runner: its API calls trust the certificate; Git trusts it for the fake's address only
+    expect(runnerEnv(on)).toMatchObject({ NODE_EXTRA_CA_CERTS: ca, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://localhost:4111/.sslCAInfo', GIT_CONFIG_VALUE_0: ca })
+    // without the flag nothing changes
+    for (const key of ['PLATFORM_ALLOW_PRIVATE_GIT_HOSTS', 'NODE_EXTRA_CA_CERTS']) expect(serviceById('platform-api').env(ctx(root))).not.toHaveProperty(key)
+    for (const key of ['NODE_EXTRA_CA_CERTS', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0']) expect(runnerEnv(ctx(root))).not.toHaveProperty(key)
+    expect(() => parseFlags(['up', '--gitlab=real'])).toThrow('--gitlab takes fake or off (got "real")')
+    expect(parseFlags(['up']).gitlab).toBe('off')
   })
 
   it('--web=dist may take minutes to answer, because it builds the app first; every other start keeps its own wait', () => {
@@ -256,10 +276,14 @@ describe('ports and health', () => {
 
   // In a bun of its own: in the whole run, Bun 1.3.10 on macOS crashed in this test's sockets (a socket poll used
   // after it was freed, in us_internal_dispatch_ready_poll), as it did on Windows; alone it never has (DSK-06, DSK-12)
-  it('a health probe reads the status line, and fails on a silent, closed or non-HTTP listener', async () => {
+  it('a health probe reads the status line, and fails on a silent, closed or non-HTTP listener; HTTPS on 127.0.0.1 only (RUN-19)', async () => {
+    const tlsDir = tempDir()
     const script = `
 const { createServer } = await import('node:net')
 const { probeStatus } = await import(${JSON.stringify(join(import.meta.dir, '..', 'processes.ts'))})
+const { ensureTlsCert } = await import(${JSON.stringify(join(import.meta.dir, '..', '..', '..', 'infra', 'dev', 'fake-github', 'tls.ts'))})
+const cert = ensureTlsCert(${JSON.stringify(tlsDir)})
+const tls = 'error' in cert ? null : Bun.serve({ port: 0, hostname: '127.0.0.1', tls: { cert: Bun.file(cert.certFile), key: Bun.file(cert.keyFile) }, fetch: () => new Response(null, { status: 200 }) })
 const listen = (onConnection) => new Promise((r) => {
   const server = createServer(onConnection)
   server.listen(0, '127.0.0.1', () => r({ port: server.address().port, close: () => server.close() }))
@@ -280,17 +304,24 @@ const result = {
   silent: await outcome(probeStatus('http://127.0.0.1:' + silent.port + '/', 300)),
   closes: await outcome(probeStatus('http://127.0.0.1:' + closes.port + '/', 2000)),
   notHttp: await outcome(probeStatus('http://127.0.0.1:' + notHttp.port + '/', 2000)),
-  https: await outcome(probeStatus('https://127.0.0.1:1/', 2000)),
+  https: await outcome(probeStatus('https://localhost:1/', 2000)),
+  tls: tls ? await outcome(probeStatus('https://127.0.0.1:' + tls.port + '/healthz', 2000)) : 'no openssl',
+  tlsAsHttp: tls ? await outcome(probeStatus('http://127.0.0.1:' + tls.port + '/healthz', 2000)) : 'no openssl',
 }
 console.log(JSON.stringify(result))
 http.stop(true)
+tls?.stop(true)
 for (const s of [silent, closes, notHttp]) s.close()
 process.exit(0)`
     const child = Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'pipe' })
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     expect({ code, err: code === 0 ? '' : err }).toEqual({ code: 0, err: '' })
     const result = JSON.parse(out.trim().split('\n').at(-1)!)
-    expect(result).toMatchObject({ ok: 204, missing: 404, silent: 'no answer within 300 ms', notHttp: 'the answer is not HTTP', https: 'https://127.0.0.1:1/ is not a plain HTTP address' })
+    expect(result).toMatchObject({ ok: 204, missing: 404, silent: 'no answer within 300 ms', notHttp: 'the answer is not HTTP', https: 'https://localhost:1/ is not a plain HTTP address' })
+    if (result.tls !== 'no openssl') {
+      expect(result.tls).toBe(200)
+      expect(result.tlsAsHttp).not.toBe(200)
+    }
     expect(result.closes).toMatch(/closed without an answer|ECONNRESET/)
   }, 30_000)
 

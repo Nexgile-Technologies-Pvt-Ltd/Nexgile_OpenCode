@@ -25,6 +25,7 @@ function doc(name: string, kind: 'product' | 'steering', inclusion: ProjectDocum
     promptChars,
     frontMatter: { inclusion, fileMatchPattern: null, description: null, name: null, complex: false },
     lock: 'none',
+    design: null,
     createdAt: '2026-12-01T10:00:00.000Z',
     updatedAt: '2026-12-01T10:00:00.000Z',
   }

@@ -1027,6 +1027,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         specAgentCheckouts: {
           workspaceRoot: cfg.workspaceRoot,
           repositories: () => github?.checkouts.connected() ?? [],
+          // a job's repository connected since the last heartbeat (SAG-01 follow-up): read the list, clone, look again
+          refresh: () => github?.refreshRepositories() ?? Promise.resolve(),
           gitConfigArgs: () => github?.gitTransportArgs() ?? [],
         },
       }

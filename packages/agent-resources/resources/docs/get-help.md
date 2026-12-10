@@ -6,7 +6,7 @@ This page says how to tell us about a problem with Nexgile Code, what to send, a
 
 1. **Export the app's logs.** Choose **Help > Export Logs** (or **Settings > Output > Export logs**). The app saves a file named `nexgile-code-logs-<date>-<time>.zip` and shows it in its folder.
 2. **Note what happened:** what you did, what you expected, what happened instead, and when. Add the app version (**Settings > App > About**) and your system, for example "Windows 11, x64" or "Ubuntu 24.04, arm64".
-3. **Send both to the support contact:** `<support contact>`.
+3. **Send both to the support contact:** [support@nexgile.com](mailto:support@nexgile.com).
 
 Before you send the zip, you can open it and read it. It holds:
 
@@ -29,7 +29,7 @@ If the app does not start, the logs are still on disk:
 
 ## Report a security problem
 
-Do not post a security problem in a public place. Send it to the security contact: `<security contact>`. Say which version and system you used and how to reproduce the problem. We acknowledge a report within 48 hours. The security policy is published at <https://code.nexgile.com/security>.
+Do not post a security problem in a public place. Send it to the security contact: [security@nexgile.com](mailto:security@nexgile.com). Say which version and system you used and how to reproduce the problem. We acknowledge a report within 48 hours. The security policy is published at <https://code.nexgile.com/security>.
 
 ## Privacy
 

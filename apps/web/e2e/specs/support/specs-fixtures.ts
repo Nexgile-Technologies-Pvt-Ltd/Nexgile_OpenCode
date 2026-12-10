@@ -68,7 +68,7 @@ export const specsPaths = {
   home: (orgSlug: string) => `/o/${encodeURIComponent(orgSlug)}/specs`,
   newProject: (orgSlug: string) => `${specsPaths.home(orgSlug)}/new`,
   project: (orgSlug: string, key: string) => `${specsPaths.home(orgSlug)}/${encodeURIComponent(key)}`,
-  settings: (orgSlug: string, key: string, tab?: 'general' | 'members' | 'repositories' | 'pull-requests') => `${specsPaths.project(orgSlug, key)}/settings${tab ? `/${tab}` : ''}`,
+  settings: (orgSlug: string, key: string, tab?: 'general' | 'members' | 'repositories' | 'pull-requests' | 'drift-checks') => `${specsPaths.project(orgSlug, key)}/settings${tab ? `/${tab}` : ''}`,
   spec: (orgSlug: string, key: string, specSlug: string, doc?: string) => `${specsPaths.project(orgSlug, key)}/s/${encodeURIComponent(specSlug)}${doc ? `/${encodeURIComponent(doc)}` : ''}`,
   item: (orgSlug: string, key: string, itemKey: string) => `${specsPaths.project(orgSlug, key)}/items/${encodeURIComponent(itemKey)}`,
 }

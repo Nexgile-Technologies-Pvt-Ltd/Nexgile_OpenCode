@@ -205,7 +205,7 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     expect(result).toEqual({ url: 'http://shop.test/', title: 'Shop' })
     const snapshot = await host.manager.getAccessibilitySnapshot(id)
     expect(snapshot.nodes.some(node => node.role === 'heading' && node.name === 'Fixture shop')).toBe(true)
-    expect(gateway.seen).toContainEqual({ method: 'GET', target: 'http://shop.test:80/' })
+    expect(gateway.seen).toContainEqual({ method: 'GET', target: 'http://shop.test/' })
     // Chromium was asked for its sandbox and the proxy, with the browser's own credential
     const options = launches.at(-1)!
     expect(options.chromiumSandbox).toBe(true)

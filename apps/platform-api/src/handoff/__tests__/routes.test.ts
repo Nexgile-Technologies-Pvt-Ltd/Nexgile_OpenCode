@@ -6,8 +6,8 @@ import { describe, expect, test } from 'bun:test'
 import { CloudRun, CreateCloudRunBody, HANDOFF_ROUTES, ROUTES } from '@nexgile/platform-client'
 import type { AppDeps } from '../../http/deps.ts'
 import { CLOUD_RUN_CREATES, CLOUD_RUN_READS, CLOUD_RUN_STOPS, handoffHandlers } from '../handlers.ts'
-import { actingForOf, metricErrorCode, runActor, runAuditDetails, runText } from '../service.ts'
-import { isFinal, runJson, type RunRow } from '../store.ts'
+import { actingForOf, metricErrorCode, runActor, runAuditDetails, runTarget, runText } from '../service.ts'
+import { isFinal, itemKeyOf, runJson, type RunRow } from '../store.ts'
 
 const ID = '01a23af9-c841-7000-929c-3bdd113e12d2'
 const run = (o: Partial<RunRow> = {}): RunRow => ({
@@ -17,6 +17,8 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   workItemId: '01a23af9-c7fb-7000-94bd-06107623b443',
   projectKey: 'DM',
   itemNumber: 12,
+  taskTitle: null,
+  enabledSourceSlugs: null,
   workspaceId: '01a23af9-aeaa-7000-a289-9eae2bdb9303',
   workspaceName: 'Dana',
   repositoryId: '01a23af9-ae3f-7001-baf9-bdcfd406a3b6',
@@ -135,5 +137,18 @@ describe('a run', () => {
   test('audit details: ids, the key, status, codes and amounts (rounded), nothing else', () => {
     expect(runAuditDetails(run())).toEqual({ runId: ID, item: 'DM-12', status: 'running', source: 'person', spentUsd: 0.1235 })
     expect(runAuditDetails(run({ status: 'failed', errorCode: 'thread_failed', errorMessage: 'secret text', spentUsd: null }), { durationMs: 5 })).toEqual({ runId: ID, item: 'DM-12', status: 'failed', source: 'person', errorCode: 'thread_failed', durationMs: 5 })
+  })
+
+  test("a cloud task's run (startCloudTask, no item): no key, its title, no audit target or item key", () => {
+    const task = run({ workItemId: null, itemNumber: null, taskTitle: 'Update the changelog', source: 'automation', automationRunId: '01a23af9-c841-7000-929c-3bdd113e12d9', enabledSourceSlugs: ['github'] })
+    expect(itemKeyOf(task)).toBeNull()
+    const json = runJson(task)
+    expect(CloudRun.parse(json)).toEqual(json)
+    expect(json).toMatchObject({ workItemId: null, itemKey: null, taskTitle: 'Update the changelog' })
+    expect(json).not.toHaveProperty('enabledSourceSlugs')
+    expect(runAuditDetails(task)).toEqual({ runId: ID, status: 'running', source: 'automation', spentUsd: 0.1235 })
+    expect(runTarget(task)).toEqual({})
+    expect(runTarget(run())).toEqual({ target: { type: 'work_item', id: run().workItemId! } })
+    expect(runJson(run()).taskTitle).toBeNull()
   })
 })

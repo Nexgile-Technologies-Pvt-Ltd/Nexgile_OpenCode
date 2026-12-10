@@ -1,0 +1,342 @@
+/**
+ * RUN-19 step 4: a thread's merge request through `ThreadGitLab` and the runner's GitLab client, against the fake
+ * GitLab under a sub-path with a real bare repository: read, open, describe, view with its discussion, inline
+ * comments from the read just made, who the token is, how the project merges, and merging at the head that was read.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { CommandRunner } from '@nexgile/server-core/github-host-hooks'
+import { startFakeGitLab, type FakeGitLab } from '../../../../platform-api/test/fakes/fake-gitlab.ts'
+import { setLogWriters } from '../../log.ts'
+import { GitLabClient, type GitLabProjectRef } from '../client.ts'
+import type { HostToken } from '../host-tokens.ts'
+import { gitLabProjectOf } from '../router.ts'
+import { GitLabRequestError, NOTES_FRESH_MS, PROJECT_FRESH_MS, ThreadGitLab } from '../thread-gitlab.ts'
+
+const PROJECT = 'acme/platform/api'
+const token = (tag: string) => ['gl', 'tgl', tag, randomUUID().replace(/-/g, '')].join('-')
+
+let gl: FakeGitLab
+let entries: HostToken[]
+let restoreLog: () => void
+const apiToken = token('api')
+const readToken = token('read')
+const work = mkdtempSync(join(tmpdir(), 'thread-gitlab-'))
+const cwd = join(work, 'checkout')
+
+beforeAll(() => {
+  restoreLog = setLogWriters({ info: () => {}, warn: () => {}, error: () => {} })
+  gl = startFakeGitLab({ pathPrefix: 'gitlab' })
+  gl.addGroup({ id: 10, fullPath: 'acme' })
+  gl.addGroup({ id: 11, fullPath: 'acme/platform', parentId: 10 })
+  gl.addProject({ id: 1, path: 'api', groupId: 11, defaultBranch: 'main', visibility: 'private' })
+  gl.addProject({ id: 2, path: 'squashed', groupId: 10, defaultBranch: 'trunk', visibility: 'internal', squashOption: 'always' })
+  gl.seedRepository(1, { 'README.md': '# api\n' })
+  gl.addToken(apiToken, { kind: 'group', targetId: 10, scopes: ['api', 'read_repository', 'write_repository'] })
+  gl.addToken(readToken, { kind: 'group', targetId: 10, scopes: ['read_api', 'read_repository', 'write_repository'] })
+  const url = new URL(gl.baseUrl)
+  entries = [{
+    provider: 'gitlab', host: url.host, protocol: 'http', pathPrefix: 'gitlab', webBase: gl.baseUrl, apiBase: `${gl.baseUrl}/api/v4`,
+    username: 'nexgile', token: apiToken, expiresAt: null, repositories: [PROJECT, 'acme/squashed'], scopes: ['api'],
+  }]
+})
+
+afterAll(() => {
+  gl?.stop()
+  restoreLog?.()
+  rmSync(work, { recursive: true, force: true })
+})
+
+/** A thread host whose folder's `origin` is `origin`; `tokenOf` is what the client sends. */
+function host(o: { origin?: string | null; tokenOf?: string; now?: () => Date } = {}) {
+  const origin = o.origin === undefined ? `${gl.baseUrl}/${PROJECT}.git` : o.origin
+  const run: CommandRunner = async (command, args) => {
+    if (command === 'git' && args.join(' ') === 'remote get-url origin') {
+      return origin === null ? { code: 2, stdout: '', stderr: 'error: No such remote' } : { code: 0, stdout: `${origin}\n`, stderr: '' }
+    }
+    throw new Error(`unexpected ${command} ${args.join(' ')}`)
+  }
+  const client = new GitLabClient(async () => o.tokenOf ?? apiToken, { sleep: async () => {} })
+  return new ThreadGitLab({ client, projectOf: url => gitLabProjectOf(url, entries), run, branchOnRemote: async () => true, now: o.now })
+}
+
+/** `git` against the fake's bare repository of project 1. */
+function git(...args: string[]): string {
+  const r = spawnSync('git', ['--git-dir', gl.repositoryPath(1), ...args], { encoding: 'utf8' })
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`)
+  return r.stdout.trim()
+}
+
+/** A branch with one commit changing `file` (made with plumbing in the bare repository). */
+function branchWith(branch: string, file: string, content: string): string {
+  const blob = spawnSync('git', ['--git-dir', gl.repositoryPath(1), 'hash-object', '-w', '--stdin'], { input: content, encoding: 'utf8' }).stdout.trim()
+  const base = git('rev-parse', 'main')
+  const tree = spawnSync('git', ['--git-dir', gl.repositoryPath(1), 'mktree'], { input: `${git('ls-tree', base)}\n100644 blob ${blob}\t${file}\n`.replace(/^\n/, ''), encoding: 'utf8' }).stdout.trim()
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }
+  const sha = spawnSync('git', ['--git-dir', gl.repositoryPath(1), 'commit-tree', tree, '-p', base, '-m', `change ${file}`], { encoding: 'utf8', env }).stdout.trim()
+  git('update-ref', `refs/heads/${branch}`, sha)
+  return sha
+}
+
+const prOf = (iid: number, project = PROJECT) => ({ number: iid, url: `${gl.baseUrl}/${project}/-/merge_requests/${iid}`, repo: project })
+
+beforeEach(() => {
+  gl.requests.length = 0
+})
+
+describe('ThreadGitLab: finding and opening', () => {
+  test('prForBranch: none, then the open merge request of the branch with its project path as repo', async () => {
+    const h = host()
+    expect(await h.prForBranch(cwd, 'feature/none')).toBeUndefined()
+    branchWith('feature/find', 'find.txt', 'find\n')
+    const opened = gl.openMergeRequest(1, { source: 'feature/find', title: 'Find me' })
+    gl.approve(1, opened.iid, 'lee')
+    const pr = await h.prForBranch(cwd, 'feature/find')
+    expect(pr).toMatchObject({ number: opened.iid, url: prOf(opened.iid).url, repo: PROJECT, title: 'Find me', state: 'open', review: 'approved' })
+  })
+
+  test('prCreate opens one on the default branch with the title and body; asking again answers the open one', async () => {
+    branchWith('feature/open', 'open.txt', 'open\n')
+    const h = host()
+    const pr = await h.prCreate(cwd, { head: 'feature/open', title: 'RUN-19 Open it', body: 'What changed.' })
+    const made = gl.mergeRequest(1, pr.number)
+    expect(made).toMatchObject({ sourceBranch: 'feature/open', targetBranch: 'main', title: 'RUN-19 Open it', description: 'What changed.', state: 'opened' })
+    expect(pr).toMatchObject({ number: made.iid, repo: PROJECT, state: 'open', url: prOf(made.iid).url })
+    const again = await h.prCreate(cwd, { head: 'feature/open', title: 'Other', body: 'Other' })
+    expect(again.number).toBe(pr.number)
+    expect(gl.mergeRequests(1).filter(m => m.sourceBranch === 'feature/open')).toHaveLength(1)
+    expect(await h.prBody(cwd, prOf(pr.number))).toBe('What changed.')
+    await h.prEditBody(cwd, prOf(pr.number), 'Edited.')
+    expect(gl.mergeRequest(1, pr.number).description).toBe('Edited.')
+  })
+
+  test('prCreate refuses a branch name that is not one, and says what GitLab answered', async () => {
+    const h = host()
+    for (const head of ['', '-x', 'a b']) await expect(h.prCreate(cwd, { head, title: 't', body: 'b' })).rejects.toThrow('is not a branch name')
+    await expect(h.prCreate(cwd, { head: 'no-such-branch', base: 'main', title: 't', body: 'b' })).rejects.toThrow(/^Could not open a merge request from no-such-branch: /)
+  })
+
+  test('a token without the api scope: opening fails and the card says which scope the token needs', async () => {
+    branchWith('feature/scope', 'scope.txt', 'scope\n')
+    const h = host({ tokenOf: readToken })
+    const error = await h.prCreate(cwd, { head: 'feature/scope', title: 't', body: 'b' }).catch(e => e)
+    expect(error).toBeInstanceOf(GitLabRequestError)
+    expect(error.status).toBe(403)
+    expect(error.message).toBe('Could not open a merge request from feature/scope: This GitLab token cannot open merge requests (needs the api scope).')
+    expect(String(error.message)).not.toContain(readToken)
+  })
+
+  test('a folder whose origin no GitLab connection serves: "Merge requests are not available for this Git host."', async () => {
+    for (const origin of ['https://bitbucket.example.com/acme/api.git', null, `${gl.baseUrl.replace('/gitlab', '/other')}/${PROJECT}.git`]) {
+      await expect(host({ origin }).prForBranch(cwd, 'main')).rejects.toThrow('Merge requests are not available for this Git host.')
+    }
+  })
+
+  test('an address that is not a merge request of a connected project is refused before any call', async () => {
+    const h = host()
+    await expect(h.prBody(cwd, { number: 1, url: 'https://github.com/acme/api/pull/1', repo: 'acme/api' })).rejects.toThrow('is not a merge request the runner can read')
+    await expect(h.prBody(cwd, { ...prOf(1), number: 0 })).rejects.toThrow('is not a merge request the runner can read')
+    expect(gl.requests).toEqual([])
+  })
+})
+
+describe('ThreadGitLab: reading', () => {
+  test('prView: the merge request, its approvals, pipeline and discussion; inline comments from that read; one read is 4 calls, then 3', async () => {
+    branchWith('feature/view', 'view.txt', 'view\n')
+    const mr = gl.openMergeRequest(1, { source: 'feature/view', title: 'View me' })
+    gl.setPipeline(1, mr.iid, 'failed')
+    gl.addNote(1, mr.iid, { body: 'Please explain', author: 'ana' })
+    gl.addNote(1, mr.iid, { body: 'Off by one', author: 'lee', position: { path: 'view.txt', line: 1 } })
+    gl.addNote(1, mr.iid, { body: 'added 1 commit', author: 'ana', system: true })
+    let now = Date.parse('2026-12-04T10:00:00Z')
+    const h = host({ now: () => new Date(now) })
+
+    gl.requests.length = 0
+    const view = await h.prView(cwd, prOf(mr.iid))
+    expect(view).toMatchObject({ number: mr.iid, state: 'OPEN', headRefOid: gl.mergeRequest(1, mr.iid).sha, baseRefName: 'main' })
+    expect(view.statusCheckRollup).toEqual([expect.objectContaining({ name: 'pipeline', conclusion: 'FAILURE', detailsUrl: expect.stringMatching(/\/-\/pipelines\/\d+$/) })])
+    expect(view.comments).toEqual([expect.objectContaining({ body: 'Please explain', authorAssociation: 'MEMBER', url: expect.stringMatching(/#note_\d+$/) })])
+    const inline = await h.prInlineComments(cwd, prOf(mr.iid))
+    expect(inline).toEqual([expect.objectContaining({ body: 'Off by one', path: 'view.txt', line: 1 })])
+    const first = gl.requests.filter(r => r.includes('/api/v4/'))
+    expect(first).toHaveLength(4)
+
+    // The next read: the project's settings are still fresh, so 3 calls; inline comments come from it
+    now += 30_000
+    gl.requests.length = 0
+    await h.prView(cwd, prOf(mr.iid))
+    await h.prInlineComments(cwd, prOf(mr.iid))
+    await h.mergeMethod(cwd, prOf(mr.iid))
+    expect(gl.requests.filter(r => r.includes('/api/v4/'))).toHaveLength(3)
+
+    // Inline comments read on their own once the last read is older than 15 s
+    now += NOTES_FRESH_MS + 1
+    gl.requests.length = 0
+    expect(await h.prInlineComments(cwd, prOf(mr.iid))).toHaveLength(1)
+    expect(gl.requests.filter(r => r.includes('/api/v4/'))).toHaveLength(2)
+
+    // The project's settings are read again after 10 minutes
+    now += PROJECT_FRESH_MS
+    gl.requests.length = 0
+    await h.prView(cwd, prOf(mr.iid))
+    expect(gl.requests.filter(r => r.includes('/api/v4/'))).toHaveLength(4)
+  })
+
+  test('viewerLogin is the token\'s bot, read once in 10 minutes; mergeMethod follows squash_option', async () => {
+    let now = Date.parse('2026-12-04T10:00:00Z')
+    const h = host({ now: () => new Date(now) })
+    gl.requests.length = 0
+    expect(await h.viewerLogin(cwd, prOf(1))).toBe('group_10_bot_00000000')
+    expect(await h.viewerLogin(cwd, prOf(1))).toBe('group_10_bot_00000000')
+    expect(gl.requests.filter(r => r.endsWith('/api/v4/user'))).toHaveLength(1)
+    now += PROJECT_FRESH_MS
+    await h.viewerLogin(cwd, prOf(1))
+    expect(gl.requests.filter(r => r.endsWith('/api/v4/user'))).toHaveLength(2)
+    expect(await h.mergeMethod(cwd, prOf(1))).toBe('merge')
+    expect(await h.mergeMethod(cwd, prOf(1, 'acme/squashed'))).toBe('squash')
+  })
+
+  test('baseFailingChecks reads nothing; requestsBy is the host', async () => {
+    const h = host()
+    gl.requests.length = 0
+    expect(await h.baseFailingChecks(cwd, prOf(1), 'main')).toEqual({ branch: 'main', sha: '', names: [] })
+    expect(await h.requestsBy()).toBe('host')
+    expect(gl.requests).toEqual([])
+  })
+})
+
+describe('ThreadGitLab: merging', () => {
+  test('merges at the head that was read: a merge commit on the target, the source branch kept', async () => {
+    const sha = branchWith('feature/merge', 'merge.txt', 'merge\n')
+    const mr = gl.openMergeRequest(1, { source: 'feature/merge', title: 'Merge me' })
+    const h = host()
+    const view = await h.prView(cwd, prOf(mr.iid))
+    expect(view.headRefOid).toBe(sha)
+    await h.prMerge(cwd, prOf(mr.iid), { method: await h.mergeMethod(cwd, prOf(mr.iid)), head: view.headRefOid! })
+    const merged = gl.mergeRequest(1, mr.iid)
+    expect(merged.state).toBe('merged')
+    expect(git('rev-parse', 'main')).toBe(merged.mergeCommitSha!)
+    expect(git('rev-list', '--parents', '-n', '1', 'main').split(' ')).toHaveLength(3)
+    expect(git('rev-parse', 'feature/merge')).toBe(sha)
+  })
+
+  test('a push after the read: GitLab refuses (409), the card says so, nothing is merged', async () => {
+    branchWith('feature/stale', 'stale.txt', 'stale\n')
+    const mr = gl.openMergeRequest(1, { source: 'feature/stale', title: 'Stale' })
+    const h = host()
+    const read = (await h.prView(cwd, prOf(mr.iid))).headRefOid!
+    gl.commitOnBranch(1, 'feature/stale', 'someone else pushed')
+    const mainBefore = git('rev-parse', 'main')
+    const error = await h.prMerge(cwd, prOf(mr.iid), { method: 'merge', head: read }).catch(e => e)
+    expect(error).toBeInstanceOf(GitLabRequestError)
+    expect(error.status).toBe(409)
+    expect(error.message).toStartWith(`Merge request !${mr.iid} was not merged: its branch changed after it was read`)
+    expect(gl.mergeRequest(1, mr.iid).state).toBe('opened')
+    expect(git('rev-parse', 'main')).toBe(mainBefore)
+  })
+
+  test('a draft (405) and a conflict (406) say why', async () => {
+    const draftSha = branchWith('feature/draft', 'draft.txt', 'draft\n')
+    const draft = gl.openMergeRequest(1, { source: 'feature/draft', title: 'Draft', draft: true })
+    const h = host()
+    await expect(h.prMerge(cwd, prOf(draft.iid), { method: 'merge', head: draftSha })).rejects.toThrow(`Merge request !${draft.iid} was not merged: GitLab cannot merge it now`)
+    // Two branches changing README.md the same way differently: the second conflicts once the first is merged
+    const a = branchWith('feature/conflict-a', 'README.md', 'A\n')
+    const b = branchWith('feature/conflict-b', 'README.md', 'B\n')
+    const first = gl.openMergeRequest(1, { source: 'feature/conflict-a', title: 'A' })
+    const second = gl.openMergeRequest(1, { source: 'feature/conflict-b', title: 'B' })
+    await h.prMerge(cwd, prOf(first.iid), { method: 'merge', head: a })
+    await expect(h.prMerge(cwd, prOf(second.iid), { method: 'merge', head: b })).rejects.toThrow(`Merge request !${second.iid} was not merged: it conflicts with its target branch`)
+    expect(gl.mergeRequest(1, second.iid).state).toBe('opened')
+  })
+
+  test('squash on a project that requires it; a method or head that is not one is refused before any call', async () => {
+    const h = host()
+    gl.requests.length = 0
+    await expect(h.prMerge(cwd, prOf(1), { method: 'rebase', head: 'a'.repeat(40) })).rejects.toThrow('cannot be merged at')
+    await expect(h.prMerge(cwd, prOf(1), { method: 'merge', head: 'main' })).rejects.toThrow('cannot be merged at')
+    expect(gl.requests).toEqual([])
+    const sha = branchWith('feature/squash', 'squash.txt', 'squash\n')
+    const mr = gl.openMergeRequest(1, { source: 'feature/squash', title: 'Squash me' })
+    await h.prMerge(cwd, prOf(mr.iid), { method: 'squash', head: sha })
+    expect(gl.mergeRequest(1, mr.iid).squash).toBe(true)
+    expect(git('rev-list', '--parents', '-n', '1', 'main').split(' ')).toHaveLength(2)
+  })
+})
+
+test('gitLabProjectOf gives the project of the folder\'s origin and of a merge request\'s address', () => {
+  const p: GitLabProjectRef | null = gitLabProjectOf(`${gl.baseUrl}/${PROJECT}.git`, entries)
+  expect(p).toEqual({ apiBase: `${gl.baseUrl}/api/v4`, webBase: gl.baseUrl, projectPath: PROJECT })
+  expect(gitLabProjectOf(prOf(4).url, entries)?.projectPath).toBe(PROJECT)
+})
+
+describe('GitLabClient against the fake: races, pages and limits', () => {
+  const project: GitLabProjectRef = { apiBase: '', webBase: '', projectPath: PROJECT }
+  const ref = () => ({ ...project, apiBase: `${gl.baseUrl}/api/v4`, webBase: gl.baseUrl })
+  const slept: number[] = []
+  const client = () => new GitLabClient(async () => apiToken, { sleep: async ms => { slept.push(ms) }, random: () => 0.5 })
+
+  beforeEach(() => {
+    slept.length = 0
+  })
+
+  test('opening a merge request someone else just opened answers theirs (GitLab\'s 409)', async () => {
+    branchWith('feature/race', 'race.txt', 'race\n')
+    const theirs = gl.openMergeRequest(1, { source: 'feature/race', title: 'Theirs' })
+    const mine = await client().createMergeRequest(ref(), { source: 'feature/race', target: 'main', title: 'Mine', description: '' })
+    expect(mine.iid).toBe(theirs.iid)
+    expect(mine.title).toBe('Theirs')
+    expect(gl.mergeRequests(1).filter(m => m.sourceBranch === 'feature/race')).toHaveLength(1)
+  })
+
+  test('a discussion of more than 100 notes is read page by page', async () => {
+    branchWith('feature/long', 'long.txt', 'long\n')
+    const mr = gl.openMergeRequest(1, { source: 'feature/long', title: 'Long' })
+    for (let i = 0; i < 230; i++) gl.addNote(1, mr.iid, { body: `note ${i}`, author: 'ana' })
+    gl.requests.length = 0
+    const notes = await client().discussions(ref(), mr.iid)
+    expect(notes).toHaveLength(230)
+    expect(new Set(notes.map(n => n.id)).size).toBe(230)
+    expect(gl.requests.filter(r => r.endsWith('/discussions'))).toHaveLength(3)
+  })
+
+  test('three 429s are waited out (Retry-After) and the read answers; a write after a 503 is not sent again', async () => {
+    gl.failNext(3, 429, { retryAfter: '2', path: /\/merge_requests\/\d+$/ })
+    gl.requests.length = 0
+    expect((await client().getMergeRequest(ref(), 1)).iid).toBe(1)
+    expect(slept).toEqual([2000, 2000, 2000])
+    expect(gl.requests.filter(r => /merge_requests\/1$/.test(r))).toHaveLength(4)
+
+    branchWith('feature/write-503', 'w.txt', 'w\n')
+    gl.failNext(1, 503, { path: /\/merge_requests$/ })
+    gl.requests.length = 0
+    await expect(client().createMergeRequest(ref(), { source: 'feature/write-503', target: 'main', title: 'W', description: '' })).rejects.toMatchObject({ status: 503 })
+    expect(gl.requests.filter(r => r.startsWith('POST'))).toHaveLength(1)
+    expect(gl.mergeRequests(1).filter(m => m.sourceBranch === 'feature/write-503')).toHaveLength(0)
+  })
+
+  test('GitLab failing ten times: a read is tried 4 times in all, then fails; at most 4 calls in flight', async () => {
+    gl.failNext(10, 502)
+    gl.requests.length = 0
+    await expect(client().getMergeRequest(ref(), 1)).rejects.toMatchObject({ status: 502 })
+    expect(gl.requests).toHaveLength(4)
+    // The six failures left are used up by one more failing read and two tries of the next
+    const c = client()
+    await expect(c.getMergeRequest(ref(), 1)).rejects.toMatchObject({ status: 502 })
+    expect((await c.getMergeRequest(ref(), 1)).iid).toBe(1)
+    // Twelve reads at once: at most 4 reach GitLab together
+    gl.maxConcurrentApi(true)
+    gl.set({ latencyMs: 30 })
+    try {
+      await Promise.all(Array.from({ length: 12 }, () => c.getMergeRequest(ref(), 1)))
+    } finally {
+      gl.set({ latencyMs: 0 })
+    }
+    expect(gl.maxConcurrentApi()).toBeLessThanOrEqual(4)
+    expect(gl.maxConcurrentApi()).toBeGreaterThan(1)
+  })
+})

@@ -8,6 +8,8 @@ export interface Flags {
   noWeb: boolean
   web: 'dev' | 'dist'
   github: 'fake' | 'app'
+  /** RUN-19: `--gitlab=fake` starts the fake GitLab on its port (off by default). */
+  gitlab: 'off' | 'fake'
   llm: 'fake' | 'real'
   profiles: string[]
   detach: boolean
@@ -28,7 +30,7 @@ function oneOf<T extends string>(flag: string, value: string | undefined, allowe
 }
 
 export function parseFlags(argv: string[]): Flags {
-  const flags: Flags = { command: 'up', noWeb: false, web: 'dev', github: 'fake', llm: 'fake', profiles: [], detach: false, yes: false }
+  const flags: Flags = { command: 'up', noWeb: false, web: 'dev', github: 'fake', gitlab: 'off', llm: 'fake', profiles: [], detach: false, yes: false }
   const rest = [...argv]
   if (rest[0] && !rest[0].startsWith('-')) {
     const command = rest.shift()!
@@ -53,6 +55,7 @@ export function parseFlags(argv: string[]): Flags {
       case '--no-web': flags.noWeb = true; break
       case '--web': flags.web = oneOf('--web', value(), ['dev', 'dist'] as const); break
       case '--github': flags.github = oneOf('--github', value(), ['fake', 'app'] as const); break
+      case '--gitlab': flags.gitlab = oneOf('--gitlab', value(), ['fake', 'off'] as const); break
       case '--llm': flags.llm = oneOf('--llm', value(), ['fake', 'real'] as const); break
       case '--profile': {
         const names = (value() ?? '').split(',').map(s => s.trim()).filter(Boolean)
@@ -91,10 +94,11 @@ export const HELP = `Local cloud stack (OPS-01). Docs: docs/cloud/local-stack.md
 
 Options of cloud:dev and cloud:reset:
   --only=<ids>       start only these host services (and what they depend on):
-                     fake-github, fake-llm, dev-oidc, platform-api, web, runner
+                     fake-github, fake-gitlab, fake-llm, dev-oidc, platform-api, web, runner
   --no-web           do not start the web app
   --web=dev|dist     Vite dev server (default) or the production build served by web:serve
   --github=fake|app  the fake GitHub (default) or your own test GitHub App
+  --gitlab=fake|off  start the fake GitLab on https://localhost:4111 (off by default)
   --llm=fake|real    configure the host runner with the fake model (default), or nothing
   --profile=<name>   turn on a Compose profile of infra/compose.yaml (for example otel)
 `

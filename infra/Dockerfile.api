@@ -19,7 +19,7 @@
 # HEALTHCHECK, and carries the OCI source, revision and licenses labels; CI passes GIT_SHA and VERSION:
 #   docker build -f infra/Dockerfile.api --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/platform-api:dev .
 
-FROM oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0 AS deps
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS deps
 WORKDIR /app
 
 # Workspace manifests and the lockfile first, so the install layer is cached until a dependency changes.
@@ -63,7 +63,7 @@ COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/polic
 WORKDIR /
 RUN bun /app/scripts/licenses/collect.ts --entry apps/platform-api --check --out /licenses
 
-FROM oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
 # Debian's security and point-release updates of the base image's own packages, as in Dockerfile.runner: the pinned
 # base is older than their fixes (on 2026-11-29 OpenSSL and Perl had CRITICAL findings with a fixed version, which
 # fail the images job of cloud-ci.yml). Before the sources, so a code change does not repeat it.
@@ -100,8 +100,10 @@ COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)
 COPY infra/abuse/blocklist.txt infra/abuse/blocklist.txt
 # RUN-09's runner profile, which startup checks whenever the Docker runner provider is chosen (the development default,
-# as in infra/api/smoke-test.sh); hosted runners take theirs from the provider
-COPY infra/runner/security/profile.json infra/runner/security/seccomp-runner.json infra/runner/security/
+# as in infra/api/smoke-test.sh), and its egress gateway, which startup loads with that provider in development
+# (docker-egress-wiring.ts); hosted runners take both from the provider
+COPY infra/runner/security/profile.json infra/runner/security/seccomp-runner.json infra/runner/security/docker-egress.ts \
+     infra/runner/security/
 COPY NOTICE /app/
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
 # installs one: the upgrade above)

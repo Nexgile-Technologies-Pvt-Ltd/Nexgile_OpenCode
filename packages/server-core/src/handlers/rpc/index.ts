@@ -34,6 +34,7 @@ import { registerMcpConfigHandlers } from './mcp-config'
 import { registerMcpServersHandlers } from './mcp-servers'
 import { registerSpecsHandlers } from './specs'
 import { registerSpecAgentJobHandlers } from './spec-agent-jobs'
+import { registerSpecAgentChatHandlers } from './spec-agent-chat'
 import { registerSteeringHandlers } from './steering'
 import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
 import { registerCustomAgentsHandlers } from './custom-agents'
@@ -48,6 +49,8 @@ import { registerWorkspaceCoreHandlers } from './workspace'
 import { registerTelemetryHandlers } from './telemetry'
 import { registerManagedSettingsHandlers } from './managed-settings'
 import { registerAccountHandlers } from './account'
+import { registerCloudSpecsHandlers } from './cloud-specs'
+import { registerWorkItemsHandlers } from './work-items'
 import { registerOfficeHandlers } from './office'
 import { registerDesignSystemHandlers } from './design-system'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
@@ -91,6 +94,7 @@ export function registerCoreRpcHandlers(
   registerMcpServersHandlers(server, deps)
   registerSpecsHandlers(server, deps)
   registerSpecAgentJobHandlers(server, deps)
+  registerSpecAgentChatHandlers(server, deps)
   registerSteeringHandlers(server, deps)
   registerClaudeCodeSyncHandlers(server, deps)
   registerCustomAgentsHandlers(server, deps)
@@ -105,6 +109,8 @@ export function registerCoreRpcHandlers(
   registerTelemetryHandlers(server, deps)
   registerManagedSettingsHandlers(server, deps)
   registerAccountHandlers(server, deps)
+  registerCloudSpecsHandlers(server, deps)
+  registerWorkItemsHandlers(server, deps)
   registerOfficeHandlers(server, deps)
   registerDesignSystemHandlers(server)
   registerWorkbenchHandlers(server, deps)

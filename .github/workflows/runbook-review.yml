@@ -1,0 +1,57 @@
+name: Runbook review
+
+# OPS-09 (docs/runbooks/README.md, "Reviews"): on the first day of each month, scripts/runbooks/review-due.ts lists
+# the runbooks of docs/runbooks/ whose `last_reviewed` (front matter) is more than 90 days old and keeps one open issue
+# titled "Runbooks due for review" (label `runbooks: review due`): it opens the issue, rewrites it while it stays open,
+# and closes it when no runbook is due.
+#
+# Run it by hand with `today` set to a later date (for example 91 days after a runbook's last review) to see the issue
+# a future month opens, and with `dry_run` to only print what it would do.
+#
+# It runs only on the default branch's own code (schedule and workflow_dispatch, no pull request), needs no
+# dependencies (Bun reads the YAML), and gives the issue-writing token to the last step alone.
+
+on:
+  schedule:
+    - cron: "17 6 1 * *" # the 1st of each month, 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      today:
+        description: "Act as if today were this day (YYYY-MM-DD); empty for today"
+        type: string
+        default: ""
+      dry_run:
+        description: "Only print what it would do"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: runbook-review
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report runbooks due for review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Open, update or close the review issue
+        run: bun scripts/runbooks/review-due.ts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUNBOOK_REVIEW_TODAY: ${{ github.event_name == 'workflow_dispatch' && inputs.today || '' }}
+          RUNBOOK_REVIEW_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}

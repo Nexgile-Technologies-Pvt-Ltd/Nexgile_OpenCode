@@ -140,7 +140,7 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 | `@smoke` | Runs first in CI and fails the job fast; the harness tests (`harness.e2e.ts`) are `@smoke`. |
 | `@nightly` | Needs real GitHub or a real model: runs only in the nightly job. |
 | `@slow` | Allowed to take more than 60 s. |
-| `@phase4` | SPC-18's journey (`specs/phase4-journey.e2e.ts`); runs in the pull-request job, not nightly. |
+| `@phase4` | SPC-18's Phase 4 acceptance journey (`specs/phase4-journey.e2e.ts`, [docs/specs/phase-4-acceptance.md](../../../docs/specs/phase-4-acceptance.md)): needs runner containers (the runner image and `NEXGILE_DEV_RUNNERS=provider`) and skips without them, saying so; not nightly. Its own CI job waits for a workflow change (see that page). |
 | `@quarantine` | Flaky; kept out of both jobs until fixed (see below), always with the issue link in the title. |
 | `@security` | WEB-10's browser checks (`security/`): the headers and fonts, the session cookie, browser storage and sign-out, and the attacker page (`security/attacker-server.ts`, another origin of the same site) trying a form post, a `no-cors` fetch, a WebSocket, a read and a frame. CI runs them in their own job against the built app (`--web=dist`), not in the main stack step. |
 

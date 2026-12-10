@@ -32,6 +32,7 @@ import { registerHandoffJobs, RESYNC_EVERY_MS } from '../src/handoff/dispatcher.
 import { handoffEnvOf } from '../src/handoff/env.ts'
 import { configureHandoff, createCloudRun, DISPATCH_JOB, registerHandoffClaimCheck, RESYNC_JOB, WATCHDOG_JOB, type HandoffEnv } from '../src/handoff/service.ts'
 import { NO_PR_GRACE_MS, registerHandoffEventSink, type ThreadChangeInput } from '../src/handoff/sync.ts'
+import { startCloudTask, type StartCloudTaskInput } from '../src/handoff/start-cloud-task.ts'
 import { readRun, type RunRow } from '../src/handoff/store.ts'
 
 setDefaultTimeout(30_000)
@@ -138,10 +139,10 @@ beforeAll(async () => {
     const scripted = startScript(req)
     if (scripted) return scripted
     // the runner answers the first thread of a run id again (a retry never makes a second one)
-    const runId = req.input.item.runId
+    const runId = req.input?.item.runId ?? req.task!.runId
     const threadId = threadsByRun.get(runId) ?? `thread-${threadsByRun.size + 1}`
     threadsByRun.set(runId, threadId)
-    return { ok: true, projectId: RUNNER_PROJECT, threadId, branch: `nexgile/thread-runner/${req.input.item.key.toLowerCase()}` }
+    return { ok: true, projectId: RUNNER_PROJECT, threadId, branch: `nexgile/thread-runner/${req.input ? req.input.item.key.toLowerCase() : `task-${threadId}`}` }
   })
   runner.onCall('threads:stopThread', () => undefined)
   runner.onCall('threads:getProject', () => project)
@@ -297,7 +298,7 @@ const comments = async (key: string) => {
 const auditOf = async (runId: string) =>
   (await w.t.admin`select action, actor_type as "actorType", details from audit_events where details->>'runId' = ${runId} order by occurred_at, id`) as Array<{ action: string; actorType: string; details: Record<string, unknown> }>
 const callsOf = (channel: string) => runner.calls.filter((x) => x.kind === 'call' && x.channel === channel)
-const startsOf = (runId: string) => starts.filter((s) => s.input.item.runId === runId)
+const startsOf = (runId: string) => starts.filter((s) => (s.input?.item.runId ?? s.task?.runId) === runId)
 const pr = (n: number, state: 'open' | 'draft' | 'merged' | 'closed' = 'open') => ({ url: `https://github.com/${repoName}/pull/${n}`, number: n, state })
 
 /** Stops every run that is not final (a test that left one going would hold its item). */
@@ -333,12 +334,15 @@ describe('Run in cloud (happy path)', () => {
     await runQueued()
     const req = startsOf(run.id)
     expect(req).toHaveLength(1)
-    const call = callsOf('threads:startWorkItemThread').find((x) => (x.args[1] as StartWorkItemThreadRequest).input.item.runId === run.id)!
+    const call = callsOf('threads:startWorkItemThread').find((x) => (x.args[1] as StartWorkItemThreadRequest).input?.item.runId === run.id)!
     expect(call).toMatchObject({ service: 'handoff', actingFor: { userId: P.dana.userId }, target: { orgId: A, workspaceId: WS.dana } })
     expect(call.args[0]).toBe(ENGINE_WS)
     expect(call.timeoutMs).toBe(30_000)
     const r = req[0]!
     expect(r).toMatchObject({ folder: `/data/workspace/${repoName}`, budgetUsd: 5, mode: 'code', openPullRequest: true })
+    expect(r.task).toBeUndefined()
+    expect(r.enabledSourceSlugs).toBeUndefined()
+    if (!r.input) throw new Error('a work item run starts with the item')
     expect(r.input.item).toMatchObject({ key, runId: run.id })
     expect(r.input.item.url).toEndWith(`/specs/${projectKey}/items/${key}`)
     expect(r.input.title).toMatch(/^Cloud item \d+$/)
@@ -504,6 +508,7 @@ describe('refusals', () => {
     expect(forced.status, forced.text).toBe(202)
     await runQueued()
     const req = startsOf(forced.body.run.id)[0]!
+    if (!req.input) throw new Error('a work item run starts with the item')
     expect(req.input.forcedWaits).toEqual([first.key])
     expect(workItemThreadTask(req.input)).toContain(`although items ${key} waits for are not done yet: ${first.key}`)
     await stopActive()
@@ -727,6 +732,28 @@ describe('status sync', () => {
     project = { threads: [] }
   })
 
+  test('a workspace deleted while its run is active: the next re-read ends the run failed / workspace_gone, with one comment and no runner call', async () => {
+    const { key } = await newItem()
+    const ws = await workspace(P.dana, [repoId])
+    const run = await running(P.dana, key, { workspaceId: ws })
+    await w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = ${new Date(w.clock.now)} where id = ${ws}`
+    const before = callsOf('threads:getProject').length
+    w.clock.now += RESYNC_EVERY_MS + 1000
+    await due(RESYNC_JOB, run.id)
+    const out = await runQueued(RESYNC_JOB)
+    expect(out.every((e) => e === null)).toBe(true)
+    expect(callsOf('threads:getProject')).toHaveLength(before)
+    expect((await runRow(run.id))!).toMatchObject({ status: 'failed', errorCode: 'workspace_gone' })
+    expect((await comments(key)).filter((x) => x.body.startsWith('The cloud run failed'))).toHaveLength(1)
+    // nothing more is read for it, and the item may run again
+    w.clock.now += RESYNC_EVERY_MS + 1000
+    await due(RESYNC_JOB, run.id)
+    await runQueued(RESYNC_JOB)
+    expect(callsOf('threads:getProject')).toHaveLength(before)
+    expect((await create(P.dana, key)).status).toBe(202)
+    await stopActive()
+  })
+
   test('the runner reports Finished, then its pull request 2 seconds later: In review with the PR linked by its GitHub address, and no "without a pull request" comment', async () => {
     const { key } = await newItem()
     const run = await running(P.dana, key)
@@ -868,7 +895,7 @@ describe("the runner's failures", () => {
       await w.t.admin`update jobs set status = 'queued', run_at = now(), locked_by = null, locked_until = null where dedupe_key = ${`handoff:${run.id}`}`
       await runQueued()
       expect(startsOf(run.id)).toHaveLength(3)
-      expect(new Set(startsOf(run.id).map((s) => s.input.item.runId)).size).toBe(1)
+      expect(new Set(startsOf(run.id).map((s) => s.input?.item.runId)).size).toBe(1)
       expect(threadsByRun.has(run.id)).toBe(true)
       await stopActive()
 
@@ -1009,6 +1036,162 @@ describe('time to the thread record', () => {
     console.log(`handoff: Run in cloud to the thread record, 20 runs (202, dispatch, threads:startWorkItemThread, running): p50 ${at(0.5).toFixed(0)} ms, p95 ${at(0.95).toFixed(0)} ms, max ${at(1).toFixed(0)} ms`)
     expect(at(0.95)).toBeLessThan(5000)
     await stopActive()
+  })
+})
+
+// ── startCloudTask (SAG-04) ────────────────────────────────────────────────
+
+describe('startCloudTask (SAG-04)', () => {
+  const AUTOMATION = '01a2273d-97a2-7000-9e62-918f72541cff'
+  let carol: Person
+  let carolOld = ''
+  let carolNew = ''
+  const otherName = () => repoName.replace(/\/app$/, '/other')
+  const codeOf = async (input: StartCloudTaskInput): Promise<string> => {
+    try {
+      await startCloudTask(input)
+      return 'started'
+    } catch (err) {
+      return (err as { code?: string }).code ?? String(err)
+    }
+  }
+  const promptOf = async (runId: string) => ((await w.t.admin`select task_prompt as p from work_item_runs where id = ${runId}`) as Array<{ p: string | null }>)[0]?.p
+
+  beforeAll(async () => {
+    carol = await w.signIn(`hnd-carol-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, carol, 'editor')
+    // two workspaces, no run in either: the one active last is the most recently used; its first project repository runs
+    carolOld = await workspace(carol, [repoId])
+    carolNew = await workspace(carol, [otherRepoId, repoId])
+    await w.t.admin`update workspaces set last_active_at = ${new Date(w.clock.now - 3_600_000)} where id = ${carolOld}`
+    await w.t.admin`update workspaces set last_active_at = ${new Date(w.clock.now - 60_000)} where id = ${carolNew}`
+  })
+
+  test('a work item, permissionMode safe, no workspace named: runAs\'s most recently used workspace, mode chat (read only), acting for the automation, its sources on the thread', async () => {
+    const { key, id } = await newItem()
+    const { runId } = await startCloudTask({ orgId: A, projectId, workItemId: id, permissionMode: 'safe', budgetUsd: 2, runAs: P.dana.userId, automationRunId: AUTOMATION, enabledSourceSlugs: ['github', 'linear', 'github'] })
+    const row = (await runRow(runId))!
+    // Dana ran in her own workspace before (the shared one is newer but she never ran there)
+    expect(row).toMatchObject({ workItemId: id, taskTitle: null, workspaceId: WS.dana, repositoryId: repoId, source: 'automation', automationRunId: AUTOMATION, requestedBy: P.dana.userId, mode: 'chat', budgetUsd: 2, openPullRequest: true, enabledSourceSlugs: ['github', 'linear'], status: 'queued' })
+    expect((await item(key)).assigneeId).toBe(P.dana.userId)
+    await due(DISPATCH_JOB, runId)
+    await runQueued()
+    const req = startsOf(runId)[0]!
+    expect(req).toMatchObject({ mode: 'chat', budgetUsd: 2, openPullRequest: true, enabledSourceSlugs: ['github', 'linear'] })
+    expect(req.input?.item).toMatchObject({ key, runId })
+    expect(req.task).toBeUndefined()
+    const call = callsOf('threads:startWorkItemThread').find((x) => (x.args[1] as StartWorkItemThreadRequest).input?.item.runId === runId)!
+    expect(call).toMatchObject({ service: 'handoff', actingFor: { automation: AUTOMATION } })
+    expect((await runRow(runId))!.status).toBe('running')
+    const audit = await auditOf(runId)
+    expect(audit[0]).toMatchObject({ action: 'work_item.cloud_run_requested', actorType: 'system', details: { item: key, source: 'automation', mode: 'chat', budgetUsd: 2 } })
+    await stopActive()
+  })
+
+  test('a prompt task: no item, its title the first line, the prompt kept only until the thread has it, no pull request, no source at all; the run follows its thread', async () => {
+    const prompt = kept(`# Update the changelog ${Bun.randomUUIDv7().slice(-12)}\n\nList every merged pull request of the week under its heading.\n`)
+    const { runId } = await startCloudTask({ orgId: A, projectId, prompt, openPullRequest: false, budgetUsd: 3, runAs: carol.userId, automationRunId: AUTOMATION, enabledSourceSlugs: [] })
+    let row = (await runRow(runId))!
+    // carol's workspace active last; its first repository connected to the project
+    expect(row).toMatchObject({ workItemId: null, itemNumber: null, workspaceId: carolNew, repositoryId: otherRepoId, source: 'automation', mode: 'code', openPullRequest: false, enabledSourceSlugs: [], budgetUsd: 3, status: 'queued' })
+    expect(row.taskTitle).toBe(prompt.split('\n')[0]!.replace(/^#\s*/, ''))
+    expect(await promptOf(runId)).toBe(prompt.trim())
+    // the API answers the run with its title, never its prompt
+    const got = await api.call(P.owner, 'GET', runPath(runId))
+    expect(got.status, got.text).toBe(200)
+    expect(got.body.run).toMatchObject({ workItemId: null, itemKey: null, taskTitle: row.taskTitle, status: 'queued', source: 'automation' })
+    expect(got.text).not.toContain('merged pull request of the week')
+
+    await due(DISPATCH_JOB, runId)
+    await runQueued()
+    const req = startsOf(runId)[0]!
+    expect(req.input).toBeUndefined()
+    expect(req).toMatchObject({ folder: `/data/workspace/${otherName()}`, budgetUsd: 3, mode: 'code', openPullRequest: false, enabledSourceSlugs: [] })
+    expect(req.task).toMatchObject({ runId, prompt: prompt.trim(), repository: otherName() })
+    expect(req.task!.requestedBy.length).toBeGreaterThan(0)
+    expect(req.task!.baseBranch).toBeUndefined()
+    row = (await runRow(runId))!
+    expect(row.status).toBe('running')
+    expect(await promptOf(runId)).toBeNull()
+
+    // Working, then Finished without a pull request: the run is finished with the summary; there is no item to change
+    await event(row, { state: 'working' })
+    expect((await runRow(runId))!.status).toBe('running')
+    await event(row, { state: 'finished', summary: 'The changelog is updated on the branch.' })
+    row = (await runRow(runId))!
+    expect(row).toMatchObject({ status: 'finished', errorMessage: 'The changelog is updated on the branch.', prUrl: null })
+    expect(await w.t.admin`select id from jobs where kind = ${RESYNC_JOB} and payload->>'runId' = ${runId} and payload->>'noPr' = 'true'`).toHaveLength(0)
+    const audit = await auditOf(runId)
+    expect(audit.map((a) => a.action)).toEqual(['work_item.cloud_run_requested', 'work_item.cloud_run_started', 'work_item.cloud_run_finished'])
+    for (const a of audit) expect(a.details.item).toBeUndefined()
+    const targets = (await w.t.admin`select target_type as "type", target_id as "id" from audit_events where details->>'runId' = ${runId}`) as Array<{ type: string | null; id: string | null }>
+    expect(targets.every((t) => t.type === null && t.id === null)).toBe(true)
+  })
+
+  test('a named workspace of runAs; a project Admin stops the task run (no item: audited without a target), the runner is told', async () => {
+    const { runId } = await startCloudTask({ orgId: A, projectId, prompt: 'Read the README and list what is out of date.', permissionMode: 'ask', budgetUsd: 1, runAs: P.dana.userId, workspaceId: WS.shared })
+    const row = (await runRow(runId))!
+    expect(row).toMatchObject({ workspaceId: WS.shared, repositoryId: repoId, mode: 'code', taskTitle: 'Read the README and list what is out of date.', enabledSourceSlugs: null, automationRunId: null })
+    await due(DISPATCH_JOB, runId)
+    await runQueued()
+    expect(startsOf(runId)[0]!.enabledSourceSlugs).toBeUndefined()
+    const before = callsOf('threads:stopThread').length
+    const res = await api.call(P.admin, 'POST', `${runPath(runId)}/stop`)
+    expect(res.status, res.text).toBe(200)
+    expect(res.body.run).toMatchObject({ status: 'stopped', errorCode: 'stopped_by_person', itemKey: null })
+    expect(callsOf('threads:stopThread').length).toBe(before + 1)
+    const stopped = (await auditOf(runId)).filter((a) => a.action === 'work_item.cloud_run_stopped')
+    expect(stopped).toHaveLength(1)
+    expect(await promptOf(runId)).toBeNull()
+  })
+
+  test('refusals: run_as_no_access without a workspace they may work in (none, a viewer, not on it); 404 for an unknown or deleted workspace or project; the kill switch; input and budget; nothing is written', async () => {
+    const { id } = await newItem()
+    const base = { orgId: A, projectId, prompt: 'Tidy the contributing guide', budgetUsd: 1 }
+    const before = ((await w.t.admin`select count(*)::int as n from work_item_runs where org_id = ${A}`) as Array<{ n: number }>)[0]!.n
+    expect(await codeOf({ ...base, runAs: P.noAccess.userId })).toBe('run_as_no_access')
+    expect(await codeOf({ ...base, runAs: P.ravi.userId, workspaceId: WS.shared })).toBe('run_as_no_access')
+    expect(await codeOf({ ...base, runAs: P.ravi.userId, workspaceId: WS.dana })).toBe('run_as_no_access')
+    expect(await codeOf({ ...base, orgId: A, projectId, workItemId: id, prompt: undefined, runAs: P.noAccess.userId })).toBe('run_as_no_access')
+    expect(await codeOf({ ...base, runAs: P.dana.userId, workspaceId: WS.deleted })).toBe('not_found')
+    expect(await codeOf({ ...base, runAs: P.dana.userId, workspaceId: Bun.randomUUIDv7() })).toBe('not_found')
+    expect(await codeOf({ ...base, runAs: P.dana.userId, projectId: Bun.randomUUIDv7() })).toBe('not_found')
+    expect(await codeOf({ ...base, runAs: P.dana.userId, workItemId: id })).toBe('validation_failed')
+    expect(await codeOf({ orgId: A, projectId, budgetUsd: 1, runAs: P.dana.userId })).toBe('validation_failed')
+    expect(await codeOf({ ...base, prompt: '   ', runAs: P.dana.userId })).toBe('validation_failed')
+    expect(await codeOf({ ...base, prompt: 'x'.repeat(20_001), runAs: P.dana.userId })).toBe('validation_failed')
+    expect(await codeOf({ ...base, runAs: P.dana.userId, enabledSourceSlugs: ['not a slug'] })).toBe('validation_failed')
+    expect(await codeOf({ ...base, runAs: P.dana.userId, permissionMode: 'everything' as never })).toBe('validation_failed')
+    expect(await codeOf({ ...base, runAs: 'dana' })).toBe('validation_failed')
+    expect(await codeOf({ ...base, runAs: P.dana.userId, budgetUsd: 0 })).toBe('budget_invalid')
+    expect(await codeOf({ ...base, runAs: P.dana.userId, budgetUsd: 51 })).toBe('budget_invalid')
+    flag.on = false
+    try {
+      expect(await codeOf({ ...base, runAs: P.dana.userId })).toBe('feature_disabled')
+    } finally {
+      flag.on = true
+    }
+    const after = ((await w.t.admin`select count(*)::int as n from work_item_runs where org_id = ${A}`) as Array<{ n: number }>)[0]!.n
+    expect(after).toBe(before)
+  })
+
+  test("an automation's runs count toward the organisation's active runs and day's budget (402 quota_exceeded), without a person's hourly rate", async () => {
+    const saved = { ...cfg }
+    try {
+      cfg.personRunsPerHour = 1
+      cfg.activePerOrg = 2
+      const first = await codeOf({ orgId: A, projectId, prompt: 'Task one', budgetUsd: 1, runAs: P.dana.userId })
+      const second = await codeOf({ orgId: A, projectId, prompt: 'Task two', budgetUsd: 1, runAs: P.dana.userId })
+      expect([first, second]).toEqual(['started', 'started'])
+      expect(await codeOf({ orgId: A, projectId, prompt: 'Task three', budgetUsd: 1, runAs: P.dana.userId })).toBe('quota_exceeded')
+      await stopActive()
+      cfg.activePerOrg = 1000
+      cfg.orgDailyBudgetUsd = 0.5
+      expect(await codeOf({ orgId: A, projectId, prompt: 'Task four', budgetUsd: 1, runAs: P.dana.userId })).toBe('quota_exceeded')
+    } finally {
+      Object.assign(cfg, saved)
+      await stopActive()
+    }
   })
 })
 

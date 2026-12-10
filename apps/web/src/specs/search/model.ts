@@ -1,0 +1,180 @@
+/**
+ * Search in Specs, the web app's side (SPC-14 step 6), without React: what the box and the page share.
+ *
+ * - A snippet is plain text with the `[start, end)` ranges of the matched words (`marks`, from the server).
+ *   `snippetParts` cuts it into text and marked parts, which the components draw as React text and `<mark>`: a
+ *   document's words are never read as HTML. Ranges that overlap, run backwards or past the text are dropped.
+ * - `markedWords` are the words a result's snippet marks, which the editor highlights when the result opens.
+ * - The query in the box is also where the filters are (`in:comments`, `project:NEX`, ...): the page's filter chips
+ *   add and remove those words (`toggleFilter`), so the address (`?q=`) always holds the whole search.
+ * - `searchErrorKey`: a search stopped at 3 s (503 with `details.reason` `search_timeout`) says
+ *   `specs.search.errors.timeout`; every other failure is SPC-16's sentence (`specsProblem`), PostgreSQL down
+ *   included (`specs.project.errors.unavailable`).
+ */
+import { parseSpecsSearchQuery, type SpecsSearchFilters, type SpecsSearchObjectType, type SpecsSearchResult, type SpecsSearchSnippet } from '@nexgile/platform-client'
+import { reasonOf, statusOf } from '../../shell/errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+/** The box searches this long after the last key press. */
+export const SEARCH_DEBOUNCE_MS = 200
+/** The box shows the first five results; Enter opens the page with the rest. */
+export const BOX_RESULTS = 5
+/** The page reads 50 results at a time (the API's largest page). */
+export const PAGE_RESULTS = 50
+/** The API's own limit on the query, in characters (code points). */
+export const QUERY_MAX_CHARS = 200
+
+export interface SnippetPart {
+  text: string
+  marked: boolean
+}
+
+/** The snippet as text and marked parts, in order; the parts joined are the snippet's text. */
+export function snippetParts(snippet: SpecsSearchSnippet): SnippetPart[] {
+  const { text } = snippet
+  const parts: SnippetPart[] = []
+  let at = 0
+  for (const [start, end] of snippet.marks) {
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < at || end <= start || end > text.length) continue
+    if (start > at) parts.push({ text: text.slice(at, start), marked: false })
+    parts.push({ text: text.slice(start, end), marked: true })
+    at = end
+  }
+  if (at < text.length) parts.push({ text: text.slice(at), marked: false })
+  return parts
+}
+
+/** The words a snippet marks, each once (compared without case), in the order they first appear. */
+export function markedWords(snippet: SpecsSearchSnippet): string[] {
+  const seen = new Set<string>()
+  const words: string[] = []
+  for (const part of snippetParts(snippet)) {
+    const word = part.text.trim()
+    if (!part.marked || word === '' || seen.has(word.toLowerCase())) continue
+    seen.add(word.toLowerCase())
+    words.push(word)
+  }
+  return words.slice(0, 20)
+}
+
+/** The query as the API takes it: trimmed, and cut at its limit (the API refuses a longer one). */
+export function searchableQuery(raw: string): string {
+  const trimmed = raw.trim()
+  const points = [...trimmed]
+  return points.length > QUERY_MAX_CHARS ? points.slice(0, QUERY_MAX_CHARS).join('').trim() : trimmed
+}
+
+/** The sentence of a failed search. */
+export function searchProblem(error: unknown): SpecsProblem {
+  if (statusOf(error) === 503 && reasonOf(error) === 'search_timeout') return { key: 'specs.search.errors.timeout', retryable: true }
+  return specsProblem(error)
+}
+
+export type SearchGroups = Record<SpecsSearchObjectType, SpecsSearchResult[]>
+
+/** The results by kind (documents, comments, work items), each kind in the order the search ranked them. */
+export function groupResults(items: readonly SpecsSearchResult[]): SearchGroups {
+  const groups: SearchGroups = { document: [], comment: [], work_item: [] }
+  for (const item of items) groups[item.objectType].push(item)
+  return groups
+}
+
+/** The kinds in the order the page shows their groups. */
+export const SEARCH_KINDS: readonly SpecsSearchObjectType[] = ['document', 'comment', 'work_item']
+
+/** Each kind's name on a result, and its group's heading on the page. */
+export const KIND_KEYS: Readonly<Record<SpecsSearchObjectType, string>> = {
+  document: 'specs.search.kinds.document',
+  comment: 'specs.search.kinds.comment',
+  work_item: 'specs.search.kinds.workItem',
+}
+
+export const GROUP_KEYS: Readonly<Record<SpecsSearchObjectType, string>> = {
+  document: 'specs.search.groups.documents',
+  comment: 'specs.search.groups.comments',
+  work_item: 'specs.search.groups.items',
+}
+
+/** Ctrl+Shift+F (Cmd+Shift+F on macOS): the cursor to the search box from anywhere in Specs. */
+export function isSearchShortcut(event: Pick<KeyboardEvent, 'code' | 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>, mac: boolean): boolean {
+  const primary = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+  return primary && event.shiftKey && !event.altKey && (event.code === 'KeyF' || event.key.toLowerCase() === 'f')
+}
+
+/** The shortcut as the box shows it. */
+export function searchShortcutLabel(mac: boolean): string {
+  return mac ? '⌘⇧F' : 'Ctrl+Shift+F'
+}
+
+// ---- filter chips ----
+
+/** The chips the page always offers, each one filter word. */
+/** The filter words the page's help shows: syntax, the same in every language. */
+export const FILTER_SYNTAX = ['in:documents', 'in:comments', 'in:items', 'project:KEY', 'spec:name', 'kind:design', 'status:in_progress', 'assignee:me', 'is:open', 'is:resolved'] as const
+
+export const FILTER_CHIPS = [
+  { token: 'in:documents', key: 'specs.search.filters.inDocuments' },
+  { token: 'in:comments', key: 'specs.search.filters.inComments' },
+  { token: 'in:items', key: 'specs.search.filters.inItems' },
+  { token: 'is:open', key: 'specs.search.filters.isOpen' },
+  { token: 'is:resolved', key: 'specs.search.filters.isResolved' },
+  { token: 'assignee:me', key: 'specs.search.filters.assigneeMe' },
+] as const
+
+/** The words of a query, split as the API splits them (at white space outside double quotes). */
+export function queryWords(q: string): string[] {
+  const words: string[] = []
+  let current = ''
+  let quoted = false
+  for (const ch of q) {
+    if (ch === '"') quoted = !quoted
+    if (!quoted && /\s/u.test(ch)) {
+      if (current) words.push(current)
+      current = ''
+    } else current += ch
+  }
+  if (current) words.push(current)
+  return words
+}
+
+/** The filter one word is, as the API reads it (`in:docs` is `in:documents`), or null when it is a word to search. */
+function filterOf(word: string): string | null {
+  if (word.includes('"')) return null
+  const { filters } = parseSpecsSearchQuery(word)
+  const list = filterTokens(filters)
+  return list.length === 1 ? list[0]! : null
+}
+
+/** The filters of a query as canonical words: `in:documents`, `project:NEX`, `status:in_progress`, ... */
+export function filterTokens(filters: SpecsSearchFilters): string[] {
+  const IN: Record<SpecsSearchObjectType, string> = { document: 'in:documents', comment: 'in:comments', work_item: 'in:items' }
+  return [
+    ...(filters.types ?? []).map(type => IN[type]),
+    ...(filters.projectKeys ?? []).map(key => `project:${key}`),
+    ...(filters.specSlugs ?? []).map(slug => `spec:${slug}`),
+    ...(filters.kinds ?? []).map(kind => `kind:${kind}`),
+    ...(filters.statuses ?? []).map(status => `status:${status}`),
+    ...(filters.assigneeMe ? ['assignee:me'] : []),
+    ...(filters.threadStates ?? []).map(state => `is:${state}`),
+  ]
+}
+
+/** The filters a query holds, each once, as canonical words (the page's chips). */
+export function queryFilters(q: string): string[] {
+  return filterTokens(parseSpecsSearchQuery(q).filters)
+}
+
+/** The query with the filter word added, or removed when it is there (in any spelling the API reads as it). */
+export function toggleFilter(q: string, token: string): string {
+  const words = queryWords(q)
+  const kept = words.filter(word => filterOf(word) !== token)
+  if (kept.length !== words.length) return kept.join(' ')
+  return [...words, token].join(' ')
+}
+
+/** Where a result is, below its title: a section's heading path, an item's key, a comment's document. */
+export function resultPlace(result: SpecsSearchResult): string {
+  if (result.objectType === 'work_item') return result.anchor.key ?? ''
+  if (result.objectType === 'document') return result.headingPath ?? ''
+  return result.title
+}

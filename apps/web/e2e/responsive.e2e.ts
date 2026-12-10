@@ -222,6 +222,8 @@ test.describe('the workspace page', () => {
     await page.setViewportSize({ width: 768, height: 844 })
     await expect(desktop).toHaveCount(1)
     await expect(topBar).toHaveCount(0)
+    // The bell moves from the top bar to the title-bar controls at the top right (WEB-15)
+    await expect(page.locator('[data-titlebar-host-end] [data-notification-bell]')).toBeVisible()
     await expect(box).toBeVisible()
     expect(await box.evaluate(el => getComputedStyle(el).fontSize)).not.toBe('16px')
 

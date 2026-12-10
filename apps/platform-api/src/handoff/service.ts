@@ -22,7 +22,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, type CloudRunMode, type CloudRunStatus } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import { workItemSyncText } from '@nexgile/shared/threads/work-items'
+import { CLOUD_TASK_PROMPT_MAX, cloudTaskThreadTitle, workItemSyncText } from '@nexgile/shared/threads/work-items'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import type { AuditSink } from '../audit/sink.ts'
 import type { HandoffConfig } from '../config.ts'
@@ -125,6 +125,10 @@ export const runText = (text: string | null | undefined): string | null => {
   return t ? workItemSyncText(t) : null
 }
 
+/** The audit target of a run's event: its work item; none for a cloud task's run. */
+export const runTarget = (run: Pick<RunRow, 'workItemId'>): { target?: { type: 'work_item'; id: string } } =>
+  run.workItemId ? { target: { type: 'work_item', id: run.workItemId } } : {}
+
 /** PLT-15's `actingFor` of a run: SAG-04's automation, else the person who asked. */
 export function actingForOf(run: Pick<RunRow, 'requestedBy' | 'automationRunId' | 'source'>): PlatformCallActingFor {
   if (run.source === 'automation' && run.automationRunId) return { automation: run.automationRunId }
@@ -137,11 +141,12 @@ export function runActor(run: Pick<RunRow, 'id' | 'requestedBy'>): { userId: str
   return run.requestedBy ? { userId: run.requestedBy, source: 'agent', sourceRef: `cloud-run:${run.id}` } : null
 }
 
-/** The audit details of a run's event (ids, key, status, codes and amounts). */
+/** The audit details of a run's event (ids, key, status, codes and amounts); a cloud task's run has no key. */
 export function runAuditDetails(run: RunRow, extra: Partial<AuditDetailsOf<'work_item.cloud_run_finished'>> = {}): AuditDetailsOf<'work_item.cloud_run_finished'> {
+  const item = itemKeyOf(run)
   return {
     runId: run.id,
-    item: itemKeyOf(run),
+    ...(item ? { item } : {}),
     status: run.status,
     source: run.source,
     ...(run.errorCode ? { errorCode: run.errorCode } : {}),
@@ -166,6 +171,68 @@ const NOT_STARTED_WORDS: Readonly<Record<string, string>> = {
   repository_gone: 'the repository is no longer in the workspace or connected to the project',
 }
 
+/** The budget a run keeps (the default when none is given, rounded to cents); 422 `budget_invalid` unless above 0 and at most the maximum. */
+function runBudget(env: HandoffEnv, budgetUsd: number | undefined): number {
+  const max = env.config.maxBudgetUsd
+  const budget = Math.round((budgetUsd ?? env.config.defaultBudgetUsd) * 100) / 100
+  if (!Number.isFinite(budget) || !(budget > 0) || budget > max) {
+    throw new ApiError('budget_invalid', `The budget must be above 0 and at most ${max} USD.`, { details: { max } })
+  }
+  return budget
+}
+
+/**
+ * Step 10's limits, under the organisation's hand-off lock (the caller holds it): a person's hourly rate (429; not for
+ * automations), the organisation's active runs and the day's budget (402 `quota_exceeded`).
+ */
+async function checkRunLimits(env: HandoffEnv, tx: OrgTx, input: { source: 'person' | 'automation'; requestedBy: string; budget: number; nowMs: number }): Promise<void> {
+  const { nowMs } = input
+  if (input.source === 'person') {
+    const rate = personRateDecision(await personRunsLastHour(tx, input.requestedBy, nowMs), nowMs, env.config.personRunsPerHour)
+    if (!rate.allowed) {
+      refusedAt(env, tx.orgId, 'person_rate')
+      throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
+    }
+  }
+  const activeCount = await activeRuns(tx)
+  if (activeCount >= env.config.activePerOrg) {
+    refusedAt(env, tx.orgId, 'active_runs')
+    throw new ApiError('quota_exceeded', "The organisation has as many cloud runs going as it may: wait for one to end, or stop one.", {
+      details: { limitKey: CLOUD_RUN_ACTIVE_LIMIT_KEY, limit: env.config.activePerOrg, used: activeCount },
+    })
+  }
+  const spend = dailyCostDecision(await runSpendToday(tx, nowMs), input.budget, env.config.orgDailyBudgetUsd, nowMs)
+  if (!spend.allowed) {
+    refusedAt(env, tx.orgId, 'daily_budget')
+    throw new ApiError('quota_exceeded', "The organisation's cloud runs reached today's budget.", {
+      details: { limitKey: CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
+    })
+  }
+}
+
+/** A new run's `handoff.dispatch` and `handoff.watchdog` jobs, in the transaction that inserts it. */
+async function enqueueRunJobs(env: HandoffEnv, tx: OrgTx, id: string, nowMs: number): Promise<void> {
+  await IN_TX.enqueue({ kind: DISPATCH_JOB, payload: { runId: id }, dedupeKey: `handoff:${id}`, maxAttempts: DISPATCH_MAX_ATTEMPTS }, tx)
+  const deadline = nowMs + env.startTimeoutSeconds * 1000 + WATCHDOG_GRACE_MS
+  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId: id, deadline }, dedupeKey: `handoff-watchdog:${id}`, maxAttempts: 3, runAt: new Date(deadline) }, tx)
+}
+
+/** The most sources an automation's run may name. */
+export const SOURCE_SLUGS_MAX = 100
+const SOURCE_SLUG = /^[a-z0-9][a-z0-9._-]{0,99}$/i
+
+/**
+ * `enabled_source_slugs` as a Postgres array literal: null when none were given (the session's default), `{}` for no
+ * source at all, else each slug once; 422 for a malformed or too long list.
+ */
+export function sourceSlugs(slugs: readonly string[] | undefined): string | null {
+  if (slugs === undefined) return null
+  if (!Array.isArray(slugs) || slugs.length > SOURCE_SLUGS_MAX || !slugs.every((x) => typeof x === 'string' && SOURCE_SLUG.test(x))) {
+    throw invalid('enabledSourceSlugs', `must be at most ${SOURCE_SLUGS_MAX} source slugs (letters, digits, '.', '_' and '-')`)
+  }
+  return `{${[...new Set(slugs)].map((x) => `"${x}"`).join(',')}}`
+}
+
 // ── create ──────────────────────────────────────────────────────────────────
 
 export interface CreateCloudRunInput {
@@ -183,6 +250,8 @@ export interface CreateCloudRunInput {
   requestedBy: string
   source: 'person' | 'automation'
   automationRunId?: string
+  /** An automation's restrictions: the only sources the thread's session may use. */
+  enabledSourceSlugs?: readonly string[]
   meta?: SpecsRequestMeta
   /** The request's SPC-10 context (its notifier tells a previous assignee of a take-over). */
   work?: WorkItemsContext
@@ -233,11 +302,8 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   if (item.status === 'done' || item.status === 'canceled') {
     throw new ApiError('item_closed', `${keyOf(item)} is ${item.status === 'done' ? 'done' : 'canceled'}: it cannot run in the cloud.`, { details: { status: item.status } })
   }
-  const max = env.config.maxBudgetUsd
-  const budget = Math.round((input.budgetUsd ?? env.config.defaultBudgetUsd) * 100) / 100
-  if (!Number.isFinite(budget) || !(budget > 0) || budget > max) {
-    throw new ApiError('budget_invalid', `The budget must be above 0 and at most ${max} USD.`, { details: { max } })
-  }
+  const budget = runBudget(env, input.budgetUsd)
+  const slugs = sourceSlugs(input.enabledSourceSlugs)
   await checkWorkspace(tx, input.workspaceId, input.requestedBy)
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: item.projectId })
   if (!repository) throw invalid('body.repositoryId', "must be one of the workspace's repositories that is connected to the item's project")
@@ -258,27 +324,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
     const name = item.assigneeFormer ? 'Former member' : (item.assigneeName ?? null)
     throw new ApiError('assigned_to_other', `${keyOf(item)} is assigned to ${name ?? 'someone else'}. Take it over to run it.`, { details: { assigneeId: item.assigneeId, assigneeName: name } })
   }
-  if (input.source === 'person') {
-    const rate = personRateDecision(await personRunsLastHour(tx, input.requestedBy, nowMs), nowMs, env.config.personRunsPerHour)
-    if (!rate.allowed) {
-      refusedAt(env, tx.orgId, 'person_rate')
-      throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
-    }
-  }
-  const activeCount = await activeRuns(tx)
-  if (activeCount >= env.config.activePerOrg) {
-    refusedAt(env, tx.orgId, 'active_runs')
-    throw new ApiError('quota_exceeded', "The organisation has as many cloud runs going as it may: wait for one to end, or stop one.", {
-      details: { limitKey: CLOUD_RUN_ACTIVE_LIMIT_KEY, limit: env.config.activePerOrg, used: activeCount },
-    })
-  }
-  const spend = dailyCostDecision(await runSpendToday(tx, nowMs), budget, env.config.orgDailyBudgetUsd, nowMs)
-  if (!spend.allowed) {
-    refusedAt(env, tx.orgId, 'daily_budget')
-    throw new ApiError('quota_exceeded', "The organisation's cloud runs reached today's budget.", {
-      details: { limitKey: CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
-    })
-  }
+  await checkRunLimits(env, tx, { source: input.source, requestedBy: input.requestedBy, budget, nowMs })
 
   // The claim: an unassigned item is the person's from now; a take-over reassigns it and tells the previous assignee.
   const work = input.work ?? env.work
@@ -292,19 +338,17 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   try {
     await tx.named('handoff.runs.insert')`
       insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, base_branch, requested_by, source, automation_run_id,
-                                  budget_usd, mode, open_pull_request, forced_waits, status, created_at, updated_at)
+                                  budget_usd, mode, open_pull_request, forced_waits, enabled_source_slugs, status, created_at, updated_at)
       values (${id}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${input.workspaceId}, ${repository.id}, ${input.baseBranch ?? null}, ${input.requestedBy},
               ${input.source}, ${input.automationRunId ?? null}, ${budget}, ${input.mode ?? 'code'}, ${input.openPullRequest ?? true},
-              ${textArray(forced)}::text[], 'queued', ${at}, ${at})`
+              ${textArray(forced)}::text[], ${slugs}::text[], 'queued', ${at}, ${at})`
   } catch (err) {
     // The partial unique index (one run not final per item). The item's lock above orders requests, so only a run
     // inserted outside this function gets here.
     if (sqlState(err) === '23505') throw new ApiError('run_active', 'This item has a cloud run that has not ended.')
     throw err
   }
-  await IN_TX.enqueue({ kind: DISPATCH_JOB, payload: { runId: id }, dedupeKey: `handoff:${id}`, maxAttempts: DISPATCH_MAX_ATTEMPTS }, tx)
-  const deadline = nowMs + env.startTimeoutSeconds * 1000 + WATCHDOG_GRACE_MS
-  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId: id, deadline }, dedupeKey: `handoff-watchdog:${id}`, maxAttempts: 3, runAt: new Date(deadline) }, tx)
+  await enqueueRunJobs(env, tx, id, nowMs)
   const run = await readRun(tx, id)
   if (!run) throw new Error('work_item_runs: the insert returned no row')
   const actor = input.source === 'person' ? { type: 'user' as const, id: input.requestedBy } : { type: 'system' as const, id: 'automation' }
@@ -329,7 +373,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
         actor,
         target: { type: 'work_item', id: item.id },
         outcome: 'success',
-        details: { runId: run.id, item: itemKeyOf(run), previousAssigneeId: item.assigneeId },
+        details: { runId: run.id, item: keyOf(item), previousAssigneeId: item.assigneeId },
         ...meta,
       },
       tx,
@@ -349,6 +393,68 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   return run
 }
 
+export interface CreateCloudTaskInput {
+  projectId: string
+  /** The task (1 to `CLOUD_TASK_PROMPT_MAX` characters); its first line is the run's and the thread's title. */
+  prompt: string
+  workspaceId: string
+  repositoryId: string
+  baseBranch?: string
+  budgetUsd?: number
+  mode?: CloudRunMode
+  openPullRequest?: boolean
+  /** The person the automation runs as. */
+  requestedBy: string
+  automationRunId?: string
+  enabledSourceSlugs?: readonly string[]
+}
+
+/**
+ * A cloud task's run (`startCloudTask` without a work item, SAG-04) in `tx`: the kill switch, the budget, the workspace
+ * (404, 403 as step 4), the repository (one of the workspace's, connected to the project), the active runs and the
+ * day's budget under the hand-off lock; then the run `queued` with no item (its prompt kept in `task_prompt` until the
+ * thread has it), the dispatch and watchdog jobs and `work_item.cloud_run_requested` (no target: there is no item).
+ */
+export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: CreateCloudTaskInput): Promise<RunRow> {
+  if (!env.flagEnabled('specs.run_in_cloud', { orgId: tx.orgId, userId: input.requestedBy })) {
+    throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.run_in_cloud' } })
+  }
+  const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+  if (!prompt || prompt.length > CLOUD_TASK_PROMPT_MAX) throw invalid('prompt', `must be 1 to ${CLOUD_TASK_PROMPT_MAX} characters`)
+  const budget = runBudget(env, input.budgetUsd)
+  const slugs = sourceSlugs(input.enabledSourceSlugs)
+  await checkWorkspace(tx, input.workspaceId, input.requestedBy)
+  const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: input.projectId })
+  if (!repository) throw invalid('repositoryId', "must be one of the workspace's repositories that is connected to the project")
+
+  const nowMs = env.now()
+  await lockOrgHandoff(tx)
+  await checkRunLimits(env, tx, { source: 'automation', requestedBy: input.requestedBy, budget, nowMs })
+  const id = Bun.randomUUIDv7()
+  const at = new Date(nowMs)
+  await tx.named('handoff.runs.insert_task')`
+    insert into work_item_runs (id, org_id, project_id, work_item_id, task_title, task_prompt, enabled_source_slugs, workspace_id, repository_id, base_branch,
+                                requested_by, source, automation_run_id, budget_usd, mode, open_pull_request, status, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${input.projectId}, null, ${cloudTaskThreadTitle(prompt)}, ${prompt}, ${slugs}::text[], ${input.workspaceId}, ${repository.id},
+            ${input.baseBranch ?? null}, ${input.requestedBy}, 'automation', ${input.automationRunId ?? null}, ${budget}, ${input.mode ?? 'code'},
+            ${input.openPullRequest ?? true}, 'queued', ${at}, ${at})`
+  await enqueueRunJobs(env, tx, id, nowMs)
+  const run = await readRun(tx, id)
+  if (!run) throw new Error('work_item_runs: the insert returned no row')
+  await env.audit.record(
+    {
+      action: 'work_item.cloud_run_requested',
+      orgId: tx.orgId,
+      actor: { type: 'system', id: 'automation' },
+      outcome: 'success',
+      details: { ...runAuditDetails(run), workspaceId: run.workspaceId, repositoryId: run.repositoryId, budgetUsd: run.budgetUsd, mode: run.mode },
+    },
+    tx,
+  )
+  env.logger.info('Cloud run requested', { event: 'handoff.run_requested', run_id: run.id, org_id: run.orgId, item: null, task: true, workspace_id: run.workspaceId, source: run.source, budget_usd: run.budgetUsd })
+  return run
+}
+
 function runActive(run: RunRow): ApiError {
   const who = run.requestedBy ? (run.requestedByName ?? 'someone') : 'Deleted user'
   return new ApiError('run_active', `This item has a cloud run that has not ended (started by ${who}).`, {
@@ -363,7 +469,7 @@ export interface FinishInput {
   errorCode?: string | null
   /** The runner's message or the thread's text: masked and cut here. */
   errorMessage?: string | null
-  /** For a run that never started: say on the item why (as the run, acting for the person who asked). */
+  /** Say on the item why (as the run, acting for the person who asked): it did not start, or (once started) it failed. */
   commentOnItem?: boolean
 }
 
@@ -376,7 +482,7 @@ export async function finishRun(env: HandoffEnv, tx: OrgTx, run: RunRow, f: Fini
   const message = runText(f.errorMessage)
   await tx.named('handoff.runs.finish')`
     update work_item_runs set status = ${f.status}, error_code = coalesce(${f.errorCode ?? null}, error_code),
-      error_message = coalesce(${message}, error_message), finished_at = ${at}, updated_at = ${at}
+      error_message = coalesce(${message}, error_message), task_prompt = null, finished_at = ${at}, updated_at = ${at}
     where id = ${run.id} and org_id = ${tx.orgId}`
   const row = await readRun(tx, run.id)
   if (!row) throw new Error('work_item_runs: the finished run is gone')
@@ -385,16 +491,17 @@ export async function finishRun(env: HandoffEnv, tx: OrgTx, run: RunRow, f: Fini
       action: 'work_item.cloud_run_finished',
       orgId: tx.orgId,
       actor: { type: 'system', id: HANDOFF_SERVICE },
-      target: { type: 'work_item', id: row.workItemId },
+      ...runTarget(row),
       outcome: 'success',
       details: runAuditDetails(row, { durationMs: Math.max(0, at.getTime() - row.createdAt.getTime()) }),
     },
     tx,
   )
   const actor = runActor(row)
-  if (f.commentOnItem && actor) {
+  if (f.commentOnItem && actor && row.workItemId) {
     const why = (row.errorCode && NOT_STARTED_WORDS[row.errorCode]) || message || 'the runner refused it'
-    const body = runText(`The cloud run ${f.status === 'refused' ? 'was refused' : 'did not start'}: ${why}${/[.!?]$/.test(why) ? '' : '.'}`) as string
+    const what = f.status === 'refused' ? 'was refused' : row.startedAt ? 'failed' : 'did not start'
+    const body = runText(`The cloud run ${what}: ${why}${/[.!?]$/.test(why) ? '' : '.'}`) as string
     try {
       await addComment(tx, env.work, actor, row.workItemId, { body })
     } catch (err) {
@@ -473,7 +580,7 @@ export async function stopCloudRun(env: HandoffEnv, tx: OrgTx, runId: string, by
       action: 'work_item.cloud_run_stopped',
       orgId: tx.orgId,
       actor: { type: 'user', id: by.userId },
-      target: { type: 'work_item', id: row.workItemId },
+      ...runTarget(row),
       outcome: 'success',
       details: runAuditDetails(row),
       requestId: by.meta?.requestId ?? null,

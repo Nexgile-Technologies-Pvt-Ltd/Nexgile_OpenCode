@@ -14,6 +14,7 @@ import type { LoadedSkill } from '@nexgile/shared/skills/types'
 import type { SkillScanProgressEvent } from '@nexgile/shared/skills/skill-scan'
 import type { SpecSyncFilesResult, SpecTaskStoppedEvent } from '@nexgile/spec-model/types'
 import type { SpecAgentJobResult } from '@nexgile/spec-model/agent-jobs'
+import type { SpecAgentChatEvent } from '@nexgile/shared/specs/agent-chat-runner'
 import type { LoadedPlugin } from '@nexgile/shared/plugins/types'
 import type { ClaudeCodeSyncStatus } from '@nexgile/shared/claude-code-sync/types'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
@@ -77,10 +78,16 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.specs.TASK_STOPPED]: [workspaceId: string, event: SpecTaskStoppedEvent]
   // SAG-01: an agent job's turn ended (only to the specs-agent connection that started it)
   [RPC_CHANNELS.specs.AGENT_JOB_FINISHED]: [workspaceId: string, result: SpecAgentJobResult]
+  // SAG-09: an Ask the agent turn's text and end (only to the specs-agent connection that started it)
+  [RPC_CHANNELS.specs.AGENT_CHAT_EVENT]: [workspaceId: string, event: SpecAgentChatEvent]
   // Steering files changed (the client refetches with its own working directory)
   [RPC_CHANNELS.steering.CHANGED]: [workspaceId: string]
   // The organization's managed settings changed (issue #79)
   [RPC_CHANNELS.managedSettings.CHANGED]: [state: ManagedSettingsState]
+  /** HND-03: a workspace's Nexgile Cloud status changed (null: the cloud account itself, so every workspace) */
+  [RPC_CHANNELS.cloudSpecs.CHANGED]: [workspaceId: string | null]
+  /** HND-03: a work item changed (its key), or the workspace's list (null) */
+  [RPC_CHANNELS.workItems.CHANGED]: [workspaceId: string, key: string | null]
   [RPC_CHANNELS.browserSettings.CHANGED]: [state: BrowserSettingsState]
   [RPC_CHANNELS.claudeCodeSync.CHANGED]: [workspaceId: string, status: ClaudeCodeSyncStatus]
   [RPC_CHANNELS.projects.CHANGED]: [workspaceId: string, projects: LoadedProject[]]

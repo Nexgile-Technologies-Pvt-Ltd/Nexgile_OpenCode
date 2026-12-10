@@ -101,6 +101,8 @@ export const STATUS_KEYS: Readonly<Record<AgentJobStatus, string>> = {
 export const KIND_KEYS: Readonly<Record<string, string>> = {
   draft: 'specs.agent.panel.kindDraft',
   refine: 'specs.agent.panel.kindRefine',
+  // SAG-08: an analysis is a job of its document too (its rewrites are the run's suggestions)
+  analyze_requirements: 'specs.agent.panel.kindAnalyze',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {
@@ -144,7 +146,8 @@ export function canCancel(job: Pick<AgentJob, 'status' | 'requestedBy'>, userId:
 
 /** The pending suggestions an agent job made (its `agentRunId`). */
 export function suggestionsOfRun(pending: readonly Suggestion[], jobId: string): Suggestion[] {
-  return pending.filter(s => s.status === 'pending' && s.source === 'agent' && s.sourceRef.agentRunId === jobId)
+  // a job an automation started suggests as the automation (SAG-04), with its run kept
+  return pending.filter(s => s.status === 'pending' && (s.source === 'agent' || s.source === 'automation') && s.sourceRef.agentRunId === jobId)
 }
 
 // ── a refused request ───────────────────────────────────────────────────────

@@ -98,17 +98,17 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewS
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <>
           <div className="flex flex-wrap gap-3" role="group" aria-label={t('specs.project.filter.label')}>
-            <label className="flex items-center gap-2 text-label-sm">
+            <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
               <span className="font-medium">{t('specs.project.filter.type')}</span>
-              <select value={type} onChange={event => setType(event.target.value as TypeFilter)} className="h-8 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="type">
+              <select value={type} onChange={event => setType(event.target.value as TypeFilter)} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="type">
                 <option value="all">{t('specs.project.filter.all')}</option>
                 <option value="feature">{t(TYPE_KEYS.feature)}</option>
                 <option value="bugfix">{t(TYPE_KEYS.bugfix)}</option>
               </select>
             </label>
-            <label className="flex items-center gap-2 text-label-sm">
+            <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
               <span className="font-medium">{t('specs.project.filter.phase')}</span>
-              <select value={phase} onChange={event => setPhase(event.target.value as PhaseFilter | 'all')} className="h-8 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="phase">
+              <select value={phase} onChange={event => setPhase(event.target.value as PhaseFilter | 'all')} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="phase">
                 <option value="all">{t('specs.project.filter.all')}</option>
                 {choices.map(choice => <option key={choice} value={choice}>{t(PHASE_FILTER_KEYS[choice])}</option>)}
               </select>

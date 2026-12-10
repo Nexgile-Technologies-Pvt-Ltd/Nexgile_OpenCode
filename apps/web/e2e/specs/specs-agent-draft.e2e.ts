@@ -432,6 +432,66 @@ test.describe('agent drafting with runner containers', () => {
     const answers = realModel.proxy.responses
     console.log(`[sag-01] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts(drafted)}; refine ${facts(refined)}; poisoned ${facts(poisoned)}; ${answers.length} model requests (${answers.filter(a => a.status !== 200).length} not 200), ${realModel.proxy.toolCalls().length} tool calls (${[...new Set(realModel.proxy.toolCalls().map(c => c.name))].join(', ') || 'none'}); accepted draft ${accepted.length} characters`)
   })
+
+  /**
+   * SAG-07 with a real model: Draft with agent on a design document gets passages of the indexed repository's code.
+   * The project's agent workspace is made by a first design draft and indexes `hello-world`; once its
+   * index is Ready, the design draft's prompt holds `greet` from `src/greet.ts` in an `<untrusted_code>` tag, and the
+   * model's design becomes suggestions only. Prints one `[sag-07]` line (snippets, tokens, time) for the issue.
+   */
+  test('a real model: Draft the design with passages of the indexed repository\'s code', async ({ browser, specsTeam, realModel, fakeGithub }) => {
+    test.setTimeout(900_000)
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    await shareConnection(team, realModel)
+    const installed = await fakeGithub.installApp(team.org, { repositories: ['hello-world'] })
+    const repository = installed.repositories[0]!.fullName
+    const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'CI')
+    await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: target.project.id }, body: { gitRepositoryId: installed.repositories[0]!.id } })
+    const spec = await createSpec(team, target.project.id, { name: 'Greeting', type: 'feature' })
+    const docOf = (kind: string) => spec.documents.find(d => d.kind === kind)!.id
+    await seedDocument(team, docOf('requirements'), ['# Requirements Document', '', '## Greet a person by name', '', 'The greet function says hello to a name; an empty or blank name greets the world.', ''].join('\n'))
+    await seedDocument(team, docOf('design'), ['# Design Document', '', '## Overview', '', 'How greet builds its greeting.', '', '## Greet function', '', 'To be written.', ''].join('\n'))
+    const finalOf = async (jobId: string) => {
+      let job!: AgentJob
+      await expect.poll(async () => {
+        job = (await clientOf(team).call('specs.agentJobs.get', { params: { orgId: team.orgId, jobId } })).job
+        return job.finishedAt !== null
+      }, { message: `job ${jobId} ends`, timeout: 600_000, intervals: [2_000] }).toBe(true)
+      return job
+    }
+    const facts = (job: AgentJob) => `${job.kind} ${job.target} ${job.status}${job.errorCode ? ` (${job.errorCode})` : ''}, ${job.suggestionCount} suggestions, ${job.inputTokens ?? '?'} in / ${job.outputTokens ?? '?'} out tokens, ${job.startedAt && job.finishedAt ? Date.parse(job.finishedAt) - Date.parse(job.startedAt) : '?'} ms`
+    const create = (doc: 'design') =>
+      clientOf(team, team.people[EDITOR]).call('specs.agentJobs.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { kind: 'draft', target: doc, specId: spec.id } })
+
+    // The design comes after the requirements are approved
+    const approvals = await clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId: spec.id } })
+    await clientOf(team).call('specs.phases.approve', { params: { orgId: team.orgId, specId: spec.id, phase: 'requirements' }, body: { revision: approvals.phases[0]!.revision! } })
+    // The first job makes the project's agent workspace, which checks out and indexes the repository meanwhile
+    const warm = await finalOf((await create('design')).job.id)
+    expect(warm, facts(warm)).toMatchObject({ status: 'succeeded' })
+    const agentWorkspace = (await clientOf(team).call('workspaces.list', { params: { orgId: team.orgId }, query: { kind: 'specs_agent' } })).items[0]
+    expect(agentWorkspace, 'the project\'s agent workspace').toBeDefined()
+    await expect.poll(async () => {
+      const index = await clientOf(team).call('workspaces.codeIndex.get', { params: { orgId: team.orgId, workspaceId: agentWorkspace!.id } })
+      return index.repositories.find(r => r.fullName === repository)?.state ?? 'none'
+    }, { message: 'the agent workspace indexed the repository', timeout: 300_000, intervals: [3_000] }).toBe('ready')
+
+    // The design draft's prompt carries passages of the indexed code, as data
+    const before = realModel.proxy.requests.length
+    const designed = await finalOf((await create('design')).job.id)
+    expect(designed, facts(designed)).toMatchObject({ status: 'succeeded' })
+    const prompts = realModel.proxy.requests.slice(before).map(r => lastUserText(r.body)).filter(t => t.includes('# Specs agent job'))
+    expect(prompts.length, 'the design job\'s prompt reached the model').toBeGreaterThan(0)
+    const snippets = [...prompts[0]!.matchAll(/<untrusted_code repository="([^"]*)" path="([^"]*)" lines="(\d+-\d+)">/g)].map(m => ({ repository: m[1]!, path: m[2]!, lines: m[3]! }))
+    expect(snippets.length, 'passages of the code in the prompt').toBeGreaterThan(0)
+    expect(snippets.map(x => `${x.repository}/${x.path}`)).toContain(`${repository}/src/greet.ts`)
+    expect(prompts[0]).toContain('export function greet(name: string): string')
+    // suggestions only: nothing accepted without a person
+    const suggestions = (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId: docOf('design') }, query: {} })).items
+    expect(suggestions.length, 'the design becomes suggestions').toBeGreaterThan(0)
+    expect(suggestions.filter(x => x.status !== 'pending')).toEqual([])
+    console.log(`[sag-07] real model ${realModel.provider} ${realModel.upstreamModel}: warm-up ${facts(warm)}; design ${facts(designed)}; ${snippets.length} snippets in the prompt (${snippets.map(x => `${x.path}:${x.lines}`).join(', ')}); ${suggestions.length} suggestions, all pending; design cites greet: ${suggestions.some(x => /greet/i.test(x.afterText))}`)
+  })
 })
 
 test('a Viewer, a Commenter and anyone in Viewing mode see no agent button; the route refuses the Viewer and the Commenter with 403', async ({ browser, specsTeam }) => {

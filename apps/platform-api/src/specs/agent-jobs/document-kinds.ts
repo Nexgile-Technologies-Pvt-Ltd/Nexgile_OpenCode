@@ -9,7 +9,7 @@
  * text), 422 `document_too_large` (no selection and the stored Markdown is longer than the agent can return).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_JOB_LIMITS, type AgentJobTarget } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobTarget } from '@nexgile/platform-client'
 import {
   buildSpecAgentJobPrompt,
   canWritePhase,
@@ -18,8 +18,10 @@ import {
   gateBlockReason,
   isPhaseApproved,
   parseWorkflowState,
+  type SpecAgentCodeSnippet,
   type SpecAgentDocument,
   type SpecAgentJobKind,
+  type SpecAgentKnowledgeSnippet,
   type SpecAgentJobPromptInput,
   type SpecDocKind,
   type SpecType,
@@ -28,27 +30,34 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { ApiError } from '../../http/errors.ts'
 import { authorizeSpecs } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
-import { placeHunk, planSuggestions, type SelectionQuote } from './block-diff.ts'
+import { placeHunk, planSuggestions, type SelectionQuote, type SuggestionPlan } from './block-diff.ts'
 import { codeQueryOf } from './code-query.ts'
 import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
 import type { AgentJobRow } from './store.ts'
+import type { SpecAgentJobResult } from '@nexgile/spec-model'
 
 const SPEC_TARGETS: readonly SpecDocKind[] = ['requirements', 'bugfix', 'design', 'tasks']
 const STEERING_NAMES = { 'steering-product': 'product', 'steering-tech': 'tech', 'steering-structure': 'structure' } as const
 
 const steeringName = (t: AgentJobTarget): 'product' | 'tech' | 'structure' | null => (t in STEERING_NAMES ? STEERING_NAMES[t as keyof typeof STEERING_NAMES] : null)
 
-/** The target is gone or changed kind between the request and the dispatch: the job ends `failed` with `target_gone`. */
+/**
+ * The target is gone or changed kind between the request and the dispatch: the job ends `failed` with `target_gone`
+ * (or `code`: SAG-08's `no_repository` when the project lost its repository).
+ */
 export class AgentJobTargetGone extends Error {
-  constructor(readonly detail: string) {
+  constructor(
+    readonly detail: string,
+    readonly code: AgentJobErrorCode = 'target_gone',
+  ) {
     super(`agent job target gone: ${detail}`)
     this.name = 'AgentJobTargetGone'
   }
 }
 
-const invalidTarget = (reason: string, message: string) => new ApiError('invalid_target', message, { details: { reason } })
+export const invalidTarget = (reason: string, message: string) => new ApiError('invalid_target', message, { details: { reason } })
 
-interface TargetDocument {
+export interface TargetDocument {
   id: string
   projectId: string
   specId: string | null
@@ -60,7 +69,7 @@ interface TargetDocument {
   lock: string
 }
 
-interface SpecInfo {
+export interface SpecInfo {
   id: string
   projectId: string
   title: string
@@ -71,13 +80,13 @@ interface SpecInfo {
 const DOC_COLUMNS = (tx: OrgTx) => tx.fragment`
   d.id, d.project_id as "projectId", d.spec_id as "specId", d.kind, d.name, d.title, d.markdown, d.revision::float8 as revision, d.lock`
 
-async function readSpec(tx: OrgTx, projectId: string, specId: string): Promise<SpecInfo | null> {
+export async function readSpec(tx: OrgTx, projectId: string, specId: string): Promise<SpecInfo | null> {
   const rows = await tx.named('specs.agent_jobs.spec')<SpecInfo>`
     select id, project_id as "projectId", title, type, workflow from specs where org_id = ${tx.orgId} and id = ${specId} and project_id = ${projectId} and deleted_at is null`
   return rows[0] ?? null
 }
 
-async function readSpecDocument(tx: OrgTx, specId: string, kind: SpecDocKind): Promise<TargetDocument | null> {
+export async function readSpecDocument(tx: OrgTx, specId: string, kind: SpecDocKind): Promise<TargetDocument | null> {
   const rows = await tx.named('specs.agent_jobs.spec_document')<TargetDocument>`
     select ${DOC_COLUMNS(tx)} from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.kind = ${kind} and d.deleted_at is null`
   return rows[0] ?? null
@@ -91,7 +100,7 @@ async function readSteeringDocument(tx: OrgTx, projectId: string, documentId: st
 }
 
 /** The documents of the prompt: every live document of the spec (approved ones marked), or the project's steering set. */
-async function promptDocuments(tx: OrgTx, job: AgentJobRow, spec: SpecInfo | null): Promise<SpecAgentDocument[]> {
+export async function promptDocuments(tx: OrgTx, job: AgentJobRow, spec: SpecInfo | null): Promise<SpecAgentDocument[]> {
   if (spec) {
     const state = parseWorkflowState(spec.workflow)
     const rows = await tx.named('specs.agent_jobs.spec_documents')<TargetDocument>`
@@ -124,6 +133,8 @@ interface DocumentJobContext {
 function documentKind(kind: SpecAgentJobKind): AgentJobKind {
   return {
     kind,
+    // SAG-04: an automation may refine a document; drafting one stays a person's choice
+    automatable: kind === 'refine',
 
     async authorize(tx, actor, input: CreateAgentJobInput, env) {
       if (!input.target) throw invalid('body.target', 'is required')
@@ -195,10 +206,17 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       }
       const prompt = buildSpecAgentJobPrompt(input)
       const context: DocumentJobContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, selection: job.selection }
+      const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
+        buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
+      // SAG-02: the project's knowledge, as the person who asked (the spec's introduction is its first document)
+      const knowledgeSearch = job.requestedBy
+        ? { projectId: job.projectId, viewerId: job.requestedBy, specName: input.specName, title: doc.title, intro: (steering ? doc : documents[0])?.markdown ?? '', ...(job.instruction ? { instruction: job.instruction } : {}), documentId: doc.id }
+        : undefined
+      const plan = { prompt, context, render, ...(knowledgeSearch ? { knowledgeSearch } : {}) }
       // SAG-07: a design document gets passages of the project's code (the spec's name and the document's headings)
-      if (job.target !== 'design' || !ctx.repositoryAvailable) return { prompt, context }
+      if (job.target !== 'design' || !ctx.repositoryAvailable) return plan
       const query = codeQueryOf(input.specName, documents)
-      return query ? { prompt, context, codeSearch: { query, render: (codeSnippets) => buildSpecAgentJobPrompt({ ...input, codeSnippets }) } } : { prompt, context }
+      return query ? { ...plan, codeSearch: { query, render: (codeSnippets) => render({ codeSnippets }) } } : plan
     },
 
     async onResult(env: AgentJobsEnv, job, result, raw) {
@@ -207,52 +225,91 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
       const plan = planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) })
       if (plan.suggestions.length === 0) return { suggestionCount: 0, skippedCount: plan.skipped }
-      if (!job.requestedBy) return { error: 'target_gone', detail: 'requester_deleted' }
-      const max = Math.min(env.suggestions.maxPending ?? 500, 500)
-      const pending = await env.db.withOrg(
-        job.orgId,
-        async (tx) =>
-          (
-            await tx.named('specs.agent_jobs.pending_count')<{ n: number }>`
-              select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${context.documentId} and status = 'pending'`
-          )[0]?.n ?? 0,
-        { name: 'specs.agent_jobs.pending_count' },
-      )
-      if (pending + plan.suggestions.length > max) return { error: 'too_many_pending', detail: `pending:${pending}` }
-      const actor: SuggestionActor = {
-        userId: job.requestedBy,
-        source: 'agent',
-        sourceRef: `agent-job:${job.id}`,
-        sourceDetails: { agentRunId: job.id, ...(result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}) },
-      }
-      const own = new Set<string>()
-      let made = 0
-      let skipped = plan.skipped
-      for (let i = 0; i < plan.suggestions.length; i++) {
-        const planned = plan.suggestions[i]!
-        try {
-          const out = await createBlockSuggestion(env.suggestions, actor, job.orgId, context.documentId, {
-            place: (doc) => {
-              const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
-              return at ? { ...at, markdown: planned.markdown } : null
-            },
-          })
-          if ('row' in out) {
-            own.add(out.row.id)
-            made++
-          } else skipped++
-        } catch (err) {
-          const code = err instanceof ApiError ? err.code : null
-          const rest = plan.suggestions.length - i
-          if (code === 'limit_reached' || code === 'suggestions_paused') return { suggestionCount: made, skippedCount: skipped + rest }
-          if (code === 'feature_disabled') return { error: 'feature_disabled', status: 'canceled', suggestionCount: made, skippedCount: skipped + rest }
-          if (code === 'not_found') return { error: 'target_gone', detail: 'document_deleted', suggestionCount: made, skippedCount: skipped + rest }
-          throw err
-        }
-      }
-      return { suggestionCount: made, skippedCount: skipped } satisfies AgentJobOutcome
+      return (await writeBlockSuggestions(env, job, result, context.documentId, plan)).outcome
     },
   }
+}
+
+/** SAG-04: the name of the automation that started a job, for its suggestions' badge (none once it was deleted). */
+async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: string): Promise<{ automationName?: string }> {
+  const rows = await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.agent_jobs.automation_name')<{ name: string }>`select name from automations where org_id = ${tx.orgId} and id = ${automationId}`,
+    { name: 'specs.agent_jobs.automation_name' },
+  )
+  const name = rows[0]?.name
+  return name ? { automationName: name.slice(0, 200) } : {}
+}
+
+/**
+ * SAG-01 step 6: the planned whole-block suggestions written into the live document as the agent's (actor: the person
+ * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
+ * `automation:<id>`, with the job's run kept), within the document's pending cap. `ids[i]` is the record of the
+ * plan's i-th suggestion, or null when it was skipped (the text changed while the agent worked, or SPC-15 could not
+ * place it). SAG-08's analysis writes its EARS rewrites through it too.
+ */
+export async function writeBlockSuggestions(
+  env: AgentJobsEnv,
+  job: AgentJobRow,
+  result: Pick<SpecAgentJobResult, 'usage'>,
+  documentId: string,
+  plan: SuggestionPlan,
+  /** SAG-06: another actor than the agent's (a drift check's suggestions are the `automation` source's). */
+  as?: SuggestionActor,
+): Promise<{ outcome: AgentJobOutcome; ids: Array<string | null> }> {
+  const ids: Array<string | null> = plan.suggestions.map(() => null)
+  if (plan.suggestions.length === 0) return { outcome: { suggestionCount: 0, skippedCount: plan.skipped }, ids }
+  if (!job.requestedBy) return { outcome: { error: 'target_gone', detail: 'requester_deleted' }, ids }
+  const max = Math.min(env.suggestions.maxPending ?? 500, 500)
+  const pending = await env.db.withOrg(
+    job.orgId,
+    async (tx) =>
+      (
+        await tx.named('specs.agent_jobs.pending_count')<{ n: number }>`
+          select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'`
+      )[0]?.n ?? 0,
+    { name: 'specs.agent_jobs.pending_count' },
+  )
+  if (pending + plan.suggestions.length > max) return { outcome: { error: 'too_many_pending', detail: `pending:${pending}` }, ids }
+  const model = result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}
+  const actor: SuggestionActor = as ??
+    (job.automationId
+      ? {
+          // SAG-04: a job an automation started suggests as that automation, for the person it runs as ("Automation
+          // <name>" by <person>), and `automation:<id>` keeps its own work from starting it again (the loop guard)
+          userId: job.requestedBy,
+          source: 'automation',
+          sourceRef: `automation:${job.automationId}`,
+          sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId)), agentRunId: job.id, ...model },
+        }
+      : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
+  const own = new Set<string>()
+  let made = 0
+  let skipped = plan.skipped
+  for (let i = 0; i < plan.suggestions.length; i++) {
+    const planned = plan.suggestions[i]!
+    try {
+      const out = await createBlockSuggestion(env.suggestions, actor, job.orgId, documentId, {
+        place: (doc) => {
+          const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
+          return at ? { ...at, markdown: planned.markdown } : null
+        },
+      })
+      if ('row' in out) {
+        own.add(out.row.id)
+        ids[i] = out.row.id
+        made++
+      } else skipped++
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : null
+      const rest = plan.suggestions.length - i
+      if (code === 'limit_reached' || code === 'suggestions_paused') return { outcome: { suggestionCount: made, skippedCount: skipped + rest }, ids }
+      if (code === 'feature_disabled') return { outcome: { error: 'feature_disabled', status: 'canceled', suggestionCount: made, skippedCount: skipped + rest }, ids }
+      if (code === 'not_found') return { outcome: { error: 'target_gone', detail: 'document_deleted', suggestionCount: made, skippedCount: skipped + rest }, ids }
+      throw err
+    }
+  }
+  return { outcome: { suggestionCount: made, skippedCount: skipped }, ids }
 }
 
 export const draftKind = documentKind('draft')

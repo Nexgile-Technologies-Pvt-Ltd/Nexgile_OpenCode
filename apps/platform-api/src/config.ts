@@ -21,6 +21,7 @@ import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { parseCidr } from './http/safe-fetch.ts'
+import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
@@ -33,6 +34,46 @@ export const DEFAULT_OIDC_ISSUER = 'https://accounts.nexgile.com'
 
 export const NEXGILE_ENVS = ['development', 'test', 'staging', 'production'] as const
 export type NexgileEnv = (typeof NEXGILE_ENVS)[number]
+
+/** The clouds of D2 (PLT-19), and `local` for development and test. */
+export const NEXGILE_CLOUDS = ['aws', 'gcp', 'azure', 'oci', 'local'] as const
+export type NexgileCloud = (typeof NEXGILE_CLOUDS)[number]
+
+/** What `NEXGILE_CLOUD` fills when a setting is not set. */
+export interface CloudDefaults {
+  /** RUNNER_PROVIDER */
+  runnerProvider: string
+  /** RUNNER_K8S_RUNTIME_CLASS (null: none) */
+  runtimeClass: string | null
+  /** OBJECT_STORAGE_DRIVER */
+  storageDriver: string
+  /** PLATFORM_KEY_PROVIDER */
+  keyProvider: string
+}
+
+/**
+ * D2's table (the owner's decision record of 2026-12-03 on #378; ADR 0002). OCI's storage is `s3` against OCI's S3
+ * Compatibility API; GKE Sandbox's runtime class name is confirmed by OPS-11 when the GCP folder is applied.
+ */
+export const CLOUD_DEFAULTS: Readonly<Record<NexgileCloud, CloudDefaults>> = {
+  aws: { runnerProvider: 'kubernetes', runtimeClass: 'isolated-sandbox', storageDriver: 's3', keyProvider: 'aws-kms' },
+  gcp: { runnerProvider: 'kubernetes', runtimeClass: 'microvm', storageDriver: 'gcs', keyProvider: 'gcp-kms' },
+  azure: { runnerProvider: 'kubernetes', runtimeClass: 'kata-vm-isolation', storageDriver: 'azure-blob', keyProvider: 'azure-key-vault' },
+  oci: { runnerProvider: 'kubernetes', runtimeClass: 'kata', storageDriver: 's3', keyProvider: 'oci-vault' },
+  local: { runnerProvider: 'docker', runtimeClass: null, storageDriver: 's3', keyProvider: 'local' },
+}
+
+/** Providers the table names that are not built yet, with the issue that builds each (named in startup errors). */
+export const PENDING_PROVIDERS: Readonly<Record<string, string>> = {
+  kubernetes: 'OPS-11 #437',
+  'aws-kms': 'PLT-20 #569',
+  'gcp-kms': 'PLT-20 #569',
+  'azure-key-vault': 'PLT-20 #569',
+  'oci-vault': 'PLT-20 #569',
+}
+
+/** A Kubernetes object name (RFC 1123 label): lower-case letters, digits and `-`, at most 63. */
+const K8S_NAME = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/
 
 export const LOG_LEVELS = ['debug', 'info', 'warn', 'error', 'fatal'] as const
 export type LogLevel = (typeof LOG_LEVELS)[number]
@@ -86,6 +127,11 @@ export interface InternalTlsConfig {
 
 export interface PlatformConfig {
   env: NexgileEnv
+  /**
+   * NEXGILE_CLOUD (PLT-19, D2): the cloud this deployment runs on. It only fills defaults (`CLOUD_DEFAULTS`); a setting
+   * that is set always wins. Required in staging and production, where `local` is refused; null when unset.
+   */
+  cloud: NexgileCloud | null
   /** Git SHA from NEXGILE_VERSION, `dev` when unset. */
   version: string
   roles: ReadonlySet<PlatformRole>
@@ -149,10 +195,17 @@ export interface PlatformConfig {
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
+  drift: DriftConfig
+  /** Feedback and themes (SAG-05 step 10). */
+  feedback: FeedbackConfig
+  /** Cloud automations (SAG-04): limits and the platform operator's switch. */
+  automations: AutomationsConfig
   /** Run in cloud (HND-02 step 10): budgets and the organisation's limits of work item cloud runs. */
   handoff: HandoffConfig
   /** Retention of document versions (SPC-06 step 5). */
   specsVersions: SpecsVersionsConfig
+  /** Knowledge files (SAG-02 steps 4 and 5): limits and where files are converted (src/knowledge/config.ts). */
+  knowledge: KnowledgeConfig
   /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
   gateway: GatewayConfig
   /** Email (PLT-12, docs/cloud/notifications.md): the provider, the sender and the sending limit. */
@@ -379,6 +432,16 @@ export interface RunnersConfig {
    */
   tlsCaFile: string | null
   /**
+   * RUNNER_K8S_RUNTIME_CLASS (PLT-19, D2): the Kubernetes runtime class of runner pods, for OPS-11's `kubernetes`
+   * provider (a microVM per pod). `NEXGILE_CLOUD` fills it; null on `local` and when neither is set.
+   */
+  runtimeClass: string | null
+  /**
+   * A runner provider `NEXGILE_CLOUD` names that is not built yet (`kubernetes` until OPS-11 #437): the provider stays
+   * null, as before PLT-19, and the startup line says what is pending.
+   */
+  pendingProvider: string | null
+  /**
    * RUNNER_EGRESS_PRIVATE_ALLOW: staging only, comma-separated `host:port` of OPS-08's fake model, passed as
    * `NEXGILE_EGRESS_PRIVATE_ALLOW` to the test organisations' runners only (RUN-09 step 3); refused in production.
    */
@@ -536,6 +599,42 @@ export interface SpecsAgentConfig {
   orgConcurrentJobs: number
   /** SPECS_AGENT_PERSON_JOBS_PER_HOUR: jobs one person starts in an hour. Default 30. */
   personJobsPerHour: number
+  /**
+   * SPECS_AGENT_MCP_URL: the Specs MCP address an Ask the agent turn's runner session calls (SAG-09 step 4). Default
+   * `${PLATFORM_PUBLIC_URL}/mcp`; in the local stack in provider mode `http://host.docker.internal:4100/mcp`. Its host is
+   * added to the egress allow-list of `specs_agent` workspaces only.
+   */
+  mcpUrl: string
+  /** SPECS_AGENT_CHAT_MAX_COST_USD: the cap of one Ask the agent turn (and what a streaming turn reserves). Default 0.50. */
+  chatMaxCostUsd: number
+  /** SPECS_AGENT_CHAT_TIMEOUT_MS: the wall time of one Ask the agent turn. Default 180000 (3 minutes). */
+  chatTimeoutMs: number
+  /** SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: Ask the agent turns one person starts in an organisation in a UTC day. Default 60. */
+  chatTurnsPerPersonPerDay: number
+  /** SPECS_AGENT_CHAT_RETENTION_DAYS: days a chat not updated is kept before `agent_chat.purge` removes it. Default 180. */
+  chatRetentionDays: number
+}
+
+/** Drift checks on pull requests (SAG-06 step 6). */
+export interface DriftConfig {
+  /** DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: drift checks one repository may start in an hour; more complete `skipped`. Default 20. */
+  perRepositoryPerHour: number
+}
+
+/** Cloud automations (SAG-04 steps 4, 6 and 13). */
+export interface AutomationsConfig {
+  /** AUTOMATIONS_DISABLED: the platform operator's switch; true skips every new run (`feature_disabled`) in every organisation and cancels running ones. Default false. */
+  disabled: boolean
+  /** AUTOMATION_ORG_RUNS_PER_HOUR: runs one organisation's automations may start in an hour; more are `skipped` (`org_hourly_limit`). Default 120. */
+  orgRunsPerHour: number
+  /** AUTOMATION_PROJECT_MAX: automations in one spec project; the next one answers 409 `limit_reached`. Default 100. */
+  projectMax: number
+}
+
+/** Feedback and themes (SAG-05 step 10). */
+export interface FeedbackConfig {
+  /** FEEDBACK_SUBMITTER_RETENTION_DAYS: days an outsider's name and email stay on a feedback item (`feedback.retention`). Default 365. */
+  submitterRetentionDays: number
 }
 
 /**
@@ -598,7 +697,11 @@ export interface GatewayConfig {
 }
 /** Object storage (PLT-17 step 2): where objects live and how platform-api reaches them. */
 export interface StorageConfig {
-  /** OBJECT_STORAGE_DRIVER: `s3` (default; the only one in staging and production), `fs` (default in test) or `memory`. */
+  /**
+   * OBJECT_STORAGE_DRIVER: `s3` (default), `gcs` (Google Cloud Storage, PLT-19; NEXGILE_CLOUD=gcp's default),
+   * `azure-blob` (Azure Blob Storage, PLT-19; NEXGILE_CLOUD=azure's default), `fs` (default in test) or `memory`.
+   * Staging and production take `s3`, `gcs` or `azure-blob`.
+   */
   driver: StorageDriver
   /** OBJECT_STORAGE_ENDPOINT: the server-side endpoint; null for the provider's default. https outside development and test. */
   endpoint: string | null
@@ -617,11 +720,34 @@ export interface StorageConfig {
   fsDir: string
   /** OBJECT_STORAGE_REPLICA_*: OPS-06's replica of the objects bucket, where deletions are repeated; null when unset. */
   replica: { bucket: string; endpoint: string | null; region: string } | null
+  /**
+   * The `gcs` driver (workload identity, no static key): OBJECT_STORAGE_GCS_SERVICE_ACCOUNT, the account that signs URLs
+   * (default: the metadata server's); OBJECT_STORAGE_GCS_IAM_ENDPOINT, where `signBlob` is called (default
+   * https://iamcredentials.googleapis.com; a Private Service Connect endpoint, or a stand-in in development); and
+   * GCE_METADATA_HOST, where the metadata server is (Google's own variable; default metadata.google.internal).
+   */
+  gcs: { serviceAccount: string | null; iamEndpoint: string | null; metadataHost: string | null }
+  /**
+   * The `azure-blob` driver (Entra Workload ID, no account key): OBJECT_STORAGE_AZURE_ACCOUNT, the storage account
+   * (required); OBJECT_STORAGE_AZURE_RESOURCE_ID, its Azure Resource Manager id, which `storage.ts check` reads the
+   * account's settings through; OBJECT_STORAGE_AZURE_ARM_ENDPOINT (default https://management.azure.com). The identity
+   * comes from AKS workload identity's own variables: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_FEDERATED_TOKEN_FILE
+   * (required) and AZURE_AUTHORITY_HOST (default https://login.microsoftonline.com/). Null for the other drivers.
+   */
+  azure: {
+    account: string
+    resourceId: string | null
+    armEndpoint: string | null
+    tenantId: string
+    clientId: string
+    federatedTokenFile: string
+    authorityHost: string | null
+  } | null
   /** PLATFORM_DEFAULT_STORAGE_BYTES_MAX: bytes one organisation may store until PLT-11's plan limits (default 10 GiB). */
   defaultBytesMax: number
 }
 
-export const STORAGE_DRIVERS = ['s3', 'fs', 'memory'] as const
+export const STORAGE_DRIVERS = ['s3', 'gcs', 'azure-blob', 'fs', 'memory'] as const
 export type StorageDriver = (typeof STORAGE_DRIVERS)[number]
 
 /** Every `OBJECT_STORAGE_*` variable this service reads. Anything else starting with `OBJECT_STORAGE_` stops startup. */
@@ -641,6 +767,11 @@ export const KNOWN_STORAGE_VARIABLES: readonly string[] = [
   'OBJECT_STORAGE_REPLICA_BUCKET',
   'OBJECT_STORAGE_REPLICA_ENDPOINT',
   'OBJECT_STORAGE_REPLICA_REGION',
+  'OBJECT_STORAGE_GCS_SERVICE_ACCOUNT',
+  'OBJECT_STORAGE_GCS_IAM_ENDPOINT',
+  'OBJECT_STORAGE_AZURE_ACCOUNT',
+  'OBJECT_STORAGE_AZURE_RESOURCE_ID',
+  'OBJECT_STORAGE_AZURE_ARM_ENDPOINT',
 ]
 
 /** Live co-editing of spec documents (SPC-02, `src/specs/collab`). */
@@ -828,6 +959,7 @@ const bucketName = z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'must 
 
 const EnvSchema = z.object({
   NEXGILE_ENV: z.enum(NEXGILE_ENVS).default('development'),
+  NEXGILE_CLOUD: z.string().max(40).optional(),
   NEXGILE_VERSION: z
     .string()
     .regex(/^[A-Za-z0-9._+-]{1,100}$/, 'must be 1 to 100 letters, digits or . _ + -')
@@ -880,7 +1012,8 @@ const EnvSchema = z.object({
   // The audit log's guard trigger refuses deleting anything younger than 90 days (PLT-10, migration 0006).
   PLATFORM_AUDIT_RETENTION_DAYS: int(90, 36_500).default(400),
   PLATFORM_ACTIVITY_RETENTION_DAYS: int(1, 36_500).default(90),
-  PLATFORM_KEY_PROVIDER: z.string().max(100).default('local'),
+  // PLT-19: no default here, so NEXGILE_CLOUD's can apply when it is unset (`local` otherwise)
+  PLATFORM_KEY_PROVIDER: z.string().max(100).optional(),
   PLATFORM_MASTER_KEY: z.string().max(4096).optional(),
   PLATFORM_MASTER_KEYS_PREVIOUS: z.string().max(65536).optional(),
   PLATFORM_ALLOW_LOCAL_KEYS: bool.optional(),
@@ -898,6 +1031,19 @@ const EnvSchema = z.object({
   OBJECT_STORAGE_REPLICA_BUCKET: bucketName.optional(),
   OBJECT_STORAGE_REPLICA_ENDPOINT: z.string().max(2048).optional(),
   OBJECT_STORAGE_REPLICA_REGION: z.string().regex(/^[a-z0-9-]{1,64}$/, 'must be a region name such as us-east-1').optional(),
+  OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}@[a-z0-9][a-z0-9.-]{0,199}$/, 'must be a service account email').optional(),
+  OBJECT_STORAGE_GCS_IAM_ENDPOINT: z.string().max(2048).optional(),
+  GCE_METADATA_HOST: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}(:\d{1,5})?$/, 'must be a host or host:port').optional(),
+  OBJECT_STORAGE_AZURE_ACCOUNT: z.string().regex(/^[a-z0-9]{3,24}$/, 'must be a storage account name (3 to 24 lower-case letters and digits)').optional(),
+  OBJECT_STORAGE_AZURE_RESOURCE_ID: z
+    .string()
+    .regex(/^\/subscriptions\/[0-9a-fA-F-]{36}\/resourceGroups\/[-\w.()]{1,90}\/providers\/Microsoft\.Storage\/storageAccounts\/[a-z0-9]{3,24}$/, 'must be /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Storage/storageAccounts/<account>')
+    .optional(),
+  OBJECT_STORAGE_AZURE_ARM_ENDPOINT: z.string().max(2048).optional(),
+  AZURE_TENANT_ID: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, 'must be a tenant id (a GUID)').optional(),
+  AZURE_CLIENT_ID: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, 'must be a client id (a GUID)').optional(),
+  AZURE_FEDERATED_TOKEN_FILE: z.string().min(1).max(1024).optional(),
+  AZURE_AUTHORITY_HOST: z.string().max(2048).optional(),
   PLATFORM_DEFAULT_STORAGE_BYTES_MAX: int(1, Number.MAX_SAFE_INTEGER).default(10_737_418_240),
   GOOGLE_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().max(4096).optional(),
@@ -918,6 +1064,7 @@ const EnvSchema = z.object({
   GITHUB_APP_WEBHOOK_SECRET: z.string().max(4096).optional(),
   GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: z.string().max(4096).optional(),
   RUNNER_PROVIDER: z.string().max(100).optional(),
+  RUNNER_K8S_RUNTIME_CLASS: z.string().max(100).optional(),
   RUNNER_IMAGE: z.string().max(512).default(DEFAULT_RUNNER_IMAGE),
   RUNNER_START_TIMEOUT_SECONDS: int(1, 3600).default(120),
   RUNNER_STOP_GRACE_SECONDS: int(0, 600).default(60),
@@ -941,7 +1088,17 @@ const EnvSchema = z.object({
   SPECS_AGENT_JOB_TIMEOUT_MS: int(10_000, 3_600_000).default(600_000),
   SPECS_AGENT_ORG_DAILY_COST_USD: usd(100_000).default(25),
   SPECS_AGENT_ORG_CONCURRENT_JOBS: int(1, 100).default(3),
+  DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: int(1, 10_000).default(20),
+  FEEDBACK_SUBMITTER_RETENTION_DAYS: int(1, 3650).default(365),
+  AUTOMATIONS_DISABLED: bool.default(false),
+  AUTOMATION_ORG_RUNS_PER_HOUR: int(1, 100_000).default(120),
+  AUTOMATION_PROJECT_MAX: int(1, 1000).default(100),
   SPECS_AGENT_PERSON_JOBS_PER_HOUR: int(1, 10_000).default(30),
+  SPECS_AGENT_MCP_URL: z.string().max(2048).optional(),
+  SPECS_AGENT_CHAT_MAX_COST_USD: usd(100).default(0.5),
+  SPECS_AGENT_CHAT_TIMEOUT_MS: int(10_000, 3_600_000).default(180_000),
+  SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
+  SPECS_AGENT_CHAT_RETENTION_DAYS: int(1, 3650).default(180),
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
   HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
@@ -969,6 +1126,7 @@ const EnvSchema = z.object({
   SPECS_VERSIONS_KEEP_ALL_DAYS: int(1, 3650).default(30),
   SPECS_VERSIONS_KEEP_HOURLY_DAYS: int(1, 3650).default(90),
   SPECS_MAX_VERSIONS_PER_DOCUMENT: int(10, 1_000_000).default(5000),
+  ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   BACKUP_VOLUME_SNAPSHOTS: bool.optional(),
@@ -1042,8 +1200,15 @@ function parseAbuse(e: z.infer<typeof EnvSchema>, strict: boolean, problems: str
 }
 
 /** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
-function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string): RunnersConfig {
-  let provider: RunnerProviderKind | null = strict ? null : e.NEXGILE_ENV === 'test' ? 'fake' : 'docker'
+function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string, cloudDefaults: Pick<CloudDefaultsApplied, 'pendingRunnerProvider'>): RunnersConfig {
+  // a provider NEXGILE_CLOUD names that is not built yet leaves none, in every environment (never another one instead)
+  let provider: RunnerProviderKind | null = strict || cloudDefaults.pendingRunnerProvider !== null ? null : e.NEXGILE_ENV === 'test' ? 'fake' : 'docker'
+  let runtimeClass: string | null = null
+  if (e.RUNNER_K8S_RUNTIME_CLASS !== undefined) {
+    const name = e.RUNNER_K8S_RUNTIME_CLASS.trim()
+    if (!K8S_NAME.test(name)) problems.push(`RUNNER_K8S_RUNTIME_CLASS: "${name.slice(0, 70)}" is not a Kubernetes runtime class name (lower-case letters, digits and -, at most 63)`)
+    else runtimeClass = name
+  }
   if (e.RUNNER_PROVIDER !== undefined) {
     const name = e.RUNNER_PROVIDER.trim()
     if (!(RUNNER_PROVIDERS as readonly string[]).includes(name)) {
@@ -1143,6 +1308,8 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
     otlpEndpoint,
     tlsCaFile,
+    runtimeClass,
+    pendingProvider: cloudDefaults.pendingRunnerProvider,
     egressPrivateAllow,
     docker: {
       network,
@@ -1232,13 +1399,14 @@ export const DEFAULT_BUCKETS = { objects: 'nexgile-dev-objects', exports: 'nexgi
 export const TEST_BUCKETS = { objects: 'nexgile-test-objects', exports: 'nexgile-test-exports' } as const
 
 /**
- * The object storage section (PLT-17 step 2). Staging and production accept only the `s3` driver and https endpoints;
- * the access key id and secret come together or not at all (the provider's default credential chain).
+ * The object storage section (PLT-17 step 2). Staging and production accept the `s3`, `gcs` and `azure-blob` drivers
+ * and https endpoints only; the access key id and secret come together or not at all (the provider's default
+ * credential chain). `gcs` and `azure-blob` (PLT-19) take no static key and no replica bucket.
  */
 function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): StorageConfig {
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
   const driver: StorageDriver = e.OBJECT_STORAGE_DRIVER ?? (e.NEXGILE_ENV === 'test' ? 'fs' : 's3')
-  if (strict && driver !== 's3') problems.push(`OBJECT_STORAGE_DRIVER: must be s3 in ${e.NEXGILE_ENV} (${driver} keeps objects on one machine)`)
+  if (strict && driver !== 's3' && driver !== 'gcs' && driver !== 'azure-blob') problems.push(`OBJECT_STORAGE_DRIVER: must be s3, gcs or azure-blob in ${e.NEXGILE_ENV} (${driver} keeps objects on one machine)`)
   const endpointOf = (name: string, value: string | undefined): string | null => {
     if (value === undefined) return null
     let url: URL
@@ -1257,8 +1425,50 @@ function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): Storage
   const publicEndpoint = endpointOf('OBJECT_STORAGE_PUBLIC_ENDPOINT', e.OBJECT_STORAGE_PUBLIC_ENDPOINT) ?? endpoint
   const accessKeyId = e.OBJECT_STORAGE_ACCESS_KEY_ID ?? null
   const secretAccessKey = e.OBJECT_STORAGE_SECRET_ACCESS_KEY ?? null
-  if ((accessKeyId === null) !== (secretAccessKey === null)) {
+  if (driver === 'gcs') {
+    if (accessKeyId !== null || secretAccessKey !== null) {
+      problems.push("OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the gcs driver uses workload identity (the metadata server's token), never a static key; unset them")
+    }
+    if (e.OBJECT_STORAGE_REPLICA_BUCKET !== undefined) problems.push('OBJECT_STORAGE_REPLICA_BUCKET: the gcs driver has no replica bucket (a dual-region bucket keeps the second copy); unset it')
+  } else if (driver === 'azure-blob') {
+    if (accessKeyId !== null || secretAccessKey !== null) {
+      problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the azure-blob driver uses Entra Workload ID, never an account key; unset them')
+    }
+    if (e.OBJECT_STORAGE_REPLICA_BUCKET !== undefined) problems.push('OBJECT_STORAGE_REPLICA_BUCKET: the azure-blob driver has no replica bucket (geo-redundant storage keeps the second copy); unset it')
+  } else if ((accessKeyId === null) !== (secretAccessKey === null)) {
     problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: set both or neither (neither uses the provider\'s default credentials)')
+  }
+  if (driver !== 'gcs') {
+    for (const name of ['OBJECT_STORAGE_GCS_SERVICE_ACCOUNT', 'OBJECT_STORAGE_GCS_IAM_ENDPOINT'] as const) {
+      if (e[name] !== undefined) problems.push(`${name}: only the gcs driver reads it (OBJECT_STORAGE_DRIVER is ${driver})`)
+    }
+  }
+  if (driver !== 'azure-blob') {
+    for (const name of ['OBJECT_STORAGE_AZURE_ACCOUNT', 'OBJECT_STORAGE_AZURE_RESOURCE_ID', 'OBJECT_STORAGE_AZURE_ARM_ENDPOINT'] as const) {
+      if (e[name] !== undefined) problems.push(`${name}: only the azure-blob driver reads it (OBJECT_STORAGE_DRIVER is ${driver})`)
+    }
+  }
+  const iamEndpoint = driver === 'gcs' ? endpointOf('OBJECT_STORAGE_GCS_IAM_ENDPOINT', e.OBJECT_STORAGE_GCS_IAM_ENDPOINT) : null
+  let azure: StorageConfig['azure'] = null
+  if (driver === 'azure-blob') {
+    // AKS workload identity sets the AZURE_* variables in a pod labelled azure.workload.identity/use=true.
+    const missing = (['OBJECT_STORAGE_AZURE_ACCOUNT', 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_FEDERATED_TOKEN_FILE'] as const).filter((name) => e[name] === undefined)
+    if (missing.length > 0) {
+      problems.push(`${missing.join(', ')}: required by the azure-blob driver (the storage account, and the workload identity AKS sets in a pod labelled azure.workload.identity/use=true)`)
+    }
+    const resourceId = e.OBJECT_STORAGE_AZURE_RESOURCE_ID ?? null
+    if (resourceId !== null && e.OBJECT_STORAGE_AZURE_ACCOUNT !== undefined && !resourceId.endsWith(`/storageAccounts/${e.OBJECT_STORAGE_AZURE_ACCOUNT}`)) {
+      problems.push(`OBJECT_STORAGE_AZURE_RESOURCE_ID: must name the storage account OBJECT_STORAGE_AZURE_ACCOUNT names (${e.OBJECT_STORAGE_AZURE_ACCOUNT})`)
+    }
+    azure = {
+      account: e.OBJECT_STORAGE_AZURE_ACCOUNT ?? '',
+      resourceId,
+      armEndpoint: endpointOf('OBJECT_STORAGE_AZURE_ARM_ENDPOINT', e.OBJECT_STORAGE_AZURE_ARM_ENDPOINT),
+      tenantId: e.AZURE_TENANT_ID ?? '',
+      clientId: e.AZURE_CLIENT_ID ?? '',
+      federatedTokenFile: e.AZURE_FEDERATED_TOKEN_FILE ?? '',
+      authorityHost: endpointOf('AZURE_AUTHORITY_HOST', e.AZURE_AUTHORITY_HOST),
+    }
   }
   // In test the defaults are other names: the local database password (`nexgile-dev`) must never show in test output.
   const defaults = e.NEXGILE_ENV === 'test' ? TEST_BUCKETS : DEFAULT_BUCKETS
@@ -1286,6 +1496,8 @@ function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): Storage
     forcePathStyle: e.OBJECT_STORAGE_FORCE_PATH_STYLE ?? endpoint !== null,
     fsDir: e.OBJECT_STORAGE_FS_DIR,
     replica,
+    gcs: { serviceAccount: e.OBJECT_STORAGE_GCS_SERVICE_ACCOUNT ?? null, iamEndpoint, metadataHost: e.GCE_METADATA_HOST ?? null },
+    azure,
     defaultBytesMax: e.PLATFORM_DEFAULT_STORAGE_BYTES_MAX,
   }
 }
@@ -1451,7 +1663,7 @@ function parseNotifications(e: z.infer<typeof EnvSchema>, problems: string[]): N
 
 /** The keys section: provider, master key, previous keys and the production rule of PLT-09 step 1. */
 function parseKeys(e: z.infer<typeof EnvSchema>, problems: string[]): KeysConfig {
-  const provider = e.PLATFORM_KEY_PROVIDER.trim()
+  const provider = (e.PLATFORM_KEY_PROVIDER ?? 'local').trim()
   if (!(KEY_PROVIDERS as readonly string[]).includes(provider)) {
     problems.push(
       `PLATFORM_KEY_PROVIDER: "${provider.slice(0, 40)}" is not a key provider; only local exists until a cloud KMS is chosen (see docs/cloud/secrets-and-keys.md)`,
@@ -1716,6 +1928,54 @@ export function defaultSpecsCollabConfig(overrides: Partial<SpecsCollabConfig> =
   return { ...specsCollabOf(EnvSchema.parse({}), []), ...overrides }
 }
 
+export interface CloudDefaultsApplied {
+  cloud: NexgileCloud | null
+  /** The parsed settings with the cloud's defaults filled in where a setting was not set. */
+  env: z.infer<typeof EnvSchema>
+  /** A runner provider the cloud names that is not built yet (the provider stays unset). */
+  pendingRunnerProvider: string | null
+}
+
+/**
+ * NEXGILE_CLOUD (PLT-19): checks it and fills `CLOUD_DEFAULTS` into every setting that is not set. A setting that is
+ * set always wins. A default that is not built yet (`PENDING_PROVIDERS`) is never replaced by something else: a key
+ * provider or storage driver stops startup naming the issue that builds it, and a runner provider stays unset (the
+ * workspace routes answer 503, as before PLT-19) and is shown as pending on the startup line.
+ */
+export function applyCloudDefaults(parsed: z.infer<typeof EnvSchema>, problems: string[]): CloudDefaultsApplied {
+  const strict = parsed.NEXGILE_ENV === 'staging' || parsed.NEXGILE_ENV === 'production'
+  const raw = parsed.NEXGILE_CLOUD?.trim()
+  let cloud: NexgileCloud | null = null
+  if (raw === undefined) {
+    if (strict) problems.push(`NEXGILE_CLOUD: required in ${parsed.NEXGILE_ENV} (aws, gcp, azure or oci: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`)
+  } else if (!(NEXGILE_CLOUDS as readonly string[]).includes(raw)) {
+    problems.push(`NEXGILE_CLOUD: "${raw.slice(0, 40)}" is not one of ${NEXGILE_CLOUDS.join(', ')}`)
+  } else if (strict && raw === 'local') {
+    problems.push(`NEXGILE_CLOUD: local is for development and test only, not ${parsed.NEXGILE_ENV}`)
+  } else cloud = raw as NexgileCloud
+  if (cloud === null) return { cloud, env: parsed, pendingRunnerProvider: null }
+
+  const d = CLOUD_DEFAULTS[cloud]
+  const env = { ...parsed }
+  const pending = (setting: string, value: string, hint: string) =>
+    problems.push(`${setting}: ${value}, the default of NEXGILE_CLOUD=${cloud}, is not available yet (${PENDING_PROVIDERS[value] ?? 'a later issue'} adds it); ${hint}`)
+  let pendingRunnerProvider: string | null = null
+  if (env.RUNNER_PROVIDER === undefined) {
+    if ((RUNNER_PROVIDERS as readonly string[]).includes(d.runnerProvider)) env.RUNNER_PROVIDER = d.runnerProvider
+    else pendingRunnerProvider = d.runnerProvider
+  }
+  if (env.RUNNER_K8S_RUNTIME_CLASS === undefined && d.runtimeClass !== null) env.RUNNER_K8S_RUNTIME_CLASS = d.runtimeClass
+  if (env.OBJECT_STORAGE_DRIVER === undefined) {
+    if ((STORAGE_DRIVERS as readonly string[]).includes(d.storageDriver)) env.OBJECT_STORAGE_DRIVER = d.storageDriver as StorageDriver
+    else pending('OBJECT_STORAGE_DRIVER', d.storageDriver, 'set OBJECT_STORAGE_DRIVER until then')
+  }
+  if (env.PLATFORM_KEY_PROVIDER === undefined) {
+    if ((KEY_PROVIDERS as readonly string[]).includes(d.keyProvider)) env.PLATFORM_KEY_PROVIDER = d.keyProvider
+    else pending('PLATFORM_KEY_PROVIDER', d.keyProvider, 'set PLATFORM_KEY_PROVIDER=local until then (production also needs PLATFORM_ALLOW_LOCAL_KEYS=1)')
+  }
+  return { cloud, env, pendingRunnerProvider }
+}
+
 export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const problems: string[] = []
 
@@ -1741,7 +2001,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     }
     throw new ConfigError(problems)
   }
-  const e = parsed.data
+  // PLT-19: NEXGILE_CLOUD fills the settings that are not set, before any section reads them
+  const cloudDefaults = applyCloudDefaults(parsed.data, problems)
+  const e = cloudDefaults.env
 
   const roles = parseRoles(e.PLATFORM_ROLE, problems)
 
@@ -1756,6 +2018,19 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     publicUrl = url.href.replace(/\/$/, '')
   } catch {
     problems.push('PLATFORM_PUBLIC_URL: not a valid URL')
+  }
+
+  // SAG-09: where an Ask the agent turn's runner session reaches the Specs MCP server (the token's audience stays `/mcp`)
+  let specsAgentMcpUrl = `${publicUrl}/mcp`
+  if (e.SPECS_AGENT_MCP_URL !== undefined) {
+    try {
+      const url = new URL(e.SPECS_AGENT_MCP_URL.trim())
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') problems.push('SPECS_AGENT_MCP_URL: must be an http or https URL')
+      else if (url.username || url.password || url.search || url.hash) problems.push('SPECS_AGENT_MCP_URL: must not contain a user name, password, query or fragment')
+      else specsAgentMcpUrl = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('SPECS_AGENT_MCP_URL: not a valid URL')
+    }
   }
 
   const allowedOrigins: string[] = []
@@ -1776,6 +2051,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
 
   // SPC-02: the origins that may open a collaboration socket (default: the API's own allowed origins).
   const collabOrigins: string[] = []
+  const knowledge = knowledgeConfigOf(e, e.NEXGILE_ENV, problems)
   if (e.SPECS_VERSIONS_KEEP_HOURLY_DAYS < e.SPECS_VERSIONS_KEEP_ALL_DAYS) {
     problems.push(`SPECS_VERSIONS_KEEP_HOURLY_DAYS (${e.SPECS_VERSIONS_KEEP_HOURLY_DAYS}) is less than SPECS_VERSIONS_KEEP_ALL_DAYS (${e.SPECS_VERSIONS_KEEP_ALL_DAYS}); hourly versions are kept after every version is`)
   }
@@ -1829,7 +2105,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
   const github = parseGitHub(e, strict, problems)
-  const runners = parseRunners(e, strict, problems, process.cwd())
+  const runners = parseRunners(e, strict, problems, process.cwd(), cloudDefaults)
   const abuse = parseAbuse(e, strict, problems, runners.provider)
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())
@@ -1845,6 +2121,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
 
   return {
     env: e.NEXGILE_ENV,
+    cloud: cloudDefaults.cloud,
     version: e.NEXGILE_VERSION,
     roles,
     host: e.PLATFORM_HOST,
@@ -1901,7 +2178,15 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       orgDailyCostUsd: e.SPECS_AGENT_ORG_DAILY_COST_USD,
       orgConcurrentJobs: e.SPECS_AGENT_ORG_CONCURRENT_JOBS,
       personJobsPerHour: e.SPECS_AGENT_PERSON_JOBS_PER_HOUR,
+      mcpUrl: specsAgentMcpUrl,
+      chatMaxCostUsd: e.SPECS_AGENT_CHAT_MAX_COST_USD,
+      chatTimeoutMs: e.SPECS_AGENT_CHAT_TIMEOUT_MS,
+      chatTurnsPerPersonPerDay: e.SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY,
+      chatRetentionDays: e.SPECS_AGENT_CHAT_RETENTION_DAYS,
     },
+    drift: { perRepositoryPerHour: e.DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR },
+    feedback: { submitterRetentionDays: e.FEEDBACK_SUBMITTER_RETENTION_DAYS },
+    automations: { disabled: e.AUTOMATIONS_DISABLED, orgRunsPerHour: e.AUTOMATION_ORG_RUNS_PER_HOUR, projectMax: e.AUTOMATION_PROJECT_MAX },
     handoff: {
       defaultBudgetUsd: e.HND_CLOUD_RUN_DEFAULT_BUDGET_USD,
       maxBudgetUsd: e.HND_CLOUD_RUN_MAX_BUDGET_USD,
@@ -1909,6 +2194,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       activePerOrg: e.HND_CLOUD_RUNS_ACTIVE_PER_ORG,
       orgDailyBudgetUsd: e.HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD,
     },
+    knowledge,
     specsVersions: {
       keepAllDays: e.SPECS_VERSIONS_KEEP_ALL_DAYS,
       keepHourlyDays: e.SPECS_VERSIONS_KEEP_HOURLY_DAYS,
@@ -1939,6 +2225,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
 export function redactedConfig(config: PlatformConfig): Record<string, unknown> {
   return {
     env: config.env,
+    cloud: config.cloud,
     version: config.version,
     roles: [...config.roles],
     host: config.host,
@@ -1993,7 +2280,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     object_storage_region: config.storage.region,
     object_storage_buckets: [config.storage.buckets.objects, config.storage.buckets.exports],
     // Not a key name the log redaction matches ("key", "auth", "credential"): a value, never a credential.
-    object_storage_access: config.storage.accessKeyId !== null ? 'static' : 'provider_default',
+    object_storage_access: config.storage.driver === 'gcs' || config.storage.driver === 'azure-blob' ? 'workload_identity' : config.storage.accessKeyId !== null ? 'static' : 'provider_default',
     object_storage_path_style: config.storage.forcePathStyle,
     object_storage_replica_bucket: config.storage.replica?.bucket ?? null,
     default_storage_bytes_max: config.storage.defaultBytesMax,
@@ -2006,6 +2293,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     // "secret" in a field name would be masked by the logger: these say only whether a value is set.
     github_webhook_rotation: config.github.app ? config.github.app.webhookSecretPrevious !== null : false,
     runner_provider: config.runners.provider,
+    runner_provider_pending: config.runners.pendingProvider,
+    runner_runtime_class: config.runners.runtimeClass,
     abuse_source: config.abuse.source,
     runner_image: config.runners.image,
     runner_start_timeout_seconds: config.runners.startTimeoutSeconds,
@@ -2040,6 +2329,13 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_versions_keep_all_days: config.specsVersions.keepAllDays,
     specs_versions_keep_hourly_days: config.specsVersions.keepHourlyDays,
     specs_max_versions_per_document: config.specsVersions.maxPerDocument,
+    knowledge_file_max_bytes: config.knowledge.fileMaxBytes,
+    knowledge_project_max_files: config.knowledge.projectMaxFiles,
+    knowledge_org_max_bytes: config.knowledge.orgMaxBytes,
+    knowledge_versions_kept: config.knowledge.versionsKept,
+    knowledge_extract_mode: config.knowledge.extractMode,
+    knowledge_extract_timeout_ms: config.knowledge.extractTimeoutMs,
+    knowledge_ingest_concurrency: config.knowledge.ingestConcurrency,
     gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
     gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
     gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,

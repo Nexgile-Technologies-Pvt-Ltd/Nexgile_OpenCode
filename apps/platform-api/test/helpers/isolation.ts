@@ -90,6 +90,8 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sv' || row_to_json(t)::text from spec_document_versions t where org_id = ${a}
       union all select 'se' || row_to_json(t)::text from spec_exports t where org_id = ${a}
       union all select 'sy' || row_to_json(t)::text from spec_sync_states t where org_id = ${a}
+      union all select 'sl' || row_to_json(t)::text from spec_document_links t where org_id = ${a}
+      union all select 'sk' || row_to_json(t)::text from spec_document_link_checks t where org_id = ${a}
       union all select 'sa' || row_to_json(t)::text from spec_activity t where org_id = ${a}
     ) rows`
   return (row as { h: string }).h

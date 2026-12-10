@@ -6,8 +6,8 @@ How a change to platform-api, the cloud runner or the web app gets from a pull r
 | Milestone | What | State |
 |---|---|---|
 | M1 | `cloud-ci.yml`: tests against the local stack, image builds with release rules, the image scan gate and SBOMs, migration checks (with the expand-and-contract rules below), the staging web build | in place; runs once GitHub Actions runs again (FND-02 billing) |
-| M2 | `cloud-deploy.yml` on push to `main`: build once, push by digest, sign, migrate, deploy to staging, smoke tests, release manifest | waits on OPS-02 and OPS-11 applied to staging and the OIDC deploy role |
-| M3 | promotion of the exact staging manifest to production, and `cloud-rollback.yml` | waits on Aryan's answer on the GitHub plan (environment reviewers, or the protected promotion pull request) |
+| M2 | `cloud-deploy.yml` on push to `main`: build once, push by digest, sign, migrate, deploy to staging, smoke tests, release manifest | targets AWS first (D2); waits on OPS-02 and OPS-11 applied to staging and on the GitHub OIDC deploy role in `nexgile-staging`, which waits for the AWS accounts (#378, item 1). The staging test accounts come from the account server (#378, item 7) |
+| M3 | promotion of the exact staging manifest to production through the [promotion pull request](#production-promotion), and `cloud-rollback.yml` | after M2; the promotion ruleset needs GitHub Team, which Aryan buys (#378) |
 | M4 | nightly drift job, staging clean-up, `docs/runbooks/deploy-and-rollback.md` | after M3 |
 
 ## Cloud CI (`cloud-ci.yml`)
@@ -152,6 +152,26 @@ by digest and signed with cosign keyless signing, the migration task with `DATAB
 and `statement_timeout = 15min`, rolling platform-api deploys, the web upload order and `_headers.json` check, the
 runner canary through PLT-07's `runner_image` setting, smoke tests, GitHub deployments, promotion of the exact
 staging manifest, rollback, the drift job and the staging clean-up are steps 1 and 4 to 9 of #436. Their owner
-inputs: the OIDC deploy roles per environment (OPS-02), the organisation's GitHub plan (for environment reviewers or
-the promotion ruleset), the staging test accounts (`NEXGILE_STAGING_TEST_USERS`) and the test GitHub organisation for
-SPC-18's staging run.
+inputs: the OIDC deploy roles per environment (OPS-02; staging's is a GitHub OIDC trust in the AWS account
+`nexgile-staging`), GitHub Team for the promotion ruleset, the staging test accounts (`NEXGILE_STAGING_TEST_USERS`, on
+the account server) and the test GitHub organisation for SPC-18's staging run.
+
+### Production promotion
+
+The owner chose the promotion pull request (decision on
+[#436](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/436#issuecomment-7363073764),
+2 December 2026). The organisation's plan is GitHub Team: it gives rulesets and environments with deployment branch
+limits on a private repository, but not environment required reviewers, which need Enterprise. So no `production`
+environment reviewer approves a deploy. Instead:
+
+1. Promoting a manifest that passed staging means a pull request that adds
+   `deploy/promotions/production/<sha>.json` and nothing else.
+2. A ruleset on `main` requires Aryan's review of that pull request: `.github/CODEOWNERS` names him as the owner of
+   `/deploy/promotions/**` (the line waits for his GitHub account, like the other security lines), and the ruleset
+   requires a code owner's review.
+3. The production deploy job runs only from the merge of that pull request. It reads the pull request's reviews
+   through the REST API and stops when Aryan's approval of its last commit is missing, so a change to the ruleset
+   alone cannot let a promotion through.
+4. The `production` environment allows only `main`, so no other branch can reach its secrets.
+
+Until Team is bought, the ruleset cannot be set and gate G04 (OPS-10) cannot pass: promotion stays blocked.

@@ -38,13 +38,13 @@ describe('project roles', () => {
     expect(SPECS_ROLES.filter(r => projectAllows(rights(r), 'project.view'))).toEqual([...SPECS_ROLES])
   })
 
-  test('settings tabs: a Commenter or Viewer sees only Members', () => {
+  test('settings tabs: an Editor, Commenter or Viewer sees Members and Drift checks (read-only); Feedback form from Editor up', () => {
     expect(Object.fromEntries(SPECS_ROLES.map(r => [r, visibleSettingsTabs(rights(r))]))).toEqual({
-      owner: ['general', 'members', 'repositories', 'pull-requests'],
-      admin: ['general', 'members', 'repositories', 'pull-requests'],
-      editor: ['members'],
-      commenter: ['members'],
-      viewer: ['members'],
+      owner: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form'],
+      admin: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form'],
+      editor: ['members', 'drift-checks', 'feedback-form'],
+      commenter: ['members', 'drift-checks'],
+      viewer: ['members', 'drift-checks'],
     })
   })
 

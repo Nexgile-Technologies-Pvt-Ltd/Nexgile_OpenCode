@@ -75,6 +75,33 @@
  *
  * HND-02: the cloud run routes and schemas, which the Run in cloud dialog and the run panel call, take the own code
  * from 197,477 to 202,903 bytes minified (gzip 49,997 to 51,284), inside those budgets.
+ *
+ * SAG-08: the agent check reports and the status proposal routes, which the findings and proposals panels call, take
+ * the own code past 200 KB minified (202,953 before them, 207,281 with them; gzip 51,297 and 52,361, past 51 KB). The
+ * budgets were then 212 KB and 53 KB, room for SAG-06's drift checks, which left the own code at 212,539 bytes
+ * minified (gzip 53,342).
+ *
+ * SPC-17: the attachment routes and schemas, which the editor's image upload, the comment composer and the item's
+ * Attachments section call, take the own code past 212 KB minified (212,539 before them, 217,139 with them; gzip 53,342
+ * and 54,537, past 53 KB). The budgets were then 220 KB and 55 KB.
+ *
+ * SAG-05: the feedback inbox, theme, link and public form routes and schemas (17 routes), which the Feedback pages and
+ * the public form call, take the own code past 220 KB minified (223,451 before them, 235,128 with them; gzip 55,842
+ * and 58,591, past 55 KB). The budgets were then 236 KB and 59 KB, room for SAG-05's attachment and Suggest themes routes
+ * (its attachment routes took the own code to 238,987 bytes minified, gzip 59,253).
+ *
+ * SPC-09: the system design document routes and schemas, which the design document pages call, take the own code past
+ * 236 KB minified (238,987 before them, 242,981 with them; gzip 59,253 and 60,230). The budgets were then 244 KB and 61 KB,
+ * the same room for SAG-05's Suggest themes routes.
+ *
+ * SAG-09: the Ask the agent routes and schemas (chats, messages, citations, proposals and the stream's events), which
+ * the chat panel calls, take the own code past 244 KB minified (245,038 before them, 251,130 with them; gzip 60,602 and
+ * 62,014, past 61 KB). The budgets were then 252 KB and 63 KB, room for the stream's event schema (SAG-09 M2).
+ *
+ * SAG-04: the automation shapes (trigger, action and restrictions, with their checks) and the 14 automation routes,
+ * which the Automations pages and the editor call, take the own code past 252 KB minified (251,130 before them,
+ * 265,933 with them; gzip 62,014 and 65,609, past 63 KB). The budgets are now 268 KB and 67 KB, which keeps the room
+ * SAG-09 left for its stream's event schema.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -90,7 +117,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 200 * 1024, gzipBytes: 51 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 268 * 1024, gzipBytes: 67 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -230,10 +257,24 @@ describe('browser build', () => {
     expect(internal.minifiedBytes).toBeLessThanOrEqual(BUNDLE_BUDGET.minifiedBytes)
   })
 
+  test('the connect snippets entry builds for the browser with its verification record and without zod', async () => {
+    const snippets = await build(join(SRC_DIR, 'connect-snippets.ts'))
+    console.log(`[bundle] src/connect-snippets.ts: ${snippets.minifiedBytes} bytes minified, ${snippets.gzipBytes} gzip`)
+    expect(snippets.minifiedBytes).toBeLessThanOrEqual(24 * 1024)
+    expect(snippets.text).not.toContain('ZodError')
+  })
+
   test('the package exports only browser-safe entries', () => {
     const pkg = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')) as { exports: Record<string, string>; dependencies?: Record<string, string> }
-    // HND-01: the MCP tools' schemas are their own entry, so the web app's bundle does not carry them.
-    expect(pkg.exports).toEqual({ '.': './src/index.ts', './internal': './src/internal/index.ts', './mcp-tools': './src/mcp-tools.ts', './schemas/*': './src/schemas/*.ts' })
+    // HND-01: the MCP tools' schemas are their own entry, so the web app's bundle does not carry them. HND-04: so are
+    // the coding agents' setup snippets, which only the Connect a coding agent page and the guide's test read.
+    expect(pkg.exports).toEqual({
+      '.': './src/index.ts',
+      './connect-snippets': './src/connect-snippets.ts',
+      './internal': './src/internal/index.ts',
+      './mcp-tools': './src/mcp-tools.ts',
+      './schemas/*': './src/schemas/*.ts',
+    })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])
   })
 })

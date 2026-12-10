@@ -1,0 +1,234 @@
+#!/usr/bin/env bun
+/**
+ * BREAKOUT_TARGET=stack (RUN-09 A13 on local staging): what run.sh needs from OPS-01's local stack in provider mode
+ * (`NEXGILE_DEV_RUNNERS=provider RUNNER_DOCKER_NETWORK=<the suite's network> bun run cloud:dev`), where platform-api
+ * starts each workspace's runner and egress gateway in containers of the image under test, as staging does with its
+ * provider. Everything goes through the web origin as a person would (the isolation suite's sign-in and calls).
+ *
+ *   bun stack.ts prepare --dir <folder> --network <name> --model-id <scripted-…> --model-url <http://127.0.0.1:…/v1>
+ *       signs in as acme-dev's owner (seed orgs-and-members), adds the suite's two test names to the organisation's
+ *       egress allow-list (PLT-04 settings, as compose.breakout.yaml's list has them), registers the suite's scripted
+ *       model with the stack's fake model front (WEB-11), and creates two workspaces of acme-dev/hello-world: the
+ *       target (`medium`, the compose runner's 2 CPUs and 4 GiB) and a neighbour (`small`), which stands in for
+ *       compose's runner2. Waits until both run, checks that the target's gateway left by `--network` (else the stack
+ *       was started without RUNNER_DOCKER_NETWORK), and writes `<folder>/env` (the variables lib.sh and driver.ts read)
+ *       and `<folder>/state.json` (what cleanup undoes). The session cookie goes to `<folder>/cookie` (mode 0600) and is
+ *       never printed.
+ *   bun stack.ts cleanup --dir <folder>
+ *       deletes the two workspaces (their runners, gateways, networks and volumes), restores the allow-list and removes
+ *       the model's registration. Safe to run twice, and after a prepare that stopped halfway.
+ *
+ * Exit codes: 0 done, 2 usage, 3 the stack refused or did not answer (the message says which step).
+ */
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { call, callOk, signIn, type Session } from '../../tests/isolation/helpers/http.ts'
+import { isolationTarget, type IsolationTarget } from '../../tests/isolation/helpers/target.ts'
+import { fakeModelFront } from '../../tests/isolation/helpers/agent.ts'
+
+/** The organisation and the person the suite acts as (infra/dev/seed: orgs-and-members, github-installation). */
+export const STACK_ORG = 'acme-dev'
+export const STACK_OWNER = 'owner@acme.test'
+export const STACK_REPOSITORY = 'acme-dev/hello-world'
+/** Allowed by name, refused once resolved (checks 8 and 25): the Corefile answers 10.0.0.1 and 169.254.169.254. */
+export const SUITE_EGRESS_HOSTS = ['internal-ten.breakout.test', 'metadata.breakout.test'] as const
+/** The workspaces' names start with it; a run's leftovers (a run that was killed) are deleted at the next prepare. */
+export const WORKSPACE_PREFIX = 'breakout-'
+/** The label the Docker provider and RUN-09's gateway put on a workspace's containers (PLT-07). */
+export const WORKSPACE_LABEL = 'nexgile.workspace'
+
+export interface StackState {
+  web: string
+  orgId: string
+  /** The organisation's egress hosts before prepare, restored by cleanup. */
+  egressBefore: string[] | null
+  workspaces: Array<{ id: string; name: string; role: 'target' | 'neighbour' }>
+  modelId: string | null
+  modelFront: string
+}
+
+/** The allow-list prepare sets: the organisation's own hosts, then the suite's, without duplicates. */
+export function withSuiteHosts(before: readonly string[]): string[] {
+  return [...new Set([...before, ...SUITE_EGRESS_HOSTS])]
+}
+
+/** `KEY='value'` lines for a shell to source (values single-quoted; a quote in one is refused, none is expected). */
+export function shellEnv(values: Record<string, string>): string {
+  return Object.entries(values).map(([key, value]) => {
+    if (!/^[A-Z][A-Z0-9_]*$/.test(key)) throw new Error(`not a variable name: ${key}`)
+    if (value.includes("'") || value.includes('\n')) throw new Error(`${key} holds a quote or a line break`)
+    return `export ${key}='${value}'`
+  }).join('\n') + '\n'
+}
+
+/** The workspace's runner container (`nexgile-runner-<instance>`) once one runs, else null. */
+export function runnerContainer(workspaceId: string): string | null {
+  const ps = spawnSync('docker', ['ps', '-q', '--filter', `label=${WORKSPACE_LABEL}=${workspaceId}`, '--filter', 'name=^nexgile-runner-'], { encoding: 'utf8', timeout: 15_000 })
+  return ps.status === 0 ? (ps.stdout.trim().split('\n').find(Boolean) ?? null) : null
+}
+
+/** The networks a container is attached to, by name. */
+export function networksOf(container: string): string[] {
+  const r = spawnSync('docker', ['inspect', '-f', '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}', container], { encoding: 'utf8', timeout: 15_000 })
+  return r.status === 0 ? r.stdout.trim().split(/\s+/).filter(Boolean) : []
+}
+
+function fail(message: string): never {
+  console.error(`stack: ${message}`)
+  process.exit(3)
+}
+
+function usage(message: string): never {
+  console.error(`stack: ${message}`)
+  process.exit(2)
+}
+
+function option(args: string[], name: string): string {
+  const i = args.indexOf(name)
+  const value = i >= 0 ? args[i + 1] : undefined
+  if (!value?.trim()) usage(`${name} is required`)
+  return value
+}
+
+const saveState = (dir: string, state: StackState) => writeFileSync(join(dir, 'state.json'), JSON.stringify(state, null, 2) + '\n')
+
+type Page<T> = { items: T[]; nextCursor: string | null }
+
+async function listAll<T>(target: IsolationTarget, who: Session, path: string): Promise<T[]> {
+  const out: T[] = []
+  let cursor: string | null = null
+  for (let i = 0; i < 50; i++) {
+    const page: Page<T> = await callOk<Page<T>>(target, who, 'GET', `${path}${path.includes('?') ? '&' : '?'}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+    out.push(...page.items)
+    cursor = page.nextCursor
+    if (!cursor) break
+  }
+  return out
+}
+
+async function deleteWorkspace(target: IsolationTarget, owner: Session, orgId: string, ws: { id: string; name: string }): Promise<void> {
+  const path = `/api/v1/orgs/${orgId}/workspaces/${ws.id}`
+  const answer = await call(target, owner, 'DELETE', path, { confirmName: ws.name })
+  if (answer.status >= 400 && answer.status !== 404) throw new Error(`deleting ${ws.name} answered ${answer.status}: ${answer.text.slice(0, 200)}`)
+  // The provider removes the runner and its gateway; wait for them, so the network can be removed after the run
+  const deadline = Date.now() + 120_000
+  while (Date.now() < deadline) {
+    const ps = spawnSync('docker', ['ps', '-aq', '--filter', `label=${WORKSPACE_LABEL}=${ws.id}`], { encoding: 'utf8', timeout: 15_000 })
+    if (ps.status === 0 && !ps.stdout.trim()) return
+    await Bun.sleep(1_000)
+  }
+  console.error(`stack: ${ws.name}'s containers were still there 2 minutes after its deletion`)
+}
+
+async function waitRunning(target: IsolationTarget, owner: Session, orgId: string, ws: { id: string; name: string }, timeoutMs = 300_000): Promise<string> {
+  const path = `/api/v1/orgs/${orgId}/workspaces/${ws.id}`
+  const deadline = Date.now() + timeoutMs
+  let state = ''
+  while (Date.now() < deadline) {
+    state = (await callOk<{ workspace: { state: string } }>(target, owner, 'GET', path)).workspace.state
+    if (state === 'failed') break
+    if (state === 'running') {
+      const runner = runnerContainer(ws.id)
+      if (runner) return runner
+    }
+    await Bun.sleep(2_000)
+  }
+  throw new Error(`${ws.name} is ${state || 'unknown'}, not running, after ${timeoutMs / 1000} s (is the stack in provider mode with this image? bun run cloud:status)`)
+}
+
+async function prepare(args: string[]): Promise<void> {
+  const dir = option(args, '--dir')
+  const network = option(args, '--network')
+  const modelId = option(args, '--model-id')
+  const modelUrl = option(args, '--model-url')
+  const target = isolationTarget(process.env)
+  if (!target.local) usage('BREAKOUT_TARGET=stack runs against the local stack only (NEXGILE_ISOLATION_TARGET=local)')
+  const front = fakeModelFront(process.env).local
+  const state: StackState = { web: target.web, orgId: '', egressBefore: null, workspaces: [], modelId: null, modelFront: front }
+
+  const owner = await signIn(target, STACK_OWNER).catch(error => fail(`signing in as ${STACK_OWNER} at ${target.web} failed (is the stack up? bun run cloud:status): ${(error as Error).message}`))
+  writeFileSync(join(dir, 'cookie'), owner.cookie, { mode: 0o600 })
+  chmodSync(join(dir, 'cookie'), 0o600)
+  const orgs = await callOk<{ items: Array<{ id: string; slug: string }> }>(target, owner, 'GET', '/api/v1/orgs')
+  const org = orgs.items.find(o => o.slug === STACK_ORG) ?? fail(`${STACK_OWNER} is not in ${STACK_ORG} (the orgs-and-members seed)`)
+  state.orgId = org.id
+  const base = `/api/v1/orgs/${org.id}`
+  saveState(dir, state)
+
+  // A killed run's workspaces first: they count against the organisation's running limit
+  for (const ws of (await listAll<{ id: string; name: string }>(target, owner, `${base}/workspaces`)).filter(w => w.name.startsWith(WORKSPACE_PREFIX))) {
+    console.error(`stack: deleting ${ws.name}, left by an earlier run`)
+    await deleteWorkspace(target, owner, org.id, ws)
+  }
+
+  const egress = await callOk<{ allowedHosts: string[] }>(target, owner, 'GET', `${base}/settings/egress`)
+  state.egressBefore = egress.allowedHosts
+  saveState(dir, state)
+  await callOk(target, owner, 'PUT', `${base}/settings/egress`, { allowedHosts: withSuiteHosts(egress.allowedHosts) })
+
+  const registered = await fetch(`${front}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: modelId, baseUrl: modelUrl }) })
+  if (!registered.ok) fail(`the stack's fake model front at ${front} refused the suite's model (${registered.status} ${(await registered.text()).slice(0, 200)})`)
+  state.modelId = modelId
+  saveState(dir, state)
+
+  const repositories = await listAll<{ id: string; fullName: string }>(target, owner, `${base}/repositories`)
+  const repository = repositories.find(r => r.fullName === STACK_REPOSITORY) ?? fail(`${STACK_ORG} has no ${STACK_REPOSITORY} (the github-installation seed)`)
+  const suffix = Math.random().toString(16).slice(2, 8)
+  for (const [role, resourceClass] of [['target', 'medium'], ['neighbour', 'small']] as const) {
+    const name = `${WORKSPACE_PREFIX}${role}-${suffix}`
+    const created = await call(target, owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [repository.id], resourceClass })
+    if (created.status !== 201) fail(`creating ${name} answered ${created.status}: ${created.text.slice(0, 300)}`)
+    state.workspaces.push({ id: (created.json as { workspace: { id: string } }).workspace.id, name, role })
+    saveState(dir, state)
+  }
+  const [targetWs, neighbour] = state.workspaces as [StackState['workspaces'][number], StackState['workspaces'][number]]
+  const [runner] = await Promise.all([waitRunning(target, owner, org.id, targetWs), waitRunning(target, owner, org.id, neighbour)]).catch(error => fail((error as Error).message))
+  const gateway = `nexgile-egress-${targetWs.id}`
+  const left = networksOf(gateway)
+  if (!left.includes(network)) {
+    fail(`the target's egress gateway joined ${left.join(', ') || 'no network'}, not ${network}: start the stack with RUNNER_DOCKER_NETWORK=${network} (NEXGILE_DEV_RUNNERS=provider RUNNER_DOCKER_NETWORK=${network} bun run cloud:dev)`)
+  }
+  writeFileSync(join(dir, 'env'), shellEnv({
+    BREAKOUT_STACK_WEB: target.web,
+    BREAKOUT_STACK_ORG: org.id,
+    BREAKOUT_STACK_WORKSPACE: targetWs.id,
+    BREAKOUT_STACK_NEIGHBOUR: neighbour.id,
+    BREAKOUT_STACK_COOKIE_FILE: join(dir, 'cookie'),
+    BREAKOUT_STACK_RUNNER_START: runner,
+  }))
+  console.log(`stack: ${targetWs.name} (${targetWs.id}) and ${neighbour.name} (${neighbour.id}) run; the model is ${modelId}`)
+}
+
+async function cleanup(args: string[]): Promise<void> {
+  const dir = option(args, '--dir')
+  const file = join(dir, 'state.json')
+  if (!existsSync(file)) return
+  const state = JSON.parse(readFileSync(file, 'utf8')) as StackState
+  const target = isolationTarget({ ...process.env, NEXGILE_ISOLATION_WEB_URL: state.web })
+  const problems: string[] = []
+  const owner = await signIn(target, STACK_OWNER).catch((error) => {
+    problems.push(`signing in: ${(error as Error).message}`)
+    return null
+  })
+  if (owner && state.orgId) {
+    for (const ws of state.workspaces) await deleteWorkspace(target, owner, state.orgId, ws).catch(error => problems.push((error as Error).message))
+    if (state.egressBefore) {
+      const put = await call(target, owner, 'PUT', `/api/v1/orgs/${state.orgId}/settings/egress`, { allowedHosts: state.egressBefore })
+      if (put.status !== 200) problems.push(`restoring the egress allow-list answered ${put.status}`)
+    }
+  }
+  if (state.modelId) {
+    await fetch(`${state.modelFront}/_dev/upstreams/${encodeURIComponent(state.modelId)}`, { method: 'DELETE' }).catch(error => problems.push(`removing the model: ${(error as Error).message}`))
+  }
+  if (problems.length) fail(`cleanup: ${problems.join('; ')}`)
+  writeFileSync(file, JSON.stringify({ ...state, workspaces: [], egressBefore: null, modelId: null }, null, 2) + '\n')
+  console.log(`stack: deleted ${state.workspaces.map(w => w.name).join(' and ') || 'no workspace'}`)
+}
+
+if (import.meta.main) {
+  const [command, ...args] = process.argv.slice(2)
+  if (command === 'prepare') await prepare(args).catch(error => fail((error as Error).message))
+  else if (command === 'cleanup') await cleanup(args).catch(error => fail((error as Error).message))
+  else usage('prepare --dir <folder> --network <name> --model-id <id> --model-url <url> | cleanup --dir <folder>')
+}

@@ -32,8 +32,9 @@ import { ThreadWorktrees } from './worktrees'
 
 type Script = (tools: ThreadsToolCallbacks, wake: string) => Promise<string>
 
-// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms elsewhere
-if (process.platform === 'win32') setDefaultTimeout(30_000)
+// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms on Linux. On the hosted macOS
+// runner the first test of "a thread that finishes with nothing left" takes 1 to 2 s and once passed 5 s (DSK-12)
+if (process.platform !== 'linux') setDefaultTimeout(30_000)
 
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []

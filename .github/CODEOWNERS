@@ -38,4 +38,5 @@
 /apps/cloud-runner/**
 /infra/**
 /.github/workflows/**
+/deploy/promotions/**
 /.github/CODEOWNERS

@@ -18,7 +18,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { ExportDialog } from './ExportDialog'
 import { ImportDialog } from './ImportDialog'
-import { repoProblem, statusItems, type StatusItem } from './model'
+import { exportRequestKeys, importsFrom, repoProblem, statusItems, type StatusItem } from './model'
 import type { RepoChoice } from './parts'
 
 /** The spec's archive (`specs.archives.spec`, read with the person's session). */
@@ -31,13 +31,13 @@ export function projectArchivePath(orgId: string, projectId: string): string {
   return `/api/v1/orgs/${encodeURIComponent(orgId)}/spec-projects/${encodeURIComponent(projectId)}/archive.zip`
 }
 
-const choiceOf = (s: SpecRepoStatus): RepoChoice => ({ id: s.repositoryId, fullName: s.repository, defaultBranch: s.defaultBranch, removed: s.removed, specsRoot: s.specsRoot })
+const choiceOf = (s: SpecRepoStatus): RepoChoice => ({ id: s.repositoryId, fullName: s.repository, defaultBranch: s.defaultBranch, removed: s.removed, specsRoot: s.specsRoot, provider: s.provider })
 
 function Item({ item, onImport }: { item: StatusItem; onImport: ((importId: string | null) => void) | null }) {
   const { t } = useTranslation()
   switch (item.kind) {
     case 'removed':
-      return <span data-repo-status="removed">{t('specs.repo.status.removed')}</span>
+      return <span data-repo-status="removed">{t(item.provider === 'gitlab' ? 'specs.repo.status.removedGitLab' : 'specs.repo.status.removed')}</span>
     case 'neverSynced':
       return <span data-repo-status="neverSynced">{t('specs.repo.status.neverSynced')}</span>
     case 'inSync':
@@ -49,7 +49,7 @@ function Item({ item, onImport }: { item: StatusItem; onImport: ((importId: stri
     case 'pullRequest':
       return (
         <a href={item.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2" data-repo-status="pullRequest" data-pull-request={item.number}>
-          {t('specs.repo.status.pullRequest', { number: item.number })}
+          {t(exportRequestKeys(item.url).status, { number: item.number })}
         </a>
       )
     case 'exportFailed':
@@ -87,11 +87,13 @@ export function StatusRows({
     <>
       {statuses.map((s) => {
         const usable = !s.removed
+        // RUN-19: a GitLab repository is exported to only
+        const importable = mayImport && usable && importsFrom(s.provider)
         return (
           <div key={s.repositoryId} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-repo-row={s.repository}>
             <span className="font-mono font-medium">{s.repository}</span>
             {statusItems(s).map((item, i) => (
-              <Item key={i} item={item} onImport={mayImport && usable ? (importId) => onImport(s.repositoryId, importId) : null} />
+              <Item key={i} item={item} onImport={importable ? (importId) => onImport(s.repositoryId, importId) : null} />
             ))}
             <span className="flex gap-1">
               {mayExport && usable && (
@@ -99,7 +101,7 @@ export function StatusRows({
                   {t('specs.repo.export.button')}
                 </SecondaryButton>
               )}
-              {mayImport && usable && (
+              {importable && (
                 <SecondaryButton className="h-7 px-2" onClick={() => onImport(s.repositoryId, null)} data-repo-import={s.repository}>
                   {t('specs.repo.import.button')}
                 </SecondaryButton>

@@ -9,13 +9,18 @@
  *
  * The web app polls `specs.agentJobs.get` every 2 seconds until the job is final; the suggestions reach every open
  * editor through SPC-02's sync.
+ *
+ * SAG-08 adds two checks of the same pipeline: `analyze_requirements` (`{ kind, specId }`: the deterministic findings
+ * are in the job's `result` at once, the agent's are added, and its EARS rewrites become suggestions) and
+ * `check_against_code` (`{ kind, specId, workItemIds? }`: a read-only turn on the default branch of the project's
+ * repository; its verdict becomes status proposals, `specs-status-proposals.ts`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 
-/** The kinds this issue registers; SAG-05, SAG-06 and SAG-08 add theirs on the server (`registerAgentJobKind`). */
-export const AGENT_JOB_KINDS = ['draft', 'refine'] as const
+/** SAG-01's `draft` and `refine`, SAG-08's two checks; SAG-05 and SAG-06 add theirs on the server (`registerAgentJobKind`). */
+export const AGENT_JOB_KINDS = ['draft', 'refine', 'analyze_requirements', 'check_against_code'] as const
 export type AgentJobKindName = (typeof AGENT_JOB_KINDS)[number]
 
 /** The documents an agent job drafts or refines: a spec's document, or one of the project's three steering documents. */
@@ -59,6 +64,12 @@ export const AGENT_JOB_ERRORS = {
   feature_disabled: 'specs.agent.errors.featureDisabled',
   /** The document or its spec was deleted, or the target is no longer valid, before the job started. */
   target_gone: 'specs.agent.errors.targetGone',
+  /** SAG-08: the agent's answer held no findings or verdict block (an analysis keeps its deterministic findings). */
+  no_verdict: 'specs.agent.errors.noVerdict',
+  /** SAG-08: the runner could not check out the repository at its default branch (`errorDetail`: `fetch_failed` or `ref_not_found`). */
+  checkout_failed: 'specs.agent.errors.checkoutFailed',
+  /** SAG-08: the project has no connected repository any more. */
+  no_repository: 'specs.agent.errors.noRepository',
 } as const
 export type AgentJobErrorCode = keyof typeof AGENT_JOB_ERRORS
 export const AGENT_JOB_ERROR_CODES = Object.keys(AGENT_JOB_ERRORS) as AgentJobErrorCode[]
@@ -72,6 +83,10 @@ export const AGENT_JOB_LIMITS = {
   replyChars: 200_000,
   /** Jobs of one list page. */
   listMax: 100,
+  /** SAG-08: work items one check reads (more answers 422 `too_many_items`). */
+  checkItemsMax: 100,
+  /** SAG-08: a proposal's evidence, masked and cut to this many characters. */
+  evidenceChars: 500,
 } as const
 
 /**
@@ -106,17 +121,20 @@ export const AgentJobSelection = z.strictObject({
 export type AgentJobSelection = z.infer<typeof AgentJobSelection>
 
 /**
- * `specId` is required for the spec documents (the spec's document of the target's kind); `documentId` for the three
- * steering targets (a project-level steering document named `product`, `tech` or `structure`). `selection` is for
- * `refine` only.
+ * `draft` and `refine` need `target`: `specId` is required for the spec documents (the spec's document of the target's
+ * kind); `documentId` for the three steering targets (a project-level steering document named `product`, `tech` or
+ * `structure`). `selection` is for `refine` only. SAG-08's checks take `specId` (and `workItemIds` for
+ * `check_against_code`: the spec's open work items when absent), no target, instruction or selection.
  */
 export const CreateAgentJobBody = z.strictObject({
   kind: z.enum(AGENT_JOB_KINDS),
-  target: z.enum(AGENT_JOB_TARGETS),
+  target: z.enum(AGENT_JOB_TARGETS).optional(),
   specId: Id.optional(),
   documentId: Id.optional(),
   instruction: StorableText(AGENT_JOB_LIMITS.instructionChars).optional(),
   selection: AgentJobSelection.optional(),
+  /** `check_against_code` only: work item ids or keys (`NEX-12`) of the spec; more than 100 answers 422 `too_many_items`. */
+  workItemIds: z.array(z.string().min(1).max(64)).min(1).max(1000).optional(),
 })
 export type CreateAgentJobBody = z.input<typeof CreateAgentJobBody>
 
@@ -155,8 +173,126 @@ export const AgentJob = z.strictObject({
   createdAt: Timestamp,
   startedAt: Timestamp.nullable(),
   finishedAt: Timestamp.nullable(),
+  /** SAG-08: the commit a check read (40 or 64 hexadecimal digits). */
+  baseCommit: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).nullable().optional(),
+  /** SAG-08: a check's report, on `specs.agentJobs.get` only (null before there is one, and 90 days after the job ended). */
+  result: z.lazy(() => AgentJobReport).nullable().optional(),
 })
 export type AgentJob = z.infer<typeof AgentJob>
+
+// ── SAG-08: the reports of the checks ──────────────────────────────────────
+
+export const ANALYZE_FINDING_CATEGORIES = ['inconsistency', 'ambiguity', 'missing-edge-case', 'structure', 'ears'] as const
+export const ANALYZE_FINDING_SEVERITIES = ['error', 'warning', 'info'] as const
+const ReportId = z.string().min(1).max(40)
+
+/** A finding of `analyzeRequirements` (the deterministic report, as the desktop's Analyze Requirements shows it). */
+export const DeterministicFinding = z.object({
+  id: z.string().max(40),
+  category: z.enum(ANALYZE_FINDING_CATEGORIES),
+  severity: z.enum(ANALYZE_FINDING_SEVERITIES),
+  message: z.string().max(2000),
+  suggestion: z.string().max(4000).optional(),
+  requirementId: ReportId.optional(),
+  criterionId: ReportId.optional(),
+  line: z.number().int().min(0).optional(),
+})
+export type DeterministicFinding = z.infer<typeof DeterministicFinding>
+
+/** Why an agent finding's rewrite was not proposed (it is listed as "No fix proposed"). */
+export const ANALYZE_REWRITE_DROPPED = ['not_ears', 'unknown_criterion', 'no_criterion', 'too_long', 'not_placed'] as const
+
+/** A finding of the agent pass, with the suggestion its rewrite became. */
+export const AgentFinding = z.object({
+  category: z.enum(ANALYZE_FINDING_CATEGORIES),
+  severity: z.enum(ANALYZE_FINDING_SEVERITIES),
+  requirementId: ReportId.optional(),
+  criterionId: ReportId.optional(),
+  message: z.string().max(1000),
+  rewrite: z.string().max(2000).optional(),
+  rewriteDropped: z.enum(ANALYZE_REWRITE_DROPPED).optional(),
+  suggestionId: Id.optional(),
+})
+export type AgentFinding = z.infer<typeof AgentFinding>
+
+export const AnalyzeReport = z.object({
+  kind: z.literal('analyze_requirements'),
+  /** At the request, before any runner call. */
+  deterministic: z.object({
+    requirementCount: z.number().int().min(0),
+    criterionCount: z.number().int().min(0),
+    earsCount: z.number().int().min(0),
+    counts: z.record(z.string(), z.number().int().min(0)),
+    findings: z.array(DeterministicFinding).max(2000),
+  }),
+  /** After the agent pass. */
+  agent: z.object({ findings: z.array(AgentFinding).max(200) }).optional(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  /** Findings left out of the lists so the report stays under 256 KB (the counts are whole). */
+  truncated: z.number().int().min(0).optional(),
+  /** Set when retention cleared the findings (90 days after the job ended). */
+  cleared: z.literal(true).optional(),
+})
+export type AnalyzeReport = z.infer<typeof AnalyzeReport>
+
+export const CheckReport = z.object({
+  kind: z.literal('check_against_code'),
+  /** The work items the check reads, by key and by id. */
+  items: z.array(z.string().max(64)).max(AGENT_JOB_LIMITS.checkItemsMax),
+  itemIds: z.array(Id).max(AGENT_JOB_LIMITS.checkItemsMax),
+  verdict: z.object({ done: z.array(z.string().max(64)), partial: z.array(z.string().max(64)) }).optional(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type CheckReport = z.infer<typeof CheckReport>
+
+/** SAG-06: a drift check's verdict on one work item. */
+export const DRIFT_ITEM_VERDICTS = ['matches', 'partial', 'differs', 'not_addressed'] as const
+
+/**
+ * SAG-06's `drift_check` report: the pull request, the linked items it compared, and after the agent pass each item's
+ * verdict with its evidence (masked, at most 500 characters), the changes no item covers, and the spec sections it
+ * proposed to update (by heading, with the suggestions they became). Members of the project read it; GitHub gets
+ * less (a public repository only the counts).
+ */
+export const DriftReport = z.object({
+  kind: z.literal('drift_check'),
+  driftCheckId: Id,
+  pullRequest: z.object({ repository: z.string().max(512), number: z.number().int().min(1), headSha: z.string().max(64) }),
+  /** The linked work items, by key and by id (at most 50). */
+  items: z.array(z.string().max(64)).max(50),
+  itemIds: z.array(Id).max(50),
+  verdict: z
+    .object({
+      items: z.array(z.object({ key: z.string().max(64), verdict: z.enum(DRIFT_ITEM_VERDICTS), evidence: z.string().max(500) })).max(50),
+      unexpected: z.array(z.object({ path: z.string().max(300), why: z.string().max(500) })).max(50),
+      specUpdates: z
+        .array(z.object({ document: z.enum(['requirements', 'bugfix', 'design']), heading: z.string().max(300), reason: z.string().max(500), suggestions: z.number().int().min(0) }))
+        .max(20),
+    })
+    .optional(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type DriftReport = z.infer<typeof DriftReport>
+
+/** A cleared report keeps only its kind and counts. */
+export const ClearedReport = z.object({ kind: z.string().max(40), counts: z.record(z.string(), z.number().int().min(0)), cleared: z.literal(true) })
+
+/**
+ * SAG-05's `group_feedback` report (Suggest themes): counts only. `items` is how many New items the prompt holds (at
+ * most 200) and `more` how many wait for another run, both at once; `proposals`, `newThemes` and `skipped` come with
+ * the agent's answer. The proposals themselves are rows (`specs.themeProposals.list`).
+ */
+export const GroupFeedbackReport = z.object({
+  kind: z.literal('group_feedback'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type GroupFeedbackReport = z.infer<typeof GroupFeedbackReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ClearedReport])
+export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })
 
@@ -166,6 +302,8 @@ export const ListAgentJobsQuery = z.strictObject({
   documentId: Id.optional(),
   /** `active` is queued, dispatched and running; `final` the others. */
   status: z.enum([...AGENT_JOB_STATUSES, 'active', 'final']).optional(),
+  /** One kind's jobs (`group_feedback`: the inbox's newest Suggest themes run, SAG-05). */
+  kind: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional(),
   limit: z.coerce.number().int().min(1).max(AGENT_JOB_LIMITS.listMax).default(20),
   cursor: z.string().min(1).max(512).optional(),
 })

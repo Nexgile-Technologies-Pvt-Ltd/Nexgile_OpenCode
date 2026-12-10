@@ -14,19 +14,27 @@
  *   retry after a lost answer replays the first answer instead of failing on the versions it changed.
  *
  * "My work" (no project) reads `specs.workItems.myWork` and is never grouped by the groups route.
+ *
+ * The board and the roadmap use the same store: the board's columns are sections (50 cards each, every open column
+ * read at once) and a card's drop is `move` (shown at once, put back as it was when it fails, like an edit); the
+ * roadmap reads every page of the window it shows (`readAll`, with the window as an `extra` filter) and saves a bar's
+ * dates with `edit`.
  */
 import {
   createIdempotencyKey,
   WORK_ITEM_QUERY_LIMITS,
   type BulkUpdateWorkItemsBody,
+  type MoveWorkItemBody,
   type PlatformClient,
   type UpdateWorkItemBody,
   type WorkItemGroupField,
   type WorkItemListItem,
   type WorkItemQueryField,
   type WorkItemQueryPage,
+  type WorkItemViewQuery,
 } from '@nexgile/platform-client'
-import { codeOf, isHandledBySession, statusOf } from '../../../shell/errors'
+import { codeOf, isHandledBySession, reasonOf, statusOf } from '../../../shell/errors'
+import { neighboursAt } from './board-model'
 import { GROUP_FIELDS } from './columns'
 import { LIVE_MAX_IDS } from './live'
 import { listQuery, viewSearch, type ViewFilters } from './query-url'
@@ -52,6 +60,29 @@ export interface TableQuery {
   sort: readonly string[]
   group: WorkItemGroupField | null
   fields: readonly WorkItemQueryField[]
+  /** Filters of the page itself, on every read: the roadmap's window (`dates`), its Unscheduled list (`dated=false`). */
+  extra?: Partial<WorkItemViewQuery>
+}
+
+export interface TableStoreOptions {
+  /** Items a read brings (200; the board's columns 50). */
+  pageSize?: number
+  writeTimeoutMs?: number
+  /** Sections read on a first look (4; the board reads every open column). */
+  firstSections?: number
+  /** Read every page of the open sections, not only the first (the roadmap's window; at most `READ_ALL_PAGES`). */
+  readAll?: boolean
+}
+
+/** The most pages `readAll` reads of one section (10,000 items of 200). */
+export const READ_ALL_PAGES = 50
+
+/** Where a card goes: a column (made when it was empty) and its place among the column's cards. */
+export interface MoveTarget {
+  sectionId: string
+  value: string | null
+  name: string | null
+  index: number
 }
 
 /** A write that failed, as the page tells it. */
@@ -63,6 +94,8 @@ export interface WriteFailure {
   keys: string[]
   /** Sends the same change again (`notSaved` only). */
   retry: (() => void) | null
+  /** A card moved to Canceled whose task line has open sub-tasks: cancels them with it, once the person says so. */
+  withChildren?: (() => void) | null
 }
 
 export interface TableSnapshot {
@@ -123,7 +156,7 @@ export class TableStore {
   constructor(
     private readonly client: TableClient,
     readonly scope: TableScope,
-    private readonly opts: { pageSize?: number; writeTimeoutMs?: number } = {},
+    private readonly opts: TableStoreOptions = {},
   ) {}
 
   getSnapshot = (): TableSnapshot => this.state
@@ -178,7 +211,7 @@ export class TableStore {
       if (q.group && this.scope.projectId) {
         const g = await this.client.call('specs.workItems.groups', {
           params: { orgId: this.scope.orgId, projectId: this.scope.projectId },
-          query: { ...q.filters, groupBy: q.group } as never,
+          query: { ...q.filters, ...(q.extra ?? {}), groupBy: q.group } as never,
         })
         if (mine !== this.round) return
         sections = sectionsOfGroups(g.groups, [], this.collapsed)
@@ -187,7 +220,7 @@ export class TableStore {
       } else {
         sections = [emptySection()]
       }
-      const first = sections.filter((s) => !s.collapsed && !s.complete).slice(0, FIRST_SECTIONS)
+      const first = sections.filter((s) => !s.collapsed && !s.complete).slice(0, this.opts.firstSections ?? FIRST_SECTIONS)
       const pages = await Promise.all(first.map((s) => this.list(q, s, null)))
       if (mine !== this.round) return
       const read = new Map(first.map((s, i) => [s.id, pages[i]!]))
@@ -196,11 +229,21 @@ export class TableStore {
         return page ? withPage(s, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, s)) : s
       })
       this.set({ status: 'ready', error: null, sections, total, truncated })
+      if (this.opts.readAll) await this.readRest(mine)
     } catch (error) {
       if (mine !== this.round) return
       // a quiet read again that fails keeps the rows shown
       if (this.state.status === 'ready') return
       this.set({ status: 'error', error })
+    }
+  }
+
+  /** `readAll`: the pages after the first of each open section, one section after another. */
+  private async readRest(mine: number): Promise<void> {
+    for (let page = 1; page < READ_ALL_PAGES; page++) {
+      const next = this.state.sections.find((s) => !s.collapsed && !s.complete && s.status !== 'error')
+      if (!next || mine !== this.round) return
+      await this.loadMore(next.id)
     }
   }
 
@@ -234,7 +277,7 @@ export class TableStore {
       const [page, groups] = await Promise.all([
         ids.size > 0 ? this.read(q, { id: [...ids] }, null, LIVE_MAX_IDS) : Promise.resolve<WorkItemQueryPage>({ items: [], nextCursor: null }),
         q.group && this.scope.projectId
-          ? this.client.call('specs.workItems.groups', { params: { orgId: this.scope.orgId, projectId: this.scope.projectId }, query: { ...q.filters, groupBy: q.group } as never })
+          ? this.client.call('specs.workItems.groups', { params: { orgId: this.scope.orgId, projectId: this.scope.projectId }, query: { ...q.filters, ...(q.extra ?? {}), groupBy: q.group } as never })
           : Promise.resolve(null),
       ])
       if (mine !== this.round) return
@@ -303,6 +346,57 @@ export class TableStore {
     }
   }
 
+  /**
+   * A card dropped into a column, or moved with "Move to…": shown there at once and sent with the version read, its
+   * new neighbours (`after`, `before`) and the column's field (`change`). A failure puts it back where it was; a 409
+   * reads it again, so it lands where the other person's change put it.
+   */
+  async move(id: string, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>, idempotencyKey: string = createIdempotencyKey()): Promise<boolean> {
+    const item = findItem(this.state.sections, id)
+    const from = this.state.sections.find((s) => s.items.some((i) => i.id === id))
+    if (!item || !from || this.state.saving.has(id)) return false
+    const fromIndex = from.items.findIndex((i) => i.id === id)
+    const target = this.state.sections.find((s) => s.id === to.sectionId) ?? { ...emptySection(to.sectionId, to.value, to.name, 0), complete: true }
+    const { after, before, index: at } = neighboursAt(target.items, id, to.index)
+    const moved = { ...item, ...shown }
+    const across = from.id !== target.id
+    this.set({
+      saving: new Set([...this.state.saving, id]),
+      failure: null,
+      sections: placeCard(this.state.sections, from.id, target, id, moved, at, across),
+    })
+    const done = () => new Set([...this.state.saving].filter((x) => x !== id))
+    try {
+      const answer = await this.write((signal) =>
+        this.client.call(
+          'specs.workItems.move',
+          { params: { orgId: this.scope.orgId, key: item.key }, body: { version: item.version, ...(after ? { after } : {}), ...(before ? { before } : {}), ...change } as MoveWorkItemBody },
+          { signal, idempotencyKey },
+        ),
+      )
+      this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(moved, answer as unknown as Record<string, unknown>)) })
+      void this.recheck(new Set([id]))
+      return true
+    } catch (error) {
+      const kind = failureKind(error)
+      const current = this.state.sections.find((s) => s.items.some((i) => i.id === id))
+      const home = this.state.sections.find((s) => s.id === from.id) ?? from
+      this.set({
+        saving: done(),
+        sections: current ? placeCard(this.state.sections, current.id, home, id, item, fromIndex, current.id !== home.id) : this.state.sections,
+        failure: {
+          kind,
+          error,
+          keys: [item.key],
+          retry: kind === 'notSaved' ? () => void this.move(id, to, change, shown, idempotencyKey) : null,
+          withChildren: change.status === 'canceled' && !change.children && reasonOf(error) === 'has_children' ? () => void this.move(id, to, { ...change, children: true }, shown) : null,
+        },
+      })
+      if (kind === 'conflict') void this.recheck(new Set([id]))
+      return false
+    }
+  }
+
   dismissFailure(): void {
     if (this.state.failure) this.set({ failure: null })
   }
@@ -325,7 +419,7 @@ export class TableStore {
   }
 
   private read(q: TableQuery, filters: Record<string, unknown>, cursor: string | null, limit: number): Promise<WorkItemQueryPage> {
-    const query = listQuery(q, this.fields, limit, { cursor, filters })
+    const query = listQuery(q, this.fields, limit, { cursor, filters: { ...(q.extra ?? {}), ...filters } })
     return this.scope.projectId
       ? this.client.call('specs.workItems.list', { params: { orgId: this.scope.orgId, projectId: this.scope.projectId }, query })
       : this.client.call('specs.workItems.myWork', { params: { orgId: this.scope.orgId }, query })
@@ -334,5 +428,27 @@ export class TableStore {
 
 /** What makes two queries read the same rows. */
 function queryId(q: TableQuery): string {
-  return `${viewSearch({ view: null, filters: q.filters, sort: [...q.sort], group: q.group })}|${[...q.fields].sort().join(',')}`
+  return `${viewSearch({ view: null, filters: q.filters, sort: [...q.sort], group: q.group })}|${[...q.fields].sort().join(',')}|${JSON.stringify(q.extra ?? {})}`
+}
+
+/**
+ * The sections with a card taken out of `fromId` and put at `index` of `target` (added when it was not there), the
+ * counts moved with it when it changed column.
+ */
+function placeCard(sections: readonly Section[], fromId: string, target: Section, id: string, card: WorkItemListItem, index: number, across: boolean): Section[] {
+  const withTarget = sections.some((s) => s.id === target.id) ? [...sections] : [...sections, target]
+  return withTarget.map((s) => {
+    let items = s.items
+    let count = s.count
+    if (s.id === fromId) {
+      items = items.filter((i) => i.id !== id)
+      if (across && count !== null) count = Math.max(0, count - 1)
+    }
+    if (s.id === target.id) {
+      const rest = items.filter((i) => i.id !== id)
+      items = [...rest.slice(0, index), card, ...rest.slice(index)]
+      if (across && count !== null) count += 1
+    }
+    return items === s.items && count === s.count ? s : { ...s, items, count }
+  })
 }

@@ -2,22 +2,26 @@
  * API tokens (PLT-14): the scopes a token may hold, as WEB-15's personal token page and WEB-18's service token page
  * show them, and the token routes (all `session`: a token cannot manage tokens). platform-api's `src/authz/scopes.ts` maps each scope to the actions it allows; its unit test checks that
  * this list names the same scopes and that `minRole` is the lowest role allowed any of the scope's actions that not
- * every role has (viewer when every role has them all). A token's rights are always the intersection of its role and
- * its scopes, so below `minRole` the scope adds nothing a viewer could not do; at or above it, the role still decides
- * each action.
+ * every role has (viewer when every role has them all, or when the actions are decided inside a resource, as the
+ * spec project roles decide `specs:*`). A token's rights are always the intersection of its role and its scopes, so
+ * below `minRole` the scope adds nothing a viewer could not do; at or above it, the role still decides each action.
+ *
+ * `specs:read` and `specs:write` (HND-04) reach the Specs MCP endpoint `/mcp`, for coding agents that cannot sign in
+ * through OAuth; they are also the OAuth scopes of that endpoint (`OAUTH_SCOPES`, HND-06). `specs:read` also reaches
+ * the search route `GET /api/v1/orgs/:orgId/specs-search` (SPC-14), as its person.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
 import type { OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
   scope: ApiTokenScope
   /** Where the page groups it. */
-  area: 'organization' | 'members' | 'repositories' | 'workspaces' | 'audit' | 'usage'
+  area: 'organization' | 'members' | 'repositories' | 'workspaces' | 'audit' | 'usage' | 'specs'
   /** The en.json key of its one-line description. */
   descriptionKey: string
   /** The lowest role the scope is for (an editor's `members:write` token gets 403 on every members route). */
@@ -32,6 +36,9 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'workspaces:write', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.workspacesWrite', minRole: 'editor' },
   { scope: 'audit:read', area: 'audit', descriptionKey: 'web.apiTokens.scopes.auditRead', minRole: 'admin' },
   { scope: 'usage:read', area: 'usage', descriptionKey: 'web.apiTokens.scopes.usageRead', minRole: 'admin' },
+  { scope: 'specs:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.specsRead', minRole: 'viewer' },
+  { scope: 'specs:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.specsWrite', minRole: 'viewer' },
+  { scope: 'feedback:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.feedbackWrite', minRole: 'viewer' },
 ]
 
 export const ApiTokenScopeSchema = z.enum(API_TOKEN_SCOPE_NAMES)

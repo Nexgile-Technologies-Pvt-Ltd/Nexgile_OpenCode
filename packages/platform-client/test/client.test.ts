@@ -205,6 +205,16 @@ describe('retries', () => {
     expect(n.calls).toHaveLength(3)
   })
 
+  test('retry: false makes one attempt, also for a GET that gets 503 (SPC-14: a search stopped at 3 s is not run again)', async () => {
+    const { c, calls } = client(() => apiError('unavailable', 503))
+    const e = await failure(c.call('things.get', { params: { orgId: ORG, thingId: 't' } }, { retry: false }))
+    expect(e.code).toBe('unavailable')
+    expect(calls).toHaveLength(1)
+    const n = client(() => 'network')
+    expect((await failure(n.c.call('things.get', { params: { orgId: ORG, thingId: 't' } }, { retry: false }))).code).toBe('network')
+    expect(n.calls).toHaveLength(1)
+  })
+
   test('other statuses are not retried', async () => {
     for (const status of [400, 404, 409, 429, 500]) {
       const { c, calls } = client(() => apiError(status === 500 ? 'internal' : 'conflict', status))

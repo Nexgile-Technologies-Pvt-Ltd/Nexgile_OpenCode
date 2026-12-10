@@ -26,14 +26,19 @@ const VALID: Record<string, Record<string, unknown>> = {
   get_work_item: { item: ITEM },
   list_spec_documents: { project: 'NEX' },
   read_spec_document: { document: DOC, offset: 0, limit: 1000 },
+  search_specs: { project: 'NEX', query: 'in:comments lockout decided', type: 'comment', limit: 10 },
+  search_knowledge: { project: 'NEX', query: 'session expiry', limit: 5 },
+  read_knowledge_file: { fileId: DOC, section: 'Login', cursor: '50000' },
   update_work_item_status: { item: ITEM, status: 'blocked', note: 'Needs the staging database password', requestId: 'req_0001' },
   link_pull_request: { item: ITEM, url: 'https://github.com/acme/app/pull/12' },
   add_comment: { item: ITEM, body: 'Which branch?' },
   suggest_spec_change: { document: DOC, kind: 'replace', quote: { exact: 'old text' }, text: 'new text', note: 'clearer' },
+  list_feedback_themes: { project: 'NEX', status: 'open' },
+  submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test('ten tools, snake_case, each read or write, with a title and a description', () => {
+  test("fifteen tools (HND-01's ten, SPC-14's one, SAG-02's two and SAG-05's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -41,10 +46,15 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_work_item',
       'list_spec_documents',
       'read_spec_document',
+      'search_specs',
+      'search_knowledge',
+      'read_knowledge_file',
+      'list_feedback_themes',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
       'suggest_spec_change',
+      'submit_feedback',
     ])
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
@@ -123,6 +133,38 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(read.safeParse({ spec: 'demo' }).success).toBe(false)
     expect(read.safeParse({ document: DOC, spec: 'demo', kind: 'tasks' }).success).toBe(false)
     expect(read.safeParse({ document: DOC, limit: SPECS_MCP_LIMITS.documentPageChars + 1 }).success).toBe(false)
+  })
+
+  test('submit_feedback: a one-line title, a body, flat metadata; list_feedback_themes: a project and a theme status', () => {
+    const submit = SPECS_MCP_TOOLS.submit_feedback.input
+    const base = VALID.submit_feedback!
+    expect(SPECS_MCP_TOOLS.submit_feedback.access).toBe('write')
+    expect(SPECS_MCP_TOOLS.list_feedback_themes.access).toBe('read')
+    expect(submit.safeParse({ project: 'NEX', title: 't', body: 'b' }).success).toBe(true)
+    // the project is required; an organisation narrows the lookup
+    expect(submit.safeParse({ title: 't', body: 'b' }).success).toBe(false)
+    expect(submit.safeParse({ ...base, organisation: 'acme' }).success).toBe(true)
+    expect(submit.safeParse({ ...base, title: '' }).success).toBe(false)
+    expect(submit.safeParse({ ...base, body: '' }).success).toBe(false)
+    expect(submit.safeParse({ ...base, title: 'two\nlines' }).success).toBe(false)
+    expect(submit.safeParse({ ...base, body: 'line one\nline two\ttabbed' }).success).toBe(true)
+    expect(submit.safeParse({ ...base, body: 'bell \u0007' }).success).toBe(false)
+    // the server counts code points (an emoji is one): twice the limit in UTF-16 units passes here, more does not
+    expect(submit.safeParse({ ...base, title: '😀'.repeat(SPECS_MCP_LIMITS.feedbackTitleChars) }).success).toBe(true)
+    expect(submit.safeParse({ ...base, title: 'x'.repeat(SPECS_MCP_LIMITS.feedbackTitleChars * 2 + 1) }).success).toBe(false)
+    expect(submit.safeParse({ ...base, body: 'x'.repeat(SPECS_MCP_LIMITS.feedbackBodyChars * 2 + 1) }).success).toBe(false)
+    // metadata: string, number and boolean values only
+    expect(submit.safeParse({ ...base, metadata: { nested: { a: 1 } } }).success).toBe(false)
+    expect(submit.safeParse({ ...base, metadata: { list: [1, 2] } }).success).toBe(false)
+    expect(submit.safeParse({ ...base, metadata: { none: null } }).success).toBe(false)
+    const themes = SPECS_MCP_TOOLS.list_feedback_themes.input
+    expect(themes.safeParse({ project: 'NEX' }).success).toBe(true)
+    expect(themes.safeParse({ project: DOC }).success).toBe(true)
+    expect(themes.safeParse({}).success).toBe(false)
+    expect(themes.safeParse({ project: 'NEX', status: 'closed' }).success).toBe(false)
+    const out = SPECS_MCP_TOOLS.submit_feedback.output
+    expect(out.safeParse({ item: { id: DOC, key: 'FB-3', url: 'https://app.example.com/o/acme/specs/NEX/feedback/3' } }).success).toBe(true)
+    expect(out.safeParse({ item: { id: DOC, key: 'NEX-3', url: 'https://x' } }).success).toBe(false)
   })
 
   test('a tool error is { code, message, details? } with a known code', () => {

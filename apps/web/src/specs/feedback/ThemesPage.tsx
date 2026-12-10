@@ -1,0 +1,202 @@
+/**
+ * A project's themes, `/o/:orgSlug/specs/:projectKey/feedback/themes` (SAG-05 step 6): each theme with its status and
+ * how many items it groups by status (how many people asked for the same thing), newest number first, filtered by
+ * status. People who may triage make a theme (a title and a description). A theme's page is `ThemePage.tsx`.
+ */
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { checkThemeFields, createIdempotencyKey, FEEDBACK_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, type SpecProjectDetail, type Theme, type ThemeCounts, type ThemeStatus } from '@nexgile/platform-client'
+import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { ShellLink, SkeletonRows } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { themePath } from '../paths'
+import { feedbackProblem, fieldProblem, mayTriage, STATUS_KEYS, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
+import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, TEXTAREA, ThemeStatusBadge } from './parts'
+
+type T = (key: string, values?: Record<string, unknown>) => string
+
+/** "12 items: 3 New, 5 Triaged, 4 Planned" (statuses with none are left out). */
+export function countsWords(counts: ThemeCounts, t: T): string {
+  if (counts.total === 0) return t('specs.feedback.themes.noItems')
+  const parts = FEEDBACK_STATUSES.filter((s) => counts[s] > 0).map((s) => t('specs.feedback.themes.countOf', { count: counts[s], status: t(STATUS_KEYS[s]) }))
+  return t('specs.feedback.themes.counts', { count: counts.total, parts: parts.join(', ') })
+}
+
+export interface ThemesViewProps {
+  orgSlug: string
+  projectKey: string
+  themes: readonly Theme[] | null
+  status: ThemeStatus | null
+  problem: FeedbackProblem | null
+  canTriage: boolean
+  created?: Theme | null
+  newTheme?: ReactNode
+  onStatus(status: ThemeStatus | null): void
+  onNewTheme(): void
+  onRetry(): void
+}
+
+export function ThemesView({ orgSlug, projectKey, themes, status, problem, canTriage, created, newTheme, onStatus, onNewTheme, onRetry }: ThemesViewProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-4" data-feedback-themes="">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
+        {canTriage && <SecondaryButton onClick={onNewTheme} data-new-theme-open="">{t('specs.feedback.themes.new')}</SecondaryButton>}
+      </div>
+      {created && <Notice tone="info">{t('specs.feedback.themes.created', { key: created.key })}</Notice>}
+      {newTheme}
+      <div className="flex flex-wrap items-end gap-3">
+        <LabelledSelect id={`${id}-status`} label={t('specs.feedback.field.status')} value={status ?? ''} onChange={(event) => onStatus((event.target.value || null) as ThemeStatus | null)} data-filter="theme-status">
+          <option value="">{t('specs.feedback.filters.any')}</option>
+          {THEME_STATUSES.map((s) => <option key={s} value={s}>{t(THEME_STATUS_KEYS[s])}</option>)}
+        </LabelledSelect>
+      </div>
+      {themes === null ? (
+        problem ? <FeedbackProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} />
+      ) : themes.length === 0 ? (
+        <p className="rounded-md border border-dashed border-border p-6 text-center text-label-sm text-foreground/70" data-themes-empty="">{status ? t('specs.feedback.themes.noMatch') : t('specs.feedback.themes.empty')}</p>
+      ) : (
+        <ul className="flex flex-col gap-2" data-themes-list="">
+          {themes.map((theme) => (
+            <li key={theme.id} className="flex flex-col gap-1 rounded-md border border-border p-3" data-theme-row={theme.key}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-label-sm">{theme.key}</span>
+                <ShellLink href={themePath(orgSlug, projectKey, theme.key)} className="min-w-0 break-words text-label font-medium underline-offset-2 hover:underline">{theme.title}</ShellLink>
+                <ThemeStatusBadge status={theme.status} />
+              </div>
+              <p className="text-label-sm text-foreground/70" data-theme-counts="">{countsWords(theme.counts, t)}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** "New theme": a title (one line) and a description; the server's limits, checked before sending. */
+export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCancel }: { initial?: { title: string; description: string | null }; submitLabel: string; busy: boolean; problem: FeedbackProblem | null; onSubmit(values: { title: string; description: string | null }): void; onCancel(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [title, setTitle] = useState(initial?.title ?? '')
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [local, setLocal] = useState<FeedbackProblem | null>(null)
+  const shown = local ?? problem
+  const fieldError = (field: 'title' | 'description') => (shown?.field === field ? t(shown.key, shown.values) : null)
+  const descriptionError = fieldError('description')
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-3 rounded-lg border border-border p-4"
+      aria-busy={busy}
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault()
+        const values = { title, description: description.trim() ? description : null }
+        const found = checkThemeFields(values)
+        if (found.length > 0) return setLocal(fieldProblem(found[0]!))
+        setLocal(null)
+        onSubmit(values)
+      }}
+      data-theme-form=""
+    >
+      <TextField id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.feedback.themes.descriptionField')}</label>
+        <textarea
+          id={`${id}-description`}
+          name="description"
+          rows={3}
+          maxLength={FEEDBACK_LIMITS.themeDescriptionChars + 100}
+          value={description}
+          aria-invalid={descriptionError ? true : undefined}
+          aria-describedby={descriptionError ? `${id}-description-error` : undefined}
+          onChange={(event) => setDescription(event.target.value)}
+          className={`${TEXTAREA} ${descriptionError ? 'border-destructive' : 'border-border'}`}
+        />
+        {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
+      </div>
+      <FeedbackProblemNotice problem={shown && !shown.field ? shown : null} />
+      <div className="flex flex-wrap gap-2">
+        <PrimaryButton type="submit" disabled={busy} data-theme-form-save="">{submitLabel}</PrimaryButton>
+        <SecondaryButton onClick={onCancel} disabled={busy}>{t('specs.feedback.new.cancel')}</SecondaryButton>
+      </div>
+    </form>
+  )
+}
+
+function ThemesController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const [status, setStatus] = useState<ThemeStatus | null>(null)
+  const [themes, setThemes] = useState<readonly Theme[] | null>(null)
+  const [problem, setProblem] = useState<FeedbackProblem | null>(null)
+  const [composing, setComposing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [formProblem, setFormProblem] = useState<FeedbackProblem | null>(null)
+  const [created, setCreated] = useState<Theme | null>(null)
+  const read = useRef(0)
+
+  const load = useCallback(async () => {
+    const n = ++read.current
+    setProblem(null)
+    try {
+      const answer = await client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: status ? { status } : {} })
+      if (n === read.current) setThemes(answer.items)
+    } catch (error) {
+      if (n !== read.current) return
+      setThemes(null)
+      setProblem(feedbackProblem(error))
+    }
+  }, [client, org.orgId, project.id, status])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function create(values: { title: string; description: string | null }) {
+    setBusy(true)
+    setFormProblem(null)
+    try {
+      const answer = await client.call('specs.themes.create', { params: { orgId: org.orgId, projectId: project.id }, body: values }, { idempotencyKey: createIdempotencyKey() })
+      setComposing(false)
+      setCreated(answer.theme)
+      void load()
+    } catch (error) {
+      setFormProblem(feedbackProblem(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="feedback">
+      <ThemesView
+        orgSlug={org.slug}
+        projectKey={project.key}
+        themes={themes}
+        status={status}
+        problem={problem}
+        canTriage={mayTriage(project)}
+        created={created}
+        newTheme={composing ? <ThemeForm submitLabel={busy ? t('specs.feedback.themes.creating') : t('specs.feedback.themes.create')} busy={busy} problem={formProblem} onSubmit={(values) => void create(values)} onCancel={() => setComposing(false)} /> : null}
+        onStatus={(next) => {
+          setThemes(null)
+          setStatus(next)
+        }}
+        onNewTheme={() => {
+          setCreated(null)
+          setComposing(true)
+        }}
+        onRetry={() => void load()}
+      />
+    </ProjectFrame>
+  )
+}
+
+export default function ThemesPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ThemesController key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+}

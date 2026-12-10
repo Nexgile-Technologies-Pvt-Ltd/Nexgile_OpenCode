@@ -10,9 +10,12 @@
  * behind: the next checkout job removes every `.agent-jobs` folder and temporary ref of a job not running.
  *
  * Input checks first (`specAgentCheckoutProblem`, and `repositoryPath` must be one of the runner's connected
- * checkouts): a request that fails them ends `ref_not_found` before any `git` process starts. Every `git` call gets
- * its arguments as an array (the runner's `spawnCodeIndexGit`: no shell, hooks off, no prompt). With `diffBase` (SAG-06)
- * the base branch is fetched too and the changed files since the merge base are summarised for `{{DIFF_STAT}}`.
+ * checkouts): a request that fails them ends `ref_not_found` before any `git` process of the job starts. A repository
+ * the runner does not have or has not cloned (connected to the project after its agent workspace was made, before the
+ * runner's next heartbeat) first makes the runner read its connected list again and clone what is new (`refresh`),
+ * once. Every `git` call gets its arguments as an array (the runner's `spawnCodeIndexGit`: no shell, hooks off, no
+ * prompt). With `diffBase` (SAG-06) the base branch is fetched too and the changed files since the merge base are
+ * summarised for `{{DIFF_STAT}}`.
  *
  * Errors carry short codes only, never Git's text (it can hold paths or a remote's message).
  */
@@ -41,6 +44,11 @@ export interface AgentJobCheckoutDeps {
   workspaceRoot: string
   /** RUN-03's connected checkouts (their `mountPath`). */
   repositories(): ReadonlyArray<{ path: string }>
+  /**
+   * RUN-03: read the connected list again and clone what is new; resolves when that sync ended. Asked once when a
+   * job names a repository the runner does not have, or has not cloned. Absent: no second look.
+   */
+  refresh?(): Promise<void>
   git: CodeIndexGit
   log?: (message: string) => void
 }
@@ -182,7 +190,16 @@ export async function prepareAgentJobCheckout(
 ): Promise<PreparedAgentJobCheckout> {
   const problem = specAgentCheckoutProblem(req)
   if (problem) return { ok: false, error: 'ref_not_found', detail: `invalid_${problem}` }
-  const repo = connectedRepositoryOf(deps, req.repositoryPath)
+  let repo = connectedRepositoryOf(deps, req.repositoryPath)
+  if ((!repo || !existsSync(join(repo, '.git'))) && deps.refresh) {
+    // connected since the runner last read its list (SAG-01 follow-up): read it again, clone, look once more
+    try {
+      await deps.refresh()
+    } catch {
+      deps.log?.('SPECS_AGENT_JOB: the connected repositories could not be read again')
+    }
+    repo = connectedRepositoryOf(deps, req.repositoryPath)
+  }
   if (!repo) return { ok: false, error: 'ref_not_found', detail: 'unknown_repository' }
   if (!existsSync(join(repo, '.git'))) return { ok: false, error: 'ref_not_found', detail: 'no_clone' }
   const path = agentJobCheckoutPath(deps.workspaceRoot, jobId)

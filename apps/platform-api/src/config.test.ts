@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
+import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as loadRaw, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
 
 /** RUN-09's folder in this checkout. */
 const SECURITY_DIR = resolve(import.meta.dir, '../../../infra/runner/security')
@@ -26,14 +26,24 @@ const BASE = {
   PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
   PLATFORM_MAX_RUNNING_RUNNERS: '100',
 }
-const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
+/**
+ * PLT-19: staging and production need NEXGILE_CLOUD. The tests of other sections run as `aws`, with the local key
+ * provider set explicitly (aws-kms is PLT-20's); a test that sets either itself wins.
+ */
+const STRICT_CLOUD = { NEXGILE_CLOUD: 'aws', PLATFORM_KEY_PROVIDER: 'local' }
+function withCloud<T extends Record<string, string | undefined>>(env: T): T {
+  return env.NEXGILE_ENV === 'staging' || env.NEXGILE_ENV === 'production' ? { ...STRICT_CLOUD, ...env } : env
+}
+/** The loader every section test uses (`loadRaw` for the NEXGILE_CLOUD tests themselves). */
+const load = (env: Record<string, string | undefined> = process.env) => loadRaw(withCloud(env))
+const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...withCloud(env) })
 
 const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 function problems(env: Record<string, string>, base: Record<string, string> = BASE): string[] {
   try {
-    load({ ...base, ...env })
+    load({ ...base, ...withCloud({ ...base, ...env }) })
   } catch (err) {
     expect(err).toBeInstanceOf(ConfigError)
     return [...(err as ConfigError).problems]
@@ -555,6 +565,8 @@ describe('runner settings (PLT-07)', () => {
       volumeRetentionDays: 7,
       otlpEndpoint: null,
       tlsCaFile: null,
+      runtimeClass: null,
+      pendingProvider: null,
       egressPrivateAllow: [],
       docker: {
         network: 'nexgile-runners',
@@ -861,12 +873,12 @@ describe('object storage settings (PLT-17)', () => {
   })
 
   test('production refuses the fs and memory drivers and an http: endpoint, naming the variable', () => {
-    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
-    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'memory' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3, gcs or azure-blob in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'memory' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3, gcs or azure-blob in production')
     expect(problems({ ...prod, OBJECT_STORAGE_ENDPOINT: 'http://s3.internal:9000' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be https in production')
     expect(problems({ ...prod, OBJECT_STORAGE_PUBLIC_ENDPOINT: 'http://s3.example.com' }).join('\n')).toContain('OBJECT_STORAGE_PUBLIC_ENDPOINT: must be https in production')
     expect(problems({ ...prod, OBJECT_STORAGE_REPLICA_BUCKET: 'nexgile-replica', OBJECT_STORAGE_REPLICA_ENDPOINT: 'http://replica.internal' }).join('\n')).toContain('OBJECT_STORAGE_REPLICA_ENDPOINT: must be https in production')
-    expect(problems({ NEXGILE_ENV: 'staging', OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in staging')
+    expect(problems({ NEXGILE_ENV: 'staging', OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3, gcs or azure-blob in staging')
     // s3 over https is accepted in production (with the rest of a production configuration).
     let left: string[] = []
     try {
@@ -902,6 +914,69 @@ describe('object storage settings (PLT-17)', () => {
     expect(shown).toContain('"object_storage_access":"static"')
     expect(shown).not.toContain('secret-from-file-value')
     expect(shown).not.toContain('AKIDFROMFILE')
+  })
+
+  test('gcs (PLT-19): accepted in production; workload identity only (no static key, no replica); its own settings', () => {
+    let left: string[] = []
+    try {
+      load({ ...BASE, ...prod, NEXGILE_CLOUD: 'gcp', OBJECT_STORAGE_BUCKET: 'acme-objects', OBJECT_STORAGE_EXPORTS_BUCKET: 'acme-exports', OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'platform-api@acme-prod.iam.gserviceaccount.com' })
+    } catch (err) {
+      left = [...(err as ConfigError).problems]
+    }
+    expect(left.join('\n')).not.toContain('OBJECT_STORAGE')
+    const c = loadConfig({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'platform-api@acme.iam.gserviceaccount.com', GCE_METADATA_HOST: '169.254.169.254:80' })
+    expect(c.storage).toMatchObject({ driver: 'gcs', endpoint: null, gcs: { serviceAccount: 'platform-api@acme.iam.gserviceaccount.com', iamEndpoint: null, metadataHost: '169.254.169.254:80' } })
+    expect(loadConfig({ OBJECT_STORAGE_DRIVER: 'gcs' }).storage.gcs).toEqual({ serviceAccount: null, iamEndpoint: null, metadataHost: null })
+    expect(loadConfig({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_IAM_ENDPOINT: 'http://127.0.0.1:8085/' }).storage.gcs.iamEndpoint).toBe('http://127.0.0.1:8085')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_IAM_ENDPOINT: 'http://iam.internal' }).join('\n')).toContain('OBJECT_STORAGE_GCS_IAM_ENDPOINT: must be https in production')
+    expect(problems({ OBJECT_STORAGE_GCS_IAM_ENDPOINT: 'https://iamcredentials.googleapis.com' })).toEqual(['OBJECT_STORAGE_GCS_IAM_ENDPOINT: only the gcs driver reads it (OBJECT_STORAGE_DRIVER is s3)'])
+    expect(redactedConfig(c)).toMatchObject({ object_storage_driver: 'gcs', object_storage_access: 'workload_identity' })
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_ACCESS_KEY_ID: 'GOOG1EXAMPLE', OBJECT_STORAGE_SECRET_ACCESS_KEY: 'hmac-value' })).toEqual([
+      "OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the gcs driver uses workload identity (the metadata server's token), never a static key; unset them",
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_REPLICA_BUCKET: 'acme-replica' })).toEqual(['OBJECT_STORAGE_REPLICA_BUCKET: the gcs driver has no replica bucket (a dual-region bucket keeps the second copy); unset it'])
+    expect(problems({ OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'platform-api@acme.iam.gserviceaccount.com' })).toEqual(['OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: only the gcs driver reads it (OBJECT_STORAGE_DRIVER is s3)'])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'not an email' }).join('\n')).toContain('OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: must be a service account email')
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', GCE_METADATA_HOST: 'http://metadata' }).join('\n')).toContain('GCE_METADATA_HOST: must be a host or host:port')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_ENDPOINT: 'http://gcs.internal' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be https in production')
+  })
+
+  test('azure-blob (PLT-19): accepted in production; Entra Workload ID only (no account key, no replica); its own settings', () => {
+    const identity = { AZURE_TENANT_ID: '7f3c1b8e-0d4a-4c2e-9a51-3e6b2f0c9d11', AZURE_CLIENT_ID: '2b9e4f60-71ac-4d3b-8e05-c4a1d7f2e6b3', AZURE_FEDERATED_TOKEN_FILE: '/var/run/secrets/azure/tokens/azure-identity-token' }
+    const resourceId = '/subscriptions/0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0/resourceGroups/nexgile-prod/providers/Microsoft.Storage/storageAccounts/acmeobjects'
+    let left: string[] = []
+    try {
+      load({ ...BASE, ...prod, NEXGILE_CLOUD: 'azure', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_AZURE_RESOURCE_ID: resourceId, OBJECT_STORAGE_BUCKET: 'objects', OBJECT_STORAGE_EXPORTS_BUCKET: 'exports' })
+    } catch (err) {
+      left = [...(err as ConfigError).problems]
+    }
+    expect(left.join('\n')).not.toMatch(/OBJECT_STORAGE|AZURE_/)
+    const c = loadConfig({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_AZURE_RESOURCE_ID: resourceId, AZURE_AUTHORITY_HOST: 'https://login.microsoftonline.com/' })
+    expect(c.storage).toMatchObject({ driver: 'azure-blob', endpoint: null, gcs: { serviceAccount: null }, azure: { account: 'acmeobjects', resourceId, armEndpoint: null, ...{ tenantId: identity.AZURE_TENANT_ID, clientId: identity.AZURE_CLIENT_ID, federatedTokenFile: identity.AZURE_FEDERATED_TOKEN_FILE }, authorityHost: 'https://login.microsoftonline.com' } })
+    expect(loadConfig({}).storage.azure).toBeNull()
+    expect(redactedConfig(c)).toMatchObject({ object_storage_driver: 'azure-blob', object_storage_access: 'workload_identity' })
+    // what AKS workload identity sets is required; the account too
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob' })).toEqual([
+      'OBJECT_STORAGE_AZURE_ACCOUNT, AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_FEDERATED_TOKEN_FILE: required by the azure-blob driver (the storage account, and the workload identity AKS sets in a pod labelled azure.workload.identity/use=true)',
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_ACCESS_KEY_ID: 'acmeobjects', OBJECT_STORAGE_SECRET_ACCESS_KEY: 'account-key-value' })).toEqual([
+      'OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the azure-blob driver uses Entra Workload ID, never an account key; unset them',
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_REPLICA_BUCKET: 'replica' })).toEqual([
+      'OBJECT_STORAGE_REPLICA_BUCKET: the azure-blob driver has no replica bucket (geo-redundant storage keeps the second copy); unset it',
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'otheraccount', OBJECT_STORAGE_AZURE_RESOURCE_ID: resourceId })).toEqual([
+      'OBJECT_STORAGE_AZURE_RESOURCE_ID: must name the storage account OBJECT_STORAGE_AZURE_ACCOUNT names (otheraccount)',
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'Acme_Objects' }).join('\n')).toContain('OBJECT_STORAGE_AZURE_ACCOUNT: must be a storage account name')
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_AZURE_RESOURCE_ID: '/subscriptions/x/acmeobjects' }).join('\n')).toContain('OBJECT_STORAGE_AZURE_RESOURCE_ID: must be /subscriptions/')
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, AZURE_TENANT_ID: 'contoso.onmicrosoft.com', OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects' }).join('\n')).toContain('AZURE_TENANT_ID: must be a tenant id (a GUID)')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', AZURE_AUTHORITY_HOST: 'http://login.internal/' }).join('\n')).toContain('AZURE_AUTHORITY_HOST: must be https in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'azure-blob', ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects', OBJECT_STORAGE_AZURE_ARM_ENDPOINT: 'http://arm.internal' }).join('\n')).toContain('OBJECT_STORAGE_AZURE_ARM_ENDPOINT: must be https in production')
+    // only the azure-blob driver reads its OBJECT_STORAGE_AZURE_* settings; AKS's AZURE_* variables may be there for others
+    expect(problems({ OBJECT_STORAGE_AZURE_ACCOUNT: 'acmeobjects' })).toEqual(['OBJECT_STORAGE_AZURE_ACCOUNT: only the azure-blob driver reads it (OBJECT_STORAGE_DRIVER is s3)'])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_AZURE_RESOURCE_ID: resourceId })).toEqual(['OBJECT_STORAGE_AZURE_RESOURCE_ID: only the azure-blob driver reads it (OBJECT_STORAGE_DRIVER is gcs)'])
+    expect(loadConfig({ ...identity }).storage).toMatchObject({ driver: 's3', azure: null })
   })
 })
 
@@ -1036,5 +1111,90 @@ describe('private Git hosts (PLT-06)', () => {
       expect(problems({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: bad }).join('\n')).toContain(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${bad}" is not a CIDR`)
     }
     expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
+  })
+})
+
+describe('NEXGILE_CLOUD (PLT-19)', () => {
+  // D2's table, written out here rather than read from CLOUD_DEFAULTS, so a wrong cell in config.ts fails.
+  // `pending` cells name a provider that is not built yet: the runner provider stays unset, a key provider stops
+  // startup naming the issue that builds it. Every storage driver of the table is built (azure-blob since PLT-19 M3).
+  const TABLE = {
+    aws: { runner: { pending: 'kubernetes' }, runtime: 'isolated-sandbox', storage: 's3', keys: { pending: 'aws-kms', issue: 'PLT-20 #569' } },
+    gcp: { runner: { pending: 'kubernetes' }, runtime: 'microvm', storage: 'gcs', keys: { pending: 'gcp-kms', issue: 'PLT-20 #569' } },
+    azure: { runner: { pending: 'kubernetes' }, runtime: 'kata-vm-isolation', storage: 'azure-blob', keys: { pending: 'azure-key-vault', issue: 'PLT-20 #569' } },
+    oci: { runner: { pending: 'kubernetes' }, runtime: 'kata', storage: 's3', keys: { pending: 'oci-vault', issue: 'PLT-20 #569' } },
+    local: { runner: 'docker', runtime: null, storage: 's3', keys: 'local' },
+  } as const
+  const raw = (env: Record<string, string>) => loadRaw({ ...BASE, ...env })
+  const rawProblems = (env: Record<string, string>) => {
+    try {
+      raw(env)
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError)
+      return [...(err as ConfigError).problems]
+    }
+    return []
+  }
+
+  for (const [cloud, row] of Object.entries(TABLE)) {
+    test(`${cloud}: each default of the table, and each explicit setting wins`, () => {
+      // the setting a pending key provider needs set explicitly, so the other cells can be read
+      const explicitKeys: Record<string, string> = typeof row.keys === 'string' ? {} : { PLATFORM_KEY_PROVIDER: 'local' }
+      // what the cloud's own driver needs (azure-blob: the account and AKS's workload identity variables)
+      const identity: Record<string, string> = cloud === 'azure' ? { AZURE_TENANT_ID: '7f3c1b8e-0d4a-4c2e-9a51-3e6b2f0c9d11', AZURE_CLIENT_ID: '2b9e4f60-71ac-4d3b-8e05-c4a1d7f2e6b3', AZURE_FEDERATED_TOKEN_FILE: '/var/run/secrets/azure/tokens/azure-identity-token' } : {}
+      const driverNeeds: Record<string, string> = cloud === 'azure' ? { ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'nexgiletest' } : {}
+      const explicitStorage: Record<string, string> = driverNeeds
+      const c = raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...explicitStorage })
+      expect(c.cloud).toBe(cloud as never)
+      // RUNNER_PROVIDER
+      if (typeof row.runner === 'string') expect([c.runners.provider, c.runners.pendingProvider]).toEqual([row.runner as never, null])
+      else expect([c.runners.provider, c.runners.pendingProvider]).toEqual([null, row.runner.pending])
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...explicitStorage, RUNNER_PROVIDER: 'fake' }).runners).toMatchObject({ provider: 'fake', pendingProvider: null })
+      // RUNNER_K8S_RUNTIME_CLASS
+      expect(c.runners.runtimeClass).toBe(row.runtime)
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...explicitStorage, RUNNER_K8S_RUNTIME_CLASS: 'gvisor' }).runners.runtimeClass).toBe('gvisor')
+      // OBJECT_STORAGE_DRIVER (every cloud's driver is built since PLT-19's azure-blob)
+      expect(c.storage.driver).toBe(row.storage as never)
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...identity, OBJECT_STORAGE_DRIVER: 'memory' }).storage.driver).toBe('memory')
+      // PLATFORM_KEY_PROVIDER
+      if (typeof row.keys === 'string') expect(c.keys.provider).toBe(row.keys as never)
+      else {
+        expect(c.keys.provider).toBe('local')
+        expect(rawProblems({ NEXGILE_CLOUD: cloud, ...explicitStorage })).toEqual([
+          `PLATFORM_KEY_PROVIDER: ${row.keys.pending}, the default of NEXGILE_CLOUD=${cloud}, is not available yet (${row.keys.issue} adds it); set PLATFORM_KEY_PROVIDER=local until then (production also needs PLATFORM_ALLOW_LOCAL_KEYS=1)`,
+        ])
+      }
+    })
+  }
+
+  test('unset: no cloud, and every default stays as before PLT-19 (Docker and s3 in development, the fake and fs in test)', () => {
+    const dev = raw({})
+    expect([dev.cloud, dev.runners.provider, dev.runners.pendingProvider, dev.runners.runtimeClass, dev.storage.driver, dev.keys.provider]).toEqual([null, 'docker', null, null, 's3', 'local'])
+    const t = raw({ NEXGILE_ENV: 'test' })
+    expect([t.cloud, t.runners.provider, t.storage.driver]).toEqual([null, 'fake', 'fs'])
+  })
+
+  test('staging and production: required, local refused, anything else not a cloud; aws starts with the local key provider set', () => {
+    const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_KEY_PROVIDER: 'local' }
+    for (const env of ['staging', 'production']) {
+      expect(rawProblems({ ...prod, NEXGILE_ENV: env })).toContain(
+        `NEXGILE_CLOUD: required in ${env} (aws, gcp, azure or oci: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`,
+      )
+      expect(rawProblems({ ...prod, NEXGILE_ENV: env, NEXGILE_CLOUD: 'local' })).toContain(`NEXGILE_CLOUD: local is for development and test only, not ${env}`)
+    }
+    expect(rawProblems({ NEXGILE_CLOUD: 'ibm' })).toEqual(['NEXGILE_CLOUD: "ibm" is not one of aws, gcp, azure, oci, local'])
+    const c = raw({ ...prod, NEXGILE_CLOUD: 'aws' })
+    expect([c.cloud, c.runners.provider, c.runners.pendingProvider, c.runners.runtimeClass, c.storage.driver, c.keys.provider]).toEqual(['aws', null, 'kubernetes', 'isolated-sandbox', 's3', 'local'])
+    // the startup line says which cloud and what is pending
+    expect(redactedConfig(c)).toMatchObject({ cloud: 'aws', runner_provider: null, runner_provider_pending: 'kubernetes', runner_runtime_class: 'isolated-sandbox', object_storage_driver: 's3', kek_provider: 'local' })
+    // a set value is checked as before: docker is still refused in production, whatever the cloud
+    expect(rawProblems({ ...prod, NEXGILE_CLOUD: 'aws', RUNNER_PROVIDER: 'docker' }).join('\n')).toContain('RUNNER_PROVIDER: docker is for development and test only')
+  })
+
+  test('RUNNER_K8S_RUNTIME_CLASS is a Kubernetes name', () => {
+    expect(raw({ RUNNER_K8S_RUNTIME_CLASS: 'kata-vm-isolation' }).runners.runtimeClass).toBe('kata-vm-isolation')
+    for (const bad of ['Kata', 'kata_vm', '-kata', 'a'.repeat(64)]) {
+      expect(rawProblems({ RUNNER_K8S_RUNTIME_CLASS: bad }).join('\n')).toContain('RUNNER_K8S_RUNTIME_CLASS: ')
+    }
   })
 })

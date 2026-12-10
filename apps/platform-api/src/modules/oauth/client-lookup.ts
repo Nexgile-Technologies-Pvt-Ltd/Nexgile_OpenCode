@@ -11,6 +11,7 @@ import type { Db } from '@nexgile/db'
 import { SafeFetchError } from '../../http/safe-fetch.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { findClient, upsertDocumentClient, type OAuthClient } from './clients.ts'
+import { INTERNAL_AGENT_CLIENT_ID } from './internal-agent-client.ts'
 import { checkClientDocument, fetchClientDocument, isClientIdUrl } from './metadata-document.ts'
 
 export type ClientLookupError = 'unknown_client' | 'client_disabled' | 'client_document' | 'registration_disabled'
@@ -28,6 +29,8 @@ export interface ClientLookupOptions {
 
 export async function lookupClient(db: Db, clientId: string, opts: ClientLookupOptions): Promise<ClientLookup> {
   if (clientId.length === 0 || clientId.length > 200) return { ok: false, error: 'unknown_client', reason: 'This app is not known here.' }
+  // SAG-09's chat client gets its tokens from the platform itself, never through a sign-in
+  if (clientId === INTERNAL_AGENT_CLIENT_ID) return { ok: false, error: 'unknown_client', reason: 'This app is not known here.' }
   const stored = await findClient(db, clientId)
   if (stored?.disabledAt) return { ok: false, error: 'client_disabled', reason: 'This app has been turned off.' }
   if (stored && (stored.kind !== 'metadata_document' || (stored.metadataExpiresAt && stored.metadataExpiresAt > opts.now))) return { ok: true, client: stored }

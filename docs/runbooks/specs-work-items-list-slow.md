@@ -1,3 +1,8 @@
+---
+owner: SPC-11
+last_reviewed: 2026-12-03
+alerts: [SpecsWorkItemsListSlow]
+---
 # Work item lists slow
 
 Status: Proposed with SPC-11 (#402). Alert: `SpecsWorkItemsListSlow` (ticket), in

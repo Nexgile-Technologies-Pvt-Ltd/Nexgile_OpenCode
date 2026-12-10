@@ -7,10 +7,16 @@
  *
  * Idempotent by delivery: only exports still `opened` or `updated` are changed, and a sync state is set to the same
  * values again on a redelivery.
+ *
+ * RUN-19: the same for PLT-06's GitLab `Merge Request Hook` (`object_attributes.action` `merge` or `close`, the merge
+ * request's `iid` as the number and `source_branch` as the branch). The commit the target branch holds it as is
+ * `merge_commit_sha`, else `squash_commit_sha`, else (a fast-forward merge) `last_commit.id`. Without a webhook, the
+ * daily `specs.repo_sync.follow` job reads the merge requests of open GitLab exports (`followMergeRequests`).
  */
 import type { Db } from '@nexgile/db'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { mergedAs } from './gitlab-host-client.ts'
 import { exportedText, exportsOfPullRequest, putSyncState, updateExport } from './store.ts'
 
 export const REPO_SYNC_SUBSCRIBER = 'specs.repo-sync'
@@ -21,15 +27,27 @@ export interface RepoSyncWebhookOptions {
   logger: Pick<Logger, 'info' | 'warn'>
 }
 
-interface PullRequestClosed {
+export interface PullRequestClosed {
   number: number
   branch: string
   merged: boolean
   mergeCommitSha: string | null
 }
 
-/** The closed pull request of a `pull_request` delivery, or null for any other action or shape. */
-export function closedPullRequest(e: Pick<GitEvent, 'event' | 'action' | 'payload'>): PullRequestClosed | null {
+/** The merged or closed merge request of a GitLab `Merge Request Hook`, or null for any other action or shape. */
+export function closedMergeRequest(e: Pick<GitEvent, 'event' | 'action' | 'payload'>): PullRequestClosed | null {
+  if (e.event !== 'Merge Request Hook' || (e.action !== 'merge' && e.action !== 'close')) return null
+  const attributes = (e.payload as { object_attributes?: Record<string, unknown> } | null)?.object_attributes
+  const iid = attributes?.iid
+  const branch = attributes?.source_branch
+  if (typeof iid !== 'number' || !Number.isSafeInteger(iid) || iid <= 0 || typeof branch !== 'string') return null
+  const merged = e.action === 'merge'
+  return { number: iid, branch, merged, mergeCommitSha: merged ? mergedAs({ merge_commit_sha: attributes?.merge_commit_sha, squash_commit_sha: attributes?.squash_commit_sha, last_commit: attributes?.last_commit }) : null }
+}
+
+/** The closed pull request of a `pull_request` delivery (or a GitLab merge request's), or null for any other action or shape. */
+export function closedPullRequest(e: Pick<GitEvent, 'event' | 'action' | 'payload'> & { provider?: GitEvent['provider'] }): PullRequestClosed | null {
+  if (e.provider === 'gitlab' || e.event === 'Merge Request Hook') return closedMergeRequest(e)
   if (e.event !== 'pull_request' || e.action !== 'closed') return null
   const p = e.payload as { number?: unknown; pull_request?: { number?: unknown; merged?: unknown; merge_commit_sha?: unknown; head?: { ref?: unknown } } } | null
   const pr = p?.pull_request
@@ -43,8 +61,18 @@ export function closedPullRequest(e: Pick<GitEvent, 'event' | 'action' | 'payloa
 /** Handles one delivery (see the file comment); returns the exports it changed. */
 export async function followPullRequest(o: Pick<RepoSyncWebhookOptions, 'db' | 'logger'>, e: GitEvent): Promise<number> {
   const pr = closedPullRequest(e)
-  if (!pr || !e.repositoryId || !pr.branch.startsWith('nexgile/specs/')) return 0
-  const gitRepositoryId = e.repositoryId
+  if (!pr || !e.repositoryId) return 0
+  return closeExports(o, { orgId: e.orgId, gitRepositoryId: e.repositoryId, deliveryId: e.deliveryId, provider: e.provider }, pr)
+}
+
+/** The exports of a merged or closed pull request (or merge request): merged files become sync states. */
+export async function closeExports(
+  o: Pick<RepoSyncWebhookOptions, 'db' | 'logger'>,
+  e: { orgId: string; gitRepositoryId: string; deliveryId: string | null; provider: GitEvent['provider'] },
+  pr: PullRequestClosed,
+): Promise<number> {
+  if (!pr.branch.startsWith('nexgile/specs/')) return 0
+  const gitRepositoryId = e.gitRepositoryId
   return o.db.withOrg(
     e.orgId,
     async (tx) => {
@@ -73,6 +101,7 @@ export async function followPullRequest(o: Pick<RepoSyncWebhookOptions, 'db' | '
         exports: exports.length,
         sync_states: states,
         delivery_id: e.deliveryId,
+        provider: e.provider,
       })
       return exports.length
     },
@@ -89,7 +118,8 @@ const registered = new WeakMap<GitEventBus, () => void>()
  */
 export function registerRepoSyncPullRequests(o: RepoSyncWebhookOptions): () => void {
   registered.get(o.bus)?.()
-  const off = o.bus.subscribe(REPO_SYNC_SUBSCRIBER, { provider: 'github', events: ['pull_request'] }, async (e) => {
+  // GitHub's pull_request and GitLab's Merge Request Hook (RUN-19)
+  const off = o.bus.subscribe(REPO_SYNC_SUBSCRIBER, { events: ['pull_request', 'Merge Request Hook'] }, async (e) => {
     await followPullRequest(o, e)
   })
   let removed = false

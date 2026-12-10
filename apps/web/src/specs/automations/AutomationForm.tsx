@@ -1,0 +1,337 @@
+/**
+ * The automation editor's form (SAG-04 step 8): its name; when it runs (the trigger and its settings); what it does
+ * (an agent job, a cloud task or a webhook); its limits (the restrictions); and who it runs as. Every field has a
+ * label, and its hint and problem are tied to it with `aria-describedby`.
+ *
+ * The risky settings (allow-all, changing work item status, opening pull requests, sources, webhook hosts, and a
+ * webhook action) are shown to everyone but only a project Admin or Owner changes them (`canSetRisky`); the form says
+ * that widening them asks the run-as person to press Take over again. A webhook header can name an organisation
+ * secret instead of a value: the secret's value is never shown or typed here.
+ */
+import { useId, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { AUTOMATION_DOCUMENT_KINDS, AUTOMATION_LIMITS, AUTOMATION_TRIGGER_TYPES, AUTOMATION_WORK_ITEM_STATUSES, type AutomationActionType } from '@nexgile/platform-client'
+import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
+import {
+  ACTION_TYPE_KEYS,
+  AUTOMATABLE_JOB_KINDS,
+  DOCUMENT_KIND_KEYS,
+  FIELD_LABEL_KEYS,
+  hasTriggerWorkItem,
+  JOB_KIND_KEYS,
+  JOB_TARGET_KEYS,
+  JOB_TARGETS,
+  MODE_KEYS,
+  PERMISSION_MODES,
+  TRIGGER_TYPE_KEYS,
+  type AutomationDraft,
+  type DraftField,
+  type HeaderDraft,
+} from './model'
+
+export interface FormPerson {
+  userId: string
+  name: string | null
+}
+
+export interface AutomationFormProps {
+  draft: AutomationDraft
+  onChange(patch: Partial<AutomationDraft>): void
+  /** The fields with a problem (the first one is focused by the page). */
+  fields: readonly DraftField[]
+  canManage: boolean
+  canSetRisky: boolean
+  members: readonly FormPerson[]
+  specs: readonly { id: string; title: string }[]
+  /** The project's repositories (`gitRepositoryId`, `fullName`). */
+  repositories: readonly { id: string; fullName: string }[]
+  busy: boolean
+  isNew: boolean
+  onSubmit(): void
+  onCancel(): void
+}
+
+const INPUT = 'rounded-md border bg-background px-3 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+
+function described(id: string, hint: boolean, error: boolean): string | undefined {
+  return [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined
+}
+
+function FieldText({ id, hint, error }: { id: string; hint?: string; error?: string | null }) {
+  return (
+    <>
+      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/60">{hint}</p>}
+      {error && <p id={`${id}-error`} className="text-label-sm text-destructive" data-automation-field-error="">{error}</p>}
+    </>
+  )
+}
+
+function Select({ id, label, value, onChange, disabled, hint, error, children, field }: { id: string; label: string; value: string; onChange(v: string): void; disabled?: boolean; hint?: string; error?: string | null; children: ReactNode; field: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
+      <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={described(id, Boolean(hint), Boolean(error))} className={`h-9 ${INPUT} ${error ? 'border-destructive' : 'border-border'}`} data-automation-field={field}>
+        {children}
+      </select>
+      <FieldText id={id} hint={hint} error={error} />
+    </div>
+  )
+}
+
+function Area({ id, label, value, onChange, disabled, hint, error, rows = 4, field, maxLength }: { id: string; label: string; value: string; onChange(v: string): void; disabled?: boolean; hint?: string; error?: string | null; rows?: number; field: string; maxLength?: number }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
+      <textarea id={id} value={value} rows={rows} maxLength={maxLength} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={described(id, Boolean(hint), Boolean(error))} className={`${INPUT} ${error ? 'border-destructive' : 'border-border'}`} data-automation-field={field} />
+      <FieldText id={id} hint={hint} error={error} />
+    </div>
+  )
+}
+
+function Check({ id, label, checked, onChange, disabled, hint, field }: { id: string; label: string; checked: boolean; onChange(v: boolean): void; disabled?: boolean; hint?: string; field: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="flex items-center gap-2 text-label-sm">
+        <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-describedby={hint ? `${id}-hint` : undefined} data-automation-field={field} />
+        {label}
+      </label>
+      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/60">{hint}</p>}
+    </div>
+  )
+}
+
+/** A set of checkboxes (document kinds, statuses). */
+function Choices<V extends string>({ id, legend, options, chosen, onChange, disabled, hint, error, labelOf, field }: { id: string; legend: string; options: readonly V[]; chosen: readonly V[]; onChange(v: V[]): void; disabled?: boolean; hint?: string; error?: string | null; labelOf(v: V): string; field: string }) {
+  return (
+    <fieldset className="flex flex-col gap-1.5" aria-describedby={described(id, Boolean(hint), Boolean(error))} data-automation-field={field}>
+      <legend className="text-label-sm font-medium">{legend}</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {options.map((o) => (
+          <label key={o} className="flex items-center gap-1.5 text-label-sm">
+            <input type="checkbox" disabled={disabled} checked={chosen.includes(o)} onChange={(e) => onChange(e.target.checked ? [...chosen, o] : chosen.filter((c) => c !== o))} />
+            {labelOf(o)}
+          </label>
+        ))}
+      </div>
+      <FieldText id={id} hint={hint} error={error} />
+    </fieldset>
+  )
+}
+
+function Section({ title, children, hint }: { title: string; children: ReactNode; hint?: string }) {
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <legend className="px-1 text-label font-semibold">{title}</legend>
+      {hint && <p className="text-label-sm text-foreground/70">{hint}</p>}
+      {children}
+    </fieldset>
+  )
+}
+
+export function AutomationForm(p: AutomationFormProps) {
+  const { t } = useTranslation()
+  const uid = useId()
+  const d = p.draft
+  const off = !p.canManage || p.busy
+  const risky = off || !p.canSetRisky
+  const problem = (f: DraftField) => (p.fields.includes(f) ? t('specs.automations.editor.invalid', { field: t(FIELD_LABEL_KEYS[f]) }) : null)
+  const set = (patch: Partial<AutomationDraft>) => p.onChange(patch)
+  const setHeader = (i: number, patch: Partial<HeaderDraft>) => set({ headers: d.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) })
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    p.onSubmit()
+  }
+  const webhookLocked = d.actionType === 'webhook' && !p.canSetRisky
+  return (
+    <form className="flex flex-col gap-4" onSubmit={submit} noValidate data-automation-form="">
+      {!p.canManage && <p className="text-label-sm text-foreground/70" data-automation-read-only="">{t('specs.automations.editor.readOnly')}</p>}
+      <TextField
+        id={`${uid}-name`}
+        label={t('specs.automations.editor.name')}
+        value={d.name}
+        maxLength={AUTOMATION_LIMITS.nameChars}
+        disabled={off}
+        error={problem('name') ?? undefined}
+        onChange={(e) => set({ name: e.target.value })}
+        data-automation-field="name"
+      />
+
+      <Section title={t('specs.automations.editor.when')}>
+        <Select id={`${uid}-trigger`} field="triggerType" label={t('specs.automations.editor.triggerType')} value={d.triggerType} disabled={off} onChange={(v) => set({ triggerType: v as AutomationDraft['triggerType'] })}>
+          {AUTOMATION_TRIGGER_TYPES.map((type) => (
+            <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
+          ))}
+        </Select>
+        {d.triggerType === 'schedule' && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField id={`${uid}-cron`} label={t('specs.automations.editor.cron')} hint={t('specs.automations.editor.cronHint')} value={d.cron} disabled={off} error={problem('cron') ?? undefined} onChange={(e) => set({ cron: e.target.value })} className="font-mono" data-automation-field="cron" />
+            <TextField id={`${uid}-tz`} label={t('specs.automations.editor.timezone')} hint={t('specs.automations.editor.timezoneHint')} value={d.timezone} disabled={off} error={problem('timezone') ?? undefined} onChange={(e) => set({ timezone: e.target.value })} data-automation-field="timezone" />
+          </div>
+        )}
+        {d.triggerType === 'once' && (
+          <TextField id={`${uid}-at`} type="datetime-local" label={t('specs.automations.editor.runAt')} hint={t('specs.automations.editor.runAtHint')} value={d.runAt} disabled={off} error={problem('runAt') ?? undefined} onChange={(e) => set({ runAt: e.target.value })} data-automation-field="runAt" />
+        )}
+        {d.triggerType === 'code_push' && (
+          <>
+            <Select id={`${uid}-repo`} field="repositoryId" label={t('specs.automations.editor.repository')} value={d.repositoryId} disabled={off} error={problem('repositoryId')} hint={p.repositories.length === 0 ? t('specs.automations.editor.repositoryNone') : undefined} onChange={(v) => set({ repositoryId: v })}>
+              <option value="">{t('specs.automations.editor.choose')}</option>
+              {p.repositories.map((r) => (
+                <option key={r.id} value={r.id}>{r.fullName}</option>
+              ))}
+            </Select>
+            <Area id={`${uid}-branches`} field="branches" rows={3} label={t('specs.automations.editor.branches')} hint={t('specs.automations.editor.branchesHint')} value={d.branches} disabled={off} error={problem('branches')} onChange={(v) => set({ branches: v })} />
+          </>
+        )}
+        {(d.triggerType === 'document_created' || d.triggerType === 'document_edited') && (
+          <Choices id={`${uid}-kinds`} field="kinds" legend={t('specs.automations.editor.kinds')} hint={t('specs.automations.editor.kindsHint')} options={AUTOMATION_DOCUMENT_KINDS} chosen={d.kinds} disabled={off} error={problem('kinds')} labelOf={(k) => t(DOCUMENT_KIND_KEYS[k])} onChange={(kinds) => set({ kinds })} />
+        )}
+        {d.triggerType === 'document_edited' && (
+          <TextField id={`${uid}-quiet`} type="number" min={AUTOMATION_LIMITS.quietMinutesMin} max={AUTOMATION_LIMITS.quietMinutesMax} label={t('specs.automations.editor.quietMinutes')} hint={t('specs.automations.editor.quietMinutesHint')} value={d.quietMinutes} disabled={off} error={problem('quietMinutes') ?? undefined} onChange={(e) => set({ quietMinutes: e.target.value })} data-automation-field="quietMinutes" />
+        )}
+        {d.triggerType === 'work_item_created' && (
+          <>
+            <Select id={`${uid}-spec`} field="specId" label={t('specs.automations.editor.spec')} value={d.specId} disabled={off} onChange={(v) => set({ specId: v })}>
+              <option value="">{t('specs.automations.editor.specAny')}</option>
+              {p.specs.map((s) => (
+                <option key={s.id} value={s.id}>{s.title}</option>
+              ))}
+            </Select>
+            <Area id={`${uid}-labels`} field="labels" rows={2} label={t('specs.automations.editor.labels')} hint={t('specs.automations.editor.labelsHint')} value={d.labels} disabled={off} error={problem('labels')} onChange={(v) => set({ labels: v })} />
+          </>
+        )}
+        {d.triggerType === 'work_item_status' && (
+          <>
+            <Choices id={`${uid}-from`} field="statusFrom" legend={t('specs.automations.editor.statusFrom')} hint={t('specs.automations.editor.statusFromHint')} options={AUTOMATION_WORK_ITEM_STATUSES} chosen={d.statusFrom} disabled={off} labelOf={(s) => t(WORK_ITEM_STATUS_KEYS[s])} onChange={(statusFrom) => set({ statusFrom })} />
+            <Choices id={`${uid}-to`} field="statusTo" legend={t('specs.automations.editor.statusTo')} options={AUTOMATION_WORK_ITEM_STATUSES} chosen={d.statusTo} disabled={off} error={problem('statusTo')} labelOf={(s) => t(WORK_ITEM_STATUS_KEYS[s])} onChange={(statusTo) => set({ statusTo })} />
+          </>
+        )}
+      </Section>
+
+      <Section title={t('specs.automations.editor.then')}>
+        <Select id={`${uid}-action`} field="actionType" label={t('specs.automations.editor.actionType')} value={d.actionType} disabled={off || webhookLocked} hint={!p.canSetRisky ? t('specs.automations.editor.webhookAdminOnly') : undefined} onChange={(v) => set({ actionType: v as AutomationActionType })}>
+          {(['agent_job', 'cloud_task', 'webhook'] as const).map((type) => (
+            <option key={type} value={type} disabled={type === 'webhook' && !p.canSetRisky && d.actionType !== 'webhook'}>
+              {t(ACTION_TYPE_KEYS[type])}
+            </option>
+          ))}
+        </Select>
+        {d.actionType === 'agent_job' && (
+          <>
+            <Select id={`${uid}-kind`} field="jobKind" label={t('specs.automations.editor.jobKind')} value={d.jobKind} disabled={off} error={problem('jobKind')} onChange={(v) => set({ jobKind: v })}>
+              {AUTOMATABLE_JOB_KINDS.map((k) => (
+                <option key={k} value={k}>{t(JOB_KIND_KEYS[k])}</option>
+              ))}
+            </Select>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select id={`${uid}-jobspec`} field="jobSpecId" label={t('specs.automations.editor.jobSpec')} value={d.jobSpecId} disabled={off} onChange={(v) => set({ jobSpecId: v, documentId: '' })}>
+                <option value="">{t('specs.automations.editor.jobSpecTrigger')}</option>
+                {p.specs.map((s) => (
+                  <option key={s.id} value={s.id}>{s.title}</option>
+                ))}
+              </Select>
+              {d.jobKind === 'refine' && (
+                <Select id={`${uid}-target`} field="target" label={t('specs.automations.editor.target')} value={d.target} disabled={off} onChange={(v) => set({ target: v })}>
+                  <option value="">{t('specs.automations.editor.targetTrigger')}</option>
+                  {JOB_TARGETS.map((k) => (
+                    <option key={k} value={k}>{t(JOB_TARGET_KEYS[k])}</option>
+                  ))}
+                </Select>
+              )}
+            </div>
+            <Area id={`${uid}-instruction`} field="instruction" label={t('specs.automations.editor.instruction')} hint={t('specs.automations.editor.instructionHint')} value={d.instruction} maxLength={AUTOMATION_LIMITS.promptChars} disabled={off} error={problem('instruction')} onChange={(v) => set({ instruction: v })} />
+          </>
+        )}
+        {d.actionType === 'cloud_task' && (
+          <>
+            <Area id={`${uid}-prompt`} field="prompt" rows={5} label={t('specs.automations.editor.prompt')} hint={t('specs.automations.editor.promptHint')} value={d.prompt} maxLength={AUTOMATION_LIMITS.promptChars} disabled={off} error={problem('prompt')} onChange={(v) => set({ prompt: v })} />
+            {hasTriggerWorkItem(d.triggerType) && (
+              <Check id={`${uid}-item`} field="useTriggerWorkItem" label={t('specs.automations.editor.useTriggerWorkItem')} hint={t('specs.automations.editor.useTriggerWorkItemHint')} checked={d.useTriggerWorkItem} disabled={off} onChange={(v) => set({ useTriggerWorkItem: v })} />
+            )}
+          </>
+        )}
+        {d.actionType === 'webhook' && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+              <TextField id={`${uid}-url`} type="url" label={t('specs.automations.editor.url')} hint={t('specs.automations.editor.urlHint')} value={d.url} disabled={risky} error={problem('url') ?? undefined} onChange={(e) => set({ url: e.target.value })} data-automation-field="url" />
+              <Select id={`${uid}-method`} field="method" label={t('specs.automations.editor.method')} value={d.method} disabled={off} onChange={(v) => set({ method: v === 'PUT' ? 'PUT' : 'POST' })}>
+                {/* HTTP method names, the same in every language */}
+                {(['POST', 'PUT'] as const).map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </Select>
+            </div>
+            <fieldset className="flex flex-col gap-2" aria-describedby={`${uid}-headers-hint${problem('headers') ? ` ${uid}-headers-error` : ''}`} data-automation-field="headers">
+              <legend className="text-label-sm font-medium">{t('specs.automations.editor.headers')}</legend>
+              {d.headers.map((h, i) => (
+                <div key={i} className="flex flex-wrap items-end gap-2" data-automation-header={i}>
+                  <TextField id={`${uid}-h${i}-name`} label={t('specs.automations.editor.headerName')} value={h.name} disabled={off} onChange={(e) => setHeader(i, { name: e.target.value })} />
+                  <TextField
+                    id={`${uid}-h${i}-value`}
+                    label={t(h.secret ? 'specs.automations.editor.headerSecretName' : 'specs.automations.editor.headerValue')}
+                    value={h.value}
+                    disabled={off}
+                    autoComplete="off"
+                    onChange={(e) => setHeader(i, { value: e.target.value })}
+                  />
+                  <Check id={`${uid}-h${i}-secret`} field="headerSecret" label={t('specs.automations.editor.headerSecret')} checked={h.secret} disabled={off} onChange={(secret) => setHeader(i, { secret, value: '' })} />
+                  <SecondaryButton disabled={off} onClick={() => set({ headers: d.headers.filter((_, j) => j !== i) })} aria-label={t('specs.automations.editor.removeHeader', { name: h.name || String(i + 1) })}>
+                    {t('specs.automations.editor.remove')}
+                  </SecondaryButton>
+                </div>
+              ))}
+              <SecondaryButton className="self-start" disabled={off || d.headers.length >= AUTOMATION_LIMITS.webhookHeaders} onClick={() => set({ headers: [...d.headers, { name: '', value: '', secret: true }] })} data-automation-add-header="">
+                {t('specs.automations.editor.addHeader')}
+              </SecondaryButton>
+              <FieldText id={`${uid}-headers`} hint={t('specs.automations.editor.headerSecretHint')} error={problem('headers')} />
+            </fieldset>
+            <Area id={`${uid}-body`} field="bodyTemplate" rows={6} label={t('specs.automations.editor.bodyTemplate')} hint={t('specs.automations.editor.bodyTemplateHint', { example: '{{event.runId}}', more: '{{event.automationId}}, {{event.projectId}}, {{event.trigger}}' })} value={d.bodyTemplate} disabled={off} error={problem('bodyTemplate')} onChange={(v) => set({ bodyTemplate: v })} />
+          </>
+        )}
+      </Section>
+
+      <Section title={t('specs.automations.editor.limits')} hint={t('specs.automations.editor.riskyHint')}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField id={`${uid}-cost`} type="number" min={0.01} step={0.01} label={t('specs.automations.editor.maxCost')} value={d.maxCostUsdPerRun} disabled={off} error={problem('maxCostUsdPerRun') ?? undefined} onChange={(e) => set({ maxCostUsdPerRun: e.target.value })} data-automation-field="maxCostUsdPerRun" />
+          <TextField id={`${uid}-runs`} type="number" min={1} max={AUTOMATION_LIMITS.maxRunsPerDay} label={t('specs.automations.editor.maxRuns')} value={d.maxRunsPerDay} disabled={off} error={problem('maxRunsPerDay') ?? undefined} onChange={(e) => set({ maxRunsPerDay: e.target.value })} data-automation-field="maxRunsPerDay" />
+        </div>
+        <fieldset className="flex flex-col gap-1" aria-describedby={`${uid}-mode-hint`} data-automation-field="cloudTaskPermissionMode">
+          <legend className="text-label-sm font-medium">{t('specs.automations.editor.mode')}</legend>
+          {PERMISSION_MODES.map((mode) => (
+            <label key={mode} className="flex items-center gap-2 text-label-sm">
+              <input type="radio" name={`${uid}-mode`} value={mode} checked={d.cloudTaskPermissionMode === mode} disabled={mode === 'allow-all' ? risky && d.cloudTaskPermissionMode !== 'allow-all' : off} onChange={() => set({ cloudTaskPermissionMode: mode })} />
+              {t(MODE_KEYS[mode])}
+            </label>
+          ))}
+          <p id={`${uid}-mode-hint`} className="text-label-sm text-foreground/60">{t('specs.automations.editor.modeHint')}</p>
+        </fieldset>
+        <Check id={`${uid}-status`} field="mayChangeWorkItemStatus" label={t('specs.automations.editor.mayChangeStatus')} checked={d.mayChangeWorkItemStatus} disabled={risky} onChange={(v) => set({ mayChangeWorkItemStatus: v })} />
+        <Check id={`${uid}-prs`} field="mayOpenPullRequests" label={t('specs.automations.editor.mayOpenPullRequests')} hint={t('specs.automations.editor.mayOpenPullRequestsHint')} checked={d.mayOpenPullRequests} disabled={risky} onChange={(v) => set({ mayOpenPullRequests: v })} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Area id={`${uid}-hosts`} field="webhookAllowedHosts" rows={3} label={t('specs.automations.editor.hosts')} hint={t('specs.automations.editor.hostsHint')} value={d.webhookAllowedHosts} disabled={risky} error={problem('webhookAllowedHosts')} onChange={(v) => set({ webhookAllowedHosts: v })} />
+          <Area id={`${uid}-sources`} field="allowedSourceSlugs" rows={3} label={t('specs.automations.editor.sources')} hint={t('specs.automations.editor.sourcesHint')} value={d.allowedSourceSlugs} disabled={risky} error={problem('allowedSourceSlugs')} onChange={(v) => set({ allowedSourceSlugs: v })} />
+        </div>
+      </Section>
+
+      <Section title={t('specs.automations.editor.runAs')}>
+        <Select id={`${uid}-runas`} field="runAsUserId" label={t('specs.automations.editor.runAsPerson')} hint={t('specs.automations.editor.runAsHint')} value={d.runAsUserId} disabled={off} error={problem('runAsUserId')} onChange={(v) => set({ runAsUserId: v })}>
+          {!p.members.some((m) => m.userId === d.runAsUserId) && <option value={d.runAsUserId}>{t('specs.automations.person.current')}</option>}
+          {p.members.map((m) => (
+            <option key={m.userId} value={m.userId}>{m.name ?? t('specs.automations.person.deleted')}</option>
+          ))}
+        </Select>
+      </Section>
+
+      {p.canManage && (
+        <div className="flex flex-wrap gap-2">
+          <PrimaryButton type="submit" disabled={p.busy} data-automation-save="">
+            {t(p.isNew ? 'specs.automations.editor.create' : 'specs.automations.editor.save')}
+          </PrimaryButton>
+          <SecondaryButton disabled={p.busy} onClick={p.onCancel} data-automation-cancel="">
+            {t('common.cancel')}
+          </SecondaryButton>
+        </div>
+      )}
+    </form>
+  )
+}

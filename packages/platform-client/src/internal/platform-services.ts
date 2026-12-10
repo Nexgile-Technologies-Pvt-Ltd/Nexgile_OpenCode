@@ -39,7 +39,10 @@ export const PLATFORM_SERVICES = {
    * hidden Explore turn per job and stops it on cancel; the answer comes back as `specs:agentJobFinished`. SAG-08 and
    * SAG-09 extend this entry.
    */
-  'specs-agent': { channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob'], pushes: ['specs:agentJobFinished'] },
+  'specs-agent': {
+    channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob', 'specs:agentChatSend', 'specs:agentChatCancel'],
+    pushes: ['specs:agentJobFinished', 'specs:agentChatEvent'],
+  },
   /**
    * The hosted code index (SAG-07): platform-api reads the runner's one local workspace id (`workspaces:get`), each
    * repository's index status, refreshes it after a push to the default branch (or rebuilds it) and searches it for

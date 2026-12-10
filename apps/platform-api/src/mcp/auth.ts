@@ -1,0 +1,92 @@
+/**
+ * Personal API tokens on the Specs MCP endpoint (HND-04 step 2), for coding agents that cannot sign in through OAuth.
+ * `/mcp` is an `oauth` route: HND-06's `withOAuthTokens` takes its `ngat_` access tokens and answers anything else 401.
+ * This authenticator sits in front of it (http/deps.ts) and, on `/mcp` only, chooses the check by the token's prefix:
+ *
+ * - `ngp_` (PLT-14's personal tokens) goes to PLT-14's `authenticateApiToken`. The principal is the token's
+ *   (`api_token`); the route then needs one of its scopes (`specs:read`, `specs:write`, as an OAuth token's).
+ * - `ngs_` (service tokens) is refused: MCP tools act as one person, and a service token is shared by a system.
+ * - Everything else (`ngat_`, no token, other text) goes on to `withOAuthTokens` unchanged.
+ *
+ * A refused API token, whatever the reason (malformed, unknown, expired, revoked, a service token), answers the same
+ * 401 as a refused OAuth token: `WWW-Authenticate: Bearer error="invalid_token", resource_metadata="…"`, so a client
+ * that can sign in through OAuth still finds the authorization server. The reason goes only to the log line
+ * (`mcp_auth_failed`) and to `mcp_auth_failures_total{reason}`. As on PLT-14's routes, 30 refused bearer tokens from
+ * one address in a minute make its bearer requests answer 429, and a valid token counts against its own 600 requests
+ * a minute and its organisation's 3000.
+ */
+import { SPECS_MCP_PATH } from '@nexgile/platform-client/mcp-tools'
+import { API_TOKEN_PREFIX } from '../auth/api-token-format.ts'
+import { ApiError } from '../http/errors.ts'
+import { bearerToken, type Authenticator } from '../http/middleware/authenticate.ts'
+import type { RateLimitResult, RateLimitStore } from '../http/middleware/rate-limit.ts'
+import { FAILED_AUTH_PER_IP_PER_MINUTE, ORG_TOKEN_LIMIT_PER_MINUTE, TOKEN_LIMIT_PER_MINUTE, type ApiTokenAuth, type ApiTokenMetrics } from '../modules/api-tokens/auth.ts'
+import { bearerChallenge } from '../modules/oauth/auth.ts'
+import type { McpAuthFailureReason, McpMetrics } from './metrics.ts'
+
+export interface McpTokenAuthDeps {
+  rateLimitStore: RateLimitStore
+  now: () => number
+  publicUrl: string
+  /** The session cookie's name, to refuse a request that carries both credentials. */
+  sessionCookie: string
+  /** `mcp_auth_failures_total`. */
+  metrics: Pick<McpMetrics, 'authFailures'>
+  /** PLT-14's `api_token_requests_total{kind}`, which counts every request a token makes. */
+  apiTokenMetrics: Pick<ApiTokenMetrics, 'requests'>
+}
+
+/** Whether `token` is a PLT-14 API token by its prefix (`ngp_` or `ngs_`); its format is checked later. */
+export function isApiTokenPrefix(token: string): boolean {
+  return token.startsWith(API_TOKEN_PREFIX.personal) || token.startsWith(API_TOKEN_PREFIX.service)
+}
+
+function hasCookie(header: string | null, name: string): boolean {
+  if (!header) return false
+  return header.split(';').some((part) => part.trim().startsWith(`${name}=`) && part.trim().length > name.length + 1)
+}
+
+function limited(result: RateLimitResult, limit: number, now: number): ApiError {
+  const retryAfter = Math.max(1, Math.ceil((result.resetAt - now) / 1000))
+  return new ApiError('rate_limited', undefined, {
+    headers: { 'Retry-After': String(retryAfter), 'RateLimit-Limit': String(limit), 'RateLimit-Remaining': '0', 'RateLimit-Reset': String(retryAfter) },
+    details: { retryAfterSeconds: retryAfter },
+  })
+}
+
+export function withMcpApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps: McpTokenAuthDeps): Authenticator {
+  return {
+    async authenticate(input) {
+      if (input.route.path !== SPECS_MCP_PATH) return inner.authenticate(input)
+      const header = input.request.headers.get('authorization')
+      const token = header && /^bearer\b/i.test(header) ? bearerToken(header) : null
+      if (token === null || !isApiTokenPrefix(token)) return inner.authenticate(input)
+      if (hasCookie(input.request.headers.get('cookie'), deps.sessionCookie)) {
+        throw new ApiError('bad_request', 'Send a session cookie or a bearer token, not both.', { details: { reason: 'ambiguous_credentials' } })
+      }
+      // PLT-14's per-address count of refused bearer tokens, shared with its routes
+      const failedKey = `api_token_failed|ip:${input.clientIp}`
+      const now = deps.now()
+      const blocked = await deps.rateLimitStore.peek(failedKey, FAILED_AUTH_PER_IP_PER_MINUTE, 60)
+      if (!blocked.allowed) throw limited(blocked, FAILED_AUTH_PER_IP_PER_MINUTE, now)
+      const refuse = async (reason: McpAuthFailureReason, tokenId?: string): Promise<never> => {
+        deps.metrics.authFailures.inc({ reason })
+        // the known token's id goes out as actor_id: the log redacts every field whose name says token
+        input.log.info('API token refused on /mcp', { event: 'mcp_auth_failed', reason, ...(tokenId ? { actor_type: 'api_token', actor_id: tokenId } : {}) })
+        await deps.rateLimitStore.hit(failedKey, FAILED_AUTH_PER_IP_PER_MINUTE, 60)
+        throw new ApiError('unauthenticated', undefined, { headers: { 'WWW-Authenticate': bearerChallenge(deps.publicUrl, SPECS_MCP_PATH, true) } })
+      }
+      if (token.startsWith(API_TOKEN_PREFIX.service)) return refuse('service_token')
+      const check = await auth.authenticateApiToken(token, { ip: input.clientIp })
+      if (!check.ok) return refuse(check.reason, check.tokenId)
+      const p = check.principal
+      if (p.tokenKind !== 'personal') return refuse('service_token', p.tokenId)
+      const own = await deps.rateLimitStore.hit(`api_token|token:${p.tokenId}`, TOKEN_LIMIT_PER_MINUTE, 60)
+      if (!own.allowed) throw limited(own, TOKEN_LIMIT_PER_MINUTE, now)
+      const org = await deps.rateLimitStore.hit(`api_token|org:${p.orgId}`, ORG_TOKEN_LIMIT_PER_MINUTE, 60)
+      if (!org.allowed) throw limited(org, ORG_TOKEN_LIMIT_PER_MINUTE, now)
+      deps.apiTokenMetrics.requests.inc({ kind: p.tokenKind })
+      return p
+    },
+  }
+}

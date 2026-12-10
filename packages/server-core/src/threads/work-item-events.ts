@@ -73,7 +73,7 @@ export class WorkItemThreadEvents {
     try {
       const project = this.deps.project(workspaceId, projectId)
       if (!project) return []
-      return readThreadsIndex(project.root, project.slug).threads.filter(th => th.workItem)
+      return readThreadsIndex(project.root, project.slug).threads.filter(th => th.workItem || th.cloudTask)
     } catch (error) {
       this.deps.log?.warn(`[threads] work item threads of ${projectId} not read: ${error instanceof Error ? error.message : String(error)}`)
       return []

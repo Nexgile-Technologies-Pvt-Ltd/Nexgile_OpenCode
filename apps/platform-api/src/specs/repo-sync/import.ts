@@ -3,8 +3,12 @@
  *
  * Preview (`previewImport`, the route `specs.imports.create`): 10 an hour per project. The tree of the ref (a branch,
  * or a full commit sha) is listed once; under the specs folder each `<slug>/` folder's `requirements.md`, `bugfix.md`,
- * `design.md`, `tasks.md` and `workflow.json`, under the steering folder each `<name>.md` (`design-<name>.md` is the
- * system design document `<name>` when the project has one). Before any blob is read, the listing is checked: a file
+ * `design.md`, `tasks.md` and `workflow.json`, under the steering folder each `<name>.md`. A steering file goes to the
+ * document whose sync state with this repository is at its path, else to the system design document exported there
+ * (SPC-09), else to the product or steering document of its name (or the system design document `<x>` of an older
+ * `design-<x>.md`); a new one whose front matter says `kind: system-design` becomes a system design document (its
+ * `scope`, its path as the export path), any other a product or steering document. The sync state keeps the kind of a
+ * file whose front matter the desktop rewrote without `kind` (the plan notes `kind_from_export`). Before any blob is read, the listing is checked: a file
  * over 512 KB is `refused: too_large` and never read, a folder or file name the layout does not allow `invalid_name`,
  * a symlink or submodule `not_a_file`, any other file of a spec folder `unknown_file`; more than 2,000 files, 200
  * specs or 50 MB of text answers 422 `import_too_large`. Each spec's type is its `workflow.json` flow, or, without one,
@@ -28,9 +32,21 @@
  *
  * Activity and audit: `specs.repo.import_previewed`, `specs.repo.imported`, `specs.repo.import_failed` (counts and
  * codes, never text).
+ *
+ * Images (SPC-17, assets.ts): a spec folder's `assets/` files are listed but never refused, and read only when an
+ * imported document links to them. A link `assets/<id>-…` to an image of a document of the project reads back as the
+ * attachment's address (an exported commit imports byte-identical). Any other linked file of the folder is planned as
+ * `kind: 'asset'`: `new` once it passes an upload's checks (PNG, JPEG, GIF or WebP by name and bytes, 10 MB, at most
+ * 20,000 pixels a side and 100 million pixels, 200 images a document), or `refused` with `asset_too_large`,
+ * `asset_type_not_allowed`, `image_too_large`, `asset_limit_reached` (also past 200 files or 100 MB of images in one
+ * import) or `not_a_file`. Apply stores each one the applied text links to with PLT-17's `putFromServer` (it counts
+ * toward the storage quota: `quota_exceeded` leaves that image out and the rest goes on), adds its attachment to the
+ * first document that shows it (`specs.attachment.added`), and points the link at it; a link to a file left out stays
+ * as written.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
+  ATTACHMENT_LIMITS,
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   PROJECT_DOC_NAME_PATTERN,
@@ -43,19 +59,22 @@ import {
 } from '@nexgile/platform-client'
 import { flowPhases, isPhaseApproved, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
-import { starterProjectDoc } from '@nexgile/spec-model/project-docs'
+import { designFrontMatterOf, starterProjectDoc } from '@nexgile/spec-model/project-docs'
 import { ApiError } from '../../http/errors.ts'
+import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
 import { recordSpecsEvent } from '../activity.ts'
 import { recordImportedApproval, type ApprovalsEnv } from '../approvals.ts'
+import { addImportedImage } from '../attachments.ts'
 import { applyServerChange, ServerChangeStoredError } from '../collab/index.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
-import { createProjectDoc } from '../project-docs.ts'
+import { createProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { refusalOf, repoRefOf } from './export.ts'
-import type { GitHostClient, GitTreeEntry } from './git-host.ts'
+import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, toAddedAssets } from './assets.ts'
+import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
 import { SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
 import {
@@ -97,6 +116,8 @@ export interface ImportEnv {
   /** `specs_repo_conflicts_total`: the conflicting regions previews found. */
   conflicts?: Pick<Counter, 'inc'>
   onVersionWritten?: (kind: 'import') => void
+  /** PLT-17's objects, for the images added in the repository (SPC-17); without it, their links stay as written. */
+  objects?: Pick<ObjectsService, 'putFromServer'>
 }
 
 const SHA = /^[0-9a-f]{40,64}$/
@@ -123,6 +144,8 @@ export interface Listing {
   specs: Map<string, Map<string, ListedFile>>
   /** Steering files by name (`<name>.md` without `.md`). */
   steering: Map<string, ListedFile>
+  /** The files of each spec folder's `assets/` (SPC-17), by slug and file name: read only when a document links to one. */
+  assets: Map<string, Map<string, ListedFile>>
   /** Files refused before anything was read. */
   refused: SpecImportFile[]
 }
@@ -150,7 +173,7 @@ const blobShaOf = (e: GitTreeEntry) => (e.type === 'blob' && SHA.test(e.sha) ? e
  */
 export function listRepository(entries: readonly GitTreeEntry[], roots: { specsRoot: string; steeringRoot: string }, paths?: readonly string[]): Listing {
   const wanted = (path: string) => !paths || paths.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
-  const out: Listing = { specs: new Map(), steering: new Map(), refused: [] }
+  const out: Listing = { specs: new Map(), steering: new Map(), assets: new Map(), refused: [] }
   const badFolders = new Set<string>()
   let files = 0
   let bytes = 0
@@ -168,9 +191,19 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
     return true
   }
   for (const entry of [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
-    if (entry.type === 'tree' || !wanted(entry.path)) continue
+    if (entry.type === 'tree') continue
     if (entry.path.startsWith(`${roots.specsRoot}/`)) {
       const rest = entry.path.slice(roots.specsRoot.length + 1).split('/')
+      // a spec folder's images (SPC-17): any file may be there; one a document links to is checked when it is planned
+      if (rest.length >= 3 && rest[1] === 'assets') {
+        if (rest.length === 3 && SPEC_NAME_REGEX.test(rest[0]!)) {
+          const folder = out.assets.get(rest[0]!) ?? new Map<string, ListedFile>()
+          folder.set(rest[2]!, { path: entry.path, entry })
+          out.assets.set(rest[0]!, folder)
+        }
+        continue
+      }
+      if (!wanted(entry.path)) continue
       if (rest.length < 2) {
         // a submodule where a spec folder would be; a file beside the folders (a README) is left alone
         if (entry.type === 'commit') out.refused.push(refusedFile(entry.path, 'not_a_file'))
@@ -197,6 +230,7 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
       continue
     }
     if (entry.path.startsWith(`${roots.steeringRoot}/`)) {
+      if (!wanted(entry.path)) continue
       const rest = entry.path.slice(roots.steeringRoot.length + 1)
       if (rest.includes('/') || !rest.endsWith('.md')) continue // the steering folder holds other things too
       const name = rest.slice(0, -3)
@@ -242,12 +276,95 @@ async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>,
   return out
 }
 
+// ── images (SPC-17) ─────────────────────────────────────────────────────────
+
+/** The paths of the listed spec documents (not `workflow.json`). */
+const specDocumentPaths = (listing: Listing) => [...listing.specs.values()].flatMap((m) => [...m.entries()].filter(([name]) => name !== WORKFLOW_FILE).map(([, f]) => f.path))
+
+/** The attachment ids of the `assets/<id>-…` links of the listed spec documents. */
+export function linkedImageIds(listing: Listing, texts: ReadonlyMap<string, string | null>): string[] {
+  return [...new Set(specDocumentPaths(listing).flatMap((path) => assetIdsIn(texts.get(path) ?? '')))]
+}
+
+/** `texts` with each spec document's links to the project's images (`known`) read back as their addresses. Pure. */
+export function withKnownImages(listing: Listing, texts: ReadonlyMap<string, string | null>, orgId: string, known: ReadonlySet<string>): Map<string, string | null> {
+  const out = new Map(texts)
+  if (known.size === 0) return out
+  for (const path of specDocumentPaths(listing)) {
+    const text = texts.get(path)
+    if (text) out.set(path, fromAssetLinks(text, orgId, known))
+  }
+  return out
+}
+
+/**
+ * The plan of the `assets/` files the changed spec documents link to (see the file comment), each checked as an upload
+ * is; `counts` are the images each document holds now. A file is counted for the first document (in path order) that
+ * links to it, as apply adds it.
+ */
+export async function planAssets(
+  host: Pick<GitHostClient, 'readBlob'>,
+  ref: RepoRef,
+  listing: Listing,
+  texts: ReadonlyMap<string, string | null>,
+  plan: readonly SpecImportFile[],
+  counts: ReadonlyMap<string, number>,
+): Promise<SpecImportFile[]> {
+  const out: SpecImportFile[] = []
+  const toRead: Array<{ file: SpecImportFile; name: string }> = []
+  const planned = new Map<string, number>()
+  let files = 0
+  let bytes = 0
+  const byPath = new Map(plan.map((f) => [f.path, f]))
+  for (const [slug, folder] of listing.assets) {
+    const docs = listing.specs.get(slug)
+    if (!docs) continue
+    const seen = new Set<string>()
+    for (const name of [...docs.keys()].filter((n) => n !== WORKFLOW_FILE).sort()) {
+      const listed = docs.get(name)!
+      const entry = byPath.get(listed.path)
+      if (!entry || entry.status === 'refused' || entry.status === 'unchanged') continue
+      const target = entry.documentId ?? listed.path
+      for (const assetName of assetNamesIn(texts.get(listed.path) ?? '')) {
+        const f = folder.get(assetName)
+        if (!f || seen.has(assetName)) continue
+        seen.add(assetName)
+        const blobSha = blobShaOf(f.entry)
+        const file: SpecImportFile = { ...refusedFile(f.path, 'asset_type_not_allowed'), status: 'new', reason: null, spec: slug, kind: 'asset', documentId: entry.documentId, blobSha }
+        const refuse = (reason: SpecImportRefusal) => out.push({ ...file, status: 'refused', reason })
+        const size = f.entry.size ?? 0
+        if (notAFile(f.entry) || !blobSha) refuse('not_a_file')
+        else if (size > ATTACHMENT_LIMITS.maxBytes) refuse('asset_too_large')
+        else if (!assetImageType(assetName)) refuse('asset_type_not_allowed')
+        else if ((counts.get(target) ?? 0) + (planned.get(target) ?? 0) >= ATTACHMENT_LIMITS.imagesPerDocument || files >= ASSET_LIMITS.importFiles || bytes + size > ASSET_LIMITS.importBytes) refuse('asset_limit_reached')
+        else {
+          planned.set(target, (planned.get(target) ?? 0) + 1)
+          files += 1
+          bytes += size
+          toRead.push({ file, name: assetName })
+        }
+      }
+    }
+  }
+  for (let i = 0; i < toRead.length; i += READ_CONCURRENCY) {
+    const batch = toRead.slice(i, i + READ_CONCURRENCY)
+    const blobs = await Promise.all(batch.map((a) => host.readBlob(ref, a.file.blobSha!)))
+    batch.forEach((a, j) => {
+      const check = checkAssetFile(a.name, blobs[j]!)
+      out.push(check.ok ? a.file : { ...a.file, status: 'refused', reason: check.reason })
+    })
+  }
+  return out
+}
+
 // ── the plan ────────────────────────────────────────────────────────────────
 
 export interface PlanTargets {
   specs: Map<string, ImportTargetSpec>
   projectDocs: ImportTargetDocument[]
   states: Map<string, SyncState>
+  /** The repository imported from (`spec_project_repositories.id`): its system design documents and those of none. */
+  repositoryId?: string
 }
 
 /** The parsed `workflow.json` of a spec folder: undefined without one, null when it does not parse. */
@@ -271,10 +388,22 @@ export function approvalsToImport(theirs: SpecWorkflowState, ours: SpecWorkflowS
   return flowPhases(flow).filter((p) => isPhaseApproved(theirs, p) && !(ours && isPhaseApproved(ours, p))) as SpecPhase[]
 }
 
-/** Where a steering file goes: the document of that name here, or the system design document `<x>` for `design-<x>.md`. */
-function steeringTarget(name: string, docs: readonly ImportTargetDocument[]): ImportTargetDocument | null {
-  const design = name.startsWith('design-') ? docs.find((d) => d.kind === 'system_design' && d.name === name.slice('design-'.length)) : undefined
+/** Where a steering file goes (see the file comment). */
+export function steeringTarget(path: string, name: string, targets: Pick<PlanTargets, 'projectDocs' | 'states' | 'repositoryId'>): ImportTargetDocument | null {
+  const docs = targets.projectDocs
+  const synced = docs.find((d) => targets.states.get(d.id)?.path === path)
+  if (synced) return synced
+  const ofRepository = (d: ImportTargetDocument) => d.repositoryId === null || targets.repositoryId === undefined || d.repositoryId === targets.repositoryId
+  const exported = docs.find((d) => d.kind === 'system_design' && d.exportPath === path && ofRepository(d))
+  if (exported) return exported
+  const design = name.startsWith('design-') ? docs.find((d) => d.kind === 'system_design' && d.exportPath === null && d.name === name.slice('design-'.length)) : undefined
   return design ?? docs.find((d) => (d.kind === 'product' || d.kind === 'steering') && d.name === name) ?? null
+}
+
+/** The name of a system design document made from a new steering file: `design-<x>.md` is `<x>`, any other its file name. */
+export function designNameOf(fileName: string): string {
+  const stripped = fileName.startsWith('design-') ? fileName.slice('design-'.length) : ''
+  return PROJECT_DOC_NAME_PATTERN.test(stripped) ? stripped : fileName
 }
 
 /** The kind of a new steering file: a starter document's kind by name, else steering. */
@@ -338,13 +467,19 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
   for (const [name, f] of listing.steering) {
     const blobSha = blobShaOf(f.entry)
     const text = texts.get(f.path)
-    const doc = steeringTarget(name, targets.projectDocs)
-    const kind = (doc?.kind ?? newSteeringKind(name)) as SpecDocumentKind
+    const doc = steeringTarget(f.path, name, targets)
+    const systemDesign = typeof text === 'string' && designFrontMatterOf(text).systemDesign
+    const kind = (doc?.kind ?? (systemDesign ? 'system_design' : newSteeringKind(name))) as SpecDocumentKind
     if (text === null || text === undefined) {
       out.push(refusedFile(f.path, 'invalid_text', { kind, blobSha }))
       continue
     }
-    out.push(doc ? planDocument(f.path, null, kind, doc, text, blobSha, targets.states) : { ...refusedFile(f.path, 'invalid_text'), status: 'new', reason: null, kind, blobSha })
+    if (!doc) {
+      out.push({ ...refusedFile(f.path, 'invalid_text'), status: 'new', reason: null, kind, blobSha })
+      continue
+    }
+    const planned = planDocument(f.path, null, kind, doc, text, blobSha, targets.states)
+    out.push(kind === 'system_design' && !systemDesign ? { ...planned, note: 'kind_from_export' } : planned)
   }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
@@ -392,13 +527,20 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
     const head = await resolveRef(host, ref, refName, repo)
     commitSha = head.commitSha
     const listing = listRepository(await host.readTree(ref, head.treeSha), repo, input.body.paths)
-    const texts = await readTexts(host, ref, listing)
+    const read = await readTexts(host, ref, listing)
     const targets = await env.db.withOrg(
       input.orgId,
-      async (tx) => ({ ...(await importTargets(tx, input.projectId, [...listing.specs.keys()])), states: await syncStates(tx, repo.id) }),
+      async (tx) => {
+        const found = await importTargets(tx, input.projectId, [...listing.specs.keys()])
+        const documentIds = [...found.specs.values()].flatMap((s) => s.documents.map((d) => d.id))
+        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds) }
+      },
       { userId: input.actor.userId, name: 'specs.repo_sync.import.targets' },
     )
+    // the links to the project's images read back (SPC-17), so an exported commit plans as unchanged
+    const texts = withKnownImages(listing, read, input.orgId, new Set(targets.images.keys()))
     plan = buildPlan(listing, texts, targets)
+    plan = [...plan, ...(await planAssets(host, ref, listing, texts, plan, targets.counts))].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     if (Buffer.byteLength(JSON.stringify(plan), 'utf8') > PLAN_MAX_BYTES) throw tooLarge('plan_bytes', PLAN_MAX_BYTES, 'The import has too many conflicts to show at once: choose folders.')
   } catch (err) {
     throw refusalOf(err, 'import')
@@ -489,11 +631,24 @@ async function applyText(orgId: string, importId: string, documentId: string, te
   }
 }
 
+/** A planned `assets/` file in this apply (SPC-17): stored as a new attachment, left out with a reason, and its row. */
+interface AssetState {
+  file: SpecImportFile
+  stored?: { id: string; objectId: string; name: string; contentType: string; sizeBytes: number; sha256: string; width: number; height: number }
+  refused?: SpecImportRefusal
+  /** The document its attachment was added to. */
+  addedTo?: string
+}
+
 interface ApplyContext {
   env: ImportEnv
   row: ImportRow & { orgId: string }
   repo: ConnectedRepository
   actor: SpecsChangeActor
+  host: GitHostClient
+  ref: RepoRef
+  /** The planned `assets/` files still to apply, by path (SPC-17). */
+  assets: Map<string, AssetState>
   texts: Map<string, string>
   resolutions: Record<string, SpecImportResolution>
   applied: string[]
@@ -502,10 +657,60 @@ interface ApplyContext {
   approvals: number
 }
 
+const assetPathOf = (c: ApplyContext, slug: string, name: string) => `${c.repo.specsRoot}/${slug}/assets/${name}`
+
+/**
+ * Stores the planned `assets/` files of `slug` that `text` links to and that are not stored yet: read by blob, checked
+ * again, put with PLT-17's `putFromServer` (quota counted: `quota_exceeded` leaves the file out).
+ */
+async function storeAssets(c: ApplyContext, slug: string, text: string): Promise<void> {
+  const objects = c.env.objects
+  if (!objects) return
+  for (const name of assetNamesIn(text)) {
+    const a = c.assets.get(assetPathOf(c, slug, name))
+    if (!a || a.stored || a.refused || a.file.status !== 'new' || !a.file.blobSha) continue
+    const bytes = await c.host.readBlob(c.ref, a.file.blobSha)
+    const check = checkAssetFile(name, bytes)
+    if (!check.ok) {
+      a.refused = check.reason
+      continue
+    }
+    const id = Bun.randomUUIDv7()
+    const fileName = assetAttachmentName(name)
+    try {
+      const object = await objects.putFromServer({ orgId: c.row.orgId, class: 'spec_attachment', fileName, contentType: check.contentType, body: bytes, createdBy: c.actor.userId, ownerRef: `spec_attachment:${id}` })
+      a.stored = { id, objectId: object.id, name: fileName, contentType: check.contentType, sizeBytes: object.sizeBytes, sha256: object.sha256!, width: check.width, height: check.height }
+    } catch (err) {
+      if (!(err instanceof ApiError && err.code === 'quota_exceeded')) throw err
+      a.refused = 'quota_exceeded'
+    }
+  }
+}
+
+/** `text` with its links to the stored `assets/` files of `slug` pointing at their new attachments. */
+function withStoredAssets(c: ApplyContext, slug: string, text: string): string {
+  const added = new Map<string, string>()
+  const prefix = assetPathOf(c, slug, '')
+  for (const [path, a] of c.assets) if (a.stored && path.startsWith(prefix)) added.set(path.slice(prefix.length), a.stored.id)
+  return toAddedAssets(text, c.row.orgId, added)
+}
+
+/** The attachments of the stored files of `slug` that `text` (a document's new text) shows, added to `documentId` once. */
+async function addAssetAttachments(c: ApplyContext, tx: OrgTx, slug: string, documentId: string, text: string): Promise<void> {
+  const prefix = assetPathOf(c, slug, '')
+  for (const [path, a] of c.assets) {
+    if (!a.stored || a.addedTo || !path.startsWith(prefix) || !text.includes(`/attachments/${a.stored.id}`)) continue
+    await addImportedImage(tx, c.env.specs.audit, { ...a.stored, projectId: c.row.projectId, documentId }, c.actor)
+    a.addedTo = documentId
+    c.applied.push(path)
+  }
+}
+
 /** The steps of one existing document (see the file comment). */
 async function applyDocument(c: ApplyContext, f: SpecImportFile): Promise<void> {
   const { env, row, actor } = c
-  const theirs = c.texts.get(f.path)!
+  if (f.spec !== null) await storeAssets(c, f.spec, c.texts.get(f.path)!)
+  const theirs = f.spec !== null ? withStoredAssets(c, f.spec, c.texts.get(f.path)!) : c.texts.get(f.path)!
   for (let attempt = 1; ; attempt++) {
     const prepared = await env.db.withOrg(
       row.orgId,
@@ -524,6 +729,8 @@ async function applyDocument(c: ApplyContext, f: SpecImportFile): Promise<void> 
           if (!resolution) throw unresolved([f.path], `${f.path} changed here since the preview and now conflicts: preview the import again.`, 'changed')
           text = resolveConflict(f.path, p.chunks, resolution)
         } else text = p.status === 'unchanged' ? null : p.text
+        // a resolution typed or picked from the preview links the stored images too
+        if (text !== null && f.spec !== null) text = withStoredAssets(c, f.spec, text)
         if (text !== null && text === doc.markdown) text = null
         if (text !== null && doc.lock === 'approved') throw new ApiError('document_locked', `${f.path} is approved here: reopen its phase, then import again.`, { details: { paths: [f.path] } })
         if (text !== null && Buffer.byteLength(text, 'utf8') > env.maxDocumentBytes) throw new ApiError('limit_reached', `${f.path} would be larger than a document can be.`, { details: { limit: 'document_bytes', max: env.maxDocumentBytes, path: f.path } })
@@ -551,6 +758,7 @@ async function applyDocument(c: ApplyContext, f: SpecImportFile): Promise<void> 
           if (after.materialized) c.after.push(after.materialized)
         }
         await putSyncState(tx, c.repo.id, { documentId: f.documentId!, path: f.path, baseMarkdown: theirs, baseBlobSha: f.blobSha!, baseCommitSha: row.commitSha! })
+        if (prepared.text !== null && f.spec !== null) await addAssetAttachments(c, tx, f.spec, f.documentId!, prepared.text)
         c.applied.push(f.path)
         await updateImport(tx, row.id, { applied: c.applied })
       },
@@ -567,10 +775,12 @@ async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile
   const docs = files.filter((f) => f.kind !== 'workflow')
   const theirs = workflowOf(wf ? c.texts.get(wf.path) : undefined) ?? null
   const type = typeOfFolder(theirs, new Map(docs.map((f) => [`${f.kind}.md`, f])))
+  for (const f of docs) await storeAssets(c, slug, c.texts.get(f.path)!)
+  const textOf = (f: SpecImportFile) => withStoredAssets(c, slug, c.texts.get(f.path)!)
   await env.db.withOrg(
     row.orgId,
     async (tx) => {
-      const markdown = Object.fromEntries(docs.map((f) => [f.kind!, c.texts.get(f.path)!]))
+      const markdown = Object.fromEntries(docs.map((f) => [f.kind!, textOf(f)]))
       const created = await createSpec(tx, env.specs, actor, row.projectId, {
         name: slug,
         type,
@@ -582,7 +792,8 @@ async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile
         if (!doc) continue
         const v = await writeDocumentVersion(tx, doc.id, { kind: 'import', createdBy: actor.userId }, versionCtx(env))
         if (v.materialized) c.after.push(v.materialized)
-        await putSyncState(tx, c.repo.id, { documentId: doc.id, path: f.path, baseMarkdown: c.texts.get(f.path)!, baseBlobSha: f.blobSha!, baseCommitSha: row.commitSha! })
+        await putSyncState(tx, c.repo.id, { documentId: doc.id, path: f.path, baseMarkdown: textOf(f), baseBlobSha: f.blobSha!, baseCommitSha: row.commitSha! })
+        await addAssetAttachments(c, tx, slug, doc.id, textOf(f))
       }
       for (const phase of theirs ? approvalsToImport(theirs, null) : []) {
         const approved = await recordImportedApproval(env.approvals, tx, created.spec.id, phase, actor)
@@ -619,16 +830,19 @@ async function applyWorkflow(c: ApplyContext, f: SpecImportFile): Promise<void> 
   )
 }
 
-/** A steering file the project does not have: SPC-08's document, then the repository's text. */
+/**
+ * A steering file the project does not have: SPC-08's document (a system design document of this repository, exported
+ * to the file's path, when the plan says so: SPC-09), then the repository's text.
+ */
 async function applyNewSteering(c: ApplyContext, f: SpecImportFile): Promise<void> {
   const { env, row, actor } = c
   const name = f.path.slice(c.repo.steeringRoot.length + 1, -3)
-  const kind = newSteeringKind(name)
-  const doc = await env.db.withOrg(
-    row.orgId,
-    (tx) => createProjectDoc(tx, env.specs, actor, row.projectId, { kind, name, title: starterProjectDoc(name)?.title ?? name }),
-    { userId: actor.userId, name: 'specs.repo_sync.import.new_steering' },
-  )
+  const text = c.texts.get(f.path)!
+  const input: CreateProjectDocInput =
+    f.kind === 'system_design'
+      ? { kind: 'system_design', name: designNameOf(name), title: designNameOf(name), scope: designFrontMatterOf(text).scope ?? 'overview', exportPath: f.path, repositoryId: c.repo.id }
+      : { kind: newSteeringKind(name), name, title: starterProjectDoc(name)?.title ?? name }
+  const doc = await env.db.withOrg(row.orgId, (tx) => createProjectDoc(tx, env.specs, actor, row.projectId, input), { userId: actor.userId, name: 'specs.repo_sync.import.new_steering' })
   await applyText(row.orgId, row.id, doc.id, c.texts.get(f.path)!, actor, null)
   await env.db.withOrg(
     row.orgId,
@@ -705,18 +919,28 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
           details: { exportId: running.id, startedBy: { userId: running.userId, name: running.name }, startedAt: running.startedAt.toISOString() },
         })
       }
-      const c: ApplyContext = { env, row, repo, actor: input.actor, texts: new Map(), resolutions, applied: [...row.applied], after: [], createdSpecs: 0, approvals: 0 }
+      const host = env.host(input.orgId, repo)
+      const ref = repoRefOf(input.orgId, repo)
+      const c: ApplyContext = { env, row, repo, actor: input.actor, host, ref, assets: new Map(), texts: new Map(), resolutions, applied: [...row.applied], after: [], createdSpecs: 0, approvals: 0 }
       try {
-        const todo = applyOrder(row.plan, done)
+        const all = applyOrder(row.plan, done)
+        // the images added in the repository go with the documents that link to them (SPC-17)
+        for (const f of all) if (f.kind === 'asset') c.assets.set(f.path, { file: f })
+        const todo = all.filter((f) => f.kind !== 'asset')
         // the repository's text again, by blob (a blob never changes): the plan keeps no file text
-        const host = env.host(input.orgId, repo)
-        const ref = repoRefOf(input.orgId, repo)
         const decoder = new TextDecoder('utf-8', { fatal: true })
         const needed = todo.filter((f) => f.blobSha)
         for (let i = 0; i < needed.length; i += READ_CONCURRENCY) {
           const batch = needed.slice(i, i + READ_CONCURRENCY)
           const blobs = await Promise.all(batch.map((f) => host.readBlob(ref, f.blobSha!)))
           batch.forEach((f, j) => c.texts.set(f.path, decoder.decode(blobs[j]!)))
+        }
+        // the links to the project's images read back, as the preview did
+        const specDocs = todo.filter((f) => f.spec !== null && f.kind !== 'workflow' && c.texts.has(f.path))
+        const ids = [...new Set(specDocs.flatMap((f) => assetIdsIn(c.texts.get(f.path)!)))]
+        if (ids.length > 0) {
+          const known = new Set((await env.db.withOrg(input.orgId, (tx) => documentImages(tx, row.projectId, ids), { userId: input.actor.userId, name: 'specs.repo_sync.import.images' })).keys())
+          for (const f of specDocs) c.texts.set(f.path, fromAssetLinks(c.texts.get(f.path)!, input.orgId, known))
         }
         const newSpecs = new Map<string, SpecImportFile[]>()
         for (const f of todo) if (f.status === 'new' && f.spec !== null) newSpecs.set(f.spec, [...(newSpecs.get(f.spec) ?? []), f])
@@ -737,10 +961,15 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
         await failImport(c, refusal)
         throw refusal
       }
+      // an image left out while applying is shown with its reason
+      const plan = row.plan.map((f): SpecImportFile => {
+        const refused = c.assets.get(f.path)?.refused
+        return refused ? { ...f, status: 'refused', reason: refused } : f
+      })
       const finished = await env.db.withOrg(
         input.orgId,
         async (tx) => {
-          await updateImport(tx, row.id, { status: 'applied', plan: stripPlanText(row.plan), applied: c.applied, error: null, errorDetails: null })
+          await updateImport(tx, row.id, { status: 'applied', plan: stripPlanText(plan), applied: c.applied, error: null, errorDetails: null })
           await recordSpecsEvent(tx, env.specs, {
             projectId: row.projectId,
             verb: 'specs.repo.imported',
@@ -758,7 +987,7 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
       env.imports?.inc({ result: 'applied' })
       const byStatus: Record<string, number> = {}
       const appliedPaths = new Set(c.applied)
-      for (const f of row.plan) {
+      for (const f of plan) {
         const status = appliedPaths.has(f.path) ? f.status : f.status === 'refused' ? 'refused' : null
         if (status) byStatus[status] = (byStatus[status] ?? 0) + 1
       }

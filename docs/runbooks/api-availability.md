@@ -1,3 +1,8 @@
+---
+owner: OPS-04
+last_reviewed: 2026-11-30
+alerts: [ApiAvailabilityBudgetBurnFast, ApiAvailabilityBudgetBurnSlow, ApiAvailabilityBudgetBurnTicket, ApiServerErrors]
+---
 # API availability
 
 Status: Draft (OPS-04 M1, #463). Alerts: `ApiAvailabilityBudgetBurnFast` and `ApiAvailabilityBudgetBurnSlow` (page),

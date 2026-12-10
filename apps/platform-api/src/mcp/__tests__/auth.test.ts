@@ -1,0 +1,166 @@
+/**
+ * HND-04 step 2: personal API tokens on `/mcp` (auth.ts). The check is chosen by the token's prefix; every refused
+ * API token gets HND-06's 401 challenge, and only the log and `mcp_auth_failures_total` say why. The integration run
+ * (test/mcp.integration.ts, "personal API tokens") checks the same with PLT-14's real tokens.
+ */
+import { describe, expect, test } from 'bun:test'
+import { ROUTES, type AnyRouteDef } from '@nexgile/platform-client'
+import { generateApiToken } from '../../auth/api-token-format.ts'
+import { ANONYMOUS, type ApiTokenPrincipal, type Principal } from '../../http/context.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { Authenticator } from '../../http/middleware/authenticate.ts'
+import { MemoryRateLimitStore } from '../../http/middleware/rate-limit.ts'
+import { createApiTokenMetrics, type ApiTokenAuth, type ApiTokenCheck } from '../../modules/api-tokens/auth.ts'
+import { createCapturingLogger } from '../../observability/logger.ts'
+import { MetricsRegistry } from '../../observability/metrics.ts'
+import { isApiTokenPrefix, withMcpApiTokens } from '../auth.ts'
+import { createMcpMetrics } from '../metrics.ts'
+import { ORG, USER } from './helpers.ts'
+
+const PUBLIC_URL = 'https://cloud.example.com'
+const CHALLENGE = `Bearer error="invalid_token", resource_metadata="${PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"`
+const TOKEN_ID = '01900000-0000-7000-8000-0000000000dd'
+const MCP_ROUTE = ROUTES['mcp.post'] as AnyRouteDef
+const OTHER_ROUTE = (Object.values(ROUTES) as AnyRouteDef[]).find((r) => r.auth === 'session_or_token')!
+
+const personal: ApiTokenPrincipal = { kind: 'api_token', tokenId: TOKEN_ID, orgId: ORG, tokenKind: 'personal', userId: USER, scopes: ['specs:read'], serviceRole: null }
+
+function world(answers: Record<string, ApiTokenCheck> = {}) {
+  const registry = new MetricsRegistry()
+  const metrics = createMcpMetrics(registry)
+  const checked: string[] = []
+  const auth: ApiTokenAuth = {
+    async authenticateApiToken(token) {
+      checked.push(token)
+      return answers[token] ?? { ok: false, reason: 'unknown' }
+    },
+  }
+  const passed: string[] = []
+  const inner: Authenticator = {
+    async authenticate(input) {
+      passed.push(input.request.headers.get('authorization') ?? '')
+      return ANONYMOUS
+    },
+  }
+  const store = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
+  const authenticator = withMcpApiTokens(inner, auth, {
+    rateLimitStore: store,
+    now: () => 1_000_000,
+    publicUrl: PUBLIC_URL,
+    sessionCookie: 'nexgile_session',
+    metrics,
+    apiTokenMetrics: createApiTokenMetrics(registry),
+  })
+  const { logger, entries, lines } = createCapturingLogger()
+  const run = (authorization: string | null, options: { route?: AnyRouteDef; cookie?: string; ip?: string } = {}): Promise<Principal> => {
+    const headers = new Headers()
+    if (authorization !== null) headers.set('authorization', authorization)
+    if (options.cookie) headers.set('cookie', options.cookie)
+    return authenticator.authenticate({
+      request: new Request(`${PUBLIC_URL}/mcp`, { method: 'POST', headers }),
+      route: options.route ?? MCP_ROUTE,
+      requestId: 'req-1',
+      clientIp: options.ip ?? '203.0.113.9',
+      log: logger,
+    })
+  }
+  return { run, checked, passed, metrics, entries, lines, registry }
+}
+
+async function refusal(p: Promise<unknown>): Promise<ApiError> {
+  try {
+    await p
+  } catch (err) {
+    if (err instanceof ApiError) return err
+    throw err
+  }
+  throw new Error('expected a refusal')
+}
+
+describe('isApiTokenPrefix', () => {
+  test('ngp_ and ngs_ are API tokens; ngat_ and anything else are not', () => {
+    expect(isApiTokenPrefix(generateApiToken('personal').token)).toBe(true)
+    expect(isApiTokenPrefix(generateApiToken('service').token)).toBe(true)
+    expect(isApiTokenPrefix('ngat_abc')).toBe(false)
+    expect(isApiTokenPrefix('nope')).toBe(false)
+  })
+})
+
+describe('withMcpApiTokens', () => {
+  test('a valid personal token on /mcp is the token principal, checked by PLT-14 and counted as a token request', async () => {
+    const token = generateApiToken('personal').token
+    const w = world({ [token]: { ok: true, principal: personal } })
+    expect(await w.run(`Bearer ${token}`)).toEqual(personal)
+    expect(w.checked).toEqual([token])
+    expect(w.passed).toEqual([])
+    expect(w.registry.render()).toContain('api_token_requests_total{kind="personal"} 1')
+  })
+
+  test('OAuth tokens, no token, other text and every other route go on to the next authenticator unchanged', async () => {
+    const w = world()
+    const token = generateApiToken('personal').token
+    await w.run('Bearer ngat_someaccesstoken')
+    await w.run(null)
+    await w.run('Basic dXNlcjpwYXNz')
+    await w.run(`Bearer ${token}`, { route: OTHER_ROUTE })
+    expect(w.passed).toEqual(['Bearer ngat_someaccesstoken', '', 'Basic dXNlcjpwYXNz', `Bearer ${token}`])
+    expect(w.checked).toEqual([])
+  })
+
+  test('malformed, unknown, expired, revoked and service tokens all get the same 401 and challenge; only the log and the metric say why', async () => {
+    const expired = generateApiToken('personal').token
+    const revoked = generateApiToken('personal').token
+    const unknown = generateApiToken('personal').token
+    const service = generateApiToken('service').token
+    const w = world({
+      ngp_short: { ok: false, reason: 'malformed' },
+      [expired]: { ok: false, reason: 'expired', tokenId: TOKEN_ID },
+      [revoked]: { ok: false, reason: 'revoked', tokenId: TOKEN_ID },
+    })
+    const cases: Array<[string, string]> = [
+      ['malformed', 'ngp_short'],
+      ['unknown', unknown],
+      ['expired', expired],
+      ['revoked', revoked],
+      ['service_token', service],
+    ]
+    const errors: ApiError[] = []
+    for (const [, token] of cases) errors.push(await refusal(w.run(`Bearer ${token}`)))
+    for (const err of errors) {
+      expect([err.status, err.code, err.message, err.headers['WWW-Authenticate']]).toEqual([401, 'unauthenticated', errors[0]!.message, CHALLENGE])
+    }
+    // a service token is refused without a lookup
+    expect(w.checked).toEqual(['ngp_short', unknown, expired, revoked])
+    const logged = w.entries().filter((e) => e.event === 'mcp_auth_failed')
+    expect(logged.map((e) => e.reason)).toEqual(cases.map(([reason]) => reason))
+    expect(logged[2]).toMatchObject({ actor_type: 'api_token', actor_id: TOKEN_ID })
+    for (const [reason] of cases) expect(w.metrics.authFailures.get({ reason })).toBe(1)
+    const text = w.lines.join('\n')
+    for (const [, token] of cases) expect(text).not.toContain(token)
+  })
+
+  test('a personal-prefixed token that PLT-14 resolves to a service token is refused as one', async () => {
+    const token = generateApiToken('personal').token
+    const w = world({ [token]: { ok: true, principal: { ...personal, tokenKind: 'service', serviceRole: 'editor' } } })
+    const err = await refusal(w.run(`Bearer ${token}`))
+    expect(err.status).toBe(401)
+    expect(w.metrics.authFailures.get({ reason: 'service_token' })).toBe(1)
+  })
+
+  test('a token and a session cookie together answer 400 ambiguous_credentials', async () => {
+    const w = world()
+    const err = await refusal(w.run(`Bearer ${generateApiToken('personal').token}`, { cookie: 'nexgile_session=abc' }))
+    expect([err.status, err.details]).toEqual([400, { reason: 'ambiguous_credentials' }])
+  })
+
+  test('after 30 refused tokens from one address in a minute, its next token answers 429, a valid one too', async () => {
+    const good = generateApiToken('personal').token
+    const w = world({ [good]: { ok: true, principal: personal } })
+    for (let i = 0; i < 30; i++) expect((await refusal(w.run(`Bearer ${generateApiToken('personal').token}`))).status).toBe(401)
+    const err = await refusal(w.run(`Bearer ${good}`))
+    expect(err.status).toBe(429)
+    expect(Number(err.headers['Retry-After'])).toBeGreaterThan(0)
+    // another address is not blocked
+    expect(await w.run(`Bearer ${good}`, { ip: '198.51.100.4' })).toEqual(personal)
+  })
+})

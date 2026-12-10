@@ -153,7 +153,7 @@ import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjec
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
-import { ThreadGitHub } from './github'
+import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
 import {
@@ -241,8 +241,8 @@ export interface ThreadRunnerHost {
   worktrees?: ThreadWorktrees
   /** THR-05: the variables and secrets (and PORT) a worktree's setup command runs with. */
   setupEnv?(workspaceId: string, project: LoadedProject): Promise<Record<string, string>>
-  /** THR-15: the GitHub CLI, for a thread's pull request (default: `gh` on the PATH). */
-  github?: ThreadGitHub
+  /** THR-15: the Git host of a thread's pull request (default: `gh` on the PATH, or the host's own: RUN-19's `setThreadGitHost`). */
+  github?: ThreadGitHost
   /** THR-16: a thread has a pull request new to it: the PR watcher reads it soon. */
   prFound?(workspaceId: string, project: LoadedProject, threadId: string): void
   /**
@@ -440,7 +440,7 @@ export class ThreadRunner {
   readonly apps: ThreadApps
   /** THR-11: turn snapshots, Review changes, Apply to my folder and Move to a thread. */
   readonly review: ThreadReviewGit
-  private readonly github: ThreadGitHub
+  private readonly github: ThreadGitHost
   /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
   private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
   /** THR-13: the sets of linked PRs whose bodies already link each other (this run of the app). */
@@ -465,7 +465,7 @@ export class ThreadRunner {
     private readonly resolve: (workspaceId: string, projectIdOrSlug: string) => LoadedProject,
   ) {
     this.worktrees = host.worktrees ?? new ThreadWorktrees({ log: line => host.log?.info(line) })
-    this.github = host.github ?? new ThreadGitHub()
+    this.github = host.github ?? defaultThreadGitHost()
     this.review = new ThreadReviewGit({ scratch: this.worktrees.base, hooksBase: this.worktrees.hooksBase })
     this.apps = host.apps ?? new ThreadApps({ host: () => null })
   }
@@ -1805,6 +1805,8 @@ export class ThreadRunner {
         ...((thread.profile?.effort ?? settings.threads.effort) ? { thinkingLevel: thread.profile?.effort ?? settings.threads.effort } : {}),
         // Auto mode: each action that would ask is screened instead (Guarded); off: the person's own default.
         ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),
+        // HND-02: an automation's cloud task uses only the sources its restrictions allow
+        ...(thread.sources ? { enabledSourceSlugs: [...thread.sources] } : {}),
       })
       sessionId = session.id
     } catch (error) {
@@ -1865,6 +1867,8 @@ export class ThreadRunner {
     // A task that starts with /goal (the person's /goal in the project chat, or the coordinator's): the
     // thread's chat gets the goal and works under it, the judge checking after each turn
     const goal = this.applyGoal(sessionId, thread.task, config.slug, thread.id)
+    // RUN-19: a repository whose merge requests the host opens (GitLab on the cloud runner): the thread only pushes
+    const requests = place.kind === 'worktree' ? await requestsByOf(this.github, place.dir) : 'agent'
     const message = [buildThreadFirstMessage({
       projectName: config.name,
       title: thread.title,
@@ -1877,8 +1881,8 @@ export class ThreadRunner {
       doneWhen: thread.doneWhen,
       ...(place.kind === 'worktree'
         // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
-        // HND-02: a work item thread's PR title starts with the item's key.
-        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}) } }) }
+        // HND-02: a work item thread's PR title starts with the item's key; a cloud run without a PR has no landing.
+        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests === 'host' ? { requests } : {}) } }) }
         : { plainFolder: place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,
@@ -2410,6 +2414,17 @@ export class ThreadRunner {
       const found = await this.github.prForBranch(cwd, thread.branch)
       if (found) return this.adoptPr(workspaceId, project, threadId, found)
       const pushed = await this.github.branchOnRemote(cwd, thread.branch)
+      // RUN-19: a host that opens the requests itself does it once the branch is pushed, when the project opens one
+      if (pushed && (await this.hostOpensRequest(project, thread, cwd))) {
+        const created = await this.github.prCreate(cwd, {
+          head: thread.branch,
+          ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
+          title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
+          body: threadPrBody(thread),
+        })
+        this.host.log?.info(`[threads] ${config.slug}: opened merge request !${created.number} for thread ${threadId}`)
+        return this.adoptPr(workspaceId, project, threadId, created)
+      }
       if (pushed === (thread.pushed ?? false)) return thread
       const saved = this.patch(project, threadId, th => { th.pushed = pushed || undefined })
       this.host.changed(workspaceId, config.id)
@@ -2418,6 +2433,17 @@ export class ThreadRunner {
       this.host.log?.warn(`[threads] ${config.slug}: could not look up the pull request of ${thread.branch}: ${error instanceof Error ? error.message : String(error)}`)
       return thread
     }
+  }
+
+  /**
+   * RUN-19: whether the host opens this thread's merge request now: its host opens them (`requestsBy` is `host`), the
+   * project's landing is **Open a pull request**, and the thread is one that lands (not an attempt, not a cloud run
+   * without one). Other landings wait for the person's Create PR.
+   */
+  private async hostOpensRequest(project: LoadedProject, thread: ThreadRecord, cwd: string): Promise<boolean> {
+    if (thread.attempt || thread.noPullRequest || !thread.branch) return false
+    if (projectLanding(project.config).landing !== 'pr') return false
+    return (await requestsByOf(this.github, cwd)) === 'host'
   }
 
   /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */
@@ -2485,8 +2511,24 @@ export class ThreadRunner {
       return { pr: created }
     }
     if (!THREAD_PR_INSTRUCTIONS.includes(action) || !pr) return {}
+    // RUN-19: a merge request the host opens is merged by it, at the head it reads now; the thread never merges
+    const cwd = this.prPlace(project, thread)
+    const requests = cwd ? await requestsByOf(this.github, cwd) : 'agent'
+    if (requests === 'host' && action === 'merge_it') {
+      if (!cwd) throw new Error('This thread has no folder to merge its merge request from.')
+      const view = await this.github.prView(cwd, pr)
+      const head = view.headRefOid
+      if (!head) throw new Error(`Merge request !${pr.number} could not be read, so it was not merged.`)
+      const method = await this.github.mergeMethod(cwd, pr)
+      await this.github.prMerge(cwd, pr, { method, head })
+      this.host.log?.info(`[threads] ${project.config.slug}: merged merge request !${pr.number} of thread ${threadId} (${method})`)
+      // The card shows it merged now; the watcher reads it too, so the thread is resolved as for any merged request
+      await this.refreshPr(workspaceId, project.config.id, threadId).catch(() => undefined)
+      this.host.prFound?.(workspaceId, project, threadId)
+      return {}
+    }
     if (!thread.sessionId) throw new Error('This thread has no chat to send the instruction to.')
-    const instruction = threadPrInstruction(action, pr, thread.base)!
+    const instruction = threadPrInstruction(action, pr, thread.base, requests)!
     // THR-16: Merge it allows this one merge, of this PR, for an hour.
     if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
     if (this.wake(workspaceId, project, thread, instruction)) await this.turnStarted(threadId)

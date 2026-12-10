@@ -2,7 +2,8 @@
  * The Git host an export writes to and an import reads from (SPC-13 step 12). `GitHubHostClient` talks to GitHub's
  * REST API (or OPS-01's fake, through `GITHUB_API_URL`) with an installation token of PLT-05's `spec_export` set,
  * asked per export or import and never stored. A 401 (the hour-long token expired) asks PLT-05 for a new token once
- * and sends the call again. PLT-06 can add a GitLab client behind the same interface.
+ * and sends the call again. RUN-19's `GitLabHostClient` (gitlab-host-client.ts) is the same interface over a GitLab
+ * connection (PLT-06): it reads only the folders it is given (`roots`) and commits onto the branch it is given.
  *
  * `InMemoryGitHostClient` (`__tests__/memory-host.ts`) keeps one repository in memory for the unit tests.
  */
@@ -35,17 +36,45 @@ export interface GitHostClient {
   getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null>
   /** The commit's tree; null when the commit does not exist. */
   getCommit(repo: RepoRef, sha: string): Promise<{ commitSha: string; treeSha: string } | null>
-  /** Every entry of a tree, recursively. */
-  readTree(repo: RepoRef, treeSha: string): Promise<GitTreeEntry[]>
+  /**
+   * Every entry of a tree, recursively; a tree too large for one read fails. `roots`: only the entries under these
+   * folders are needed (a host that lists by folder reads just those; GitHub reads the whole tree in one call).
+   */
+  readTree(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<GitTreeEntry[]>
+  /**
+   * The entries of a tree, recursively, as far as one read goes: `truncated` when the host stopped early (GitHub's
+   * recursive tree stops at 100,000 entries or 7 MB), so a path not listed may still be there (SPC-09's link checks).
+   */
+  readTreeListing(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }>
   readBlob(repo: RepoRef, sha: string): Promise<Uint8Array>
-  /** Blobs, a tree on `baseTreeSha` and one commit with `parentSha` as its parent. */
-  createCommit(repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }): Promise<{ commitSha: string }>
+  /**
+   * Blobs, a tree on `baseTreeSha` and one commit with `parentSha` as its parent. `branch` is where the commit goes:
+   * GitHub makes a commit on no branch (`createBranch` and `updateBranch` move the branch to it next), GitLab commits
+   * onto the branch (a new one from `parentSha`, or one whose head is still `parentSha`: `GitHostBranchMovedError`
+   * otherwise). `roots` are the folders the files are under.
+   */
+  createCommit(
+    repo: RepoRef,
+    c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string; branch?: string; roots?: readonly string[] },
+  ): Promise<{ commitSha: string }>
   createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void>
   /** Moves the branch without force: a branch that moved meanwhile is not overwritten. */
   updateBranch(repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'>
   findOpenPullRequest(repo: RepoRef, head: string, base: string): Promise<{ number: number; url: string } | null>
   openPullRequest(repo: RepoRef, pr: { head: string; base: string; title: string; body: string }): Promise<{ number: number; url: string }>
   updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void>
+  /** Refuses before anything is written when the credential cannot write (a GitLab token without the `api` scope). */
+  assertCanWrite?(repo: RepoRef): Promise<void>
+  /** A pull request's state, for the daily follow-up of hosts without a webhook (GitLab); null when there is none. */
+  readPullRequest?(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null>
+}
+
+/** Someone pushed to the branch an export commits onto (GitLab's commit goes on the branch itself). */
+export class GitHostBranchMovedError extends Error {
+  override readonly name = 'GitHostBranchMovedError'
+  constructor(readonly branch: string) {
+    super(`The branch ${branch} moved since it was read.`)
+  }
 }
 
 /** Git's blob id of `content`: sha1 of `blob <size>\0<content>`, as `git hash-object` gives it. */
@@ -108,15 +137,21 @@ export class GitHubHostClient implements GitHostClient {
   }
 
   async readTree(repo: RepoRef, treeSha: string): Promise<GitTreeEntry[]> {
+    const t = await this.readTreeListing(repo, treeSha)
+    if (t.truncated) throw new GitHubRequestError('git.tree', 200, 'the tree is too large for one read (GitHub truncated it)', false)
+    return t.entries
+  }
+
+  async readTreeListing(repo: RepoRef, treeSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
     const t = await this.call<{ tree?: Array<{ path?: unknown; mode?: unknown; type?: unknown; sha?: unknown; size?: unknown }>; truncated?: unknown }>(repo, {
       endpoint: 'git.tree',
       path: `/git/trees/${enc(treeSha)}`,
       query: { recursive: 1 },
     })
-    if (t.truncated === true) throw new GitHubRequestError('git.tree', 200, 'the tree is too large for one read (GitHub truncated it)', false)
-    return (t.tree ?? [])
+    const entries = (Array.isArray(t.tree) ? t.tree : [])
       .filter((e) => typeof e.path === 'string' && typeof e.sha === 'string' && (e.type === 'blob' || e.type === 'tree' || e.type === 'commit'))
       .map((e) => ({ path: e.path as string, mode: String(e.mode ?? ''), type: e.type as GitTreeEntry['type'], sha: e.sha as string, ...(typeof e.size === 'number' ? { size: e.size } : {}) }))
+    return { entries, truncated: t.truncated === true }
   }
 
   async readBlob(repo: RepoRef, sha: string): Promise<Uint8Array> {

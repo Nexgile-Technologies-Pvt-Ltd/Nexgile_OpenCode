@@ -41,6 +41,10 @@ export interface AgentJobRow {
   createdAt: Date
   startedAt: Date | null
   finishedAt: Date | null
+  /** SAG-08: the commit a check read. */
+  baseCommit: string | null
+  /** SAG-08: a check's report (`AgentJobReport`). */
+  result: Record<string, unknown> | null
 }
 
 export const ACTIVE_STATUSES = ['queued', 'dispatched', 'running'] as const satisfies readonly AgentJobStatus[]
@@ -51,7 +55,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   j.base_versions as "baseVersions", j.workspace_id as "workspaceId", j.runner_session_id as "runnerSessionId", j.model,
   j.input_tokens as "inputTokens", j.output_tokens as "outputTokens", j.cost_usd::float8 as "costUsd", j.max_cost_usd::float8 as "maxCostUsd",
   j.suggestion_count as "suggestionCount", j.skipped_count as "skippedCount", j.error_code as "errorCode", j.error_detail as "errorDetail",
-  j.created_at as "createdAt", j.started_at as "startedAt", j.finished_at as "finishedAt"`
+  j.created_at as "createdAt", j.started_at as "startedAt", j.finished_at as "finishedAt", j.base_commit as "baseCommit", j.result`
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -80,6 +84,7 @@ export interface ListJobsQuery {
   specId?: string | undefined
   documentId?: string | undefined
   status?: AgentJobStatus | 'active' | 'final' | undefined
+  kind?: string | undefined
   limit: number
   cursor?: string | undefined
 }
@@ -111,6 +116,7 @@ export async function listJobs(tx: OrgTx, projectId: string, q: ListJobsQuery): 
     where j.org_id = ${tx.orgId} and j.project_id = ${projectId}
       ${q.specId ? tx.fragment`and j.spec_id = ${q.specId}` : tx.fragment``}
       ${q.documentId ? tx.fragment`and j.document_id = ${q.documentId}` : tx.fragment``}
+      ${q.kind ? tx.fragment`and j.kind = ${q.kind}` : tx.fragment``}
       ${statuses ? tx.fragment`and j.status = any(${`{${statuses.join(',')}}`}::text[])` : tx.fragment``}
       ${after ? tx.fragment`and (j.created_at, j.id) < (${after.at}, ${after.id})` : tx.fragment``}
     order by j.created_at desc, j.id desc
@@ -122,8 +128,8 @@ export async function listJobs(tx: OrgTx, projectId: string, q: ListJobsQuery): 
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-/** The answer of every agent job route (`AgentJob`). */
-export function jobJson(r: AgentJobRow) {
+/** The answer of every agent job route (`AgentJob`); `withResult` adds a check's report (`specs.agentJobs.get`). */
+export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
   return {
     id: r.id,
     projectId: r.projectId,
@@ -150,5 +156,7 @@ export function jobJson(r: AgentJobRow) {
     createdAt: r.createdAt.toISOString(),
     startedAt: iso(r.startedAt),
     finishedAt: iso(r.finishedAt),
+    baseCommit: r.baseCommit,
+    ...(opts.withResult ? { result: r.result as never } : {}),
   }
 }

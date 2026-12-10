@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { gitBlobSha, type GitTreeEntry } from '../git-host.ts'
-import { approvalsToImport, buildPlan, listRepository, newSteeringKind, typeOfFolder, workflowOf, type PlanTargets } from '../import.ts'
+import { approvalsToImport, buildPlan, designNameOf, listRepository, newSteeringKind, typeOfFolder, workflowOf, type PlanTargets } from '../import.ts'
 import type { ImportTargetDocument, ImportTargetSpec } from '../store.ts'
 
 const ROOTS = { specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering' }
@@ -105,7 +105,7 @@ describe('workflow.json', () => {
 })
 
 describe('buildPlan', () => {
-  const doc = (id: string, kind: string, markdown: string, extra: Partial<ImportTargetDocument> = {}): ImportTargetDocument => ({ id, specId: 'spec-1', kind, name: null, markdown, revision: 3, lock: 'none', ...extra })
+  const doc = (id: string, kind: string, markdown: string, extra: Partial<ImportTargetDocument> = {}): ImportTargetDocument => ({ id, specId: 'spec-1', kind, name: null, markdown, revision: 3, lock: 'none', exportPath: null, repositoryId: null, ...extra })
   const spec = (documents: ImportTargetDocument[], extra: Partial<ImportTargetSpec> = {}): ImportTargetSpec => ({ id: 'spec-1', slug: 'login', type: 'feature', workflow: JSON.parse(WORKFLOW('requirements-first')), documents, ...extra })
   const plan = (files: Record<string, string>, targets: Partial<PlanTargets>) => {
     const entries = Object.entries(files).map(([p, t]) => blob(p, t))
@@ -172,5 +172,38 @@ describe('buildPlan', () => {
       ['problem.md', 'new', 'product', null],
       ['tech.md', 'unchanged', 'steering', 'p-tech'],
     ])
+  })
+
+  test('SPC-09: a file goes to the document of its sync state first, then to the system design document exported there', () => {
+    const md = '---\ninclusion: manual\nkind: system-design\nscope: service\n---\n# Billing\n'
+    const projectDocs = [
+      doc('p-billing', 'system_design', md, { specId: null, name: 'billing', exportPath: '.nexgile/steering/design-billing.md', repositoryId: 'repo-1' }),
+      doc('p-auth', 'system_design', '# Auth\n', { specId: null, name: 'auth', exportPath: '.nexgile/steering/auth-service.md', repositoryId: null }),
+      doc('p-other-repo', 'system_design', '# Other\n', { specId: null, name: 'other', exportPath: '.nexgile/steering/other.md', repositoryId: 'repo-2' }),
+      doc('p-tech', 'steering', '# Tech\n', { specId: null, name: 'tech' }),
+    ]
+    // the desktop rewrote the front matter of design-billing.md without `kind`: its sync state keeps it a system design document
+    const rewritten = '---\ninclusion: manual\n---\n# Billing\n'
+    const states = new Map([['p-billing', { documentId: 'p-billing', path: '.nexgile/steering/design-billing.md', baseMarkdown: md, baseBlobSha: 'a'.repeat(40), baseCommitSha: 'b'.repeat(40) }]])
+    const out = plan(
+      { '.nexgile/steering/design-billing.md': rewritten, '.nexgile/steering/auth-service.md': '# Auth\n', '.nexgile/steering/other.md': '# Other\n', '.nexgile/steering/tech.md': '# Tech\n' },
+      { projectDocs, states, repositoryId: 'repo-1' },
+    )
+    expect(out.map((f) => [f.path.replace('.nexgile/steering/', ''), f.status, f.kind, f.documentId, f.note ?? null])).toEqual([
+      ['auth-service.md', 'unchanged', 'system_design', 'p-auth', 'kind_from_export'],
+      ['design-billing.md', 'fast_forward', 'system_design', 'p-billing', 'kind_from_export'],
+      // another repository's system design document is not this file's: a new steering document
+      ['other.md', 'new', 'steering', null, null],
+      ['tech.md', 'unchanged', 'steering', 'p-tech', null],
+    ])
+  })
+
+  test('SPC-09: a new file whose front matter says kind: system-design becomes a system design document', () => {
+    const out = plan({ '.nexgile/steering/design-search.md': '---\ninclusion: manual\nkind: system-design\nscope: module\n---\n# Search\n', '.nexgile/steering/notes.md': '---\ninclusion: manual\n---\n# Notes\n' }, {})
+    expect(out.map((f) => [f.path.replace('.nexgile/steering/', ''), f.status, f.kind])).toEqual([
+      ['design-search.md', 'new', 'system_design'],
+      ['notes.md', 'new', 'steering'],
+    ])
+    expect([designNameOf('design-search'), designNameOf('auth-service'), designNameOf('design-')]).toEqual(['search', 'auth-service', 'design-'])
   })
 })

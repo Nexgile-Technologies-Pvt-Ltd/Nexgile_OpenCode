@@ -2,10 +2,11 @@
  * The table's cells (SPC-11 step 3): each column's value, and in place of it a control where the person may change it
  * (status, priority, type, assignee, phase, labels, dates). A change is shown at once and sent by the page
  * (`TableStore.edit`); Blocked asks for the reason first; a canceled item's status is changed on its own page. Every
- * control is named with the item's key ("Status of NEX-12"), so a screen reader never meets an unnamed select.
+ * control is named with the item's key ("Status of NEX-12"), so a screen reader never meets an unnamed select. The
+ * controls are out of the Tab order: the table's grid moves between the cells, and Enter in a cell reaches its control.
  */
 import { formatDateTime } from '../../format'
-import { createContext, useContext, useEffect, useState, type KeyboardEvent } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
@@ -20,7 +21,8 @@ export type ItemChange = Omit<UpdateWorkItemBody, 'version'>
 /** Names the cells show for ids: people, phases, specs and (in "My work") projects. */
 export interface TableLookups {
   people: ReadonlyArray<{ userId: string; displayName: string | null }>
-  phases: ReadonlyArray<{ id: string; name: string }>
+  /** The project's phases in their order (with their dates: the roadmap's bands). */
+  phases: ReadonlyArray<{ id: string; name: string; startDate?: string | null; targetDate?: string | null }>
   specs: ReadonlyMap<string, { slug: string; name: string }>
   projects: ReadonlyMap<string, { key: string; name: string }>
 }
@@ -53,12 +55,27 @@ export function labelsShown(names: readonly string[], had: readonly WorkItemLabe
   return names.map((name) => had.find((l) => l.name.toLowerCase() === name.toLowerCase()) ?? { id: `new:${name.toLowerCase()}`, name, colour: '#6b7280' })
 }
 
-/** A text the person commits with Enter or by leaving the field (dates and labels: a half-typed value is never sent). */
+/**
+ * A text the person commits with Enter or by leaving the field (dates and labels: a half-typed value is never sent).
+ * Escape puts the value back, and the leaving that follows (the grid takes the focus back) sends nothing; a value is
+ * sent once, even when Enter is followed by leaving.
+ */
 function CommitInput({ value, label, type, onCommit, disabled, ...data }: { value: string; label: string; type: 'text' | 'date'; onCommit(next: string): void; disabled: boolean } & Record<`data-${string}`, string>) {
   const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  const sent = useRef<string | null>(null)
+  const dropped = useRef(false)
+  useEffect(() => {
+    setDraft(value)
+    sent.current = null
+  }, [value])
   const commit = () => {
-    if (draft !== value) onCommit(draft)
+    if (dropped.current) {
+      dropped.current = false
+      return
+    }
+    if (draft === value || draft === sent.current) return
+    sent.current = draft
+    onCommit(draft)
   }
   return (
     <input
@@ -66,12 +83,16 @@ function CommitInput({ value, label, type, onCommit, disabled, ...data }: { valu
       value={draft}
       aria-label={label}
       disabled={disabled}
+      tabIndex={-1}
       className={CONTROL}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === 'Enter') commit()
-        if (event.key === 'Escape') setDraft(value)
+        if (event.key === 'Escape') {
+          dropped.current = true
+          setDraft(value)
+        }
       }}
       {...data}
     />
@@ -87,7 +108,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
   switch (column) {
     case 'key':
       return (
-        <ShellLink href={workItemPath(a.orgSlug, projectKeyOf(item.key), item.key)} className="font-mono underline-offset-2 hover:underline" data-work-item-link="">
+        <ShellLink href={workItemPath(a.orgSlug, projectKeyOf(item.key), item.key)} tabIndex={-1} className="font-mono underline-offset-2 hover:underline" data-work-item-link="">
           {item.key}
         </ShellLink>
       )
@@ -99,6 +120,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
       if (!can('status') || status === 'canceled') return <span title={item.blockedReason ?? undefined}>{t(STATUS_KEYS[status])}</span>
       return (
         <select
+          tabIndex={-1}
           className={CONTROL}
           value={status}
           disabled={busy}
@@ -120,7 +142,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
       if (!priority) return null
       if (!can('priority')) return <span>{t(PRIORITY_KEYS[priority])}</span>
       return (
-        <select className={CONTROL} value={priority} disabled={busy} aria-label={named(t('specs.workItems.field.priority'))} data-cell-edit="priority" onChange={(event) => a.onEdit(item, { priority: event.target.value as WorkItemPriority }, { priority: event.target.value as WorkItemPriority })}>
+        <select tabIndex={-1} className={CONTROL} value={priority} disabled={busy} aria-label={named(t('specs.workItems.field.priority'))} data-cell-edit="priority" onChange={(event) => a.onEdit(item, { priority: event.target.value as WorkItemPriority }, { priority: event.target.value as WorkItemPriority })}>
           {WORK_ITEM_PRIORITIES.map((p) => <option key={p} value={p}>{t(PRIORITY_KEYS[p])}</option>)}
         </select>
       )
@@ -130,7 +152,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
       if (!type) return null
       if (!can('type')) return <span>{t(ITEM_TYPE_KEYS[type])}</span>
       return (
-        <select className={CONTROL} value={type} disabled={busy} aria-label={named(t('specs.workItems.field.type'))} data-cell-edit="type" onChange={(event) => a.onEdit(item, { type: event.target.value as WorkItemType }, { type: event.target.value as WorkItemType })}>
+        <select tabIndex={-1} className={CONTROL} value={type} disabled={busy} aria-label={named(t('specs.workItems.field.type'))} data-cell-edit="type" onChange={(event) => a.onEdit(item, { type: event.target.value as WorkItemType }, { type: event.target.value as WorkItemType })}>
           {WORK_ITEM_TYPES.map((x) => <option key={x} value={x}>{t(ITEM_TYPE_KEYS[x])}</option>)}
         </select>
       )
@@ -141,6 +163,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
       const known = a.lookups.people.some((p) => p.userId === item.assigneeId)
       return (
         <select
+          tabIndex={-1}
           className={CONTROL}
           value={item.assigneeId ?? ''}
           disabled={busy}
@@ -163,7 +186,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
       const text = item.phaseId ? phase?.name ?? t('specs.views.phaseUnknown') : t('specs.views.groups.noPhase')
       if (!can('phase')) return <span className={item.phaseId ? 'block truncate' : 'text-foreground/70'}>{text}</span>
       return (
-        <select className={CONTROL} value={item.phaseId ?? ''} disabled={busy} aria-label={named(t('specs.workItems.field.phase'))} data-cell-edit="phase" onChange={(event) => a.onEdit(item, { phaseId: event.target.value || null }, { phaseId: event.target.value || null })}>
+        <select tabIndex={-1} className={CONTROL} value={item.phaseId ?? ''} disabled={busy} aria-label={named(t('specs.workItems.field.phase'))} data-cell-edit="phase" onChange={(event) => a.onEdit(item, { phaseId: event.target.value || null }, { phaseId: event.target.value || null })}>
           <option value="">{t('specs.views.groups.noPhase')}</option>
           {item.phaseId && !phase && <option value={item.phaseId}>{text}</option>}
           {a.lookups.phases.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -213,7 +236,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
       if (!item.specId) return <span className="text-foreground/70">{t('specs.views.noSpec')}</span>
       if (!spec) return null
       return (
-        <ShellLink href={specPath(a.orgSlug, projectKeyOf(item.key), spec.slug)} className="block truncate underline-offset-2 hover:underline">
+        <ShellLink href={specPath(a.orgSlug, projectKeyOf(item.key), spec.slug)} tabIndex={-1} className="block truncate underline-offset-2 hover:underline">
           <span {...nameProps(spec.name)} />
         </ShellLink>
       )

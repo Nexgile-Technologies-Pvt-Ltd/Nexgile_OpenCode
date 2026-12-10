@@ -6,6 +6,7 @@
 import { testConfig, type McpConfig } from '../../config.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import type { OAuthPrincipal } from '../../http/context.ts'
+import { MemoryRateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { LegalGate } from '../../legal/acceptance.ts'
 import { ALLOW_ALL_LEGAL_GATE } from '../../legal/acceptance.ts'
 import { createOAuthMetrics } from '../../modules/oauth/metrics.ts'
@@ -23,6 +24,8 @@ export const USER = '01900000-0000-7000-8000-000000000001'
 export const ORG = '01900000-0000-7000-8000-0000000000aa'
 export const GRANT = '01900000-0000-7000-8000-0000000000bb'
 export const PROTOCOL = '2025-06-18'
+/** The rate limit store's time: 12:00:30 UTC, half a minute into a window. */
+const RATE_LIMIT_CLOCK = Date.UTC(2026, 11, 1, 12, 0, 30)
 
 export function principal(scopes: string[] = ['specs:read', 'specs:write'], clientId = 'client-1'): OAuthPrincipal {
   return {
@@ -69,7 +72,10 @@ export async function setup(options: { scopes?: string[]; clientId?: string; leg
       store.reads++
       return store.recorded.at(-1) ?? null
     },
-    async recordClientInfo(_userId: string, _grantId: string, info: McpClientInfo) {
+    async tokenDetails() {
+      return { name: 'Test token', client: store.recorded.at(-1) ?? null }
+    },
+    async recordClientInfo(_principal: unknown, info: McpClientInfo) {
       store.recorded.push(info)
     },
     async whoami() {
@@ -91,6 +97,9 @@ export async function setup(options: { scopes?: string[]; clientId?: string; leg
       oauth: { metrics: createOAuthMetrics(createHttpMetrics().registry), verifier },
       flags,
       legal: options.legal ?? ALLOW_ALL_LEGAL_GATE,
+      // A clock that stands still, 30 s into a minute: the store is a sliding window, so on the real clock the 600
+      // requests of the per-address test could cross a minute and let the 601st through (about once in 60 runs).
+      rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => RATE_LIMIT_CLOCK }),
     },
     extraHandlers: (deps) => mcpHandlers(deps, store),
   })

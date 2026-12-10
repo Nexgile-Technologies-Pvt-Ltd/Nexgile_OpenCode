@@ -9,7 +9,7 @@
 import { MAX_STEERING_FILE_BYTES } from './steering/front-matter.ts';
 import type { SteeringInclusion } from './steering/types.ts';
 
-/** The kinds of project-level document this module creates (system design documents are SPC-09's). */
+/** The kinds of product and steering document (system design documents, SPC-09, are below). */
 export type ProjectDocKind = 'product' | 'steering';
 
 export const PROJECT_DOC_KINDS: readonly ProjectDocKind[] = ['product', 'steering'];
@@ -132,4 +132,108 @@ export function newProjectDocMarkdown(kind: ProjectDocKind, title: string, templ
   const inclusion: SteeringInclusion = kind === 'steering' ? 'always' : 'manual';
   const heading = title.replace(/\s+/g, ' ').trim() || 'Untitled';
   return `---\ninclusion: ${inclusion}\n---\n\n# ${heading}\n`;
+}
+
+// ---- system design documents (SPC-09) ----
+
+/** Most live system design documents one project may hold. */
+export const MAX_DESIGN_DOCS_PER_PROJECT = 200;
+
+/** What a system design document describes: the whole system, one service, or one module inside a service. */
+export type DesignScope = 'overview' | 'service' | 'module';
+
+export const DESIGN_SCOPES: readonly DesignScope[] = ['overview', 'service', 'module'];
+
+export function isDesignScope(value: unknown): value is DesignScope {
+  return typeof value === 'string' && (DESIGN_SCOPES as readonly string[]).includes(value);
+}
+
+/** The front matter `kind` of a system design document, which SPC-13's import reads to tell it from a steering file. */
+export const SYSTEM_DESIGN_FRONT_MATTER_KIND = 'system-design';
+
+interface DesignSection {
+  heading: string;
+  /** The Markdown under the heading. */
+  body: string;
+}
+
+const diagram = (lines: readonly string[]): string => ['```mermaid', ...lines, '```'].join('\n');
+
+const DESIGN_TEMPLATES: Readonly<Record<DesignScope, { intro: string; sections: readonly DesignSection[] }>> = {
+  overview: {
+    intro: '_The whole system at a glance: who uses it, the services it is made of, and where its data lives._',
+    sections: [
+      { heading: 'Context', body: '_Who and what uses the system, and what they need from it._' },
+      {
+        heading: 'Services',
+        body: [
+          '| Service | Responsibility | Technology | Owner |',
+          '| --- | --- | --- | --- |',
+          '| _Name a service._ | _What it does._ | _Language, framework, platform._ | _The team that runs it._ |',
+        ].join('\n'),
+      },
+      { heading: 'Data stores', body: '_Each database, queue and bucket: what it holds, and which service writes it._' },
+      { heading: 'Outside systems', body: '_The systems this one calls or is called by, and what crosses the boundary._' },
+      { heading: 'Diagram', body: diagram(['flowchart LR', '  users([Users]) --> web[Web app]', '  web --> api[API]', '  api --> db[(Database)]']) },
+      { heading: 'Decisions', body: '_The choices that shaped the system: each with why it was made, and when._' },
+    ],
+  },
+  service: {
+    intro: '_One service: what it is responsible for, how others talk to it, and how it is run._',
+    sections: [
+      { heading: 'Responsibility', body: '_What this service does, and what it leaves to others._' },
+      { heading: 'Interfaces', body: '_The APIs it serves and the events it publishes or reads, with links to where they are defined._' },
+      { heading: 'Data it owns', body: '_The tables, buckets and queues only this service writes._' },
+      { heading: 'Depends on', body: '_The services and outside systems it calls, and what it does when each is down._' },
+      { heading: 'Running it', body: '_How it is deployed and scaled, and the alerts that call someone._' },
+      { heading: 'Diagram', body: diagram(['flowchart LR', '  client([Caller]) --> service[This service]', '  service --> store[(Its data)]']) },
+    ],
+  },
+  module: {
+    intro: '_One module inside a service: what it does, what others may use, and where its code is._',
+    sections: [
+      { heading: 'Responsibility', body: '_What this module does, and what it deliberately does not._' },
+      { heading: 'Public interface', body: '_The functions, types or endpoints other code may use._' },
+      { heading: 'Where it lives', body: '_Links to its folders and main files in the repository._' },
+      { heading: 'Used by', body: '_The modules and services that call it._' },
+      { heading: 'Tests', body: '_Where its tests live, and what they cover._' },
+    ],
+  },
+};
+
+/** The second-level headings of a scope's template, in order. */
+export function designTemplateSections(scope: DesignScope): readonly string[] {
+  return DESIGN_TEMPLATES[scope].sections.map((s) => s.heading);
+}
+
+/**
+ * The Markdown a new system design document starts with: front matter `inclusion: manual` (so the desktop reads it only
+ * when a chat names it, never in every turn), `kind: system-design` and `scope`, then the title and the scope's sections.
+ */
+export function newDesignDocMarkdown(scope: DesignScope, title: string): string {
+  const template = DESIGN_TEMPLATES[scope];
+  const heading = title.replace(/\s+/g, ' ').trim() || 'Untitled';
+  const parts = [`---\ninclusion: manual\nkind: ${SYSTEM_DESIGN_FRONT_MATTER_KIND}\nscope: ${scope}\n---\n`, `# ${heading}\n`, `${template.intro}\n`];
+  for (const s of template.sections) parts.push(`## ${s.heading}\n`, `${s.body}\n`);
+  return parts.join('\n');
+}
+
+/** Where a system design document is exported when no path is given: `<steering_root>/design-<name>.md`. */
+export function defaultDesignExportPath(steeringRoot: string, name: string): string {
+  return `${steeringRoot}/design-${name}.md`;
+}
+
+const FRONT_MATTER_BLOCK = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+const yamlValue = (key: string) => new RegExp(`^${key}:[ \\t]*(["']?)([A-Za-z0-9_-]+)\\1[ \\t]*(?:#.*)?$`, 'm');
+
+/**
+ * What a file's front matter says about system design (SPC-13's import): whether `kind` is `system-design`, and its
+ * `scope` when it is one of the three. Reads only those two top-level keys, line by line, so any text is cheap.
+ */
+export function designFrontMatterOf(markdown: string): { systemDesign: boolean; scope: DesignScope | null } {
+  const block = FRONT_MATTER_BLOCK.exec(markdown.slice(0, 64 * 1024))?.[1];
+  if (block === undefined) return { systemDesign: false, scope: null };
+  const kind = yamlValue('kind').exec(block)?.[2];
+  const scope = yamlValue('scope').exec(block)?.[2];
+  return { systemDesign: kind === SYSTEM_DESIGN_FRONT_MATTER_KIND, scope: isDesignScope(scope) ? scope : null };
 }

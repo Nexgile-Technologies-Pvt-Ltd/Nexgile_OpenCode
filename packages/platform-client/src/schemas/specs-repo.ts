@@ -22,6 +22,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { GIT_PROVIDERS } from './git.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
 import { SPEC_DOCUMENT_MAX_BYTES, SpecDocumentKindSchema } from './specs.ts'
 
@@ -161,8 +162,29 @@ export type SpecImportFileStatus = (typeof SPEC_IMPORT_FILE_STATUSES)[number]
  * is not UTF-8 (`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a spec whose type in the
  * repository is not its type here (`type_changed`), or an approved document here that the repository changed
  * (`document_locked`: reopen the phase, then import again).
+ *
+ * SPC-17: an image of a spec folder's `assets/` that a document links to and that is not imported: over 10 MB
+ * (`asset_too_large`), not a PNG, JPEG, GIF or WebP by its name and bytes (`asset_type_not_allowed`), more than 20,000
+ * pixels a side or 100 million pixels (`image_too_large`), past 200 images on its document or past what one import
+ * brings (`asset_limit_reached`), or past the organisation's storage quota when it was applied (`quota_exceeded`).
  */
-export const SPEC_IMPORT_REFUSALS = ['too_large', 'invalid_name', 'not_a_file', 'unknown_file', 'invalid_text', 'invalid_workflow', 'type_changed', 'document_locked'] as const
+export const SPEC_IMPORT_NOTES = ['kind_from_export'] as const
+
+export const SPEC_IMPORT_REFUSALS = [
+  'too_large',
+  'invalid_name',
+  'not_a_file',
+  'unknown_file',
+  'invalid_text',
+  'invalid_workflow',
+  'type_changed',
+  'document_locked',
+  'asset_too_large',
+  'asset_type_not_allowed',
+  'image_too_large',
+  'asset_limit_reached',
+  'quota_exceeded',
+] as const
 export type SpecImportRefusal = (typeof SPEC_IMPORT_REFUSALS)[number]
 
 /** A part of a `conflict` file: text both sides agree on after the merge, or a region both changed differently. */
@@ -186,9 +208,12 @@ export const SpecImportFile = z.strictObject({
   reason: z.enum(SPEC_IMPORT_REFUSALS).nullable(),
   /** The spec folder (its slug) of a spec's file; null for a steering file. */
   spec: z.string().max(64).nullable(),
-  /** The document kind it holds, `workflow` for a spec's `workflow.json`; null for a refused file of no kind. */
-  kind: z.union([SpecDocumentKindSchema, z.literal('workflow')]).nullable(),
-  /** The document it is imported into; null for a new document and for `workflow.json`. */
+  /**
+   * The document kind it holds, `workflow` for a spec's `workflow.json`, `asset` for an image of the spec's `assets/`
+   * that a document links to (SPC-17); null for a refused file of no kind.
+   */
+  kind: z.union([SpecDocumentKindSchema, z.literal('workflow'), z.literal('asset')]).nullable(),
+  /** The document it is imported into (for an `asset`, the first document that links to it); null for a new document and for `workflow.json`. */
   documentId: Id.nullable(),
   /** The document's revision the plan was made against. */
   revision: z.number().int().min(0).nullable(),
@@ -198,6 +223,11 @@ export const SpecImportFile = z.strictObject({
   chunks: z.array(SpecImportChunk),
   /** For `workflow.json`: the phases the repository approved that are not approved here (recorded as imported approvals). */
   approvals: z.array(z.enum(SPEC_PHASES)),
+  /**
+   * `kind_from_export`: the file's front matter no longer says `kind: system-design` (the desktop's steering editor
+   * rewrites it with its own keys), and it stays the system design document it was exported from (SPC-09).
+   */
+  note: z.enum(SPEC_IMPORT_NOTES).optional(),
 })
 export type SpecImportFile = z.infer<typeof SpecImportFile>
 
@@ -251,10 +281,12 @@ export type ApplySpecImportBody = z.input<typeof ApplySpecImportBody>
  */
 export const SpecRepoStatus = z.strictObject({
   repositoryId: Id,
-  /** `owner/name`. */
+  /** `owner/name` (a GitLab project's `group/sub/project`). */
   repository: z.string().min(1).max(300),
+  /** RUN-19: the Git host's kind (exports open merge requests on GitLab; imports read GitHub only). */
+  provider: z.enum(GIT_PROVIDERS),
   defaultBranch: z.string().max(255).nullable(),
-  /** The repository left its GitHub installation. */
+  /** The repository left its GitHub installation (or its GitLab connection). */
   removed: z.boolean(),
   /** The connection's specs folder (`.nexgile/specs` unless changed): the spec's files are in `<specsRoot>/<slug>/`. */
   specsRoot: z.string().max(200),

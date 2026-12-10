@@ -482,6 +482,18 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ event: delivery.event, delivery: delivery.id, target: delivery.target, status: delivery.status, error: delivery.error, response: text.slice(0, 500) }, res.ok ? 200 : 502)
     }
 
+    // SAG-06 step 9: a repository made public or private (`repository.private` of its webhooks and REST answers)
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'visibility' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as { private?: unknown }
+      if (typeof body.private !== 'boolean') return json({ message: 'private must be true or false' }, 400)
+      repo.private = body.private
+      log(`repository ${repo.fullName} is now ${repo.private ? 'private' : 'public'}`)
+      return json({ repository: repo.fullName, private: repo.private })
+    }
+
     // SPC-12 step 9: pull requests changed by hand, each with its signed webhook (dev-pulls.ts)
     if (seg[0] === '_dev' && seg[1] === 'pulls') {
       const author = fixtures.users[0]?.login ?? state.botLogin
@@ -558,6 +570,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       }
       if (method === 'GET' && rest[0] === 'pulls' && rest.length === 2) {
         const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
+        // SAG-06: refs/pull/<n>/head follows a push made through Git too
+        if (p && p.state === 'open') state.syncPullRef(p)
         return p ? json(pullJson(state, p, b)) : notFound()
       }
       if (method === 'PATCH' && rest[0] === 'pulls' && rest.length === 2) {

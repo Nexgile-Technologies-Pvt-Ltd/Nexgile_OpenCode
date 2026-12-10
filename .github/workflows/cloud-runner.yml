@@ -4,7 +4,9 @@
 # growth budget). Publishing is OPS-03.
 # The security job checks RUN-09's runner security profile (infra/runner/security/README.md), and the breakout
 # job runs RUN-09's break-out suite (infra/runner/breakout/run.sh) against the image with AppArmor loaded; run by
-# hand with jobs=security or jobs=breakout, each runs alone. The kill-switch job (OPS-16) starts the local stack
+# hand with jobs=security or jobs=breakout, each runs alone. The breakout-stack job runs the same suite against
+# local staging (RUN-09 A13): the local stack with workspaces in runner containers of this image, which platform-api
+# starts with their egress gateways (jobs=breakout-stack). The kill-switch job (OPS-16) starts the local stack
 # with workspaces in runner containers of this image and runs the web app's task kill switch case against it
 # (jobs=kill-switch runs it alone).
 name: Cloud runner image
@@ -34,7 +36,7 @@ on:
       jobs:
         description: "Which jobs to run"
         type: choice
-        options: [all, security, breakout, kill-switch]
+        options: [all, security, breakout, breakout-stack, kill-switch]
         default: all
 
 permissions:
@@ -70,7 +72,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
@@ -89,7 +91,7 @@ jobs:
       - name: Build the probe image
         run: |
           docker build -t nexgile/runner-security-probe:ci - <<'EOF'
-          FROM oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0
+          FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
           RUN apt-get update -qq \
            && apt-get install -y -qq --no-install-recommends bubblewrap > /dev/null \
            && rm -rf /var/lib/apt/lists/* \
@@ -145,7 +147,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
@@ -195,6 +197,121 @@ jobs:
           path: breakout-report.json
           if-no-files-found: warn
 
+  # RUN-09's A13 on local staging (#501, #580): the break-out suite against runners platform-api starts, as staging
+  # starts them with its provider. The stack runs in provider mode with this image, and its runners leave by the
+  # suite's network (RUNNER_DOCKER_NETWORK, read from infra/.env.local), whose label points each workspace's egress
+  # gateway at the suite's logging resolver; run.sh's BREAKOUT_TARGET=stack makes two workspaces of acme-dev as their
+  # owner and acts through platform-api's runner gateway (infra/runner/security/README.md, "Against the local stack").
+  breakout-stack:
+    name: break-out suite against local staging (runner containers)
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'breakout-stack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      RUNNER_IMAGE: nexgile/cloud-runner:dev
+      # cloud:dev reads it from the shell (NEXGILE_DEV_*)
+      NEXGILE_DEV_RUNNERS: provider
+      BREAKOUT_TARGET: stack
+      BREAKOUT_REPORT: ${{ github.workspace }}/breakout-stack-report.json
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Make room for the image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Version
+        id: version
+        run: |
+          echo "version=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' apps/electron/package.json | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      # The image job's cache, read only (that job writes it)
+      - name: Build the image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: infra/Dockerfile.runner
+          platforms: linux/amd64
+          tags: ${{ env.RUNNER_IMAGE }}
+          load: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=cloud-runner-amd64
+          provenance: false
+
+      - name: Host
+        run: |
+          uname -r
+          grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.yama.ptrace_scope || true
+          docker version --format 'Docker {{.Server.Version}}'
+          docker compose version
+
+      # Every workspace container runs with RUN-09's profile; cloud:dev's doctor checks it is loaded.
+      - name: Load the AppArmor profile
+        run: sudo infra/runner/security/load-apparmor.sh --require
+
+      # cloud:dev writes the rest of infra/.env.local (with its generated secrets) around this line
+      - name: The stack's runners leave by the suite's network
+        run: printf 'RUNNER_DOCKER_NETWORK=nexgile-breakout-stack\n' > infra/.env.local
+
+      - name: Start the local stack (runner containers)
+        run: bun run cloud:dev --detach
+
+      - name: Break-out suite against the stack
+        run: bash infra/runner/breakout/run.sh
+
+      # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      - name: Stack status
+        if: failure()
+        run: bun run cloud:status || true
+
+      # The token and the stack's generated secrets must not reach an artifact (as in web-e2e.yml).
+      - name: Scan the report and the stack logs for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          breakout-stack-report.json infra/.data/logs
+
+      - name: Upload the report and the stack logs
+        if: always() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: breakout-stack-${{ github.run_attempt }}
+          path: |
+            breakout-stack-report.json
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 14
+
   # OPS-16's AC2 against `cloud:dev`: `cloud.tasks.start` off for one organisation makes a new message in an open
   # project fail with feature_disabled within 30 s, the text and the connection kept, and back on it sends
   # (apps/web/e2e/reconnect.e2e.ts, "the task kill switch"). A workspace reaches Running only in runner containers,
@@ -221,7 +338,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       # The Playwright test runner runs on Node (its request API does not work under Bun).
       - name: Setup Node
@@ -335,7 +452,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Set up QEMU
         if: matrix.arch == 'arm64' && vars.ARM64_RUNNER == ''

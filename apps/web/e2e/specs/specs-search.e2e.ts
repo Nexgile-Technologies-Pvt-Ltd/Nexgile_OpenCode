@@ -1,0 +1,305 @@
+/**
+ * SPC-14's search box and page on the local stack (a fresh organisation per test, SPC-16's `specsTeam`):
+ *
+ * - AC1, AC7, AC14: the Owner types "lockout" in a requirements document; a search for `lockout` returns the section
+ *   "Requirement 2 > Acceptance Criteria" within 5 s of the edit. Ctrl+Shift+F (Cmd+Shift+F on macOS) moves the cursor
+ *   from the editor to the box without typing in the document; the result shows the heading path and the word in a
+ *   `<mark>`. Escape closes the list, Down chooses the result, Enter opens it: the editor scrolls to the section and
+ *   marks the word for 3 s, on the same page and from another page. axe finds no serious issue with the list open.
+ * - AC3, AC4, AC7, AC14: a document indexed by the reindex script, a comment thread and a work item. `lockout decided`
+ *   in the box shows the comment; Enter with nothing chosen opens `/specs/search?q=lockout%20decided`. The page groups
+ *   `lockout` in Documents, Comments and Work items; the Comments chip adds `in:comments` and keeps only the comment;
+ *   the keyboard reaches a result and opens it (the comment opens its thread); `SR-1` puts the item first and opens its
+ *   page. No horizontal scroll at 360 px. An organisation member who is not in the private project finds nothing.
+ * - AC13: a search the server stopped at 3 s (503, `details.reason` `search_timeout`, answered by the test) shows
+ *   `specs.search.errors.timeout` after one request (no retry), in the box and on the page (whose Retry searches
+ *   again); a 503 without the reason shows `specs.project.errors.unavailable`. The 503 itself is
+ *   `search.integration.ts`'s, with the `pg_sleep` hook only an in-process service has.
+ *
+ * Search allows 30 requests a minute per person, so the polls below wait at least 500 ms between reads. A seeded
+ * document is written by a script, not through the running API, so the tests that need it indexed run SPC-14's
+ * reindex script for the project. Screenshots of the box, the page and the timeout go to the test's output folder.
+ */
+import type { Page } from '@playwright/test'
+import type { SpecsSearchResult } from '@nexgile/platform-client'
+import { platformScript } from '../support/admin.ts'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
+import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, caretAtEndOf } from './support/spec-editor.ts'
+
+const OUTSIDER = 'member@acme.test'
+/** Paragraphs before the requirement, so it starts below the fold. */
+const FILLER = 24
+/** The top-level block "### Acceptance Criteria" is (from 0): the title, Introduction, the filler, Requirement 2, the story. */
+const CRITERIA_BLOCK = 2 + FILLER + 2
+const HEADING_PATH = 'Requirement 2 > Acceptance Criteria'
+
+function requirements(firstCriterion: string): string {
+  return [
+    '# Requirements Document',
+    '',
+    '## Introduction',
+    '',
+    ...Array.from({ length: FILLER }, (_, i) => [`Paragraph ${i + 1} of the introduction, which keeps the requirement below the fold.`, '']).flat(),
+    '## Requirement 2',
+    '',
+    '**User Story:** As a person, I want my account kept safe, so that nobody guesses my password.',
+    '',
+    '### Acceptance Criteria',
+    '',
+    `1. WHEN five sign-ins fail THEN the system SHALL ${firstCriterion}`,
+    '2. WHEN the waiting time ends THEN the system SHALL allow sign-in again',
+    '',
+  ].join('\n')
+}
+
+const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+const searchBox = (page: Page) => page.locator('[data-search-input]')
+const popup = (page: Page) => page.locator('[data-search-popup]')
+const options = (page: Page) => page.locator('[data-search-option]')
+const hits = (page: Page) => editorContent(page).locator('mark.spec-search-hit')
+const searchPageInput = (page: Page) => page.locator('[data-search-page-input]')
+const group = (page: Page, kind: SpecsSearchResult['objectType']) => page.locator(`[data-search-group="${kind}"]`)
+const searchAddress = (orgSlug: string, q: string) => `${specsPaths.home(orgSlug)}/search?q=${encodeURIComponent(q)}`
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Ctrl+Shift+F, or Cmd+Shift+F where the page thinks it runs on macOS (the box names the keys it listens to). */
+async function pressSearchShortcut(page: Page): Promise<void> {
+  const keys = await searchBox(page).getAttribute('aria-keyshortcuts')
+  await page.keyboard.press(keys === 'Meta+Shift+F' ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF')
+}
+
+async function search(team: SpecsTeam, q: string, as?: Parameters<typeof clientOf>[1]): Promise<SpecsSearchResult[]> {
+  return (await clientOf(team, as).call('specs.search.query', { params: { orgId: team.orgId }, query: { q, limit: 20 } })).items
+}
+
+/** No horizontal scroll: neither the document nor the shell's scrolling `main` is wider than its box. */
+async function expectNoHorizontalScroll(page: Page, what: string): Promise<void> {
+  const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].map(e => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
+  for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client)
+}
+
+test('AC1, AC7, AC14: a word typed in the editor is found within 5 s; the box opens the section with the keyboard, scrolled to and marked for 3 s', async ({ page, browser, browserName, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {}, 'SR')
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, requirements('lock the account for 15 minutes'))
+  await openDocument(page, team, target, 'requirements')
+
+  // AC1: the edit, then the API until it finds the section
+  await caretAtEndOf(page, 'allow sign-in again')
+  await page.keyboard.type(' after the lockout')
+  const edited = Date.now()
+  let found: SpecsSearchResult | undefined
+  await expect.poll(async () => {
+    found = (await search(team, 'lockout')).find(r => r.objectType === 'document' && r.documentId === documentId)
+    return found?.headingPath ?? null
+  }, { message: 'a search for lockout finds the edited section', timeout: 15_000, intervals: [500] }).toBe(HEADING_PATH)
+  const lag = Date.now() - edited
+  test.info().annotations.push({ type: 'measure', description: `${browserName}: found ${lag} ms after the edit` })
+  console.log(`[spc-14] ${browserName} edit to search result: ${lag} ms`)
+  expect(lag, 'found within 5 s of the edit').toBeLessThan(5_000)
+  expect(found!.anchor.block).toBe(CRITERIA_BLOCK)
+  expect(found!.url).toBe(`${specsPaths.spec(team.orgSlug, 'SR', target.spec.slug, 'requirements')}?block=${CRITERIA_BLOCK}`)
+
+  // the shortcut from inside the editor: the cursor goes to the box and the document gets no "F"
+  const text = await editorContent(page).textContent()
+  await expect(editorContent(page)).toBeFocused()
+  await pressSearchShortcut(page)
+  await expect(searchBox(page)).toBeFocused()
+  expect(await editorContent(page).textContent()).toBe(text)
+
+  await searchBox(page).fill('lockout')
+  const option = options(page).first()
+  await expect(option).toHaveAttribute('data-search-option', 'document')
+  await expect(option).toContainText(HEADING_PATH)
+  await expect(option.locator('mark')).toHaveText(['lockout'])
+  await expect(page.locator('[data-search-see-all]')).toHaveText(en('specs.search.box.seeAll', { query: 'lockout' }))
+  await expectNoSeriousViolations(page)
+  await shot(page, 'search-box')
+
+  // Escape closes the list; Down opens it on the result; Enter opens the result in the same document
+  await editorContent(page).locator('h1').scrollIntoViewIfNeeded()
+  const criteria = editorContent(page).getByRole('heading', { name: 'Acceptance Criteria' })
+  await expect(criteria).not.toBeInViewport()
+  await searchBox(page).press('Escape')
+  await expect(popup(page)).toHaveAttribute('data-search-popup', 'closed')
+  await expect(searchBox(page)).toBeFocused()
+  await searchBox(page).press('ArrowDown')
+  await expect(popup(page)).toHaveAttribute('data-search-popup', 'open')
+  await expect(option).toHaveAttribute('aria-selected', 'true')
+  await expect(searchBox(page)).toHaveAttribute('aria-activedescendant', (await option.getAttribute('id'))!)
+  await searchBox(page).press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/requirements\\?block=${CRITERIA_BLOCK}$`))
+  await expect(popup(page)).toHaveAttribute('data-search-popup', 'closed')
+  await expect(hits(page)).toHaveText(['lockout'])
+  await expect(hits(page).first()).toBeInViewport()
+  await expect(editorContent(page).locator('[data-search-block]')).toContainText('Acceptance Criteria')
+  // the marks go after 3 s
+  await expect(hits(page)).toHaveCount(0, { timeout: 5_000 })
+  await expect(editorContent(page).locator('[data-search-block]')).toHaveCount(0)
+
+  // from another page: the document opens at the section, once its text has arrived
+  await page.goto(specsPaths.project(team.orgSlug, 'SR'))
+  await expect(searchBox(page)).toBeVisible()
+  await pressSearchShortcut(page)
+  await expect(searchBox(page)).toBeFocused()
+  await searchBox(page).fill('lockout')
+  await expect(options(page).first()).toContainText(HEADING_PATH)
+  await searchBox(page).press('ArrowDown')
+  await searchBox(page).press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/requirements\\?block=${CRITERIA_BLOCK}$`))
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await expect(hits(page)).toHaveText(['lockout'])
+  await expect(hits(page).first()).toBeInViewport()
+  await expect(criteria).toBeInViewport()
+  await expect(hits(page)).toHaveCount(0, { timeout: 5_000 })
+})
+
+test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filters with chips, opens each kind with the keyboard, and shows nothing to a non-member', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: OUTSIDER, orgRole: 'editor' }])
+  const target = await editorSpec(team, {}, 'SR')
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, requirements('start a lockout of 15 minutes'))
+  await platformScript(['scripts/specs-search-reindex.ts', '--project', target.project.id, '--restart'])
+  const thread = await clientOf(team).call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: 'start a lockout of 15 minutes', prefix: '', suffix: '' } }, body: 'We decided on 15 minutes with security.' },
+  })
+  const item = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Lockout after five failures' } })
+  expect(item.key).toBe('SR-1')
+  await expect.poll(async () => [...new Set((await search(team, 'lockout')).map(r => r.objectType))].sort(), { message: 'the document, the comment and the item are indexed', timeout: 30_000, intervals: [1_000, 2_000] }).toEqual(['comment', 'document', 'work_item'])
+
+  // the box, used before the project's page has its data (held back 1.5 s): the heading drawn afterwards does not
+  // take the cursor out of the box. Then the comment among the results, and Enter with nothing chosen opens the page.
+  const held = /\/api\/v1\/orgs\/[^/]+\/spec-projects\/by-key\/SR(\?|$)/
+  await page.route(held, async (route) => {
+    await new Promise(resolve => setTimeout(resolve, 1_500))
+    await route.continue()
+  })
+  await page.goto(specsPaths.project(team.orgSlug, 'SR'))
+  await expect(searchBox(page)).toBeVisible()
+  await pressSearchShortcut(page)
+  await searchBox(page).fill('lockout decided')
+  await expect(page.getByRole('heading', { level: 1, name: target.project.name })).toBeVisible()
+  await expect(searchBox(page)).toBeFocused()
+  await page.unroute(held)
+  const comment = page.locator('[data-search-option="comment"]')
+  await expect(comment).toHaveCount(1)
+  await expect.poll(async () => [...new Set((await comment.locator('mark').allTextContents()).map(word => word.toLowerCase()))].sort()).toEqual(['decided', 'lockout'])
+  await searchBox(page).press('Enter')
+  await expect(page).toHaveURL(/\/specs\/search\?q=lockout%20decided$/)
+  await expect(searchPageInput(page)).toHaveValue('lockout decided')
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '1')
+  await expect(group(page, 'comment').locator('[data-search-result-link]')).toHaveText(en('specs.search.result.commentOn', { title: (await search(team, 'lockout decided'))[0]!.title }))
+
+  // the page: three groups for `lockout`, in the address too
+  await searchPageInput(page).fill('lockout')
+  await expect(page).toHaveURL(/\/specs\/search\?q=lockout$/)
+  for (const kind of ['document', 'comment', 'work_item'] as const) await expect(group(page, kind)).toHaveCount(1)
+  await expect(group(page, 'document')).toContainText(HEADING_PATH)
+  await expect(group(page, 'work_item')).toContainText('Lockout after five failures')
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '3')
+  await expectNoSeriousViolations(page)
+  await shot(page, 'search-page')
+
+  // the Comments chip adds the filter word and keeps only the comment; pressed again it takes it away
+  const chip = page.locator('[data-search-chip="in:comments"]')
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  await expect(searchPageInput(page)).toHaveValue('lockout in:comments')
+  await expect(page).toHaveURL(/\/specs\/search\?q=lockout%20in%3Acomments$/)
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '1')
+  await expect(group(page, 'document')).toHaveCount(0)
+  await expect(group(page, 'work_item')).toHaveCount(0)
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'false')
+  await expect(searchPageInput(page)).toHaveValue('lockout')
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '3')
+
+  // the keyboard alone: Tab from the field to the first result, Down to the comment, Enter opens its thread
+  await searchPageInput(page).focus()
+  for (let i = 0; i < 12; i++) {
+    if (await page.evaluate(() => document.activeElement?.hasAttribute('data-search-result-link') ?? false)) break
+    await page.keyboard.press('Tab')
+  }
+  const links = page.locator('[data-search-result-link]')
+  await expect(links.first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  const commentLink = group(page, 'comment').locator('[data-search-result-link]')
+  await expect(commentLink).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/requirements\\?thread=${escape(thread.id)}$`))
+  await expect(page.locator(`[data-comment-thread-view="${thread.id}"]`)).toBeVisible({ timeout: 30_000 })
+
+  // Back to the page, then the item's key: the item first, and Enter opens its page
+  await page.goBack()
+  await expect(searchPageInput(page)).toHaveValue('lockout')
+  await searchPageInput(page).fill('SR-1')
+  const itemLink = group(page, 'work_item').locator('[data-search-result-link]').first()
+  await expect(itemLink).toHaveText('Lockout after five failures')
+  expect((await search(team, 'SR-1'))[0], 'SR-1 first').toMatchObject({ objectType: 'work_item', anchor: { key: 'SR-1' } })
+  await itemLink.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`${escape(specsPaths.item(team.orgSlug, 'SR', 'SR-1'))}$`))
+  await expect(page.getByText('Lockout after five failures').first()).toBeVisible()
+
+  // 360 px: the page and the box fit
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto(searchAddress(team.orgSlug, 'lockout'))
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '3')
+  await expectNoHorizontalScroll(page, 'the search page')
+  await page.goto(specsPaths.project(team.orgSlug, 'SR'))
+  await searchBox(page).fill('lockout')
+  await expect(options(page)).toHaveCount(3)
+  await expectNoHorizontalScroll(page, 'the box with its results')
+
+  // an organisation member outside the private project: nothing from it, in the API and on the page
+  const outsider = team.people[OUTSIDER]!
+  expect(await search(team, 'lockout', outsider)).toEqual([])
+  await outsider.page.goto(searchAddress(team.orgSlug, 'lockout'))
+  await expect(outsider.page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
+  await expect(outsider.page.getByRole('status').filter({ hasText: en('specs.search.page.none', { query: 'lockout' }) })).toBeVisible()
+})
+
+test('AC13: a search stopped at 3 s says so after one request, in the box and on the page; another 503 says the service is unavailable', async ({ page, browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [])
+  consoleGuard.allow(/status of 503/)
+  let calls = 0
+  let reason: string | null = 'search_timeout'
+  await page.route(/\/api\/v1\/orgs\/[^/]+\/specs-search\?/, async (route) => {
+    calls++
+    await route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      headers: { 'Retry-After': '5' },
+      body: JSON.stringify({ error: { code: 'unavailable', message: 'Search took too long. Try more specific words.', requestId: 'req_e2e', details: reason ? { reason } : {} } }),
+    })
+  })
+
+  await page.goto(specsPaths.home(team.orgSlug))
+  await pressSearchShortcut(page)
+  await searchBox(page).fill('lockout')
+  await expect(page.locator('[data-search-problem]')).toHaveAttribute('data-search-problem', 'specs.search.errors.timeout')
+  await expect(page.locator('[data-search-problem]')).toHaveText(en('specs.search.errors.timeout'))
+  await holds(() => calls, 1, 1_500, 'the requests of one search')
+  await shot(page, 'search-timeout')
+
+  reason = null
+  await searchBox(page).fill('lockout policy')
+  await expect(page.locator('[data-search-problem]')).toHaveAttribute('data-search-problem', 'specs.project.errors.unavailable')
+  await expect(page.locator('[data-search-problem]')).toHaveText(en('specs.project.errors.unavailable'))
+  await holds(() => calls, 2, 1_000, 'the requests of two searches')
+
+  // the page: the sentence with Retry, which searches again (now answered by the service)
+  reason = 'search_timeout'
+  await page.goto(searchAddress(team.orgSlug, 'lockout'))
+  const problem = page.locator('[data-specs-problem="specs.search.errors.timeout"]')
+  await expect(problem).toContainText(en('specs.search.errors.timeout'))
+  await page.unroute(/\/api\/v1\/orgs\/[^/]+\/specs-search\?/)
+  await problem.getByRole('button', { name: en('specs.project.retry') }).click()
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
+  await expect(problem).toHaveCount(0)
+})

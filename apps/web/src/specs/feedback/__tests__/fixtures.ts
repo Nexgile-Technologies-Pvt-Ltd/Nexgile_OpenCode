@@ -1,0 +1,156 @@
+/**
+ * SAG-05's web test data: feedback items, themes, proposals and Suggest themes jobs as the platform client returns them,
+ * a client that answers each route from a queue, and timers run by hand.
+ */
+import type { AgentJob, FeedbackItem, FeedbackSummary, Theme, ThemeProposal } from '@nexgile/platform-client'
+
+export const ORG = '01a2273d-97a2-7000-9e62-0000000000f1'
+export const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
+export const T0 = '2026-12-02T10:00:00.000Z'
+
+export const uuid = (prefix: string, n: number) => `01a2273d-97a2-7000-${prefix}-${String(n).padStart(12, '0')}`
+
+export function job(n: number, o: Partial<AgentJob> = {}): AgentJob {
+  return {
+    id: uuid('9e62', n),
+    projectId: PROJECT,
+    specId: null,
+    documentId: null,
+    kind: 'group_feedback',
+    target: null,
+    source: 'person',
+    requestedBy: 'u1',
+    requestedByName: 'Ann Owner',
+    automationId: null,
+    status: 'queued',
+    instruction: null,
+    hasSelection: false,
+    model: null,
+    inputTokens: null,
+    outputTokens: null,
+    costUsd: null,
+    maxCostUsd: 1,
+    suggestionCount: 0,
+    skippedCount: 0,
+    errorCode: null,
+    errorDetail: null,
+    createdAt: `2026-12-02T10:00:${String(n).padStart(2, '0')}.000Z`,
+    startedAt: null,
+    finishedAt: null,
+    ...o,
+  } as AgentJob
+}
+
+export function theme(n: number, o: Partial<Theme> = {}): Theme {
+  return {
+    id: uuid('7e00', n),
+    projectId: PROJECT,
+    key: `THM-${n}`,
+    number: n,
+    title: `Theme ${n}`,
+    description: null,
+    status: 'open',
+    counts: { total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 },
+    createdAt: T0,
+    updatedAt: T0,
+    ...o,
+  } as Theme
+}
+
+export function proposal(n: number, o: Partial<ThemeProposal> = {}): ThemeProposal {
+  return {
+    id: uuid('5050', n),
+    jobId: job(1).id,
+    projectId: PROJECT,
+    item: { id: uuid('fb00', n), key: `FB-${n}`, title: `Item ${n}`, status: 'new' },
+    theme: null,
+    newTheme: null,
+    state: 'open',
+    decidedBy: null,
+    decidedAt: null,
+    createdAt: T0,
+    ...o,
+  }
+}
+
+export function summary(n: number, o: Partial<FeedbackSummary> = {}): FeedbackSummary {
+  return {
+    id: uuid('fb00', n),
+    key: `FB-${n}`,
+    number: n,
+    projectId: PROJECT,
+    title: `Item ${n}`,
+    source: 'web_form',
+    status: 'new',
+    theme: null,
+    createdAt: T0,
+    updatedAt: T0,
+    ...o,
+  } as FeedbackSummary
+}
+
+export function item(n: number, o: Partial<FeedbackItem> = {}): FeedbackItem {
+  return {
+    ...summary(n),
+    body: `Body of item ${n}`,
+    submitter: { kind: 'external', name: null, email: null },
+    metadata: {},
+    duplicateOf: null,
+    attachments: [],
+    links: [],
+    ...o,
+  } as unknown as FeedbackItem
+}
+
+export interface Call {
+  id: string
+  input: Record<string, unknown>
+  opts?: { idempotencyKey?: string }
+}
+
+/** A client that answers each route from a queue of answers (a function may throw), and records each call. */
+export function scripted(answers: Record<string, Array<unknown | (() => unknown)>>) {
+  const calls: Call[] = []
+  const client = {
+    async call(id: string, input: Record<string, unknown>, opts?: { idempotencyKey?: string }) {
+      calls.push({ id, input, ...(opts ? { opts } : {}) })
+      const next = answers[id]?.shift()
+      if (next === undefined) throw Object.assign(new Error(`no answer scripted for ${id}`), { code: 'internal', status: 500 })
+      return typeof next === 'function' ? (next as () => unknown)() : next
+    },
+  }
+  return { client: client as never, calls }
+}
+
+export const flush = async () => {
+  for (let i = 0; i < 8; i++) await Promise.resolve()
+}
+
+/** Timers run by hand. */
+export function clock() {
+  const timers: Array<{ fn: () => void; ms: number; id: number }> = []
+  let ids = 0
+  return {
+    timers,
+    setTimer: (fn: () => void, ms: number) => {
+      const id = ++ids
+      timers.push({ fn, ms, id })
+      return id
+    },
+    clearTimer: (id: unknown) => {
+      const at = timers.findIndex((t) => t.id === id)
+      if (at >= 0) timers.splice(at, 1)
+    },
+    async tick() {
+      const next = timers.shift()
+      if (!next) throw new Error('no timer')
+      next.fn()
+      await flush()
+      return next.ms
+    },
+  }
+}
+
+export const refused = (code: string, status: number, details?: unknown) => () => {
+  throw Object.assign(new Error(code), { code, status, details })
+}

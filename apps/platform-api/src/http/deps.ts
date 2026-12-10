@@ -20,6 +20,8 @@ import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
 import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { withOAuthTokens } from '../modules/oauth/auth.ts'
+import { withMcpApiTokens } from '../mcp/auth.ts'
+import { createMcpMetrics } from '../mcp/metrics.ts'
 import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.ts'
 import { createOAuthVerifier, type OAuthVerifier } from '../modules/oauth/verify.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
@@ -35,6 +37,7 @@ import { createEmailProvider, type EmailProvider } from '../notifications/email/
 import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
+import { withKnowledgeLimits } from '../knowledge/object-class.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
 import { createLegalGate, type LegalGate } from '../legal/acceptance.ts'
 import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
@@ -231,6 +234,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       db,
       store: objectStore,
       env: config.env,
+      // SAG-02: the knowledge class takes KNOWLEDGE_FILE_MAX_BYTES as its size limit
+      classes: withKnowledgeLimits(OBJECT_CLASSES, config.knowledge.fileMaxBytes),
       queue: createJobQueue(db),
       defaultBytesMax: config.storage.defaultBytesMax,
       // PLT-11: the plan's storage.bytes.max
@@ -256,12 +261,24 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       }),
     rateLimitStore,
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
-    authenticator: withOAuthTokens(withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps), oauth.verifier, {
-      rateLimitStore,
-      now,
-      publicUrl: config.publicUrl,
-      sessionCookie: apiTokenDeps.sessionCookie,
-    }),
+    // HND-04: on /mcp, personal API tokens are checked before HND-06's OAuth tokens (src/mcp/auth.ts)
+    authenticator: withMcpApiTokens(
+      withOAuthTokens(withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps), oauth.verifier, {
+        rateLimitStore,
+        now,
+        publicUrl: config.publicUrl,
+        sessionCookie: apiTokenDeps.sessionCookie,
+      }),
+      apiTokens,
+      {
+        rateLimitStore,
+        now,
+        publicUrl: config.publicUrl,
+        sessionCookie: apiTokenDeps.sessionCookie,
+        metrics: createMcpMetrics(metrics.registry),
+        apiTokenMetrics: apiTokenDeps.metrics,
+      },
+    ),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,

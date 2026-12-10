@@ -67,8 +67,10 @@ afterAll(() => {
 })
 
 const entry = () => join(dir, 'pkgs/app/src/entry.ts')
+// From the folder's `pkgs/`: on Windows a file reached through the workspace link has the temporary folder's long
+// name (C:\Users\runneradmin\...) where `dir` has its short one (C:\Users\RUNNER~1\...)
 const summary = (problems: Array<{ file: string; specifier: string }>) =>
-  problems.map(p => `${p.file.slice(dir.length + 1).replaceAll('\\', '/')} ${p.specifier}`).sort()
+  problems.map(p => { const file = p.file.replaceAll('\\', '/'); return `${file.slice(file.lastIndexOf('/pkgs/') + 1)} ${p.specifier}` }).sort()
 
 describe('packageName and isBuiltin', () => {
   test('package names', () => {

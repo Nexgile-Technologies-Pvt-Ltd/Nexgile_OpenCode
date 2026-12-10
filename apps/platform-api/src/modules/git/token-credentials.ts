@@ -2,9 +2,11 @@
  * What a runner gets for the GitLab and generic repositories of its workspace (PLT-06 step 8), through PLT-15's
  * `git-credentials`, and the hosts its egress list must allow (PLT-07's `registerWorkspaceEgressHosts`).
  *
- * - `tokenCredential`: one entry per connection, `{ provider, host, username, token, expiresAt, repositories }`, only
- *   for that workspace's repositories of the connection and only while its token is `valid` and not past its expiry
- *   (otherwise 409 `conflict` with `details.reason: 'credential_invalid'`, which the runner shows to the person).
+ * - `tokenCredential`: one entry per connection, `{ provider, host, username, token, expiresAt, repositories, baseUrl,
+ *   scopes }` (RUN-19 added the last two: the connection's URL, whose path is a sub-path install's, and the scopes
+ *   validation recorded), only for that workspace's repositories of the connection and only while its token is `valid`
+ *   and not past its expiry (otherwise `GitTokenUnavailableError`, a 409 `conflict` with `details.reason:
+ *   'credential_invalid'`: `git-credentials` lists that connection as unavailable, with this message for the person).
  *   Audited `git.token.issued` with the provider and host (never the token); counted in
  *   `git_credentials_issued_total{provider}`. RUN-03's credential helper must answer only for the exact `host`.
  * - `workspaceTokenHosts`: the `host` (with its port when it is not 443) of every connection whose repositories the
@@ -16,8 +18,14 @@ import { ApiError } from '../../http/errors.ts'
 import type { GitTokenDeps, TokenProvider } from './connections.ts'
 import { credentialOf, tokenOf } from './token-store.ts'
 
-const invalid = (host: string) =>
-  new ApiError('conflict', `The access token of the Git connection to ${host} is not valid: an owner or admin must replace it.`, { details: { reason: 'credential_invalid' } })
+/** A connection whose token is not handed out: PLT-06's message, which the runner shows on its repositories. */
+export class GitTokenUnavailableError extends ApiError {
+  constructor(message: string) {
+    super('conflict', message, { details: { reason: 'credential_invalid' } })
+  }
+}
+
+const invalid = (host: string) => new GitTokenUnavailableError(`The access token of the Git connection to ${host} is not valid: an owner or admin must replace it.`)
 
 /** The credential of one connection for these repositories of the workspace (`fullName`s), in the workspace's transaction. */
 export async function tokenCredential(
@@ -30,7 +38,7 @@ export async function tokenCredential(
   const [inst] = await tx.named('git_tokens.issue_installation')<{ provider: string; removed_at: Date | null }>`
     select provider, removed_at from git_installations where id = ${installationId}`
   const credential = await credentialOf(tx, installationId)
-  if (!inst || inst.removed_at || (inst.provider !== 'gitlab' && inst.provider !== 'generic') || !credential) throw new ApiError('conflict', 'The Git connection of a repository is gone.', { details: { reason: 'credential_invalid' } })
+  if (!inst || inst.removed_at || (inst.provider !== 'gitlab' && inst.provider !== 'generic') || !credential) throw new GitTokenUnavailableError('The Git connection of a repository is gone.')
   if (credential.state !== 'valid' || (credential.tokenExpiresAt && credential.tokenExpiresAt.getTime() <= deps.now())) throw invalid(credential.host)
   const token = await tokenOf(tx, deps.decryptForOrg, installationId)
   if (!token) throw invalid(credential.host)
@@ -55,6 +63,8 @@ export async function tokenCredential(
     token,
     expiresAt: credential.tokenExpiresAt ? credential.tokenExpiresAt.toISOString() : null,
     repositories: [...repositories].sort(),
+    baseUrl: credential.baseUrl,
+    scopes: [...credential.scopes].sort(),
   }
 }
 

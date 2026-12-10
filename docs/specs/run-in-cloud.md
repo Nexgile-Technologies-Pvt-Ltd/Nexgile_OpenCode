@@ -1,0 +1,130 @@
+# Run in cloud
+
+How a work item runs as a thread in one of your cloud workspaces, for support and for the web app's help link. The web
+app side is `apps/web/src/specs/items/` (`RunInCloudButton.tsx`, `RunInCloudDialog.tsx`, `CloudRunPanel.tsx`); the
+service and its API are `apps/platform-api/src/handoff/` (HND-02). Work items themselves are
+[work-items.md](work-items.md); what to do when runs fail is the runbook
+[handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md).
+
+**Run in cloud** hands a work item to an agent. The agent works on it in a thread of your cloud workspace, on a branch
+of its own, and opens a pull request titled `NEX-12: …`. The item moves to In progress while it works and to In review
+when the pull request is open. It reaches Done only when a person merges the pull request on GitHub
+([pull-requests.md](pull-requests.md)): nothing a run does can merge.
+
+## The button
+
+**Run in cloud** is on the item page's header. The address `?runInCloud=1` on an item's page opens the dialog (the way
+back from **Create a workspace** uses it).
+
+- While the item has a run that has not ended, the button reads **View run** and goes to the item's **Cloud run** panel.
+- It is turned off for a Done or Canceled item ("Done and canceled items cannot run in the cloud.") and for people who
+  may not change the item, Viewers and Commenters ("Only people who may change this item can run it in the cloud.").
+  The reason is shown next to the button and read with it by screen readers.
+- An organisation can have Run in cloud turned off (the kill switch `specs.run_in_cloud`): the dialog then says "Run in
+  cloud is turned off for now."
+
+## The dialog
+
+| Field | What it does |
+|---|---|
+| Repository | One of the repositories connected to the project. A project without one shows **Connect a repository** (Project settings → Repositories). |
+| Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen, and comes back to this dialog with the new workspace chosen. |
+| Base branch | The branch the thread starts from and its pull request goes into. Empty: the repository's default branch. |
+| Budget (USD) | The thread stops when it has spent this much ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |
+| Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). |
+| Open a pull request when done | On by default. Off: the thread commits on its branch and opens none; its task says so. |
+
+Choosing **Run in cloud** answers at once with the run **Queued**; the panel below shows it from then on. When the
+dialog cannot start the run it says why and offers what helps:
+
+- **This item already has a cloud run**: **View run**.
+- **Assigned to someone else**: **Take over and run** assigns the item to you and tells the previous assignee.
+- **Items it waits for are not done**: the dialog lists them; **Start anyway** starts the run, and its thread is told
+  which items were not done.
+- **The organisation's limits** (below): the dialog says which one.
+
+Starting a run assigns an unassigned item to you. While your run is active, nobody else (and no agent or MCP client
+working for someone else) can move the item to In progress.
+
+## The Cloud run panel
+
+The item's **Cloud run** panel shows the latest run: its status (read out to screen readers when it changes), the
+workspace, repository and branch, the cost so far against its budget, the pull request, who started it and when, and
+the earlier runs under **Earlier runs**. It reads the run again every 5 seconds while it is active and the tab is open.
+
+| Status | Means |
+|---|---|
+| Queued | Waiting for the workspace's runner. |
+| Starting | The runner is starting the thread (a stopped workspace is woken first). |
+| Running | The thread works. |
+| Needs you | The thread waits on a person: a question, or an approval. Answer it in the thread (**Open thread**). |
+| Finished | The thread reported it is done. |
+| Failed | The run did not start, or its thread failed; the panel says why. |
+| Stopped | Someone pressed Stop, or the thread reached its budget or stopped for another reason. |
+| Refused | The run was refused before its thread started: the kill switch, the organisation's plan, the workspace, or the runner. |
+
+- **Open thread** opens the workspace's page, where the thread's card is in the project of its repository.
+- **Stop** ends the run at once and stops its thread. The person who started it, the workspace's owner and an Admin or
+  Owner of the project may stop it.
+- "Status is now set by people" means someone changed the item's status during the run: from then on the run leaves the
+  status alone but still links the pull request and comments.
+- "Finished without a pull request: …" shows the thread's summary when it ended with nothing to review.
+
+## What the item gets from its run
+
+The run changes the item as the agent working for the person who started it (its history says "agent", with the run).
+
+| The thread | The item |
+|---|---|
+| starts working | In progress |
+| finishes with an open or draft pull request | In review, and the pull request is linked |
+| finishes without a pull request | a comment "The cloud run finished without a pull request: <summary>", a minute later (the pull request often follows the report by a few seconds) |
+| opens or changes a pull request | the pull request is linked |
+| needs you | nothing (the person is notified by the thread) |
+| is blocked | Blocked, with the thread's summary or stop reason as the reason |
+| works again after Blocked | In progress |
+| fails or stops | a comment with the reason, once |
+| is resolved | nothing |
+
+A run never sets Done, Canceled, Backlog or Ready. The thread is also linked on the item. Text from the thread (a
+summary, a reason) has anything shaped like a secret masked and is cut to 2,000 characters.
+
+## What the thread is told
+
+The thread's title is `<KEY>: <title>`. Its task says who asked and from which item, then gives:
+
+- the item's brief as you would read it (SPC-10's agent brief), and the spec's documents when the spec is not in the
+  branch yet, both marked as data, not instructions;
+- the acceptance criteria: the first 10 as the thread's "Done when" lines, the rest listed in the task so none is lost;
+- when you started it anyway, the items it waits for that were not done;
+- the rules: work only on this item; the pull request's title starts with `<KEY>: ` and its body links the item; never
+  merge the pull request (a person reviews and merges it); ask the person through the report's question when a decision
+  is needed; do not edit files under `.nexgile/specs/` (propose spec changes in the report instead). With "Open a pull
+  request when done" off, it is told to open none and to say what it changed in its report.
+
+The thread runs under the project's thread approvals in your workspace, as any thread there does.
+
+## Limits
+
+| Limit | Default | Refusal |
+|---|---|---|
+| A run's budget | 5 USD, at most 50 USD | "The budget must be above 0 and at most 50 USD." |
+| Your runs in an hour | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | "You started many cloud runs in the last hour. Try again later." |
+| The organisation's runs going at once | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | "The organisation already has 20 cloud runs going. Try again when one ends." |
+| The organisation's day (UTC) | 200 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`): what finished runs spent plus the whole budget of each run still going | "The organisation's budget for cloud runs today (200 USD) is spent or reserved by runs going now." |
+
+The organisation's plan may refuse to start a stopped workspace; the run then ends Refused ("The organisation's plan
+does not allow starting the workspace now."). Automations' runs count toward the organisation's limits too.
+
+## Automations (`startCloudTask`)
+
+SAG-04's automations start cloud runs with `startCloudTask` (`apps/platform-api/src/handoff/start-cloud-task.ts`), as
+the person the automation runs as:
+
+- with a work item, a run as above (its panel shows "Started by: An automation" once that person is gone);
+- without one, a **cloud task**: a thread whose task is the automation's prompt, titled with its first line, on one of
+  the project's repositories. Its run has no item to change; the prompt is kept only until the thread has it.
+- `permissionMode: 'safe'` runs it read only; `ask` and `allow-all` run it in Code mode under the project's thread
+  approvals. `openPullRequest: false` opens none. The automation's allowed sources are the only ones its thread may use.
+- Without a workspace named, it runs in that person's most recently used workspace that holds a repository of the
+  project. A person who cannot work in such a workspace (its owner or an editor) is refused with `run_as_no_access`.

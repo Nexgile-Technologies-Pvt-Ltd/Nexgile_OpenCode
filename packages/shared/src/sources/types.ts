@@ -271,6 +271,13 @@ export interface McpSourceConfig {
   clientId?: string;
 
   /**
+   * A known OAuth client id for a server that has one for this app (HND-03: Nexgile Cloud's first-party
+   * `nexgile-desktop-cloud`). When set, the sign-in uses it as a public client (no secret) and skips dynamic
+   * client registration; unset, sign-in registers a client as before.
+   */
+  oauthClientId?: string;
+
+  /**
    * For a non-loopback OAuth callback (a self-hosted server), route the redirect
    * through the Nexgile relay page. Defaults to true. Desktop sign-in always uses
    * the loopback callback directly, so this has no effect there.

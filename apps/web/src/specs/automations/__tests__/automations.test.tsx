@@ -1,0 +1,606 @@
+/**
+ * SAG-04 step 8: the Automations pages' words and rules, read directly (`model.ts`) and through the rendered views with
+ * the real English strings: a trigger and an action in words (a schedule as the desktop says it), an automation's
+ * state, a run's status and reason, the banner of Pause all, the editor's draft and the body it sends (each problem
+ * named under its field), the sentence of a failed call, the list, the controls (Take over only for the person asked),
+ * the run history, the run detail (what started it, what it was allowed, its links) and the organisation page.
+ * Nothing shown carries a header value, a secret or a webhook's path.
+ */
+import { describe, expect, test } from 'bun:test'
+import { PlatformApiError, type Automation, type AutomationEffectivePermissions, type AutomationRun } from '@nexgile/platform-client'
+import { ProjectFrame } from '../../components/ProjectFrame'
+import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../../items/model'
+import { en, project, render, textOf } from '../../__tests__/fixtures'
+import { orgSettingsRegistry } from '../../../settings/pages/index'
+import { AutomationForm, type AutomationFormProps } from '../AutomationForm'
+import { AutomationControls, RunHistory, type AutomationControlsProps } from '../AutomationPage'
+import { jobDocumentHref, RunDetailView, type RunWork } from '../AutomationRunPage'
+import { AutomationsListView } from '../AutomationsPage'
+import {
+  actionWords,
+  automationProblem,
+  bodyOf,
+  cloudRunIdOf,
+  draftOf,
+  fieldOfPath,
+  firedWords,
+  isTurnedOn,
+  mayTakeOver,
+  pauseWords,
+  permissionLines,
+  rightsOf,
+  runDuration,
+  runIsGoing,
+  runReasonWords,
+  stateWords,
+  triggerWords,
+  usdWords,
+  webhookHost,
+  type AutomationDraft,
+} from '../model'
+import { OrgAutomationsView, type OrgAutomationsViewProps } from '../OrgAutomationsPage'
+import { PauseBanner } from '../parts'
+
+const ORG_SLUG = 'acme-dev'
+const PROJECT = '00000000-0000-4000-8000-000000000501'
+const AUTOMATION = '00000000-0000-4000-8000-00000000a001'
+const RUN = '00000000-0000-4000-8000-00000000b001'
+const ANN = '00000000-0000-4000-8000-0000000000b1'
+const BOB = '00000000-0000-4000-8000-0000000000b2'
+const REPO = '00000000-0000-4000-8000-0000000000c1'
+const SCRIPT = '<script>alert(1)</script>'
+const T0 = '2026-12-03T09:00:00.000Z'
+const NOW = Date.parse('2026-12-04T09:00:00.000Z')
+
+const RESTRICTIONS = {
+  maxCostUsdPerRun: 1,
+  maxRunsPerDay: 24,
+  cloudTaskPermissionMode: 'safe',
+  mayChangeWorkItemStatus: false,
+  mayOpenPullRequests: false,
+  webhookAllowedHosts: [],
+  allowedSourceSlugs: [],
+} as const satisfies Automation['restrictions']
+
+function automation(overrides: Partial<Automation> = {}): Automation {
+  return {
+    id: AUTOMATION,
+    projectId: PROJECT,
+    name: 'Nightly refine',
+    enabled: true,
+    state: 'active',
+    pausedReason: null,
+    trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Europe/London' },
+    action: { type: 'agent_job', kind: 'refine' },
+    restrictions: { ...RESTRICTIONS, webhookAllowedHosts: [], allowedSourceSlugs: [] },
+    acceptedRestrictions: { ...RESTRICTIONS, webhookAllowedHosts: [], allowedSourceSlugs: [] },
+    runAs: { userId: ANN, name: 'Ann Editor', acceptedAt: T0 },
+    pendingRunAs: null,
+    nextRunAt: '2026-12-04T10:00:00.000Z',
+    lastRun: null,
+    createdBy: { userId: ANN, name: 'Ann Editor' },
+    createdAt: T0,
+    updatedAt: T0,
+    ...overrides,
+  } as Automation
+}
+
+function run(overrides: Partial<AutomationRun> = {}): AutomationRun {
+  return {
+    id: RUN,
+    automationId: AUTOMATION,
+    status: 'succeeded',
+    skippedReason: null,
+    triggerSummary: { type: 'schedule', dueAt: T0 },
+    chainDepth: 0,
+    effectivePermissions: null,
+    agentJobId: null,
+    threadRef: null,
+    webhookStatus: null,
+    costUsd: null,
+    errorCode: null,
+    requestedBy: null,
+    createdAt: T0,
+    startedAt: '2026-12-03T09:00:02.000Z',
+    finishedAt: '2026-12-03T09:01:07.000Z',
+    ...overrides,
+  }
+}
+
+const PERMISSIONS: AutomationEffectivePermissions = {
+  runAsUserId: ANN,
+  projectRole: 'editor',
+  mayRunAgentJob: true,
+  mayStartCloudTask: true,
+  maySendWebhook: false,
+  mayChangeWorkItemStatus: false,
+  mayOpenPullRequests: false,
+  cloudTaskPermissionMode: 'safe',
+  maxCostUsd: 0.005,
+  webhookAllowedHosts: [],
+  allowedSourceSlugs: ['github-main'],
+}
+
+const tr = (key: string) => en(key)
+const words = (w: { key: string; values?: Record<string, unknown> } | null) => (w ? en(w.key, w.values) : null)
+
+// ── words ───────────────────────────────────────────────────────────────────
+
+describe('a trigger and an action in words', () => {
+  test('a schedule reads as the desktop says it, with its time zone', () => {
+    expect(words(triggerWords({ type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Europe/London' }, 'en', tr))).toBe('Every weekday at 09:00 (Europe/London)')
+    expect(words(triggerWords({ type: 'schedule', cron: '*/15 * * * *', timezone: 'UTC' }, 'en', tr))).toBe('Every 15 minutes (UTC)')
+    expect(words(triggerWords({ type: 'schedule', cron: '30 * * * *', timezone: 'UTC' }, 'en', tr))).toBe('Every hour at minute 30 (UTC)')
+    expect(words(triggerWords({ type: 'schedule', cron: '0 8 * * 1,3', timezone: 'UTC' }, 'en', tr))).toBe('Every Mon, Wed at 08:00 (UTC)')
+    expect(words(triggerWords({ type: 'schedule', cron: '0 6 1 * *', timezone: 'UTC' }, 'en', tr))).toBe('Every month on day 1 at 06:00 (UTC)')
+    // anything else: the expression as written
+    expect(words(triggerWords({ type: 'schedule', cron: '5 4 * 2 0', timezone: 'Asia/Kolkata' }, 'en', tr))).toBe('On the schedule 5 4 * 2 0 (Asia/Kolkata)')
+  })
+
+  test('the other triggers name what they wait for', () => {
+    expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: [] }, 'en', tr, () => 'acme/api'))).toBe('A push to the default branch of acme/api')
+    expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: ['main', 'release/*'] }, 'en', tr, () => null))).toBe(`A push to main, release/* in ${REPO}`)
+    expect(words(triggerWords({ type: 'document_created', kinds: ['requirements', 'design'] }, 'en', tr))).toBe('A document is created: Requirements, Design')
+    expect(words(triggerWords({ type: 'document_created' }, 'en', tr))).toBe('A document is created')
+    expect(words(triggerWords({ type: 'document_edited', quietMinutes: 10 }, 'en', tr))).toBe('A document is edited, 10 quiet minutes later')
+    expect(words(triggerWords({ type: 'work_item_status', from: ['ready'], to: ['in_progress'] }, 'en', tr))).toBe(`A work item moves from ${en(WORK_ITEM_STATUS_KEYS.ready)} to ${en(WORK_ITEM_STATUS_KEYS.in_progress)}`)
+    expect(words(triggerWords({ type: 'work_item_created', labels: ['bug', 'p1'] }, 'en', tr))).toBe('A work item is created with a label: bug, p1')
+    expect(words(triggerWords({ type: 'knowledge_file_added' }, 'en', tr))).toBe('A knowledge file is added')
+    expect(words(triggerWords({ type: 'feedback_created' }, 'en', tr))).toBe('Feedback arrives')
+    expect(words(triggerWords({ type: 'once', runAt: '2026-12-24T18:00:00.000Z' }, 'en', tr))).toStartWith('Once, at ')
+  })
+
+  test('a webhook is named by its host only: never its path, query or headers', () => {
+    expect(webhookHost('https://hooks.example.com/services/T0/B0/secret-token?key=abc')).toBe('hooks.example.com')
+    expect(webhookHost('not a url')).toBe('')
+    const shown = words(actionWords({ type: 'webhook', url: 'https://hooks.example.com/services/T0/B0/secret-token?key=abc', method: 'POST', headers: { Authorization: 'Bearer abc' }, bodyTemplate: '{}' }, tr))
+    expect(shown).toBe('Webhook to hooks.example.com')
+    expect(words(actionWords({ type: 'agent_job', kind: 'refine' }, tr))).toBe('Agent job: Refine')
+    expect(words(actionWords({ type: 'agent_job', kind: 'later_kind' } as never, tr))).toBe(`Agent job: ${en('specs.agent.panel.kindOther')}`)
+    expect(words(actionWords({ type: 'cloud_task', prompt: 'x', useTriggerWorkItem: true }, tr))).toBe('Cloud task on the work item')
+  })
+})
+
+describe('state, status and reasons', () => {
+  test("an automation's state and its tone", () => {
+    expect(stateWords({ state: 'active', pausedReason: null })).toEqual({ key: 'specs.automations.state.active', tone: 'good' })
+    expect(stateWords({ state: 'disabled', pausedReason: null }).tone).toBe('muted')
+    expect(en(stateWords({ state: 'paused', pausedReason: 'run_as_left' }).key)).toBe('Paused: its person left')
+    expect(en(stateWords({ state: 'paused', pausedReason: null }).key)).toBe('Paused after repeated refusals')
+    expect(en(stateWords({ state: 'org_paused', pausedReason: null }).key)).toBe('Paused for the organisation')
+  })
+
+  test('a run says why it was skipped, failed or canceled; a code the app does not know shows as the code', () => {
+    expect(runReasonWords(run({ status: 'succeeded' }))).toBeNull()
+    expect(runReasonWords(run({ status: 'running' }))).toBeNull()
+    expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'loop_guard' })))).toContain('three levels deep')
+    expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'daily_limit' })))).toContain('runs for today')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_rejected', webhookStatus: 500 })))).toBe('The endpoint refused the webhook (500).')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_unreachable' })))).toBe('The endpoint could not be reached in time.')
+    expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused' })))).toContain('paused')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'budget_reached' })))).toContain('cost limit')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'specs.agent.daily_cost' })))).toBe('Failed (specs.agent.daily_cost).')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: SCRIPT })))).toBe(`Failed (${SCRIPT}).`)
+  })
+
+  test('a run is going while queued or running', () => {
+    expect(runIsGoing({ status: 'queued' })).toBe(true)
+    expect(runIsGoing({ status: 'running' })).toBe(true)
+    for (const status of ['succeeded', 'failed', 'skipped', 'canceled'] as const) expect(runIsGoing({ status })).toBe(false)
+  })
+
+  test('the banner says since when and by whom; a deleted account is named so', () => {
+    expect(pauseWords(null, 'en', 'x')).toBeNull()
+    expect(words(pauseWords({ pausedAt: T0, pausedBy: { userId: BOB, name: 'Bob Admin' } }, 'en', 'a deleted account'))).toContain('by Bob Admin')
+    expect(words(pauseWords({ pausedAt: T0, pausedBy: null }, 'en', 'a deleted account'))).toContain('by a deleted account')
+  })
+})
+
+describe('who may do what', () => {
+  test('Editors, Admins and Owners manage; only Admins and Owners set the risky settings', () => {
+    expect(rightsOf('owner')).toEqual({ canManage: true, canSetRisky: true })
+    expect(rightsOf('admin')).toEqual({ canManage: true, canSetRisky: true })
+    expect(rightsOf('editor')).toEqual({ canManage: true, canSetRisky: false })
+    expect(rightsOf('commenter')).toEqual({ canManage: false, canSetRisky: false })
+    expect(rightsOf('viewer')).toEqual({ canManage: false, canSetRisky: false })
+    expect(rightsOf(null)).toEqual({ canManage: false, canSetRisky: false })
+  })
+
+  test('only the member asked presses Take over', () => {
+    const a = automation({ pendingRunAs: { userId: BOB, name: 'Bob Admin' } })
+    expect(mayTakeOver(a, BOB)).toBe(true)
+    expect(mayTakeOver(a, ANN)).toBe(false)
+    expect(mayTakeOver(a, null)).toBe(false)
+    expect(mayTakeOver(automation(), ANN)).toBe(false)
+  })
+})
+
+// ── the editor ──────────────────────────────────────────────────────────────
+
+describe('the draft and the body it sends', () => {
+  test('a new automation starts every weekday at 09:00 in the browser zone, as an agent job run by me', () => {
+    const d = draftOf(null, ANN, 'Asia/Kolkata')
+    expect(d).toMatchObject({ name: '', triggerType: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata', actionType: 'agent_job', jobKind: 'refine', runAsUserId: ANN, maxCostUsdPerRun: '1', cloudTaskPermissionMode: 'safe' })
+    expect(bodyOf(d)).toEqual({ ok: false, fields: ['name'] })
+    const ok = bodyOf({ ...d, name: '  Weekday refine  ' })
+    expect(ok.ok).toBe(true)
+    if (ok.ok) {
+      expect(ok.body.name).toBe('Weekday refine')
+      expect(ok.body.trigger).toEqual({ type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' })
+      expect(ok.body.action).toEqual({ type: 'agent_job', kind: 'refine' })
+    }
+  })
+
+  test('an existing automation round-trips: its draft sends what it is', () => {
+    const a = automation({
+      trigger: { type: 'work_item_status', from: ['ready'], to: ['in_progress'] },
+      action: { type: 'cloud_task', prompt: 'Fix the item', useTriggerWorkItem: true },
+      restrictions: { ...RESTRICTIONS, maxCostUsdPerRun: 2.5, mayChangeWorkItemStatus: true, webhookAllowedHosts: [], allowedSourceSlugs: ['github-main'] },
+      pendingRunAs: { userId: BOB, name: 'Bob Admin' },
+    })
+    const d = draftOf(a, ANN, 'UTC')
+    expect(d.runAsUserId).toBe(BOB)
+    const checked = bodyOf(d)
+    expect(checked.ok).toBe(true)
+    if (checked.ok) {
+      expect(checked.body.trigger).toEqual(a.trigger)
+      expect(checked.body.action).toEqual(a.action)
+      expect(checked.body.restrictions).toMatchObject({ maxCostUsdPerRun: 2.5, mayChangeWorkItemStatus: true, allowedSourceSlugs: ['github-main'] })
+    }
+  })
+
+  test('each bad field is named, in the form order (an unknown time zone too)', () => {
+    const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'x', cron: 'every day', timezone: 'Mars/Olympus', maxCostUsdPerRun: '-1', maxRunsPerDay: '0' }
+    const checked = bodyOf(d)
+    expect(checked.ok).toBe(false)
+    if (!checked.ok) expect(checked.fields).toEqual(['cron', 'timezone', 'maxCostUsdPerRun', 'maxRunsPerDay'])
+  })
+
+  test('a webhook keeps a secret header as a reference, and a bad secret name is the headers field', () => {
+    const base: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'Ping', actionType: 'webhook', url: 'https://hooks.example.com/x', bodyTemplate: '{"run":"{{event.runId}}"}', webhookAllowedHosts: 'Hooks.Example.com' }
+    const ok = bodyOf({ ...base, headers: [{ name: 'Authorization', value: 'HOOK_TOKEN', secret: true }, { name: 'X-Team', value: 'specs', secret: false }, { name: ' ', value: 'ignored', secret: false }] })
+    expect(ok.ok).toBe(true)
+    if (ok.ok && ok.body.action.type === 'webhook') {
+      expect(ok.body.action.headers).toEqual({ Authorization: { secretRef: 'HOOK_TOKEN' }, 'X-Team': 'specs' })
+      expect(ok.body.restrictions.webhookAllowedHosts).toEqual(['hooks.example.com'])
+    }
+    const bad = bodyOf({ ...base, headers: [{ name: 'Authorization', value: 'not a name!', secret: true }] })
+    expect(bad).toEqual({ ok: false, fields: ['headers'] })
+    expect(bodyOf({ ...base, url: 'http://hooks.example.com/x' })).toEqual({ ok: false, fields: ['url'] })
+  })
+
+  test('a once trigger needs a time; a push needs a repository; a status trigger a target status', () => {
+    const base = { ...draftOf(null, ANN, 'UTC'), name: 'x' }
+    expect(bodyOf({ ...base, triggerType: 'once', runAt: '' })).toEqual({ ok: false, fields: ['runAt'] })
+    expect(bodyOf({ ...base, triggerType: 'code_push', repositoryId: '' })).toEqual({ ok: false, fields: ['repositoryId'] })
+    expect(bodyOf({ ...base, triggerType: 'work_item_status', statusTo: [] })).toEqual({ ok: false, fields: ['statusTo'] })
+    expect(bodyOf({ ...base, triggerType: 'once', runAt: '2026-12-24T18:00' }).ok).toBe(true)
+  })
+
+  test("a server's 400 path names the field", () => {
+    expect(fieldOfPath(['body', 'trigger', 'cron'])).toBe('cron')
+    expect(fieldOfPath(['trigger', 'to'])).toBe('statusTo')
+    expect(fieldOfPath(['action', 'url'])).toBe('url')
+    expect(fieldOfPath(['restrictions', 'allowedSourceSlugs', 0])).toBe('allowedSourceSlugs')
+    expect(fieldOfPath(['somethingElse'])).toBeNull()
+  })
+})
+
+describe('the sentence of a failed call', () => {
+  const err = (status: number, code: string, details?: unknown) => new PlatformApiError({ status, code: code as PlatformApiError['code'], message: 'x', ...(details === undefined ? {} : { details }) })
+  test('the cases the editor meets, each under its field when it has one', () => {
+    expect(automationProblem(err(403, 'forbidden', { reason: 'risky_setting' }))).toEqual({ key: 'specs.automations.errors.riskySetting' })
+    expect(automationProblem(err(403, 'forbidden', { reason: 'not_requested' }))).toEqual({ key: 'specs.automations.errors.notRequested' })
+    expect(words(automationProblem(err(409, 'conflict', { reason: 'run_as_no_access' })))).toContain('Ask a member to take it over first.')
+    expect(automationProblem(err(422, 'invalid_action'))).toEqual({ key: 'specs.automations.errors.invalidAction', draftField: 'jobKind' })
+    expect(automationProblem(err(422, 'webhook_refused'))).toEqual({ key: 'specs.automations.errors.webhookRefused', draftField: 'url' })
+    expect(words(automationProblem(err(422, 'limit_reached', { max: 100 })))).toBe('There are already 100 automations here. Delete one to add another.')
+    expect(automationProblem(err(409, 'version_conflict')).key).toBe('specs.automations.errors.versionConflict')
+    expect(automationProblem(err(400, 'validation_failed', [{ path: 'body.trigger.cron', message: 'bad' }]))).toEqual({ key: 'specs.automations.editor.fix', draftField: 'cron' })
+    // anything else as the Specs pages word it
+    expect(automationProblem(err(403, 'forbidden')).key).not.toStartWith('specs.automations.')
+  })
+})
+
+// ── a run's page ────────────────────────────────────────────────────────────
+
+describe("a run's words", () => {
+  test('what started it, from its summary of ids and codes', () => {
+    const fired = (summary: AutomationRun['triggerSummary'], requestedBy: AutomationRun['requestedBy'] = null) => words(firedWords({ triggerSummary: summary, requestedBy }, 'en', tr, 'a deleted account'))
+    expect(fired({ type: 'manual' }, { userId: ANN, name: 'Ann Editor' })).toBe('Run now, by Ann Editor')
+    expect(fired({ type: 'manual' })).toBe('Run now, by a deleted account')
+    expect(fired({ type: 'schedule', dueAt: T0 })).toStartWith('Its schedule, due ')
+    expect(fired({ type: 'code_push', deliveryId: 'd1', commit: '0123456789abcdef0123' })).toBe('A push, commit 0123456789ab')
+    expect(fired({ type: 'work_item_status', statusFrom: 'ready', statusTo: 'in_progress' })).toBe(`A work item moved from ${en(WORK_ITEM_STATUS_KEYS.ready)} to ${en(WORK_ITEM_STATUS_KEYS.in_progress)}`)
+    expect(fired({ type: 'work_item_status', statusTo: SCRIPT })).toBe(en('specs.automations.triggerType.workItemStatus'))
+    expect(fired({ type: 'feedback_created', activityId: 'a1' })).toBe('Feedback arrives')
+    expect(fired({ type: SCRIPT })).toBe('Its trigger')
+  })
+
+  test('duration, cost and the cloud run of a cloud task', () => {
+    expect(runDuration(run())).toBe('1m 05s')
+    expect(runDuration(run({ startedAt: T0, finishedAt: '2026-12-03T09:00:09.400Z' }))).toBe('9s')
+    expect(runDuration(run({ finishedAt: null }))).toBeNull()
+    expect(usdWords(0.005)).toBe('$0.0050')
+    expect(usdWords(1.5)).toBe('$1.50')
+    expect(cloudRunIdOf(run({ threadRef: { cloudRunId: RUN } }))).toBe(RUN)
+    expect(cloudRunIdOf(run({ threadRef: { cloudRunId: 7 } }))).toBeNull()
+    expect(cloudRunIdOf(run())).toBeNull()
+  })
+
+  test('what a run was allowed, line by line', () => {
+    const lines = permissionLines(PERMISSIONS, tr, (role) => (role === 'editor' ? 'specs.members.role.editor' : null))
+    expect(lines.map((l) => [en(l.key), l.value])).toEqual([
+      ['Role of the person it ran as', 'Editor'],
+      ['Agent jobs', 'Yes'],
+      ['Cloud tasks', 'Yes'],
+      ['Webhooks', 'No'],
+      ['Work item status changes', 'No'],
+      ['Pull requests', 'No'],
+      ['Cloud task permissions', 'Safe'],
+      ['Most a run may cost', '$0.0050'],
+      ['Webhook hosts', 'None'],
+      ['Knowledge sources', 'github-main'],
+    ])
+    expect(permissionLines({ ...PERMISSIONS, projectRole: null }, tr, () => null)[0]!.value).toBe('No access')
+  })
+
+  test("an agent job's document: its spec on that document, steering on the product page", () => {
+    expect(jobDocumentHref(ORG_SLUG, 'NEX', { target: 'design' }, 'dark-mode')).toBe('/o/acme-dev/specs/NEX/s/dark-mode/design')
+    expect(jobDocumentHref(ORG_SLUG, 'NEX', { target: null }, 'dark-mode')).toBe('/o/acme-dev/specs/NEX/s/dark-mode')
+    expect(jobDocumentHref(ORG_SLUG, 'NEX', { target: 'steering-tech' }, null)).toBe('/o/acme-dev/specs/NEX/product')
+    expect(jobDocumentHref(ORG_SLUG, 'NEX', { target: 'design' }, null)).toBeNull()
+  })
+})
+
+// ── the views ───────────────────────────────────────────────────────────────
+
+describe('the list', () => {
+  const list = (over: Partial<Parameters<typeof AutomationsListView>[0]> = {}) =>
+    render(<AutomationsListView orgSlug={ORG_SLUG} projectKey="NEX" items={[automation()]} orgPause={null} canManage repositories={new Map()} now={NOW} {...over} />)
+
+  test('each automation: its name, trigger in words, action, run as, last run and state; New automation for managers', () => {
+    const html = list({ items: [automation({ lastRun: { id: RUN, status: 'skipped', skippedReason: 'daily_limit', createdAt: T0, finishedAt: T0 } })] })
+    const text = textOf(html)
+    expect(text).toContain('Nightly refine')
+    expect(text).toContain('Every weekday at 09:00 (Europe/London) · Agent job: Refine')
+    expect(text).toContain('Runs as Ann Editor')
+    expect(text).toContain('Skipped')
+    expect(text).toContain('runs for today')
+    expect(html).toContain(`href="/o/acme-dev/specs/NEX/automations/${AUTOMATION}"`)
+    expect(html).toContain(`href="/o/acme-dev/specs/NEX/automations/runs/${RUN}"`)
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/automations/new"')
+    expect(html).toContain('data-automation-state="active"')
+  })
+
+  test('readers get no New automation; an empty list says so; a pending take-over is named', () => {
+    expect(list({ canManage: false })).not.toContain('data-automation-new')
+    expect(textOf(list({ items: [], canManage: false }))).toContain(en('specs.automations.empty'))
+    expect(textOf(list({ items: [], canManage: true }))).toContain('Press New automation')
+    expect(textOf(list({ items: [automation({ pendingRunAs: { userId: BOB, name: 'Bob Admin' } })] }))).toContain('Waiting for Bob Admin to take over')
+    expect(textOf(list({ items: [automation({ runAs: null })] }))).toContain('Runs as nobody')
+  })
+
+  test('names are text, never markup', () => {
+    const html = list({ items: [automation({ name: SCRIPT })] })
+    expect(html).not.toContain('<script>')
+    expect(textOf(html)).toContain(SCRIPT)
+  })
+
+  test('while the organisation is paused, the banner shows with a link to the setting', () => {
+    const html = list({ orgPause: { pausedAt: T0, pausedBy: { userId: BOB, name: 'Bob Admin' } } })
+    expect(html).toContain('data-automations-paused=""')
+    expect(html).toContain('role="status"')
+    expect(html).toContain('href="/o/acme-dev/settings/automations"')
+    expect(textOf(html)).toContain('paused since')
+    expect(list()).not.toContain('data-automations-paused')
+    expect(render(<PauseBanner pause={null} orgSlug={ORG_SLUG} />)).toBe('')
+  })
+})
+
+describe('the controls and the run history', () => {
+  const controls = (over: Partial<AutomationControlsProps> = {}) => {
+    const none = () => undefined
+    return render(
+      <AutomationControls automation={automation()} canManage canTakeOver={false} confirmingDelete={false} busy={false} now={NOW} onToggle={none} onRunNow={none} onTakeOver={none} onAskDelete={none} onDelete={none} onCancelDelete={none} {...over} />,
+    )
+  }
+
+  test('managers turn it off, run it now and delete it, asked once more inline', () => {
+    const html = controls()
+    expect(html).toContain('data-automation-toggle="off"')
+    expect(html).toContain('data-automation-run-now=""')
+    expect(html).toContain('data-automation-delete=""')
+    expect(controls({ automation: automation({ enabled: false, state: 'disabled' }) })).toContain('data-automation-toggle="on"')
+    // a paused automation is still enabled: Turn on ends the pause
+    expect(controls({ automation: automation({ state: 'paused', pausedReason: 'failing' }) })).toContain('data-automation-toggle="on"')
+    expect(isTurnedOn({ enabled: true, state: 'org_paused' })).toBe(true)
+    const asking = controls({ confirmingDelete: true })
+    expect(asking).toContain('data-automation-delete-confirm=""')
+    expect(textOf(asking)).toContain('Delete Nightly refine and its run history?')
+    expect(controls({ canManage: false })).not.toContain('data-automation-run-now')
+  })
+
+  test('Take over shows only for the person asked; the others see who is asked', () => {
+    const pending = automation({ pendingRunAs: { userId: BOB, name: 'Bob Admin' } })
+    expect(controls({ automation: pending, canTakeOver: true })).toContain('data-automation-take-over=""')
+    const other = controls({ automation: pending, canTakeOver: false })
+    expect(other).not.toContain('data-automation-take-over')
+    expect(textOf(other)).toContain('Waiting for Bob Admin to press Take over.')
+  })
+
+  test('the history: status, when, who or the trigger, the reason, a link to each run, a filter and more', () => {
+    const none = () => undefined
+    const html = render(
+      <RunHistory
+        orgSlug={ORG_SLUG}
+        projectKey="NEX"
+        runs={[run({ requestedBy: { userId: ANN, name: 'Ann Editor' } }), run({ id: '00000000-0000-4000-8000-00000000b002', status: 'failed', errorCode: 'webhook_unreachable' })]}
+        status=""
+        hasMore
+        busy={false}
+        now={NOW}
+        onStatus={none}
+        onMore={none}
+      />,
+    )
+    const text = textOf(html)
+    expect(text).toContain('Run now by Ann Editor')
+    expect(text).toContain('By its trigger')
+    expect(text).toContain('The endpoint could not be reached in time.')
+    expect(html).toContain(`href="/o/acme-dev/specs/NEX/automations/runs/${RUN}"`)
+    expect(html).toContain('data-automation-runs-more=""')
+    for (const status of ['queued', 'running', 'succeeded', 'failed', 'skipped', 'canceled']) expect(html).toContain(`value="${status}"`)
+    expect(html).toMatch(/<label for="[^"]+-filter"/)
+  })
+})
+
+describe('the editor form', () => {
+  const form = (over: Partial<AutomationFormProps> = {}) => {
+    const none = () => undefined
+    return render(
+      <AutomationForm
+        draft={{ ...draftOf(null, ANN, 'UTC'), name: 'x' }}
+        onChange={none}
+        fields={[]}
+        canManage
+        canSetRisky
+        members={[{ userId: ANN, name: 'Ann Editor' }, { userId: BOB, name: 'Bob Admin' }]}
+        specs={[{ id: PROJECT, title: 'Dark mode' }]}
+        repositories={[{ id: REPO, fullName: 'acme/api' }]}
+        busy={false}
+        isNew
+        onSubmit={none}
+        onCancel={none}
+        {...over}
+      />,
+    )
+  }
+  const ids = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]!)
+
+  test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'feedback_created'] as const)(
+    'every control of a %s trigger has a label',
+    (triggerType) => {
+      for (const actionType of ['agent_job', 'cloud_task', 'webhook'] as const) {
+        const html = form({ draft: { ...draftOf(null, ANN, 'UTC'), triggerType, actionType, headers: [{ name: 'Authorization', value: 'HOOK_TOKEN', secret: true }] } })
+        const labelled = new Set(ids(html, /<label[^>]*for="([^"]+)"/g))
+        const controls = ids(html, /<(?:input|select|textarea)[^>]*\sid="([^"]+)"/g)
+        expect(controls.length).toBeGreaterThan(3)
+        for (const id of controls) expect([id, labelled.has(id)]).toEqual([id, true])
+        // the permission modes are radios inside their label
+        expect(html.match(/<input type="radio"/g)?.length).toBe(html.match(/<label[^>]*><input type="radio"/g)?.length)
+      }
+    },
+  )
+
+  test('a problem is tied to its field with aria-describedby', () => {
+    const html = form({ fields: ['cron'] })
+    const id = /id="([^"]+)"[^>]*data-automation-field="cron"/.exec(html)?.[1] ?? /data-automation-field="cron"[^>]*id="([^"]+)"/.exec(html)?.[1]
+    expect(id).toBeDefined()
+    expect(html).toMatch(new RegExp(`aria-describedby="[^"]*${id}-error`))
+    expect(textOf(html)).toContain('Check Schedule.')
+  })
+
+  test('an Editor sees the risky settings but cannot change them, and cannot pick a webhook', () => {
+    const html = form({ canSetRisky: false })
+    expect(textOf(html)).toContain('Only owners and admins can choose a webhook.')
+    expect(html).toMatch(/<option value="webhook" disabled=""/)
+    expect(html).toMatch(/<input type="radio"[^>]*disabled=""[^>]*value="allow-all"/)
+    expect(html).not.toMatch(/<input type="radio"[^>]*disabled=""[^>]*value="safe"/)
+  })
+
+  test('a reader sees the form read-only, with no Save', () => {
+    const html = form({ canManage: false })
+    expect(html).toContain('data-automation-read-only=""')
+    expect(html).not.toContain('data-automation-save')
+  })
+
+  test("a secret header's value is never typed: the field asks for the secret's name", () => {
+    const html = form({ draft: { ...draftOf(null, ANN, 'UTC'), actionType: 'webhook', headers: [{ name: 'Authorization', value: 'HOOK_TOKEN', secret: true }] } })
+    expect(textOf(html)).toContain('Secret name')
+    expect(html).toMatch(/autoComplete="off" value="HOOK_TOKEN"/)
+  })
+})
+
+describe('the run detail', () => {
+  const NO_WORK: RunWork = { job: null, specSlug: null, cloudRun: null }
+  const detail = (r: AutomationRun, a: Automation = automation(), work: RunWork = NO_WORK) =>
+    render(<RunDetailView orgSlug={ORG_SLUG} projectKey="NEX" run={r} automation={a} orgPause={null} work={work} />)
+
+  test('what started it, its times, cost and what it was allowed', () => {
+    const html = detail(run({ status: 'succeeded', costUsd: 0.42, effectivePermissions: PERMISSIONS, agentJobId: RUN, chainDepth: 1 }), automation(), { job: { status: 'succeeded', target: 'design' }, specSlug: 'dark-mode', cloudRun: null })
+    const text = textOf(html)
+    expect(text).toContain('Its schedule, due')
+    expect(text).toContain('Fired by work of another automation (1 deep).')
+    expect(text).toContain('took 1m 05s')
+    expect(text).toContain('$0.42')
+    expect(text).toContain('What this run was allowed')
+    expect(text).toContain('Role of the person it ran as Editor')
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/s/dark-mode/design"')
+    expect(html).toContain(`href="/o/acme-dev/specs/NEX/automations/${AUTOMATION}"`)
+  })
+
+  test("a cloud task links its thread and work item; a webhook shows the endpoint's answer, never its address", () => {
+    const cloud = detail(run({ threadRef: { cloudRunId: RUN } }), automation({ action: { type: 'cloud_task', prompt: 'p', useTriggerWorkItem: true } }), {
+      job: null,
+      specSlug: null,
+      cloudRun: { status: 'finished', itemKey: 'NEX-12', threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace' },
+    })
+    expect(cloud).toContain('data-run-thread-link=""')
+    expect(cloud).toContain('href="/o/acme-dev/specs/NEX/items/NEX-12"')
+    const hook = detail(run({ status: 'failed', errorCode: 'webhook_rejected', webhookStatus: 403 }), automation({ action: { type: 'webhook', url: 'https://hooks.example.com/secret-path?token=abc', method: 'POST', headers: {}, bodyTemplate: '{}' } }))
+    expect(textOf(hook)).toContain('The endpoint answered 403.')
+    expect(textOf(hook)).toContain('The endpoint refused the webhook (403).')
+    expect(hook).not.toContain('secret-path')
+    expect(hook).not.toContain('token=abc')
+  })
+
+  test('a run never checked was allowed nothing; a job that cannot be read is not known', () => {
+    const html = detail(run({ status: 'skipped', skippedReason: 'org_paused', agentJobId: RUN }))
+    expect(textOf(html)).toContain('This run was not checked, so it was allowed nothing.')
+    expect(textOf(html)).toContain('Agent job Not known')
+  })
+})
+
+describe('Pause all, in organisation settings', () => {
+  const view = (over: Partial<OrgAutomationsViewProps> = {}) => {
+    const none = () => undefined
+    return render(<OrgAutomationsView pause={null} canPause confirming={false} busy={false} canceled={null} problem={null} onAskPause={none} onPause={none} onCancel={none} onResume={none} {...over} />)
+  }
+
+  test('Owners and Admins pause (asked once more), then resume; others read the state', () => {
+    expect(view()).toContain('data-org-automations-pause=""')
+    expect(textOf(view())).toContain("Your organisation's automations run.")
+    const asking = view({ confirming: true })
+    expect(asking).toContain('data-org-automations-pause-confirm=""')
+    expect(textOf(asking)).toContain('canceled within a minute')
+    const paused = view({ pause: { pausedAt: T0, pausedBy: { userId: BOB, name: 'Bob Admin' } }, canceled: 2 })
+    expect(paused).toContain('data-org-automations-resume=""')
+    expect(textOf(paused)).toContain('2 runs that were queued or running were canceled.')
+    expect(textOf(view({ pause: { pausedAt: T0, pausedBy: null }, canceled: 1 }))).toContain('1 run that was queued or running was canceled.')
+    const reader = view({ canPause: false })
+    expect(reader).not.toContain('data-org-automations-pause')
+    expect(textOf(reader)).toContain('Owners and admins pause and resume')
+  })
+
+  test('the page is registered for every member, after Knowledge', () => {
+    const def = orgSettingsRegistry.page('automations')
+    expect(def?.titleKey).toBe('specs.automations.org.title')
+    expect(def?.minRole).toBeUndefined()
+    expect(en('specs.automations.org.title')).toBe('Automations')
+  })
+})
+
+describe('the project tab', () => {
+  test('Automations sits after Ask the agent and before History, current on these pages', () => {
+    const html = render(
+      <ProjectFrame orgSlug={ORG_SLUG} project={project()} current="automations">
+        <p>x</p>
+      </ProjectFrame>,
+    )
+    const tabs = [...html.matchAll(/data-project-tab="([^"]+)"/g)].map((m) => m[1])
+    expect(tabs.slice(tabs.indexOf('ask'), tabs.indexOf('history') + 1)).toEqual(['ask', 'automations', 'history'])
+    expect(html).toMatch(/aria-current="page" data-project-tab="automations"/)
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/automations"')
+  })
+})

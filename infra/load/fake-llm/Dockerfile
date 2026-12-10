@@ -11,14 +11,14 @@
 # (infra/dev/fake-llm.ts) into one file and the image holds that bundle and the scripts. It follows OPS-03's image
 # rules (infra/image-rules.ts): the Bun base by tag and digest, a numeric non-root user, a HEALTHCHECK and the OCI labels.
 
-FROM oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0 AS build
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS build
 WORKDIR /src
 COPY infra/dev/fake-llm.ts infra/dev/fake-llm-front.ts infra/dev/fake-llm-config.ts infra/dev/guard.ts infra/dev/
 COPY apps/electron/e2e/support/fake-llm-server.ts apps/electron/e2e/support/scripted-llm-server.ts apps/electron/e2e/support/
 COPY infra/load/fake-llm/model.ts infra/load/fake-llm/server.ts infra/load/fake-llm/
 RUN bun build infra/load/fake-llm/server.ts --target bun --outfile /out/server.js
 
-FROM oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
 # The base's Debian packages upgraded, as in Dockerfile.api, so the image scan finds no fixed CRITICAL finding.
 RUN set -eu; \
     apt-get update; \

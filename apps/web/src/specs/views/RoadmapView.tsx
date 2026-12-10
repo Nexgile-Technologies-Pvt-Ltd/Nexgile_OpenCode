@@ -1,0 +1,844 @@
+/**
+ * The roadmap (SPC-11 step 5): a time axis (week, month or quarter zoom), lanes of phases (each with its band from its
+ * start to its target date) or of people or specs, the items with dates as bars packed into rows, dependency lines
+ * from an item to those that wait for it (in the error colour when one starts before the other is due), and today
+ * marked. Items without dates are listed beside the chart ("Unscheduled"): dragged onto it, or given dates with
+ * **Schedule…**, they get dates (and, in phase lanes, the phase they were dropped in).
+ *
+ * The chart holds a window of time (`windowOf`) that the page reads from the API (`dates=<from>..<to>`) with
+ * **Earlier**, **Today** and **Later** to move it; only the bars in the visible part of the region are drawn, so 5,000
+ * dated items stay smooth. The chart scrolls inside its own region, never the page.
+ */
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { WorkItemListItem } from '@nexgile/platform-client'
+import { dateTimeFormat } from '../../format'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { DependencyLines } from './DependencyLines'
+import { LANE_KEYS } from './model/board-model'
+import { dependencyLines, type DependencyLine } from './model/dependency-lines'
+import type { Lanes, Zoom } from './model/query-url'
+import {
+  addDays,
+  BAR_PX,
+  DAY_PX,
+  dayAt,
+  datesOf,
+  daysBetween,
+  LANE_HEAD_PX,
+  laneAt,
+  layoutRoadmap,
+  movedSpan,
+  rangeArea,
+  ROW_PX,
+  sameRange,
+  ticksOf,
+  tileBars,
+  tileKeyOf,
+  tileKeys,
+  tileRange,
+  type BarTiles,
+  TILE_H,
+  TILE_W,
+  visibleBars,
+  xOf,
+  type RoadmapBarBox,
+  type RoadmapWindow,
+} from './model/roadmap-layout'
+import { NONE, type Section } from './model/sections'
+import { STATUS_KEYS } from '../items/model'
+import { roadmapBar, type BarPart, type RoadmapBarProps } from './RoadmapBar'
+import { MoreCards } from './BoardColumn'
+import { valueName } from './BoardView'
+
+export const LABEL_PX = 168
+export const AXIS_PX = 44
+/** Days an item dropped from "Unscheduled" gets. */
+export const DROPPED_DAYS = 5
+/** Key presses are gathered for this long before the dates are saved. */
+const KEY_SETTLE_MS = 500
+
+/** A layout effect in the browser (the scroll is set before the first paint); nothing on the server. */
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+export interface PhaseInfo {
+  id: string
+  name: string
+  startDate?: string | null
+  targetDate?: string | null
+}
+
+export interface ScheduleChange {
+  startDate: string | null
+  dueDate: string | null
+  /** A drop in another phase's lane, or the phase picked with the dates. */
+  phaseId?: string | null
+}
+
+export interface RoadmapViewProps {
+  label: string
+  zoom: Zoom
+  lanes: Lanes
+  window: RoadmapWindow
+  today: string
+  items: readonly WorkItemListItem[]
+  /** The items without dates, or null while they are read. */
+  unscheduled: Section | null
+  phases: readonly PhaseInfo[]
+  specs: ReadonlyMap<string, { name: string }>
+  editable: boolean
+  saving: ReadonlySet<string>
+  onZoom(zoom: Zoom): void
+  onLanes(lanes: Lanes): void
+  /** -1 earlier, 1 later, 0 back to today. */
+  onShift(dir: -1 | 0 | 1): void
+  onSchedule(item: WorkItemListItem, change: ScheduleChange, from: 'chart' | 'unscheduled'): void
+  onLoadMoreUnscheduled(sectionId: string): void
+  /** Opens the phases (create, rename, reorder, dates); absent without the right to change them. */
+  onManagePhases?: () => void
+  /** Tests: the region's size before the browser measures it. */
+  initialRect?: { width: number; height: number }
+}
+
+interface Preview {
+  id: string
+  span: { start: string; end: string }
+  laneId: string
+  source: 'drag' | 'key'
+}
+
+interface Drag {
+  item: WorkItemListItem
+  part: BarPart
+  x0: number
+  y0: number
+  span: { start: string; end: string }
+  laneId: string
+  barY: number
+  moved: boolean
+  pointerId: number
+}
+
+function useDateLabel(): (date: string, kind: 'day' | 'week' | 'month' | 'quarter') => string {
+  const { t, i18n } = useTranslation()
+  // one formatter per kind, kept by format.ts: making one is slow, and the lanes' dates are written on every redraw
+  const lang = i18n.resolvedLanguage || i18n.language
+  const formats = useMemo(
+    () => ({
+      day: dateTimeFormat(lang, { day: 'numeric', timeZone: 'UTC' }),
+      week: dateTimeFormat(lang, { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+      month: dateTimeFormat(lang, { month: 'short', year: 'numeric', timeZone: 'UTC' }),
+    }),
+    [lang],
+  )
+  return useCallback(
+    (date: string, kind: 'day' | 'week' | 'month' | 'quarter') => {
+      const d = new Date(`${date}T00:00:00Z`)
+      if (kind === 'quarter') return t('specs.views.roadmap.quarter', { quarter: Math.floor(d.getUTCMonth() / 3) + 1, year: d.getUTCFullYear() })
+      return formats[kind].format(d)
+    },
+    [t, formats],
+  )
+}
+
+export function RoadmapView(props: RoadmapViewProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { zoom, lanes, window: w, items, phases, editable } = props
+  const px = DAY_PX[zoom]
+  const label = useDateLabel()
+  const layout = useMemo(() => layoutRoadmap(items, { lanes, zoom, window: w, phases, specs: props.specs }), [items, lanes, zoom, w, phases, props.specs])
+  const ticks = useMemo(() => ticksOf(w, zoom, label), [w, zoom, label])
+  const allLines = useMemo(() => dependencyLines(layout.bars), [layout.bars])
+  const todayX = props.today >= w.from && props.today <= w.to ? xOf(props.today, w, zoom) : null
+
+  // ── the part of the chart on screen ─────────────────────────────────────────
+  const region = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLDivElement>(null)
+  // the bars' layer reads the part on screen (see ScrolledBars); a new window or zoom asks it again at once
+  const measure = useRef<(() => void) | null>(null)
+  // a new window opens on today (or on its start)
+  useBeforePaint(() => {
+    const el = region.current
+    if (!el) return
+    el.scrollLeft = Math.max(0, (todayX ?? 0) - Math.max(0, el.clientWidth - LABEL_PX) / 3)
+    measure.current?.()
+    // only when the window or the zoom changes
+  }, [w.from, w.to, zoom])
+
+  // ── drags and key presses ───────────────────────────────────────────────────
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [focused, setFocused] = useState<string | null>(null)
+  const drag = useRef<Drag | null>(null)
+  const dragged = useRef(false)
+  const latest = useRef(props)
+  latest.current = props
+  const boxOf = useCallback((itemId: string) => layout.bars.find((b) => b.item.id === itemId) ?? null, [layout.bars])
+  const laneOfId = (laneId: string) => layout.lanes.find((l) => l.id === laneId) ?? null
+
+  const commit = useCallback(
+    (item: WorkItemListItem, span: { start: string; end: string }, laneId: string, fromLaneId: string) => {
+      const p = latest.current
+      const moveLane = p.lanes === 'phase' && laneId !== fromLaneId
+      const lane = layout.lanes.find((l) => l.id === laneId)
+      p.onSchedule(item, { ...datesOf(item, span), ...(moveLane && lane ? { phaseId: lane.value } : {}) }, 'chart')
+    },
+    [layout.lanes],
+  )
+
+  const onBarPointerDown = useCallback(
+    (item: WorkItemListItem, part: BarPart, e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || latest.current.saving.has(item.id)) return
+      const box = boxOf(item.id)
+      if (!box) return
+      const target = e.currentTarget.closest('[data-roadmap-bar]') as HTMLElement | null
+      target?.setPointerCapture(e.pointerId)
+      drag.current = { item, part, x0: e.clientX, y0: e.clientY, span: { start: box.start, end: box.end }, laneId: box.laneId, barY: box.y, moved: false, pointerId: e.pointerId }
+    },
+    [boxOf],
+  )
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const d = drag.current
+      if (!d || e.pointerId !== d.pointerId) return
+      const dx = e.clientX - d.x0
+      const dy = e.clientY - d.y0
+      if (!d.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return
+      d.moved = true
+      const days = Math.round(dx / px)
+      const lane = latest.current.lanes === 'phase' && d.part === 'both' ? laneAt(layout, d.barY + dy + BAR_PX / 2) : null
+      const laneId = lane ? lane.id : d.laneId
+      setPreview((p) => {
+        const span = movedSpan(d.span, d.part, days)
+        if (p && p.id === d.item.id && p.span.start === span.start && p.span.end === span.end && p.laneId === laneId) return p
+        return { id: d.item.id, span, laneId, source: 'drag' }
+      })
+    }
+    const up = (e: PointerEvent) => {
+      const d = drag.current
+      if (!d || e.pointerId !== d.pointerId) return
+      drag.current = null
+      if (!d.moved) return
+      // swallows the click that ends this drag only: when the pointer is let go off the bar there is no click, and
+      // the next Enter or click must open the dates
+      dragged.current = true
+      setTimeout(() => {
+        dragged.current = false
+      }, 0)
+      const days = Math.round((e.clientX - d.x0) / px)
+      const lane = latest.current.lanes === 'phase' && d.part === 'both' ? laneAt(layout, d.barY + (e.clientY - d.y0) + BAR_PX / 2) : null
+      const laneId = lane ? lane.id : d.laneId
+      const span = movedSpan(d.span, d.part, days)
+      if (span.start !== d.span.start || span.end !== d.span.end || laneId !== d.laneId) commit(d.item, span, laneId, d.laneId)
+      setPreview(null)
+    }
+    const cancel = () => {
+      drag.current = null
+      setPreview(null)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+    }
+  }, [layout, px, commit])
+
+  const keyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const keyMove = useRef<{ item: WorkItemListItem; span: { start: string; end: string }; laneId: string } | null>(null)
+  const settleKeys = useCallback(() => {
+    const k = keyMove.current
+    if (!k) return
+    if (latest.current.saving.has(k.item.id)) {
+      keyTimer.current = setTimeout(settleKeys, 200)
+      return
+    }
+    keyMove.current = null
+    keyTimer.current = null
+    const box = layout.bars.find((b) => b.item.id === k.item.id)
+    if (box && (box.start !== k.span.start || box.end !== k.span.end)) commit(box.item, k.span, k.laneId, k.laneId)
+    setPreview(null)
+  }, [layout.bars, commit])
+  useEffect(() => () => {
+    if (keyTimer.current) clearTimeout(keyTimer.current)
+  }, [])
+  const onKeyMove = useCallback(
+    (item: WorkItemListItem, days: number) => {
+      const box = boxOf(item.id)
+      if (!box) return
+      const from = keyMove.current?.item.id === item.id ? keyMove.current.span : { start: box.start, end: box.end }
+      const span = movedSpan(from, 'both', days)
+      keyMove.current = { item, span, laneId: box.laneId }
+      setPreview({ id: item.id, span, laneId: box.laneId, source: 'key' })
+      if (keyTimer.current) clearTimeout(keyTimer.current)
+      keyTimer.current = setTimeout(settleKeys, KEY_SETTLE_MS)
+    },
+    [boxOf, settleKeys],
+  )
+  // a bar moved with the keys stays in sight
+  useEffect(() => {
+    if (preview?.source !== 'key') return
+    const el = region.current?.querySelector<HTMLElement>(`[data-roadmap-bar="${CSS.escape(items.find((i) => i.id === preview.id)?.key ?? '')}"]`)
+    el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [preview, items])
+
+  // ── dates typed in ──────────────────────────────────────────────────────────
+  const [dialog, setDialog] = useState<{ item: WorkItemListItem; from: 'chart' | 'unscheduled' } | null>(null)
+  const onOpen = useCallback((item: WorkItemListItem) => {
+    if (dragged.current) {
+      dragged.current = false
+      return
+    }
+    setDialog({ item, from: 'chart' })
+  }, [])
+
+  // ── "Unscheduled" dragged onto the chart ────────────────────────────────────
+  const [ghost, setGhost] = useState<{ item: WorkItemListItem; x: number; y: number } | null>(null)
+  const startGhost = (item: WorkItemListItem, e: ReactPointerEvent<HTMLElement>) => {
+    if (!editable || e.button !== 0 || props.saving.has(item.id)) return
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let moving = false
+    const move = (ev: PointerEvent) => {
+      if (!moving && Math.abs(ev.clientX - x0) < 4 && Math.abs(ev.clientY - y0) < 4) return
+      moving = true
+      setGhost({ item, x: ev.clientX, y: ev.clientY })
+    }
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      setGhost(null)
+      if (!moving) return
+      const box = canvas.current?.getBoundingClientRect()
+      const seen = region.current?.getBoundingClientRect()
+      if (!box || !seen || ev.clientX < seen.left + LABEL_PX || ev.clientX > seen.right || ev.clientY < seen.top + AXIS_PX || ev.clientY > seen.bottom) return
+      const x = ev.clientX - box.left
+      const y = ev.clientY - box.top
+      if (x < 0 || x >= layout.width) return
+      const day = dayAt(x, w, zoom)
+      const lane = laneAt(layout, y)
+      latest.current.onSchedule(
+        item,
+        { startDate: day, dueDate: addDays(day, DROPPED_DAYS - 1), ...(latest.current.lanes === 'phase' && lane ? { phaseId: lane.value } : {}) },
+        'unscheduled',
+      )
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  // ── what is drawn ───────────────────────────────────────────────────────────
+  const tiles = useMemo(() => tileBars(layout.bars), [layout.bars])
+  // the bars that must stay drawn: the one with the focus and the one being moved
+  const keepIds = useMemo(() => [focused, preview?.id].filter((x): x is string => !!x), [focused, preview?.id])
+  const placeOf = useCallback(
+    (b: RoadmapBarBox, p: Preview) => {
+      const lane = layout.lanes.find((l) => l.id === p.laneId) ?? null
+      const y = lane && lane.id !== b.laneId ? lane.top + LANE_HEAD_PX + (ROW_PX - BAR_PX) / 2 : b.y
+      return { ...b, start: p.span.start, end: p.span.end, x: xOf(p.span.start, w, zoom), width: (daysBetween(p.span.start, p.span.end) + 1) * px, y }
+    },
+    [layout.lanes, w, zoom, px],
+  )
+  // the tile of the bar being moved, which is the only one redrawn while it moves
+  const previewTile = useMemo(() => {
+    const b = preview ? layout.bars.find((x) => x.item.id === preview.id) : undefined
+    return b ? tileKeyOf(b) : null
+  }, [layout.bars, preview])
+  // the axis, the lanes' names and the chart behind the bars stay as they are while the chart scrolls (only the bars
+  // in view change), so they are made once per layout
+  const axisRow = useMemo(
+    () => (
+      <div className="sticky top-0 z-20 flex border-b border-border bg-background" style={{ height: AXIS_PX }}>
+        <div className="sticky left-0 z-30 shrink-0 border-r border-border bg-background px-2 py-1 text-caption text-foreground/70" style={{ width: LABEL_PX }}>
+          {t(LANE_KEYS[lanes])}
+        </div>
+        <div className="relative shrink-0" style={{ width: layout.width }} aria-hidden="true" data-roadmap-axis="">
+          {ticks.map((tk) => (
+            <span key={tk.date} className={`absolute whitespace-nowrap border-l border-border pl-1 ${tk.major ? 'top-0 text-caption font-medium' : 'bottom-0 text-caption text-foreground/60'}`} style={{ left: tk.x, height: tk.major ? AXIS_PX : AXIS_PX / 2 }}>
+              {tk.label}
+            </span>
+          ))}
+        </div>
+      </div>
+    ),
+    [t, lanes, layout.width, ticks],
+  )
+  const laneColumn = useMemo(
+    () => (
+      <div className="sticky left-0 z-10 shrink-0 border-r border-border bg-background" style={{ width: LABEL_PX, height: layout.height }}>
+        {layout.lanes.map((lane) => (
+          <div key={lane.id} className="absolute w-full border-b border-border px-2 py-1" style={{ top: lane.top, height: lane.height }} data-roadmap-lane={lane.id}>
+            <p className="truncate text-label-sm font-medium">{valueName(t, lanes, lane)}</p>
+            {lane.band && (lane.band.start || lane.band.end) && (
+              <p className="truncate text-caption text-foreground/70" data-phase-dates="">
+                {t('specs.views.roadmap.phaseDates', { from: lane.band.start ? label(lane.band.start, 'week') : '…', to: lane.band.end ? label(lane.band.end, 'week') : '…' })}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+    ),
+    [t, lanes, layout.lanes, layout.height, label],
+  )
+  const backdrop = useMemo(
+    () => (
+      <>
+      {ticks
+        .filter((tk) => tk.major)
+        .map((tk) => (
+          <span key={tk.date} aria-hidden="true" className="absolute top-0 h-full w-px bg-border" style={{ left: tk.x }} />
+        ))}
+      {layout.lanes.map((lane) => {
+        const band = lane.band
+        const from = band?.start ?? band?.end
+        const to = band?.end ?? band?.start
+        const x1 = from ? Math.max(0, xOf(from, w, zoom)) : 0
+        const x2 = to ? Math.min(layout.width, xOf(to, w, zoom) + px) : 0
+        return (
+          <div key={lane.id} aria-hidden="true">
+            <span className="absolute left-0 w-full border-b border-border" style={{ top: lane.top + lane.height - 1 }} />
+            {band && from && to && x2 > x1 && <span className="absolute rounded-sm bg-accent/10" style={{ left: x1, width: x2 - x1, top: lane.top + 2, height: lane.height - 4 }} data-phase-band={lane.id} />}
+          </div>
+        )
+      })}
+      {todayX !== null && (
+        <span className="absolute top-0 z-[1] h-full w-0.5 bg-accent-solid" style={{ left: todayX + px / 2 }} data-roadmap-today-line={props.today}>
+          <span className="sr-only">{t('specs.views.roadmap.today')}</span>
+        </span>
+      )}
+      </>
+    ),
+    [t, ticks, layout.lanes, layout.width, w, zoom, px, todayX, props.today],
+  )
+  const ghostRef = useRef(startGhost)
+  ghostRef.current = startGhost
+  const unscheduledItems = props.unscheduled?.items
+  const unscheduledList = useMemo(
+    () => (
+      <ul className="flex max-h-[60vh] flex-col gap-1.5 overflow-y-auto">
+        {(unscheduledItems ?? []).map((item) => (
+          <li
+            key={item.id}
+            onPointerDown={(e) => ghostRef.current(item, e)}
+            className={`flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2 py-1.5 text-label-sm ${editable ? 'cursor-grab touch-none' : ''}`}
+            data-unscheduled={item.key}
+          >
+            <span className="min-w-0 truncate">
+              <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
+            </span>
+            {editable && (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => setDialog({ item, from: 'unscheduled' })}
+                disabled={props.saving.has(item.id)}
+                aria-label={t('specs.views.roadmap.scheduleLabel', { key: item.key })}
+                className="shrink-0 rounded-sm text-caption underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                data-schedule={item.key}
+              >
+                {t('specs.views.roadmap.schedule')}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    ),
+    [unscheduledItems, editable, props.saving, t],
+  )
+  // a bar's words, made once per item and span (bars come and go as the chart scrolls), again in another language
+  const barLabel = useMemo(() => {
+    const made = new WeakMap<WorkItemListItem, Map<string, string>>()
+    return (item: WorkItemListItem, start: string, end: string) => {
+      let spans = made.get(item)
+      if (!spans) made.set(item, (spans = new Map()))
+      const key = `${start}|${end}`
+      let words = spans.get(key)
+      if (words === undefined) {
+        words = t('specs.views.roadmap.barLabel', { key: item.key, title: item.title ?? '', status: item.status ? t(STATUS_KEYS[item.status]) : '', start, end })
+        spans.set(key, words)
+      }
+      return words
+    }
+  }, [t])
+  const barProps = { editable, saving: props.saving, labelOf: barLabel, placeOf, onPointerDown: onBarPointerDown, onKeyMove, onOpen }
+  const dated = layout.bars.length
+  const height = Math.min(layout.height + AXIS_PX + 2, 640)
+  const unscheduled = props.unscheduled
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3" data-roadmap="">
+      <div className="flex flex-wrap items-center gap-2" data-roadmap-toolbar="">
+        <label className="flex items-center gap-1.5 text-label-sm">
+          {t('specs.views.roadmap.zoom')}
+          <select value={zoom} onChange={(e) => props.onZoom(e.target.value as Zoom)} className="rounded-md border border-border bg-background px-2 py-1 text-label-sm" data-roadmap-zoom="">
+            <option value="week">{t('specs.views.roadmap.zoomWeek')}</option>
+            <option value="month">{t('specs.views.roadmap.zoomMonth')}</option>
+            <option value="quarter">{t('specs.views.roadmap.zoomQuarter')}</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5 text-label-sm">
+          {t('specs.views.roadmap.lanes')}
+          <select value={lanes} onChange={(e) => props.onLanes(e.target.value as Lanes)} className="rounded-md border border-border bg-background px-2 py-1 text-label-sm" data-roadmap-lanes="">
+            <option value="phase">{t('specs.views.lanes.phase')}</option>
+            <option value="assignee">{t('specs.views.lanes.assignee')}</option>
+            <option value="spec">{t('specs.views.lanes.spec')}</option>
+          </select>
+        </label>
+        <div className="flex items-center gap-1" role="group" aria-label={t('specs.views.roadmap.period')}>
+          <SecondaryButton onClick={() => props.onShift(-1)} data-roadmap-earlier="">{t('specs.views.roadmap.earlier')}</SecondaryButton>
+          <SecondaryButton
+            onClick={() => {
+              if (todayX === null) props.onShift(0)
+              else region.current?.scrollTo({ left: Math.max(0, todayX - Math.max(0, region.current.clientWidth - LABEL_PX) / 3) })
+            }}
+            data-roadmap-today=""
+          >
+            {t('specs.views.roadmap.today')}
+          </SecondaryButton>
+          <SecondaryButton onClick={() => props.onShift(1)} data-roadmap-later="">{t('specs.views.roadmap.later')}</SecondaryButton>
+        </div>
+        <span className="text-label-sm text-foreground/70" data-roadmap-range={`${w.from}..${w.to}`}>
+          {t('specs.views.roadmap.range', { from: label(w.from, 'week'), to: label(w.to, 'week') })}
+        </span>
+        {props.onManagePhases && (
+          <SecondaryButton onClick={props.onManagePhases} data-roadmap-phases="">{t('specs.views.phases.manage')}</SecondaryButton>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col gap-3 lg:flex-row">
+        <div
+          ref={region}
+          role="region"
+          aria-label={props.label}
+          tabIndex={0}
+          onFocus={(e) => {
+            const key = (e.target as HTMLElement).closest('[data-roadmap-bar]')?.getAttribute('data-roadmap-bar')
+            setFocused(key ? (items.find((i) => i.key === key)?.id ?? null) : null)
+          }}
+          className="relative min-w-0 flex-1 overflow-auto rounded-md border border-border bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          style={{ height, maxHeight: '70vh' }}
+          data-roadmap-region=""
+        >
+          <div className="relative" style={{ width: LABEL_PX + layout.width }}>
+            {axisRow}
+            <div className="flex">
+              {laneColumn}
+              <div ref={canvas} className="relative shrink-0" style={{ width: layout.width, height: layout.height, contain: 'strict' }} data-roadmap-canvas="">
+                {backdrop}
+                <ScrolledBars
+                  region={region}
+                  measure={measure}
+                  initialRect={props.initialRect}
+                  tiles={tiles}
+                  bars={layout.bars}
+                  lines={allLines}
+                  width={layout.width}
+                  height={layout.height}
+                  keepIds={keepIds}
+                  preview={preview}
+                  previewTile={previewTile}
+                  {...barProps}
+                />
+                {dated === 0 && (
+                  <p className="sticky left-2 top-2 w-fit rounded-md bg-background/90 px-2 py-1 text-label-sm text-foreground/70" style={{ position: 'absolute', top: LANE_HEAD_PX }} data-roadmap-empty="">
+                    {t('specs.views.roadmap.empty')}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+        <aside className="flex w-full shrink-0 flex-col gap-2 lg:w-64" aria-labelledby={`${id}-unscheduled`} data-roadmap-unscheduled="">
+          <h3 id={`${id}-unscheduled`} className="text-label-sm font-semibold">
+            {t('specs.views.roadmap.unscheduled')}{' '}
+            {unscheduled && <span className="font-normal text-foreground/70" data-unscheduled-count={unscheduled.items.length}>{t('specs.views.board.count', { count: unscheduled.complete ? unscheduled.items.length : (unscheduled.count ?? unscheduled.items.length) })}</span>}
+          </h3>
+          {editable && <p className="text-caption text-foreground/70">{t('specs.views.roadmap.unscheduledHint')}</p>}
+          {unscheduledList}
+          {unscheduled && unscheduled.items.length === 0 && unscheduled.complete && <p className="text-caption text-foreground/70" data-unscheduled-empty="">{t('specs.views.roadmap.noneUnscheduled')}</p>}
+          {unscheduled && !unscheduled.complete && <MoreCards section={unscheduled} onLoadMore={props.onLoadMoreUnscheduled} />}
+        </aside>
+      </div>
+      {ghost && (
+        <div className="pointer-events-none fixed z-modal rounded-md border border-accent bg-background px-2 py-1 text-label-sm shadow-elev-2" style={{ left: ghost.x + 8, top: ghost.y + 8 }} aria-hidden="true" data-unscheduled-ghost="">
+          {ghost.item.key}
+        </div>
+      )}
+      {dialog && (
+        <DatesDialog
+          item={dialog.item}
+          phases={phases}
+          onClose={() => setDialog(null)}
+          onSave={(change) => {
+            props.onSchedule(dialog.item, change, dialog.from)
+            setDialog(null)
+          }}
+          editable={editable}
+        />
+      )}
+    </div>
+  )
+}
+
+/** An item's dates (and phase) typed in: the keyboard's way to schedule an item or change its bar. */
+function DatesDialog(props: { item: WorkItemListItem; phases: readonly PhaseInfo[]; editable: boolean; onClose(): void; onSave(change: ScheduleChange): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { item } = props
+  const [start, setStart] = useState(item.startDate ?? '')
+  const [due, setDue] = useState(item.dueDate ?? '')
+  const [phase, setPhase] = useState(item.phaseId ?? NONE)
+  const ok = /^\d{4}-\d{2}-\d{2}$/
+  // both left empty takes the item off the chart, back to "Unscheduled"
+  const valid = (start === '' || ok.test(start)) && (due === '' || ok.test(due)) && (start === '' || due === '' || start <= due)
+  const field = 'rounded-md border border-border bg-background px-3 py-1.5 text-label-sm'
+  return (
+    <SettingsDialog
+      title={t('specs.views.roadmap.datesTitle', { key: item.key })}
+      name="roadmap-dates"
+      onClose={props.onClose}
+      onSubmit={() => {
+        if (!valid || !props.editable) return
+        const phaseId = phase === NONE ? null : phase
+        props.onSave({ startDate: start || null, dueDate: due || null, ...(phaseId !== (item.phaseId ?? null) ? { phaseId } : {}) })
+      }}
+      actions={
+        <>
+          <SecondaryButton onClick={props.onClose}>{t('specs.views.cancel')}</SecondaryButton>
+          {props.editable && <PrimaryButton type="submit" disabled={!valid} data-dates-save="">{t('specs.views.roadmap.saveDates')}</PrimaryButton>}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="break-words text-label-sm">{item.title}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-start`} className="text-label-sm font-medium">{t('specs.workItems.field.startDate')}</label>
+            <input id={`${id}-start`} type="date" value={start} onChange={(e) => setStart(e.target.value)} disabled={!props.editable} className={field} data-dates-start="" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-due`} className="text-label-sm font-medium">{t('specs.workItems.field.dueDate')}</label>
+            <input id={`${id}-due`} type="date" value={due} onChange={(e) => setDue(e.target.value)} disabled={!props.editable} className={field} data-dates-due="" />
+          </div>
+        </div>
+        {start !== '' && due !== '' && start > due && <p className="text-label-sm text-destructive">{t('specs.views.roadmap.datesOrder')}</p>}
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-phase`} className="text-label-sm font-medium">{t('specs.workItems.field.phase')}</label>
+          <select id={`${id}-phase`} value={phase} onChange={(e) => setPhase(e.target.value)} disabled={!props.editable} className={field} data-dates-phase="">
+            <option value={NONE}>{t('specs.views.groups.noPhase')}</option>
+            {props.phases.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    </SettingsDialog>
+  )
+}
+
+const NO_BARS: readonly RoadmapBarBox[] = []
+/** Room (px) around a tile's bars in its box, for a bar's focus ring. */
+const TILE_SLACK = 4
+/** Tiles added to the chart in one frame while it scrolls (a tile holds a few bars). */
+const TILES_PER_FRAME = 3
+
+interface BarTileProps {
+  /** The tile (`column:row`) the bars are in, or none for bars drawn one by one. */
+  tile?: string
+  bars: readonly RoadmapBarBox[]
+  /** The bar being dragged or moved with the keys, when it is in this tile. */
+  preview: Preview | null
+  editable: boolean
+  saving: ReadonlySet<string>
+  labelOf(item: WorkItemListItem, start: string, end: string): string
+  placeOf(bar: RoadmapBarBox, preview: Preview): RoadmapBarBox
+  onPointerDown: RoadmapBarProps['onPointerDown']
+  onKeyMove: RoadmapBarProps['onKeyMove']
+  onOpen: RoadmapBarProps['onOpen']
+}
+
+interface ScrolledBarsProps extends Omit<BarTileProps, 'tile' | 'bars' | 'preview'> {
+  region: RefObject<HTMLDivElement | null>
+  /** Set to a function that reads the part on screen now (after the chart is scrolled by the page). */
+  measure: MutableRefObject<(() => void) | null>
+  initialRect?: { width: number; height: number }
+  tiles: BarTiles
+  bars: readonly RoadmapBarBox[]
+  lines: readonly DependencyLine[]
+  width: number
+  height: number
+  keepIds: readonly string[]
+  preview: Preview | null
+  previewTile: string | null
+}
+
+/**
+ * The bars and dependency lines near the part of the chart on screen. It follows the scroll itself, so a scroll redraws
+ * only this layer, and only when a row or column of tiles comes near (see tileBars); nothing else on the page.
+ */
+const ScrolledBars = memo(function ScrolledBars({ region, measure, initialRect, tiles, bars, lines, width, height, keepIds, preview, previewTile, ...bar }: ScrolledBarsProps) {
+  const [range, setRange] = useState(() => tileRange({ left: 0, top: 0, right: (initialRect?.width ?? 1200) + TILE_W, bottom: (initialRect?.height ?? 600) + TILE_H }))
+  // the middle of the part on screen: the tiles nearest it are drawn first
+  const centre = useRef({ x: 0, y: 0 })
+  const read = useCallback(() => {
+    const el = region.current
+    if (!el) return
+    const w = el.clientWidth - LABEL_PX
+    const h = el.clientHeight - AXIS_PX
+    centre.current = { x: el.scrollLeft + w / 2, y: el.scrollTop + h / 2 }
+    // half a tile around the part on screen, so tiles are drawn before they come into view
+    const next = tileRange({ left: el.scrollLeft - TILE_W / 2, top: el.scrollTop - TILE_H / 2, right: el.scrollLeft + w + TILE_W / 2, bottom: el.scrollTop + h + TILE_H / 2 })
+    setRange((r) => (sameRange(r, next) ? r : next))
+  }, [region])
+  useBeforePaint(() => {
+    measure.current = read
+    return () => {
+      measure.current = null
+    }
+  }, [measure, read])
+  useEffect(() => {
+    const el = region.current
+    if (!el) return
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        read()
+      })
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    read()
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(frame)
+    }
+  }, [region, read])
+
+  const area = useMemo(() => rangeArea(range), [range])
+  // the tiles to draw: those near the view, and the ones holding a bar that must stay
+  const target = useMemo(() => {
+    const keys = tileKeys(tiles, range)
+    for (const id of keepIds) {
+      const b = bars.find((x) => x.item.id === id)
+      const key = b ? tileKeyOf(b) : null
+      if (key !== null && !keys.includes(key)) keys.push(key)
+    }
+    return keys
+  }, [tiles, range, keepIds, bars])
+  // bars drawn one by one: the wide ones near the view, and a wide one that must stay
+  const loose = useMemo(() => {
+    const out = visibleBars(tiles.wide, area, 0)
+    for (const id of keepIds) {
+      const b = tiles.wide.find((x) => x.item.id === id)
+      if (b && !out.includes(b)) out.push(b)
+    }
+    return out
+  }, [tiles, area, keepIds])
+  const shownLines = useMemo(() => {
+    const { left, right, top, bottom } = area
+    return lines.filter((x) => Math.max(x.x1, x.x2) >= left && Math.min(x.x1, x.x2) <= right && Math.max(x.y1, x.y2) >= top && Math.min(x.y1, x.y2) <= bottom)
+  }, [lines, area])
+  return (
+    <>
+      <DependencyLines lines={shownLines} width={width} height={height} />
+      <TileLayer tiles={tiles} target={target} centre={centre} preview={preview} previewTile={previewTile} {...bar} />
+      {loose.length > 0 && <BarTile bars={loose} preview={preview} {...bar} />}
+    </>
+  )
+})
+
+interface TileLayerProps extends Omit<BarTileProps, 'tile' | 'bars' | 'preview'> {
+  tiles: BarTiles
+  /** The tiles to draw. */
+  target: readonly string[]
+  /** The middle of the part on screen. */
+  centre: { readonly current: { x: number; y: number } }
+  preview: Preview | null
+  previewTile: string | null
+}
+
+/**
+ * The tiles drawn: new ones come a few per frame, nearest the middle of the view first, so no frame draws a whole row
+ * of tiles; a new layout (another window, zoom, lanes or items) draws its tiles at once. Its own state, so adding a
+ * tile redraws only this layer.
+ */
+const TileLayer = memo(function TileLayer({ tiles, target, centre, preview, previewTile, ...bar }: TileLayerProps) {
+  const [drawn, setDrawn] = useState(() => ({ tiles, keys: target }))
+  const keys = drawn.tiles === tiles ? drawn.keys : target
+  useEffect(() => {
+    if (drawn.tiles !== tiles) {
+      setDrawn({ tiles, keys: target })
+      return
+    }
+    const want = new Set(target)
+    const have = new Set(drawn.keys)
+    const missing = target.filter((k) => !have.has(k))
+    if (missing.length === 0 && drawn.keys.every((k) => want.has(k))) return
+    const step = requestAnimationFrame(() => {
+      const { x, y } = centre.current
+      const far = (k: string) => {
+        const [c, r] = k.split(':').map(Number) as [number, number]
+        return Math.abs((c + 0.5) * TILE_W - x) + Math.abs((r + 0.5) * TILE_H - y)
+      }
+      // new tiles first; the ones left behind go a few at a time once nothing is missing
+      if (missing.length > 0) {
+        const add = missing.sort((a, b) => far(a) - far(b)).slice(0, TILES_PER_FRAME)
+        setDrawn({ tiles, keys: [...drawn.keys, ...add] })
+        return
+      }
+      const gone = new Set(drawn.keys.filter((k) => !want.has(k)).sort((a, b) => far(b) - far(a)).slice(0, 2 * TILES_PER_FRAME))
+      setDrawn({ tiles, keys: drawn.keys.filter((k) => !gone.has(k)) })
+    })
+    return () => cancelAnimationFrame(step)
+  }, [tiles, target, drawn, centre])
+  return (
+    <>
+      {keys.map((key) => (
+        <BarTile key={key} tile={key} bars={tiles.tiles.get(key) ?? NO_BARS} preview={previewTile === key ? preview : null} {...bar} />
+      ))}
+    </>
+  )
+})
+
+/** The bars of one tile: a tile that stays in view is not redrawn while the chart scrolls. */
+const BarTile = memo(function BarTile(props: BarTileProps) {
+  const [c, r] = props.tile ? (props.tile.split(':').map(Number) as [number, number]) : [0, 0]
+  // a tile's box has room around its bars for a focus ring
+  const left = props.tile ? c * TILE_W - TILE_SLACK : 0
+  const top = props.tile ? r * TILE_H - TILE_SLACK : 0
+  const bars = props.bars.map((b) => {
+    const p = props.preview && props.preview.id === b.item.id ? props.placeOf(b, props.preview) : b
+    return roadmapBar({
+      item: b.item,
+      start: p.start,
+      end: p.end,
+      x: p.x - left,
+      y: p.y - top,
+      width: p.width,
+      label: props.labelOf(b.item, p.start, p.end),
+      editable: props.editable,
+      saving: props.saving.has(b.item.id),
+      moving: p !== b,
+      onPointerDown: props.onPointerDown,
+      onKeyMove: props.onKeyMove,
+      onOpen: props.onOpen,
+    })
+  })
+  if (!props.tile) return <>{bars}</>
+  // a tile is a box of its own for the browser (its bars, at most a tile wide, may reach into the next one): a new
+  // tile is laid out and painted without the others; while a bar of it is dragged it may be drawn outside it
+  return (
+    <div
+      className="absolute"
+      style={{ left, top, width: 2 * TILE_W + 2 * TILE_SLACK, height: TILE_H + BAR_PX + 2 * TILE_SLACK, contain: props.preview ? 'size layout style' : 'strict' }}
+      data-roadmap-tile={props.tile}
+    >
+      {bars}
+    </div>
+  )
+})

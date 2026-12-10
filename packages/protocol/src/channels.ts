@@ -605,6 +605,14 @@ export const RPC_CHANNELS = {
     CANCEL_AGENT_JOB: 'specs:cancelAgentJob',
     // Push: (workspaceId, SpecAgentJobResult) to the connection that asked, when the job's turn ended
     AGENT_JOB_FINISHED: 'specs:agentJobFinished',
+    // Ask the agent (SAG-09), called only by platform-api's specs-agent service on a project's agent runner:
+    // (workspaceId, SpecAgentChatRequest) → SpecAgentChatStart: one turn of a chat in a hidden Explore session kept for
+    // the chat, its text pushed as it comes
+    AGENT_CHAT_SEND: 'specs:agentChatSend',
+    // (workspaceId, chatId) → { stopped }: stop the chat's running turn
+    AGENT_CHAT_CANCEL: 'specs:agentChatCancel',
+    // Push: (workspaceId, SpecAgentChatEvent) to the connection that asked: the turn's text, then done or error
+    AGENT_CHAT_EVENT: 'specs:agentChatEvent',
   },
   // Steering files (E6-1): .nexgile/steering (workspace) and ~/.nexgile-opencode/steering (global)
   steering: {
@@ -1388,6 +1396,37 @@ export const RPC_CHANNELS = {
     CANCEL_SIGN_IN: 'account:cancelSignIn',
     SIGN_OUT: 'account:signOut',
     CHECK_LICENSE: 'account:checkLicense',
+  },
+  /**
+   * Nexgile Cloud on this computer (HND-03, #435): Settings → Account → Nexgile Cloud. The cloud account (one consent
+   * page for `/api` and `/mcp`) and each workspace's `nexgile-specs` source. Local only: the desktop signs in through
+   * its browser and keeps the tokens in its credential store.
+   */
+  cloudSpecs: {
+    GET_STATUS: 'cloudSpecs:getStatus',
+    SIGN_IN: 'cloudSpecs:signIn',
+    CANCEL_SIGN_IN: 'cloudSpecs:cancelSignIn',
+    SIGN_OUT: 'cloudSpecs:signOut',
+    SIGN_OUT_ACCOUNT: 'cloudSpecs:signOutAccount',
+    SET_ADDRESS: 'cloudSpecs:setAddress',
+    /** Push: a workspace's cloud status changed (signed in or out, or the account was refused) */
+    CHANGED: 'cloudSpecs:changed',
+  },
+  /**
+   * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's
+   * `nexgile-specs` source, and runs of them on this computer. Local only: the web app has its own work item pages.
+   */
+  workItems: {
+    LIST: 'workItems:list',
+    GET: 'workItems:get',
+    SET_STATUS: 'workItems:setStatus',
+    START_THREAD: 'workItems:startThread',
+    START_SPEC_TASK: 'workItems:startSpecTask',
+    LOCAL_TARGETS: 'workItems:localTargets',
+    /** Send again what waits for an item: its outbox entries and a comment shown as Not sent */
+    RETRY: 'workItems:retry',
+    /** Push: an item changed (its key), or the list (null) */
+    CHANGED: 'workItems:changed',
   },
   /**
    * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync, and whether each

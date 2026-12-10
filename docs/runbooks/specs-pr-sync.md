@@ -1,3 +1,8 @@
+---
+owner: SPC-12
+last_reviewed: 2026-12-03
+alerts: [SpecsPrSyncDeliveriesLost, SpecsPrSyncGraphqlErrors, SpecsPrSyncJobsDead]
+---
 # Pull requests not following their work items
 
 Status: Proposed with SPC-12 (#421). Alerts: `SpecsPrSyncDeliveriesLost`, `SpecsPrSyncGraphqlErrors` and

@@ -6,7 +6,10 @@
  * - a workspace with one GitLab and one GitHub repository gets two entries, each listing only that workspace's
  *   repositories on its host; one with GitHub repositories only gets no GitLab entry; each delivery is audited
  *   `git.token.issued` with the provider (and the host for GitLab) and counted in `git_credentials_issued_total`;
- * - a connection whose token is invalid, expired or past `token_expires_at` answers 409 `credential_invalid`;
+ * - a connection whose token is invalid, expired or past `token_expires_at` is listed in `unavailable` with PLT-06's
+ *   message, and the other entries (GitHub's) are still handed out (RUN-19);
+ * - `register` names GitLab subgroup projects with their provider, at `/data/workspace/<path>`, or under their host when
+ *   that folder would clash with a GitHub repository's (RUN-19);
  * - a subset of repositories names only its connections; another workspace's GitLab repository is 403;
  * - the runner's egress allow-list (PLT-07's `registerWorkspaceEgressHosts`) holds the hosts of the workspace's
  *   GitLab and generic connections and no other organisation's;
@@ -119,7 +122,7 @@ interface Connection {
 }
 
 /** A GitLab (or generic) connection of the organisation with its token encrypted as the create route stores it. */
-async function connection(orgId: string, o: { provider?: 'gitlab' | 'generic'; host?: string; repos?: number; state?: 'valid' | 'invalid' | 'expired'; expiresAt?: Date | null } = {}): Promise<Connection> {
+async function connection(orgId: string, o: { provider?: 'gitlab' | 'generic'; host?: string; repos?: number; state?: 'valid' | 'invalid' | 'expired'; expiresAt?: Date | null; names?: string[] } = {}): Promise<Connection> {
   const k = ++n
   const id = Bun.randomUUIDv7()
   const provider = o.provider ?? 'gitlab'
@@ -147,9 +150,9 @@ async function connection(orgId: string, o: { provider?: 'gitlab' | 'generic'; h
     })
   })
   if (o.state && o.state !== 'valid') await w.t.admin`update git_token_credentials set state = ${o.state} where installation_id = ${id}`
-  for (let i = 0; i < (o.repos ?? 1); i++) {
+  for (let i = 0; i < (o.names?.length ?? o.repos ?? 1); i++) {
     const repoId = Bun.randomUUIDv7()
-    const fullName = `team-${k}/repo-${i}`
+    const fullName = o.names?.[i] ?? `team-${k}/repo-${i}`
     await w.t.admin`
       insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
       values (${repoId}, ${orgId}, ${id}, ${provider}, ${`${700 + i}@${id}`}, ${fullName}, 'main', true, ${`https://${host}/${fullName}`}, ${`https://${host}/${fullName}.git`}, ${now})`
@@ -206,7 +209,8 @@ describe('git-credentials with GitLab and generic connections', () => {
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
     const byProvider: Record<string, any> = Object.fromEntries((res.body.credentials as Array<{ provider: string }>).map((x) => [x.provider, x]))
     expect(Object.keys(byProvider).sort()).toEqual(['github', 'gitlab'])
-    expect(byProvider.gitlab).toEqual({ provider: 'gitlab', host: c.host, username: 'nexgile', token: c.token, expiresAt: c.expiresAt!.toISOString(), repositories: [c.names[0]] })
+    expect(byProvider.gitlab).toEqual({ provider: 'gitlab', host: c.host, username: 'nexgile', token: c.token, expiresAt: c.expiresAt!.toISOString(), repositories: [c.names[0]], baseUrl: `https://${c.host}`, scopes: ['read_api', 'read_repository', 'write_repository'] })
+    expect(res.body.unavailable).toBeUndefined()
     expect(byProvider.github.repositories).toEqual([g.names[0]])
     handedOut.add(c.token)
     handedOut.add(byProvider.github.token)
@@ -248,15 +252,55 @@ describe('git-credentials with GitLab and generic connections', () => {
     expect((await rc('git-credentials', r.session, { repositoryIds: [other.repoIds[0]!] })).status).toBe(403)
   })
 
-  test('an invalid, expired or past-expiry token answers 409 credential_invalid; nothing is handed out or audited', async () => {
+  test('an invalid, expired or past-expiry token is listed as unavailable with its message; nothing of it is handed out or audited', async () => {
     for (const o of [{ state: 'invalid' as const }, { state: 'expired' as const }, { expiresAt: new Date(w.clock.now - 1000) }]) {
       const c = await connection(A(), o)
       const r = await running(A(), [c.repoIds[0]!])
       const res = await rc('git-credentials', r.session)
-      expect([res.status, res.body.error?.code, res.body.error?.details?.reason]).toEqual([409, 'conflict', 'credential_invalid'])
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual({
+        credentials: [],
+        unavailable: [{ provider: 'gitlab', host: c.host, repositories: [c.names[0]], reason: 'credential_invalid', message: `The access token of the Git connection to ${c.host} is not valid: an owner or admin must replace it.` }],
+      })
       expect(res.text).not.toContain(c.token)
       expect(await issued(A(), r.instanceId)).toEqual([])
     }
+  })
+
+  test("an invalid GitLab token beside GitHub and a valid connection: GitHub's and the valid one's entries are still handed out (RUN-19)", async () => {
+    const g = await githubRepos(A())
+    const bad = await connection(A(), { state: 'invalid' })
+    const good = await connection(A())
+    const r = await running(A(), [g.ids[0]!, bad.repoIds[0]!, good.repoIds[0]!])
+    const res = await rc('git-credentials', r.session)
+    expect(res.status).toBe(200)
+    expect((res.body.credentials as Array<{ provider: string; host: string }>).map((x) => `${x.provider} ${x.host}`).sort()).toEqual([`github ${new URL(gh.webUrl).host}`, `gitlab ${good.host}`].sort())
+    expect(res.body.unavailable).toMatchObject([{ host: bad.host, repositories: [bad.names[0]], reason: 'credential_invalid' }])
+    expect(res.text).not.toContain(bad.token)
+    for (const x of res.body.credentials as Array<{ token: string }>) handedOut.add(x.token)
+    expect((await issued(A(), r.instanceId)).map((a) => a.provider).sort()).toEqual(['github', 'gitlab'])
+  })
+
+  test('register names GitLab subgroup projects with their provider; a folder that clashes with a GitHub repository goes under the host (RUN-19)', async () => {
+    const g = await githubRepos(A())
+    const [ghOwner, ghName] = g.names[0]!.split('/') as [string, string]
+    const c = await connection(A(), { names: ['acme/platform/api', `${ghOwner}/${ghName}/tools`, `${ghOwner}/${ghName}`] })
+    const r = await running(A(), [g.ids[0]!, ...c.repoIds])
+    const ws = await app.request('/internal/v1/runner/workspace', { listener: 'internal', method: 'GET', headers: { authorization: `Bearer ${r.session}` } })
+    expect(ws.status).toBe(200)
+    const repos = ((await ws.json()) as { repositories: Array<{ provider?: string; fullName: string; mountPath: string }> }).repositories
+    expect(repos.map((x) => [x.provider ?? null, x.fullName, x.mountPath])).toEqual([
+      [null, g.names[0], `/data/workspace/${g.names[0]}`],
+      ['gitlab', 'acme/platform/api', '/data/workspace/acme/platform/api'],
+      ['gitlab', `${ghOwner}/${ghName}/tools`, `/data/workspace/${c.host}/${ghOwner}/${ghName}/tools`],
+      // under the host it would hold the project above (a generic server can have both): the next free host folder
+      ['gitlab', `${ghOwner}/${ghName}`, `/data/workspace/${c.host}_2/${ghOwner}/${ghName}`],
+    ])
+    expect(new Set(repos.map((x) => x.mountPath.toLowerCase())).size).toBe(repos.length)
+    const creds = await rc('git-credentials', r.session)
+    const gitlab = (creds.body.credentials as Array<{ provider: string; repositories: string[]; token: string }>).find((x) => x.provider === 'gitlab')!
+    expect(gitlab.repositories).toEqual([...c.names].sort())
+    for (const x of creds.body.credentials as Array<{ token: string }>) handedOut.add(x.token)
   })
 
   test("the runner's egress allow-list holds its workspace's GitLab and generic hosts, not another workspace's or organisation's", async () => {

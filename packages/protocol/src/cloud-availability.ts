@@ -6,7 +6,9 @@
  * - the cloud runner enforces it on every call (`apps/cloud-runner/src/channel-guard.ts`);
  * - the web app reads it to hide or replace what is not offered (WEB-02, FND-03's capability values);
  * - platform-api's gateway refuses early with the same table (PLT-08), never with a list of its own;
- * - `docs/cloud-features.md` is generated from it (`bun run scripts/cloud-availability/render-docs.ts`).
+ * - `docs/cloud-features.md` is generated from it (`bun run scripts/cloud-availability/render-docs.ts`);
+ * - so is the help page `cloud-differences.md`, what Cloud does not do yet (`render-docs.ts --user`, OPS-09), with the
+ *   words for people in `scripts/cloud-availability/user-differences.ts`.
  *
  * Every channel of `RPC_CHANNELS` has exactly one entry, written out by name (no prefix rules), so a
  * reviewer sees each decision. `packages/protocol/src/__tests__/cloud-availability.test.ts`
@@ -583,6 +585,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'specs:runAgentJob': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-01: one hidden Explore turn that drafts or refines a spec document, from platform-api\'s specs-agent service on the project\'s agent workspace. Its working folder only inside the checkouts folder (runner override).' },
   'specs:cancelAgentJob': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-01: stops a running agent job\'s turn, from platform-api\'s specs-agent service (runner only).' },
   'specs:agentJobFinished': { host: 'runner', status: 'available', callers: 'platform', kind: 'push', note: 'SAG-01: the agent job\'s answer, pushed only to the specs-agent connection that started it (runner only).' },
+  'specs:agentChatSend': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-09: one Ask the agent turn in a hidden Explore session kept for the chat, read tools only, from platform-api\'s specs-agent service on the project\'s agent workspace. Its working folder only inside the checkouts folder (runner override).' },
+  'specs:agentChatCancel': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-09: stops a chat\'s running turn, from platform-api\'s specs-agent service (runner only).' },
+  'specs:agentChatEvent': { host: 'runner', status: 'available', callers: 'platform', kind: 'push', note: 'SAG-09: an Ask the agent turn\'s text, then its end, pushed only to the specs-agent connection that started it (runner only).' },
 
   // steering (6): Steering documents.
   'steering:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
@@ -825,13 +830,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sourceControl:generateCommitMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // prWatch (9): Pull request watching.
-  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A branch on a GitLab connection shows its merge request, read with GitLab\'s API (RUN-19).' },
   'prWatch:unsubscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:refresh': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. None for a GitLab merge request: its details are on the thread\'s card (RUN-19).' },
+  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A GitLab merge request is refused: it is watched from its branch only (RUN-19).' },
   'prWatch:unbind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Refused for a GitLab merge request: Merge when ready on the thread\'s card merges it (RUN-19).' },
   'prWatch:setAutoFix': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
@@ -1193,6 +1198,25 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'account:cancelSignIn': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:signOut': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:checkLicense': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
+
+  // cloudSpecs (7): Nexgile Cloud's sign-in on the desktop (HND-03).
+  'cloudSpecs:getStatus': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:signIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:cancelSignIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:signOut': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:signOutAccount': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:setAddress': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+
+  // workItems (8): Work items on the desktop (HND-03).
+  'workItems:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:get': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:setStatus': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:startThread': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:startSpecTask': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:localTargets': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:retry': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
 
   // cloudWorkspace (9): The cloud workspace's connected repositories (RUN-03), their trust (RUN-05), its AI provider policy (RUN-11), its egress check and its source list (WEB-16).
   'cloud-workspace:get-status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: each connected repository\'s checkout state, its trust and when the GitHub token expires.' },

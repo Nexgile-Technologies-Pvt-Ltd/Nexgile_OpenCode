@@ -288,6 +288,45 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
+  'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
+  'automations.paused': (data, ctx) => {
+    const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
+    const subject: Msg = { key: `${P}.automations.paused.subject`, params: { projectKey: data.projectKey } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.automations.paused.${data.reason}.${ctx.detail === 'full' ? 'body' : 'bodyMinimal'}`, params }],
+      action: { label: { key: `${P}.automations.action` }, href: automationPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
+}
+
+/** An automation's page, `/o/<slug>/specs/<KEY>/automations/<id>` (SAG-04's link for `automations.*`). */
+export function automationPath(ctx: RenderContext, data: { projectKey: string; automationId: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/automations/${enc(data.automationId)}`
+}
+
+/**
+ * SAG-04: someone asks the recipient to run an automation as themselves, or to agree to wider restrictions for one they
+ * run: who asked, the automation's name (left out when the organisation keeps emails minimal) and the link to its page,
+ * where Take over is. Never the prompt, body template or URL.
+ */
+function runAsEmail(data: NotificationPayload<'automations.run_as_requested'>, ctx: RenderContext): EmailBody {
+  const requesterName = data.requestedByName ?? String(ctx.t(`${P}.automations.someone`))
+  const base = `${P}.automations.run_as_requested.${data.reason}`
+  const subject: Msg = { key: `${base}.subject`, params: { requesterName } }
+  const body: Msg =
+    ctx.detail === 'full'
+      ? { key: `${base}.body`, params: { requesterName, automationName: data.automationName, projectKey: data.projectKey } }
+      : { key: `${base}.bodyMinimal`, params: { requesterName, projectKey: data.projectKey } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [body, { key: `${P}.automations.run_as_requested.takeOver` }],
+    action: { label: { key: `${P}.automations.action` }, href: automationPath(ctx, data) },
+    reason: reason(ctx),
+  }
 }
 
 /** A work item's page, `/o/<slug>/specs/<KEY>/items/<itemKey>` (WEB-15's link for `specs.work_item.*`, SPC-16 step 9). */

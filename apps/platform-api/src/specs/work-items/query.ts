@@ -142,6 +142,7 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
     } else if (f.due.startsWith('before:')) and(tx.fragment`w.due_date < ${f.due.slice(7)}::date`)
     else and(tx.fragment`w.due_date > ${f.due.slice(6)}::date`)
   }
+  if (f.dated !== undefined) and(tx.fragment`${f.dated} = (w.start_date is not null or w.due_date is not null)`)
   if (f.dates) {
     const [from, to] = f.dates.split('..') as [string, string]
     and(tx.fragment`(coalesce(w.start_date, w.due_date) <= ${to}::date and coalesce(w.due_date, w.start_date) >= ${from}::date)`)

@@ -210,6 +210,8 @@ export interface CreateOptions {
   source?: WorkItemEventSource
   /** The key the line's `_Item:` held when it belonged to another item (history: "copied from NEX-12"). */
   copiedFrom?: string
+  /** The `created` history row's source reference (SAG-09: `agent-chat:<chatId>`, an item made from Ask the agent). */
+  sourceRef?: string
 }
 
 /**
@@ -273,7 +275,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (k === 'description') return (['purpose', 'acceptance', 'outOfScope'] as const).filter((s) => d[s] !== undefined)
     return [k as WorkItemField]
   })
-  await writeEvents(tx, row, source, actor.userId, [{ field: 'created', old: null, new: { key: keyOf(row), title: row.title, status: row.status } }], at)
+  await writeEvents(tx, row, source, actor.userId, [{ field: 'created', old: null, new: { key: keyOf(row), title: row.title, status: row.status } }], at, opts.sourceRef ?? null)
   if (opts.copiedFrom) await writeEvents(tx, row, source, actor.userId, [{ field: 'copiedFrom', old: opts.copiedFrom, new: keyOf(row) }], at)
   await recordItem(tx, c, 'specs.work_item.created', row, { source, userId: actor.userId, actor: source === actor.source ? actor : undefined }, fields, { to: status })
   // an item of a spec made on the record gets its task line (sync.ts writes it after this commits)

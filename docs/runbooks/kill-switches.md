@@ -1,3 +1,8 @@
+---
+owner: OPS-16
+last_reviewed: 2026-12-03
+alerts: [KillSwitchChanged, FlagRulesUnreadable]
+---
 # Kill switches
 
 Status: Draft (OPS-16, #494). Alerts: `KillSwitchChanged` and `FlagRulesUnreadable` (ticket), in
@@ -205,11 +210,28 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   10 seconds, and agents' suggestions are refused. Suggestions already made stay for people to accept or reject.
   **Keeps working**: editing specs by hand, and suggestions from people.
   For `specs.run_in_cloud`: Run in cloud (`POST /api/v1/orgs/<org>/work-items/<key>/cloud-runs`) answers 403
-  `feature_disabled`, and a queued run ends `refused` / `feature_disabled` without reaching a runner. Running threads
+  `feature_disabled`, `startCloudTask` refuses with `feature_disabled` (SAG-04 skips that run), and a queued run ends
+  `refused` / `feature_disabled` without reaching a runner. Running threads
   keep running (they are people's work) and their changes still move the items; a person stops them with Stop on the
   run ([handoff-cloud-runs.md](handoff-cloud-runs.md#mitigations)). **Keeps working**: reading runs, Stop, and work
   items by hand.
+  For `specs.automations`: create, turn on and Run now answer 403 `feature_disabled`; every new run is skipped
+  `feature_disabled`, and queued and running runs are canceled with their agent jobs canceled and cloud runs stopped
+  within a minute; nothing missed is replayed when it is back on. `AUTOMATIONS_DISABLED=true` in platform-api's
+  environment does the same without the database. **Keeps working**: reading automations and their runs, editing,
+  turning off and deleting them ([specs-automations.md](specs-automations.md#the-switch)).
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+
+### specs.agent_chat
+
+- **When**: Ask the agent (SAG-09) misbehaves, answers with text it should not, or costs too much.
+- **What people see**: starting a chat and sending a message answer 403 `feature_disabled` ("Ask the agent is turned
+  off for now"); an answer still streaming ends `canceled` within 30 seconds. **Keeps working**: reading chats,
+  Suggest this change and Create on answers already given (each checks the person's own permission), and Delete chat.
+  `specs.mcp` off leaves the chat on, but its answers come from the documents in the prompt only ("tools were not
+  reachable"); `specs.agent_drafting` off refuses Suggest this change, since those suggestions have source `agent`.
+- **Command and back on**: `kill specs.agent_chat`, then `set specs.agent_chat --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md).
 
 ### specs.pr_sync
 
@@ -225,11 +247,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.repo_sync
 
-- **When**: the repository export, import and apply (SPC-13) hammer GitHub or write wrong data.
+- **When**: the repository export, import and apply (SPC-13), or the code link checks and path picker (SPC-09), hammer
+  GitHub or write wrong data.
 - **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
-  `feature_disabled` before it calls GitHub. **Keeps working**: downloads (a document's Markdown and the spec and
-  project zips), reading an import's preview, and everything else in Specs.
-- **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`.
+  `feature_disabled` before it calls GitHub. "Check again" and the path search answer 403 `feature_disabled`, a queued
+  link check does nothing, and documents' links keep their last status with checks shown as paused. **Keeps working**:
+  downloads (a document's Markdown and the spec and project zips), reading an import's preview, reading links and
+  backlinks, and everything else in Specs.
+- **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`; the next change to a
+  document, or "Check again", checks its links again. Runbook for link checks:
+  [specs-link-checks.md](specs-link-checks.md).
 
 ### specs.code_index
 
@@ -243,12 +270,47 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
   brings each index up to date. Runbook: [code-index.md](code-index.md).
 
+### specs.drift_checks
+
+- **When**: drift checks on pull requests (SAG-06) misbehave: check runs pile up or say wrong things, GitHub writes
+  fail in bulk, the agent part costs too much, or what reaches GitHub has to stop at once.
+- **What people see**: a new pull request event creates no check run (no "Nexgile drift check" on GitHub), and a check
+  already queued completes `neutral` with "Drift checks are turned off for now" without its agent job. **Keeps
+  working**: the project's drift settings and its "Drift checks" list, suggestions already made (a person still
+  accepts or rejects them), and SPC-12's pull request links. `specs.agent_drafting` off stops the agent part only:
+  checks complete `neutral` with `feature_disabled`.
+- **Command and back on**: `kill specs.drift_checks`, then `set specs.drift_checks --enabled true`; the next pull
+  request event (or **Re-run** on GitHub) checks again. Runbook: [specs-drift-checks.md](specs-drift-checks.md).
+
+### specs.knowledge
+
+- **When**: project knowledge (SAG-02) misbehaves: the converter endangers the service, files show up in search that
+  should not, or a leak of file text is suspected.
+- **What people see**: adding a file or a note and Retry answer 403 `feature_disabled` ("This feature is turned off
+  for now."); files waiting for conversion stay Processing (the ingest job looks again every 10 minutes and logs
+  `knowledge.ingest_waiting`). **Keeps working**: the file lists, search over the files already ready, downloads,
+  renaming, moving and deleting, so people can still remove a file; deleted files are still purged.
+- **Command and back on**: `kill specs.knowledge`, then `set specs.knowledge --enabled true`; waiting files are
+  converted at the job's next look, within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md).
+
+### specs.feedback_form
+
+- **When**: a public feedback form (SAG-05) draws a spam wave that rotating its link does not stop, the form routes
+  misbehave, or every public form has to close at once.
+- **What people see**: both public form routes (`GET` and `POST /api/v1/orgs/:orgId/feedback-forms/:token`) answer 403
+  `feature_disabled`, and the form page says "This form is closed for now". **Keeps working**: feedback from members in
+  the app, from the API (`feedback:write` tokens) and from MCP (`submit_feedback`), the inbox, triage, themes and the
+  form settings (a form can still be turned off or its link rotated).
+- **Command and back on**: `kill specs.feedback_form`, then `set specs.feedback_form --enabled true`; the forms that
+  are on take posts again at once. Runbook: [specs-feedback.md](specs-feedback.md).
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in
   trouble; email (PLT-12) is going out wrong or the provider is failing.
 - **What people see**: new uploads answer 403 `feature_disabled` (in the web app, a file over the message limit cannot
-  be added to a workspace; smaller files still go through the workspace connection); email stays in the outbox
+  be added to a workspace; smaller files still go through the workspace connection; spec attachments (SPC-17) and
+  files of feedback items (SAG-05) cannot be added); email stays in the outbox
   (mandatory emails too) and goes out when the switch is back on. **Keeps working**: downloads, including large
   workspace files (`file_transfers` downloads are not gated); everything that does not send email.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.

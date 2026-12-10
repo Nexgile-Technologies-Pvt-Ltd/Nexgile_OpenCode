@@ -74,6 +74,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | Variable | Default | Rules |
 |---|---|---|
 | `NEXGILE_ENV` | `development` | `development`, `test`, `staging` or `production` |
+| `NEXGILE_CLOUD` | unset; required in `staging` and `production` | The cloud the deployment runs on (PLT-19, D2): `aws`, `gcp`, `azure`, `oci`, or `local` (development and test only). It only fills the defaults of the table below ([Cloud defaults](#cloud-defaults)); a setting that is set always wins. Shown as `cloud` in the startup line |
 | `NEXGILE_VERSION` | `dev` | 1–100 of `A–Z a–z 0–9 . _ + -`; shown by `/healthz` and in every log line |
 | `PLATFORM_ROLE` | `api,worker` | `api`, `worker` or both, comma-separated. `api` serves the route table; `worker` runs background jobs. A worker-only process still serves `/healthz`, `/readyz` and `/metrics` |
 | `PLATFORM_HOST` | `127.0.0.1` | Public listener address (`0.0.0.0` in the image) |
@@ -116,7 +117,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_STAFF_EMAIL_DOMAINS` | unset (none) | Comma-separated domains of the company's own email addresses. The launch status (OPS-10, `GET /internal/v1/ops/launch-status`) does not count an organisation whose owners all have such an email, or a person with such an email, as external ([../launch/checklist.md](../launch/checklist.md)) |
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
 | `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation on the `default` plan (`members.max`; [usage-and-quotas.md](usage-and-quotas.md)) |
-| `PLATFORM_KEY_PROVIDER` | `local` | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until D2 chooses a cloud KMS; any other value stops startup |
+| `PLATFORM_KEY_PROVIDER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); `local` without it | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until PLT-20 #569 adds the cloud ones; any other value stops startup, and so does a cloud's default until it exists (set `local` explicitly until then) |
 | `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required | Base64 of 32 random bytes (`openssl rand -base64 32`); wraps every organisation key and signing key. Missing: `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`; there is no built-in development key. A secret: never logged (`master_kek_id` in the startup line is the first 8 hex characters of its SHA-256) |
 | `PLATFORM_MASTER_KEYS_PREVIOUS` (or `PLATFORM_MASTER_KEYS_PREVIOUS_FILE`) | empty | Comma-separated base64 keys used only to unwrap, during a master key rotation (`previous_master_kek_ids` in the startup line). Startup stops with `master_key_unknown` when rows use a key that is in neither variable |
 | `PLATFORM_ALLOW_LOCAL_KEYS` | unset | `production` only: the `local` provider is refused unless this is on (`1`, `true`, `yes`, `on`), set deliberately until a KMS adapter exists |
@@ -141,7 +142,8 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `MCP_CALLS_PER_HOUR_PER_GRANT` | `600` | Tool calls of one OAuth grant in an hour |
 | `MCP_WRITES_PER_HOUR_PER_GRANT` | `60` | Write tool calls of one OAuth grant in an hour; at most `MCP_CALLS_PER_HOUR_PER_GRANT` |
 | `MCP_CALLS_PER_HOUR_PER_USER` | `1200` | Requests of one person to `/mcp` in an hour, across clients |
-| `RUNNER_PROVIDER` | `docker` in `development`, `fake` in `test`; unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07, [workspaces-and-runners.md](workspaces-and-runners.md)): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
+| `RUNNER_PROVIDER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); without it `docker` in `development`, `fake` in `test`, unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07, [workspaces-and-runners.md](workspaces-and-runners.md)): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
+| `RUNNER_K8S_RUNTIME_CLASS` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); unset otherwise | The Kubernetes runtime class of runner pods (a microVM per pod), for OPS-11's `kubernetes` provider; a Kubernetes name (lower-case letters, digits and `-`, at most 63). Shown as `runner_runtime_class` |
 | `RUNNER_IMAGE` | `nexgile/cloud-runner:dev` | The runner image while the `runner_image` platform setting is absent. An image reference (`registry/name:tag` or `name@sha256:<64 hex>`); pinned by digest in `staging` and `production` once a provider is set |
 | `RUNNER_START_TIMEOUT_SECONDS` | `120` | 1–3600; a start not ready by then ends `failed` (`start_timeout`, or `provider_error` when provider calls kept failing) |
 | `RUNNER_TLS_CA_FILE` | unset | A PEM file of the authority that signs the runners' RPC certificates (OPS-11). PLT-15's `callRunner` checks a `wss://` runner endpoint against it, else against the system's authorities; the check is never turned off. Read at startup, relative to the folder platform-api runs from; a file that cannot be read or holds no `BEGIN CERTIFICATE` block stops startup. Unset in development and test (the Docker provider gives `ws://`). The startup line shows only `runner_tls_ca_file_set` |
@@ -184,15 +186,24 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
 | `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
 | `SPECS_MAX_PENDING_SUGGESTIONS` | `500` | 1–500 pending suggestions in one document (SPC-04); one more answers 422 `limit_reached` (`details.limit: 'pending_suggestions'`) |
-| `OBJECT_STORAGE_DRIVER` | `s3`; `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `fs` or `memory`. `staging` and `production` accept only `s3`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
-| `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default) | The S3 endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
+| `OBJECT_STORAGE_DRIVER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); without it `s3`, `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `gcs` (Google Cloud Storage with workload identity, PLT-19), `azure-blob` (Azure Blob Storage with Entra Workload ID, PLT-19), `fs` or `memory`. `staging` and `production` accept `s3`, `gcs` and `azure-blob`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
+| `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default; `https://storage.googleapis.com` for `gcs`, `https://<account>.blob.core.windows.net` for `azure-blob`) | The endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
 | `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `OBJECT_STORAGE_ENDPOINT` | The endpoint in signed URLs, reachable from browsers. https outside `development` and `test` |
-| `OBJECT_STORAGE_REGION` | `us-east-1` | The signing region |
-| `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET` | `nexgile-dev-objects`, `nexgile-dev-exports` (`nexgile-test-objects`, `nexgile-test-exports` in `test`) | The two buckets: lasting objects (versioned) and short-lived ones. S3 bucket names; not the same bucket. The test names keep the local database password (`nexgile-dev`) out of test output |
-| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` (or `_FILE`) | unset (the provider's default credentials) | Static keys; both or neither. Never logged (`object_storage_access` in the startup line: `static` or `provider_default`) |
+| `OBJECT_STORAGE_REGION` | `us-east-1` | The signing region (`s3`) |
+| `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET` | `nexgile-dev-objects`, `nexgile-dev-exports` (`nexgile-test-objects`, `nexgile-test-exports` in `test`) | The two buckets (containers with `azure-blob`): lasting objects (versioned) and short-lived ones. Not the same bucket. The test names keep the local database password (`nexgile-dev`) out of test output |
+| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` (or `_FILE`) | unset (the provider's default credentials) | Static keys; both or neither, and neither with `gcs` or `azure-blob` (no account key). Never logged (`object_storage_access` in the startup line: `static`, `provider_default`, or `workload_identity` with `gcs` and `azure-blob`) |
 | `OBJECT_STORAGE_FORCE_PATH_STYLE` | `true` when an endpoint is set | Path-style URLs (`<endpoint>/<bucket>/<key>`) |
 | `OBJECT_STORAGE_FS_DIR` | `./.data/objects` | The `fs` driver's folder, relative to the folder platform-api runs in (`apps/platform-api`, ignored by git) |
-| `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where every delete of the sweep and of OPS-07's deletion hooks is repeated with every version ([object-storage.md](object-storage.md), "The replica") |
+| `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where every delete of the sweep and of OPS-07's deletion hooks is repeated with every version ([object-storage.md](object-storage.md), "The replica"). `s3` only: `gcs` refuses it (a dual-region bucket keeps the second copy), and so does `azure-blob` (geo-redundant storage) |
+| `OBJECT_STORAGE_GCS_SERVICE_ACCOUNT` | the metadata server's default account | `gcs` only (PLT-19): the service account that signs URLs through IAM `signBlob` ([object-storage.md](object-storage.md), "The `gcs` driver") |
+| `OBJECT_STORAGE_GCS_IAM_ENDPOINT` | `https://iamcredentials.googleapis.com` | `gcs` only: where `signBlob` is called (a Private Service Connect endpoint, or a stand-in in development). https outside `development` and `test` |
+| `GCE_METADATA_HOST` | `metadata.google.internal` | `gcs` only: where the GKE metadata server is (`host` or `host:port`, Google's own variable). Tests point it at a stand-in |
+| `OBJECT_STORAGE_AZURE_ACCOUNT` | unset; required by `azure-blob` | `azure-blob` only (PLT-19): the storage account (3 to 24 lower-case letters and digits) ([object-storage.md](object-storage.md), "The `azure-blob` driver"). Another driver refuses every `OBJECT_STORAGE_AZURE_*` setting |
+| `OBJECT_STORAGE_AZURE_RESOURCE_ID` | unset | `azure-blob` only: the account's Azure Resource Manager id (`/subscriptions/…/resourceGroups/…/providers/Microsoft.Storage/storageAccounts/<account>`), which `storage.ts check` reads the account's settings through; it must name `OBJECT_STORAGE_AZURE_ACCOUNT`. Without it the check reports an error for each container, naming the setting |
+| `OBJECT_STORAGE_AZURE_ARM_ENDPOINT` | `https://management.azure.com` | `azure-blob` only: Azure Resource Manager (another cloud's, or a stand-in in development). https outside `development` and `test` |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_FEDERATED_TOKEN_FILE` | unset; required by `azure-blob` | Entra Workload ID's own variables, which AKS sets in a pod labelled `azure.workload.identity/use=true`: the tenant, the managed identity's client id (GUIDs) and the projected service account token, read again for each new Entra token. Never logged |
+| `AZURE_AUTHORITY_HOST` | `https://login.microsoftonline.com/` | Where Entra tokens are asked for (set by AKS too; a sovereign cloud's, or a stand-in in development). https outside `development` and `test` |
+| `OCI_CLI_CONFIG_FILE`, `OCI_CLI_PROFILE` | `~/.oci/config`, `DEFAULT` | Read by `storage.ts check` only, with `NEXGILE_CLOUD=oci`: the OCI CLI config and profile whose API key signs the reads of the bucket settings through OCI's native API ([object-storage.md](object-storage.md), "Checking the bucket settings"). The service itself uses the S3 Compatibility API's keys |
 | `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes of counted objects one organisation may store on the `default` plan (`storage.bytes.max`; [usage-and-quotas.md](usage-and-quotas.md), [object-storage.md](object-storage.md), "Limits and quota") |
 | `PLATFORM_EMAIL_PROVIDER` | `log` in `development`, `memory` in `test`, `smtp` in `staging` and `production` | Where notification emails go (PLT-12, [notifications.md](notifications.md)): `log` writes each email as a file to `PLATFORM_EMAIL_DIR`, `memory` keeps them in the process, `smtp` sends them. `production` accepts only `smtp`. The local stack sets `smtp` with Mailpit |
 | `PLATFORM_SMTP_URL` (or `_FILE`) | unset; required with `smtp` | `smtp://host:port` or `smtps://host:port`, with the user name and password of a production provider (a secret: the startup line shows only `email_smtp_host`). Outside `development` and `test` TLS is required: `smtps://`, or `smtp://…?requireTLS=true` for STARTTLS; a server without STARTTLS is then refused. `smtp://127.0.0.1:1025` (Mailpit) in the local stack |
@@ -223,6 +234,11 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_AGENT_ORG_DAILY_COST_USD` | `25` | Above 0 and at most 100000 USD: one organisation's agent job cost in a UTC day (finished jobs' cost plus the cap of each job not final); the next request answers 402 `quota_exceeded` (`details.limitKey: 'specs.agent.daily_cost'`) |
 | `SPECS_AGENT_ORG_CONCURRENT_JOBS` | `3` | 1–100 agent jobs of one organisation running at once; the next stays `queued` and is looked at again 10 s later |
 | `SPECS_AGENT_PERSON_JOBS_PER_HOUR` | `30` | 1–10000 agent jobs one person starts in an hour (an automation's do not count); the next answers 429 `rate_limited` with `Retry-After` |
+| `SPECS_AGENT_MCP_URL` | `${PLATFORM_PUBLIC_URL}/mcp` | An http(s) address without a user name, password, query or fragment: the Specs MCP address an Ask the agent turn's runner session calls (SAG-09); its host is on the egress allow list of `specs_agent` workspaces only |
+| `SPECS_AGENT_CHAT_MAX_COST_USD` | `0.5` | Above 0 and at most 100 USD, up to 4 decimals: the model cost one Ask the agent answer may reach (the runner stops the turn and it ends `failed` / `cost_limit`), and what a streaming answer reserves in the organisation's daily agent cost |
+| `SPECS_AGENT_CHAT_TIMEOUT_MS` | `180000` | 10000–3600000 ms an Ask the agent answer may run; it ends `failed` / `timeout` |
+| `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY` | `60` | 1–100000 Ask the agent answers one person asks for in an organisation in a UTC day (deleted chats count); the next answers 429 `rate_limited` with `Retry-After` |
+| `SPECS_AGENT_CHAT_RETENTION_DAYS` | `180` | 1–3650 days a chat not used is kept before the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat) |
 | `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` | `5` | Above 0 and at most 10000 USD, at most `HND_CLOUD_RUN_MAX_BUDGET_USD`: a cloud run's budget when Run in cloud names none (HND-02); the runner stops the thread at it and the run ends `stopped` / `budget_reached` |
 | `HND_CLOUD_RUN_MAX_BUDGET_USD` | `50` | Above 0 and at most 10000 USD: the largest budget of one cloud run; above it the request answers 422 `budget_invalid` |
 | `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR` | `20` | 1–10000 cloud runs one person starts in an hour; the next answers 429 `rate_limited` with `Retry-After` |
@@ -253,6 +269,26 @@ missing ones.
 Without a runner provider (`RUNNER_PROVIDER` unset in `staging` and `production` until OPS-11's provider exists), the
 workspace routes that need one answer 503 `unavailable` (`details.reason: 'runner_provider_not_configured'`), the
 runner jobs are not registered, and everything else runs.
+
+### Cloud defaults
+
+`NEXGILE_CLOUD` (PLT-19) fills these settings when they are not set; a setting that is set always wins, and is checked
+as before (`RUNNER_PROVIDER=docker` is still refused in production, whatever the cloud). The table is the owner's D2
+decision of 2026-12-03 (ADR 0002); `CLOUD_DEFAULTS` in `apps/platform-api/src/config.ts` holds it.
+
+| | `aws` | `gcp` | `azure` | `oci` | `local` |
+| --- | --- | --- | --- | --- | --- |
+| `RUNNER_PROVIDER` | `kubernetes` | `kubernetes` | `kubernetes` | `kubernetes` | `docker` |
+| `RUNNER_K8S_RUNTIME_CLASS` | `isolated-sandbox` (EKS Auto Mode, a Firecracker microVM per pod) | `microvm` (GKE Sandbox; OPS-11 confirms the name) | `kata-vm-isolation` (AKS Pod Sandboxing) | `kata` (Kata Containers on OKE bare metal) | none |
+| `OBJECT_STORAGE_DRIVER` | `s3` | `gcs` | `azure-blob` | `s3` (OCI's S3 Compatibility API) | `s3` |
+| `PLATFORM_KEY_PROVIDER` | `aws-kms` | `gcp-kms` | `azure-key-vault` | `oci-vault` | `local` |
+
+A default that is not built yet is never replaced by something else:
+
+- `kubernetes` (OPS-11 #437): the runner provider stays unset, as before PLT-19, so the workspace routes answer 503
+  `unavailable`; the startup line shows `runner_provider_pending: "kubernetes"`.
+- `aws-kms`, `gcp-kms`, `azure-key-vault` and `oci-vault` (PLT-20 #569): startup stops naming the setting and the
+  issue. Set `PLATFORM_KEY_PROVIDER=local` (and `PLATFORM_ALLOW_LOCAL_KEYS=1` in production) until it exists.
 
 ## Routes
 
@@ -535,7 +571,8 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
   failure or timeout answers 503 with the check's state (`failed` or `timeout`). `database` runs `select 1` on a
   connection of its own, so a busy pool does not make the instance look down.
 - SIGTERM or SIGINT: `/readyz` answers 503 at once (`checks.shutdown: failed`), the listeners stop accepting new
-  connections, answers on open connections carry `Connection: close`, running requests get
+  connections and close idle keep-alive ones (Bun 1.4, as Node), answers on busy connections carry `Connection: close`,
+  running requests get
   `PLATFORM_SHUTDOWN_GRACE_MS`, then the `onShutdown(name, fn)` hooks run (the worker claims nothing new and waits
   for its running jobs; PLT-08's gateway), remaining sockets close with 1001, the database pools close, and the
   process exits 0. A second signal exits 1 at once.

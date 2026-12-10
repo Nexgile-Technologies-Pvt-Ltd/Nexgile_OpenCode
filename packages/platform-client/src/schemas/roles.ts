@@ -17,7 +17,8 @@ export const INVITABLE_ROLES = ['admin', 'editor', 'viewer'] as const
 export type InvitableRole = (typeof INVITABLE_ROLES)[number]
 export const InvitableRoleSchema = z.enum(INVITABLE_ROLES)
 
-const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list'] as const
+/** `specs.search` (SPC-14): every member may search; the search keeps to the projects their project roles let them view. */
+const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'specs.search'] as const
 const ADMINS = [
   'org.update',
   'member.invite',
@@ -30,6 +31,7 @@ const ADMINS = [
   'api_token.service.manage',
   'workspace.manage',
   'org.export',
+  'automations.pause',
 ] as const
 
 /** Creating a workspace (PLT-07) and a spec project (SPC-01): every role but the view-only one. */
