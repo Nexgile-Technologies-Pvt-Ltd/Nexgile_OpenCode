@@ -81,7 +81,8 @@ export interface FakeSmCheck {
 /**
  * Synthetic Monitoring's API as apply.ts uses it (GET /api/v1/probe/list and /api/v1/check/list, POST
  * /api/v1/check/add and /api/v1/check/update, DELETE /api/v1/check/delete/:id; a bearer token), with the checks in
- * memory. It refuses a request without the token, a check without a job, a target, probes or exactly one script, an
+ * memory. It refuses a request without the token, a check without a job, a target, probes or exactly one script (or an
+ * HTTP check's settings: a URL, a known method and IP version, boolean flags), an
  * add that carries an id or a job and target it holds, and an update or delete of a check it does not hold or of
  * another tenant; `requests` counts each method and path.
  */
@@ -97,8 +98,18 @@ export function fakeSyntheticMonitoring(token: string, probes = [{ id: 7, name: 
     if (!Array.isArray(c.probes) || c.probes.length === 0 || !c.probes.every((id) => probes.some((p) => p.id === id))) return 'probes must name probes there are'
     if (typeof c.frequency !== 'number' || typeof c.timeout !== 'number' || c.timeout > c.frequency) return 'timeout must be at most the frequency'
     const kinds = Object.keys(c.settings ?? {})
+    if (kinds.length === 1 && kinds[0] === 'http') {
+      // An HTTP check (Synthetic Monitoring's own prober): a URL target, a method and IP version it knows, flags as booleans
+      const http = (c.settings as { http?: Record<string, unknown> }).http ?? {}
+      if (!/^https?:\/\/[^\s/]+(\/\S*)?$/.test(c.target)) return 'an http check targets a URL'
+      if (!['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'].includes(String(http.method))) return 'http.method must be an HTTP method'
+      if (http.ipVersion !== undefined && !['Any', 'V4', 'V6'].includes(String(http.ipVersion))) return 'http.ipVersion must be Any, V4 or V6'
+      for (const flag of ['noFollowRedirects', 'failIfSSL', 'failIfNotSSL']) if (http[flag] !== undefined && typeof http[flag] !== 'boolean') return `http.${flag} must be a boolean`
+      if (http.failIfSSL === true && http.failIfNotSSL === true) return 'failIfSSL and failIfNotSSL cannot both be set'
+      return null
+    }
     const script = (c.settings as Record<string, { script?: unknown }> | undefined)?.[kinds[0] ?? '']?.script
-    if (kinds.length !== 1 || !['scripted', 'browser'].includes(kinds[0]!) || typeof script !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(script)) return 'settings must hold one scripted or browser script, base64'
+    if (kinds.length !== 1 || !['scripted', 'browser'].includes(kinds[0]!) || typeof script !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(script)) return 'settings must hold one scripted or browser script (base64), or http settings'
     return null
   }
   const server = Bun.serve({
