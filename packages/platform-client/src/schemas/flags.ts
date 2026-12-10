@@ -41,6 +41,7 @@ export const FLAG_KEYS = [
   'specs.feedback_form',
   'cloud.uploads',
   'cloud.email',
+  'cloud.desktop_workspaces',
 ] as const
 
 export type FlagKey = (typeof FLAG_KEYS)[number]

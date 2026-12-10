@@ -55,6 +55,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [comms-templates.md](comms-templates.md) | OPS-09 | started by people: status page and email texts for an incident's start, updates, resolved, planned maintenance and a security notice | n/a | 2026-12-03 |
 | [data-breach.md](data-breach.md) | OPS-07 | started from security-incident.md when personal data may have been exposed: who decides, who is told and by when, the decision log (OPS-07) | at least SEV2 | 2026-12-03 |
 | [email-delivery.md](email-delivery.md) | PLT-12 | started by people: an email that did not arrive, an outbox backlog, bounces and suppressions (PLT-12) | by the case | 2026-12-03 |
+| [gateway-token.md](gateway-token.md) | HND-05 | `GatewayTokenHandshakeFailuresHigh` (ticket) (HND-05): the desktop app's token connections to cloud workspaces | ticket | 2026-12-10 |
 | [github-app.md](github-app.md) | PLT-05 | started by people: rotating the App's private key, webhook secret and client secret; redelivering lost webhooks (PLT-05) | by the case | 2026-12-03 |
 | [github-outage.md](github-outage.md) | PLT-05 | started by people: GitHub is down or degraded; what still works, the status page, catching up (PLT-05) | by the case | 2026-12-03 |
 | [handoff-cloud-runs.md](handoff-cloud-runs.md) | HND-02 | `HandoffCloudRunsFailing`, `HandoffRunnerUnavailable` (HND-02) | ticket | 2026-12-03 |

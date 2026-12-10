@@ -78,7 +78,7 @@ describe('migration 0039', () => {
     const row = await clientRow(FIRST_PARTY_CLIENT_ID)
     expect(row).toMatchObject({ kind: 'first_party', client_name: FIRST_PARTY_SEED.clientName, client_uri: null, registered_ip: null })
     expect(row!.redirect_uris).toEqual([...FIRST_PARTY_SEED.redirectUris])
-    expect(row!.allowed_resources).toEqual(['/mcp', '/api'])
+    expect(row!.allowed_resources).toEqual(['/mcp', '/api', '/gateway'])
   })
 
   test('the request role reads only the public columns of clients and nothing of codes or tokens', async () => {
@@ -127,7 +127,7 @@ describe('migration 0039', () => {
     expect(await ensureFirstPartyClient(w.t.db)).toBe(true)
     const row = await clientRow(FIRST_PARTY_CLIENT_ID)
     expect(row).toMatchObject({ kind: 'first_party', client_name: FIRST_PARTY_SEED.clientName })
-    expect(row!.allowed_resources).toEqual(['/mcp', '/api'])
+    expect(row!.allowed_resources).toEqual(['/mcp', '/api', '/gateway'])
   })
 })
 

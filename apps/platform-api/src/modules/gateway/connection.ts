@@ -20,15 +20,26 @@ import type { ChannelTable } from './channel-policy.ts'
 import { ABNORMAL_CLOSE, CLOSE, GOING_AWAY, INTERNAL_ERROR, NORMAL_CLOSE } from './close-codes.ts'
 import { checkClientHandshake, filterHandshakeAck, parseEnvelope, rewriteHandshake, type Envelope } from './handshake.ts'
 import { ConnectionLimits, rateLimitedEnvelope, type TokenBucket } from './limits.ts'
-import type { GatewayMetrics } from './metrics.ts'
+import type { ConnectionKind, GatewayMetrics } from './metrics.ts'
 import { Relay } from './relay.ts'
 import { openUpstream, UpstreamError, type Upstream } from './upstream.ts'
 
-/** What the upgrade puts in `ws.data` (server.ts adds `kind`, `requestId` and `clientIp`). */
+/**
+ * What the upgrade puts in `ws.data` (server.ts adds `kind`, `requestId` and `clientIp`). A token connection (HND-05)
+ * gets its person, grant and role from its handshake, before its GatewayConnection is made (index.ts).
+ */
 export interface GatewayData extends Record<string, unknown> {
   connectionId: string
+  /** `cookie`: the web app's session (PLT-08); `token`: the desktop app's OAuth access token (HND-05). */
+  connectionKind: ConnectionKind
   userId: string
-  sessionId: string
+  /** The web session of a cookie connection; null for a token connection. */
+  sessionId: string | null
+  /** The OAuth grant and client of a token connection; null for a cookie connection. */
+  grantId: string | null
+  clientId: string | null
+  /** When a token connection's access token expires (epoch milliseconds): the connection closes 4106 then. */
+  tokenExpiresAtMs: number | null
   orgId: string
   workspaceId: string
   /** The person's workspace role (PLT-07's grant): the runner token's `role` and the channel policy's role. */
