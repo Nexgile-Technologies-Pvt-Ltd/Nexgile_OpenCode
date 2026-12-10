@@ -247,6 +247,7 @@ test.describe('organisation settings', () => {
     await add.getByLabel(en('web.settings.secrets.value'), { exact: true }).focus()
     await report.scan('Secrets: add, with a message')
     await add.getByRole('button', { name: en('cloud.common.cancel') }).click()
+    await expect(add).toBeHidden()
     await row.getByRole('button', { name: en('web.settings.secrets.replaceOf', { name: 'DEPLOY_TOKEN' }) }).click()
     const replace = page.locator('dialog[data-settings-dialog="replace-secret"]')
     await replace.getByLabel(en('web.settings.secrets.value'), { exact: true }).fill(`e2e-secret-${randomBytes(12).toString('hex')}`)
