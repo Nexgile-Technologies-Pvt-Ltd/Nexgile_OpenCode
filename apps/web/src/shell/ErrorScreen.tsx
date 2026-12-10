@@ -1,15 +1,19 @@
 /**
  * The shell's error screen (WEB-01): a connection or loading failure, with Retry. `children` adds
  * what helps to fix it (the development runner page puts its token field there). `focusRetry`
- * (WEB-05's connection screens) gives Retry the focus instead of the heading.
+ * (WEB-05's connection screens) gives Retry the focus instead of the heading. `requestId`: the
+ * failed answer's request id that `message` names; the screen keeps it as the tab's last one, so
+ * the Help menu's "Report a problem" carries it (OPS-09, last-request-id.ts).
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { rememberRequestId } from './last-request-id'
 import { usePageHeadingFocus } from './page-heading'
 
-export function ErrorScreen({ title, message, onRetry, children, focusRetry = false }: {
+export function ErrorScreen({ title, message, requestId, onRetry, children, focusRetry = false }: {
   title?: string
   message?: string
+  requestId?: string
   onRetry: () => void
   children?: ReactNode
   focusRetry?: boolean
@@ -20,6 +24,9 @@ export function ErrorScreen({ title, message, onRetry, children, focusRetry = fa
   useEffect(() => {
     if (focusRetry) retry.current?.focus()
   }, [focusRetry])
+  useEffect(() => {
+    if (requestId) rememberRequestId(requestId)
+  }, [requestId])
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 px-4 font-sans">
       <div role="alert" className="flex max-w-md flex-col items-center gap-2 text-center">

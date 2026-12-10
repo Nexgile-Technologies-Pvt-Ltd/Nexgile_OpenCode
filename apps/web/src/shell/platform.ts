@@ -19,8 +19,12 @@
  * - A 403 `sso_required` (PLT-18: the organisation asks its members to sign in through its own identity provider)
  *   goes to the session with its `details.signInUrl` (`/api/v1/auth/sso/<slug>?returnTo=…`): the tab shows
  *   `web.signIn.ssoRequired`, then signs in there and comes back to the same page.
+ * - Every other answer of 400 or more is the client's error handler's (OPS-09): its request id (the body's `requestId`,
+ *   else the `X-Request-Id` header, as `PlatformApiError` reads it) becomes the tab's last one (`last-request-id.ts`),
+ *   which the Help menu's "Report a problem" puts in its draft. A 401 keeps none: the session handles it.
  */
 import { createPlatformClient, type PlatformClient } from '@nexgile/platform-client'
+import { rememberRequestId } from './last-request-id'
 import { safeReturnTo } from './return-to'
 
 /** The path every `details.signInUrl` of `reauth_required` starts with (PLT-03). */
@@ -57,6 +61,18 @@ async function errorOf(res: Response): Promise<{ code: string; details: unknown 
   } catch {
     return null
   }
+}
+
+/** The request id of a failed answer: its body's `error.requestId` (read from a copy), else its `X-Request-Id`. */
+async function requestIdOfAnswer(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.clone().json()) as { error?: { requestId?: unknown } }
+    const id = body?.error?.requestId
+    if (typeof id === 'string' && id) return id
+  } catch {
+    // Not JSON (a proxy's error page): the header may still have it
+  }
+  return res.headers.get('x-request-id')
 }
 
 /** Reads a 401's error body (a copy of it) and returns the sign-in address of `reauth_required`. */
@@ -98,6 +114,8 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     clientName: 'web',
     fetch: (async (url: string, init: RequestInit) => {
       const res = await baseFetch(url, init)
+      // Before the page sees the error, so "Report a problem" already carries its id
+      if (res.status >= 400 && res.status !== 401) rememberRequestId(await requestIdOfAnswer(res))
       if (res.status === 401) reauth = await reauthOf(res)
       else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted)) {
         const error = await errorOf(res)

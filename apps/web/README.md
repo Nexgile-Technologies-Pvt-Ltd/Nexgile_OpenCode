@@ -79,6 +79,9 @@ same files.
 | `NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN` | unset | Object storage's public origin (PLT-17's `OBJECT_STORAGE_PUBLIC_ENDPOINT`): added to the policy's `img-src` and `connect-src` for signed uploads and previews (WEB-14) |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL` | unset | The Nexgile account's registration page; `/sign-up` links to it when set (decision D4) |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_URL` | unset | The Nexgile account's profile page; `/account` links to it when set (decision D4) |
+| `NEXGILE_WEB_PUBLIC_STATUS_URL` | unset | The status page: the Help menu's "Service status" (OPS-04); unset, no item |
+| `NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL` | unset | The support mailbox, one plain address: the Help menu's "Report a problem" drafts an email to it with the page's organisation and workspace ids, the last request id, the browser and the release (OPS-09, `src/shell/report-problem.ts`); unset or not one address, no item. `support@nexgile.com` in `infra/deploy/web-env/` |
+| `NEXGILE_WEB_PUBLIC_FEEDBACK_URL` | unset | The beta feedback address: the Help menu's "Send feedback" while the beta allow-list is on (OPS-10) |
 | `NEXGILE_FRAMES_APP_ORIGINS` | `http://localhost:5180,http://127.0.0.1:5180` | App origins that may embed frames and send them documents (frames dev server and build); required for an `https:` frames origin |
 | `NEXGILE_FRAMES_PORT` | `5181` | Port of the frames dev server that `dev` starts, and of the frames site `web:serve` serves (`bun run cloud:dev` sets it from `NEXGILE_DEV_FRAMES_PORT`) |
 | `NEXGILE_ARTIFACT_KIT_DIR` | unset | A staged kit the frames server serves as it is; unset, `dev` stages one in a temporary folder |
