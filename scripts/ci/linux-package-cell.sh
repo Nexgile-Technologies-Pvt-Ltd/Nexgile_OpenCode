@@ -26,7 +26,10 @@
 #                          update keys, so it must refuse B (signed with a throwaway key)
 #                          and stay A; refused-hash: B's package was changed after its
 #                          SHA256SUMS was signed (and its feed with it), so A must refuse
-#                          it and stay A (DSK-15)
+#                          it and stay A; refused-copied-list: the folder serves another
+#                          release's package with that release's own signed SHA256SUMS as
+#                          B, so A must refuse it and stay A (DSK-15; the job update-refusals
+#                          makes both folders with scripts/ci/update-variants.ts)
 #
 # docs/release.md "Linux packages" shows how to run one cell locally with Docker.
 set -euo pipefail
@@ -37,7 +40,7 @@ dir_b="${3:?folder of build B}"
 summary="${CELL_SUMMARY:-cell-summary.md}"
 want_e2e="${CELL_E2E:-auto}"
 update_expect="${CELL_UPDATE_EXPECT:-}"
-case "$update_expect" in ''|refused-signature|refused-hash) ;; *) echo "Unknown CELL_UPDATE_EXPECT $update_expect" >&2; exit 2 ;; esac
+case "$update_expect" in ''|refused-signature|refused-hash|refused-copied-list) ;; *) echo "Unknown CELL_UPDATE_EXPECT $update_expect" >&2; exit 2 ;; esac
 export PATH="/opt/node/bin:$PATH"
 
 arch_name() { case "$(uname -m)" in x86_64) echo x64 ;; aarch64) echo arm64 ;; *) uname -m ;; esac; }

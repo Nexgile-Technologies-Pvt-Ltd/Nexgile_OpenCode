@@ -194,6 +194,48 @@ describe('linux-packages.yml matrix and wiring', () => {
     expect(test.env).toMatchObject({ NEXGILE_E2E_APPARMOR: '1', NEXGILE_E2E_CHROMIUM_SANDBOX: '1', NEXGILE_E2E_PACKAGE_TYPE: 'deb', NEXGILE_E2E_APP_EXECUTABLE: '/opt/nexgile-code/nexgile-code' })
   })
 
+  it('the update-refusals job (DSK-15) installs A and checks it refuses B with a changed byte and with a list copied from another release', () => {
+    const job = jobs['update-refusals']
+    expect(job.needs).toBe('build')
+    // The Release run's A trusts only the release's update keys, so it would refuse these for the signature alone
+    expect(job.if).toBe('${{ !inputs.release-artifacts }}')
+    expect(job['runs-on']).toBe('ubuntu-latest')
+    expect(job.strategy.matrix.include).toEqual([
+      { expect: 'refused-hash', folder: 'b-changed-byte' },
+      { expect: 'refused-copied-list', folder: 'b-copied-list' },
+    ])
+    const cell = (job.steps as Array<{ run?: string; env?: Record<string, string> }>).find(s => s.run?.includes('linux-package-cell.sh'))!
+    expect(cell.run).toContain('ubuntu:24.04')
+    expect(cell.run).toContain('bash scripts/ci/linux-package-cell.sh deb /pkgs/a "/pkgs/$CELL_UPDATE_FOLDER"')
+    expect(cell.run).toContain('-e CELL_UPDATE_EXPECT')
+    expect(cell.env).toEqual({ CELL_UPDATE_EXPECT: '${{ matrix.expect }}', CELL_UPDATE_FOLDER: '${{ matrix.folder }}' })
+    // The build job makes both folders on x64 with the run's throwaway update key, never with the Release run's build
+    const make = (jobs.build.steps as Array<{ name?: string; if?: string; run?: string }>).find(s => s.run?.includes('update-variants.ts'))!
+    expect(make.if).toBe("${{ !inputs.release-artifacts && matrix.arch == 'x64' }}")
+    for (const { expect: expected, folder } of job.strategy.matrix.include as { expect: string; folder: string }[]) {
+      expect(make.run).toContain(`"$RUNNER_TEMP/variants/${folder}" `)
+      // The cell and the e2e test know each expectation
+      expect(readFileSync(join(ROOT, 'scripts/ci/linux-package-cell.sh'), 'utf-8')).toMatch(new RegExp(`case "\\$update_expect" in [^)]*\\|${expected}[|)]`))
+      expect(readFileSync(join(ROOT, 'apps/electron/e2e/installed-package.e2e.ts'), 'utf-8')).toContain(`'${expected}': '`)
+    }
+    expect(make.run).toContain('changed-byte "$RUNNER_TEMP/pkgs/b" "$RUNNER_TEMP/variants/b-changed-byte" --formats deb')
+    expect(make.run).toContain('copied-list "$RUNNER_TEMP/pkgs/a" "$RUNNER_TEMP/pkgs/b" "$RUNNER_TEMP/variants/b-copied-list" --formats deb')
+    // It comes after B is signed, in the same job (the throwaway update key never leaves it)
+    const steps = jobs.build.steps as Array<{ run?: string; uses?: string; if?: string; with?: Record<string, unknown> }>
+    expect(steps.indexOf(make)).toBeGreaterThan(steps.findIndex(s => s.run?.includes('update-key.ts sign')))
+    // Their own artifact, outside pkgs, so the install cells do not download them; the job takes both artifacts
+    const keep = steps.find(s => s.with?.name === 'linux-update-variants-x64')!
+    expect(keep.uses).toMatch(/^actions\/upload-artifact@/)
+    expect(keep.if).toBe(make.if)
+    expect(keep.with).toMatchObject({ path: '${{ runner.temp }}/variants', 'if-no-files-found': 'error' })
+    expect(steps.find(s => s.with?.name === 'linux-packages-${{ matrix.arch }}')!.with!.path).toBe('${{ runner.temp }}/pkgs')
+    const downloads = (job.steps as Array<{ uses?: string; with?: Record<string, unknown> }>).filter(s => s.uses?.startsWith('actions/download-artifact@'))
+    expect(downloads.map(s => s.with)).toEqual([
+      { name: 'linux-packages-x64', path: '${{ runner.temp }}/pkgs' },
+      { name: 'linux-update-variants-x64', path: '${{ runner.temp }}/pkgs' },
+    ])
+  })
+
   it('runs weekly, by hand and from the Release workflow, and never cancels a run halfway', () => {
     expect(Object.keys(workflow.on).sort()).toEqual(['schedule', 'workflow_call', 'workflow_dispatch'])
     expect(workflow.on.workflow_call.inputs['release-artifacts'].type).toBe('boolean')
