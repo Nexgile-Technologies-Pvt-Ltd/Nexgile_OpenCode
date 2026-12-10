@@ -1,10 +1,11 @@
 #!/usr/bin/env bun
 /**
  * Deletes what restore drills left behind (OPS-06 step 4; docs/cloud/backups.md): every database instance and manual
- * snapshot tagged `nexgile:drill` = `true` that is older than `--max-age-hours` (default 24). OpenTofu's `envs/dr`
- * runs it hourly as the `drill-cleanup` scheduled-job in the DR account, whose role may delete only resources with that
- * tag; an operator can run it with `--dry-run` to see what it would delete. Nothing without the tag is ever touched, so an
- * incident restore (tagged `nexgile:dr-restore` only) stays until a person deletes it.
+ * snapshot tagged `nexgile:drill` = `true` that is older than `--max-age-hours` (default 24). Staging's drill workflow
+ * runs it after each drill; in the DR account the hourly `dr-cleanup` workflow runs it with OpenTofu's `envs/dr` role
+ * `nexgile-dr-drill-cleanup`, which may delete only resources with that tag. An operator can run it with `--dry-run` to
+ * see what it would delete. Nothing without the tag is ever touched, so an incident restore (tagged
+ * `nexgile:dr-restore` only) stays until a person deletes it.
  *
  *   bun infra/dr/cleanup-drill.ts [--dry-run] [--max-age-hours <n>]      (DR_REGION, default us-west-2)
  *

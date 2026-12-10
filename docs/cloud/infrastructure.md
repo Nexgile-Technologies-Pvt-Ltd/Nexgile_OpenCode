@@ -18,7 +18,7 @@ clouds. The desktop app uses none of this.
 | `ci-access` on OCI | On `main`, tested on mocked providers, including the token exchanges it refuses; the confidential application and turning on deny policies are [one-time steps](#one-time-steps-by-cloud) for a person (option 1 of [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416), [#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580)) |
 | OPS-17's conformance environments for GCP, Azure and OCI, their workflow and the clean-up job | On `main`, tested on mocked providers and fakes; the first run waits on the accounts ([Conformance runs](#conformance-runs), #378) |
 | Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
-| OPS-06's backups on AWS: the `scheduled-job` module (the daily dump and staging's drill check), the database copies and `objects` replication on all four clouds, the dr-drill role, `envs/backup` | On `main`, tested on mocked providers; applying them waits on the backup and DR accounts ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580) A, [backups.md](backups.md)) |
+| OPS-06's backups on AWS: the `scheduled-job` module (the daily dump and staging's drill check), the database copies and `objects` replication on all four clouds, the dr-drill role, `envs/backup`, and `envs/dr` (the DR account's clean-up role) | On `main`, tested on mocked providers; applying them waits on the backup and DR accounts ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580) A, [backups.md](backups.md)) |
 | The operator and read-only support roles, one-off tasks and the break-glass alert on AWS (the `access` module, OPS-02 step 8) | On `main`, tested on mocked providers; the tasks' admission policy also on a real API server ([One-off tasks](#one-off-tasks)). The people are Aryan's to name ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580)) |
 
 Sections marked **after apply** are filled in when staging, then production, is first applied. Anything marked
@@ -38,7 +38,7 @@ Each environment has its own account (AWS), project (GCP), subscription (Azure) 
 | `ops` | OpenTofu state (`nexgile-ops-tofu-state`), the organisation's audit trail and its bucket (`nexgile-ops-audit-logs`, kept 400 days) |
 | `staging` | the staging environment |
 | `production` | the production environment |
-| `backup`, `dr` | OPS-06's copies (`envs/backup`: the dumps' bucket `nexgile-<env>-backups` with Object Lock, in `us-west-2`) and its disaster-recovery drills (`envs/dr`) |
+| `backup`, `dr` | OPS-06's copies (`envs/backup`: the dumps' bucket `nexgile-<env>-backups` with Object Lock, in `us-west-2`) and its disaster-recovery drills (`envs/dr`: the role of the hourly clean-up of drill copies, in `us-west-2`) |
 
 ## Components
 
@@ -302,6 +302,7 @@ Every human is in IAM Identity Center with MFA. Nobody has long-lived cloud keys
 | `nexgile-<env>-deploy` (`ci-access`) | GitHub Actions jobs in the GitHub environment `<env>` only, by OIDC | Push images, upload the web build, invalidate the CDN, change the services' namespaces in the cluster | Read secret values; change IAM or key policies; delete or change the database; delete a bucket or change its policy or lifecycle (an explicit deny) |
 | `nexgile-<env>-launch-status` (`ci-access`) | GitHub Actions jobs in `<env>-launch-status` | Start platform-api's `scripts/launch-status.ts` task and read its output (OPS-10) | Anything else |
 | `nexgile-staging-dr-drill` (`ci-access`, staging only) | GitHub Actions jobs in `staging-dr-drill` (OPS-06) | Restore the database into a new `nexgile-staging-drill-*` instance, delete such an instance tagged `nexgile:drill`, start the drill's check job and read its log | Anything else; production has no such role |
+| `nexgile-dr-drill-cleanup` (`envs/dr`, the DR account) | GitHub Actions jobs in `dr-cleanup` (OPS-06) | List the DR account's database instances and manual snapshots; delete only those tagged `nexgile:drill` = `true` | Tag, create, restore, copy or share a database or snapshot; read a dump, a secret or a key (an explicit deny) |
 | `nexgile-<env>-backup-dump` (`scheduled-job`) | The daily dump's task | Put objects under `dumps/` in `nexgile-<env>-backups` (the backup account) with that account's key; connect to the database as `nexgile_backup` | Read, list or delete a dump (the bucket's policy denies it, and Object Lock keeps each 35 days) |
 | platform-api's workload identity | platform-api's pods | Read its own secrets; read and write `objects` and `exports`, and read their settings (`storage.ts check`); sign their URLs (on GCP as its own service account, PLT-19); connect to the database | Reach other buckets, other secrets or the cloud's APIs beyond those; act as another service account |
 | Migration task (OPS-03) | The deploy workflow's migration job | Read `DATABASE_MIGRATOR_URL` | The service's other secrets |

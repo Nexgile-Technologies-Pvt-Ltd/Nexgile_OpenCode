@@ -6,7 +6,7 @@ OPS-06 (#496). What the cloud product keeps copies of, how fast it comes back, a
 |---|---|
 | **M1, tooling on the local stack** | On `main` (dev170): this document, `infra/dr/` (the `DrProvider` interface, the local adapter, `restore-db.ts`, `restore-volume.ts`, `restore-object.ts`, `verify-db.ts`, `tables.json`) and the volume snapshot scheduler. |
 | **M2, staging backups** | On `main` (dev172), tested on mocked providers and the local stack: point-in-time recovery on the local stack, the dump role, image and job ([The daily dump](#the-daily-dump)), the database's and `objects`' copies, the keys' and secrets' replicas, and the backup account in OpenTofu (`infra/tofu/envs/backup/`). Applying it to staging waits on the AWS accounts (#580 A), and the image joins CI with the workflow change of #580 F. |
-| **M3, drills and production** | On `main` (dev172): the AWS adapter of the restore tools, the weekly drill's check and clean-up ([The weekly drill](#the-weekly-drill)), the alerts ([runbook](../runbooks/backups.md)) and the runbooks; the drills' stand-ins on the local stack are in the [drill log](../runbooks/dr-drill-log.md). The drills on staging and in the DR account, and production, wait on the same accounts (#580 A); the drill workflow is a patch on #580 F. |
+| **M3, drills and production** | On `main` (dev172): the AWS adapter of the restore tools, the weekly drill's check and clean-up ([The weekly drill](#the-weekly-drill)), the DR account's clean-up role ([below](#the-dr-accounts-clean-up)), the alerts ([runbook](../runbooks/backups.md)) and the runbooks; the drills' stand-ins on the local stack are in the [drill log](../runbooks/dr-drill-log.md). The drills on staging and in the DR account, and production, wait on the same accounts (#580 A); the drill and clean-up workflows are patches on #580 F. |
 
 The recovery targets below are **confirmed**. Aryan's answers of 3 December 2026 were delegated to dev209
 ([the answers on #496](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/496#issuecomment-7362963417);
@@ -299,7 +299,22 @@ and by hand, once the repository variable `NEXGILE_DR_DRILL` is `on`; `NEXGILE_D
    `dr.restore.done` or `dr.drill.failed`.
 4. `restore-db.ts --cleanup` deletes the copy, whatever the result. `infra/dr/cleanup-drill.ts` deletes any
    `nexgile:drill` instance or snapshot older than 24 h that a failed run left (`--dry-run` lists them); the workflow
-   runs it after each drill, and the DR account's clean-up runs it hourly once that account exists (#580 A).
+   runs it after each drill.
+
+### The DR account's clean-up
+
+A production drill's copy in the DR account (`nexgile-dr`) carries `nexgile:drill` = `true` and lives at most 24 hours
+(the privacy rule: drills never keep customer data). `infra/tofu/envs/dr` holds what deletes it: the role
+`nexgile-dr-drill-cleanup`, which trusts only GitHub Actions jobs in the GitHub environment `dr-cleanup` of this
+repository. It may list the account's database instances and manual snapshots and delete only those tagged
+`nexgile:drill` = `true`; it is denied tagging (so it cannot mark anything else as a drill), creating, restoring,
+copying or sharing a database or snapshot, and reading a dump, a secret or a key. An incident's restore (tagged
+`nexgile:dr-restore` only) stays until a person deletes it.
+
+The workflow `dr-cleanup.yml` (a patch on #580 F) runs `cleanup-drill.ts --max-age-hours 24` every hour with that role,
+once the repository variable `NEXGILE_DR_CLEANUP` is `on`; `NEXGILE_DR_CLEANUP_ROLE_ARN` comes from
+`tofu output -json cleanup` of `envs/dr`. Applying `envs/dr` waits on the account (#580 A), and the drills' network
+and the operators who restore into it on the account and the people (#580 A, E).
 
 The alerts read those metrics ([backups.md](../runbooks/backups.md)): no passing drill in 8 days, a failed drill, a
 restore over 2 h. Each drill is added to the [drill log](../runbooks/dr-drill-log.md).
@@ -326,7 +341,8 @@ restore over 2 h. Each drill is added to the [drill log](../runbooks/dr-drill-lo
 - `infra/dr/__tests__/aws-provider.test.ts`, `drill.test.ts`, `cleanup-drill.test.ts`: the AWS adapter, the drill's
   check and the clean-up against fake AWS clients; `infra/observability/alerts/tests/backups.test.yaml`: the alerts
   under promtool; the OpenTofu modules' and environments' `tofu test` runs: the copies, the replicas, the backup
-  account and the scheduled jobs.
+  account, the scheduled jobs and the DR account's clean-up role (`envs/dr`: it trusts only `dr-cleanup` and deletes
+  only what is tagged `nexgile:drill`).
 - `apps/platform-api/src/backups/__tests__/volume-snapshots.test.ts`: thirty simulated days of 15-minute cycles with a
   fake provider and clock, failures and backoff, 500 volumes, copies overdue; `apps/platform-api/test/volume-snapshots.integration.ts`:
   the workspace list across organisations and one job run.
