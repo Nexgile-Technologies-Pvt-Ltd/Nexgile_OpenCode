@@ -304,3 +304,15 @@ The OIDC deploy roles per environment (OPS-02; staging's is a GitHub OIDC trust 
 the GitHub environments' variables from OPS-02's outputs, GitHub Team for the promotion ruleset, the staging test
 accounts (`NEXGILE_STAGING_TEST_USERS`, on the account server) and the test GitHub organisation for SPC-18's staging
 run (#580). M4 (the nightly drift job, the staging clean-up and `docs/runbooks/deploy-and-rollback.md`) follows.
+
+What `cloud-deploy.yml` and `cloud-rollback.yml` read. All of it is GitHub variables; no job uses a secret.
+
+| Where | Variable | What |
+|---|---|---|
+| `staging` environment | `NEXGILE_STAGING_DEPLOY_ROLE` | the ARN of the GitHub OIDC deploy role in `nexgile-staging` |
+| | `NEXGILE_STAGING_REGISTRY` | the ECR registry host and prefix the images are pushed to |
+| | `NEXGILE_STAGING_WEB_BUCKET`, `NEXGILE_STAGING_FRAMES_BUCKET` | the `web-static` and `web-frames` buckets |
+| | `NEXGILE_STAGING_OPS_BUCKET` (optional) | where each release's manifest is kept besides the workflow artefact |
+| `production` environment (deployment branch `main` only) | `NEXGILE_PRODUCTION_DEPLOY_ROLE`, `NEXGILE_PRODUCTION_REGISTRY`, `NEXGILE_PRODUCTION_WEB_BUCKET`, `NEXGILE_PRODUCTION_FRAMES_BUCKET` | as staging's; production's deploy role must also pull from staging's registry, because promotion copies the images (the manifest comes from the staging run's artefact, so production needs no ops bucket) |
+| repository | `NEXGILE_STAGING_DOMAIN`, `NEXGILE_STAGING_FRAMES_DOMAIN`, `NEXGILE_PRODUCTION_DOMAIN`, `NEXGILE_PRODUCTION_FRAMES_DOMAIN` | the domains the web builds are made for (Cloud CI already reads the staging two) |
+| repository | `NEXGILE_CLOUD_DEPLOY` | `on` once the rows above are set; until then a push to `main` deploys nothing |
