@@ -147,3 +147,17 @@ export function ownBranchPushCommands(branch: string): string[] {
     `git push --set-upstream origin ${branch}`,
   ]
 }
+
+/**
+ * HND-07: a thread's own branches: its branch and its branch in each more repository (THR-13),
+ * never one named like the base it started from (`origin/main` is `main`). Its landing push of one
+ * of these, alone on its line, is the only push auto mode still lets the reviewer decide.
+ */
+export function threadOwnBranches(thread: Pick<ThreadRecord, 'branch' | 'base' | 'repos'>): string[] {
+  const baseName = (base: string | undefined) => base?.replace(/^(?:refs\/remotes\/|refs\/heads\/)?(?:origin\/)?/, '')
+  const own = [
+    { branch: thread.branch, base: thread.base },
+    ...(thread.repos ?? []).map(repo => ({ branch: repo.branch, base: repo.base })),
+  ]
+  return [...new Set(own.filter(({ branch, base }) => !!branch && branch !== baseName(base)).map(({ branch }) => branch!))]
+}

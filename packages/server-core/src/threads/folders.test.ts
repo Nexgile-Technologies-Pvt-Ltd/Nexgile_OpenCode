@@ -15,7 +15,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getThreadFolderAccess, getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { getThreadBranches, getThreadFolderAccess, getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
@@ -206,6 +206,8 @@ describe('a thread across several repositories', () => {
     // It works in both: the web worktree is one of its own folders.
     const access = getThreadFolderAccess(started.sessionId!)!
     expect(access.own).toContain(normalFolder(web.worktree))
+    // HND-07: auto mode lets the reviewer decide only the landing push of these, its own branches
+    expect(getThreadBranches(started.sessionId!)).toEqual([...new Set([started.branch!, web.branch])])
 
     // The thread commits in each, pushes and opens a PR in each.
     commitAndPush(started.worktree!, started.branch!, 'items.ts')
@@ -349,6 +351,7 @@ describe('a thread that asks for another folder', () => {
     expect(sh(repo.worktree, ['branch', '--show-current'])).toBe(repo.branch)
     expect(sessions.last(sessionId)).toContain(`You have a git worktree of your own in that repository: ${repo.worktree}`)
     expect(getThreadFolderAccess(sessionId)!.own).toContain(normalFolder(repo.worktree))
+    expect(getThreadBranches(sessionId)).toEqual([...new Set([given.branch!, repo.branch])])
 
     // Deny: the folder stays closed, and the thread is told to carry on without it.
     sessions.end(sessionId)

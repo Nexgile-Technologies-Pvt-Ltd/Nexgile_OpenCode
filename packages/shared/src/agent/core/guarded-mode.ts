@@ -15,12 +15,16 @@
  * the thread's card and pane (#342, as the Coding Agent's 2481af7). In a thread, a command that
  * installs software on the computer (a runtime, an SDK, a system package) is always left with the
  * person, as the Coding Agent's never-auto list leaves installs: the reviewer never decides it.
+ * So is a command that pushes, or loses history or work in git (HND-07, `destructiveGit`), except
+ * the thread's landing push of its own branch alone on its line (`isOwnBranchPush`): one reviewer
+ * "allow" had run a work item brief's `git push origin HEAD:main`.
  * Permission rules decide first: an allow rule's call is not reviewed, except a shell rule broad
  * enough to run anything (`*`, `python *`), which auto mode drops as Claude Code does; an ask rule
  * asks. If the mode changes while the reviewer thinks, the call is decided again under the new
  * mode; if the turn stops, it is refused instead of raising a late prompt.
  */
 
+import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
@@ -29,7 +33,8 @@ import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
 import { protectedPathReason } from './always-ask.ts';
 import { isAutoModePaused, reviewWithAutoMode, type AutoModeHost } from './auto-mode-review.ts';
-import { installsSoftware } from '../auto-mode/never-auto.ts';
+import { destructiveGit, installsSoftware } from '../auto-mode/never-auto.ts';
+import { ownBranchPushCommands } from '../../threads/approvals.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
@@ -81,6 +86,17 @@ export interface GuardedModeCheck {
    * unpacked copies of their own.
    */
   asksBeforeInstalls?(): boolean;
+  /**
+   * HND-07: the branches of the project thread this session works for (its own, and its branch in
+   * each more repository, THR-13), or undefined when it works for none. Set for the same sessions
+   * as `asksBeforeInstalls`. There, a command that pushes, or loses history or work in git
+   * (`destructiveGit`: any `git push`, `reset --hard`, `branch -D`, a remote or config change, …)
+   * is left with the person, never decided by the reviewer: a work item brief told a cloud thread
+   * to `git push origin HEAD:main`, the reviewer allowed it, and it landed with nobody asked. The
+   * one exception is the thread's landing push of one of these branches, alone on its line
+   * (`isOwnBranchPush`), which the reviewer still decides.
+   */
+  threadBranches?(): readonly string[] | undefined;
 }
 
 export interface GuardedModeCheckOptions {
@@ -223,6 +239,55 @@ function asksBeforeInstalls(check: GuardedModeCheck | null | undefined): boolean
   }
 }
 
+/** What a git push's or history change's ask says Auto left with the person for (`threadBranches`). */
+export const DESTRUCTIVE_GIT_NOTE = 'pushes, or loses git history or work';
+
+function threadBranches(check: GuardedModeCheck | null | undefined): readonly string[] | undefined {
+  try {
+    return check?.threadBranches?.() ?? undefined;
+  } catch {
+    // A thread whose branches cannot be read: every push asks.
+    return [];
+  }
+}
+
+/** How long a git configuration read may take before it counts as failed (it then asks). */
+const GIT_CONFIG_TIMEOUT_MS = 3_000;
+
+/**
+ * `git config` in `dir`: its output, `''` when the key is not set (exit 1), or undefined when git
+ * could not answer (no repository, no git, a timeout). Never throws.
+ */
+function gitConfig(dir: string, args: string[]): string | undefined {
+  try {
+    const run = spawnSync('git', ['config', ...args], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
+    if (run.error) return undefined;
+    if (run.status === 0) return run.stdout;
+    return run.status === 1 ? '' : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A git alias as git expands it in `dir` (`NeverAutoContext.gitAlias`). */
+export function gitAliasIn(name: string, dir: string): string | undefined {
+  return gitConfig(dir, ['--get', `alias.${name}`])?.trim() || undefined;
+}
+
+/**
+ * HND-07: whether a thread's command is its landing push: exactly one of `ownBranchPushCommands`
+ * for one of its branches (`git push [-u|--set-upstream] origin <branch>`), alone on its line, in
+ * a repository whose `origin` maps no push elsewhere. A `remote.origin.push` refspec sends a named
+ * branch where it says (`refs/heads/x:refs/heads/main`) and `remote.origin.mirror` pushes every
+ * ref, so either, or a configuration git cannot read, makes it a push like any other.
+ */
+export function isOwnBranchPush(command: string, branches: readonly string[], dir: string | undefined): boolean {
+  const line = command.trim();
+  if (!branches.some(branch => ownBranchPushCommands(branch).includes(line))) return false;
+  if (!dir) return false;
+  return gitConfig(dir, ['--get-regexp', '^remote\\.origin\\.(push|mirror)$']) === '';
+}
+
 /**
  * Whether anyone can answer a prompt in the session (automations, task runs and hidden sessions
  * cannot). Also Plan's `PreToolUseInput.canAsk`: it asks only when someone can.
@@ -287,6 +352,14 @@ export async function applyGuardedModeCheck(
     homeDir: homedir(),
   })) {
     return leave('outside_workspace', INSTALLS_SOFTWARE_NOTE);
+  }
+  if (call.promptType === 'bash') {
+    const branches = threadBranches(check);
+    const cwd = call.workingDirectory ?? ctx.workspaceRootPath;
+    if (branches && destructiveGit(call.command, { platform: process.platform, cwd, homeDir: homedir(), gitAlias: gitAliasIn })
+      && !isOwnBranchPush(call.command, branches, cwd)) {
+      return leave('irreversible', DESTRUCTIVE_GIT_NOTE);
+    }
   }
   if (isAutoModePaused(ctx.sessionId)) return leave('unchecked', 'auto mode is paused after repeated blocks; approving resumes it');
   const reviewer = check?.reviewer;

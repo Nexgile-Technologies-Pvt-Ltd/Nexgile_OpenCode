@@ -14,6 +14,7 @@ import {
   THREAD_ASK_ANSWERS,
   threadAskLine,
   threadCommandNeverCovered,
+  threadOwnBranches,
   threadQuestionNow,
 } from '../approvals.ts'
 import { needsYouKeys, newSnooze, snoozeHolds } from '../overview.ts'
@@ -79,6 +80,22 @@ describe('never covered', () => {
 
   it('pushes its own branch only as a command of its own, to origin', () => {
     expect(ownBranchPushCommands('nexgile/thread-a/b')).toEqual(['git push origin nexgile/thread-a/b', 'git push -u origin nexgile/thread-a/b', 'git push --set-upstream origin nexgile/thread-a/b'])
+  })
+
+  // HND-07: auto mode lets the reviewer decide only the landing push of one of these
+  it("its own branches: its branch and one in each more repository, never one named like its base", () => {
+    expect(threadOwnBranches({ branch: 'nexgile/thread-a/b', base: 'origin/main' })).toEqual(['nexgile/thread-a/b'])
+    expect(threadOwnBranches({
+      branch: 'nexgile/thread-a/b',
+      base: 'origin/main',
+      repos: [
+        { folder: '/p/api', worktree: '/w/api', branch: 'nexgile/thread-a/b-api', base: 'origin/develop' },
+        { folder: '/p/web', worktree: '/w/web', branch: 'nexgile/thread-a/b', base: 'origin/main' },
+      ],
+    })).toEqual(['nexgile/thread-a/b', 'nexgile/thread-a/b-api'])
+    expect(threadOwnBranches({})).toEqual([])
+    expect(threadOwnBranches({ branch: 'main', base: 'origin/main' })).toEqual([])
+    expect(threadOwnBranches({ branch: 'develop', base: 'refs/heads/develop' })).toEqual([])
   })
 })
 

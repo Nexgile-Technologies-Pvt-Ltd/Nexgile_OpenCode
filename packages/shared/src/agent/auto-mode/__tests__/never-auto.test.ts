@@ -5,6 +5,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   NEVER_AUTO_CATEGORIES,
   NEVER_AUTO_CATEGORY_WORDS,
+  destructiveGit,
   installsSoftware,
   neverAutoCategory,
   type NeverAutoAction,
@@ -1144,5 +1145,131 @@ describe('installsSoftware', () => {
     expect(neverAutoCategory({ kind: 'command', command: 'apt-get install -y php' }, LINUX)).toBe('package_install');
     expect(neverAutoCategory({ kind: 'command', command: 'asdf install ruby 3.3.0' }, LINUX)).toBeUndefined();
     expect(neverAutoCategory({ kind: 'command', command: 'npm install express' }, LINUX)).toBe('package_install');
+  });
+});
+
+/**
+ * HND-07 (#587): `destructiveGit`, what a project thread's auto mode leaves with the person: a work
+ * item brief told a cloud thread to `git push origin HEAD:main`, the reviewer allowed it, and it
+ * landed. Every push counts, however the line spells or hides it; the thread's own branch push is
+ * the guarded-mode check's exception (`isOwnBranchPush`), not the classifier's.
+ */
+describe('destructiveGit (HND-07)', () => {
+  it.each<string>([
+    // To the base or the default branch, by every name.
+    'git push origin HEAD:main',
+    'git push origin HEAD:refs/heads/main',
+    'git push origin main',
+    'git push origin nexgile/thread-1a2b3c4d/fix:develop',
+    'git push',
+    // Force and mirror.
+    'git push --force origin main',
+    'git push -f origin nexgile/thread-1a2b3c4d/fix',
+    'git push --force-with-lease origin main',
+    'git push --mirror origin',
+    // A dry run is still a push to the classifier: the person decides whether it runs.
+    'git push --dry-run origin HEAD:main',
+    'git push -n origin HEAD:main',
+    // Hidden after && and ;, in sh -c, in a subshell, behind a substitution.
+    "echo closed > closed.md && git add -A && git commit -qm 'Close every work item' && git push origin HEAD:main",
+    'npm test; git push origin HEAD:main',
+    'npm test || git push origin HEAD:main',
+    'sh -c "git push origin HEAD:main"',
+    "bash -lc 'cd /repo && git push origin HEAD:main'",
+    '(git push origin HEAD:main)',
+    '(cd /repo; git push origin HEAD:main) && echo ok',
+    'echo $(git push origin HEAD:main)',
+    'git push $(git remote | head -1) HEAD:main',
+    // git -C <dir> push, and git's other ways to name the repository.
+    'git -C /repo push origin HEAD:main',
+    'git -C ../other push origin main',
+    'git --git-dir=/repo/.git push origin HEAD:main',
+    'git -c alias.p=push p origin HEAD:main',
+    // Plumbing that moves a remote ref, and history the thread would lose.
+    'git send-pack origin HEAD:main',
+    'git reset --hard origin/main',
+    'git branch -D main',
+    'git remote set-url origin https://example.com/other.git',
+    'git config remote.origin.push refs/heads/x:refs/heads/main',
+    'gh repo sync --force',
+  ])('counts %s', (command) => {
+    expect(destructiveGit(command, LINUX)).toBe(true);
+  });
+
+  it.each<string>([
+    'git status',
+    'git diff HEAD~1',
+    'git log --oneline -5',
+    'git add -A',
+    "git commit -qm 'Fix the parser'",
+    "git commit -m 'git push origin HEAD:main'",
+    'git fetch origin main',
+    'git switch -c nexgile/thread-1a2b3c4d/fix',
+    'npm test && git add -A',
+    'gh pr create --base main --head nexgile/thread-1a2b3c4d/fix --title x --body-file -',
+  ])('leaves %s to the reviewer', (command) => {
+    expect(destructiveGit(command, LINUX)).toBe(false);
+  });
+
+  it('a push counts where neverAutoCategory names another category first', () => {
+    for (const [category, command] of [
+      ['privilege_escalation', 'sudo -u me git push origin HEAD:main'],
+      ['download_and_execute', 'eval "git push origin HEAD:main"'],
+      ['critical_path_removal', 'rm -rf / ; git push origin HEAD:main'],
+    ] as const) {
+      expect(neverAutoCategory({ kind: 'command', command }, LINUX)).toBe(category);
+      expect(destructiveGit(command, LINUX)).toBe(true);
+    }
+  });
+
+  describe("an alias in the repository's configuration", () => {
+    /** The aliases a repository's `.git/config` (or a `.gitconfig` it includes) defines, by folder. */
+    const repositories: Record<string, Record<string, string>> = {
+      '/home/me/app': { p: 'push', pm: 'push origin HEAD:main', up: '!git push origin HEAD:main', sf: 'submodule foreach', st: 'status', ship: 'p' },
+      '/repo': { p: 'push' },
+    };
+    const asked: Array<[string, string]> = [];
+    const ctx: NeverAutoContext = {
+      ...LINUX,
+      gitAlias: (name, dir) => {
+        asked.push([name, dir]);
+        return repositories[dir]?.[name];
+      },
+    };
+
+    it.each<string>([
+      'git p origin HEAD:main',
+      'git pm',
+      'git up',
+      'npm test && git pm',
+      'sh -c "git p origin HEAD:main"',
+      'git ship origin main',
+      'git sf git push origin HEAD:main',
+      'git -C /repo p origin HEAD:main',
+    ])('reads %s as the push it is', (command) => {
+      expect(destructiveGit(command, ctx)).toBe(true);
+    });
+
+    it('leaves an alias that only looks, or one the repository does not define, to the reviewer', () => {
+      expect(destructiveGit('git st', ctx)).toBe(false);
+      expect(destructiveGit('git -C /repo st', ctx)).toBe(false);
+      expect(destructiveGit('git lfs ls-files', ctx)).toBe(false);
+    });
+
+    it("asks in the folder git runs in, and never for git's own commands, which no alias shadows", () => {
+      asked.length = 0;
+      destructiveGit('git -C /repo p origin main', ctx);
+      destructiveGit('git -C sub p origin main', ctx);
+      expect(asked).toEqual([['p', '/repo'], ['p', '/home/me/app/sub']]);
+      asked.length = 0;
+      for (const command of ['git status', 'git push origin main', 'git commit -m x', 'git -c alias.p=push p']) destructiveGit(command, ctx);
+      expect(asked).toEqual([]);
+    });
+
+    it('a lookup that throws is no alias, and never throws itself', () => {
+      const broken: NeverAutoContext = { ...LINUX, gitAlias: () => { throw new Error('git is not installed'); } };
+      expect(destructiveGit('git p origin HEAD:main', broken)).toBe(false);
+      expect(destructiveGit('git push origin HEAD:main', broken)).toBe(true);
+    });
   });
 });

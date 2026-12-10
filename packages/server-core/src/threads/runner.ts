@@ -55,12 +55,12 @@ import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
-import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
+import { setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
-import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, threadOwnBranches, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
@@ -1578,6 +1578,7 @@ export class ThreadRunner {
     setThreadApprovals(sessionId, undefined)
     setThreadReviewRequest(sessionId, undefined)
     setThreadFolderAccess(sessionId, undefined)
+    setThreadBranches(sessionId, undefined)
   }
 
   /**
@@ -3149,9 +3150,13 @@ export class ThreadRunner {
     }
   }
 
-  /** Puts what the thread's session may read where the pre-tool-use check reads it. */
+  /**
+   * Puts what the thread's session may read where the pre-tool-use check reads it, and its own
+   * branches where auto mode reads them (HND-07: a push of anything else asks the person).
+   */
   private fenceFolders(sessionId: string, project: LoadedProject, thread: ThreadRecord): void {
     setThreadFolderAccess(sessionId, this.folderAccessOf(project, thread))
+    setThreadBranches(sessionId, threadOwnBranches(thread))
   }
 
   /**

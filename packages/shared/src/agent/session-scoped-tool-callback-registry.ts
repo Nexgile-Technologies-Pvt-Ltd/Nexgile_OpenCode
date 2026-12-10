@@ -315,6 +315,22 @@ export function getThreadApprovals(sessionId: string): import('./core/thread-app
   return threadApprovals.get(sessionId);
 }
 
+// HND-07: the branches of a thread's session (its own, and one in each more repository, THR-13).
+// In auto mode a command that pushes or loses git history asks the person, except the landing push
+// of one of these alone on its line (`GuardedModeCheck.threadBranches`).
+const threadBranchNames = new Map<string, readonly string[]>();
+
+/** Set (or, with undefined, clear) the branches of a thread's session. */
+export function setThreadBranches(sessionId: string, branches: readonly string[] | undefined): void {
+  if (branches) threadBranchNames.set(sessionId, [...branches]);
+  else threadBranchNames.delete(sessionId);
+}
+
+/** The branches of a thread's session; undefined for any other session. */
+export function getThreadBranches(sessionId: string): readonly string[] | undefined {
+  return threadBranchNames.get(sessionId);
+}
+
 /**
  * What a thread's session was started for, as auto mode's reviewer is shown it (#341): the
  * person's own message (`person`, word for word, absent when the coordinator started the thread
@@ -343,11 +359,11 @@ export function getThreadReviewRequest(sessionId: string): ThreadReviewRequest |
 
 /**
  * Tests: no session is a project's thread any more (report, command environment, Merge it grant,
- * folders, approvals, review request). A test's runner leaves its chats marked, and a later test
+ * folders, approvals, branches, review request). A test's runner leaves its chats marked, and a later test
  * file's chat of the same id ('s1') was then a thread: its questions went unanswered (DSK-13).
  */
 export function forgetThreadSessions(): void {
-  for (const marks of [threadReportCallbacks, threadCommandEnvs, threadMergeGrants, threadFolderAccess, threadApprovals, threadReviewRequests]) {
+  for (const marks of [threadReportCallbacks, threadCommandEnvs, threadMergeGrants, threadFolderAccess, threadApprovals, threadBranchNames, threadReviewRequests]) {
     marks.clear();
   }
 }
