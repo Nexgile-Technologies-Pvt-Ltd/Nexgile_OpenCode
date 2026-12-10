@@ -53,7 +53,7 @@ function spec(over: Partial<RunnerSpec> = {}): RunnerSpec {
 type Responder = (args: readonly string[]) => Partial<DockerExecResult> | undefined
 
 /** A provider whose `docker` calls are recorded and answered by `respond` (default: exit 0, no output). */
-function provider(opts: { env?: 'development' | 'test'; respond?: Responder; caFile?: string; hostPlatform?: NodeJS.Platform; logger?: Logger } = {}) {
+function provider(opts: { env?: 'development' | 'test'; respond?: Responder; caFile?: string; gitlabCaFile?: string; hostPlatform?: NodeJS.Platform; logger?: Logger } = {}) {
   const calls: string[][] = []
   const bootstrapDir = join(mkdtempSync(join(dir, 'case-')), 'runner-bootstrap')
   const p = new DockerRunnerProvider({
@@ -62,6 +62,7 @@ function provider(opts: { env?: 'development' | 'test'; respond?: Responder; caF
     platformUrl: 'http://host.docker.internal:8081',
     bootstrapDir,
     devGhCaFile: opts.caFile ?? join(dir, 'no-such-cert.pem'),
+    ...(opts.gitlabCaFile ? { devGitLabCaFile: opts.gitlabCaFile } : {}),
     hostPlatform: opts.hostPlatform ?? 'linux',
     ...(opts.logger ? { logger: opts.logger } : {}),
     exec: async (args) => {
@@ -267,6 +268,60 @@ describe('fake GitHub over HTTPS (development only)', () => {
     expect(envOf(createCall(calls)).NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe('github.com')
     for (const env of ['staging', 'production'] as const) {
       expect(() => new DockerRunnerProvider({ env, network: 'n', platformUrl: 'http://x', bootstrapDir: dir, devGhCaFile: cert })).toThrow('development and test only')
+    }
+  })
+})
+
+describe('fake GitLab over HTTPS (RUN-19, development only)', () => {
+  const cert = join(dir, 'fake-gitlab-cert.pem')
+  writeFileSync(cert, '-----BEGIN CERTIFICATE-----\nR0xURVNU\n-----END CERTIFICATE-----\n')
+
+  test("development with the certificate file: the fake's address, the CA for Git and Node, and a read-only bind mount", async () => {
+    const { logger, lines } = memoryLogger()
+    const { p, calls } = provider({ gitlabCaFile: cert, logger })
+    await p.create(spec())
+    const args = createCall(calls)
+    expect(envOf(args)).toMatchObject({
+      NEXGILE_DEV_GITLAB_HOST: 'host.docker.internal:4111',
+      NEXGILE_DEV_GITLAB_CA_FILE: '/etc/nexgile-dev/fake-gitlab-ca.pem',
+      NODE_EXTRA_CA_CERTS: '/etc/nexgile-dev/fake-gitlab-ca.pem',
+    })
+    expect(args).toContain(`type=bind,source=${cert},target=/etc/nexgile-dev/fake-gitlab-ca.pem,readonly`)
+    // the fake GitHub's file is missing in this case: its variables stay out, independently
+    expect(args.join(' ')).not.toContain('NEXGILE_DEV_GH_')
+    expect(lines.filter((l) => String(l.fields?.event ?? '').includes('gitlab'))).toEqual([])
+  })
+
+  test('with both fakes, each gets its own variables and mount', async () => {
+    const gh = join(dir, 'fake-github-cert-2.pem')
+    writeFileSync(gh, '-----BEGIN CERTIFICATE-----\nR0g=\n-----END CERTIFICATE-----\n')
+    const { p, calls } = provider({ caFile: gh, gitlabCaFile: cert })
+    await p.create(spec())
+    const args = createCall(calls)
+    expect(envOf(args)).toMatchObject({ NEXGILE_DEV_GH_CA_FILE: '/etc/nexgile-dev/fake-github-ca.pem', NEXGILE_DEV_GITLAB_CA_FILE: '/etc/nexgile-dev/fake-gitlab-ca.pem' })
+    expect(args.filter((a) => a.startsWith('type=bind,source=') && a.includes('/etc/nexgile-dev/'))).toEqual([
+      `type=bind,source=${gh},target=/etc/nexgile-dev/fake-github-ca.pem,readonly`,
+      `type=bind,source=${cert},target=/etc/nexgile-dev/fake-gitlab-ca.pem,readonly`,
+    ])
+  })
+
+  test('a missing file (no --gitlab=fake) adds nothing and logs nothing; NEXGILE_ENV test adds nothing even with the file', async () => {
+    const { logger, lines } = memoryLogger()
+    const missing = provider({ gitlabCaFile: join(dir, 'no-such-gitlab-cert.pem'), logger })
+    await missing.p.create(spec())
+    const test = provider({ env: 'test', gitlabCaFile: cert })
+    await test.p.create(spec())
+    for (const args of [createCall(missing.calls), createCall(test.calls)]) {
+      expect(args.join(' ')).not.toContain('NEXGILE_DEV_GITLAB')
+      expect(args.join(' ')).not.toContain('NODE_EXTRA_CA_CERTS')
+      expect(args.join(' ')).not.toContain('fake-gitlab-ca.pem')
+    }
+    expect(lines.filter((l) => String(l.fields?.event ?? '').includes('gitlab'))).toEqual([])
+  })
+
+  test('the setting is an absolute path without a comma', () => {
+    for (const bad of ['certs/gitlab.pem', '/tmp/a,readonly=false.pem']) {
+      expect(() => new DockerRunnerProvider({ env: 'development', network: 'n', platformUrl: 'http://x', bootstrapDir: dir, devGhCaFile: cert, devGitLabCaFile: bad })).toThrow('RUNNER_DOCKER_DEV_GITLAB_CA_FILE must be an absolute path without a comma')
     }
   })
 })
