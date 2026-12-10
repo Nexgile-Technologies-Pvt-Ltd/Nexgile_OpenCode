@@ -58,16 +58,18 @@ test.describe.configure({ mode: 'serial', retries: 0 })
 
 interface Step { step: string; command: string; ok: boolean; output: string }
 const record: Step[] = []
-const clip = (s: string, n = 1200) => (s.length > n ? `${s.slice(0, n)}… (${s.length - n} more characters)` : s)
+/** The first `n` characters, or for a failure the last `n`, where its error is. */
+const clip = (s: string, n = 1200, tail = false) =>
+  s.length <= n ? s : tail ? `(${s.length - n} characters before) …${s.slice(-n)}` : `${s.slice(0, n)}… (${s.length - n} more characters)`
 
 function note(step: string, command: string, ok: boolean, output = ''): void {
-  record.push({ step, command, ok, output: clip(output.trim()) })
-  console.log(`[walk] ${ok ? 'ok  ' : 'FAIL'} ${step}: ${command}${output.trim() ? `\n${clip(output.trim()).replace(/^/gm, '        ')}` : ''}`)
+  record.push({ step, command, ok, output: clip(output.trim(), 1200, !ok) })
+  console.log(`[walk] ${ok ? 'ok  ' : 'FAIL'} ${step}: ${command}${output.trim() ? `\n${clip(output.trim(), 1200, !ok).replace(/^/gm, '        ')}` : ''}`)
 }
 
 function recordMarkdown(): string {
   const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>')
-  const rows = record.map((r) => `| ${r.ok ? 'pass' : '**fail**'} | ${cell(r.step)} | \`${cell(r.command)}\` | ${cell(clip(r.output, 400))} |`)
+  const rows = record.map((r) => `| ${r.ok ? 'pass' : '**fail**'} | ${cell(r.step)} | \`${cell(r.command)}\` | ${cell(clip(r.output, 400, !r.ok))} |`)
   return [
     `### Install guide walk: ${PLATFORM} ${ARCH}, version ${VERSION}`,
     '',
@@ -163,7 +165,7 @@ async function serve(dir: string, work: string): Promise<{ origin: string; stop:
 // ---- the installed app ----
 
 /** Starts an installed app, checks it is the packaged build of this version, and opens Help > Get Help. */
-async function startInstalled(name: string, executable: string, opts: { args?: string[]; env?: Record<string, string> } = {}): Promise<void> {
+async function startInstalled(name: string, executable: string, opts: { args?: string[]; env?: Record<string, string>; ranFrom?: [RegExp, string] } = {}): Promise<void> {
   const args = [...(opts.args ?? [])]
   // An unsigned build asks the Keychain with a dialog nobody can answer on a runner (signed builds do not ask: #580)
   if (PLATFORM === 'darwin') args.push('--use-mock-keychain')
@@ -173,6 +175,7 @@ async function startInstalled(name: string, executable: string, opts: { args?: s
     const window: Page = await app.firstWindow()
     const info = await app.evaluate(({ app: a }) => ({ version: a.getVersion(), packaged: a.isPackaged, exe: a.getPath('exe'), userData: a.getPath('userData') }))
     check(name, `starts: ${executable}`, info.packaged && info.version === VERSION, JSON.stringify(info))
+    if (opts.ranFrom) check(name, opts.ranFrom[1], opts.ranFrom[0].test(info.exe), info.exe)
     await enterApp(window)
     await window.getByRole('button', { name: 'Nexgile Code menu' }).click()
     await window.getByRole('menuitem', { name: 'Help', exact: true }).click()
@@ -261,6 +264,7 @@ async function waitForAsync(what: () => Promise<boolean>, timeoutMs: number): Pr
 
 // ---- the walk ----
 
+let work = ''
 let site = ''
 let downloads = ''
 let origin = ''
@@ -276,7 +280,7 @@ test.beforeAll(async () => {
   const present = folders.filter((f) => existsSync(f))
   if (present.length) throw new Error(`Refusing to walk the guide: its data folders already exist on this computer (${present.join(', ')}); "Remove your data" would delete them`)
 
-  const work = mkdtempSync(join(tmpdir(), 'nexgile-walk-'))
+  work = mkdtempSync(join(tmpdir(), 'nexgile-walk-'))
   site = join(work, 'site')
   downloads = join(work, 'Downloads')
   mkdirSync(downloads, { recursive: true })
@@ -288,7 +292,7 @@ test.beforeAll(async () => {
   // The dry run's build for this computer, as Release builds it with "dry run" on (unsigned)
   if (PLATFORM === 'linux') step('build', 'sudo apt-get update -qq && sudo apt-get install -y -qq rpm libarchive-tools', { shown: 'apt-get install rpm libarchive-tools (rpmbuild for the .rpm, bsdtar for the .pacman)' })
   const build = step('build', `bun run scripts/build.ts --platform=${PLATFORM} --arch=${ARCH}`, { cwd: REPO_ROOT, timeoutMs: 30 * 60_000 })
-  if (!build.ok) throw new Error(`The build failed:\n${clip(build.out, 4000)}`)
+  if (!build.ok) throw new Error(`The build failed:\n${clip(build.out, 4000, true)}`)
   step('build', 'bun run site:build', { cwd: REPO_ROOT })
 
   // A throwaway OpenPGP key signs SHA256SUMS (the release key is #580 C); Windows' check is Get-FileHash
@@ -301,7 +305,7 @@ test.beforeAll(async () => {
   }
   const publish = sh(`bun run scripts/release/publish.ts --artifacts apps/electron/release --site dist/nexgile-site --dry-run "${site}"`, { cwd: REPO_ROOT, env: { ...keyEnv, NEXGILE_SITE_URL: origin } })
   note('build', 'bun run scripts/release/publish.ts --artifacts apps/electron/release --site dist/nexgile-site --dry-run <site>', publish.ok, publish.out.split('\n').filter((l) => !/result \{/.test(l)).slice(-12).join('\n'))
-  if (!publish.ok) throw new Error(`publish.ts --dry-run failed:\n${clip(publish.out, 4000)}`)
+  if (!publish.ok) throw new Error(`publish.ts --dry-run failed:\n${clip(publish.out, 4000, true)}`)
   note('build', `served on ${origin}`, true, sh(PLATFORM === 'win32' ? `Get-ChildItem -Name "${join(site, 'releases', 'latest')}"` : `ls "${join(site, 'releases', 'latest')}"`, { shell: PLATFORM === 'win32' ? 'powershell' : 'bash' }).out)
 })
 
@@ -311,6 +315,12 @@ test.afterAll(async () => {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md)
   writeFileSync(test.info().outputPath('install-docs-walk.md'), md)
   console.log(md)
+  // The site and the downloads take about 5 GB; a runner is thrown away, a person's computer is not
+  try {
+    if (work) rmSync(work, { recursive: true, force: true, maxRetries: 3 })
+  } catch (err) {
+    console.log(`[walk] left ${work}: ${err instanceof Error ? err.message : String(err)}`)
+  }
 })
 
 test('Download: the page offers this computer\'s installer first, and the link downloads it', async () => {
@@ -479,7 +489,9 @@ async function walkLinux(): Promise<void> {
   step(name, plan.install[0]!, { cwd: downloads, timeoutMs: 10 * 60_000, input: 'Y\n' })
   check(name, 'installed /opt/nexgile-code and the nexgile-code command', existsSync('/opt/nexgile-code/nexgile-code') && sh('command -v nexgile-code').ok, sh('ls -l "$(command -v nexgile-code)"').out)
   check(name, 'the menu entry /usr/share/applications/nexgile-code.desktop', existsSync('/usr/share/applications/nexgile-code.desktop'))
-  check(name, 'the AppArmor profile /etc/apparmor.d/nexgile-code', existsSync('/etc/apparmor.d/nexgile-code'))
+  // The package's postinst writes the profile only where AppArmor runs (`apparmor_status --enabled`), as on Ubuntu 24.04
+  if (sh('sudo apparmor_status --enabled').ok) check(name, 'the AppArmor profile /etc/apparmor.d/nexgile-code', existsSync('/etc/apparmor.d/nexgile-code'))
+  else note(name, 'the AppArmor profile', true, 'AppArmor does not run on this machine (apparmor_status --enabled fails), so the package writes no profile')
   // Ubuntu 24.04 restricts unprivileged user namespaces; the runner turns that off for the other tests, so it goes back on
   // here (as on a desktop), and the profile must let the sandbox start
   const knob = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns'
@@ -493,8 +505,12 @@ async function walkLinux(): Promise<void> {
     // The AppImage: "make it executable and run it", and without FUSE with --appimage-extract-and-run
     const image = `Nexgile-Code-${ARCH}.AppImage`
     for (const line of plan.appImage.slice(0, -1)) step('Linux, the AppImage', line, { cwd: downloads })
-    await startInstalled('Linux, the AppImage', join(downloads, image))
-    await startInstalled('Linux, the AppImage --appimage-extract-and-run', join(downloads, image), { args: ['--appimage-extract-and-run'] })
+    await startInstalled('Linux, the AppImage', join(downloads, image), { ranFrom: [/\/\.mount_/, 'runs from its FUSE mount'] })
+    // The AppImage runtime reads --appimage-* only as the first argument, and Playwright puts its own first, so a
+    // two-line script runs the guide's command with Playwright's arguments after it
+    const withoutFuse = join(downloads, 'appimage-extract-and-run.sh')
+    writeFileSync(withoutFuse, `#!/bin/sh\nexec "${join(downloads, image)}" --appimage-extract-and-run "$@"\n`, { mode: 0o755 })
+    await startInstalled('Linux, the AppImage --appimage-extract-and-run', withoutFuse, { ranFrom: [/\/appimage_extracted_/, 'runs from the extracted folder, not a FUSE mount'] })
   } finally {
     if (had !== null) sh(`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=${had}`)
   }
