@@ -320,6 +320,9 @@ RUN set -eu; \
 # grow it with each image version; the temporary folder keeps it for the container's life only.
 # NEXGILE_SANDBOX_REQUIRED (RUN-16): every command an agent, a hook, a thread setup step or a local MCP server runs
 # goes through bubblewrap, and the sandbox settings are locked on.
+# /run/nexgile/git-sandbox/bin first on PATH (RUN-21): the runner writes its Git shim there at start. Bun looks up a
+# synchronous spawn's command in the PATH the process started with, so the folder must be on it from the start (the
+# runner checks it and stops otherwise). Every command's sandbox hides /run/nexgile and drops the folder from PATH.
 ENV NEXGILE_RUNNER_MODE=platform \
     NEXGILE_SANDBOX_REQUIRED=1 \
     NEXGILE_RPC_HOST=0.0.0.0 \
@@ -335,7 +338,7 @@ ENV NEXGILE_RUNNER_MODE=platform \
     NEXGILE_SCRIPTS=/app/apps/electron/dist/resources/scripts \
     NEXGILE_GIT_HELPERS_DIR=/opt/nexgile/bin \
     NEXGILE_REAL_GH=/usr/bin/gh \
-    PATH=/opt/nexgile/bin:/app/apps/electron/dist/resources/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin \
+    PATH=/run/nexgile/git-sandbox/bin:/opt/nexgile/bin:/app/apps/electron/dist/resources/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin \
     TMPDIR=/tmp \
     BUN_RUNTIME_TRANSPILER_CACHE_PATH=/tmp/bun-transpiler-cache
 

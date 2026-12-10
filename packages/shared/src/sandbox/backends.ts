@@ -16,6 +16,7 @@
 import { spawn } from 'child_process';
 import { realpathSync } from 'fs';
 import { posix } from 'path';
+import { bunStartFlags } from '../utils/bun-start-flags.ts';
 
 export type SandboxBackendKind = 'bwrap' | 'sandbox-exec' | 'wsl';
 
@@ -188,6 +189,8 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     inner = [
       ...(asideEnv?.length ? ['/bin/sh', '-c', bridgeAsideScript(asideEnv), 'nexgile-bridge'] : []),
       runtime,
+      // RUN-21: the bridge starts in the command's folder; on Bun it must not read that folder's bunfig.toml or .env
+      ...bunStartFlags(runtime, 'linux'),
       `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(bridgeScript))}`,
       `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(socketPath))}`,
       String(SANDBOX_PROXY_PORT),
