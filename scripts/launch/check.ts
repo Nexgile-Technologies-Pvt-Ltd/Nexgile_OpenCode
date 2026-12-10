@@ -17,7 +17,7 @@ import { CHECKLIST_DOC, renderChecklist } from './checklist-doc'
 import { CHECKS, evaluate, type RowResult } from './gate'
 import { SignoffBook } from './signoffs'
 import { GitHubReader, loadLaunchStatus, MetricsReader, PublicReader, readEnvFile, type Fetch, type RequestRecord } from './sources'
-import { ENVS, PRODUCTS, STAGES, type Env, type GateContext, type Product, type Stage } from './types'
+import { DEFERRED_ISSUE, ENVS, PRODUCTS, STAGES, type Env, type GateContext, type Product, type Stage } from './types'
 
 export const REPO_ROOT = resolve(import.meta.dir, '..', '..')
 export const DEFAULT_REPO = 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode'
@@ -143,10 +143,14 @@ export function formatReport(report: RunReport): string {
     const tag = row.required ? LABEL[row.outcome] : `(${LABEL[row.outcome]})`
     lines.push(`${row.id.padEnd(5)} ${tag.padEnd(10)} ${row.title} [${row.issues.join(', ')}]`)
     lines.push(`      ${row.detail}`)
+    if (row.deferred?.length) lines.push(`      waits for #${DEFERRED_ISSUE}: ${row.deferred.map((d) => `${d.section}, ${d.what}`).join('; ')}`)
   }
   const s = report.summary
   lines.push('')
   lines.push(`${s.required} rows required at ${report.stage}: ${s.pass} pass, ${s.fail} fail, ${s.unknown} unknown, ${s.missing} missing a sign-off. ${report.open ? 'The gate is open.' : 'The gate is closed.'}`)
+  const notPassing = report.rows.filter((r) => r.required && r.outcome !== 'pass')
+  const waiting = notPassing.filter((r) => r.deferred?.length)
+  if (notPassing.length) lines.push(`Of the ${notPassing.length} required rows that do not pass, ${waiting.length} name parts that wait for #${DEFERRED_ISSUE} (Aryan's owner-only items)${waiting.length < notPassing.length ? `; ${notPassing.filter((r) => !r.deferred?.length).map((r) => r.id).join(', ')} wait for nothing there` : ''}.`)
   if (report.rows.some((r) => !r.required)) lines.push('Rows in parentheses are not required at this stage.')
   return lines.join('\n')
 }

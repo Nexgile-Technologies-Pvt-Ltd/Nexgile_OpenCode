@@ -52,7 +52,31 @@ export interface GateCheck {
   how: string
   /** Sign-off lines this row also needs */
   signoffs?: SignoffSpec[]
+  /**
+   * The parts of the condition that wait for an owner-only item Aryan parked on #580 on 9 December 2026 (accounts,
+   * keys, counsel, people). A row that does not pass names them, so a run on local staging says which of its failures
+   * wait for the owner and which do not. They never make a row pass.
+   */
+  deferred?: Deferred[]
   run?(ctx: GateContext): Promise<GateResult>
+}
+
+/** The sections of #580, the issue that keeps the owner-only items (OPS-10, #422). */
+export const DEFERRED_ISSUE = 580
+export const DEFERRED_SECTIONS = {
+  A: 'AWS accounts and the staging domain',
+  B: 'the test GitHub App and repository',
+  C: 'release signing',
+  D: 'other accounts and keys',
+  E: 'people, counsel and physical devices',
+  F: 'quick items for Aryan',
+} as const
+export type DeferredSection = keyof typeof DEFERRED_SECTIONS
+
+export interface Deferred {
+  section: DeferredSection
+  /** What waits there, in a few words: "the pen-test firm and contract" */
+  what: string
 }
 
 export const pass = (detail: string, evidence?: string): GateResult => ({ outcome: 'pass', detail, ...(evidence ? { evidence } : {}) })
