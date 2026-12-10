@@ -283,6 +283,18 @@ read-only) and the app inside each `.zip` (the file macOS updates download):
 hardened runtime, a secure timestamp, `spctl` accepting it as notarized and a
 stapled ticket. A ZIP cannot carry a ticket itself, so the app's is checked.
 
+**Dry runs, while the Apple secrets wait on #580.** A dry run builds unsigned, and
+its **Check signatures** step runs without `--require-signed`. Each app (in
+`release/mac*`, inside each `.dmg` and inside each `.zip`) is then copied to a
+scratch folder and signed ad hoc there (`codesign --force --deep --sign -`). The
+check passes only if the copy verifies (`codesign --verify --deep --strict`) and the
+same copy with one byte of its `app.asar` changed does not. The log line then reads
+`Notarization: skipped, it needs a Developer ID signature`. A dry run never reports
+notarization as passed. The release's own files are never changed. An ad hoc
+signature still fails `--require-signed`, since it has no Developer ID, team or
+ticket. While no Apple secret is set, the **Build** step logs `Code signing:
+unsigned` and names each missing secret, and the dry run goes on.
+
 ### Windows: Authenticode
 
 Every installer (x64 and arm64), the uninstaller inside it and `Nexgile Code.exe`
