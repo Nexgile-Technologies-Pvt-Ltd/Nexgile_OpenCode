@@ -99,8 +99,9 @@ for clients (WEB-05, HND-05); `close-codes.test.ts` fails when this table, that 
 | 4107 | `too_slow` | The browser does not read (`browser_too_slow`: more than `GATEWAY_MAX_OUTBOUND_QUEUE_BYTES` waiting), or the runner does not (`runner_too_slow`: more than 8 MiB waiting toward it) | Reconnect (replay, or `stale` and a refresh) |
 | 4108 | `gateway_restarting` | platform-api is shutting down (SIGTERM) | Reconnect (another instance answers) |
 
-Other codes a browser can see: 1000 (a normal close), 1006 (a message over `GATEWAY_MAX_MESSAGE_BYTES`, or two
-missed pongs, reason `heartbeat`), 1011 (an internal error, such as a runner token the gateway could not sign).
+Other codes a browser can see: 1000 (a normal close), 1009 (a message over `GATEWAY_MAX_MESSAGE_BYTES`; Bun 1.3
+dropped the connection instead, 1006), 1006 (two missed pongs, reason `heartbeat`), 1011 (an internal error, such as
+a runner token the gateway could not sign).
 
 ## The connection
 
@@ -154,7 +155,7 @@ Nothing of a payload is logged or stored: counters only (`gateway_messages_total
 | Messages from a browser, per connection | 50 a second, burst 200 | `GATEWAY_MESSAGES_PER_SECOND` | final `RATE_LIMITED` envelope, 4105 `messages` |
 | Bytes from a browser, per connection | 8 MiB a second (burst one second's worth or one largest message) | `GATEWAY_BYTES_PER_SECOND` | 4105 `bytes` |
 | Messages from one person, across their connections on an instance | 200 a second, burst 800 | — | 4105 `user_messages` |
-| One message, either way | 16 MiB | `GATEWAY_MAX_MESSAGE_BYTES` | the connection ends (1006); the message is never relayed |
+| One message, either way | 16 MiB | `GATEWAY_MAX_MESSAGE_BYTES` | the connection ends (1009); the message is never relayed |
 | Bytes waiting for a browser that does not read | 16 MiB | `GATEWAY_MAX_OUTBOUND_QUEUE_BYTES` | 4107 `browser_too_slow` |
 | Bytes waiting toward a runner that does not read | 8 MiB | — | 4107 `runner_too_slow` |
 | Open connections | 10 per person, 20 per workspace, 200 per organisation | `GATEWAY_MAX_CONNECTIONS_PER_USER`, `_PER_WORKSPACE`, `_PER_ORG` | 429 before the upgrade |

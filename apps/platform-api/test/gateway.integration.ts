@@ -731,7 +731,8 @@ describe('relay', () => {
     expect(Buffer.byteLength(big)).toBe(MAX_MESSAGE + 1)
     ws.send(big)
     const c = await ws.waitClose()
-    expect(c?.code).toBe(1006)
+    // RFC 6455's "message too big" (Bun 1.4; Bun 1.3.10 dropped the connection, 1006); the web app reconnects on either
+    expect(c?.code).toBe(1009)
     await Bun.sleep(100)
     expect(tr.received.length).toBe(seen)
     // exactly the limit passes
