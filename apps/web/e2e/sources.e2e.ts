@@ -277,8 +277,11 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
         expect(used.refreshes).toBeGreaterThanOrEqual(1)
         expect(callsOf(used)).toBe(1)
         expect(used.refusedCalls).toBe(0)
-        await page.goto(workspaceAddress(org, workspace, sessionRoute(first)))
-        await expect(page.getByText(kind === 'mcp' ? /The tool answered: .*no documents match in the fake MCP server/i : /The tool answered: .*no documents match in the fake API/i).first()).toBeVisible({ timeout: 60_000 })
+        // (in another tab of the owner's: this one holds the owner's connection)
+        const view = await page.context().newPage()
+        await view.goto(workspaceAddress(org, workspace, sessionRoute(first)))
+        await expect(view.getByText(kind === 'mcp' ? /The tool answered: .*no documents match in the fake MCP server/i : /The tool answered: .*no documents match in the fake API/i).first()).toBeVisible({ timeout: 60_000 })
+        await view.close()
 
         // Signing out is the owner's: the editor's call is refused and the provider hears nothing
         expect(await runnerCall(editor, target, 'oauth:revoke', [{ sourceSlug: slug }])).toMatchObject({ kind: 'error', code: 'FORBIDDEN_ROLE' })

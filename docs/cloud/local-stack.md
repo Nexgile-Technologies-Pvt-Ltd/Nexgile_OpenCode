@@ -317,6 +317,9 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
 A runner container reaches the host at `host.docker.internal`, and only through RUN-09's egress
 gateway (never the `nexgile-dev` network of PostgreSQL): platform-api's internal listener on 4101,
 the fake GitHub on 4110 and 4112, and the fake model at `http://host.docker.internal:4120/v1`.
+The fake OAuth MCP server (`http://host.docker.internal:4130`) is reached only by a workspace whose
+organisation lists `host.docker.internal` on Settings > Network access: that list takes host names
+without ports, so platform-api adds `host.docker.internal:4130` to the gateway's list for it.
 platform-api logs `runner_docker_egress_registered` when it starts; each workspace then has a gateway
 container and an internal network, both named `nexgile-egress-<workspace id>`, which stay while the
 workspace is stopped and go when it is deleted.
