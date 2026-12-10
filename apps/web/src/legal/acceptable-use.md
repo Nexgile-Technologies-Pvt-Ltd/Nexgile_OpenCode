@@ -58,9 +58,9 @@ Depending on how serious the breach is, we may:
 
 A suspension stops access to the organisation for all its members but deletes nothing. We tell the owners why, unless
 the law or an investigation does not allow it, and we lift it once the cause is dealt with. If you think we made a
-mistake, reply to the email that told you, or write to [TBD: abuse contact].
+mistake, reply to the email that told you, or write to [abuse@nexgile.com](mailto:abuse@nexgile.com).
 
 ## Reporting abuse
 
-To report abuse of the Service, write to [TBD: abuse contact] with what you saw, when, and any address or account
-involved.
+To report abuse of the Service, write to [abuse@nexgile.com](mailto:abuse@nexgile.com) with what you saw, when, and any
+address or account involved.

@@ -443,7 +443,7 @@ describe('runner environment', () => {
 })
 
 describe('token line filtered from logs', () => {
-  const secret = '0123456789abcdef0123456789abcdef0123456789abcdef'
+  const secret = '0123456789abcdef0123456789abcdef0123456789abcdef' // gitleaks:allow: a test value, not a secret (OPS-05)
 
   it('drops the stand-in token line and redacts the token anywhere else', () => {
     expect(redactLine(`NEXGILE_SERVER_TOKEN=${secret}`, [secret])).toBeNull()

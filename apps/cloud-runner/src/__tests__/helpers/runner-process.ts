@@ -12,6 +12,7 @@ import net from 'node:net'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { giveToChild, unprivilegedBunCommand } from './run-as.ts'
+import { gitSandboxDir } from '../../git-sandbox/settings.ts'
 
 export const RUNNER_DIR = join(import.meta.dir, '..', '..', '..')
 const PI_AGENT_SERVER_DIR = join(RUNNER_DIR, '..', '..', 'packages', 'pi-agent-server')
@@ -193,6 +194,8 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
     ...opts.env,
   }
   for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v
+  // RUN-21: as the image's ENV PATH, the Git shim's folder first from the start (the runner checks it and stops otherwise)
+  if (env.NEXGILE_SANDBOX_REQUIRED === '1') env.PATH = [join(gitSandboxDir(dirs.home), 'bin'), env.PATH].filter(Boolean).join(':')
 
   const entry = opts.imageEntry ? join(RUNNER_DIR, 'src', 'index.ts') : 'src/index.ts'
   let cmd = [process.execPath, 'run', entry]

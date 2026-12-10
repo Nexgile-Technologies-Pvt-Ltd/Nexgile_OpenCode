@@ -5,7 +5,7 @@
  *   threats with an owner issue, a test and a launch flag, STRIDE entries per component, accepted risks.
  * - `docs/security/vulnerability-management.md`: severity, fix deadlines, exceptions, monthly review log.
  * - `docs/security/review-checklist.md`: the pull request checklist for security-relevant paths.
- * - `.github/CODEOWNERS`: the security-relevant paths, without owners until Aryan names them.
+ * - `.github/CODEOWNERS`: the security-relevant paths, each owned by `@nexgileweb` (the owner's decision on #436).
  * - `docs/runbooks/security-incident.md`: the four incident cases.
  *
  * `checkSecurityDocs` returns one message per problem; the fixture cases change one thing in the real
@@ -163,6 +163,9 @@ export const REQUIRED_OWNER_PATTERNS = [
 ]
 
 export const OWNERS_WAITING = '# owners: waiting for Aryan'
+
+/** The code owner of every security-relevant path: the owner's decision on OPS-03 (#436, 2026-12-09). */
+export const CODE_OWNER = '@nexgileweb'
 
 /** OPS-05 step 7: each case's heading and what it must point to. */
 export const INCIDENT_CASES: { heading: string; mentions: string[] }[] = [
@@ -812,13 +815,13 @@ describe('security documents (real files)', () => {
     expect(rows).toEqual(FIX_DEADLINES)
   })
 
-  it('CODEOWNERS lists the OPS-05 paths without owners, below the waiting comment', () => {
+  it('CODEOWNERS lists the OPS-05 paths, each owned by @nexgileweb alone, and no longer waits for owners', () => {
     const lines = docs.codeowners.split('\n')
-    const waiting = lines.indexOf(OWNERS_WAITING)
-    expect(waiting).toBeGreaterThan(-1)
-    const patterns = lines.slice(waiting + 1).filter(line => line.trim() !== '' && !line.startsWith('#'))
-    for (const required of REQUIRED_OWNER_PATTERNS) expect(patterns).toContain(`/${required}`)
-    for (const line of patterns) expect(line.trim().split(/\s+/)).toHaveLength(1)
+    expect(lines).not.toContain(OWNERS_WAITING)
+    const entries = lines.filter(line => line.trim() !== '' && !line.startsWith('#')).map(line => line.trim().split(/\s+/))
+    for (const required of REQUIRED_OWNER_PATTERNS) expect(entries.map(([pattern]) => pattern)).toContain(`/${required}`)
+    for (const [pattern, ...owners] of entries) expect({ pattern, owners }).toEqual({ pattern, owners: [CODE_OWNER] })
+    expect(entries.map(([pattern]) => pattern)).toContain('/.github/CODEOWNERS')
   })
 
   it('the incident runbook has the four cases of OPS-05 step 7', () => {
@@ -1220,52 +1223,54 @@ describe('checkSecurityDocs fixture cases', () => {
 
   describe('CODEOWNERS', () => {
     it('reports a missing path', () => {
-      expect(run(replace('codeowners', '/apps/platform-api/src/modules/sso/**\n', ''))).toEqual([
+      expect(run(replace('codeowners', '/apps/platform-api/src/modules/sso/** @nexgileweb\n', ''))).toEqual([
         `${CO}: apps/platform-api/src/modules/sso/** (OPS-05 step 6) is missing`,
       ])
     })
 
     it('reports brace syntax that CODEOWNERS does not support', () => {
-      const change = replace('codeowners', '/apps/platform-api/src/mcp/**\n', '/apps/platform-api/src/mcp/**\n/apps/{web,docs}/**\n')
+      const change = replace('codeowners', '/apps/platform-api/src/mcp/** @nexgileweb\n', '/apps/platform-api/src/mcp/** @nexgileweb\n/apps/{web,docs}/** @nexgileweb\n')
       expect(run(change)).toEqual([
         `${CO}: line ${lineOf(change.codeowners!, '{web,docs}')} (/apps/{web,docs}/**) uses syntax CODEOWNERS does not support (braces, brackets, ! or escapes)`,
       ])
     })
 
     it('reports a negated pattern, which CODEOWNERS does not support', () => {
-      const change = replace('codeowners', '/infra/**\n', '/infra/**\n!/infra/dev/**\n')
+      const change = replace('codeowners', '/infra/** @nexgileweb\n', '/infra/** @nexgileweb\n!/infra/dev/** @nexgileweb\n')
       expect(run(change)).toEqual([
         `${CO}: line ${lineOf(change.codeowners!, '!/infra/dev')} (!/infra/dev/**) uses syntax CODEOWNERS does not support (braces, brackets, ! or escapes)`,
       ])
     })
 
     it('reports a duplicate path', () => {
-      expect(run(replace('codeowners', '/infra/**\n', '/infra/**\ninfra/**\n'))).toEqual([`${CO}: infra/** is listed twice`])
+      expect(run(replace('codeowners', '/infra/** @nexgileweb\n', '/infra/** @nexgileweb\ninfra/** @nexgileweb\n'))).toEqual([`${CO}: infra/** is listed twice`])
     })
 
-    it('reports patterns without owners when the waiting comment is gone', () => {
+    // The real file names an owner on every line (#436); these cases take the owners away again.
+    const unowned = () => real.codeowners.replace(/^(\/\S+) @\S+$/gm, '$1')
+
+    it('reports patterns without owners when the waiting comment is missing', () => {
       const count = real.codeowners.split('\n').filter(line => line.startsWith('/')).length
       expect(count).toBe(REQUIRED_OWNER_PATTERNS.length + 2)
-      expect(run(replace('codeowners', `${OWNERS_WAITING}\n`, ''))).toEqual([
-        `${CO}: ${count} patterns have no owner and "${OWNERS_WAITING}" is missing`,
-      ])
+      expect(run({ codeowners: unowned() })).toEqual([`${CO}: ${count} patterns have no owner and "${OWNERS_WAITING}" is missing`])
     })
 
     it('reports the waiting comment below the patterns', () => {
-      const change = replace('codeowners', `${OWNERS_WAITING}\n`, '')
-      expect(run({ codeowners: `${change.codeowners}${OWNERS_WAITING}\n` })).toEqual([
+      expect(run({ codeowners: `${unowned()}${OWNERS_WAITING}\n` })).toEqual([
         `${CO}: "${OWNERS_WAITING}" must come before the first pattern without an owner`,
       ])
     })
 
-    it('accepts owners once named, and asks for the waiting comment to go', () => {
-      const owned = real.codeowners.replace(/^(\/\S+)$/gm, '$1 @Nexgile-Technologies-Pvt-Ltd/security')
-      expect(run({ codeowners: owned })).toEqual([`${CO}: every pattern has an owner; remove "${OWNERS_WAITING}"`])
-      expect(run({ codeowners: owned.replace(`${OWNERS_WAITING}\n`, '') })).toEqual([])
+    it('accepts the named owner, and asks for a leftover waiting comment to go', () => {
+      expect(run({})).toEqual([])
+      expect(run({ codeowners: real.codeowners.replace('/apps/platform-api/src/auth/**', `${OWNERS_WAITING}\n/apps/platform-api/src/auth/**`) })).toEqual([
+        `${CO}: every pattern has an owner; remove "${OWNERS_WAITING}"`,
+      ])
+      expect(run({ codeowners: real.codeowners.replace(/^(\/\S+) @\S+$/gm, '$1 @Nexgile-Technologies-Pvt-Ltd/security') })).toEqual([])
     })
 
     it('reports an owner that is not a user, team or email', () => {
-      const change = replace('codeowners', '/infra/**\n', '/infra/**\n/docs/security/** security-team\n')
+      const change = replace('codeowners', '/infra/** @nexgileweb\n', '/infra/** @nexgileweb\n/docs/security/** security-team\n')
       expect(run(change)).toEqual([
         `${CO}: line ${lineOf(change.codeowners!, 'security-team')} owner "security-team" is not @user, @org/team or an email address`,
       ])

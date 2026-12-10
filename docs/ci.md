@@ -17,7 +17,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Workflow | File | Runs on | Jobs |
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
-| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `merge-reports` per OS |
+| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `windows-spaced-profile` (DSK-08); `merge-reports` per OS |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run or the nightly Tests run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
 | Runbook review | `runbook-review.yml` | the 1st of each month 06:17 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Runbooks due for review" issue, listing the runbooks whose last review is more than 90 days old (OPS-09, [`docs/runbooks/README.md`](runbooks/README.md#reviews)) |
@@ -117,6 +117,15 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   some test files (the **e2e-files** input, for example `performance.e2e.ts`;
   the shards that get none of them pass). A failed shard uploads its
   `test-results/` (`e2e-test-results-<os>-<n>`, 14 days).
+- **`windows-spaced-profile`** (Windows, 30 minutes, DSK-08; #580 E keeps the
+  check on a real Windows 11 machine): takes the Windows `e2e-build`, makes the
+  Windows user `Asha Rao` (a random, masked password that lives only in the job)
+  and runs `privacy.e2e.ts`'s "under a Windows profile whose user name has a
+  space" as that user through a scheduled task. The app's log and crash folders
+  must be under `C:\Users\Asha Rao`, and the events of a main error, a renderer
+  error and a renderer crash must name neither the user nor `C:\Users\`. It
+  fails when the case is skipped. A failure uploads `test-results/` and the
+  task's log (`e2e-test-results-windows-spaced-profile`, 14 days).
 - **`merge-reports`** (one per OS, 10 minutes, runs unless the run was
   cancelled): downloads that OS's blobs, merges them with
   `npx playwright@<version in package.json> merge-reports --reporter html,json`

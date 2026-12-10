@@ -342,6 +342,33 @@ describe('ConnectionWatch: 4102 asks the platform', () => {
     expect(client.holds).toBe(0)
   })
 
+  test('a start refused with 503 capacity_full (OPS-13): the capacity screen, held until Retry; Retry starts it again at once', async () => {
+    const stopped = workspace({ state: 'stopped' })
+    const starting = workspace({ id: stopped.id, state: 'starting', desiredState: 'running' })
+    const { client, screen, platform, watch } = setup({
+      'workspaces.get': [got(stopped)],
+      'workspaces.start': [apiError(503, 'capacity_full'), got(starting)],
+    })
+    client.connected()
+    client.closed(4102)
+    await settle()
+    expect(screen()).toBe('capacity')
+    // Nothing reconnects behind the message: the hold of the question ended, the screen's stays
+    expect(client.holds).toBe(1)
+    expect(client.count('reconnectNow')).toBe(0)
+
+    // Retry: the hold ends and the client reconnects; the gateway's next 4102 starts it again, within the 10 minutes
+    watch.retry()
+    expect(screen()).toBe('none')
+    expect(client.holds).toBe(0)
+    expect(client.count('reconnectNow')).toBe(1)
+    client.closed(4102)
+    await settle()
+    expect(platform.calls.filter(c => c === 'workspaces.start')).toHaveLength(2)
+    expect(screen()).toBe('waking')
+    expect(client.holds).toBe(0)
+  })
+
   test('404: deleted, the Agents home (no reconnect)', async () => {
     const { client, screen } = setup({ 'workspaces.get': [apiError(404, 'not_found')] })
     client.closed(4102)

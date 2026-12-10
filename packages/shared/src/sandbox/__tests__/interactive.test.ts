@@ -54,7 +54,7 @@ describe('buildSandboxPlan: interactive', () => {
     expect(plan.args).toContain('--unshare-pid')
     expect(plan.args).toContain('--die-with-parent')
     expect(plan.args.join(' ')).toContain('--bind /tmp/nxsbx-s/bridge /tmp/.nexgile-sandbox')
-    expect(plan.args.slice(plan.args.lastIndexOf('--') + 1)).toEqual(['/usr/local/bin/bun', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', '/bin/bash', '-l'])
+    expect(plan.args.slice(plan.args.lastIndexOf('--') + 1)).toEqual(['/usr/local/bin/bun', '--no-env-file', '--config=/dev/null', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', '/bin/bash', '-l'])
     expect(plan.env.NEXGILE_SANDBOX).toBe('bwrap')
     expect(plan.env.NEXGILE_SANDBOX_NETWORK).toBe('limited')
   })

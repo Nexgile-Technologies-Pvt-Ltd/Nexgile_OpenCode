@@ -92,7 +92,7 @@ afterEach(() => {
   rmSync(skillsHome, { recursive: true, force: true });
 });
 
-const PDF = skill({ key: 'anthropic/skills/pdf', location: 'https://github.com/anthropics/skills/tree/HEAD/skills/pdf', name: 'pdf', displayName: 'Pdf', author: 'Anthropic' });
+const PDF = skill({ key: 'anthropic/skills/pdf', location: 'https://github.com/anthropics/skills/tree/HEAD/skills/pdf', name: 'pdf', displayName: 'Pdf', author: 'Anthropic' }); // gitleaks:allow: a test value, not a secret (OPS-05)
 
 describe('resolveSkillDetail', () => {
   it('pins the skill to a commit and downloads it to a temp folder only', async () => {
@@ -121,7 +121,7 @@ describe('resolveSkillDetail', () => {
   });
 
   it('says "Includes scripts" for a skill with scripts and not for one without', async () => {
-    const docx = skill({ key: 'anthropic/skills/docx', location: 'https://github.com/anthropics/skills/tree/HEAD/skills/docx' });
+    const docx = skill({ key: 'anthropic/skills/docx', location: 'https://github.com/anthropics/skills/tree/HEAD/skills/docx' }); // gitleaks:allow: a test value, not a secret (OPS-05)
     rememberMarketplaceSkills([PDF, docx]);
     const withScripts = await resolveSkillDetail(PDF.key, { previewRoot });
     const without = await resolveSkillDetail(docx.key, { previewRoot });
@@ -160,7 +160,7 @@ describe('resolveSkillDetail', () => {
 
   it('only previews skills a catalog page handed out', async () => {
     const result = await resolveSkillDetail('anthropic/skills/pdf', { previewRoot });
-    expect(result).toEqual({ ok: false, key: 'anthropic/skills/pdf', error: { code: 'not_found', message: expect.any(String) } });
+    expect(result).toEqual({ ok: false, key: 'anthropic/skills/pdf', error: { code: 'not_found', message: expect.any(String) } }); // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(gh.requests).toHaveLength(0);
   });
 

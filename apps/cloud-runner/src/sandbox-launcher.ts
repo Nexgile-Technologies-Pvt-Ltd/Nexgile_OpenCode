@@ -25,7 +25,7 @@ import { existsSync } from 'node:fs'
 // Paths inside the Linux sandbox (bubblewrap): POSIX on every OS the tests run on (DSK-06)
 import { posix } from 'node:path'
 import { shellArgv, type CommandLauncher, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
-import { SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox } from '@nexgile/shared/sandbox'
+import { SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 
 export interface RunnerSandboxPaths {
   dataDir: string
@@ -75,6 +75,17 @@ export interface CommandEnvRules {
   dropped: ReadonlySet<string>
   /** The workspace's secrets (RUN-04's `getExtraCommandEnv`). */
   workspaceSecrets: () => Record<string, string>
+  /**
+   * RUN-21: folders taken out of the command's `PATH` (the runner's Git shim, which only the runner's own processes
+   * use; it is hidden from commands anyway).
+   */
+  pathDropped?: () => readonly string[]
+}
+
+/** `PATH` without the folders in `dropped` (and without empty entries). */
+export function pathWithout(path: string, dropped: readonly string[]): string {
+  if (!dropped.length) return path
+  return path.split(':').filter(dir => dir && !dropped.includes(dir)).join(':')
 }
 
 /** The environment a launched command gets. */
@@ -84,6 +95,8 @@ export function commandEnv(env: Record<string, string>, purpose: LaunchPurpose, 
     if (name.startsWith('NEXGILE_RUNNER_') || rules.dropped.has(name)) continue
     out[name] = value
   }
+  const pathDropped = rules.pathDropped?.() ?? []
+  if (out.PATH !== undefined && pathDropped.length) out.PATH = pathWithout(out.PATH, pathDropped)
   // RUN-04 step 3: language servers never get the workspace's secrets
   if (purpose !== 'lsp') {
     for (const [name, value] of Object.entries(rules.workspaceSecrets())) {
@@ -104,6 +117,14 @@ export interface SandboxLauncherOptions {
   createSandbox?: (key: { purpose: LaunchPurpose; sessionId?: string; interactive: boolean }) => Pick<SessionSandbox, 'wrapSpawn' | 'dispose'>
   /** Counts and logs each launch (`runner_sandbox_launch_total`, `sandbox.launch_refused`). */
   onLaunch?: (outcome: LaunchOutcome) => void
+  /**
+   * The sandbox settings its sandboxes read before each command (default: config.json's, as agent commands get
+   * them). RUN-21's Git launcher reads the workspace's egress limit instead, so a member's narrower list never
+   * stops the runner's own fetches.
+   */
+  loadSettings?: () => SandboxSettings
+  /** The prefix of each sandbox's id (default: the purpose). */
+  idPrefix?: string
 }
 
 export interface SandboxLauncher {
@@ -120,9 +141,10 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     const key = `${req.purpose}:${req.sessionId ?? 'runner'}:${interactive ? 'pty' : 'pipe'}`
     let sandbox = sandboxes.get(key)
     if (!sandbox) {
-      const id = `${req.purpose}-${(req.sessionId ?? 'runner').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}`
+      const id = `${opts.idPrefix ?? req.purpose}-${(req.sessionId ?? 'runner').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}`
       sandbox = opts.createSandbox?.({ purpose: req.purpose, ...(req.sessionId ? { sessionId: req.sessionId } : {}), interactive }) ?? new SessionSandbox({
         sessionId: id,
+        ...(opts.loadSettings ? { loadSettings: opts.loadSettings } : {}),
         workspaceRootPath: opts.paths.workspaceRoot,
         homeDir: opts.paths.homeDir,
         configDir: opts.paths.configDir,
@@ -142,6 +164,9 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
       wrapped = await sandboxFor(req).wrapSpawn(inner.file, inner.args, req.cwd, {
         writable: [...(req.writable ?? [])].filter(p => existsSync(p)),
         ...(req.inbound ? { inbound: req.inbound } : {}),
+        ...(req.cwdReadOnly ? { cwdReadOnly: true } : {}),
+        ...(req.readable?.length ? { readable: [...req.readable] } : {}),
+        ...(req.network === 'blocked' ? { network: 'blocked' as const } : {}),
       })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

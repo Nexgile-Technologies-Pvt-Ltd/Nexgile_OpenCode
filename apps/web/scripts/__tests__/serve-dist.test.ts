@@ -38,6 +38,8 @@ beforeAll(async () => {
   write(join(DIST, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
   write(join(DIST, 'bundle-report.json'), '{}')
   write(join(DIST, '.vite', 'manifest.json'), '{}')
+  write(join(DIST, '.well-known', 'security.txt'), 'Contact: mailto:security@example.test\n')
+  write(join(DIST, '.well-known', 'other.txt'), 'not for the site')
   write(join(DIST, '_headers.json'), JSON.stringify(webHeadersTable(OPTIONS)))
   write(SECRET_OUTSIDE, 'outside the site')
   write(join(FRAMES, 'frame.html'), '<!doctype html><title>frame</title>')
@@ -133,7 +135,7 @@ describe('the app files', () => {
   })
 
   test('a missing asset or file is a 404 with the common headers, never the shell', async () => {
-    for (const path of ['/assets/missing.js', '/assets/', '/missing.svg', '/robots.txt', '/.well-known/security.txt', '/.env']) {
+    for (const path of ['/assets/missing.js', '/assets/', '/missing.svg', '/robots.txt', '/.well-known/missing.txt', '/.env']) {
       const response = await get(path)
       expect(response.status, path).toBe(404)
       expect(await response.text(), path).not.toContain('<title>app</title>')
@@ -141,8 +143,20 @@ describe('the app files', () => {
     }
   })
 
+  test('/.well-known/security.txt (OPS-05, RFC 9116) is served as the CDN serves it: text, with the common headers', async () => {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await get('/.well-known/security.txt', { method })
+      expect(response.status, method).toBe(200)
+      expect(response.headers.get('content-type'), method).toBe('text/plain;charset=utf-8')
+      expect(response.headers.get('x-content-type-options'), method).toBe('nosniff')
+      expect(await response.text(), method).toBe(method === 'GET' ? 'Contact: mailto:security@example.test\n' : '')
+    }
+    const encoded = await get('/%2Ewell-known/security.txt')
+    expect(encoded.status).toBe(200)
+  })
+
   test('the build files, source maps and dot files are never served', async () => {
-    for (const path of ['/_headers.json', '/bundle-report.json', '/assets/index-abc123.js.map', '/.vite/manifest.json', '/.vite/', '/%2evite/manifest.json']) {
+    for (const path of ['/_headers.json', '/bundle-report.json', '/assets/index-abc123.js.map', '/.vite/manifest.json', '/.vite/', '/%2evite/manifest.json', '/.well-known/other.txt', '/.well-known/', '/.well-known/security.txt/']) {
       const response = await get(path)
       expect(response.status, path).toBe(404)
       expect(await response.text(), path).not.toContain('sources')

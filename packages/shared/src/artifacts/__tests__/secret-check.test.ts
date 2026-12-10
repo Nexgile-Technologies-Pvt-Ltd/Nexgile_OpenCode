@@ -23,7 +23,7 @@ const j = (...parts: string[]) => parts.join('');
 export const KEYS = {
   aws: j('AKIA', 'Z7QW3RTY', 'UIOP4ASD'),
   privateKey: j('-----BEGIN ', 'RSA PRIVATE KEY-----\nMIIEow', 'IBAAKCAQEA\n-----END RSA PRIVATE KEY-----'),
-  anthropic: j('sk-', 'ant-', 'api03-', 'Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk'),
+  anthropic: j('sk-', 'ant-', 'api03-', 'Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk'), // gitleaks:allow: a test value, not a secret (OPS-05)
   github: j('gh', 'p_', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'),
   jwt: j('eyJ', 'hbGciOiJIUzI1NiJ9', '.', 'eyJ', 'zdWIiOiIxMjM0NTY3ODkwIn0', '.', 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U'),
   bearer: j('Bearer ', 'a1B2c3D4e5F6g7H8i9J0k1L2m3'),

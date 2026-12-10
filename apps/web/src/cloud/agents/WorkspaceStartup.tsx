@@ -16,6 +16,7 @@ import { navigateShell } from '../../shell/router'
 import { webCrashReporter } from '../../host/shell-host'
 import { platform as platformClient } from '../../shell/platform'
 import { agentsPath } from './agents-model'
+import type { AgentsProblem } from './agents-errors'
 import { ProblemNotice } from './AgentsHomePage'
 import { CopyLinkButton } from './CopyLinkButton'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
@@ -33,6 +34,11 @@ export interface WorkspaceStartupProps {
   onOpen?: () => void
   /** Every repository is ready and trusted. */
   onReady?: () => void
+  /**
+   * Why the start the page asked for when it opened was refused (OPS-13's `capacity_full`): shown where this view's own
+   * refusals show, until the person presses Start or Try again here.
+   */
+  startProblem?: AgentsProblem | null
   client?: AgentsClient
   crash?: StartupBreadcrumbs
   /** For tests: the clock of the elapsed time. */
@@ -177,12 +183,18 @@ function RepositoryRow({ repo, syncing, onSync }: { repo: CloudRepositoryStatus;
   )
 }
 
-export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, onOpen, onReady, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
+export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, onOpen, onReady, startProblem = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
   const { t } = useTranslation()
   const id = useId()
   const [model] = useState(() => new StartupModel({ client, orgId, workspaceId, now, crash, onWorkspace: ws => workspacesStoreFor(orgId).upsert(ws) }))
   const snap = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot)
   const [deleting, setDeleting] = useState(false)
+  const [startPressed, setStartPressed] = useState(false)
+  const startWorkspace = () => {
+    setStartPressed(true)
+    void model.startWorkspace()
+  }
+  const actionProblem = snap.actionProblem ?? (startPressed ? null : startProblem)
 
   useEffect(() => {
     void model.start()
@@ -227,7 +239,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
       </ol>
 
       {snap.platformProblem && <ProblemNotice problem={snap.platformProblem} orgSlug={orgSlug} />}
-      {snap.actionProblem && <ProblemNotice problem={snap.actionProblem} orgSlug={orgSlug} />}
+      {actionProblem && <ProblemNotice problem={actionProblem} orgSlug={orgSlug} />}
 
       {snap.platform === 'loading' && !snap.platformProblem && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.loading')}</p>}
 
@@ -245,7 +257,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
         <div className="flex flex-col items-start gap-3">
           <Notice>{t(workspaceErrorKey(ws.stateReason))}</Notice>
           <div className="flex flex-wrap gap-2">
-            <PrimaryButton disabled={snap.acting} onClick={() => void model.startWorkspace()}>{t('cloud.common.tryAgain')}</PrimaryButton>
+            <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.common.tryAgain')}</PrimaryButton>
             {(ws.myAccess === 'owner' || ws.myAccess === 'manage') && <DangerButton onClick={() => setDeleting(true)}>{t('cloud.agents.action.delete')}</DangerButton>}
           </div>
         </div>
@@ -254,7 +266,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
       {snap.platform === 'stopped' && ws && (
         <div className="flex flex-col items-start gap-3">
           <p className="text-label-sm">{t('cloud.workspace.startup.stopped')}</p>
-          <PrimaryButton disabled={snap.acting} onClick={() => void model.startWorkspace()}>{t('cloud.agents.action.start')}</PrimaryButton>
+          <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.agents.action.start')}</PrimaryButton>
         </div>
       )}
 

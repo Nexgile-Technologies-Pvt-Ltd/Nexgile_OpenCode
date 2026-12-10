@@ -19,7 +19,7 @@ import { NOTIFICATION_KINDS, isNotificationKind, resolveNotificationTypeSettings
 import { readStored, writeStored } from './stored-preference'
 import type { HostLog, WebHostMethodContext, WebHostMethods, WebPage } from './types'
 
-export const NOTIFICATIONS_KEY = 'nexgile.web.notifications.v1'
+export const NOTIFICATIONS_KEY = 'nexgile.web.notifications.v1' // gitleaks:allow: a storage key name, not a secret (OPS-05)
 
 /** What Settings > App shows under the switch (FND-03's `notificationState`). */
 export type WebNotificationState = 'granted' | 'denied' | 'default' | 'unsupported'

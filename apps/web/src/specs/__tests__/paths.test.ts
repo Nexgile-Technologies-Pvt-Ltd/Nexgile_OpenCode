@@ -37,7 +37,7 @@ describe('matchSpecsRoute', () => {
     // SAG-05: the feedback inbox, an item, the themes and a theme
     ['NEX/feedback', { page: 'feedback', key: 'NEX' }],
     ['NEX/feedback/FB-12', { page: 'feedbackItem', key: 'NEX', itemKey: 'FB-12' }],
-    ['NEX/feedback/FB-123456789', { page: 'feedbackItem', key: 'NEX', itemKey: 'FB-123456789' }],
+    ['NEX/feedback/FB-123456789', { page: 'feedbackItem', key: 'NEX', itemKey: 'FB-123456789' }], // gitleaks:allow: a test value, not a secret (OPS-05)
     ['NEX/feedback/themes', { page: 'themes', key: 'NEX' }],
     ['NEX/feedback/themes/THM-3', { page: 'theme', key: 'NEX', themeKey: 'THM-3' }],
     // SAG-02: the project's knowledge files

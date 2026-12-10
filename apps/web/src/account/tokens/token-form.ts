@@ -92,7 +92,8 @@ export function tokenFormProblems(values: TokenFormValues, role: OrgRole, now: D
   const problems: TokenFormProblems = {}
   const name = values.name.trim()
   if (!name) problems.name = 'web.apiTokens.create.nameRequired'
-  else if (name.length > TOKEN_NAME_MAX) problems.name = 'web.apiTokens.create.nameTooLong'
+  // Counted in code points, as the server's zod `.max(80)` counts them (zod 4.6), so an emoji is one, not two
+  else if ([...name].length > TOKEN_NAME_MAX) problems.name = 'web.apiTokens.create.nameTooLong'
   const allowed = values.scopes.filter(scope => {
     const info = API_TOKEN_SCOPES.find(s => s.scope === scope)
     return info && scopeAllowed(info, role)

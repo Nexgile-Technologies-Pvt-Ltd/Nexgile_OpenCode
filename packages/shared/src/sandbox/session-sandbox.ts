@@ -64,6 +64,16 @@ export interface WrapSpawnExtra {
    * ports. `id` keeps `[A-Za-z0-9_-]`, at most 24 characters. Made only with `limited` network on bubblewrap.
    */
   inbound?: { id: string };
+  /**
+   * RUN-21: the working directory stays read-only, as do the git folders around it (`cloudGitPaths`): only
+   * `writable` is writable. The cloud runner's own Git runs this way, so a command it runs never writes the folder
+   * the runner was started in.
+   */
+  cwdReadOnly?: boolean;
+  /** RUN-21: more paths bound read-only (shown even inside a hidden folder), when they exist. */
+  readable?: string[];
+  /** RUN-21: `blocked` takes the network away whatever the settings say; nothing here can widen it. */
+  network?: 'blocked';
 }
 
 /** The folder name an inbound id becomes (RUN-17): `[A-Za-z0-9_-]` only, at most 24 characters. */
@@ -272,6 +282,20 @@ export function canHidePath(path: string, stat: (path: string) => { nlink: numbe
   }
 }
 
+/**
+ * Whether `path` is one of `paths`, sits inside one or holds one (POSIX or Windows separators). RUN-21: a folder
+ * that a command wrote the name of is bound into a sandbox only when this is false for every hidden path.
+ */
+export function overlapsAny(path: string, paths: readonly string[]): boolean {
+  const norm = (p: string) => p.replace(/[\\/]+$/, '') || '/';
+  const a = norm(path);
+  const inside = (child: string, parent: string) => parent === '/' || child === parent || child.startsWith(`${parent}/`) || child.startsWith(`${parent}\\`);
+  return paths.some(raw => {
+    const b = norm(raw);
+    return inside(a, b) || inside(b, a);
+  });
+}
+
 export class SessionSandbox {
   private readonly options: SessionSandboxOptions;
   private readonly platform: NodeJS.Platform;
@@ -380,9 +404,9 @@ export class SessionSandbox {
     }
 
     const base = this.ensureBaseDir();
-    const network = settings.network === 'limited' && !backend.supportsLimitedNetwork ? 'blocked' : settings.network;
+    const network = extra.network === 'blocked' || (settings.network === 'limited' && !backend.supportsLimitedNetwork) ? 'blocked' : settings.network;
     const workingDir = resolve(cwd);
-    const writable = [workingDir, ...this.additionalWritable(), ...(extra.writable ?? [])];
+    const writable = [...(extra.cwdReadOnly ? [] : [workingDir]), ...this.additionalWritable(), ...(extra.writable ?? [])];
     if (this.options.sessionPath) {
       mkdirSync(this.options.sessionPath, { recursive: true });
       writable.push(resolve(this.options.sessionPath));
@@ -391,10 +415,11 @@ export class SessionSandbox {
     const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
       ? [resolve(this.options.workspaceRootPath)]
       : [];
+    for (const path of extra.readable ?? []) if (path && existsSync(path)) readable.push(resolve(path));
     // Bound as they are, after the hidden folders they may sit in (the runner's credential socket, RUN-16)
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
     const git = this.cloudGitPaths(workingDir);
-    writable.push(...git.writable);
+    if (!extra.cwdReadOnly) writable.push(...git.writable);
     readable.push(...git.readable);
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
@@ -497,7 +522,20 @@ export class SessionSandbox {
   private cloudGitPaths(workingDir: string): { writable: string[]; readable: string[] } {
     if (!isSandboxForced()) return { writable: [], readable: [] };
     const hooks = join(this.options.configDir ?? CONFIG_DIR, 'thread-hooks');
-    return { writable: gitWriteFolders(workingDir), readable: existsSync(hooks) ? [resolve(hooks)] : [] };
+    // A `.git` file and a `commondir` are the command's own to write: a folder they name that is, holds or sits in a
+    // hidden folder (`gitdir: /run/nexgile`, `gitdir: <config>`) is never bound (RUN-21), or it would show the
+    // runner's files to the next command
+    const hidden = this.hiddenCandidates();
+    return {
+      writable: gitWriteFolders(workingDir).filter(path => !overlapsAny(path, hidden)),
+      readable: existsSync(hooks) ? [resolve(hooks)] : [],
+    };
+  }
+
+  /** Every path this sandbox hides, whether it exists or not, resolved. */
+  private hiddenCandidates(): string[] {
+    const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
+    return [...new Set([...sensitivePaths(this.home, this.platform, this.options.configDir), ...extra].map(p => resolve(p)))];
   }
 
   /** Wrap a shell command string: returns a command string that runs it in the sandbox. */

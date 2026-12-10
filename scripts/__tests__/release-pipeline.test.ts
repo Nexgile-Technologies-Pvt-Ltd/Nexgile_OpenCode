@@ -414,7 +414,7 @@ describe('signing configuration', () => {
     APPLE_TEAM_ID: 'TEAM123',
     APPLE_API_KEY: '-----BEGIN PRIVATE KEY-----', // APPLE_API_KEY_P8
     APPLE_API_KEY_ID: 'ABC123DEF4',
-    APPLE_API_ISSUER: '69a6de7e-0000-47e3-e053-5b8c7c11a4d1',
+    APPLE_API_ISSUER: '69a6de7e-0000-47e3-e053-5b8c7c11a4d1', // gitleaks:allow: a test value, not a secret (OPS-05)
     APPLE_ID: '',
     APPLE_APP_SPECIFIC_PASSWORD: '',
   }

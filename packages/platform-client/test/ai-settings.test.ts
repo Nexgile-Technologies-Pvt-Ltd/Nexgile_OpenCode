@@ -21,7 +21,7 @@ import {
 
 const ID = '0195d8a4-6c1e-7a00-8000-000000000001'
 const AT = '2026-12-01T10:00:00.000Z'
-const create = { slug: 'deepseek', name: 'DeepSeek', presetId: 'deepseek', providerType: 'pi', apiKey: 'sk-abcdefgh1234', workspaceScope: 'all' } as const
+const create = { slug: 'deepseek', name: 'DeepSeek', presetId: 'deepseek', providerType: 'pi', apiKey: 'sk-abcdefgh1234', workspaceScope: 'all' } as const // gitleaks:allow: a test value, not a secret (OPS-05)
 const connection: AiConnection = {
   id: ID,
   slug: 'deepseek',
@@ -103,7 +103,7 @@ describe('connections', () => {
   test('an answer never carries the key: only keyLast4 (null for members)', () => {
     expect(AiConnection.parse(connection)).toEqual(connection)
     expect(AiConnection.parse({ ...connection, keyLast4: null }).keyLast4).toBeNull()
-    expect(AiConnection.safeParse({ ...connection, apiKey: 'sk-abcdefgh1234' }).success).toBe(false)
+    expect(AiConnection.safeParse({ ...connection, apiKey: 'sk-abcdefgh1234' }).success).toBe(false) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(AiConnection.safeParse({ ...connection, keyLast4: '12345' }).success).toBe(false)
     expect(AI_CONNECTIONS_PER_ORG).toBe(50)
   })
@@ -137,7 +137,7 @@ describe("the runner's answer", () => {
   test('connections are org-<slug> with the key; the policy carries only managed keys; extra fields are accepted', () => {
     const answer: RunnerAiSettingsResponse = {
       version: 4,
-      connections: [{ slug: 'org-deepseek', name: 'DeepSeek', providerType: 'pi', presetId: 'deepseek', models: [], apiKey: 'sk-abcdefgh1234' }],
+      connections: [{ slug: 'org-deepseek', name: 'DeepSeek', providerType: 'pi', presetId: 'deepseek', models: [], apiKey: 'sk-abcdefgh1234' }], // gitleaks:allow: a test value, not a secret (OPS-05)
       policy: { allowWorkspaceConnections: false, defaultConnectionSlug: 'org-deepseek', allowedModels: ['deepseek-*'] },
     }
     expect(RunnerAiSettingsResponse.parse(answer)).toEqual(answer)

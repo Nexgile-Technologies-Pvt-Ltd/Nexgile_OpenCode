@@ -19,7 +19,7 @@ import { GitHostTokens } from '../../gitlab/host-tokens.ts'
 import type { PlatformApi } from '../../platform-api.ts'
 
 const HELPER = resolve(import.meta.dir, '../../../../../infra/runner/bin/git-credential-nexgile')
-const TOKEN = 'ghs_socketTest0123456789abcdefghijklmnop'
+const TOKEN = 'ghs_socketTest0123456789abcdefghijklmnop' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 const hostOf = (url: string, environment = 'test'): GitHubHost =>
   readGitHubHost(name => ({ GITHUB_API_URL: url, GITHUB_WEB_URL: url } as Record<string, string>)[name], environment, []).github

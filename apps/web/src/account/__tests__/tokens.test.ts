@@ -41,8 +41,8 @@ describe('the form', () => {
   })
 
   test('accented letters and emoji are names too, counted as PLT-14 counts them, so the page never sends a name it refuses', () => {
-    // 40 emoji are 80 UTF-16 units, the server's `.max(80)`; 41 are over on both sides
-    for (const name of ['Déploiement ünïcode', 'CI 🚀', '🔑'.repeat(40), '🔑'.repeat(41), 'é'.repeat(80), 'é'.repeat(81)]) {
+    // The server's `.max(80)` counts code points (zod 4.6): 80 emoji (160 UTF-16 units) are a name, 81 are over on both sides
+    for (const name of ['Déploiement ünïcode', 'CI 🚀', '🔑'.repeat(40), '🔑'.repeat(41), '🔑'.repeat(80), '🔑'.repeat(81), 'é'.repeat(80), 'é'.repeat(81)]) {
       const form: TokenFormValues = { name, scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }
       const pageAccepts = tokenFormProblems(form, 'owner', NOW).name === undefined
       const serverAccepts = CreatePersonalTokenBody.safeParse({ name, scopes: ['org:read'], expiresInDays: 30 }).success
@@ -50,7 +50,8 @@ describe('the form', () => {
       if (pageAccepts) expect(createTokenBody(form, 'owner', NOW)?.name).toBe(name)
       expect({ name, pageAccepts }).toEqual({ name, pageAccepts: serverAccepts })
     }
-    expect(tokenFormProblems({ name: '🔑'.repeat(41), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBe('web.apiTokens.create.nameTooLong')
+    expect(tokenFormProblems({ name: '🔑'.repeat(80), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBeUndefined()
+    expect(tokenFormProblems({ name: '🔑'.repeat(81), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBe('web.apiTokens.create.nameTooLong')
   })
 
   test('a date from tomorrow to 366 days ahead; today, the past, day 367 or a made-up date are refused', () => {

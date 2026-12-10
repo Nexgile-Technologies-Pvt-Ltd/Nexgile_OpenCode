@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { refused, scriptedClient } from '../../notifications/__tests__/fixtures'
 import { isListAction, sendListToken, subscribeToList, takeListToken } from '../subprocessor-list'
 
-const TOKEN = 'c3AxfDAxYTIyNzNk.c2lnbmF0dXJlc2lnbmF0dXJlc2lnbmF0dXJlc2lnbmF0dXJl'
+const TOKEN = 'c3AxfDAxYTIyNzNk.c2lnbmF0dXJlc2lnbmF0dXJlc2lnbmF0dXJlc2lnbmF0dXJl' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 describe('the form', () => {
   test('sends the trimmed address once and says the same thanks for every answer', async () => {
