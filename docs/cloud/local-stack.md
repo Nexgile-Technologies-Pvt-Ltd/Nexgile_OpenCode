@@ -117,7 +117,7 @@ multi-architecture index for `linux/amd64` and `linux/arm64`, so Apple silicon r
 
 | Service | Image | Data | Health check |
 |---|---|---|---|
-| `postgres` | `postgres:16` (16.16), digest `sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a` | volume `pgdata` | `pg_isready` over TCP |
+| `postgres` | `postgres:16` (16.16), digest `sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a` | volume `pgdata`; its WAL archive and base backups in volume `pgbackup` (OPS-06, [backups.md](backups.md#point-in-time-recovery-on-the-local-stack)) | `pg_isready` over TCP |
 | `mail` | Mailpit v1.34.0 (`axllent/mailpit`, MIT), digest `sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e` | none | `GET /readyz` on the UI port |
 | `s3` | SeaweedFS 4.55 (`chrislusf/seaweedfs`, Apache-2.0) in its single-process `mini` mode, digest `sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9` | volume `s3data` | `GET /healthz` on the S3 port |
 
@@ -450,6 +450,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `GET /installation/repositories` | The token's repositories, with `per_page` and `page` and a `Link` header. |
 | `GET /repos/:owner/:repo`, `.../branches`, `.../branches/:name` | The repository (`default_branch`) and the branches of its bare repository. |
 | `POST`, `GET /repos/:owner/:repo/pulls`, `GET .../pulls/:n`, `GET .../pulls/:n/comments` | Pull requests kept in memory, numbered from 1 per repository; a second open PR from the same branch is a 422 as on GitHub. `GET .../pulls/:n` answers `{ number, title, body, state, draft, head: { ref, sha, repo }, base: { ref, sha } }`. Opening, reading or pushing to a pull request moves `refs/pull/<n>/head` in the bare repository to its head commit, as GitHub does, so a runner can fetch it (SAG-06). |
+| `GET /repos/:owner/:repo/pulls/:n/files` | The files the pull request changes since its head left its base, as GitHub lists them (`filename`, `status` added, removed, modified or renamed with `previous_filename`, `additions`, `deletions`, `changes`, `sha`; no `patch`). WEB-05's nightly journey on the fake reads it. |
 | `PATCH /repos/:owner/:repo/pulls/:n` `{ title?, body?, base?, state? }` | Edits a pull request (SPC-13's next export to an open PR rewrites its description). Needs `pull_requests: write`. |
 | `GET /repos/:owner/:repo/git/trees/:sha` (`?recursive=1`), `GET .../git/blobs/:sha` | The Git Data reads of SPC-13's import, from the bare repository: a tree (`:sha` may be a commit, a branch or a tree) and a blob in base64. |
 | `POST /repos/:owner/:repo/git/blobs`, `.../git/trees`, `.../git/commits`, `.../git/refs`, `PATCH .../git/refs/heads/:branch` `{ sha, force? }` | The Git Data writes of SPC-13's export, written into the bare repository with `git hash-object -w`, `read-tree` and `update-index` on a temporary index, `commit-tree` and `update-ref` (so the exported branch is the one a runner clones). A tree takes `base_tree` and entries with `content` or `sha` (`sha: null` removes a path); an unsafe path is a 422. `POST .../git/refs` for a ref that exists is a 422 "Reference already exists"; the `PATCH` refuses a move that is not a fast-forward without `force: true` with 422 "Update is not a fast forward", as GitHub does. Writing needs `contents: write`. |

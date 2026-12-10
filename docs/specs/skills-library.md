@@ -1,0 +1,92 @@
+# Skills Library
+
+An organisation's shared skills: a team publishes a skill it wrote in one workspace (how to write migrations here, how
+to release, the house style for API errors), an Admin reviews it, and every desktop app and cloud workspace of the
+organisation can load it. This page is for support and for the web app's help link. The browser side is
+`apps/web/src/specs/skills-library/`, the service is `apps/platform-api/src/skills-library/` (SAG-03, issue #439), and
+operating it is [`docs/runbooks/specs-skills-library.md`](../runbooks/specs-skills-library.md).
+
+## Where it is
+
+- **Web app:** **Specs**, then **Skills library** (`/o/<organisation>/specs/skills-library`). Every member sees the
+  list, searches it by name or description, and opens a skill's page. The list shows active skills; **Show** lists the
+  deprecated ones too.
+- **Desktop app:** **Settings → Skills → Organisation skills** lists one Skills Library entry per organisation of the
+  signed-in Nexgile Cloud account (**Settings → Account**), beside any git repositories of organisation skills.
+
+## Publishing
+
+Each publish is a new version of the skill, named by its folder (the `name` in `SKILL.md`'s front matter must be the
+folder's name). Editors, Admins and Owners publish; the view-only role cannot.
+
+- **From the desktop app:** open the skill's page (a workspace, folder or personal skill) and press **Publish to
+  organisation**. With more than one organisation, pick which. The app packs the folder and sends it with the cloud
+  account's sign-in.
+- **From a cloud workspace in the web app:** open the skill's page from **Toolkit → Skills** and press **Publish to
+  organisation**. A folder skill (in a repository's `.agents/skills` or `.nexgile/skills`) is listed while a chat in
+  that repository's folder is open. It goes to the workspace's own organisation; the workspace's runner packs the
+  folder.
+
+The page answers with the version and whether it waits for review, or why it was refused:
+
+| Refusal | What to do |
+| --- | --- |
+| **bundle_invalid** with a rule | Fix what the rule names: a symbolic link, a path that starts with `/` or uses `..`, no `SKILL.md`, a name that is not the folder's, more than 200 files, more than 10 MB, or a file that looks like it holds a secret (the file and line are named, never the value). |
+| **bundle_too_large** | The folder is over 10 MB: remove large files. |
+| **scan_blocked** | The security scan found high findings and the organisation blocks them: fix the files the list names. |
+| **feature_disabled** | The organisation's Skills Library is turned off (the runbook's kill switch). |
+
+## Review
+
+The setting **Admins approve new skills and versions** is on by default. Then a new version is **Waiting for review**
+until an Admin or Owner presses **Approve** or **Reject** on the skill's page. The person who published a version
+cannot approve it while another Admin or Owner can; in an organisation with a single Admin or Owner, that person may
+(the audit log marks it as a self-review). Desktop apps and workspaces keep loading the previous approved version until
+the new one is approved.
+
+A skill's page shows every version: who published it and from where, its size and file count, its SHA-256, a
+**Download (.tar)** link (a five-minute link), and its security scan report with each finding's severity, rule, file
+and line. Members see approved versions; pending and rejected ones only the publisher, Admins and Owners see.
+
+**Deprecate this skill** takes it away everywhere: running workspaces stop loading it within minutes, desktop apps at
+their next sync, and it cannot be installed again. Its versions stay on the page for the record.
+
+## Installing
+
+A skill loads only once it has an approved version, and only where it is installed:
+
+- **For everyone** (Admins and Owners, on the skill's page): every desktop app signed in to the organisation and
+  every cloud workspace loads it.
+- **In a cloud workspace** (the skill's page, **Installs → Cloud workspaces**): its owner, its editors, and
+  organisation Owners and Admins install or uninstall it there. A workspace Viewer cannot.
+- **For me** (the person's own desktop apps): **Install for me** on the skill's page in the web app, or in the
+  desktop app under the organisation's entry in **Settings → Skills → Organisation skills → Install for me**.
+
+## How it loads
+
+The desktop app and the cloud runner load library skills as organisation skills (source `org`, above workspace,
+folder and personal skills), through the same loader as organisation git repositories, from
+`<config folder>/org-skills/library-<organisation id>/`.
+
+- **Desktop app:** one entry per organisation of the signed-in cloud account. It syncs at start, every six hours,
+  after an **Install for me** change, and on **Sync now**. Signing out of the cloud account stops the library skills
+  at once and removes their copies at the next start.
+- **Cloud workspace:** its runner syncs at start, every six hours, and within minutes of an approval, a deprecation,
+  a For everyone change or an install in that workspace. A stopped workspace picks a change up when it starts.
+
+A failed sync keeps the skills already loaded and shows the error under the entry in **Organisation skills**. A
+skills policy on the computer can turn the library off (`skillsPolicy.librarySkills`), and a policy that blocks a
+skill's name still blocks it.
+
+## Settings
+
+On the Skills library page, Admins and Owners see **Library settings**:
+
+- **Admins approve new skills and versions**: on by default. When off, a version that passes the scan is approved at
+  once.
+- **When the scan finds something high**: **Refuse a version with a high finding** (default) or **Keep the version
+  and show the report**.
+
+Turning review off or letting high findings in needs an Owner who signed in within the last 10 minutes (the page asks
+for a new sign-in otherwise); an Admin may only tighten them. Every change is in the audit log with the old and new
+values.

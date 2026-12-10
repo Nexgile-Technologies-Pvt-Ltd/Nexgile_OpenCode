@@ -22,6 +22,12 @@ import { shellWord, shimScript, SHIM_NOT_RUNNING, SHIM_PROBE_FLAG } from '../git
 
 const REAL_GIT = findRealGit(process.env.PATH) ?? '/usr/bin/git'
 
+/**
+ * The runner, its Git shim (a sh script) and the plan socket run only in the Linux image: Windows unit skips the parts
+ * that run them (DSK-06; macOS runs them, as a POSIX system).
+ */
+const NOT_ON_WINDOWS = process.platform === 'win32'
+
 function gitDirect(cwd: string, ...args: string[]): string {
   const run = spawnSync(REAL_GIT, args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } })
   if (run.status !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr}`)
@@ -57,7 +63,7 @@ describe('parseGitArgv', () => {
   })
 })
 
-describe('planGitCall', () => {
+describe.skipIf(NOT_ON_WINDOWS)('planGitCall', () => {
   let ws: string
   let config: string
   let repo: string
@@ -219,7 +225,7 @@ describe('environment and settings', () => {
     expect(gitSandboxSettings({}, () => stored).allowedDomains).toEqual(['example.com'])
   })
 
-  it('finds the real git past the shim\'s folder', () => {
+  it.skipIf(NOT_ON_WINDOWS)('finds the real git past the shim\'s folder', () => {
     const shimDir = join(root, 'find', 'bin')
     mkdirSync(shimDir, { recursive: true })
     writeFileSync(join(shimDir, 'git'), '#!/bin/sh\n', { mode: 0o755 })
@@ -240,7 +246,7 @@ describe('environment and settings', () => {
     expect(win[1]).toMatch(/^--config=.*nexgile-empty-bunfig\.toml$/)
   })
 
-  it('uses the image\'s shim only when it is the exact file the runner would write, and nobody else may change it', () => {
+  it.skipIf(NOT_ON_WINDOWS)('uses the image\'s shim only when it is the exact file the runner would write, and nobody else may change it', () => {
     expect(IMAGE_SHIM_DIR).toBe('/opt/nexgile/git-sandbox/bin')
     const shimDir = join(root, 'image', 'bin')
     const dir = '/run/nexgile/git-sandbox'
@@ -263,7 +269,7 @@ describe('environment and settings', () => {
     expect(preinstalledShimDir(dir, process.execPath, shimDir)).toBeNull()
   })
 
-  it('the image\'s build script writes the shim the runner accepts', () => {
+  it.skipIf(NOT_ON_WINDOWS)('the image\'s build script writes the shim the runner accepts', () => {
     const out = join(root, 'image-build', 'bin')
     const run = spawnSync(process.execPath, [join(import.meta.dir, '..', '..', 'scripts', 'write-git-shim.ts'), out], { encoding: 'utf8' })
     expect(run.status).toBe(0)
@@ -271,7 +277,7 @@ describe('environment and settings', () => {
     expect(preinstalledShimDir('/run/nexgile/git-sandbox', process.execPath, out)).toBe(out)
   })
 
-  it('the shim says so and fails when no runner started its Git sandbox (another use of the image)', () => {
+  it.skipIf(NOT_ON_WINDOWS)('the shim says so and fails when no runner started its Git sandbox (another use of the image)', () => {
     const shimDir = join(root, 'no-runner', 'bin')
     mkdirSync(shimDir, { recursive: true })
     writeFileSync(join(shimDir, 'git'), shimScript({ dir: join(root, 'no-runner', 'missing'), runtime: process.execPath }), { mode: 0o755 })
@@ -280,7 +286,7 @@ describe('environment and settings', () => {
     expect(run.stderr.trim()).toBe(SHIM_NOT_RUNNING)
   })
 
-  it('a shell word survives quotes', () => {
+  it.skipIf(NOT_ON_WINDOWS)('a shell word survives quotes', () => {
     expect(spawnSync('/bin/sh', ['-c', `printf %s ${shellWord("a'b c")}`], { encoding: 'utf8' }).stdout).toBe("a'b c")
   })
 })
@@ -315,7 +321,7 @@ function runShim(binDir: string, args: string[], cwd: string, opts: { env?: Reco
   })
 }
 
-describe('the plan socket and the shim (a stand-in launcher)', () => {
+describe.skipIf(NOT_ON_WINDOWS)('the plan socket and the shim (a stand-in launcher)', () => {
   let dir: string
   let sandbox: GitSandbox
   const outcomes: GitCallOutcome[] = []
@@ -423,8 +429,9 @@ describe('the plan socket and the shim (a stand-in launcher)', () => {
     const gone = await runShim(sandbox.binDir, ['status'], repo)
     expect(gone.code).toBe(128)
     expect(gone.stderr.trim()).toBe('fatal: Git is not available here: the cloud runner\'s Git sandbox is not running')
-    // A restart replaces the shim and the client (read-only files) and a socket left behind
-    sandbox = await startGitSandbox({ dir, runtime: process.execPath, realGit: REAL_GIT, launch, context: () => ({ hidden: [dir], worktreeRoots: [] }) })
+    // A restart replaces the shim and the client (read-only files) and a socket left behind; it reports its calls as
+    // the first one did, since the tests run in any order (`--randomize`) and later ones read `outcomes`
+    sandbox = await startGitSandbox({ dir, runtime: process.execPath, realGit: REAL_GIT, launch, context: () => ({ hidden: [dir], worktreeRoots: [] }), onCall: o => outcomes.push(o) })
     expect((await runShim(sandbox.binDir, ['status'], repo)).code).toBe(0)
   })
 
@@ -671,7 +678,14 @@ describe.skipIf(!!bwrapSkip)('the break-out (bubblewrap)', () => {
   })
 
   it('the sandbox process holds no dropped key', () => {
-    const environ = readFileSync(`/proc/${started.pid()}/environ`, 'utf8').split('\0')
+    let environ: string[]
+    try {
+      environ = readFileSync(`/proc/${started.pid()}/environ`, 'utf8').split('\0')
+    } catch (error) {
+      // The process made itself non-dumpable, so only root may read its environment: a CI runner's user gets EACCES
+      expect({ code: (error as NodeJS.ErrnoException).code, root: process.getuid?.() === 0 }).toEqual({ code: 'EACCES', root: false })
+      return
+    }
     expect(environ.some(entry => entry.startsWith('GH_TOKEN='))).toBe(false)
     expect(environ.find(entry => entry.startsWith('PATH='))).not.toContain(started.binDir)
   })

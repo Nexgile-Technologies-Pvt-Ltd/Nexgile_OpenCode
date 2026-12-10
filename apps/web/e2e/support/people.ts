@@ -205,8 +205,13 @@ export async function signInNew(page: Page, email: string, returnTo = '/'): Prom
   await pressOnProvider(page, page.getByRole('button', { name: 'Sign in', exact: true }))
   await expect(page).toHaveURL(url => url.origin === new URL(stack.web).origin, { timeout: 15_000 })
   const { me, accepted } = await signedInMe(page.request, email)
-  // A new person lands on the acceptance screen (OPS-14): accepted above, so the page they asked for
-  if (accepted) await page.goto(returnTo)
+  // A new person lands on the acceptance screen (OPS-14): accepted above, so the page they asked for. That page is
+  // left only once it shows (its h1): leaving it while its route's module still loads cancels the lazy import, React's
+  // boundary logs the error object, and Firefox's console gives only "JSHandle@object", which no allowance can match
+  if (accepted) {
+    await landed(page)
+    await page.goto(returnTo)
+  }
   await landed(page)
   return me
 }

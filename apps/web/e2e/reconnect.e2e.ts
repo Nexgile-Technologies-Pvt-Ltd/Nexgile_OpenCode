@@ -38,7 +38,7 @@
  *
  * Every test needs runner containers (`NEEDS_RUNNER_CONTAINERS`).
  */
-import type { Page, Request, WebSocketRoute } from '@playwright/test'
+import type { Locator, Page, Request, WebSocketRoute } from '@playwright/test'
 import { autoModeVerdict, isAutoModeReview, lastMessageRole, lastUserText, offeredToolName, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { internalMetric, setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -103,6 +103,25 @@ function recordWorkspaceCalls(page: Page, workspaceId: string) {
     gets: () => calls.filter(r => r.method() === 'GET' && new URL(r.url()).pathname.endsWith(`/workspaces/${workspaceId}`)).length,
     starts: () => calls.filter(r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/start')).length,
   }
+}
+
+/**
+ * The shared app's log of its read of a new chat that a close cut off (App.tsx's session_created handler). Chromium's
+ * text goes on with the error's stack, one line per frame; Firefox's names only the error's class.
+ */
+const CUT_OFF_CHAT_READ = /^Failed to handle session_created event: Error(: Connection lost)?(\n|$)/
+
+/**
+ * The shared app's top bar (its bell) starts below a banner of the page's own (`data-view-only`, `data-timezone-notice`):
+ * the bar is position: fixed, and the page tells it where the app's box starts (--host-top-inset).
+ */
+async function expectTopBarBelow(page: Page, banner: Locator): Promise<void> {
+  const above = (await banner.boundingBox())!
+  const bell = (await page.locator('[data-notification-bell]').boundingBox())!
+  const bottom = above.y + above.height
+  expect(bell.y, 'the top of the top bar’s bell, against the bottom of the banner above the app').toBeGreaterThanOrEqual(bottom - 1)
+  // and in the bar right below it (the bar is 44 px tall, 56 px at phone width), not pushed down twice
+  expect(bell.y + bell.height, 'the bottom of the bell, against the bottom of a top bar right below the banner').toBeLessThanOrEqual(bottom + 56 + 1)
 }
 
 const reports = (page: Page) => page.evaluate(() => (window as unknown as { __nexgileWorkspaceReports?: Array<{ message: string; tags: Record<string, string> }> }).__nexgileWorkspaceReports ?? [])
@@ -185,6 +204,9 @@ test.describe('the connection', () => {
     const attemptsAtSignIn = sockets.attempts
     expect(landed!.searchParams.get('returnTo')).toBe(`${here.pathname}${here.search}`)
     expect(attemptsAtSignIn).toBe(before)
+    // The session itself did not end, so the sign-in page sends the person back to returnTo: off the page first, or
+    // it reads the workspace afterEach deletes (a 404 the console guard sees, in WebKit)
+    await page.goto('about:blank')
   })
 
   test('4102 on a stopped workspace reads it once, starts it once and shows “Waking the workspace” until it runs', async ({ page, org, fakeGithub, fakeModel }) => {
@@ -240,6 +262,10 @@ test.describe('a refused upgrade', () => {
     const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     sockets.forwardServerCloses(false)
     await asOwner(org, client => client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: workspace.id }, body: { confirmName: workspace.name } }))
+    // Deleted once the read answers 404 (the runner is gone). Until then it answers the workspace `deleting`, and a
+    // refused upgrade goes to the Agents home instead ("deleted while open: gone", connection-watch.test.ts)
+    await expect.poll(() => asOwner(org, client => client.call('workspaces.get', { params: { orgId: org.id, workspaceId: workspace.id } })
+      .then(() => 200, (error: { status?: number }) => error.status ?? 0)), { timeout: 90_000, intervals: [500], message: 'the deleted workspace reads 404' }).toBe(404)
     sockets.refuse(1006)
     await sockets.closeOpen(4108, 'gateway_restarting')
     await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 30_000 })
@@ -273,7 +299,7 @@ test.describe('a close while the coordinator answers', () => {
 
   test('4108 just after a project chat message: the chat comes back and shows the answer once, live and after a reload', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
     // The close cuts off the shared app's read of the new chat, which it logs
-    consoleGuard.allow(/Failed to handle session_created event: Error: Connection lost/)
+    consoleGuard.allow(CUT_OFF_CHAT_READ)
     const sockets = await routeRunnerSockets(page)
     await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     const input = page.getByTestId('project-chat-input')
@@ -303,8 +329,9 @@ test.describe('offline and other tabs', () => {
   })
 
   test('offline for 10 s: the reconnecting banner, no attempt while offline, connected within 5 s of coming back', async ({ page, context, org, fakeGithub, fakeModel, consoleGuard }) => {
-    // The Agents data the switcher polls fails while offline
-    consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|Failed to fetch|NetworkError|network/i)
+    // The Agents data the switcher polls, and the bell's unread count, fail while offline. WebKit's words for a request
+    // the offline browser fails are "WebKit encountered an internal error"
+    consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|Failed to fetch|NetworkError|network|WebKit encountered an internal error/i)
     const sockets = await routeRunnerSockets(page)
     await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     await context.setOffline(true)
@@ -475,7 +502,7 @@ test.describe('with a real model @nightly', () => {
 
   test('the project chat’s answer reaches the page once across a 4108 close while it is being written', async ({ page, org, fakeGithub, realModel, consoleGuard }) => {
     test.setTimeout(300_000)
-    consoleGuard.allow(/Failed to handle session_created event: Error: Connection lost/)
+    consoleGuard.allow(CUT_OFF_CHAT_READ)
     const sockets = await routeRunnerSockets(page)
     await createReadyWorkspace(page, org, { fakeGithub, model: realModel })
     const input = page.getByTestId('project-chat-input')
@@ -506,6 +533,7 @@ for (const width of [1280, 390]) {
     })
 
     test('axe on the waking overlay, the limited screen and the 4104 error screen', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
+      test.setTimeout(360_000)
       consoleGuard.allow(/protocol_violation|4104/)
       // The shared app refreshes its sessions after the reconnect; the 4104 may cut that refresh off
       consoleGuard.allow(/Failed to refresh session list metadata after reconnect/)
@@ -522,7 +550,9 @@ for (const width of [1280, 390]) {
       await shot('waking')
 
       sockets.refuse(4105)
-      await expect(overlay(page, 'limited').getByRole('button', { name: en('web.shell.retry') })).toBeFocused({ timeout: 60_000 })
+      // Five refused attempts in a row. The waking ones before them have grown the client's backoff (at most 30 s
+      // apart, server-core's transport client), more of them in a slower browser while the scan above runs: 5 × 30 s
+      await expect(overlay(page, 'limited').getByRole('button', { name: en('web.shell.retry') })).toBeFocused({ timeout: 180_000 })
       await expectNoSeriousViolations(page)
       await shot('limited')
 
@@ -719,6 +749,9 @@ test.describe('coming back', () => {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await expect(page.getByTestId('project-chat-input')).toBeVisible()
+      // The owner's time zone notice, when it is offered, sits above the app's top bar at both widths
+      const notice = page.locator('[data-timezone-notice]')
+      if (await notice.isVisible()) await expectTopBarBelow(page, notice)
       await expectNoSeriousViolations(page)
       await page.screenshot({ path: test.info().outputPath(`project-thread-working-${width}.png`) })
     }
@@ -808,9 +841,11 @@ test.describe('several tabs and several people', () => {
     // organisation who is not on the workspace), and nothing else: no reconnect, so no refused WebSocket
     consoleGuard.allow(/the server responded with a status of 403/)
     // The gateway ends the connection when the owner changes the access (4106): a project read in flight then fails
-    // (in Firefox it often is: the change also reloads the project), as calls cut off by any close do; the page
-    // then loads again with the new role, or shows not found
-    consoleGuard.allow(/^(Connection lost|\[ProjectInfoPage\] Failed to load project: Error(: Connection lost)?)$/)
+    // (in Firefox it often is: the change also reloads the project), as calls cut off by any close do, and so does
+    // one made before the page connects again (WebKit); the page then loads again with the new role, or shows not
+    // found. Chromium's text goes on with the error's stack, one line per frame, so the first line is matched whole
+    // and the rest left out
+    consoleGuard.allow(/^(Connection lost|\[ProjectInfoPage\] Failed to load project: Error(: (Connection lost|Not connected \(channel: projects:getOne\)))?)(\n|$)/)
     test.setTimeout(300_000)
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     // An editor of the organisation and a viewer of the workspace (an organisation viewer could not be made a
@@ -850,9 +885,13 @@ test.describe('several tabs and several people', () => {
     await page.getByTestId('project-threads-button').click()
     await expect(page.getByTestId('threads-panel')).toBeVisible()
     await page.getByTestId('project-threads-button').click()
+    // Closed as a person would: at 390 px toasts are top-center (design D10), over the top bar's bell until they go
+    await toasts.getByRole('button', { name: 'Close toast' }).click()
+    await expect(toasts).toHaveCount(0)
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await expect(banner).toBeVisible()
+      await expectTopBarBelow(page, banner)
       await expectNoSeriousViolations(page)
       await page.screenshot({ path: test.info().outputPath(`view-only-${width}.png`) })
     }
@@ -864,6 +903,13 @@ test.describe('several tabs and several people', () => {
     await expect(banner).toHaveCount(0, { timeout: 60_000 })
     await expect(projectHeading(page)).toBeVisible({ timeout: 60_000 })
     expect(new URL(page.url()).pathname).toBe(`/o/${org.slug}/agents/w/${workspace.id}`)
+    // The top bar follows the banner up: right below the editor's time zone notice when one is offered, else at the top
+    await expect.poll(async () => {
+      const notice = await page.locator('[data-timezone-notice]').boundingBox()
+      const top = notice ? notice.y + notice.height : 0
+      const bell = (await page.locator('[data-notification-bell]').boundingBox())!
+      return bell.y >= top - 1 && bell.y + bell.height <= top + 56 + 1
+    }, { message: 'the bell in the row right below the time zone notice, or in the top row without one' }).toBe(true)
     await input.fill(text)
     await input.press('Enter')
     await expect(chatTurns(page, 'user', text)).toHaveCount(1, { timeout: 30_000 })

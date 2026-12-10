@@ -2,8 +2,8 @@
  * Restore tooling of OPS-06 (docs/cloud/backups.md): one adapter per hosting provider behind `DrProvider`, so the restore
  * commands (`restore-db.ts`, `restore-volume.ts`, `verify-db.ts`) are the same in every environment.
  *
- * Adapters: `providers/local.ts` for OPS-01's local stack (dumps only: PITR, snapshots and the backup account exist in
- * staging and production) and, with OPS-06 M2, one for the D2 provider. A connection URL is never printed: `safeUrl`
+ * Adapters: `providers/local.ts` for OPS-01's local stack (dumps, and PITR from its own base backups and WAL archive; the
+ * backup account exists in staging and production only) and one adapter per D2 provider. A connection URL is never printed: `safeUrl`
  * drops its user and password, and every message the tools print goes through it.
  */
 
@@ -17,7 +17,8 @@ export interface BackupEntry {
 }
 
 export interface DrProvider {
-  restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string }>
+  /** `lastTransactionAt`: when the last transaction the copy holds committed, where the provider can tell. */
+  restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string; lastTransactionAt?: Date | null }>
   restoreDatabaseFromDump(env: string, dumpKey: string, targetName: string): Promise<{ endpoint: string }>
   /** Through OPS-11's `VolumeSnapshots` in staging and production. */
   restoreVolume(snapshotId: string, targetWorkspaceId: string): Promise<void>

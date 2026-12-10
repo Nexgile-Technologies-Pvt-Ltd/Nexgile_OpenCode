@@ -276,7 +276,9 @@ runner containers (`NEXGILE_DEV_RUNNERS=provider`), each workspace made once per
 (`e2e/support/workspace.ts`):
 
 - `golden-journey.e2e.ts`: create, trust, ask the project chat, the thread's commit and pull request on the fake GitHub,
-  resolve; its `@nightly` variant runs with a real model key;
+  resolve; its `@nightly` variants (`golden-journey.nightly.e2e.ts`) run the same journey with a real model key on the
+  fake GitHub in App mode, then a pull request merged while the workspace is stopped, which the wake shows merged
+  before the project is opened;
 - `reconnect.e2e.ts`: every close code, a refused upgrade, sign-out elsewhere, offline, the kill switches, a drop while
   a reply streams, `workspaces.stop` while a thread works, two and ten tabs, a viewer, HTML in names;
 - `tasks.e2e.ts` (step 9): Stop mid-stream, a Manual permission prompt, a plan, switching model, a thread started, told

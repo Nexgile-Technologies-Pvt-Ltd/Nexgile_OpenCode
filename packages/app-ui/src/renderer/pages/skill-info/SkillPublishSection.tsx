@@ -1,18 +1,25 @@
 /**
- * Publish to organisation (SAG-03 step 5): on the desktop's skill page, while this computer is signed in to Nexgile
- * Cloud (HND-03), a workspace, project or global skill can be sent to one of the account's organisations' Skills
- * Library. With more than one organisation the person picks which. The main process packs and sends the folder
- * (`skills:publishToLibrary`); the answer is the new version and whether it waits for review, or why it was refused.
+ * Publish to organisation (SAG-03 steps 4 and 5): a skill sent to an organisation's Skills Library, as a new version;
+ * the answer is that version and whether it waits for review, or why it was refused.
+ *
+ * - **Desktop** (step 5): while this computer is signed in to Nexgile Cloud (HND-03), a workspace, project or global
+ *   skill goes to one of the account's organisations (with more than one, the person picks which). The main process
+ *   packs and sends the folder (`skills:publishToLibrary`).
+ * - **Web app** (step 4): in a cloud workspace, a workspace or project skill goes to the workspace's own organisation,
+ *   which the web host names (`libraryOrganisation`, set only for people who may publish there). The web host calls
+ *   the platform's publish route, which has the workspace's runner pack the folder (`skills:exportBundle`).
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Info_Section } from '@/components/info'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useLibraryOrganisation } from '@/host'
 import type { SkillPublishResult, SkillPublishSource } from '@nexgile/shared/skills/library-publish-types'
 
 const PUBLISHABLE: ReadonlySet<string> = new Set<SkillPublishSource>(['global', 'workspace', 'project'])
+/** A cloud workspace has no global skills folder of the person's (the runner's is not theirs). */
+const WEB_PUBLISHABLE: ReadonlySet<string> = new Set<SkillPublishSource>(['workspace', 'project'])
 
 type Organisation = { id: string; name: string }
 
@@ -23,17 +30,31 @@ export function SkillPublishSection({ workspaceId, slug, source, workingDirector
   workingDirectory?: string
 }) {
   const { t } = useTranslation()
-  const hostKind = useHostCapabilities().kind
+  const capabilities = useHostCapabilities()
+  const hostOrganisation = useLibraryOrganisation()
+  const onWeb = capabilities.kind === 'web'
   const [organisations, setOrganisations] = React.useState<Organisation[] | null>(null)
   const [orgId, setOrgId] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [result, setResult] = React.useState<SkillPublishResult | null>(null)
   const pickerId = React.useId()
-  const publishable = hostKind !== 'web' && PUBLISHABLE.has(source) && typeof window.electronAPI.publishSkillToLibrary === 'function'
+  const publishable = (onWeb ? WEB_PUBLISHABLE : PUBLISHABLE).has(source)
+    && typeof window.electronAPI.publishSkillToLibrary === 'function'
+    && capabilities.isMethodAvailable('publishSkillToLibrary')
 
-  // The account's organisations, while it is signed in (read again when the account changes)
+  // The web app: the workspace's own organisation, when the host names one
+  const hostOrgId = hostOrganisation?.id
+  const hostOrgName = hostOrganisation?.name
   React.useEffect(() => {
-    if (!publishable) return
+    if (!publishable || !onWeb) return
+    const orgs = hostOrgId && hostOrgName ? [{ id: hostOrgId, name: hostOrgName }] : []
+    setOrganisations(orgs)
+    setOrgId(orgs[0]?.id ?? '')
+  }, [publishable, onWeb, hostOrgId, hostOrgName])
+
+  // The desktop: the account's organisations, while it is signed in (read again when the account changes)
+  React.useEffect(() => {
+    if (!publishable || onWeb) return
     let alive = true
     const read = async () => {
       try {
@@ -52,7 +73,7 @@ export function SkillPublishSection({ workspaceId, slug, source, workingDirector
       alive = false
       off?.()
     }
-  }, [publishable, workspaceId])
+  }, [publishable, onWeb, workspaceId])
 
   // Another skill: the last answer was about the one before
   React.useEffect(() => { setResult(null) }, [slug, source])

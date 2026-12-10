@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-918 channels.
+920 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 717 | 0 |
-| Served by web host | 47 | 0 |
+| Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 147 | |
+| Not offered | 148 | |
 
 ### Planned, by issue
 
@@ -676,7 +676,7 @@ Works in the cloud:
 
 ### skills
 
-34 channels: 31 work, 3 not offered.
+36 channels: 32 work, 4 not offered.
 
 Works in the cloud:
 
@@ -708,6 +708,7 @@ Works in the cloud:
 | `skills:orgSync` | Served by runner | owner and up | The organisation's skills (SAG-03 for the cloud's skills library). |
 | `skills:orgAdd` | Served by runner | owner and up | As on the desktop. |
 | `skills:orgRemove` | Served by runner | owner and up | As on the desktop. |
+| `skills:publishToLibrary` | Served by web host | any signed-in member | Publish to organisation (SAG-03): the web app sends the platform's publish route for the workspace, whose runner packs the skill (skills:exportBundle); the desktop app sends it with its own cloud sign-in. |
 | `skills:exportBundle` | Served by runner | platform services only | SAG-03: a workspace or project skill as the Skills Library's tar (at most 10 MB), from platform-api's skills service acting for the person publishing. The project folder only inside the workspace's folders. |
 | `skills:syncLibrary` | Served by runner | platform services only | SAG-03: loads the organisation's Skills Library again after a change, from platform-api's skills service (runner only). |
 | `skills:mcpList` | Served by runner | viewer and up | As on the desktop. |
@@ -720,7 +721,8 @@ Not offered:
 | --- | --- |
 | `skills:openEditor` | Opens something on the computer the app runs on. |
 | `skills:openFinder` | Opens something on the computer the app runs on. |
-| `skills:publishToLibrary` | The desktop app's "Publish to organisation" with its own cloud sign-in (SAG-03); the web app publishes to the Skills Library itself. |
+| `skills:libraryCatalog` | The desktop app's Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill's Skills Library page installs it for the person. |
+| `skills:libraryInstallForMe` | The desktop app's Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill's Skills Library page installs it for the person. |
 
 ### plugins
 

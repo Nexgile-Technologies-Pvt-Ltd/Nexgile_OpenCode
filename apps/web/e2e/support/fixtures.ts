@@ -69,6 +69,13 @@ export interface FakeGithubHelpers {
   readFile(repo: string, path: string, ref: string): Promise<string | null>
   /** Open and closed pull requests of `owner/repo`. */
   pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
+  /**
+   * WEB-05's nightly journey, asked as a client asks GitHub: `GET /repos/:owner/:repo/pulls?head=<owner>:<branch>&state=open`,
+   * the open pull requests from one branch.
+   */
+  openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string } }>>
+  /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
+  pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
   openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
@@ -242,6 +249,12 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async pullRequests(repo) {
       return get(repo, '/pulls?state=all&per_page=100')
     },
+    async openPullRequestsFrom(repo, branch) {
+      return get(repo, `/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
+    },
+    async pullRequestFiles(repo, number) {
+      return get(repo, `/pulls/${number}/files?per_page=100`)
+    },
     async openPullRequest(repo, pr) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pr) })
       return (await json<{ number: number }>(r, `POST /_dev/pulls/${repo}`)).number
@@ -406,7 +419,10 @@ export const test = base.extend<Fixtures>({
   orgOwner: ['owner@acme.test', { option: true }],
 
   org: async ({ page, orgOwner }, use, testInfo) => {
-    const owner = await signInAs(page, orgOwner)
+    // Sign in to /account, a page with no organisation in it: the run shares one cached session per person, so "/"
+    // would open the organisation that session last used, which may be another worker's test organisation; its
+    // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test
+    const owner = await signInAs(page, orgOwner, '/account')
     const hex = randomBytes(4).toString('hex')
     const name = `E2E ${testInfo.workerIndex} ${hex}`
     const slug = `e2e-${testInfo.workerIndex}-${hex}`

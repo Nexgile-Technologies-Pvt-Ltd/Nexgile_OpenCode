@@ -17,8 +17,9 @@
  *
  * DSK-15: each release folder also serves SHA256SUMS and SHA256SUMS.sig, signed with a key
  * made for the test run; the app trusts it through NEXGILE_UPDATE_KEYS_DIR (read only by an
- * unpackaged app). An update whose list names another hash, or whose signature is another
- * key's, is downloaded but never installed; a non-HTTPS update host is ignored.
+ * unpackaged app). An update whose list names another hash, whose signature is another
+ * key's, or whose folder serves an older release's file with that release's own signed list
+ * (`replay`), is downloaded but never installed; a non-HTTPS update host is ignored.
  */
 import { createHash, generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -60,6 +61,12 @@ interface ReleaseServer {
    * host was replaced); `other-key`: the right list, signed with a key the app does not hold.
    */
   setList(version: string, mode: 'signed' | 'other-hash' | 'other-key'): void
+  /**
+   * DSK-15: serve release `from`'s file and its own signed SHA256SUMS and SHA256SUMS.sig as `version` (the feed says
+   * `version` and names `from`'s file): a list copied from another release folder, to install an older package under
+   * a newer version. null serves `version`'s own files again.
+   */
+  replay(version: string, from: string | null): void
   close(): Promise<void>
 }
 
@@ -87,6 +94,7 @@ function releaseFile(version: string, marker: string): Buffer {
 async function startReleaseServer(versions: string[], marker: string, keys: UpdateKeys): Promise<ReleaseServer> {
   let latest = CURRENT_VERSION
   const listModes = new Map<string, 'signed' | 'other-hash' | 'other-key'>()
+  const replays = new Map<string, string>()
   let staging: number | null = null
   const requests: string[] = []
   const downloads: string[] = []
@@ -94,9 +102,11 @@ async function startReleaseServer(versions: string[], marker: string, keys: Upda
   const corrupted = new Set<string>()
   const cutOff = new Set<string>()
   const files = new Map(versions.map(v => [v, releaseFile(v, marker)]))
+  /** The release whose file and signed list `version`'s folder serves (itself, unless replayed). */
+  const source = (version: string): string => replays.get(version) ?? version
 
   const feed = (version: string): string => {
-    const file = files.get(version)!
+    const file = files.get(source(version))!
     const sha512 = createHash('sha512').update(file).digest('base64')
     return [
       `version: ${version}`,
@@ -114,12 +124,15 @@ async function startReleaseServer(versions: string[], marker: string, keys: Upda
 
   // releases/<version>/SHA256SUMS and its signature (DSK-15), as publish.ts writes them
   const sums = (version: string): string => {
+    if (source(version) !== version) return sums(source(version))
     const mode = listModes.get(version) ?? 'signed'
     const hash = mode === 'other-hash' ? createHash('sha256').update('another package').digest('hex') : createHash('sha256').update(files.get(version)!).digest('hex')
     return `${hash}  ${APPIMAGE_NAME}\n`
   }
-  const signature = (version: string): string =>
-    signUpdateSums(listModes.get(version) === 'other-key' ? keys.other : keys.key, version, sums(version))
+  const signature = (version: string): string => {
+    if (source(version) !== version) return signature(source(version))
+    return signUpdateSums(listModes.get(version) === 'other-key' ? keys.other : keys.key, version, sums(version))
+  }
 
   const server: Server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0]!
@@ -146,7 +159,7 @@ async function startReleaseServer(versions: string[], marker: string, keys: Upda
       res.writeHead(200, { 'content-type': 'text/yaml' })
       res.end(feed(version))
     } else {
-      let file = files.get(version)!
+      let file = files.get(source(version))!
       downloads.push(version)
       if (corrupted.has(version)) {
         file = Buffer.from(file)
@@ -174,6 +187,7 @@ async function startReleaseServer(versions: string[], marker: string, keys: Upda
     corrupt: (version) => { corrupted.add(version) },
     cut: (version, on) => { if (on) cutOff.add(version); else cutOff.delete(version) },
     setList: (version, mode) => { listModes.set(version, mode) },
+    replay: (version, from) => { if (from) replays.set(version, from); else replays.delete(version) },
     close: () => new Promise(resolve => {
       server.closeAllConnections()
       server.close(() => resolve())
@@ -636,6 +650,40 @@ test('an update whose signed list names another hash, or is signed with another 
     await waitForStartedRelease(marker, '99.1.0')
     expect(readFileSync(appImage, 'utf-8')).toContain('99.1.0 started')
   }
+})
+
+test('a release folder serving an older release\'s file with that release\'s own signed list is refused (DSK-15)', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const { releases, appImage, marker, env } = await prepare(profile, ['99.0.0', '99.1.0', CURRENT_VERSION])
+  const installed = readFileSync(appImage, 'utf-8')
+  const running = await launch({ env })
+  const { app, window, pageErrors } = running
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openSettingsPage(window, 'App')
+
+  // 99.1.0's folder serves 99.0.0's file, its feed names that file, and its SHA256SUMS and .sig are 99.0.0's own,
+  // genuine and signed with the key the app trusts: every hash matches, only the signed version (99.0.0) does not
+  releases.replay('99.1.0', '99.0.0')
+  releases.setLatest('99.1.0')
+  await checkNow(window)
+  await expect.poll(() => releases.downloads, { timeout: 60_000 }).toContain('99.1.0')
+  await expect.poll(() => updaterLog(running), { timeout: 60_000 }).toContain('Update 99.1.0 was not verified (signature-invalid)')
+  await expect(notVerified(window)).toBeVisible()
+  await expect(window.getByRole('button', { name: /^Restart to Update/ })).toHaveCount(0)
+  expect(releases.requests).toEqual(expect.arrayContaining(['/releases/99.1.0/SHA256SUMS', '/releases/99.1.0/SHA256SUMS.sig']))
+  expect(await pendingDownloads(running)).toEqual([])
+  expect(pageErrors).toEqual([])
+
+  // Once the folder serves 99.1.0's own files again, the next Check Now installs it
+  releases.replay('99.1.0', null)
+  await checkNow(window)
+  await expect(window.getByRole('button', { name: 'Restart to Update to v99.1.0' })).toBeVisible({ timeout: 60_000 })
+  expect(await updaterLog(running)).toMatch(/Update 99\.1\.0 verified: Nexgile-Code-x64\.AppImage matches the signed SHA256SUMS/)
+  expect(readFileSync(appImage, 'utf-8')).toBe(installed)
+  await restartToInstall(app, window, '99.1.0')
+  await waitForStartedRelease(marker, '99.1.0')
+  expect(readFileSync(appImage, 'utf-8')).toContain('99.1.0 started')
+  expect(readFileSync(marker, 'utf-8')).not.toContain('99.0.0 started')
 })
 
 test('an earlier release is checked against its own signed list before it can be installed (DSK-15)', async ({ launch, profile }) => {

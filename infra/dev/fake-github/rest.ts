@@ -4,6 +4,7 @@
  * its web base, so every URL in an answer points back at the listener that was asked.
  */
 import type { FixtureAccount, FixtureInstallation, FixtureRepository, FixtureUser } from './fixtures.ts'
+import { git } from './repos.ts'
 import type { CheckRun, CommitStatus, FakeState, Pull, ReviewComment } from './state.ts'
 
 export interface Bases { api: string; web: string }
@@ -86,6 +87,52 @@ function refJson(s: FakeState, p: Pull, branch: string, sha: string | null, b: B
 
 export function authorJson(s: FakeState, login: string, b: Bases) {
   return loginJson(s, login, b) ?? { login, id: 0, type: 'User' }
+}
+
+const FILE_STATUS: Record<string, string> = { A: 'added', D: 'removed', M: 'modified', R: 'renamed', C: 'copied', T: 'changed' }
+
+/**
+ * `GET /repos/:owner/:repo/pulls/:n/files` (WEB-05's nightly journey on the fake): the files the pull request changes,
+ * from the commit where its head left its base to its head, as GitHub lists them (renames found, no `patch`). A pull
+ * request whose head or base is gone lists nothing.
+ */
+export function pullFilesJson(s: FakeState, p: Pull, b: Bases) {
+  const head = s.headSha(p)
+  const base = s.baseSha(p)
+  if (!head || !base) return []
+  const cwd = s.gitDir(p.repo)
+  const from = git(['merge-base', base, head], { cwd }).stdout.trim() || base
+  const statuses = git(['diff', '--name-status', '-z', '-M', from, head], { cwd }).stdout.split('\0')
+  const counts = git(['diff', '--numstat', '-z', '-M', from, head], { cwd }).stdout.split('\0')
+  // --numstat -z: "<added>\t<deleted>\t<path>" or, for a rename, "<added>\t<deleted>\t" then the old and new paths
+  const lines = new Map<string, { additions: number; deletions: number }>()
+  for (let i = 0; i < counts.length; i++) {
+    const [added, deleted, path] = counts[i]!.split('\t')
+    if (added === undefined || deleted === undefined) continue
+    const name = path || counts[(i += 2)]
+    if (name) lines.set(name, { additions: Number(added) || 0, deletions: Number(deleted) || 0 })
+  }
+  const files: Array<Record<string, unknown>> = []
+  for (let i = 0; i < statuses.length; i++) {
+    const code = statuses[i]!
+    if (!code) continue
+    const renamed = code[0] === 'R' || code[0] === 'C'
+    const previous = renamed ? statuses[++i] : undefined
+    const filename = statuses[++i]
+    if (!filename) continue
+    const status = FILE_STATUS[code[0]!] ?? 'modified'
+    const ref = status === 'removed' ? from : head
+    const sha = git(['rev-parse', `${ref}:${filename}`], { cwd }).stdout.trim()
+    const counted = lines.get(filename) ?? { additions: 0, deletions: 0 }
+    const encoded = filename.split('/').map(encodeURIComponent).join('/')
+    files.push({
+      sha, filename, status, additions: counted.additions, deletions: counted.deletions, changes: counted.additions + counted.deletions,
+      blob_url: `${b.web}/${p.repo}/blob/${ref}/${encoded}`, raw_url: `${b.web}/${p.repo}/raw/${ref}/${encoded}`,
+      contents_url: `${b.api}/repos/${p.repo}/contents/${encoded}?ref=${ref}`,
+      ...(previous ? { previous_filename: previous } : {}),
+    })
+  }
+  return files
 }
 
 export function pullJson(s: FakeState, p: Pull, b: Bases) {
