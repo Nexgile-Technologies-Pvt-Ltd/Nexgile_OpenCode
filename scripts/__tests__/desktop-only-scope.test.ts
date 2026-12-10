@@ -123,4 +123,32 @@ describe('desktop-only product scope (issue #7)', () => {
     const choice = read(`${dir}/AddWorkspaceStep_Choice.tsx`)
     expect(choice).not.toMatch(/connectRemote/i)
   })
+
+  // HND-05 (#470): a cloud workspace is opened from Nexgile Cloud's own list, never from an address or a token
+  it('opens a cloud workspace with no address or token field, and only for a cloud workspace target', () => {
+    const step = read('packages/app-ui/src/renderer/components/workspace/AddWorkspaceStep_OpenCloud.tsx')
+    expect(step).not.toMatch(/<input\b|<Input\b/)
+    expect(step).not.toMatch(/type="password"/)
+    // No form state for an address or a token (its comments may say there is none)
+    const code = step.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+    expect(code).not.toMatch(/useState[^\n]*(token|url|address)/i)
+    expect(code).not.toMatch(/\b(token|url|address)\b/i)
+    expect(step).not.toMatch(/remote/i)
+
+    // The routed client's factory takes a CloudWorkspaceTarget only, and the preload's builds the gateway address from it
+    const routed = read('packages/app-ui/src/transport/routed-client.ts')
+    expect(routed).toMatch(/export type WorkspaceClientFactory = \(cloud: CloudWorkspaceTarget, onToken: \(expiresAt: number\) => void\) => WsRpcClient/)
+    expect(routed.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')).not.toMatch(/RemoteServerConfig|remoteServer/)
+    const preload = read('apps/electron/src/preload/bootstrap.ts')
+    expect(preload).toMatch(/setClientFactory\(\(cloud: CloudWorkspaceTarget, onToken\) =>/)
+    expect(preload).toMatch(/cloudWorkspaceRpcUrl\(cloud\.apiUrl, cloud\.orgId, cloud\.workspaceId\)/)
+  })
+
+  it('the desktop app still depends on none of the cloud platform\'s own packages', () => {
+    const pkg = json('apps/electron/package.json') as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> }
+    const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
+    for (const name of ['@nexgile/platform-api', '@nexgile/web', '@nexgile/cloud-runner', '@nexgile/db']) {
+      expect([name, deps.includes(name)]).toEqual([name, false])
+    }
+  })
 })

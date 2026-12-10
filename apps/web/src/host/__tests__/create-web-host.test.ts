@@ -202,6 +202,17 @@ describe('hidden methods', () => {
     expect(logged).toHaveLength(1)
   })
 
+  test("HND-05's desktop cloud workspace, read while the shared app renders: no workspace and a no-op unsubscribe, nothing thrown or rejected", () => {
+    const { api, client, logged } = setupHost({ kind: 'cloud-runner' })
+    expect(api.getActiveCloudWorkspace?.()).toBeUndefined()
+    const off = api.onActiveCloudWorkspaceChanged?.(() => {})
+    expect(typeof off).toBe('function')
+    expect(() => off!()).not.toThrow()
+    expect(client.invoked).toEqual([])
+    // One line for the read, none for the listener (the shared app subscribes at start)
+    expect(logged).toHaveLength(1)
+  })
+
   test('workspace creation goes to the development runner, and is hidden on a cloud runner', async () => {
     const dev = setupHost({ kind: 'dev-runner' })
     dev.client.answers.set('workspaces:create', { id: 'w3' })

@@ -413,9 +413,11 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   // WEB-09: a download of the runner file; the path with Copy path and Download
   openFile: BROWSER,
   showInFolder: BROWSER,
-  // skills (2)
+  // skills (3)
   openSkillInEditor: DESKTOP_ONLY,
   openSkillInFinder: DESKTOP_ONLY,
+  // SAG-03: the desktop's "Publish to organisation" with its own cloud sign-in; the web app publishes from its Skills Library page
+  publishSkillToLibrary: REPLACED,
   // specs (2)
   openSpecInEditor: DESKTOP_ONLY,
   openSpecInFinder: DESKTOP_ONLY,
@@ -566,10 +568,13 @@ export function methodChannel(method: string): string | undefined {
   return (CHANNEL_MAP as Record<string, { channel: string } | undefined>)[method]?.channel
 }
 
+/** The preload's own methods that subscribe (no channel-map entry says so). */
+const PRELOAD_LISTENERS: ReadonlySet<string> = new Set(['onTransportConnectionStateChanged', 'onTransferProgress', 'onActiveCloudWorkspaceChanged'])
+
 /** Whether the method subscribes to pushes (it returns an unsubscribe function). */
 export function isListenerMethod(method: string): boolean {
   const entry = (CHANNEL_MAP as Record<string, { type: string } | undefined>)[method]
-  return entry ? entry.type === 'listener' : method === 'onTransportConnectionStateChanged' || method === 'onTransferProgress'
+  return entry ? entry.type === 'listener' : PRELOAD_LISTENERS.has(method)
 }
 
 function withChannel(method: string, disposition: Disposition): Disposition {

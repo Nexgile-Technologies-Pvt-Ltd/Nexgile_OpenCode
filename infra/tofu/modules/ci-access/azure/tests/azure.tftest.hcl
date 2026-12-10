@@ -50,7 +50,7 @@ run "each_identity_trusts_exactly_its_subject" {
 run "the_deploy_identity_holds_only_deploy_rights" {
   command = plan
   assert {
-    condition     = toset(keys(azurerm_role_assignment.deploy)) == toset(["AcrPush", "Storage Blob Data Contributor"]) && endswith(azurerm_role_assignment.deploy["Storage Blob Data Contributor"].scope, "/containers/nexgile-staging-web-static") && can(regex("/registries/nexgilestaging[0-9a-f]{5}$", azurerm_role_assignment.deploy["AcrPush"].scope))
+    condition     = toset(keys(azurerm_role_assignment.deploy)) == toset(["AcrPush", "Storage Blob Data Contributor"]) && can(regex("/storageAccounts/nexgilestagingws[0-9a-f]{5}/blobServices/default/containers/[$]web$", azurerm_role_assignment.deploy["Storage Blob Data Contributor"].scope)) && can(regex("/registries/nexgilestaging[0-9a-f]{5}$", azurerm_role_assignment.deploy["AcrPush"].scope))
     error_message = "Push to the registry and write the web build, each on that one resource."
   }
   assert {

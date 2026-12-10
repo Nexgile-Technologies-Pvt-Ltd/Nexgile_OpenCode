@@ -27,6 +27,7 @@
  * - drift checks on pull requests: a project's drift settings, its checks and Retry (`SPECS_DRIFT_ROUTES`, SAG-06);
  * - feedback and themes: a project's inbox, its public form, themes, links and Suggest themes' proposals (`SPECS_FEEDBACK_ROUTES`, SAG-05);
  * - automations: a project's automations, their runs and the organisation's pause (`SPECS_AUTOMATIONS_ROUTES`, SAG-04);
+ * - the organisation's Skills Library: publish, review, install and what a desktop app loads (`SKILLS_LIBRARY_ROUTES`, `LibrarySkillList`, SAG-03);
  * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
@@ -96,6 +97,7 @@ export * from './schemas/specs-prs.ts'
 export * from './schemas/specs-views.ts'
 export * from './schemas/specs-attachments.ts'
 export * from './schemas/specs-knowledge.ts'
+export * from './skills-library.ts'
 export * from './schemas/specs-search.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

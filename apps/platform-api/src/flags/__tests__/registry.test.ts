@@ -73,7 +73,20 @@ describe('the registry', () => {
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
-    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['fileTransfers.create', 'workspaces.codeIndex.rebuild', 'workspaces.create'])
+    // SAG-03: publishing and installing library skills are behind the Skills Library's kill switch (browsing, review,
+    // deprecation and uninstalling are not; the lists answer revision `disabled` instead)
+    for (const id of ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall']) {
+      expect(routes.get(id)).toEqual(['specs.skills_library'])
+    }
+    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual([
+      'fileTransfers.create',
+      'skills.library.meInstall',
+      'skills.library.publish',
+      'skills.library.publishFromWorkspace',
+      'skills.library.workspaceInstall',
+      'workspaces.codeIndex.rebuild',
+      'workspaces.create',
+    ])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',

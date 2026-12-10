@@ -22,6 +22,9 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
 | `automations.pause` (Pause all automations of the organisation, and Resume; SAG-04) | ✓ | ✓ | | |
+| `skills.read`, `skills.install` (read the Skills Library, install a skill for yourself or, with access to it, in a cloud workspace; SAG-03, [skills-library.md](../specs/skills-library.md)) | ✓ | ✓ | ✓ | ✓ |
+| `skills.publish` (publish a skill or a new version to the Skills Library; SAG-03) | ✓ | ✓ | ✓ | |
+| `skills.review` (approve, reject and deprecate library skills, For everyone, the library settings; weakening review also needs an owner and a recent sign-in; SAG-03) | ✓ | ✓ | | |
 | `billing.manage` | ✓ | | | |
 | `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md)) | ✓ | | | |
 | `workspace.create` | ✓ | ✓ | ✓ | |

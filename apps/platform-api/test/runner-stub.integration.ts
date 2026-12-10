@@ -19,7 +19,7 @@ import { createRunnerControl } from '../src/modules/runners/control.ts'
 import { newRunnerToken } from '../src/modules/runners/credentials.ts'
 import { runnerBusyFrom } from '../src/modules/runners/heartbeat.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
-import { DockerRunnerProvider, spawnDocker } from '../src/modules/runners/providers/docker.ts'
+import { DockerRunnerProvider, layerVolumeName, spawnDocker, VOLUME_LAYERS } from '../src/modules/runners/providers/docker.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
 
@@ -113,7 +113,8 @@ afterAll(async () => {
   for (const c of containers) await docker('container', 'rm', '-f', c)
   const left = await docker('container', 'ls', '-aq', '--filter', `network=${NETWORK}`)
   for (const id of left.stdout.split('\n').filter(Boolean)) await docker('container', 'rm', '-f', id)
-  for (const id of workspaceIds) await docker('volume', 'rm', '-f', `nexgile-ws-${id}`)
+  // The workspace volume and its three overlay layers (RUN-09).
+  for (const id of workspaceIds) await docker('volume', 'rm', '-f', `nexgile-ws-${id}`, ...VOLUME_LAYERS.map((l) => layerVolumeName(id, l)))
   await docker('network', 'rm', NETWORK)
   listener?.stop(true)
   if (w) {

@@ -146,6 +146,9 @@ test('browser tabs shrink from titles to icons without scrolling and close insid
   const closeMiddle = closeButtonOf(middle)
   await expect(closeMiddle).toHaveCSS('opacity', '1')
   await strip.screenshot({ path: test.info().outputPath('compact-tabs.png') })
+  // The pointer goes back on the tab's box first (it holds the caption and Close): on Windows the hover was gone by
+  // the click (CI run 48431981712), so the click's hit test found the tab's icon where Close shows and waited 30 s
+  await middle.locator('xpath=..').hover()
   await closeMiddle.click()
   await expect(tabs).toHaveCount(5)
   expect(await closedTab!.evaluate(el => el.isConnected)).toBe(false)

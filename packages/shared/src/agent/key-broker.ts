@@ -1,0 +1,210 @@
+/**
+ * RUN-20: where an agent process's provider key comes from in the cloud runner. The runner sets a broker
+ * (`apps/cloud-runner/src/key-proxy/`) at start; the agent backends ask it for a grant instead of putting the
+ * connection's key in the agent process: the process gets a per-session token and the address of the runner's key
+ * proxy, which puts the key in place of the token on the way to the provider. With no broker (the desktop), nothing
+ * changes.
+ *
+ * - Pi: the token goes in the init message in place of the key, and `NEXGILE_KEY_PROXY_URL` and
+ *   `NEXGILE_KEY_PROXY_HOSTS` in its environment, where its network interceptor sends every request to one of those
+ *   hosts through the proxy (`keyProxyUrlFor`).
+ * - Claude: `ANTHROPIC_BASE_URL` is the proxy's address for the connection's endpoint, and `ANTHROPIC_API_KEY` (or
+ *   `ANTHROPIC_AUTH_TOKEN`) the token (`proxyClaudeConnectionEnv`). `buildClaudeSubprocessEnv` refuses to start the
+ *   CLI with a provider credential while a broker is set (`assertNoClaudeProviderCredential`).
+ */
+
+import type { LlmConnection } from '../config/llm-connections.ts'
+
+export type AgentKeyBackend = 'pi' | 'claude'
+
+export interface AgentKeyGrantRequest {
+  /** The session (or the one-off task, `pages:…`, `connection-test:…`) the grant is for. */
+  sessionId: string
+  connectionSlug: string
+  backend: AgentKeyBackend
+  /** Pi's provider id (`deepseek`, `anthropic`, …), for the hosts its models are called at. */
+  piProvider?: string
+  /** The connection's own base URL (a tenant or custom endpoint), whose host the grant adds. */
+  baseUrl?: string
+  /** The agent process, once it runs (looked at first by the proxy's process check). */
+  pid?: () => number | undefined
+}
+
+export interface AgentKeyGrant {
+  /** What the agent process holds instead of the key. */
+  token: string
+  /** The proxy's address for this grant: `<proxyUrl>/<host>/<path>` reaches `https://<host>/<path>`. */
+  proxyUrl: string
+  /** Hosts the grant reaches (the provider's). */
+  hosts: string[]
+  /** The proxy address standing for `url` (`https://api.anthropic.com/v1` → `<proxyUrl>/api.anthropic.com/v1`), or null for another host. */
+  proxied(url: string): string | null
+  revoke(): void
+}
+
+export interface AgentKeyBroker {
+  /**
+   * A grant; null when the connection has no key to keep out (a keyless endpoint). Throws `KeyBrokerRefusal` when
+   * the connection's credential cannot go through the proxy (a sign-in, cloud credentials the provider's SDK signs
+   * requests with): such a connection is not used in the cloud.
+   */
+  grant(req: AgentKeyGrantRequest): Promise<AgentKeyGrant | null>
+}
+
+/** A connection the cloud does not use, because its credential would have to be in the agent process. */
+export class KeyBrokerRefusal extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'KeyBrokerRefusal'
+  }
+}
+
+/** The variables the Pi subprocess's network interceptor reads to send provider requests through the key proxy. */
+export const KEY_PROXY_URL_ENV = 'NEXGILE_KEY_PROXY_URL'
+export const KEY_PROXY_HOSTS_ENV = 'NEXGILE_KEY_PROXY_HOSTS'
+/** Every token starts with this (so a check can tell a token from a key). */
+export const KEY_PROXY_TOKEN_PREFIX = 'nxkp_'
+
+let broker: AgentKeyBroker | null = null
+
+export function setAgentKeyBroker(next: AgentKeyBroker | null): void {
+  broker = next
+}
+
+export function getAgentKeyBroker(): AgentKeyBroker | null {
+  return broker
+}
+
+const temporaryConnections = new Map<string, LlmConnection>()
+
+/**
+ * Runs `fn` with `connection`, which is not saved (a connection test's), known to the broker by its slug: its key is
+ * in the credential store under that slug while the test runs. A saved connection with the same slug wins.
+ */
+export async function withTemporaryConnection<T>(connection: LlmConnection, fn: () => Promise<T>): Promise<T> {
+  temporaryConnections.set(connection.slug, connection)
+  try {
+    return await fn()
+  } finally {
+    if (temporaryConnections.get(connection.slug) === connection) temporaryConnections.delete(connection.slug)
+  }
+}
+
+/** The unsaved connection a running connection test named `slug`, or null. */
+export function temporaryConnection(slug: string): LlmConnection | null {
+  return temporaryConnections.get(slug) ?? null
+}
+
+/** A key proxy address: `http://127.0.0.1:<port>/k/<32 hex>`, then `/<host>/<path>`. */
+const PROXY_URL = /^http:\/\/127\.0\.0\.1:\d{1,5}\/k\/[0-9a-f]{32}\/([a-z0-9.-]+(?::\d{1,5})?)(\/[^?#]*)?$/
+
+/** The URL a request to `url` goes to through the key proxy (shared with the network interceptor). */
+export { keyProxyUrlFor } from '../interceptor-request-utils.ts'
+
+/**
+ * The provider address a key proxy address stands for (`http://127.0.0.1:<port>/k/<route>/api.anthropic.com/v1` →
+ * `https://api.anthropic.com/v1`), or null when `url` is not one: what the Claude options judge an endpoint by.
+ */
+export function upstreamOfKeyProxyUrl(url: string | undefined): string | null {
+  const match = url ? PROXY_URL.exec(url.trim().replace(/\/+$/, '')) : null
+  return match ? `https://${match[1]}${match[2] ?? ''}` : null
+}
+
+/** Claude variables that carry a provider credential (the key's, a sign-in's, a cloud route's). */
+const CLAUDE_CREDENTIAL_KEYS = [
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'CLAUDE_CODE_OAUTH_TOKEN',
+  'CLAUDE_CODE_OAUTH_REFRESH_TOKEN',
+  'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
+  'ANTHROPIC_FOUNDRY_API_KEY',
+  'AWS_BEARER_TOKEN_BEDROCK',
+  'GOOGLE_APPLICATION_CREDENTIALS',
+] as const
+
+/** Values that are no credential: a keyless endpoint's placeholder, or a key proxy token. */
+function isNoCredential(value: string): boolean {
+  return value === '' || value === 'not-needed' || value.startsWith(KEY_PROXY_TOKEN_PREFIX)
+}
+
+/** A Claude grant and what it was given for, kept by its holder so the next resolve can keep it (`proxyClaudeConnectionEnv`). */
+export interface HeldClaudeGrant {
+  grant: AgentKeyGrant
+  connectionSlug: string
+  /** The endpoint the grant stands for (`https://api.anthropic.com`, a gateway's base URL). */
+  upstream: string
+}
+
+/**
+ * Puts the key proxy in a Claude connection's variables (`resolveAuthEnvVars`' output): the endpoint becomes the
+ * proxy's address for it and the key the grant's token. Returns the grant it holds now (null when nothing needed one:
+ * no broker, a keyless endpoint), or throws `KeyBrokerRefusal` for a credential the proxy cannot stand in for.
+ *
+ * `held` is the grant the caller had: it is kept when the connection and the endpoint are the same, since a live CLI
+ * started with its token (the proxy reads the key for each request, so a changed key needs no new token), and revoked
+ * otherwise.
+ */
+export async function proxyClaudeConnectionEnv(
+  env: Record<string, string>,
+  req: Omit<AgentKeyGrantRequest, 'backend' | 'baseUrl'>,
+  keyBroker: AgentKeyBroker | null = broker,
+  held: HeldClaudeGrant | null = null,
+): Promise<HeldClaudeGrant | null> {
+  if (!keyBroker) {
+    held?.grant.revoke()
+    return null
+  }
+  if (env.CLAUDE_CODE_OAUTH_TOKEN || env.CLAUDE_CODE_USE_VERTEX === '1' || env.CLAUDE_CODE_USE_FOUNDRY === '1' || env.CLAUDE_CODE_USE_BEDROCK === '1') {
+    held?.grant.revoke()
+    throw new KeyBrokerRefusal(
+      'This connection cannot be used in the cloud yet: the cloud keeps provider keys out of the agent, and a Claude sign-in, '
+      + 'Vertex AI, Microsoft Foundry or Amazon Bedrock credential cannot be swapped in by the runner. Use an Anthropic API key connection.',
+    )
+  }
+  const carrier = env.ANTHROPIC_AUTH_TOKEN ? 'ANTHROPIC_AUTH_TOKEN' : 'ANTHROPIC_API_KEY'
+  if (isNoCredential(env[carrier] ?? '')) {
+    held?.grant.revoke()
+    return null
+  }
+  const upstream = env.ANTHROPIC_BASE_URL?.trim() || 'https://api.anthropic.com'
+  let next = held && held.connectionSlug === req.connectionSlug && held.upstream === upstream ? held : null
+  if (!next) {
+    held?.grant.revoke()
+    const grant = await keyBroker.grant({ ...req, backend: 'claude', baseUrl: upstream })
+    if (!grant) return null
+    next = { grant, connectionSlug: req.connectionSlug, upstream }
+  }
+  const proxied = next.grant.proxied(upstream)
+  if (!proxied) {
+    next.grant.revoke()
+    throw new KeyBrokerRefusal('The cloud could not route this connection\'s endpoint through the runner\'s key proxy.')
+  }
+  // The CLI adds `/v1/messages`: a trailing slash would double it
+  env.ANTHROPIC_BASE_URL = proxied.replace(/\/+$/, '')
+  env[carrier] = next.grant.token
+  return next
+}
+
+/**
+ * A one-off Claude task's grant (a page publish, a connection test): `env` gets the proxy, and the returned function
+ * revokes the grant when the task ends. Without a broker it changes nothing.
+ */
+export async function proxyOneOffClaudeEnv(env: Record<string, string>, task: string, connectionSlug: string): Promise<() => void> {
+  if (!broker) return () => {}
+  const held = await proxyClaudeConnectionEnv(env, { sessionId: `${task}:${crypto.randomUUID()}`, connectionSlug })
+  return () => held?.grant.revoke()
+}
+
+/**
+ * Throws when a broker is set and `env` would start the Claude CLI with a provider credential: the last check before
+ * the CLI starts, so no path (a session, a page, a connection test) puts a key in the agent process.
+ */
+export function assertNoClaudeProviderCredential(env: NodeJS.ProcessEnv, keyBroker: AgentKeyBroker | null = broker): void {
+  if (!keyBroker) return
+  for (const name of CLAUDE_CREDENTIAL_KEYS) {
+    const value = env[name]
+    if (value !== undefined && !isNoCredential(value)) {
+      throw new KeyBrokerRefusal(`The cloud does not start Claude with a provider credential in its environment (${name}): its connection must go through the runner's key proxy.`)
+    }
+  }
+}

@@ -6,14 +6,14 @@
  * none of RUN-14's live view channels.
  *
  * HND-05 (#470): while the window shows a cloud workspace (`getActiveCloudWorkspace()`), a method is offered only
- * when its channel stays on this computer (LOCAL_ONLY) or RUN-10's table offers it on the runner, the same rule the
+ * when its channel stays on this computer (LOCAL_ONLY but the terminal's) or RUN-10's table offers it on the runner, the same rule the
  * routed client sends calls by; the flags about this computer's files, editors and sign-in callbacks are off, and the
  * agent runs in the cloud (`providerHost: 'cloud'`). The list is derived from the table, never written here.
  */
 import type { CloudWorkspaceTarget } from '@nexgile/core/types'
-import { isLocalOnly } from '@nexgile/shared/protocol'
 import { isAvailableOnRunner } from '@nexgile/shared/protocol/cloud-availability'
 import { CHANNEL_MAP } from '../../../transport/channel-map'
+import { staysLocal } from '../../../transport/routed-client'
 import type { FilesPlatform, HostCapabilities, HostMethodName } from '../types'
 
 /**
@@ -58,7 +58,7 @@ export const DESKTOP_CAPABILITIES: HostCapabilities = Object.freeze({
 export function isMethodOfferedInCloud(name: HostMethodName): boolean {
   const entry = (CHANNEL_MAP as Record<string, { channel: string } | undefined>)[name]
   if (!entry) return true
-  return isLocalOnly(entry.channel) || isAvailableOnRunner(entry.channel)
+  return staysLocal(entry.channel) || isAvailableOnRunner(entry.channel)
 }
 
 /** The desktop's capabilities, which follow the window's workspace: every one for a local workspace (HND-05). */

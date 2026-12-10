@@ -125,6 +125,18 @@
   "legal_acceptances": {
     "optional": true
   },
+  "library_settings": {
+    "optional": true
+  },
+  "library_skill_installs": {
+    "optional": true
+  },
+  "library_skill_versions": {
+    "optional": true
+  },
+  "library_skills": {
+    "optional": true
+  },
   "memberships": {
     "optional": false
   },

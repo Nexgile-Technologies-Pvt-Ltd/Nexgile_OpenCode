@@ -43,7 +43,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 
 | Runbook | Owner | Alerts | Severity | Last reviewed |
 |---|---|---|---|---|
-| [abuse.md](abuse.md) | OPS-13 | `AbuseMining` (page), `AbuseSignal`, `AbuseDetectorStale`, `AbuseSourceFailing` (ticket) (OPS-13); also suspending and unsuspending, started from abuse reports and security incidents | page, ticket | 2026-12-03 |
+| [abuse.md](abuse.md) | OPS-13 | `AbuseMining` (page), `AbuseSignal`, `AbuseDetectorStale`, `AbuseSourceFailing` (ticket) (OPS-13); also suspending and unsuspending, started from abuse reports and security incidents | page, ticket | 2026-12-10 |
 | [account-recovery.md](account-recovery.md) | PLT-03 | started by people: a person cannot sign in; both paths of D4, single sign-on and the break-glass (PLT-03) | by the case | 2026-12-03 |
 | [ai-provider-outage.md](ai-provider-outage.md) | OPS-09 | started by people: tasks fail with an AI provider's errors; telling a provider's outage from ours, one person's key | by the case | 2026-12-03 |
 | [api-availability.md](api-availability.md) | OPS-04 | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket | 2026-11-30 |
@@ -82,6 +82,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-link-checks.md](specs-link-checks.md) | SPC-09 | `SpecsLinkChecksFailing` (SPC-09); also what people see while checks fail | ticket | 2026-12-03 |
 | [specs-search-index.md](specs-search-index.md) | SPC-14 | `SpecsSearchIndexBehind` (SPC-14); also rebuilding a project's search index | ticket | 2026-12-04 |
 | [specs-search-slow.md](specs-search-slow.md) | SPC-14 | `SpecsSearchSlow` (SPC-14) | ticket | 2026-12-04 |
+| [specs-skills-library.md](specs-skills-library.md) | SAG-03 | started by people: a bad library skill, finding a version by its SHA-256, forcing a sync, the switch `specs.skills_library` (SAG-03) | by the case | 2026-12-10 |
 | [specs-knowledge.md](specs-knowledge.md) | SAG-02 | `SpecsKnowledgeIngestFailing`, `SpecsKnowledgeExtractUnavailable`, `SpecsKnowledgeJobsDead` (SAG-02); also a person's report of one knowledge file that fails | ticket | 2026-12-03 |
 | [specs-restore-mismatch.md](specs-restore-mismatch.md) | SPC-06 | `SpecsVersionRestoreMismatch` (SPC-06) | page | 2026-12-03 |
 | [specs-suggestions-apply.md](specs-suggestions-apply.md) | SPC-04 | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket | 2026-12-02 |

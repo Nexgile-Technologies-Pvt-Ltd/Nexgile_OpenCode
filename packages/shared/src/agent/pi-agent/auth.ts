@@ -11,6 +11,7 @@ import { refreshChatGptTokens } from '../../auth/chatgpt-oauth.ts'
 import { PiAgent } from '../pi-agent.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { buildVertexGeminiEnv, getQwenCodeAccess } from '../../config/provider-credentials.ts'
+import { getAgentKeyBroker } from '../key-broker.ts'
 
 /**
  * Build structured Pi auth from connection config.
@@ -194,6 +195,8 @@ export async function buildProviderEnv(
  */
 export async function refreshAndPushTokens(this: PiAgent): Promise<void> {
   if (this.config.authType !== 'oauth') return;
+  // RUN-20: the cloud's key proxy refuses sign-ins, so no token ever goes to a subprocess there
+  if (getAgentKeyBroker()) return;
 
   const slug = this.config.connectionSlug || 'pi';
 

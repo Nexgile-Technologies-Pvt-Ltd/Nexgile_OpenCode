@@ -20,7 +20,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.workspaces.CREATE,
   RPC_CHANNELS.workspaces.CHECK_SLUG,
 
-  // trust — trusted folders on this machine (issue #15)
+  // trust — trusted folders on this machine (issue #15); in a desktop cloud workspace the runner's (HND-05 routing rule 1)
   RPC_CHANNELS.trust.LIST,
   RPC_CHANNELS.trust.ADD,
   RPC_CHANNELS.trust.REMOVE,
@@ -72,6 +72,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // skills — local filesystem actions (guarded for remote)
   RPC_CHANNELS.skills.OPEN_EDITOR,
   RPC_CHANNELS.skills.OPEN_FINDER,
+  // skills — Publish to organisation: this computer's skill folder, sent with this computer's cloud account (SAG-03)
+  RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY,
 
   // plugins — reveal folder in the local OS (guarded for remote)
   RPC_CHANNELS.plugins.OPEN_FOLDER,
@@ -314,7 +316,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
   RPC_CHANNELS.browserCookies.IMPORT,
-  // terminal — PTY processes run in the local desktop app (node-pty)
+  // terminal — PTY processes run in the local desktop app (node-pty); in a desktop cloud workspace on the runner (HND-05 routing rule 1)
   RPC_CHANNELS.terminal.OPEN,
   RPC_CHANNELS.terminal.WRITE,
   RPC_CHANNELS.terminal.RESIZE,

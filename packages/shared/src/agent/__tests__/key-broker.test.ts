@@ -1,0 +1,200 @@
+/**
+ * RUN-20 (#571): the agent side of the key proxy. How a Pi request URL is rewritten to the proxy, how a Claude
+ * connection's variables are given the proxy's address and the token, which credentials are refused, and the last
+ * check before the Claude CLI starts.
+ */
+import { afterEach, describe, expect, it } from 'bun:test'
+import {
+  assertNoClaudeProviderCredential,
+  KeyBrokerRefusal,
+  keyProxyUrlFor,
+  proxyClaudeConnectionEnv,
+  proxyOneOffClaudeEnv,
+  setAgentKeyBroker,
+  upstreamOfKeyProxyUrl,
+  type AgentKeyBroker,
+  type AgentKeyGrantRequest,
+} from '../key-broker.ts'
+import { withKeyProxy } from '../../interceptor-request-utils.ts'
+
+const PROXY = `http://127.0.0.1:41234/k/${'a1'.repeat(16)}`
+const TOKEN = `nxkp_${'T'.repeat(43)}`
+
+function fakeBroker(): AgentKeyBroker & { requests: AgentKeyGrantRequest[]; revoked: number } {
+  const b = {
+    requests: [] as AgentKeyGrantRequest[],
+    revoked: 0,
+    async grant(req: AgentKeyGrantRequest) {
+      b.requests.push(req)
+      const host = new URL(req.baseUrl!).host
+      return {
+        token: TOKEN,
+        proxyUrl: PROXY,
+        hosts: [host],
+        proxied: (url: string) => keyProxyUrlFor(url, PROXY, new Set([host])),
+        revoke: () => { b.revoked++ },
+      }
+    },
+  }
+  return b
+}
+
+afterEach(() => setAgentKeyBroker(null))
+
+describe('keyProxyUrlFor', () => {
+  const hosts = new Set(['api.deepseek.com', '127.0.0.1:4120'])
+  it('rewrites a grant host\'s URL, path and query kept; leaves any other alone', () => {
+    expect(keyProxyUrlFor('https://api.deepseek.com/chat/completions?x=1', PROXY, hosts)).toBe(`${PROXY}/api.deepseek.com/chat/completions?x=1`)
+    expect(keyProxyUrlFor('https://API.DEEPSEEK.COM/v1', PROXY, hosts)).toBe(`${PROXY}/api.deepseek.com/v1`)
+    expect(keyProxyUrlFor('http://127.0.0.1:4120/v1/chat', `${PROXY}/`, hosts)).toBe(`${PROXY}/127.0.0.1:4120/v1/chat`)
+    expect(keyProxyUrlFor('https://api.deepseek.com.evil.example/v1', PROXY, hosts)).toBeNull()
+    expect(keyProxyUrlFor('https://user:pw@api.deepseek.com/v1', PROXY, hosts)).toBeNull()
+    expect(keyProxyUrlFor('https://example.com/', PROXY, hosts)).toBeNull()
+    expect(keyProxyUrlFor('file:///etc/passwd', PROXY, hosts)).toBeNull()
+    expect(keyProxyUrlFor('not a url', PROXY, hosts)).toBeNull()
+  })
+
+  it('reads the provider address back out of a proxy address', () => {
+    expect(upstreamOfKeyProxyUrl(`${PROXY}/api.anthropic.com`)).toBe('https://api.anthropic.com')
+    expect(upstreamOfKeyProxyUrl(`${PROXY}/api.deepseek.com/anthropic/`)).toBe('https://api.deepseek.com/anthropic')
+    expect(upstreamOfKeyProxyUrl('https://api.anthropic.com')).toBeNull()
+    expect(upstreamOfKeyProxyUrl(undefined)).toBeNull()
+  })
+})
+
+describe('proxyClaudeConnectionEnv', () => {
+  it('without a broker (the desktop) changes nothing', async () => {
+    const env = { ANTHROPIC_API_KEY: 'sk-ant-real' }
+    expect(await proxyClaudeConnectionEnv(env, { sessionId: 's', connectionSlug: 'c' })).toBeNull()
+    expect(env).toEqual({ ANTHROPIC_API_KEY: 'sk-ant-real' })
+  })
+
+  it('puts the token in place of the key and the proxy in place of the endpoint (x-api-key and Authorization)', async () => {
+    const broker = fakeBroker()
+    setAgentKeyBroker(broker)
+    const env: Record<string, string> = { ANTHROPIC_API_KEY: 'sk-ant-real' }
+    const grant = await proxyClaudeConnectionEnv(env, { sessionId: 's', connectionSlug: 'c' })
+    expect(grant?.grant.token).toBe(TOKEN)
+    expect(grant).toMatchObject({ connectionSlug: 'c', upstream: 'https://api.anthropic.com' })
+    expect(env).toEqual({ ANTHROPIC_API_KEY: TOKEN, ANTHROPIC_BASE_URL: `${PROXY}/api.anthropic.com` })
+    expect(broker.requests[0]).toMatchObject({ sessionId: 's', connectionSlug: 'c', backend: 'claude', baseUrl: 'https://api.anthropic.com' })
+    const bearer: Record<string, string> = { ANTHROPIC_AUTH_TOKEN: 'sk-ds-real', ANTHROPIC_BASE_URL: 'https://api.deepseek.com/anthropic' }
+    await proxyClaudeConnectionEnv(bearer, { sessionId: 's', connectionSlug: 'c' })
+    expect(bearer).toEqual({ ANTHROPIC_AUTH_TOKEN: TOKEN, ANTHROPIC_BASE_URL: `${PROXY}/api.deepseek.com/anthropic` })
+    assertNoClaudeProviderCredential(env)
+    assertNoClaudeProviderCredential(bearer)
+  })
+
+  it('a keyless endpoint needs nothing; a sign-in or a cloud route is refused', async () => {
+    setAgentKeyBroker(fakeBroker())
+    const keyless = { ANTHROPIC_API_KEY: 'not-needed', ANTHROPIC_BASE_URL: 'https://llm.example.com' }
+    expect(await proxyClaudeConnectionEnv(keyless, { sessionId: 's', connectionSlug: 'c' })).toBeNull()
+    expect(keyless.ANTHROPIC_BASE_URL).toBe('https://llm.example.com')
+    const refused: Record<string, string>[] = [{ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-x' }, { CLAUDE_CODE_USE_VERTEX: '1' }, { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_API_KEY: 'k' }]
+    for (const env of refused) {
+      await expect(proxyClaudeConnectionEnv({ ...env }, { sessionId: 's', connectionSlug: 'c' })).rejects.toBeInstanceOf(KeyBrokerRefusal)
+    }
+  })
+
+  it('keeps the held grant for the same connection and endpoint (a live CLI holds its token), and revokes it otherwise', async () => {
+    const broker = fakeBroker()
+    setAgentKeyBroker(broker)
+    const req = { sessionId: 's', connectionSlug: 'c' }
+    const first = await proxyClaudeConnectionEnv({ ANTHROPIC_API_KEY: 'sk-ant-real' }, req)
+    // The key changed (a re-resolve after the user replaced it): the same grant, since the proxy reads the key per request
+    const again = { ANTHROPIC_API_KEY: 'sk-ant-new' }
+    expect(await proxyClaudeConnectionEnv(again, req, broker, first)).toBe(first)
+    expect(again.ANTHROPIC_API_KEY).toBe(TOKEN)
+    expect(broker.requests).toHaveLength(1)
+    expect(broker.revoked).toBe(0)
+    // Another endpoint: a new grant, the old one revoked
+    const moved = await proxyClaudeConnectionEnv({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'https://api.deepseek.com/anthropic' }, req, broker, first)
+    expect(moved).not.toBe(first)
+    expect(broker.revoked).toBe(1)
+    // Another connection: the same
+    const other = await proxyClaudeConnectionEnv({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'https://api.deepseek.com/anthropic' }, { sessionId: 's', connectionSlug: 'd' }, broker, moved)
+    expect(other?.connectionSlug).toBe('d')
+    expect(broker.revoked).toBe(2)
+    // Now keyless, or refused: the held grant goes
+    expect(await proxyClaudeConnectionEnv({ ANTHROPIC_API_KEY: '' }, req, broker, other)).toBeNull()
+    expect(broker.revoked).toBe(3)
+    const held = await proxyClaudeConnectionEnv({ ANTHROPIC_API_KEY: 'k' }, req, broker)
+    await expect(proxyClaudeConnectionEnv({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-x' }, req, broker, held)).rejects.toBeInstanceOf(KeyBrokerRefusal)
+    expect(broker.revoked).toBe(4)
+  })
+
+  it('a one-off task gets its own session and revokes when it ends', async () => {
+    const env = { ANTHROPIC_API_KEY: 'k' }
+    expect(typeof await proxyOneOffClaudeEnv(env, 'pages', 'c')).toBe('function')
+    expect(env.ANTHROPIC_API_KEY).toBe('k')
+    const broker = fakeBroker()
+    setAgentKeyBroker(broker)
+    const release = await proxyOneOffClaudeEnv(env, 'pages', 'c')
+    expect(env.ANTHROPIC_API_KEY).toBe(TOKEN)
+    expect(broker.requests[0]!.sessionId).toMatch(/^pages:[0-9a-f-]{36}$/)
+    release()
+    expect(broker.revoked).toBe(1)
+  })
+})
+
+describe('assertNoClaudeProviderCredential', () => {
+  it('with a broker, refuses any provider credential in the CLI\'s environment and names only the variable', () => {
+    setAgentKeyBroker(fakeBroker())
+    for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_FOUNDRY_API_KEY', 'AWS_BEARER_TOKEN_BEDROCK', 'GOOGLE_APPLICATION_CREDENTIALS']) {
+      let message = ''
+      try {
+        assertNoClaudeProviderCredential({ [name]: 'secret-value-123' })
+      } catch (error) {
+        message = (error as Error).message
+      }
+      expect(message).toContain(name)
+      expect(message).not.toContain('secret-value-123')
+    }
+    assertNoClaudeProviderCredential({ ANTHROPIC_API_KEY: TOKEN, PATH: '/usr/bin' })
+    assertNoClaudeProviderCredential({ ANTHROPIC_API_KEY: 'not-needed' })
+    assertNoClaudeProviderCredential({})
+  })
+
+  it('without a broker (the desktop) allows the key as before', () => {
+    assertNoClaudeProviderCredential({ ANTHROPIC_API_KEY: 'sk-ant-real' })
+  })
+})
+
+describe('withKeyProxy (the Pi subprocess\'s network interceptor)', () => {
+  const env = { NEXGILE_KEY_PROXY_URL: PROXY, NEXGILE_KEY_PROXY_HOSTS: 'api.deepseek.com, 127.0.0.1:4120' }
+  function recorder() {
+    const calls: Array<{ url: string; init?: RequestInit & { proxy?: string }; method?: string; body?: string }> = []
+    const fn = async (input: string | URL | Request, init?: RequestInit) => {
+      if (input instanceof Request) calls.push({ url: input.url, init, method: input.method, body: await input.text() })
+      else calls.push({ url: String(input), init })
+      return new Response('ok')
+    }
+    return { calls, fn }
+  }
+
+  it('sends a grant host\'s request to the proxy, never through the HTTP proxy, and leaves others alone', async () => {
+    const r = recorder()
+    const f = withKeyProxy(r.fn, env)
+    await f('https://api.deepseek.com/chat/completions', { method: 'POST', body: '{}', headers: { authorization: `Bearer ${TOKEN}` }, proxy: 'http://corp-proxy:3128' } as RequestInit)
+    await f(new URL('http://127.0.0.1:4120/v1/models'))
+    await f('https://example.com/x', { proxy: 'http://corp-proxy:3128' } as RequestInit)
+    await f(new Request('https://api.deepseek.com/beta/completions', { method: 'POST', body: 'hello' }))
+    expect(r.calls.map(c => c.url)).toEqual([
+      `${PROXY}/api.deepseek.com/chat/completions`,
+      `${PROXY}/127.0.0.1:4120/v1/models`,
+      'https://example.com/x',
+      `${PROXY}/api.deepseek.com/beta/completions`,
+    ])
+    expect(r.calls[0]!.init?.proxy).toBeUndefined()
+    expect(r.calls[0]!.init?.body).toBe('{}')
+    expect(r.calls[2]!.init?.proxy).toBe('http://corp-proxy:3128')
+    expect(r.calls[3]!.method).toBe('POST')
+    expect(r.calls[3]!.body).toBe('hello')
+  })
+
+  it('is fetch as it is without the variables (the desktop)', () => {
+    const r = recorder()
+    expect(withKeyProxy(r.fn, {})).toBe(r.fn)
+    expect(withKeyProxy(r.fn, { NEXGILE_KEY_PROXY_URL: PROXY })).toBe(r.fn)
+  })
+})

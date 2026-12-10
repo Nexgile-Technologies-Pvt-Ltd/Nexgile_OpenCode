@@ -22,7 +22,8 @@ organisation's Settings > Git, the workspace's start-up view, Choose your provid
    opens in a new tab. Read them, tick **I have read and accept the documents listed above** and press **Accept and
    continue**.
 
-Your Cloud account is made the first time you sign in, so signing up is the same as signing in.
+Your Cloud account is made the first time you sign in, so signing up is the same as signing in: **New here? Create
+your account** on the same page does the same.
 
 ## 2. Create your organisation, or join one
 
@@ -46,7 +47,8 @@ once for each GitHub account.
 3. GitHub sends you back to the organisation's **Settings > Git** page, which says the App is installed. Press
    **Create a workspace**.
 
-The list of repositories can take a few seconds to arrive from GitHub. [Repositories](./cloud-repositories.md) says
+The list of repositories can take a few seconds to arrive from GitHub. If **Settings > Git** says "No repositories
+from this account yet", wait a moment and reload the page. [Repositories](./cloud-repositories.md) says
 what the App may do and why.
 
 ## 4. Create a workspace
@@ -54,32 +56,41 @@ what the App may do and why.
 A workspace is your own computer in the cloud, with the repositories you choose checked out on it.
 
 1. On **New workspace**, pick 1 to 5 repositories. The first one is the main one: the workspace opens on it.
-2. Keep the name it suggests, or change it.
-3. Press **Create**. The workspace starts at once, and you see its steps: queued, preparing, starting, then each
-   repository checking out.
+2. Keep the name it suggests, or change it, and check the **Time zone**: automations and the agent's sense of "today"
+   follow it.
+3. Press **Create workspace**. The workspace starts at once, and you see its steps: **Start the workspace**, **Check
+   out the repositories** and **Trust the repositories**.
 
 ## 5. Trust the repository
 
 A repository can bring instructions, skills and hooks for the agent. Hooks run commands, so the workspace asks you to
 **trust** each repository before it loads them. The trust card lists what would be loaded. If you know the repository,
-press **Trust this repository**.
+press **Trust this repository**, and the workspace opens.
 
-Only the workspace's owner trusts its repositories. You can open the workspace before trusting, but tasks wait until
-each repository is trusted.
+Only the workspace's owner trusts its repositories. You can open the workspace before trusting (**Open the
+workspace**), but tasks wait until each repository is trusted.
 
 ## 6. Add your AI key
 
 The first time you open the workspace, it shows **Choose your provider**, as the desktop app does on a first start.
-Choose your provider, paste your API key and press **Finish**. The key is kept on the workspace's computer, encrypted,
-and never in your browser. If your organisation shares its own AI connections, one may already be there.
+Choose your provider in **API Provider**, paste your API key and press **Finish**. When it says "You're all set!",
+press **Get Started**. The key is kept on the workspace's computer, encrypted, and never in your browser. If your
+organisation shares its own AI connections, one may already be there.
+
+A bar at the top may ask whether the workspace should use your time zone. Press **Use it**, or **Not now** to keep the
+one chosen on New workspace.
 
 ## 7. Start your first task
 
 1. The workspace opens on the main repository's workstream. Write what you want done in its chat, for example "Add a
    test for the date parser and open a pull request", and send it.
-2. The agent plans the work and starts **threads**. Each thread works on a branch of its own and shows its state on its
-   card: **Working**, **Needs you** when it has a question, then **Finished** with a report.
-3. When a thread opens a pull request, its card links it. Review it on GitHub as you would any other.
+2. The coordinator answers, and proposes a **thread** for each piece of work under **Suggested threads**. Press **Start
+   all**, or the arrow of one thread, to start it. (A project's settings can let the coordinator start threads without
+   asking.)
+3. Each thread works on a branch of its own and shows its state on its card: **Working**, **Needs you** when it has a
+   question, then **Finished** with a report.
+4. When a thread opens a pull request, its card shows it, such as **Pull request #1**, with its state. Review it on
+   GitHub as you would any other.
 
 ## 8. Close the tab and come back
 

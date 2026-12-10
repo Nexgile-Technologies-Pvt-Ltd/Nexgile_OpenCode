@@ -19,6 +19,7 @@ module "this" {
   env            = "staging"
   bucket         = "web-static"
   bucket_name    = local.later["bucket"]
+  origin         = { host = local.later["bucket"] }
   host_name      = "app.staging.example.com"
   certificate_id = local.later["certificate"]
   headers_file   = "tests/fixtures/web/_headers.json"

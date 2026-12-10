@@ -76,7 +76,7 @@ describe('buildCloudAuthorizationUrl', () => {
     expect(url.searchParams.getAll('resource')).toEqual([`${ADDRESS}/api`, `${ADDRESS}/mcp`, `${ADDRESS}/gateway`])
     expect(url.searchParams.get('response_type')).toBe('code')
     expect(url.searchParams.get('client_id')).toBe('nexgile-desktop-cloud')
-    expect(url.searchParams.get('scope')).toBe('specs:read specs:write workspaces:connect')
+    expect(url.searchParams.get('scope')).toBe('specs:read specs:write workspaces:connect skills:read skills:write')
     expect(url.searchParams.get('code_challenge')).toBe('cc')
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')
     expect(url.searchParams.get('state')).toBe('st')

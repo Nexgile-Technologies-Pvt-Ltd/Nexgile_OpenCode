@@ -155,8 +155,19 @@ export function sendableCode(code: number): number {
 }
 
 /**
+ * The status a refused upstream handshake answered, read from the message of Bun's WebSocket client
+ * error ("… failed: Expected 101 status code: 401"); 502 when the platform gave none (unreachable).
+ */
+export function refusedHandshakeStatus(message: string | undefined): number {
+  const status = Number(/Expected 101 status code: (\d{3})\b/.exec(message ?? '')?.[1])
+  return status >= 400 && status <= 599 ? status : 502
+}
+
+/**
  * The WebSocket proxy: the upstream handshake first, and the browser's only once it succeeded, so
- * a refused upstream (PLT-08's Origin check) is a refused handshake here too, never an `open`.
+ * a refused upstream (PLT-08's Origin check) is a refused handshake here too, never an `open`. The
+ * refusal keeps the platform's status (401, 403, 404, 409, 429), as the production edge passes it
+ * on: a browser never sees it, but OPS-12's isolation cases and OPS-15's internal pass read it.
  */
 async function proxyWebSocket(request: Request, server: Server<SocketData>, platformUrl: string): Promise<Response | undefined> {
   const url = new URL(request.url)
@@ -177,13 +188,17 @@ async function proxyWebSocket(request: Request, server: Server<SocketData>, plat
     if (data.socket) data.socket.send(payload)
     else data.pending.push(payload)
   })
+  let refusal: string | undefined
   const opened = await new Promise<boolean>(settle => {
     upstream.addEventListener('open', () => settle(true), { once: true })
-    upstream.addEventListener('error', () => settle(false), { once: true })
+    upstream.addEventListener('error', event => {
+      refusal = (event as ErrorEvent).message
+      settle(false)
+    }, { once: true })
     upstream.addEventListener('close', () => settle(false), { once: true })
   })
   if (!opened) {
-    return new Response('The platform refused the WebSocket', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } })
+    return new Response('The platform refused the WebSocket', { status: refusedHandshakeStatus(refusal), headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } })
   }
   upstream.addEventListener('close', event => {
     if (data.socket) data.socket.close(sendableCode(event.code), event.reason)

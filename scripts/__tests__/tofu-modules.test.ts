@@ -22,6 +22,7 @@ import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { FRAME_HTML_CACHE_CONTROL, KIT_CACHE_CONTROL } from '../../apps/web/frames/headers.ts'
+import { TASKS } from '../../infra/deploy/task.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const TOFU_DIR = join(ROOT, 'infra', 'tofu')
@@ -44,7 +45,7 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'api-service': {
     inputs: [
       'image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port',
-      'internal_allowed_subnet_ids', 'cluster_id', 'identity', 'origin_host_name', 'certificate_id', 'internal_tls',
+      'internal_allowed_subnet_ids', 'cluster_id', 'identity', 'origin_host_name', 'certificate_id', 'internal_tls', 'task_commands',
     ],
     outputs: ['public_url', 'load_balancer', 'internal_address', 'service_identity', 'edge'],
   },
@@ -57,6 +58,12 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'runner-hosts': {
     inputs: ['cluster_id', 'subnet_ids', 'host_size', 'min_hosts', 'max_hosts', 'runtime', 'warm_pool', 'volume_default_gb', 'volume_max_gb', 'kms_key_id', 'egress', 'resource_classes', 'platform_internal', 'denied_cidrs'],
     outputs: ['host_pool_id', 'runtime_class_name', 'runner_identity', 'egress_ips', 'network_rules', 'runner_settings', 'volume_policy'],
+  },
+  // OPS-02 step 8: the operator and read-only support roles, the one-off tasks each group may start (api-service's
+  // task_commands) and the alert when someone takes the break-glass role.
+  'access': {
+    inputs: ['cluster_id', 'operator_principals', 'support_principals', 'launch_status_role_id', 'break_glass_role_name', 'alert_recipients', 'data_key_id', 'database_id', 'restore_buckets'],
+    outputs: ['operator_role_id', 'support_role_id', 'kubernetes_groups', 'task_commands', 'break_glass_alert_id'],
   },
 }
 
@@ -140,6 +147,25 @@ describe('infra/tofu module contracts (static)', () => {
       ]),
     )
     expect(defaults).toEqual(JSON.parse(JSON.stringify(RESOURCE_CLASSES)))
+  })
+
+  it("every api-service provider keeps tasks.tf and the task admission policy byte for byte (one-off tasks, OPS-02 step 8)", () => {
+    const dir = join(MODULES_DIR, 'api-service')
+    const providers = readdirSync(dir).filter(n => n !== 'tests' && n !== '.terraform' && statSync(join(dir, n)).isDirectory())
+    expect(providers).toContain('aws')
+    for (const name of ['tasks.tf', 'task-policy.yaml.tftpl']) {
+      for (const provider of providers) {
+        expect({ provider, file: name, same: read(join(dir, provider, name)) === read(join(dir, 'aws', name)) }).toEqual({ provider, file: name, same: true })
+      }
+    }
+  })
+
+  it('access hands api-service the task groups it binds to roles, and the same commands as infra/deploy/task.ts', () => {
+    const contract = read(join(MODULES_DIR, 'access', 'contract.tf'))
+    expect(contract).toContain(`admin_command         = ${JSON.stringify(TASKS.admin.command).replaceAll(',', ', ')}`)
+    expect(contract).toContain(`launch_status_command = ${JSON.stringify(TASKS['launch-status'].command).replaceAll(',', ', ')}`)
+    expect(TASKS.admin.args).toBe(true)
+    expect(TASKS['launch-status'].args).toBe(false)
   })
 
   it('pins one OpenTofu version of 1.8 or later, used by every module', () => {
@@ -280,6 +306,86 @@ describe('infra/tofu provider implementations and environments (static)', () => 
       const backend = read(join(dir, 'backend.tf'))
       expect({ env, locked: /use_lockfile\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend), encrypted: /encrypt\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend) }).toEqual({ env, locked: true, encrypted: true })
     }
+  })
+
+  // OPS-02 step 3 and its acceptance criterion: production is made from the same modules as staging, and only
+  // terraform.tfvars (sizes, names, budgets) and the state's key differ.
+  it('envs/production is envs/staging with its own values: the same composition byte for byte, the same variables set', () => {
+    expect(envNames).toEqual(expect.arrayContaining(['staging', 'production']))
+    const shared = ['main.tf', 'variables.tf', 'outputs.tf', 'providers.tf', 'versions.tf', '.terraform.lock.hcl']
+    for (const file of shared) {
+      expect({ file, same: read(join(ENVS_DIR, 'production', file)) === read(join(ENVS_DIR, 'staging', file)) }).toEqual({ file, same: true })
+    }
+    const own = (env: string) => readdirSync(join(ENVS_DIR, env)).filter(f => f.endsWith('.tf') || f.endsWith('.tfvars') || f === '.terraform.lock.hcl').sort()
+    expect(own('production')).toEqual(own('staging'))
+    const keys = (env: string) => [...read(join(ENVS_DIR, env, 'terraform.tfvars')).matchAll(/^(\w+)\s*=/gm)].map(m => m[1]).sort()
+    expect(keys('production')).toEqual(keys('staging'))
+    for (const env of ['staging', 'production']) {
+      const tfvars = read(join(ENVS_DIR, env, 'terraform.tfvars'))
+      expect({ env, named: new RegExp(`^env\\s*=\\s*"${env}"$`, 'm').test(tfvars), cloud: /^cloud\s*=\s*"aws"$/m.test(tfvars) }).toEqual({ env, named: true, cloud: true })
+      expect(read(join(ENVS_DIR, env, 'backend.tf'))).toContain(`key          = "${env}/terraform.tfstate"`)
+    }
+  })
+})
+
+/**
+ * The exceptions table of docs/security/vulnerability-management.md: row number to its cells. A waiver of
+ * trivy's `iac` scan is an exception, so each inline waiver under infra/ names its row.
+ */
+function exceptionRows(): Map<number, { finding: string; severity: string; owner: string; approvedBy: string; expires: string }> {
+  const doc = read(join(ROOT, 'docs', 'security', 'vulnerability-management.md'))
+  const section = doc.slice(doc.indexOf('## Exceptions'), doc.indexOf('## Monthly review'))
+  const rows = new Map<number, { finding: string; severity: string; owner: string; approvedBy: string; expires: string }>()
+  for (const line of section.split('\n')) {
+    const cells = line.split('|').slice(1, -1).map(c => c.trim())
+    if (cells.length !== 7 || !/^\d+$/.test(cells[0]!)) continue
+    rows.set(Number(cells[0]), { finding: cells[1]!, severity: cells[2]!, owner: cells[3]!, approvedBy: cells[5]!, expires: cells[6]! })
+  }
+  return rows
+}
+
+/** Every `trivy:ignore` comment under infra/ (the waiver file itself aside), with the comment lines above it. */
+function inlineWaivers(): { file: string; line: number; text: string; reason: string }[] {
+  const infra = join(ROOT, 'infra')
+  return walk(infra)
+    .filter(path => !path.endsWith('.trivyignore'))
+    .flatMap(path => {
+      const lines = read(path).split('\n')
+      return lines.flatMap((text, i) => {
+        if (!/trivy:ignore|tfsec:ignore/.test(text)) return []
+        const above: string[] = []
+        for (let j = i - 1; j >= 0 && /^\s*#/.test(lines[j]!) && !/trivy:ignore/.test(lines[j]!); j--) above.unshift(lines[j]!.replace(/^\s*#\s?/, ''))
+        return [{ file: path.slice(ROOT.length + 1), line: i + 1, text: text.trim(), reason: above.join(' ') }]
+      })
+    })
+}
+
+describe('trivy waivers under infra/ (OPS-05 step 2 scan, exceptions in docs/security/vulnerability-management.md)', () => {
+  const rows = exceptionRows()
+  const waivers = inlineWaivers()
+
+  it('writes each inline waiver as #trivy:ignore:<check>:exp:<date>, under a reason line naming its owner and exceptions row', () => {
+    for (const w of waivers) {
+      expect({ at: `${w.file}:${w.line}`, text: w.text }).toEqual({ at: `${w.file}:${w.line}`, text: expect.stringMatching(/^#trivy:ignore:[A-Z]+-\d{4}:exp:\d{4}-\d{2}-\d{2}$/) })
+      expect({ at: `${w.file}:${w.line}`, reason: w.reason }).toEqual({ at: `${w.file}:${w.line}`, reason: expect.stringMatching(/Reason: .+\. Owner: \S+\. Exception row: \d+\./) })
+    }
+  })
+
+  it('names, in that row, the check and the expiry of each inline waiver, with an owner and an approval', () => {
+    for (const w of waivers) {
+      const [, check, expires] = w.text.match(/^#trivy:ignore:([A-Z]+-\d{4}):exp:(\d{4}-\d{2}-\d{2})$/) ?? []
+      const number = Number(w.reason.match(/Exception row: (\d+)\./)?.[1])
+      const row = rows.get(number)
+      expect({ at: `${w.file}:${w.line}`, row: number, exists: row !== undefined }).toEqual({ at: `${w.file}:${w.line}`, row: number, exists: true })
+      if (!row) continue
+      expect({ at: `${w.file}:${w.line}`, check: row.finding.includes(check!), expires: row.expires }).toEqual({ at: `${w.file}:${w.line}`, check: true, expires: expires! })
+      expect({ row: number, owner: row.owner.length > 0, approved: /Aryan/.test(row.approvedBy) || !/^(Critical|High)$/i.test(row.severity) }).toEqual({ row: number, owner: true, approved: true })
+    }
+  })
+
+  it('reads the exceptions table, so a waiver with no row cannot pass by an empty table', () => {
+    if (waivers.length > 0) expect(rows.size).toBeGreaterThan(0)
+    for (const [number, row] of rows) expect({ row: number, expires: row.expires }).toEqual({ row: number, expires: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
   })
 })
 

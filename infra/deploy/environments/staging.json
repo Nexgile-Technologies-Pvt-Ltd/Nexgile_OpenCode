@@ -1,0 +1,16 @@
+{
+  "$comment": "Where cloud-deploy.yml and cloud-rollback.yml deploy the staging release (OPS-03, scripts/deploy/deploy.ts). Names only, no secrets. {VARIABLES} are variables of the staging GitHub environment, set from OPS-02's outputs once staging is applied (#580 A): the AWS account's registry, the buckets and the domains. The cluster is cluster's nexgile-<env> and the namespace api-service's nexgile-<name> (infra/tofu). The migrator secret holds OPS-02's DATABASE_MIGRATOR_URL (the role with DDL rights), which only the migrations Job reads. minAvailable: platform-api pods that serve at all times (at least 2 in production).",
+  "cluster": "nexgile-staging",
+  "region": "us-east-2",
+  "namespace": "nexgile-platform-api",
+  "deployment": "platform-api",
+  "container": "platform-api",
+  "serviceAccount": "platform-api",
+  "minAvailable": 1,
+  "registry": "{NEXGILE_STAGING_REGISTRY}",
+  "webBucket": "{NEXGILE_STAGING_WEB_BUCKET}",
+  "framesBucket": "{NEXGILE_STAGING_FRAMES_BUCKET}",
+  "appUrl": "https://app.{NEXGILE_STAGING_DOMAIN}",
+  "framesUrl": "https://frames.{NEXGILE_STAGING_FRAMES_DOMAIN}",
+  "migratorSecret": { "name": "platform-api-migrator", "key": "DATABASE_MIGRATOR_URL" }
+}

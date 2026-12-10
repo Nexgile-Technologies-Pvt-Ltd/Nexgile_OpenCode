@@ -10,9 +10,11 @@ import {
   buildCrashReportTags,
   consentGatedTransport,
   dropBreadcrumbsBeforeConsent,
+  endCrashReportingSession,
   getCrashReportingDsn,
   PRIVACY_POLICY_URL,
   readLinuxPackageType,
+  refreshCrashReportTags,
 } from '../crash-reporting'
 
 function fakeTransport() {
@@ -161,6 +163,41 @@ describe('buildCrashReportTags (DSK-08)', () => {
   })
 })
 
+describe('refreshCrashReportTags (DSK-08)', () => {
+  const build = { edition: 'standard', arch: 'x64', platform: 'linux', packageType: 'deb', updateChannel: 'stable' }
+  // The tags of a first start: no connection yet
+  const atStart = () => buildCrashReportTags({ ...build, connection: null, workspaceCount: 1 })
+
+  it('tags a report with the connection set up after start: a custom endpoint is model custom', () => {
+    const event: { tags?: { [key: string]: unknown } } = { tags: { ...atStart(), extra: 'kept' } }
+    refreshCrashReportTags(event, () => buildCrashReportTags({
+      ...build,
+      connection: { authType: 'api_key', providerType: 'openai_compat', baseUrl: 'http://127.0.0.1:4000/v1', defaultModel: 'acme-finance-gpt-prod' },
+      workspaceCount: 1,
+    }))
+    expect(event.tags).toEqual({
+      edition: 'standard', arch: 'x64', packageType: 'deb', updateChannel: 'stable',
+      authType: 'api_key', providerType: 'openai_compat', hasCustomEndpoint: 'true', model: 'custom', workspaceCount: '1', extra: 'kept',
+    })
+    expect(JSON.stringify(event)).not.toContain('acme')
+  })
+
+  it('gives an event without tags the current ones', () => {
+    const event: { tags?: { [key: string]: unknown } } = {}
+    refreshCrashReportTags(event, atStart)
+    expect(event.tags).toEqual(atStart())
+  })
+
+  it('keeps the tags set at start before config is read, or when reading it fails', () => {
+    const before = { ...atStart() }
+    const event: { tags?: { [key: string]: unknown } } = { tags: { ...before } }
+    refreshCrashReportTags(event, null)
+    expect(event.tags).toEqual(before)
+    refreshCrashReportTags(event, () => { throw new Error('config.json is being written') })
+    expect(event.tags).toEqual(before)
+  })
+})
+
 describe('readLinuxPackageType (DSK-08)', () => {
   it('reads the package-type file of a .deb, .rpm or .pacman install', () => {
     const resources = mkdtempSync(join(tmpdir(), 'nexgile-package-type-'))
@@ -267,5 +304,38 @@ describe('the crash report ID (DSK-08)', () => {
 
   it('links the public privacy page', () => {
     expect(PRIVACY_POLICY_URL).toBe('https://code.nexgile.com/privacy')
+  })
+})
+
+describe('endCrashReportingSession (DSK-16)', () => {
+  it("runs Sentry's will-quit handler, which app.exit() skips, and waits for it to end the session", async () => {
+    const calls: string[] = []
+    const sentryExitHandler = async (event: { defaultPrevented: boolean; preventDefault(): void }) => {
+      if (event.defaultPrevented) return
+      event.preventDefault()
+      await new Promise(resolve => setTimeout(resolve, 20))
+      calls.push('session ended and sent')
+    }
+    await endCrashReportingSession({ listeners: () => [sentryExitHandler] })
+    expect(calls).toEqual(['session ended and sent'])
+  })
+
+  it('returns at once without a DSN (no will-quit listener)', async () => {
+    const started = Date.now()
+    await endCrashReportingSession({ listeners: () => [] }, 5_000)
+    expect(Date.now() - started).toBeLessThan(100)
+  })
+
+  it('does not hold the quit longer than its limit when the handler hangs or throws', async () => {
+    const started = Date.now()
+    await endCrashReportingSession({ listeners: () => [() => new Promise(() => {}), () => { throw new Error('boom') }] }, 50)
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+
+  it('is called before app.exit() in the before-quit handler', () => {
+    const main = readFileSync(join(import.meta.dir, '..', 'index.ts'), 'utf8')
+    const quit = main.slice(main.indexOf("app.on('before-quit'"))
+    expect(quit.indexOf('await endCrashReportingSession(app)')).toBeGreaterThan(0)
+    expect(quit.indexOf('await endCrashReportingSession(app)')).toBeLessThan(quit.indexOf('app.exit(0)'))
   })
 })

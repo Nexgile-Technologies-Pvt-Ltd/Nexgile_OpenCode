@@ -89,8 +89,10 @@ export const PAGE_SPEED_SCRIPT = `(() => {
 export function consoleDiagnostic(level: number, message: string, source?: { url?: string; line?: number }): BrowserDiagnosticFacts | null {
   if (level < 2) return null
   if (FAILED_RESOURCE_LINE.test(message)) return null
-  // Electron's own warning to app developers (unpackaged builds), not the page's
-  if (/^%cElectron Security Warning\b/.test(message)) return null
+  // Electron's own warning to app developers (unpackaged builds), not the page's. The console-message
+  // event gives it with its %c style applied ("Electron Security Warning (…) This renderer…"). The
+  // Windows e2e listed it as a page's issue (DSK-06); Linux shows it with ELECTRON_ENABLE_SECURITY_WARNINGS.
+  if (/^(?:%c)?Electron Security Warning \(/.test(message)) return null
   const pageError = level >= 3 && /^Uncaught\b/.test(message)
   return {
     level: level >= 3 ? 'error' : 'warning',

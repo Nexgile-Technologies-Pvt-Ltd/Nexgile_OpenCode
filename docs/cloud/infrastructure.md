@@ -10,12 +10,14 @@ clouds. The desktop app uses none of this.
 | Part | State |
 |---|---|
 | Module contracts, the four clouds' folders for the base modules, `envs/ops` | On `main`, tested on mocked providers ([infra/tofu/README.md](../../infra/tofu/README.md#status)) |
-| The cluster on all four clouds, the CDN on AWS and GCP | On `main`, tested on mocked providers |
-| `api-service` and `runner-hosts` on AWS, `envs/staging` | Written; wait on a security exception for internet egress (#416) |
-| `api-service` on GCP, Azure and OCI; `cdn-static-site` on Azure and OCI | Being written (OPS-02 M2) |
+| The cluster on all four clouds, the CDN on AWS, GCP and Azure | On `main`, tested on mocked providers; the CDN's rules are replayed against `web:serve` |
+| `api-service` and `runner-hosts` on AWS, `envs/staging` and `envs/production` | On `main`, tested on mocked providers; their internet egress is exception 1 of the [exceptions](../security/vulnerability-management.md#exceptions) |
+| `api-service` on GCP and Azure | Written and tested on mocked providers; they wait on the scope of exception 1, asked on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416) |
+| `object-storage` on OCI | On `main`, tested on mocked providers; it refuses CORS rules, which OCI has no setting for, and platform-api's storage user and key are a [one-time step](#one-time-steps-by-cloud) (both Proposed on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416)) |
+| `api-service`, `cdn-static-site` and `ci-access` on OCI | Being written (OPS-02 M2) |
 | OPS-17's conformance environments for GCP, Azure and OCI, their workflow and the clean-up job | On `main`, tested on mocked providers and fakes; the first run waits on the accounts ([Conformance runs](#conformance-runs), #378) |
 | Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
-| The operator and read-only support roles (OPS-02 step 8) | Not written yet (M4) |
+| The operator and read-only support roles, one-off tasks and the break-glass alert on AWS (the `access` module, OPS-02 step 8) | On `main`, tested on mocked providers; the tasks' admission policy also on a real API server ([One-off tasks](#one-off-tasks)). The people are Aryan's to name ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580)) |
 
 Sections marked **after apply** are filled in when staging, then production, is first applied. Anything marked
 **Proposed** stays so until Aryan confirms it on #416.
@@ -98,8 +100,9 @@ One environment, by module. Every resource is tagged `nexgile:env`, `nexgile:ser
   OPS-13's edge (1,200 requests per minute per address, 50 MB bodies) is in the CDN's web ACL.
 - Everything leaves the private and runner subnets through NAT, so every outbound connection comes from one of the
   addresses under [Egress addresses](#egress-addresses).
-- Operators reach the database only through short-lived, logged sessions (the provider's session manager or an
-  identity-aware proxy), never through a public address.
+- Nobody connects to the database by hand. Operators change data only through [one-off tasks](#one-off-tasks) of
+  platform-api's image, which run as platform-api's own pod, and restore it into new instances through the cloud's API;
+  the operator role may not open a session on any host (an explicit deny).
 
 ## Building an environment from nothing
 
@@ -107,7 +110,8 @@ In this order. Steps 1 and 3 need Aryan; the rest is the engineer applying the e
 Identity Center with MFA.
 
 1. **Accounts (Aryan, #378).** The `ops`, `staging` and `production` accounts in the AWS Organization; IAM Identity
-   Center with the engineers' permission set; the `nexgile-break-glass` role in each account; the `ops` account as
+   Center with the engineers' permission set, and the operators' and support's permission sets for the people Aryan
+   names (#580); the `nexgile-break-glass` role in each account; the `ops` account as
    CloudTrail's delegated administrator (set from the management account, needed for the organisation trail).
 2. **`envs/ops`.** Its first apply has no state bucket yet, so it starts with local state:
 
@@ -121,7 +125,9 @@ Identity Center with MFA.
    files (`terraform.tfstate*`) once `tofu -chdir=infra/tofu/envs/ops plan` shows no change.
 3. **`envs/<env>`'s values.** `terraform.tfvars` holds the account id, `cloud`, the region, the CIDR range, the zones,
    `cluster.admin_identities` (the engineers' Identity Center role and `nexgile-break-glass`), `monthly_budget_usd` and
-   `alert_recipients` (Aryan: the ops email and the on-call channel), and the domain names.
+   `alert_recipients` (Aryan: the ops email and the on-call channel), `access` (the roles IAM Identity Center made for
+   the operators' and support's permission sets, `arn:aws:iam::<account>:role/aws-reserved/sso.amazonaws.com/<region>/AWSReservedSSO_<set>_<id>`),
+   and the domain names.
 4. **First apply.** `kubernetes_manifest` reads the cluster when OpenTofu plans, so the cluster goes first:
 
    ```bash
@@ -142,7 +148,12 @@ Identity Center with MFA.
    `DATABASE_SYSTEM_URL` and `DATABASE_MIGRATOR_URL`.
 8. **Deploy** with OPS-03's `cloud-deploy.yml` ([deploy.md](deploy.md)), which migrates the database before it
    deploys.
-9. **Record** the environment's egress addresses below, and the database role check under
+9. **The break-glass alert.** Each address in `alert_recipients` gets an email from AWS Notifications asking it to
+   confirm the subscription: confirm it. Subscribe OPS-04's paging to the topic in `tofu output break_glass_alert_id`
+   (Grafana IRM's Amazon SNS integration gives the HTTPS address to subscribe; it is set by hand so that it never enters
+   the state). Then take the `nexgile-break-glass` role once and check that the page and the email name you within five
+   minutes ([The break-glass alert](#the-break-glass-alert)).
+10. **Record** the environment's egress addresses below, the database role check and the break-glass check under
    [Records](#records).
 
 ### One-time steps by cloud
@@ -154,7 +165,9 @@ Steps that OpenTofu's providers cannot do, run once per environment by the engin
 | GCP | Before the first apply: `gcloud beta services identity create --service=sqladmin.googleapis.com`, which creates Cloud SQL's service agent; an instance with a customer-managed key needs it first. The modules turn on no API except Container Scanning, so turn on the ones they use: `gcloud services enable compute.googleapis.com container.googleapis.com sqladmin.googleapis.com servicenetworking.googleapis.com secretmanager.googleapis.com cloudkms.googleapis.com dns.googleapis.com artifactregistry.googleapis.com certificatemanager.googleapis.com storage.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com billingbudgets.googleapis.com monitoring.googleapis.com`. |
 | GCP | After the first apply: write the database admin password into the empty `admin_secret_ref` secret. |
 | Azure | After the first apply: sign the zone with `az network dns dnssec-config create --resource-group nexgile-<env> --zone-name <domain>`, then add its DS record at the parent (the azurerm provider cannot turn DNSSEC on). |
+| Azure | After the first apply: approve Front Door's private endpoint connections, which it asks for on the `web-static` and `web-frames` sites' storage accounts and on platform-api's Private Link Service (in the cluster's node resource group); Front Door sends them nothing until then. For each resource id: `az network private-endpoint-connection list --id <resource id>`, check that the pending request's message names the environment and Front Door, then `az network private-endpoint-connection approve --id <connection id> --description "nexgile <env>: Front Door"`. |
 | OCI | Certificates: OCI issues no public certificates, so `certificate_names` stays empty until #416 decides where they come from. |
+| OCI | Before platform-api's first start (Proposed on #416): create an IAM user for platform-api's storage, `nexgile-<env>-api-storage`, with `oci iam user create --name nexgile-<env>-api-storage --description "nexgile <env>: platform-api's storage"` (a tenancy with identity domains also asks for `--email`, unique in the tenancy: give the team's operations address, not a person's). Turn off everything but Customer Secret Keys: `oci iam user update-user-capabilities --user-id <user OCID> --can-use-console-password false --can-use-api-keys false --can-use-auth-tokens false --can-use-smtp-credentials false --can-use-db-credentials false --can-use-o-auth2-client-credentials false --can-use-customer-secret-keys true`. Add it to the group of the same name: `oci iam group add-user --group-id <object-storage's platform_api_identity> --user-id <user OCID>`. Create its key into a file only you can read, `umask 077; oci iam customer-secret-key create --user-id <user OCID> --display-name "nexgile <env> platform-api" > key.json`, then set its `id` (the access key) as `OBJECT_STORAGE_ACCESS_KEY_ID` and its `key` (the secret, which OCI returns only this once) as `OBJECT_STORAGE_SECRET_ACCESS_KEY` ([setting a value](#secrets)), and delete the file. OpenTofu makes neither the user nor the key, so the secret never reaches state. |
 
 ## Conformance runs
 
@@ -285,8 +298,8 @@ Every human is in IAM Identity Center with MFA. Nobody has long-lived cloud keys
 | platform-api's workload identity | platform-api's pods | Read its own secrets; read and write `objects` and `exports`, and read their settings (`storage.ts check`); sign their URLs (on GCP as its own service account, PLT-19); connect to the database | Reach other buckets, other secrets or the cloud's APIs beyond those; act as another service account |
 | Migration task (OPS-03) | The deploy workflow's migration job | Read `DATABASE_MIGRATOR_URL` | The service's other secrets |
 | Runners | Runner pods | Nothing: no cloud identity and no service account token | |
-| Operator (OPS-02 step 8) | **Proposed**, M4: on-call engineers | Start one-off tasks of the platform-api image (OPS-13 and OPS-16's `admin` commands, OPS-10's launch status) and run OPS-06's restores into new instances | Read secret values; change IAM |
-| Read-only support (OPS-02 step 8) | **Proposed**, M4 | Read resources, logs and metrics | Read secret values or data |
+| `nexgile-<env>-operator` (`access`) | The people Aryan names (`access.operator_principals`, #580), through their Identity Center permission set; sessions last an hour at most | Start [one-off tasks](#one-off-tasks) of platform-api's image (OPS-13 and OPS-16's `admin` commands, OPS-10's launch status); restore the database to a point in time or from a snapshot into a new instance named `<database>-restore-…`, and delete those (OPS-06); restore an earlier version of an object in `objects`; read logs and metrics | Read secret values or parameters; open a session on any host; change IAM, keys, the audit trail or the alert rules; delete, stop, reboot or change the live database or its snapshots; delete an object version or change a bucket (an explicit deny) |
+| `nexgile-<env>-support` (`access`) | The people Aryan names (`access.support_principals`) | See every resource and its settings (AWS's ViewOnlyAccess) and the cluster's objects (AmazonEKSViewPolicy); read logs and metrics | Read data or secret values: objects, secrets, parameters, decryption, the database's logs or connections, images (an explicit deny); start a task |
 
 The deploy role's trust names exactly `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:<env>`, so a
 staging job can never take the production role.
@@ -295,6 +308,58 @@ staging job can never take the production role.
 replace its trust policy with one that allows nobody, which stops new sessions, and revoke the sessions already issued
 (IAM's "Revoke active sessions" on the role, which denies tokens issued before now). OIDC has no stored secret to
 rotate. Once the cause is fixed, `tofu apply` restores the trust from the code.
+
+### One-off tasks
+
+OPS-13 and OPS-16's `admin` commands and OPS-10's launch status run as one-off tasks of platform-api's image, never in
+a shell. Point kubectl at the environment's cluster as the operator role, then start the task:
+
+```bash
+aws eks update-kubeconfig --name nexgile-<env> --role-arn "$(tofu -chdir=infra/tofu/envs/<env> output -raw operator_role_id)"
+```
+
+```bash
+bun infra/deploy/task.ts -- admin flags list
+```
+
+`infra/deploy/task.ts` reads platform-api's Deployment and starts a Job of the same pod with only the command changed:
+no probe, port or hook, labelled `nexgile-platform-api-task` so the service never routes to it, and no connection
+reaches it. It waits for the task (`--timeout`, 3,600 seconds at most), prints its log and exits 0 when the task
+succeeded, 1 when it failed, was refused or timed out, and 2 for wrong usage. A finished task is removed a day later.
+
+The cluster decides what runs, not the script. `api-service`'s admission policy (`task-policy.yaml.tftpl`) admits a
+Job from the task groups only as platform-api's own pod (every pod and container field the same as the live
+Deployment's, so the same image, identity, environment, secrets, volumes and nodes) with one of the group's commands,
+run once and stopped within an hour, and refuses anything else with the reason. The operators' group
+(`nexgile:operators`) may start `admin` with any arguments and `launch-status`; the launch-status role
+(`nexgile:launch-status`) only `launch-status`. Neither may exec into a pod, read a Secret or change the Deployment.
+
+The policy names each PodSpec field of the clusters' Kubernetes version (1.37). Before raising
+`cluster.kubernetes_version`, run `scripts/__tests__/task-policy.test.ts` against a kind cluster of the new version
+(`NEXGILE_K8S_TESTS=1`, with kubectl pointing at it): it fails when the new version has a pod or container field the
+policy does not check, or when the policy no longer type-checks.
+
+Never delete the policy by hand: `tofu apply` changes it in place. The API server reads the Deployment through a cache,
+which sees a deploy within seconds. Kubernetes 1.37 stops that cache when the last policy with a Deployment parameter
+is deleted, and never starts it again. A policy created after that compares tasks with the Deployment as it was at
+the deletion, and can keep doing so until the API server restarts (on EKS, when AWS upgrades or replaces the control
+plane). So after the
+next deploy every task is refused with `A task's container has the service's own image`. If a task is refused that
+way and the policy's `metadata.creationTimestamp` is later than the cluster's `createdAt`, this is why.
+`scripts/__tests__/task-policy.test.ts` keeps its policy between runs for the same reason, and stops with this cause
+when the kind cluster's cache is stale.
+
+### The break-glass alert
+
+Taking `nexgile-break-glass` raises an alert on the topic `nexgile-<env>-break-glass` within a few minutes: an
+EventBridge rule matches the role's AssumeRole calls in CloudTrail and sends who took it, from where, when and the
+session name, to the ops email and to OPS-04's paging. Every later call the session makes goes to the log group
+`/nexgile/<env>/break-glass` (kept 400 days), and an alarm on that log group alerts again once the session makes
+calls. STS records
+calls to its global endpoint in us-east-1, so outside us-east-1 the same rules run there and forward to the
+environment's region. The rules need CloudTrail's management events, read-only ones included, which the organisation
+trail (`envs/ops`) records. The operator role may not change or remove the rules (an explicit deny), and support only
+reads. Following up an alert is [security-incident.md](../runbooks/security-incident.md)'s.
 
 ## Secrets
 
@@ -326,7 +391,7 @@ shell's history, and delete the file afterwards. On Azure the vault's firewall a
 | `PLATFORM_OPERATOR_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation) |
 | `INTERNAL_TLS_CERT`, `INTERNAL_TLS_KEY` | Engineer | A certificate for the internal listener's name and its key, from the environment's internal CA (OPS-11) | Issue a new pair from the same CA, set both, [restart rotation](#a-restart-rotation). Runners trust the CA, not the certificate |
 | `KNOWLEDGE_EXTRACT_TOKEN` (once SAG-02's extract service is applied) | Engineer | `openssl rand -hex 32` | Set it, then restart the extract service and platform-api together; extractions between the two restarts fail |
-| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | Not used where platform-api has a workload identity (every D2 cloud) | | |
+| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | Engineer, on OCI only: OCI's S3 Compatibility API takes no workload identity, and the other clouds don't use them | A Customer Secret Key of the user in `nexgile-<env>-api-storage` (`object-storage`'s `platform_api_identity`): its access key, and the secret OCI shows once when it creates the key ([one-time steps](#one-time-steps-by-cloud)) | A user holds two Customer Secret Keys at most: create a second one, set both secrets, [restart rotation](#a-restart-rotation), then delete the old key (`oci iam customer-secret-key delete --user-id <user> --customer-secret-key-id <old access key>`) |
 | Error-tracking DSN (OPS-04 M2) | Engineer | From the error-tracking project | [Restart rotation](#a-restart-rotation) |
 | The billing provider's key and webhook secret (PLT-16) | Aryan, when D9 picks a provider | | The provider's own procedure |
 
@@ -381,6 +446,8 @@ password. Do this in a quiet hour, steps 2 to 4 within a minute:
 What OPS-02 asks to be written down here once known.
 
 - **Internal listener:** TLS on every cloud, not `PLATFORM_INTERNAL_PLAINTEXT_OK` (D2, [Network rules](#network-rules)).
+- **Break-glass alert:** **after apply**, on staging and then production: when the role was taken, and when the page and
+  the email naming the person arrived (within five minutes, OPS-02 step 8).
 - **Database roles and `BYPASSRLS`:** no role needs `BYPASSRLS` (D7 in [ADR 0007](../adr/0007-database.md)): the
   migrator and the system role see every row through PLT-02's `platform_roles` policy. The admin user needs only
   `CREATEROLE`, plus `CREATEDB` when the application database does not exist yet. **After apply:** the provider's

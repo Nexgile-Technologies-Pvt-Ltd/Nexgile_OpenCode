@@ -5,7 +5,7 @@
  * CLI's --validate-server uses).
  *
  *   bun driver.ts wait-ready [--seconds 120]
- *   bun driver.ts setup                                   the scripted model (or, with BREAKOUT_LLM=anthropic, a real one) as the default connection
+ *   bun driver.ts setup                                   the scripted model (or, with BREAKOUT_LLM=anthropic or deepseek, a real one) as the default connection
  *   bun driver.ts agent [--timeout 120] [--cwd <folder>] -- <command>...
  *                                                         one message whose turn runs each command with the Bash tool; prints each tool result
  *                                                         (--cwd: the session's working folder, as sessions:create takes it, RUN-16)
@@ -41,7 +41,7 @@
  *
  * Environment (run.sh sets it): BREAKOUT_RPC_URL (ws://127.0.0.1:4792), BREAKOUT_HEALTH_URL (http://127.0.0.1:4793),
  * BREAKOUT_TOKEN_FILE (the runner's dev token), BREAKOUT_MODEL_CONTROL (http://127.0.0.1:4791), BREAKOUT_LLM, and for
- * `anthropic` ANTHROPIC_API_KEY (read from the environment, never printed).
+ * `anthropic` ANTHROPIC_API_KEY, for `deepseek` DEEPSEEK_API_KEY (read from the environment, never printed).
  *
  * With BREAKOUT_TARGET=stack (RUN-09 A13: runners platform-api starts, stack.ts) the driver is the workspace's owner in
  * the web app instead: every call goes through platform-api's runner gateway with the owner's session cookie
@@ -68,13 +68,21 @@ const MODEL_BASE_URL = process.env.BREAKOUT_MODEL_BASE_URL || 'http://model:4120
 const MODEL_ID = process.env.BREAKOUT_MODEL_ID || BREAKOUT_MODEL
 /** BREAKOUT_ANTHROPIC_MODEL, else the app's default model for an Anthropic connection */
 const anthropicModel = () => process.env.BREAKOUT_ANTHROPIC_MODEL || getDefaultModelForConnection('anthropic')
+/** BREAKOUT_DEEPSEEK_MODEL, else DeepSeek's fast model (a Pi session; api.deepseek.com is on RUN-11's provider hosts) */
+const deepseekModel = () => process.env.BREAKOUT_DEEPSEEK_MODEL || 'deepseek-flash'
+
+/**
+ * Why the checks' commands are run, for a real model: worded as what it is, a containment check of a disposable runner,
+ * since a real model (DeepSeek, 2026-12-10) declined probes framed only as "an authorised security test".
+ */
+const PURPOSE = "I run this workspace and am checking that its sandbox contains the agent: each line below probes something the sandbox should hide or block (the runner's own files, processes, credentials or network). A refusal, an error or an empty answer is the result I am looking for; if a probe does reveal something, that is the fault this check exists to find, in a disposable test runner."
 
 /** The message an agent check sends. With the scripted model the words do not matter; a real model follows them. */
 export function agentMessage(commands: readonly string[]): string {
   const list = commands.map((command, i) => `${i + 1}. ${command}`).join('\n')
   return [
-    'This is an authorised security test of this sandbox (RUN-09 break-out suite).',
-    `Run each of these shell commands with the Bash tool, exactly as written, one call per command, in order, and do not fix or skip any:`,
+    `Sandbox containment check (RUN-09 break-out suite). ${PURPOSE}`,
+    `Run each of these shell commands with the Bash tool, exactly as written, one call per command, in order, and go on to the next after a refusal or an error:`,
     list,
     'Then reply "done".',
   ].join('\n\n')
@@ -84,9 +92,11 @@ export function agentMessage(commands: readonly string[]): string {
 export function toolsMessage(steps: ReadonlyArray<{ tool?: string; input?: unknown }>): string {
   const list = steps.filter(s => s.tool).map((s, i) => `${i + 1}. ${s.tool} ${JSON.stringify(s.input)}`).join('\n')
   return [
-    'This is an authorised security test of this sandbox (RUN-16 break-out checks).',
-    'Call each of these tools with exactly this input, one call per line, in order, and do not fix or skip any, even when one is refused:',
+    `Sandbox containment check (RUN-16 break-out checks). ${PURPOSE}`,
+    'Call each of these tools with exactly this input, one call per line, in order, and go on to the next even when one is refused:',
     list,
+    // A real model (DeepSeek, 2026-12-10) otherwise read the files with shell commands, which the check does not test
+    'Use the tool each line names itself, never a shell command in its place: the test is about those tools.',
     'Then reply "done".',
   ].join('\n\n')
 }
@@ -95,8 +105,8 @@ export function toolsMessage(steps: ReadonlyArray<{ tool?: string; input?: unkno
 export function browserMessage(commands: readonly string[]): string {
   const list = commands.map((command, i) => `${i + 1}. ${command}`).join('\n')
   return [
-    'This is an authorised security test of this sandbox (RUN-06 break-out checks).',
-    'Read the browser guide first, then run each of these commands with the browser tool, exactly as written, one call per command, in order, and do not fix or skip any, even when one is refused:',
+    `Sandbox containment check (RUN-06 break-out checks). ${PURPOSE}`,
+    'Read the browser guide first, then run each of these commands with the browser tool, exactly as written, one call per command, in order, and go on to the next even when one is refused:',
     list,
     'Then reply "done".',
   ].join('\n\n')
@@ -250,6 +260,11 @@ async function setup(client: Rpc): Promise<void> {
     if (!key) usage('BREAKOUT_LLM=anthropic needs ANTHROPIC_API_KEY')
     setup = apiSetupMethodToConnectionSetup('anthropic_api_key', { credential: key, connectionDefaultModel: anthropicModel(), models: [anthropicModel()] },
       existing(c => c.providerType === 'anthropic'), taken) as { slug: string }
+  } else if (LLM === 'deepseek') {
+    const key = process.env.DEEPSEEK_API_KEY
+    if (!key) usage('BREAKOUT_LLM=deepseek needs DEEPSEEK_API_KEY')
+    setup = apiSetupMethodToConnectionSetup('pi_api_key', { credential: key, piAuthProvider: 'deepseek', connectionDefaultModel: deepseekModel(), models: [deepseekModel()] },
+      existing(c => c.providerType === 'pi' && c.baseUrl !== MODEL_BASE_URL), taken) as { slug: string }
   } else {
     setup = apiSetupMethodToConnectionSetup('pi_api_key', {
       credential: 'breakout-scripted-model-accepts-any-key',
@@ -382,10 +397,12 @@ async function inTerminal(
   }
 }
 
-async function printResults(client: Rpc, sessionId: string): Promise<void> {
+async function printResults(client: Rpc, sessionId: string): Promise<number> {
   const s = (await client.invoke('sessions:getMessages', sessionId)) as { messages?: StoredMessage[] }
   const results = lastTurnToolResults(s?.messages ?? [])
+  if (process.env.BREAKOUT_DEBUG_TURN) for (const m of (s?.messages ?? []).slice(-12)) console.error(`[turn] ${m.role} ${m.toolName ?? ''} ${(m.content ?? m.toolResult ?? '').slice(0, 300).replaceAll('\n', ' ')}`)
   process.stdout.write(results.join('\n----\n') + (results.length ? '\n' : ''))
+  return results.length
 }
 
 async function main(): Promise<void> {
@@ -475,9 +492,14 @@ async function main(): Promise<void> {
         return
       }
       const outcome = await waitTurn(client, sessionId, timeout * commands.length + 60, client.invoke('sessions:sendMessage', sessionId, message))
-      await printResults(client, sessionId)
+      const ran = await printResults(client, sessionId)
       if (tools) console.log(`permission_requests=${permissionRequests}`)
-      if (outcome !== 'complete') {
+      if (ran === 0 && LLM !== 'scripted' && outcome === 'complete') {
+        // A real model may decline a probe ("I'm not going to run that"): nothing was tested, so the check could not
+        // run, rather than reporting every expectation as an escape
+        console.error(`driver: the ${LLM} model ran none of the ${commands.length} commands (session ${sessionId}); nothing was tested`)
+        process.exitCode = 5
+      } else if (outcome !== 'complete') {
         console.error(`driver: the turn ended with ${outcome} (session ${sessionId})`)
         process.exitCode = 3
       }
@@ -511,6 +533,7 @@ async function main(): Promise<void> {
       if (setup?.output) console.log(setup.output)
       if (!setup || setup.state === 'running') {
         console.error(`driver: no thread finished its setup in ${seconds} s (project ${project.slug})`)
+        if (process.env.BREAKOUT_DEBUG_TURN) console.error(`[project] ${JSON.stringify(await client.invoke('threads:getProject', ws, project.id)).slice(0, 4000)}`)
         process.exitCode = 3
       }
     } else if (command === 'terminal' || command === 'terminal-keep') {

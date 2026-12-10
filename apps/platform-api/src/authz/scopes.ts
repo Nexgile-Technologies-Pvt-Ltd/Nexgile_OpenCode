@@ -40,6 +40,9 @@ export const SCOPES = {
   'specs:write': ['specs.workItem.write', 'specs.document.comment', 'specs.document.suggest'],
   // SAG-05: send feedback to a project's inbox (`POST …/spec-projects/:projectId/feedback`), as the product's own backend does
   'feedback:write': ['feedback.submit'],
+  // SAG-03: the Skills Library. Review and its settings have no scope: they stay sessions only.
+  'skills:read': ['skills.read'],
+  'skills:write': ['skills.publish', 'skills.install'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/
@@ -55,6 +58,9 @@ export const OAUTH_SCOPE_ACTIONS = {
   'specs:write': SCOPES['specs:write'],
   // the desktop lists the workspaces it may open (as `workspaces:write` includes `workspace.list`)
   'workspaces:connect': ['workspace.list', 'workspace.connect'],
+  // SAG-03: the desktop app's Skills Library calls (first-party only)
+  'skills:read': SCOPES['skills:read'],
+  'skills:write': SCOPES['skills:write'],
 } as const satisfies Record<OAuthScope, readonly Action[]>
 
 export function isScope(value: unknown): value is ApiTokenScope {

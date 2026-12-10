@@ -54,7 +54,11 @@ async function createVolume(workspace: { orgId: string; workspaceId: string }): 
 const snapshots = new DockerVolumeSnapshots({ helperImage: HELPER, root })
 
 afterAll(async () => {
-  for (const v of volumes) await spawnDocker(['volume', 'rm', '-f', v])
+  // The provider's deleteVolume also removes the overlay's three layer volumes (RUN-09).
+  for (const v of volumes) {
+    await provider.deleteVolume(v).catch(() => {})
+    await spawnDocker(['volume', 'rm', '-f', v])
+  }
   rmSync(root, { recursive: true, force: true })
   rmSync(join(bootstrapDir, '..'), { recursive: true, force: true })
 })

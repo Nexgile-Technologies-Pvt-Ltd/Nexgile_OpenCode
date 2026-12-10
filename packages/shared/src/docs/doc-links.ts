@@ -38,6 +38,13 @@ export type DocFeature =
   | 'cloud-sso'
   | 'cloud-api'
   | 'cloud-help'
+  // Nexgile Specs' screens (OPS-09)
+  | 'specs-getting-started'
+  | 'specs-editing'
+  | 'specs-approvals'
+  | 'specs-work-items'
+  | 'specs-agents'
+  | 'specs-mcp'
 
 export interface DocInfo {
   /** Page path relative to the docs root: `/<page>` or `/<page>#<anchor>`. `<page>.md` is the bundled file. */
@@ -192,6 +199,42 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     title: 'Get help with Cloud',
     summary:
       'How to reach support, when we answer, where the service status is, and what to send so we can help quickly.',
+  },
+  'specs-getting-started': {
+    path: '/specs-getting-started',
+    title: 'Getting started with Specs',
+    summary:
+      'Create a project, add its people and a repository, then create a spec and write its first requirements document.',
+  },
+  'specs-editing': {
+    path: '/specs-editing',
+    title: 'Editing specs',
+    summary:
+      'Write a spec\'s documents together, suggest changes for others to accept, comment, and go back to an earlier version.',
+  },
+  'specs-approvals': {
+    path: '/specs-approvals',
+    title: 'Approvals in Specs',
+    summary:
+      'Each phase of a spec is approved before the next one starts. The approval settings say who may approve and how many approvals a phase needs.',
+  },
+  'specs-work-items': {
+    path: '/specs-work-items',
+    title: 'Work items in Specs',
+    summary:
+      'A spec\'s tasks become work items to plan on the table, board and roadmap. Pull requests that name an item move it, and Run in cloud hands it to an agent.',
+  },
+  'specs-agents': {
+    path: '/specs-agents',
+    title: 'The agent in Specs',
+    summary:
+      'The agent drafts, refines and analyzes documents and checks work items against the code. Everything it writes waits for a person to accept it.',
+  },
+  'specs-mcp': {
+    path: '/specs-mcp',
+    title: 'Connect a coding agent',
+    summary:
+      'Coding agents such as Claude Code and Cursor read your work items and spec documents through MCP, as you, and report their progress there.',
   },
 }
 

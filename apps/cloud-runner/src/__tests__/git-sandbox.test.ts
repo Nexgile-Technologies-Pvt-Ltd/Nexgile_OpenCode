@@ -18,7 +18,7 @@ import { commandEnv, pathWithout } from '../sandbox-launcher.ts'
 import { humanishName, nearestExisting, parseGitArgv, planGitCall, type GitPlanContext } from '../git-sandbox/plan.ts'
 import { launchRequestFor, startGitSandbox, type GitCallOutcome, type GitSandbox } from '../git-sandbox/server.ts'
 import { findRealGit, gitSandboxSettings, hostEnvironment, IMAGE_SHIM_DIR, preinstalledShimDir, startRunnerGitSandbox, type RunnerGitSandbox } from '../git-sandbox/start.ts'
-import { shellWord, shimScript, SHIM_PROBE_FLAG } from '../git-sandbox/shim.ts'
+import { shellWord, shimScript, SHIM_NOT_RUNNING, SHIM_PROBE_FLAG } from '../git-sandbox/shim.ts'
 
 const REAL_GIT = findRealGit(process.env.PATH) ?? '/usr/bin/git'
 
@@ -269,6 +269,15 @@ describe('environment and settings', () => {
     expect(run.status).toBe(0)
     expect(statSync(join(out, 'git')).mode & 0o777).toBe(0o755)
     expect(preinstalledShimDir('/run/nexgile/git-sandbox', process.execPath, out)).toBe(out)
+  })
+
+  it('the shim says so and fails when no runner started its Git sandbox (another use of the image)', () => {
+    const shimDir = join(root, 'no-runner', 'bin')
+    mkdirSync(shimDir, { recursive: true })
+    writeFileSync(join(shimDir, 'git'), shimScript({ dir: join(root, 'no-runner', 'missing'), runtime: process.execPath }), { mode: 0o755 })
+    const run = spawnSync(join(shimDir, 'git'), ['status'], { encoding: 'utf8', cwd: root })
+    expect(run.status).toBe(128)
+    expect(run.stderr.trim()).toBe(SHIM_NOT_RUNNING)
   })
 
   it('a shell word survives quotes', () => {

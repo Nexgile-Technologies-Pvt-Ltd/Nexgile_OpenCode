@@ -7,10 +7,6 @@
 # routes, refused build files), the other adds the build's _headers.json the way
 # security-headers.ts reads it.
 
-data "aws_s3_bucket" "this" {
-  bucket = var.bucket_name
-}
-
 resource "aws_cloudfront_origin_access_control" "this" {
   name                              = "nexgile-${var.env}-${var.bucket}"
   description                       = "nexgile ${var.env}: CloudFront reads ${var.bucket}"
@@ -404,7 +400,7 @@ resource "aws_cloudfront_distribution" "this" {
 
   origin {
     origin_id                = "bucket"
-    domain_name              = data.aws_s3_bucket.this.bucket_regional_domain_name
+    domain_name              = var.origin.host
     origin_access_control_id = aws_cloudfront_origin_access_control.this.id
   }
 

@@ -187,7 +187,7 @@ describe('signing in', () => {
 
     expect(cloud.authorizes).toHaveLength(1)
     expect(cloud.authorizes[0]!.searchParams.getAll('resource')).toEqual([`${base}/api`, `${base}/mcp`, `${base}/gateway`])
-    expect(cloud.authorizes[0]!.searchParams.get('scope')).toBe('specs:read specs:write workspaces:connect')
+    expect(cloud.authorizes[0]!.searchParams.get('scope')).toBe('specs:read specs:write workspaces:connect skills:read skills:write')
     expect(cloud.authorizes[0]!.searchParams.get('client_id')).toBe('nexgile-desktop-cloud')
     expect(cloud.exchanges).toHaveLength(1)
     expect(cloud.exchanges[0]!.get('resource')).toBe(`${base}/api`)
@@ -433,7 +433,8 @@ describe('the workspaces of the account', () => {
 
   it('opening a cloud workspace (HND-05): the account signs in alone, a gateway token only for the address in force, and one local entry per cloud workspace', async () => {
     const account = makeAccount()
-    const specs = service(account)
+    const lines: string[] = []
+    const specs = new CloudSpecsService({ account, env: {}, notAllowed: () => null, log: { info: (m: string) => { lines.push(m) }, warn: (m: string) => { lines.push(m) } } })
     expect(await specs.signInAccount()).toEqual({ state: 'no_address' })
     setCloudSettings({ address: base })
     expect(await specs.signInAccount()).toEqual({ state: 'signed_in' })
@@ -447,6 +448,11 @@ describe('the workspaces of the account', () => {
     // fresh: the gateway refused it, so it is not handed out again
     expect((await specs.gatewayToken(base, { fresh: true })).token).not.toBe(token.token)
     await expect(specs.gatewayToken('https://other.example')).rejects.toBeInstanceOf(CloudNotSignedInError)
+    // Each one is logged under [cloud-workspace], the renewal after 4106 too, and never with its token
+    const tokenLines = lines.filter(line => line.startsWith('[cloud-workspace]'))
+    expect(tokenLines).toHaveLength(4)
+    expect(tokenLines[2]).toContain('renewed after 4106')
+    expect(tokenLines.join('\n')).not.toContain('ngat_')
 
     const choice = { orgId: ORG_A, orgName: 'Acme Dev', workspaceId: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1', name: 'Hello World' }
     // A folder of that name is already there (a removed workspace's): the new one gets its own
@@ -592,6 +598,26 @@ describe('cloud workspaces (HND-05)', () => {
     expect(await old.signIn(base)).toEqual({ state: 'signed_in' })
     expect((await old.getGatewayToken(base)).token).toMatch(/^ngat_gateway_/)
     expect(JSON.parse(readFileSync(file, 'utf-8')).gateway).toBe(true)
+  })
+
+  it('an account signed in before SAG-03 (its sign-in asked for no skills scope) needs a sign-in once; after it, skills tokens work', async () => {
+    const account = makeAccount()
+    await account.signIn(base)
+    const file = join(accountDir, 'cloud-account.json')
+    expect(JSON.parse(readFileSync(file, 'utf-8')).skills).toBe(true)
+    expect(await account.getSkillsToken(base)).toBe('ngat_api_1')
+    const saved = JSON.parse(readFileSync(file, 'utf-8'))
+    delete saved.skills
+    writeFileSync(file, JSON.stringify(saved))
+    const old = makeAccount()
+    const before = cloud.refreshes.length
+    await expect(old.getSkillsToken(base)).rejects.toThrow('Sign in to Nexgile Cloud again to load your organisation\'s Skills Library.')
+    expect(cloud.refreshes.length).toBe(before)
+    expect(old.status()).toMatchObject({ signedIn: false, needsSignIn: true })
+    expect(await old.signIn(base)).toEqual({ state: 'signed_in' })
+    expect(await old.getSkillsToken(base)).toMatch(/^ngat_api_/)
+    expect(JSON.parse(readFileSync(file, 'utf-8')).skills).toBe(true)
+    await expect(old.getSkillsToken('https://other.example')).rejects.toBeInstanceOf(CloudNotSignedInError)
   })
 
   it('listWorkspaces: per organisation of the profile, the workspaces the person may open, read with the /api token', async () => {

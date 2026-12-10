@@ -61,6 +61,7 @@ import {
 } from './internal/runtime-resolver.ts';
 import { anthropicDriver } from './internal/drivers/anthropic.ts';
 import { piDriver } from './internal/drivers/pi.ts';
+import { proxyOneOffClaudeEnv, withTemporaryConnection } from '../key-broker.ts';
 
 const DRIVER_REGISTRY: Record<AgentProvider, ProviderDriver> = {
   anthropic: anthropicDriver,
@@ -739,90 +740,104 @@ export async function testBackendConnection(args: {
     const anthropicOptions = args.connection?.providerOptions?.anthropic;
     const testBaseUrl = args.baseUrl?.trim() || anthropicOptions?.baseUrl;
 
-    const context: ResolvedBackendContext = {
-      connection: syntheticConnection,
-      provider: args.provider,
-      authType,
-      resolvedModel: testModel,
-      capabilities: BACKEND_CAPABILITIES[args.provider],
-    };
-
-    // A local server that isn't running: say so at once, naming the address
-    const unreachable = await probeLocalEndpoint(testBaseUrl);
-    if (unreachable) return { success: false, error: unreachable };
-
-    const { driver, resolvedPaths } = resolveDriverRuntime(args.provider, args.hostRuntime);
-    if (driver.testConnection) {
-      const driverResult = await driver.testConnection({
+    // In the cloud runner the agent gets a key proxy token for the key under test (RUN-20): the broker
+    // knows the unsaved connection by its slug while the test runs
+    return await withTemporaryConnection(syntheticConnection, async () => {
+      const context: ResolvedBackendContext = {
+        connection: syntheticConnection,
         provider: args.provider,
-        apiKey: trimmedKey,
-        model: testModel,
-        baseUrl: args.baseUrl,
-        connection: args.connection,
-        hostRuntime: args.hostRuntime,
-        resolvedPaths,
-        timeoutMs: args.timeoutMs ?? 20000,
-      });
-      // null = driver declined to handle; fall through to generic subprocess test
-      if (driverResult !== null) return driverResult;
-    }
+        authType,
+        resolvedModel: testModel,
+        capabilities: BACKEND_CAPABILITIES[args.provider],
+      };
 
-    const cwd = homedir();
-    const agent = createBackendFromResolvedContext({
-      context,
-      coreConfig: {
-        workspace: { id: '__test', name: 'Connection Test', slug: '__test', rootPath: cwd, createdAt: 0 },
-        session: { id: `test-${now}`, workspaceRootPath: cwd, createdAt: 0, lastUsedAt: 0 },
-        isHeadless: true,
-        miniModel: testModel,
-        // Only the key under test: an endpoint or token another session left in process.env
-        // would decide the result otherwise.
-        connectionEnv: args.provider === 'anthropic'
-          ? {
-            ...(anthropicOptions?.useAuthToken
-              ? { ANTHROPIC_AUTH_TOKEN: trimmedKey, ANTHROPIC_API_KEY: '' }
-              : { ANTHROPIC_API_KEY: trimmedKey }),
-            ...(testBaseUrl ? { ANTHROPIC_BASE_URL: testBaseUrl } : {}),
-          }
-          : undefined,
-      },
-      hostRuntime: args.hostRuntime,
-      providerOptions: { piAuthProvider: args.connection?.piAuthProvider },
+      // A local server that isn't running: say so at once, naming the address
+      const unreachable = await probeLocalEndpoint(testBaseUrl);
+      if (unreachable) return { success: false, error: unreachable };
+
+      const { driver, resolvedPaths } = resolveDriverRuntime(args.provider, args.hostRuntime);
+      if (driver.testConnection) {
+        const driverResult = await driver.testConnection({
+          provider: args.provider,
+          apiKey: trimmedKey,
+          model: testModel,
+          baseUrl: args.baseUrl,
+          connection: args.connection,
+          hostRuntime: args.hostRuntime,
+          resolvedPaths,
+          timeoutMs: args.timeoutMs ?? 20000,
+        });
+        // null = driver declined to handle; fall through to generic subprocess test
+        if (driverResult !== null) return driverResult;
+      }
+
+      // Only the key under test: an endpoint or token another session left in process.env
+      // would decide the result otherwise.
+      const claudeTestEnv: Record<string, string> | undefined = args.provider === 'anthropic'
+        ? {
+          ...(anthropicOptions?.useAuthToken
+            ? { ANTHROPIC_AUTH_TOKEN: trimmedKey, ANTHROPIC_API_KEY: '' }
+            : { ANTHROPIC_API_KEY: trimmedKey }),
+          ...(testBaseUrl ? { ANTHROPIC_BASE_URL: testBaseUrl } : {}),
+        }
+        : undefined;
+      const releaseKeyGrant = claudeTestEnv ? await proxyOneOffClaudeEnv(claudeTestEnv, 'connection-test', tempSlug) : () => {};
+
+      const cwd = homedir();
+      let agent: ReturnType<typeof createBackendFromResolvedContext>;
+      try {
+        agent = createBackendFromResolvedContext({
+          context,
+          coreConfig: {
+            workspace: { id: '__test', name: 'Connection Test', slug: '__test', rootPath: cwd, createdAt: 0 },
+            session: { id: `test-${now}`, workspaceRootPath: cwd, createdAt: 0, lastUsedAt: 0 },
+            isHeadless: true,
+            miniModel: testModel,
+            connectionEnv: claudeTestEnv,
+          },
+          hostRuntime: args.hostRuntime,
+          providerOptions: { piAuthProvider: args.connection?.piAuthProvider },
+        });
+      } catch (error) {
+        releaseKeyGrant();
+        throw error;
+      }
+
+      const readAgentStderr = (): string => {
+        const maybe = agent as unknown as { getRecentStderr?: () => string };
+        return typeof maybe.getRecentStderr === 'function' ? maybe.getRecentStderr() : '';
+      };
+      const withStderrContext = (message: string): string => {
+        const stderr = readAgentStderr();
+        if (!stderr) return `${message} (subprocess produced no stderr output)`;
+        return `${message}\n--- subprocess stderr (last ~8KB) ---\n${stderr}`;
+      };
+
+      try {
+        const timeoutMs = args.timeoutMs ?? 20000;
+        const text = await Promise.race([
+          agent.runMiniCompletion('Say ok'),
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () => reject(new Error(withStderrContext(`Connection test timed out after ${timeoutMs}ms`))),
+              timeoutMs
+            )
+          ),
+        ]);
+
+        return text
+          ? { success: true }
+          : { success: false, error: 'No response from provider. Check your API key.' };
+      } catch (error) {
+        const base = error instanceof Error ? error.message : String(error);
+        // Avoid double-appending if the timeout branch already included stderr context.
+        const enriched = base.includes('subprocess stderr') ? base : withStderrContext(base);
+        return { success: false, error: enriched };
+      } finally {
+        agent.destroy();
+        releaseKeyGrant();
+      }
     });
-
-    const readAgentStderr = (): string => {
-      const maybe = agent as unknown as { getRecentStderr?: () => string };
-      return typeof maybe.getRecentStderr === 'function' ? maybe.getRecentStderr() : '';
-    };
-    const withStderrContext = (message: string): string => {
-      const stderr = readAgentStderr();
-      if (!stderr) return `${message} (subprocess produced no stderr output)`;
-      return `${message}\n--- subprocess stderr (last ~8KB) ---\n${stderr}`;
-    };
-
-    try {
-      const timeoutMs = args.timeoutMs ?? 20000;
-      const text = await Promise.race([
-        agent.runMiniCompletion('Say ok'),
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () => reject(new Error(withStderrContext(`Connection test timed out after ${timeoutMs}ms`))),
-            timeoutMs
-          )
-        ),
-      ]);
-
-      return text
-        ? { success: true }
-        : { success: false, error: 'No response from provider. Check your API key.' };
-    } catch (error) {
-      const base = error instanceof Error ? error.message : String(error);
-      // Avoid double-appending if the timeout branch already included stderr context.
-      const enriched = base.includes('subprocess stderr') ? base : withStderrContext(base);
-      return { success: false, error: enriched };
-    } finally {
-      agent.destroy();
-    }
   } catch (error) {
     return {
       success: false,
@@ -861,6 +876,7 @@ export async function validateConnection(
       // Anthropic-based providers can be validated via the Claude Agent SDK
       const { validateAnthropicConnection } = await import('../../config/llm-validation.ts');
       return validateAnthropicConnection({
+        connectionSlug: connection.slug,
         model: connection.defaultModel || DEFAULT_MODEL,
         apiKey: credentials.apiKey,
         oauthToken: credentials.oauthToken,

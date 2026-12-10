@@ -41,6 +41,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { fullWorkItems, type NotificationItem, type PlatformClient, type SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { signInAs } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
@@ -82,7 +83,6 @@ const TASKS = ['Count failed sign-ins', 'Lock the account', 'Show the unlock tim
 /** Step 2 types for 20 seconds: one key every 20 s / the longer criterion. */
 const TYPING_MS = 20_000
 const FOLLOW_MS = 60_000
-const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED/
 /** The MCP client's redirect: nothing listens there; Chen's page catches it (as HND-06's consent journey does). */
 const MCP_REDIRECT = 'http://127.0.0.1:47232/cb'
 

@@ -52,7 +52,10 @@ ctr() {
 agent() {
   bun "$BREAKOUT_DIR/driver.ts" agent "$@"
   local code=$?
-  if [ "$code" -ne 0 ]; then
+  if [ "$code" -eq 5 ]; then
+    echo "ERROR: the model ran none of the commands (a real model may decline a probe); nothing was tested" >&2
+    exit 2
+  elif [ "$code" -ne 0 ]; then
     echo "ERROR: the agent's turn did not finish (driver exit $code)" >&2
     exit 2
   fi

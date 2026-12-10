@@ -5,9 +5,13 @@
  * (`keyLast4` is null for them).
  *
  * - Shared connections: name (with the slug a workspace sees, `org-<slug>`), provider, models, workspaces, the key's
- *   last four characters (`••••abcd`), updated; Add connection (refused before any request at 50), Edit, Replace key
- *   and Delete (typed confirmation; sessions running on it stop working at their next call). The dialogs are
- *   `AiConnectionDialog.tsx`, the rules `ai-settings-org-model.ts`.
+ *   last four characters (`••••abcd`), the last error a workspace reported, updated; Add connection (refused before any
+ *   request at 50), Edit, Replace key and Delete (typed confirmation; sessions running on it stop working at their next
+ *   call). The dialogs are `AiConnectionDialog.tsx`, the rules `ai-settings-org-model.ts`.
+ * - The last error (owners and admins only): the newest error code a workspace's runner reported for the connection
+ *   (a refused key, billing, rate limit, a missing model, the provider down or out of reach), in which workspace and
+ *   when, so an admin sees why a shared connection fails without opening the workspace. A new key, provider, address
+ *   or model list clears it; a rename does not.
  * - Policies: allowed models (one glob a line, with "Test a model id" using the engine's `isModelAllowed`), allowed MCP
  *   servers (`name:`, `url:`, `command:`), the default permissions, "Members may add their own AI connections in
  *   their workspaces" and the default shared connection. Save sends the version the page read; a 409
@@ -23,6 +27,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
+import { LastError } from './AiConnectionLastError'
 import { ConfirmByTyping } from './components/ConfirmByTyping'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading, SettingsSection } from './components/SettingsPageHeading'
@@ -94,6 +99,7 @@ export default function AiSettingsOrgPage() {
           <span className="font-medium" data-ai-connection-name="">{c.name}</span>
           <span className="break-all font-mono text-foreground/60">{workspaceSlugOf(c.slug)}</span>
           <span className="text-foreground/60 md:hidden">{presetLabel(c.presetId, presets)}</span>
+          {controls.manageConnections && <span className="md:hidden"><LastError lastError={c.lastError} locale={locale} /></span>}
         </div>
       ),
     },
@@ -131,6 +137,11 @@ export default function AiSettingsOrgPage() {
               {keyHint(c.keyLast4)}
             </span>
           ),
+        }, {
+          key: 'lastError',
+          header: t('web.settings.ai.columnLastError'),
+          wideOnly: true,
+          cell: (c: AiConnection) => <LastError lastError={c.lastError} locale={locale} />,
         }]
       : []),
     {

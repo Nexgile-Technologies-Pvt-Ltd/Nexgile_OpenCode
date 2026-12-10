@@ -21,6 +21,11 @@
  *   connection removes it from the workspace within 60 s. Each delivery prints one `[web-17]` line with its time (for
  *   the issue's closing comment). A runner fetches a change at its next heartbeat (every 30 s), so the times are taken
  *   on the page only: a call to the runner while waiting would make it beat at once;
+ * - with runner containers: a shared connection whose provider refuses the key (the scripted model answers 401): the
+ *   chat shows the error, and the admin page's "Last error" shows "The provider refused the key. Replace the key." with
+ *   the workspace and the time (printed as a `[web-17] last error` line), at 1280 and 390 px with axe; the API gives it
+ *   to the owner and null to a viewer, whose page has no such column; the provider's words are nowhere on the page or in
+ *   the API; Replace key clears it;
  * - `@nightly` with a real model (`realModel`, skipped without `NEXGILE_E2E_MODEL_API_KEY`): a shared connection to it
  *   answers a chat in a running workspace (the local proxy adds the provider's key, so the key never reaches the stack).
  */
@@ -204,6 +209,7 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     const row = tableRow(page, 'Acme OpenAI')
     await expect(row.locator('[data-ai-connection-key]')).toHaveText(`••••${key.slice(-4)}`)
     await expect(row.locator('[data-ai-connection-key]')).toHaveAttribute('aria-label', en('web.settings.ai.keyEndingIn', { last4: key.slice(-4) }))
+    await expect(row.locator('[data-ai-last-error]:visible')).toHaveText(en('web.settings.ai.lastErrorNone'))
     await expect(row.locator('[data-ai-connection-scope]')).toHaveText(en('web.settings.ai.allWorkspaces'))
     const client = platformClient(page.request)
     const listed = await client.call('ai.connections.list', { params: { orgId: org.id } })
@@ -369,6 +375,8 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     await expect(page.locator('[data-ai-control]')).toHaveCount(0)
     await expect(page.locator('[data-ai-connection-key]')).toHaveCount(0)
     await expect(page.getByRole('columnheader', { name: en('web.settings.ai.columnKey') })).toHaveCount(0)
+    await expect(page.locator('[data-ai-last-error]')).toHaveCount(0)
+    await expect(page.getByRole('columnheader', { name: en('web.settings.ai.columnLastError') })).toHaveCount(0)
     await expect(page.locator('[data-ai-policy-read-only]')).toBeVisible()
     await expect(page.locator('[data-ai-policy-form]')).toHaveCount(0)
     await expect(page.locator('[data-ai-policy="allowedModels"]')).toHaveText('gpt-4.1*')
@@ -655,6 +663,83 @@ test.describe('in a running workspace (WEB-17)', () => {
     const left = await runnerCall(page, target, 'LLM_Connection:list')
     expect(left.kind).toBe('result')
     expect((left as { result: Array<{ slug: string }> }).result.map(c => c.slug)).not.toContain('org-acme-openai')
+    await admin.close()
+  })
+
+  test('a shared connection whose provider refuses the key: the admin page shows the last error with the workspace and time (axe at 1280 and 390 px); a viewer gets none; never the provider\'s words; Replace key clears it', async ({ page, browser, org, addMember, fakeGithub, fakeModel, scriptedModel, consoleGuard }) => {
+    test.setTimeout(600_000)
+    // Words a provider could put in its answer: they must reach neither the platform nor the admin page
+    const providerWords = `Incorrect API key provided: web17-${randomBytes(4).toString('hex')}`
+    const model = await scriptedModel(body => (askedBy(body) === 'chat' && hasTools(body) ? { error: { status: 401, message: providerWords } } : undefined), { reply: 'Connected.' })
+    consoleGuard.allow(/Incorrect API key|status of 401/i)
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const target = { orgId: org.id, workspaceId: workspace.id }
+    await asOwner(org, client => client.call('ai.connections.create', { params: { orgId: org.id }, body: connectionBody('acme-refused', { name: 'Acme refused', baseUrl: model.baseUrl, models: [model.model] }) }))
+    const settings = await openWorkspaceSettings(page, en('settings.ai.title'))
+    await expect(workspaceConnectionRow(settings, 'Acme refused')).toBeVisible({ timeout: 60_000 })
+    expect(await runnerCall(page, target, 'LLM_Connection:setDefault', ['org-acme-refused'])).toMatchObject({ kind: 'result' })
+    await page.keyboard.press('Escape')
+    await expect(settings).toHaveCount(0)
+
+    // The chat fails as before: the person sees the error in the chat
+    await newChat(page)
+    await send(page, 'Is the shared key still good?')
+    await expect(page.getByRole('button', { name: en('chat.showTechnicalDetails') })).toBeVisible({ timeout: 120_000 })
+    const failed = Date.now()
+
+    // The admin page shows it, read again until the runner's report arrived
+    const admin = await page.context().newPage()
+    await admin.setViewportSize(WIDE)
+    await openAiPage(admin, org)
+    const row = tableRow(admin, 'Acme refused')
+    const cell = row.locator('[data-ai-last-error]:visible')
+    await expect(async () => {
+      await admin.reload()
+      await expect(cell).toHaveAttribute('data-ai-last-error', 'invalid_api_key', { timeout: 5_000 })
+    }).toPass({ timeout: 120_000, intervals: [3_000] })
+    console.log(`[web-17] last error (${test.info().project.name}): shown on the admin page ${Date.now() - failed} ms after the chat failed`)
+    await expect(cell).toContainText(en('web.settings.ai.lastErrorInvalidApiKey'))
+    await expect(cell).toContainText(`In ${workspace.name},`)
+    await expect(admin.getByRole('columnheader', { name: en('web.settings.ai.columnLastError') })).toBeVisible()
+    await shot(admin, 'org-ai-last-error')
+    // Below 768 px it shows under the connection's name
+    await admin.setViewportSize(NARROW)
+    await nextFrames(admin)
+    await expect(cell).toHaveCount(1)
+    await expect(cell).toContainText(en('web.settings.ai.lastErrorInvalidApiKey'))
+    await shot(admin, 'org-ai-last-error-narrow')
+    await axeAtBothWidths(admin)
+
+    // The API: the code, the workspace and a time from this run, for the owner; never the provider's words
+    const listed = await asOwner(org, client => client.call('ai.connections.list', { params: { orgId: org.id } }))
+    const lastError = listed.items.find(c => c.slug === 'acme-refused')!.lastError
+    expect(lastError).toMatchObject({ code: 'invalid_api_key', workspaceId: workspace.id, workspaceName: workspace.name })
+    expect(Date.parse(lastError!.at)).toBeGreaterThan(failed - 180_000)
+    expect(Date.parse(lastError!.at)).toBeLessThanOrEqual(Date.now())
+    expect(JSON.stringify(listed)).not.toContain(providerWords)
+    expect(await admin.content()).not.toContain(providerWords)
+
+    // A viewer: no column, and the API gives them null
+    await addMember(org, 'viewer@acme.test', 'viewer')
+    const viewer = await personPage(browser, 'viewer@acme.test', aiPage(org))
+    await expect(tableRow(viewer.page, 'Acme refused')).toHaveCount(1)
+    await expect(viewer.page.locator('[data-ai-last-error]')).toHaveCount(0)
+    await expect(viewer.page.getByRole('columnheader', { name: en('web.settings.ai.columnLastError') })).toHaveCount(0)
+    const seen = (await (await viewer.page.request.get(`/api/v1/orgs/${org.id}/ai-connections`)).json()) as { items: AiConnection[] }
+    expect(seen.items.map(c => [c.slug, c.lastError])).toEqual([['acme-refused', null]])
+    await viewer.context.close()
+
+    // Replace key clears it, on the page at once and in what the platform keeps
+    await row.locator('[data-ai-control="key"]').click()
+    const replace = settingsDialog(admin, 'replace-ai-key')
+    await field(replace, 'newKey').fill(newKey())
+    await replace.getByRole('button', { name: en('web.settings.ai.replaceKey') }).click()
+    await expect(replace).toHaveCount(0)
+    await expect(cell).toHaveText(en('web.settings.ai.lastErrorNone'))
+    await admin.reload()
+    await expect(cell).toHaveText(en('web.settings.ai.lastErrorNone'), { timeout: 30_000 })
+    const after = await asOwner(org, client => client.call('ai.connections.list', { params: { orgId: org.id } }))
+    expect(after.items.find(c => c.slug === 'acme-refused')!.lastError).toBeNull()
     await admin.close()
   })
 

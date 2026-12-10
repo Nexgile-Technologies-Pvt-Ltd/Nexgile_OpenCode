@@ -6,11 +6,13 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
+  AI_CONNECTION_ERROR_CODES,
   AI_CONNECTIONS_PER_ORG,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
   CreateAiConnectionBody,
   ORG_ROLES,
+  AiConnection as AiConnectionSchema,
   PutAiPolicyBody,
   UpdateAiConnectionBody,
   type AiConnection,
@@ -31,6 +33,8 @@ import {
   createBody,
   emptyConnectionForm,
   keyHint,
+  LAST_ERROR_KEYS,
+  lastErrorView,
   linesOf,
   modelIdVerdict,
   modelsRequired,
@@ -69,6 +73,7 @@ function stored(change: Partial<AiConnection> = {}): AiConnection {
     models: ['gpt-4.1', 'gpt-4.1-mini'],
     defaultModel: 'gpt-4.1',
     keyLast4: '1234',
+    lastError: null,
     workspaceScope: 'all',
     workspaceIds: [],
     version: 3,
@@ -343,5 +348,45 @@ describe('the server\'s refusals', () => {
     expect(aiProblem({ status: 403, code: 'forbidden' })).toMatchObject({ key: 'web.settings.notAllowed', notAllowed: true })
     expect(aiProblem({ status: 404, code: 'not_found' })).toMatchObject({ key: 'web.settings.gone', gone: true })
     expect(aiProblem({ status: 500, code: 'internal', requestId: 'req_1' })).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req_1' } })
+  })
+})
+
+describe('the last error a workspace reported (WEB-17)', () => {
+  const LAST = { code: 'invalid_api_key', at: '2026-12-09T22:40:00.000Z', workspaceId: WS_A, workspaceName: 'Docs' } as const
+
+  test('every code the runner reports has words in en.json; the codes about the key say to replace it', () => {
+    expect(Object.keys(LAST_ERROR_KEYS).sort()).toEqual([...AI_CONNECTION_ERROR_CODES].sort())
+    for (const code of AI_CONNECTION_ERROR_CODES) {
+      const key = LAST_ERROR_KEYS[code]
+      expect(i18n.exists(key), key).toBe(true)
+      expect(key.startsWith('web.settings.ai.lastError')).toBe(true)
+    }
+    for (const code of ['invalid_api_key', 'invalid_credentials', 'expired_oauth_token', 'token_expired'] as const) {
+      expect(i18n.t(LAST_ERROR_KEYS[code])).toContain('Replace the key.')
+    }
+    for (const code of ['rate_limited', 'service_error', 'service_unavailable', 'network_error', 'proxy_error'] as const) {
+      expect(i18n.t(LAST_ERROR_KEYS[code])).not.toContain('Replace the key.')
+    }
+    expect(i18n.t(LAST_ERROR_KEYS.invalid_model)).toBe('The provider did not find the model. Check the connection\'s models.')
+    for (const key of ['web.settings.ai.columnLastError', 'web.settings.ai.lastErrorNone', 'web.settings.ai.lastErrorWhere', 'web.settings.ai.lastErrorDeletedWorkspace']) {
+      expect(i18n.exists(key), key).toBe(true)
+    }
+  })
+
+  test('the view: nothing for null (none reported, or a member who may not see it); the code, words, workspace and time otherwise', () => {
+    expect(lastErrorView(null)).toBeNull()
+    expect(lastErrorView(LAST)).toEqual({ code: 'invalid_api_key', messageKey: 'web.settings.ai.lastErrorInvalidApiKey', workspaceName: 'Docs', at: LAST.at })
+    // a workspace deleted since: no name (the page says "a deleted workspace")
+    expect(lastErrorView({ ...LAST, workspaceId: null, workspaceName: null })?.workspaceName).toBeNull()
+    expect(lastErrorView({ ...LAST, workspaceName: null })?.workspaceName).toBeNull()
+    // a code a newer platform knows and this page does not: the general words, never nothing
+    const newer = { ...LAST, code: 'some_new_code' } as unknown as typeof LAST
+    expect(lastErrorView(newer)?.messageKey).toBe('web.settings.ai.lastErrorProvider')
+  })
+
+  test('a connection the platform sends with or without a last error is one the client reads', () => {
+    expect(AiConnectionSchema.parse(stored()).lastError).toBeNull()
+    expect(AiConnectionSchema.parse(stored({ lastError: LAST })).lastError).toEqual(LAST)
+    expect(AiConnectionSchema.safeParse(stored({ lastError: { ...LAST, message: 'Incorrect API key provided' } as never })).success).toBe(false)
   })
 })

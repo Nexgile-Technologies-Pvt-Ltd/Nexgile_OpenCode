@@ -35,6 +35,7 @@ const CLONE_SECONDS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600] as const
 const FETCH_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60] as const
 export const BROWSER_CALL_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] as const
 const CODE_INDEX_SECONDS = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600] as const
+const KEY_PROXY_SECONDS = [0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1] as const
 const PORT_ROUTER_SECONDS = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
 
 export const THREAD_STATE_LABELS = ['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'] as const
@@ -115,6 +116,9 @@ export const METRICS = {
   runner_sandbox_launch_total: { kind: 'counter', help: 'Commands started through the sandbox launcher, by purpose and result.', unit: '{command}', labels: { purpose: ['hook', 'setup', 'mcp', 'terminal', 'lsp', 'other'], result: ['sandboxed', 'unavailable', 'error'] } },
   // RUN-21 (git-sandbox/): every `git` of the runner's processes, by how it ran
   runner_git_calls_total: { kind: 'counter', help: "Git commands the runner's own processes started, by how they ran (in the sandbox, with which network).", unit: '{command}', labels: { result: ['sandboxed', 'direct', 'refused', 'bad_request'], network: ['limited', 'blocked', 'none'] } },
+  // RUN-20 (key-proxy/): every request an agent process makes to its provider through the runner's key proxy
+  runner_key_proxy_requests_total: { kind: 'counter', help: "Requests through the runner's key proxy to an AI provider, by result (forwarded, or why it was refused).", unit: '{request}', labels: { result: ['forwarded', 'forwarded_anonymous', 'unknown_route', 'host_not_allowed', 'path_not_allowed', 'bad_token', 'stolen_token', 'wrong_process', 'no_key', 'upstream_error', 'bad_request'] } },
+  runner_key_proxy_added_seconds: { kind: 'histogram', help: 'Time the key proxy adds to a forwarded request before it leaves for the provider.', unit: 's', buckets: KEY_PROXY_SECONDS },
   runner_file_tool_refused_total: { kind: 'counter', help: "Agent file tool calls refused for a runner path, by the path's class.", unit: '{call}', labels: { path_class: ['proc', 'sys', 'run', 'config', 'volume', 'home'] } },
   // RUN-07 (src/terminal.ts and the pty host)
   runner_terminals: { kind: 'gauge', help: 'Terminals the runner holds (running or ended, as the 16-terminal limit counts them), by kind.', unit: '{terminal}', labels: { kind: ['shell', 'task'] } },

@@ -385,6 +385,7 @@ export const CHANNEL_MAP = {
   syncOrgSkills: invoke(RPC_CHANNELS.skills.ORG_SYNC),
   addOrgSkillsRepository: invoke(RPC_CHANNELS.skills.ORG_ADD),
   removeOrgSkillsRepository: invoke(RPC_CHANNELS.skills.ORG_REMOVE),
+  publishSkillToLibrary: invoke(RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY),
   listSkillMcpServers: invoke(RPC_CHANNELS.skills.MCP_LIST),
   decideSkillMcp: invoke(RPC_CHANNELS.skills.MCP_DECIDE),
   onSkillMcpChanged: listener(RPC_CHANNELS.skills.MCP_CHANGED),
