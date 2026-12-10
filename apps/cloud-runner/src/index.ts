@@ -43,6 +43,7 @@ import { startBackgroundWork } from './background-start.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
+import { connectionErrorReporter } from './providers/org-ai-connection-errors.ts'
 import { threadNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
@@ -512,7 +513,7 @@ const [
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
   { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
-  { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
+  { getWorkspaceByNameOrId, getLlmConnection, getDefaultLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
   { specTaskRunsActive },
@@ -1126,14 +1127,27 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   }),
   // RUN-12: the session events also feed the turn metrics and session.turn_finished; RUN-07: a deleted session's
   // shell and dev servers end with it
-  setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink((channel, target, ...args) => {
-    if (channel === SESSION_EVENT_CHANNEL) {
-      const event = args[0] as { type: string; sessionId?: string }
-      usage.meter.onSessionEvent(event)
-      if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
-    }
-    sink(channel, target, ...args)
-  }),
+  setSessionEventSink: (sessionManager, sink) => {
+    // WEB-17: a chat on a shared AI connection that fails for the connection's sake tells the organisation's admins
+    const reportConnectionError = connectionErrorReporter({
+      connectionOf: (sessionId) => sessionManager.sessions.get(sessionId)?.llmConnection,
+      defaultConnection: () => getDefaultLlmConnection(),
+      settingsVersion: () => orgAi?.version ?? null,
+      emit: (events: RunnerEventEntry[]) => {
+        enqueueRunnerEvents(events)
+        eventsFlusher?.kick()
+      },
+    })
+    sessionManager.setEventSink((channel, target, ...args) => {
+      if (channel === SESSION_EVENT_CHANNEL) {
+        const event = args[0] as { type: string; sessionId?: string }
+        usage.meter.onSessionEvent(event)
+        if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
+        reportConnectionError(event)
+      }
+      sink(channel, target, ...args)
+    })
+  },
   initializeSessionManager: async (sessionManager) => {
     // RUN-12: each turn's usage, as the engine counted it, becomes one usage.ai_tokens event
     sessionManager.onTurnUsage(turn => usage.meter.onTurnUsage(turn))

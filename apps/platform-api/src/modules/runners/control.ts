@@ -71,6 +71,7 @@ import { USAGE_RUNNER_EVENT_TYPES } from '../usage/sinks.ts'
 import { createRunnerEventIntake } from './events.ts'
 import { disabledFeaturesFor, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
 import { storeWatches } from './watches.ts'
+import { AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink } from '../ai-settings/errors.ts'
 import { aiSettingsVersion } from '../ai-settings/service.ts'
 import type { RunnerProvider } from './provider.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
@@ -143,7 +144,7 @@ export interface RunnerControlOptions {
   git?: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
   /** PLT-06's GitLab and generic connections, for `git-credentials`. */
   gitTokens?: () => GitTokenDeps | null
-  /** The event sinks of this service (default: PLT-10's audit and activity sinks, and PLT-12's), before the registered ones. */
+  /** The event sinks of this service (default: PLT-10's audit and activity sinks, WEB-17's AI connection errors, and PLT-12's), before the registered ones. */
   sinks?: RunnerEventSinks
   /** PLT-12: the thread notices become notifications of everyone with `workspace.connect`. */
   notifier?: Notifier
@@ -222,7 +223,13 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   const heartbeatSeconds = o.heartbeatSeconds ?? HEARTBEAT_SECONDS
   const runnerBusy = runnerBusyFrom(o.db, o.now)
   const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), gitTokens: o.gitTokens ?? (() => null), keys: o.keys, provider: o.provider, now: o.now })
-  const sinks = o.sinks ?? new RunnerEventSinks().add(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(o.auditSink)).add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
+  const sinks =
+    o.sinks ??
+    new RunnerEventSinks()
+      .add(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(o.auditSink))
+      .add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
+      // WEB-17: a chat on a shared AI connection failed; its admins see the last error
+      .add(AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink(o.now))
   if (!o.sinks && o.notifier) sinks.add(NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink(o.notifier))
   if (!o.sinks && o.usageSink) sinks.add(USAGE_RUNNER_EVENT_TYPES, o.usageSink)
   const takeEvents = createRunnerEventIntake({ db: o.db, sinks, metrics: o.metrics, now: o.now })

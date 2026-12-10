@@ -1087,6 +1087,17 @@ set, `defaultChanged`, the `managed` keys, `allowWorkspaceConnections`; at error
 redaction. `runner_org_ai_settings_apply_total{result}` and the gauge
 `runner_org_ai_settings_version` ("Telemetry").
 
+**A shared connection that fails** (`providers/org-ai-connection-errors.ts`). The session event sink hands each session
+event to the reporter. A `typed_error` whose code is one of platform-client's `AI_CONNECTION_ERROR_CODES` (a refused
+key or credentials, an expired sign-in, billing, a rate limit, a missing model or one without tools, a data policy, the
+provider failing, down or out of reach), in a session whose connection (or, without one, the workspace's default) is an
+`org-` one, goes to the platform as `runner.warning` `{ code: 'org_ai_connection_error', connectionSlug, errorCode,
+settingsVersion }` through the events outbox, the flusher kicked at once. Never the error's text, which can quote the
+provider's answer. At most one per connection and code every 10 minutes, and none before the organisation's settings
+were first applied (no version). The platform shows it to the organisation's admins as the connection's last error
+([docs/cloud/organisation-ai.md](../../docs/cloud/organisation-ai.md), "When a shared connection fails"). Logged as
+`org_ai_settings.connection_error` (`slug`, `code`, `sent`: false when held back by the 10 minutes).
+
 ## Health
 
 On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
@@ -1624,8 +1635,8 @@ asked; once a minute for the same three), never a path, a header or a request ("
 
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
-WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply` and `org_ai_settings.restore`
-("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
+WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply`, `org_ai_settings.restore` and
+`org_ai_settings.connection_error` ("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
 
 WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
 `refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,

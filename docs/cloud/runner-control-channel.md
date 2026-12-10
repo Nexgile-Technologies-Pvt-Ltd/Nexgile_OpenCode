@@ -341,7 +341,7 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `session.turn_finished` | model, counts | stored; PLT-11 counts turns |
 | `task.finished` | task id, outcome, duration | activity rows |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
-| `runner.warning` | a `code` | stored, for on-call |
+| `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |
 
 Adding a type: add its strict `data` schema to `RUNNER_EVENT_TYPES` (every string with a `max()`), a sample to
 `packages/platform-client/test/internal/runner-events.test.ts`, and a row above. An older platform answers
@@ -351,7 +351,7 @@ Adding a type: add its strict `data` schema to `RUNNER_EVENT_TYPES` (every strin
 types, for PLT-11, PLT-12 and OPS-04. A sink gets the checked event and `{ tx, orgId, workspaceId, runnerInstanceId,
 log }`, runs inside the transaction that stores the event (so it writes nothing when the event is a repeat), must
 finish quickly and must not call the network: one that has work to do enqueues a job in `tx`. `createRunnerControl`
-wires PLT-10's audit and activity sinks itself, before the registered ones.
+wires PLT-10's audit and activity sinks and WEB-17's shared-connection error sink itself, before the registered ones.
 
 ### file transfers
 
