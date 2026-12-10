@@ -22,6 +22,7 @@ import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { FRAME_HTML_CACHE_CONTROL, KIT_CACHE_CONTROL } from '../../apps/web/frames/headers.ts'
+import { TASKS } from '../../infra/deploy/task.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const TOFU_DIR = join(ROOT, 'infra', 'tofu')
@@ -44,7 +45,7 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'api-service': {
     inputs: [
       'image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port',
-      'internal_allowed_subnet_ids', 'cluster_id', 'identity', 'origin_host_name', 'certificate_id', 'internal_tls',
+      'internal_allowed_subnet_ids', 'cluster_id', 'identity', 'origin_host_name', 'certificate_id', 'internal_tls', 'task_commands',
     ],
     outputs: ['public_url', 'load_balancer', 'internal_address', 'service_identity', 'edge'],
   },
@@ -57,6 +58,12 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'runner-hosts': {
     inputs: ['cluster_id', 'subnet_ids', 'host_size', 'min_hosts', 'max_hosts', 'runtime', 'warm_pool', 'volume_default_gb', 'volume_max_gb', 'kms_key_id', 'egress', 'resource_classes', 'platform_internal', 'denied_cidrs'],
     outputs: ['host_pool_id', 'runtime_class_name', 'runner_identity', 'egress_ips', 'network_rules', 'runner_settings', 'volume_policy'],
+  },
+  // OPS-02 step 8: the operator and read-only support roles, the one-off tasks each group may start (api-service's
+  // task_commands) and the alert when someone takes the break-glass role.
+  'access': {
+    inputs: ['cluster_id', 'operator_principals', 'support_principals', 'launch_status_role_id', 'break_glass_role_name', 'alert_recipients', 'data_key_id', 'database_id', 'restore_buckets'],
+    outputs: ['operator_role_id', 'support_role_id', 'kubernetes_groups', 'task_commands', 'break_glass_alert_id'],
   },
 }
 
@@ -140,6 +147,25 @@ describe('infra/tofu module contracts (static)', () => {
       ]),
     )
     expect(defaults).toEqual(JSON.parse(JSON.stringify(RESOURCE_CLASSES)))
+  })
+
+  it("every api-service provider keeps tasks.tf and the task admission policy byte for byte (one-off tasks, OPS-02 step 8)", () => {
+    const dir = join(MODULES_DIR, 'api-service')
+    const providers = readdirSync(dir).filter(n => n !== 'tests' && n !== '.terraform' && statSync(join(dir, n)).isDirectory())
+    expect(providers).toContain('aws')
+    for (const name of ['tasks.tf', 'task-policy.yaml.tftpl']) {
+      for (const provider of providers) {
+        expect({ provider, file: name, same: read(join(dir, provider, name)) === read(join(dir, 'aws', name)) }).toEqual({ provider, file: name, same: true })
+      }
+    }
+  })
+
+  it('access hands api-service the task groups it binds to roles, and the same commands as infra/deploy/task.ts', () => {
+    const contract = read(join(MODULES_DIR, 'access', 'contract.tf'))
+    expect(contract).toContain(`admin_command         = ${JSON.stringify(TASKS.admin.command).replaceAll(',', ', ')}`)
+    expect(contract).toContain(`launch_status_command = ${JSON.stringify(TASKS['launch-status'].command).replaceAll(',', ', ')}`)
+    expect(TASKS.admin.args).toBe(true)
+    expect(TASKS['launch-status'].args).toBe(false)
   })
 
   it('pins one OpenTofu version of 1.8 or later, used by every module', () => {

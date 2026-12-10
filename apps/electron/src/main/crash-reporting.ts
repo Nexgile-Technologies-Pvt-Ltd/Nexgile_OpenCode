@@ -157,6 +157,22 @@ export function buildCrashReportTags(input: CrashReportTagInput): Record<string,
   return tags
 }
 
+/**
+ * Puts the tags as they are now on an event before it is sent. The main process reads the default AI
+ * connection at start, but onboarding and Settings change it while the app runs, so without this a report
+ * from that same session names the connection the app started with: `model: default` and
+ * `providerType: unknown` after a first run, though the user has since set up a custom endpoint. When
+ * `current` is null (config not read yet) or fails, the tags set at start stay.
+ */
+export function refreshCrashReportTags(event: { tags?: { [key: string]: unknown } }, current: (() => Record<string, string>) | null): void {
+  if (!current) return
+  try {
+    event.tags = { ...event.tags, ...current() }
+  } catch {
+    // The tags set at start stay
+  }
+}
+
 const LINUX_PACKAGE_TYPES = new Set(['deb', 'rpm', 'pacman'])
 
 /**

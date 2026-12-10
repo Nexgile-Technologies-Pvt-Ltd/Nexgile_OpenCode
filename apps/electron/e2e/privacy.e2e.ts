@@ -6,6 +6,8 @@ import { expect, test } from './support/fixtures'
 import { openSettingsPage } from './support/settings-dialog'
 import { enterWithoutConnection } from './support/setup'
 import { startFakeSentryServer, type FakeSentryServer } from './support/fake-sentry-server'
+import { setUpFakeModel } from './support/chat'
+import { startFakeLlmServer } from './support/fake-llm-server'
 
 // Issue #8: crash reports go to Nexgile's Sentry DSN and only after the user opts in.
 
@@ -302,6 +304,32 @@ test.describe('the capture endpoint (DSK-08)', () => {
     await throwRendererError(app.window, 'e2e-renderer-after-off')
     await app.window.waitForTimeout(20_000)
     expect(capture.envelopes.slice(before)).toEqual([])
+  })
+
+  test('a custom endpoint set up after start is tagged model custom on the next report, without a restart', async ({ launch, profile }) => {
+    test.setTimeout(180_000)
+    const llm = await startFakeLlmServer({ reply: 'Done.' })
+    try {
+      const app = await launch({ env: { NEXGILE_SENTRY_DSN: capture.dsn } })
+      // The question opens as onboarding ends, over its last screen
+      await app.window.addLocatorHandler(app.window.getByTestId('crash-reporting-consent'), async consent => {
+        await consent.getByRole('button', { name: 'Send crash reports' }).click()
+      }, { times: 1 })
+      // The tags were set at start, with no connection; onboarding adds a custom endpoint
+      await setUpFakeModel(app.window, llm, 'acme-finance-gpt-prod')
+      await expect.poll(() => savedConsent(profile.configDir)).toBe('granted')
+
+      await app.app.evaluate(() => { setTimeout(() => { void Promise.reject(new Error('e2e-tags-main')) }, 0) })
+      await throwRendererError(app.window, 'e2e-tags-renderer')
+      for (const marker of ['e2e-tags-main', 'e2e-tags-renderer']) {
+        await expect.poll(() => eventsIn(marker).length, { timeout: 60_000 }).toBeGreaterThan(0)
+        const [event] = eventsIn(marker)
+        expect({ marker, tags: event!.tags }).toMatchObject({ marker, tags: { model: 'custom', hasCustomEndpoint: 'true', providerType: expect.not.stringMatching(/^unknown$/) } })
+        expect({ marker, named: capture.envelopes.filter(envelope => envelope.includes(marker)).some(envelope => envelope.includes('acme-finance')) }).toEqual({ marker, named: false })
+      }
+    } finally {
+      await llm.close()
+    }
   })
 
   /**

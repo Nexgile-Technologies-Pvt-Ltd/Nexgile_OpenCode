@@ -302,6 +302,22 @@ variable "allowed_callers" {
   }
 }
 
+variable "task_commands" {
+  description = "One-off tasks of the service's image (OPS-02 step 8; the access module's task_commands): Kubernetes group to the commands its members may start. A task is a Job in the service's namespace that the cluster admits only as the service's own pod (its image, identity, environment, secrets and hosts) with one of these commands; args true lets arguments follow. Empty: nobody starts a task."
+  type = map(list(object({
+    command = list(string)
+    args    = bool
+  })))
+  default = {}
+  validation {
+    condition = alltrue([for g, cs in var.task_commands : (
+      can(regex("^[a-z0-9][a-z0-9:._-]{0,62}$", g)) && !startswith(g, "system:") && !startswith(g, "eks:") && length(cs) >= 1 &&
+      alltrue([for c in cs : length(c.command) >= 1 && alltrue([for a in c.command : can(regex("^[A-Za-z0-9_./:=-]+$", a))])])
+    )])
+    error_message = "task_commands maps a Kubernetes group (never system: or eks:) to at least one command, each a list of plain words (letters, digits and _./:=-)."
+  }
+}
+
 variable "oci" {
   description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
   type = object({

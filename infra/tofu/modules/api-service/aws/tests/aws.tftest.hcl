@@ -379,6 +379,96 @@ run "a_caller_that_is_not_a_security_group_is_refused" {
   expect_failures = [aws_security_group.service]
 }
 
+run "nobody_starts_a_task_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(kubernetes_role_v1.tasks) + length(kubernetes_role_binding_v1.tasks) + length(kubernetes_manifest.task_policy) + length(kubernetes_manifest.task_policy_binding) + length(kubernetes_network_policy_v1.tasks) == 0
+    error_message = "Without task_commands no group may create a Job in the service's namespace."
+  }
+}
+
+run "task_groups_start_jobs_only_through_the_admission_policy" {
+  command = plan
+  variables {
+    task_commands = {
+      "nexgile:operators"     = [{ command = ["bun", "src/admin/cli.ts"], args = true }, { command = ["bun", "scripts/launch-status.ts"], args = false }]
+      "nexgile:launch-status" = [{ command = ["bun", "scripts/launch-status.ts"], args = false }]
+    }
+  }
+
+  assert {
+    condition = jsonencode([for r in kubernetes_role_v1.tasks[0].rule : { groups = r.api_groups, resources = r.resources, verbs = sort(r.verbs), names = r.resource_names == null ? [] : sort(r.resource_names) }]) == jsonencode([
+      { groups = ["batch"], resources = ["jobs"], verbs = sort(["create", "get", "list", "watch", "delete"]), names = [] },
+      { groups = [""], resources = ["pods"], verbs = sort(["get", "list", "watch"]), names = [] },
+      { groups = [""], resources = ["pods/log"], verbs = ["get"], names = [] },
+      { groups = ["apps"], resources = ["deployments"], verbs = ["get"], names = ["platform-api"] },
+    ])
+    error_message = "The groups create, watch and delete Jobs, read pods and their logs, and read the service's own Deployment; nothing else (no exec, no secrets, no patch)."
+  }
+  assert {
+    condition     = kubernetes_role_v1.tasks[0].metadata[0].namespace == "nexgile-platform-api" && [for s in kubernetes_role_binding_v1.tasks[0].subject : "${s.kind}/${s.name}"] == ["Group/nexgile:launch-status", "Group/nexgile:operators"]
+    error_message = "The Role is in the service's namespace and bound to the task groups only."
+  }
+  assert {
+    condition = (
+      kubernetes_manifest.task_policy[0].manifest.kind == "ValidatingAdmissionPolicy" &&
+      kubernetes_manifest.task_policy[0].manifest.metadata.name == "nexgile-platform-api-tasks" &&
+      kubernetes_manifest.task_policy[0].manifest.spec.failurePolicy == "Fail" &&
+      kubernetes_manifest.task_policy[0].manifest.spec.paramKind == { apiVersion = "apps/v1", kind = "Deployment" } &&
+      kubernetes_manifest.task_policy[0].manifest.spec.matchConditions[0].expression == "request.userInfo.groups.exists(g, g in [\"nexgile:launch-status\",\"nexgile:operators\"])"
+    )
+    error_message = "The policy fails closed, reads the service's Deployment and judges the task groups' Jobs."
+  }
+  assert {
+    condition = (
+      kubernetes_manifest.task_policy[0].manifest.spec.variables[0] == { name = "withArgs", expression = jsonencode({ "nexgile:launch-status" = [], "nexgile:operators" = [["bun", "src/admin/cli.ts"]] }) } &&
+      kubernetes_manifest.task_policy[0].manifest.spec.variables[1] == { name = "withoutArgs", expression = jsonencode({ "nexgile:launch-status" = [["bun", "scripts/launch-status.ts"]], "nexgile:operators" = [["bun", "scripts/launch-status.ts"]] }) }
+    )
+    error_message = "Each group's commands, with and without arguments, are the policy's."
+  }
+  assert {
+    condition     = length(kubernetes_manifest.task_policy[0].manifest.spec.validations) == 8 + length(local.task_pod_fields) + 1 + length(local.task_container_fields) + length(local.task_container_absent) + 1
+    error_message = "One rule per field tasks.tf names, besides the Job's and the command's."
+  }
+  assert {
+    condition = (
+      kubernetes_manifest.task_policy_binding[0].manifest.spec.paramRef == { name = "platform-api", namespace = "nexgile-platform-api", parameterNotFoundAction = "Deny" } &&
+      kubernetes_manifest.task_policy_binding[0].manifest.spec.validationActions == ["Deny"] &&
+      kubernetes_manifest.task_policy_binding[0].manifest.spec.matchResources.namespaceSelector.matchLabels == { "kubernetes.io/metadata.name" = "nexgile-platform-api" }
+    )
+    error_message = "The binding denies, in the service's namespace, against the live Deployment, and denies when it is missing."
+  }
+  assert {
+    condition     = kubernetes_network_policy_v1.tasks[0].spec[0].pod_selector[0].match_labels == tomap({ "app.kubernetes.io/name" = "nexgile-platform-api-task" }) && kubernetes_network_policy_v1.tasks[0].spec[0].policy_types == tolist(["Ingress"]) && length(kubernetes_network_policy_v1.tasks[0].spec[0].ingress) == 0
+    error_message = "A task's pod takes no connection."
+  }
+}
+
+run "a_system_group_is_refused" {
+  command = plan
+  variables {
+    task_commands = { "system:masters" = [{ command = ["bun", "scripts/launch-status.ts"], args = false }] }
+  }
+  expect_failures = [var.task_commands]
+}
+
+run "a_command_with_shell_syntax_is_refused" {
+  command = plan
+  variables {
+    task_commands = { "nexgile:operators" = [{ command = ["sh", "-c", "cat /run/secrets/*"], args = false }] }
+  }
+  expect_failures = [var.task_commands]
+}
+
+run "a_group_without_a_command_is_refused" {
+  command = plan
+  variables {
+    task_commands = { "nexgile:operators" = [] }
+  }
+  expect_failures = [var.task_commands]
+}
+
 run "outputs_after_apply" {
   command = apply
 

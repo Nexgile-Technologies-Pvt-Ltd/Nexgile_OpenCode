@@ -94,3 +94,12 @@ variable "alert_recipients" {
   description = "Ops email and on-call channel (OPS-04)."
   type        = list(string)
 }
+
+variable "access" {
+  description = "Who takes the operator and support roles (OPS-02 step 8)."
+  type = object({
+    operator_principals = list(string)
+    support_principals  = list(string)
+  })
+  default = { operator_principals = [], support_principals = [] }
+}
