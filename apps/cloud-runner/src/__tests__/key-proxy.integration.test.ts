@@ -17,6 +17,8 @@
  *   id; the stand-in (`helpers/fake-bedrock.ts`) checks the proxy's SigV4 signature with the real keys and answers
  *   ConverseStream. Neither the key id, the secret nor the session token is in the agent's environment or core dump.
  * - Amazon Bedrock with an API key: the agent's bearer token is the grant's token, the stand-in gets the key.
+ * After each, with DEEPSEEK_API_KEY set, a DeepSeek session (deepseek-chat) on the same runner answers through the
+ * key swap, and the key is in no process of the runner's tree nor its output.
  *
  * Linux only (`/proc`, gcore). About two minutes.
  */
@@ -115,6 +117,46 @@ async function scanCoreDump(pid: number, needles: Array<{ form: string; bytes: B
   } finally {
     closeSync(fd)
     rmSync(path, { force: true })
+  }
+}
+
+/**
+ * RUN-23: one DeepSeek session on the same runner after a new connection type's turn, so the key swap still works next
+ * to the new paths (#584). Skipped, and said so, without DEEPSEEK_API_KEY. The key goes over the RPC, never argv; a
+ * failing check never prints it.
+ */
+async function deepSeekTurn(conn: RpcConn, wsId: string, runner: RunnerProcess): Promise<void> {
+  const key = process.env.DEEPSEEK_API_KEY
+  if (!key) {
+    console.log('key-proxy: DEEPSEEK_API_KEY is not set: no DeepSeek session on this runner')
+    return
+  }
+  const refusedBefore = runnerEvents(runner.output(), 'key_proxy.refused').length
+  await conn.invoke('LLM_Connection:save', { slug: 'deepseek', name: 'DeepSeek', providerType: 'pi', piAuthProvider: 'deepseek', authType: 'api_key', createdAt: Date.now() })
+  expect(await conn.invoke<unknown>('settings:setupLlmConnection', {
+    slug: 'deepseek', piAuthProvider: 'deepseek', credential: key,
+    defaultModel: 'deepseek-chat', models: ['deepseek-chat'], modelSelectionMode: 'userDefined3Tier',
+  })).toEqual({ success: true })
+  const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'deepseek', workingDirectory: 'none' })
+  const from = conn.events.length
+  await conn.invoke('sessions:sendMessage', session.id, 'Reply with the single word RUN23_DEEPSEEK_OK and nothing else.')
+  const events = () => conn.events.slice(from).filter(e => e.channel === 'session:event').map(e => e.args?.[0] as SessionEvent).filter(e => e?.sessionId === session.id)
+  await until('the DeepSeek turn complete', events, list => list.some(e => e.type === 'complete'), 120_000)
+  const { messages } = await conn.invoke<{ messages: Array<{ role: string; content: string }> }>('sessions:getMessages', session.id)
+  const reply = messages.filter(m => m.role === 'assistant').map(m => m.content).join('\n')
+  console.log(`key-proxy: DeepSeek deepseek-chat on the same runner answered ${JSON.stringify(reply.slice(0, 80))}`)
+  expect(reply).toContain('RUN23_DEEPSEEK_OK')
+  expect(runnerEvents(runner.output(), 'key_proxy.refused').length).toBe(refusedBefore)
+  expect(runner.output().includes(key)).toBe(false)
+  for (const pid of processTree(runner.proc.pid)) {
+    if (pid === runner.proc.pid) continue
+    let environ = ''
+    try {
+      environ = environOf(pid)
+    } catch {
+      continue
+    }
+    expect(environ.includes(key)).toBe(false)
   }
 }
 
@@ -336,6 +378,7 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       expect(messages.some(m => m.role === 'assistant' && m.content.includes('RUN23_BEDROCK_REPLY'))).toBe(true)
       expect(bedrock.requests.every(r => r.accepted)).toBe(true)
       expect(needles.filter(n => Buffer.from(runner.output()).includes(n.bytes)).map(n => n.form)).toEqual([])
+      await deepSeekTurn(conn, wsId, runner)
     } finally {
       release()
       await conn?.close()
