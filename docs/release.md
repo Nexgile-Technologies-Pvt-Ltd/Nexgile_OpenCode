@@ -909,7 +909,7 @@ While the company's certificate waits on the owner (#580), the `update` job of
 `windows-signing.yml` runs the Windows legs with the self-signed test certificate
 ([Windows: Authenticode](#windows-authenticode)) on `windows-latest` and `windows-11-arm`:
 it builds B and A signed with it, starts a local release site
-(`local-release-site.ts`, [Rehearsing a release on the local stack](#rehearsing-a-release-on-the-local-stack)),
+(`local-release-site.ts`, "Rehearsing a release on the local stack" under [Publishing to code.nexgile.com](#publishing-to-codenexgilecom)),
 publishes A and then B at 10%, installs A and runs the staged rollout test above with the
 publisher check expected; then it uninstalls, builds A expecting another publisher, and
 that install must refuse B with "not signed by the application owner".
