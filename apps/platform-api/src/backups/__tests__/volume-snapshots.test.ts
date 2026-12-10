@@ -10,7 +10,9 @@ import { MetricsRegistry } from '../../observability/metrics.ts'
 import { checkSnapshotTags, newestFirst, SnapshotError, type SnapshotReason, type SnapshotRef, type VolumeSnapshots } from '../../modules/runners/volume-snapshots.ts'
 import {
   CLOCK_SKEW_MS,
+  COPY_OVERDUE_AFTER_MS,
   copyDue,
+  copyOverdue,
   createBackupMetrics,
   KEEP,
   overdue,
@@ -181,6 +183,20 @@ describe('the rules, one decision at a time', () => {
     expect(overdue(running, [ref('a', START + 6 * HOUR, 'scheduled', BACKUP)], new Date(START + 13 * HOUR), BACKUP)).toBe(true)
     expect(overdue(ws(1, 'stopped', START), [], new Date(START + 100 * HOUR), BACKUP)).toBe(false)
   })
+
+  test('copyOverdue: a home snapshot that no copy covers 26 h after it was taken', () => {
+    const at = new Date(START + COPY_OVERDUE_AFTER_MS)
+    // Not yet 26 h, or covered by a copy at least as new, or no backup region: not overdue
+    expect(copyOverdue([ref('a', START, 'stop')], at, BACKUP)).toBe(false)
+    expect(copyOverdue([ref('a', START - 1, 'stop'), ref('c', START - 1, 'stop', BACKUP)], at, BACKUP)).toBe(false)
+    expect(copyOverdue([ref('a', START - 1, 'stop')], at, null)).toBe(false)
+    expect(copyOverdue([], at, BACKUP)).toBe(false)
+    // Never copied, or newer than the newest copy, and older than 26 h: overdue
+    expect(copyOverdue([ref('a', START - 1, 'stop')], at, BACKUP)).toBe(true)
+    expect(copyOverdue([ref('c', START - 30 * HOUR, 'scheduled', BACKUP), ref('a', START - 1, 'scheduled'), ref('b', START + 6 * HOUR, 'scheduled')], at, BACKUP)).toBe(true)
+    // An old home snapshot the newest copy is newer than does not count
+    expect(copyOverdue([ref('old', START - 100 * HOUR, 'stop'), ref('c', START + HOUR, 'stop', BACKUP), ref('n', START + 2 * HOUR, 'stop')], at, BACKUP)).toBe(false)
+  })
 })
 
 describe('thirty days of 15-minute cycles', () => {
@@ -204,11 +220,13 @@ describe('thirty days of 15-minute cycles', () => {
     }
     const cycles = (30 * 24 * 3600) / SNAPSHOT_CYCLE_SECONDS
     let overdueSeen = 0
+    let copiesOverdueSeen = 0
     for (let i = 0; i < cycles; i++) {
       w.clock.now = START + i * SNAPSHOT_CYCLE_SECONDS * 1000
       w.set(stateAt(w.clock.now))
       const r = await runSnapshotCycle(w.deps())
       overdueSeen += r.overdue
+      copiesOverdueSeen += r.copiesOverdue
       expect(r.failures).toBe(0)
       for (const n of [always, daily, idle, gone]) {
         const home = w.fake.of(v(n), (s) => s.region === HOME)
@@ -218,7 +236,9 @@ describe('thirty days of 15-minute cycles', () => {
       }
     }
     expect(overdueSeen).toBe(0)
+    expect(copiesOverdueSeen).toBe(0)
     expect(w.metrics.volumesOverdue.get()).toBe(0)
+    expect(w.metrics.copiesOverdue.get()).toBe(0)
     const end = w.clock.now
 
     // Always running: 4 six-hourly snapshots, the newest within 6 h 15 min, 6 h apart; 7 daily copies about a day apart
@@ -344,6 +364,25 @@ describe('a failing provider', () => {
     await runSnapshotCycle(w.deps())
     expect(w.fake.of(v1, (s) => s.reason === 'scheduled' && s.region === HOME).map((s) => s.id)).toEqual(['old5', 'old4', 'old3', 'old2'])
     expect(w.fake.of(v1, (s) => s.region === BACKUP)).toHaveLength(1)
+  })
+
+  test('copies failing for more than 26 h make the volume\'s copy overdue; the next copy clears it', async () => {
+    const w = world()
+    w.set([ws(1, 'stopped', START - HOUR)])
+    w.fake.failures = [{ op: 'copySnapshotToRegion', times: 9999 }]
+    let r = await runSnapshotCycle({ ...w.deps(), sleep: async () => {} })
+    expect([r.taken.stop, r.copied, r.copiesOverdue]).toEqual([1, 0, 0])
+    for (let i = 1; i <= (27 * 3600) / SNAPSHOT_CYCLE_SECONDS; i++) {
+      w.clock.now = START + i * SNAPSHOT_CYCLE_SECONDS * 1000
+      r = await runSnapshotCycle({ ...w.deps(), sleep: async () => {} })
+    }
+    expect(r.copiesOverdue).toBe(1)
+    expect(w.metrics.copiesOverdue.get()).toBe(1)
+    expect(w.metrics.failures.get({ kind: 'volume_copy' })).toBeGreaterThan(100)
+    w.fake.failures = []
+    w.clock.now += SNAPSHOT_CYCLE_SECONDS * 1000
+    r = await runSnapshotCycle(w.deps())
+    expect([r.copied, r.copiesOverdue, w.metrics.copiesOverdue.get()]).toEqual([1, 0, 0])
   })
 
   test('an aborted job takes no further workspace', async () => {

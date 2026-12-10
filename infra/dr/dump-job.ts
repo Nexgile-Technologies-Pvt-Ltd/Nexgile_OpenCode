@@ -23,7 +23,7 @@
  * customer content, and removes its local file whatever happens. Exit 0 when the dump is stored, 1 when it is not,
  * 2 when the settings are wrong (nothing tried). docs/cloud/backups.md "The daily dump" lists the settings.
  */
-import { AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand, S3Client, UploadPartCommand, type CompletedPart } from '@aws-sdk/client-s3'
+import { AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand, GetBucketVersioningCommand, GetObjectLockConfigurationCommand, S3Client, UploadPartCommand, type CompletedPart } from '@aws-sdk/client-s3'
 import { AGGREGATION_TEMPORALITY_CUMULATIVE, encodeMetricsJson, msToNanos, parseKeyValueList, signalEndpoints, type OtlpMetric } from '@nexgile/shared/telemetry/otlp'
 import { SERVICE_NAMES } from '@nexgile/shared/telemetry/log-schema'
 import { SQL } from 'bun'
@@ -49,7 +49,13 @@ export const DUMP_JOB_METRICS = {
   backup_last_success_timestamp: { kind: 'gauge', unit: 's', description: 'When the last backup of this kind was stored, Unix seconds' },
   backup_size_bytes: { kind: 'gauge', unit: 'By', description: 'Size of the last stored backup of this kind' },
   backup_failures_total: { kind: 'sum', unit: '1', description: 'Backups of this kind that failed' },
+  backup_bucket_protected: { kind: 'gauge', unit: '1', description: 'Whether the bucket of this kind of backup keeps versions under Object Lock in compliance mode for the required days (1) or not (0)' },
 } as const
+
+/** The days of compliance-mode Object Lock a dump bucket must keep: 35 in staging and production (OPS-06), 1 locally. */
+export function requiredLockDays(env: DumpJobConfig['env']): number {
+  return env === 'staging' || env === 'production' ? 35 : 1
+}
 
 export interface DumpJobConfig {
   env: (typeof ENVIRONMENTS)[number]
@@ -164,6 +170,8 @@ export interface PgDumpResult {
 export interface BackupStore {
   /** Stores `file` at `key`; on any failure nothing is left in the bucket. Returns the version id when there is one. */
   upload(key: string, file: string, sha256: string): Promise<{ versionId: string | null }>
+  /** The bucket's versioning and default Object Lock (the backup account lets the writer read both settings). */
+  protection?(): Promise<{ versioning: boolean; mode: string | null; days: number }>
 }
 
 export interface DumpJobDeps {
@@ -239,7 +247,20 @@ export async function runDumpJob(config: DumpJobConfig, deps: DumpJobDeps): Prom
     }
     const done = deps.now()
     line('info', `backup dump stored: ${bytes} bytes in ${seconds()} s`, 'backup.dump.done', { kind: DUMP_KIND, key, version_id: versionId, bytes, sha256, seconds: seconds() })
-    await push(config, deps, [gauge('backup_last_success_timestamp', done, Math.floor(done.getTime() / 1000)), gauge('backup_size_bytes', done, bytes)], line)
+    const metrics = [gauge('backup_last_success_timestamp', done, Math.floor(done.getTime() / 1000)), gauge('backup_size_bytes', done, bytes)]
+    // The bucket still protects what it holds: versions kept, compliance-mode Object Lock for the required days. The
+    // page of infra/observability/alerts/backups.yaml fires on a 0; a setting the job cannot read pushes nothing.
+    if (deps.store.protection) {
+      try {
+        const p = await deps.store.protection()
+        const protectedNow = p.versioning && p.mode === 'COMPLIANCE' && p.days >= requiredLockDays(config.env)
+        if (!protectedNow) line('error', `the backup bucket is not protected: versioning ${p.versioning ? 'on' : 'off'}, Object Lock ${p.mode ?? 'off'} for ${p.days} days`, 'backup.bucket.unprotected', { kind: DUMP_KIND, versioning: p.versioning, lock_mode: p.mode, lock_days: p.days })
+        metrics.push(gauge('backup_bucket_protected', done, protectedNow ? 1 : 0))
+      } catch (err) {
+        line('error', `the backup bucket's settings could not be read: ${clean(err instanceof Error ? `${err.name}: ${err.message}` : String(err))}`, 'backup.bucket.unreadable', { kind: DUMP_KIND })
+      }
+    }
+    await push(config, deps, metrics, line)
     return { ok: true, stage: null, key, bytes, seconds: seconds() }
   } finally {
     rmSync(part, { force: true })
@@ -247,7 +268,7 @@ export async function runDumpJob(config: DumpJobConfig, deps: DumpJobDeps): Prom
   }
 }
 
-function gauge(name: 'backup_last_success_timestamp' | 'backup_size_bytes', at: Date, value: number): OtlpMetric {
+function gauge(name: 'backup_last_success_timestamp' | 'backup_size_bytes' | 'backup_bucket_protected', at: Date, value: number): OtlpMetric {
   const m = DUMP_JOB_METRICS[name]
   return { kind: 'gauge', name, description: m.description, unit: m.unit, points: [{ attributes: { kind: DUMP_KIND }, timeUnixNano: msToNanos(at.getTime()), value }] }
 }
@@ -349,6 +370,15 @@ export class S3BackupStore implements BackupStore {
     private readonly partBytes = PART_BYTES,
     private readonly heartbeat?: () => void,
   ) {}
+
+  async protection(): Promise<{ versioning: boolean; mode: string | null; days: number }> {
+    const versioning = await this.client.send(new GetBucketVersioningCommand({ Bucket: this.bucket }))
+    const lock = await this.client.send(new GetObjectLockConfigurationCommand({ Bucket: this.bucket }))
+    const retention = lock.ObjectLockConfiguration?.Rule?.DefaultRetention
+    const enabled = lock.ObjectLockConfiguration?.ObjectLockEnabled === 'Enabled'
+    const days = retention?.Days ?? (retention?.Years ? retention.Years * 365 : 0)
+    return { versioning: versioning.Status === 'Enabled', mode: enabled ? (retention?.Mode ?? null) : null, days: enabled ? days : 0 }
+  }
 
   async upload(key: string, file: string, sha256: string): Promise<{ versionId: string | null }> {
     const size = statSync(file).size

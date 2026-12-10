@@ -318,6 +318,17 @@ data "aws_iam_policy_document" "backups" {
       identifiers = [local.writers[each.key]]
     }
   }
+  # The job checks after each dump that the bucket still keeps versions under
+  # its lock (backup_bucket_protected): two settings, never an object.
+  statement {
+    sid       = "DumpJobReadsTheProtection"
+    actions   = ["s3:GetBucketVersioning", "s3:GetBucketObjectLockConfiguration"]
+    resources = ["arn:${local.partition}:s3:::${each.value}"]
+    principals {
+      type        = "AWS"
+      identifiers = [local.writers[each.key]]
+    }
+  }
   statement {
     sid       = "DumpJobNeverReadsOrDeletes"
     effect    = "Deny"

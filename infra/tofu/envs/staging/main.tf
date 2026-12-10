@@ -360,6 +360,12 @@ module "backup_dump" {
       resources = ["arn:aws:s3:::${local.backup_bucket}/dumps/*"]
     },
     {
+      # After each dump: is the bucket still versioned and locked?
+      sid       = "ReadTheBucketsProtection"
+      actions   = ["s3:GetBucketVersioning", "s3:GetBucketObjectLockConfiguration"]
+      resources = ["arn:aws:s3:::${local.backup_bucket}"]
+    },
+    {
       # A multipart upload under the backup account's key (SSE-KMS).
       sid       = "EncryptDumps"
       actions   = ["kms:GenerateDataKey", "kms:Decrypt"]

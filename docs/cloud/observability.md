@@ -26,7 +26,7 @@ Prometheus names (table below). Alert rules are written in Prometheus rule forma
 | `nexgile-platform-api` | platform-api: the control plane, the specs API, the runner gateway, the MCP endpoint | PLT-01 |
 | `nexgile-runner` | one per workspace (`nexgile.component` `egress-gateway` for its egress gateway process) | RUN-12 |
 | `nexgile-coediting` | SPC-02's co-editing service, if it runs as its own deployable | SPC-02 |
-| `nexgile-backup` | OPS-06's daily database dump job (`infra/dr/dump-job.ts`, a scheduled job of its own image); it pushes OTLP, so its series carry `job="nexgile-backup"` | OPS-06 |
+| `nexgile-backup` | OPS-06's daily database dump job (`infra/dr/dump-job.ts`) and staging's weekly restore drill (`infra/dr/drill.ts`), scheduled jobs of their own image; they push OTLP, so their series carry `job="nexgile-backup"` | OPS-06 |
 
 The names are `SERVICE_NAMES` in `@nexgile/shared/telemetry/log-schema`.
 
@@ -209,8 +209,11 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.backup.failures` | `backup_failures_total` | `kind` (`volume`, `volume_copy`, `volume_prune` from platform-api; `dump` from the dump job, `job="nexgile-backup"`) | on main (OPS-06 M1, the dump job M2) |
 | `nexgile.backup.last_success_timestamp` | `backup_last_success_timestamp` | `kind` (`volume`, `volume_copy` from platform-api; `dump` from the dump job) | on main (OPS-06 M1, the dump job M2) |
 | `nexgile.backup.volumes_overdue` | `backup_volumes_overdue` | none | on main (OPS-06 M1) |
+| `nexgile.backup.copies_overdue` | `backup_copies_overdue` | none (workspaces whose home snapshot older than 26 h no copy in the backup region covers; the ticket `BackupCopiesOverdue`) | on main (OPS-06 M2) |
 | `nexgile.backup.size_bytes` | `backup_size_bytes` | `kind` (`dump`) | on main (OPS-06 M2, the dump job) |
-| `nexgile.dr.restore_seconds` | `dr_restore_seconds` | `kind` | not on main (OPS-06 M3, the drills) |
+| `nexgile.backup.bucket_protected` | `backup_bucket_protected` | `kind` (`dump`; 1 while the bucket keeps versions under a 35-day compliance lock, the page `BackupBucketUnprotected` at 0) | on main (OPS-06 M2, the dump job) |
+| `nexgile.dr.restore_seconds` | `dr_restore_seconds` | `kind` (`pitr`; the ticket `DrRestoreOverTarget` above 2 hours) | on main (OPS-06 M3, the weekly drill in staging) |
+| `nexgile.dr.drill` | `dr_drill_last_success_timestamp`, `dr_drill_failures_total` | `kind` (`pitr`; the tickets `DrDrillOverdue` after 8 days, `DrDrillFailed`) | on main (OPS-06 M3, the weekly drill in staging) |
 | `nexgile.capacity.running_runners` | `capacity_running_runners`, `capacity_max_running_runners` | none (the alert: running at 80 percent of the cap for 15 minutes) | on main (OPS-13) |
 | `nexgile.capacity.rejected` | `capacity_rejected_total` | none | on main (OPS-13) |
 | `nexgile.abuse.signals` | `abuse_signals_total` | `rule`, `action` (the alerts: mining pages, the other rules open a ticket) | on main (OPS-13) |

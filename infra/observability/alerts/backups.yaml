@@ -1,0 +1,99 @@
+# Alerts as code for backups and restore drills (OPS-06 step 11, docs/cloud/backups.md). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and
+# infra/observability/alerts/tests/backups.test.yaml.
+#
+# The dump job (job="nexgile-backup") and the drill's check push their gauges over OTLP once per run, so a rule reads
+# the newest value of the last days (max_over_time) rather than the last sample. platform-api (job
+# "nexgile-platform-api") exports the volume snapshots' metrics on every scrape. An environment without a drill
+# (production, whose drills run from the DR account) has no dr_* series, and the drill rules stay quiet there.
+
+groups:
+  - name: backups
+    rules:
+      - alert: BackupDumpLate
+        expr: |
+          time() - max(max_over_time(backup_last_success_timestamp{job="nexgile-backup",kind="dump"}[3d])) > 26 * 3600
+        for: 15m
+        labels: { severity: ticket, owner: OPS-06, service: nexgile-backup }
+        annotations:
+          title: Daily dump late
+          summary: 'No dump of the platform database has been stored for more than 26 hours.'
+          description: 'The last dump was stored {{ $value | humanizeDuration }} ago. The job runs at 02:00 UTC; point-in-time recovery and snapshots are not affected.'
+          runbook_url: docs/runbooks/backups.md#backupdumplate
+
+      - alert: BackupDumpMissing
+        expr: |
+          (time() - max(max_over_time(backup_last_success_timestamp{job="nexgile-backup",kind="dump"}[3d])) > 50 * 3600)
+          or on() absent_over_time(backup_last_success_timestamp{job="nexgile-backup",kind="dump"}[50h])
+        for: 15m
+        labels: { severity: page, owner: OPS-06, service: nexgile-backup }
+        annotations:
+          title: Daily dump missing for two days
+          summary: 'No dump of the platform database has been stored for more than 50 hours: two runs missed.'
+          description: 'The copy that does not depend on the provider is now two days old or missing. Find why the job does not finish before the next run.'
+          runbook_url: docs/runbooks/backups.md
+
+      - alert: BackupBucketUnprotected
+        expr: |
+          min(last_over_time(backup_bucket_protected{job="nexgile-backup",kind="dump"}[3d])) == 0
+        labels: { severity: page, owner: OPS-06, service: nexgile-backup }
+        annotations:
+          title: Backup bucket unprotected
+          summary: 'The dump bucket no longer keeps versions under Object Lock in compliance mode for 35 days.'
+          description: 'The dump job found versioning or the compliance lock off, or shorter than required, after its last run. A dump stored now could be deleted.'
+          runbook_url: docs/runbooks/backups.md
+
+      - alert: BackupVolumesOverdue
+        expr: |
+          max(backup_volumes_overdue{job="nexgile-platform-api"}) > 0
+        for: 30m
+        labels: { severity: ticket, owner: OPS-06, service: nexgile-platform-api }
+        annotations:
+          title: Workspace volumes without a snapshot
+          summary: 'Running workspaces have had no volume snapshot for 7 hours.'
+          description: '{{ $value | humanize }} running workspaces have no snapshot in 7 hours; their RPO (6 h while running) is missed.'
+          runbook_url: docs/runbooks/backups.md#backupvolumesoverdue
+
+      - alert: BackupCopiesOverdue
+        expr: |
+          max(backup_copies_overdue{job="nexgile-platform-api"}) > 0
+        for: 30m
+        labels: { severity: ticket, owner: OPS-06, service: nexgile-platform-api }
+        annotations:
+          title: Volume copies to the backup region overdue
+          summary: 'Workspaces have a volume snapshot older than 26 hours that no copy in the backup region covers.'
+          description: '{{ $value | humanize }} workspaces miss their daily copy; a region loss now would lose more than a day of their volumes.'
+          runbook_url: docs/runbooks/backups.md#backupcopiesoverdue
+
+      - alert: DrDrillOverdue
+        expr: |
+          time() - max(max_over_time(dr_drill_last_success_timestamp{kind="pitr"}[30d])) > 8 * 86400
+        labels: { severity: ticket, owner: OPS-06, service: nexgile-backup }
+        annotations:
+          title: Restore drill overdue
+          summary: 'The weekly database restore drill has not passed for more than 8 days.'
+          description: 'The last passing drill was {{ $value | humanizeDuration }} ago. Until one passes, nobody knows the restore still works.'
+          runbook_url: docs/runbooks/backups.md#drdrilloverdue
+
+      - alert: DrDrillFailed
+        # Each drill is its own process, so its failure counter is a new series holding 1: the rule compares the
+        # newest failure with the newest pass instead of taking an increase.
+        expr: |
+          max(max_over_time(timestamp(dr_drill_failures_total{kind="pitr"})[8d:5m]))
+            > on() (max(max_over_time(dr_drill_last_success_timestamp{kind="pitr"}[8d])) or on() vector(0))
+        labels: { severity: ticket, owner: OPS-06, service: nexgile-backup }
+        annotations:
+          title: Restore drill failed
+          summary: 'The last database restore drill of the past 8 days failed its checks.'
+          description: 'The copy did not pass verify-db. The dr.drill.failed and dr.drill.check log lines name the check.'
+          runbook_url: docs/runbooks/backups.md#drdrillfailed
+
+      - alert: DrRestoreOverTarget
+        expr: |
+          max(max_over_time(dr_restore_seconds{kind="pitr"}[8d])) > 2 * 3600
+        labels: { severity: ticket, owner: OPS-06, service: nexgile-backup }
+        annotations:
+          title: Restore slower than its target
+          summary: 'The last restore drill took longer than the 2-hour RTO of a bad delete.'
+          description: 'The restore took {{ $value | humanizeDuration }}. The recovery target in docs/cloud/backups.md is not met.'
+          runbook_url: docs/runbooks/backups.md#drrestoreovertarget

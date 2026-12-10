@@ -48,12 +48,14 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [ai-provider-outage.md](ai-provider-outage.md) | OPS-09 | started by people: tasks fail with an AI provider's errors; telling a provider's outage from ours, one person's key | by the case | 2026-12-03 |
 | [api-availability.md](api-availability.md) | OPS-04 | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket | 2026-11-30 |
 | [api-latency.md](api-latency.md) | OPS-04 | `ApiLatencyP95` (page), `ApiLatencyP99` (ticket) | page, ticket | 2026-11-30 |
+| [backups.md](backups.md) | OPS-06 | `BackupDumpMissing`, `BackupBucketUnprotected` (page), `BackupDumpLate`, `BackupVolumesOverdue`, `BackupCopiesOverdue`, `DrDrillOverdue`, `DrDrillFailed`, `DrRestoreOverTarget` (ticket) (OPS-06) | page, ticket | 2026-12-10 |
 | [cannot-connect.md](cannot-connect.md) | PLT-08 | started by people: a person cannot connect to their workspace; the gateway's close codes and metrics (PLT-08) | by the case | 2026-12-03 |
 | [capacity.md](capacity.md) | OPS-13 | `RunnersNearCapacity` (OPS-13) | ticket | 2026-11-30 |
 | [code-index.md](code-index.md) | SAG-07 | `CodeIndexSearchesFailing` (SAG-07); also rebuilding one workspace's index and the switch `specs.code_index` | ticket | 2026-12-02 |
 | [collector-dropping-data.md](collector-dropping-data.md) | OPS-04 | `CollectorDroppingData` | ticket | 2026-11-30 |
 | [comms-templates.md](comms-templates.md) | OPS-09 | started by people: status page and email texts for an incident's start, updates, resolved, planned maintenance and a security notice | n/a | 2026-12-03 |
 | [data-breach.md](data-breach.md) | OPS-07 | started from security-incident.md when personal data may have been exposed: who decides, who is told and by when, the decision log (OPS-07) | at least SEV2 | 2026-12-03 |
+| [dr-drill-log.md](dr-drill-log.md) | OPS-06 | started by people: every restore drill and real restore, with the RPO and RTO achieved (OPS-06) | n/a | 2026-12-10 |
 | [email-delivery.md](email-delivery.md) | PLT-12 | started by people: an email that did not arrive, an outbox backlog, bounces and suppressions (PLT-12) | by the case | 2026-12-03 |
 | [gateway-token.md](gateway-token.md) | HND-05 | `GatewayTokenHandshakeFailuresHigh` (ticket) (HND-05): the desktop app's token connections to cloud workspaces | ticket | 2026-12-10 |
 | [github-app.md](github-app.md) | PLT-05 | started by people: rotating the App's private key, webhook secret and client secret; redelivering lost webhooks (PLT-05) | by the case | 2026-12-03 |
@@ -64,6 +66,11 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [oauth.md](oauth.md) | HND-06 | `OAuthVerifyErrors` (page), `OAuthRegistrationsHigh`, `OAuthRefreshReuseHigh` (ticket) (HND-06); also revoking an OAuth client's grants | page, ticket | 2026-12-02 |
 | [object-storage.md](object-storage.md) | PLT-17 | started by people: `storage.ts check` failures, stuck uploads, quota disputes, restoring an object version (PLT-17) | by the case | 2026-12-03 |
 | [privacy-requests.md](privacy-requests.md) | OPS-07 | `PrivacyDeletionOverdue`, `PrivacyDeletionStepFailing`, `PrivacyExportsFailing` (OPS-07); also requests that arrive by email: deleting an account, "what do you hold about me", content inside an organisation | ticket | 2026-12-02 |
+| [region-failover.md](region-failover.md) | OPS-06 | started by people: bringing an environment back in its backup region after a region loss (OPS-06) | SEV1 | 2026-12-10 |
+| [restore-database.md](restore-database.md) | OPS-06 | started by people: rows deleted or changed by mistake, a corrupted database; point in time or a dump into a new database (OPS-06) | by the case | 2026-12-10 |
+| [restore-object.md](restore-object.md) | OPS-06 | started by people: an object in `objects` deleted or overwritten by mistake, back to its previous version (OPS-06) | by the case | 2026-12-10 |
+| [restore-secrets.md](restore-secrets.md) | OPS-06 | started by people: a platform secret lost, overwritten or leaked, a key scheduled for deletion (OPS-06) | by the case | 2026-12-10 |
+| [restore-workspace.md](restore-workspace.md) | OPS-06 | started by people: a workspace volume lost or corrupted, restored from its snapshot (OPS-06) | by the case | 2026-12-10 |
 | [runner-failed.md](runner-failed.md) | PLT-07 | started by people: a workspace stuck in `failed`; restoring a deleted workspace within its retention time (PLT-07) | by the case | 2026-12-03 |
 | [runner-wake.md](runner-wake.md) | RUN-08 | started by people: a runner that does not wake, scheduled times missed, threads resumed too often (RUN-08) | by the case | 2026-12-03 |
 | [security-incident.md](security-incident.md) | OPS-05 | started from other runbooks (OPS-05) | at least SEV2 | 2026-12-03 |

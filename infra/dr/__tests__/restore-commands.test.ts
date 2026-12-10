@@ -116,6 +116,8 @@ describe('restore-volume.ts', () => {
       { kind: 'volume', id: 'old', takenAt: new Date('2026-11-01T00:00:00Z'), region: 'local' },
       { kind: 'dump', id: '/x.dump', takenAt: new Date('2026-12-01T00:00:00Z'), region: 'local' },
       { kind: 'volume', id: 'newest', takenAt: new Date('2026-11-30T00:00:00Z'), region: 'local' },
+      // A database snapshot (the AWS adapter lists RDS's) is never taken for a volume, however new
+      { kind: 'snapshot', id: 'rds:nexgile-staging-2026-12-02', takenAt: new Date('2026-12-02T00:00:00Z'), region: 'us-east-2' },
     ]
     const { provider } = fakeProvider({ listBackups: async () => backups, restoreVolume: async (s, w) => void restored.push([s, w]) })
     const lines: string[] = []
