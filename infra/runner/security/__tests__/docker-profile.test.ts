@@ -15,6 +15,8 @@ import { DEFAULT_SECCOMP_FILE, dockerHostProblems, dockerRunArgs } from '../dock
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..')
 const BACKENDS = join(REPO, 'packages', 'shared', 'src', 'sandbox', 'backends.ts')
+// What backends.ts imports (since RUN-21), at the path its `../utils/` import names from /probe
+const BUN_START_FLAGS = join(REPO, 'packages', 'shared', 'src', 'utils', 'bun-start-flags.ts')
 const image = process.env.RUNNER_SECURITY_IMAGE ?? ''
 
 function run(args: string[], timeout = 120_000): { code: number; out: string; err: string } {
@@ -43,6 +45,7 @@ function inRunner(command: string[], extra: string[] = []): { code: number; out:
     'docker', 'run', '--rm',
     ...dockerRunArgs({ seccompFile: DEFAULT_SECCOMP_FILE, network }),
     '-v', `${BACKENDS}:/probe/backends.ts:ro`,
+    '-v', `${BUN_START_FLAGS}:/utils/bun-start-flags.ts:ro`,
     // A working folder uid 10001 can enter: a spawn from a folder it cannot open fails with EACCES
     '-w', '/tmp',
     ...extra,
