@@ -206,6 +206,24 @@ groups:
           summary: A runner the platform shows as running has not sent a heartbeat for more than 90 s.
           description: 'The oldest heartbeat is {{ $value | humanizeDuration }} old.'
           runbook_url: docs/runbooks/runner-tickets.md#silent-runner
+      # OPS-11: the runner CA platform-api signs runner certificates with (RUNNER_PROVIDER=kubernetes; 0 while its
+      # files do not load). In its last 30 days new runners' certificates end with it; in its last hour none is issued.
+      - alert: RunnerCaExpiring
+        expr: min(runner_tls_ca_expiry_timestamp_seconds{job="nexgile-platform-api"}) - time() < 45 * 86400
+        labels: { severity: ticket, owner: OPS-11, service: nexgile-platform-api }
+        annotations:
+          title: Runner CA expiring
+          summary: The runner CA expires within 45 days, or its files do not load.
+          description: 'It expires in {{ $value | humanizeDuration }}; rotate it before new runners get shorter certificates.'
+          runbook_url: docs/runbooks/runner-tickets.md#runner-ca-expiring
+      - alert: RunnerCaExpiringSoon
+        expr: min(runner_tls_ca_expiry_timestamp_seconds{job="nexgile-platform-api"}) - time() < 14 * 86400
+        labels: { severity: ticket, owner: OPS-11, service: nexgile-platform-api }
+        annotations:
+          title: Runner CA expiring soon
+          summary: The runner CA expires within 14 days, or its files do not load.
+          description: 'It expires in {{ $value | humanizeDuration }}; once it has, no workspace can start.'
+          runbook_url: docs/runbooks/runner-tickets.md#runner-ca-expiring
 
   - name: runner-network-and-sandbox
     rules:

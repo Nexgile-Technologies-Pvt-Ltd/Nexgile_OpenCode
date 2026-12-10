@@ -8,7 +8,7 @@
  * about a second after `/health` answers), a connection closed before it opened is tried again with a backoff of
  * 100 ms doubling to 1 s, within the same time limit (as PLT-15's `callRunner` does).
  */
-import { readFileSync } from 'node:fs'
+import { caFileReader } from '../runners/tls-ca-file.ts'
 
 export class UpstreamError extends Error {
   constructor(
@@ -49,18 +49,12 @@ export interface UpstreamOptions {
 const RETRY_FIRST_MS = 100
 const RETRY_MAX_MS = 1_000
 
-/** Reads RUNNER_TLS_CA_FILE once (null when unset); throws `tls_ca_unreadable` when it cannot be read. */
+/**
+ * Reads RUNNER_TLS_CA_FILE (null when unset), and again whenever it changes, so a rotated CA is trusted from the next
+ * upstream on without a restart (runners/tls-ca-file.ts); throws `tls_ca_unreadable` when it cannot be read.
+ */
 export function tlsCaReader(file: string | null): () => string | null {
-  let text: string | null | undefined
-  return () => {
-    if (text !== undefined) return text
-    if (!file) return (text = null)
-    try {
-      return (text = readFileSync(file, 'utf8'))
-    } catch {
-      throw new UpstreamError('tls_ca_unreadable', `RUNNER_TLS_CA_FILE cannot be read: ${file}`)
-    }
-  }
+  return caFileReader(file, () => new UpstreamError('tls_ca_unreadable', `RUNNER_TLS_CA_FILE cannot be read: ${file}`))
 }
 
 function openOnce(url: string, o: UpstreamOptions, deadline: number): Promise<Upstream> {

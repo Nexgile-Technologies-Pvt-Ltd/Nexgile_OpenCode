@@ -40,7 +40,12 @@ import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
 import { DockerRunnerProvider } from './providers/docker.ts'
 import { loadDockerRunnerSecurity } from './providers/docker-security.ts'
+import { workspaceGatewayAllowList } from './providers/docker-egress-wiring.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
+import { loadRunnerPodSecurity } from './providers/hosted-security.ts'
+import { HostedRunnerProvider } from './providers/hosted.ts'
+import { KubernetesRunnerHost, loadEgressGatewayModule } from './providers/kubernetes-host.ts'
+import { RunnerCaIssuer } from './providers/runner-ca.ts'
 import type { WorkspaceActivitySource } from './idle.ts'
 import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
@@ -65,7 +70,8 @@ export interface RunnerServicesOptions {
   config: PlatformConfig
   db: Db
   logger: Logger
-  metrics: RunnerMetrics
+  /** The reconciler's, and the runner CA's expiry (kubernetes). */
+  metrics: RunnerMetrics & Pick<HttpMetrics, 'runnerTlsCaExpiry'>
   auditSink: AuditSink
   keys: Pick<KeyServices, 'createWorkspaceKey'>
   now?: () => number
@@ -142,7 +148,7 @@ export interface RunnerServices {
  */
 export const ENSURE_RUNNING_POLL_MS = 500
 
-export function providerFor(config: PlatformConfig, logger?: Logger): RunnerProvider | null {
+export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: Pick<HttpMetrics, 'runnerTlsCaExpiry'>): RunnerProvider | null {
   switch (config.runners.provider) {
     case 'fake':
       return new FakeRunnerProvider({ runnerPlatformUrl: `http://${config.internalHost}:${config.internalPort}` })
@@ -160,6 +166,47 @@ export function providerFor(config: PlatformConfig, logger?: Logger): RunnerProv
       const security = loadDockerRunnerSecurity(d.securityDir)
       return new DockerRunnerProvider({ env: config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, devGitLabCaFile: d.devGitLabCaFile, security, ...(logger ? { logger } : {}) })
     }
+    case 'kubernetes': {
+      // OPS-11 M2: runner pods on the runner hosts' cluster; config.ts checked every setting and the CA files.
+      const k = config.runners.kubernetes
+      if (!k) throw new Error('RUNNER_PROVIDER=kubernetes without its settings (config.ts refuses this)')
+      const host = new KubernetesRunnerHost({
+        api: k.apiUrl ? { url: k.apiUrl, tokenFile: k.apiTokenFile as string, caFile: k.apiCaFile as string } : { inCluster: true },
+        namespace: k.namespace,
+        region: k.region,
+        storageClass: k.storageClass,
+        snapshotClass: k.snapshotClass,
+        service: k.service,
+        clusterDomain: k.clusterDomain,
+        volumeAccessMode: k.volumeAccessMode,
+        userNamespaces: k.userNamespaces,
+        nodeProfiles: k.nodeProfiles,
+        hostPool: k.hostPool,
+        reclaim: k.reclaim,
+        // a node drain or an eviction gives the runner the same time to flush as a stop
+        terminationGraceSeconds: Math.max(1, config.runners.stopGraceSeconds),
+        // RUN-09's gateway pod per sandbox: docker-egress.ts from the folder the runner profile comes from, and the
+        // gateway allow-list the Docker provider's gateways get
+        egress: { module: loadEgressGatewayModule(config.runners.docker.securityDir), allowList: (list) => workspaceGatewayAllowList(config.env, list) },
+        // config.ts refuses the class names runc and crun there; the binding also reads the class's handler
+        sandboxedRuntimeOnly: config.env === 'staging' || config.env === 'production',
+      })
+      const tls = new RunnerCaIssuer({ certFile: k.caCertFile, keyFile: k.caKeyFile })
+      // The RunnerCaExpiring alerts read it (tickets 45 and 14 days ahead); 0 while the files do not load, which they also report.
+      metrics?.runnerTlsCaExpiry.collect(() => Math.floor((tls.expiresAt?.getTime() ?? 0) / 1000))
+      return new HostedRunnerProvider({
+        host,
+        env: config.env,
+        runnerPlatformUrl: k.platformUrl,
+        imageRepository: k.imageRepository,
+        encryptionKeyId: k.volumeKeyId,
+        runtimeClass: config.runners.runtimeClass as string,
+        security: loadRunnerPodSecurity(config.runners.docker.securityDir),
+        tls,
+        runnerDomain: k.runnerDomain,
+        ...(logger ? { logger } : {}),
+      })
+    }
     case null:
       return null
   }
@@ -169,7 +216,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
   const { config, db, logger } = options
   const now = options.now ?? Date.now
   const quota = options.quota ?? settingsRunnerQuota(config.runners)
-  const provider = options.provider !== undefined ? options.provider : providerFor(config, logger)
+  const provider = options.provider !== undefined ? options.provider : providerFor(config, logger, options.metrics)
   const readiness = options.readiness ?? defaultReadinessChecks
   const queue = createJobQueue(db)
   const reconciler = provider

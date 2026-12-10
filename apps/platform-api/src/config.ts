@@ -27,6 +27,8 @@ import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
 import { isKmsKeyId, KMS_KEY_ID_FORMS } from './modules/keys/kms-ids.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
+import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
+import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
 export const DEFAULT_RUNNER_IMAGE = 'nexgile/cloud-runner:dev'
@@ -66,9 +68,36 @@ export const CLOUD_DEFAULTS: Readonly<Record<NexgileCloud, CloudDefaults>> = {
 }
 
 /** Providers the table names that are not built yet, with the issue that builds each (named in startup errors). */
-export const PENDING_PROVIDERS: Readonly<Record<string, string>> = {
-  kubernetes: 'OPS-11 #437',
-}
+export const PENDING_PROVIDERS: Readonly<Record<string, string>> = {}
+
+/**
+ * The `kubernetes` runner provider's own settings (OPS-11 M2). `NEXGILE_CLOUD`'s `kubernetes` default takes effect once
+ * one of them is set; until then the provider stays unset and the startup line shows it as pending (not configured),
+ * so a deployment without runner hosts yet keeps starting. `RUNNER_PROVIDER=kubernetes` asks for it in any case.
+ */
+export const KUBERNETES_RUNNER_SETTINGS = [
+  'RUNNER_K8S_API',
+  'RUNNER_K8S_API_TOKEN_FILE',
+  'RUNNER_K8S_API_CA_FILE',
+  'RUNNER_K8S_NAMESPACE',
+  'RUNNER_K8S_SERVICE',
+  'RUNNER_K8S_CLUSTER_DOMAIN',
+  'RUNNER_K8S_STORAGE_CLASS',
+  'RUNNER_K8S_SNAPSHOT_CLASS',
+  'RUNNER_K8S_VOLUME_ACCESS_MODE',
+  'RUNNER_K8S_RECLAIM',
+  'RUNNER_K8S_REGION',
+  'RUNNER_K8S_VOLUME_KEY_ID',
+  'RUNNER_K8S_PLATFORM_URL',
+  'RUNNER_K8S_IMAGE_REPOSITORY',
+  'RUNNER_K8S_USER_NAMESPACES',
+  'RUNNER_K8S_NODE_PROFILES',
+  'RUNNER_K8S_HOST_POOL',
+  'RUNNER_TLS_CA_KEY_FILE',
+] as const
+
+/** Runtime classes without a sandbox (the node's own kernel): a local cluster only. */
+const UNSANDBOXED_RUNTIME_CLASSES = ['runc', 'crun']
 
 /** A Kubernetes object name (RFC 1123 label): lower-case letters, digits and `-`, at most 63. */
 const K8S_NAME = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/
@@ -369,10 +398,11 @@ export interface BackupsConfig {
 
 /**
  * Runner providers (PLT-07 step 3, docs/cloud/workspaces-and-runners.md). `fake` keeps runners in memory (tests, and
- * development without Docker); `docker` runs them on the local Docker daemon (development and test only); the
- * production providers (OPS-11, D2) add their names here.
+ * development without Docker); `docker` runs them on the local Docker daemon (development and test only);
+ * `kubernetes` (OPS-11 M2, D2) runs them as pods of the runner hosts' cluster through `HostedRunnerProvider`, in
+ * staging and production on EKS, GKE, AKS and OKE, and in development on a local cluster such as kind.
  */
-export const RUNNER_PROVIDERS = ['fake', 'docker'] as const
+export const RUNNER_PROVIDERS = ['fake', 'docker', 'kubernetes'] as const
 export type RunnerProviderKind = (typeof RUNNER_PROVIDERS)[number]
 
 /** The abuse detector (OPS-13 step 6). */
@@ -440,10 +470,13 @@ export interface RunnersConfig {
    */
   runtimeClass: string | null
   /**
-   * A runner provider `NEXGILE_CLOUD` names that is not built yet (`kubernetes` until OPS-11 #437): the provider stays
-   * null, as before PLT-19, and the startup line says what is pending.
+   * A runner provider `NEXGILE_CLOUD` names that is not configured yet (`kubernetes` while none of its settings,
+   * `KUBERNETES_RUNNER_SETTINGS`, is set): the provider stays null, as before PLT-19, and the startup line says what is
+   * pending.
    */
   pendingProvider: string | null
+  /** The `kubernetes` provider's settings; null with any other provider. */
+  kubernetes: KubernetesRunnerConfig | null
   /**
    * RUNNER_EGRESS_PRIVATE_ALLOW: staging only, comma-separated `host:port` of OPS-08's fake model, passed as
    * `NEXGILE_EGRESS_PRIVATE_ALLOW` to the test organisations' runners only (RUN-09 step 3); refused in production.
@@ -451,6 +484,50 @@ export interface RunnersConfig {
   egressPrivateAllow: string[]
   /** The Docker provider's settings (`RUNNER_DOCKER_*`). */
   docker: DockerRunnerConfig
+}
+
+/** The `kubernetes` runner provider (OPS-11 M2, docs/cloud/runner-hosting.md). */
+export interface KubernetesRunnerConfig {
+  /** RUNNER_K8S_API: null for `in-cluster` (the default: the service account platform-api runs as), else an https URL. */
+  apiUrl: string | null
+  /** RUNNER_K8S_API_TOKEN_FILE: with a URL, the bearer token's file (read again when it changes). An absolute path. */
+  apiTokenFile: string | null
+  /** RUNNER_K8S_API_CA_FILE: with a URL, the API server's CA (PEM). An absolute path. */
+  apiCaFile: string | null
+  /** RUNNER_K8S_NAMESPACE: the runners' namespace (runner-hosts' `namespace`); default `nexgile-runners`. */
+  namespace: string
+  /** RUNNER_K8S_SERVICE: the runners' headless Service, each pod's DNS subdomain; default `nexgile-runners`. */
+  service: string
+  /** RUNNER_K8S_CLUSTER_DOMAIN: default `cluster.local`. */
+  clusterDomain: string
+  /** RUNNER_K8S_STORAGE_CLASS: workspace volumes' class (runner-hosts' `volume_storage_class`); default `nexgile-runner-volumes`. */
+  storageClass: string
+  /** RUNNER_K8S_SNAPSHOT_CLASS: their VolumeSnapshotClass; default `nexgile-runner-volumes`. */
+  snapshotClass: string
+  /** RUNNER_K8S_VOLUME_ACCESS_MODE: `ReadWriteOncePod` (default) or `ReadWriteOnce` (a CSI driver without it). */
+  volumeAccessMode: 'ReadWriteOncePod' | 'ReadWriteOnce'
+  /** RUNNER_K8S_RECLAIM: `retain` (default: the classes retain, the provider lets data go on purpose) or `delete`. */
+  reclaim: 'retain' | 'delete'
+  /** RUNNER_K8S_REGION: the cluster's region (snapshots are labelled with it); required in staging and production. */
+  region: string
+  /** RUNNER_K8S_VOLUME_KEY_ID: the key the storage class encrypts with (runner-hosts' `kms_key_id`); required in staging and production. */
+  volumeKeyId: string
+  /** RUNNER_K8S_PLATFORM_URL: platform-api's internal listener as a runner pod reaches it (https in staging and production). */
+  platformUrl: string
+  /** RUNNER_K8S_IMAGE_REPOSITORY: the only repository runner images come from; default RUNNER_IMAGE's repository. */
+  imageRepository: string
+  /** RUNNER_K8S_USER_NAMESPACES: pods get `hostUsers: false`; off by default on the four clouds' microVM runtimes. */
+  userNamespaces: boolean
+  /** RUNNER_K8S_NODE_PROFILES: `runtime-default` (default) or `localhost` (RUN-09's seccomp and AppArmor files on the nodes). */
+  nodeProfiles: 'localhost' | 'runtime-default'
+  /** RUNNER_K8S_HOST_POOL: the runner pool's label and taint, `key=value`; default `nexgile.com/host-pool=runners`; `none` in development and test. */
+  hostPool: { key: string; value: string } | null
+  /** RUNNER_TLS_CA_FILE: the runner CA's certificate (required with this provider). */
+  caCertFile: string
+  /** RUNNER_TLS_CA_KEY_FILE: the runner CA's private key (PEM); platform-api issues each runner's RPC certificate with it. */
+  caKeyFile: string
+  /** `<service>.<namespace>.svc.<cluster domain>`: the DNS suffix of every runner pod's name. */
+  runnerDomain: string
 }
 
 /** The Docker provider (PLT-07 step 4): development and test only. */
@@ -1182,6 +1259,26 @@ const EnvSchema = z.object({
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
+  RUNNER_TLS_CA_KEY_FILE: z.string().max(4096).optional(),
+  RUNNER_K8S_API: z.string().max(2048).optional(),
+  RUNNER_K8S_API_TOKEN_FILE: z.string().max(4096).optional(),
+  RUNNER_K8S_API_CA_FILE: z.string().max(4096).optional(),
+  RUNNER_K8S_NAMESPACE: z.string().max(100).optional(),
+  RUNNER_K8S_SERVICE: z.string().max(100).optional(),
+  RUNNER_K8S_CLUSTER_DOMAIN: z.string().max(253).optional(),
+  RUNNER_K8S_STORAGE_CLASS: z.string().max(253).optional(),
+  RUNNER_K8S_SNAPSHOT_CLASS: z.string().max(253).optional(),
+  RUNNER_K8S_VOLUME_ACCESS_MODE: z.string().max(40).optional(),
+  RUNNER_K8S_RECLAIM: z.string().max(20).optional(),
+  RUNNER_K8S_REGION: z.string().max(64).optional(),
+  RUNNER_K8S_VOLUME_KEY_ID: z.string().max(2048).optional(),
+  RUNNER_K8S_PLATFORM_URL: z.string().max(2048).optional(),
+  RUNNER_K8S_IMAGE_REPOSITORY: z.string().max(512).optional(),
+  RUNNER_K8S_USER_NAMESPACES: z.string().max(10).optional(),
+  RUNNER_K8S_NODE_PROFILES: z.string().max(40).optional(),
+  RUNNER_K8S_HOST_POOL: z.string().max(400).optional(),
+  KUBERNETES_SERVICE_HOST: z.string().max(255).optional(),
+  KUBERNETES_SERVICE_PORT: z.string().max(10).optional(),
   BACKUP_VOLUME_SNAPSHOTS: bool.optional(),
   BACKUP_REGION: z.string().regex(/^[a-z][a-z0-9-]{1,30}[a-z0-9]$/, 'must be a region name: 3 to 32 lower-case letters, digits or hyphens').optional(),
   RUNNER_EGRESS_PRIVATE_ALLOW: z.string().max(2048).optional(),
@@ -1254,7 +1351,7 @@ function parseAbuse(e: z.infer<typeof EnvSchema>, strict: boolean, problems: str
 }
 
 /** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
-function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string, cloudDefaults: Pick<CloudDefaultsApplied, 'pendingRunnerProvider'>): RunnersConfig {
+function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string, cloudDefaults: Pick<CloudDefaultsApplied, 'pendingRunnerProvider' | 'cloud'>): RunnersConfig {
   // a provider NEXGILE_CLOUD names that is not built yet leaves none, in every environment (never another one instead)
   let provider: RunnerProviderKind | null = strict || cloudDefaults.pendingRunnerProvider !== null ? null : e.NEXGILE_ENV === 'test' ? 'fake' : 'docker'
   let runtimeClass: string | null = null
@@ -1281,6 +1378,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   const image = e.RUNNER_IMAGE.trim()
   if (!RUNNER_IMAGE_REFERENCE.test(image)) problems.push('RUNNER_IMAGE: must be an image reference such as nexgile/cloud-runner:dev or registry.example.com/runner@sha256:<digest>')
   else if (strict && provider !== null && !image.includes('@sha256:')) problems.push(`RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) in ${e.NEXGILE_ENV}`)
+  else if (provider === 'kubernetes' && !image.includes('@sha256:')) problems.push('RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) with RUNNER_PROVIDER=kubernetes, which runs images by digest only (on a local cluster, push it to the cluster\'s registry and use its digest)')
 
   let tlsCaFile: string | null = null
   if (e.RUNNER_TLS_CA_FILE !== undefined) {
@@ -1347,6 +1445,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       problems.push(err instanceof Error ? err.message : String(err))
     }
   }
+  const kubernetes = provider === 'kubernetes' ? parseKubernetesRunner(e, strict, problems, cwd, { cloud: cloudDefaults.cloud, image, tlsCaFile, runtimeClass, securityDir }) : null
 
   return {
     provider,
@@ -1365,6 +1464,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     tlsCaFile,
     runtimeClass,
     pendingProvider: cloudDefaults.pendingRunnerProvider,
+    kubernetes,
     egressPrivateAllow,
     docker: {
       network,
@@ -1374,6 +1474,183 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       devGitLabCaFile,
       securityDir,
     },
+  }
+}
+
+/** A file setting: resolved against `cwd`, readable; `check` may refuse its content. */
+function readableFile(name: string, value: string, cwd: string, problems: string[], check?: (text: string) => string | null): string | null {
+  const file = resolvePath(cwd, value.trim())
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    problems.push(`${name}: cannot read ${file}`)
+    return null
+  }
+  const problem = check?.(text) ?? null
+  if (problem) {
+    problems.push(`${name}: ${file} ${problem}`)
+    return null
+  }
+  return file
+}
+
+/** The repository of an image reference (no tag, no digest). */
+function repositoryOf(image: string): string {
+  const noDigest = image.split('@')[0] as string
+  const slash = noDigest.lastIndexOf('/')
+  const colon = noDigest.lastIndexOf(':')
+  return colon > slash ? noDigest.slice(0, colon) : noDigest
+}
+
+const K8S_SUBDOMAIN = /^(?=.{1,253}$)[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/
+const K8S_LABEL_PAIR = /^((?:[a-z0-9]([-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*\/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)=([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)$/
+const IMAGE_REPOSITORY = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]+([._-][a-z0-9]+)*)+$/
+
+/**
+ * The `kubernetes` provider's settings (OPS-11 M2; docs/cloud/runner-hosting.md and platform-api.md). Everything the
+ * binding and `HostedRunnerProvider` would refuse at startup is refused here, with the variable's name.
+ */
+function parseKubernetesRunner(
+  e: z.infer<typeof EnvSchema>,
+  strict: boolean,
+  problems: string[],
+  cwd: string,
+  o: { cloud: NexgileCloud | null; image: string; tlsCaFile: string | null; runtimeClass: string | null; securityDir: string },
+): KubernetesRunnerConfig | null {
+  const before = problems.length
+  const env = e.NEXGILE_ENV
+  const onCloud = o.cloud !== null && o.cloud !== 'local'
+  const name = (setting: string, value: string | undefined, fallback: string, pattern: RegExp, what: string): string => {
+    const v = value?.trim() ?? fallback
+    if (!pattern.test(v)) problems.push(`${setting}: "${v.slice(0, 80)}" is not ${what}`)
+    return v
+  }
+  const required = (setting: string, value: string | undefined, devDefault: string, why: string): string => {
+    const v = value?.trim()
+    if (v) return v
+    if (strict) problems.push(`${setting}: required with RUNNER_PROVIDER=kubernetes in ${env} (${why})`)
+    return devDefault
+  }
+
+  if (o.runtimeClass === null) problems.push('RUNNER_K8S_RUNTIME_CLASS: required with RUNNER_PROVIDER=kubernetes (the sandboxed runtime class of runner pods; NEXGILE_CLOUD fills it on the four clouds)')
+  else if (strict && UNSANDBOXED_RUNTIME_CLASSES.includes(o.runtimeClass)) problems.push(`RUNNER_K8S_RUNTIME_CLASS: ${o.runtimeClass} runs a runner on the node's own kernel and is for a local cluster only, not ${env}; use the cloud's sandboxed class (runner-hosts' runtime_class_name)`)
+
+  let apiUrl: string | null = null
+  let apiTokenFile: string | null = null
+  let apiCaFile: string | null = null
+  const api = e.RUNNER_K8S_API?.trim() ?? 'in-cluster'
+  if (api === 'in-cluster') {
+    if (!e.KUBERNETES_SERVICE_HOST || !e.KUBERNETES_SERVICE_PORT) problems.push("RUNNER_K8S_API: in-cluster needs KUBERNETES_SERVICE_HOST and KUBERNETES_SERVICE_PORT, which Kubernetes sets in every pod; outside a cluster set RUNNER_K8S_API to the API server's https URL")
+    if (e.RUNNER_K8S_API_TOKEN_FILE || e.RUNNER_K8S_API_CA_FILE) problems.push("RUNNER_K8S_API_TOKEN_FILE and RUNNER_K8S_API_CA_FILE: only with RUNNER_K8S_API set to a URL (in-cluster reads the service account's files)")
+  } else {
+    try {
+      const url = new URL(api)
+      if (url.protocol !== 'https:') problems.push('RUNNER_K8S_API: must be in-cluster or an https URL (TLS to the API server is always verified)')
+      else if (url.username || url.password || url.search || url.hash) problems.push('RUNNER_K8S_API: must not contain a user name, password, query or fragment')
+      else apiUrl = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('RUNNER_K8S_API: must be in-cluster or an https URL')
+    }
+    if (!e.RUNNER_K8S_API_TOKEN_FILE) problems.push('RUNNER_K8S_API_TOKEN_FILE: required with RUNNER_K8S_API set to a URL (a file holding the bearer token)')
+    else apiTokenFile = readableFile('RUNNER_K8S_API_TOKEN_FILE', e.RUNNER_K8S_API_TOKEN_FILE, cwd, problems, (t) => (t.trim() ? null : 'is empty'))
+    if (!e.RUNNER_K8S_API_CA_FILE) problems.push("RUNNER_K8S_API_CA_FILE: required with RUNNER_K8S_API set to a URL (the API server's CA, PEM)")
+    else apiCaFile = readableFile('RUNNER_K8S_API_CA_FILE', e.RUNNER_K8S_API_CA_FILE, cwd, problems, (t) => (t.includes('-----BEGIN CERTIFICATE-----') ? null : 'holds no PEM certificate'))
+  }
+
+  const namespace = name('RUNNER_K8S_NAMESPACE', e.RUNNER_K8S_NAMESPACE, 'nexgile-runners', K8S_NAME, 'a namespace name')
+  const service = name('RUNNER_K8S_SERVICE', e.RUNNER_K8S_SERVICE, 'nexgile-runners', K8S_NAME, 'a Service name')
+  const clusterDomain = name('RUNNER_K8S_CLUSTER_DOMAIN', e.RUNNER_K8S_CLUSTER_DOMAIN, 'cluster.local', K8S_SUBDOMAIN, 'a DNS domain')
+  const storageClass = name('RUNNER_K8S_STORAGE_CLASS', e.RUNNER_K8S_STORAGE_CLASS, 'nexgile-runner-volumes', K8S_SUBDOMAIN, 'a StorageClass name')
+  const snapshotClass = name('RUNNER_K8S_SNAPSHOT_CLASS', e.RUNNER_K8S_SNAPSHOT_CLASS, 'nexgile-runner-volumes', K8S_SUBDOMAIN, 'a VolumeSnapshotClass name')
+  const volumeAccessMode = name('RUNNER_K8S_VOLUME_ACCESS_MODE', e.RUNNER_K8S_VOLUME_ACCESS_MODE, 'ReadWriteOncePod', /^(ReadWriteOncePod|ReadWriteOnce)$/, 'ReadWriteOncePod or ReadWriteOnce') as KubernetesRunnerConfig['volumeAccessMode']
+  const reclaim = name('RUNNER_K8S_RECLAIM', e.RUNNER_K8S_RECLAIM, 'retain', /^(retain|delete)$/, 'retain or delete') as KubernetesRunnerConfig['reclaim']
+  const nodeProfiles = name('RUNNER_K8S_NODE_PROFILES', e.RUNNER_K8S_NODE_PROFILES, 'runtime-default', /^(runtime-default|localhost)$/, 'runtime-default or localhost') as KubernetesRunnerConfig['nodeProfiles']
+  const region = required('RUNNER_K8S_REGION', e.RUNNER_K8S_REGION, 'local', "the cluster's region, which snapshots are labelled with")
+  if (!/^[a-z][a-z0-9-]{1,30}[a-z0-9]$/.test(region)) problems.push('RUNNER_K8S_REGION: must be a region name: 3 to 32 lower-case letters, digits or hyphens')
+  const volumeKeyId = required('RUNNER_K8S_VOLUME_KEY_ID', e.RUNNER_K8S_VOLUME_KEY_ID, 'local-unencrypted', "the key runner-hosts' storage class encrypts workspace volumes with, its kms_key_id")
+  if (!/^[\x21-\x7e]{1,2048}$/.test(volumeKeyId)) problems.push('RUNNER_K8S_VOLUME_KEY_ID: must be printable ASCII without spaces')
+  else if (strict && onCloud && o.cloud !== null && !isKmsKeyId(CLOUD_DEFAULTS[o.cloud].keyProvider, volumeKeyId)) {
+    const provider = CLOUD_DEFAULTS[o.cloud].keyProvider
+    problems.push(`RUNNER_K8S_VOLUME_KEY_ID: not a ${provider} key id; it must be ${KMS_KEY_ID_FORMS[provider] ?? "the key service's key id"}`)
+  }
+
+  let userNamespaces = !onCloud
+  if (e.RUNNER_K8S_USER_NAMESPACES !== undefined) {
+    const parsed = bool.safeParse(e.RUNNER_K8S_USER_NAMESPACES.trim())
+    if (parsed.success) userNamespaces = parsed.data
+    else problems.push('RUNNER_K8S_USER_NAMESPACES: must be on or off')
+  }
+
+  let hostPool: KubernetesRunnerConfig['hostPool'] = { key: 'nexgile.com/host-pool', value: 'runners' }
+  if (e.RUNNER_K8S_HOST_POOL !== undefined) {
+    const v = e.RUNNER_K8S_HOST_POOL.trim()
+    const m = K8S_LABEL_PAIR.exec(v)
+    if (v === 'none') {
+      if (strict) problems.push(`RUNNER_K8S_HOST_POOL: none is for development and test only; in ${env} runners run on their own node pool (runner-hosts' host_pool_label)`)
+      hostPool = null
+    } else if (!m) problems.push('RUNNER_K8S_HOST_POOL: must be key=value (a node label and its NoSchedule taint, such as nexgile.com/host-pool=runners) or none')
+    else hostPool = { key: m[1] as string, value: m[5] as string }
+  }
+
+  let platformUrl = ''
+  const rawPlatform = e.RUNNER_K8S_PLATFORM_URL?.trim()
+  if (!rawPlatform) problems.push("RUNNER_K8S_PLATFORM_URL: required with RUNNER_PROVIDER=kubernetes (platform-api's internal listener as a runner pod reaches it, such as https://platform-api.nexgile-platform-api.svc.cluster.local:8081)")
+  else {
+    try {
+      const url = new URL(rawPlatform)
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') problems.push('RUNNER_K8S_PLATFORM_URL: must be an http or https URL')
+      else if (strict && url.protocol !== 'https:') problems.push(`RUNNER_K8S_PLATFORM_URL: must be https in ${env} (the internal listener's TLS, D2)`)
+      else if (url.username || url.password || url.search || url.hash) problems.push('RUNNER_K8S_PLATFORM_URL: must not contain a user name, password, query or fragment')
+      else platformUrl = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('RUNNER_K8S_PLATFORM_URL: not a valid URL')
+    }
+  }
+
+  const imageRepository = e.RUNNER_K8S_IMAGE_REPOSITORY?.trim() || repositoryOf(o.image)
+  if (!IMAGE_REPOSITORY.test(imageRepository)) problems.push(`RUNNER_K8S_IMAGE_REPOSITORY: "${imageRepository.slice(0, 80)}" is not a repository without a tag or digest (registry/path)`)
+  else if (repositoryOf(o.image) !== imageRepository) problems.push('RUNNER_IMAGE: must be an image of RUNNER_K8S_IMAGE_REPOSITORY (the provider runs images of that repository only)')
+
+  let caKeyFile: string | null = null
+  if (o.tlsCaFile === null && e.RUNNER_TLS_CA_FILE === undefined) problems.push("RUNNER_TLS_CA_FILE: required with RUNNER_PROVIDER=kubernetes (the runner CA's certificate, PEM)")
+  if (!e.RUNNER_TLS_CA_KEY_FILE) problems.push("RUNNER_TLS_CA_KEY_FILE: required with RUNNER_PROVIDER=kubernetes (the runner CA's private key, PEM, which issues each runner's RPC certificate)")
+  else caKeyFile = readableFile('RUNNER_TLS_CA_KEY_FILE', e.RUNNER_TLS_CA_KEY_FILE, cwd, problems)
+  if (o.tlsCaFile !== null && caKeyFile !== null) {
+    try {
+      loadRunnerCa(readFileSync(o.tlsCaFile, 'utf8'), readFileSync(caKeyFile, 'utf8'))
+    } catch (err) {
+      problems.push(`RUNNER_TLS_CA_FILE and RUNNER_TLS_CA_KEY_FILE: ${err instanceof Error ? err.message : 'not a usable CA'}`)
+    }
+  }
+  try {
+    loadRunnerPodSecurity(o.securityDir)
+  } catch (err) {
+    problems.push(err instanceof Error ? err.message : String(err))
+  }
+
+  if (problems.length > before || o.tlsCaFile === null || caKeyFile === null) return null
+  return {
+    apiUrl,
+    apiTokenFile,
+    apiCaFile,
+    namespace,
+    service,
+    clusterDomain,
+    storageClass,
+    snapshotClass,
+    volumeAccessMode,
+    reclaim,
+    region,
+    volumeKeyId,
+    platformUrl,
+    imageRepository,
+    userNamespaces,
+    nodeProfiles,
+    hostPool,
+    caCertFile: o.tlsCaFile,
+    caKeyFile,
+    runnerDomain: `${service}.${namespace}.svc.${clusterDomain}`,
   }
 }
 
@@ -2099,7 +2376,9 @@ export function applyCloudDefaults(parsed: z.infer<typeof EnvSchema>, problems: 
     problems.push(`${setting}: ${value}, the default of NEXGILE_CLOUD=${cloud}, is not available yet (${PENDING_PROVIDERS[value] ?? 'a later issue'} adds it); ${hint}`)
   let pendingRunnerProvider: string | null = null
   if (env.RUNNER_PROVIDER === undefined) {
-    if ((RUNNER_PROVIDERS as readonly string[]).includes(d.runnerProvider)) env.RUNNER_PROVIDER = d.runnerProvider
+    // kubernetes needs the runner hosts' settings: until one is set the deployment has none, and the provider waits.
+    const unconfigured = d.runnerProvider === 'kubernetes' && !KUBERNETES_RUNNER_SETTINGS.some((name) => env[name] !== undefined)
+    if ((RUNNER_PROVIDERS as readonly string[]).includes(d.runnerProvider) && !unconfigured) env.RUNNER_PROVIDER = d.runnerProvider
     else pendingRunnerProvider = d.runnerProvider
   }
   if (env.RUNNER_K8S_RUNTIME_CLASS === undefined && d.runtimeClass !== null) env.RUNNER_K8S_RUNTIME_CLASS = d.runtimeClass
@@ -2254,6 +2533,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const mcp = parseMcp(e, problems)
   const notifications = parseNotifications(e, problems)
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
+  if (e.BACKUP_VOLUME_SNAPSHOTS && e.BACKUP_REGION && runners.provider === 'kubernetes') {
+    problems.push("BACKUP_REGION: a cluster's VolumeSnapshots stay in its region, so the kubernetes provider makes no cross-region copies (copying workspace volumes to the backup region is the cloud's own snapshot copy, not built yet); leave BACKUP_REGION unset")
+  }
 
   if (problems.length > 0) throw new ConfigError(problems)
 
@@ -2526,6 +2808,28 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     oauth_extra_redirect_schemes: config.oauth.extraRedirectSchemes,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
+      : {}),
+    ...(config.runners.kubernetes
+      ? {
+          runner_k8s_api: config.runners.kubernetes.apiUrl ?? 'in-cluster',
+          runner_k8s_namespace: config.runners.kubernetes.namespace,
+          runner_k8s_service: config.runners.kubernetes.service,
+          runner_k8s_region: config.runners.kubernetes.region,
+          runner_k8s_storage_class: config.runners.kubernetes.storageClass,
+          runner_k8s_snapshot_class: config.runners.kubernetes.snapshotClass,
+          runner_k8s_volume_access_mode: config.runners.kubernetes.volumeAccessMode,
+          runner_k8s_reclaim: config.runners.kubernetes.reclaim,
+          runner_k8s_user_namespaces: config.runners.kubernetes.userNamespaces,
+          runner_k8s_node_profiles: config.runners.kubernetes.nodeProfiles,
+          // the settings that give runners less than RUN-09's full profile, named so the startup line shows them
+          runner_k8s_weaker_isolation: [
+            ...(config.runners.kubernetes.userNamespaces ? [] : ['user namespaces off (RUNNER_K8S_USER_NAMESPACES)']),
+            ...(config.runners.kubernetes.nodeProfiles === 'localhost' ? [] : ["the runtime's default seccomp and AppArmor profiles, not RUN-09's (RUNNER_K8S_NODE_PROFILES)"]),
+          ],
+          runner_k8s_host_pool: config.runners.kubernetes.hostPool ? `${config.runners.kubernetes.hostPool.key}=${config.runners.kubernetes.hostPool.value}` : 'none',
+          runner_k8s_platform_url: config.runners.kubernetes.platformUrl,
+          runner_k8s_image_repository: config.runners.kubernetes.imageRepository,
+        }
       : {}),
   }
 }

@@ -375,10 +375,14 @@ resource "kubernetes_network_policy_v1" "runners" {
   }
 }
 
-# The egress gateway (RUN-09): in from its workspace's runner only, out to the
-# internet on 80 and 443 except every denied range (the contract's
-# egress_denied_cidrs: link-local and metadata, the platform's subnets, other
-# runners), and the cluster's DNS.
+# The egress gateway (RUN-09): out to the internet on 80 and 443 except every
+# denied range (the contract's egress_denied_cidrs: link-local and metadata, the
+# platform's subnets, other runners), and the cluster's DNS. In: no rule here,
+# so every gateway is closed to ingress. NetworkPolicies add up, so a rule
+# letting runners in here would let every runner into every workspace's
+# gateway; platform-api's kubernetes binding instead creates one policy per
+# workspace (`<claim>-egress`, kubernetes-host.ts) that lets only that
+# workspace's runners reach its gateways on the gateway port.
 resource "kubernetes_network_policy_v1" "gateway" {
   metadata {
     name      = "nexgile-egress-gateway"
@@ -389,18 +393,6 @@ resource "kubernetes_network_policy_v1" "gateway" {
       match_labels = local.gateway_labels
     }
     policy_types = ["Ingress", "Egress"]
-
-    ingress {
-      from {
-        pod_selector {
-          match_labels = local.runner_labels
-        }
-      }
-      ports {
-        protocol = "TCP"
-        port     = var.egress.gateway_port
-      }
-    }
 
     egress {
       to {

@@ -96,7 +96,10 @@ versioning and 35-day rule ([object-storage.md](object-storage.md#the-replica-ch
 platform-api's `backups.volume_snapshots` job (`apps/platform-api/src/backups/volume-snapshots.ts`) runs every 15
 minutes on the worker role, once per period across instances (PLT-02), when `BACKUP_VOLUME_SNAPSHOTS=on`
 ([platform-api.md](platform-api.md)). It goes through OPS-11's `VolumeSnapshots`: the Docker daemon's tar files in
-`infra/.data/snapshots/` with `RUNNER_PROVIDER=docker`, OPS-11's hosted provider in staging and production.
+`infra/.data/snapshots/` with `RUNNER_PROVIDER=docker`, OPS-11's hosted provider in staging and production
+(`RUNNER_PROVIDER=kubernetes`: VolumeSnapshots of the runners' cluster, which stay in its region, so with that provider
+`BACKUP_REGION` is refused and the daily copies wait on the cloud's own snapshot copy;
+[runner-hosting.md](runner-hosting.md#the-kubernetes-binding-ops-11-m2)).
 
 | When | Keep |
 |---|---|

@@ -179,7 +179,7 @@ function bootstrapLogger(env: Record<string, string | undefined>): Logger {
   })
 }
 
-/** The runner provider's volume snapshots (OPS-11): the Docker daemon's for `docker`; none for the fake provider. */
+/** The runner provider's volume snapshots (OPS-11): the Docker daemon's for `docker`; for `kubernetes` the provider itself (`providerSnapshots`); none for the fake provider. */
 export function volumeSnapshotsFor(config: PlatformConfig): VolumeSnapshots | null {
   return config.runners.provider === 'docker' ? new DockerVolumeSnapshots({ helperImage: config.runners.image }) : null
 }
@@ -510,7 +510,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }
     // OPS-06: workspace volume snapshots every 15 minutes, with their copies to the backup region
     if (config.backups.volumeSnapshots) {
-      const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config)
+      // The hosted provider (RUNNER_PROVIDER=kubernetes) takes its own snapshots (VolumeSnapshots of the runners' cluster).
+      const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config) ?? providerSnapshots(deps.runners.provider)
       if (snapshots) registerBackupJobs(registry, { snapshots, backupRegion: config.backups.region, metrics: createBackupMetrics(metrics.registry) })
       else logger.warn('BACKUP_VOLUME_SNAPSHOTS is on, but the runner provider has no volume snapshots: no snapshots are taken', { event: 'backup.snapshot.unavailable', runner_provider: config.runners.provider })
     }

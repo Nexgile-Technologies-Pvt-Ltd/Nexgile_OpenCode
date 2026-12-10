@@ -9,7 +9,7 @@ runners on Docker ([workspaces-and-runners.md](workspaces-and-runners.md)); this
 | Milestone | What | State |
 |---|---|---|
 | M1 | This page, the production adapter on a mock host, `VolumeSnapshots` with its Docker implementation, the `runner-hosts` module contract | Done |
-| M2 | The D2 host binding, `RUNNER_PROVIDER` for staging, the module applied to staging, the network and runtime rules, the staging integration test | In progress: the `aws` folder of `runner-hosts` is written and tested on mocked providers. The `kubernetes` host binding, and applying, wait on the staging account (Aryan, [#378](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378)) and OPS-02 M2 |
+| M2 | The D2 host binding, `RUNNER_PROVIDER` for staging, the module applied to staging, the network and runtime rules, the staging integration test | In progress: the `aws` folder of `runner-hosts` is written and tested on mocked providers, with the provider's Role, ClusterRole and headless Service. The `kubernetes` binding (`RUNNER_PROVIDER=kubernetes`) and the runner CA are built and pass both contract suites against a fake API server ([below](#the-kubernetes-binding-ops-11-m2)); the run on a local kind cluster comes next. Applying waits on the staging account (Aryan, [#378](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378)) and OPS-02 M2 |
 | M3 | Production hosts, autoscaling, the host-loss and quota tests, `docs/runbooks/runner-hosts.md` | Waits on M2 |
 
 ## The boundary is a separate kernel
@@ -62,7 +62,7 @@ a store of small secret files, and sandboxes that mount one volume and the files
   `podSecurityFromProfile` turns `profile.json` into the field set of `pod-security.yaml`, and a weaker profile or a
   hand-loosened value is refused when the provider is built.
 - **TLS for the RPC port:** a certificate per runner instance for `<sandbox>.<runner domain>` from a `RunnerTlsIssuer`
-  (Proposed: a private runner CA kept with the environment's secrets, M2). The bootstrap token and the TLS files are
+  (`RunnerCaIssuer`: the environment's runner CA, [below](#the-runner-ca)). The bootstrap token and the TLS files are
   mounted read-only at `/run/nexgile-bootstrap/`, the runner gets `NEXGILE_RPC_TLS_CERT`, `_KEY`, `_CA` and
   `NEXGILE_RUNNER_CREDENTIAL_FILE` (RUN-01), and `status` reports `wss://<sandbox>.<runner domain>:9100`.
 - **The token leaves the secret store** once the runner is running (`onRunning`) or stopped: its secret is deleted.
@@ -80,11 +80,368 @@ a store of small secret files, and sandboxes that mount one volume and the files
 demand, enforces quotas, and serves a health port for a running sandbox. The adapter passes PLT-07's
 `provider-contract.ts` and `volume-snapshots-contract.ts` on it.
 
-**M2, binding the host:** implement `RunnerHost` for the D2 service in `providers/<service>-host.ts` (a Kubernetes API
-client with the sandboxed RuntimeClass, a projected volume for the two secrets and RUN-09's NetworkPolicy, or the
-microVM service's API), add its name to `RUNNER_PROVIDERS`, build `HostedRunnerProvider` with it in `providerFor`, and
-run both contract suites against staging (`<service>.staging.test.ts`, skipped unless `NEXGILE_STAGING_TESTS=1`).
-platform-api's gateway and `callRunner` then trust the runner CA for `wss://`.
+## The kubernetes binding (OPS-11 M2)
+
+`KubernetesRunnerHost` (`providers/kubernetes-host.ts`) is the `RunnerHost` for D2's managed Kubernetes on every cloud
+(EKS, GKE, AKS, OKE) and for kind on a laptop. `RUNNER_PROVIDER=kubernetes` builds `HostedRunnerProvider` with it and
+`RunnerCaIssuer` in `providerFor` (`modules/runners/index.ts`); its settings are the `RUNNER_K8S_*` variables of
+[platform-api.md](platform-api.md#configuration), checked at startup in `config.ts`. It talks to the Kubernetes REST
+API with `fetch` and nothing else: no client library, no `kubectl`.
+
+- **Connection:** `in-cluster` (platform-api's pod: `KUBERNETES_SERVICE_HOST` and `_PORT`, the service account's token
+  and CA), or an `https` URL with a token file and a CA file. TLS is always verified against that CA, never the
+  system's, and there is no switch to turn it off. The token is read again every minute and after a 401 (projected
+  tokens rotate), and the request is retried once with the new one. Redirects are not followed.
+- **One namespace** (`RUNNER_K8S_NAMESPACE`); the binding never reads or writes another, except the two cluster-scoped
+  kinds of the retain mode below and, in staging and production, its own RuntimeClass, which it reads.
+
+| `RunnerHost` object | Kubernetes object |
+|---|---|
+| Volume | A PersistentVolumeClaim of `RUNNER_K8S_STORAGE_CLASS`, `ReadWriteOncePod` (`RUNNER_K8S_VOLUME_ACCESS_MODE`), `Filesystem`, the size asked in GiB; the key id as the `nexgile.com/encryption-key-id` annotation |
+| Secret files | An Opaque Secret, created or replaced (at most 900 KiB) |
+| Sandbox | A Pod, plus an immutable ConfigMap of the same name holding the request (`sandbox.json`), plus its egress gateway (a pod and a headless Service `<sandbox>-egress`, below). The pods and the Service are owned by the ConfigMap, so deleting the spec collects anything left behind |
+| Snapshot | A VolumeSnapshot (`snapshot.storage.k8s.io/v1`) of `RUNNER_K8S_SNAPSHOT_CLASS`, labelled with its claim; the tags (keys with colons, which labels cannot hold) as a JSON annotation; `createdAt` is the object's creation time |
+| Restore | A new claim whose `dataSource` is the snapshot, at the larger of the size asked and the snapshot's `restoreSize` |
+| Copy to another region | Refused as `invalid`: a cluster's snapshots stay in its region, and `config.ts` refuses `BACKUP_REGION` with this provider. Copying workspace volumes to the backup region needs the cloud's own snapshot copy (an EBS snapshot copy on AWS), which is not built yet: until then a region loss loses workspace volumes |
+
+**Stop and start.** `stopSandbox` deletes the runner pod with the stop's grace time (`RUNNER_STOP_GRACE_SECONDS`, at
+least 1 s), waits until the pod has gone, and only then deletes its gateway pod with the same grace: the gateway
+carries the runner's egress until the runner has stopped, so a push the runner finishes in its grace still gets out (as
+Docker stops a workspace's gateway only when the workspace goes). A runner pod that does not go (its node stopped
+answering) is waited for at most the grace and 10 s (`stopMarginMs`), then the gateway is stopped anyway; the adapter
+gives a stop its call deadline plus the grace. The stop keeps the claim, the spec, the gateway's Service and the
+workspace's egress policy, so `getSandbox` answers `stopped`. `startSandbox` creates the policy and the Service again
+when someone removed them, then whichever pod is missing from the spec, the gateway first; a pod that ended
+(`Succeeded` or `Failed`, or a gateway evicted) is deleted first with a uid precondition, and one still terminating, or
+a create that answers AlreadyExists, is looked at again every 250 ms for 10 s, then `conflict`. A pod of the gateway's
+name that is not this sandbox's gateway (no `nexgile.com/sandbox` label of the sandbox) is a `conflict` at once and is
+never changed. `createSandbox` writes the spec, then the workspace's egress policy, the gateway's Service, the gateway
+pod and the runner pod; when one is refused (quota, admission, access) or is in the way (a `conflict`: a
+NetworkPolicy, Service or pod of that name that is not the binding's), everything it created is removed again, newest
+first, the spec last, so the adapter never reads an unfinished sandbox as a stopped one and removes the bootstrap
+token's and the TLS key's secrets. After a timeout or an outage the spec stays (the objects may exist), and a start
+completes the sandbox. `deleteSandbox` removes the pods, the Service and the spec. Listing merges runner pods, gateway
+pods and specs by label selector (values checked as label values, so a selector cannot be widened), page by page
+(`limit` 500 and `continue`).
+
+**Phases.** No pod but a spec: `stopped`. A pod being deleted: `stopping`. `Pending` and unscheduled: `created` (with
+the scheduler's reason); `Pending` on a node: `starting`, or `failed` for `ErrImagePull`, `ImagePullBackOff`,
+`InvalidImageName`, `ErrImageNeverPull`, `CreateContainerConfigError`, `CreateContainerError`, `RunContainerError` and
+`CrashLoopBackOff`. `Running`: `running` once the pod and the
+runner container are Ready (the readiness probe is `GET /health` on the health port) and the pod has an address, which
+is the health address. `Succeeded`: `stopped` with the exit code. `Failed` and `Unknown`: `failed` with the reason
+(`OOMKilled`, `Evicted`, ...). A runner that is up counts as `running` only once its gateway pod is Ready too
+(`starting` with `egress-gateway.Starting` until then); with its gateway gone or failed for good (an image or
+config error, `CrashLoopBackOff`, an eviction) it is `failed` with `egress-gateway.<reason>`, and PLT-07 replaces
+the instance.
+
+**The pod's DNS name** is `<sandbox>.<service>.<namespace>.svc.<cluster domain>`: `hostname` is the sandbox's name and
+`subdomain` the headless Service `RUNNER_K8S_SERVICE` (runner-hosts creates it with `publishNotReadyAddresses`). The
+adapter's `dnsName`, the name in the runner's certificate, must be exactly that; anything else is refused.
+
+**The pod.** Every runner pod gets RUN-09's `RunnerPodSecurity` (from `profile.json` in `RUNNER_DOCKER_SECURITY_DIR`)
+as pod fields, the same set as `pod-security.yaml`, checked again before each create:
+
+| Field | Value |
+|---|---|
+| Runtime | `runtimeClassName` (`RUNNER_K8S_RUNTIME_CLASS`; in staging and production `config.ts` refuses the names `runc` and `crun`, and the binding reads the class before its first create or start and refuses, as `invalid`, a class whose handler is `runc`, `crun` or `youki`, which run the pod on the node's own kernel whatever the class is called; a class found sandboxed is not read again, a missing or refused one is read again next time), `restartPolicy: Never`, the image by digest from `RUNNER_K8S_IMAGE_REPOSITORY` only, `imagePullPolicy: IfNotPresent` |
+| Identity | uid and gid 10001, `runAsNonRoot`, `fsGroup` 10001 (`OnRootMismatch`), every capability dropped, `allowPrivilegeEscalation: false`, `privileged: false`, a read-only root |
+| Kernel interfaces | `hostUsers: false` and `procMount: Unmasked` with `RUNNER_K8S_USER_NAMESPACES=on` (bubblewrap needs both on a shared kernel; the microVM classes refuse `hostUsers: false` and give each pod its own guest kernel); seccomp `RuntimeDefault`, or RUN-09's `Localhost` seccomp and AppArmor profiles with `RUNNER_K8S_NODE_PROFILES=localhost` |
+| Cluster access | `automountServiceAccountToken: false`, `enableServiceLinks: false`, no host network, PID or IPC, `dnsPolicy: ClusterFirst` |
+| Placement | `nodeSelector` and a `NoSchedule` toleration of `RUNNER_K8S_HOST_POOL` (runner-hosts' `host_pool_label`) |
+| Limits | PLT-07's resource class: requests equal to limits for CPU, memory and 1 GiB of ephemeral storage. Kubernetes has no per-pod PID field: the limit is the kubelet's `podPidsLimit` on the runner nodes, or the guest kernel's in a microVM; the asked limit is recorded as the `nexgile.com/pids-limit` annotation |
+| Volumes | RUN-09's tmpfs folders as memory-backed `emptyDir`s with a size limit, the claim at `/data`, and the named secrets as one read-only projected volume (mode 0440) at `/run/nexgile-bootstrap/`, each source optional so a start after the token's deletion still mounts. `NODE_EXTRA_CA_CERTS` points at the mounted CA bundle |
+
+**The egress gateway.** As PLT-07's Docker provider puts each runner behind its own RUN-09 gateway, the binding gives
+every sandbox one, from the same code: platform-api loads `infra/runner/security/docker-egress.ts` from
+`RUNNER_DOCKER_SECURITY_DIR` at startup (`loadEgressGatewayModule`; a folder without it stops the start) and takes the
+gateway's command, port and variables from it rather than copying them.
+
+| Object | What it is |
+|---|---|
+| Gateway pod `<sandbox>-egress` | The runner's image in gateway mode (`bun run --no-install /app/apps/cloud-runner/src/egress-gateway.ts`, port 3128) with docker-egress.ts's `gatewayEnv`: the runner's `NEXGILE_ENV` (required: a gateway without it would run as development) and `NEXGILE_EGRESS_PRIVATE_ALLOW`, the workspace id, and the allow-list docker-egress-wiring.ts's `workspaceGatewayAllowList` makes of the runner's `NEXGILE_EGRESS_ALLOWED_DOMAINS` (the same as Docker's). The runner's runtime class, user namespace and node pool; uid 10001, a read-only root, no capability, `RuntimeDefault` seccomp, no service account token; 1 CPU, 256 MiB, a 16 MiB memory `/tmp` (Docker's `GATEWAY_RUN_ARGS`); `restartPolicy: Always`, Ready once it accepts connections |
+| Headless Service `<sandbox>-egress` | Selects that gateway pod only and gives it a stable name, `<sandbox>-egress.<namespace>.svc.<cluster domain>` (`publishNotReadyAddresses`) |
+| The runner pod's variables | docker-egress.ts's `runnerProxyEnv` for that name: `HTTPS_PROXY`, `HTTP_PROXY` and their lower-case forms name its own gateway and no other. `NO_PROXY` holds the host names of `NEXGILE_PLATFORM_URL`, `NEXGILE_RUNNER_JWKS_URL` and `NEXGILE_RUNNER_OTLP_ENDPOINT`, which the runner reaches directly (the gateway refuses private addresses). A request that sets any of these variables itself is refused |
+| NetworkPolicy `<claim>-egress` | One per workspace, owned by the workspace's claim (it goes with the volume): the gateway pods labelled with the claim (`nexgile.com/volume`) take connections on port 3128 only from runner pods labelled with the same claim. The binding sets that label on every pod itself, so no adapter label widens the policy |
+
+runner-hosts' own gateway NetworkPolicy has no ingress rule (all ingress is denied) and keeps the gateway's egress
+rules: NetworkPolicies add up, so a static "from every runner" rule would let any runner into any workspace's gateway.
+A sandbox name has at most 56 characters and does not end in `-egress`, so the gateway's names stay valid and
+distinct.
+
+**Retain mode.** runner-hosts' storage class has `reclaimPolicy: Retain` and its snapshot class `deletionPolicy:
+Retain`, so deleting a claim or a VolumeSnapshot object never deletes the data. With `RUNNER_K8S_RECLAIM=retain` the
+binding, just before it deletes a volume or a snapshot on purpose, sets the bound PersistentVolume's reclaim policy (or
+the VolumeSnapshotContent's deletion policy) to `Delete` with a JSON patch whose `test` pins the claim's (or
+snapshot's) uid, so it never releases a disk that is bound to something else, and nothing is orphaned. A volume still
+used by a runner pod or a sandbox spec is refused (`conflict`; a gateway pod still stopping after its sandbox has gone
+does not count, as it never mounts the claim), and a snapshot still being taken is refused (`unavailable`).
+
+**Errors.** Each API answer maps to a `RunnerHostError` code:
+
+| Answer | Code |
+|---|---|
+| 404 with a `NotFound` Status | `not_found` (a 404 without one, an API the cluster does not serve such as missing snapshot CRDs, is `unavailable`) |
+| 409 | `conflict` |
+| 403 `exceeded quota` | `quota` |
+| 403 from admission (PodSecurity, LimitRange, a webhook) | `invalid` |
+| Other 401 and 403 (RBAC, and runner-hosts' admission policy, which answers `Forbidden`) | `unauthorized` |
+| 400 and 422 | `invalid` |
+| 410, 429, 5xx, network errors | `unavailable` |
+| The caller's deadline | `timeout` |
+
+A message carries the operation, the object's name, the HTTP status, the API's reason and its causes' fields; quoted
+values in the API's message are dropped unless they look like object names, and the rest goes through
+`redactSecretsInText`, so a token, a secret's content or an environment value never reaches an error or a log.
+
+### The runner CA
+
+`RunnerCaIssuer` (`providers/runner-ca.ts`) issues each runner instance's RPC certificate from the environment's
+runner CA: `RUNNER_TLS_CA_FILE` (which platform-api's `callRunner` and gateway trust) and `RUNNER_TLS_CA_KEY_FILE`. A
+leaf has a new ECDSA P-256 key, the pod's DNS name as its only SAN (and the first label as CN), `serverAuth` only,
+`CA:FALSE`, `digitalSignature` only, a random 127-bit serial, and is valid from five minutes ago (clock skew) for
+`certificateHours` (720 by default), never beyond the CA's expiry. It is built with a small DER writer (`der.ts`),
+signed with `node:crypto`, and parsed back with `X509Certificate` and checked against the CA and the name before it
+is handed out. The CA may be ECDSA P-256 or P-384 or RSA of 2048 bits or more, self-signed or an intermediate (the
+leaf then carries the intermediate). Startup, and every later read of the files, refuses a key that matches no
+certificate of the file, a certificate without `CA:TRUE` or without `keyCertSign`, and one that has expired or is not
+valid yet. The files are read again when they change (their size, modification time or inode), so a rotated pair
+takes effect without a restart: during a rotation `RUNNER_TLS_CA_FILE` holds the new and the old certificate and the
+key is the new one. platform-api's clients of runners, `callRunner` and the gateway's upstream (`tls-ca-file.ts`),
+read `RUNNER_TLS_CA_FILE` again on the same change, so runners whose certificates either CA signed are trusted from
+the next connection on, and the old CA's runners only until its certificate leaves the file. A broken pair refuses
+issuing (`invalid`) and leaves running runners alone.
+
+A leaf never outlives the CA: when the CA expires sooner than `certificateHours` from now, the leaf ends when the CA
+does, and in the CA's last hour (`MIN_LEAF_HOURS`) no leaf is issued and every create is refused. So the CA must be
+rotated before it expires: platform-api exports its expiry as `runner_tls_ca_expiry_timestamp_seconds` (0 while the
+files do not load), and `RunnerCaExpiring` (45 days ahead) and `RunnerCaExpiringSoon` (14 days ahead) in
+`infra/observability/alerts/runners.yaml` open tickets ([runbook](../runbooks/runner-tickets.md#runner-ca-expiring)).
+
+### Cluster access
+
+runner-hosts' `aws` folder (`platform-access.tf`) grants platform-api's service account (`platform-api` in
+`nexgile-platform-api`) exactly what the binding calls, and creates the headless Service:
+
+| Scope | Resources | Verbs |
+|---|---|---|
+| Role in the runners' namespace | `pods`, `configmaps` | `get`, `list`, `create`, `delete` |
+| | `secrets` | `create`, `update`, `delete` (never read back) |
+| | `persistentvolumeclaims` | `get`, `create`, `delete` |
+| | `volumesnapshots.snapshot.storage.k8s.io` | `get`, `list`, `create`, `delete` |
+| | `services` (the gateways') | `get`, `create`, `delete` |
+| | `networkpolicies.networking.k8s.io` (the workspaces' egress policies) | `get`, `create`, `update` |
+| ClusterRole (retain mode only) | `persistentvolumes`, `volumesnapshotcontents.snapshot.storage.k8s.io` | `get`, `patch` |
+| ClusterRole | `runtimeclasses.node.k8s.io`, only the runners' class (`resourceNames`) | `get` |
+
+No `watch`, `patch` in the namespace, `exec` or `logs`. The cluster needs the snapshot CRDs and controller (EKS Auto
+Mode installs them).
+
+RBAC cannot limit the cluster-scoped `patch` to the runners' namespace, or `create` and `update` of NetworkPolicies
+to the binding's shape, so a ValidatingAdmissionPolicy, `nexgile-runner-provider`
+(`runner-provider-policy.yaml.tftpl`, CEL, `failurePolicy: Fail`, bound with `Deny`), narrows every request of
+platform-api's service account on those kinds:
+
+- a PersistentVolume or VolumeSnapshotContent may only be updated, only while it is bound to an object in the runners'
+  namespace (`claimRef.namespace`, `volumeSnapshotRef.namespace`), and only by setting
+  `persistentVolumeReclaimPolicy` (or `deletionPolicy`) to `Delete`, nothing else of it changed;
+- a NetworkPolicy may only be the binding's `<claim>-egress` shape: in the runners' namespace, named after the claim
+  that solely owns it, with the binding's labels and exactly the spec `egressPolicyManifest` makes (the gateway port
+  included);
+- runner-hosts' own policies `nexgile-runner` and `nexgile-egress-gateway` are never created, updated or deleted by
+  it, and no NetworkPolicy is deleted (a workspace's goes with its claim, by the garbage collector).
+
+A refusal answers 403 `Forbidden` (not 422, which the binding would read as an object that changed), so the binding
+reports it as `unauthorized`. The policy needs Kubernetes 1.30 or later (`admissionregistration.k8s.io/v1`); the role
+bindings are created after it, so there is no moment with the access and without the policy.
+
+### On a local cluster (kind)
+
+Everything a kind cluster needs to run the binding: Kubernetes 1.33 or later (user namespaces), Linux 6.3 or later on
+the machine (idmapped tmpfs mounts), a local registry (the binding runs images by digest only, which a `kind load`ed
+image does not have), the CSI host path driver for `ReadWriteOncePod` claims and snapshots, and the objects below.
+platform-api runs in the cluster for the whole flow (runner pods' names and addresses resolve only there); the binding
+alone also works from the laptop with `RUNNER_K8S_API` set to kind's API URL.
+
+1. The cluster, with the local registry wired into containerd as in kind's
+   [local registry guide](https://kind.sigs.k8s.io/docs/user/local-registry/) (`localhost:5001`), and a worker that
+   carries the host pool's label (no taint, so the CSI driver and platform-api run there too). kind's own network
+   plugin is replaced by Calico, with which the NetworkPolicies below were checked (Calico 3.33's `calico.yaml`,
+   whose default pool is `192.168.0.0/16`). Node image v1.37.0 has neither `UserNamespacesSupport` nor
+   `ProcMountType` any more (both always on); older images need them as `featureGates`. On a machine with cgroup v1,
+   kubelet 1.37 also needs `failCgroupV1: false`, and where containers lack `CAP_SYS_RESOURCE` containerd needs
+   `restrict_oom_score_adj = true` (`[plugins."io.containerd.cri.v1.runtime"]`):
+
+   ```yaml
+   kind: Cluster
+   apiVersion: kind.x-k8s.io/v1alpha4
+   networking:
+     disableDefaultCNI: true
+     podSubnet: 192.168.0.0/16
+   containerdConfigPatches:
+     - |-
+       [plugins."io.containerd.grpc.v1.cri".registry]
+         config_path = "/etc/containerd/certs.d"
+   kubeadmConfigPatches:
+     - |
+       kind: KubeletConfiguration
+       podPidsLimit: 4096
+   nodes:
+     - role: control-plane
+     - role: worker
+       labels:
+         nexgile.com/host-pool: runners
+   ```
+
+   Then `kubectl apply -f calico.yaml` (Calico 3.33.0's `manifests/calico.yaml`; its images are on quay.io).
+
+2. Volume snapshots and a CSI driver: the snapshot CRDs and controller of
+   [external-snapshotter](https://github.com/kubernetes-csi/external-snapshotter) (`client/config/crd` and
+   `deploy/kubernetes/snapshot-controller`), then [csi-driver-host-path](https://github.com/kubernetes-csi/csi-driver-host-path)
+   (`deploy/kubernetes-latest/deploy.sh`).
+
+3. The objects runner-hosts creates on a cloud, for kind:
+
+   ```yaml
+   apiVersion: v1
+   kind: Namespace
+   metadata:
+     name: nexgile-runners
+     labels:
+       pod-security.kubernetes.io/enforce: restricted
+       app.kubernetes.io/part-of: nexgile-cloud
+   ---
+   apiVersion: node.k8s.io/v1
+   kind: RuntimeClass
+   metadata:
+     name: runc
+   handler: runc
+   ---
+   apiVersion: storage.k8s.io/v1
+   kind: StorageClass
+   metadata:
+     name: nexgile-runner-volumes
+   provisioner: hostpath.csi.k8s.io
+   reclaimPolicy: Retain
+   volumeBindingMode: WaitForFirstConsumer
+   allowVolumeExpansion: true
+   ---
+   apiVersion: snapshot.storage.k8s.io/v1
+   kind: VolumeSnapshotClass
+   metadata:
+     name: nexgile-runner-volumes
+   driver: hostpath.csi.k8s.io
+   deletionPolicy: Retain
+   ---
+   apiVersion: v1
+   kind: Service
+   metadata:
+     name: nexgile-runners
+     namespace: nexgile-runners
+   spec:
+     clusterIP: None
+     publishNotReadyAddresses: true
+     selector:
+       app.kubernetes.io/name: nexgile-runner
+     ports:
+       - { name: rpc, port: 9100, targetPort: rpc, protocol: TCP }
+       - { name: health, port: 9101, targetPort: health, protocol: TCP }
+   ---
+   apiVersion: v1
+   kind: Namespace
+   metadata:
+     name: nexgile-platform-api
+   ---
+   apiVersion: v1
+   kind: ServiceAccount
+   metadata:
+     name: platform-api
+     namespace: nexgile-platform-api
+   ---
+   apiVersion: rbac.authorization.k8s.io/v1
+   kind: Role
+   metadata:
+     name: nexgile-runner-provider
+     namespace: nexgile-runners
+   rules:
+     - { apiGroups: [""], resources: [pods, configmaps], verbs: [get, list, create, delete] }
+     - { apiGroups: [""], resources: [secrets], verbs: [create, update, delete] }
+     - { apiGroups: [""], resources: [persistentvolumeclaims], verbs: [get, create, delete] }
+     - { apiGroups: [snapshot.storage.k8s.io], resources: [volumesnapshots], verbs: [get, list, create, delete] }
+     - { apiGroups: [""], resources: [services], verbs: [get, create, delete] }
+     - { apiGroups: [networking.k8s.io], resources: [networkpolicies], verbs: [get, create, update] }
+   ---
+   apiVersion: rbac.authorization.k8s.io/v1
+   kind: RoleBinding
+   metadata:
+     name: nexgile-runner-provider
+     namespace: nexgile-runners
+   roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: nexgile-runner-provider }
+   subjects:
+     - { kind: ServiceAccount, name: platform-api, namespace: nexgile-platform-api }
+   ---
+   apiVersion: rbac.authorization.k8s.io/v1
+   kind: ClusterRole
+   metadata:
+     name: nexgile-runner-volume-reclaim
+   rules:
+     - { apiGroups: [""], resources: [persistentvolumes], verbs: [get, patch] }
+     - { apiGroups: [snapshot.storage.k8s.io], resources: [volumesnapshotcontents], verbs: [get, patch] }
+   ---
+   apiVersion: rbac.authorization.k8s.io/v1
+   kind: ClusterRoleBinding
+   metadata:
+     name: nexgile-runner-volume-reclaim
+   roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: nexgile-runner-volume-reclaim }
+   subjects:
+     - { kind: ServiceAccount, name: platform-api, namespace: nexgile-platform-api }
+   ```
+
+4. A runner CA, kept out of the repository, mounted into platform-api's pod as a Secret:
+
+   ```sh
+   openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out ca-key.pem
+   openssl req -x509 -new -key ca-key.pem -sha256 -days 365 -subj "/O=Nexgile/CN=Nexgile runner CA (kind)" \
+     -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" -out ca.pem
+   ```
+
+5. platform-api's settings (`NEXGILE_ENV=development`): `RUNNER_PROVIDER=kubernetes`,
+   `RUNNER_IMAGE=localhost:5001/nexgile/cloud-runner@sha256:<digest>` (pushed to the local registry),
+   `RUNNER_K8S_RUNTIME_CLASS=runc`,
+   `RUNNER_K8S_PLATFORM_URL=http://platform-api.nexgile-platform-api.svc.cluster.local:<PLATFORM_INTERNAL_PORT>`,
+   `RUNNER_TLS_CA_FILE` and `RUNNER_TLS_CA_KEY_FILE` (the mounted files). Everything else has a default that fits the
+   objects above (in-cluster, namespace and Service `nexgile-runners`, classes `nexgile-runner-volumes`, retain, user
+   namespaces on, the host pool label, region `local`). From the laptop instead: `RUNNER_K8S_API=https://127.0.0.1:<port>`
+   (kind's API server), `RUNNER_K8S_API_TOKEN_FILE` holding `kubectl -n nexgile-platform-api create token platform-api`,
+   and `RUNNER_K8S_API_CA_FILE` holding the kubeconfig's `certificate-authority-data`, decoded.
+
+The objects above leave out runner-hosts' two NetworkPolicies (`nexgile-runner` and `nexgile-egress-gateway` in
+`main.tf`): apply them too, with kind's pod and service ranges and `169.254.0.0/16` as the gateway's denied ranges.
+They also leave out the admission policy of [Cluster access](#cluster-access); `scripts/__tests__/runner-provider-policy.test.ts`
+renders it and, with `NEXGILE_K8S_TESTS=1` and `kubectl` pointing at a scratch kind cluster, applies it with the Role
+and ClusterRoles above and checks each refusal and admission as platform-api's service account (its 39 cluster cases
+passed on node image v1.37.0, 11 December 2026). With `NEXGILE_ENV=development` the binding does not read its RuntimeClass, so
+kind needs no ClusterRole for it.
+
+**Runner pods with user namespaces are refused.** Checked on kind (node image v1.37.0, Calico 3.33.0, 10 December
+2026): Kubernetes' `restricted` Pod Security level refuses `procMount: Unmasked` at every version, also with
+`hostUsers: false` (server dry runs of `restricted:v1.29` to `restricted:latest` all refuse it; `baseline` admits the
+pair from `v1.35`). So with `RUNNER_K8S_USER_NAMESPACES=on` the binding's create fails as `invalid` with "violates
+PodSecurity restricted:latest: procMount" in runner-hosts' `restricted` namespace, and removes what it made (the
+gateway pod and Service, the spec, the adapter's secrets; the claim and its egress policy stay). The node itself
+runs the pair: a pod in a scratch `baseline` namespace got its own user namespace (`0 1173684224 65536`) and a
+`/proc` without masked paths. On that cluster the egress gateway pods ran, and a pod with a runner's labels and
+proxy variables reached its own gateway, the platform's internal port, the collector and DNS, and nothing else
+(not another workspace's gateway or runner, the outside address, `169.254.169.254` or the platform's other port);
+through its gateway an allowed name answered and another name got the gateway's 403. How runner pods with user
+namespaces are admitted is open (below); the namespace is not loosened.
+
+**Still to do in M2:** a way to admit runner pods with user namespaces (`procMount: Unmasked`) under runner-hosts'
+namespace policy, then the kind run of both contract suites through this binding, then staging
+(`kubernetes.staging.test.ts`, skipped unless `NEXGILE_STAGING_TESTS=1`); the same Role, ClusterRole and Service in
+runner-hosts' `gcp`, `azure` and `oci` folders when they land; and copies of workspace volumes to the backup region
+through the cloud's own snapshot copy (OPS-06's daily copies; `BACKUP_REGION` is refused with this provider until
+then).
 
 ## Volumes and snapshots
 
@@ -144,4 +501,9 @@ many hosts in use. M3 exposes
 | RUN-09's profile and pod-security.yaml field by field, and weaker profiles refused | `providers/hosted-security.test.ts` |
 | `DockerVolumeSnapshots` on a real daemon: the snapshot contract, owners and modes, links, hostile archives | `providers/docker-snapshots.test.ts` (skips without Docker or the helper image) |
 | The `runner-hosts` and network contracts, the composition | `tofu test` in `infra/tofu`, `scripts/__tests__/tofu-modules.test.ts` |
-| The AWS node pool, its security group, NetworkPolicy and storage class on mocked providers | `infra/tofu/modules/runner-hosts/aws/tests/aws.tftest.hcl` |
+| The AWS node pool, its security group, NetworkPolicies (the gateways' without an ingress rule) and storage class, the provider's Role, ClusterRoles (the RuntimeClass one limited to its class), admission policy and headless Service on mocked providers | `infra/tofu/modules/runner-hosts/aws/tests/aws.tftest.hcl` |
+| The admission policy: rendered as tofu renders it, the gateway port the same as docker-egress.ts's; with `NEXGILE_K8S_TESTS=1` on a kind cluster, every refusal and admission of PersistentVolumes, VolumeSnapshotContents and NetworkPolicies as platform-api's service account, also with a ClusterRole that grants more | `scripts/__tests__/runner-provider-policy.test.ts` |
+| The kubernetes binding on a fake API server over TLS (`providers/kubernetes-fake-api.ts`: scheduling, readiness, admission, quotas, uid preconditions, PVC protection, snapshots, garbage collection, token rotation, Services, NetworkPolicies, `resourceVersion` conflicts): both contract suites through `HostedRunnerProvider`, a full lifecycle, crashes, the error table, no secret in any error, selector escaping, pagination, retain mode, the pod manifest against `RunnerPodSecurity` and `pod-security.yaml`, and the egress gateway: names, labels and owners for two workspaces, the per-workspace policy (shared by a workspace's sandboxes, collected with its claim, a stale one replaced, a foreign one left alone), the gateway pod against docker-egress.ts's `GATEWAY_RUN_ARGS`, each runner's proxy variables naming only its own gateway, stop and start order (the gateway stopped only once the runner pod has gone, or after the grace and the margin), a crashed, evicted or deleted gateway, the rollback of each refused object and of a conflict (through the adapter: no spec and no secret left), a foreign pod of the gateway's name, starts that pause rather than loop, and the RuntimeClass check (read once, `runc`, `crun` and `youki` refused before anything is written, a missing class, no access, a start) | `providers/kubernetes-host.test.ts` |
+| `RUNNER_TLS_CA_FILE` read again after a rotation by `callRunner` and the gateway's upstream: the old CA's runner, both while the file holds both, the new one only after | `modules/runners/call-runner.test.ts`, `modules/gateway/upstream.test.ts` |
+| The runner CA: DER vectors, leaves read back by `X509Certificate` and checked with `openssl verify -x509_strict -purpose sslserver`, P-256, P-384, RSA, an OpenSSL-made CA, an intermediate, rotation, a leaf capped at the CA's expiry and none in its last hour, and each refusal | `providers/runner-ca.test.ts` |
+| The `kubernetes` settings: defaults, each refusal, the CA pair, staging and production, the cloud default waiting for its settings | `apps/platform-api/src/config.test.ts` ("kubernetes runner settings") |

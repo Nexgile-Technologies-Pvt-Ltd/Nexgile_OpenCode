@@ -309,6 +309,8 @@ export interface HttpMetrics {
   runnerGitHubWakes: Counter
   /** Seconds since the oldest last heartbeat of a running runner instance (PLT-15; set by `runner.idle_check`). */
   runnerHeartbeatAge: Gauge
+  /** OPS-11: when the runner CA (RUNNER_TLS_CA_FILE, signing with RUNNER_TLS_CA_KEY_FILE) expires; 0 while its files do not load (kubernetes provider only). */
+  runnerTlsCaExpiry: Gauge
   /** `specs_limit_reached_total{limit}` (SPC-01). */
   specsLimitReached: Counter
   /** `specs_activity_jobs_enqueued_total{subscriber}` (SPC-01): `onSpecsActivity` jobs enqueued by changes. */
@@ -558,6 +560,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     runnerPlatformCalls: registry.counter('runner_platform_calls_total', 'Calls of a platform service to a runner, by service, channel and outcome (ok, timeout, workspace_unavailable, refused, disconnected, runner_error).', ['service', 'channel', 'outcome']),
     runnerGitHubWakes: registry.counter('runner_github_wakes_total', 'Stopped workspaces a watched GitHub event asked to run, by outcome (woken, limited: within 5 minutes of the last one, refused: the start was not allowed).', ['outcome']),
     runnerHeartbeatAge: registry.gauge('runner_heartbeat_age_seconds', 'Seconds since the oldest last heartbeat of a running runner instance (the largest age).'),
+    runnerTlsCaExpiry: registry.gauge('runner_tls_ca_expiry_timestamp_seconds', 'When the runner CA certificate platform-api signs runner certificates with expires, in seconds since the epoch; 0 while the CA files do not load (RUNNER_PROVIDER=kubernetes only).'),
     specsLimitReached: registry.counter('specs_limit_reached_total', 'Specs changes refused with 422 limit_reached, by limit (SPC-01).', ['limit']),
     specsActivityJobsEnqueued: registry.counter('specs_activity_jobs_enqueued_total', 'Specs activity subscriber jobs enqueued, by subscriber (SPC-01).', ['subscriber']),
     specsSuggestionsCreated: registry.counter('specs_suggestions_created_total', 'Suggestions created, by source (person, agent, automation, mcp, api; SPC-04).', ['source']),

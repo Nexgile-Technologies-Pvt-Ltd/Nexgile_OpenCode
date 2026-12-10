@@ -18,6 +18,10 @@
  * carries the label `nexgile.egress.dns=<IPv4 address>`, Docker asks that server instead (`--dns`): the
  * break-out suite's resolver, which logs every query, when the suite runs against the local stack
  * (`BREAKOUT_TARGET=stack`, README "The break-out suite").
+ *
+ * The gateway's own variables (`gatewayEnv`) and the runner's proxy variables (`runnerProxyEnv`) are the same for
+ * every host that runs the gateway: platform-api's Kubernetes binding (OPS-11 M2, `kubernetes-host.ts`) loads this
+ * file from RUNNER_DOCKER_SECURITY_DIR for them and its command, port and folder, and starts the gateway as a pod.
  */
 export interface WorkspaceEgress {
   /** The internal network to start the runner on: `dockerRunArgs({ seccompFile, network })` */
@@ -25,10 +29,10 @@ export interface WorkspaceEgress {
   /** The gateway's container name (also its host name on `network`) */
   gateway: string
   /**
-   * For the runner's environment. `NO_PROXY` is empty: even platform-api goes through the gateway. The
-   * lower-case forms are there because curl reads only `http_proxy` for plain HTTP.
+   * For the runner's environment (`runnerProxyEnv`). `NO_PROXY` is empty: even platform-api goes through the
+   * gateway. The lower-case forms are there because curl reads only `http_proxy` for plain HTTP.
    */
-  runnerEnv: { HTTPS_PROXY: string; HTTP_PROXY: string; NO_PROXY: string; https_proxy: string; http_proxy: string; no_proxy: string }
+  runnerEnv: RunnerProxyEnv
   /** The host ports published on the gateway and the runner ports they reach */
   published: Array<{ hostPort: number; runnerPort: number }>
 }
@@ -141,9 +145,56 @@ export function platformEntry(platformUrl: string): string {
   return `${host}:${url.port || (url.protocol === 'https:' ? '443' : '80')}`
 }
 
-function runnerEnvFor(name: string): WorkspaceEgress['runnerEnv'] {
-  const proxy = `http://${name}:${GATEWAY_PORT}`
-  return { HTTPS_PROXY: proxy, HTTP_PROXY: proxy, NO_PROXY: '', https_proxy: proxy, http_proxy: proxy, no_proxy: '' }
+/** The proxy variables of a runner behind its gateway; the lower-case forms because curl reads only `http_proxy` for plain HTTP. */
+export type RunnerProxyEnv = { HTTPS_PROXY: string; HTTP_PROXY: string; NO_PROXY: string; https_proxy: string; http_proxy: string; no_proxy: string }
+
+/** A container or DNS name: nothing that would change the proxy URL or split `NO_PROXY` */
+const HOST_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$/
+const ENVIRONMENTS = ['development', 'test', 'staging', 'production'] as const
+
+/**
+ * The runner's proxy variables for the gateway at `host` (its name: the container's on Docker, its Service's on
+ * Kubernetes). `direct` are the host names the runner reaches without the gateway (`NO_PROXY`): none on Docker, where
+ * even platform-api goes through the gateway; platform-api's internal listener and the collector on Kubernetes, which
+ * the runners' NetworkPolicy lets the runner reach and the gateway would refuse (they have private addresses).
+ */
+export function runnerProxyEnv(host: string, direct: readonly string[] = []): RunnerProxyEnv {
+  if (!HOST_NAME.test(host)) throw new DockerEgressError('the gateway host must be a container or DNS name')
+  for (const entry of direct) if (!HOST_NAME.test(entry)) throw new DockerEgressError('a NO_PROXY entry must be a host name')
+  const proxy = `http://${host}:${GATEWAY_PORT}`
+  const noProxy = [...new Set(direct)].join(',')
+  return { HTTPS_PROXY: proxy, HTTP_PROXY: proxy, NO_PROXY: noProxy, https_proxy: proxy, http_proxy: proxy, no_proxy: noProxy }
+}
+
+export interface GatewayEnvOptions {
+  /** The workspace in the gateway's decision lines (`NEXGILE_EGRESS_WORKSPACE_ID`) */
+  workspaceId: string
+  /** The runner's environment: `NEXGILE_ENV`, `NEXGILE_EGRESS_ALLOWED_DOMAINS`, `NEXGILE_EGRESS_PRIVATE_ALLOW` */
+  env: Record<string, string | undefined>
+  /** Entries the gateway allows besides the runner's list (Docker: platform-api's `host:port`) */
+  extraAllowed?: readonly string[]
+}
+
+/**
+ * The gateway's own variables for a workspace, in order: `NEXGILE_ENV` (the runner's; never missing, which the
+ * gateway would read as development), its allow-list (the runner's list and `extraAllowed`), the workspace, its port,
+ * and the runner's `NEXGILE_EGRESS_PRIVATE_ALLOW` when set (the gateway accepts it in development and staging only).
+ */
+export function gatewayEnv(opts: GatewayEnvOptions): Array<[string, string]> {
+  const environment = opts.env.NEXGILE_ENV
+  if (!environment || !(ENVIRONMENTS as readonly string[]).includes(environment)) {
+    throw new DockerEgressError(`NEXGILE_ENV must be one of ${ENVIRONMENTS.join(', ')}: a gateway without it would run as development`)
+  }
+  if (!WORKSPACE_ID.test(opts.workspaceId)) throw new DockerEgressError('the workspace id must be an id')
+  const allowed = [opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS ?? '', ...(opts.extraAllowed ?? [])].map(text => text.trim()).filter(Boolean).join(',')
+  const env: Array<[string, string]> = [
+    ['NEXGILE_ENV', environment],
+    ['NEXGILE_EGRESS_ALLOWED_DOMAINS', allowed],
+    ['NEXGILE_EGRESS_WORKSPACE_ID', opts.workspaceId],
+    ['NEXGILE_EGRESS_PORT', String(GATEWAY_PORT)],
+  ]
+  if (opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW) env.push(['NEXGILE_EGRESS_PRIVATE_ALLOW', opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW])
+  return env
 }
 
 async function containerState(name: string): Promise<{ running: boolean; id: string } | null> {
@@ -229,7 +280,7 @@ export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): P
     if (!valid(port.hostPort, 0) || !valid(port.runnerPort, 1)) throw new DockerEgressError('publish ports must be from 1 to 65535 (a host port of 0 lets Docker pick one)')
   }
   if (published.length && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(opts.publish!.runnerHost)) throw new DockerEgressError('publish.runnerHost must be the runner container\'s name')
-  const result: WorkspaceEgress = { network: name, gateway: name, runnerEnv: runnerEnvFor(name), published }
+  const result: WorkspaceEgress = { network: name, gateway: name, runnerEnv: runnerProxyEnv(name), published }
 
   const external = await docker(['network', 'inspect', '--format', `{{index .Labels "${DNS_LABEL}"}}`, opts.externalNetwork])
   if (external.code !== 0) throw new DockerEgressError(`the network ${opts.externalNetwork} does not exist`)
@@ -238,14 +289,8 @@ export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): P
     await mustDocker(['network', 'create', '--internal', '--label', `${LABEL}=${opts.workspaceId}`, name], `creating the network ${name}`)
   }
 
-  const allowed = [opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS ?? '', entry].map(text => text.trim()).filter(Boolean).join(',')
-  const env: Array<[string, string]> = [
-    ['NEXGILE_ENV', 'development'],
-    ['NEXGILE_EGRESS_ALLOWED_DOMAINS', allowed],
-    ['NEXGILE_EGRESS_WORKSPACE_ID', opts.workspaceId],
-    ['NEXGILE_EGRESS_PORT', String(GATEWAY_PORT)],
-  ]
-  if (opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW) env.push(['NEXGILE_EGRESS_PRIVATE_ALLOW', opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW])
+  // NEXGILE_ENV is development (checked above); platform-api's own calls go through the gateway here
+  const env = gatewayEnv({ workspaceId: opts.workspaceId, env: opts.env, extraAllowed: [entry] })
   if (published.length) env.push(['NEXGILE_EGRESS_RELAYS', published.map(port => `${port.runnerPort}=${opts.publish!.runnerHost}:${port.runnerPort}`).join(',')])
   const bind = opts.publish?.bindAddress ?? '127.0.0.1'
 
