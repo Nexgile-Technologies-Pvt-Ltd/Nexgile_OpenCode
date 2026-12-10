@@ -52,14 +52,16 @@ async function dropOrg(org: { id: string }, owner = 'owner@acme.test'): Promise<
 }
 
 const t = (id: string) => en(`web.settings.${id}.title`)
-/** Editors and viewers: the read-only pages, Usage (its plan block) and Activity (WEB-18). */
-const PAGES = () => ['general', 'members', 'workspaces', 'git', 'ai', 'usage', 'activity'].map(t)
+/** SAG-02's Knowledge and SAG-04's Automations come last (order 200 and 210); every member sees both. */
+const SPECS_PAGES = () => [en('specs.knowledge.org.title'), en('specs.automations.org.title')]
+/** Editors and viewers: the read-only pages, Usage (its plan block), Activity (WEB-18), Knowledge and Automations. */
+const PAGES = () => [...['general', 'members', 'workspaces', 'git', 'ai', 'usage', 'activity'].map(t), ...SPECS_PAGES()]
 /**
  * Owners also see Data (OPS-07, `org.export`), Secrets (`secret.org.manage`), Network access (WEB-16), Single sign-on
  * (PLT-18, owners only), API tokens, Billing and Audit log (WEB-18); admins all but Billing and Single sign-on. Every
- * member sees AI (WEB-17), read only below admin.
+ * member sees AI (WEB-17), read only below admin, and SAG-02's Knowledge and SAG-04's Automations.
  */
-const MANAGER_PAGES = () => [t('general'), en('web.privacy.org.title'), ...['members', 'workspaces', 'git', 'secrets', 'ai', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t)]
+const MANAGER_PAGES = () => [t('general'), en('web.privacy.org.title'), ...['members', 'workspaces', 'git', 'secrets', 'ai', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t), ...SPECS_PAGES()]
 const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing') && name !== en('web.sso.title'))
 
 test('pages per role: the owner sees every page, an admin all but Billing, an editor and a viewer the read-only ones with Usage and Activity; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
@@ -99,7 +101,11 @@ test.describe('at 390 px', () => {
   test('the page picker replaces the navigation and moves between pages; axe passes', async ({ page, org }) => {
     await page.goto(settings(org.slug, 'general'))
     await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toBeHidden()
+    // The picker's own navigation landmark (WEB-12) is the only one: the list of links is hidden
+    const nav = page.getByRole('navigation', { name: en('web.settings.navLabel') })
+    await expect(nav).toHaveCount(1)
+    await expect(nav.getByRole('link')).toHaveCount(0)
+    await expect(nav.getByLabel(en('web.settings.pickerLabel'))).toBeVisible()
     expect(await pickerPages(page)).toEqual(MANAGER_PAGES())
     await page.getByLabel(en('web.settings.pickerLabel')).selectOption({ label: en('web.settings.members.title') })
     await expect(page).toHaveURL(`${stack.web}${settings(org.slug, 'members')}`)

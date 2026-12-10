@@ -5,6 +5,7 @@
  * GET  /.well-known/oauth-authorization-server         oauth.serverMetadata        RFC 8414
  * GET  /.well-known/oauth-protected-resource/mcp       oauth.resourceMetadataMcp   RFC 9728, the Specs MCP endpoint
  * GET  /.well-known/oauth-protected-resource/api       oauth.resourceMetadataApi   RFC 9728, the REST API (first-party clients)
+ * GET  /.well-known/oauth-protected-resource/gateway   oauth.resourceMetadataGateway RFC 9728, the runner gateway (the desktop app, HND-05)
  * POST /api/v1/oauth/register                          oauth.register              RFC 7591, public clients only
  * GET  /api/v1/oauth/authorize                         oauth.authorize             302 to the consent page, the client or the error page
  * POST /api/v1/oauth/token                             oauth.token                 code exchange and refresh (form body)
@@ -26,17 +27,33 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 
-/** What a client may ask for: `specs:read` (the read tools) and `specs:write` (status, links, comments, suggestions). */
-export const OAUTH_SCOPES = ['specs:read', 'specs:write'] as const
+/**
+ * What a client may ask for: `specs:read` (the read tools), `specs:write` (status, links, comments, suggestions) and,
+ * for the first-party desktop client only, `workspaces:connect` (HND-05: open a cloud workspace through the runner
+ * gateway with a `/gateway` token).
+ */
+export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect'] as const
 export type OAuthScope = (typeof OAUTH_SCOPES)[number]
+
+/** The scope of a gateway token (HND-05). Only first-party clients may ask for it, and only by name. */
+export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
+
+/** Scopes only first-party clients may be given: never in a request that names no scope, never for another client. */
+export const FIRST_PARTY_ONLY_OAUTH_SCOPES: readonly OAuthScope[] = [GATEWAY_OAUTH_SCOPE]
+
+/** What a request that names no scope gets: every scope but the first-party-only ones. */
+export const DEFAULT_OAUTH_SCOPES: readonly OAuthScope[] = OAUTH_SCOPES.filter((s) => !FIRST_PARTY_ONLY_OAUTH_SCOPES.includes(s))
 
 /** `first_party`: seeded by the migration; `registered`: RFC 7591; `metadata_document`: an `https` client id. */
 export const OAUTH_CLIENT_KINDS = ['first_party', 'registered', 'metadata_document'] as const
 export type OAuthClientKind = (typeof OAUTH_CLIENT_KINDS)[number]
 
 /** The resources a token can be for, as paths of PLATFORM_PUBLIC_URL (the identifiers are `<public URL><path>`). */
-export const OAUTH_RESOURCE_PATHS = ['/mcp', '/api'] as const
+export const OAUTH_RESOURCE_PATHS = ['/mcp', '/api', '/gateway'] as const
 export type OAuthResourcePath = (typeof OAUTH_RESOURCE_PATHS)[number]
+
+/** The runner gateway's resource (HND-05): a token for it opens a cloud workspace from the desktop app, and nothing else. */
+export const GATEWAY_RESOURCE_PATH = '/gateway' satisfies OAuthResourcePath
 
 /** The desktop app's client (the Nexgile account sign-in already uses `nexgile-desktop` with the account server). */
 export const FIRST_PARTY_CLIENT_ID = 'nexgile-desktop-cloud'
@@ -243,6 +260,13 @@ export const OAUTH_ROUTES = {
     id: 'oauth.resourceMetadataApi',
     method: 'GET',
     path: '/.well-known/oauth-protected-resource/api',
+    response: OAuthProtectedResourceMetadata,
+    ...PUBLIC_DOCUMENT,
+  }),
+  'oauth.resourceMetadataGateway': defineRoute({
+    id: 'oauth.resourceMetadataGateway',
+    method: 'GET',
+    path: '/.well-known/oauth-protected-resource/gateway',
     response: OAuthProtectedResourceMetadata,
     ...PUBLIC_DOCUMENT,
   }),

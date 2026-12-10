@@ -48,4 +48,16 @@ describe('scopes', () => {
     expect(refused.ok ? null : refused.error).toBe('invalid_scope')
     expect(scopeString(['specs:write', 'specs:read'])).toBe('specs:read specs:write')
   })
+
+  test('HND-05: workspaces:connect only for first-party clients, never by default, and the /gateway resource', () => {
+    expect(resolveScopes('', 'first_party')).toEqual({ ok: true, scopes: ['specs:read', 'specs:write'] })
+    expect(resolveScopes('specs:read workspaces:connect', 'first_party')).toEqual({ ok: true, scopes: ['specs:read', 'workspaces:connect'] })
+    const refused = resolveScopes('specs:read workspaces:connect', 'registered')
+    expect(refused).toEqual({ ok: false, error: 'invalid_scope', description: 'Only Nexgile\'s own apps may ask for "workspaces:connect".' })
+    expect(resolveScopes('workspaces:connect', 'metadata_document').ok).toBe(false)
+    // a refresh narrows its grant's scopes: no client kind, every known scope is read
+    expect(resolveScopes('workspaces:connect')).toEqual({ ok: true, scopes: ['workspaces:connect'] })
+    expect(resourceUrl(URL_, '/gateway')).toBe('http://localhost:5180/gateway')
+    expect(resourcePathOf(URL_, 'http://localhost:5180/gateway')).toBe('/gateway')
+  })
 })

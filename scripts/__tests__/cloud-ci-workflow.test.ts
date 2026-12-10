@@ -131,6 +131,29 @@ describe('cloud-ci.yml', () => {
     expect([...new Set([...calledText.matchAll(/\$\{\{\s*secrets\.(\w+)/g)].map((m) => m[1]))]).toEqual(['GITHUB_TOKEN'])
   })
 
+  test("WEB-11's workflow: the stack suite runs in one job per browser and shard; the suite jobs are named for the launch gate", () => {
+    type CalledJob = Job & { name?: string; strategy?: { 'fail-fast'?: boolean; matrix?: { browser?: string[]; shard?: number[] } } }
+    const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
+    expect(checkWorkflow({ path: '.github/workflows/web-e2e.yml', text: calledText })).toEqual([])
+    const jobs = (yaml.load(calledText) as { jobs: Record<string, CalledJob> }).jobs
+    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security'])
+    // scripts/launch/gate.ts finds WEB-11's jobs by this name; WEB-10's security job is not one of them
+    expect([jobs['dev-runner']!.name, jobs.stack!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
+    expect(jobs.security!.name).not.toMatch(/Web end-to-end/)
+    const { strategy } = jobs.stack!
+    expect(strategy?.['fail-fast']).toBe(false)
+    expect(strategy?.matrix?.browser).toEqual(['chromium', 'firefox', 'webkit'])
+    const shards = strategy?.matrix?.shard ?? []
+    expect(shards).toEqual(Array.from({ length: shards.length }, (_, i) => i + 1))
+    // Both steps take the job's browser and shard, so every test runs in exactly one job
+    for (const name of ['Stack suite, @smoke', 'Stack suite']) {
+      const run = jobs.stack!.steps!.find((s) => s.name === name)?.run ?? ''
+      expect(run, name).toContain(`--project=\${{ matrix.browser }} --shard=\${{ matrix.shard }}/${shards.length}`)
+    }
+    expect(jobs.stack!.steps!.find((s) => s.name?.startsWith('Upload'))?.with?.name).toBe('web-e2e-stack-${{ matrix.browser }}-${{ matrix.shard }}-${{ github.run_attempt }}')
+    expect(jobs['dev-runner']!.steps!.map((s) => s.run ?? '')).toContain('bun run test:e2e:web:dev-runner')
+  })
+
   test('images: one entry per image of infra/images.json, with its Dockerfile, the rules, the SBOM for 90 days and the Trivy gate', () => {
     const job = workflow.jobs.images!
     expect(job.strategy?.['fail-fast']).toBe(false)

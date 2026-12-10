@@ -719,6 +719,15 @@ export const AUDIT_ACTIONS = {
     description: "A person's browser connected to the workspace's runner through the gateway, with their workspace role.",
     sample: { connection_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', role: 'editor' },
   },
+  // HND-05: the desktop app opened a cloud workspace through the gateway with an OAuth token (a token connection),
+  // written once the gateway accepted the token and reserved the connection. Its close is logged
+  // (`gateway.token_closed`), not audited; `workspace.connected` follows once the runner accepts the handshake.
+  'gateway.token_connected': {
+    targetType: 'workspace',
+    details: z.strictObject({ workspace_id: Uuid, grant_id: Uuid, client_id: z.string().min(1).max(200) }),
+    description: "A person's desktop app opened the workspace through the gateway with an OAuth token: the workspace, the OAuth grant and its client (HND-05).",
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c84', grant_id: '01a2273d-97a2-7000-9e62-918f72541c87', client_id: 'nexgile-desktop-cloud' },
+  },
   // WEB-14: a large file reached the workspace from a person's browser, or a workspace file was stored for a person
   // to download, through object storage (never the file's name or path). The actor is the person.
   'workspace.file_uploaded': {

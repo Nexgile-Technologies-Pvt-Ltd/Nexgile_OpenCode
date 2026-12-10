@@ -4,7 +4,7 @@
  * module is a recording fake (or the real file, which only runs Docker when called) and `exec` records the calls.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig, TEST_MASTER_KEY, type PlatformConfig } from '../../../config.ts'
@@ -260,5 +260,29 @@ describe('wireDockerEgress', () => {
     const { p } = provider()
     const test = { ...spec(), env: { ...spec().env, NEXGILE_ENV: 'test' } }
     await expect(p.create(test)).rejects.toThrow(/only with NEXGILE_ENV=development/)
+  })
+})
+
+describe('the platform-api image', () => {
+  // The image starts in development with the Docker provider (infra/api/smoke-test.sh), so it loads the module at start.
+  // 9bc2a97de shipped the wiring without the file and every image smoke stopped at start (#501, dev209's report).
+  const root = join(DEFAULT_RUNNER_DOCKER_SECURITY_DIR, '..', '..', '..')
+  const security = 'infra/runner/security/'
+
+  test(`copies ${DOCKER_EGRESS_FILE} into ${security}, next to the profile, and .dockerignore lets it through`, () => {
+    const dockerfile = readFileSync(join(root, 'infra/Dockerfile.api'), 'utf8').replace(/\\\n\s*/g, ' ')
+    const copied = dockerfile.split('\n').filter(line => /^COPY\s/.test(line)).map(line => line.trim().split(/\s+/).slice(1))
+      .filter(words => words.at(-1) === security).flatMap(words => words.slice(0, -1))
+    expect(copied).toEqual(expect.arrayContaining([`${security}profile.json`, `${security}seccomp-runner.json`, `${security}${DOCKER_EGRESS_FILE}`]))
+    const ignore = readFileSync(join(root, '.dockerignore'), 'utf8').split('\n').map(line => line.trim())
+    const dropped = ignore.lastIndexOf('infra/')
+    expect(dropped).toBeGreaterThanOrEqual(0)
+    expect(ignore.indexOf(`!${security}${DOCKER_EGRESS_FILE}`)).toBeGreaterThan(dropped)
+  })
+
+  test(`${DOCKER_EGRESS_FILE} imports only Node's own modules, so the one file is enough`, () => {
+    const source = readFileSync(join(DEFAULT_RUNNER_DOCKER_SECURITY_DIR, DOCKER_EGRESS_FILE), 'utf8')
+    const specifiers = [...source.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"\n]*?from\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)].map(m => m[1] ?? m[2]!)
+    expect(specifiers.filter(specifier => !specifier.startsWith('node:'))).toEqual([])
   })
 })

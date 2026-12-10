@@ -4,10 +4,11 @@
  * `wireDockerEgress(config, logger)` runs once at platform-api's start (`main`, after `loadConfig` and before
  * `startPlatform`, so before the reconciler's first pass). When `RUNNER_PROVIDER` is `docker` and `NEXGILE_ENV` is
  * `development`, it imports RUN-09's `docker-egress.ts` at run time from RUNNER_DOCKER_SECURITY_DIR (default this
- * checkout's `infra/runner/security`, the folder whose profile every runner already gets), so no other provider, no
- * other environment and no production image loads it. It registers the gateway with `registerDockerEgress` and logs
- * `runner_docker_egress_registered` once. In every other case it does nothing: in `test`, runners join
- * RUNNER_DOCKER_NETWORK directly (PLT-07 step 4).
+ * checkout's `infra/runner/security`, the folder whose profile every runner already gets), so no other provider and no
+ * other environment loads it. The platform-api image carries the file next to the profile (`infra/Dockerfile.api`), as
+ * it starts in development with this provider (`infra/api/smoke-test.sh`). It registers the gateway with
+ * `registerDockerEgress` and logs `runner_docker_egress_registered` once. In every other case it does nothing: in
+ * `test`, runners join RUNNER_DOCKER_NETWORK directly (PLT-07 step 4).
  *
  * What the registered gateway does for a workspace:
  * - `start`: creates RUNNER_DOCKER_NETWORK when it is missing (as the provider does for a runner without a gateway;

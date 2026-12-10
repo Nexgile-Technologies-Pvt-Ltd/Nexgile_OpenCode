@@ -9,6 +9,7 @@ import { codeOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 export const OAUTH_SCOPE_KEYS: Readonly<Record<OAuthScope, string>> = {
   'specs:read': 'web.oauth.scope.specsRead',
   'specs:write': 'web.oauth.scope.specsWrite',
+  'workspaces:connect': 'web.oauth.scope.workspacesConnect',
 }
 
 /** The error page's message for each `code`. */

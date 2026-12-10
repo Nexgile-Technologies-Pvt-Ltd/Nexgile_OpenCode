@@ -661,9 +661,12 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       merged_at: mr.state === 'merged' ? mr.updatedAt : null,
     }
   }
-  const noteJson = (mr: FakeGitLabMergeRequest, n: FakeGitLabNote, reply: boolean) => {
+  /** The merge request's head and base, read once per answer: each read of a seeded project is a `git` process. */
+  const shasOf = (mr: FakeGitLabMergeRequest): { head: string; base: string } => {
     const head = headOf(mr)
-    const base = branchHead(projects.get(mr.projectId)!, mr.targetBranch) ?? head
+    return { head, base: branchHead(projects.get(mr.projectId)!, mr.targetBranch) ?? head }
+  }
+  const noteJson = (mr: FakeGitLabMergeRequest, n: FakeGitLabNote, reply: boolean, { head, base } = shasOf(mr)) => {
     return {
       id: n.id,
       type: n.position ? 'DiffNote' : reply ? 'DiscussionNote' : null,
@@ -800,7 +803,10 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     }
     if (rest === 'discussions') {
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
-      return page(mr.discussions.map((d) => ({ id: d.id, individual_note: d.notes.length === 1 && !d.notes[0]!.position, notes: d.notes.map((n, i) => noteJson(mr, n, i > 0)) })), url)
+      // Two `git` processes for the whole answer, not two per note: a discussion of 100 notes took over 5 s on the
+      // macOS and Windows runners (DSK-06, DSK-12)
+      const shas = shasOf(mr)
+      return page(mr.discussions.map((d) => ({ id: d.id, individual_note: d.notes.length === 1 && !d.notes[0]!.position, notes: d.notes.map((n, i) => noteJson(mr, n, i > 0, shas)) })), url)
     }
     // merge
     if (req.method !== 'PUT') return json({ message: '405 Method Not Allowed' }, { status: 405 })
