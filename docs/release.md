@@ -542,6 +542,41 @@ the names below also fit another host.
 The access key needs read and write on that bucket only. What the public side must
 do is in the [Owner checklist](#owner-checklist).
 
+#### Rehearsing a release on the local stack
+
+Until the real host exists (#580, section A), the local stack stands in for it. Its
+S3 server (`bun run cloud:dev`, service `s3`) has the bucket `nexgile-dev-releases`
+(seed `release-site`, docs/cloud/local-stack.md "Seeds"). Anyone may read its files,
+as CloudFront serves the real site, while listing it and writing to it need the
+stack's key. `publish.ts` publishes a Release dry run there with the stack's endpoint
+and a throwaway update key. Nothing else changes: the same upload order, cache headers,
+feeds and signatures as a real release, and an empty `NEXGILE_RELEASES_S3_ENDPOINT`
+still means AWS.
+
+```bash
+# The dry run's build-* artifacts (Actions > the run > Artifacts), unpacked into one folder
+gh run download <run id> --pattern 'build-*' --dir /tmp/dry-run
+
+# A throwaway update key: its public part goes into the app's key folder (untracked), the private part to a file
+bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --private-out /tmp/update-key.pem
+
+export NEXGILE_RELEASES_S3_ENDPOINT=http://127.0.0.1:9500 NEXGILE_RELEASES_S3_BUCKET=nexgile-dev-releases
+export NEXGILE_RELEASES_S3_ACCESS_KEY_ID=nexgile NEXGILE_RELEASES_S3_SECRET_ACCESS_KEY=nexgile-dev-s3
+export NEXGILE_SITE_URL=http://127.0.0.1:9500/nexgile-dev-releases   # manifest.json links and the check after the upload
+export NEXGILE_UPDATE_SIGNING_KEY="$(cat /tmp/update-key.pem)"
+bun run release:publish --artifacts /tmp/dry-run --version <version> --channel stable --verify-url "$NEXGILE_SITE_URL"
+
+# The four feeds, manifest.json, SHA256SUMS and its signature, without a key
+for f in latest.yml latest-mac.yml latest-linux.yml latest-linux-arm64.yml manifest.json SHA256SUMS SHA256SUMS.sig; do
+  curl -fsS -o /dev/null -w "$f %{http_code}\n" "$NEXGILE_SITE_URL/releases/latest/$f"
+done
+```
+
+An app built with that key folder updates from the rehearsal when it starts with
+`NEXGILE_SITE_URL=http://127.0.0.1:9500/nexgile-dev-releases` (an http: site is allowed
+for this computer only). Delete the throwaway public key from
+`apps/electron/resources/update-keys/` afterwards. `bun run cloud:reset` empties the bucket.
+
 ### Built into the app
 
 Optional, same as for local builds: `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`,
