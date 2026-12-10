@@ -280,6 +280,10 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
   rewritten to `host.docker.internal` by `reachableFromRunner`.
 - With the fake GitHub's certificate present (`RUNNER_DOCKER_DEV_GH_CA_FILE`, development only), runners get
   `NEXGILE_DEV_GH_HOST` and `NEXGILE_DEV_GH_CA_FILE` for RUN-03's `gh` wrapper.
+- With the fake GitLab's certificate present (`RUNNER_DOCKER_DEV_GITLAB_CA_FILE`, development only, RUN-19), runners
+  get `NEXGILE_DEV_GITLAB_HOST=host.docker.internal:4111`, `NEXGILE_DEV_GITLAB_CA_FILE` and `NODE_EXTRA_CA_CERTS` with
+  a read-only mount of it. A workspace's GitLab and generic connection hosts join its egress list as the runner
+  reaches them (`reachableHost`: `localhost:4111` becomes `host.docker.internal:4111`).
 - **RUN-09's security profile:** every runner spec gets `{ profile: 'runner', dockerArgs }` from the provider's
   `runnerSecurity` (`providers/docker-security.ts`, read from `RUNNER_DOCKER_SECURITY_DIR`, default
   `infra/runner/security`): `--user 10001:10001`, `--read-only`, `--cap-drop ALL`, `no-new-privileges`, RUN-09's
