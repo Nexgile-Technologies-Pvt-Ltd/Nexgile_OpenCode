@@ -1,7 +1,7 @@
 # Alertmanager routing (OPS-04 M2, step 4 and step 6): Prometheus format, loaded by Grafana Cloud's Alertmanager (D10)
-# with `mimirtool alertmanager load` (apply.ts) and by the local drill (drill/drill.ts). The two receivers' addresses are
-# filled in by config.ts: in staging and production the Grafana IRM integrations' webhook addresses (owner-only, #580),
-# in the drill the drill's own webhook. Nothing secret is in this file.
+# with `apply.ts alertmanager` (the API `mimirtool alertmanager load` uses) and by the local drill (drill/drill.ts). The
+# two receivers' addresses are filled in by config.ts: in staging and production the Grafana IRM integrations' webhook
+# addresses (owner-only, #580), in the drill the drill's own webhook. Nothing secret is in this file.
 #
 # - `severity: page` goes to the paging receiver at once, one notification per alert, repeated every hour while it
 #   fires; `severity: ticket` goes to the ticket receiver grouped by alert name, repeated daily.

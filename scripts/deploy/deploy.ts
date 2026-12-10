@@ -32,8 +32,9 @@
  * rollback (step 7) puts the earlier manifest's platform-api image and web entries back and pins the runners to its
  * runner image with no canary. It never runs migrations: the expand-and-contract rules keep earlier code working on
  * the newer schema.
- * runner-promote (step 4.6's scheduled job) moves every wake to the canary image after 24 hours without a runner alert;
- * until OPS-04's runner alerts exist it stops at that check and changes nothing.
+ * runner-promote (step 4.6's scheduled job) moves every wake to the canary image after 24 hours without a runner alert:
+ * OPS-04's `infra/observability/apply.ts runner-alerts` asks the metrics backend, and a fired alert (or a backend it
+ * cannot ask) stops it there, changing nothing.
  *
  *   bun scripts/deploy/deploy.ts route --files <changed paths, one a line> [--github-output <file>]
  *       What a push to main deploys: a push that adds only `deploy/promotions/production/<sha>.json` promotes that
@@ -352,7 +353,11 @@ export function rollbackPlan(input: Omit<PlanInput, 'runnerStable'>): Step[] {
 export function runnerPromotePlan(input: Omit<PlanInput, 'runnerStable'>): Step[] {
   const images = input.images ?? input.manifest.images
   return [
-    { name: `No runner alert for ${digestOf(images['cloud-runner']).slice(0, 19)}… in ${RUNNER_CANARY_HOURS} h`, commands: [], waitsFor: input.waits?.runnerAlerts ?? "OPS-04's runner alerts", gate: true },
+    {
+      name: `No runner alert for ${digestOf(images['cloud-runner']).slice(0, 19)}… in ${RUNNER_CANARY_HOURS} h`,
+      commands: [{ argv: ['bun', 'infra/observability/apply.ts', 'runner-alerts', '--env', input.env, '--since', `${RUNNER_CANARY_HOURS}h`] }],
+      ...(input.waits?.runnerAlerts ? { waitsFor: input.waits.runnerAlerts, gate: true } : {}),
+    },
     settingStep(input, 'Runner image: every wake on the new image', { image: images['cloud-runner'], canaryPercent: 0 }),
   ]
 }

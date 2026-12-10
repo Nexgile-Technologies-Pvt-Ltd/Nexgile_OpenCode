@@ -1,12 +1,14 @@
 # OpenTelemetry Collector of staging (OPS-04 step 2, docs/cloud/observability.md "Pipeline").
 #
-# Runs as the DaemonSet `nexgile-otel-collector`, one pod per node (runner hosts included); its manifest and the deploy
-# step that applies it with this file come with OPS-04 M2's apply script. Each pod:
+# Runs as the DaemonSet `nexgile-otel-collector`, one pod per node (runner hosts included), which the deploy applies
+# with this file (`apply.ts collector`, collector/kubernetes.ts) in the namespace of OpenTofu's otel-collector module.
+# Each pod:
 # - receives OTLP over HTTP on 4318 through the Service `nexgile-otel-collector`: platform-api's request spans (PLT-01)
 #   and every runner's operator metrics and traces (RUN-12; runner-hosts' NetworkPolicy lets runners reach this port
 #   only, `RUNNER_OTLP_ENDPOINT`);
 # - scrapes the internal `/metrics` of the platform-api and knowledge-extract pods on its own node (HTTPS with the
-#   internal CA, PLATFORM_METRICS_TOKEN from the secret store), so each instance is scraped once;
+#   internal listener's own certificate, PLATFORM_METRICS_TOKEN from the secret store), so each instance is scraped
+#   once;
 # - reads the JSON log lines of the platform-api, knowledge-extract and runner pods on its own node from
 #   /var/log/pods (mounted read-only), checkpointed on the node so a restart neither repeats nor skips lines;
 # - sends everything to Grafana Cloud's OTLP gateway (D10) with a bounded queue: a dead backend fills the queue, the
@@ -17,7 +19,8 @@
 #
 # Nothing secret is in this file: every value that differs by account comes from the pod's environment
 # (K8S_NODE_NAME, PLATFORM_INTERNAL_TLS_NAME, GRAFANA_CLOUD_OTLP_ENDPOINT, GRAFANA_CLOUD_OTLP_INSTANCE_ID,
-# OTEL_RESOURCE_ATTRIBUTES) or from files the pod mounts (the metrics token, the Grafana Cloud token, the internal CA). production.yaml is this file with production's names; a test keeps the two in step.
+# OTEL_RESOURCE_ATTRIBUTES) or from files the pod mounts (the metrics token, the Grafana Cloud token, the internal
+# listener's certificate). production.yaml is this file with production's names; a test keeps the two in step.
 
 extensions:
   health_check:
@@ -49,7 +52,7 @@ receivers:
             type: Bearer
             credentials_file: /etc/nexgile-otelcol/secrets/platform-metrics-token
           tls_config:
-            ca_file: /etc/nexgile-otelcol/internal-ca/ca.crt
+            ca_file: /etc/nexgile-otelcol/secrets/internal-tls-cert
             server_name: ${env:PLATFORM_INTERNAL_TLS_NAME}
           kubernetes_sd_configs:
             - role: pod
@@ -73,7 +76,7 @@ receivers:
             type: Bearer
             credentials_file: /etc/nexgile-otelcol/secrets/platform-metrics-token
           tls_config:
-            ca_file: /etc/nexgile-otelcol/internal-ca/ca.crt
+            ca_file: /etc/nexgile-otelcol/secrets/internal-tls-cert
             server_name: ${env:PLATFORM_INTERNAL_TLS_NAME}
           kubernetes_sd_configs:
             - role: pod
@@ -155,8 +158,8 @@ processors:
     check_interval: 1s
     limit_percentage: 80
     spike_limit_percentage: 20
-  # The account's region and the environment, from OTEL_RESOURCE_ATTRIBUTES (kubernetes.yaml), never over a value the
-  # sender set
+  # The account's region and the environment, from OTEL_RESOURCE_ATTRIBUTES (collector/kubernetes.ts), never over a
+  # value the sender set
   resource_detection:
     detectors: [env]
     override: false

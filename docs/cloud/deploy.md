@@ -180,8 +180,10 @@ without touching the cloud.
    `_headers.json`.
 5. **Runner canary.** PLT-07's `runner_image` setting, written from a pod of the new platform-api (`bun
    scripts/settings.ts set`): `{ image: <stable digest>, canaryImage: <new digest>, canaryPercent: 10 }`. A
-   run of `deploy.ts runner-promote` moves every wake to the new image after 24 hours without a runner alert
-   (OPS-04); until those alerts exist it stops at that check and changes nothing.
+   run of `deploy.ts runner-promote` moves every wake to the new image after 24 hours without a runner alert:
+   `infra/observability/apply.ts runner-alerts` asks the metrics backend whether any rule of OPS-04's
+   `alerts/runners.yaml` or `alerts/slo-runners.yaml` fired in those 24 hours, and a fired alert, or a backend it
+   cannot ask, stops the promotion there and changes nothing.
 6. **Smoke tests.** `/healthz` and `/readyz` inside a platform-api pod (the CDN routes only `/api/*`, `/mcp` and
    `/.well-known/*` to the API), the web app's `index.html` through the CDN, `/api/v1/orgs` answering a JSON 401
    (the API is behind the CDN), and `bun scripts/storage.ts check --replication` in a pod (PLT-17's bucket settings and

@@ -73,6 +73,11 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
     inputs: ['name', 'image', 'command', 'schedule', 'cpu', 'memory_mb', 'scratch_gb', 'timeout_minutes', 'env_vars', 'secret_refs', 'subnet_ids', 'permissions'],
     outputs: ['job_id', 'job_cluster_id', 'identity', 'secret_reader', 'network_identity', 'starter_permissions', 'log_id'],
   },
+  // OPS-04 step 2: the environment's collector, beyond what the deploy applies (infra/observability/apply.ts collector).
+  'otel-collector': {
+    inputs: ['cluster_id', 'secret_refs'],
+    outputs: ['namespace', 'service_account', 'identity', 'otlp_host', 'otlp_port', 'otlp_endpoint'],
+  },
 }
 
 /** Files a provider implementation (modules/<name>/<provider>/) copies byte for byte. */
