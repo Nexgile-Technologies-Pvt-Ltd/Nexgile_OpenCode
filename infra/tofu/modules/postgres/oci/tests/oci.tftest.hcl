@@ -84,7 +84,7 @@ run "private_encrypted_and_recoverable" {
 run "the_admin_password_never_reaches_state" {
   command = plan
   assert {
-    condition     = oci_vault_secret.admin.enable_auto_generation && length(oci_vault_secret.admin.secret_content) == 0 && one(one(oci_psql_db_system.this.credentials).password_details).password_type == "VAULT_SECRET" && one(one(oci_psql_db_system.this.credentials).password_details).secret_id == "ocid1.vaultsecret.oc1.iad.admin"
+    condition     = oci_vault_secret.admin.enable_auto_generation && length(oci_vault_secret.admin.secret_content) == 0 && "VAULT_SECRET" == one(one(oci_psql_db_system.this.credentials).password_details).password_type && one(one(oci_psql_db_system.this.credentials).password_details).secret_id == "ocid1.vaultsecret.oc1.iad.admin"
     error_message = "Vault generates the password and the database reads it from there."
   }
   assert {

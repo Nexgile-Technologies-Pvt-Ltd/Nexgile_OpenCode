@@ -3,8 +3,9 @@
  * as Dana, with a real OAuth grant and the MCP SDK's client over `POST /mcp`. The agent is given the server's own
  * instructions and the tools exactly as `tools/list` describes them (names, descriptions, input schemas), and is told
  * to find its open item, read it, start it and say what it will change first. The test checks what Dana's team would
- * see: the item In progress and assigned to Dana with history from the MCP client, the agent's comment stored with the
- * source `mcp`, and one `mcp.tool_called` audit event per call naming the client.
+ * see: the item In progress and assigned to Dana with history from the MCP client ("via Nexgile Code desktop app",
+ * HND-01), the agent's comment stored with the source `mcp` and that name, and one `mcp.tool_called` audit event per
+ * call naming the client.
  *
  * Skipped without DEEPSEEK_API_KEY, so `bun test`, `test:platform` and CI never need it; the key is read from the
  * environment and never printed. Run with TEST_DATABASE_URL and the key set:
@@ -15,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { SPECS_MCP_INSTRUCTIONS } from '../src/mcp/instructions.ts'
+import { FIRST_PARTY_SEED } from '../src/modules/oauth/clients.ts'
 import { startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { updateWorkItem } from '../src/specs/work-items/service.ts'
@@ -133,10 +135,11 @@ describe.skipIf(!KEY)('a DeepSeek agent working on a work item through /mcp', ()
     const [row] = (await w.t.admin`select status, assignee_user_id from work_items where id = ${item.id}`) as Array<{ status: string; assignee_user_id: string }>
     expect(row).toEqual({ status: 'in_progress', assignee_user_id: dana.userId })
     const events = (await w.t.admin`
-      select source, new from work_item_events where item_id = ${item.id} and field = 'status' order by at, id`) as Array<{ source: string; new: unknown }>
-    expect(events.at(-1)).toEqual({ source: 'mcp', new: 'in_progress' })
-    const comments = (await w.t.admin`select source, body, author_user_id from work_item_comments where item_id = ${item.id}`) as Array<{ source: string; body: string; author_user_id: string }>
-    expect(comments).toEqual([{ source: 'mcp', body: comment.args.body as string, author_user_id: dana.userId }])
+      select source, source_ref, new from work_item_events where item_id = ${item.id} and field = 'status' order by at, id`) as Array<{ source: string; source_ref: string | null; new: unknown }>
+    // HND-01: "via Nexgile Code desktop app", the grant's registered client, not the name initialize gave
+    expect(events.at(-1)).toEqual({ source: 'mcp', source_ref: FIRST_PARTY_SEED.clientName, new: 'in_progress' })
+    const comments = (await w.t.admin`select source, source_ref, body, author_user_id from work_item_comments where item_id = ${item.id}`) as Array<{ source: string; source_ref: string | null; body: string; author_user_id: string }>
+    expect(comments).toEqual([{ source: 'mcp', source_ref: FIRST_PARTY_SEED.clientName, body: comment.args.body as string, author_user_id: dana.userId }])
 
     // one audit event per call, naming the client the agent connected as, with no comment text
     const audited = (await w.t.admin`

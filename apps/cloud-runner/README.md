@@ -185,6 +185,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_WORKSPACE_ROOT` | `/data/workspace` | Repository checkouts (RUN-03; required in `dev`); not inside `NEXGILE_CONFIG_DIR`, nor the other way round |
 | `GITHUB_API_URL`, `GITHUB_WEB_URL` | `https://api.github.com`, `https://github.com` | The GitHub host for Git, `gh` and the engine (RUN-03); OPS-01's fake GitHub is `http://127.0.0.1:4110` for both, `http://host.docker.internal:4110` from a container. `https:` only (`http:` too in `development` and `test`), no user, query or fragment, no path on the web URL (the API URL may have GitHub Enterprise Server's `/api/v3`); exit 78 naming the variable otherwise |
 | `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` | none | `development` and `test` only (exit 78 `NEXGILE_DEV_GH_* is allowed only in development and test` otherwise): the fake GitHub's HTTPS listener for `gh` (`localhost:4112`) and its certificate (`infra/.data/fake-github/tls/cert.pem`; `/etc/nexgile-dev/fake-github-ca.pem` in a container), at a path agent commands can read |
+| `NEXGILE_DEV_GITLAB_HOST`, `NEXGILE_DEV_GITLAB_CA_FILE` | none | RUN-19, `development` and `test` only (exit 78 `NEXGILE_DEV_GITLAB_* is allowed only in development and test` otherwise; both or neither): the fake GitLab's address (`localhost:4111` on the host, `host.docker.internal:4111` in a container) and its certificate. Git trusts that certificate for that address only: `http.https://<host>/.sslCAInfo` in `~/.gitconfig` and on the runner's own Git commands. The runner's GitLab calls trust it through `NODE_EXTRA_CA_CERTS`, set beside these |
 | `NEXGILE_GIT_CREDENTIAL_SOCKET` | `/run/nexgile/git-credentials.sock`, else `$HOME/.nexgile/git-credentials.sock` | The credential socket (RUN-03); at most 100 bytes (a Unix socket path). Agent commands get it in their environment |
 | `NEXGILE_GIT_HELPERS_DIR` | `/opt/nexgile/bin` in the image, else `infra/runner/bin` of this checkout | Folder of `git-credential-nexgile` and the `gh` wrapper, put first on agent commands' `PATH` |
 | `NEXGILE_REAL_GH` | the next `gh` on `PATH`, else `/usr/bin/gh` | The GitHub CLI the wrapper runs (`/usr/bin/gh` in the image) |
@@ -1202,6 +1203,45 @@ sandbox, which answers only for connected repositories ("Git and GitHub"). Over 
 egress proxy, so the GitHub host must be on the allow-list (`github.com` is). A commit in a thread's worktree writes
 the repository's git folders and runs the thread commit hooks (`<config>/thread-hooks`, readable only).
 
+**The runner's own Git (RUN-21).** A sandboxed command can write its checkout's `.git/config` and `.git/hooks`
+(`core.fsmonitor`, a `filter.<x>.clean` driver, `core.sshCommand`, `diff.<x>.textconv`, hooks), which Git runs as
+commands. So every `git` of the runner's own process tree also runs in bubblewrap, through the same launcher
+(`purpose: 'other'`, `src/git-sandbox/`):
+
+- **How it is reached.** The runner writes a shim `git` into `/run/nexgile/git-sandbox/bin` (else
+  `~/.nexgile/git-sandbox/bin`), which the image's `ENV PATH` puts first. The shim sends the call to a plan socket
+  served by the runner's Git sandbox process (`host.ts`, a child of the runner holding no runner secret) and runs
+  what it answers, in the caller's folder with the caller's stdin, stdout, stderr and exit code. That process, not
+  the runner's event loop, answers, so the runner's synchronous `spawnSync('git', …)` calls (the developer context
+  of each turn, auto mode, the security scan, a thread's cleanup) work too. Bun 1.3.10 looks a synchronous spawn's
+  command up in the `PATH` the process started with, so the folder must be on `PATH` from the start: the runner
+  checks it with `git --nexgile-shim-probe` (`spawnSync` and `Bun.spawnSync`) and exits 1 when its `git` is not the shim.
+- **Which calls run where.**
+
+  | Calls | Where |
+  |---|---|
+  | RUN-03's clones, fetches and syncs; the web app's source control (status, diff, stage, commit, branches, push, pull); commit trailers; thread worktrees (add, remove, prune) and their commits; PR lookups; the code index; the developer context and auto mode; `git` run by `gh` and by the Pi subprocess | bubblewrap: the folders of the repository the call names writable (`-C`, `--git-dir`, `--work-tree`, `GIT_DIR` and its kin, the clone, init or worktree target), the rest read-only, the runner's paths hidden |
+  | Subcommands that never use the network (status, add, commit, branch, config, rev-parse, ls-files, tag, worktree list and prune, …: `OFFLINE_SUBCOMMANDS` in `plan.ts`) | the same, with no network at all |
+  | The rest (clone, fetch, pull, push, ls-remote, submodule; also diff, log, show and checkout, which read objects a partial clone fetches on demand; and unknown ones) | the same, with the network `limited`: only through the sandbox's egress proxy, within `NEXGILE_EGRESS_ALLOWED_DOMAINS`; the Git credential socket is bound in |
+  | `git --version`, `--exec-path`, `--html-path`, `--man-path`, `--info-path` | directly: they read no repository |
+  | The agent's own `git` | already in its command's sandbox; the shim's folder is hidden and dropped from its `PATH`, so it runs the real Git |
+
+  The runner keeps no Git repository outside a checkout (no bare mirror): RUN-03 clones into the workspace. A folder
+  derived from a repository's own files (a `.git` file's `gitdir:`, the linked worktree list) is made writable only
+  when it overlaps no hidden path; a thread worktree under `<config>/worktrees` stays read-only to a call made
+  elsewhere.
+- **Fail closed.** No socket, no answer within 30 s, an answer it cannot read or a refusal: the shim prints one
+  `fatal:` line, exits 128, and Git does not run. When the Git sandbox process dies it is started again (1 s, 2 s, 4 s
+  … at most 30 s apart; `runner.git_sandbox` `result: exited`); meanwhile the readiness check `git_sandbox` is false.
+  Each call counts in `runner_git_calls_total{result,network}`; a refusal logs `git.sandbox_refused`.
+- **Cost.** 40 calls each on a 4-CPU container with Bun 1.4.4, the image's (`src/__tests__/git-sandbox.test.ts`,
+  "measures the extra time"): `git status` directly p50 3.0 ms, p95 3.8 ms; through the sandbox with no network p50
+  24 ms, p95 25 ms; with the `limited` network (its own namespace and egress bridge) p50 43 ms, p95 46 ms.
+- **Tests.** The unit suite plants the settings and hooks above, then runs status, diff, add, commit, log, checkout,
+  worktree and push calls through the shim: no marker outside, the markers inside present.
+  `test/sandbox-github.integration.test.ts` does the same against a running runner with RUN-03's fake GitHub (the
+  web app's status, diff, stage, commit and push, then a sync). Break-out check 38 does it in the image.
+
 **Accepted risk (waiting on a decision).** The agent's process holds its session's provider key, so a model
 manipulated by a prompt or a repository could try to send it out through a tool that is not a file tool, such as a
 web fetch. RUN-09's allow-list limits where it can go (only allowed hosts, no DNS from commands) and no log line
@@ -1568,6 +1608,8 @@ OPS-13 adds `runner.turn_time_limit` (`minutes`, `from` `NEXGILE_RUNNER_MAX_TURN
 RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be done), `runner.sandbox` (`backend`; at error with
 `reason` when bubblewrap cannot start), `sandbox.launch_refused` (error: `purpose`, `reason`) and `sandbox.file_tool_refused`
 (warn: `tool`, `pathClass`, `sessionId`; never the path or the file's text).
+RUN-21 adds `runner.git_sandbox` (`result`: `listening`, or at error `exited` with `code`, `signal` and `restartInMs`) and
+`git.sandbox_refused` (`result`: `refused` at error with `subcommand`, or `bad_request` at warn; `reason`).
 
 RUN-07 adds `terminal.opened`, `terminal.exited`, `terminal.shared_write`, `terminal.switched_off`,
 `terminal.dev_server_host`, `dev_server.start`, `pty_host.started`, `pty_host.exited` and `pty_host.error` ("Terminal").
@@ -1637,6 +1679,7 @@ adds its metrics there and here.
 | `runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total`, `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total` | gauge, counters, histogram | `result` | RUN-08 (`src/runner-metrics.ts`) |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
 | `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
+| `runner_git_calls_total` | counter | `result` (`sandboxed`, `direct`, `refused`, `bad_request`), `network` (`limited`, `blocked`, `none`) | RUN-21: each call of the runner's own Git through the shim (`git.sandbox_refused` when refused) |
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |
 | `runner_terminals`, `runner_terminal_output_dropped_bytes_total` | gauge, counter | `kind` (`shell`, `task`) | RUN-07, read from the terminal manager at each export |
 | `runner_dev_servers_started_total`, `runner_pty_host_restarts_total` | counters | `result` (`started`, `reused`, `refused`, `error`) | RUN-07 (`dev_server.start`, `pty_host.started`) |

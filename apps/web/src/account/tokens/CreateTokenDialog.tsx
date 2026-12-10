@@ -135,7 +135,8 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
         label={t('web.apiTokens.create.name')}
         hint={t('web.apiTokens.create.nameHint')}
         value={values.name}
-        maxLength={TOKEN_NAME_MAX + 20}
+        // maxLength counts UTF-16 units: room for TOKEN_NAME_MAX emoji (two each) and a few more, so the error shows
+        maxLength={TOKEN_NAME_MAX * 2 + 20}
         autoComplete="off"
         spellCheck={false}
         error={nameError}

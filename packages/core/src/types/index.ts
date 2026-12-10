@@ -6,6 +6,7 @@
 export type {
   WorkspaceInfo,
   Workspace,
+  CloudWorkspaceTarget,
   McpAuthType,
   AuthType,
   OAuthCredentials,

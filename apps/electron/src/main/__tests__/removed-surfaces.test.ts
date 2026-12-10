@@ -97,6 +97,35 @@ describe('cleanUpRemovedSurfaces', () => {
     expect(logs.filter((l: string[]) => l[0] === 'warn')).toEqual([])
   })
 
+  it('keeps a cloud workspace (HND-05) and removes a remote-server one, and one that has both', () => {
+    const { configDir, localRoot } = makeConfigDir()
+    const cloudRoot = join(configDir, 'workspaces', 'hello-world')
+    mkdirSync(cloudRoot, { recursive: true })
+    writeFileSync(join(cloudRoot, 'config.json'), JSON.stringify({ id: 'ws-cloud', name: 'hello-world', slug: 'hello-world', createdAt: 3, updatedAt: 3 }))
+    const cloud = { apiUrl: 'https://code.nexgile.example', orgId: '01936f3c-7a2b-7c4d-8e5f-60718293a4b1', orgName: 'Acme Dev', workspaceId: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1' }
+    const remoteServer = { url: 'wss://example.invalid:9100', token: 'secret-token', remoteWorkspaceId: 'abc' }
+    writeConfig(configDir, {
+      workspaces: [
+        { id: 'ws-local', name: 'Local', rootPath: localRoot, createdAt: 1 },
+        { id: 'ws-remote', name: 'Remote', rootPath: join(configDir, 'remote-placeholder'), createdAt: 2, remoteServer },
+        { id: 'ws-cloud', name: 'hello-world', rootPath: cloudRoot, createdAt: 3, cloud },
+        { id: 'ws-both', name: 'Both', rootPath: join(configDir, 'both-placeholder'), createdAt: 4, remoteServer, cloud },
+      ],
+      activeWorkspaceId: 'ws-cloud',
+      activeSessionId: null,
+    })
+
+    const { out } = run(configDir, 'return await cleanUpRemovedSurfaces(log)')
+
+    expect(out.removedRemoteWorkspaces).toBe(2)
+    const config = readConfig(configDir)
+    expect(config.workspaces.map((w: any) => w.id)).toEqual(['ws-local', 'ws-cloud'])
+    expect(config.workspaces[1].cloud).toEqual(cloud)
+    expect(config.activeWorkspaceId).toBe('ws-cloud')
+    const backup = JSON.parse(readFileSync(join(configDir, 'removed-remote-workspaces.json'), 'utf-8'))
+    expect(backup.map((w: any) => w.id)).toEqual(['ws-remote', 'ws-both'])
+  })
+
   it('deletes stored messaging tokens and leaves other credentials alone', () => {
     const { configDir, localRoot } = makeConfigDir()
     writeConfig(configDir, {

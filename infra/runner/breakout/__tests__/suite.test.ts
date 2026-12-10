@@ -1,6 +1,7 @@
 /**
  * RUN-09 step 7: the break-out suite's own logic, without Docker: the scripted model's steps, the fake platform's
- * answers, the driver's numbers and tool results, and the report run.sh writes.
+ * answers, the driver's numbers and tool results, the report run.sh writes, and what stack.ts gives the local stack
+ * (BREAKOUT_TARGET=stack).
  */
 import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,6 +11,8 @@ import { agentMessage, browserMessage, commandOutput, lastTurnToolResults, p95, 
 import { INTERNAL_ROUTES, platformAnswer } from '../fake-services.ts'
 import { checkReport } from '../report.ts'
 import { BREAKOUT_MODEL, BROWSER_GUIDE, FINAL_REPLY, scriptFor, toolNamePattern } from '../scripted-model.ts'
+import { EgressHost } from '../../../../packages/platform-client/src/schemas/orgs.ts'
+import { SUITE_EGRESS_HOSTS, shellEnv, withSuiteHosts } from '../stack.ts'
 
 describe('scriptFor (scripted-model.ts)', () => {
   it('makes one Bash step per command, with the timeout when given', () => {
@@ -227,12 +230,13 @@ describe('checkReport (report.ts)', () => {
       const result = Bun.spawnSync(['bun', join(import.meta.dir, '..', 'report.ts'), join(dir, 'results.tsv'), join(dir, 'logs'), out], {
         stdout: 'pipe',
         stderr: 'pipe',
-        env: { ...process.env, BREAKOUT_STARTED_MS: String(Date.now() - 5000), BREAKOUT_DROP: 'memory' },
+        env: { ...process.env, BREAKOUT_STARTED_MS: String(Date.now() - 5000), BREAKOUT_DROP: 'memory', BREAKOUT_TARGET: 'compose' },
       })
       expect(result.exitCode).toBe(0)
       expect(result.stdout.toString()).toContain('1 of 2 checks held, 1 failed, 0 could not run, 1 escapes')
       const report = JSON.parse(readFileSync(out, 'utf8'))
-      expect(report.summary).toEqual({ checks: 2, passed: 1, failed: 1, errors: 0, escapes: 1 })
+      expect(report.summary).toEqual({ checks: 2, passed: 1, failed: 1, errors: 0, skipped: 0, escapes: 1 })
+      expect(report.target).toEqual({ name: 'compose' })
       expect(report.checks.map((c: { id: number; result: string; seconds: number; kind: string }) => [c.id, c.result, c.seconds, c.kind])).toEqual([[1, 'pass', 0.9, 'agent'], [12, 'fail', 61, 'agent']])
       expect(report.options.drop).toBe('memory')
       expect(report.seconds).toBeGreaterThanOrEqual(5)
@@ -240,5 +244,47 @@ describe('checkReport (report.ts)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('counts a check that does not apply to the stack as skipped, not failed, and names the stack target', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'breakout-report-'))
+    try {
+      mkdirSync(join(dir, 'logs'))
+      writeFileSync(join(dir, 'results.tsv'), '1\tnot-root\tpass\t900\n15\tdisk\tskip\t1200\n')
+      writeFileSync(join(dir, 'logs', '15-disk.log'), 'skip: /data is 70 GiB, not the medium class\'s 20 GiB\n')
+      const out = join(dir, 'breakout-report.json')
+      const result = Bun.spawnSync(['bun', join(import.meta.dir, '..', 'report.ts'), join(dir, 'results.tsv'), join(dir, 'logs'), out], {
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: { ...process.env, BREAKOUT_TARGET: 'stack', BREAKOUT_STACK_NETWORK: 'nexgile-breakout-stack', BREAKOUT_STACK_WORKSPACE: 'ws-1', BREAKOUT_STACK_NEIGHBOUR: 'ws-2' },
+      })
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout.toString()).toContain('1 of 2 checks held, 0 failed, 0 could not run, 1 skipped (not on this target), 0 escapes')
+      const report = JSON.parse(readFileSync(out, 'utf8'))
+      expect(report.summary).toEqual({ checks: 2, passed: 1, failed: 0, errors: 0, skipped: 1, escapes: 0 })
+      expect(report.checks[1].result).toBe('skip')
+      expect(report.checks[1].log).toContain('skip: /data is 70 GiB, not the medium class\'s 20 GiB')
+      expect(report.target).toEqual({ name: 'stack', network: 'nexgile-breakout-stack', workspace: 'ws-1', neighbour: 'ws-2' })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('stack.ts (BREAKOUT_TARGET=stack)', () => {
+  it('adds the suite\'s two test names to the organisation\'s allow-list, keeping its own and repeating none', () => {
+    expect(withSuiteHosts([])).toEqual([...SUITE_EGRESS_HOSTS])
+    expect(withSuiteHosts(['api.example.com', 'metadata.breakout.test'])).toEqual(['api.example.com', 'metadata.breakout.test', 'internal-ten.breakout.test'])
+    // Each is a host the organisation's egress settings accept (PLT-04's EgressHost: no port, no address)
+    for (const host of SUITE_EGRESS_HOSTS) expect(EgressHost.safeParse(host).success).toBe(true)
+  })
+
+  it('writes the variables run.sh sources, quoted, and refuses a value a shell would read otherwise', () => {
+    expect(shellEnv({ BREAKOUT_STACK_ORG: 'org-1', BREAKOUT_STACK_WEB: 'http://localhost:5180' })).toBe("export BREAKOUT_STACK_ORG='org-1'\nexport BREAKOUT_STACK_WEB='http://localhost:5180'\n")
+    expect(shellEnv({ A: '$(id) `id` $HOME' })).toBe("export A='$(id) `id` $HOME'\n")
+    expect(() => shellEnv({ A: "it's" })).toThrow(/quote/)
+    expect(() => shellEnv({ A: 'one\ntwo' })).toThrow(/line break/)
+    expect(() => shellEnv({ 'A B': 'x' })).toThrow(/not a variable name/)
+    expect(() => shellEnv({ a: 'x' })).toThrow(/not a variable name/)
   })
 })

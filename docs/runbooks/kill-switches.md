@@ -315,6 +315,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   workspace files (`file_transfers` downloads are not gated); everything that does not send email.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
+### cloud.desktop_workspaces
+
+- **When**: the desktop app's cloud workspaces (HND-05) are abused, or token connections of the runner gateway
+  misbehave (the `GatewayTokenHandshakeFailuresHigh` ticket of [gateway-token.md](gateway-token.md)).
+- **Command**: `bun run admin flags kill cloud.desktop_workspaces …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: a token upgrade of the gateway answers 403 `feature_disabled`, and open token connections close
+  with 4102 within 30 seconds; the desktop shows "Workspace unavailable" and retries later.
+- **What keeps working**: the web app's connections to the same workspaces (session cookie), local workspaces in the
+  desktop app, the desktop's Specs and MCP sign-in.
+- **Back on**: `bun run admin flags set cloud.desktop_workspaces --enabled true …`; the desktop reconnects by itself.
+
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 
 Not a flag key: an environment variable of platform-api (PLT-18), so it takes a restart of the instances and no

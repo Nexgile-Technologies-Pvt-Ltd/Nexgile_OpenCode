@@ -67,6 +67,11 @@ own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
+`support/gitlab.ts` (RUN-19) is the stack's fake GitLab (`bun run cloud:dev --gitlab=fake`, `stack.fakeGitlab`):
+`fakeGitlabAnswers()` (its health check over HTTPS, trusting the fake's own certificate in `infra/.data/fake-gitlab/tls/`;
+a test skips without it with `NEEDS_FAKE_GITLAB`), `fakeGitlabToken()` (its group token, read from
+`infra/.data/fake-gitlab/token` and never printed) and `fakeGitlabMergeRequests(token)`. `gitlab-task.e2e.ts` (`@gitlab`)
+needs it and runner containers.
 `support/notifications.ts` (WEB-15) has `devNotify(org, email, type, data)`, one notification through platform-api's
 development script (`apps/platform-api/scripts/dev-notify.ts`, PLT-12's `notify()` as a product calls it),
 `freshOwner(label)` for `test.use({ orgOwner: freshOwner('…') })` (a new person each test, for journeys that change a
@@ -163,12 +168,15 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 
 `.github/workflows/web-e2e.yml` runs on every pull request that touches the web app, the shared
 packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and on every
-push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`: the development-runner
-suite first, then `cloud:dev --detach`, the `@smoke` tests, then the rest without `@nightly`,
-`@quarantine` and `@security`. It then scans the reports, traces and stack logs for the job's secret values
-(`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
-report's zip too) and uploads them only when none is found, kept 14 days, with the flaky summary
-in the job summary. On a pull request a newer push cancels the older run; on `main` a run is never
+push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
+development-runner suite in the three browsers; `stack` runs once per browser and half of the suite
+(`--project=<browser> --shard=<n>/2`, six jobs): `cloud:dev --detach`, the `@smoke` tests, then the rest without
+`@nightly`, `@quarantine` and `@security`. The whole stack suite in one job (about 1,070 tests) passed the 45-minute
+limit; the jobs now take about 25 minutes. Each job then scans its reports, traces and stack logs for the job's
+secret values (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
+report's zip too) and uploads them only when none is found (`web-e2e-dev-runner-<attempt>`,
+`web-e2e-stack-<browser>-<shard>-<attempt>`), kept 14 days, with the flaky summary in the job summary. To run one
+job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/2`. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
 

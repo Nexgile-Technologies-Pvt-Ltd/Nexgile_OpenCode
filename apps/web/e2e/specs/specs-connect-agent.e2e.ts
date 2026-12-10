@@ -3,7 +3,8 @@
  *
  * - the Specs home links to it; picking Cursor shows its `.cursor/mcp.json` snippet with this stack's own `/mcp`
  *   address, **Copy** puts it on the clipboard (Chromium reads it back) and says "Copied" in a polite live region;
- * - "Use an API token instead" shows the token form, which reads `NEXGILE_TOKEN` and links to the API tokens page;
+ * - "Use an API token instead" shows the token form, which reads Cursor's `NEXGILE_MCP_AUTH` (Cursor does not read a
+ *   variable ending in _TOKEN) and links to the API tokens page;
  *   Zed, whose documentation shows no token form, keeps its sign-in snippet and says why;
  * - a work item's "Work on this in your editor" opens the page, with Claude Code's line from the verification record;
  * - with the picker, the snippet and the token form open, the page has no serious or critical axe issue (WCAG 2.2 AA).
@@ -19,7 +20,7 @@ const connectPath = (orgSlug: string) => `${specsPaths.home(orgSlug)}/connect-ag
 const snippet = (page: Page) => page.locator('[data-connect-agent-snippet]')
 const setup = (page: Page) => page.locator('[data-connect-agent-setup]')
 
-test('Cursor: the snippet holds this cloud’s /mcp, Copy copies it and says so, the token form reads NEXGILE_TOKEN; axe passes', async ({ page, browser, browserName, context, specsTeam }) => {
+test('Cursor: the snippet holds this cloud’s /mcp, Copy copies it and says so, the token form reads NEXGILE_MCP_AUTH; axe passes', async ({ page, browser, browserName, context, specsTeam }) => {
   if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
   const team = await specsTeam(browser, [])
   await page.goto(specsPaths.home(team.orgSlug))
@@ -52,7 +53,8 @@ test('Cursor: the snippet holds this cloud’s /mcp, Copy copies it and says so,
   // the token form
   await page.locator('[data-connect-agent-token-switch]').check()
   await expect(setup(page)).toHaveAttribute('data-connect-agent-setup', 'cursor:token')
-  await expect(snippet(page)).toContainText('${env:NEXGILE_TOKEN}')
+  await expect(snippet(page)).toContainText('${env:NEXGILE_MCP_AUTH}')
+  await expect(setup(page).locator('[data-connect-agent-signin]')).toContainText('NEXGILE_MCP_AUTH')
   await expect(page.locator('[data-connect-agent-tokens-link]')).toHaveAttribute('href', '/account/api-tokens')
   await expect(page.locator('[data-connect-agent-copied]')).toHaveText('')
   await expectNoSeriousViolations(page)

@@ -13,6 +13,8 @@ import { ASSET_CACHE_CONTROL, webHeadersTable, webSecurityHeaders } from '../../
 import { builtFramesOrigin, sendableCode, startServeDist, type ServeDist } from '../serve-dist'
 
 const OPTIONS = { framesOrigin: 'http://127.0.0.1:5181', inlineScriptHashes: ['sha256-AAAA'], production: false }
+/** Longer than Bun's default idle timeout (10 s; it ends a quiet connection after about 12 s), which cut event streams through web:serve (SPC-18 local staging). */
+const QUIET_MS = 15_000
 const ROOT = mkdtempSync(join(tmpdir(), 'nexgile-serve-dist-'))
 const DIST = join(ROOT, 'dist')
 const FRAMES = join(ROOT, 'dist-frames')
@@ -36,6 +38,8 @@ beforeAll(async () => {
   write(join(DIST, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
   write(join(DIST, 'bundle-report.json'), '{}')
   write(join(DIST, '.vite', 'manifest.json'), '{}')
+  write(join(DIST, '.well-known', 'security.txt'), 'Contact: mailto:security@example.test\n')
+  write(join(DIST, '.well-known', 'other.txt'), 'not for the site')
   write(join(DIST, '_headers.json'), JSON.stringify(webHeadersTable(OPTIONS)))
   write(SECRET_OUTSIDE, 'outside the site')
   write(join(FRAMES, 'frame.html'), '<!doctype html><title>frame</title>')
@@ -45,9 +49,24 @@ beforeAll(async () => {
   upstream = Bun.serve<{ origin: string }, never>({
     hostname: '127.0.0.1',
     port: 0,
+    // platform-api keeps a quiet connection open longer than Bun's default 10 s (its idleTimeoutSeconds)
+    idleTimeout: 60,
     async fetch(request, server) {
       const url = new URL(request.url)
       const headers = Object.fromEntries(request.headers.entries())
+      if (url.pathname === '/api/v1/me/notifications/stream') {
+        // an event stream with a quiet spell longer than Bun's default idle timeout between its two events
+        const encoder = new TextEncoder()
+        const body = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            controller.enqueue(encoder.encode('event: unread\ndata: {"count":0}\n\n'))
+            await Bun.sleep(QUIET_MS)
+            controller.enqueue(encoder.encode('event: unread\ndata: {"count":1}\n\n'))
+            controller.close()
+          },
+        })
+        return new Response(body, { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' } })
+      }
       if (url.pathname.endsWith('/rpc')) {
         // PLT-08's check: only the app origin may open the gateway
         if (headers.origin !== 'http://localhost:5180') return new Response('origin_not_allowed', { status: 403 })
@@ -116,7 +135,7 @@ describe('the app files', () => {
   })
 
   test('a missing asset or file is a 404 with the common headers, never the shell', async () => {
-    for (const path of ['/assets/missing.js', '/assets/', '/missing.svg', '/robots.txt', '/.well-known/security.txt', '/.env']) {
+    for (const path of ['/assets/missing.js', '/assets/', '/missing.svg', '/robots.txt', '/.well-known/missing.txt', '/.env']) {
       const response = await get(path)
       expect(response.status, path).toBe(404)
       expect(await response.text(), path).not.toContain('<title>app</title>')
@@ -124,8 +143,20 @@ describe('the app files', () => {
     }
   })
 
+  test('/.well-known/security.txt (OPS-05, RFC 9116) is served as the CDN serves it: text, with the common headers', async () => {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await get('/.well-known/security.txt', { method })
+      expect(response.status, method).toBe(200)
+      expect(response.headers.get('content-type'), method).toBe('text/plain;charset=utf-8')
+      expect(response.headers.get('x-content-type-options'), method).toBe('nosniff')
+      expect(await response.text(), method).toBe(method === 'GET' ? 'Contact: mailto:security@example.test\n' : '')
+    }
+    const encoded = await get('/%2Ewell-known/security.txt')
+    expect(encoded.status).toBe(200)
+  })
+
   test('the build files, source maps and dot files are never served', async () => {
-    for (const path of ['/_headers.json', '/bundle-report.json', '/assets/index-abc123.js.map', '/.vite/manifest.json', '/.vite/', '/%2evite/manifest.json']) {
+    for (const path of ['/_headers.json', '/bundle-report.json', '/assets/index-abc123.js.map', '/.vite/manifest.json', '/.vite/', '/%2evite/manifest.json', '/.well-known/other.txt', '/.well-known/', '/.well-known/security.txt/']) {
       const response = await get(path)
       expect(response.status, path).toBe(404)
       expect(await response.text(), path).not.toContain('sources')
@@ -213,6 +244,15 @@ describe('the platform paths through the proxy', () => {
       await down.stop()
     }
   })
+
+  test('an event stream stays open through a quiet spell longer than 10 s: both events arrive, the stream ends cleanly', async () => {
+    const response = await get('/api/v1/me/notifications/stream', { headers: { Accept: 'text/event-stream' } })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('text/event-stream')
+    // with Bun's default idle timeout the proxy cut the connection here and reading threw
+    const text = await response.text()
+    expect(text).toBe('event: unread\ndata: {"count":0}\n\nevent: unread\ndata: {"count":1}\n\n')
+  }, QUIET_MS + 10_000)
 })
 
 describe('the gateway WebSocket through the proxy', () => {

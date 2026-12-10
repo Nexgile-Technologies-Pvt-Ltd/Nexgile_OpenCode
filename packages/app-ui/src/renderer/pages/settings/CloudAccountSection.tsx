@@ -7,6 +7,9 @@
  * the workspace's source; on `source_ready` the source's own sign-in (`performOAuth`) runs, which the same grant
  * covers, so the browser shows no second consent page. Hidden where the host has no such channels (the web app is the
  * cloud).
+ *
+ * Cloud workspaces (HND-05, #470): once the account is signed in, `cloudAccount:listWorkspaces` lists the cloud
+ * workspaces it may open, per organisation; an account signed in before cloud workspaces is asked to sign in again.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -15,7 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@nexgile/ui'
 import { useHostCapabilities } from '@/host'
 import { parseCloudAddress, type CloudAddressProblem } from '@nexgile/shared/cloud/config'
-import type { CloudSpecsSignInResult, CloudSpecsStatus } from '@nexgile/shared/cloud/types'
+import type { CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
 import { SettingsSection, SettingsCard, SettingsCardFooter, SettingsRow, SettingsInput } from '@/components/settings'
 
 type Busy = 'signIn' | 'signOut' | 'signOutAccount' | null
@@ -31,9 +34,52 @@ function accountLine(status: CloudSpecsStatus, busy: Busy): AccountLine {
   return 'signedOut'
 }
 
+/** Settings' Cloud workspaces row: the cloud workspaces the account may open (HND-05), read when it is signed in. */
+function CloudWorkspacesRow({ address, profileKey }: { address: string; profileKey: string }) {
+  const { t } = useTranslation()
+  const [list, setList] = useState<CloudWorkspaceList | null>(null)
+  const [failed, setFailed] = useState<string | undefined>()
+
+  useEffect(() => {
+    let current = true
+    setList(null)
+    setFailed(undefined)
+    window.electronAPI.listCloudWorkspaces()
+      .then((next) => { if (current) setList(next) })
+      .catch((err: unknown) => { if (current) setFailed(err instanceof Error ? err.message : String(err)) })
+    return () => { current = false }
+  }, [address, profileKey])
+
+  const body = (() => {
+    if (failed) return <span className="text-label-sm text-destructive">{failed}</span>
+    if (!list) return <Spinner />
+    if (list.state === 'needs_sign_in') return <span className="text-label-sm text-destructive">{list.message ?? t('settings.account.cloud.cloudWorkspacesNeedSignIn')}</span>
+    if (list.state === 'unreachable') return <span className="text-label-sm text-destructive">{t('settings.account.cloud.unreachable')}</span>
+    if (list.state !== 'ok') return <span className="text-label-sm text-tertiary">{list.message ?? t('settings.account.signedOut')}</span>
+    const rows = list.organisations.flatMap(org => org.error
+      ? [<li key={org.id} className="text-label-sm text-tertiary">{t('settings.account.cloud.cloudWorkspacesUnreadable', { organisation: org.name })}</li>]
+      : org.workspaces.map(w => (
+        <li key={w.id} className="text-label-sm">
+          {w.name}
+          <span className="text-tertiary"> · {org.name}</span>
+        </li>
+      )))
+    if (rows.length === 0) return <span className="text-label-sm text-tertiary">{t('settings.account.cloud.noCloudWorkspaces')}</span>
+    return <ul className="flex flex-col items-end text-right">{rows}</ul>
+  })()
+
+  return (
+    <SettingsRow label={t('settings.account.cloud.cloudWorkspaces')} description={t('settings.account.cloud.cloudWorkspacesDescription')}>
+      <div data-testid="cloud-workspaces-list" aria-live="polite">{body}</div>
+    </SettingsRow>
+  )
+}
+
 export function CloudAccountSection({ workspaceId }: { workspaceId: string | null }) {
   const { t } = useTranslation()
-  const available = useHostCapabilities().isMethodAvailable('getCloudSpecsStatus')
+  const host = useHostCapabilities()
+  const available = host.isMethodAvailable('getCloudSpecsStatus')
+  const listsCloudWorkspaces = host.isMethodAvailable('listCloudWorkspaces')
   const [status, setStatus] = useState<CloudSpecsStatus | null>(null)
   const [address, setAddress] = useState('')
   const [touched, setTouched] = useState(false)
@@ -221,7 +267,8 @@ export function CloudAccountSection({ workspaceId }: { workspaceId: string | nul
             <SettingsRow label={t('settings.account.cloud.workspace')} description={t('settings.account.cloud.workspaceDescription')}>
               <div className="flex items-center gap-2">
                 <span className="text-label-sm text-secondary" data-testid="cloud-workspace-status">{workspaceText}</span>
-                {workspaceSignedIn ? (
+                {/* An account that needs a sign-in (a grant from before cloud workspaces) is signed in again from here */}
+                {workspaceSignedIn && !signedOutOfAccount ? (
                   <Button variant="ghost" size="sm" onClick={() => { void run('signOut', () => window.electronAPI.signOutCloudSpecs(workspaceId)) }} disabled={busy !== null || waiting} data-testid="cloud-workspace-sign-out">
                     {busy === 'signOut' ? <><Spinner />{t('settings.account.signingOut')}</> : t('settings.account.signOut')}
                   </Button>
@@ -232,6 +279,10 @@ export function CloudAccountSection({ workspaceId }: { workspaceId: string | nul
                 )}
               </div>
             </SettingsRow>
+
+            {accountSignedIn && listsCloudWorkspaces && status.address && (
+              <CloudWorkspacesRow address={status.address} profileKey={status.me?.email ?? ''} />
+            )}
 
             {others.length > 0 && (
               <SettingsRow label={t('settings.account.cloud.otherWorkspaces')}>

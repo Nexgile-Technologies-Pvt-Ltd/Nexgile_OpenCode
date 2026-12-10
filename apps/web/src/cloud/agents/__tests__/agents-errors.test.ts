@@ -50,6 +50,14 @@ describe('agentsProblem', () => {
     expect(quotaProblem(apiError(402, 'quota_exceeded', { limitKey: 'toString', limit: 1 }))).toMatchObject({ key: QUOTA_OTHER_KEY })
   })
 
+  test('503 capacity_full (OPS-13) on a start, a wake or a create: cloud.capacity.full, not an unexpected error', () => {
+    const full = apiError(503, 'capacity_full', { max: 2, retryAfterSeconds: 60 }, { retryAfterSeconds: 60, requestId: 'req_7' })
+    expect(agentsProblem(full, { onWorkspace: true })).toEqual({ key: 'cloud.capacity.full' })
+    expect(agentsProblem(full)).toEqual({ key: 'cloud.capacity.full' })
+    // another 503 stays unexpected, with its reference
+    expect(agentsProblem(apiError(503, 'unavailable', undefined, { requestId: 'req_8' }))).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req_8' } })
+  })
+
   test('400 confirm_mismatch: the delete dialog words', () => {
     expect(agentsProblem(apiError(400, 'confirm_mismatch'), { onWorkspace: true })).toEqual({ key: 'cloud.workspace.delete.mismatch' })
   })

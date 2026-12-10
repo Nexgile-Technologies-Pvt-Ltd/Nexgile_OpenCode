@@ -14,13 +14,14 @@
  * - `signOut(workspaceId)`: revokes the source's refresh token at the server (RFC 7009), deletes its credential and
  *   turns it off (kept, so signing in again keeps its settings), then the work items outbox drops the workspace.
  * - `signOutAccount()`: the cloud account's own sign-out, which signs every workspace's source out with it.
+ * - `listWorkspaces()` (HND-05): the cloud workspaces the account may open at the address in force.
  *
  * Nothing here holds a token; logs say `[cloud-account]` with the address and workspace, never a token.
  */
 import { getCloudSettings, setCloudSettings, getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
 import {
   cloudMcpUrl,
-  NEXGILE_CLOUD_SCOPES,
+  NEXGILE_CLOUD_SPECS_SCOPES,
   NEXGILE_DESKTOP_CLOUD_CLIENT_ID,
   NEXGILE_SPECS_SOURCE_SLUG,
   parseCloudAddress,
@@ -38,7 +39,7 @@ import {
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { getRuntimeManagedSettings } from '@nexgile/shared/managed-settings/runtime'
 import { mcpServerNotAllowedMessage } from '@nexgile/shared/managed-settings/match'
-import type { CloudSpecsSignInResult, CloudSpecsSourceState, CloudSpecsStatus } from '@nexgile/shared/cloud/types'
+import type { CloudSpecsSignInResult, CloudSpecsSourceState, CloudSpecsStatus, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
 import { isCloudUnreachable, nexgileCloudAccount, type NexgileCloudAccount } from './cloud-account'
 
 export type { CloudSpecsSignInResult, CloudSpecsSourceState, CloudSpecsStatus }
@@ -188,7 +189,7 @@ export class CloudSpecsService {
       transport: 'http' as const,
       url: cloudMcpUrl(address),
       authType: 'oauth' as const,
-      scopes: [...NEXGILE_CLOUD_SCOPES],
+      scopes: [...NEXGILE_CLOUD_SPECS_SCOPES],
       oauthClientId: NEXGILE_DESKTOP_CLOUD_CLIENT_ID,
     }
     if (existing) {
@@ -265,6 +266,20 @@ export class CloudSpecsService {
   setAddress(workspaceId: string, address: string): Promise<CloudSpecsStatus> {
     setCloudSettings({ address })
     return this.getStatus(workspaceId)
+  }
+
+  /**
+   * The cloud workspaces the computer's account may open at the address in force (HND-05, `cloudAccount:listWorkspaces`):
+   * `no_address` without a usable address, `needs_sign_in` when the account is not signed in to it (or its grant
+   * predates cloud workspaces), otherwise the account's list.
+   */
+  async listWorkspaces(): Promise<CloudWorkspaceList> {
+    const resolved = this.resolvedAddress()
+    const address = resolved.address
+    if (!address) return { state: 'no_address', address: null, ...(resolved.problem ? { message: resolved.problem.message } : {}) }
+    const account = this.account.status()
+    if (!account.signedIn || account.address !== address) return { state: 'needs_sign_in', address }
+    return this.account.listWorkspaces(address)
   }
 }
 

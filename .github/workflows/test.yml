@@ -284,6 +284,15 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      # uv runs the Office tools (docx_tool.py, xlsx_tool.py) behind the desktop's exports; without it
+      # artifacts-export.e2e.ts and artifacts-rtl-and-fit.e2e.ts fail with "spawn uv ENOENT"
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+
+      # pnpm for hooks-json.e2e.ts (MSH-14): a PreToolUse hook turns "npm test" into "pnpm test", which must run.
+      # The Ubuntu 26.04 runner image has no pnpm ("pnpm: command not found", run 46998633348)
+      - name: Install pnpm
+        run: npm install -g pnpm@10.28.0
+
       - name: Get the build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -386,6 +395,109 @@ jobs:
         run: |
           echo "::error::performance.e2e.ts failed (step \"Measure runtime performance\" above)"
           exit 1
+
+  # DSK-08's Windows check (#580 E keeps the one on a real Windows 11 machine): the log and crash folders, and what
+  # crash reports send, under a Windows user whose name has a space. The job makes that user and runs privacy.e2e.ts's
+  # "under a Windows profile whose user name has a space" as it, through a scheduled task (the way to start a process
+  # as another user with its profile loaded on a runner). The password is random, masked and lives only in this job.
+  windows-spaced-profile:
+    name: Crash and log paths under a spaced Windows profile
+    needs: e2e-build
+    if: ${{ !inputs.unit-os || inputs.unit-os == 'all' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Cache Bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Cache Electron
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~\AppData\Local\electron\Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        timeout-minutes: 15
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get the build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: e2e-build-windows-latest
+          path: ${{ runner.temp }}
+
+      - name: Unpack the build
+        shell: bash
+        run: tar --force-local -xf "$RUNNER_TEMP/e2e-build.tar"
+
+      - name: Run the case as a Windows user whose name has a space
+        shell: pwsh
+        env:
+          SPACED_USER: Asha Rao
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $chars = [char[]]'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+          $password = (-join (1..24 | ForEach-Object { $chars | Get-Random })) + '!a1A'
+          Write-Output "::add-mask::$password"
+          net user "$env:SPACED_USER" "$password" /add /y | Out-Null
+          # Administrators: the checkout, Bun and Node are the runner user's; the case only reads them
+          net localgroup Administrators "$env:SPACED_USER" /add | Out-Null
+
+          $log = Join-Path $env:RUNNER_TEMP 'spaced-profile.log'
+          $done = Join-Path $env:RUNNER_TEMP 'spaced-profile.exit'
+          $cmd = Join-Path $env:RUNNER_TEMP 'spaced-profile.cmd'
+          @(
+            '@echo off',
+            "set ""PATH=$env:PATH""",
+            "set ""NEXGILE_E2E_SPACED_USER=$env:SPACED_USER""",
+            'set "CI=true"',
+            "cd /d ""$env:GITHUB_WORKSPACE""",
+            "call bun run test:e2e -- privacy.e2e.ts -g ""spaced"" --reporter=list > ""$log"" 2>&1",
+            "echo %ERRORLEVEL% > ""$done"""
+          ) | Set-Content -Encoding ascii $cmd
+
+          schtasks /create /tn dsk08-spaced-profile /tr "cmd /c $cmd" /sc once /st 23:59 /ru "$env:SPACED_USER" /rp "$password" /rl highest /f | Out-Null
+          schtasks /run /tn dsk08-spaced-profile | Out-Null
+          $deadline = (Get-Date).AddMinutes(20)
+          while (-not (Test-Path $done) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
+          if (Test-Path $log) { Get-Content $log }
+          schtasks /delete /tn dsk08-spaced-profile /f | Out-Null
+          if (-not (Test-Path $done)) { throw 'The case did not finish within 20 minutes' }
+          $code = [int]((Get-Content $done) -join '').Trim()
+          $output = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
+          if ($code -eq 0 -and $output -notmatch '\b1 passed\b') { throw 'The case did not run (skipped, or no test matched)' }
+          exit $code
+
+      - name: Upload test output
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-test-results-windows-spaced-profile
+          path: |
+            apps/electron/e2e/test-results/
+            ${{ runner.temp }}/spaced-profile.log
+          if-no-files-found: ignore
+          retention-days: 14
 
   merge-reports:
     name: End-to-end report (${{ matrix.os }})

@@ -16,6 +16,7 @@ import { githubInstallation } from './github-installation.ts'
 import { isolationFixtures } from './isolation-fixtures.ts'
 import { objectStorageBuckets } from './object-storage-buckets.ts'
 import { orgsAndMembers } from './orgs-and-members.ts'
+import { releaseSite } from './release-site.ts'
 import { runnerFakeLlm } from './runner-fake-llm.ts'
 import { specProject } from './spec-project.ts'
 import { specWorkItems } from './spec-work-items.ts'
@@ -27,7 +28,7 @@ export type { DevSeed, SeedContext, SeedPhase } from './types.ts'
  * Every seed. The runner orders them by `dependsOn`, and keeps this order among equals: `spec-project` comes after
  * `github-installation` so it can connect the seeded repository.
  */
-export const SEEDS: DevSeed[] = [githubFixtures, runnerFakeLlm, objectStorageBuckets, orgsAndMembers, githubInstallation, specProject, specWorkItems, isolationFixtures]
+export const SEEDS: DevSeed[] = [githubFixtures, runnerFakeLlm, objectStorageBuckets, releaseSite, orgsAndMembers, githubInstallation, specProject, specWorkItems, isolationFixtures]
 
 /**
  * Seed names later issues use, so everyone seeds the same data (docs/cloud/local-stack.md):

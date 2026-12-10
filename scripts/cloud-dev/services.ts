@@ -107,16 +107,18 @@ export function platformApiGitLabEnv(ctx: DevContext): Record<string, string> {
   }
 }
 
-/** RUN-19, `--gitlab=fake`: the host runner trusts the fake's certificate for its GitLab calls and, for that address only, for Git. */
+/**
+ * RUN-19, `--gitlab=fake`: the host runner trusts the fake's certificate for its GitLab calls (`NODE_EXTRA_CA_CERTS`)
+ * and, for that address only, for Git (`NEXGILE_DEV_GITLAB_*`: its `~/.gitconfig` and its own Git commands), as
+ * PLT-07's Docker provider tells a runner container.
+ */
 export function runnerGitLabEnv(ctx: DevContext): Record<string, string> {
   if (ctx.flags.gitlab !== 'fake') return {}
   const ca = fakeGitLabCaFile(ctx)
   return {
     NODE_EXTRA_CA_CERTS: ctx.env.NODE_EXTRA_CA_CERTS || ca,
-    // git's own configuration from the environment (git 2.31+), scoped to the fake's address
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: `http.https://localhost:${port(ctx.env, 'NEXGILE_DEV_GITLAB_PORT')}/.sslCAInfo`,
-    GIT_CONFIG_VALUE_0: ca,
+    NEXGILE_DEV_GITLAB_HOST: `localhost:${port(ctx.env, 'NEXGILE_DEV_GITLAB_PORT')}`,
+    NEXGILE_DEV_GITLAB_CA_FILE: ca,
   }
 }
 

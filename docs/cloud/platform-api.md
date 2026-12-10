@@ -117,10 +117,14 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_STAFF_EMAIL_DOMAINS` | unset (none) | Comma-separated domains of the company's own email addresses. The launch status (OPS-10, `GET /internal/v1/ops/launch-status`) does not count an organisation whose owners all have such an email, or a person with such an email, as external ([../launch/checklist.md](../launch/checklist.md)) |
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
 | `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation on the `default` plan (`members.max`; [usage-and-quotas.md](usage-and-quotas.md)) |
-| `PLATFORM_KEY_PROVIDER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); `local` without it | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until PLT-20 #569 adds the cloud ones; any other value stops startup, and so does a cloud's default until it exists (set `local` explicitly until then) |
-| `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required | Base64 of 32 random bytes (`openssl rand -base64 32`); wraps every organisation key and signing key. Missing: `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`; there is no built-in development key. A secret: never logged (`master_kek_id` in the startup line is the first 8 hex characters of its SHA-256) |
+| `PLATFORM_KEY_PROVIDER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); `local` without it | The key provider: `local`, `aws-kms`, `gcp-kms`, `azure-key-vault` or `oci-vault` ([secrets-and-keys.md](secrets-and-keys.md#key-providers-plt-20)). `production` refuses `local` |
+| `PLATFORM_KMS_KEY_ID` | required with a KMS provider | The current master key in the cloud's key service, in the provider's form (AWS key ARN, Cloud KMS crypto key name, versionless Key Vault key identifier, OCI key OCID). Startup wraps and unwraps with it and stops with `key_provider_unusable` when it cannot |
+| `PLATFORM_KMS_KEY_IDS_PREVIOUS` | empty | Comma-separated earlier KMS keys of the same provider, used only to unwrap during a key change |
+| `PLATFORM_KMS_ENDPOINT` | the cloud's own | Another address for the key service (a private endpoint, LocalStack); required with `oci-vault` (the vault's crypto endpoint), refused with `azure-key-vault`; `https` outside `development` and `test` |
+| `PLATFORM_KMS_OCI_AUTH` | `workload-identity` | `oci-vault` only: `workload-identity` (OKE) or `config-file` (`OCI_CLI_CONFIG_FILE`, `OCI_CLI_PROFILE`; refused in `production`) |
+| `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required with `local`; refused with a KMS provider | Base64 of 32 random bytes (`openssl rand -base64 32`); wraps every organisation key and signing key. Missing: `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`; there is no built-in development key. A secret: never logged (`master_kek_id` in the startup line is the first 8 hex characters of its SHA-256) |
 | `PLATFORM_MASTER_KEYS_PREVIOUS` (or `PLATFORM_MASTER_KEYS_PREVIOUS_FILE`) | empty | Comma-separated base64 keys used only to unwrap, during a master key rotation (`previous_master_kek_ids` in the startup line). Startup stops with `master_key_unknown` when rows use a key that is in neither variable |
-| `PLATFORM_ALLOW_LOCAL_KEYS` | unset | `production` only: the `local` provider is refused unless this is on (`1`, `true`, `yes`, `on`), set deliberately until a KMS adapter exists |
+| `PLATFORM_ALLOW_LOCAL_KEYS` | unset | No longer has an effect: `production` refuses `local` whatever it says (PLT-20). Accepted so older settings still load; remove it |
 | `PLATFORM_DEK_CACHE_SECONDS` | `300` | 0–300; how long an unwrapped organisation key stays in memory (0 = never cached) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET` (each also `_FILE`) | unset | Platform secrets passed to runners for hosted source sign-in (PLT-15, WEB-16); never logged (`platform_env_set` in the startup line names the ones that are set) |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub's REST API ([github-app.md](github-app.md)); `http` or `https`, no user name, query or fragment, a trailing slash dropped; `https` in `staging` and `production`. The fake GitHub's address in the local stack and tests |
@@ -171,6 +175,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `RUNNER_DOCKER_PLATFORM_URL` | `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>` | platform-api's internal listener as a runner container reaches it (the runner's `NEXGILE_PLATFORM_URL`; `http://host.docker.internal:4101` in the local stack). On Linux, `host.docker.internal` is the bridge network's gateway, so the internal listener must listen there too (`PLATFORM_INTERNAL_HOST`) |
 | `RUNNER_DOCKER_BOOTSTRAP_DIR` | `.data/runner-bootstrap` | Where the Docker provider writes each runner's bootstrap token file before it starts (created with mode 0700), relative to the folder platform-api runs from (`apps/platform-api/.data/runner-bootstrap`, ignored by git). No comma |
 | `RUNNER_DOCKER_DEV_GH_CA_FILE` | `../../infra/.data/fake-github/tls/cert.pem` | In `development` only: the fake GitHub's public certificate (OPS-01). When the file exists, runners get `NEXGILE_DEV_GH_HOST=host.docker.internal:4112`, `NEXGILE_DEV_GH_CA_FILE` and a read-only mount of it, and the fake's `host:port`s as the runner reaches them (`:4110`, `:4112`) join `NEXGILE_EGRESS_ALLOWED_DOMAINS`, so a thread's sandboxed `git push` and `gh` reach it; when it is missing, `runner_dev_gh_ca_missing` is logged once. No comma |
+| `RUNNER_DOCKER_DEV_GITLAB_CA_FILE` | `../../infra/.data/fake-gitlab/tls/cert.pem` | In `development` only: RUN-19's fake GitLab's public certificate (`cloud:dev --gitlab=fake`). When the file exists, runners get a read-only mount of it, `NEXGILE_DEV_GITLAB_HOST=host.docker.internal:4111` and `NEXGILE_DEV_GITLAB_CA_FILE` (their Git trusts it for that address only) and `NODE_EXTRA_CA_CERTS` (their GitLab calls). The connection's `localhost:4111` reaches their clone URL, credentials and `NEXGILE_EGRESS_ALLOWED_DOMAINS` as `host.docker.internal:4111`. A missing file (no fake GitLab) adds nothing and logs nothing. No comma |
 | `RUNNER_DOCKER_SECURITY_DIR` | this checkout's `infra/runner/security` | RUN-09's folder (`profile.json`, `seccomp-runner.json`) whose profile every runner container gets: uid 10001, a read-only root, no capability, `no-new-privileges`, RUN-09's seccomp and AppArmor profiles and an unmasked `/proc`, which bubblewrap needs (since RUN-16 a runner without a working sandbox never becomes ready). A relative value is read against the folder platform-api runs from. Startup refuses a folder without RUN-09's files or with a weaker profile. On a host with AppArmor, load the profile once per boot (`sudo infra/runner/security/load-apparmor.sh`); otherwise a runner's start fails with that instruction |
 | `GATEWAY_MAX_CONNECTIONS_PER_USER` | `10` | 1–10000 open runner gateway connections of one person, across organisations and instances; the next upgrade answers 429 `rate_limited` (`details.reason: 'too_many_connections'`, [runner-gateway.md](runner-gateway.md)) |
 | `GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE` | `20` | 1–100000 open gateway connections to one workspace (`details.limit: 'workspace'`) |
@@ -252,7 +257,7 @@ Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_T
 the `_FILE` form of each platform secret above and of the GitHub App's secrets hold a path whose content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
 line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`,
-`kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`,
+`kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `kms_endpoint`, `dek_cache_seconds`, `platform_env_set`,
 `github_api_url`, `github_web_url`, `github_app_id`, `github_app_slug`, `github_app_client_id`,
 `github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings, the workspace limits,
 `runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, the `gateway_*` limits, the
@@ -287,8 +292,10 @@ A default that is not built yet is never replaced by something else:
 
 - `kubernetes` (OPS-11 #437): the runner provider stays unset, as before PLT-19, so the workspace routes answer 503
   `unavailable`; the startup line shows `runner_provider_pending: "kubernetes"`.
-- `aws-kms`, `gcp-kms`, `azure-key-vault` and `oci-vault` (PLT-20 #569): startup stops naming the setting and the
-  issue. Set `PLATFORM_KEY_PROVIDER=local` (and `PLATFORM_ALLOW_LOCAL_KEYS=1` in production) until it exists.
+
+The key providers `aws-kms`, `gcp-kms`, `azure-key-vault` and `oci-vault` exist (PLT-20 #569): they need
+`PLATFORM_KMS_KEY_ID` (and `PLATFORM_KMS_ENDPOINT` for `oci-vault`), see
+[secrets-and-keys.md](secrets-and-keys.md#key-providers-plt-20).
 
 ## Routes
 

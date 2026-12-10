@@ -16,8 +16,9 @@
  *   status line is a polite live region; Tab reaches every button of the tab in the order they are drawn.
  * - With a real model (`realModel`, skipped without its key): Draft, Refine with an instruction and a poisoned document
  *   (it tells the agent to approve, write a file and accept) get suggestions only; the repository checkout stays clean.
- * - A Viewer, a Commenter and the owner in Viewing mode see no agent button (toolbar or selection menu), and the
- *   route answers the Viewer's and the Commenter's `POST …/agent-jobs` from the browser's console with 403.
+ * - A Viewer, a Commenter and the owner in Viewing mode see no Draft, Refine or Ask button (toolbar or selection menu;
+ *   SAG-08's Analyze requirements shows in every mode to whoever may suggest), and the route answers the Viewer's
+ *   and the Commenter's `POST …/agent-jobs` from the browser's console with 403.
  *
  * Each run prints one `[sag-01]` line with the times it measured (for the issue's closing comment).
  */
@@ -133,7 +134,11 @@ const panel = (page: Page) => page.locator('[data-agent-panel]')
 const status = (page: Page) => panel(page).locator('[data-agent-status]')
 const agentTab = (page: Page) => page.locator('[data-side-panel-tab="agent"]')
 const toolbarAction = (page: Page, id: string) => page.locator(`[data-document-toolbar] [data-document-action="${id}"]`)
-const agentActions = (page: Page) => page.locator('[data-document-action^="agent."]')
+/**
+ * Draft, Refine and Ask: the agent buttons that change the document. SAG-08's Analyze requirements (`agent.analyze`)
+ * is left out: it shows to everyone who may suggest, in every mode (`analyzeActionShown`, specs-agent-checks.e2e.ts).
+ */
+const agentActions = (page: Page) => page.locator('[data-document-action^="agent."]:not([data-document-action="agent.analyze"])')
 const statusLine = (kind: 'Draft' | 'Refine', state: string, count?: number) =>
   count === undefined
     ? en('specs.agent.panel.statusLine', { kind, status: state })

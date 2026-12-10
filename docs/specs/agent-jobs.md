@@ -180,7 +180,8 @@ name the items and themes it was given; anything else in its answer is dropped a
   the person who asked may read, files linked to the document first, and its suggestions cite them; the job keeps
   which file versions it quoted ([knowledge.md](knowledge.md)).
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
-  repository is available.
+  repository is available. A repository connected after the project's first job joins the agent's workspace at the
+  next job, and one disconnected leaves it.
 - Kept: who asked, when, the kind of job, the document, the status, the model, tokens and cost, how many suggestions
   were made or skipped. Not kept: the instruction and the passage are deleted from the job when it ends, and no log
   line, audit entry or activity row holds them, the document's text or the agent's answer. Job rows are deleted after a

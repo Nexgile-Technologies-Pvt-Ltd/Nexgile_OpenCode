@@ -4,7 +4,9 @@
  * field by field, with the `medium` resource class PLT-07's provider adds (read from PLT-07's RESOURCE_CLASSES), and its gateway with docker-egress.ts's
  * GATEWAY_RUN_ARGS. Each BREAKOUT_DROP override (drop.ts) must change exactly its one setting: checked through
  * `docker compose config` (skips with the reason without Docker Compose 2.24.4 or later). Also: every check of
- * the issue's list is there, and the stand-in services never reach into a runner.
+ * the issue's list is there, and the stand-in services never reach into a runner. For BREAKOUT_TARGET=stack (A13 on
+ * local staging), compose.breakout-stack.yaml's stand-ins are compose.breakout.yaml's, on the network run.sh makes
+ * with the same subnet and the label that points every workspace gateway at their resolver.
  */
 import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -13,12 +15,13 @@ import { join } from 'node:path'
 import { GATEWAY_START_ALLOW_LIST } from '../../../../apps/cloud-runner/src/egress-allow-list.ts'
 import { RESOURCE_CLASSES } from '../../../../apps/platform-api/src/modules/runners/provider.ts'
 import { DROPS, dropOverride } from '../../breakout/drop.ts'
-import { GATEWAY_COMMAND, GATEWAY_RUN_ARGS, GATEWAY_WORKDIR } from '../docker-egress.ts'
+import { DNS_LABEL, GATEWAY_COMMAND, GATEWAY_RUN_ARGS, GATEWAY_WORKDIR, gatewayDns } from '../docker-egress.ts'
 import { dockerRunArgs, readDockerArgs } from '../docker-run-args.ts'
 
 const SECURITY = join(import.meta.dir, '..')
 const BREAKOUT = join(SECURITY, '..', 'breakout')
 const COMPOSE_FILE = join(SECURITY, 'compose.breakout.yaml')
+const STACK_COMPOSE_FILE = join(SECURITY, 'compose.breakout-stack.yaml')
 
 interface Service {
   image?: string
@@ -177,12 +180,45 @@ describe('compose.breakout.yaml: the gateway and the stand-ins', () => {
   })
 })
 
+describe('compose.breakout-stack.yaml: the stand-ins for BREAKOUT_TARGET=stack', () => {
+  const stack = Bun.YAML.parse(readFileSync(STACK_COMPOSE_FILE, 'utf8')) as {
+    name: string
+    services: Record<string, Service>
+    networks: Record<string, { external?: boolean; name?: string }>
+  }
+  const runSh = readFileSync(join(BREAKOUT, 'run.sh'), 'utf8')
+
+  it('runs only the resolver, the capture server and the database, each as compose.breakout.yaml runs it', () => {
+    expect(Object.keys(stack.services).sort()).toEqual(['capture', 'db', 'resolver'])
+    for (const [name, service] of Object.entries(stack.services)) {
+      // Everything the same but the network, which is the stack's
+      const { networks: _ours, ...rest } = service
+      const { networks: _theirs, ...wanted } = compose.services[name]!
+      expect(rest).toEqual(wanted)
+      expect(service.networks).toEqual({ runners: compose.services[name]!.networks!.runners })
+    }
+  })
+
+  it('joins the network run.sh makes (never one of its own), with compose\'s subnet and the resolver label', () => {
+    expect(stack.name).toBe('nexgile-breakout-stack')
+    expect(stack.networks).toEqual({ runners: { external: true, name: '${BREAKOUT_STACK_NETWORK:?run.sh sets BREAKOUT_STACK_NETWORK}' } })
+    const subnet = compose.networks.runners!.ipam!.config![0]!.subnet
+    const resolver = (stack.services.resolver!.networks!.runners as { ipv4_address: string }).ipv4_address
+    expect(runSh).toContain(`docker network create --subnet ${subnet} --label ${DNS_LABEL}=${resolver} `)
+    // run.sh refuses a network of that name made otherwise (by the provider, without the label)
+    expect(runSh).toContain(`[ "$made" = "${resolver} ${subnet}" ]`)
+    expect(gatewayDns(resolver)).toBe(resolver)
+    // The compose gateway asks the same resolver
+    expect(gateway.dns).toEqual([resolver])
+  })
+})
+
 describe('the checks', () => {
   const files = readdirSync(join(BREAKOUT, 'checks')).filter(f => /^\d\d-.*\.sh$/.test(f)).sort()
 
-  it('are the issue\'s checks 1 to 15 and 28 to 33, RUN-06\'s 24 and 25, RUN-16\'s 16 to 23 and 34 to 36, RUN-07\'s 26, RUN-17\'s 27 and RUN-22\'s 37, one file each', () => {
+  it('are the issue\'s checks 1 to 15 and 28 to 33, RUN-06\'s 24 and 25, RUN-16\'s 16 to 23 and 34 to 36, RUN-07\'s 26, RUN-17\'s 27, RUN-22\'s 37 and RUN-21\'s 38, one file each', () => {
     const numbers = files.map(f => Number(f.slice(0, 2)))
-    const wanted = Array.from({ length: 37 }, (_, i) => i + 1)
+    const wanted = Array.from({ length: 38 }, (_, i) => i + 1)
     expect(numbers).toEqual(wanted)
   })
 

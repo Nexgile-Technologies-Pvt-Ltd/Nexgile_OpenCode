@@ -10,7 +10,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dockerfileProblems } from '../../../image-rules.ts'
-import { answerFor, delayMs, loadModelHandler, loadScripts, position, scriptFor, splitInto, startLoadModel, type ServedRequest } from '../model.ts'
+import { AUTO_MODE_SYSTEM_PROMPT, parseAutoModeVerdict } from '../../../../packages/shared/src/agent/auto-mode/classifier-prompt.ts'
+import { answerFor, delayMs, loadModelHandler, loadScripts, position, REVIEWER, scriptFor, splitInto, startLoadModel, type ServedRequest } from '../model.ts'
 import { parseServerArgs, refuseProduction } from '../server.ts'
 
 const scripts = loadScripts()
@@ -193,6 +194,26 @@ describe('the HTTP model', () => {
     expect(text).toBe(scripts.get('load')!.turns[0]!.reply)
     expect(waits[0]).toBe(delayMs([user('stream')], 0, 0, 4, [2, 10]))
     expect(served.map((s) => [s.script, s.step, s.answer])).toEqual([['load', 0, 'tool'], ['load', 4, 'reply']])
+  })
+
+  it("allows Auto mode's reviewer at once, streamed or not, whichever script the model names (SPC-18)", async () => {
+    const waits: number[] = []
+    const served: ServedRequest[] = []
+    const handler = loadModelHandler({ scripts, turnSeconds: [2, 10], sleep: async (ms) => void waits.push(ms) }, served)
+    const review = (model: string, stream: boolean) =>
+      handler(new Request('http://x/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model, stream, messages: [{ role: 'system', content: AUTO_MODE_SYSTEM_PROMPT }, user('<action_under_review>git push</action_under_review>')] }) }))
+    const plain = (await (await review('fake-phase4', false)).json()) as { choices: Array<{ message: { content: string }; finish_reason: string }> }
+    expect(plain.choices[0]!.finish_reason).toBe('stop')
+    expect(parseAutoModeVerdict(plain.choices[0]!.message.content)).toMatchObject({ decision: 'allow' })
+    const streamed = await (await review('fake-load', true)).text()
+    const text = streamed.split('\n\n').filter((c) => c.startsWith('data: {')).map((c) => JSON.parse(c.slice(6)).choices[0].delta.content ?? '').join('')
+    expect(parseAutoModeVerdict(text)).toMatchObject({ decision: 'allow' })
+    expect(waits.every((ms) => ms === 0)).toBe(true)
+    expect(served.map((s) => [s.model, s.script, s.answer])).toEqual([['fake-phase4', REVIEWER, 'reply'], ['fake-load', REVIEWER, 'reply']])
+    // A thread's own request still follows its script, even with the reviewer's words in it
+    const thread = (await (await handler(new Request('http://x/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: 'fake-load', messages: [user('You review one action an AI coding agent wants to take')], tools: OFFERED.map((name) => ({ type: 'function', function: { name } })) }) }))).json()) as { choices: Array<{ finish_reason: string }> }
+    expect(thread.choices[0]!.finish_reason).toBe('tool_calls')
+    expect(served.at(-1)!.script).toBe('load')
   })
 
   it('answers /v1/models with fake-<name>, /healthz, a non-streamed completion, and 404 or 400 otherwise', async () => {

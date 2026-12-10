@@ -343,8 +343,11 @@ describe.skipIf(!!reason)('dev servers in real sandboxes, reached from the runne
     expect(await ports.answers(5173)).toBe(true)
     const bridges = descendants(dev.child.pid!).filter((pid) => {
       try {
-        // The runtime running the bridge script (bubblewrap's own command line names the script too)
-        return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[1] === `${SANDBOX_BRIDGE_DIR}/bridge.cjs`
+        // The runtime running the bridge script, after its start flags (`--no-env-file --config=…` for Bun, RUN-21);
+        // bubblewrap's own command line names the script too, after arguments that are not flags
+        const argv = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')
+        const at = argv.indexOf(`${SANDBOX_BRIDGE_DIR}/bridge.cjs`)
+        return at >= 1 && argv.slice(1, at).every(arg => arg.startsWith('--'))
       } catch {
         return false
       }

@@ -62,16 +62,22 @@ describe("the repository's texts", () => {
     has('notices', 'Apache License 2.0', 'based on Craft Agents')
   })
 
-  test("the contacts are the owner's addresses (#475): every email link is privacy@, support@ or security@nexgile.com, and none is still to be decided", () => {
+  test("the contacts are the owner's addresses (#475): every email link is privacy@, support@, security@, abuse@ or legal@nexgile.com, and none is still to be decided", () => {
     const all = texts()
+    const owners = ['privacy@nexgile.com', 'support@nexgile.com', 'security@nexgile.com', 'abuse@nexgile.com', 'legal@nexgile.com']
     const mails = Object.entries(all).flatMap(([document, text]) => [...text.matchAll(/\[([^\]]*)\]\(mailto:([^)]*)\)/g)].map((m) => ({ document, text: m[1], to: m[2] })))
-    expect(mails.length).toBeGreaterThanOrEqual(5)
+    expect(mails.length).toBeGreaterThanOrEqual(8)
     for (const m of mails) {
-      expect({ ...m, known: ['privacy@nexgile.com', 'support@nexgile.com', 'security@nexgile.com'].includes(m.to!) }).toEqual({ ...m, known: true })
+      expect({ ...m, known: owners.includes(m.to!) }).toEqual({ ...m, known: true })
       expect(m.text).toBe(m.to)
     }
-    expect(new Set(mails.map((m) => m.to))).toEqual(new Set(['privacy@nexgile.com', 'support@nexgile.com', 'security@nexgile.com']))
-    for (const [document, text] of Object.entries(all)) expect({ document, left: text.match(/\[TBD: (privacy|support|security) contact\]/g) }).toEqual({ document, left: null })
+    expect(new Set(mails.map((m) => m.to))).toEqual(new Set(owners))
+    for (const [document, text] of Object.entries(all)) expect({ document, left: text.match(/\[TBD:[^\]]*\b(privacy|support|security|abuse|legal) contact\]/g) }).toEqual({ document, left: null })
+    // Where each of the two later addresses goes (#475, 2026-12-09): abuse reports and suspension appeals in the
+    // acceptable use policy, questions about the terms in the terms' Contact section.
+    const where = (document: string, to: string) => mails.filter((m) => m.document === document && m.to === to).length
+    expect(where('acceptable-use', 'abuse@nexgile.com')).toBe(2)
+    expect(where('terms', 'legal@nexgile.com')).toBe(1)
   })
 
   test('each link the texts have to another legal page or section goes to one that exists', () => {

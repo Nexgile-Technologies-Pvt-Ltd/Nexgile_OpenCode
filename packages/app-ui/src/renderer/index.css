@@ -20,6 +20,8 @@
    elevation, motion and z-index. Also consumed by the viewer and marketing via @nexgile/ui/styles. */
 @import "../../../../packages/ui/src/styles/tokens.css";
 @import "../../../../packages/ui/src/styles/base.css";
+/* The app's own Inter and JetBrains Mono (FND-02): no window asks Google Fonts for them */
+@import "../../../../packages/ui/src/styles/fonts.css";
 
 /* Fill the space assigned by the pane while keeping tall messages reachable. */
 @utility pane-empty {

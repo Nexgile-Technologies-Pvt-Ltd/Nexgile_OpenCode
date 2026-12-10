@@ -1,16 +1,18 @@
 /*
- * The app's own copies of Inter and JetBrains Mono (WEB-10 step 5): the web app requests no font
- * from a third party (the desktop loads the same faces from Google Fonts, index.html:17-19).
+ * The app's own copies of Inter and JetBrains Mono, for the web app (WEB-10 step 5) and the desktop's
+ * windows (FND-02): neither requests a font from a third party. The web app imports this file in
+ * src/main.tsx; the desktop's renderer/index.css imports it, so every window and the creation pages
+ * (artifact-web) have it.
  *
- * The family names stay "Inter" and "JetBrains Mono", so packages/ui's base.css (html[data-font="inter"])
- * and tokens.css (--font-mono) need no change. The files come from @fontsource-variable/inter and
+ * The family names stay "Inter" and "JetBrains Mono", so base.css (html[data-font="inter"]) and
+ * tokens.css (--font-mono) need no change. The files come from @fontsource-variable/inter and
  * @fontsource/jetbrains-mono (5.3.0, SIL Open Font License 1.1, in the third-party notices); Vite
- * copies each one into /assets/ with a hashed name. The package stylesheets are not imported: the
- * variable Inter one names the family "Inter Variable".
+ * copies each one into the build's assets with a hashed name. The package stylesheets are not
+ * imported: the variable Inter one names the family "Inter Variable".
  *
- * As the desktop's link: Inter with the optical size axis (opsz 14 to 32) at weights 400 to 700, and
- * JetBrains Mono 400 and 500, each subset with its unicode-range, so a browser fetches only the
- * subsets a page shows. apps/web/src/__tests__/fonts.test.ts checks this file against the packages.
+ * Inter with the optical size axis (opsz 14 to 32) at weights 400 to 700, and JetBrains Mono 400 and
+ * 500, each subset with its unicode-range, so a page fetches only the subsets it shows.
+ * apps/web/src/__tests__/fonts.test.ts checks this file against the packages.
  */
 
 /* inter-cyrillic-ext-opsz-normal */

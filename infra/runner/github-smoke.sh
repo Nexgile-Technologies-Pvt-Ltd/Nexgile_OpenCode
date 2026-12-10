@@ -129,7 +129,10 @@ dev_args=()
 if [ -n "${GITHUB_TEST_DEV_GH_HOST:-}" ]; then
   dev_args+=(-e "NEXGILE_DEV_GH_HOST=$GITHUB_TEST_DEV_GH_HOST")
   if [ -n "${GITHUB_TEST_DEV_GH_CA_FILE:-}" ]; then
-    dev_args+=(-v "$GITHUB_TEST_DEV_GH_CA_FILE:/etc/nexgile-dev/fake-github-ca.pem:ro" -e NEXGILE_DEV_GH_CA_FILE=/etc/nexgile-dev/fake-github-ca.pem)
+    # docker run -v needs an absolute path (a relative one is read as a volume name and refused)
+    if [ ! -r "$GITHUB_TEST_DEV_GH_CA_FILE" ]; then echo "FAIL GITHUB_TEST_DEV_GH_CA_FILE cannot be read"; exit 1; fi
+    dev_ca="$(cd "$(dirname "$GITHUB_TEST_DEV_GH_CA_FILE")" && pwd)/$(basename "$GITHUB_TEST_DEV_GH_CA_FILE")"
+    dev_args+=(-v "$dev_ca:/etc/nexgile-dev/fake-github-ca.pem:ro" -e NEXGILE_DEV_GH_CA_FILE=/etc/nexgile-dev/fake-github-ca.pem)
   fi
 fi
 

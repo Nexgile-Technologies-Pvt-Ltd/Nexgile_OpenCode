@@ -95,7 +95,11 @@ credentials and sees the same chats. So:
 - **Agent workspaces** (`kind = 'specs_agent'`, created by SAG-01 through `createAgentWorkspace`) give nobody
   `workspace.connect`, not even their owner: platform services reach them through PLT-15's `callRunner` only. They
   have no access list, idle-stop like any workspace, count toward the limit, and appear in the list only for
-  organisation owners and admins who ask for `?kind=specs_agent`.
+  organisation owners and admins who ask for `?kind=specs_agent`. They follow their spec project's connected
+  repositories (at most 5): before a job or a chat turn, SAG-01 gives the workspace the project's repositories when
+  they changed (`setAgentWorkspaceRepositories`, audited `workspace.repositories_changed`). The runner keeps running
+  and takes the new list at its next heartbeat (`repositoriesVersion`), or at once when a job's checkout names a
+  repository it does not have yet.
 
 ## Resource classes and limits
 
@@ -276,6 +280,10 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
   rewritten to `host.docker.internal` by `reachableFromRunner`.
 - With the fake GitHub's certificate present (`RUNNER_DOCKER_DEV_GH_CA_FILE`, development only), runners get
   `NEXGILE_DEV_GH_HOST` and `NEXGILE_DEV_GH_CA_FILE` for RUN-03's `gh` wrapper.
+- With the fake GitLab's certificate present (`RUNNER_DOCKER_DEV_GITLAB_CA_FILE`, development only, RUN-19), runners
+  get `NEXGILE_DEV_GITLAB_HOST=host.docker.internal:4111`, `NEXGILE_DEV_GITLAB_CA_FILE` and `NODE_EXTRA_CA_CERTS` with
+  a read-only mount of it. A workspace's GitLab and generic connection hosts join its egress list as the runner
+  reaches them (`reachableHost`: `localhost:4111` becomes `host.docker.internal:4111`).
 - **RUN-09's security profile:** every runner spec gets `{ profile: 'runner', dockerArgs }` from the provider's
   `runnerSecurity` (`providers/docker-security.ts`, read from `RUNNER_DOCKER_SECURITY_DIR`, default
   `infra/runner/security`): `--user 10001:10001`, `--read-only`, `--cap-drop ALL`, `no-new-privileges`, RUN-09's

@@ -105,6 +105,19 @@ const isMissingBucket = (error: unknown) => {
   return e?.name === 'NotFound' || e?.name === 'NoSuchBucket' || e?.$metadata?.httpStatusCode === 404
 }
 
+/** Whether every bucket of the plan exists; throws when the server does not answer (the seed then runs and says why). */
+export async function bucketsPresent(client: S3Client, plan: BucketPlan[]): Promise<boolean> {
+  for (const bucket of plan) {
+    try {
+      await client.send(new HeadBucketCommand({ Bucket: bucket.name }))
+    } catch (error) {
+      if (isMissingBucket(error)) return false
+      throw error
+    }
+  }
+  return true
+}
+
 export interface ApplyResult {
   created: string[]
   warnings: string[]
@@ -203,6 +216,16 @@ export const objectStorageBuckets: DevSeed = {
   async ready(ctx) {
     if ((ctx.env.OBJECT_STORAGE_DRIVER ?? 's3') !== 's3') return { skip: `OBJECT_STORAGE_DRIVER is ${ctx.env.OBJECT_STORAGE_DRIVER}, not s3` }
     return true
+  },
+  // The marker outlives the s3 volume (`docker volume rm`, `docker volume prune`), and platform-api stops with
+  // `object_storage_unusable` without the buckets: run again when one is missing. Running again changes nothing else.
+  async present(ctx: SeedContext) {
+    const client = objectStorageClient(ctx.env)
+    try {
+      return await bucketsPresent(client, bucketPlan(ctx.env))
+    } finally {
+      client.destroy()
+    }
   },
   async run(ctx: SeedContext) {
     const settings = objectStorageSettings(ctx.env)

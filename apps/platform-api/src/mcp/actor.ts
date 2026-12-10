@@ -5,7 +5,7 @@
  *
  * The token is an OAuth access token of a grant (HND-06), or a personal API token (PLT-14) for a client that cannot
  * sign in through OAuth (HND-04). Such a token belongs to one organisation, so its calls see only that one; the item
- * history names the token (`source_ref` is its name) and the client id is `api_token`.
+ * history and comments name the token ("via <token name>") and the client id is `api_token`.
  */
 import { actionsOfScopes } from '../authz/scopes.ts'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
@@ -70,8 +70,8 @@ function clean(value: string): string {
 }
 
 /**
- * `<client name> <version>`, as the item history and suggestions show the source (`source_ref`); a personal API
- * token's name, whatever client uses it.
+ * `<client name> <version>`, as suggestions and the spec activity keep the source (`source_ref`); a personal API
+ * token's name, whatever client uses it. The item history and comments use `historyClientNameOf` instead.
  */
 export function sourceRefOf(principal: Pick<McpPrincipal, 'kind' | 'clientName'>, client: McpClientInfo | null): string {
   const ref = client && principal.kind !== 'api_token' ? `${client.name} ${client.version}`.trim() : principal.clientName
@@ -83,6 +83,20 @@ export function specsScopesOf(principal: Pick<McpPrincipal, 'scopes'>): string[]
   return [...actionsOfScopes(principal.scopes)].filter((a) => a.startsWith('specs.')).sort()
 }
 
+/**
+ * The name the item history and comments show a change under ("via <name>"): the client's registered name (HND-06's
+ * client registration, or the first-party app's fixed name), or a personal API token's name. Null when there is
+ * none: the history then says "MCP".
+ */
+export function historyClientNameOf(principal: Pick<McpPrincipal, 'clientName'>): string | null {
+  const name = principal.clientName.replace(/\p{Cc}/gu, ' ').trim().slice(0, HISTORY_CLIENT_NAME_MAX_CHARS)
+  return name || null
+}
+
+/** The longest client name the history and comments keep (their `source_ref` columns hold 300). */
+export const HISTORY_CLIENT_NAME_MAX_CHARS = 200
+
 export function specsActorOf(principal: McpPrincipal, client: McpClientInfo | null): SpecsActor {
-  return { userId: principal.userId, source: 'mcp', sourceRef: sourceRefOf(principal, client), scopes: specsScopesOf(principal) }
+  const clientName = historyClientNameOf(principal)
+  return { userId: principal.userId, source: 'mcp', sourceRef: sourceRefOf(principal, client), ...(clientName ? { clientName } : {}), scopes: specsScopesOf(principal) }
 }

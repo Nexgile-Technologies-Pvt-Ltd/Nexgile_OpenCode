@@ -16,6 +16,7 @@
 import { spawn } from 'child_process';
 import { realpathSync } from 'fs';
 import { posix } from 'path';
+import { bunStartFlags } from '../utils/bun-start-flags.ts';
 
 export type SandboxBackendKind = 'bwrap' | 'sandbox-exec' | 'wsl';
 
@@ -27,9 +28,10 @@ export interface SandboxBackendInfo {
   supportsLimitedNetwork: boolean;
   /**
    * Whether the Claude Agent SDK can sandbox its Bash tool here. It brings its
-   * own sandbox, which on Linux needs socat besides bubblewrap and has no WSL2
-   * mode on Windows. When false, Claude sessions get no Bash tool while the
-   * sandbox is on, instead of running commands outside it.
+   * own sandbox, which on Linux needs socat besides bubblewrap and a user
+   * namespace inside bubblewrap's, and has no WSL2 mode on Windows. When false,
+   * Claude sessions get no Bash tool while the sandbox is on, instead of running
+   * commands outside it.
    */
   claudeSdk?: { supported: boolean; reason?: string };
 }
@@ -187,6 +189,8 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     inner = [
       ...(asideEnv?.length ? ['/bin/sh', '-c', bridgeAsideScript(asideEnv), 'nexgile-bridge'] : []),
       runtime,
+      // RUN-21: the bridge starts in the command's folder; on Bun it must not read that folder's bunfig.toml or .env
+      ...bunStartFlags(runtime, 'linux'),
       `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(bridgeScript))}`,
       `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(socketPath))}`,
       String(SANDBOX_PROXY_PORT),
@@ -304,19 +308,45 @@ function probe(file: string, args: string[], timeoutMs = 8000): Promise<{ ok: bo
   });
 }
 
+const BWRAP_PROBE = ['--die-with-parent', '--unshare-pid', '--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--'];
+
+/**
+ * Whether the Claude Agent SDK can sandbox Bash on Linux, from two probes that ran in a working bubblewrap:
+ * `socat -V`, and `unshare --user --map-root-user true` inside a sandbox like the probe's.
+ *
+ * The SDK's seccomp step (`apply-seccomp`) makes a user namespace inside the sandbox and writes its setgroups and id
+ * maps, as `unshare --map-root-user` does. Where AppArmor restricts unprivileged user namespaces (Ubuntu 23.10 and
+ * later, `kernel.apparmor_restrict_unprivileged_userns=1`, GitHub's `ubuntu-latest` runner among them), bubblewrap's
+ * own profile allows its namespace but the one inside gets no capabilities, and every command the SDK runs fails with
+ * "apply-seccomp: write /proc/self/setgroups ... Permission denied". A system without `unshare` (util-linux) tells
+ * nothing either way, so that probe's failure counts only when unshare itself ran.
+ */
+export function claudeSdkSupportOnLinux(socat: { ok: boolean }, nested: { ok: boolean; output: string }): NonNullable<SandboxBackendInfo['claudeSdk']> {
+  if (!socat.ok) {
+    return { supported: false, reason: 'The Claude backend\'s Bash tool also needs socat (for example: sudo apt install socat). Until it is installed, Claude sessions have no Bash tool while the sandbox is on.' };
+  }
+  const unshareMissing = /unshare: (No such file or directory|not found)|execvp unshare|ENOENT/i.test(nested.output);
+  if (!nested.ok && !unshareMissing) {
+    return {
+      supported: false,
+      reason: 'The Claude backend\'s Bash tool sandboxes each command in a user namespace inside bubblewrap\'s, and this system does not allow one there '
+        + `(${nested.output.split('\n')[0] || 'no reason given'}). AppArmor's limit on unprivileged user namespaces does this, as on Ubuntu 23.10 and later. `
+        + 'Until it allows them, Claude sessions have no Bash tool while the sandbox is on. Pi sessions are not affected.',
+    };
+  }
+  return { supported: true };
+}
+
 /** Find a working sandbox on this machine. Probes actually start a sandbox, so a blocked bwrap is caught. */
 export async function detectSandboxBackend(platform: NodeJS.Platform = process.platform): Promise<SandboxBackendInfo> {
   if (platform === 'linux') {
-    const result = await probe('bwrap', ['--die-with-parent', '--unshare-pid', '--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--', 'true']);
+    const result = await probe('bwrap', [...BWRAP_PROBE, 'true']);
     if (result.ok) {
-      const socat = await probe('socat', ['-V']);
-      return {
-        kind: 'bwrap',
-        supportsLimitedNetwork: true,
-        claudeSdk: socat.ok
-          ? { supported: true }
-          : { supported: false, reason: 'The Claude backend\'s Bash tool also needs socat (for example: sudo apt install socat). Until it is installed, Claude sessions have no Bash tool while the sandbox is on.' },
-      };
+      const [socat, nested] = await Promise.all([
+        probe('socat', ['-V']),
+        probe('bwrap', [...BWRAP_PROBE, 'unshare', '--user', '--map-root-user', 'true']),
+      ]);
+      return { kind: 'bwrap', supportsLimitedNetwork: true, claudeSdk: claudeSdkSupportOnLinux(socat, nested) };
     }
     const missing = /ENOENT|not found/i.test(result.output);
     return {

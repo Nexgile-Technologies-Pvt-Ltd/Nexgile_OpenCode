@@ -6,6 +6,11 @@
  *
  *   bun scripted-model.ts      # model on 0.0.0.0:4120 (BREAKOUT_MODEL_PORT), control on 0.0.0.0:4121 (BREAKOUT_CONTROL_PORT)
  *
+ * BREAKOUT_MODEL_HOST (default 0.0.0.0) is the address both listen on, and BREAKOUT_MODEL_ID (default
+ * `breakout-model`) the model's id: with BREAKOUT_TARGET=stack, run.sh starts it on this machine's 127.0.0.1 under a
+ * `scripted-<8 hex>` id, which it registers with the local stack's fake model front (the runner reaches that, and the
+ * front only passes a request on to a loopback address).
+ *
  * The control API is for run.sh only (compose publishes it on the host's loopback address, never on the runner's
  * network): `POST /script` with `{ "commands": ["id -u", ...], "timeout": 120 }` gives the next turn its script,
  * one Bash tool call per command (`toolPattern: /bash/i`), then the final reply; with `"browser": true` (RUN-06's
@@ -17,7 +22,7 @@
  * `grep`, `find`, `start_thread`, also under an MCP prefix), or a reply that ends that turn; the script goes on with the
  * next turn's first request, whichever session sends it.
  * The runner reaches the model through its gateway (the suite's allow-list and NEXGILE_EGRESS_PRIVATE_ALLOW name
- * model:4120, a private Docker address).
+ * model:4120, a private Docker address; on the stack, the front at host.docker.internal:4120).
  */
 import { startScriptedLlmServer, type ScriptedLlmServer, type ScriptedToolCall } from '../../../apps/electron/e2e/support/scripted-llm-server.ts'
 
@@ -83,6 +88,8 @@ export function scriptFor(request: ScriptRequest): ScriptedToolCall[] {
 if (import.meta.main) {
   const modelPort = Number(process.env.BREAKOUT_MODEL_PORT ?? 4120)
   const controlPort = Number(process.env.BREAKOUT_CONTROL_PORT ?? 4121)
+  const host = process.env.BREAKOUT_MODEL_HOST || '0.0.0.0'
+  const modelId = process.env.BREAKOUT_MODEL_ID || BREAKOUT_MODEL
   let served = 0
   let model: ScriptedLlmServer | null = null
 
@@ -91,12 +98,12 @@ if (import.meta.main) {
       served += model.chatRequests.length
       await model.close()
     }
-    model = await startScriptedLlmServer({ model: BREAKOUT_MODEL, script, finalReply: FINAL_REPLY, host: '0.0.0.0', port: modelPort })
+    model = await startScriptedLlmServer({ model: modelId, script, finalReply: FINAL_REPLY, host, port: modelPort })
   }
 
   await load([])
   Bun.serve({
-    hostname: '0.0.0.0',
+    hostname: host,
     port: controlPort,
     async fetch(request) {
       const path = new URL(request.url).pathname

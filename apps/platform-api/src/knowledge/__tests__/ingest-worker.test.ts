@@ -41,7 +41,8 @@ describe('each fixture type converts', () => {
   for (const f of FIXTURE_TYPES) {
     test(f.file, async () => {
       let peak = 0
-      const { markdown } = await extractor({ onPeakRss: (b) => (peak = b) }).extract(fixture(f.file), f.type)
+      // Sampled every 25 ms: on a fast runner (GitHub's arm64 one) the 3 MB document converts within one 500 ms interval
+      const { markdown } = await extractor({ onPeakRss: (b) => (peak = b), rssIntervalMs: 25 }).extract(fixture(f.file), f.type)
       for (const s of f.expect) expect(markdown).toContain(s)
       for (const s of f.not ?? []) expect(markdown).not.toContain(s)
       if (f.file === 'requirements-3mb.docx' && LINUX) {

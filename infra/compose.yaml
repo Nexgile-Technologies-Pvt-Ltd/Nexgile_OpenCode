@@ -49,7 +49,8 @@ services:
   s3:
     # S3-compatible object storage: SeaweedFS 4.55 (Apache-2.0) in its single-process "mini" mode.
     # S3 API on 9500, the SeaweedFS admin console on 9501 (user nexgile, password nexgile-dev-s3).
-    # Telemetry is off. Credentials come from infra/dev/s3/s3.json; anonymous requests get 403.
+    # Telemetry is off. Credentials come from infra/dev/s3/s3.json; anonymous requests get 403, except reads of the
+    # files in nexgile-dev-releases, the stand-in for code.nexgile.com (DSK-04, seed release-site).
     # Buckets, versioning, CORS and lifecycle rules are set by the object-storage-buckets seed.
     image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
     command:

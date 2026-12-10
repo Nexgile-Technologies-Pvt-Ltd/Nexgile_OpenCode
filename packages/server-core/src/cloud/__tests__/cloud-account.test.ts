@@ -17,6 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setCloudSettings } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import type { StoredCredential } from '@nexgile/shared/credentials'
 import { getSourceCredentialManager, loadSource, loadSourceConfig, saveSourceConfig } from '@nexgile/shared/sources'
@@ -37,13 +38,16 @@ const cloud = {
   maxInFlight: 0,
   refreshDelayMs: 0,
   refuseRefresh: false,
+  /** `GET /api/v1/orgs/:orgId/workspaces` (HND-05): the bearer tokens it saw, and an answer per organisation. */
+  listed: [] as string[],
+  workspaces: {} as Record<string, unknown[] | number>,
 }
 
 let server: ReturnType<typeof Bun.serve>
 let base = ''
 
 function resetCloud(): void {
-  Object.assign(cloud, { authorizes: [], exchanges: [], refreshes: [], revoked: [], live: '', n: 0, inFlight: 0, maxInFlight: 0, refreshDelayMs: 0, refuseRefresh: false })
+  Object.assign(cloud, { authorizes: [], exchanges: [], refreshes: [], revoked: [], live: '', n: 0, inFlight: 0, maxInFlight: 0, refreshDelayMs: 0, refuseRefresh: false, listed: [], workspaces: {} })
 }
 
 async function token(form: URLSearchParams): Promise<Response> {
@@ -63,7 +67,8 @@ async function token(form: URLSearchParams): Promise<Response> {
     }
     cloud.n += 1
     cloud.live = `ngrt_${cloud.n}`
-    const kind = form.get('resource')?.endsWith('/mcp') ? 'mcp' : 'api'
+    const resource = form.get('resource') ?? ''
+    const kind = resource.endsWith('/mcp') ? 'mcp' : resource.endsWith('/gateway') ? 'gateway' : 'api'
     return Response.json({ access_token: `ngat_${kind}_${cloud.n}`, token_type: 'Bearer', expires_in: 3600, refresh_token: cloud.live })
   } finally {
     cloud.inFlight -= 1
@@ -87,6 +92,13 @@ beforeAll(() => {
         })
       }
       if (url.pathname === '/api/v1/oauth/token' && req.method === 'POST') return token(new URLSearchParams(await req.text()))
+      const list = /^\/api\/v1\/orgs\/([^/]+)\/workspaces$/.exec(url.pathname)
+      if (list && req.method === 'GET') {
+        cloud.listed.push(req.headers.get('authorization') ?? '')
+        const answer = cloud.workspaces[list[1]!] ?? []
+        if (typeof answer === 'number') return Response.json({ error: { code: answer === 401 ? 'unauthenticated' : 'forbidden', message: 'Refused.', requestId: 'r-1' } }, { status: answer })
+        return Response.json({ items: answer, nextCursor: null })
+      }
       if (url.pathname === '/api/v1/oauth/revoke' && req.method === 'POST') {
         cloud.revoked.push(new URLSearchParams(await req.text()))
         return new Response(null, { status: 200 })
@@ -112,9 +124,15 @@ let changes: number
 let browser: (authorize: URL) => Record<string, string>
 
 const EDITH: CloudProfile = { email: 'editor@acme.test', name: 'Edith', organisations: [{ id: 'org_1', slug: 'acme-dev', name: 'Acme Dev' }] }
+const ORG_A = '01936f3c-7a2b-7c4d-8e5f-60718293a4b1'
+const ORG_B = '01936f3c-7a2b-7c4d-8e5f-60718293a4b2'
+/** Whom `whoami` answers (EDITH unless a test says otherwise). */
+let whoamiProfile: CloudProfile
 /** The tokens `whoami` was called with; it refuses those in `refusedTokens` (401), as HND-06 does after a revoke. */
 let whoamiTokens: string[]
 let refusedTokens: (token: string) => boolean
+/** Set: `whoami` cannot reach the cloud (a network failure). */
+let whoamiDown: Error | null
 
 function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileCloudAccount {
   let answer!: (value: { query: Record<string, string> }) => void
@@ -137,8 +155,9 @@ function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileClo
     },
     whoami: async (_address, token) => {
       whoamiTokens.push(token)
+      if (whoamiDown) throw whoamiDown
       if (refusedTokens(token)) throw new CloudTokenRefusedError()
-      return EDITH
+      return whoamiProfile
     },
     now: () => clock,
     onSignOut,
@@ -156,15 +175,18 @@ beforeEach(() => {
   browser = (authorize) => ({ code: 'ngac_1', state: authorize.searchParams.get('state')!, iss: base })
   whoamiTokens = []
   refusedTokens = () => false
+  whoamiDown = null
+  whoamiProfile = EDITH
 })
 
 describe('signing in', () => {
-  it('asks for both resources once, exchanges the code for /api and keeps the refresh token', async () => {
+  it('asks for the three resources and scopes once, exchanges the code for /api and keeps the refresh token', async () => {
     const account = makeAccount()
     expect(await account.signIn(base)).toEqual({ state: 'signed_in' })
 
     expect(cloud.authorizes).toHaveLength(1)
-    expect(cloud.authorizes[0]!.searchParams.getAll('resource')).toEqual([`${base}/api`, `${base}/mcp`])
+    expect(cloud.authorizes[0]!.searchParams.getAll('resource')).toEqual([`${base}/api`, `${base}/mcp`, `${base}/gateway`])
+    expect(cloud.authorizes[0]!.searchParams.get('scope')).toBe('specs:read specs:write workspaces:connect')
     expect(cloud.authorizes[0]!.searchParams.get('client_id')).toBe('nexgile-desktop-cloud')
     expect(cloud.exchanges).toHaveLength(1)
     expect(cloud.exchanges[0]!.get('resource')).toBe(`${base}/api`)
@@ -391,6 +413,23 @@ describe('the workspaces of the account', () => {
     expect(cloud.authorizes).toHaveLength(1)
   })
 
+  it('lists the cloud workspaces at the address in force (HND-05): none without an address, a sign-in first, then the list', async () => {
+    const account = makeAccount()
+    const specs = service(account)
+    expect(await specs.listWorkspaces()).toEqual({ state: 'no_address', address: null })
+    setCloudSettings({ address: base })
+    expect(await specs.listWorkspaces()).toEqual({ state: 'needs_sign_in', address: base })
+    expect(cloud.listed).toEqual([])
+    await account.signIn(base)
+    whoamiProfile = { ...EDITH, organisations: [{ id: ORG_A, slug: 'acme-dev', name: 'Acme Dev' }] }
+    cloud.workspaces[ORG_A] = [workspaceJson('01936f3c-7a2b-7c4d-8e5f-60718293a4c1', 'hello-world', 'owner')]
+    expect(await specs.listWorkspaces()).toEqual({
+      state: 'ok',
+      address: base,
+      organisations: [{ id: ORG_A, slug: 'acme-dev', name: 'Acme Dev', workspaces: [{ id: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1', name: 'hello-world', state: 'running', role: 'owner' }] }],
+    })
+  })
+
   it('makes no source and opens no browser when the organisation blocks the cloud', async () => {
     const specs = service(makeAccount(), () => 'Your organisation does not allow this MCP server.')
     expect(await specs.signIn('ws-a', base)).toEqual({ state: 'blocked', message: 'Your organisation does not allow this MCP server.' })
@@ -465,5 +504,85 @@ describe('the workspaces of the account', () => {
     const status = await specs.getStatus('ws-a')
     expect(status).toMatchObject({ account: { address: base, signedIn: false, needsSignIn: true }, source: { state: 'needs_sign_in', enabled: true } })
     expect(status.me).toBeUndefined()
+  })
+})
+
+/** A workspace as `workspaces.list` answers it (packages/platform-client's strict schema). */
+function workspaceJson(id: string, name: string, myAccess: 'owner' | 'editor' | 'viewer' | 'manage', state = 'running') {
+  return {
+    id, name, kind: 'interactive', state, stateReason: null, desiredState: 'running', stateChangedAt: '2026-12-01T10:00:00.000Z',
+    resourceClass: 'small', idleStopMinutes: 60, timeZone: 'UTC', owner: { userId: ORG_A, displayName: 'Owen', left: false },
+    repositories: [], lastActiveAt: null, createdAt: '2026-12-01T10:00:00.000Z', myAccess,
+  }
+}
+
+describe('cloud workspaces (HND-05)', () => {
+  it('getGatewayToken: a /gateway token of the same family with its expiry, renewed when less than 5 minutes are left', async () => {
+    const account = makeAccount()
+    await account.signIn(base)
+    const first = await account.getGatewayToken(base)
+    expect(first.token).toMatch(/^ngat_gateway_/)
+    expect(first.expiresAt).toBe(clock + 3600_000)
+    expect(cloud.refreshes.at(-1)!.get('resource')).toBe(`${base}/gateway`)
+    expect((await account.getGatewayToken(base)).token).toBe(first.token)
+    // 56 minutes later 4 minutes are left: the routed client's next connection gets a fresh token, not the ending one
+    clock += 56 * 60_000
+    const next = await account.getGatewayToken(base)
+    expect(next.token).not.toBe(first.token)
+    expect(next.expiresAt).toBe(clock + 3600_000)
+    // the /api token is still the one of the sign-in: renewing the gateway token does not disturb it
+    expect(stored!.value).toBe('ngat_api_1')
+  })
+
+  it('an account signed in before HND-05 (its grant lacks /gateway) needs a sign-in once; after it, gateway tokens work', async () => {
+    const account = makeAccount()
+    await account.signIn(base)
+    const file = join(accountDir, 'cloud-account.json')
+    const saved = JSON.parse(readFileSync(file, 'utf-8'))
+    delete saved.gateway
+    writeFileSync(file, JSON.stringify(saved))
+    const old = makeAccount()
+    const before = cloud.refreshes.length
+    await expect(old.getGatewayToken(base)).rejects.toBeInstanceOf(CloudNotSignedInError)
+    expect(cloud.refreshes.length).toBe(before)
+    expect(old.status()).toMatchObject({ signedIn: false, needsSignIn: true })
+    expect(await old.listWorkspaces(base)).toEqual({ state: 'needs_sign_in', address: base })
+    expect(await old.signIn(base)).toEqual({ state: 'signed_in' })
+    expect((await old.getGatewayToken(base)).token).toMatch(/^ngat_gateway_/)
+    expect(JSON.parse(readFileSync(file, 'utf-8')).gateway).toBe(true)
+  })
+
+  it('listWorkspaces: per organisation of the profile, the workspaces the person may open, read with the /api token', async () => {
+    whoamiProfile = { email: 'editor@acme.test', name: 'Edith', organisations: [{ id: ORG_A, slug: 'acme-dev', name: 'Acme Dev' }, { id: ORG_B, slug: 'acme-ops', name: 'Acme Ops' }] }
+    cloud.workspaces[ORG_A] = [workspaceJson('01936f3c-7a2b-7c4d-8e5f-60718293a4c1', 'hello-world', 'editor'), workspaceJson('01936f3c-7a2b-7c4d-8e5f-60718293a4c2', 'admin-only', 'manage', 'stopped')]
+    cloud.workspaces[ORG_B] = 403
+    const account = makeAccount()
+    await account.signIn(base)
+    const list = await account.listWorkspaces(base)
+    expect(list).toEqual({
+      state: 'ok',
+      address: base,
+      organisations: [
+        { id: ORG_A, slug: 'acme-dev', name: 'Acme Dev', workspaces: [{ id: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1', name: 'hello-world', state: 'running', role: 'editor' }] },
+        { id: ORG_B, slug: 'acme-ops', name: 'Acme Ops', workspaces: [], error: 'workspaces.list: Refused.' },
+      ],
+    })
+    expect(cloud.listed).toEqual(['Bearer ngat_api_1', 'Bearer ngat_api_1'])
+  })
+
+  it('listWorkspaces: a 401 marks the account Needs sign-in; another address needs a sign-in; a cloud that does not answer is unreachable', async () => {
+    whoamiProfile = { email: 'editor@acme.test', name: 'Edith', organisations: [{ id: ORG_A, slug: 'acme-dev', name: 'Acme Dev' }] }
+    cloud.workspaces[ORG_A] = 401
+    const account = makeAccount()
+    await account.signIn(base)
+    expect(await account.listWorkspaces(base)).toEqual({ state: 'needs_sign_in', address: base })
+    expect(account.status().needsSignIn).toBe(true)
+    expect((await makeAccount().listWorkspaces('http://127.0.0.1:9')).state).toBe('needs_sign_in')
+
+    const again = makeAccount()
+    await again.signIn(base)
+    whoamiDown = new TypeError('fetch failed')
+    expect(await again.listWorkspaces(base)).toEqual({ state: 'unreachable', address: base, message: `Could not reach Nexgile Cloud at ${base}.` })
+    expect(again.status()).toMatchObject({ signedIn: true, needsSignIn: false })
   })
 })

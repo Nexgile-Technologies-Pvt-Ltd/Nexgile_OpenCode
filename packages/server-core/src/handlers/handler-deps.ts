@@ -34,6 +34,11 @@ export interface HandlerDeps<
     workspaceRoot: string
     /** RUN-03's connected checkouts (`mountPath`). */
     repositories(): ReadonlyArray<{ path: string }>
+    /**
+     * RUN-03: read the connected list again and clone what is new (a job's repository connected since the last
+     * heartbeat); resolves when that sync ended.
+     */
+    refresh?(): Promise<void>
     /** The runner's Git credential and transport settings (`runnerGitTransportArgs`), put before every command. */
     gitConfigArgs?(): string[]
   }

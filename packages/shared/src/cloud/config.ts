@@ -18,6 +18,8 @@ export const DEFAULT_CLOUD_ADDRESS: string | null = null
 export const CLOUD_MCP_PATH = '/mcp'
 /** The REST API's resource path (HND-06's `/api` resource). */
 export const CLOUD_API_PATH = '/api'
+/** The runner gateway's resource path (HND-05: the desktop opening cloud workspaces). */
+export const CLOUD_GATEWAY_PATH = '/gateway'
 
 /** Why an address was refused. */
 export type CloudAddressProblem = 'empty' | 'invalid' | 'not_https' | 'has_credentials'
@@ -121,11 +123,23 @@ export function cloudMcpResource(address: string): string {
   return cloudMcpUrl(address)
 }
 
+/** The runner gateway's resource identifier of a canonical address (`<address>/gateway`, HND-05). */
+export function cloudGatewayResource(address: string): string {
+  return `${address.replace(/\/+$/, '')}${CLOUD_GATEWAY_PATH}`
+}
+
 /** The first-party OAuth client of the desktop app on Nexgile Cloud (HND-06, seeded by migration 0039). */
 export const NEXGILE_DESKTOP_CLOUD_CLIENT_ID = 'nexgile-desktop-cloud'
 
 /** The slug of the Specs MCP source signing in adds to a workspace. */
 export const NEXGILE_SPECS_SOURCE_SLUG = 'nexgile-specs'
 
-/** The scopes the desktop asks for (HND-06: `specs:read` and `specs:write`). */
-export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write'] as const
+/**
+ * The scopes the desktop asks for: HND-06's `specs:read` and `specs:write`, and HND-05's `workspaces:connect` (open
+ * cloud workspaces through the runner gateway; only Nexgile's own client may ask for it).
+ */
+export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect'] as const
+/** The scopes a workspace's `nexgile-specs` source asks for (its MCP sign-in; covered by the account's grant). */
+export const NEXGILE_CLOUD_SPECS_SCOPES = ['specs:read', 'specs:write'] as const
+/** The scope a gateway token needs (HND-05). */
+export const NEXGILE_CLOUD_GATEWAY_SCOPE = 'workspaces:connect'

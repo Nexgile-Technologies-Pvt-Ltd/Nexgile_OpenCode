@@ -22,6 +22,11 @@
  *   `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` and a read-only bind mount of that public certificate, and the
  *   fake's `host:port`s join `NEXGILE_EGRESS_ALLOWED_DOMAINS` (`withDevGithubEgress`, also in the gateway's copy).
  *   When the file is missing, `runner_dev_gh_ca_missing` is logged once and none of these is added.
+ * - Fake GitLab over HTTPS (RUN-19, `cloud:dev --gitlab=fake`): in development only, when
+ *   `RUNNER_DOCKER_DEV_GITLAB_CA_FILE` exists, the runner gets a read-only bind mount of that public certificate,
+ *   `NEXGILE_DEV_GITLAB_HOST` and `NEXGILE_DEV_GITLAB_CA_FILE` (its Git trusts the certificate for that address only)
+ *   and `NODE_EXTRA_CA_CERTS` (its GitLab calls). The connection's host reaches the egress list through
+ *   `reachableFromRunner` (env.ts). A missing file is normal (no `--gitlab=fake`) and adds nothing.
  * - Bootstrap token: written to `<RUNNER_DOCKER_BOOTSTRAP_DIR>/<runnerInstanceId>/runner-credential` (parent 0700,
  *   folder 0755, file 0644), bind-mounted read-only at `/run/nexgile-bootstrap`, named by
  *   `NEXGILE_RUNNER_CREDENTIAL_FILE`. The folder is removed at `onRunning`, `stop`, `delete` and `wake`. The token is
@@ -51,6 +56,9 @@ export const BOOTSTRAP_FILE_NAME = 'runner-credential'
 export const CREDENTIAL_FILE = `${BOOTSTRAP_MOUNT}/${BOOTSTRAP_FILE_NAME}`
 export const DEV_GH_HOST = 'host.docker.internal:4112'
 export const DEV_GH_CA_TARGET = '/etc/nexgile-dev/fake-github-ca.pem'
+/** RUN-19: OPS-01's fake GitLab (`NEXGILE_DEV_GITLAB_PORT`, 4111) as a runner container reaches it. */
+export const DEV_GITLAB_HOST = 'host.docker.internal:4111'
+export const DEV_GITLAB_CA_TARGET = '/etc/nexgile-dev/fake-gitlab-ca.pem'
 /** RUN-02's tmpfs mounts, used when `security.profile` is `none`. */
 export const RUNNER_TMPFS: readonly string[] = Object.freeze(['/tmp:rw,nosuid,nodev,size=1g', '/run/nexgile:rw,nosuid,nodev,noexec,size=1m,uid=10001,gid=10001'])
 export const CONTAINER_PREFIX = 'nexgile-runner-'
@@ -216,6 +224,8 @@ export interface DockerCreateInputs {
   bootstrapFolder: string
   /** The fake GitHub's certificate on the host, when the development variables apply (absolute). */
   devGhCaFile: string | null
+  /** RUN-19: the fake GitLab's certificate on the host, when the development variables apply (absolute). */
+  devGitLabCaFile?: string | null
   /** `process.platform` of the host; Linux gets `--add-host=host.docker.internal:host-gateway`. */
   hostPlatform: NodeJS.Platform
   /** The egress gateway's proxy variables (RUN-09). */
@@ -247,11 +257,17 @@ export function withDevGithubEgress(env: Readonly<Record<string, string>>): Reco
 }
 
 /** The environment a runner container gets: the spec's, the credential file, the development and egress variables. */
-export function containerEnv(spec: RunnerSpec, inputs: Pick<DockerCreateInputs, 'devGhCaFile' | 'extraEnv'>): Record<string, string> {
+export function containerEnv(spec: RunnerSpec, inputs: Pick<DockerCreateInputs, 'devGhCaFile' | 'devGitLabCaFile' | 'extraEnv'>): Record<string, string> {
   const env: Record<string, string> = { ...(inputs.devGhCaFile ? withDevGithubEgress(spec.env) : spec.env), NEXGILE_RUNNER_CREDENTIAL_FILE: CREDENTIAL_FILE }
   if (inputs.devGhCaFile) {
     env.NEXGILE_DEV_GH_HOST = DEV_GH_HOST
     env.NEXGILE_DEV_GH_CA_FILE = DEV_GH_CA_TARGET
+  }
+  if (inputs.devGitLabCaFile) {
+    env.NEXGILE_DEV_GITLAB_HOST = DEV_GITLAB_HOST
+    env.NEXGILE_DEV_GITLAB_CA_FILE = DEV_GITLAB_CA_TARGET
+    // Node and Bun read it at start, in addition to their own roots
+    env.NODE_EXTRA_CA_CERTS = DEV_GITLAB_CA_TARGET
   }
   for (const [k, v] of Object.entries(inputs.extraEnv ?? {})) env[k] = v
   return env
@@ -304,6 +320,7 @@ export function dockerCreateArgs(spec: RunnerSpec, inputs: DockerCreateInputs): 
   args.push('--mount', `type=volume,source=${volumeName(spec.workspaceId)},target=${spec.volume.mountPath}`)
   args.push('--mount', `type=bind,source=${inputs.bootstrapFolder},target=${BOOTSTRAP_MOUNT},readonly`)
   if (inputs.devGhCaFile) args.push('--mount', `type=bind,source=${inputs.devGhCaFile},target=${DEV_GH_CA_TARGET},readonly`)
+  if (inputs.devGitLabCaFile) args.push('--mount', `type=bind,source=${inputs.devGitLabCaFile},target=${DEV_GITLAB_CA_TARGET},readonly`)
   if (spec.security.profile === 'none') for (const t of RUNNER_TMPFS) args.push('--tmpfs', t)
   else args.push(...spec.security.dockerArgs)
   if (!inputs.viaEgress) args.push('-p', `127.0.0.1::${RPC_PORT}`, '-p', `127.0.0.1::${HEALTH_PORT}`)
@@ -399,6 +416,8 @@ export interface DockerRunnerProviderOptions {
   bootstrapDir: string
   /** RUNNER_DOCKER_DEV_GH_CA_FILE, absolute. */
   devGhCaFile: string
+  /** RUN-19: RUNNER_DOCKER_DEV_GITLAB_CA_FILE, absolute (none: no fake GitLab certificate is mounted). */
+  devGitLabCaFile?: string
   /**
    * What every runner spec gets (`runnerSecurity`): RUN-09's profile from `loadDockerRunnerSecurity`, which
    * `providerFor` always passes. Default `{ profile: 'none' }`, which only the stub image works under (tests).
@@ -427,6 +446,7 @@ export class DockerRunnerProvider implements RunnerProvider {
     for (const [name, p] of [
       ['RUNNER_DOCKER_BOOTSTRAP_DIR', o.bootstrapDir],
       ['RUNNER_DOCKER_DEV_GH_CA_FILE', o.devGhCaFile],
+      ['RUNNER_DOCKER_DEV_GITLAB_CA_FILE', o.devGitLabCaFile ?? '/'],
     ] as const) {
       if (!isAbsolute(p) || p.includes(',')) throw new TypeError(`docker provider: ${name} must be an absolute path without a comma`)
     }
@@ -474,6 +494,12 @@ export class DockerRunnerProvider implements RunnerProvider {
       })
     }
     return null
+  }
+
+  /** RUN-19: the fake GitLab's certificate when the development variables apply and it exists, else null. */
+  private devGitLabCa(): string | null {
+    if (this.o.env !== 'development' || !this.o.devGitLabCaFile) return null
+    return existsSync(this.o.devGitLabCaFile) ? this.o.devGitLabCaFile : null
   }
 
   private bootstrapFolder(runnerInstanceId: string): string {
@@ -533,7 +559,7 @@ export class DockerRunnerProvider implements RunnerProvider {
     } else {
       await this.ensureNetwork()
     }
-    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile, hostPlatform: this.hostPlatform, extraEnv, viaEgress: egress !== null })
+    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile, devGitLabCaFile: this.devGitLabCa(), hostPlatform: this.hostPlatform, extraEnv, viaEgress: egress !== null })
     try {
       await this.run(args, { ok: ['conflict'] })
     } catch (err) {

@@ -465,6 +465,20 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: '/data/workspace/app', checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).rejects.toThrow('not both')
   })
 
+  it('a repository connected since the last heartbeat: the runner reads its list again (refresh), then the turn runs in its checkout', async () => {
+    const r = repository()
+    let list: Array<{ path: string }> = []
+    let refreshes = 0
+    const checkouts = { ...r.checkouts, repositories: () => list, refresh: async () => { refreshes++; list = [{ path: r.clone }] } }
+    const h = harness(t => { setTimeout(() => t.finish(REPLY), 10) }, 20, { checkouts, git: r.git })
+    const ack = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))
+    expect(ack).toEqual({ sessionId: 's1', checkout: { commit: r.first } })
+    expect(refreshes).toBe(1)
+    expect(h.created[0]!.options.workingDirectory).toBe(r.folder())
+    expect(await h.finished()).toMatchObject({ ok: true, checkout: { commit: r.first } })
+    expect(r.leftovers()).toEqual(clean)
+  })
+
   it('answers ref_not_found for a ref the remote does not have, and on a runner with no connected repository', async () => {
     const r = repository()
     const h = harness(() => {}, 20, { checkouts: r.checkouts, git: r.git })

@@ -11,6 +11,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { readEgressRules } from './egress-allow-list.ts'
 import { readGitHubHost, type DevGhSettings, type GitHubHost } from './github/host.ts'
+import { readDevGitLabCa, type DevGitLabCa } from './gitlab/dev-ca.ts'
 import { readDevEndpointHosts, readTestSignIns } from './providers/runner-settings.ts'
 
 /** Exit code for a configuration the runner refuses (sysexits EX_CONFIG). */
@@ -91,6 +92,8 @@ export interface RunnerConfig {
   github: GitHubHost
   /** RUN-03, development and test only: OPS-01's fake GitHub HTTPS listener for `gh`. */
   devGh: DevGhSettings
+  /** RUN-19, development and test only: the fake GitLab's certificate, trusted by Git for its address only. */
+  devGitLabCa: DevGitLabCa | null
   /**
    * RUN-03: the Git credential socket (`NEXGILE_GIT_CREDENTIAL_SOCKET`); unset, the runner uses
    * `/run/nexgile/git-credentials.sock` when that folder is writable, else `<HOME>/.nexgile/git-credentials.sock`.
@@ -322,6 +325,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
 
   // RUN-03: the GitHub host, the credential socket and the Git helpers.
   const { github, devGh } = readGitHubHost(get, environment, problems)
+  const devGitLabCa = readDevGitLabCa(get, environment, problems)
   const gitCredentialSocket = path('NEXGILE_GIT_CREDENTIAL_SOCKET', undefined)
   if (gitCredentialSocket && Buffer.byteLength(gitCredentialSocket) > MAX_SOCKET_PATH_BYTES) problems.push(`NEXGILE_GIT_CREDENTIAL_SOCKET must be at most ${MAX_SOCKET_PATH_BYTES} bytes long (a Unix socket path)`)
   const defaultHelpers = existsSync(join(IMAGE_GIT_HELPERS_DIR, 'git-credential-nexgile')) ? IMAGE_GIT_HELPERS_DIR : join(REPO_ROOT, 'infra', 'runner', 'bin')
@@ -393,6 +397,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     testEnabledSignIns: testSignIns.kinds,
     github,
     devGh,
+    devGitLabCa,
     ...(gitCredentialSocket ? { gitCredentialSocket } : {}),
     gitHelpersDir,
     cloneTimeoutMs,

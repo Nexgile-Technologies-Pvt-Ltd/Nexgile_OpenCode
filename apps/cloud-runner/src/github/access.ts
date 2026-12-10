@@ -71,6 +71,12 @@ export interface GitHubAccessHandle {
   /** The heartbeat answer's `repositoriesVersion` changed: read the list again and clone what is new. */
   onHeartbeat(answer: RunnerHeartbeatResponse): void
   /**
+   * Read the connected list again and clone what is new, now (an agent job's repository connected since the last
+   * heartbeat); resolves when that sync ended. A sync already running may have read the list before the change, so
+   * it is waited for first.
+   */
+  refreshRepositories(): Promise<void>
+  /**
    * Calls `listener` after each sync's clones and fetches (SAG-07: the code index catches up), and once now when the
    * first sync already ended.
    */
@@ -120,7 +126,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   let identity: GitHubAccess['commitIdentity'] | null = null
   const sshHostOf = (e: HostToken) => e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
   const gitConfig = () =>
-    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, sshHost: sshHostOf(e) })) })
+    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, sshHost: sshHostOf(e) })), devGitLabCa: cfg.devGitLabCa })
 
   /** RUN-19: the chat chip's watcher reads the GitLab connections' remotes. */
   const remoteHosts = (h: GitHubHostHooks) =>
@@ -200,6 +206,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     stateFile: join(cfg.configDir, 'cloud-repositories.json'),
     helpersDir: cfg.gitHelpersDir,
     allowHttp,
+    devGitLabCa: cfg.devGitLabCa,
     cloneTimeoutMs: cfg.cloneTimeoutMs,
     env: () => env,
     hostTokens,
@@ -299,11 +306,15 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     onHeartbeat(answer) {
       if (answer.repositoriesVersion !== checkouts.repositoriesVersion()) void checkouts.sync(refresh)
     },
+    async refreshRepositories() {
+      if (checkouts.syncing()) await checkouts.sync()
+      await checkouts.sync(refresh)
+    },
     onSynced(listener) {
       syncListeners.push(listener)
       if (checkouts.ready() && !checkouts.syncing()) listener()
     },
-    gitTransportArgs: () => runnerGitTransportArgs({ helpersDir: cfg.gitHelpersDir, allowHttp }),
+    gitTransportArgs: () => runnerGitTransportArgs({ helpersDir: cfg.gitHelpersDir, allowHttp, devGitLabCa: cfg.devGitLabCa }),
     async stop() {
       clearInterval(timer)
       setCloudWorkspaceService(null)

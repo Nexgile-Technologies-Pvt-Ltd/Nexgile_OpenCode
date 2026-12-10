@@ -13,6 +13,7 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { BRIDGE_KEEP_PREFIX, bridgeAsideScript, detectSandboxBackend, SANDBOX_BRIDGE_DIR } from '../backends.ts'
 import { BRIDGE_SCRIPT_SOURCE } from '../bridge-script.ts'
+import { bunStartFlags } from '../../utils/bun-start-flags.ts'
 import {
   BRIDGE_ASIDE_ENV,
   PRLIMIT_PATHS,
@@ -158,11 +159,13 @@ posixHost('the runtime a limited sandbox runs its bridge on', () => {
     return wrapped.args.slice(wrapped.args.indexOf('--') + 1)
   }
   const bridge = `${SANDBOX_BRIDGE_DIR}/bridge.cjs`
+  // RUN-21: a Bun bridge starts with neither the command folder's bunfig.toml nor its .env
+  const self = [process.execPath, ...bunStartFlags(process.execPath, 'linux'), bridge]
 
   it('is this process without the variable (the desktop), with nothing set aside', async () => {
     await withEnv(undefined, async () => {
       const inner = await plan()
-      expect(inner.slice(0, 2)).toEqual([process.execPath, bridge])
+      expect(inner.slice(0, self.length)).toEqual(self)
       expect(inner.slice(-3)).toEqual(['bash', '-c', 'true'])
     })
   })
@@ -178,10 +181,10 @@ posixHost('the runtime a limited sandbox runs its bridge on', () => {
 
   it('needs no set-aside step when the variable names this process, and a runtime given to the sandbox wins', async () => {
     await withEnv(process.execPath, async () => {
-      expect((await plan()).slice(0, 2)).toEqual([process.execPath, bridge])
+      expect((await plan()).slice(0, self.length)).toEqual(self)
     })
     await withEnv('/bin/sh', async () => {
-      expect((await plan(process.execPath)).slice(0, 2)).toEqual([process.execPath, bridge])
+      expect((await plan(process.execPath)).slice(0, self.length)).toEqual(self)
     })
   })
 

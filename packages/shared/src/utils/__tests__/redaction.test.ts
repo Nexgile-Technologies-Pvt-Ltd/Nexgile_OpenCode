@@ -8,6 +8,7 @@
 import { describe, test, expect } from 'bun:test';
 import {
   eventTextRedactor,
+  EMAIL_PLACEHOLDER,
   REDACTED_VALUE,
   redactEventInPlace,
   redactSecretsInText,
@@ -101,7 +102,7 @@ describe('headers and GitHub tokens (PLT-01)', () => {
   });
 
   test('a stateless ghs_<app id>_<JWT> installation token is masked whole', () => {
-    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NSIsImV4cCI6MTc2NDM2MDAwMH0.c2lnbmF0dXJlLXBhcnQtb2YtdGhlLWp3dA';
+    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NSIsImV4cCI6MTc2NDM2MDAwMH0.c2lnbmF0dXJlLXBhcnQtb2YtdGhlLWp3dA'; // gitleaks:allow: a test value, not a secret (OPS-05)
     const token = `ghs_123456_${jwt}`;
     const out = redactSecretsInText(`token: ${token} (expires soon)`);
     expect(out).not.toContain(jwt);
@@ -191,6 +192,32 @@ describe('redactEventInPlace (DSK-08)', () => {
     expect(eventTextRedactor({ userName: 'al' })('al is short')).toBe('al is short');
     const event = redactEventInPlace({ message: `token ${key}`, extra: { output: 'model reply' } });
     expect(event).toEqual({ message: `token sk-${REDACTED_VALUE}`, extra: { output: REDACTED_VALUE } });
+  });
+
+  test('email addresses become <email> everywhere in the event; scoped packages, versions and file names stay (DSK-08)', () => {
+    const event = redactEventInPlace({
+      message: 'invite for asha.rao+beta@acme-corp.example.com failed',
+      exception: { values: [{ value: 'git@github.com: Permission denied for Asha.Rao@Example.co.uk', stacktrace: { frames: [
+        { filename: 'app:///node_modules/@sentry/electron/esm/main/index.js', lineno: 3 },
+        { filename: '~/node_modules/.bun/electron@38.1.0/node_modules/electron/index.js', lineno: 9 },
+        { filename: 'app:///dist/renderer/assets/icon@2x.png', lineno: 1 },
+      ] } }] },
+      breadcrumbs: [{ category: 'console', message: 'signed in as someone@example.test (org acme)' }],
+      tags: { model: 'custom', release: 'nexgile-code@1.4.0' },
+      user: { id: '6c1f1b8e-7a46-4d1d-9a59-6c1a8b7f0c2e' },
+    });
+    const text = JSON.stringify(event);
+    for (const gone of ['asha.rao+beta@acme-corp.example.com', 'Asha.Rao@Example.co.uk', 'someone@example.test', 'git@github.com']) expect(text).not.toContain(gone);
+    expect(event.message).toBe(`invite for ${EMAIL_PLACEHOLDER} failed`);
+    expect(event.exception.values[0]!.value).toBe(`${EMAIL_PLACEHOLDER}: Permission denied for ${EMAIL_PLACEHOLDER}`);
+    expect(event.breadcrumbs[0]!.message).toBe(`signed in as ${EMAIL_PLACEHOLDER} (org acme)`);
+    expect(event.exception.values[0]!.stacktrace.frames.map(frame => frame.filename)).toEqual([
+      'app:///node_modules/@sentry/electron/esm/main/index.js',
+      '~/node_modules/.bun/electron@38.1.0/node_modules/electron/index.js',
+      'app:///dist/renderer/assets/icon@2x.png',
+    ]);
+    expect(event.tags).toEqual({ model: 'custom', release: 'nexgile-code@1.4.0' });
+    expect(event.user).toEqual({ id: '6c1f1b8e-7a46-4d1d-9a59-6c1a8b7f0c2e' });
   });
 
   test('survives cycles, deep nesting, numbers and missing parts, and returns the same object', () => {

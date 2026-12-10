@@ -378,7 +378,8 @@ export class SecureStorageBackend implements CredentialBackend {
       const authTag = encryptedData.subarray(IV_SIZE, IV_SIZE + AUTH_TAG_SIZE);
       const ciphertext = encryptedData.subarray(IV_SIZE + AUTH_TAG_SIZE);
 
-      const decipher = createDecipheriv('aes-256-gcm', key, iv);
+      // The tag length is fixed, so a shortened tag never authenticates (Semgrep gcm-no-tag-length, OPS-05)
+      const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: AUTH_TAG_SIZE });
       decipher.setAuthTag(authTag);
       const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
       return JSON.parse(decrypted.toString('utf8'));

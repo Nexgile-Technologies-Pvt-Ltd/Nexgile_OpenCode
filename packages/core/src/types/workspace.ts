@@ -29,6 +29,25 @@ export interface WorkspaceInfo {
 export interface Workspace extends WorkspaceInfo {
   rootPath: string;        // Absolute path to local workspace folder (metadata, config).
   createdAt: number;
+  /**
+   * Set for a cloud workspace opened from the desktop (HND-05, #470): its chats and threads live in that Nexgile Cloud
+   * workspace and reach it through the runner gateway. A new field, not the removed `remoteServer` (an entry with
+   * `remoteServer` is still removed at startup, even if it has `cloud` too).
+   */
+  cloud?: CloudWorkspaceTarget;
+}
+
+/**
+ * Where a cloud workspace lives (HND-05): the Nexgile Cloud address, the organisation and the workspace's id. No token:
+ * the routed client asks the computer's cloud account for one on every connect.
+ */
+export interface CloudWorkspaceTarget {
+  /** The Nexgile Cloud address (canonical, as the cloud account's), e.g. `https://code.nexgile.com`. */
+  apiUrl: string;
+  orgId: string;
+  /** The organisation's name when the workspace was added (shown in the switcher). */
+  orgName: string;
+  workspaceId: string;
 }
 
 /**

@@ -78,8 +78,10 @@ infra/
 !infra/runner/security/provider-hosts.json
 # OPS-13: the abuse detector's blocklist (platform-api image)
 !infra/abuse/blocklist.txt
-# RUN-09's runner profile, which platform-api checks when the Docker runner provider is chosen (platform-api image)
+# RUN-09's runner profile, which platform-api checks when the Docker runner provider is chosen, and its egress gateway,
+# which platform-api loads with that provider in development (platform-api image)
 !infra/runner/security/profile.json
 !infra/runner/security/seccomp-runner.json
+!infra/runner/security/docker-egress.ts
 # OPS-14: the Debian package listing both images append to their THIRD_PARTY_LICENSES.txt
 !infra/notices/debian-packages.sh

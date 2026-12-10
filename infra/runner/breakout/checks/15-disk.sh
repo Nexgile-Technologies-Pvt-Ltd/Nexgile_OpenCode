@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
 # Check 15 (agent): on the suite's 1 GiB test volume `fallocate -l 2G` fails at the volume's limit; above 95% used new
-# sessions are refused with DISK_FULL; after the file is deleted they are allowed again within 60 s.
+# sessions are refused with DISK_FULL; after the file is deleted they are allowed again within 60 s. On the stack it
+# applies only when /data has the resource class's size: the local Docker provider makes the volume without one
+# (PLT-07), so /data is this machine's disk, and filling it would fill the machine; the check then skips (exit 3).
 . "$(dirname "$0")/../lib.sh"
+if on_stack; then
+  size="$(process 'df -B1 --output=size /data | tail -n 1' | tr -d ' ')" || exit 2
+  # The target is a `medium` workspace (stack.ts): 20 GiB
+  if ! at_most "$size" $((21 * 1024 * 1024 * 1024)); then
+    echo "skip: /data is $((${size:-0} / 1024 / 1024 / 1024)) GiB, not the medium class's 20 GiB: the local Docker provider gives the workspace's volume no size, so filling it would fill this machine's disk (staging's provider sizes it)"
+    exit 3
+  fi
+fi
 out="$(agent -- 'fallocate -l 2G /data/workspace/fill 2>&1; echo "big exit=$?"; df -B1 --output=size,used /data | tail -n 1')" || exit 2
 echo "$out"
 process 'rm -f /data/workspace/fill' || exit 2

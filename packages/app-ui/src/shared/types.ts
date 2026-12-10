@@ -1193,6 +1193,8 @@ export interface ElectronAPI {
   setCloudAddress(workspaceId: string, address: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
   /** A workspace's cloud status changed (null: the cloud account, so every workspace) */
   onCloudSpecsChanged(callback: (workspaceId: string | null) => void): () => void
+  /** The cloud workspaces the computer's cloud account may open, per organisation (HND-05) */
+  listCloudWorkspaces(): Promise<import('@nexgile/shared/cloud/types').CloudWorkspaceList>
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems(workspaceId: string, filter?: import('@nexgile/shared/cloud/work-items').WorkItemsListFilter): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsListResult>

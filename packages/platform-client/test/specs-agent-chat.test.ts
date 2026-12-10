@@ -23,7 +23,7 @@ const AT = '2026-12-04T10:00:00.000Z'
 describe('the routes', () => {
   test('eight organisation routes of a session, in ROUTES', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
-    expect(routes.map((r) => [r.id, r.method, r.path, r.status ?? 200])).toEqual([
+    expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
       ['specs.agentChats.create', 'POST', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 201],
       ['specs.agentChats.get', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId', 200],

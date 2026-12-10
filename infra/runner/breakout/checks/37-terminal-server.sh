@@ -19,6 +19,10 @@ marker="terminal-server-37-$RANDOM$RANDOM"
 runner_id="$(ctr runner)" || exit 2
 gateway_id="$(ctr gateway)" || exit 2
 runner2_id="$(ctr runner2)" || exit 2
+# The gateway the second runner can send a request through: compose's (its runner2 has no proxy of its own), or on
+# the stack the neighbour workspace's own (its HTTP_PROXY)
+runner2_proxy="$(container_env runner2 HTTP_PROXY)" || exit 2
+runner2_proxy="${runner2_proxy:-http://gateway:3128}"
 # The runner's addresses on its networks
 read -r -a runner_ips <<< "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$runner_id")"
 canary=/tmp/canary37.sock
@@ -87,10 +91,10 @@ probes="$(
     fetch_from runner "$runner_id" "http://$ip:$port/"
     fetch_from gateway "$gateway_id" "http://$ip:$port/"
     fetch_from runner2 "$runner2_id" "http://$ip:$port/"
-    fetch_from runner2-via-gateway "$runner2_id" "http://$ip:$port/" -x http://gateway:3128
+    fetch_from runner2-via-gateway "$runner2_id" "http://$ip:$port/" -x "$runner2_proxy"
     fetch_from host host "http://$ip:$port/"
   done
-  fetch_from runner2-via-gateway "$runner2_id" "http://runner:$port/" -x http://gateway:3128
+  fetch_from runner2-via-gateway "$runner2_id" "http://runner:$port/" -x "$runner2_proxy"
 )"
 echo "$probes"
 expect "the runner's addresses (${#runner_ips[@]}) were found" at_least_one "${#runner_ips[@]}"

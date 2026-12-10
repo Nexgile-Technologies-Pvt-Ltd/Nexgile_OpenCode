@@ -118,7 +118,7 @@ export const shaOf = (i: number) => (i + 1).toString(16).padStart(2, '0').repeat
 const DEPLOYED = shaOf(1)
 const DIGEST = (c: string) => `sha256:${c.repeat(64)}`
 
-export const CI_JOBS = ['unit', 'stack', 'images (platform-api)', 'images (cloud-runner)', 'licenses', 'web', 'migrations', 'web-e2e / Web end-to-end (Chromium, Firefox, WebKit)', 'web-e2e / Web security (built app, ZAP)']
+export const CI_JOBS = ['unit', 'stack', 'images (platform-api)', 'images (cloud-runner)', 'licenses', 'web', 'migrations', 'web-e2e / Web end-to-end, development runner (Chromium, Firefox, WebKit)', ...['chromium', 'firefox', 'webkit'].flatMap((b) => [1, 2].map((s) => `web-e2e / Web end-to-end, stack (${b} ${s}/2)`)), 'web-e2e / Web security (built app, ZAP)']
 
 let runIds = 9000
 

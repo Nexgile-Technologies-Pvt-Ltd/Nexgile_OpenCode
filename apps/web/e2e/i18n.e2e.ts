@@ -10,6 +10,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
@@ -54,6 +55,8 @@ test.describe('the page language', () => {
 
 test.describe('the time zone notice', () => {
   test.use({ timezoneId: 'Asia/Kolkata', locale: 'en-IN' })
+
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
   // The page leaves the app before its workspace's runner goes, so no read is cut off by the deletion
   test.afterEach(async ({ page, org }) => {

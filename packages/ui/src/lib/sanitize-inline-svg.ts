@@ -62,6 +62,8 @@ export function sanitizeInlineSvg(svg: string, options: InlineSvgOptions = {}): 
   const purify = getPurifier()
   if (!purify || !svg) return ''
   const fragment = purify.sanitize(svg, { ...CONFIG, RETURN_DOM_FRAGMENT: true })
+  // DOMPurify 3.5 types the fragment as possibly null (a document it could not parse)
+  if (!fragment) return ''
   let root: Element | null = null
   for (const child of Array.from(fragment.childNodes)) {
     if (child.nodeType === 1 && (child as Element).localName === 'svg') {

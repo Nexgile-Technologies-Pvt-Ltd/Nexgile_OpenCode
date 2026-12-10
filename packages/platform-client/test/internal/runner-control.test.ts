@@ -131,7 +131,7 @@ describe('heartbeat', () => {
   })
 
   test('the answer: desiredState and the versions; disabledFeatures and aiSettingsVersion are optional', () => {
-    const answer = { desiredState: 'running', secretsVersion: 'sv_0123456789abcdefghijkl', repositoriesVersion: 'rv_0123456789abcdefghijkl', protectorKeyId: 'wk_v1_0f4e7d1c' }
+    const answer = { desiredState: 'running', secretsVersion: 'sv_0123456789abcdefghijkl', repositoriesVersion: 'rv_0123456789abcdefghijkl', protectorKeyId: 'wk_v1_0f4e7d1c' } // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(RunnerHeartbeatResponse.safeParse(answer).success).toBe(true)
     expect(RunnerHeartbeatResponse.safeParse({ ...answer, desiredState: 'stopped', disabledFeatures: ['cloud.tasks.start'], aiSettingsVersion: 3 }).success).toBe(true)
     expect(RunnerHeartbeatResponse.safeParse({ ...answer, desiredState: 'deleted' }).success).toBe(false)
