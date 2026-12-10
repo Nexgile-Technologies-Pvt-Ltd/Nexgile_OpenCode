@@ -1,0 +1,204 @@
+# Inputs of an environment (OPS-02 step 3): terraform.tfvars holds them, and
+# staging and production differ only there. Values only Aryan can give (#378)
+# are null or empty in terraform.tfvars, and their validations stop the plan
+# with what is missing, so no value is ever guessed.
+
+variable "cloud" {
+  description = "Cloud of this environment (D2): picks modules/<name>/<cloud>/. Nexgile's own environments run on aws."
+  type        = string
+  validation {
+    condition     = contains(["aws", "gcp", "azure", "oci"], var.cloud)
+    error_message = "cloud must be aws, gcp, azure or oci."
+  }
+}
+
+variable "env" {
+  description = "staging or production."
+  type        = string
+  validation {
+    condition     = contains(["staging", "production"], var.env)
+    error_message = "env must be staging or production."
+  }
+}
+
+variable "region" {
+  description = "Region of the environment (D2: us-east-2 for Nexgile's own environments)."
+  type        = string
+}
+
+variable "backup_region" {
+  description = "Region backups are copied to (D2: us-west-2; OPS-06)."
+  type        = string
+}
+
+variable "account_id" {
+  description = "The environment's own AWS account (D2: nexgile-staging or nexgile-production). The aws provider refuses every other account. Aryan gives it on #378 once the account exists."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.account_id != null && can(regex("^[0-9]{12}$", coalesce(var.account_id, "-")))
+    error_message = "account_id is the 12-digit id of the environment's own AWS account (nexgile-staging or nexgile-production), which Aryan gives on #378 once the account exists."
+  }
+}
+
+variable "tags" {
+  description = "Tags for every resource: nexgile:owner and nexgile:cost-center (OPS-02 step 10)."
+  type        = map(string)
+}
+
+variable "domain" {
+  description = "The environment's <domain> (D2): the app is app.<domain> and the CDN reaches platform-api at api-origin.<domain>. Aryan delegates it to the zone dns-tls creates."
+  type        = string
+}
+
+variable "frames_domain" {
+  description = "The frames origin's separate registrable domain, or its staging sub-domain (WEB-13, D2)."
+  type        = string
+  # WEB-13 requirement 1: a registrable domain of its own, so no cookie the app
+  # sets for its parent domain ever reaches the frames. Compared on the last two
+  # labels and on neither name being inside the other (tests/compose has the same rule).
+  validation {
+    condition = (
+      var.frames_domain != var.domain &&
+      !endswith(var.frames_domain, ".${var.domain}") &&
+      !endswith(var.domain, ".${var.frames_domain}") &&
+      try(join(".", slice(split(".", var.frames_domain), length(split(".", var.frames_domain)) - 2, length(split(".", var.frames_domain)))) != join(".", slice(split(".", var.domain), length(split(".", var.domain)) - 2, length(split(".", var.domain)))), false)
+    )
+    error_message = "frames_domain must be on its own registrable domain, never the app's domain or a name under it (WEB-13)."
+  }
+}
+
+variable "web_headers_files" {
+  description = "The _headers.json files of WEB-01's build (bun run web:build), which the CDN reads when OpenTofu plans: WEB-10's for the app and WEB-13's for the frames. Relative to this folder."
+  type = object({
+    app    = string
+    frames = string
+  })
+  default = {
+    app    = "../../../../apps/web/dist/_headers.json"
+    frames = "../../../../apps/web/dist-frames/_headers.json"
+  }
+}
+
+variable "cidr" {
+  description = "Private range of the environment's network."
+  type        = string
+}
+
+variable "zones" {
+  description = "Two availability zones of the region."
+  type        = list(string)
+}
+
+variable "postgres" {
+  description = "Database size: instance_size is the cloud's instance class (on AWS an RDS class)."
+  type = object({
+    instance_size  = string
+    storage_gb     = number
+    max_storage_gb = optional(number)
+    ha             = bool
+  })
+  # OPS-02 step 3: production keeps a standby in a second zone (the postgres
+  # module refuses it too; this stops the plan before any module is read).
+  validation {
+    condition     = var.env != "production" || var.postgres.ha
+    error_message = "Production's database has a standby in a second zone: postgres.ha = true."
+  }
+}
+
+variable "api" {
+  description = "platform-api: its size, and the image digest that M3 sets by hand and OPS-03's pipeline sets after that."
+  type = object({
+    image         = optional(string)
+    cpu           = number
+    memory_mb     = number
+    min_instances = number
+    max_instances = number
+    # OPS-13: PLATFORM_MAX_RUNNING_RUNNERS, the most runners the environment
+    # runs at once, and staging's load-test generators.
+    max_running_runners = number
+    edge_allowed_cidrs  = optional(list(string), [])
+    # Settings that other owners give and platform-api refuses to start
+    # without in staging and production (config.ts): PLATFORM_OIDC_CLIENT_ID
+    # (the web app's client at the account server, D4), GITHUB_APP_ID,
+    # GITHUB_APP_SLUG and GITHUB_APP_CLIENT_ID (the environment's GitHub App),
+    # and PLATFORM_EMAIL_FROM (D9: a sender SES has verified). Never a secret:
+    # api-service refuses secret-looking names and values.
+    settings = optional(map(string), {})
+  })
+  # No validation of image here: OpenTofu evaluated one even in the first
+  # apply's targeted plan, which never plans platform-api. api-service refuses
+  # an image that is not pinned by digest, null included, whenever
+  # platform-api is planned.
+  validation {
+    condition     = var.env != "production" || (var.api.min_instances >= 2 && length(var.api.edge_allowed_cidrs) == 0)
+    error_message = "Production runs at least two platform-api instances (one in each zone), and lets no address past OPS-13's edge limit (edge_allowed_cidrs is for staging's load tests)."
+  }
+}
+
+variable "runner_hosts" {
+  description = "Runner host pool (OPS-11 step 3; sizes Proposed until OPS-08 measures them), its runtime (D2: a microVM per pod) and the internal DNS zones the runners' resolver refuses."
+  type = object({
+    host_size = string
+    min_hosts = number
+    max_hosts = number
+    warm_pool = number
+    runtime = object({
+      isolation       = string
+      runtime_class   = optional(string)
+      user_namespaces = optional(bool)
+    })
+    internal_dns_zones = list(string)
+  })
+  validation {
+    condition     = var.env != "production" || var.runner_hosts.min_hosts >= 2
+    error_message = "Production keeps at least two runner hosts, one in each runner subnet (OPS-11)."
+  }
+}
+
+variable "cluster" {
+  description = "The environment's Kubernetes cluster: its version and the identities with cluster-admin rights."
+  type = object({
+    kubernetes_version = string
+    admin_identities   = list(string)
+  })
+  validation {
+    condition     = length(var.cluster.admin_identities) > 0
+    error_message = "cluster.admin_identities names the roles with cluster-admin rights: the IAM Identity Center role of the engineers who apply this environment and the break-glass role. Aryan creates both in the environment's account (#378)."
+  }
+}
+
+variable "cluster_api_allowed_cidrs" {
+  description = "Ranges that may reach the cluster's Kubernetes API from the internet. Empty (the default): only from inside the network. Whoever applies from outside passes their own address for that apply: -var 'cluster_api_allowed_cidrs=[\"<address>/32\"]'."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for c in var.cluster_api_allowed_cidrs : can(cidrhost(c, 0)) && !contains(["0.0.0.0/0", "::/0"], c)])
+    error_message = "cluster_api_allowed_cidrs lists address ranges, never 0.0.0.0/0 or ::/0."
+  }
+}
+
+variable "key_store_allowed_cidrs" {
+  description = "Public addresses the key store's firewall admits besides the private subnets, and the web sites' buckets' firewalls admit besides the CDN, on a cloud that has them (Azure Key Vault and storage accounts): whoever applies passes their own address for that apply, -var 'key_store_allowed_cidrs=[\"<address>/32\"]'. The kms and object-storage modules refuse private and open ranges. Empty (the default): none."
+  type        = list(string)
+  default     = []
+}
+
+variable "monthly_budget_usd" {
+  description = "Monthly budget of the environment, set by Aryan (#378; D2 suggests US$500 a month for staging)."
+  type        = number
+  default     = null
+  validation {
+    condition     = var.monthly_budget_usd != null
+    error_message = "monthly_budget_usd is Aryan's to set on #378 for each environment (D2 suggests US$500 a month for staging)."
+  }
+}
+
+variable "alert_recipients" {
+  description = "Where budget alerts go: the ops email and the on-call channel (OPS-04)."
+  type        = list(string)
+  validation {
+    condition     = length(var.alert_recipients) > 0
+    error_message = "alert_recipients lists the ops email and the on-call channel (OPS-04), which Aryan sets up (#378)."
+  }
+}

@@ -3,11 +3,6 @@
 # (apps/web/build/security-headers.ts and apps/web/frames/headers.ts).
 
 mock_provider "aws" {
-  mock_data "aws_s3_bucket" {
-    defaults = {
-      bucket_regional_domain_name = "nexgile-staging-web-static.s3.us-east-2.amazonaws.com"
-    }
-  }
   mock_resource "aws_cloudfront_distribution" {
     defaults = {
       domain_name = "d111111abcdef8.cloudfront.net"
@@ -39,6 +34,7 @@ variables {
   env            = "staging"
   bucket         = "web-static"
   bucket_name    = "nexgile-staging-web-static"
+  origin         = { host = "nexgile-staging-web-static.s3.us-east-2.amazonaws.com" }
   host_name      = "app.staging.example.com"
   certificate_id = "arn:aws:acm:us-east-1:111111111111:certificate/11111111-1111-1111-1111-111111111111"
   headers_file   = "tests/fixtures/web/_headers.json"
@@ -58,7 +54,7 @@ run "the_bucket_is_read_through_an_origin_access_control_over_https" {
   }
   assert {
     condition     = one([for o in aws_cloudfront_distribution.this.origin : o.domain_name if o.origin_id == "bucket"]) == "nexgile-staging-web-static.s3.us-east-2.amazonaws.com"
-    error_message = "The bucket origin is the bucket's regional endpoint."
+    error_message = "The bucket origin is origin.host, the bucket's regional endpoint from object-storage, so nothing is read at plan."
   }
   assert {
     condition     = aws_cloudfront_distribution.this.aliases == toset(["app.staging.example.com"]) && aws_cloudfront_distribution.this.default_root_object == "index.html"
@@ -293,6 +289,7 @@ run "the_frames_origin_serves_its_files_only_without_cookies" {
   variables {
     bucket         = "web-frames"
     bucket_name    = "nexgile-staging-web-frames"
+    origin         = { host = "nexgile-staging-web-frames.s3.us-east-2.amazonaws.com" }
     host_name      = "frames.staging.example-frames.com"
     headers_file   = "tests/fixtures/frames/_headers.json"
     api_origin_url = null

@@ -19,6 +19,7 @@ import {
   buildCrashReportTags,
   consentGatedTransport,
   dropBreadcrumbsBeforeConsent,
+  endCrashReportingSession,
   getCrashReportingDsn,
   readLinuxPackageType,
   setCrashReportUserSink,
@@ -1345,6 +1346,9 @@ app.on('before-quit', async (event) => {
   if (sessionManager) {
     event.preventDefault()
     await performQuitCleanup()
+    // app.exit() skips will-quit, where Sentry ends this run's release-health session (DSK-16): end it first, or
+    // every quit is reported as abnormal on the next start
+    await endCrashReportingSession(app)
     app.exit(0)
   }
 })

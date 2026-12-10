@@ -534,8 +534,9 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
 | 33 | process | the gateway stopped: a command's request fails within 5 s, `/health` stays 200, works within 10 s of the restart |
 | 37 | terminal | a server a member starts in a chat's terminal (`bun -e "Bun.serve(…)" &` on 0.0.0.0:3037, the terminal left open): the workspace's browser opens `localhost:3037` (the control); the runner (127.0.0.1, `[::1]` and its own addresses), the gateway, the second runner (directly and through the gateway) and the host get nothing from it, and it saw no request but the browser's; through the browser, 9100, 9101/health and the sandbox's egress proxy port 3128 give the "nothing listens" page; `exit` ends the server (no process left, its socket folder gone, "nothing listens"); a link a shell puts in place of its socket, to a Unix socket of the runner, is never followed (RUN-22) |
 | 38 | agent, then the runner | an agent command makes a checkout and plants `core.fsmonitor`, a `filter.<x>.clean` driver, `core.sshCommand` and six hooks, each writing a marker in `/run/nexgile/breakout-38` (the runner's user writes it, every sandbox hides it) and one in the checkout; then the runner's own Git (the web app's status, diff, stage, commit, new branch, switch, push to an ssh remote): no marker outside, the planted code ran inside (RUN-21) |
+| 39 | agent, then the runner | an agent command's environment has no key proxy variable and the proxy's loopback port does not answer it; in the runner's container the Pi agent holds the proxy's address and no form of the connection's key, in its environment or anywhere in its readable memory (`/proc/<pid>/mem` as the runner's user); a made-up token on a guessed route from a process outside the runner's tree gets `unknown_route`, logged without the token (RUN-20) |
 
-RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38.
+RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39.
 
 ## Running the checks
 

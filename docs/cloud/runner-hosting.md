@@ -9,7 +9,7 @@ runners on Docker ([workspaces-and-runners.md](workspaces-and-runners.md)); this
 | Milestone | What | State |
 |---|---|---|
 | M1 | This page, the production adapter on a mock host, `VolumeSnapshots` with its Docker implementation, the `runner-hosts` module contract | Done |
-| M2 | The D2 host binding, `RUNNER_PROVIDER` for staging, the module applied to staging, the network and runtime rules, the staging integration test | Waits on D2 ([ADR 0002](../adr/0002-runner-hosting.md)), the staging account and OPS-02 M2 |
+| M2 | The D2 host binding, `RUNNER_PROVIDER` for staging, the module applied to staging, the network and runtime rules, the staging integration test | In progress: the `aws` folder of `runner-hosts` is written and tested on mocked providers. The `kubernetes` host binding, and applying, wait on the staging account (Aryan, [#378](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378)) and OPS-02 M2 |
 | M3 | Production hosts, autoscaling, the host-loss and quota tests, `docs/runbooks/runner-hosts.md` | Waits on M2 |
 
 ## The boundary is a separate kernel
@@ -24,21 +24,26 @@ each pod already has its own guest kernel: AWS's `isolated-sandbox` does not sta
 ([#437](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/437), a question for the security
 owner).
 
-## What D2 still has to name
+## What D2 named
 
-D2 picks one of ADR 0002's options: own Kubernetes with a sandboxed runtime, or a managed sandbox or microVM service.
-The code does not depend on the choice: the adapter talks to the `RunnerHost` interface and M2 binds it. Once D2 is
-answered, fill this table from the provider's documentation and from M2's measurements.
+D2 ([ADR 0002](../adr/0002-runner-hosting.md)) puts runners on each cloud's managed Kubernetes, one pod and one
+volume claim per workspace, in a microVM runtime class. Nexgile's staging and production start on AWS. The `aws`
+folder of `runner-hosts` (OPS-11 M2) adds the runners' node pool to the environment's EKS Auto Mode cluster (the
+`cluster` module), in the runner subnets with a security group, taint and label of its own.
 
 | Fact | Value |
 |---|---|
-| Provider, service and region | not decided (D2) |
-| Host size and runners per host | Proposed `8-vcpu-32-gb` staging, `16-vcpu-64-gb` production; OPS-08 measures |
+| Provider, service and region | EKS Auto Mode, runtime class `isolated-sandbox` (Nitro Sandboxes: a Firecracker microVM per pod, installed by Auto Mode, Kubernetes 1.36 or later), `us-east-2` with backups in `us-west-2` |
+| Host size and runners per host | Proposed `8-vcpu-32-gb` staging, `16-vcpu-64-gb` production; OPS-08 measures. A sandbox adds 256 MiB per pod, sandboxes total at most five times the host's vCPUs, and on x86 hosts a sandbox does not share a core's second thread, so CPU requests go in pairs |
 | Volume attach time on start | to measure (the wake target is p95 30 s, create p95 60 s) |
-| Volumes per host, sandboxes per account | from the provider's limits |
-| Cold start of a sandbox | to measure |
+| Volumes | one EBS volume per pod (`ReadWriteOncePod`, gp3, the data key); it cannot grow while its pod runs |
+| Cold start of a sandbox | to measure (public reports: about 3 s on a warm host) |
 | Snapshot copy to another region | to confirm (OPS-06 needs daily copies) |
-| User namespaces inside the runtime | to confirm (bubblewrap and Chromium need them, RUN-09) |
+| User namespaces inside the runtime | `hostUsers: false` is refused by the runtime; whether bubblewrap and Chromium get user namespaces inside the guest is to confirm on staging with RUN-09's break-out suite |
+
+AWS's documentation: [Nitro Sandboxes](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing.html),
+[limitations](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing-limitations.html),
+[storage](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing-storage.html).
 
 ## The production adapter
 
@@ -125,7 +130,10 @@ runner's address is then in its runner subnet's ranges, as on the other clouds.
 ## Capacity
 
 Hosts scale out on pending runners and scale in only hosts with no running runner, between `min_hosts` (at least two
-in production) and `max_hosts`; `warm_pool` keeps empty runners started for wakes (0 until OPS-08 decides). M3 exposes
+in production) and `max_hosts`; `warm_pool` keeps empty runners started for wakes (0 until OPS-08 decides). On AWS,
+Auto Mode adds a host for a pending runner pod within the pool's limit of `max_hosts` hosts and removes a host once
+it is empty. It keeps no minimum of its own, so on AWS `min_hosts` holds only while the warm pool (OPS-08) keeps that
+many hosts in use. M3 exposes
 `nexgile.runner.hosts`, `nexgile.runner.pending` and `nexgile.runner.capacity.used_ratio` for OPS-04.
 
 ## Tests
@@ -136,3 +144,4 @@ in production) and `max_hosts`; `warm_pool` keeps empty runners started for wake
 | RUN-09's profile and pod-security.yaml field by field, and weaker profiles refused | `providers/hosted-security.test.ts` |
 | `DockerVolumeSnapshots` on a real daemon: the snapshot contract, owners and modes, links, hostile archives | `providers/docker-snapshots.test.ts` (skips without Docker or the helper image) |
 | The `runner-hosts` and network contracts, the composition | `tofu test` in `infra/tofu`, `scripts/__tests__/tofu-modules.test.ts` |
+| The AWS node pool, its security group, NetworkPolicy and storage class on mocked providers | `infra/tofu/modules/runner-hosts/aws/tests/aws.tftest.hcl` |

@@ -1266,12 +1266,58 @@ commands. So every `git` of the runner's own process tree also runs in bubblewra
   `test/sandbox-github.integration.test.ts` does the same against a running runner with RUN-03's fake GitHub (the
   web app's status, diff, stage, commit and push, then a sync). Break-out check 38 does it in the image.
 
-**Accepted risk (waiting on a decision).** The agent's process holds its session's provider key, so a model
-manipulated by a prompt or a repository could try to send it out through a tool that is not a file tool, such as a
-web fetch. RUN-09's allow-list limits where it can go (only allowed hosts, no DNS from commands) and no log line
-holds it. The agent's commands do not get it: the Claude SDK's sandbox denies the connection's variables to Bash
-(`credentials.envVars`), and Pi's subprocess removes them before a command runs. The full fix is a key proxy in the
-runner, so that agent processes hold a per-session token instead of the key.
+### The provider key stays in the runner (RUN-20, `src/key-proxy/`)
+
+No agent process holds a provider key. Wherever commands are sandboxed (`NEXGILE_SANDBOX_REQUIRED=1`: staging and
+production; `NEXGILE_KEY_PROXY=1` turns it on in development) the runner starts its key proxy on `127.0.0.1` and sets
+the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
+
+- **Pi.** The init message carries a per-session token (`nxkp_` and 32 random bytes) in place of the key, and the
+  subprocess gets `NEXGILE_KEY_PROXY_URL` (`http://127.0.0.1:<port>/k/<route>`) and `NEXGILE_KEY_PROXY_HOSTS`. Its
+  network interceptor sends every request for one of those hosts to the proxy (`withKeyProxy`). Its Bash commands
+  get neither variable (`NEXGILE_COMMAND_ENV_DENY`). The token dies with the process.
+- **Claude.** `ANTHROPIC_BASE_URL` is the proxy's address for the connection's endpoint and `ANTHROPIC_API_KEY` (or
+  `ANTHROPIC_AUTH_TOKEN`) the token. A session keeps its grant while its connection and endpoint stay the same, since
+  its live CLI started with that token, and the grant ends with the agent. Publish to Claude, connection checks and
+  connection tests get one-off grants, revoked when they end. `buildClaudeSubprocessEnv` refuses to start the CLI with
+  a provider credential in its environment while the broker is set.
+- **What the proxy checks** for each request, `<method> /k/<route>/<host>/<path>`:
+  - the route names a live grant (else 404 `unknown_route`);
+  - the host is one of the grant's and the path under one of its base paths (else 403 `host_not_allowed` or
+    `path_not_allowed`). A Pi grant reaches the hosts Pi calls the provider's models at (`getPiProviderBaseUrls`)
+    plus the connection's own base URL. A custom endpoint's grant reaches that endpoint only. A Claude grant reaches
+    its endpoint. `http:` only for `NEXGILE_DEV_ENDPOINT_HOSTS`.
+  - The token, where the client puts its key (`Authorization: Bearer`, `x-api-key`, `api-key`, `x-goog-api-key`,
+    `?key=`), must be the grant's, compared in constant time. Another session's token is 401 `stolen_token`; any
+    other wrong token is 401 `bad_token`. A request with no credential at all (the Claude CLI's `HEAD /api/hello`) is
+    passed on without one (`forwarded_anonymous`).
+  - The connection must come from a process of the runner's own tree that started with the grant's address in its
+    environment (`/proc/net/tcp`, then the `fd` folders). A token taken out of the agent and used from anywhere else
+    is 401 `wrong_process`. Sandboxed commands have their own network namespace and cannot reach the port at all.
+- **Then** the proxy reads the key from the credential store, so a changed key applies at once (502 `no_key` when
+  there is none). It puts the key where the token was and passes the request on, streaming the answer back
+  unbuffered (no redirects followed). It logs only the outcome: never a header, the path, a body, the token or the
+  key.
+- **Refused in the cloud**, because their credential would have to be in the agent:
+  - Claude sign-ins and other sign-ins (`oauth`), GitHub Copilot;
+  - Amazon Bedrock (AWS credentials sign each request), Vertex AI (a service account), Microsoft Foundry with
+    Entra ID;
+  - a connection that reads another client's sign-in file.
+
+  The session fails with the reason. Putting these through the proxy too is #584.
+- **Metrics and log.** `runner_key_proxy_requests_total{result}`, `runner_key_proxy_added_seconds`;
+  `runner.key_proxy` at start, `key_proxy.refused` (`result`, `sessionId`) for each refusal.
+- **Cost.** Bun 1.4.4, 4-CPU container, `scripts/key-proxy-latency.ts`, 50 turns each, process check on: the proxy
+  adds p50 1.7 ms and p95 2.3 ms before a request leaves. First token from a scripted model (30 ms): direct p95
+  33.0 ms, proxied p95 35.8 ms (+2.8 ms). From DeepSeek, the provider's own variation is far larger than that: two
+  runs gave a p95 difference of +418 ms and −17.5 ms.
+- **Tests.**
+  - `src/key-proxy/__tests__/` covers the proxy and the broker.
+  - `packages/shared/src/agent/__tests__/key-broker.test.ts` covers the agent side.
+  - `src/__tests__/key-proxy.integration.test.ts` runs a real runner with Pi and Claude sessions. The key is in
+    neither agent's `/proc/<pid>/environ` nor its `gcore` dump. A token taken from the dump is refused. The control
+    without the proxy finds the key in the dump.
+  - Break-out check 39 checks the same in the image.
 
 ## Terminal (RUN-07)
 
@@ -1632,6 +1678,9 @@ OPS-13 adds `runner.turn_time_limit` (`minutes`, `from` `NEXGILE_RUNNER_MAX_TURN
 RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be done), `runner.sandbox` (`backend`; at error with
 `reason` when bubblewrap cannot start), `sandbox.launch_refused` (error: `purpose`, `reason`) and `sandbox.file_tool_refused`
 (warn: `tool`, `pathClass`, `sessionId`; never the path or the file's text).
+RUN-20 adds `runner.key_proxy` (`result: listening`) and `key_proxy.refused` (`result`, and `sessionId` when the route
+was known; never a token, header or path), at error, or at warn for `no_key` and `upstream_error`.
+
 RUN-21 adds `runner.git_sandbox` (`result`: `listening`, or at error `exited` with `code`, `signal` and `restartInMs`) and
 `git.sandbox_refused` (`result`: `refused` at error with `subcommand`, or `bad_request` at warn; `reason`).
 
@@ -1703,6 +1752,8 @@ adds its metrics there and here.
 | `runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total`, `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total` | gauge, counters, histogram | `result` | RUN-08 (`src/runner-metrics.ts`) |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
 | `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
+| `runner_key_proxy_requests_total` | counter | `result` (`forwarded`, `forwarded_anonymous`, `unknown_route`, `host_not_allowed`, `path_not_allowed`, `bad_token`, `stolen_token`, `wrong_process`, `no_key`, `upstream_error`, `bad_request`) | RUN-20: each request through the key proxy (`key_proxy.refused` when refused) |
+| `runner_key_proxy_added_seconds` | histogram | | RUN-20: the time the key proxy adds before a request leaves for the provider |
 | `runner_git_calls_total` | counter | `result` (`sandboxed`, `direct`, `refused`, `bad_request`), `network` (`limited`, `blocked`, `none`) | RUN-21: each call of the runner's own Git through the shim (`git.sandbox_refused` when refused) |
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |
 | `runner_terminals`, `runner_terminal_output_dropped_bytes_total` | gauge, counter | `kind` (`shell`, `task`) | RUN-07, read from the terminal manager at each export |
@@ -1828,7 +1879,10 @@ mode that asks only while untrusted, and the reconcile after `cloud-trust.json` 
 one JSON line per push and a summary, exit 1 when a push failed, used a stale token or a token reached the log.
 `infra/runner/github-smoke.sh` runs the image against a real test App (`GITHUB_TEST_APP_ID`,
 `GITHUB_TEST_APP_PRIVATE_KEY_FILE`, `GITHUB_TEST_INSTALLATION_ID`, `GITHUB_TEST_REPO`, `GITHUB_TEST_UNCONNECTED_REPO`) and
-prints `skipped: <the first one missing> is not set` without them.
+prints `skipped: <the first one missing> is not set` without them. Against OPS-01's fake GitHub on the same host (its
+header lists the values) the runner reaches the fake at `host.docker.internal` through the dev relay, as a
+provider-mode runner of the local stack does: since RUN-21 the runner's own Git runs in the sandbox, whose network
+cannot reach the container's `127.0.0.1`.
 
 RUN-06: `browser.test.ts` (no Chromium: the runner-side refusals, the allow-list of the direct mode, the four
 network modes, the browser proxy's credential and the gateway's refusals kept and expired against a fake

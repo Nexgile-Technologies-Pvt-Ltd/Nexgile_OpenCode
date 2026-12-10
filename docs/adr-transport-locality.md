@@ -57,7 +57,7 @@ HND-05 (#470) lets the desktop app open a workspace that runs in Nexgile Cloud (
 
 **Routing** (`packages/app-ui/src/transport/routed-client.ts`, restored from upstream with its differences listed in its header):
 
-1. A LOCAL_ONLY channel goes to the local engine, except the terminal's (`FOLLOWS_CLOUD_WORKSPACE`): a session's terminal runs where the session's folder is, so in a cloud workspace it is the runner's (RUN-07), as in the web app.
+1. A LOCAL_ONLY channel goes to the local engine, except the terminal's and folder trust's (`FOLLOWS_CLOUD_WORKSPACE`): both are about the session's folder, so they are answered where it is. In a cloud workspace the terminal is the runner's (RUN-07), and whether the session's folder is trusted is the runner's answer about its checkout, which only an owner trusts, at a commit (RUN-05), as in the web app.
 2. Any other channel goes to the runner when the cloud table says `runner` + `available` (`isAvailableOnRunner`).
 3. Every other channel answers on the desktop with `NOT_OFFERED_IN_CLOUD` ("Not available in a cloud workspace"), the runner guard's code, and its listeners wait for a workspace on the computer.
 
@@ -70,13 +70,13 @@ The LOCAL_ONLY groups that stay on this computer in a cloud workspace, and why (
 | `workspaces`, `window`, `menu`, `badge`, `deeplink`, `notification`, `power`, `background`, `update`, `releaseNotes`, `about`, `docs` | The workspace list (its entries and paths are this computer's), the app's windows, menus, dock badge, deep links, OS notifications, power and tray, updates and the app's own documents. |
 | `file` (`openDialog`, `readUserAttachment`), `dialog`, `shell`, `system`, `gitbash` | Native dialogs, the OS shell and paths the person picked on this computer; a runner cannot read them. The cloud runner asks for files with its own capability instead (WEB-02). |
 | `theme`, `appearance`, `input`, `keybindings`, `editorSettings`, `vscodeImport`, `settings` (browser site policy, approved MCP variables), `privacy`, `telemetry`, `managedSettings`, `onboarding` | Preferences, policies and set-up of this app on this computer, kept in its config folder. |
-| `trust`, `sandbox`, `agentIgnore`, `caching`, `rtk`, `tools`, `output` | Settings and logs of the agents that run on this computer; a cloud workspace's agents follow the runner's own (RUN-05, RUN-11). |
+| `sandbox`, `agentIgnore`, `caching`, `rtk`, `tools`, `output` | Settings and logs of the agents that run on this computer; a cloud workspace's agents follow the runner's own (RUN-11). |
 | `browser-pane`, `browser-settings`, `browser-cookies`, `browser-workflow`, `browser-empty-state`, `chrome-browser` | The desktop's own browser and its profile (see the browser boundary below). |
 | `debug`, `lsp`, `extensions`, `office` | Processes this computer runs on its own files (debug adapters, language servers, the extension host, the Office bridge). Their flags are off in a cloud workspace, so their screens are hidden there. |
 | `marketplaces`, `catalog`, `plugins`, `skills`, `specs` (their LOCAL_ONLY channels) | Folders and registries of this computer's config (cloned marketplaces, revealing a folder in the OS). The workspace's own skills, plugins and specs are REMOTE_ELIGIBLE and go to the runner. |
 | `account`, `auth`, `audit`, `feedback` | This device's Nexgile account, its native auth dialogs, session exports through a save dialog and in-app feedback. |
 | `cloudSpecs`, `cloudAccount`, `workItems` | Nexgile Cloud's sign-in on this computer (its browser, loopback callback and credential store), the gateway tokens it gives, and work items run in this computer's projects (HND-03). |
-| `terminal` | Not kept local: follows the workspace (rule 1). |
+| `terminal`, `trust` | Not kept local: they follow the workspace (rule 1). |
 
 **Client capabilities.** The desktop offers the cloud workspace's runner only `client:openExternal` and `client:confirmDialog` (`CLOUD_WORKSPACE_CAPABILITIES` in the preload): a file the runner names is on the runner, so opening it or showing it in a folder of this computer means nothing, and a file pick would have to be uploaded into the workspace as the web app does (WEB-02 step 4), which the desktop does not do. The gateway's handshake rewrite keeps only capabilities `CLOUD_CLIENT_CAPABILITIES` marks `providedBy: 'web'`, so this needs no change to PLT-08 or to that table.
 

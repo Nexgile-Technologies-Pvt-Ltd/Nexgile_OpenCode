@@ -10,7 +10,9 @@
 # Rights, each on one resource of the environment (named as the registry,
 # object-storage and dns-tls folders name them):
 # - deploy: AcrPush on the registry (push and pull, but not lock, unlock or
-#   delete), Storage Blob Data Contributor on the web-static container, and a
+#   delete), Storage Blob Data Contributor on web-static's website ($web of
+#   its own account; the job uploads the build from the address it applied
+#   the environment with, which that account's firewall admits), and a
 #   custom role on the resource group that may only purge Front Door endpoints
 #   and fetch the cluster's user credentials;
 # - launch-status: a custom role that may only fetch the cluster's user
@@ -32,7 +34,7 @@ locals {
   rg_id    = data.azurerm_resource_group.env.id
   suffix   = substr(sha1(data.azurerm_client_config.current.subscription_id), 0, 5)
   registry = "${local.rg_id}/providers/Microsoft.ContainerRegistry/registries/nexgile${var.env}${local.suffix}"
-  web      = "${local.rg_id}/providers/Microsoft.Storage/storageAccounts/${substr("nexgile${var.env}", 0, 19)}${local.suffix}/blobServices/default/containers/nexgile-${var.env}-web-static"
+  web      = "${local.rg_id}/providers/Microsoft.Storage/storageAccounts/${substr("nexgile${var.env}", 0, 15)}ws${local.suffix}/blobServices/default/containers/$web"
   cluster_actions = [
     "Microsoft.ContainerService/managedClusters/read",
     "Microsoft.ContainerService/managedClusters/listClusterUserCredential/action",

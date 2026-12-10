@@ -14,9 +14,9 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join, resolve } from 'path'
-import { headersForPath, webHeadersTable } from '../../apps/web/build/security-headers.ts'
-import { framesSecurityHeaders, kitFileHeaders } from '../../apps/web/frames/headers.ts'
+import { headersForPath } from '../../apps/web/build/security-headers.ts'
 import { answerStatic, loadSite } from '../../apps/web/scripts/serve-dist.ts'
+import { SITES } from './fixtures/cdn-sites.ts'
 
 const FOLDER = resolve(import.meta.dir, '..', '..', 'infra', 'tofu', 'modules', 'cdn-static-site', 'aws')
 
@@ -48,27 +48,6 @@ function build(files: Record<string, string>): string {
     writeFileSync(join(dir, path), body)
   }
   return dir
-}
-
-const SITES = {
-  'web-static': {
-    root: '/index.html',
-    fallback: '/index.html' as string | null,
-    table: webHeadersTable({ framesOrigin: 'https://frames.staging.example-frames.com', inlineScriptHashes: [`sha256-${'A'.repeat(43)}=`], production: true }),
-    files: { 'index.html': '<!doctype html>app', 'assets/app-1a2b.js': 'js', 'assets/app-1a2b.js.map': 'map', 'favicon.ico': 'ico', 'bundle-report.json': '{}', '.vite/manifest.json': '{}', '.well-known/security.txt': 'Contact: x' } as Record<string, string>,
-    paths: ['/', '/index.html', '/o/acme/agents', '/o/acme/specs/a/b', '/o/acme.v2/', '/assets/app-1a2b.js', '/assets/missing', '/assets/app-1a2b.js.map', '/favicon.ico', '/missing.png', '/_headers.json', '/bundle-report.json', '/.vite/manifest.json', '/%2Evite/manifest.json', '/.well-known/security.txt', '/a%5Cb', '/o/%E0%A4%A'],
-  },
-  'web-frames': {
-    root: '/frame.html',
-    fallback: null as string | null,
-    table: {
-      '/frame.html': framesSecurityHeaders('https://frames.staging.example-frames.com', ['https://app.staging.example.com']),
-      '/kit/*': kitFileHeaders(),
-      '/kit/artifact-kit.js': { 'Content-Type': 'text/javascript; charset=utf-8' },
-    } as Record<string, Record<string, string>>,
-    files: { 'frame.html': '<!doctype html>frame', 'kit/artifact-kit.js': 'kit', 'kit/kit.css': 'css' } as Record<string, string>,
-    paths: ['/frame.html', '/kit/artifact-kit.js', '/kit/kit.css', '/kit/missing.js', '/nope', '/o/acme/agents', '/_headers.json', '/.env'],
-  },
 }
 
 describe('cdn-static-site/aws CloudFront Functions answer like web:serve', () => {

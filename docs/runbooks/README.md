@@ -43,7 +43,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 
 | Runbook | Owner | Alerts | Severity | Last reviewed |
 |---|---|---|---|---|
-| [abuse.md](abuse.md) | OPS-13 | `AbuseMining` (page), `AbuseSignal`, `AbuseDetectorStale`, `AbuseSourceFailing` (ticket) (OPS-13); also suspending and unsuspending, started from abuse reports and security incidents | page, ticket | 2026-12-03 |
+| [abuse.md](abuse.md) | OPS-13 | `AbuseMining` (page), `AbuseSignal`, `AbuseDetectorStale`, `AbuseSourceFailing` (ticket) (OPS-13); also suspending and unsuspending, started from abuse reports and security incidents | page, ticket | 2026-12-10 |
 | [account-recovery.md](account-recovery.md) | PLT-03 | started by people: a person cannot sign in; both paths of D4, single sign-on and the break-glass (PLT-03) | by the case | 2026-12-03 |
 | [ai-provider-outage.md](ai-provider-outage.md) | OPS-09 | started by people: tasks fail with an AI provider's errors; telling a provider's outage from ours, one person's key | by the case | 2026-12-03 |
 | [api-availability.md](api-availability.md) | OPS-04 | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket | 2026-11-30 |

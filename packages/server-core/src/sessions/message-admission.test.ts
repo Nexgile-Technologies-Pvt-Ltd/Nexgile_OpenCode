@@ -428,7 +428,8 @@ describe('message admission', () => {
     const getOrCreateAgent = (sm as any).getOrCreateAgent
     let failSetup!: () => void
     const setup = new Promise<void>(resolve => { failSetup = resolve })
-    ;(sm as any).getOrCreateAgent = async () => { await setup; throw new Error('agent setup failed') }
+    let settingUp = false
+    ;(sm as any).getOrCreateAgent = async () => { settingUp = true; await setup; throw new Error('agent setup failed') }
 
     // Like the desktop app's send RPC: acked once admitted, while the turn runs on.
     let acked: string | undefined
@@ -436,6 +437,9 @@ describe('message admission', () => {
     await waitFor(() => acked === 'started', 'the ack')
     expect((await sm.admitMessage('setup-fails-send', 'queued meanwhile')).outcome).toBe('queued')
 
+    // The ack comes before the turn's checkpoint, which writes files (slower on Windows): the setup
+    // that fails must have started before the real one is put back for the queued message.
+    await waitFor(() => settingUp, 'the turn to set up its agent')
     ;(sm as any).getOrCreateAgent = getOrCreateAgent
     failSetup()
     // The failure ends the turn with an error, as a failure inside the turn does; it isn't thrown at the caller.

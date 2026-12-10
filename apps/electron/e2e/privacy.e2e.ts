@@ -98,6 +98,51 @@ test('the Privacy section in Settings shows and changes the crash report choice'
   await expect.poll(() => savedConsent(profile.configDir)).toBe('denied')
 })
 
+/** The release-health session updates the envelopes carry: `{ sid, status, errors }` (DSK-16). */
+function sessionUpdates(envelopes: string[]): Array<{ sid: string; status: string; errors: number }> {
+  return envelopes.flatMap(envelope => {
+    const lines = envelope.split('\n')
+    return lines.flatMap((line, i) => {
+      try {
+        if (JSON.parse(line)?.type !== 'session') return []
+        const session = JSON.parse(lines[i + 1] ?? '')
+        return [{ sid: session.sid, status: session.status, errors: session.errors }]
+      } catch {
+        return []
+      }
+    })
+  })
+}
+
+test('a quit ends the release-health session as exited, so the next start reports no abnormal session (DSK-16)', async ({ launch }) => {
+  test.setTimeout(180_000)
+  const env = { NEXGILE_SENTRY_DSN: sentry.dsn }
+  // The app's before-quit cleans up and calls app.exit(), which skips the will-quit where Sentry ends the session
+  const quit = async (app: Awaited<ReturnType<typeof launch>>) => {
+    const closed = new Promise<void>(resolve => app.app.once('close', () => resolve()))
+    await app.app.evaluate(({ app }) => { setTimeout(() => app.quit(), 100) })
+    await closed
+  }
+  const first = await launch({ env })
+  await enterWithoutConnection(first.window)
+  await first.window.getByTestId('crash-reporting-consent').getByRole('button', { name: 'Send crash reports' }).click()
+  await first.window.waitForTimeout(2_000)
+  await quit(first)
+  await expect.poll(() => sessionUpdates(sentry.envelopes).length, { timeout: 30_000 }).toBeGreaterThan(0)
+  const [ended] = sessionUpdates(sentry.envelopes)
+  expect(ended).toMatchObject({ status: 'exited', errors: 0 })
+
+  const second = await launch({ env })
+  await expect(second.window.getByRole('button', { name: /^New/ }).first()).toBeVisible()
+  await second.window.waitForTimeout(3_000)
+  await quit(second)
+  await expect.poll(() => sessionUpdates(sentry.envelopes).length, { timeout: 30_000 }).toBeGreaterThan(1)
+  const updates = sessionUpdates(sentry.envelopes)
+  // The first run's session is never sent again as abnormal; each run ends exited
+  expect(updates.filter(u => u.sid === ended!.sid).map(u => u.status)).toEqual(['exited'])
+  expect(updates.map(u => u.status)).toEqual(['exited', 'exited'])
+})
+
 test('a build without a DSN never asks and cannot send', async ({ launch }) => {
   const { window, pageErrors } = await launch()
   await enterWithoutConnection(window)

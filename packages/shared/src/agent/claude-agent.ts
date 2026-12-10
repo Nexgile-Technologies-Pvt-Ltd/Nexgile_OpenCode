@@ -17,6 +17,7 @@ import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from './llm-too
 import { debug } from '../utils/debug.ts'
 import { PendingSteers } from './backend/claude/pending-steers.ts'
 import type { ClaudeAuthFailure } from './backend/claude/auth-failure.ts'
+import type { HeldClaudeGrant } from './key-broker.ts'
 import type { RedirectMetadata, PendingSteer } from './backend/types.ts'
 import { resolveKeepBackgroundTasksAlive, type PushableInputStream } from './backend/claude/persistent-input.ts'
 import type { LiveMcpServers } from './backend/claude/live-mcp-servers.ts'
@@ -198,6 +199,10 @@ export class ClaudeAgent extends BaseAgent {
   authFailure: ClaudeAuthFailure | null = null;
   /** This connection's credentials and endpoint for its CLI processes: the last successful postInit()'s, else config.connectionEnv. */
   connectionEnv: Record<string, string> | null = null;
+  /** RUN-20: the key proxy grant this agent's CLI processes hold in the cloud runner (lifecycle.ts); null on the desktop. */
+  keyGrant: HeldClaudeGrant | null = null;
+  /** The grant's session when the agent has none (a temporary agent). */
+  readonly keyGrantSessionId = `claude-agent:${crypto.randomUUID()}`;
   /** Isolated execution for the SDK's Bash tool (issue #11): network policy proxy and path rules. */
   private sessionSandbox: SessionSandbox | null = null;
 
@@ -846,6 +851,8 @@ export class ClaudeAgent extends BaseAgent {
 
     // Clear session
     this.sessionId = null;
+    // Its CLI processes are gone: the key proxy token goes with them (RUN-20)
+    lifecycle.releaseKeyGrant.call(this);
 
     // Base cleanup (stops config watcher, clears whitelists, resets source trackers)
     super.destroy();

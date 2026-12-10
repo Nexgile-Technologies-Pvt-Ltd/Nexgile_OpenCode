@@ -11,6 +11,7 @@ import { withoutDeniedEnv } from "../sandbox/command-env.ts";
 import { MANAGED_ANTHROPIC_AUTH_ENV_KEYS } from "../config/llm-connections.ts";
 import { CLAUDE_AUTH_ENV_KEYS } from "./connection-env-keys.ts";
 import { getGitBashPath } from "../config/storage.ts";
+import { assertNoClaudeProviderCredential, upstreamOfKeyProxyUrl } from "./key-broker.ts";
 
 declare const NEXGILE_AGENT_CLI_VERSION: string | undefined;
 
@@ -276,14 +277,21 @@ export function buildClaudeSubprocessEnv(
     delete env.AWS_BEARER_TOKEN_BEDROCK;
     delete env.ANTHROPIC_BEDROCK_BASE_URL;
 
+    // In the cloud runner (RUN-20) no CLI starts with a provider credential: its connection's key
+    // is a key proxy token (ClaudeAgent.postInit, the one-off tasks), and anything else fails here.
+    assertNoClaudeProviderCredential(env);
+
     return env;
 }
 
-/** A base URL that is not Anthropic's own API (an Anthropic-compatible gateway or local runtime). */
+/**
+ * A base URL that is not Anthropic's own API (an Anthropic-compatible gateway or local runtime).
+ * The runner's key proxy address is judged by the endpoint it stands for (RUN-20).
+ */
 function isThirdPartyBaseUrl(baseUrl: string | undefined): boolean {
     if (!baseUrl?.trim()) return false;
     try {
-        const host = new URL(baseUrl.trim()).hostname.toLowerCase();
+        const host = new URL(upstreamOfKeyProxyUrl(baseUrl) ?? baseUrl.trim()).hostname.toLowerCase();
         return host !== 'anthropic.com' && !host.endsWith('.anthropic.com');
     } catch {
         return true;

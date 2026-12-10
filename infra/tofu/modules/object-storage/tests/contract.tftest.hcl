@@ -53,6 +53,29 @@ run "five_buckets_encrypted_private_with_plt17_settings" {
     condition     = output.endpoint != "" && output.public_endpoint != "" && output.platform_api_identity != ""
     error_message = "Every output of the contract must be present."
   }
+  assert {
+    condition     = alltrue([for k, v in output.driver_settings : can(regex("^OBJECT_STORAGE_[A-Z_]+$", k)) && v != ""])
+    error_message = "driver_settings are platform-api's OBJECT_STORAGE_* settings, each with a value."
+  }
+  assert {
+    condition     = toset(keys(output.cdn_origins)) == toset(["web-static", "web-frames"]) && output.cdn_origins["web-static"].host == "nexgile-staging-web-static.stub.invalid"
+    error_message = "cdn_origins names the origin of web-static and web-frames, and of no other bucket."
+  }
+}
+
+run "allowed_cidrs_are_narrow_public_ranges" {
+  command = plan
+  variables {
+    allowed_cidrs = ["203.0.113.7/32", "198.51.100.0/24"]
+  }
+}
+
+run "an_open_or_private_allowed_range_is_refused" {
+  command = plan
+  variables {
+    allowed_cidrs = ["0.0.0.0/0", "10.1.2.3/32", "203.0.113.0/16", "2001:db8::1/128"]
+  }
+  expect_failures = [var.allowed_cidrs]
 }
 
 run "public_defaults_to_false" {

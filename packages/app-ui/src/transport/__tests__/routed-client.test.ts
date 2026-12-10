@@ -353,9 +353,9 @@ describe('RoutedClient with a cloud workspace (HND-05)', () => {
     expect((cloud.invoke as any).mock.calls.filter((c: any[]) => stayLocal.includes(c[0]))).toEqual([])
   })
 
-  it('sends the terminal to the cloud workspace (a session\'s PTY runs where its folder is), and to the local server after', async () => {
-    // Only the terminal's LOCAL_ONLY channels follow the workspace, and the runner offers each of them (RUN-07)
-    expect([...FOLLOWS_CLOUD_WORKSPACE].sort()).toEqual(Object.values(RPC_CHANNELS.terminal).sort())
+  it('sends the terminal and folder trust to the cloud workspace (they are about the session\'s folder), and to the local server after', async () => {
+    // Only the terminal's and folder trust's LOCAL_ONLY channels follow the workspace, and the runner offers each (RUN-07, RUN-05)
+    expect([...FOLLOWS_CLOUD_WORKSPACE].sort()).toEqual([...Object.values(RPC_CHANNELS.terminal), ...Object.values(RPC_CHANNELS.trust)].sort())
     for (const channel of FOLLOWS_CLOUD_WORKSPACE) {
       expect([channel, isLocalOnly(channel), isAvailableOnRunner(channel)]).toEqual([channel, true, true])
     }
@@ -372,11 +372,17 @@ describe('RoutedClient with a cloud workspace (HND-05)', () => {
     routed.on(RPC_CHANNELS.terminal.DATA, cb)
     ;(cloud as any)._emit(RPC_CHANNELS.terminal.DATA, 's1', 'hello')
     expect(cb).toHaveBeenCalledWith('s1', 'hello')
+    // The runner's checkout is trusted or not on the runner, not in this computer's trusted folders
+    await routed.invoke(RPC_CHANNELS.trust.CHECK, '/workspace/repos/hello-world')
+    expect(cloud.invoke).toHaveBeenCalledWith(RPC_CHANNELS.trust.CHECK, '/workspace/repos/hello-world')
+    expect(local.invoke).not.toHaveBeenCalledWith(RPC_CHANNELS.trust.CHECK, expect.anything())
 
     // Back on a workspace of this computer, the terminal is the local server's again, listeners included
     await routed.invoke(SWITCH_CHANNEL, 'ws-plain')
     await routed.invoke(RPC_CHANNELS.terminal.OPEN, 's2', { cols: 80, rows: 24 })
     expect(local.invoke).toHaveBeenLastCalledWith(RPC_CHANNELS.terminal.OPEN, 's2', { cols: 80, rows: 24 })
+    await routed.invoke(RPC_CHANNELS.trust.CHECK, '/home/me/project')
+    expect(local.invoke).toHaveBeenLastCalledWith(RPC_CHANNELS.trust.CHECK, '/home/me/project')
     expect(local.on).toHaveBeenCalledWith(RPC_CHANNELS.terminal.DATA, cb)
   })
 

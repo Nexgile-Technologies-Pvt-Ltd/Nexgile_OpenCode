@@ -58,6 +58,9 @@ What changes in a cloud workspace:
   browser, sign-ins and work items. Things that need this computer's files are hidden: adding a local folder,
   language servers, Run and Debug, editor extensions, Office add-ins and computer use.
 - The terminal is the cloud session's terminal (in the session's folder in the cloud), as in the web app.
+- Folder trust is the cloud workspace's: a repository's checkout is trusted by a workspace owner (at its current
+  commit), and **Settings → Permissions → Trusted folders** lists the cloud workspace's trusted checkouts, as in
+  the web app. Your computer's trusted folders do not apply there.
 - An agent that uses a browser uses the cloud workspace's own browser, not the app's browser pane.
 - A feature the cloud does not offer answers "Not available in a cloud workspace".
 

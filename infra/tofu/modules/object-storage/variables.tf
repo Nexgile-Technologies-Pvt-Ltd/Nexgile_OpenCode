@@ -99,6 +99,21 @@ variable "buckets" {
   }
 }
 
+variable "allowed_cidrs" {
+  description = "Public IPv4 addresses that may reach the buckets a CDN serves (web-static and web-frames) where the provider filters them by network: on Azure each is the website of an account whose firewall admits only these and the CDN's private connection, so this is the deploy job's own address (/32), which uploads the build and sets the website while it applies. The other clouds ignore this. Empty: no address is admitted."
+  type        = list(string)
+  default     = []
+  validation {
+    condition = alltrue([for c in var.allowed_cidrs : try(
+      !strcontains(c, ":") && tonumber(split("/", c)[1]) >= 24 && tonumber(split("/", c)[1]) <= 32 &&
+      !anytrue([for r in ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"] :
+      cidrhost("${cidrhost(c, 0)}/${split("/", r)[1]}", 0) == cidrhost(r, 0)]),
+      false
+    )])
+    error_message = "allowed_cidrs must list public IPv4 ranges of /24 or narrower (the deploy job's own /32), never a private, link-local or open range."
+  }
+}
+
 variable "deletion_protection" {
   description = "Refuse to delete a bucket that holds objects. Required in production."
   type        = bool
