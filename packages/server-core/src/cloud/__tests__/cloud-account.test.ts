@@ -433,7 +433,8 @@ describe('the workspaces of the account', () => {
 
   it('opening a cloud workspace (HND-05): the account signs in alone, a gateway token only for the address in force, and one local entry per cloud workspace', async () => {
     const account = makeAccount()
-    const specs = service(account)
+    const lines: string[] = []
+    const specs = new CloudSpecsService({ account, env: {}, notAllowed: () => null, log: { info: (m: string) => { lines.push(m) }, warn: (m: string) => { lines.push(m) } } })
     expect(await specs.signInAccount()).toEqual({ state: 'no_address' })
     setCloudSettings({ address: base })
     expect(await specs.signInAccount()).toEqual({ state: 'signed_in' })
@@ -447,6 +448,11 @@ describe('the workspaces of the account', () => {
     // fresh: the gateway refused it, so it is not handed out again
     expect((await specs.gatewayToken(base, { fresh: true })).token).not.toBe(token.token)
     await expect(specs.gatewayToken('https://other.example')).rejects.toBeInstanceOf(CloudNotSignedInError)
+    // Each one is logged under [cloud-workspace], the renewal after 4106 too, and never with its token
+    const tokenLines = lines.filter(line => line.startsWith('[cloud-workspace]'))
+    expect(tokenLines).toHaveLength(4)
+    expect(tokenLines[2]).toContain('renewed after 4106')
+    expect(tokenLines.join('\n')).not.toContain('ngat_')
 
     const choice = { orgId: ORG_A, orgName: 'Acme Dev', workspaceId: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1', name: 'Hello World' }
     // A folder of that name is already there (a removed workspace's): the new one gets its own

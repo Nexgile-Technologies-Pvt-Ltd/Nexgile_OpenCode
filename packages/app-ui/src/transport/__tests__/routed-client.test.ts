@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, it, expect, mock } from 'bun:test'
-import { CLOUD_REFRESH_BEFORE_MS, NOT_OFFERED_IN_CLOUD_MESSAGE, RoutedClient, goesToRunner, replaceId } from '../routed-client'
+import { CLOUD_REFRESH_BEFORE_MS, FOLLOWS_CLOUD_WORKSPACE, NOT_OFFERED_IN_CLOUD_MESSAGE, RoutedClient, goesToRunner, replaceId, staysLocal } from '../routed-client'
 import type { WsRpcClient, TransportConnectionState } from '../client'
 import type { CloudWorkspaceTarget } from '@nexgile/core/types'
 
@@ -336,24 +336,52 @@ describe('isLocalOnly consistency', () => {
 const ALL_CHANNELS = Object.values(RPC_CHANNELS as unknown as Record<string, Record<string, string>>).flatMap(group => Object.values(group))
 
 describe('RoutedClient with a cloud workspace (HND-05)', () => {
-  it('sends every LOCAL_ONLY channel to the local server while the cloud workspace is active', async () => {
+  it('sends every LOCAL_ONLY channel but the terminal\'s to the local server while the cloud workspace is active', async () => {
     const cloud = cloudStub()
     const { local, routed } = routedWithCloud(cloud)
     made.push(routed)
     await routed.invoke(SWITCH_CHANNEL, LOCAL_ID)
     ;(local.invoke as any).mockClear()
     ;(cloud.invoke as any).mockClear()
-    expect(LOCAL_ONLY_CHANNELS.size).toBeGreaterThan(100)
-    for (const channel of LOCAL_ONLY_CHANNELS) {
+    const stayLocal = [...LOCAL_ONLY_CHANNELS].filter(staysLocal)
+    expect(stayLocal.length).toBeGreaterThan(100)
+    for (const channel of stayLocal) {
       if (channel === SWITCH_CHANNEL) continue
       await routed.invoke(channel, 'x')
       expect(local.invoke).toHaveBeenLastCalledWith(channel, 'x')
     }
-    expect((cloud.invoke as any).mock.calls.filter((c: any[]) => LOCAL_ONLY_CHANNELS.has(c[0]))).toEqual([])
+    expect((cloud.invoke as any).mock.calls.filter((c: any[]) => stayLocal.includes(c[0]))).toEqual([])
+  })
+
+  it('sends the terminal to the cloud workspace (a session\'s PTY runs where its folder is), and to the local server after', async () => {
+    // Only the terminal's LOCAL_ONLY channels follow the workspace, and the runner offers each of them (RUN-07)
+    expect([...FOLLOWS_CLOUD_WORKSPACE].sort()).toEqual(Object.values(RPC_CHANNELS.terminal).sort())
+    for (const channel of FOLLOWS_CLOUD_WORKSPACE) {
+      expect([channel, isLocalOnly(channel), isAvailableOnRunner(channel)]).toEqual([channel, true, true])
+    }
+    const cloud = cloudStub()
+    const { local, routed } = routedWithCloud(cloud)
+    made.push(routed)
+    await routed.invoke(SWITCH_CHANNEL, LOCAL_ID)
+    ;(local.invoke as any).mockClear()
+
+    await routed.invoke(RPC_CHANNELS.terminal.OPEN, 's1', { cols: 80, rows: 24 })
+    expect(cloud.invoke).toHaveBeenCalledWith(RPC_CHANNELS.terminal.OPEN, 's1', { cols: 80, rows: 24 })
+    expect(local.invoke).not.toHaveBeenCalledWith(RPC_CHANNELS.terminal.OPEN, expect.anything(), expect.anything())
+    const cb = mock((..._args: unknown[]) => {})
+    routed.on(RPC_CHANNELS.terminal.DATA, cb)
+    ;(cloud as any)._emit(RPC_CHANNELS.terminal.DATA, 's1', 'hello')
+    expect(cb).toHaveBeenCalledWith('s1', 'hello')
+
+    // Back on a workspace of this computer, the terminal is the local server's again, listeners included
+    await routed.invoke(SWITCH_CHANNEL, 'ws-plain')
+    await routed.invoke(RPC_CHANNELS.terminal.OPEN, 's2', { cols: 80, rows: 24 })
+    expect(local.invoke).toHaveBeenLastCalledWith(RPC_CHANNELS.terminal.OPEN, 's2', { cols: 80, rows: 24 })
+    expect(local.on).toHaveBeenCalledWith(RPC_CHANNELS.terminal.DATA, cb)
   })
 
   it('answers NOT_OFFERED_IN_CLOUD for a channel RUN-10 does not offer on the runner, and its listeners wait', async () => {
-    const notOffered = ALL_CHANNELS.filter(ch => !isLocalOnly(ch) && !isAvailableOnRunner(ch))
+    const notOffered = ALL_CHANNELS.filter(ch => !staysLocal(ch) && !isAvailableOnRunner(ch))
     expect(notOffered.length).toBeGreaterThan(0)
     const cloud = cloudStub()
     const { local, routed } = routedWithCloud(cloud)

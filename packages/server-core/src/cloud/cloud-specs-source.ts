@@ -315,8 +315,19 @@ export class CloudSpecsService {
    */
   async gatewayToken(apiUrl: string, options: { fresh?: boolean } = {}): Promise<CloudGatewayToken> {
     const address = this.resolvedAddress().address
-    if (!address || address !== apiUrl) throw new CloudNotSignedInError(`This cloud workspace is at ${apiUrl}, and Nexgile Cloud is set to ${address ?? 'no address'}. Change the Cloud address in Settings to open it.`)
-    return this.account.getGatewayToken(address, options)
+    if (!address || address !== apiUrl) {
+      this.deps.log?.warn(`[cloud-workspace] no gateway token for ${apiUrl}: Nexgile Cloud is set to ${address ?? 'no address'}`)
+      throw new CloudNotSignedInError(`This cloud workspace is at ${apiUrl}, and Nexgile Cloud is set to ${address ?? 'no address'}. Change the Cloud address in Settings to open it.`)
+    }
+    // One line per connect of a cloud workspace window (`fresh` after the gateway ended a session with 4106), never the token
+    try {
+      const token = await this.account.getGatewayToken(address, options)
+      this.deps.log?.info(`[cloud-workspace] gateway token for ${address}${options.fresh ? ' (renewed after 4106)' : ''}, ends ${new Date(token.expiresAt).toISOString()}`)
+      return token
+    } catch (error) {
+      this.deps.log?.warn(`[cloud-workspace] no gateway token for ${address}: ${error instanceof Error ? error.name : 'error'}`)
+      throw error
+    }
   }
 
   /**

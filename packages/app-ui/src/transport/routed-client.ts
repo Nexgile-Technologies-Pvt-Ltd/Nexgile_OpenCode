@@ -15,10 +15,12 @@
  * 1. The workspace client is made by the factory for a `CloudWorkspaceTarget` (address, organisation, workspace), not
  *    a `RemoteServerConfig`; the switch result carries `cloud`, not `remoteServer`. The factory's client asks the
  *    main process for a fresh gateway token on every connect and reconnect, and reports when that token ends.
- * 2. Routing: `isLocalOnly` first (the local server). While a cloud workspace is active, a channel that RUN-10's table
- *    marks available on the runner (`isAvailableOnRunner`) goes to it; any other answers here with the runner guard's
- *    code `NOT_OFFERED_IN_CLOUD` ("Not available in a cloud workspace"), and its listeners wait for a local workspace.
- *    `__transport:*` events are the workspace client's own and always go to it.
+ * 2. Routing: `isLocalOnly` first (the local server), except the terminal's channels (`FOLLOWS_CLOUD_WORKSPACE`): a
+ *    session's terminal runs where the session's folder is, so in a cloud workspace it is the runner's (RUN-07), as in
+ *    the web app. While a cloud workspace is active, a channel that RUN-10's table marks available on the runner
+ *    (`isAvailableOnRunner`) goes to it; any other answers here with the runner guard's code `NOT_OFFERED_IN_CLOUD`
+ *    ("Not available in a cloud workspace"), and its listeners wait for a local workspace. `__transport:*` events are
+ *    the workspace client's own and always go to it.
  * 3. Workspace ids: the runner serves its own engine workspace, whose id the client learns with `workspaces:get` once
  *    connected (calls wait for it), then tells the runner the tab's workspace (`window:switchWorkspace`). Every string
  *    equal to the local workspace id in a call's arguments becomes the engine id, and every string equal to the engine
@@ -63,6 +65,17 @@ export const CLOUD_REFRESH_BEFORE_MS = 60_000
 export const CLOUD_DRAIN_MS = 30_000
 /** HND-05: the message of a channel a cloud workspace does not offer (the code is the runner guard's). */
 export const NOT_OFFERED_IN_CLOUD_MESSAGE = 'Not available in a cloud workspace'
+
+/**
+ * HND-05: LOCAL_ONLY channels that follow the window's workspace (rule 2): the terminal's, whose PTY runs where the
+ * session's folder is. Everything else LOCAL_ONLY is about this computer and stays on the local server.
+ */
+export const FOLLOWS_CLOUD_WORKSPACE: ReadonlySet<string> = new Set(Object.values(RPC_CHANNELS.terminal))
+
+/** HND-05: whether a channel always goes to the local server, whichever workspace the window shows (rule 2). */
+export function staysLocal(channel: string): boolean {
+  return isLocalOnly(channel) && !FOLLOWS_CLOUD_WORKSPACE.has(channel)
+}
 
 /** HND-05: whether a channel goes to the cloud workspace's runner (rule 2). */
 export function goesToRunner(channel: string): boolean {
@@ -195,7 +208,7 @@ export class RoutedClient implements RpcClient {
   // -------------------------------------------------------------------------
 
   async invoke(channel: string, ...args: any[]): Promise<any> {
-    const isLocal = isLocalOnly(channel)
+    const isLocal = staysLocal(channel)
     const target = this.targetFor(channel)
     if (!target) throw new CodedError('NOT_OFFERED_IN_CLOUD', NOT_OFFERED_IN_CLOUD_MESSAGE)
 
@@ -221,7 +234,7 @@ export class RoutedClient implements RpcClient {
   }
 
   on(channel: string, callback: (...args: any[]) => void): () => void {
-    if (isLocalOnly(channel)) {
+    if (staysLocal(channel)) {
       return this.localClient.on(channel, callback)
     }
 
@@ -294,7 +307,7 @@ export class RoutedClient implements RpcClient {
 
   /** The client a channel goes to, or null when the active cloud workspace does not offer it. */
   private targetFor(channel: string): WsRpcClient | null {
-    if (isLocalOnly(channel)) return this.localClient
+    if (staysLocal(channel)) return this.localClient
     if (this.workspaceClient === this.localClient) return this.localClient
     return goesToRunner(channel) ? this.workspaceClient : null
   }

@@ -256,6 +256,21 @@ before. Keep them when upstream rewrites the code around them.
 | `actions/registry.tsx`, `actions/effective-hotkey.ts`, `components/app-shell/input/action-hotkey.ts`, `pages/settings/ShortcutsPage.tsx` | an action's default key through `defaultHotkeyOf` (the host's `hotkeyDefaults`, then the action's own), so the web app can move keys the browser keeps. Read an action's key with `defaultHotkeyOf` or `effectiveHotkey`, never `actions[id].defaultHotkey` |
 | `components/projects/ProjectSchedules.tsx`, `components/automations/ScheduleTaskDialog.tsx` | a new schedule's zone from `localTimeZone()` (`@nexgile/shared/utils/time-zone`): the zone's current IANA name (`Asia/Kolkata`, not the `Asia/Calcutta` Chromium and WebKit report) |
 
+## Cloud workspaces in the desktop app
+
+HND-05 (#470) restored upstream's routed client for the cloud workspaces the desktop opens from Nexgile Cloud. Keep
+these changes when upstream changes the code around them.
+
+| File | Change |
+|---|---|
+| `packages/app-ui/src/transport/routed-client.ts` | Restored from `b238e06a^:apps/electron/src/transport/routed-client.ts` (upstream's file, removed by issue #7). Its header lists every difference from upstream (the cloud target, routing by the cloud table with `NOT_OFFERED_IN_CLOUD`, the terminal following the workspace, workspace id mapping both ways, token renewal); each is marked `HND-05`. Merge upstream's changes to its `apps/electron/src/transport/routed-client.ts` into it by hand (`git diff <merge-base> upstream-tags/<version> -- apps/electron/src/transport/routed-client.ts`) and keep the differences. |
+| `apps/electron/src/preload/bootstrap.ts` | The API is built on the routed client; its factory makes a `WsRpcClient` for a `CloudWorkspaceTarget` with a `tokenProvider` that asks the main process (`cloudAccount:getGatewayToken`), and offers the runner only `client:openExternal` and `client:confirmDialog`. Upstream's `RemoteServerConfig` client stays out. |
+| `packages/server-core/src/transport/client.ts` | `WsRpcClient`'s `tokenProvider` option: asked before each socket opens (`openSocket`), `TOKEN_UNAVAILABLE` on failure. |
+| `packages/server-core/src/handlers/rpc/workspace.ts` | `window:switchWorkspace` answers the workspace's `cloud` target (upstream answered `remoteServer`). |
+| `packages/app-ui/src/renderer/host/desktop/capabilities.ts`, `host/desktop/index.ts` | The desktop's capabilities follow the window's workspace (`createDesktopCapabilities`). |
+| `packages/app-ui/src/renderer/components/app-shell/TransportConnectionBanner.tsx`, `App.tsx` | The banner's cloud copy for the gateway's close codes and its Sign in button. |
+| `packages/app-ui/src/renderer/components/workspace/AddWorkspaceStep_Choice.tsx`, `WorkspaceCreationScreen.tsx`, `components/app-shell/WorkspaceSwitcher.tsx`, `CompactWorkspaceSwitcher.tsx` | The "Open a cloud workspace" choice and step (`AddWorkspaceStep_OpenCloud.tsx`, this repository's own) and the Cloud badge. Upstream's "Connect to remote server" step stays out (`desktop-only-scope.test.ts`). |
+
 ## The check script
 
 ```bash
