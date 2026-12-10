@@ -25,6 +25,13 @@
  * cloud run's status move 10 s; the MCP change on an open list 5 s; the offline sentence after coming back 5 s.
  * After the journey, each of the four lists the project in the organisation, and the seeded "Acme Dev" counts are what
  * they were before it (read through the API).
+ *
+ * Staging (step 4, `E2E_STORAGE_STATE_DIR`, `support/phase4-staging.ts`): the four are the staging test people of
+ * `E2E_PHASE4_PEOPLE`, signed in from their storage states, and the cloud run's model is OPS-08's fake model with
+ * `phase4.json` (`E2E_PHASE4_MODEL_URL`), whose pull request body names the item's key only. "Acme Dev" is a local
+ * seed, so its counts are checked on the local stack only. Local staging (`support/local-staging.ts`) runs this path
+ * against the local stack with the fake GitHub; on staging itself connecting and merging needs the test GitHub App and
+ * repository (issue #580 B), so the journey skips there until they exist, saying so.
  */
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -34,7 +41,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { fullWorkItems, type NotificationItem, type PlatformClient, type SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { STAGING_DIR, signInAs } from '../support/people.ts'
+import { signInAs } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { startThreadsWithoutAsking } from '../support/scripted.ts'
@@ -46,18 +53,22 @@ import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, offlineCopyS
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { Phase4Log, budget, withinBudget } from './support/phase4.ts'
 import { PHASE4_PR_TITLE, phase4Respond } from './support/phase4-model.ts'
+import { onStaging, phase4People, phase4StagingModel, prBodyLinksItem, uniqueMentionPrefix } from './support/phase4-staging.ts'
 
-// The staging run (OPS-03, issue step 4: its people from E2E_PHASE4_PEOPLE, OPS-08's fake-phase4 model, staging's test
-// GitHub installation) waits for OPS-03's staging deploy and NEXGILE_STAGING_TEST_USERS; until then it says so.
-test.skip(!!STAGING_DIR(), 'the staging run waits for OPS-03\'s staging deploy and NEXGILE_STAGING_TEST_USERS (docs/specs/phase-4-acceptance.md)')
-test.skip(!STAGING_DIR() && !runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+const STAGING = onStaging()
+/** Who plays the journey: the seeded people locally, `E2E_PHASE4_PEOPLE` on staging (a bad value fails the file). */
+const PEOPLE = phase4People()
+const LOCAL_WEB = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(stack.web).hostname)
+test.skip(!STAGING && !runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+// staging's own GitHub: the journey connects the fake GitHub's App and merges through its /_dev/ route, which only the
+// local stack has (local staging); staging's test App and repository are issue #580 B
+test.skip(STAGING && !LOCAL_WEB, 'on staging the journey needs the test GitHub App and repository (issue #580 B); local staging uses the fake GitHub (docs/specs/phase-4-acceptance.md)')
 // frame-timed steps: the suite's video copies every frame (apps/web/e2e/README.md); traces stay on for failures
-test.use({ video: 'off' })
+test.use({ video: 'off', orgOwner: PEOPLE.asha })
 
-const BEN = 'editor@acme.test'
-const CHEN = 'member@acme.test'
-const VIK = 'viewer@acme.test'
-const OUTSIDER = 'admin@acme.test'
+const BEN = PEOPLE.ben
+const CHEN = PEOPLE.chen
+const VIK = PEOPLE.vik
 const KEY = 'NEX'
 const SPEC = 'Account lockout'
 const SLUG = 'account-lockout'
@@ -245,7 +256,8 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
     const log = new Phase4Log()
     const startedAt = Date.now()
     const asha = page
-    const acmeBefore = await acmeCounts(platformClient(asha.request))
+    // "Acme Dev" is the local stack's seed: on staging there is none to compare
+    const acmeBefore = STAGING ? null : await acmeCounts(platformClient(asha.request))
 
     const team = await specsTeam(browser, [
       { email: BEN, orgRole: 'editor' },
@@ -255,12 +267,13 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
     const ben = team.people[BEN]!
     const chen = team.people[CHEN]!
     const vik = team.people[VIK]!
-    const model = await scriptedModel(phase4Respond(randomBytes(3).toString('hex')), { reply: 'OK.' })
+    const model = STAGING ? phase4StagingModel() : await scriptedModel(phase4Respond(randomBytes(3).toString('hex')), { reply: 'OK.' })
     let target!: EditorSpec
     let repo!: { id: string; fullName: string }
     let workspaceId = ''
     let projectId = ''
     let names: { asha: string; ben: string; chen: string } = { asha: '', ben: '', chen: '' }
+    let benMention = ''
     let prNumber = 0
 
     try {
@@ -280,6 +293,11 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
           ben: await displayName(team, projectId, ben.userId),
           chen: await displayName(team, projectId, chen.userId),
         }
+        // what Chen types after @ in step 3 so the list offers Ben first, among everyone it may offer
+        const { items: members } = await clientOf(team).call('specs.members.list', { params: { orgId: team.orgId, projectId }, query: { limit: 100 } })
+        const { items: orgMembers } = await clientOf(team).call('orgs.members.list', { params: { orgId: team.orgId }, query: { limit: 100 } })
+        const others = [...members, ...orgMembers].filter(m => m.userId !== ben.userId).map(m => ('displayName' in m ? m.displayName : null) ?? '').filter(Boolean)
+        benMention = uniqueMentionPrefix(names.ben, others)
         // the cloud workspace on the same repository, with the scripted model; Ben and Chen may run in it
         const { workspace } = await clientOf(team).call('workspaces.create', { params: { orgId: team.orgId }, body: { name: 'accounts', repositoryIds: [repo.id] } })
         workspaceId = workspace.id
@@ -294,6 +312,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         const listed = await clientOf(team, vik).call('specs.projects.list', { params: { orgId: team.orgId }, query: { limit: 100 } })
         expect(listed.items.map(p => p.key)).toEqual([KEY])
         log.value('documents', spec.documents.length)
+        log.value('where', STAGING ? `staging path: people of E2E_PHASE4_PEOPLE from their storage states, model ${model.model}` : 'local stack')
       })
 
       await log.step(2, 'Asha and Ben type in the requirements at once for 20 s; each sees the other; both pages and the stored Markdown agree', ['SPC-02', 'SPC-03', 'SPC-15'], async () => {
@@ -363,7 +382,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
           await expect(form).toBeVisible()
           const input = form.locator('[data-comment-input]')
           await expect(input).toBeFocused()
-          await input.pressSequentially(`In which time zone, @${names.ben.slice(0, 3)}`)
+          await input.pressSequentially(`In which time zone, @${benMention}`)
           await expect(chen.page.locator(`[data-mention-option="${ben.userId}"]`)).toBeVisible()
           await expect(chen.page.locator(`[data-mention-option="${ben.userId}"]`)).toHaveAttribute('aria-selected', 'true')
           await input.press('Enter')
@@ -524,7 +543,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         const [pr] = (await fakeGithub.pullRequests(repo.fullName)).filter(p => p.title.startsWith('NEX-1:')) as Array<{ number: number; title: string; body?: string }>
         prNumber = pr!.number
         expect(pr!.title).toBe(PHASE4_PR_TITLE)
-        expect(pr!.body ?? '').toContain('Work item: [NEX-1](')
+        expect(prBodyLinksItem(pr!.body ?? '', 'NEX-1', STAGING), `the pull request's body links NEX-1: ${JSON.stringify((pr!.body ?? '').slice(0, 200))}`).toBe(true)
         await specsPrs.setChecks(repo.fullName, prNumber, 'success')
         for (const p of [asha, ben.page, chen.page, vik.page]) await expect(itemStatus(p)).toHaveValue('in_review', { timeout: FOLLOW_MS })
         await expect(asha.locator(`[data-pr="${repo.fullName}#${prNumber}"] [data-pr-checks="passing"]`)).toBeVisible({ timeout: FOLLOW_MS })
@@ -637,18 +656,23 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
           await expect(call(), `Vik's ${action}`).rejects.toMatchObject({ status: 403 })
         }
 
-        // admin@acme.test is not a member of this organisation
-        const outsiderContext = await browser.newContext()
-        try {
-          const outsider = await outsiderContext.newPage()
-          await signInAs(outsider, OUTSIDER)
-          const answer = await outsider.request.get(`${stack.web}/api/v1/orgs/${team.orgId}/spec-projects/${projectId}`, { failOnStatusCode: false })
-          expect(answer.status()).toBe(404)
-          await outsider.goto(specsPaths.project(team.orgSlug, KEY))
-          await expect(outsider.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 15_000 })
-        } finally {
-          await outsiderContext.close()
+        // a person who is not a member of this organisation (admin@acme.test locally; on staging the optional
+        // E2E_PHASE4_PEOPLE.outsider, without which the check runs on the local stack only)
+        const outsiderEmail = PEOPLE.outsider
+        if (outsiderEmail) {
+          const outsiderContext = await browser.newContext()
+          try {
+            const outsider = await outsiderContext.newPage()
+            await signInAs(outsider, outsiderEmail)
+            const answer = await outsider.request.get(`${stack.web}/api/v1/orgs/${team.orgId}/spec-projects/${projectId}`, { failOnStatusCode: false })
+            expect(answer.status()).toBe(404)
+            await outsider.goto(specsPaths.project(team.orgSlug, KEY))
+            await expect(outsider.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 15_000 })
+          } finally {
+            await outsiderContext.close()
+          }
         }
+        log.value('outsider', outsiderEmail ? 404 : 'not given')
         log.value('refused', Object.keys(refused).length)
       })
 
@@ -729,7 +753,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         const listed = await clientOf(team, as).call('specs.projects.list', { params: { orgId: team.orgId }, query: { limit: 100 } })
         expect(listed.items.map(p => p.key)).toEqual([KEY])
       }
-      expect(await acmeCounts(platformClient(asha.request))).toEqual(acmeBefore)
+      if (acmeBefore) expect(await acmeCounts(platformClient(asha.request))).toEqual(acmeBefore)
       testInfo.annotations.push({ type: 'journey', description: `${Math.round((Date.now() - startedAt) / 1000)} s` })
       console.log(`[spc-18] journey in ${Math.round((Date.now() - startedAt) / 1000)} s; report ${JSON.stringify(log.report.steps.map(s => [s.step, s.pass, s.values]))}`)
     } finally {

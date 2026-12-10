@@ -15,16 +15,20 @@
  *   turn's next tool call (to the first offered tool its pattern matches; a step whose tool is not offered is left
  *   out), and once they are done, the turn's reply;
  * - each answer waits `turnSeconds / (calls in the turn + 1)`, drawn between the bounds from a hash of the
- *   conversation's first message, its turn and step, so a turn takes 2 to 10 s by default and the same each run.
+ *   conversation's first message, its turn and step, so a turn takes 2 to 10 s by default and the same each run;
+ * - a request from Auto mode's reviewer gets an allow verdict at once (`REVIEWER` in `served`): no script plays it.
  */
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { autoModeVerdict, isAutoModeReview } from '../../../apps/electron/e2e/support/fake-llm-server.ts'
 import { parseScript } from '../../dev/fake-llm.ts'
 
 export const SCRIPTS_DIR = join(import.meta.dir, 'scripts')
 export const DEFAULT_SCRIPT = 'load'
 export const MODEL_PREFIX = 'fake-'
+/** `ServedRequest.script` of an answer to Auto mode's reviewer, which no script plays. */
+export const REVIEWER = 'auto-mode-reviewer'
 
 type Step = { toolPattern: RegExp; arguments: Record<string, unknown> }
 
@@ -163,9 +167,14 @@ export function loadModelHandler(options: LoadModelOptions, served: ServedReques
     const script = scriptFor(model, options.scripts)
     const messages = Array.isArray(body.messages) ? body.messages : []
     const offered = (Array.isArray(body.tools) ? body.tools : []).map((t) => t?.function?.name).filter((n): n is string => typeof n === 'string')
-    const { answer, turn, step, calls } = answerFor(script, messages, offered)
-    served.push({ at: Date.now(), model, script: script.name, turn, step, answer: answer.kind })
-    const wait = delayMs(messages, turn, step, calls, turnSeconds)
+    // Auto mode's reviewer (packages/shared auto-mode/classifier-prompt.ts) wants a JSON verdict, which no script's
+    // steps give: without one it leaves the action with the person, and a thread in auto mode (the Phase 4 journey's
+    // cloud run, SPC-18) waits for a click nobody makes. Every action is allowed at once, as the person who started the
+    // scripted run would; load runs use allow-all and never ask.
+    const review = isAutoModeReview(body)
+    const { answer, turn, step, calls } = review ? { answer: { kind: 'reply', text: autoModeVerdict('allow') } as Answer, turn: 0, step: 0, calls: 0 } : answerFor(script, messages, offered)
+    served.push({ at: Date.now(), model, script: review ? REVIEWER : script.name, turn, step, answer: answer.kind })
+    const wait = review ? 0 : delayMs(messages, turn, step, calls, turnSeconds)
 
     if (!body.stream) {
       await sleep(wait)
