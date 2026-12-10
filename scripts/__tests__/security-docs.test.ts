@@ -34,17 +34,20 @@ export const DOC_PATHS: Record<keyof SecurityDocs, string> = {
   incidentRunbook: 'docs/runbooks/security-incident.md',
 }
 
-/** The plan's issue IDs (tracking issue #367): every prefix runs from 01 to this number. */
+/**
+ * The plan's issue IDs (tracking issue #367): every prefix runs from 01 to this number. Issues added after the plan
+ * (PLT-19 #568, PLT-20 #569, RUN-20 to RUN-22, OPS-17) count: the threat model names PLT-20's key providers.
+ */
 export const PLAN_ISSUES: Record<string, number> = {
   FND: 8,
   DSK: 17,
-  PLT: 18,
-  RUN: 19,
+  PLT: 20,
+  RUN: 22,
   WEB: 18,
   SPC: 18,
   SAG: 9,
   HND: 6,
-  OPS: 16,
+  OPS: 17,
 }
 
 const PLAN_ID = new RegExp(`\\b(${Object.keys(PLAN_ISSUES).join('|')})-(\\d{2})\\b`, 'g')
@@ -804,7 +807,7 @@ describe('security documents (real files)', () => {
   it("the accepted risks: AR1 signed for staging only (the owner's decision on #481), AR2 waiting for Aryan; each with a review date", () => {
     const rows = tableRows(section(docs.threatModel, '## Accepted risks') ?? '', ACCEPTED_HEADER) ?? []
     expect(rows.map(row => row[2])).toEqual(['T19', 'T16'])
-    expect(rows[0]![1]).toContain('Staging only: production never runs the `local` provider')
+    expect(rows[0]![1]).toContain('Staging only: production refuses the `local` provider at startup (PLT-20')
     expect(rows[0]![4]).toStartWith('Aryan (owner), delegated to dev209, 2026-12-03, for staging only')
     expect(rows[1]![4]).toBe('waiting for Aryan')
     for (const row of rows) expect(row[5]).toMatch(DATE)
@@ -940,8 +943,8 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports an owner that is not an issue of the plan', () => {
-      const change = replace('threatModel', '| webhook tests (PLT-05, `apps/', '| webhook tests (PLT-05, PLT-19, `apps/')
-      expect(run(change)).toEqual([`${TM}: PLT-19 is not an issue of the plan (#367)`])
+      const change = replace('threatModel', '| webhook tests (PLT-05, `apps/', '| webhook tests (PLT-05, PLT-99, `apps/')
+      expect(run(change)).toEqual([`${TM}: PLT-99 is not an issue of the plan (#367)`])
     })
 
     it('reports a threat naming a component that is not listed', () => {
@@ -980,7 +983,7 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports an accepted risk without Signed by', () => {
-      expect(run(replace('threatModel', /\| T19 \| (staging runs PLT-09's key provider[^|]*)\| Aryan \(owner\)[^|]*\|/, '| T19 | $1|  |'))).toEqual([
+      expect(run(replace('threatModel', /\| T19 \| (staging runs PLT-20's key provider[^|]*)\| Aryan \(owner\)[^|]*\|/, '| T19 | $1|  |'))).toEqual([
         `${TM}: accepted risk AR1 has no Signed by (write "waiting for Aryan")`,
       ])
     })
