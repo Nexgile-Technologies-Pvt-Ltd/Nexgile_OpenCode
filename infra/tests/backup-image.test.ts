@@ -11,14 +11,17 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { parseDockerfile, workspaceManifests } from '../dockerfile-rules.ts'
 import { noticeDockerfileProblems } from '../image-notices.ts'
 import { dockerfileProblems, inspectProblems, readImageList, ROOT, type InspectedImage } from '../image-rules.ts'
 
 const FILE = 'infra/Dockerfile.backup'
 const text = readFileSync(join(ROOT, FILE), 'utf8')
-const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1'
+// As image-rules.test.ts: cloud-ci.yml's `images` job builds one image per matrix entry and names it in
+// NEXGILE_IMAGE_ONLY, so the backup image is checked only where it is built (or when no image is named)
+const ONLY = process.env.NEXGILE_IMAGE_ONLY
+const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'backup')
 const IMAGE = process.env.NEXGILE_IMAGE_BACKUP || 'nexgile/backup:dev'
 
 /** The repository files a script imports, itself included, following relative imports (type-only ones left out). */
@@ -26,7 +29,8 @@ function localImports(file: string, seen = new Set<string>()): Set<string> {
   if (seen.has(file)) return seen
   seen.add(file)
   const source = readFileSync(join(ROOT, file), 'utf8')
-  for (const m of source.matchAll(/^(?:import|export)\s+(?!type\b)[^'"]*?from\s+'(\.[^']+)'/gm)) localImports(relative(ROOT, resolve(dirname(join(ROOT, file)), m[1]!)), seen)
+  // Repository paths with / on every system (path.relative gives \ on Windows)
+  for (const m of source.matchAll(/^(?:import|export)\s+(?!type\b)[^'"]*?from\s+'(\.[^']+)'/gm)) localImports(relative(ROOT, resolve(dirname(join(ROOT, file)), m[1]!)).split(sep).join('/'), seen)
   return seen
 }
 
@@ -50,6 +54,8 @@ describe(FILE, () => {
     expect(text).toMatch(/^ENTRYPOINT \[\]$/m)
     expect(text).toMatch(/^CMD \["bun", "\/app\/dump-job.js"\]$/m)
     expect(text).toMatch(/^USER 999:999$/m)
+    // The base image's gosu (a Go binary only its dropped entrypoint uses) is removed, so Trivy's gate does not hold it
+    expect(text).toContain('rm -f /usr/local/bin/gosu')
   })
 
   test('.dockerignore lets in the jobs and the files they import, not their tests; the build copies each', () => {
@@ -99,5 +105,7 @@ describe.skipIf(!ENABLED)(`the built image (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, (
     const files = spawnSync('docker', ['run', '--rm', IMAGE, 'sh', '-c', 'ls /app/packages/db/migrations | wc -l; test -s /app/tables.json && echo tables'], { encoding: 'utf8' })
     expect(Number(files.stdout.split('\n')[0])).toBeGreaterThan(80)
     expect(files.stdout).toContain('tables')
+    const gosu = spawnSync('docker', ['run', '--rm', IMAGE, 'sh', '-c', 'test ! -e /usr/local/bin/gosu'], { encoding: 'utf8' })
+    expect(gosu.status).toBe(0)
   }, 120_000)
 })
