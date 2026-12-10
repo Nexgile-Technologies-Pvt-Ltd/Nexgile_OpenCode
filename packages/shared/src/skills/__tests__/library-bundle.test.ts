@@ -11,6 +11,7 @@ import { gzipSync } from 'zlib';
 import {
   LIBRARY_BUNDLE_MAX_BYTES,
   LIBRARY_BUNDLE_MAX_FILES,
+  fileIsExecutable,
   LibraryBundleError,
   packLibraryBundle,
   readLibraryBundle,
@@ -106,6 +107,17 @@ describe('packLibraryBundle and readLibraryBundle', () => {
       ['scripts/run.sh', '#!/bin/sh\necho hi\n', true],
     ]);
     expect(bundle.unpackedBytes).toBe(files.reduce((n, f) => n + f.bytes.length, 0));
+  });
+
+  it('a file goes in as executable by its mode, and on Windows (no executable bit) by its #! line', () => {
+    const script = enc.encode('#!/bin/sh\necho hi\n');
+    const notes = enc.encode('# Notes\n');
+    expect(fileIsExecutable(0o100755, notes, 'linux')).toBe(true);
+    expect(fileIsExecutable(0o100644, script, 'darwin')).toBe(false);
+    expect(fileIsExecutable(0o100666, script, 'win32')).toBe(true);
+    expect(fileIsExecutable(0o100666, notes, 'win32')).toBe(false);
+    expect(fileIsExecutable(0o100666, enc.encode('#'), 'win32')).toBe(false);
+    expect(fileIsExecutable(0o100666, new Uint8Array(), 'win32')).toBe(false);
   });
 
   it('is canonical: the same files in another order give the same bytes and SHA-256', () => {

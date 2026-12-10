@@ -2429,6 +2429,18 @@ describe('the workflows and the update key (DSK-15)', () => {
     expect(step.env.NEXGILE_UPDATE_SIGNING_KEY).toBe('${{ secrets.NEXGILE_UPDATE_SIGNING_KEY }}')
     expect(step.run).toContain('--require-signed-checksums')
     expect(workflow.jobs.publish.environment).toBeDefined()
+  })
+
+  it('release.yml takes the release environment for a real release only: a dry run uses none, so it runs on main under the tag-only rule (DSK-04)', () => {
+    const workflow = releaseWorkflow()
+    const realReleaseOnly = "${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}"
+    const withEnvironment = Object.entries(workflow.jobs as Record<string, any>).filter(([, job]) => job.environment !== undefined).map(([name, job]) => [name, job.environment])
+    expect(withEnvironment).toEqual([['build', realReleaseOnly], ['publish', realReleaseOnly]])
+    // What the expression gives for each way the workflow starts
+    const environmentFor = (event: string, dryRun: boolean | null) => ((event === 'push' || dryRun === false) && 'release') || ''
+    expect(environmentFor('push', null)).toBe('release')
+    expect(environmentFor('workflow_dispatch', false)).toBe('release')
+    expect(environmentFor('workflow_dispatch', true)).toBe('')
     const readers = Object.entries(workflow.jobs as Record<string, any>).filter(([, job]) => JSON.stringify(job).includes('NEXGILE_UPDATE_SIGNING_KEY')).map(([name]) => name)
     expect(readers).toEqual(['publish'])
   })

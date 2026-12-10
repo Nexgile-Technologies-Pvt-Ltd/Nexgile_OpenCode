@@ -137,6 +137,11 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
     match: ['audit'],
   },
   {
+    what: '**Install for me** under a Skills Library in **Settings > Skills**, which loads an organisation\'s skill in your desktop apps',
+    instead: 'In Cloud, open the skill on your organisation\'s **Skills library** page in **Specs** and install it in a workspace, or for your desktop apps ([Skills](./skills.md)).',
+    match: ['skills:libraryCatalog', 'skills:libraryInstallForMe'],
+  },
+  {
     what: 'The desktop app\'s feedback form',
     instead: 'Write to us as [Get help with Cloud](./cloud-help.md) says.',
     match: ['feedback'],

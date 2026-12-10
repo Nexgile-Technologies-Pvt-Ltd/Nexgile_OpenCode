@@ -70,6 +70,8 @@ export interface SkillOrgOrigin {
   sha: string;
   /** When the commit was last synced (ms since the epoch). */
   syncedAt: number;
+  /** A skill of an organisation's Skills Library (SAG-03): `sha` is the library list's revision. */
+  library?: { orgId: string; orgName: string };
 }
 
 /** A subfolder's skill (SKL-06): `apps/web/.nexgile/skills/<name>`, called `<scope>:<name>`. */

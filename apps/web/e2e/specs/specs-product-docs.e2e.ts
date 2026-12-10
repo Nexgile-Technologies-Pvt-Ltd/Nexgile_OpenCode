@@ -36,6 +36,7 @@ import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
 import { frontMatterOfMarkdown, frontMatterProblem } from '@nexgile/spec-model/steering/front-matter-rules'
 import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -153,8 +154,6 @@ test('an alias chain is too complex to edit here: the text stays and the tab kee
 })
 
 const EDITOR = 'editor@acme.test'
-/** The browser's messages while it is offline. */
-const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED/
 
 test('offline: front matter set while offline merges with the other person\'s typing; an Inclusion both changed is said and fixed', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(180_000)
@@ -295,7 +294,10 @@ test('size rules: past 256 KB the size message and the last valid text; a 20,000
   await page.evaluate((text) => {
     const data = new DataTransfer()
     data.setData('text/plain', text)
-    document.querySelector('[data-spec-editor-content]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    // Firefox's ClipboardEvent drops the clipboardData it is given: set it on the event (as pasteHtml does)
+    const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+    if (event.clipboardData !== data) Object.defineProperty(event, 'clipboardData', { value: data })
+    document.querySelector('[data-spec-editor-content]')!.dispatchEvent(event)
   }, 'p'.repeat(250 * 1024))
   await expect(page.locator('[data-paste-refused]')).toHaveText(en('specs.productDocs.pasteTooLarge'))
 })

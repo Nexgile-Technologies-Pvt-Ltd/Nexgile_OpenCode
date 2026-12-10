@@ -21,8 +21,8 @@
  */
 
 import { createHash } from 'crypto';
-import { mkdirSync, writeFileSync } from 'fs';
-import { dirname } from 'path';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
 import { gunzipSync } from 'zlib';
 import { parseSkillMd, safeJoin, unsafePathReason } from './marketplace/validate.ts';
 import { SKILL_NAME_MAX, SKILL_NAME_PATTERN } from './settings-view.ts';
@@ -310,6 +310,55 @@ export function packLibraryBundle(name: string, files: ReadonlyArray<Pick<Librar
     at += p.length;
   }
   return out;
+}
+
+/** Left out of a published skill folder: version control and the desktop's own files, never part of a skill. */
+const PACK_SKIPPED = new Set(['.git', '.DS_Store', 'Thumbs.db']);
+
+/**
+ * Whether a file of a skill folder goes into its bundle as executable. Windows files have no executable bit (Node and
+ * Bun report rw- there), so a skill published from Windows marks a script by its `#!` line: the runner and the
+ * desktops that install it need it executable (DSK-06).
+ */
+export function fileIsExecutable(mode: number, bytes: Uint8Array, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform === 'win32') return bytes[0] === 0x23 && bytes[1] === 0x21;
+  return (mode & 0o111) !== 0;
+}
+
+/**
+ * A skill folder on disk as its canonical bundle (`skills:publishToLibrary` on the desktop, `skills:exportBundle` on a
+ * runner): every regular file under `dir`, with its executable bit. Refuses, as `readLibraryBundle` would, a link
+ * (`symlink`), a device or FIFO (`file_type`), more than LIBRARY_BUNDLE_MAX_FILES files or more than
+ * LIBRARY_BUNDLE_MAX_BYTES (stopping as soon as the folder passes either, before reading the rest), and then checks the
+ * bundle it made with `readLibraryBundle` (SKILL.md and its name), so nothing is sent that the library would refuse
+ * for its shape.
+ */
+export function packSkillFolder(dir: string, name: string): Uint8Array {
+  const files: Array<{ path: string; bytes: Uint8Array; executable: boolean }> = [];
+  let total = 0;
+  const walk = (folder: string, prefix: string): void => {
+    for (const entry of readdirSync(folder).sort()) {
+      if (PACK_SKIPPED.has(entry)) continue;
+      const full = join(folder, entry);
+      const rel = prefix ? `${prefix}/${entry}` : entry;
+      const stat = lstatSync(full);
+      if (stat.isSymbolicLink()) throw new LibraryBundleError('symlink', `${rel} is a link: a skill holds plain files only.`, rel);
+      if (stat.isDirectory()) {
+        walk(full, rel);
+        continue;
+      }
+      if (!stat.isFile()) throw new LibraryBundleError('file_type', `${rel} is not a plain file.`, rel);
+      if (files.length + 1 > LIBRARY_BUNDLE_MAX_FILES) throw new LibraryBundleError('too_many_files', `The skill has more than ${LIBRARY_BUNDLE_MAX_FILES} files.`);
+      total += stat.size;
+      if (total > LIBRARY_BUNDLE_MAX_BYTES) throw new LibraryBundleError('too_large', `The skill's files are past the ${LIBRARY_BUNDLE_MAX_BYTES} byte limit.`);
+      const bytes = readFileSync(full);
+      files.push({ path: rel, bytes, executable: fileIsExecutable(stat.mode, bytes) });
+    }
+  };
+  walk(dir, '');
+  const tar = packLibraryBundle(name, files);
+  readLibraryBundle(tar);
+  return tar;
 }
 
 /** Lower-case hex SHA-256. */

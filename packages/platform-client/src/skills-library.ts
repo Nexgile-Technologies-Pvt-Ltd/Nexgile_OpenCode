@@ -196,7 +196,8 @@ export const LibraryInstallResult = z.strictObject({ install: LibraryInstall })
  */
 export const LibrarySkillList = z.strictObject({
   revision: z.string().regex(/^(?:[0-9a-f]{64}|disabled)$/),
-  skills: z.array(z.strictObject({ name: SkillName, version: z.number().int().min(1), sha256: Sha256, sizeBytes: Count })).max(1000),
+  /** `skillId` names the skill in the bundle route (`skills.library.bundle`). */
+  skills: z.array(z.strictObject({ skillId: Id, name: SkillName, version: z.number().int().min(1), sha256: Sha256, sizeBytes: Count })).max(1000),
 })
 export type LibrarySkillList = z.infer<typeof LibrarySkillList>
 

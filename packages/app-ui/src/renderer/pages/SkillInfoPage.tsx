@@ -25,6 +25,7 @@ import {
 } from '@/components/info'
 import type { LoadedSkill } from '../../shared/types'
 import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
+import { SkillPublishSection } from './skill-info/SkillPublishSection'
 
 interface SkillInfoPageProps {
   skillSlug: string
@@ -122,6 +123,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
   const sourceLabel = skill?.source === 'project' ? t('skillInfo.sourceProject') :
     skill?.source === 'global' ? t('skillInfo.sourceGlobal') :
     skill?.source === 'builtin' ? t('skillInfo.sourceBuiltin') :
+    skill?.source === 'org' && skill.org?.library ? t('skillInfo.sourceLibrary', { org: skill.org.library.orgName }) :
     skill?.source === 'org' && skill.org ? t('skillInfo.sourceOrg', { repository: skill.org.repository, sha: skill.org.sha.slice(0, 7) }) :
     t('skillInfo.sourceWorkspace')
 
@@ -191,6 +193,9 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
               </p>
             )}
           </div>
+
+          {/* Publish to organisation (SAG-03): while this computer is signed in to Nexgile Cloud */}
+          <SkillPublishSection workspaceId={workspaceId} slug={skill.slug} source={skill.source} workingDirectory={workingDirectory} />
 
           {/* Metadata */}
           <Info_Section

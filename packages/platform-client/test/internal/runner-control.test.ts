@@ -168,6 +168,8 @@ describe('the routes', () => {
       'runner.fileTransfers.complete': 'POST /internal/v1/runner/file-transfers/:transferId/complete',
       'runner.sourceSignIns.create': 'POST /internal/v1/runner/source-sign-ins',
       'runner.aiSettings': 'GET /internal/v1/runner/ai-settings',
+      'runner.librarySkills.list': 'GET /internal/v1/runner/library-skills',
+      'runner.librarySkills.bundle': 'GET /internal/v1/runner/library-skills/:name/versions/:version/bundle',
     })
     for (const r of Object.values(RUNNER_ROUTES)) {
       expect([r.id, r.auth, r.scope]).toEqual([r.id, 'runner', 'none'])

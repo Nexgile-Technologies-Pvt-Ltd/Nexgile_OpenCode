@@ -2,6 +2,7 @@
  * SPC-18 step 4: who plays the Phase 4 journey and which model it uses, on the local stack and on (local) staging.
  */
 import { describe, expect, test } from 'bun:test'
+import { resolve } from 'node:path'
 import { PHASE4_LOCAL_PEOPLE, PHASE4_MODEL_ID, Phase4ConfigError, onStaging, phase4People, phase4StagingModel, prBodyLinksItem, uniqueMentionPrefix } from '../../specs/support/phase4-staging.ts'
 import { envLine, localStagingPeople, LocalStagingUsageError, parseLocalStagingArgs, webOriginCookies } from '../../specs/support/local-staging.ts'
 import type { StoredCookie } from '../staging-state.ts'
@@ -83,7 +84,7 @@ describe('prBodyLinksItem', () => {
 describe('local staging', () => {
   test('arguments: --out is required and made absolute; --domain is a domain name', () => {
     expect(parseLocalStagingArgs(['--out', '/tmp/p4'])).toEqual({ out: '/tmp/p4', domain: 'specs.test' })
-    expect(parseLocalStagingArgs(['--out', 'rel', '--domain', 'example.test']).out).toMatch(/^\/.*\/rel$/)
+    expect(parseLocalStagingArgs(['--out', 'rel', '--domain', 'example.test']).out).toBe(resolve('rel'))
     expect(() => parseLocalStagingArgs([])).toThrow(LocalStagingUsageError)
     expect(() => parseLocalStagingArgs(['--out'])).toThrow('--out needs a value')
     expect(() => parseLocalStagingArgs(['--out', '/x', '--domain', 'no spaces.test'])).toThrow(/is not a domain name/)

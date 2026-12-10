@@ -222,7 +222,11 @@ export async function pasteHtml(page: Page, html: string, text = ''): Promise<vo
     const data = new DataTransfer()
     data.setData('text/html', html)
     data.setData('text/plain', text)
-    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    // Firefox's ClipboardEvent drops the clipboardData it is given (the page reads null): set it on the event, which
+    // ProseMirror and the editor read in every browser
+    const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+    if (event.clipboardData !== data) Object.defineProperty(event, 'clipboardData', { value: data })
+    target.dispatchEvent(event)
   }, { html, text })
 }
 

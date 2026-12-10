@@ -1,0 +1,72 @@
+# promtool unit tests of ../specs-skills-library.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts
+# when Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../specs-skills-library.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Ordinary traffic on two instances: lists and bundles answered, a few 404s (a version deprecated meanwhile) and a
+  # rare 503. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="a",route="list",status="200"}'
+        values: '0+1x120'
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="a",route="bundle",status="200"}'
+        values: '0+2x120'
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="b",route="bundle",status="200"}'
+        values: '0+2x120'
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="b",route="bundle",status="404"}'
+        values: '0+0.5x120'
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="a",route="bundle",status="503"}'
+        values: '0+0.05x120'
+    alert_rule_test:
+      - { eval_time: 90m, alertname: SpecsSkillsLibraryRunnerBundlesFailing, exp_alerts: [] }
+
+  # A tenth of the bundles answer 500 from minute 30, split over two instances: a ticket, gone once the store recovers.
+  - interval: 1m
+    input_series:
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="a",route="bundle",status="200"}'
+        values: '0+2x120'
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="a",route="bundle",status="500"}'
+        values: '0x30 0.1+0.1x29 3x60'
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="b",route="bundle",status="503"}'
+        values: '0x30 0.1+0.1x29 3x60'
+    alert_rule_test:
+      - { eval_time: 25m, alertname: SpecsSkillsLibraryRunnerBundlesFailing, exp_alerts: [] }
+      - eval_time: 50m
+        alertname: SpecsSkillsLibraryRunnerBundlesFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-03, service: nexgile-platform-api }
+            exp_annotations:
+              title: Skills Library bundles failing for cloud runners
+              summary: 'More than 5% of the Skills Library bundles cloud runners asked for in the last 30 minutes answered 5xx.'
+              description: 'A runner whose download fails keeps the library skills it had and tries again at its next sync (6 hours at most, a restart, or the next change in its library). The skills.runner_bundle lines and the runners'' skills.library_sync lines (with a code) carry the workspace ids; PLT-17''s store is the usual cause.'
+              runbook_url: docs/runbooks/specs-skills-library.md#runners-cannot-download-bundles
+      - { eval_time: 100m, alertname: SpecsSkillsLibraryRunnerBundlesFailing, exp_alerts: [] }
+
+  # Fewer than 20 bundles in 30 minutes, all 5xx: too few to say anything, nothing fires.
+  - interval: 5m
+    input_series:
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="a",route="bundle",status="500"}'
+        values: '0 2 4 6 8 10 12 12x10'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: SpecsSkillsLibraryRunnerBundlesFailing, exp_alerts: [] }
+
+  # The list route failing, bundles fine: this rule reads the bundle route only, nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="a",route="list",status="500"}'
+        values: '0+2x120'
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="a",route="bundle",status="200"}'
+        values: '0+2x120'
+    alert_rule_test:
+      - { eval_time: 90m, alertname: SpecsSkillsLibraryRunnerBundlesFailing, exp_alerts: [] }
+
+  # Every bundle 404 (a runner asking for a version no longer its to read): refusals are not failures, nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'skills_library_internal_requests_total{job="nexgile-platform-api",instance="a",route="bundle",status="404"}'
+        values: '0+2x120'
+    alert_rule_test:
+      - { eval_time: 90m, alertname: SpecsSkillsLibraryRunnerBundlesFailing, exp_alerts: [] }

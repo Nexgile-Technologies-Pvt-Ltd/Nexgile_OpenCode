@@ -5,7 +5,8 @@
  *
  * - **Sign in** runs the loopback flow with PKCE and the first-party client `nexgile-desktop-cloud`, asking for the
  *   resources `<address>/api`, `<address>/mcp` and `<address>/gateway` (HND-05) together, with `specs:read`,
- *   `specs:write` and `workspaces:connect`, so the person sees HND-06's consent page once; the
+ *   `specs:write`, `workspaces:connect`, `skills:read` and `skills:write` (SAG-03), so the person sees HND-06's
+ *   consent page once; the
  *   source's own sign-in that follows is covered by the same grant and gets no page. The callback answer must carry
  *   this sign-in's `state` (constant time) and the discovered issuer as `iss` (RFC 9207); anything else ends the
  *   sign-in `cancelled` with "The sign-in answer did not match. Try again." and exchanges no code. The callback server
@@ -19,6 +20,8 @@
  *   the profile, the cloud workspaces the person may open (`workspaces.list` with the `/api` token).
  * - **Signed in before HND-05**: the grant lacks `/gateway` and `workspaces:connect`, so the first `getGatewayToken` or
  *   `listWorkspaces` marks the account Needs sign-in once (`gateway` in cloud-account.json says the grant has them).
+ *   **Signed in before SAG-03** likewise lacks `skills:read` and `skills:write`: the first `getSkillsToken` (the
+ *   Skills Library's sync, `cloud-library-skills.ts`) marks it Needs sign-in once (`skills` says the sign-in asked).
  * - **Sign out** revokes its family (RFC 7009) and, through `onSignOut`, every workspace's `nexgile-specs` source
  *   family, then deletes its credential. `<CONFIG_DIR>/cloud-account.json` keeps the address and the last profile (no
  *   secrets) so Settings shows them offline.
@@ -118,6 +121,8 @@ interface SavedCloudAccount {
   needsSignIn?: boolean
   /** The grant has `/gateway` and `workspaces:connect` (signed in since HND-05). */
   gateway?: boolean
+  /** The sign-in asked for `skills:read` and `skills:write` (signed in since SAG-03). */
+  skills?: boolean
   profile?: CloudProfile
   profileAt?: number
 }
@@ -323,7 +328,7 @@ export class NexgileCloudAccount {
       if (this.pending !== mine) throw new SignInCancelled()
       if (!tokens.refresh_token) throw new CloudOAuthError('Nexgile Cloud sent no refresh token.')
       await this.store(address, tokens, cloudApiResource(address))
-      this.writeSaved({ version: 1, address, issuer: metadata.issuer, signedInAt: new Date(this.now()).toISOString(), gateway: true })
+      this.writeSaved({ version: 1, address, issuer: metadata.issuer, signedInAt: new Date(this.now()).toISOString(), gateway: true, skills: true })
       this.log('info', `signed in to ${address}`)
       this.changed()
       return { state: 'signed_in' }
@@ -437,6 +442,21 @@ export class NexgileCloudAccount {
     this.log('info', `the sign-in to ${address} predates cloud workspaces: asking to sign in again`)
     this.markNeedsSignIn()
     throw new CloudNotSignedInError('Sign in to Nexgile Cloud again to open cloud workspaces.')
+  }
+
+  /** Signed in before SAG-03: the grant has no Skills Library scopes, so the person signs in again (once). */
+  private requireSkillsGrant(address: string): void {
+    const saved = this.readSaved()
+    if (!saved || saved.address !== address || saved.needsSignIn || saved.skills) return
+    this.log('info', `the sign-in to ${address} predates the Skills Library: asking to sign in again`)
+    this.markNeedsSignIn()
+    throw new CloudNotSignedInError('Sign in to Nexgile Cloud again to load your organisation\'s Skills Library.')
+  }
+
+  /** A `/api` token whose grant asked for `skills:read` and `skills:write` (the Skills Library's routes, SAG-03). */
+  async getSkillsToken(address: string): Promise<string> {
+    this.requireSkillsGrant(address)
+    return this.getApiToken(address)
   }
 
   /**

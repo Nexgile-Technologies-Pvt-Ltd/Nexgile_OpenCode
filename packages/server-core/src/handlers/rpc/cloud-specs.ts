@@ -15,6 +15,7 @@ import type { Workspace } from '@nexgile/core/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { nexgileCloudAccount } from '../../cloud/cloud-account'
+import { startCloudLibrarySkills, type CloudLibrarySkills } from '../../cloud/cloud-library-skills'
 import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
 
 export const HANDLED_CHANNELS = [
@@ -66,12 +67,19 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): CloudSpecs
   const log = { info: (message: string) => logger.info(message), warn: (message: string) => logger.warn(message) }
   const changed = (workspaceId: string | null) => pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, workspaceId)
   let service: CloudSpecsService | null = null
+  let library: CloudLibrarySkills | null = null
   const account = nexgileCloudAccount({
     log,
     // Signing the computer out signs every workspace's source of that address out with it
     onSignOut: async address => { await service?.signOutWorkspacesOf(address) },
-    onChanged: () => changed(null),
+    onChanged: () => {
+      changed(null)
+      // SAG-03: the Skills Library entries follow the account (its organisations, or none once signed out)
+      void library?.accountChanged().catch(error => logger.warn(`[skills-library] ${error instanceof Error ? error.message : String(error)}`))
+    },
   })
+  // SAG-03: the desktop loads its organisations' Skills Library skills (a host with its own entries opts out)
+  if (deps.skillsLibrary !== 'host') library = startCloudLibrarySkills({ account, log })
   service = cloudSpecsService({
     account,
     log,

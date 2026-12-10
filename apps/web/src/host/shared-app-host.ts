@@ -8,10 +8,11 @@
  * model addresses (`devEndpointHosts`) pass the AI connection form's address check (WEB-06). The person's platform
  * user id (`memberId`, the runner's `sub` for them) tells the Browser panel whether they have a cloud browser, and the
  * organisation's OPS-16 switches (`featureFlags`) turn the terminal and the browser off for now (WEB-08).
- * The shortcuts the browser keeps for itself have web defaults (`hotkeyDefaults`, WEB-12).
+ * The shortcuts the browser keeps for itself have web defaults (`hotkeyDefaults`, WEB-12). A skill page publishes to
+ * the workspace's organisation's Skills Library (`libraryOrganisation`, SAG-03) when the person may publish there.
  */
 import type { ComponentType } from 'react'
-import type { AppHost, HostFeatureFlags, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
+import type { AppHost, HostFeatureFlags, HostOrganisation, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import type { Workspace } from '@nexgile/platform-client'
 import { cloudChannel } from '@nexgile/shared/protocol/cloud-availability'
 import type { WebHost } from './create-web-host'
@@ -33,6 +34,8 @@ export interface SharedAppHostExtras {
   origin?: string
   /** The local stack's model addresses the AI connection form accepts (default: the build's, `dev-endpoint-hosts.ts`). */
   devEndpointHosts?: readonly string[]
+  /** The organisation a skill page publishes to (SAG-03): the workspace's, when the person may publish there. */
+  libraryOrganisation?: HostOrganisation
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
@@ -50,6 +53,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.memberId ? { memberId: extras.memberId } : {}),
     ...(extras.topBarEnd ? { topBarEnd: extras.topBarEnd } : {}),
     ...(extras.featureFlags ? { featureFlags: extras.featureFlags } : {}),
+    ...(extras.libraryOrganisation ? { libraryOrganisation: extras.libraryOrganisation } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

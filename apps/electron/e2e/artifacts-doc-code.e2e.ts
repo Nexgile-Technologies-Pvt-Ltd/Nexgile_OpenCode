@@ -8,7 +8,8 @@
  *   script as `.sh`.
  * - A 2,000-line `code` artifact scrolls with no long task over 50 ms.
  * - Invalid Mermaid inside a doc shows its error and its source.
- * - Both pass axe and match their baselines in the artifact's light and dark.
+ * - Both pass axe and match their baselines in the artifact's light and dark (Linux; other systems attach
+ *   their pictures).
  *
  * Set E2E_SCREENSHOT_DIR to a folder to keep screenshots.
  */
@@ -21,6 +22,7 @@ import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { enterWithoutConnection } from './support/setup'
 import { formatViolations, scanAccessibility } from './support/axe'
+import { expectScreenshot } from './support/artifacts'
 
 type Api = Record<string, (...args: any[]) => Promise<any>>
 
@@ -246,11 +248,7 @@ test('ART-17: doc and code match their baselines and pass axe in the artifact\'s
       await window.evaluate(() => document.fonts.ready)
       const violations = await scanAccessibility(window, '[data-testid="artifact-content"]')
       expect(violations, `${item.name} ${theme}:\n${formatViolations(violations)}`).toEqual([])
-      await expect(content).toHaveScreenshot(`${item.name}-${theme}.png`, {
-        mask: [content.locator('.artifact-doc-byline time')],
-        animations: 'disabled',
-        maxDiffPixelRatio: 0.01,
-      })
+      await expectScreenshot(content, `${item.name}-${theme}.png`, { mask: [content.locator('.artifact-doc-byline time')] })
       await screenshot(window, `art17-${item.name}-${theme}`)
     }
   }

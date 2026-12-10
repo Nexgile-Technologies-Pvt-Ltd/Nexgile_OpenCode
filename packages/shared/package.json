@@ -265,6 +265,8 @@
     "./skills/skills-policy": "./src/skills/skills-policy.ts",
     "./skills/skill-scan": "./src/skills/skill-scan.ts",
     "./skills/library-bundle": "./src/skills/library-bundle.ts",
+    "./skills/library-publish-types": "./src/skills/library-publish-types.ts",
+    "./skills/library-install-types": "./src/skills/library-install-types.ts",
     "./automations": "./src/automations/index.ts",
     "./automations/resolve-config-path": "./src/automations/resolve-config-path.ts",
     "./automations/project-schedules": "./src/automations/project-schedules.ts",

@@ -1,0 +1,127 @@
+# Cloud rollback (OPS-03 M3 step 7; docs/cloud/deploy.md "Rollback"): puts an earlier release back in staging or
+# production, by hand. `deploy.ts apply rollback` verifies the earlier images' signatures, rolls platform-api back to
+# the earlier digest, puts the earlier index.html and frame.html live (their assets are still on the bucket: they
+# are among the last 10 releases), pins the runners to the earlier runner image with no canary, runs the smoke tests
+# and records a GitHub deployment. It never runs migrations: the expand-and-contract rules keep the earlier code
+# working on the newer schema. The job summary keeps its start and end times (target: 10 minutes or less).
+name: Cloud rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Where"
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      manifest:
+        description: "The earlier release: its full commit SHA (one of the last 10 deployed there)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# The same groups as cloud-deploy.yml's deploys: a rollback waits for a running deploy, and the other way round
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+      deployments: write
+      # the earlier release's staging run's artefacts
+      actions: read
+    env:
+      TARGET: ${{ inputs.environment }}
+      SHA: ${{ inputs.manifest }}
+      MANIFEST: deploy/manifests/${{ inputs.manifest }}.json
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      NEXGILE_STAGING_REGISTRY: ${{ vars.NEXGILE_STAGING_REGISTRY }}
+      NEXGILE_STAGING_WEB_BUCKET: ${{ vars.NEXGILE_STAGING_WEB_BUCKET }}
+      NEXGILE_STAGING_FRAMES_BUCKET: ${{ vars.NEXGILE_STAGING_FRAMES_BUCKET }}
+      NEXGILE_STAGING_DOMAIN: ${{ vars.NEXGILE_STAGING_DOMAIN }}
+      NEXGILE_STAGING_FRAMES_DOMAIN: ${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}
+      NEXGILE_PRODUCTION_REGISTRY: ${{ vars.NEXGILE_PRODUCTION_REGISTRY }}
+      NEXGILE_PRODUCTION_WEB_BUCKET: ${{ vars.NEXGILE_PRODUCTION_WEB_BUCKET }}
+      NEXGILE_PRODUCTION_FRAMES_BUCKET: ${{ vars.NEXGILE_PRODUCTION_FRAMES_BUCKET }}
+      NEXGILE_PRODUCTION_DOMAIN: ${{ vars.NEXGILE_PRODUCTION_DOMAIN }}
+      NEXGILE_PRODUCTION_FRAMES_DOMAIN: ${{ vars.NEXGILE_PRODUCTION_FRAMES_DOMAIN }}
+
+    steps:
+      - name: Started
+        run: |
+          if ! printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "manifest must be the earlier release's full commit SHA" >&2
+            exit 1
+          fi
+          echo "Rollback of $TARGET to $SHA started $(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: The staging run of the release
+        id: staging-run
+        run: |
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-deploy.yml/runs?head_sha=$SHA&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "No successful Cloud deploy run of $SHA, so no release to roll back to." >&2
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: The release's manifest and builds
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ inputs.manifest }}
+          run-id: ${{ steps.staging-run.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: cosign and oras
+        run: bash scripts/deploy/install-tools.sh "$RUNNER_TEMP/bin"
+
+      - name: AWS credentials (the environment's deploy role)
+        env:
+          ROLE: ${{ inputs.environment == 'production' && vars.NEXGILE_PRODUCTION_DEPLOY_ROLE || vars.NEXGILE_STAGING_DEPLOY_ROLE }}
+        run: |
+          region="$(jq -r .region "infra/deploy/environments/$TARGET.json")"
+          bun scripts/deploy/aws-oidc.ts --role "$ROLE" --region "$region"
+          echo "NEXGILE_DEPLOY_S3_REGION=$region" >> "$GITHUB_ENV"
+          aws eks update-kubeconfig --name "$(jq -r .cluster "infra/deploy/environments/$TARGET.json")" --region "$region"
+
+      - name: Roll back
+        run: bun scripts/deploy/deploy.ts apply rollback --env "$TARGET" --manifest "$MANIFEST"
+
+      - name: Record a failed rollback
+        if: ${{ failure() && hashFiles(format('deploy/manifests/{0}.json', inputs.manifest)) != '' }}
+        run: |
+          bun scripts/deploy/github-deployments.ts record --manifest "$MANIFEST" --environment "$TARGET" --state failure \
+            --log-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+      - name: Done
+        if: ${{ always() }}
+        run: echo "Rollback of $TARGET to $SHA ended $(date -u +%Y-%m-%dT%H:%M:%SZ) (${{ job.status }})" | tee -a "$GITHUB_STEP_SUMMARY"

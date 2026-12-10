@@ -169,6 +169,9 @@ export type RunnerLogEvent =
   | 'org_ai_settings.fetch'
   | 'org_ai_settings.restore'
   | 'org_ai_settings.connection_error'
+  // The organisation's Skills Library (library-skills.ts, SAG-03): one line per sync (result, changed, the revision's
+  // first 12 characters, how many skills load, a failure's code), never a skill's name, a file or a reason's text
+  | 'skills.library_sync'
 
 export type LogLevel = RunnerLogLevel
 

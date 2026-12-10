@@ -152,10 +152,12 @@ describe('skip when no dev script, start once it exists', () => {
     expect(serviceById('platform-api').env(on)).toMatchObject({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '127.0.0.1/32', NODE_EXTRA_CA_CERTS: ca })
     expect(serviceById('platform-api').env({ ...on, env: { ...on.env, PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' } }).PLATFORM_ALLOW_PRIVATE_GIT_HOSTS).toBe('10.0.0.0/8,127.0.0.1/32')
     // the runner: its API calls trust the certificate; Git trusts it for the fake's address only
-    expect(runnerEnv(on)).toMatchObject({ NODE_EXTRA_CA_CERTS: ca, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://localhost:4111/.sslCAInfo', GIT_CONFIG_VALUE_0: ca })
+    expect(runnerEnv(on)).toMatchObject({ NODE_EXTRA_CA_CERTS: ca, NEXGILE_DEV_GITLAB_HOST: 'localhost:4111', NEXGILE_DEV_GITLAB_CA_FILE: ca })
+    expect(runnerEnv(on)).not.toHaveProperty('GIT_CONFIG_COUNT')
+    expect(runnerEnv({ ...on, env: { ...on.env, NEXGILE_DEV_GITLAB_PORT: '4211' } }).NEXGILE_DEV_GITLAB_HOST).toBe('localhost:4211')
     // without the flag nothing changes
     for (const key of ['PLATFORM_ALLOW_PRIVATE_GIT_HOSTS', 'NODE_EXTRA_CA_CERTS']) expect(serviceById('platform-api').env(ctx(root))).not.toHaveProperty(key)
-    for (const key of ['NODE_EXTRA_CA_CERTS', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0']) expect(runnerEnv(ctx(root))).not.toHaveProperty(key)
+    for (const key of ['NODE_EXTRA_CA_CERTS', 'NEXGILE_DEV_GITLAB_HOST', 'NEXGILE_DEV_GITLAB_CA_FILE']) expect(runnerEnv(ctx(root))).not.toHaveProperty(key)
     expect(() => parseFlags(['up', '--gitlab=real'])).toThrow('--gitlab takes fake or off (got "real")')
     expect(parseFlags(['up']).gitlab).toBe('off')
   })

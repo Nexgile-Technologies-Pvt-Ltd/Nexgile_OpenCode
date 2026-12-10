@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (671 of the app's 889 client methods go to it). Another 66 are answered by the browser tab itself:
+run on the cloud runner (671 of the app's 892 client methods go to it). Another 67 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -59,7 +59,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (152 methods)
+## What is not in the browser (154 methods)
 
 The controls for these are not shown in the web app.
 
@@ -216,6 +216,8 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | output | `onOutputLogsAppended` | Not pushed in the cloud: a push reaches every member, and the output is the owner's. The Output panel lists again when opened (output:list). |  |
 | releaseNotes | `getLatestReleaseVersion` | The desktop app's release notes; the web app's changes are announced by OPS-09. |  |
 | releaseNotes | `getReleaseNotes` | The desktop app's release notes; the web app's changes are announced by OPS-09. |  |
+| skills | `getLibraryCatalog` | The desktop app's Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill's Skills Library page installs it for the person. |  |
+| skills | `setLibraryInstallForMe` | The desktop app's Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill's Skills Library page installs it for the person. |  |
 | workItems | `getWorkItem` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
 | workItems | `getWorkItemLocalTargets` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
 | workItems | `listWorkItems` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |

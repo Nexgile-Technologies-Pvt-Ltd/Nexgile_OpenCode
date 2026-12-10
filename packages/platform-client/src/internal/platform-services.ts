@@ -9,7 +9,7 @@
  * Each issue that needs a platform call adds or extends its own entry in its own change:
  * `specs-agent` (SAG-01, SAG-08, SAG-09), `skills` (SAG-03), `code-index` (SAG-07), `handoff`
  * (HND-02), `privacy-export` (OPS-07) and `source-oauth` (WEB-16). `test`, `source-oauth` and `privacy-export` ship
- * now; `specs-agent`, `code-index` and `handoff` came with their issues.
+ * now; `specs-agent`, `code-index`, `handoff` and `skills` came with their issues.
  *
  * Browser-safe: no Node imports.
  */
@@ -56,6 +56,12 @@ export const PLATFORM_SERVICES = {
    * GitHub. The thread's changes come back as the runner event `work_item_thread.changed`, not as pushes.
    */
   handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+  /**
+   * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
+   * workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the
+   * runner load the library again after a change (`skills:syncLibrary`). Nothing is pushed back.
+   */
+  skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

@@ -36,6 +36,7 @@ import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { NOT_CONNECTED_MESSAGE } from './credential-socket.ts'
 import { GitHubAccessError, type GitHubAccess } from './token-broker.ts'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
+import { devGitLabCaArgs, type DevGitLabCa } from '../gitlab/dev-ca.ts'
 
 export const DEFAULT_CLONE_TIMEOUT_MS = 10 * 60 * 1000
 export const CLONE_CONCURRENCY = 2
@@ -85,6 +86,8 @@ export interface CheckoutsOptions {
   helpersDir: string
   /** `protocol.http.allow` for the plain-HTTP fake GitHub (development and test). */
   allowHttp: boolean
+  /** RUN-19, development and test only: the fake GitLab's certificate for its address (`gitlab/dev-ca.ts`). */
+  devGitLabCa?: DevGitLabCa | null
   /** RUN-19: the GitLab and generic connections' tokens, asked before each of their repositories' clones and fetches. */
   hostTokens?: Pick<GitHostTokens, 'forRepository' | 'invalidate'>
   /**
@@ -205,12 +208,14 @@ export function lastLine(stderr: string): string {
  * `~/.gitconfig` in dev mode is never relied on): only the runner's credential helper, HTTPS only (and plain HTTP for
  * the fake GitHub in development and test). The code index's commands use them too (SAG-07).
  */
-export function runnerGitTransportArgs(opts: { helpersDir: string; allowHttp: boolean }): string[] {
+export function runnerGitTransportArgs(opts: { helpersDir: string; allowHttp: boolean; devGitLabCa?: DevGitLabCa | null }): string[] {
   const helper = join(opts.helpersDir, 'git-credential-nexgile')
   return [
     '-c', 'credential.helper=', '-c', `credential.helper=${helper}`, '-c', 'credential.useHttpPath=true',
     '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
     ...(opts.allowHttp ? ['-c', 'protocol.http.allow=always'] : []),
+    // RUN-19, development and test only: the fake GitLab's certificate for its address
+    ...devGitLabCaArgs(opts.devGitLabCa),
   ]
 }
 

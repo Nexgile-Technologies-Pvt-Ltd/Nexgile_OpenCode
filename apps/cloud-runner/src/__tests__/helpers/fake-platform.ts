@@ -45,10 +45,16 @@
  * the heartbeat answer carries its version as `aiSettingsVersion`; a test that wants the platform down for it routes
  * its own answer (503).
  *
+ * SAG-03's defaults: `library-skills` answers `setLibrarySkills()`'s skills (none at first) in PLT-15's shape
+ * (`RunnerLibrarySkillList`: the revision is the SHA-256 of the sorted `name:sha256` lines, as platform-api's, or
+ * `disabled` with no skill; the organisation is `Fake organisation` at `/o/fake-org/specs/skills-library` unless set), and
+ * `library-skills/:name/versions/:version/bundle` streams a listed version's tar (`application/x-tar`, its
+ * `X-Content-Sha256`), 404 `not_found` for any other; a test that wants a failure routes that exact path.
+ *
  * `scripts/dev-platform.ts` starts it for manual checks; `test-tokens.ts` wraps its signing code.
  */
-import { createPrivateKey, createSign, randomBytes, randomUUID } from 'node:crypto'
-import { emptyRunnerAiSettings, runnerEventRejection, SourceSignInRecordRequest, type RunnerAiSettingsResponse, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerRepository } from '@nexgile/platform-client/internal'
+import { createHash, createPrivateKey, createSign, randomBytes, randomUUID } from 'node:crypto'
+import { CONTENT_SHA256_HEADER, emptyRunnerAiSettings, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, runnerEventRejection, SourceSignInRecordRequest, type RunnerAiSettingsResponse, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerLibrarySkillList, type RunnerRepository } from '@nexgile/platform-client/internal'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK, type JWTPayload } from 'jose'
 
@@ -58,6 +64,19 @@ import { PLATFORM_CALL_TOKEN_TYP, RUNNER_ACCESS_TOKEN_TYP } from '../../token-cl
 export const JWKS_PATH = '/internal/v1/jwks.json'
 
 type Handler = (req: Request) => Response | Promise<Response>
+
+/** SAG-03: a version the fake library lists, with its tar. */
+export interface FakeLibrarySkill {
+  name: string
+  version: number
+  tar: Uint8Array
+  skillId?: string
+}
+
+/** The organisation the fake library names when a test sets none. */
+export const FAKE_LIBRARY_ORGANISATION = { name: 'Fake organisation', path: '/o/fake-org/specs/skills-library' } as const
+
+const LIBRARY_BUNDLE_PATH = /^\/internal\/v1\/runner\/library-skills\/([^/]+)\/versions\/([^/]+)\/bundle$/
 
 export interface SigningKey {
   kid: string
@@ -117,6 +136,13 @@ export interface FakePlatform {
   heartbeats(): RunnerHeartbeat[]
   /** WEB-17: what `ai-settings` answers from now on; the heartbeat answer carries its `version`. */
   setAiSettings(answer: RunnerAiSettingsResponse): void
+  /**
+   * SAG-03: what `library-skills` lists from now on, and the tars its bundle route streams (`disabled`: the kill
+   * switch, no skill and revision `disabled`; `organisation`: the name and page it answers).
+   */
+  setLibrarySkills(skills: FakeLibrarySkill[], opts?: { disabled?: boolean; organisation?: { name: string; path: string } }): void
+  /** SAG-03: the list `library-skills` answers now. */
+  librarySkillList(): RunnerLibrarySkillList
   /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
   setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> | null): void
   /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
@@ -344,6 +370,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   let keyVersion = Number(/^wk_v(\d+)_/.exec(dataKey.keyId)?.[1] ?? 1)
   let secrets = { env: {} as Record<string, string>, platformEnv: {} as Record<string, string>, version: '1' }
   let aiSettings: RunnerAiSettingsResponse = emptyRunnerAiSettings()
+  let library: { skills: Array<FakeLibrarySkill & { skillId: string; sha256: string }>; disabled: boolean; organisation: { name: string; path: string } } = { skills: [], disabled: false, organisation: { ...FAKE_LIBRARY_ORGANISATION } }
   let bootstrapUsed = false
   const sessions = new Set<string>()
   const issuedSessions: string[] = []
@@ -386,6 +413,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       requests.push(entry)
       opts.onRequest?.(entry)
       const handler = routes.get(`${req.method} ${url.pathname}`) ?? defaults.get(`${req.method} ${url.pathname}`)
+        ?? (req.method === 'GET' && LIBRARY_BUNDLE_PATH.test(url.pathname) ? libraryBundle : undefined)
       if (handler) return handler(new Request(req.url, { method: req.method, headers: req.headers, ...(text ? { body: text } : {}) }))
       if (req.method === 'GET' && url.pathname === JWKS_PATH) {
         return Response.json({ keys: keys.map(k => k.publicJwk) }, { headers: { 'cache-control': 'max-age=300' } })
@@ -427,6 +455,21 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   }))
   // WEB-17's default answer, in PLT-15's shape (`RunnerAiSettingsResponse`)
   defaults.set('GET /internal/v1/runner/ai-settings', withSession(() => Response.json(aiSettings, noStore)))
+  // SAG-03's defaults, in PLT-15's shapes
+  const librarySkillList = (): RunnerLibrarySkillList => {
+    const skills = library.disabled ? [] : library.skills.map(({ skillId, name, version, sha256, tar }) => ({ skillId, name, version, sha256, sizeBytes: tar.length }))
+    const lines = skills.map(skill => `${skill.name}:${skill.sha256}`).sort()
+    return { revision: library.disabled ? 'disabled' : createHash('sha256').update(lines.join('\n')).digest('hex'), skills, organisation: { ...library.organisation } }
+  }
+  defaults.set('GET /internal/v1/runner/library-skills', withSession(() => Response.json(librarySkillList(), noStore)))
+  const libraryBundle: Handler = withSession(req => {
+    const [, name, version] = LIBRARY_BUNDLE_PATH.exec(new URL(req.url).pathname) ?? []
+    const found = library.disabled ? undefined : library.skills.find(skill => skill.name === decodeURIComponent(name ?? '') && String(skill.version) === version)
+    if (!found) return Response.json({ error: 'not_found' }, { status: 404 })
+    return new Response(new Uint8Array(found.tar), {
+      headers: { 'content-type': RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, 'content-length': String(found.tar.length), [CONTENT_SHA256_HEADER]: found.sha256, 'cache-control': 'no-store' },
+    })
+  })
   // RUN-05's default answer, in PLT-15's shape: each event is judged as PLT-15 judges it (`runnerEventRejection`), so a
   // runner event that drifts from its schema is answered in `rejected` here too, and never stored.
   defaults.set('POST /internal/v1/runner/events', withSession(async req => {
@@ -558,6 +601,14 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     setAiSettings(answer) {
       aiSettings = structuredClone(answer)
     },
+    setLibrarySkills(skills, o = {}) {
+      library = {
+        skills: skills.map(skill => ({ ...skill, tar: new Uint8Array(skill.tar), skillId: skill.skillId ?? randomUUID(), sha256: createHash('sha256').update(skill.tar).digest('hex') })),
+        disabled: o.disabled === true,
+        organisation: { ...(o.organisation ?? FAKE_LIBRARY_ORGANISATION) },
+      }
+    },
+    librarySkillList: () => librarySkillList(),
     setHeartbeatAnswer(extra) {
       heartbeatExtra = { ...(extra ?? {}) }
     },

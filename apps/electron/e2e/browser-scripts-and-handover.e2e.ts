@@ -51,6 +51,16 @@ function jsonOf(result: string | undefined): Record<string, any> {
   return JSON.parse(text.slice(start, text.lastIndexOf('}') + 1))
 }
 
+/** The issues the Browser panel lists, written out (none when it lists none), so a stray one is named when it fails. */
+async function browserIssues(window: Page): Promise<string[]> {
+  const list = window.locator('[data-browser-issues]')
+  if ((await list.count()) === 0) return []
+  const heading = list.locator('button[aria-expanded]').first()
+  if ((await heading.getAttribute('aria-expanded').catch(() => null)) === 'false') await heading.click().catch(() => {})
+  const rows = await list.locator('li[data-kind]').evaluateAll(items => items.map(item => `${item.getAttribute('data-kind')} ${item.getAttribute('data-level')}: ${item.textContent ?? ''}`))
+  return rows.length > 0 ? rows : ['(the list is there but shows no rows)']
+}
+
 /** The Browser panel of the current chat, open. */
 async function openBrowserPanel(window: Page) {
   const bar = window.locator('[data-browser-session-bar]')
@@ -157,7 +167,7 @@ test('a chat that takes over the browser another chat used starts as a desktop, 
   // The panel: a desktop, and chat 1's three issues are not listed for chat 2
   const bar2 = await openBrowserPanel(window)
   await expect(bar2.locator('[data-browser-device]')).toHaveCount(0)
-  await expect(window.locator('[data-browser-issues]')).toHaveCount(0)
+  await expect.poll(() => browserIssues(window), { timeout: 30_000 }).toEqual([])
   await expect(transcriptMessage(window, 'Looked at it again.')).toBeVisible({ timeout: 30_000 })
   expect(pageErrors).toEqual([])
 })
@@ -215,7 +225,7 @@ test('a font another site serves in font-display: swap is fetched after Chromium
   for (const step of [1, 2, 3, 6]) expect(llm.toolResult(step)).not.toMatch(/\d+ failed requests? \(/)
   // Nor in the Browser panel
   await openBrowserPanel(window)
-  await expect(window.locator('[data-browser-issues]')).toHaveCount(0)
+  await expect.poll(() => browserIssues(window), { timeout: 30_000 }).toEqual([])
   expect(pageErrors).toEqual([])
 })
 
