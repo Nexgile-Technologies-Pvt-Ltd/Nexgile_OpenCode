@@ -125,6 +125,7 @@
     "prepare": "husky"
   },
   "devDependencies": {
+    "@aws-sdk/client-rds": "3.969.0",
     "@aws-sdk/client-s3": "^3.947.0",
     "@aws-sdk/s3-request-presigner": "3.969.0",
     "@electron/packager": "^19.0.1",

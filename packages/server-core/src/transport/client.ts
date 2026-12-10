@@ -97,6 +97,11 @@ export interface WsRpcClientOptions {
    * and the client's backoff tries again, asking again.
    */
   tokenProvider?: () => Promise<string>
+  /**
+   * The address of each connect and reconnect, from the one the client was made with (OPS-04: the web app adds a fresh
+   * W3C `traceparent` query parameter, because a browser cannot set headers on a WebSocket upgrade). Default: unchanged.
+   */
+  urlForAttempt?: (url: string) => string
   /** Request timeout in ms. Default: 30_000 */
   requestTimeout?: number
   /** Max reconnection backoff in ms. Default: 30_000 */
@@ -158,6 +163,7 @@ export class WsRpcClient implements RpcClient {
   private readonly webContentsId: number | undefined
   private token: string | undefined
   private readonly tokenProvider: (() => Promise<string>) | undefined
+  private readonly urlForAttempt: ((url: string) => string) | undefined
   /** Counts connect attempts that ask `tokenProvider`, so only the latest one's answer opens a socket. */
   private tokenAttempt = 0
   private readonly clientCapabilities: string[]
@@ -175,6 +181,7 @@ export class WsRpcClient implements RpcClient {
     this.webContentsId = opts?.webContentsId
     this.token = opts?.token
     this.tokenProvider = opts?.tokenProvider
+    this.urlForAttempt = opts?.urlForAttempt
     this.clientCapabilities = opts?.clientCapabilities ?? []
     this.requestTimeout = opts?.requestTimeout ?? REQUEST_TIMEOUT_MS
     this.maxReconnectDelay = opts?.maxReconnectDelay ?? 30_000
@@ -460,7 +467,7 @@ export class WsRpcClient implements RpcClient {
       }
     }, this.connectTimeout)
 
-    const ws = this.createWebSocket(this.url)
+    const ws = this.createWebSocket(this.urlForAttempt ? this.urlForAttempt(this.url) : this.url)
     this.ws = ws
 
     ws.onopen = () => {

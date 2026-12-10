@@ -55,7 +55,8 @@ export async function main(argv: string[], deps: VolumeDeps = { provider: provid
     const args = parseVolumeArgs(argv)
     const provider = deps.provider(args.env)
     if (args.action === 'list') {
-      const volumes = (await provider.listBackups(args.env)).filter((b) => b.kind === 'volume' || b.kind === 'snapshot')
+      // `snapshot` entries are database snapshots (the AWS adapter lists RDS's), never a volume's
+      const volumes = (await provider.listBackups(args.env)).filter((b) => b.kind === 'volume')
       if (volumes.length === 0) deps.print('no volume snapshots')
       for (const b of volumes) deps.print(`${b.id}  ${b.takenAt.toISOString()}  ${b.region}`)
       return 0
@@ -67,7 +68,7 @@ export async function main(argv: string[], deps: VolumeDeps = { provider: provid
     }
     let snapshot = args.snapshot
     if (snapshot === 'latest') {
-      const newest = (await provider.listBackups(args.env)).filter((b) => b.kind === 'volume' || b.kind === 'snapshot').sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime())[0]
+      const newest = (await provider.listBackups(args.env)).filter((b) => b.kind === 'volume').sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime())[0]
       if (!newest) throw new DrError(`no volume snapshot in ${args.env} to restore`)
       snapshot = newest.id
     }

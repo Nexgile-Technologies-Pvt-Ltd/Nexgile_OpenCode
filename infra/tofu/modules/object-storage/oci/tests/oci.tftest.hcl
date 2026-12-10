@@ -235,3 +235,12 @@ run "a_conformance_run_carries_its_run_in_names_and_tags" {
     error_message = "An OPS-17 conformance run's buckets carry its run in their names and are tagged conformance."
   }
 }
+
+# OPS-06 step 5: not on Oracle Cloud yet (#580 D); refused, not ignored
+run "a_replica_region_is_refused_for_now" {
+  command = plan
+  variables {
+    replica_region = "us-phoenix-1"
+  }
+  expect_failures = [terraform_data.replica_region]
+}

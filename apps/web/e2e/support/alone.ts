@@ -1,0 +1,175 @@
+/**
+ * Timings taken with this machine to themselves. In CI two workers share a runner's four cores with the whole stack,
+ * so a frame budget measured while the other worker drives a browser measures that test as much as the page (SPC-11's
+ * roadmap kept 100 % of its frames alone and 65 to 85 % next to another test, on the same runner and the same code).
+ *
+ * A lock between the run's workers, in files under the temporary folder (one folder per run, `NEXGILE_E2E_RUN_ID`):
+ * - every test holds a `test-<pid>` file while it runs (`enterTest`, `leaveTest`: the base `test`'s `machineShare`
+ *   fixture), and before it starts waits while a timing runs alone;
+ * - `alone(measure)` takes the `alone` file (one at a time), waits until no other worker's test runs and then until the
+ *   machine's CPUs are mostly idle (the work tests leave behind: the stack's jobs, the test's own seeding), measures,
+ *   then lets the others go on. A test that waited gets that time added to its timeout.
+ * A file whose process is gone is removed (a worker that crashed). With one worker (outside CI) nothing ever waits.
+ */
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { cpus, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from '@playwright/test'
+
+const DIR = join(tmpdir(), `nexgile-web-e2e-${(process.env.NEXGILE_E2E_RUN_ID ?? 'local').replace(/[^\w-]/g, '')}`)
+const ALONE = join(DIR, 'alone')
+const MINE = join(DIR, `test-${process.pid}`)
+const POLL_MS = 250
+
+/** How long a timing waits at most for the other worker's test to end (the longest tests take 10 minutes). */
+export const ALONE_WAIT_MS = 10 * 60_000
+/** How long it then waits at most for the CPUs to be idle, and how busy (all cores, over a second) counts as idle. */
+export const QUIET_WAIT_MS = 60_000
+export const QUIET_BUSY = 0.15
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** The pid holding the `alone` file, or null; a holder that is gone loses it. */
+function aloneHolder(): number | null {
+  let pid: number
+  try {
+    pid = Number(readFileSync(ALONE, 'utf8'))
+  } catch {
+    return null
+  }
+  if (!Number.isInteger(pid) || pid <= 0 || (pid !== process.pid && !alive(pid))) {
+    rmSync(ALONE, { force: true })
+    return null
+  }
+  return pid
+}
+
+/** The share of the machine's CPU time (all cores) spent busy over the next `ms`. */
+export async function busyShare(ms: number): Promise<number> {
+  const sample = () => {
+    let idle = 0
+    let total = 0
+    for (const { times } of cpus()) {
+      idle += times.idle
+      total += times.user + times.nice + times.sys + times.idle + times.irq
+    }
+    return { idle, total }
+  }
+  const a = sample()
+  await sleep(ms)
+  const b = sample()
+  const total = b.total - a.total
+  return total > 0 ? Math.max(0, 1 - (b.idle - a.idle) / total) : 0
+}
+
+/** The other workers with a test running now (their files; files of processes that are gone are removed). */
+export function otherTests(): number[] {
+  let names: string[]
+  try {
+    names = readdirSync(DIR)
+  } catch {
+    return []
+  }
+  const pids: number[] = []
+  for (const name of names) {
+    const m = /^test-(\d+)$/.exec(name)
+    if (!m) continue
+    const pid = Number(m[1])
+    if (pid === process.pid) continue
+    if (alive(pid)) pids.push(pid)
+    else rmSync(join(DIR, name), { force: true })
+  }
+  return pids
+}
+
+/** Before a test: waits while another worker times something alone. Returns the milliseconds waited. */
+export async function enterTest(): Promise<number> {
+  mkdirSync(DIR, { recursive: true })
+  const t0 = Date.now()
+  for (;;) {
+    // the file first, the look second: a timing that takes the lock after this look still sees the file and waits
+    writeFileSync(MINE, String(process.pid))
+    const holder = aloneHolder()
+    if (holder === null || holder === process.pid) return Date.now() - t0
+    rmSync(MINE, { force: true })
+    await sleep(POLL_MS)
+  }
+}
+
+/** After a test. */
+export function leaveTest(): void {
+  rmSync(MINE, { force: true })
+}
+
+/** Adds the wait to the running test's timeout (outside a Playwright test, as in this file's unit test, there is none). */
+function extendTimeout(ms: number): void {
+  let info: ReturnType<typeof test.info>
+  try {
+    info = test.info()
+  } catch {
+    return
+  }
+  info.setTimeout(info.timeout + ms)
+}
+
+export interface AloneResult<T> {
+  value: T
+  /** How long the timing waited for its turn and for the other worker's test to end. */
+  waitedMs: number
+  /** Other workers' tests still running when it started (0, unless one ran past `ALONE_WAIT_MS`). */
+  othersRunning: number
+  /** The CPUs' busy share in the second before it started (above `QUIET_BUSY` only after `QUIET_WAIT_MS`); null when not read. */
+  busy: number | null
+}
+
+/**
+ * Runs `measure` while no other worker's test runs, and while none starts. Call it inside a test, around the timed
+ * part only (not the setup), so the other worker waits as little as possible.
+ */
+export async function alone<T>(measure: () => Promise<T>, opts: { waitMs?: number; quietMs?: number; quietBusy?: number } = {}): Promise<AloneResult<T>> {
+  mkdirSync(DIR, { recursive: true })
+  const t0 = Date.now()
+  // this test's own file goes while it waits, or two timings would each wait for the other
+  rmSync(MINE, { force: true })
+  try {
+    for (;;) {
+      try {
+        const fd = openSync(ALONE, 'wx')
+        writeSync(fd, String(process.pid))
+        closeSync(fd)
+        break
+      } catch {
+        aloneHolder()
+        await sleep(POLL_MS)
+      }
+    }
+    try {
+      const until = Date.now() + (opts.waitMs ?? ALONE_WAIT_MS)
+      while (otherTests().length > 0 && Date.now() < until) await sleep(POLL_MS)
+      const othersRunning = otherTests().length
+      const quietUntil = Date.now() + (opts.quietMs ?? QUIET_WAIT_MS)
+      let busy: number | null = null
+      while (Date.now() < quietUntil) {
+        busy = await busyShare(1_000)
+        if (busy <= (opts.quietBusy ?? QUIET_BUSY)) break
+      }
+      const waitedMs = Date.now() - t0
+      if (waitedMs > 0) extendTimeout(waitedMs)
+      const value = await measure()
+      return { value, waitedMs, othersRunning, busy }
+    } finally {
+      rmSync(ALONE, { force: true })
+    }
+  } finally {
+    writeFileSync(MINE, String(process.pid))
+  }
+}

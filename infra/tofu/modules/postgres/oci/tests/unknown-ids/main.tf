@@ -28,6 +28,7 @@ module "this" {
   kms_key_id    = local.later["key"]
   subnet_ids    = [local.later["subnet-a"], local.later["subnet-b"]]
   allowed_from  = [local.later["client"]]
+  backup_region = "us-phoenix-1"
   oci           = { tenancy_id = "ocid1.tenancy.oc1..aaaaaaaatenancy", compartment_id = "ocid1.compartment.oc1..aaaaaaaastaging", region = "us-ashburn-1" }
   tags = {
     "nexgile:owner"       = "platform"

@@ -13,14 +13,33 @@ locals {
   app_access = { for k, b in var.buckets : k => b if contains(["objects", "exports"], k) }
 }
 
+# OPS-06 step 5: with replica_region, objects is a dual-region bucket (the
+# environment's region and replica_region) with turbo replication, so Cloud
+# Storage keeps the second copy itself, within 15 minutes; platform-api's gcs
+# driver needs no replica bucket. Both regions must be in one multi-region.
+locals {
+  region         = data.google_client_config.current.region
+  multi_region   = { us = "US", europe = "EU", asia = "ASIA" }
+  objects_region = try(local.multi_region[split("-", local.region)[0]], null)
+  dual_region    = var.replica_region != null && contains(keys(var.buckets), "objects")
+}
+
 resource "google_storage_bucket" "this" {
   for_each                    = var.buckets
   name                        = local.bucket_names[each.key]
-  location                    = upper(data.google_client_config.current.region)
+  location                    = each.key == "objects" && local.dual_region ? coalesce(local.objects_region, upper(local.region)) : upper(local.region)
+  rpo                         = each.key == "objects" && local.dual_region ? "ASYNC_TURBO" : null
   force_destroy               = local.conformance
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
   labels                      = merge(local.labels, { "nexgile_bucket" = each.key })
+
+  dynamic "custom_placement_config" {
+    for_each = each.key == "objects" && local.dual_region ? [1] : []
+    content {
+      data_locations = [upper(local.region), upper(coalesce(var.replica_region, "-"))]
+    }
+  }
 
   versioning {
     enabled = each.value.versioning
@@ -74,6 +93,13 @@ resource "google_storage_bucket" "this" {
       max_age_seconds = cors.value.max_age_seconds
     }
   }
+
+  lifecycle {
+    precondition {
+      condition     = !(each.key == "objects" && local.dual_region) || (local.objects_region != null && try(local.multi_region[split("-", var.replica_region)[0]], "") == local.objects_region && var.replica_region != local.region)
+      error_message = "On Google Cloud, replica_region must be another region of the same multi-region (US, EU or ASIA) as the environment's: objects becomes a dual-region bucket of the two."
+    }
+  }
 }
 
 resource "google_service_account" "platform_api" {
@@ -120,5 +146,7 @@ locals {
     # The load balancer's backend bucket names the bucket itself
     # (cdn-static-site/gcp); its service agent reads it.
     cdn_origins = { for k, b in google_storage_bucket.this : k => { host = "storage.googleapis.com", private_link_target_id = "" } if contains(["web-static", "web-frames"], k) }
+    # The dual-region bucket keeps its second copy itself (above).
+    replica = null
   }
 }

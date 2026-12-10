@@ -1,0 +1,106 @@
+/**
+ * support/alone.ts: a timing waits for the other worker's test to end, a test waits while a timing runs, a file left by
+ * a worker that is gone holds nobody up, and the timing then waits for idle CPUs at most as long as it is told. The
+ * other worker is a child process using the same functions. The first three skip the CPU wait (`quietMs: 0`).
+ */
+import { afterAll, describe, expect, it } from 'bun:test'
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const RUN = `unit-${randomUUID()}`
+process.env.NEXGILE_E2E_RUN_ID = RUN
+const DIR = join(tmpdir(), `nexgile-web-e2e-${RUN}`)
+const { alone, enterTest, leaveTest, otherTests } = await import('../alone.ts')
+const ALONE_TS = join(import.meta.dir, '..', 'alone.ts')
+
+/** Another worker: enters a test, says how long it waited, holds the test for `holdMs`, leaves. */
+function otherWorker(holdMs: number): { entered: Promise<number>; done: Promise<void> } {
+  const script = `const { enterTest, leaveTest } = await import(${JSON.stringify(ALONE_TS)}); const waited = await enterTest(); console.log('entered ' + waited); await new Promise((r) => setTimeout(r, ${holdMs})); leaveTest()`
+  const child = spawn(process.execPath, ['-e', script], { env: { ...process.env, NEXGILE_E2E_RUN_ID: RUN }, stdio: ['ignore', 'pipe', 'inherit'] })
+  let out = ''
+  const entered = new Promise<number>((resolve, reject) => {
+    child.stdout.on('data', (chunk) => {
+      out += String(chunk)
+      const m = /entered (\d+)/.exec(out)
+      if (m) resolve(Number(m[1]))
+    })
+    child.on('exit', () => reject(new Error(`the other worker ended without entering: ${out}`)))
+  })
+  const done = new Promise<void>((resolve) => child.on('exit', () => resolve()))
+  entered.catch(() => {})
+  return { entered, done }
+}
+
+const until = async (what: () => boolean, ms = 10_000) => {
+  const end = Date.now() + ms
+  while (!what() && Date.now() < end) await new Promise((r) => setTimeout(r, 25))
+  return what()
+}
+
+afterAll(() => rmSync(DIR, { recursive: true, force: true }))
+
+describe('alone', () => {
+  it("waits for the other worker's test to end before it measures", async () => {
+    const other = otherWorker(1_500)
+    expect(await other.entered).toBeLessThan(1_000)
+    expect(await until(() => otherTests().length === 1)).toBe(true)
+    await enterTest()
+    let measuredWhile = -1
+    const result = await alone(async () => {
+      measuredWhile = otherTests().length
+      return 'measured'
+    }, { quietMs: 0 })
+    leaveTest()
+    expect(result.value).toBe('measured')
+    expect(measuredWhile).toBe(0)
+    expect(result.othersRunning).toBe(0)
+    expect(result.waitedMs).toBeGreaterThan(700)
+    await other.done
+  })
+
+  it('a test of the other worker that starts while a timing runs waits until it ends', async () => {
+    await enterTest()
+    let other: ReturnType<typeof otherWorker> | null = null
+    await alone(async () => {
+      other = otherWorker(0)
+      await new Promise((r) => setTimeout(r, 1_200))
+      expect(otherTests()).toEqual([])
+    }, { quietMs: 0 })
+    leaveTest()
+    expect(await other!.entered).toBeGreaterThan(700)
+    await other!.done
+  })
+
+  it('a file left by a worker that is gone is removed, not waited for', async () => {
+    mkdirSync(DIR, { recursive: true })
+    // a pid no process has (above the kernel's limit)
+    writeFileSync(join(DIR, 'test-4194999'), '4194999')
+    writeFileSync(join(DIR, 'alone'), '4194999')
+    const t0 = Date.now()
+    expect(await enterTest()).toBeLessThan(500)
+    const result = await alone(async () => 'ok', { quietMs: 0 })
+    leaveTest()
+    expect(result.waitedMs).toBeLessThan(500)
+    expect(result.busy).toBeNull()
+    expect(Date.now() - t0).toBeLessThan(1_500)
+    expect(otherTests()).toEqual([])
+  })
+
+  it('then waits for idle CPUs, at most `quietMs`, and says how busy they were', async () => {
+    await enterTest()
+    // never idle enough: it reads for the whole time, then measures anyway
+    const busy = await alone(async () => 'ok', { quietMs: 1_500, quietBusy: -1 })
+    // always idle enough: one reading of a second
+    const idle = await alone(async () => 'ok', { quietMs: 10_000, quietBusy: 1 })
+    leaveTest()
+    expect(busy.value).toBe('ok')
+    expect(busy.waitedMs).toBeGreaterThanOrEqual(1_500)
+    expect(busy.busy).toBeGreaterThanOrEqual(0)
+    expect(busy.busy).toBeLessThanOrEqual(1)
+    expect(idle.waitedMs).toBeGreaterThanOrEqual(950)
+    expect(idle.waitedMs).toBeLessThan(2_500)
+  })
+})

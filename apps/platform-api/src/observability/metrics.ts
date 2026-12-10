@@ -236,6 +236,8 @@ export interface HttpMetrics {
   authSignIns: Counter
   /** Active sessions, sampled every minute by the api role (PLT-03). */
   authSessionsActive: Gauge
+  /** OPS-04: the database server's own numbers, sampled every 30 s by the api role (database.ts `startDbServerSampler`). */
+  dbServer: DbServerMetrics
   /** Time the sign-in callback spends itself, without the provider's answers (PLT-03). */
   authCallbackDuration: Histogram
   /** Decisions of `authorize()`, by action and `allowed` (`true` or `false`) (PLT-04). */
@@ -260,6 +262,8 @@ export interface HttpMetrics {
   githubTokensIssued: Counter
   /** Workspaces in state `running`, by resource class, set by every reconciler pass (PLT-07). */
   runnersRunning: Gauge
+  /** OPS-04: workspaces in each lifecycle state but `deleted`, set by every reconciler pass (the runners dashboard). */
+  runnersByState: Gauge
   /** Seconds from a workspace's first runner instance to `running` (PLT-07). */
   runnerStartSeconds: Histogram
   /** Seconds from a wake (or crash restart) to `running` (PLT-07). */
@@ -468,6 +472,16 @@ export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5
 /** Buckets of runner start and wake times, in seconds. */
 export const RUNNER_START_BUCKETS = [1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180, 300] as const
 
+/** OPS-04: `HttpMetrics.dbServer`. */
+export interface DbServerMetrics {
+  connections: Gauge
+  maxConnections: Gauge
+  databaseSize: Gauge
+  storageLimit: Gauge
+  startTime: Gauge
+  inRecovery: Gauge
+}
+
 export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics {
   return {
     registry,
@@ -485,6 +499,14 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     idempotencyConflicts: registry.counter('idempotency_conflicts_total', 'Requests refused with 409 for an Idempotency-Key, by route id and reason.', ['route', 'reason']),
     authSignIns: registry.counter('auth_sign_in_total', 'Sign-ins by outcome: succeeded, or the /sign-in?error= code.', ['outcome']),
     authSessionsActive: registry.gauge('auth_sessions_active', 'Active sessions (not revoked, not expired), sampled every minute.'),
+    dbServer: {
+      connections: registry.gauge('db_server_connections', 'Client connections the database server holds now (every client, not only this instance).'),
+      maxConnections: registry.gauge('db_server_max_connections', "The database server's max_connections setting."),
+      databaseSize: registry.gauge('db_server_database_size_bytes', 'Size of the platform database on disk.'),
+      storageLimit: registry.gauge('db_server_storage_limit_bytes', 'Storage the database server has (DATABASE_STORAGE_LIMIT_BYTES; 0 when unset).'),
+      startTime: registry.gauge('db_server_start_time_seconds', 'When the database server process started (epoch seconds): a change is a restart or a failover.'),
+      inRecovery: registry.gauge('db_server_in_recovery', 'One while the server this instance reaches is a standby in recovery, else 0 (after a failover it must be 0).'),
+    },
     authCallbackDuration: registry.histogram(
       'auth_callback_duration_seconds',
       "Time the sign-in callback spends itself, without the identity provider's answers.",
@@ -502,6 +524,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     githubRateLimitRemaining: registry.gauge('github_rate_limit_remaining', "GitHub's x-ratelimit-remaining after the last call, by installation.", ['installation']),
     githubTokensIssued: registry.counter('github_tokens_issued_total', 'GitHub installation tokens handed out, by permission set and cache.', ['permission_set', 'cached']),
     runnersRunning: registry.gauge('runners_running', 'Workspaces whose runner is running, by resource class (set by every reconciler pass).', ['resource_class']),
+    runnersByState: registry.gauge('runners_by_state', 'Workspaces in each lifecycle state but deleted (set by every reconciler pass).', ['state']),
     runnerStartSeconds: registry.histogram('runner_start_seconds', "Seconds from a workspace's first runner instance to running.", [], RUNNER_START_BUCKETS),
     runnerWakeSeconds: registry.histogram('runner_wake_seconds', 'Seconds from a wake or crash restart to running.', [], RUNNER_START_BUCKETS),
     runnerFailures: registry.counter('runner_failures_total', 'Workspaces that ended failed, by reason.', ['reason']),

@@ -90,6 +90,11 @@ export interface DatabaseConfig {
   poolMax: number
   statementTimeoutMs: number
   acquireTimeoutMs: number
+  /**
+   * DATABASE_STORAGE_LIMIT_BYTES: the storage the database server has (the managed database's allocated storage), for
+   * OPS-04's storage alerts (`db_server_storage_limit_bytes`); null when unset (the storage rule then stays quiet).
+   */
+  storageLimitBytes: number | null
 }
 
 export interface JobsConfig {
@@ -1031,6 +1036,7 @@ const EnvSchema = z.object({
   DATABASE_POOL_MAX: int(1, 1000).default(20),
   DATABASE_STATEMENT_TIMEOUT_MS: int(100, 3_600_000).default(15000),
   DATABASE_ACQUIRE_TIMEOUT_MS: int(1, 600_000).default(5000),
+  DATABASE_STORAGE_LIMIT_BYTES: int(1, 2 ** 52).optional(),
   PLATFORM_RATE_LIMIT_STORE: z.enum(RATE_LIMIT_STORES).optional(),
   PLATFORM_RATE_LIMIT_FACTOR: int(1, 1000).default(1),
   PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: int(0, 400).default(0),
@@ -2280,6 +2286,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       poolMax: e.DATABASE_POOL_MAX,
       statementTimeoutMs: e.DATABASE_STATEMENT_TIMEOUT_MS,
       acquireTimeoutMs: e.DATABASE_ACQUIRE_TIMEOUT_MS,
+      storageLimitBytes: e.DATABASE_STORAGE_LIMIT_BYTES ?? null,
     },
     rateLimitStore,
     rateLimitFactor: e.PLATFORM_RATE_LIMIT_FACTOR,
@@ -2381,6 +2388,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     database_pool_max: config.database.poolMax,
     database_statement_timeout_ms: config.database.statementTimeoutMs,
     database_acquire_timeout_ms: config.database.acquireTimeoutMs,
+    database_storage_limit_bytes: config.database.storageLimitBytes,
     rate_limit_store: config.rateLimitStore,
     rate_limit_factor: config.rateLimitFactor,
     privacy_clock_offset_days: config.privacyClockOffsetDays,

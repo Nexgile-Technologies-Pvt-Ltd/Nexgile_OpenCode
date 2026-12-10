@@ -29,9 +29,16 @@
  * always read). A finding prints the file, the line number, the rule and the first 4 characters and length of the
  * match, never the match itself. Exit 0 with no finding, 1 with findings, 2 on a usage error.
  *
- * `--source staging|production` reads the environment's log store, which comes with OPS-04 M2 (the D10 backend);
- * until then it says so and exits 2. OPS-03's `stack` job runs `--source local` after the platform and isolation
- * suites (`.github/workflows/cloud-ci.yml`).
+ * `--loki <url>` reads a Loki log store instead of files (OPS-04 M2): every stream with a `service_name`, from
+ * `--since` (default 24 h) to now, each entry scanned as its service's JSON line (the line's message with the fields
+ * the collector keeps as labels and structured metadata). A service's entries are its own output, so the seeded
+ * addresses are findings there too. `--source staging|production` reads that environment's Grafana Cloud Loki
+ * (D10) from `NEXGILE_LOKI_URL`, with `NEXGILE_LOKI_USER` and `NEXGILE_LOKI_TOKEN` when it needs basic auth (owner-only
+ * accounts, #580); without them it says so and exits 2. Locally, with the `otel` profile:
+ *
+ *   bun run infra/observability/scan-logs.ts --loki http://127.0.0.1:3300/api/datasources/proxy/uid/loki --since 24h
+ *
+ * OPS-03's `stack` job runs `--source local` after the platform and isolation suites (`.github/workflows/cloud-ci.yml`).
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
@@ -241,8 +248,75 @@ export function scanPaths(paths: string[], options: ScanOptions = {}): ScanResul
   return result
 }
 
+/** What reads a Loki log store: its base URL (the part before `/loki/api/v1/…`) and, for Grafana Cloud, basic auth. */
+export interface LokiSource {
+  url: string
+  user?: string
+  token?: string
+  fetch?: typeof fetch
+  /** Entries per request (Loki's own limit is 5,000 by default). */
+  pageSize?: number
+}
+
+interface LokiStream {
+  stream: Record<string, string>
+  values: Array<[string, string, Record<string, string>?]>
+}
+
+/**
+ * Every entry of every stream with a `service_name` from `since` to `until` (ms), page by page in time order, as the
+ * JSON line its service wrote: the entry's message as `msg`, with the stream's labels and the entry's structured
+ * metadata (the fields the collector parsed out of the line) around it.
+ */
+export async function* lokiLines(source: LokiSource, since: number, until: number): AsyncGenerator<{ service: string; line: string }> {
+  const doFetch = source.fetch ?? fetch
+  const pageSize = source.pageSize ?? 5000
+  const base = source.url.replace(/\/+$/, '')
+  const headers: Record<string, string> = {}
+  if (source.token) headers.authorization = `Basic ${Buffer.from(`${source.user ?? ''}:${source.token}`).toString('base64')}`
+  let start = BigInt(since) * 1_000_000n
+  const end = BigInt(until) * 1_000_000n
+  for (let page = 0; start <= end; page++) {
+    if (page > 100_000) throw new Error('Loki keeps answering full pages: stopped after 100,000')
+    const params = new URLSearchParams({ query: '{service_name=~".+"}', start: String(start), end: String(end), limit: String(pageSize), direction: 'forward' })
+    const res = await doFetch(`${base}/loki/api/v1/query_range?${params}`, { headers, signal: AbortSignal.timeout(60_000) })
+    if (!res.ok) throw new Error(`Loki answered ${res.status} to query_range`)
+    const body = (await res.json()) as { data?: { resultType?: string; result?: LokiStream[] } }
+    const entries: Array<{ ts: bigint; service: string; line: string }> = []
+    for (const stream of body.data?.result ?? []) {
+      for (const [ts, message, metadata] of stream.values) {
+        const fields: Record<string, unknown> = { ...stream.stream, ...metadata }
+        const service = String(fields.service_name ?? 'unknown')
+        entries.push({ ts: BigInt(ts), service, line: JSON.stringify({ ...fields, service, msg: message }) })
+      }
+    }
+    entries.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0))
+    for (const e of entries) yield { service: e.service, line: e.line }
+    if (entries.length < pageSize) return
+    // The next page starts after the last entry of this one
+    start = entries[entries.length - 1]!.ts + 1n
+  }
+}
+
+/** The findings in a Loki log store (`file` is `loki:<service_name>`, `line` the entry's position in the scan). */
+export async function scanLoki(source: LokiSource, options: ScanOptions & { since: number; until?: number }): Promise<ScanResult> {
+  const result: ScanResult = { files: 0, lines: 0, skipped: 0, findings: [] }
+  const rules = [...SECRET_RULES, ...textRules(options.content ?? SEED_CONTENT, options.canary)]
+  const services = new Set<string>()
+  for await (const { service, line } of lokiLines(source, options.since, options.until ?? Date.now())) {
+    services.add(service)
+    result.lines++
+    // An entry is its service's own output: the seeded addresses are findings there too
+    for (const leak of lineFindings(line, { source: options.source, rules, serviceOutput: true })) {
+      result.findings.push({ file: `loki:${service}`, line: result.lines, rule: leak.rule, masked: leak.masked })
+    }
+  }
+  result.files = services.size
+  return result
+}
+
 function usage(message: string): never {
-  console.error(`scan-logs: ${message}\nusage: bun run infra/observability/scan-logs.ts [files or folders...] [--source local|staging|production] [--since 24h] [--json]`)
+  console.error(`scan-logs: ${message}\nusage: bun run infra/observability/scan-logs.ts [files or folders... | --loki <url>] [--source local|staging|production] [--since 24h] [--json]`)
   process.exit(2)
 }
 
@@ -253,6 +327,7 @@ if (import.meta.main) {
   let since: number | undefined
   let json = false
   let source = 'local'
+  let loki: string | undefined
   for (let i = 0; i < args.length; i++) {
     const [name, inline] = args[i]!.startsWith('--') && args[i]!.includes('=') ? args[i]!.split(/=(.*)/s) : [args[i]!, undefined]
     const value = () => inline ?? args[++i]
@@ -262,13 +337,40 @@ if (import.meta.main) {
       since = Date.now() - ms
     } else if (name === '--json') json = true
     else if (name === '--source' || name === '--env') source = value() ?? ''
+    else if (name === '--loki') loki = value() ?? ''
     else if (name.startsWith('--')) usage(`unknown option ${name}`)
     else paths.push(resolve(name))
   }
   if (!(SCAN_SOURCES as readonly string[]).includes(source)) usage(`--source takes local, staging or production (got ${JSON.stringify(source)})`)
-  if (source !== 'local') {
-    console.error(`scan-logs: reading ${source}'s log store needs the backend D10's ADR names; it comes with OPS-04 M2. Scan exported files by passing their paths.`)
-    process.exit(2)
+  if (source !== 'local' && loki === undefined) {
+    loki = process.env.NEXGILE_LOKI_URL?.trim()
+    if (!loki) {
+      console.error(`scan-logs: reading ${source}'s log store needs NEXGILE_LOKI_URL (and NEXGILE_LOKI_USER and NEXGILE_LOKI_TOKEN for Grafana Cloud's Loki, #580). Scan exported files by passing their paths.`)
+      process.exit(2)
+    }
+  }
+  if (loki !== undefined) {
+    if (paths.length > 0) usage('--loki reads the log store; give no paths with it')
+    try {
+      new URL(loki)
+    } catch {
+      usage(`--loki takes Loki's base URL (got ${JSON.stringify(loki)})`)
+    }
+    const canary = readCanary(join(root, 'infra', '.data'))?.value ?? null
+    const from = since ?? Date.now() - 86_400_000
+    let result: ScanResult
+    try {
+      result = await scanLoki({ url: loki, user: process.env.NEXGILE_LOKI_USER, token: process.env.NEXGILE_LOKI_TOKEN }, { since: from, source: source as ScanSource, canary })
+    } catch (error) {
+      console.error(`scan-logs: ${(error as Error).message}`)
+      process.exit(2)
+    }
+    if (json) console.log(JSON.stringify(result, null, 2))
+    else {
+      for (const f of result.findings) console.log(`${f.file}:${f.line}: ${f.rule} ${f.masked}`)
+      console.log(`${result.files} services, ${result.lines} entries since ${new Date(from).toISOString()}, ${result.findings.length} findings`)
+    }
+    process.exit(result.findings.length > 0 ? 1 : 0)
   }
   const stackLogs = paths.length === 0
   if (stackLogs) paths.push(join(root, 'infra', '.data', 'logs'))

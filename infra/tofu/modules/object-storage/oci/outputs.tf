@@ -40,3 +40,8 @@ output "tags" {
   description = "Tags every resource of this module carries."
   value       = local.tags
 }
+
+output "replica" {
+  description = "Where platform-api repeats every deletion in the objects bucket (OBJECT_STORAGE_REPLICA_BUCKET, _ENDPOINT and _REGION): the replica bucket where the cloud has one (AWS); null where the bucket keeps its second copy itself, or without replica_region."
+  value       = local.outputs.replica
+}

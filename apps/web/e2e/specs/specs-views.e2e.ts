@@ -34,15 +34,62 @@
  * - Each page has no serious or critical axe issue and no horizontal page scroll at 360 px.
  */
 import { cpus } from 'node:os'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 import type { WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test as specsTest, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { seedLarge } from './support/work-items.ts'
+
+/**
+ * Runner containers come and go on this machine while these pages load: another worker's test starts or deletes an
+ * agent workspace, and Docker adding or removing its network makes Chromium fail the requests in flight
+ * (net::ERR_NETWORK_CHANGED, as support/workspace.ts says). Every person's page here allows that, and each test's own
+ * checks still decide (in CI the board test's page logged 72 of them for its module loads, and every check passed).
+ */
+const test = specsTest.extend({
+  specsTeam: async ({ specsTeam, consoleGuard }, use) => {
+    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    await use(async (browser, members) => {
+      const team = await specsTeam(browser, members)
+      for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+      return team
+    })
+  },
+})
+
+/**
+ * `page.goto`, then waits for `ready`. When it does not show and a load failed with net::ERR_NETWORK_CHANGED (another
+ * worker's workspace changed this machine's networks while the app loaded its modules, and the app did not start: the
+ * board in CI), the page is loaded again, at most twice.
+ */
+async function open(page: Page, url: string, ready: Locator): Promise<void> {
+  const changed: string[] = []
+  const onFailed = (request: Request) => {
+    if (request.failure()?.errorText === 'net::ERR_NETWORK_CHANGED') changed.push(request.url())
+  }
+  page.on('requestfailed', onFailed)
+  try {
+    await page.goto(url)
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await expect(ready).toBeVisible()
+        return
+      } catch (err) {
+        if (changed.length === 0 || attempt > 2) throw err
+        console.log(`[specs-views] ${changed.length} loads failed with net::ERR_NETWORK_CHANGED (the first ${changed[0]}): ${url} again`)
+        changed.length = 0
+        await page.reload()
+      }
+    }
+  } finally {
+    page.off('requestfailed', onFailed)
+  }
+}
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -146,25 +193,30 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   await seedLarge(team, 'LOAD', 5_000)
   const project = await clientOf(team).call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'LOAD' } })
 
-  // first rows: from a click on the tab to the first row drawn, three times
-  await page.goto(specsPaths.project(team.orgSlug, 'LOAD'))
-  const times: number[] = []
-  for (let i = 0; i < 3; i++) {
-    await page.goto(specsPaths.project(team.orgSlug, 'LOAD'))
-    await expect(page.locator('[data-project-tab="items"]')).toBeVisible()
-    times.push(
-      await page.evaluate(
-        () =>
-          new Promise<number>((resolve) => {
-            const t0 = performance.now()
-            const check = () => (document.querySelector('[data-work-item-row]') ? resolve(performance.now() - t0) : requestAnimationFrame(check))
-            ;(document.querySelector('[data-project-tab="items"]') as HTMLElement).click()
-            check()
-          }),
-      ),
-    )
-  }
-  console.log(`[specs-views] 5,000 items, first rows after ${times.map((t) => Math.round(t)).join(', ')} ms`)
+  // first rows: from a click on the tab to the first row drawn, three times, with the machine to themselves (in CI
+  // the other worker's test shares the runner's cores: support/alone.ts)
+  await open(page, specsPaths.project(team.orgSlug, 'LOAD'), page.locator('[data-project-tab="items"]'))
+  const timed = await alone(async () => {
+    const times: number[] = []
+    for (let i = 0; i < 3; i++) {
+      await page.goto(specsPaths.project(team.orgSlug, 'LOAD'))
+      await expect(page.locator('[data-project-tab="items"]')).toBeVisible()
+      times.push(
+        await page.evaluate(
+          () =>
+            new Promise<number>((resolve) => {
+              const t0 = performance.now()
+              const check = () => (document.querySelector('[data-work-item-row]') ? resolve(performance.now() - t0) : requestAnimationFrame(check))
+              ;(document.querySelector('[data-project-tab="items"]') as HTMLElement).click()
+              check()
+            }),
+        ),
+      )
+    }
+    return times
+  })
+  const times = timed.value
+  console.log(`[specs-views] 5,000 items, first rows after ${times.map((t) => Math.round(t)).join(', ')} ms (waited ${Math.round(timed.waitedMs / 1000)} s for the machine, CPUs ${Math.round((timed.busy ?? 0) * 100)} % busy then)`)
   for (const t of times) expect(t).toBeLessThan(1_000)
   await expectNoSeriousViolations(page)
   await at360(page, 'the table at 360 px')
@@ -178,7 +230,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   expect(shown).toEqual(await serverOrder(team, project.id, ['due_date']))
 
   // Ready and In progress, mine, by priority; the address in another browser of the same person
-  await page.goto(itemsPath(team, 'LOAD'))
+  await open(page, itemsPath(team, 'LOAD'), rows(page).first())
   await expect(rows(page).first()).toBeVisible()
   await tick(page, 'status', ['ready', 'in_progress'])
   await tick(page, 'assignee', ['me'])
@@ -194,6 +246,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   const context = await browser.newContext()
   const other = await context.newPage()
   const guard = new ConsoleGuard().attach(other)
+  guard.allow('net::ERR_NETWORK_CHANGED')
   try {
     await signInAs(other, team.owner.email, link)
     await expect(other.locator('[data-group-row]').first()).toBeVisible()
@@ -213,7 +266,7 @@ test('AC3, AC14: a personal view stays its owner\'s; a shared one is listed with
   await createItems(team, project.id, [{ title: 'One', status: 'ready' }, { title: 'Two', status: 'ready' }, { title: 'Three', status: 'in_progress' }, { title: 'Four', status: 'in_progress' }, { title: 'Five', status: 'done' }])
 
   // the owner saves "Ready only" for themselves
-  await page.goto(itemsPath(team, 'VW'))
+  await open(page, itemsPath(team, 'VW'), rows(page).first())
   await expect(rows(page)).toHaveCount(5)
   await tick(page, 'status', ['ready'])
   await expect(rows(page)).toHaveCount(2)
@@ -227,16 +280,16 @@ test('AC3, AC14: a personal view stays its owner\'s; a shared one is listed with
 
   // the editor neither lists it nor opens it from its link
   const editor = team.people[EDITOR]!.page
-  await editor.goto(itemsPath(team, 'VW'))
+  await open(editor, itemsPath(team, 'VW'), rows(editor).first())
   await expect(rows(editor)).toHaveCount(5)
   await expect(editor.locator('[data-view-select] option', { hasText: 'Ready only' })).toHaveCount(0)
-  await editor.goto(itemsPath(team, 'VW', `?view=${personal}`))
+  await open(editor, itemsPath(team, 'VW', `?view=${personal}`), rows(editor).first())
   await expect(rows(editor)).toHaveCount(5)
   await expect(editor).not.toHaveURL(/view=/)
   await expect(editor.locator('[data-specs-problem]')).toHaveCount(0)
 
   // a shared view: listed for the editor with its owner, and it opens with its filters
-  await page.goto(itemsPath(team, 'VW', '?status=in_progress'))
+  await open(page, itemsPath(team, 'VW', '?status=in_progress'), rows(page).first())
   await expect(rows(page)).toHaveCount(2)
   await page.locator('[data-view-save-as]').click()
   await page.locator('[data-view-name]').fill('Team in progress')
@@ -252,7 +305,7 @@ test('AC3, AC14: a personal view stays its owner\'s; a shared one is listed with
 
   // a Commenter: Share is off with the reason; the API refuses it with 403
   const commenter = team.people[COMMENTER]!.page
-  await commenter.goto(itemsPath(team, 'VW'))
+  await open(commenter, itemsPath(team, 'VW'), commenter.locator('[data-view-save-as]'))
   await commenter.locator('[data-view-save-as]').click()
   await expect(commenter.locator('[data-view-shared]')).toBeDisabled()
   await expect(commenter.locator('[data-settings-dialog="save-view"]')).toContainText(en('specs.views.shareNotAllowed'))
@@ -290,8 +343,8 @@ test('live updates and failed writes: another browser within 2 s; a 503 puts the
       return dropped.length
     }
   })
-  await page.goto(itemsPath(team, 'LV'))
-  await editor.goto(itemsPath(team, 'LV'))
+  await open(page, itemsPath(team, 'LV'), rows(page).first())
+  await open(editor, itemsPath(team, 'LV'), rows(editor).first())
   await expect(rows(page)).toHaveCount(3)
   await expect(rows(editor)).toHaveCount(3)
 
@@ -349,7 +402,7 @@ test('AC4 in the page: Shift+click selects a range, one change sets assignee and
   const project = await createProject(team, { name: 'Bulk', key: 'BK' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await createItems(team, project.id, Array.from({ length: 8 }, (_, i) => ({ title: `Item ${i + 1}`, status: 'ready' as const, priority: 'low' as const })))
-  await page.goto(itemsPath(team, 'BK'))
+  await open(page, itemsPath(team, 'BK'), rows(page).first())
   await expect(rows(page)).toHaveCount(8)
 
   await page.locator('[data-select-row="BK-1"]').click()
@@ -395,7 +448,7 @@ test('AC10: "My work" lists my open items of every project I can view, project b
   await createItems(team, b.id, [{ title: 'Mine in Beta', status: 'in_progress', assignee: EDITOR }])
 
   const editor = team.people[EDITOR]!.page
-  await editor.goto(specsPaths.home(team.orgSlug))
+  await open(editor, specsPaths.home(team.orgSlug), editor.locator('[data-my-work-link]'))
   await editor.locator('[data-my-work-link]').click()
   await expect(editor.locator('[data-my-work-page]')).toBeVisible()
   await expect(editor).toHaveURL(new RegExp(`${myWorkPath(team)}$`))
@@ -412,7 +465,7 @@ test('AC10: "My work" lists my open items of every project I can view, project b
 
   // removed from Beta: its items go
   await clientOf(team).call('specs.members.remove', { params: { orgId: team.orgId, projectId: b.id, userId: userIdOf(team, EDITOR) } })
-  await editor.goto(myWorkPath(team))
+  await open(editor, myWorkPath(team), rows(editor).first())
   await expect(rows(editor)).toHaveCount(1)
   await expect(row(editor, 'MA-1')).toBeVisible()
 })
@@ -462,6 +515,12 @@ function plusDays(date: string, n: number): string {
 
 /** A pointer drag as dnd-kit reads it: down on `from`, past the 5 px start, then over `to` (its top, middle or bottom). */
 async function drag(page: Page, from: Locator, to: Locator, where: 'top' | 'middle' | 'bottom' = 'middle'): Promise<void> {
+  await pickUp(page, from, to, where)
+  await page.mouse.up()
+}
+
+/** A drag held over its target, not yet dropped. */
+async function pickUp(page: Page, from: Locator, to: Locator, where: 'top' | 'middle' | 'bottom' = 'middle'): Promise<void> {
   await from.scrollIntoViewIfNeeded()
   const a = (await from.boundingBox())!
   const x0 = a.x + a.width / 2
@@ -472,7 +531,6 @@ async function drag(page: Page, from: Locator, to: Locator, where: 'top' | 'midd
   const b = (await to.boundingBox())!
   const y = where === 'top' ? b.y + Math.min(8, b.height / 4) : where === 'bottom' ? b.y + b.height - Math.min(8, b.height / 4) : b.y + b.height / 2
   await page.mouse.move(b.x + b.width / 2, y, { steps: 12 })
-  await page.mouse.up()
 }
 
 /** A drag of a roadmap bar (or one of its edges) by `dx` pixels along the time line. */
@@ -508,8 +566,8 @@ test('AC5, AC6, AC7, AC9 on the board: Ready to In review for everyone within 2 
   await page.setViewportSize(WIDE)
   const editor = team.people[EDITOR]!.page
   await editor.setViewportSize(WIDE)
-  await page.goto(boardPath(team, 'BD'))
-  await editor.goto(boardPath(team, 'BD'))
+  await open(page, boardPath(team, 'BD'), card(page, 'BD-1'))
+  await open(editor, boardPath(team, 'BD'), card(editor, 'BD-1'))
   await expect(card(page, 'BD-1')).toBeVisible()
   await expect(page.locator('[data-board-column]')).toHaveCount(7)
   await expect(page.locator('[data-board-column="done"]')).toHaveAttribute('data-folded', '')
@@ -543,12 +601,19 @@ test('AC5, AC6, AC7, AC9 on the board: Ready to In review for everyone within 2 
   const ours = async () => (await cardsIn(page, 'backlog')).filter((k) => ['BD-6', 'BD-7', 'BD-8'].includes(k!))
   expect(await ours()).toEqual(['BD-6', 'BD-7', 'BD-8'])
   const reordered = page.waitForResponse((r) => isMove('BD-8')(r) && r.ok())
+  // the column's first reorder: none of its cards had a place yet, so the server gives every card a key; the board
+  // reads the column again with them (it used to read BD-8 alone and put it first, before cards without a key)
+  const reread = page.waitForResponse((r) => r.request().method() === 'GET' && /\/spec-projects\/[^/]+\/work-items\?/.test(r.url()) && new URL(r.url()).searchParams.getAll('id').length > 1)
   await drag(page, card(page, 'BD-8'), card(page, 'BD-7'), 'top')
   await reordered
   expect(await ours()).toEqual(['BD-6', 'BD-8', 'BD-7'])
+  await reread
+  await expect.poll(ours).toEqual(['BD-6', 'BD-8', 'BD-7'])
   await page.reload()
   await expect(card(page, 'BD-8')).toBeVisible()
   expect(await ours()).toEqual(['BD-6', 'BD-8', 'BD-7'])
+  // the board reads the reason too: it stays on the card after a reload
+  await expect(card(page, 'BD-2').locator('[data-card-blocked-reason]')).toContainText('Waiting for the schema review')
 
   // AC9: Move to… with the keyboard alone: In progress, after nothing (the top)
   await card(page, 'BD-6').locator('[data-move-to]').focus()
@@ -580,8 +645,8 @@ test('AC13, AC14 on the board: a 503 puts the card back with Try again; two peop
   await page.setViewportSize(WIDE)
   const editor = team.people[EDITOR]!.page
   await editor.setViewportSize(WIDE)
-  await page.goto(boardPath(team, 'BF'))
-  await editor.goto(boardPath(team, 'BF'))
+  await open(page, boardPath(team, 'BF'), card(page, 'BF-3'))
+  await open(editor, boardPath(team, 'BF'), card(editor, 'BF-3'))
   await expect(card(page, 'BF-3')).toBeVisible()
   await expect(card(editor, 'BF-3')).toBeVisible()
 
@@ -610,8 +675,11 @@ test('AC13, AC14 on the board: a 503 puts the card back with Try again; two peop
   await expect(column(editor, 'ready').locator('[data-board-card="BF-3"]')).toBeVisible()
   consoleGuard.allow(/status of 409/)
   team.people[EDITOR]!.consoleGuard.allow(/status of 409/)
-  const answers = Promise.all([page.waitForResponse(isMove('BF-3')), editor.waitForResponse(isMove('BF-3'))])
-  await Promise.all([drag(page, card(page, 'BF-3'), column(page, 'in_review')), drag(editor, card(editor, 'BF-3'), column(editor, 'done'))])
+  const answers = Promise.all([page.waitForResponse(isMove('BF-3'), { timeout: 15_000 }), editor.waitForResponse(isMove('BF-3'), { timeout: 15_000 })])
+  // both hold the card over their column, then let go at the same moment, before either sees the other's move: one
+  // dropped later finds the card already moved by the live update, and its drag ends without a move (seen in Firefox)
+  await Promise.all([pickUp(page, card(page, 'BF-3'), column(page, 'in_review')), pickUp(editor, card(editor, 'BF-3'), column(editor, 'done'))])
+  await Promise.all([page.mouse.up(), editor.mouse.up()])
   const statuses = (await answers).map((r) => r.status()).sort()
   expect(statuses).toEqual([200, 409])
   const stored = (await itemOf(team, 'BF-3')).status!
@@ -630,28 +698,33 @@ test('board drag timing: 20 drags from the drop to the move answer, p95 under 30
   const project = await createProject(team, { name: 'Board timing', key: 'BT' })
   await createItems(team, project.id, [{ title: 'Moves back and forth', status: 'ready' }, { title: 'Stays', status: 'ready' }])
   await page.setViewportSize(WIDE)
-  await page.goto(boardPath(team, 'BT'))
+  await open(page, boardPath(team, 'BT'), card(page, 'BT-1'))
   await expect(card(page, 'BT-1')).toBeVisible()
-  const times: number[] = []
-  for (let i = 0; i < 20; i++) {
-    const to = i % 2 === 0 ? 'in_progress' : 'ready'
-    const a = (await card(page, 'BT-1').boundingBox())!
-    const b = (await column(page, to).boundingBox())!
-    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(a.x + a.width / 2 + 8, a.y + a.height / 2 + 8, { steps: 4 })
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 })
-    const answer = page.waitForResponse((r) => isMove('BT-1')(r))
-    const dropped = performance.now()
-    await page.mouse.up()
-    const r = await answer
-    times.push(performance.now() - dropped)
-    expect(r.ok()).toBe(true)
-    await expect(column(page, to).locator('[data-board-card="BT-1"]')).toBeVisible()
-    await expect(card(page, 'BT-1')).not.toHaveAttribute('aria-busy', 'true')
-  }
+  // with the machine to themselves: in CI the other worker's test shares the runner's cores (support/alone.ts)
+  const timed = await alone(async () => {
+    const times: number[] = []
+    for (let i = 0; i < 20; i++) {
+      const to = i % 2 === 0 ? 'in_progress' : 'ready'
+      const a = (await card(page, 'BT-1').boundingBox())!
+      const b = (await column(page, to).boundingBox())!
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(a.x + a.width / 2 + 8, a.y + a.height / 2 + 8, { steps: 4 })
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 })
+      const answer = page.waitForResponse((r) => isMove('BT-1')(r))
+      const dropped = performance.now()
+      await page.mouse.up()
+      const r = await answer
+      times.push(performance.now() - dropped)
+      expect(r.ok()).toBe(true)
+      await expect(column(page, to).locator('[data-board-card="BT-1"]')).toBeVisible()
+      await expect(card(page, 'BT-1')).not.toHaveAttribute('aria-busy', 'true')
+    }
+    return times
+  })
+  const times = timed.value
   const sorted = times.slice().sort((x, y) => x - y)
-  const result = { drags: times.length, median: Math.round(sorted[Math.floor(sorted.length / 2)]!), p95: Math.round(p95(times)), max: Math.round(sorted[sorted.length - 1]!), machine: `${cpus().length} × ${cpus()[0]?.model ?? 'unknown'}` }
+  const result = { drags: times.length, median: Math.round(sorted[Math.floor(sorted.length / 2)]!), p95: Math.round(p95(times)), max: Math.round(sorted[sorted.length - 1]!), machine: `${cpus().length} × ${cpus()[0]?.model ?? 'unknown'}`, waitedMs: timed.waitedMs, busy: timed.busy }
   console.log(`[timing] board drag to move answer: ${JSON.stringify(result)}`)
   expect(result.p95).toBeLessThan(300)
 })
@@ -671,7 +744,7 @@ test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unsc
   for (const key of ['RM-2', 'RM-3']) await client.call('specs.workItems.addDependency', { params: { orgId: team.orgId, key }, body: { waitsFor: 'RM-1' } })
 
   await page.setViewportSize(WIDE)
-  await page.goto(roadmapPath(team, 'RM', '?zoom=week'))
+  await open(page, roadmapPath(team, 'RM', '?zoom=week'), bar(page, 'RM-1'))
   await expect(bar(page, 'RM-1')).toBeVisible()
   await expect(page.locator(`[data-roadmap-lane="${phase.id}"] [data-phase-dates]`)).toBeVisible()
   await expect(page.locator('[data-phase-band]').first()).toBeAttached()
@@ -761,7 +834,7 @@ test('the table with the keyboard: the arrows move one Tab stop, Enter edits a c
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Keys', key: 'KY' })
   await createItems(team, project.id, [{ title: 'First', status: 'ready', priority: 'low' }, { title: 'Second', status: 'ready', priority: 'low' }])
-  await page.goto(itemsPath(team, 'KY'))
+  await open(page, itemsPath(team, 'KY'), rows(page).first())
   await expect(rows(page)).toHaveCount(2)
   await expect(page.locator('[data-grid-cell][tabindex="0"]')).toHaveCount(1)
   await page.locator('[data-grid-cell][tabindex="0"]').focus()
@@ -783,8 +856,19 @@ test('the table with the keyboard: the arrows move one Tab stop, Enter edits a c
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-grid-cell'))).toBe('1:0')
   await page.keyboard.press('End')
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-cell'))).toBe('updated')
+  // Tab leaves the grid in one press, to the next stop after the table. The table is the page's last stop, so the
+  // test puts a button after it: past the last stop Firefox gives the focus to its own window and keeps the cell as
+  // the page's active element, where Chromium and WebKit go back to the body
+  await page.locator('[data-table-region]').evaluate((region) => {
+    const after = document.createElement('button')
+    after.type = 'button'
+    after.textContent = 'After the table'
+    after.setAttribute('data-after-table', '')
+    region.after(after)
+  })
   await page.keyboard.press('Tab')
-  expect(await page.evaluate(() => document.activeElement?.closest('[data-table-region]') === null)).toBe(true)
+  await expect(page.locator('[data-after-table]')).toBeFocused()
+  await page.locator('[data-after-table]').evaluate((button) => button.remove())
   await expectNoSeriousViolations(page)
 })
 
@@ -804,7 +888,7 @@ test('with DeepSeek: an agent reads the board and starts its most urgent Ready i
     { title: 'Speed up the audit log page', status: 'ready', priority: 'high' },
   ])
   await page.setViewportSize(WIDE)
-  await page.goto(boardPath(team, 'AG'))
+  await open(page, boardPath(team, 'AG'), card(page, 'AG-5'))
   await expect(card(page, 'AG-5')).toBeVisible()
   expect(await cardsIn(page, 'in_progress')).toEqual(['AG-3', 'AG-4'])
 

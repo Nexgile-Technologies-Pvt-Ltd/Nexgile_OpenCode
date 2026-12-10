@@ -27,6 +27,7 @@ import {
   createDbObserver,
   MigrationsMissingError,
   registerDatabaseReadiness,
+  startDbServerSampler,
 } from './database.ts'
 import { createHandlers } from './handlers.ts'
 import { createInternalApp, createPublicApp } from './http/app.ts'
@@ -384,6 +385,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       })
     }
     startActiveSessionSampler({ store: sessionAuth.store, metrics, lifecycle: deps.lifecycle, logger })
+    // OPS-04: connections, size, restarts and failovers of the database server (alerts/database.yaml)
+    startDbServerSampler({ db, metrics: metrics.dbServer, storageLimitBytes: config.database.storageLimitBytes, lifecycle: deps.lifecycle, logger })
     // PLT-18's kill switch: single sign-on keeps working, but no organisation's enforcement applies.
     if (config.sso.enforcementOff) {
       logger.warn('Single sign-on enforcement is off for every organisation: PLATFORM_SSO_ENFORCEMENT_OFF=1 (members may sign in through the default provider)', {
@@ -693,6 +696,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       servers.forceClose()
       if (ownDb) await Promise.race([db.close().catch(() => {}), Bun.sleep(3000)])
       await Promise.race([deps.tracer.shutdown().catch(() => {}), Bun.sleep(2000)])
+      await deps.errorReporter.flush(2000)
       logger.info('Shut down', { event: 'shutdown_done', duration_ms: Date.now() - started })
       return 0
     })()

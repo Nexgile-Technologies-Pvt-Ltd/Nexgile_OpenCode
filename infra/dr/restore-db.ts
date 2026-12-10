@@ -10,7 +10,9 @@
  *
  * `--env local` uses the local stack (providers/local.ts): `--from-dump latest` first writes a fresh dump of the
  * `nexgile` database to `infra/.data/dr/`; `--to` recovers from the stack's base backups (`backup-db.ts`) and WAL
- * archive. Staging and production use the D2 provider's adapter. Then check the copy with `verify-db.ts`.
+ * archive. Staging and production use the D2 provider's adapter (providers/aws.ts) with the operator's own AWS
+ * session: `--to` restores the instance into a new one, `nexgile-<env>-<target>`; `--from-dump` restores a dump of the
+ * backup account on the server of DR_RESTORE_SERVER_URL. Then check the copy with `verify-db.ts`.
  *
  * Exit 0 when restored (or dropped), 1 when refused or failed (nothing left half-made), 2 on wrong usage. A connection URL
  * is never printed with its user or password.
@@ -19,6 +21,7 @@ import { readLocalStackEnv } from './env-file.ts'
 import { readOptions, reportError } from './cli.ts'
 import { checkTargetName, DrError, ENVIRONMENTS, safeUrl, type DrEnvironment, type DrProvider } from './provider.ts'
 import { LocalDrProvider } from './providers/local.ts'
+import { AwsDrProvider, awsProviderFor } from './providers/aws.ts'
 
 const USAGE = [
   'usage: bun infra/dr/restore-db.ts --env <local|staging|production> --to <ISO time> --target <name>',
@@ -63,14 +66,16 @@ export function parseArgs(argv: string[]): RestoreArgs {
 }
 
 export interface Deps {
-  provider(env: DrEnvironment): DrProvider & Partial<Pick<LocalDrProvider, 'dropRestored' | 'pitrWindow'>>
+  provider(env: DrEnvironment): DrProvider & Partial<Pick<LocalDrProvider | AwsDrProvider, 'dropRestored' | 'pitrWindow'>>
   print(line: string): void
   now(): number
 }
 
-/** The provider of an environment: the local stack's, or (OPS-06 M2) the D2 provider's adapter. */
-export function providerFor(env: DrEnvironment): LocalDrProvider {
-  if (env !== 'local') throw new DrError(`no DR provider for ${env} yet: OPS-06 M2 adds the hosting provider's adapter (docs/cloud/backups.md)`)
+/** The provider of an environment: the local stack's, or the D2 provider's adapter (AWS) for staging and production. */
+export function providerFor(env: 'local'): LocalDrProvider
+export function providerFor(env: DrEnvironment): LocalDrProvider | AwsDrProvider
+export function providerFor(env: DrEnvironment): LocalDrProvider | AwsDrProvider {
+  if (env !== 'local') return awsProviderFor(env)
   const stack = readLocalStackEnv()
   const objectStorage = stack.OBJECT_STORAGE_ENDPOINT && stack.OBJECT_STORAGE_ACCESS_KEY_ID && stack.OBJECT_STORAGE_SECRET_ACCESS_KEY
     ? { endpoint: stack.OBJECT_STORAGE_ENDPOINT, region: stack.OBJECT_STORAGE_REGION || 'us-east-1', accessKeyId: stack.OBJECT_STORAGE_ACCESS_KEY_ID, secretAccessKey: stack.OBJECT_STORAGE_SECRET_ACCESS_KEY }

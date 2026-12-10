@@ -1,0 +1,111 @@
+# Alerts as code (OPS-04 step 4): the agent task SLOs (docs/cloud/slo.md, "Task start" and "Task durability") and the
+# "Task queue age" row. Prometheus rule format; checked like every file here.
+#
+# Task start (`gateway_task_start_seconds{runner_was}`, platform-api's gateway): a `sessions:sendMessage` the gateway
+# forwarded to the session's first `session:event` relayed back to that browser. `runner_was="stopped"`: the connection
+# woke the runner and the send waited on it, so it counts from the upgrade. Latency SLOs page at p95 over the target for
+# 15 minutes (5 s running, 40 s stopped).
+#
+# Task durability (`runner_turns_started_total`, `runner_turns_lost_total`, the runner's turn ledger): a turn cut off by
+# a runner restart is lost when no later turn of its session finished within 24 hours. Beta target 99%: the error
+# budget is 0.01. A lost turn is counted a day after it started, so the ratio compares today's losses with today's
+# starts; over the 3-day window that evens out.
+#
+# Task queue age (`gateway_task_start_pending_oldest_seconds`): the oldest task start any gateway instance still waits
+# on for its first event.
+
+groups:
+  - name: slo-task-start
+    rules:
+      - alert: TaskStartRunningP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(gateway_task_start_seconds_bucket{job="nexgile-platform-api",runner_was="running"}[10m]))
+          ) > 5
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: task-start-running, service: nexgile-platform-api }
+        annotations:
+          title: Task start, runner running
+          summary: With the runner running, the p95 time from "Start task" to the first session event has been over 5 s for 15 minutes.
+          description: 'p95 is {{ $value | humanizeDuration }} (target 5 s).'
+          runbook_url: docs/runbooks/task-start.md
+      - alert: TaskStartStoppedP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(gateway_task_start_seconds_bucket{job="nexgile-platform-api",runner_was="stopped"}[30m]))
+          ) > 40
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: task-start-stopped, service: nexgile-platform-api }
+        annotations:
+          title: Task start, runner stopped
+          summary: With the runner stopped, the p95 time from "Start task" to the first session event has been over 40 s for 15 minutes.
+          description: 'p95 is {{ $value | humanizeDuration }} (target 40 s, the wake included).'
+          runbook_url: docs/runbooks/task-start.md
+      - alert: TaskQueueAge
+        expr: max(gateway_task_start_pending_oldest_seconds{job="nexgile-platform-api"}) > 120
+        for: 1m
+        labels: { severity: page, owner: OPS-04, service: nexgile-platform-api }
+        annotations:
+          title: Task queue age
+          summary: A task someone started has waited more than 2 minutes for its first event.
+          description: 'The oldest waiting task start is {{ $value | humanizeDuration }} old.'
+          runbook_url: docs/runbooks/task-start.md
+
+  - name: slo-task-durability-sli
+    interval: 1m
+    rules:
+      - record: nexgile:task_lost:ratio_rate5m
+        labels: { slo: task-durability }
+        expr: |
+          (sum(rate(runner_turns_lost_total{job="nexgile-runner"}[5m])) or vector(0))
+            / sum(rate(runner_turns_started_total{job="nexgile-runner"}[5m]))
+      - record: nexgile:task_lost:ratio_rate30m
+        labels: { slo: task-durability }
+        expr: |
+          (sum(rate(runner_turns_lost_total{job="nexgile-runner"}[30m])) or vector(0))
+            / sum(rate(runner_turns_started_total{job="nexgile-runner"}[30m]))
+      - record: nexgile:task_lost:ratio_rate1h
+        labels: { slo: task-durability }
+        expr: |
+          (sum(rate(runner_turns_lost_total{job="nexgile-runner"}[1h])) or vector(0))
+            / sum(rate(runner_turns_started_total{job="nexgile-runner"}[1h]))
+      - record: nexgile:task_lost:ratio_rate6h
+        labels: { slo: task-durability }
+        expr: |
+          (sum(rate(runner_turns_lost_total{job="nexgile-runner"}[6h])) or vector(0))
+            / sum(rate(runner_turns_started_total{job="nexgile-runner"}[6h]))
+      - record: nexgile:task_lost:ratio_rate3d
+        labels: { slo: task-durability }
+        expr: |
+          (sum(rate(runner_turns_lost_total{job="nexgile-runner"}[3d])) or vector(0))
+            / sum(rate(runner_turns_started_total{job="nexgile-runner"}[3d]))
+
+  - name: slo-task-durability
+    rules:
+      - alert: TaskDurabilityBudgetBurnFast
+        expr: nexgile:task_lost:ratio_rate1h > (14.4 * 0.01) and nexgile:task_lost:ratio_rate5m > (14.4 * 0.01)
+        for: 2m
+        labels: { severity: page, owner: OPS-04, slo: task-durability, service: nexgile-runner }
+        annotations:
+          title: Task durability
+          summary: Agent tasks are being lost fast enough to spend 2% of the 30-day error budget in an hour.
+          description: '{{ $value | humanizePercentage }} of started turns were lost in the last hour; the beta budget allows 1%.'
+          runbook_url: docs/runbooks/task-durability.md
+      - alert: TaskDurabilityBudgetBurnSlow
+        expr: nexgile:task_lost:ratio_rate6h > (6 * 0.01) and nexgile:task_lost:ratio_rate30m > (6 * 0.01)
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: task-durability, service: nexgile-runner }
+        annotations:
+          title: Task durability
+          summary: Agent tasks are being lost fast enough to spend 5% of the 30-day error budget in 6 hours.
+          description: '{{ $value | humanizePercentage }} of started turns were lost in the last 6 hours; the beta budget allows 1%.'
+          runbook_url: docs/runbooks/task-durability.md
+      - alert: TaskDurabilityBudgetBurnTicket
+        expr: nexgile:task_lost:ratio_rate3d > (1 * 0.01) and nexgile:task_lost:ratio_rate6h > (1 * 0.01)
+        for: 1h
+        labels: { severity: ticket, owner: OPS-04, slo: task-durability, service: nexgile-runner }
+        annotations:
+          title: Task durability
+          summary: Agent tasks have been lost at the SLO's budget rate for 3 days (10% of the 30-day budget).
+          description: '{{ $value | humanizePercentage }} of started turns were lost over 3 days; the beta budget allows 1%.'
+          runbook_url: docs/runbooks/task-durability.md

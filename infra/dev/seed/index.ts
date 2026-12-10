@@ -11,6 +11,7 @@
  * `{ skip }` while the code the seed needs does not exist yet (for example no `organizations`
  * table before PLT-04), so the seed runs on the first start after that code lands.
  */
+import { backupBucket } from './backup-bucket.ts'
 import { githubFixtures } from './github-fixtures.ts'
 import { githubInstallation } from './github-installation.ts'
 import { isolationFixtures } from './isolation-fixtures.ts'
@@ -28,7 +29,7 @@ export type { DevSeed, SeedContext, SeedPhase } from './types.ts'
  * Every seed. The runner orders them by `dependsOn`, and keeps this order among equals: `spec-project` comes after
  * `github-installation` so it can connect the seeded repository.
  */
-export const SEEDS: DevSeed[] = [githubFixtures, runnerFakeLlm, objectStorageBuckets, releaseSite, orgsAndMembers, githubInstallation, specProject, specWorkItems, isolationFixtures]
+export const SEEDS: DevSeed[] = [githubFixtures, runnerFakeLlm, objectStorageBuckets, releaseSite, backupBucket, orgsAndMembers, githubInstallation, specProject, specWorkItems, isolationFixtures]
 
 /**
  * Seed names later issues use, so everyone seeds the same data (docs/cloud/local-stack.md):

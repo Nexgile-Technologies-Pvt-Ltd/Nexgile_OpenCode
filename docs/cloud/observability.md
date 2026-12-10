@@ -26,6 +26,7 @@ Prometheus names (table below). Alert rules are written in Prometheus rule forma
 | `nexgile-platform-api` | platform-api: the control plane, the specs API, the runner gateway, the MCP endpoint | PLT-01 |
 | `nexgile-runner` | one per workspace (`nexgile.component` `egress-gateway` for its egress gateway process) | RUN-12 |
 | `nexgile-coediting` | SPC-02's co-editing service, if it runs as its own deployable | SPC-02 |
+| `nexgile-backup` | OPS-06's daily database dump job (`infra/dr/dump-job.ts`) and staging's weekly restore drill (`infra/dr/drill.ts`), scheduled jobs of their own image; they push OTLP, so their series carry `job="nexgile-backup"` | OPS-06 |
 
 The names are `SERVICE_NAMES` in `@nexgile/shared/telemetry/log-schema`.
 
@@ -38,8 +39,9 @@ Every service's spans, metrics and log records carry:
 | `service.name` | above |
 | `service.version` | the git SHA (`NEXGILE_VERSION`) |
 | `deployment.environment` | `NEXGILE_ENV`: `development`, `test`, `staging` or `production` (platform-api's tracer writes `deployment.environment.name`; the collector's Prometheus keeps both) |
-| `cloud.region`, `host.id` | set by the collector's resource detection per environment (OPS-04 M2) |
+| `cloud.provider`, `cloud.region` | set by each environment's collector (OPS-04 M2: its `resource_detection` reads them from the pod's `OTEL_RESOURCE_ATTRIBUTES`), never over a value the sender set; `k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name` on log lines read from the pods |
 | `nexgile.workspace_id`, `nexgile.runner_id` | the runner only: which workspace and runner instance (RUN-12) |
+| `service.instance.id` | the runner only (OPS-04 M2): the runner instance id, `<runner id>:<component>` for a sidecar such as the egress gateway; every runner pushes the same metric names over OTLP, so this keeps one series per runner in Prometheus-style backends instead of the runners overwriting each other |
 
 ## Request attributes
 
@@ -64,6 +66,14 @@ a module adds its own through `RequestContext.spanAttributes`.
 W3C `traceparent`: the web app sends it on every API call and on the gateway's WebSocket upgrade; platform-api continues
 it (`parseTraceparent`, `apps/platform-api/src/observability/tracing.ts`); the gateway passes it to the runner (PLT-08),
 whose RPC spans are its children (RUN-12). A log line's `trace_id` and `span_id` are its request's.
+
+Since OPS-04 M2 (`apps/web/src/shell/traceparent.ts`): every platform call of the web app carries a fresh `traceparent`
+header, and every connect and reconnect to a cloud workspace a fresh `traceparent` query parameter (a browser cannot set
+headers on a WebSocket upgrade; `WsRpcClient`'s `urlForAttempt`). The gateway takes the header, else the parameter
+(`upgradeTraceparent`), starts its `gateway.connection` span as that trace's child, and opens the runner connection with
+`traceparent: 00-<trace id>-<connection span id>-01`, so a workspace's runner spans hang under the gateway's connection
+span in the same trace. A malformed or all-zero value starts a new trace. The ids are random and carry nothing about the
+person or the page.
 
 ## The JSON log line
 
@@ -195,21 +205,26 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.gateway.connections` | `gateway_connections_open` | none | on main (PLT-08) |
 | `nexgile.gateway.connect.duration` | `gateway_upstream_connect_seconds` | none (the outcome is `gateway_upgrades_total{outcome}`) | on main (PLT-08) |
 | `nexgile.gateway.forward.duration` | `gateway_relay_latency_seconds` | `direction` (1 in 100 sampled) | on main (PLT-08 added it) |
-| `nexgile.runner.state` | `runners_running` | `resource_class` (running only; a gauge per state comes with OPS-04 M2) | on main (PLT-07) |
+| `nexgile.runner.state` | `runners_running`, `runners_by_state` | `resource_class` (running only); `state` (every lifecycle state but deleted) | on main (PLT-07, OPS-04 M2) |
 | `nexgile.runner.wake.duration` | `gateway_wake_seconds`, `runner_wake_seconds` | none | on main (PLT-08, PLT-07) |
 | `nexgile.runner.create.duration` | `runner_start_seconds` | none | on main (PLT-07) |
 | `nexgile.jobs.dead` | `jobs_dead_total` | `kind` | on main (PLT-02) |
-| `nexgile.task.start.duration` | `runner_task_start_seconds` | `runner_was` | not on main (OPS-04 M2, from the runner and the gateway) |
-| `nexgile.task.lost` | `runner_tasks_lost_total` | none | not on main (OPS-04 M2 with RUN-08's durable tasks) |
+| `nexgile.task.start.duration` | `gateway_task_start_seconds`, `gateway_task_start_pending_oldest_seconds` | `runner_was` (`running`, or `stopped`: the connection woke the runner and the send waited on it, counted from the upgrade) | on main (OPS-04 M2, at the gateway) |
+| `nexgile.task.lost` | `runner_turns_started_total`, `runner_turns_lost_total` | none (a turn cut off by a runner restart is lost when no later turn of its session finished within 24 h) | on main (OPS-04 M2, the runner's turn ledger) |
+| `nexgile.runner.handshakes` | `runner_handshakes_total`, `runner_trust_record_mismatches_total` | `result`, `reason` | on main (OPS-04 M2, from RUN-01's and RUN-05's log events) |
+| `nexgile.db.server` | `db_server_connections`, `db_server_max_connections`, `db_server_database_size_bytes`, `db_server_storage_limit_bytes`, `db_server_start_time_seconds`, `db_server_in_recovery` | none (every api instance samples the server every 30 s; rules take `max()`) | on main (OPS-04 M2) |
 | `nexgile.coediting.propagation.duration` | `specs_collab_propagation_seconds` | none | on main (SPC-02) |
 | `nexgile.mcp.requests`, `nexgile.mcp.duration` | `mcp_requests_total`, `mcp_request_duration_seconds` | `tool` | not on main (HND-01) |
 | `nexgile.email.sent`, `nexgile.email.outbox.pending` | `emails_sent_total`, `email_outbox_pending` | `template`, `result` | not on main (PLT-12) |
 | `nexgile.storage.errors`, `nexgile.storage.bytes` | `storage_errors_total`, `storage_bytes` | `op`, `class` | on main (PLT-17) |
-| `nexgile.backup.failures` | `backup_failures_total` | `kind` (`volume`, `volume_copy`, `volume_prune`; `dump` with M2) | on main (OPS-06 M1) |
-| `nexgile.backup.last_success_timestamp` | `backup_last_success_timestamp` | `kind` (`volume`, `volume_copy`; `dump` with M2) | on main (OPS-06 M1) |
+| `nexgile.backup.failures` | `backup_failures_total` | `kind` (`volume`, `volume_copy`, `volume_prune` from platform-api; `dump` from the dump job, `job="nexgile-backup"`) | on main (OPS-06 M1, the dump job M2) |
+| `nexgile.backup.last_success_timestamp` | `backup_last_success_timestamp` | `kind` (`volume`, `volume_copy` from platform-api; `dump` from the dump job) | on main (OPS-06 M1, the dump job M2) |
 | `nexgile.backup.volumes_overdue` | `backup_volumes_overdue` | none | on main (OPS-06 M1) |
-| `nexgile.backup.size_bytes` | `backup_size_bytes` | `kind` | not on main (OPS-06 M2, the dump job) |
-| `nexgile.dr.restore_seconds` | `dr_restore_seconds` | `kind` | not on main (OPS-06 M3, the drills) |
+| `nexgile.backup.copies_overdue` | `backup_copies_overdue` | none (workspaces whose home snapshot older than 26 h no copy in the backup region covers; the ticket `BackupCopiesOverdue`) | on main (OPS-06 M2) |
+| `nexgile.backup.size_bytes` | `backup_size_bytes` | `kind` (`dump`) | on main (OPS-06 M2, the dump job) |
+| `nexgile.backup.bucket_protected` | `backup_bucket_protected` | `kind` (`dump`; 1 while the bucket keeps versions under a 35-day compliance lock, the page `BackupBucketUnprotected` at 0) | on main (OPS-06 M2, the dump job) |
+| `nexgile.dr.restore_seconds` | `dr_restore_seconds` | `kind` (`pitr`; the ticket `DrRestoreOverTarget` above 2 hours) | on main (OPS-06 M3, the weekly drill in staging) |
+| `nexgile.dr.drill` | `dr_drill_last_success_timestamp`, `dr_drill_failures_total` | `kind` (`pitr`; the tickets `DrDrillOverdue` after 8 days, `DrDrillFailed`) | on main (OPS-06 M3, the weekly drill in staging) |
 | `nexgile.capacity.running_runners` | `capacity_running_runners`, `capacity_max_running_runners` | none (the alert: running at 80 percent of the cap for 15 minutes) | on main (OPS-13) |
 | `nexgile.capacity.rejected` | `capacity_rejected_total` | none | on main (OPS-13) |
 | `nexgile.abuse.signals` | `abuse_signals_total` | `rule`, `action` (the alerts: mining pages, the other rules open a ticket) | on main (OPS-13) |
@@ -218,11 +233,26 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 
 ## Pipeline
 
-- **Each environment** (OPS-04 M2): an OpenTelemetry Collector (contrib) per environment with `memory_limiter`, the PII
-  `attributes` processor, masking and `batch`, receiving OTLP from services and runners (`RUNNER_OTLP_ENDPOINT`, which
-  PLT-07 passes to runners as `NEXGILE_RUNNER_OTLP_ENDPOINT`) and scraping platform-api's internal `/metrics`, exporting
-  to the D10 backend. Its configuration is `infra/observability/collector/<env>.yaml`, applied by a job in OPS-03's
-  deploy workflow.
+- **Each environment** (OPS-04 M2): an OpenTelemetry Collector (contrib) per environment,
+  `infra/observability/collector/staging.yaml` and `production.yaml` (the same file but for the environment's name; a
+  test keeps them in step). One pod per node receives OTLP over HTTP on 4318 from platform-api and the runners
+  (`RUNNER_OTLP_ENDPOINT`, which PLT-07 passes to runners as `NEXGILE_RUNNER_OTLP_ENDPOINT`), scrapes the internal
+  `/metrics` of the platform-api and knowledge-extract pods on its node (HTTPS with the internal CA and
+  `PLATFORM_METRICS_TOKEN`), and reads the JSON lines of those pods and the runners from `/var/log/pods`. Before
+  anything leaves: `memory_limiter` (80% of the pod's memory), the environment's resource attributes, the PII
+  `attributes` processor, masking, `transform/runner_ids` (a runner's `nexgile.workspace_id` onto its points) and
+  `batch`; then one exporter to Grafana Cloud's OTLP gateway (D10) with a bounded queue (1,000 batches) and retries
+  that end after 5 minutes. The account's values come from the pod's environment and mounted files, never from the
+  file. The deploy step that applies it comes with the apply script; the staging collector itself waits for the AWS
+  account (#580, section A).
+- **Backend outage** (step 2's "backend unreachable for 10 minutes"): `bun run
+  infra/observability/collector/outage-check.ts` runs staging's configuration against the local stack, with only its
+  cluster ties swapped (`outageCollectorConfig`: OTLP on 127.0.0.1:14318, platform-api's internal listener and log file,
+  a fake Grafana Cloud). It loads platform-api with requests, stops the fake backend for 10 minutes and checks that
+  platform-api's p95 stays within 10% of before, that `otelcol_exporter_send_failed_*` and `_enqueue_failed_*` show
+  the loss, that sending resumes, and that the collector's memory stays bounded. Start the stack with
+  `NEXGILE_OTEL_ENABLED=1 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 PLATFORM_LOG_FORMAT=json bun run
+  cloud:dev` first.
 - **Locally** (M1): the `otel` profile, `bun run cloud:dev --profile=otel`, with `infra/observability/collector/local.yaml`
   ([local-stack.md](local-stack.md#local-telemetry---profileotel-ops-04)).
 
@@ -239,13 +269,48 @@ Prometheus and most backends read it). Every rule has:
 - annotations `title` (the row name of OPS-04's alert tables), `summary`, `description` and `runbook_url`
   (`docs/runbooks/<alert>.md`, with the five sections in [the runbooks' README](../runbooks/README.md));
 - for a rule whose metric's issue is not on `main` yet: labels `enabled: "false"` and `waits_for: <issue>`. The deploy
-  job (M2) leaves those rules out; the issue that adds the metric turns its rule on and adds its runbook.
+  job (M2) leaves those rules out; the issue that adds the metric turns its rule on and adds its runbook;
+- for a rule another system raises (the error tracker, the cloud provider's audit events): `enabled: "false"` and
+  `delivered_by: sentry` or `cloudwatch`. It is written here so the alert tables, the runbooks and the checks have
+  every row in one place; the ruler never loads it;
+- optionally `hours: business`: Alertmanager pages for it only from 09:00 to 21:00 IST (D10's on-call hours) and holds it
+  until then otherwise (BillingEventsFailed).
 
-Checks: `scripts/__tests__/runbook-links.test.ts` (owner, severity, title, runbook file and sections, unique names) and,
-with Docker, `promtool check rules` and the unit tests in `infra/observability/alerts/tests/` (`promtool test rules`).
+Log rules are LogQL in the Loki ruler's format, in `infra/observability/alerts/logs/` (`count_over_time` of a log
+event, by the fields that name who or what); the same labels and annotations, checked by the same checker. They read
+the fields platform-api and the runner write into each JSON line, which the collector's `filelog` receiver parses into
+attributes and Loki keeps as structured metadata (`| event="authz_denied"`).
 
-M1 has the rules of the API availability and latency SLOs, PLT-01's 5xx ticket and the collector's drops; the other rows
-of OPS-04 step 4 come with M2, in the backend's format once D10 is decided.
+Checks: `bun run infra/observability/check-alerts.ts` and `scripts/__tests__/runbook-links.test.ts` (owner, severity,
+title, runbook file and sections, unique names, `delivered_by` and `waits_for`) and, with Docker, `promtool check
+rules` and the unit tests in `infra/observability/alerts/tests/` (`promtool test rules`; every PromQL file has one,
+covering each rule that pages and the ticket rules whose expressions are more than a threshold).
+
+M1 has the rules of the API availability and latency SLOs, PLT-01's 5xx ticket and the collector's drops. M2 adds the
+rest of step 4: the gateway, task, runner and Specs SLOs (`slo-*.yaml`), the "Other alerts" rows
+(`infrastructure.yaml`), every PLT row (`platform.yaml`, `logs/platform-logs.yaml`) and every RUN row (`runners.yaml`),
+each with its runbook in `docs/runbooks/`. Rows that already had a rule from their own issue keep it (for example
+OPS-13's `RunnersNearCapacity`, PLT-18's `sso.yaml`, HND-01's `specs-mcp.yaml`).
+
+### Routing and the drill
+
+`infra/observability/rules.ts` turns the rule files into what a ruler loads: every rule with `enabled: "false"` is left
+out (a group left empty goes too), everything else as it is. `infra/observability/alertmanager/alertmanager.yaml` is the
+routing: `enabled="false"` to nobody (the second lock), `severity="page"` to the paging receiver at once, one
+notification per alert, repeated hourly (with `hours="business"` only from 09:00 to 21:00 IST), `severity="ticket"` to
+the ticket receiver grouped by alert name and owner, and an SLO's page holds back that SLO's ticket.
+`alertmanager/config.ts` fills in the two receivers' addresses (https only, plain http only on a loopback address); in
+staging and production they are the Grafana IRM integrations' (owner-only, #580), read from the deploy's environment.
+
+`bun run infra/observability/drill/drill.ts [--report <file>]` is the local stand-in for a page reaching on-call. With
+Docker it starts Prometheus, Loki's ruler and Alertmanager (pinned images) on loopback ports, loads every rule that is on
+with `for` capped at 30 seconds, scrapes a fake exporter whose series (`drill/scenario.ts`) are one outage that makes
+every page rule true, pushes the log lines that trip the log rules, and waits until each page rule has arrived at the
+drill's page receiver (or, outside 09:00 to 21:00 IST, is held by its business-hours route). It fails on a rule that
+never arrives, an alert at the wrong receiver or a rule that cannot be evaluated, and prints a table of the pages with the
+seconds each took. `infra/observability/__tests__/alert-drill.test.ts` checks its inputs without Docker (every page
+rule is named by the scenario, the routes, the receivers) and, with the Alertmanager image, runs `amtool check-config`
+and `amtool config routes test`.
 
 ## Error tracking
 
@@ -256,4 +321,14 @@ keeps its path), the user as `{ id }` only, and messages, exception values, brea
 logger's redaction. OPS-07 step 7 adds: no query string anywhere (the `Referer` header and a breadcrumb's `url`, `from`
 and `to` are cut before `?` or `#`; a breadcrumb's `query`, `http.query`, `http.fragment` and `query_string` are
 dropped) and no local variables (every stack frame's `vars`, in exceptions and threads). Error events are kept 90 days
-(docs/privacy/data-inventory.md). An event it cannot read is dropped, never sent as it is. Wiring the tracker comes with M2.
+(docs/privacy/data-inventory.md). An event it cannot read is dropped, never sent as it is.
+
+Since M2 platform-api sends them (`src/observability/error-reporter.ts`): every unexpected exception of a request (the
+500 `internal` answers; a 4xx, a busy database or an unavailable key is not one) with its route, request id and the
+person's account id, when `SENTRY_DSN` is set (the `nexgile-platform-api` project's DSN; unset, nothing leaves). It
+posts Sentry's envelope with `fetch`, without an SDK, so nothing is collected that it does not build: at most 100 events
+wait, a full queue drops and logs (`error_report_failed`), a 429 or 503 pauses sending for its `Retry-After`, and a
+request never waits for it. `apps/platform-api/scripts/test-error.ts` sends one test event through the same path, with
+a cookie, an authorization header, a body, a query string and an email address that must not arrive; it runs in a
+platform-api pod (`kubectl exec … -- bun scripts/test-error.ts`) once the Sentry account exists (#580), and its test
+runs it against a fake tracker.

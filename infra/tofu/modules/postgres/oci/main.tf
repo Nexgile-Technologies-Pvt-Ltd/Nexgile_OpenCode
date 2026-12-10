@@ -169,10 +169,22 @@ resource "oci_psql_db_system" "this" {
 
   management_policy {
     maintenance_window_start = "SUN 07:00"
+    # OPS-06: daily backups kept snapshot_retention_days, each copied to
+    # backup_region and kept as long there. OCI copies backups, not
+    # transaction logs, so the region-loss RPO is 24 h (docs/cloud/backups.md).
     backup_policy {
       kind           = "DAILY"
       backup_start   = "06:00"
-      retention_days = var.env == "production" ? 35 : 14
+      retention_days = var.snapshot_retention_days
+
+      dynamic "copy_policy" {
+        for_each = var.backup_region == null ? [] : [var.backup_region]
+        content {
+          compartment_id   = local.compartment
+          regions          = [copy_policy.value]
+          retention_period = var.snapshot_retention_days
+        }
+      }
     }
   }
 

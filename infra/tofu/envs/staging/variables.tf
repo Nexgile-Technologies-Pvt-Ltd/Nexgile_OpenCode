@@ -211,3 +211,27 @@ variable "access" {
   })
   default = { operator_principals = [], support_principals = [] }
 }
+
+variable "backups" {
+  description = "OPS-06 (docs/cloud/backups.md): the backup image cloud-backup by digest (M3 sets it by hand, then OPS-03's pipeline, like api.image), the OTLP collector its jobs report to, and in staging the monthly DR drill's job and workflow role."
+  type = object({
+    image         = optional(string)
+    otlp_endpoint = optional(string)
+    dr_drill      = optional(bool, false)
+  })
+  default = {}
+  # No validation of image here, as for api.image: scheduled-job refuses an
+  # image that is not pinned by digest whenever a job is planned.
+  validation {
+    condition     = var.env == "staging" || !var.backups.dr_drill
+    error_message = "Only staging runs the DR drill workflow; production's drills run from the DR account (#580 A)."
+  }
+  validation {
+    condition     = var.backups.otlp_endpoint == null || can(regex("^https://[^\\s/]+", coalesce(var.backups.otlp_endpoint, "-")))
+    error_message = "backups.otlp_endpoint is the collector's https:// URL."
+  }
+  validation {
+    condition     = var.backups.image == null || var.backups.otlp_endpoint != null
+    error_message = "The backup jobs report to the environment's collector, which the alerts read: set backups.otlp_endpoint with backups.image."
+  }
+}
