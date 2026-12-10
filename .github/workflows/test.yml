@@ -472,7 +472,7 @@ jobs:
             "set ""NEXGILE_E2E_SPACED_USER=$env:SPACED_USER""",
             'set "CI=true"',
             "cd /d ""$env:GITHUB_WORKSPACE""",
-            "call bun run test:e2e -- privacy.e2e.ts -g ""spaced"" --reporter=list > ""$log"" 2>&1",
+            "call bun run test:e2e -- privacy.e2e.ts -g ""user name has a space"" --reporter=list > ""$log"" 2>&1",
             "echo %ERRORLEVEL% > ""$done"""
           ) | Set-Content -Encoding ascii $cmd
 
