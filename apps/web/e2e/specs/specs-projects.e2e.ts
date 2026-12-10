@@ -84,8 +84,9 @@ async function focusDocumentStart(page: Page): Promise<void> {
 
 /**
  * Presses Tab (Shift+Tab with `back`) until `target` has the focus; fails after `max` presses. Returns where the focus
- * was on the way: `header` (the shell's), `tabs` (the project's), `action` (New project, New spec), `list` (a project
- * or spec link), `nav` (another navigation: the breadcrumb), `other`.
+ * was on the way: `skip` (WEB-12's "Skip to main content", the first stop of every shell page), `header` (the shell's),
+ * `tabs` (the project's), `action` (New project, New spec), `list` (a project or spec link), `nav` (another navigation:
+ * the breadcrumb), `other`.
  */
 async function tabTo(page: Page, target: string, options: { back?: boolean; max?: number } = {}): Promise<string[]> {
   const seen: string[] = []
@@ -96,7 +97,8 @@ async function tabTo(page: Page, target: string, options: { back?: boolean; max?
       const active = document.activeElement as HTMLElement | null
       if (!active || active === document.body) return { hit: false, what: 'body' }
       // The project's tabs sit in the page's own <header>; `header` is the shell's, outside <main>
-      const what = active.matches('[data-project-tab]') ? 'tabs'
+      const what = active.matches('[data-skip-link]') ? 'skip'
+        : active.matches('[data-project-tab]') ? 'tabs'
         : active.matches('[data-new-spec], [data-new-project]') ? 'action'
           : active.matches('[data-spec-link], [data-project-link]') ? 'list'
             : active.closest('header') && !active.closest('main') ? 'header'
@@ -131,6 +133,20 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   if (acmeBefore !== null) expect(await acmeDevProjects(), 'Acme Dev\'s projects after the Specs journeys').toBe(acmeBefore)
 })
+
+/**
+ * The settings tabs (`visibleSettingsTabs`): a Commenter and a Viewer read Members and SAG-06's Drift checks; an Admin
+ * also has General, Repositories, Pull requests and SAG-05's Feedback form.
+ */
+const READER_TABS = () => [en('specs.project.settings.members'), en('specs.project.settings.driftChecks')]
+const ADMIN_TABS = () => [
+  en('specs.project.settings.general'),
+  en('specs.project.settings.members'),
+  en('specs.project.settings.repositories'),
+  en('specs.project.settings.pullRequests'),
+  en('specs.project.settings.driftChecks'),
+  en('specs.project.settings.feedbackForm'),
+]
 
 test('New project: "Nexgile Checkout" suggests NC, a taken key is named before Create, and the project opens with its creator as Owner @smoke', async ({ page, browser, specsTeam, consoleGuard }) => {
   consoleGuard.allow(KEY_CHECK)
@@ -250,7 +266,7 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await expect(notFoundHeading(commenter.page)).toBeVisible()
   await commenter.page.goto(specsPaths.settings(team.orgSlug, 'TS', 'members'))
   await expect(memberRow(commenter.page, editor.userId)).toBeVisible()
-  await expect(commenter.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.members')])
+  await expect(commenter.page.locator('[data-settings-tab]')).toHaveText(READER_TABS())
   await expect(commenter.page.locator('select[data-member-role]')).toHaveCount(0)
   await expect(commenter.page.getByRole('button', { name: en('specs.members.remove') })).toHaveCount(0)
   await expect(commenter.page.locator('[data-add-member]')).toHaveCount(0)
@@ -280,7 +296,7 @@ test('settings follow each role: "Invite someone" for an organisation admin and 
   expect(await viewerRole.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
   await expect(memberRow(admin.page, team.owner.userId).locator('select[data-member-role]')).toHaveCount(0)
   // SPC-12 added Pull requests for whoever manages the project or its repositories
-  await expect(admin.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories'), en('specs.project.settings.pullRequests')])
+  await expect(admin.page.locator('[data-settings-tab]')).toHaveText(ADMIN_TABS())
   await expectNoSeriousViolations(admin.page)
 
   // An organisation editor who is the project's Admin manages its members, but has no invite link
@@ -289,10 +305,10 @@ test('settings follow each role: "Invite someone" for an organisation admin and 
   await expect(editor.page.locator('[data-add-member]')).toBeVisible()
   await expect(editor.page.locator('[data-invite-link]')).toHaveCount(0)
 
-  // A Viewer: Members only, read only; Repositories and General are the not-found page
+  // A Viewer: Members and Drift checks, read only; Repositories and General are the not-found page
   await viewer.page.goto(specsPaths.settings(team.orgSlug, 'RL'))
   await expect(viewer.page).toHaveURL(`${stack.web}${specsPaths.settings(team.orgSlug, 'RL', 'members')}`)
-  await expect(viewer.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.members')])
+  await expect(viewer.page.locator('[data-settings-tab]')).toHaveText(READER_TABS())
   await expect(viewer.page.locator('select[data-member-role]')).toHaveCount(0)
   await expect(viewer.page.locator('[data-invite-link]')).toHaveCount(0)
   for (const tab of ['repositories', 'general'] as const) {
@@ -334,7 +350,7 @@ test('the last owner cannot step down: the sentence shows and nothing changes; w
   await expect(memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')).toHaveCount(0)
   await expect(mine).toHaveValue('editor')
   expect(await mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
-  await expect(page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories'), en('specs.project.settings.pullRequests')])
+  await expect(page.locator('[data-settings-tab]')).toHaveText(ADMIN_TABS())
   expect(await members()).toEqual({ [team.owner.userId]: 'editor', [team.people['editor@acme.test']!.userId]: 'owner' })
   const detail = await client.call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'OW' } })
   expect(detail.myRole).toBe('admin')
@@ -690,10 +706,10 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await page.goto(specsPaths.home(team.orgSlug))
   await expect(page.locator('[data-specs-empty="projects"]')).toBeVisible()
 
-  // Home: the header comes first, then the page's own action
+  // Home: the skip link comes first, then the header, then the page's own action
   await focusDocumentStart(page)
   const homeOrder = await tabTo(page, '[data-new-project]')
-  expect(homeOrder[0], 'the first Tab is in the header').toBe('header')
+  expect(homeOrder.slice(0, 2), 'the first Tab is the skip link, the second in the header').toEqual(['skip', 'header'])
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}${specsPaths.newProject(team.orgSlug)}`)
   await tabTo(page, 'input[name="name"]')
@@ -706,7 +722,7 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'KW')}`)
 
-  // The project home with specs: header, tabs, New spec, the list
+  // The project home with specs: the skip link, header, tabs, New spec, the list
   const project = (await projectsOf(page, team.orgId)).find(p => p.key === 'KW')!
   await createSpec(team, project.id, { name: 'First by API', type: 'feature' })
   await createSpec(team, project.id, { name: 'Second by API', type: 'bugfix' })
@@ -715,7 +731,8 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await focusDocumentStart(page)
   const order = await tabTo(page, '[data-spec-link]')
   const first = (what: string) => order.indexOf(what)
-  expect(first('header'), `focus order ${order.join(', ')}`).toBe(0)
+  expect(first('skip'), `focus order ${order.join(', ')}`).toBe(0)
+  expect(first('header')).toBe(1)
   expect(first('tabs')).toBeGreaterThan(first('header'))
   expect(first('action')).toBeGreaterThan(first('tabs'))
   expect(first('list')).toBeGreaterThan(first('action'))

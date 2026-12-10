@@ -5,14 +5,18 @@
  * |------------------------------|-----------------------------------------|-------------------------|
  * | `<PLATFORM_PUBLIC_URL>/mcp`  | the Specs MCP endpoint (HND-01)         | every client            |
  * | `<PLATFORM_PUBLIC_URL>/api`  | the REST API (platform-client calls)    | first-party clients     |
+ * | `<PLATFORM_PUBLIC_URL>/gateway` | the runner gateway (HND-05)          | `nexgile-desktop-cloud` |
  *
  * Identifiers are compared after removing trailing slashes; a fragment is refused. A request without `resource` gets
  * `/mcp` (some clients do not send it), counted by `oauth_resource_defaulted_total`. Rows store the path (`/mcp`), so
  * they do not change with the public URL.
  *
- * Scopes: `specs:read` and `specs:write` (`OAUTH_SCOPES` of src/authz/scopes.ts). A request without `scope` gets both.
+ * Scopes: `specs:read`, `specs:write` and `workspaces:connect` (`OAUTH_SCOPES` of src/authz/scopes.ts). A request
+ * without `scope` gets `specs:read` and `specs:write` (`DEFAULT_OAUTH_SCOPES`). `workspaces:connect` (HND-05: a
+ * gateway token's scope) is given only to a first-party client that names it; another client naming it is refused
+ * with `invalid_scope`. The gateway resource is in the first-party client's row only (migration 0077).
  */
-import { OAUTH_RESOURCE_PATHS, OAUTH_SCOPES, type OAuthClientKind, type OAuthResourcePath, type OAuthScope } from '@nexgile/platform-client'
+import { DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES, type OAuthClientKind, type OAuthResourcePath, type OAuthScope } from '@nexgile/platform-client'
 
 /** The resources a client of each kind may be given (a first-party client's row may list more, HND-05's gateway). */
 export function defaultAllowedResources(kind: OAuthClientKind): OAuthResourcePath[] {
@@ -72,13 +76,20 @@ export function resolveResources(publicUrl: string, requested: readonly string[]
 
 export type ScopeResolution = { ok: true; scopes: OAuthScope[] } | { ok: false; error: 'invalid_scope'; description: string }
 
-/** The `scope` parameter: space-separated known scopes, each once (in registry order); empty or absent gives all of them. */
-export function resolveScopes(scope: string | null | undefined): ScopeResolution {
+/**
+ * The `scope` parameter: space-separated known scopes, each once (in registry order); empty or absent gives
+ * `DEFAULT_OAUTH_SCOPES`. With `clientKind` (an authorization request), a first-party-only scope is refused for any
+ * other kind of client; without it (a refresh that narrows its grant's scopes) every known scope is read.
+ */
+export function resolveScopes(scope: string | null | undefined, clientKind?: OAuthClientKind): ScopeResolution {
   const names = (scope ?? '').split(' ').filter((s) => s.length > 0)
-  if (names.length === 0) return { ok: true, scopes: [...OAUTH_SCOPES] }
+  if (names.length === 0) return { ok: true, scopes: [...DEFAULT_OAUTH_SCOPES] }
   if (names.length > 20) return { ok: false, error: 'invalid_scope', description: 'Too many scopes.' }
   for (const n of names) {
     if (!(OAUTH_SCOPES as readonly string[]).includes(n)) return { ok: false, error: 'invalid_scope', description: `Unknown scope "${n.slice(0, 40)}".` }
+    if (clientKind !== undefined && clientKind !== 'first_party' && (FIRST_PARTY_ONLY_OAUTH_SCOPES as readonly string[]).includes(n)) {
+      return { ok: false, error: 'invalid_scope', description: `Only Nexgile's own apps may ask for "${n}".` }
+    }
   }
   return { ok: true, scopes: OAUTH_SCOPES.filter((s) => names.includes(s)) }
 }

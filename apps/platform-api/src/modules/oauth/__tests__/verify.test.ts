@@ -117,8 +117,19 @@ describe('verifyAccessToken', () => {
   test('null for a resource of another server or one that is not a resource here', async () => {
     const token = newCredential('access')
     const { v } = verifier(good())
-    for (const expected of ['https://other.example/mcp', `${URL_}/gateway`, `${URL_}/mcp#x`, 'mcp', '']) {
+    for (const expected of ['https://other.example/mcp', `${URL_}/workspaces`, `${URL_}/mcp#x`, 'mcp', '']) {
       expect(await v.verifyAccessToken(token, expected)).toBeNull()
+    }
+  })
+
+  test('HND-05: a /gateway token passes only for /gateway, and an /mcp or /api token never passes for /gateway', async () => {
+    const token = newCredential('access')
+    const gateway = verifier(good({ resource: '/gateway', scopes: ['workspaces:connect'] })).v
+    expect(await gateway.verifyAccessToken(token, `${URL_}/gateway`)).toMatchObject({ resource: `${URL_}/gateway`, scopes: ['workspaces:connect'] })
+    expect(await gateway.verifyAccessToken(token, '/mcp')).toBeNull()
+    expect(await gateway.verifyAccessToken(token, '/api')).toBeNull()
+    for (const resource of ['/mcp', '/api'] as const) {
+      expect(await verifier(good({ resource, scopes: ['specs:read'] })).v.check(token, '/gateway')).toEqual({ principal: null, outcome: 'wrong_resource' })
     }
   })
 
@@ -151,7 +162,8 @@ describe('verifyAccessToken', () => {
     expect(expectedPath(URL_, '/mcp')).toBe('/mcp')
     expect(expectedPath(URL_, '/api')).toBe('/api')
     expect(expectedPath(URL_, `${URL_}/api`)).toBe('/api')
-    expect(expectedPath(URL_, '/gateway')).toBeNull()
+    expect(expectedPath(URL_, '/gateway')).toBe('/gateway')
+    expect(expectedPath(URL_, '/workspaces')).toBeNull()
     expect(expectedPath(URL_, 'https://evil.example/mcp')).toBeNull()
   })
 })

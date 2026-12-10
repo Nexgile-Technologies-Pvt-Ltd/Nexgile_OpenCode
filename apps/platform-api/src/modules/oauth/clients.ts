@@ -39,7 +39,7 @@ export const FIRST_PARTY_SEED = {
   id: FIRST_PARTY_CLIENT_ID,
   clientName: 'Nexgile Code desktop app',
   redirectUris: ['http://localhost/oauth/callback', 'http://127.0.0.1/oauth/callback', 'http://localhost/callback', 'http://127.0.0.1/callback'],
-  allowedResources: ['/mcp', '/api'] as OAuthResourcePath[],
+  allowedResources: ['/mcp', '/api', '/gateway'] as OAuthResourcePath[],
 } as const
 
 interface ClientRow {

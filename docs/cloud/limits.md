@@ -88,6 +88,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `oauth.requests.decide` (POST /api/v1/oauth/requests/:requestId/decision) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.requests.get` (GET /api/v1/oauth/requests/:requestId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.resourceMetadataApi` (GET /.well-known/oauth-protected-resource/api) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `oauth.resourceMetadataGateway` (GET /.well-known/oauth-protected-resource/gateway) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.resourceMetadataMcp` (GET /.well-known/oauth-protected-resource/mcp) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.revoke` (POST /api/v1/oauth/revoke) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.serverMetadata` (GET /.well-known/oauth-authorization-server) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |

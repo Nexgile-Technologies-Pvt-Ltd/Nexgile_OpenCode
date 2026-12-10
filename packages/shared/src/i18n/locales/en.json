@@ -11944,6 +11944,7 @@
   "web.oauth.errors.scopeNotRequested": "The app did not ask for that permission. Start the sign-in again from the app.",
   "web.oauth.scope.specsRead": "See the specs and work items you can open",
   "web.oauth.scope.specsWrite": "Change the status of work items, link pull requests, comment and suggest edits, as you",
+  "web.oauth.scope.workspacesConnect": "Open the cloud workspaces you can use, and run chats in them, as you",
   "web.orgs.create.creating": "Creating…",
   "web.orgs.create.description": "An organisation holds your team's agents, repositories and specs.",
   "web.orgs.create.limitReached": "You are in {{max}} organisations, the most one person can have. Leave one to create another.",

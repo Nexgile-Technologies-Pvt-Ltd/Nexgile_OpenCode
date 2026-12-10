@@ -1,6 +1,6 @@
 /** The API token scopes (PLT-14 step 4): registry rules, the export of packages/platform-client, the intersection. */
 import { describe, expect, test } from 'bun:test'
-import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../actions.ts'
 import { POLICY, roleAllows } from '../policy.ts'
 import { actionsOfScopes, isOAuthScope, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
@@ -19,14 +19,26 @@ describe('scope registry', () => {
 
   test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions', () => {
     expect(Object.keys(OAUTH_SCOPE_ACTIONS)).toEqual([...OAUTH_SCOPES])
-    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write'])
+    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect'])
     for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS)) {
       expect(name).toMatch(SCOPE_NAME)
+      if (name === 'workspaces:connect') continue
       expect(isScope(name)).toBe(true)
       expect([...actions] as string[]).toEqual([...SCOPES[name as keyof typeof SCOPES]])
       for (const a of actions) expect([name, a, isAction(a), a.startsWith('specs.')]).toEqual([name, a, true, true])
     }
     expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('specs.workItem.write')
+  })
+
+  test('workspaces:connect (HND-05) is an OAuth-only, first-party-only scope that allows workspace.connect and nothing else', () => {
+    expect(isOAuthScope('workspaces:connect')).toBe(true)
+    expect(isScope('workspaces:connect')).toBe(false)
+    expect(FIRST_PARTY_ONLY_OAUTH_SCOPES).toEqual(['workspaces:connect'])
+    expect(DEFAULT_OAUTH_SCOPES).toEqual(['specs:read', 'specs:write'])
+    expect([...actionsOfScopes(['workspaces:connect'])]).toEqual(['workspace.connect'])
+    expect(scopesCover(['workspaces:connect'], 'workspace.list')).toBe(false)
+    expect(scopesCover(['specs:read', 'specs:write'], 'workspace.connect')).toBe(false)
+    expect((API_TOKEN_SCOPE_NAMES as readonly string[]).includes('workspaces:connect')).toBe(false)
   })
 
   test("each scope's minRole is the lowest role allowed any of its actions that not every role has (else viewer)", () => {
