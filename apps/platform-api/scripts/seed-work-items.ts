@@ -14,7 +14,7 @@
  */
 import { SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
 import { createAuditSink } from '../src/audit/sink.ts'
-import { ConfigError, loadConfig } from '../src/config.ts'
+import { ConfigError, loadConfig, type PlatformConfig } from '../src/config.ts'
 import { connectDatabase } from '../src/database.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { createLogger } from '../src/observability/logger.ts'
@@ -63,6 +63,18 @@ export function parseSeedWorkItemsArgs(argv: readonly string[]): SeedWorkItemsAr
   return { org, projectKey, items, seed }
 }
 
+/**
+ * The script's pools: it writes one statement at a time, so a few connections each are plenty. With the API's 20 per
+ * pool one run held 30 to 40 connections, and two runs at once (the web e2e's board and roadmap tests seed 5,000 items
+ * each, on two workers) next to the running API passed PostgreSQL's 100: "sorry, too many clients already".
+ */
+export const SEED_POOL_MAX = 4
+
+/** `config` with the script's smaller pools. */
+export function seedDatabaseConfig(config: PlatformConfig): PlatformConfig {
+  return { ...config, database: { ...config.database, poolMax: Math.min(config.database.poolMax, SEED_POOL_MAX) } }
+}
+
 /** The environments the script runs in; anything else (staging, production, a typo) is refused. */
 const ALLOWED_ENVS = ['development', 'test']
 
@@ -97,7 +109,7 @@ export async function runSeedWorkItemsScript(argv: readonly string[], options: {
   const logger = createLogger({ env: config.env, version: config.version, level: 'warn', format: 'json', write: (line) => io.err(line.replace(/\n$/, '')) })
   let db
   try {
-    db = await connectDatabase(config)
+    db = await connectDatabase(seedDatabaseConfig(config))
   } catch {
     io.err('seed-work-items.ts: cannot reach the database of DATABASE_URL (see docs/cloud/database.md)')
     return 1

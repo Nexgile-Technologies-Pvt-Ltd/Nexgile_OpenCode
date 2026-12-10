@@ -3,11 +3,14 @@
  * card lands among the others.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { WORK_ITEM_STATUSES, type WorkItemListItem } from '@nexgile/platform-client'
 import {
   BOARD_FOLDED,
   boardColumns,
   boardField,
+  CARD_FIELDS,
   dropIndex,
   dropNeeds,
   fieldChange,
@@ -157,5 +160,16 @@ describe('the card', () => {
     expect(prStateOf(item(1, { pullRequests: [pr(1, null)] }))).toBeNull()
     expect(prStateOf(item(1))).toBeNull()
     expect(keys([item(1)])).toEqual(['NEX-1'])
+  })
+})
+
+describe('the fields a card reads', () => {
+  test('every field BoardCard shows is read for the board (Blocked\'s reason vanished after the move\'s recheck without it)', () => {
+    const source = readFileSync(join(import.meta.dir, '..', 'BoardCard.tsx'), 'utf8')
+    // always in a list item, whatever the fields asked for
+    const always = new Set(['id', 'key', 'number', 'projectId', 'version', 'updatedAt'])
+    const shown = [...new Set([...source.matchAll(/\bitem\.(\w+)/g)].map((m) => m[1]!))].filter((f) => !always.has(f))
+    expect(shown).toContain('blockedReason')
+    expect(shown.filter((f) => !(CARD_FIELDS as readonly string[]).includes(f))).toEqual([])
   })
 })
