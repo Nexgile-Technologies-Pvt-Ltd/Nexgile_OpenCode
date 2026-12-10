@@ -79,3 +79,50 @@ run "long_session_is_refused" {
   }
   expect_failures = [var.max_session_seconds]
 }
+
+run "oracle_clouds_token_exchange_takes_an_identity_domain_and_a_client_id" {
+  command = plan
+  variables {
+    oci_token_exchange = {
+      identity_domain_url = "https://idcs-0123456789abcdef0123456789abcdef.identity.oraclecloud.com:443"
+      client_id           = "0123456789abcdef0123456789abcdef"
+    }
+  }
+  assert {
+    condition     = output.oidc_subject == "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:staging"
+    error_message = "The token exchange changes nothing the contract trusts."
+  }
+}
+
+run "a_token_exchange_domain_outside_oracle_cloud_is_refused" {
+  command = plan
+  variables {
+    oci_token_exchange = {
+      identity_domain_url = "https://idcs-0123456789abcdef.identity.oraclecloud.com.example.net"
+      client_id           = "0123456789abcdef0123456789abcdef"
+    }
+  }
+  expect_failures = [var.oci_token_exchange]
+}
+
+run "a_token_exchange_over_plain_http_is_refused" {
+  command = plan
+  variables {
+    oci_token_exchange = {
+      identity_domain_url = "http://idcs-0123456789abcdef0123456789abcdef.identity.oraclecloud.com"
+      client_id           = "0123456789abcdef0123456789abcdef"
+    }
+  }
+  expect_failures = [var.oci_token_exchange]
+}
+
+run "a_token_exchange_without_a_client_id_is_refused" {
+  command = plan
+  variables {
+    oci_token_exchange = {
+      identity_domain_url = "https://idcs-0123456789abcdef0123456789abcdef.identity.oraclecloud.com"
+      client_id           = ""
+    }
+  }
+  expect_failures = [var.oci_token_exchange]
+}

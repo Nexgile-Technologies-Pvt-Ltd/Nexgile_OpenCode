@@ -66,3 +66,20 @@ variable "oci" {
     error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
   }
 }
+
+variable "oci_token_exchange" {
+  description = "Oracle Cloud only: the identity domain that exchanges a job's GitHub token for an OCI session token (identity_domain_url, https://idcs-<id>.identity.oraclecloud.com), and the client id of that domain's confidential application, the one client allowed to call the exchange. A person creates the application and stores its id and secret in the GitHub environments <env> and <env>-launch-status; OpenTofu never creates it, so its secret never reaches state (#416). Null on the other clouds, which ignore it."
+  type = object({
+    identity_domain_url = string
+    client_id           = string
+  })
+  default = null
+  validation {
+    condition = var.oci_token_exchange == null || try(
+      can(regex("^https://idcs-[a-z0-9]+\\.identity\\.oraclecloud\\.com(:443)?$", var.oci_token_exchange.identity_domain_url)) &&
+      can(regex("^[A-Za-z0-9_-]{8,128}$", var.oci_token_exchange.client_id)),
+      false
+    )
+    error_message = "oci_token_exchange must be null, or set identity_domain_url to the identity domain's URL (https://idcs-<id>.identity.oraclecloud.com, optionally with :443) and client_id to its confidential application's client id (8 to 128 letters, digits, - or _)."
+  }
+}
