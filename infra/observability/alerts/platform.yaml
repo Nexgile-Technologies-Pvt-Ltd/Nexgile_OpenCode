@@ -1,0 +1,256 @@
+# Alerts as code (OPS-04 step 4, "Alerts the platform issues define"): the rows of PLT-01 to PLT-17 with the metric and
+# threshold each issue gives. Prometheus rule format; checked like every file here. Rows these files hold elsewhere:
+# PLT-01's API 5xx (`ApiServerErrors`, slo-api.yaml), PLT-02's pool waiting (`DatabasePoolWaiting`) and dead jobs
+# (infrastructure.yaml), PLT-07's crash loop (slo-runners.yaml), PLT-08's (slo-gateway.yaml), PLT-18's (sso.yaml). The
+# rows that count log lines per person, organisation or token (PLT-04, PLT-06, PLT-10, PLT-14, PLT-17) are log rules in
+# logs/platform.yaml, because metric labels never carry those ids. PLT-01's API latency, PLT-07's runner start time and
+# PLT-08's wake time have no second rule: the stricter SLO alerts cover them.
+
+groups:
+  - name: platform-health
+    rules:
+      # PLT-01, PLT-02, PLT-17: one instance's /readyz (its database and object storage checks included) answering 503
+      # and never 200 for 5 minutes. All instances down is the synthetic check's page.
+      - alert: PlatformNotReady
+        expr: |
+          (sum by (instance) (rate(http_requests_total{job="nexgile-platform-api",route="health.ready",status="503"}[2m])) > 0)
+          unless (sum by (instance) (rate(http_requests_total{job="nexgile-platform-api",route="health.ready",status="200"}[2m])) > 0)
+        for: 5m
+        labels: { severity: ticket, owner: PLT-01, service: nexgile-platform-api }
+        annotations:
+          title: Readiness
+          summary: 'The platform-api instance {{ $labels.instance }} has answered /readyz with 503 for 5 minutes.'
+          description: Its database or object storage check fails; the load balancer sends it no traffic.
+          runbook_url: docs/runbooks/platform-tickets.md#readiness
+      # PLT-02's job queue depth
+      - alert: JobsQueueDeep
+        expr: max by (kind) (jobs_queue_depth{job="nexgile-platform-api"}) > 1000
+        for: 15m
+        labels: { severity: ticket, owner: PLT-02, service: nexgile-platform-api }
+        annotations:
+          title: Job queue depth
+          summary: 'More than 1,000 {{ $labels.kind }} jobs have waited for 15 minutes.'
+          description: '{{ $value | humanize }} jobs are queued.'
+          runbook_url: docs/runbooks/platform-tickets.md#job-queue-depth
+
+  - name: platform-git
+    rules:
+      # PLT-05: more than 10 webhook deliveries a minute with a missing or wrong signature
+      - alert: GitHubWebhookSignatures
+        expr: sum(rate(github_webhooks_total{job="nexgile-platform-api",outcome="signature_invalid"}[5m])) * 60 > 10
+        for: 5m
+        labels: { severity: ticket, owner: PLT-05, service: nexgile-platform-api }
+        annotations:
+          title: GitHub webhook signatures
+          summary: More than 10 GitHub webhook deliveries a minute have had an invalid signature for 5 minutes.
+          description: '{{ $value | humanize }} invalid signatures a minute.'
+          runbook_url: docs/runbooks/platform-tickets.md#github-webhook-signatures
+      # PLT-05: an installation under 10% of its hourly limit (5,000 requests for an installation token)
+      - alert: GitHubRateLimitLow
+        expr: min by (installation) (github_rate_limit_remaining{job="nexgile-platform-api"}) < 500
+        labels: { severity: ticket, owner: PLT-05, service: nexgile-platform-api }
+        annotations:
+          title: GitHub rate limit
+          summary: A GitHub installation has less than 10% of its hourly API limit left.
+          description: '{{ $value | humanize }} requests remain until GitHub resets the window.'
+          runbook_url: docs/runbooks/platform-tickets.md#github-rate-limit
+      # PLT-06 (P2): GitLab and generic connections whose token went invalid grew by more than 10 in a day
+      - alert: GitInvalidConnections
+        expr: |
+          sum(git_connections{job="nexgile-platform-api",state="invalid"})
+            - (sum(git_connections{job="nexgile-platform-api",state="invalid"} offset 1d) or vector(0)) > 10
+        labels: { severity: ticket, owner: PLT-06, service: nexgile-platform-api }
+        annotations:
+          title: Invalid Git connections
+          summary: More than 10 Git connections became invalid in a day.
+          description: '{{ $value | humanize }} more connections are invalid than a day ago.'
+          runbook_url: docs/runbooks/platform-tickets.md#invalid-git-connections
+
+  - name: platform-keys-and-audit
+    rules:
+      # PLT-09
+      - alert: SecretDecryptionFailures
+        expr: sum(increase(secrets_decrypt_total{job="nexgile-platform-api",outcome="failure"}[5m])) > 0
+        labels: { severity: page, owner: PLT-09, service: nexgile-platform-api }
+        annotations:
+          title: Secret decryption
+          summary: platform-api failed to decrypt an organisation secret or key.
+          description: 'Decryptions that failed in the last 5 minutes: {{ $value | humanize }}.'
+          runbook_url: docs/runbooks/secret-decryption.md
+      - alert: KeyRotationOverdue
+        expr: time() - max(keys_rotation_last_success_timestamp{job="nexgile-platform-api",kind="signing"}) > 35 * 86400
+        labels: { severity: ticket, owner: PLT-09, service: nexgile-platform-api }
+        annotations:
+          title: Key rotation
+          summary: The newest signing key is more than 35 days old; the daily rotation has not succeeded.
+          description: 'The newest key is {{ $value | humanizeDuration }} old.'
+          runbook_url: docs/runbooks/platform-tickets.md#key-rotation
+      # PLT-10: the weekly verification found a broken chain (the log line is logs/platform.yaml's AuditChainBrokenLine)
+      - alert: AuditChainBroken
+        expr: sum(increase(audit_chain_verify_failures_total{job="nexgile-platform-api"}[1h])) > 0
+        labels: { severity: page, owner: PLT-10, service: nexgile-platform-api }
+        annotations:
+          title: Audit chain
+          summary: The audit chain verification found a row whose hash does not match.
+          description: Start OPS-05's security-incident runbook (step 7).
+          runbook_url: docs/runbooks/audit-chain.md
+      - alert: AuditSealLag
+        expr: histogram_quantile(0.99, sum by (le) (rate(audit_seal_lag_seconds_bucket{job="nexgile-platform-api"}[10m]))) > 60
+        for: 10m
+        labels: { severity: ticket, owner: PLT-10, service: nexgile-platform-api }
+        annotations:
+          title: Audit sealing
+          summary: The p99 time to seal new audit rows has been over 60 s for 10 minutes.
+          description: 'p99 is {{ $value | humanizeDuration }}.'
+          runbook_url: docs/runbooks/audit-chain.md#audit-sealing
+      - alert: AuditUnsealedRows
+        expr: max(audit_unsealed_rows{job="nexgile-platform-api"}) > 100000
+        labels: { severity: page, owner: PLT-10, service: nexgile-platform-api }
+        annotations:
+          title: Audit sealing
+          summary: More than 100,000 audit rows wait to be sealed; the audit.seal job is not keeping up or not running.
+          description: '{{ $value | humanize }} unsealed rows.'
+          runbook_url: docs/runbooks/audit-chain.md
+      - alert: AuditDetailsInvalid
+        expr: sum by (action) (increase(audit_details_invalid_total{job="nexgile-platform-api"}[15m])) > 0
+        labels: { severity: ticket, owner: PLT-10, service: nexgile-platform-api }
+        annotations:
+          title: Audit details
+          summary: 'Audit rows of {{ $labels.action }} had details outside the catalogue.'
+          description: The team that owns the action fixes its details; the row was written with them cleaned.
+          runbook_url: docs/runbooks/platform-tickets.md#audit-details
+
+  - name: platform-usage-and-billing
+    rules:
+      # PLT-11: the newest closed hour usage.runner_seconds counted starts more than 2 hours before the hour it should be
+      # (at 10:20 the newest closed hour is 09:00; 2 hours behind is before 07:00, so more than 3 h 20 min ago)
+      - alert: UsageRecordingBehind
+        expr: time() - max(usage_runner_seconds_last_hour_timestamp{job="nexgile-platform-api"}) > 3 * 3600 + 1200
+        labels: { severity: ticket, owner: PLT-11, service: nexgile-platform-api }
+        annotations:
+          title: Usage recording
+          summary: Runner usage has not been counted for more than 2 hours.
+          description: 'The newest counted hour started {{ $value | humanizeDuration }} ago.'
+          runbook_url: docs/runbooks/platform-tickets.md#usage-recording
+      - alert: UsageRollupDrift
+        expr: |
+          sum(increase(usage_rollup_drift_total{job="nexgile-platform-api"}[1d])) > 0
+          and sum(increase(usage_rollup_drift_total{job="nexgile-platform-api"}[1d] offset 1d)) > 0
+        labels: { severity: ticket, owner: PLT-11, service: nexgile-platform-api }
+        annotations:
+          title: Usage drift
+          summary: usage.reconcile corrected daily usage rows on two days in a row.
+          description: 'Rows corrected in the last day: {{ $value | humanize }}.'
+          runbook_url: docs/runbooks/platform-tickets.md#usage-drift
+      - alert: QuotaStopsHigh
+        expr: sum(increase(quota_stops_total{job="nexgile-platform-api"}[1h])) > 5
+        labels: { severity: page, owner: PLT-11, service: nexgile-platform-api }
+        annotations:
+          title: Quota stops
+          summary: More than 5 workspaces were stopped for a plan limit in an hour, across all organisations.
+          description: 'First action: PLATFORM_QUOTA_STOPS=off. {{ $value | humanize }} stops in the last hour.'
+          runbook_url: docs/runbooks/quota-stops.md
+      # PLT-16 (P1): any billing event that could not be applied; it pages only in business hours (Alertmanager's
+      # `hours: business` route)
+      - alert: BillingEventsFailed
+        expr: sum(increase(billing_events_failed_total{job="nexgile-platform-api"}[15m])) > 0
+        labels: { severity: page, owner: PLT-16, service: nexgile-platform-api, hours: business }
+        annotations:
+          title: Billing events
+          summary: A billing event from the provider could not be applied.
+          description: 'Failed in the last 15 minutes: {{ $value | humanize }}; the billing_event_failed lines say why.'
+          runbook_url: docs/runbooks/billing-events.md
+      - alert: BillingWebhooksRejected
+        expr: sum(increase(billing_webhooks_total{job="nexgile-platform-api",result="rejected"}[10m])) > 20
+        labels: { severity: ticket, owner: PLT-16, service: nexgile-platform-api }
+        annotations:
+          title: Billing webhooks
+          summary: More than 20 billing webhook deliveries were rejected in 10 minutes.
+          description: '{{ $value | humanize }} rejected.'
+          runbook_url: docs/runbooks/billing-events.md#billing-webhooks
+      - alert: BillingUsageReportFailures
+        expr: sum(increase(billing_usage_report_failures_total{job="nexgile-platform-api"}[1d])) > 0
+        labels: { severity: ticket, owner: PLT-16, service: nexgile-platform-api }
+        annotations:
+          title: Usage reports
+          summary: The billing provider refused a day of metered usage after the last attempt.
+          description: 'Days refused in the last day: {{ $value | humanize }}.'
+          runbook_url: docs/runbooks/billing-events.md#usage-reports
+
+  - name: platform-email
+    rules:
+      # PLT-12
+      - alert: EmailOutboxBacklog
+        expr: max(email_outbox_pending{job="nexgile-platform-api"}) > 1000
+        for: 15m
+        labels: { severity: page, owner: PLT-12, service: nexgile-platform-api }
+        annotations:
+          title: Email outbox
+          summary: More than 1,000 emails have waited in the outbox for 15 minutes.
+          description: '{{ $value | humanize }} emails are pending.'
+          runbook_url: docs/runbooks/email-outbox.md
+      - alert: EmailSendFailures
+        expr: |
+          sum(increase(emails_sent_total{job="nexgile-platform-api",result="failed"}[30m]))
+            / sum(increase(emails_sent_total{job="nexgile-platform-api"}[30m])) > 0.05
+        labels: { severity: ticket, owner: PLT-12, service: nexgile-platform-api }
+        annotations:
+          title: Email failures
+          summary: More than 5% of email sends failed over 30 minutes.
+          description: '{{ $value | humanizePercentage }} of sends failed.'
+          runbook_url: docs/runbooks/email-outbox.md#email-failures
+      - alert: EmailComplaints
+        expr: |
+          sum(increase(email_suppressed_total{job="nexgile-platform-api",reason="complaint"}[1d]))
+            / sum(increase(emails_sent_total{job="nexgile-platform-api",result="sent"}[1d])) > 0.001
+        labels: { severity: ticket, owner: PLT-12, service: nexgile-platform-api }
+        annotations:
+          title: Email complaints
+          summary: Spam complaints were more than 0.1% of the emails sent in a day.
+          description: '{{ $value | humanizePercentage }} of sends led to a complaint.'
+          runbook_url: docs/runbooks/email-outbox.md#email-complaints
+
+  - name: platform-api-tokens
+    rules:
+      # PLT-14 (P1): bearer tokens nobody issued, at a rate that looks like guessing
+      - alert: ApiTokenGuessing
+        expr: sum(increase(api_token_auth_failures_total{job="nexgile-platform-api",reason="unknown"}[5m])) > 300
+        labels: { severity: page, owner: PLT-14, service: nexgile-platform-api }
+        annotations:
+          title: API token guessing
+          summary: More than 300 requests in 5 minutes carried an API token nobody issued.
+          description: '{{ $value | humanize }} unknown tokens in 5 minutes.'
+          runbook_url: docs/runbooks/api-token-guessing.md
+
+  - name: platform-runner-routes
+    rules:
+      # PLT-15
+      - alert: RunnerRegistrationFailures
+        expr: sum(increase(runner_register_total{job="nexgile-platform-api",outcome!="ok"}[10m])) > 5
+        labels: { severity: ticket, owner: PLT-15, service: nexgile-platform-api }
+        annotations:
+          title: Runner registration
+          summary: More than 5 runner registrations were refused in 10 minutes.
+          description: '{{ $value | humanize }} refused; runner_register_total by outcome says why.'
+          runbook_url: docs/runbooks/platform-tickets.md#runner-registration
+      - alert: RunnerEventsRejected
+        expr: |
+          sum(rate(runner_events_rejected_total{job="nexgile-platform-api"}[30m]))
+            / (sum(rate(runner_events_total{job="nexgile-platform-api"}[30m])) + sum(rate(runner_events_rejected_total{job="nexgile-platform-api"}[30m]))) > 0.01
+        labels: { severity: ticket, owner: PLT-15, service: nexgile-platform-api }
+        annotations:
+          title: Runner events rejected
+          summary: More than 1% of the events runners sent were rejected over 30 minutes.
+          description: '{{ $value | humanizePercentage }} rejected.'
+          runbook_url: docs/runbooks/platform-tickets.md#runner-events-rejected
+      - alert: RunnerPlatformCallTimeouts
+        expr: |
+          sum by (service) (rate(runner_platform_calls_total{job="nexgile-platform-api",outcome="timeout"}[15m]))
+            / sum by (service) (rate(runner_platform_calls_total{job="nexgile-platform-api"}[15m])) > 0.05
+        # no fixed `service` label here: the series' own `service` names the calling platform service
+        labels: { severity: ticket, owner: PLT-15 }
+        annotations:
+          title: Platform calls to runners
+          summary: 'More than 5% of {{ $labels.service }}''s calls to runners timed out over 15 minutes.'
+          description: '{{ $value | humanizePercentage }} timed out.'
+          runbook_url: docs/runbooks/platform-tickets.md#platform-calls-to-runners

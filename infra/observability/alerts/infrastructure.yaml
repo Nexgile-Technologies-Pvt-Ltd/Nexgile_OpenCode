@@ -1,0 +1,185 @@
+# Alerts as code (OPS-04 step 4): the "Other alerts" rows that are not an SLO's (the database, dead jobs, object storage,
+# sign-in, refused runner credentials, deploys and drift, the break-glass role, CSP reports). Prometheus rule format;
+# checked like every file here. The runner capacity row is OPS-13's `RunnersNearCapacity` (capacity.yaml, 80% for 15
+# minutes, stricter than the row's 85%); the collector's drops are `CollectorDroppingData` (slo-api.yaml); the TLS and
+# synthetic rows are in synthetics.yaml; the SSO certificate row is PLT-18's `SsoCertificateExpiring` (sso.yaml).
+#
+# The database server's numbers (`db_server_*`) are sampled by every api instance every 30 s (OPS-04,
+# apps/platform-api/src/database.ts), so every rule takes `max()` across instances. CPU is not visible from SQL: it
+# comes from the managed database's own metrics once OPS-02's account exports them.
+#
+# Rules marked `delivered_by` are alerts another system raises (the error tracker, the cloud provider's audit log): they
+# are written here, turned off, so the tables, the runbooks and the checks have them in one place; the deploy job never
+# loads them into the ruler.
+
+groups:
+  - name: database
+    rules:
+      - alert: DatabaseStorageHigh
+        expr: |
+          max(db_server_database_size_bytes{job="nexgile-platform-api"})
+            / max(db_server_storage_limit_bytes{job="nexgile-platform-api"} > 0) > 0.8
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, service: postgresql }
+        annotations:
+          title: Database storage
+          summary: The platform database uses more than 80% of the server's storage.
+          description: '{{ $value | humanizePercentage }} of DATABASE_STORAGE_LIMIT_BYTES is used.'
+          runbook_url: docs/runbooks/database.md
+      - alert: DatabaseStorageCritical
+        expr: |
+          max(db_server_database_size_bytes{job="nexgile-platform-api"})
+            / max(db_server_storage_limit_bytes{job="nexgile-platform-api"} > 0) > 0.9
+        for: 5m
+        labels: { severity: page, owner: OPS-04, service: postgresql }
+        annotations:
+          title: Database storage
+          summary: The platform database uses more than 90% of the server's storage; writes stop when it is full.
+          description: '{{ $value | humanizePercentage }} of DATABASE_STORAGE_LIMIT_BYTES is used.'
+          runbook_url: docs/runbooks/database.md
+      - alert: DatabaseConnectionsHigh
+        expr: |
+          max(db_server_connections{job="nexgile-platform-api"})
+            > 0.8 * max(db_server_max_connections{job="nexgile-platform-api"})
+        for: 10m
+        labels: { severity: ticket, owner: OPS-04, service: postgresql }
+        annotations:
+          title: Database connections
+          summary: The database server has held more than 80% of its max_connections for 10 minutes.
+          description: '{{ $value | humanize }} client connections are open.'
+          runbook_url: docs/runbooks/database.md#database-connections
+      # A failover (or any restart) gives the server a new start time; an instance that reaches a standby in recovery
+      # cannot write. Either pages at once and stays firing for the 10 minutes of the window.
+      - alert: DatabaseFailover
+        expr: |
+          max(changes(db_server_start_time_seconds{job="nexgile-platform-api"}[10m])) > 0
+          or max(db_server_in_recovery{job="nexgile-platform-api"}) > 0
+        labels: { severity: page, owner: OPS-04, service: postgresql }
+        annotations:
+          title: Database failover
+          summary: The database server restarted or failed over in the last 10 minutes, or platform-api reaches a standby.
+          description: Check that writes work and that every instance reconnected.
+          runbook_url: docs/runbooks/database.md
+      # CPU comes from the managed database's metrics (CloudWatch's CPUUtilization through the backend's AWS
+      # integration, Proposed name below), which OPS-02's account setup exports.
+      - alert: DatabaseCpuHigh
+        expr: max(aws_rds_cpuutilization_average{dimension_DBInstanceIdentifier=~"nexgile-.*"}) > 85
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, service: postgresql, enabled: "false", waits_for: OPS-02 }
+        annotations:
+          title: Database CPU
+          summary: The database server's CPU has been above 85% for 15 minutes.
+          description: 'CPU is at {{ $value | humanize }}%.'
+          runbook_url: docs/runbooks/database.md#database-cpu
+      # PLT-02's "Database pool waiting"
+      - alert: DatabasePoolWaiting
+        expr: max(db_pool_waiting{job="nexgile-platform-api"}) > 0
+        for: 5m
+        labels: { severity: page, owner: PLT-02, service: nexgile-platform-api }
+        annotations:
+          title: Database pool waiting
+          summary: Transactions have waited for a free database connection for 5 minutes.
+          description: '{{ $value | humanize }} transactions are waiting on the busiest instance.'
+          runbook_url: docs/runbooks/database.md
+
+  - name: jobs
+    rules:
+      - alert: JobsDead
+        expr: sum by (kind) (increase(jobs_dead_total{job="nexgile-platform-api",kind!~"privacy\\..*"}[15m])) > 0
+        labels: { severity: ticket, owner: PLT-02, service: nexgile-platform-api }
+        annotations:
+          title: Dead jobs
+          summary: 'Jobs of kind {{ $labels.kind }} ran out of attempts and are dead.'
+          description: 'Jobs of kind {{ $labels.kind }} that died in the last 15 minutes: {{ $value | humanize }}.'
+          runbook_url: docs/runbooks/jobs-dead.md
+      # OPS-07's deletion and export jobs: a person's request is late when one dies
+      - alert: JobsDeadPrivacy
+        expr: sum by (kind) (increase(jobs_dead_total{job="nexgile-platform-api",kind=~"privacy\\..*"}[15m])) > 0
+        labels: { severity: page, owner: PLT-02, service: nexgile-platform-api }
+        annotations:
+          title: Dead jobs
+          summary: 'A privacy job ({{ $labels.kind }}) ran out of attempts and is dead: a deletion or export is late.'
+          description: 'Jobs of kind {{ $labels.kind }} that died in the last 15 minutes: {{ $value | humanize }}.'
+          runbook_url: docs/runbooks/jobs-dead.md
+
+  - name: platform-dependencies
+    rules:
+      # PLT-17's object storage errors (the row of the first table)
+      - alert: ObjectStorageErrors
+        expr: |
+          sum(rate(storage_errors_total{job="nexgile-platform-api"}[10m]))
+            / sum(rate(storage_operation_seconds_count{job="nexgile-platform-api"}[10m])) > 0.01
+        for: 10m
+        labels: { severity: page, owner: PLT-17, service: nexgile-platform-api }
+        annotations:
+          title: Object storage errors
+          summary: More than 1% of object storage operations have failed for 10 minutes.
+          description: '{{ $value | humanizePercentage }} of operations failed.'
+          runbook_url: docs/runbooks/object-storage-errors.md
+      # PLT-03's sign-in failures, with at least 20 sign-ins in the window so two failed attempts at night do not page
+      - alert: SignInFailuresHigh
+        expr: |
+          sum(rate(auth_sign_in_total{job="nexgile-platform-api",outcome!="succeeded"}[15m]))
+            / sum(rate(auth_sign_in_total{job="nexgile-platform-api"}[15m])) > 0.2
+          and sum(increase(auth_sign_in_total{job="nexgile-platform-api"}[15m])) >= 20
+        for: 15m
+        labels: { severity: page, owner: PLT-03, service: nexgile-platform-api }
+        annotations:
+          title: Sign-in failures
+          summary: More than 20% of sign-ins have failed for 15 minutes.
+          description: '{{ $value | humanizePercentage }} of sign-ins did not succeed.'
+          runbook_url: docs/runbooks/sign-in-failures.md
+      # PLT-15's refused runner credentials
+      - alert: RunnerCredentialsRefused
+        expr: sum(increase(runner_credentials_refused_total{job="nexgile-platform-api"}[10m])) > 0
+        labels: { severity: ticket, owner: PLT-15, service: nexgile-platform-api }
+        annotations:
+          title: Refused runner credentials
+          summary: The runner routes refused a runner's credential in the last 10 minutes.
+          description: 'Refusals in the last 10 minutes: {{ $value | humanize }}; the reason in the runner routes'' lines says which check.'
+          runbook_url: docs/runbooks/platform-tickets.md#refused-runner-credentials
+
+  - name: delivery
+    rules:
+      # OPS-03's deploy and nightly jobs report their result as `nexgile_ci_job_runs_total{job_name,conclusion}` (Proposed,
+      # pushed by the workflow step OPS-03 adds); until then the workflows' own failure emails are the signal.
+      - alert: DeployFailed
+        expr: sum by (job_name) (increase(nexgile_ci_job_runs_total{job_name=~"deploy-(staging|production)",conclusion="failure"}[1h])) > 0
+        labels: { severity: ticket, owner: OPS-03, service: ci, enabled: "false", waits_for: OPS-03 }
+        annotations:
+          title: Deploy failed
+          summary: 'The OPS-03 job {{ $labels.job_name }} failed.'
+          description: Open the workflow run; the deploy did not reach its environment.
+          runbook_url: docs/runbooks/platform-tickets.md#deploy-failed
+      - alert: DriftOrCleanupFailed
+        expr: |
+          sum by (job_name) (increase(nexgile_ci_job_runs_total{job_name=~"drift|staging-cleanup",conclusion=~"failure|drift"}[1d])) > 0
+        labels: { severity: ticket, owner: OPS-03, service: ci, enabled: "false", waits_for: OPS-03 }
+        annotations:
+          title: Drift or staging clean-up
+          summary: 'OPS-03''s {{ $labels.job_name }} job found drift or failed.'
+          description: Open the workflow run; the infrastructure differs from infra/tofu, or staging kept what it should have removed.
+          runbook_url: docs/runbooks/platform-tickets.md#drift-or-staging-clean-up
+
+  - name: delivered-elsewhere
+    rules:
+      # OPS-02 step 8: the cloud provider's audit log (CloudTrail) shows the break-glass role assumed in any account; an
+      # EventBridge rule sends it to the paging service with the person's name. Written here so the row has its rule.
+      - alert: BreakGlassRoleUsed
+        expr: sum(increase(aws_events_break_glass_assumed_total[5m])) > 0
+        labels: { severity: page, owner: OPS-02, service: aws, enabled: "false", waits_for: OPS-02, delivered_by: cloudwatch }
+        annotations:
+          title: Break-glass role used
+          summary: Someone assumed the break-glass role; the page names the person.
+          description: Confirm the use with that person; unexplained use starts the security-incident runbook.
+          runbook_url: docs/runbooks/break-glass.md
+      # WEB-10 step 10: the error tracker's alert on a new `csp_violation` group (by `directive` and `blocked_origin`) for a
+      # release within 24 hours of its deploy; infra/observability/sentry/alerts.yaml is the tracker's rule.
+      - alert: CspViolationNewGroup
+        expr: vector(0) > 0
+        labels: { severity: ticket, owner: WEB-10, service: nexgile-web, enabled: "false", delivered_by: sentry }
+        annotations:
+          title: CSP violations
+          summary: A new kind of Content-Security-Policy violation appeared in the web app within a day of a deploy.
+          description: The error tracker's issue names the directive and the blocked origin.
+          runbook_url: docs/runbooks/platform-tickets.md#csp-violations

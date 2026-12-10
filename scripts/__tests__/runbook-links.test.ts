@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { alertFiles, checkAlerts, headingAnchor, readAlertFile, RUNBOOK_SECTIONS, runbookProblems } from '../../infra/observability/check-alerts.ts'
+import { alertFiles, checkAlerts, headingAnchor, promRuleFiles, readAlertFile, RUNBOOK_SECTIONS, runbookProblems } from '../../infra/observability/check-alerts.ts'
 import { readRunbooks } from '../runbooks/runbooks.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -111,6 +111,21 @@ describe('the checker, on fixtures', () => {
     ])
   })
 
+  test('an alert another system raises (delivered_by) is turned off; waits_for is then optional, and must be an issue id', () => {
+    const path = write('elsewhere.yaml', [
+      rule('Tracker', { labels: { enabled: 'false', delivered_by: 'sentry' }, annotations: { runbook_url: 'docs/runbooks/not-yet.md' } }),
+      rule('CloudWaits', { labels: { enabled: 'false', delivered_by: 'cloudwatch', waits_for: 'OPS-02' } }),
+      rule('Loaded', { labels: { delivered_by: 'sentry' } }),
+      rule('Pager', { labels: { enabled: 'false', delivered_by: 'pagerduty' } }),
+      rule('BadWaits', { labels: { enabled: 'false', waits_for: 'soon' } }),
+    ])
+    expect(problemsOf(path)).toEqual([
+      'Loaded: delivered_by another system but not turned off (the ruler would load it)',
+      'Pager: delivered_by is "pagerduty" (sentry or cloudwatch)',
+      'BadWaits: waits_for "soon" is not an issue id such as PLT-01',
+    ])
+  })
+
   test('a name used twice, across files', () => {
     const a = write('dup-a.yaml', [rule('Twice')])
     const b = write('dup-b.yaml', [rule('Twice')])
@@ -145,7 +160,8 @@ describe.if(promtool)('promtool (from the otel profile image)', () => {
     spawnSync('docker', ['run', '--rm', '-v', `${join(ROOT, 'infra', 'observability', 'alerts')}:/alerts:ro`, '-w', '/alerts/tests', '--entrypoint', '/otel-lgtm/prometheus/promtool', imageOf(), ...args], { encoding: 'utf8', timeout: 120_000 })
 
   test('check rules: every file is valid', () => {
-    const r = run(['check', 'rules', ...alertFiles(ROOT).map((f) => `/alerts/${f.split('/').pop()}`)])
+    // the PromQL files only: the log rules (alerts/logs/) are LogQL, which the alert drill checks against Loki
+    const r = run(['check', 'rules', ...promRuleFiles(ROOT).map((f) => `/alerts/${f.split('/').pop()}`)])
     expect([r.status, r.stdout.includes('SUCCESS'), r.stderr.trim()]).toEqual([0, true, ''])
   }, 130_000)
 

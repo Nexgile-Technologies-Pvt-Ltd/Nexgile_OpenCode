@@ -37,6 +37,8 @@ export interface Upstream {
 export interface UpstreamOptions {
   /** The CA text for `wss://` (RUNNER_TLS_CA_FILE), or null for the system's roots. */
   tlsCa: string | null
+  /** OPS-04: the W3C `traceparent` header the upgrade sends, so the runner continues the connection's trace. */
+  traceparent?: string
   /** The whole time to open, retries included. */
   timeoutMs: number
   /** True while the runner instance is warming up: a connection closed before it opened is tried again. */
@@ -64,9 +66,12 @@ export function tlsCaReader(file: string | null): () => string | null {
 function openOnce(url: string, o: UpstreamOptions, deadline: number): Promise<Upstream> {
   return new Promise<Upstream>((resolve, reject) => {
     const secure = url.startsWith('wss://')
-    // Bun's WebSocket takes TLS options as a second argument (not in the DOM type).
-    const init = secure ? { tls: { ...(o.tlsCa !== null ? { ca: o.tlsCa } : {}), rejectUnauthorized: true } } : undefined
-    const socket = init ? new (WebSocket as unknown as new (u: string, options: unknown) => WebSocket)(url, init) : new WebSocket(url)
+    // Bun's WebSocket takes TLS options and headers as a second argument (not in the DOM type).
+    const init = {
+      ...(secure ? { tls: { ...(o.tlsCa !== null ? { ca: o.tlsCa } : {}), rejectUnauthorized: true } } : {}),
+      ...(o.traceparent ? { headers: { traceparent: o.traceparent } } : {}),
+    }
+    const socket = Object.keys(init).length > 0 ? new (WebSocket as unknown as new (u: string, options: unknown) => WebSocket)(url, init) : new WebSocket(url)
     // Bun's own binary type: messages arrive as Buffer
     ;(socket as unknown as { binaryType: string }).binaryType = 'nodebuffer'
     let opened = false

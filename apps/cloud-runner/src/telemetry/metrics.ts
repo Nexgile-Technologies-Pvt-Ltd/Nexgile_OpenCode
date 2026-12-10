@@ -59,7 +59,13 @@ export const METRICS = {
   runner_rpc_duration_seconds: { kind: 'histogram', help: 'RPC request duration, from arrival to the answer.', unit: 's', labels: { channel_group: 'code' }, buckets: RPC_SECONDS },
   runner_ws_clients: { kind: 'gauge', help: 'Open client connections.', unit: '{connection}' },
   runner_rpc_refused_total: { kind: 'counter', help: 'Requests the channel guard refused (RUN-10), by code.', unit: '{request}', labels: { code: 'code' } },
+  // OPS-04: RUN-01's handshakes and RUN-05's trust records, from their log events (alerts "Runner handshake keys", "Trust record mismatch")
+  runner_handshakes_total: { kind: 'counter', help: 'Connection handshakes by result and, for a refusal, its reason (RUN-01).', unit: '{handshake}', labels: { result: ['accepted', 'refused'], reason: ['none', 'expired', 'audience', 'issuer', 'signature', 'lifetime', 'malformed', 'runner_id', 'replay', 'jwks_unavailable', 'platform_service_unknown', 'dev_token'] } },
+  runner_trust_record_mismatches_total: { kind: 'counter', help: 'Times the two trust records disagreed or one could not be read (RUN-05).', unit: '{mismatch}', labels: { reason: ['unreadable', 'mismatch'] } },
   runner_sessions_processing: { kind: 'gauge', help: 'Sessions with a turn running.', unit: '{session}' },
+  // OPS-04: task durability (turn-ledger.ts)
+  runner_turns_started_total: { kind: 'counter', help: 'Turns started (OPS-04 task durability).', unit: '{turn}' },
+  runner_turns_lost_total: { kind: 'counter', help: 'Turns an earlier process left open that no later turn of their session ended within 24 hours.', unit: '{turn}' },
   runner_turns_total: { kind: 'counter', help: 'Finished turns by backend and outcome.', unit: '{turn}', labels: { backend: ['claude', 'pi', 'unknown'], outcome: ['ok', 'error', 'interrupted'] } },
   runner_turn_seconds: { kind: 'histogram', help: 'Turn duration, from its start to complete or interrupted.', unit: 's', labels: { backend: ['claude', 'pi', 'unknown'] }, buckets: TURN_SECONDS },
   runner_threads: { kind: 'gauge', help: 'Project threads by state.', unit: '{thread}', labels: { state: THREAD_STATE_LABELS } },
@@ -105,6 +111,7 @@ export const METRICS = {
   runner_busy: { kind: 'gauge', help: '1 while the runner has work that keeps it from its idle stop.', unit: '{state}' },
   runner_idle_stop_total: { kind: 'counter', help: 'Idle stops the runner made.', unit: '{stop}' },
   runner_auto_resume_total: { kind: 'counter', help: 'Threads resumed after a wake, by result.', unit: '{thread}', labels: { result: ['resumed', 'limit', 'not_started', 'refused', 'unreadable', 'held', 'counts_unreadable'] } },
+  runner_tasks_start_off: { kind: 'gauge', help: "1 while OPS-16's cloud.tasks.start is off for this workspace (scheduled runs and resumes wait), from runner.features.", unit: '{state}' },
   runner_schedule_missed_total: { kind: 'counter', help: 'Scheduled runs that passed while the runner was stopped (not run late).', unit: '{run}' },
   runner_wake_seconds: { kind: 'histogram', help: 'From process start to serving after a wake.', unit: 's', buckets: START_SECONDS },
   runner_heartbeat_failures_total: { kind: 'counter', help: 'Heartbeats the platform did not answer.', unit: '{heartbeat}' },
@@ -345,6 +352,9 @@ type EventMetrics = (m: MetricsRegistry, fields: Record<string, unknown>) => voi
 
 export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   'rpc.refused': (m, f) => m.inc('runner_rpc_refused_total', { code: f.code }),
+  'runner.handshake': (m, f) => m.inc('runner_handshakes_total', { result: f.result === 'accepted' ? 'accepted' : 'refused', reason: f.result === 'accepted' ? 'none' : f.reason }),
+  'runner.features': (m, f) => m.set('runner_tasks_start_off', undefined, Array.isArray(f.disabled) && f.disabled.includes('cloud.tasks.start') ? 1 : 0),
+  'trust.record_mismatch': (m, f) => m.inc('runner_trust_record_mismatches_total', { reason: f.reason === 'unreadable' ? 'unreadable' : 'mismatch' }),
   'github.token_refresh': (m, f) => m.inc('runner_github_token_refresh_total', { result: f.result }),
   'git.credential_request': (m, f) => m.inc('runner_git_credential_requests_total', { result: f.result }),
   'gitlab.request': (m, f) => {

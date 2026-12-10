@@ -62,6 +62,7 @@ import { installCrashHandlers } from './telemetry/crash.ts'
 import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics, setMetricsRegistry, THREAD_STATE_LABELS } from './telemetry/metrics.ts'
 import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
 import { UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
+import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
@@ -1431,6 +1432,10 @@ function readUsageKillAt(): TestKillPoint | undefined {
 
 /** The usage meter, the platform outbox hooks around it, and the server wrapper that notes who sent each message. */
 function createUsage() {
+  // OPS-04's task durability: what the previous process left open is cut now, and lost 24 hours later without an end
+  const turnLedger = new TurnLedger({ configDir: cfg.configDir, registry: metrics, log: (event, fields, level) => logEvent(event, fields, level) })
+  turnLedger.start()
+  turnLedger.startTimer()
   const holder = {
     kick: undefined as (() => void) | undefined,
     backendOf: undefined as ((sessionId: string) => string) | undefined,
@@ -1446,6 +1451,7 @@ function createUsage() {
     registry: metrics,
     tracer: operator?.tracer ?? null,
     backendOf: sessionId => holder.backendOf?.(sessionId) ?? 'unknown',
+    ledger: turnLedger,
     ...(usageKillAt ? { killAt: usageKillAt, kill: () => process.kill(process.pid, 'SIGKILL') } : {}),
   })
   onOutboxDrop((entry, reason) => {

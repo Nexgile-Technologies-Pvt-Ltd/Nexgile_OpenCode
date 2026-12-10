@@ -1,0 +1,98 @@
+# promtool unit tests of ../slo-specs.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present. Series are per minute.
+rule_files:
+  - ../slo-specs.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Healthy: edits reach the others within 50 ms; 1 MCP request in 1,000 answers 503, 429s and 401s do not count, and
+  # other routes' 500s are the API's SLO, not this one. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'specs_collab_propagation_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="0.05"}'
+        values: '0+300x150'
+      - series: 'specs_collab_propagation_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="+Inf"}'
+        values: '0+300x150'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="api-1",route="mcp.post",method="POST",status="200"}'
+        values: '0+899x150'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="api-1",route="mcp.post",method="POST",status="503"}'
+        values: '0+1x150'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="api-1",route="mcp.post",method="POST",status="429"}'
+        values: '0+80x150'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="api-1",route="mcp.post",method="POST",status="401"}'
+        values: '0+20x150'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="api-1",route="orgs.get",method="GET",status="500"}'
+        values: '0+500x150'
+    alert_rule_test:
+      - { eval_time: 140m, alertname: SpecsEditPropagationP95, exp_alerts: [] }
+      - { eval_time: 140m, alertname: SpecsMcpAvailabilityBudgetBurnFast, exp_alerts: [] }
+      - { eval_time: 140m, alertname: SpecsMcpAvailabilityBudgetBurnSlow, exp_alerts: [] }
+      - { eval_time: 140m, alertname: SpecsMcpAvailabilityBudgetBurnTicket, exp_alerts: [] }
+    promql_expr_test:
+      - expr: nexgile:mcp_errors:ratio_rate1h
+        eval_time: 140m
+        exp_samples:
+          - labels: 'nexgile:mcp_errors:ratio_rate1h{slo="specs-mcp"}'
+            value: 0.001
+
+  # Half the edits take 300 ms to 1 s to reach the others: p95 about 930 ms (target 500 ms), the page after 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'specs_collab_propagation_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="0.3"}'
+        values: '0+100x40'
+      - series: 'specs_collab_propagation_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="1"}'
+        values: '0+200x40'
+      - series: 'specs_collab_propagation_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="+Inf"}'
+        values: '0+200x40'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: SpecsEditPropagationP95, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: SpecsEditPropagationP95
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: specs-propagation, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Specs edit propagation'
+              summary: 'The p95 time for an edit to reach the other people in a spec has been over 500 ms for 15 minutes.'
+              description: 'p95 is 930ms (target 500 ms).'
+              runbook_url: 'docs/runbooks/specs-propagation.md'
+
+  # 10% of MCP requests answer 500: the fast burn pages after its 2 minutes, the slow one after its 15, the ticket after
+  # its hour.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="api-1",route="mcp.post",method="POST",status="200"}'
+        values: '0+90x90'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="api-1",route="mcp.post",method="POST",status="500"}'
+        values: '0+10x90'
+    alert_rule_test:
+      - { eval_time: 1m, alertname: SpecsMcpAvailabilityBudgetBurnFast, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: SpecsMcpAvailabilityBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: specs-mcp, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Specs MCP endpoint availability'
+              summary: 'The MCP endpoint is failing fast enough to spend 2% of its 30-day error budget in an hour.'
+              description: '10% of MCP requests answered 5xx in the last hour; the beta budget allows 0.5%.'
+              runbook_url: 'docs/runbooks/specs-mcp-availability.md'
+      - { eval_time: 10m, alertname: SpecsMcpAvailabilityBudgetBurnSlow, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: SpecsMcpAvailabilityBudgetBurnSlow
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: specs-mcp, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Specs MCP endpoint availability'
+              summary: 'The MCP endpoint is failing fast enough to spend 5% of its 30-day error budget in 6 hours.'
+              description: '10% of MCP requests answered 5xx in the last 6 hours.'
+              runbook_url: 'docs/runbooks/specs-mcp-availability.md'
+      - { eval_time: 30m, alertname: SpecsMcpAvailabilityBudgetBurnTicket, exp_alerts: [] }
+      - eval_time: 80m
+        alertname: SpecsMcpAvailabilityBudgetBurnTicket
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, slo: specs-mcp, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Specs MCP endpoint availability'
+              summary: 'The MCP endpoint has spent its error budget at the SLO''s rate for 3 days (10% of the 30-day budget).'
+              description: '10% of MCP requests answered 5xx over 3 days.'
+              runbook_url: 'docs/runbooks/specs-mcp-availability.md'

@@ -26,6 +26,7 @@
 import { createPlatformClient, type PlatformClient } from '@nexgile/platform-client'
 import { rememberRequestId } from './last-request-id'
 import { safeReturnTo } from './return-to'
+import { withTraceparent } from './traceparent'
 
 /** The path every `details.signInUrl` of `reauth_required` starts with (PLT-03). */
 const SIGN_IN_ROUTE = '/api/v1/auth/sign-in'
@@ -113,7 +114,8 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     auth: { type: 'cookie' },
     clientName: 'web',
     fetch: (async (url: string, init: RequestInit) => {
-      const res = await baseFetch(url, init)
+      // OPS-04: every call starts a trace that platform-api continues (traceparent.ts)
+      const res = await baseFetch(url, withTraceparent(init))
       // Before the page sees the error, so "Report a problem" already carries its id
       if (res.status >= 400 && res.status !== 401) rememberRequestId(await requestIdOfAnswer(res))
       if (res.status === 401) reauth = await reauthOf(res)

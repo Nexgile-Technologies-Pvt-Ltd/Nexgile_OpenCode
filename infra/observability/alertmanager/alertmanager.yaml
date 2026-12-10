@@ -1,0 +1,61 @@
+# Alertmanager routing (OPS-04 M2, step 4 and step 6): Prometheus format, loaded by Grafana Cloud's Alertmanager (D10)
+# with `mimirtool alertmanager load` (apply.ts) and by the local drill (drill/drill.ts). The two receivers' addresses are
+# filled in by config.ts: in staging and production the Grafana IRM integrations' webhook addresses (owner-only, #580),
+# in the drill the drill's own webhook. Nothing secret is in this file.
+#
+# - `severity: page` goes to the paging receiver at once, one notification per alert, repeated every hour while it
+#   fires; `severity: ticket` goes to the ticket receiver grouped by alert name, repeated daily.
+# - `hours: business` pages only between 09:00 and 21:00 IST (D10's on-call hours); outside them it is held, and sent
+#   when the hours start if it still fires.
+# - `enabled: "false"` never reaches anyone (the deploy leaves those rules out; this is the second lock).
+# - A page of an SLO holds back that SLO's ticket (the slow burn's ticket while the fast burn pages).
+
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: ticket
+  group_by: ['alertname', 'owner']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 24h
+  routes:
+    - receiver: blackhole
+      matchers: ['enabled="false"']
+    - receiver: page
+      matchers: ['severity="page"', 'hours="business"']
+      active_time_intervals: [business-hours-ist]
+      group_by: ['...']
+      group_wait: 10s
+      repeat_interval: 1h
+    - receiver: page
+      matchers: ['severity="page"']
+      group_by: ['...']
+      group_wait: 10s
+      repeat_interval: 1h
+    - receiver: ticket
+      matchers: ['severity="ticket"']
+
+inhibit_rules:
+  - source_matchers: ['severity="page"', 'slo=~".+"']
+    target_matchers: ['severity="ticket"', 'slo=~".+"']
+    equal: ['slo']
+
+time_intervals:
+  - name: business-hours-ist
+    time_intervals:
+      - times:
+          - start_time: '09:00'
+            end_time: '21:00'
+        location: Asia/Kolkata
+
+receivers:
+  - name: blackhole
+  - name: page
+    webhook_configs:
+      - url: __PAGE_WEBHOOK_URL__
+        send_resolved: true
+  - name: ticket
+    webhook_configs:
+      - url: __TICKET_WEBHOOK_URL__
+        send_resolved: true

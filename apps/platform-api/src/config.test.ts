@@ -222,15 +222,15 @@ describe('database settings (PLT-02)', () => {
 
   test('defaults', () => {
     const c = loadConfig()
-    expect(c.database).toEqual({ url: DB.DATABASE_URL, systemUrl: DB.DATABASE_SYSTEM_URL, poolMax: 20, statementTimeoutMs: 15000, acquireTimeoutMs: 5000 })
+    expect(c.database).toEqual({ url: DB.DATABASE_URL, systemUrl: DB.DATABASE_SYSTEM_URL, poolMax: 20, statementTimeoutMs: 15000, acquireTimeoutMs: 5000, storageLimitBytes: null })
     expect(c.rateLimitStore).toBe('memory')
     expect(c.jobs).toEqual({ pollMs: 1000, concurrency: 8, lockSeconds: 300 })
     expect(loadConfig(prod).rateLimitStore).toBe('postgres')
   })
 
   test('values parse', () => {
-    const c = loadConfig({ DATABASE_POOL_MAX: '1', DATABASE_STATEMENT_TIMEOUT_MS: '500', DATABASE_ACQUIRE_TIMEOUT_MS: '250', PLATFORM_RATE_LIMIT_STORE: 'postgres', PLATFORM_JOBS_POLL_MS: '50', PLATFORM_JOBS_CONCURRENCY: '2', PLATFORM_JOBS_LOCK_SECONDS: '2' })
-    expect(c.database).toMatchObject({ poolMax: 1, statementTimeoutMs: 500, acquireTimeoutMs: 250 })
+    const c = loadConfig({ DATABASE_POOL_MAX: '1', DATABASE_STATEMENT_TIMEOUT_MS: '500', DATABASE_ACQUIRE_TIMEOUT_MS: '250', DATABASE_STORAGE_LIMIT_BYTES: '107374182400', PLATFORM_RATE_LIMIT_STORE: 'postgres', PLATFORM_JOBS_POLL_MS: '50', PLATFORM_JOBS_CONCURRENCY: '2', PLATFORM_JOBS_LOCK_SECONDS: '2' })
+    expect(c.database).toMatchObject({ poolMax: 1, statementTimeoutMs: 500, acquireTimeoutMs: 250, storageLimitBytes: 107374182400 })
     expect(c.rateLimitStore).toBe('postgres')
     expect(c.jobs).toEqual({ pollMs: 50, concurrency: 2, lockSeconds: 2 })
   })

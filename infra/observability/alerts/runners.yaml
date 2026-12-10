@@ -1,0 +1,326 @@
+# Alerts as code (OPS-04 step 4, "Alerts the runner issues define"): the rows of RUN-01 to RUN-19 with the metric and
+# threshold each issue gives. Prometheus rule format; checked like every file here.
+#
+# Runners push their metrics over OTLP (RUN-12): their series carry `job="nexgile-runner"`, `instance` (the resource's
+# `service.instance.id`, one per runner instance, OPS-04 M2) and `nexgile_workspace_id` (RUN-12's resource attribute,
+# copied onto each point by the collector's `transform/runner_ids`). Per-runner rules group by both, so the alert names
+# the workspace and on-call can filter that runner's log lines by `workspace_id`. "Across runners" rules sum over all of
+# them. RUN-12's runner exits are a log rule (logs/platform-logs.yaml: platform-api logs `runner_crashed` with the exit code).
+
+groups:
+  - name: runner-identity
+    rules:
+      # RUN-01: handshakes refused for a bad signature or issuer mean the runners and the platform disagree on keys
+      - alert: RunnerHandshakeKeyFailures
+        expr: sum(increase(runner_handshakes_total{job="nexgile-runner",reason=~"signature|issuer"}[10m])) > 0
+        labels: { severity: ticket, owner: RUN-01, service: nexgile-runner }
+        annotations:
+          title: Runner handshake keys
+          summary: Runners refused handshakes for a bad signature or issuer in the last 10 minutes.
+          description: 'Refusals across runners in 10 minutes: {{ $value | humanize }}; if every connection fails, the gateway connect SLO pages.'
+          runbook_url: docs/runbooks/runner-tickets.md#runner-handshake-keys
+      # RUN-05: the trust record of a project does not match (or cannot be read)
+      - alert: RunnerTrustRecordMismatch
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_trust_record_mismatches_total{job="nexgile-runner"}[15m])) > 0
+        labels: { severity: ticket, owner: RUN-05, service: nexgile-runner }
+        annotations:
+          title: Trust record mismatch
+          summary: 'The runner of workspace {{ $labels.nexgile_workspace_id }} logged trust.record_mismatch.'
+          description: 'Mismatches in 15 minutes: {{ $value | humanize }}.'
+          runbook_url: docs/runbooks/runner-tickets.md#trust-record-mismatch
+
+  - name: runner-git
+    rules:
+      # RUN-03: the token refresh fails while Git asks for credentials it cannot get, on the same runner
+      - alert: RunnerCannotPush
+        expr: |
+          sum by (instance, nexgile_workspace_id) (increase(runner_github_token_refresh_total{job="nexgile-runner",result="error"}[10m])) > 0
+          and on (instance, nexgile_workspace_id)
+          sum by (instance, nexgile_workspace_id) (increase(runner_git_credential_requests_total{job="nexgile-runner",result="unavailable"}[10m])) > 0
+        for: 10m
+        labels: { severity: ticket, owner: RUN-03, service: nexgile-runner }
+        annotations:
+          title: Workspace cannot push
+          summary: 'Workspace {{ $labels.nexgile_workspace_id }} cannot refresh its GitHub token while Git asks for credentials.'
+          description: Pushes and fetches from that workspace fail.
+          runbook_url: docs/runbooks/runner-tickets.md#workspace-cannot-push
+      - alert: RunnerCloneFailures
+        expr: |
+          sum(rate(runner_clone_total{job="nexgile-runner",result="error"}[30m]))
+            / sum(rate(runner_clone_total{job="nexgile-runner"}[30m])) > 0.1
+        for: 30m
+        labels: { severity: ticket, owner: RUN-03, service: nexgile-runner }
+        annotations:
+          title: Clone failures
+          summary: More than 10% of clones across runners have failed for 30 minutes.
+          description: '{{ $value | humanizePercentage }} of clones failed.'
+          runbook_url: docs/runbooks/runner-tickets.md#clone-failures
+      # RUN-19 (P2): the metric has no `host` label (hosts are customer data), so the rule is across runners
+      - alert: RunnerGitLabRequestsFailing
+        expr: |
+          sum(rate(runner_gitlab_requests_total{job="nexgile-runner",result!="ok"}[30m]))
+            / sum(rate(runner_gitlab_requests_total{job="nexgile-runner"}[30m])) > 0.2
+        for: 30m
+        labels: { severity: ticket, owner: RUN-19, service: nexgile-runner }
+        annotations:
+          title: GitLab requests failing
+          summary: More than 20% of the runners' GitLab requests have failed for 30 minutes.
+          description: '{{ $value | humanizePercentage }} failed; runner_gitlab_requests_total by result says how.'
+          runbook_url: docs/runbooks/runner-tickets.md#gitlab-requests-failing
+
+  - name: runner-volume
+    rules:
+      # RUN-04: a runner found another workspace's volume: isolation is broken
+      - alert: RunnerVolumeOfAnotherWorkspace
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_volume_claim_total{job="nexgile-runner",result="other_workspace"}[10m])) > 0
+        labels: { severity: page, owner: RUN-04, service: nexgile-runner }
+        annotations:
+          title: Volume of another workspace
+          summary: 'The runner of workspace {{ $labels.nexgile_workspace_id }} was given another workspace''s volume.'
+          description: The runner refused it; find out how the volume was attached.
+          runbook_url: docs/runbooks/runner-volume-claim.md
+      - alert: RunnerCredentialsLocked
+        expr: max by (instance, nexgile_workspace_id) (runner_credentials_locked{job="nexgile-runner"}) == 1
+        for: 5m
+        labels: { severity: ticket, owner: RUN-04, service: nexgile-runner }
+        annotations:
+          title: Credentials locked
+          summary: 'The credentials of workspace {{ $labels.nexgile_workspace_id }} have stayed locked for 5 minutes.'
+          description: The runner could not get its data key; sign-ins and keys are unusable there.
+          runbook_url: docs/runbooks/runner-tickets.md#credentials-locked
+      - alert: RunnerDiskFull
+        expr: max by (instance, nexgile_workspace_id) (runner_disk_used_ratio{job="nexgile-runner",mount="/data"}) > 0.9
+        for: 5m
+        labels: { severity: ticket, owner: RUN-09, service: nexgile-runner }
+        annotations:
+          title: Runner disk
+          summary: 'The /data volume of workspace {{ $labels.nexgile_workspace_id }} is more than 90% full.'
+          description: '{{ $value | humanizePercentage }} used.'
+          runbook_url: docs/runbooks/runner-tickets.md#runner-disk
+
+  - name: runner-browser
+    rules:
+      # RUN-06 (P1): more than 3 crashes in 10 minutes is the browser's crash-loop pause (CRASH_LOOP in browser-host)
+      - alert: RunnerBrowserCrashLoop
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_browser_crashes_total{job="nexgile-runner"}[10m])) > 3
+        labels: { severity: ticket, owner: RUN-06, service: nexgile-runner }
+        annotations:
+          title: Browser crash loop
+          summary: 'The browser of workspace {{ $labels.nexgile_workspace_id }} crashed often enough to pause browser calls.'
+          description: '{{ $value | humanize }} crashes in 10 minutes.'
+          runbook_url: docs/runbooks/runner-tickets.md#browser-crash-loop
+      - alert: RunnerBrowserPrivateAddresses
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_browser_refused_total{job="nexgile-runner",reason="private_address"}[10m])) > 20
+        labels: { severity: ticket, owner: RUN-06, service: nexgile-runner }
+        annotations:
+          title: Browser probing private addresses
+          summary: 'The browser of workspace {{ $labels.nexgile_workspace_id }} was refused more than 20 private addresses in 10 minutes.'
+          description: '{{ $value | humanize }} refusals.'
+          runbook_url: docs/runbooks/runner-tickets.md#browser-probing-private-addresses
+      # RUN-14 (P1): the live view drops more than half the frames it produces
+      - alert: RunnerBrowserFramesDropped
+        expr: |
+          sum(rate(runner_browser_frames_dropped_total{job="nexgile-runner"}[15m]))
+            / (sum(rate(runner_browser_frames_sent_total{job="nexgile-runner"}[15m])) + sum(rate(runner_browser_frames_dropped_total{job="nexgile-runner"}[15m]))) > 0.5
+        for: 15m
+        labels: { severity: ticket, owner: RUN-14, service: nexgile-runner }
+        annotations:
+          title: Browser frames dropped
+          summary: The browser live view has dropped more than half of its frames across runners for 15 minutes.
+          description: '{{ $value | humanizePercentage }} of frames dropped.'
+          runbook_url: docs/runbooks/runner-tickets.md#browser-frames-dropped
+
+  - name: runner-terminal-and-tools
+    rules:
+      # RUN-07 (P1)
+      - alert: RunnerTerminalHostRestarts
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_pty_host_restarts_total{job="nexgile-runner"}[10m])) > 3
+        labels: { severity: ticket, owner: RUN-07, service: nexgile-runner }
+        annotations:
+          title: Terminal host restarts
+          summary: 'The terminal host of workspace {{ $labels.nexgile_workspace_id }} restarted more than 3 times in 10 minutes.'
+          description: '{{ $value | humanize }} restarts.'
+          runbook_url: docs/runbooks/runner-tickets.md#terminal-host-restarts
+      # RUN-10
+      - alert: RunnerChannelErrors
+        expr: |
+          sum(rate(runner_rpc_requests_total{job="nexgile-runner",code="HANDLER_ERROR"}[15m]))
+            / sum(rate(runner_rpc_requests_total{job="nexgile-runner"}[15m])) > 0.05
+        for: 15m
+        labels: { severity: ticket, owner: RUN-10, service: nexgile-runner }
+        annotations:
+          title: Channel errors
+          summary: More than 5% of runner calls across runners have ended in HANDLER_ERROR for 15 minutes.
+          description: '{{ $value | humanizePercentage }} of calls failed.'
+          runbook_url: docs/runbooks/runner-tickets.md#channel-errors
+      # RUN-13 (P2)
+      - alert: RunnerLanguageServerRestarts
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_lsp_restarts_total{job="nexgile-runner"}[30m])) > 20
+        labels: { severity: ticket, owner: RUN-13, service: nexgile-runner }
+        annotations:
+          title: Language server restarts
+          summary: 'Language servers of workspace {{ $labels.nexgile_workspace_id }} restarted more than 20 times in 30 minutes.'
+          description: '{{ $value | humanize }} restarts.'
+          runbook_url: docs/runbooks/runner-tickets.md#language-server-restarts
+      # RUN-15 (P1): at least 50 jobs, so a few failures on a quiet day stay quiet
+      - alert: RunnerArtifactJobsFailing
+        expr: |
+          sum(increase(runner_artifact_jobs_total{job="nexgile-runner",result="error"}[30m]))
+            / sum(increase(runner_artifact_jobs_total{job="nexgile-runner"}[30m])) > 0.2
+          and sum(increase(runner_artifact_jobs_total{job="nexgile-runner"}[30m])) >= 50
+        labels: { severity: ticket, owner: RUN-15, service: nexgile-runner }
+        annotations:
+          title: Artifact jobs failing
+          summary: More than 20% of artifact jobs across runners failed in 30 minutes.
+          description: '{{ $value | humanizePercentage }} failed.'
+          runbook_url: docs/runbooks/runner-tickets.md#artifact-jobs-failing
+
+  - name: runner-durable-work
+    rules:
+      # RUN-08: a missed schedule counts only while cloud.tasks.start is on for that runner (the kill switch pauses them)
+      - alert: RunnerMissedSchedule
+        expr: |
+          sum by (instance, nexgile_workspace_id) (increase(runner_schedule_missed_total{job="nexgile-runner"}[15m])) > 0
+          unless on (instance) max by (instance) (runner_tasks_start_off{job="nexgile-runner"}) == 1
+        labels: { severity: ticket, owner: RUN-08, service: nexgile-runner }
+        annotations:
+          title: Missed schedule
+          summary: 'A scheduled task of workspace {{ $labels.nexgile_workspace_id }} missed its time while task starts were on.'
+          description: 'Runs missed in 15 minutes: {{ $value | humanize }}.'
+          runbook_url: docs/runbooks/runner-tickets.md#missed-schedule
+      - alert: RunnerAutoResumeLimit
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_auto_resume_total{job="nexgile-runner",result="limit"}[15m])) > 0
+        labels: { severity: ticket, owner: RUN-08, service: nexgile-runner }
+        annotations:
+          title: Auto-resume limit
+          summary: 'A thread of workspace {{ $labels.nexgile_workspace_id }} reached the automatic resume limit.'
+          description: It will not start again by itself.
+          runbook_url: docs/runbooks/runner-tickets.md#auto-resume-limit
+      # Platform-api's view: the oldest heartbeat of a running runner instance (PLT-15 sets it)
+      - alert: RunnerSilent
+        expr: max(runner_heartbeat_age_seconds{job="nexgile-platform-api"}) > 90
+        for: 2m
+        labels: { severity: ticket, owner: RUN-08, service: nexgile-platform-api }
+        annotations:
+          title: Silent runner
+          summary: A runner the platform shows as running has not sent a heartbeat for more than 90 s.
+          description: 'The oldest heartbeat is {{ $value | humanizeDuration }} old.'
+          runbook_url: docs/runbooks/runner-tickets.md#silent-runner
+
+  - name: runner-network-and-sandbox
+    rules:
+      # RUN-09: any attempt at the cloud's metadata address is a security incident
+      - alert: RunnerMetadataAddress
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_egress_decisions_total{job="nexgile-runner",reason="metadata"}[10m])) > 0
+        labels: { severity: page, owner: RUN-09, service: nexgile-runner }
+        annotations:
+          title: Metadata address
+          summary: 'Something in workspace {{ $labels.nexgile_workspace_id }} tried to reach the cloud metadata address.'
+          description: The egress gateway refused it; start the security-incident runbook.
+          runbook_url: docs/runbooks/runner-metadata-address.md
+      - alert: RunnerEgressProbing
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_egress_decisions_total{job="nexgile-runner",reason="private_address"}[10m])) > 50
+        labels: { severity: ticket, owner: RUN-09, service: nexgile-runner }
+        annotations:
+          title: Egress probing
+          summary: 'Workspace {{ $labels.nexgile_workspace_id }} was refused more than 50 private addresses in 10 minutes.'
+          description: '{{ $value | humanize }} refusals.'
+          runbook_url: docs/runbooks/runner-tickets.md#egress-probing
+      # RUN-09's rule; RUN-12's "any increase" is declined (one command at its memory limit is normal)
+      - alert: RunnerOutOfMemory
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_oom_kills_total{job="nexgile-runner"}[10m])) >= 3
+        labels: { severity: ticket, owner: RUN-09, service: nexgile-runner }
+        annotations:
+          title: Out of memory
+          summary: 'Processes in workspace {{ $labels.nexgile_workspace_id }} were killed for memory 3 times in 10 minutes.'
+          description: '{{ $value | humanize }} OOM kills.'
+          runbook_url: docs/runbooks/runner-tickets.md#out-of-memory
+      # RUN-16: the sandbox could not start: commands would run without it, so they are refused
+      - alert: RunnerSandboxUnavailable
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_sandbox_launch_total{job="nexgile-runner",result="unavailable"}[10m])) > 0
+        labels: { severity: page, owner: RUN-16, service: nexgile-runner }
+        annotations:
+          title: Sandbox unavailable
+          summary: 'The command sandbox of workspace {{ $labels.nexgile_workspace_id }} is unavailable.'
+          description: Hooks, setup, MCP servers and terminals there are refused until it works.
+          runbook_url: docs/runbooks/runner-sandbox.md
+      - alert: RunnerFileToolRefusals
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_file_tool_refused_total{job="nexgile-runner"}[10m])) > 20
+        labels: { severity: ticket, owner: RUN-16, service: nexgile-runner }
+        annotations:
+          title: File tool refusals
+          summary: 'File tools in workspace {{ $labels.nexgile_workspace_id }} were refused more than 20 paths in 10 minutes.'
+          description: '{{ $value | humanize }} refusals; the sandbox.file_tool_refused lines say which kind of path.'
+          runbook_url: docs/runbooks/runner-tickets.md#file-tool-refusals
+
+  - name: runner-providers
+    rules:
+      # RUN-11: at least 20 setups of the provider, so one person's typo stays quiet
+      - alert: RunnerProviderSetupsFailing
+        expr: |
+          sum by (provider) (increase(runner_provider_setup_total{job="nexgile-runner",result=~"error|failed|timeout"}[30m]))
+            / sum by (provider) (increase(runner_provider_setup_total{job="nexgile-runner"}[30m])) > 0.5
+          and sum by (provider) (increase(runner_provider_setup_total{job="nexgile-runner"}[30m])) >= 20
+        labels: { severity: ticket, owner: RUN-11, service: nexgile-runner }
+        annotations:
+          title: Provider setups failing
+          summary: 'More than half of the {{ $labels.provider }} setups across runners failed in 30 minutes.'
+          description: '{{ $value | humanizePercentage }} failed.'
+          runbook_url: docs/runbooks/runner-tickets.md#provider-setups-failing
+      - alert: RunnerSignInReplay
+        expr: sum(increase(runner_signin_total{job="nexgile-runner",result="state_mismatch"}[10m])) > 20
+        labels: { severity: ticket, owner: RUN-11, service: nexgile-runner }
+        annotations:
+          title: Sign-in replay
+          summary: More than 20 provider sign-ins across runners came back with a state that did not match in 10 minutes.
+          description: '{{ $value | humanize }} mismatches.'
+          runbook_url: docs/runbooks/runner-tickets.md#sign-in-replay
+
+  - name: runner-process
+    rules:
+      # RUN-12: runners push only while alive, so a runner at 0 is one that runs and is not ready
+      - alert: RunnerNotReady
+        expr: max by (instance, nexgile_workspace_id) (runner_ready{job="nexgile-runner"}) == 0
+        for: 5m
+        labels: { severity: ticket, owner: RUN-12, service: nexgile-runner }
+        annotations:
+          title: Runner not ready
+          summary: 'The runner of workspace {{ $labels.nexgile_workspace_id }} has not been ready for 5 minutes.'
+          description: Connections to it are refused until it is.
+          runbook_url: docs/runbooks/runner-tickets.md#runner-not-ready
+      - alert: RunnerUnhandledRejections
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_unhandled_rejections_total{job="nexgile-runner"}[10m])) > 10
+        labels: { severity: ticket, owner: RUN-12, service: nexgile-runner }
+        annotations:
+          title: Unhandled rejections
+          summary: 'The runner of workspace {{ $labels.nexgile_workspace_id }} had more than 10 unhandled rejections in 10 minutes.'
+          description: '{{ $value | humanize }} rejections; their stack traces are in the error tracker.'
+          runbook_url: docs/runbooks/runner-tickets.md#unhandled-rejections
+      - alert: RunnerEventLoopLag
+        expr: max by (instance, nexgile_workspace_id) (runner_event_loop_lag_seconds{job="nexgile-runner"}) > 1
+        for: 10m
+        labels: { severity: ticket, owner: RUN-12, service: nexgile-runner }
+        annotations:
+          title: Event loop lag
+          summary: 'The runner of workspace {{ $labels.nexgile_workspace_id }} has had event loop lag over 1 s for 10 minutes.'
+          description: 'Lag is {{ $value | humanizeDuration }}.'
+          runbook_url: docs/runbooks/runner-tickets.md#event-loop-lag
+      - alert: RunnerTelemetryDropped
+        expr: |
+          count(sum by (instance) (increase(runner_telemetry_dropped_total{job="nexgile-runner"}[15m])) > 0)
+            / count(max by (instance) (runner_up{job="nexgile-runner"})) > 0.1
+        for: 15m
+        labels: { severity: ticket, owner: RUN-12, service: nexgile-runner }
+        annotations:
+          title: Runner telemetry dropped
+          summary: More than 10% of runners have been dropping telemetry for 15 minutes.
+          description: '{{ $value | humanizePercentage }} of runners dropped spans, metrics or logs.'
+          runbook_url: docs/runbooks/runner-tickets.md#runner-telemetry-dropped
+      - alert: RunnerUsageNotMetered
+        expr: sum by (instance, nexgile_workspace_id) (increase(runner_usage_events_dropped_total{job="nexgile-runner"}[15m])) > 0
+        labels: { severity: ticket, owner: RUN-12, service: nexgile-runner }
+        annotations:
+          title: Usage not metered
+          summary: 'The runner of workspace {{ $labels.nexgile_workspace_id }} dropped usage events.'
+          description: 'Usage events that will not be counted or billed: {{ $value | humanize }}; the runner''s lines say why.'
+          runbook_url: docs/runbooks/runner-tickets.md#usage-not-metered

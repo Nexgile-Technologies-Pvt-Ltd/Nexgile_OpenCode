@@ -101,6 +101,10 @@ export type RunnerLogEvent =
   | 'runner.telemetry_export_failed'
   | 'usage.event'
   | 'usage.marks'
+  // OPS-04: the task durability ledger (telemetry/turn-ledger.ts): counts of cut and lost turns, never a session's content
+  | 'turn_ledger.cut'
+  | 'turn_ledger.lost'
+  | 'turn_ledger.unwritable'
   // The Browser panel's channels (handlers.ts, RUN-14): a failed call, the page named by its host only
   | 'browser.panel_call_failed'
   // Settings > Browser (browser-settings.ts, RUN-18): test accounts by key name and project files by path in their

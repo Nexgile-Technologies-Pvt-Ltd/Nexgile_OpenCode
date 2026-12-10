@@ -1,0 +1,80 @@
+# Alerts as code (OPS-04 step 4): the Specs SLOs that read the services' own metrics (docs/cloud/slo.md, "Specs edit
+# propagation" and "Specs MCP endpoint availability"). Co-editing availability comes from the synthetic two-client probe
+# (synthetics.yaml, M3). Prometheus rule format; checked like every file here.
+#
+# MCP availability: requests to `/mcp` (route `mcp.post`, HND-01) answered without a 5xx, among all of them. Beta target
+# 99.5% over 30 days: the error budget is 0.005. Burn rates as in slo-api.yaml.
+
+groups:
+  - name: slo-specs-propagation
+    rules:
+      # SPC-02's histogram: from receipt on the first instance to the send on the last receiving connection
+      - alert: SpecsEditPropagationP95
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(specs_collab_propagation_seconds_bucket{job="nexgile-platform-api"}[10m]))) > 0.5
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: specs-propagation, service: nexgile-platform-api }
+        annotations:
+          title: Specs edit propagation
+          summary: The p95 time for an edit to reach the other people in a spec has been over 500 ms for 15 minutes.
+          description: 'p95 is {{ $value | humanizeDuration }} (target 500 ms).'
+          runbook_url: docs/runbooks/specs-propagation.md
+
+  - name: slo-specs-mcp-sli
+    interval: 30s
+    rules:
+      - record: nexgile:mcp_errors:ratio_rate5m
+        labels: { slo: specs-mcp }
+        expr: |
+          (sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post",status=~"5.."}[5m])) or vector(0))
+            / sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post"}[5m]))
+      - record: nexgile:mcp_errors:ratio_rate30m
+        labels: { slo: specs-mcp }
+        expr: |
+          (sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post",status=~"5.."}[30m])) or vector(0))
+            / sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post"}[30m]))
+      - record: nexgile:mcp_errors:ratio_rate1h
+        labels: { slo: specs-mcp }
+        expr: |
+          (sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post",status=~"5.."}[1h])) or vector(0))
+            / sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post"}[1h]))
+      - record: nexgile:mcp_errors:ratio_rate6h
+        labels: { slo: specs-mcp }
+        expr: |
+          (sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post",status=~"5.."}[6h])) or vector(0))
+            / sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post"}[6h]))
+      - record: nexgile:mcp_errors:ratio_rate3d
+        labels: { slo: specs-mcp }
+        expr: |
+          (sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post",status=~"5.."}[3d])) or vector(0))
+            / sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post"}[3d]))
+
+  - name: slo-specs-mcp
+    rules:
+      - alert: SpecsMcpAvailabilityBudgetBurnFast
+        expr: nexgile:mcp_errors:ratio_rate1h > (14.4 * 0.005) and nexgile:mcp_errors:ratio_rate5m > (14.4 * 0.005)
+        for: 2m
+        labels: { severity: page, owner: OPS-04, slo: specs-mcp, service: nexgile-platform-api }
+        annotations:
+          title: Specs MCP endpoint availability
+          summary: The MCP endpoint is failing fast enough to spend 2% of its 30-day error budget in an hour.
+          description: '{{ $value | humanizePercentage }} of MCP requests answered 5xx in the last hour; the beta budget allows 0.5%.'
+          runbook_url: docs/runbooks/specs-mcp-availability.md
+      - alert: SpecsMcpAvailabilityBudgetBurnSlow
+        expr: nexgile:mcp_errors:ratio_rate6h > (6 * 0.005) and nexgile:mcp_errors:ratio_rate30m > (6 * 0.005)
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: specs-mcp, service: nexgile-platform-api }
+        annotations:
+          title: Specs MCP endpoint availability
+          summary: The MCP endpoint is failing fast enough to spend 5% of its 30-day error budget in 6 hours.
+          description: '{{ $value | humanizePercentage }} of MCP requests answered 5xx in the last 6 hours.'
+          runbook_url: docs/runbooks/specs-mcp-availability.md
+      - alert: SpecsMcpAvailabilityBudgetBurnTicket
+        expr: nexgile:mcp_errors:ratio_rate3d > (1 * 0.005) and nexgile:mcp_errors:ratio_rate6h > (1 * 0.005)
+        for: 1h
+        labels: { severity: ticket, owner: OPS-04, slo: specs-mcp, service: nexgile-platform-api }
+        annotations:
+          title: Specs MCP endpoint availability
+          summary: The MCP endpoint has spent its error budget at the SLO's rate for 3 days (10% of the 30-day budget).
+          description: '{{ $value | humanizePercentage }} of MCP requests answered 5xx over 3 days.'
+          runbook_url: docs/runbooks/specs-mcp-availability.md
