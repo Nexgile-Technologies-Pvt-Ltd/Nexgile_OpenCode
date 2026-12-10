@@ -25,6 +25,11 @@ export interface ScenarioRun {
   metrics: Record<string, number | null>
   notCollected?: Record<string, string>
   notes: string[]
+  /**
+   * Raw samples behind some percentiles, by name, for a run made of several processes (GA): their percentiles are
+   * taken over every process's samples together. Not written to the result file.
+   */
+  samples?: Record<string, number[]>
 }
 
 export interface Scenario {

@@ -84,7 +84,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | L5 Soak | 30% of L1, L2 and L3 together for 24 h | 30 min: 3 requests/s, 30 tabs, 2 runners | after the warm-up no service's memory grows > 10%, no SLO alert fires, no runner leaks, none still running 2 min after the stop |
 | L6 Co-editing | 200 documents with 10 editors and 5 with 25, 1 edit/s each | 10 documents of 10 and 1 of 25 (125 editors) | edit propagation p95 ≤ 500 ms, every client's final document equal to the server's |
 | L7 MCP | 100 clients, 2 requests/s each (list, get, update status of work items) | 5 clients | p95 ≤ 300 ms, errors < 0.1% |
-| GA | five times L1, L2, L3 and L6 | M3 | see `budgets.json` |
+| GA | five times L1, L2, L3 and L6 together, 50 editors a document | `--scale 0.01`: 10 requests/s, 100 WebSockets, 5 runners, 2 documents of 50 | API p95 ≤ 300 ms, p99 ≤ 1 s, round trip p95 ≤ 50 ms, task start p95 ≤ 3 s, propagation p95 ≤ 300 ms (OPS-04's GA targets), no unexpected disconnect, lost turn or diverged client, the driver's loop lag p95 ≤ 50 ms |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -145,6 +145,15 @@ result shows it as "not checked locally".
   measured. At the end a fresh client per document syncs the server's copy, and every editor's Markdown and state
   vector must hash like it; the stored Markdown (SPC-02's materializer) is compared too. People hold at most 10
   sockets each (SPC-02 allows 20 per person and instance), never two in one document.
+- **GA** runs L1, L2, L3 and co-editing with documents of 50 editors together, each part in a process of its own
+  (`driver/part.ts`), as staging's parts run on generators of their own, and the documents spread over several
+  processes (one a document, up to the machine's CPUs less two; `NEXGILE_LOAD_COEDIT_PROCESSES` sets it). A document
+  of 50 editors costs the driver about 0.3 cores, since each edit reaches 49 other clients: in one process with the
+  other parts, a local run at 0.01 lagged the driver's event loop by 1.1 s and timed API requests the server answered
+  in 89 ms at 1.2 s. The run fails when a co-editing process's loop lag p95 passes 50 ms, as its times are then the
+  driver's. L3 drives each runner over a gateway connection of its own, so L2 opens one fewer to each runner (PLT-08
+  allows 20 a workspace): at full GA, 9,500 of L2's and 500 of L3's make the 10,000 WebSockets. GA at `--scale 0.2`
+  needs staging's generators (#580 A); its 42 documents need about 13 cores of them for co-editing alone.
 - **L7** gives each client a load person, a personal API token of its own for the run (`specs:read`, `specs:write`,
   revoked at the end; it stays in memory) and 4 work items assigned to that person in project `LOADM`. It calls
   `/mcp` as a stateless MCP client (`driver/mcp.ts`: `initialize`, then `tools/call`) in a fixed mix: lists, reads

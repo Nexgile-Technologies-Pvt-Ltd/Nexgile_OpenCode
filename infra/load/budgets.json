@@ -97,7 +97,11 @@
         { "id": "api-p99", "metric": "api.latency.p99_ms", "op": "<=", "value": 1000, "unit": "ms", "source": "driver", "describe": "API latency p99 (GA target)" },
         { "id": "gateway-rtt-p95", "metric": "gateway.rpc_rtt.p95_ms", "op": "<=", "value": 50, "unit": "ms", "source": "driver", "describe": "round trip through the gateway p95" },
         { "id": "task-start-p95", "metric": "runners.task_start.p95_ms", "op": "<=", "value": 3000, "unit": "ms", "source": "driver", "describe": "task start on a warm runner p95 (GA target)" },
-        { "id": "propagation-p95", "metric": "coediting.propagation.p95_ms", "op": "<=", "value": 300, "unit": "ms", "source": "driver", "describe": "edit propagation p95 (GA target)" }
+        { "id": "propagation-p95", "metric": "coediting.propagation.p95_ms", "op": "<=", "value": 300, "unit": "ms", "source": "driver", "describe": "edit propagation p95 (GA target)" },
+        { "id": "gateway-disconnects", "metric": "gateway.unexpected_disconnects", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "unexpected disconnects (a connection a gateway limit refused counts)" },
+        { "id": "lost-turns", "metric": "runners.lost_turns", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "turns missing from their thread" },
+        { "id": "diverged", "metric": "coediting.diverged_clients", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "clients whose final document hash differs" },
+        { "id": "driver-lag", "metric": "driver.loop_lag.p95_ms", "op": "<=", "value": 50, "unit": "ms", "source": "driver", "describe": "the co-editing driver processes' own event loop lag p95 (above it the run timed the driver, not the servers)" }
       ]
     }
   }

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'bun:test'
 import { SPEC_COLLAB_FIELD, yjsAdapter } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
-import { docHash, EditTracker, editorLine, linesIn, peopleFor, personFor, rewriteLine, seedLines } from '../driver/coediting.ts'
+import { changedTexts, docHash, EditTracker, editorLine, LOCAL_EDIT, linesIn, peopleFor, personFor, rewriteLine, seedLines } from '../driver/coediting.ts'
 import { answeredTurns, startForwarder } from '../driver/forwarder.ts'
 import { argumentsFor, ITEMS_PER_CLIENT, MCP_MIX, toolAt } from '../driver/mcp.ts'
 import { editorsPerDocument, planL6 } from '../scenarios/L6-coediting.ts'
 import { mcpLimits, overLimits, planL7 } from '../scenarios/L7-mcp.ts'
-import { mergeParts, planGA } from '../scenarios/GA.ts'
+import { coeditProcesses, coeditShares, mergeCoediting, mergeParts, planGA } from '../scenarios/GA.ts'
+import { assignConnections, planL2 } from '../scenarios/L2-gateway.ts'
+import type { ScenarioRun } from '../scenarios/types.ts'
 
 describe('L6 co-editing', () => {
   it('plans 200 documents of 10 editors and 5 of 25 at full scale, at least one of each when scaled down', () => {
@@ -83,6 +85,28 @@ describe('L6 co-editing', () => {
   })
 })
 
+describe("the co-editing driver's reading of updates", () => {
+  it('reads only the paragraph an edit changed, and the whole document on the first sync', () => {
+    const kind = 'requirements' as const
+    const sender = new Y.Doc()
+    seedLines(sender, kind, 30)
+    const receiver = new Y.Doc()
+    receiver.getXmlFragment(SPEC_COLLAB_FIELD)
+    const seen: string[][] = []
+    receiver.on('afterTransaction', (tr: Y.Transaction) => {
+      if (tr.origin !== LOCAL_EDIT && tr.changed.size > 0) seen.push(changedTexts(tr))
+    })
+    Y.applyUpdate(receiver, Y.encodeStateAsUpdate(sender))
+    expect(linesIn(seen[0]!.join('')).size).toBe(30)
+    const before = Y.encodeStateVector(sender)
+    expect(rewriteLine(sender, kind, 7, 3)).toBe(true)
+    Y.applyUpdate(receiver, Y.encodeStateAsUpdate(sender, before))
+    const edit = seen.at(-1)!
+    expect([...linesIn(edit.join(''))]).toEqual([[7, 3]])
+    expect(edit.join('').length).toBeLessThan(100)
+  })
+})
+
 describe('L7 MCP', () => {
   it('plans 100 clients at 2 requests/s, and one call in five changes a status', () => {
     expect(planL7(1)).toEqual({ clients: 100, requestsPerClientPerSecond: 2 })
@@ -117,10 +141,51 @@ describe('L7 MCP', () => {
 
 describe('GA', () => {
   it('is five times the beta load, with documents of 50 editors', () => {
-    expect(planGA(1)).toEqual({ betaScale: 5, ratePerSecond: 1000, connections: 10_000, runners: 500, documents: 213, editorsPerDocument: 50 })
+    expect(planGA(1)).toEqual({ betaScale: 5, ratePerSecond: 1000, connections: 10_000, l2Connections: 9500, runners: 500, documents: 213, editorsPerDocument: 50 })
     // --scale 0.2: every beta scenario at its full beta load, together
-    expect(planGA(0.2)).toMatchObject({ betaScale: 1, ratePerSecond: 200, connections: 2000, runners: 100 })
+    expect(planGA(0.2)).toMatchObject({ betaScale: 1, ratePerSecond: 200, connections: 2000, l2Connections: 1900, runners: 100 })
     expect(planGA(0.01)).toMatchObject({ ratePerSecond: 10, runners: 5, documents: 2 })
+  })
+
+  it("leaves each runner one gateway connection for L3's session, within PLT-08's 20 a workspace", () => {
+    for (const scale of [0.01, 0.2, 1]) {
+      const plan = planGA(scale)
+      const a = assignConnections({ ...planL2(plan.betaScale), connections: plan.l2Connections }, { perUser: 10, perWorkspace: 20 })
+      const perWorkspace = new Map<number, number>()
+      for (const x of a) perWorkspace.set(x.workspace, (perWorkspace.get(x.workspace) ?? 0) + x.connections)
+      expect(perWorkspace.size).toBe(plan.runners)
+      expect(Math.max(...perWorkspace.values())).toBe(19)
+      expect(a.every((x) => x.connections <= 10)).toBe(true)
+      expect(a.reduce((sum, x) => sum + x.connections, 0)).toBe(plan.l2Connections)
+    }
+  })
+
+  it('spreads the co-editing documents over processes, each knowing its first document and editor', () => {
+    expect(coeditProcesses(2, {}, 4)).toBe(2)
+    expect(coeditProcesses(213, {}, 16)).toBe(14)
+    expect(coeditProcesses(5, {}, 2)).toBe(1)
+    expect(coeditProcesses(213, { NEXGILE_LOAD_COEDIT_PROCESSES: '40' }, 4)).toBe(40)
+    expect(coeditProcesses(2, { NEXGILE_LOAD_COEDIT_PROCESSES: '40' }, 4)).toBe(2)
+    expect(coeditShares([50, 50, 50, 50, 50], 2, 50)).toEqual([
+      { perDoc: [50, 50, 50], share: { firstDocument: 0, firstEditor: 0, people: 50 } },
+      { perDoc: [50, 50], share: { firstDocument: 3, firstEditor: 150, people: 50 } },
+    ])
+    expect(coeditShares([50], 3, 50)).toEqual([{ perDoc: [50], share: { firstDocument: 0, firstEditor: 0, people: 50 } }])
+  })
+
+  it("takes the co-editing processes' percentiles over all their edits, adds their counts and keeps the largest of the rest", () => {
+    const run = (values: number[], metrics: Record<string, number | null>, note: string): ScenarioRun => ({ load: { documents: 2 }, limits: { people: 50 }, environment: { web: 'w' }, metrics, notes: [note], samples: { 'coediting.propagation': values } })
+    const a = run(Array.from({ length: 100 }, (_, i) => i + 1), { 'coediting.editors': 50, 'coediting.edits_lost': 0, 'coediting.propagation.p95_ms': 95, 'driver.loop_lag.p95_ms': 3, 'coediting.propagation_server.p95_ms': 9 }, 'one')
+    const b = run(Array.from({ length: 100 }, (_, i) => 1001 + i), { 'coediting.editors': 50, 'coediting.edits_lost': 0, 'coediting.propagation.p95_ms': 1095, 'driver.loop_lag.p95_ms': 7, 'coediting.propagation_server.p95_ms': 8 }, 'two')
+    const merged = mergeCoediting([a, b])
+    expect(merged.metrics).toMatchObject({ 'coediting.editors': 100, 'coediting.edits_lost': 0, 'coediting.propagation.p50_ms': 100, 'coediting.propagation.p95_ms': 1090, 'coediting.propagation.max_ms': 1100, 'driver.loop_lag.p95_ms': 7, 'coediting.propagation_server.p95_ms': 9 })
+    expect(merged.notes).toEqual(['process 1: one', 'process 2: two'])
+    expect(merged.environment).toEqual({ web: 'w', processes: 2 })
+    // an edit lost anywhere: the percentiles are not measured
+    const lost = mergeCoediting([a, { ...b, metrics: { ...b.metrics, 'coediting.edits_lost': 3 } }])
+    expect(lost.metrics['coediting.propagation.p95_ms']).toBeNull()
+    expect(lost.metrics['coediting.edits_lost']).toBe(3)
+    expect(mergeCoediting([a])).toBe(a)
   })
 
   it("merges the parts' metrics and names each part in the rest", () => {

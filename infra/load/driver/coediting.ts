@@ -193,17 +193,30 @@ export async function collabTicket(target: IsolationTarget, who: Session, d: Coe
 }
 
 /**
- * One editor of document `d`: its provider, with `onRemote` called after each update that came from the server
- * (with the provider's current document). The socket sends the cookie and the web origin as a browser would.
+ * The text of each part of the document a transaction changed: an edit's paragraph text, or the whole document when
+ * the server's first state arrives. Reading only these, not the whole document after every update, is what lets one
+ * driver process keep up with documents of 50 editors: each update reaches 49 others, and reading the whole document
+ * each time cost 0.5 s of CPU a second for one such document (the rest of the driver's work on it, 0.28 s).
  */
-export function openEditor(target: IsolationTarget, d: CoeditDocument, n: number, person: Session, onRemote: (doc: Y.Doc) => void): Editor {
+export function changedTexts(tr: Y.Transaction): string[] {
+  return [...tr.changed.keys()].flatMap((type) => (type instanceof Y.XmlFragment || type instanceof Y.Text ? [type.toString()] : []))
+}
+
+/**
+ * One editor of document `d`: its provider, with `onRemote` called after each update that came from the server
+ * (with the text of what it changed, `changedTexts`). The socket sends the cookie and the web origin as a browser
+ * would.
+ */
+export function openEditor(target: IsolationTarget, d: CoeditDocument, n: number, person: Session, onRemote: (changed: readonly string[]) => void): Editor {
   const closes: number[] = []
   let current: Y.Doc | null = null
   const listen = (doc: Y.Doc) => {
     if (current === doc) return
     current = doc
-    doc.on('update', (_update: Uint8Array, origin: unknown) => {
-      if (origin !== LOCAL_EDIT) onRemote(doc)
+    // the root defined as what it is, so a change to it reads as the document (an undefined root is a plain type)
+    doc.getXmlFragment(SPEC_COLLAB_FIELD)
+    doc.on('afterTransaction', (tr: Y.Transaction) => {
+      if (tr.origin !== LOCAL_EDIT && tr.changed.size > 0) onRemote(changedTexts(tr))
     })
   }
   const doc = new Y.Doc()

@@ -80,41 +80,55 @@ export const L6: Scenario = {
 }
 
 /**
- * Editors on documents, `perDoc` editors on each, one edit a second each: L6's run, and GA's co-editing part (50
- * editors per document).
+ * Which share of a larger co-editing run this one is (GA runs its documents in several processes): its first
+ * document's place among all of them and the editors before it, so documents keep their organisation and editors
+ * their person, and how many people all of them share.
  */
-export async function coediting(ctx: ScenarioContext, perDoc: readonly number[], plan: Record<string, number>): Promise<ScenarioRun> {
+export interface CoeditShare {
+  firstDocument: number
+  firstEditor: number
+  people: number
+}
+
+/**
+ * Editors on documents, `perDoc` editors on each, one edit a second each: L6's run, and GA's co-editing part (50
+ * editors per document), whose processes each run a `share` of the documents. The run's propagation times are in
+ * `samples`, so the shares' percentiles can be taken together.
+ */
+export async function coediting(ctx: ScenarioContext, perDoc: readonly number[], plan: Record<string, number>, share?: CoeditShare): Promise<ScenarioRun> {
   if (ctx.env !== 'local') throw new Error('co-editing in staging needs the load people on the account server and the load generators (#580 A)')
   const stack = localStack()
   const orgs = await localOrgs(stack.target)
-  const peopleCount = peopleFor(perDoc, SOCKETS_PER_PERSON, LOAD_PEOPLE)
+  const peopleCount = share?.people ?? peopleFor(perDoc, SOCKETS_PER_PERSON, LOAD_PEOPLE)
   const emails = await ensureLoadPeople(stack, peopleCount, ctx.log)
   const people = await signInAll(stack.target, emails)
   const problems = new Tally()
-  const runLabel = new Date().toISOString().slice(0, 19)
+  const runLabel = `${new Date().toISOString().slice(0, 19)}${share ? ` from ${share.firstDocument + 1}` : ''}`
 
   // Documents round robin over the organisations
-  const counts = orgs.map((_, i) => perDoc.filter((_, d) => d % orgs.length === i).length)
+  const orgOf = (d: number) => ((share?.firstDocument ?? 0) + d) % orgs.length
+  const counts = orgs.map((_, i) => perDoc.filter((_, d) => orgOf(d) === i).length)
   const targets: CoeditTarget[] = []
   const editors: Editor[][] = []
   const readers: Editor[] = []
   try {
     for (const [i, org] of orgs.entries()) targets.push(await ensureCoeditTarget(stack.target, org, people, counts[i]!, runLabel))
-    const docs: CoeditDocument[] = perDoc.map((_, d) => targets[d % orgs.length]!.documents[Math.floor(d / orgs.length)]!)
+    const taken = orgs.map(() => 0)
+    const docs: CoeditDocument[] = perDoc.map((_, d) => targets[orgOf(d)]!.documents[taken[orgOf(d)]!++]!)
 
     const propagation = new Samples()
     const tracker = new EditTracker((ms) => propagation.add(ms))
-    // Open every editor; each update from the server is read for the lines it carries
-    let start = 0
+    // Open every editor; each update from the server is read for the lines it changed
+    let start = share?.firstEditor ?? 0
     for (const [d, doc] of docs.entries()) {
       const list: Editor[] = []
       for (let i = 0; i < perDoc[d]!; i++) {
         const n = i + 1
         const person = people[personFor(start, i, people.length)]!
         list.push(
-          openEditor(stack.target, doc, n, person, (ydoc) => {
+          openEditor(stack.target, doc, n, person, (changed) => {
             const at = performance.now()
-            for (const [editor, seq] of linesIn(ydoc.getXmlFragment(SPEC_COLLAB_FIELD).toString())) if (editor !== n && seq > 0) tracker.seen(d, n, editor, seq, at)
+            for (const text of changed) for (const [editor, seq] of linesIn(text)) if (editor !== n && seq > 0) tracker.seen(d, n, editor, seq, at)
           }),
         )
       }
@@ -237,6 +251,7 @@ export async function coediting(ctx: ScenarioContext, perDoc: readonly number[],
         'driver.loop_lag.p95_ms': metric(lagSummary.p95),
         'driver.loop_lag.max_ms': metric(lagSummary.max),
       },
+      samples: { 'coediting.propagation': propagation.values },
       notes: problems.notes(),
     }
   } finally {
