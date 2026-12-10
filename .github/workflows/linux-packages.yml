@@ -14,7 +14,8 @@ name: Linux packages
 # for the update key (DSK-15): build B's SHA256SUMS is signed with a throwaway update
 # key whose public part builds A and B hold; with `release-artifacts`, A is the Release
 # run's build, which holds only the release's update keys, so the cells check that it
-# refuses B and stays A.
+# refuses B and stays A. Otherwise the update-refusals job checks that A refuses B
+# tampered two ways (a changed byte, a list copied from another release).
 
 on:
   workflow_dispatch:
@@ -121,6 +122,25 @@ jobs:
           # SHA256SUMS and SHA256SUMS.sig, which A checks the update against before installing it (DSK-15)
           bun scripts/release/update-key.ts sign "$RUNNER_TEMP/pkgs/b" "$version_b"
 
+      # DSK-15: B tampered two ways for the update-refusals job (x64 .deb): one byte of B's package changed with its feed
+      # rewritten to match, and A's own package with A's own SHA256SUMS signed by the run's throwaway update key, served as B.
+      # Their own artifact, so the install cells do not download them.
+      - name: Tampered copies of B (DSK-15)
+        if: ${{ !inputs.release-artifacts && matrix.arch == 'x64' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/variants"
+          bun scripts/ci/update-variants.ts changed-byte "$RUNNER_TEMP/pkgs/b" "$RUNNER_TEMP/variants/b-changed-byte" --formats deb
+          bun scripts/ci/update-variants.ts copied-list "$RUNNER_TEMP/pkgs/a" "$RUNNER_TEMP/pkgs/b" "$RUNNER_TEMP/variants/b-copied-list" --formats deb
+
+      - name: Keep the tampered copies
+        if: ${{ !inputs.release-artifacts && matrix.arch == 'x64' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-update-variants-x64
+          path: ${{ runner.temp }}/variants
+          retention-days: 3
+          if-no-files-found: error
+
       - name: Package sizes
         run: |
           {
@@ -223,6 +243,77 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-cell-results-${{ matrix.format }}-${{ strategy.job-index }}
+          path: apps/electron/e2e/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # DSK-15: build A, which trusts the run's throwaway update key, downloads B tampered two ways and must refuse both,
+  # delete the download and stay A: B's .deb with one byte changed and its feed rewritten to match (hash-mismatch), and
+  # A's own .deb with A's own signed SHA256SUMS served as B, a list copied from another release (signature-invalid).
+  # Not with release-artifacts: the Release run's A holds only the release's update keys and refuses every test build.
+  update-refusals:
+    name: Update refused (${{ matrix.expect }}, deb on ubuntu:24.04, x64)
+    needs: build
+    if: ${{ !inputs.release-artifacts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { expect: refused-hash, folder: b-changed-byte }
+          - { expect: refused-copied-list, folder: b-copied-list }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies (the e2e test runs from this checkout)
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-packages-x64
+          path: ${{ runner.temp }}/pkgs
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-update-variants-x64
+          path: ${{ runner.temp }}/pkgs
+
+      - name: Install A in ubuntu:24.04, refuse the tampered update, uninstall
+        run: |
+          uname -m
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            -v "$RUNNER_TEMP/pkgs:/pkgs:ro" \
+            -v "$(command -v bun):/usr/local/bin/bun:ro" \
+            -v "$(dirname "$(dirname "$(command -v node)")"):/opt/node:ro" \
+            -e CI=true -e CELL_SUMMARY=/src/cell-summary.md \
+            -e CELL_UPDATE_EXPECT \
+            ubuntu:24.04 \
+            bash scripts/ci/linux-package-cell.sh deb /pkgs/a "/pkgs/$CELL_UPDATE_FOLDER"
+        env:
+          CELL_UPDATE_EXPECT: ${{ matrix.expect }}
+          CELL_UPDATE_FOLDER: ${{ matrix.folder }}
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: cat cell-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "The cell wrote no summary" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the e2e results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-update-refusal-results-${{ matrix.expect }}
           path: apps/electron/e2e/test-results/
           retention-days: 14
           if-no-files-found: ignore

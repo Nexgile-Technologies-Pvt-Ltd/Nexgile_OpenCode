@@ -64,7 +64,9 @@
  *   update, refuse it, delete it and stay on its version (Linux and Windows; macOS's Squirrel.Mac takes the update
  *   before the check ends, and its code signature is what protects it). refused-hash runs the same test for a package
  *   changed after its list was signed, with its feed's sha512 changed to match (what someone who can change the release
- *   host's files could do): electron-updater accepts the download and the app's check refuses it.
+ *   host's files could do): electron-updater accepts the download and the app's check refuses it. refused-copied-list
+ *   runs it for another release's installers with that release's own signed list, served as this version (a replay of
+ *   an older package): every hash matches, the signed version does not. scripts/ci/update-variants.ts makes both folders.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -251,7 +253,11 @@ const EXPECT_REFUSED_PUBLISHER = process.env.NEXGILE_E2E_UPDATE_EXPECT === 'refu
 const EXPECT_PUBLISHER_CHECK = process.env.NEXGILE_E2E_EXPECT_PUBLISHER_CHECK === '1'
 /** DSK-15: why the installed app must refuse the update: its list is signed with a key it does not hold, or the package
  * no longer matches its signed list. */
-const REFUSED_CHECK_REASONS: Record<string, string> = { 'refused-signature': 'signature-invalid', 'refused-hash': 'hash-mismatch' }
+const REFUSED_CHECK_REASONS: Record<string, string> = {
+  'refused-signature': 'signature-invalid',
+  'refused-hash': 'hash-mismatch',
+  'refused-copied-list': 'signature-invalid',
+}
 const EXPECT_REFUSED_CHECK = REFUSED_CHECK_REASONS[process.env.NEXGILE_E2E_UPDATE_EXPECT ?? '']
 /** DSK-15: an http: update host that is not this computer: the installed app must ignore it (never resolves). */
 const IGNORED_UPDATE_URL = 'http://update-host.invalid/releases'
@@ -814,7 +820,7 @@ async function pendingDownloads(app: import('@playwright/test').ElectronApplicat
 
 test('refuses an update that fails its check against the signed SHA256SUMS (DSK-15)', async ({ launch }, testInfo) => {
   test.skip(!EXPECT_REFUSED_CHECK || !UPDATE_DIR || !UPDATE_VERSION || !PACKAGE_TYPE,
-    'Set NEXGILE_E2E_UPDATE_EXPECT=refused-signature (the update is signed with a key the installed app does not hold) or refused-hash (its package changed after its list was signed)')
+    'Set NEXGILE_E2E_UPDATE_EXPECT=refused-signature (the update is signed with a key the installed app does not hold), refused-hash (its package changed after its list was signed) or refused-copied-list (another release\'s package and signed list, served as this version)')
   test.skip(process.platform === 'darwin', 'macOS: Squirrel.Mac takes the update before the check ends; the code signature protects it')
   test.setTimeout(600_000)
   const pkg = packageUpdate(PACKAGE_TYPE!)
