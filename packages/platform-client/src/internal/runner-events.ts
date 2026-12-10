@@ -11,6 +11,8 @@
  * content. Browser-safe: zod only, no Node imports.
  */
 import { z } from 'zod'
+import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
+import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
 
 /** The most `data` may hold, as UTF-8 JSON. */
 export const RUNNER_EVENT_DATA_MAX_BYTES = 8 * 1024
@@ -110,8 +112,21 @@ export const UsageAiTokensData = z.strictObject({
   costUsd: z.number().min(0).finite(),
 })
 
-/** Something on the runner needs an operator's eye (`code`, for example `disk_low`); nobody is notified. */
-export const RunnerWarningData = z.strictObject({ code: Code })
+/** WEB-17: the warning a runner sends when a chat on one of the organisation's shared AI connections failed. */
+export const AI_CONNECTION_ERROR_WARNING = 'org_ai_connection_error'
+
+/**
+ * Something on the runner needs an operator's eye (`code`, for example `disk_low`); nobody is notified. With `code`
+ * `org_ai_connection_error` (WEB-17) it names the shared connection as the runner calls it (`org-<slug>`), the error's
+ * code and the organisation AI settings version the runner had applied, so the platform can show it to the
+ * organisation's admins and ignore an error about settings that changed since.
+ */
+export const RunnerWarningData = z.strictObject({
+  code: Code,
+  connectionSlug: OrgConnectionWorkspaceSlug.optional(),
+  errorCode: z.enum(AI_CONNECTION_ERROR_CODES).optional(),
+  settingsVersion: z.int().min(0).max(2_147_483_647).optional(),
+})
 
 // --- RUN-11 ---------------------------------------------------------------------------------------------------------
 

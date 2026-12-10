@@ -9,6 +9,10 @@
  * - an editor signs the source in from its page: the popup opens on the fake's authorize page, Approve closes it and
  *   the page shows Connected within 3 s; a chat then calls the source's tool; the owner-only actions are not offered
  *   to the editor, and a hand-sent `sources:delete` or `catalog:install` answers `FORBIDDEN_ROLE`;
+ * - an MCP server and an API source (discovered from its `baseUrl`), each signed in from its page: the provider's page
+ *   gets the hosted callback and a state without the relay envelope; with its tokens a minute from expiry, a chat's call
+ *   is made with a refreshed token; the editor's `oauth:revoke` answers `FORBIDDEN_ROLE`, the owner's revokes the grant
+ *   at the provider (RFC 7009), and the page shows the source signed out (WEB-16's replacement checks, #580);
  * - the browser blocks the popup (`window.open` returns null): the page shows "Continue sign-in", the link opens the
  *   provider's page in a new tab, Approve ends at `/oauth/done?result=ok`, and the page shows Connected;
  * - the in-chat sign-in card (the model calls `source_oauth_trigger`) completes the same way, with its Continue
@@ -16,7 +20,8 @@
  * - the source's host not on the allow-list: the page says "Not reachable from the cloud" and names the host; once an
  *   admin adds it on Settings > Network access and the workspace restarts, the source signs in and connects;
  * - a stdio MCP server from the catalog (`catalog:install` as the owner) runs inside the sandbox and lists its tools;
- * - `@nightly`: a real model calls the tool of the source signed in from the page.
+ * - `@nightly`: a real model calls the tool of the source signed in from the page; a real MCP server without OAuth
+ *   (DeepWiki, `mcp.deepwiki.com` on Network access) is used by a chat on the real model in the runner.
  *
  * Without runner containers: `/oauth/done` for each result, and Network access (each wrong entry's words before
  * saving, Save only after a change, the server's 400 under the entry it names, an editor's 403, editors and viewers
@@ -34,7 +39,7 @@ import { signedInRequestContext, signInAs } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
-import { allowFakeOAuth, connectionOf, createOAuthSource, engineWorkspace, FAKE_OAUTH_HOST, grant, openRpc, type Rpc } from './support/sources.ts'
+import { allowFakeOAuth, connectionOf, createOAuthApiSource, createOAuthSource, engineWorkspace, FAKE_OAUTH_HOST, fakeSignIn, grant, openRpc, shortenFakeTokens, type Rpc } from './support/sources.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
@@ -205,6 +210,96 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     await page.goto(workspaceAddress(org, workspace, sessionRoute(session.id)))
     await expect(page.getByText(/The tool answered: .*no documents/i).first()).toBeVisible({ timeout: 60_000 })
   })
+
+  // WEB-16's replacement checks (#442, Aryan's update of 9 Dec): the hosted flow through the browser for an MCP server and an
+  // API source, then the token's refresh and the owner's revoke at the fake OAuth server
+  for (const kind of ['mcp', 'api'] as const) {
+    test(`the ${kind === 'mcp' ? 'MCP server' : 'API source'} signed in from its page: its token is refreshed before a chat's call, and the owner's sign-out revokes it at the server`, async ({ page, browser, org, fakeGithub, scriptedModel, addMember, requestGuard, consoleGuard }) => {
+      test.setTimeout(480_000)
+      allowSourceIcons({ requestGuard, consoleGuard })
+      const name = kind === 'mcp' ? SOURCE_NAME : `${SOURCE_NAME} API`
+      const toolPattern = kind === 'mcp' ? /handbook.*search$/i : /api_handbook/i
+      const args = kind === 'mcp' ? { query: 'hosted sign-in' } : { path: '/search', method: 'GET', params: { query: 'hosted sign-in' }, _intent: 'Search the handbook for the hosted sign-in.' }
+      // The chat's model: the source's tool on "CALL-THE-SOURCE" (its guide read first when the app asks), then the answer
+      const model = await scriptedModel((body) => {
+        if (!Array.isArray(body?.tools) || body.tools.length === 0 || !lastUserText(body).includes('CALL-THE-SOURCE')) return undefined
+        const tool = offeredToolName(body, toolPattern)
+        const last = lastMessageRole(body)
+        if (last === 'user') return tool ? { toolCalls: [{ name: tool, arguments: args }] } : { content: 'NO TOOL for the handbook.' }
+        if (last !== 'tool' || !tool) return undefined
+        const answer = messageText(body.messages.at(-1))
+        const guide = /Read (\S+) first/.exec(answer)?.[1]
+        if (guide) return { toolCalls: [{ name: offeredToolName(body, /^read$/i) ?? 'read', arguments: { path: guide } }, { name: tool, arguments: args }] }
+        return { content: `The tool answered: ${answer.slice(0, 200)}` }
+      })
+      await allowFakeOAuth(org)
+      const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model })
+      const target = { orgId: org.id, workspaceId: workspace.id }
+      const editorId = await addMember(org, 'editor@acme.test', 'editor')
+      await grant(org, workspace, editorId, 'editor')
+      const owner = await openRpc(page, target)
+      const engine = await engineWorkspace(owner)
+      const slug = kind === 'mcp' ? await createOAuthSource(owner, engine, name, { provider: 'fake-handbook' }) : await createOAuthApiSource(owner, engine, name)
+
+      const chat = async () => {
+        const session = await owner.call<{ id: string }>('sessions:create', engine, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none', enabledSourceSlugs: [slug] })
+        await owner.call('sessions:sendMessage', session.id, `CALL-THE-SOURCE: use the "${name}" source.`)
+        await expect
+          .poll(async () => (await owner.events('session:event')).map(a => a[0] as { sessionId?: string; type?: string }).some(e => e?.sessionId === session.id && e.type === 'complete'), { timeout: 180_000, intervals: [1000] })
+          .toBe(true)
+        return session.id
+      }
+      const callsOf = (view: Awaited<ReturnType<typeof fakeSignIn>>) => kind === 'mcp' ? view.toolCalls : view.apiCalls
+
+      const { context, page: editor } = await personPage(() => browser.newContext(), 'editor@acme.test', workspaceAddress(org, workspace, sourceRoute(slug)))
+      try {
+        // The editor signs in through the popup; its tokens get a minute of life at the provider, so the runner
+        // refreshes them before each use
+        const panel = signIn(editor)
+        await expect(panel).toHaveAttribute('data-state', 'signed-out', { timeout: 120_000 })
+        const popupOpened = editor.waitForEvent('popup')
+        await panel.getByTestId('source-sign-in-button').click()
+        const popup = await popupOpened
+        await popup.waitForURL(url => url.pathname === '/authorize', { timeout: 60_000 })
+        const providerPage = new URL(popup.url())
+        const state = providerPage.searchParams.get('state') ?? ''
+        expect(state).not.toBe('')
+        expect(state).not.toContain('ca1.')
+        expect(providerPage.searchParams.get('redirect_uri')).toBe(`${new URL(stack.web).origin}/api/v1/oauth/source-callback`)
+        await shortenFakeTokens(state, 60)
+        await approve(popup)
+        await expect(panel).toHaveAttribute('data-state', 'connected', { timeout: CONNECTED_WITHIN_MS })
+        expect(await fakeSignIn(state)).toMatchObject({ status: 'active', tokenLifetimeSeconds: 60, exchanges: 1, refreshes: 0 })
+
+        // A chat calls the source's tool: the token was refreshed first, and nothing was refused
+        const first = await chat()
+        const used = await fakeSignIn(state)
+        expect(used.refreshes).toBeGreaterThanOrEqual(1)
+        expect(callsOf(used)).toBe(1)
+        expect(used.refusedCalls).toBe(0)
+        await page.goto(workspaceAddress(org, workspace, sessionRoute(first)))
+        await expect(page.getByText(kind === 'mcp' ? /The tool answered: .*no documents match in the fake MCP server/i : /The tool answered: .*no documents match in the fake API/i).first()).toBeVisible({ timeout: 60_000 })
+
+        // Signing out is the owner's: the editor's call is refused and the provider hears nothing
+        expect(await runnerCall(editor, target, 'oauth:revoke', [{ sourceSlug: slug }])).toMatchObject({ kind: 'error', code: 'FORBIDDEN_ROLE' })
+        expect((await fakeSignIn(state)).revocations).toBe(0)
+
+        // The owner's sign-out revokes the grant at the provider; the editor's page shows the source signed out
+        expect(await owner.call('oauth:revoke', { sourceSlug: slug })).toEqual({ success: true })
+        expect(await fakeSignIn(state)).toMatchObject({ status: 'revoked', revocations: 1 })
+        expect(await connectionOf(owner, slug)).toBe('needs_auth')
+        await expect(panel).toHaveAttribute('data-state', 'signed-out', { timeout: 30_000 })
+
+        // A chat after it has no tool of the source, and no old token reaches the provider
+        await chat()
+        const after = await fakeSignIn(state)
+        expect(callsOf(after)).toBe(1)
+        expect(after.refusedCalls).toBe(0)
+      } finally {
+        await context.close()
+      }
+    })
+  }
 
   test('from Approve to Connected under 3 s at p95 over 20 sign-ins (Chromium)', async ({ page, browser, browserName, org, fakeGithub, fakeModel, addMember }) => {
     test.skip(browserName !== 'chromium', 'the timing is measured once, in Chromium')
@@ -484,6 +579,37 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     const { messages = [] } = await owner.call<{ messages?: Array<{ role?: string; type?: string; content?: string; toolName?: string }> }>('sessions:getMessages', session.id)
     expect(messages.some(m => String(m.toolName ?? '').includes('search'))).toBe(true)
     expect(messages.filter(m => (m.role ?? m.type) === 'assistant').map(m => String(m.content ?? '')).join(' ')).toMatch(/no documents/i)
+  })
+
+  // WEB-16's replacement check (#442, Aryan's update of 9 Dec): a real MCP server without OAuth, used from a session on
+  // a real model in the runner. DeepWiki's public server (streamable HTTP, no sign-in) is reached through the
+  // workspace's egress gateway once Network access names its host.
+  test('a real MCP server without OAuth (DeepWiki), allowed on Network access, is used by a chat on the real model in the runner @nightly', async ({ page, org, fakeGithub, realModel, requestGuard, consoleGuard }) => {
+    test.setTimeout(600_000)
+    allowSourceIcons({ requestGuard, consoleGuard })
+    await allowFakeOAuth(org, [FAKE_OAUTH_HOST, 'mcp.deepwiki.com'])
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: { baseUrl: realModel.baseUrl, model: realModel.model } })
+    const owner = await openRpc(page, { orgId: org.id, workspaceId: workspace.id })
+    const engine = await engineWorkspace(owner)
+    const { slug } = await owner.call<{ slug: string }>('sources:create', engine, { name: 'DeepWiki', provider: 'deepwiki', type: 'mcp', mcp: { transport: 'http', url: 'https://mcp.deepwiki.com/mcp', authType: 'none' } })
+    expect(await owner.call<{ allowed: string[]; refused: string[] }>('cloud-workspace:check-egress', { hosts: ['mcp.deepwiki.com'] })).toEqual({ allowed: ['mcp.deepwiki.com'], refused: [] })
+
+    const session = await owner.call<{ id: string }>('sessions:create', engine, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none', enabledSourceSlugs: [slug] })
+    await owner.call('sessions:sendMessage', session.id, 'Use the read_wiki_structure tool of the "DeepWiki" source for the GitHub repository "modelcontextprotocol/typescript-sdk". Then name, in one sentence, two of the topics it listed, quoting them exactly.')
+    await expect
+      .poll(async () => (await owner.events('session:event')).map(a => a[0] as { sessionId?: string; type?: string }).some(e => e?.sessionId === session.id && e.type === 'complete'), { timeout: 420_000, intervals: [1000] })
+      .toBe(true)
+    const { messages = [] } = await owner.call<{ messages?: Array<{ role?: string; type?: string; content?: string; toolName?: string; toolResult?: string; isError?: boolean }> }>('sessions:getMessages', session.id)
+    const calls = messages.filter(m => /read_wiki_structure/.test(String(m.toolName ?? '')))
+    expect(calls.length, `tools used: ${messages.map(m => m.toolName).filter(Boolean).join(', ')}`).toBeGreaterThan(0)
+    const result = calls.map(m => String(m.toolResult ?? m.content ?? '')).join('\n')
+    expect(calls.some(m => m.isError)).toBe(false)
+    expect(result.length).toBeGreaterThan(50)
+    const reply = messages.filter(m => (m.role ?? m.type) === 'assistant').map(m => String(m.content ?? '')).join(' ')
+    // The reply quotes topics the tool returned: at least one line of the result appears in it
+    const topics = result.split('\n').map(line => line.replace(/^[\s#*\-\d.]+/, '').trim()).filter(line => line.length >= 4 && line.length <= 80)
+    expect(topics.some(topic => reply.includes(topic)), `reply: ${reply.slice(0, 400)}`).toBe(true)
+    test.info().annotations.push({ type: 'deepwiki-reply', description: reply.slice(0, 400) })
   })
 })
 

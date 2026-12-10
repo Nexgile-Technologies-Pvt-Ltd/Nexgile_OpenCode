@@ -3,7 +3,13 @@
  *
  * Creates one WsRpcClient connected to the app's own embedded server on
  * 127.0.0.1. Nexgile Code is desktop-only (issue #7): there is no thin-client
- * mode and no remote workspace, so every channel goes to the local server.
+ * mode and no remote server.
+ *
+ * HND-05 (#470): a RoutedClient wraps it. While a cloud workspace (opened from
+ * Nexgile Cloud) is active, the channels RUN-10's table offers on the runner go
+ * to that workspace through the runner gateway, with a gateway token the main
+ * process gives on every connect (never kept here or logged); LOCAL_ONLY
+ * channels stay on the local server. See packages/app-ui/src/transport/routed-client.ts.
  *
  * On localhost the WS handshake completes in <1ms. The React app takes >100ms
  * to initialise, so by the time any component calls an API method, the
@@ -18,6 +24,11 @@ import '@sentry/electron/preload'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { SESSION_POPUP_ARG, SESSION_POPUP_READY } from '@nexgile/app-ui/shared/session-popup'
 import { WsRpcClient, type TransportConnectionState } from '@nexgile/app-ui/transport/client'
+import { RoutedClient } from '@nexgile/app-ui/transport/routed-client'
+import { cloudWorkspaceRpcUrl } from '@nexgile/shared/cloud/config'
+import type { CloudGatewayToken } from '@nexgile/shared/cloud/types'
+import type { CloudWorkspaceTarget } from '@nexgile/core/types'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
 import {
@@ -78,7 +89,7 @@ const wsPort: number = ipcRenderer.sendSync('__get-ws-port')
 const wsToken: string = ipcRenderer.sendSync('__get-ws-token')
 const workspaceId: string = ipcRenderer.sendSync('__get-workspace-id')
 
-const client = new WsRpcClient(`ws://127.0.0.1:${wsPort}`, {
+const localClient = new WsRpcClient(`ws://127.0.0.1:${wsPort}`, {
   token: wsToken,
   workspaceId,
   webContentsId,
@@ -86,7 +97,33 @@ const client = new WsRpcClient(`ws://127.0.0.1:${wsPort}`, {
   mode: 'local',
   clientCapabilities: [...LOCAL_CLIENT_CAPABILITIES],
 })
-client.connect()
+
+/**
+ * HND-05: what a cloud workspace's runner may ask this window for. Links and confirmations only: files the runner
+ * names are on the runner, and the runner drives its own browser (step 9), so the rest waits for WEB-09.
+ */
+const CLOUD_WORKSPACE_CAPABILITIES = [CLIENT_OPEN_EXTERNAL, CLIENT_CONFIRM_DIALOG]
+
+const client = new RoutedClient(localClient, localClient)
+client.setClientFactory((cloud: CloudWorkspaceTarget, onToken) => {
+  const cloudClient: WsRpcClient = new WsRpcClient(cloudWorkspaceRpcUrl(cloud.apiUrl, cloud.orgId, cloud.workspaceId), {
+    // A fresh gateway token for every connect; after the gateway refused one (4106) the main process renews it first
+    tokenProvider: async () => {
+      const fresh = cloudClient.getConnectionState().lastClose?.code === 4106
+      const answer = await localClient.invoke(RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN, cloud.apiUrl, { fresh }) as CloudGatewayToken
+      onToken(answer.expiresAt)
+      return answer.token
+    },
+    autoReconnect: true,
+    mode: 'remote',
+    clientCapabilities: CLOUD_WORKSPACE_CAPABILITIES,
+  })
+  return cloudClient
+})
+localClient.connect()
+// The window opens on a cloud workspace: connect to it at once (the main process names its target, never a token)
+const initialCloud: CloudWorkspaceTarget | null = ipcRenderer.sendSync('__get-workspace-cloud')
+if (initialCloud && workspaceId) client.openCloudWorkspace(workspaceId, initialCloud)
 
 // ---------------------------------------------------------------------------
 // Register client-side capability handlers (server can invoke these)
@@ -129,6 +166,10 @@ client.handleCapability(CLIENT_BROWSER_INVOKE, async (req: BrowserCapabilityRequ
 // ---------------------------------------------------------------------------
 
 const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailable(ch))
+
+// HND-05: the active cloud workspace (null for a local one), for the host's capabilities and the switcher
+;(api as any).getActiveCloudWorkspace = (): CloudWorkspaceTarget | null => client.getCloudTarget()
+;(api as any).onActiveCloudWorkspaceChanged = (callback: (cloud: CloudWorkspaceTarget | null) => void) => client.onCloudTargetChanged(callback)
 
 ;(api as any).getRuntimeEnvironment = (): 'electron' | 'web' => 'electron'
 

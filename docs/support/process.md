@@ -17,7 +17,7 @@ same rota answers them.
 | Channel | For | Where it is |
 |---|---|---|
 | The support mailbox, `support@nexgile.com` (the address the desktop app's Get help page, its Linux packages and the terms already name) | Everything | The help pages (`cloud-help.md`), the welcome message, every support reply |
-| **Report a problem** in the web app's Help menu | Something that went wrong in the app | Opens an email draft to the support mailbox with the organisation id, the workspace id and the last request id filled in (OPS-09 M2); hidden while the build has no support address (`NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL`) |
+| **Report a problem** in the web app's Help menu | Something that went wrong in the app | Opens an email draft to the support mailbox with the organisation id, the workspace id (on a workspace's page), the last request id, the browser and the web build's version filled in, and nothing the person wrote or worked on (OPS-09 M3, `apps/web/src/shell/report-problem.ts`); hidden while the build has no support address (`NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL`, set to `support@nexgile.com` in `infra/deploy/web-env/`) |
 | The beta's shared channel | Closed-beta organisations | Named in OPS-10's onboarding ([beta-onboarding.md](../launch/beta-onboarding.md#support-during-the-beta)); answered by the same person on support duty |
 | `SECURITY.md`'s route | Vulnerability reports | Never through support; a report that arrives as a ticket is moved there |
 

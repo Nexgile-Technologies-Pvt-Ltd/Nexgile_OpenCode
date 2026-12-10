@@ -966,8 +966,18 @@ and hands the code to this runner (`src/sources/`).
 - **Built-in OAuth clients.** The platform's Google, Microsoft and Slack clients come in `platformEnv` ("Workspace
   secrets") and reach only the engine's sign-ins (`setBuiltInOAuthClients`), never `process.env`.
 
+- **Refresh and sign-out.** The engine refreshes an OAuth source's token before it is used when it is within 5 minutes
+  of expiry or past it (`TokenRefreshManager`; an API source's tool asks before each request), keeping a rotated refresh
+  token; a refused refresh marks the source `needs_auth`. `oauth:revoke` (owner) revokes the refresh token at the
+  source's server first (`SourceCredentialManager.revokeAtServer`: an MCP server's `revocation_endpoint`, the one a
+  generic OAuth API source discovers from `baseUrl`, or its `api.oauth.revocationUrl`; best effort), then deletes the
+  credential and pushes `sources:changed`.
+
 `source-oauth.integration.test.ts` runs it on a real runner with the fake platform and the local stack's fake OAuth MCP
-server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`).
+server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`). `source-oauth-tokens.integration.test.ts` takes an
+MCP server, an API source discovered from `baseUrl` and an API source with an `api.oauth` block through the exchange, a
+refresh before each use near expiry (rotation checked), an expired token, the owner's revoke at the server (editors and
+viewers refused) and a grant revoked at the server behind the runner's back.
 
 ## AI providers (RUN-11)
 
@@ -1086,6 +1096,17 @@ set, `defaultChanged`, the `managed` keys, `allowWorkspaceConnections`; at error
 `org_ai_settings.restore` (`settings_version`, `managed`, `connections`); never a key, which is also registered with the
 redaction. `runner_org_ai_settings_apply_total{result}` and the gauge
 `runner_org_ai_settings_version` ("Telemetry").
+
+**A shared connection that fails** (`providers/org-ai-connection-errors.ts`). The session event sink hands each session
+event to the reporter. A `typed_error` whose code is one of platform-client's `AI_CONNECTION_ERROR_CODES` (a refused
+key or credentials, an expired sign-in, billing, a rate limit, a missing model or one without tools, a data policy, the
+provider failing, down or out of reach), in a session whose connection (or, without one, the workspace's default) is an
+`org-` one, goes to the platform as `runner.warning` `{ code: 'org_ai_connection_error', connectionSlug, errorCode,
+settingsVersion }` through the events outbox, the flusher kicked at once. Never the error's text, which can quote the
+provider's answer. At most one per connection and code every 10 minutes, and none before the organisation's settings
+were first applied (no version). The platform shows it to the organisation's admins as the connection's last error
+([docs/cloud/organisation-ai.md](../../docs/cloud/organisation-ai.md), "When a shared connection fails"). Logged as
+`org_ai_settings.connection_error` (`slug`, `code`, `sent`: false when held back by the 10 minutes).
 
 ## Health
 
@@ -1207,8 +1228,12 @@ the repository's git folders and runs the thread commit hooks (`<config>/thread-
 commands. So every `git` of the runner's own process tree also runs in bubblewrap, through the same launcher
 (`purpose: 'other'`, `src/git-sandbox/`):
 
-- **How it is reached.** The runner writes a shim `git` into `/run/nexgile/git-sandbox/bin` (else
-  `~/.nexgile/git-sandbox/bin`), which the image's `ENV PATH` puts first. The shim sends the call to a plan socket
+- **How it is reached.** A shim `git` comes first on `PATH`. In the image it is `/opt/nexgile/git-sandbox/bin/git`,
+  written at build time for the runner's Bun and `/run/nexgile/git-sandbox` (`scripts/write-git-shim.ts`), owned by
+  root and read-only, because `/run/nexgile` is mounted `noexec` in every deployment; the runner uses it when it is
+  the exact file it would write itself (`preinstalledShimDir`). Elsewhere the runner writes it into
+  `<sandbox folder>/bin`. The client it starts and the plan socket are in the sandbox folder (`/run/nexgile/git-sandbox`,
+  else `~/.nexgile/git-sandbox`), written at start. The shim sends the call to a plan socket
   served by the runner's Git sandbox process (`host.ts`, a child of the runner holding no runner secret) and runs
   what it answers, in the caller's folder with the caller's stdin, stdout, stderr and exit code. That process, not
   the runner's event loop, answers, so the runner's synchronous `spawnSync('git', …)` calls (the developer context
@@ -1620,8 +1645,8 @@ asked; once a minute for the same three), never a path, a header or a request ("
 
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
-WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply` and `org_ai_settings.restore`
-("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
+WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply`, `org_ai_settings.restore` and
+`org_ai_settings.connection_error` ("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
 
 WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
 `refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,

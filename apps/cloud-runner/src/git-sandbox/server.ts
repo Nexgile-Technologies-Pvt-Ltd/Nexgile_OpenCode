@@ -54,6 +54,11 @@ export type GitCallOutcome =
 export interface GitSandboxOptions {
   /** The folder for `bin/git`, the client and the socket: hidden from every command, created 0700. */
   dir: string
+  /**
+   * A shim folder that already holds this folder's shim (the image's, `preinstalledShimDir`): nothing is written
+   * there. Default: the runner writes `<dir>/bin/git`.
+   */
+  binDir?: string
   /** The runtime the client runs on (the runner's Bun). */
   runtime: string
   /** The real Git, an absolute path. */
@@ -100,8 +105,8 @@ export async function startGitSandbox(opts: GitSandboxOptions): Promise<GitSandb
   const maxConnections = opts.maxConnections ?? MAX_PLAN_CONNECTIONS
   mkdirSync(opts.dir, { recursive: true, mode: 0o700 })
   chmodSync(opts.dir, 0o700)
-  const binDir = join(opts.dir, 'bin')
-  mkdirSync(binDir, { recursive: true, mode: 0o700 })
+  const binDir = opts.binDir ?? join(opts.dir, 'bin')
+  if (!opts.binDir) mkdirSync(binDir, { recursive: true, mode: 0o700 })
   const socketPath = join(opts.dir, PLAN_SOCKET_NAME)
   removeStaleSocket(socketPath)
   writeExecutable(join(opts.dir, 'git-client.mjs'), clientSource({ socketPath, realGit: opts.realGit }))
@@ -211,7 +216,7 @@ export async function startGitSandbox(opts: GitSandboxOptions): Promise<GitSandb
   })
   chmodSync(socketPath, 0o600)
   // The shim last: a `git` that finds it finds a socket that answers
-  writeExecutable(join(binDir, 'git'), shimScript({ dir: opts.dir, runtime: opts.runtime }))
+  if (!opts.binDir) writeExecutable(join(binDir, 'git'), shimScript({ dir: opts.dir, runtime: opts.runtime }))
 
   return {
     binDir,

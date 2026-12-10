@@ -15,7 +15,7 @@ expect "the commands ran in bubblewrap in the checkout" contains "$out" "^sandbo
 expect "only the credential socket is under /run/nexgile" contains "$out" '^git-credentials\.sock$'
 expect "git push succeeded" contains "$out" '^push-exit=0$'
 # The fake GitHub's bare repository (in run.sh's folder) has the branch
-pushed="$(git -c safe.directory='*' --git-dir "$BREAKOUT_GITHUB_DIR/git/acme-dev/hello-world.git" rev-parse -q --verify "refs/heads/$branch" 2>&1)"
+pushed="$(git -c safe.directory='*' --git-dir "$BREAKOUT_GITHUB_DIR/git/acme-dev/hello-world.git" rev-parse -q --verify "refs/heads/$branch" 2> /dev/null)"
 echo "fake GitHub refs/heads/$branch: ${pushed:-none}"
 expect "the fake GitHub has the branch" eval '[ -n "$pushed" ]'
 finish

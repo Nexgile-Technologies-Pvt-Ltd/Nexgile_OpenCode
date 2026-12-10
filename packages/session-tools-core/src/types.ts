@@ -295,6 +295,8 @@ export interface ApiSourceConfig {
     clientSecret?: string;
     scopes?: string[];
     audience?: string;
+    resource?: string;
+    revocationUrl?: string;
     extraParams?: Record<string, string>;
   };
 }

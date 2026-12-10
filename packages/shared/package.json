@@ -230,6 +230,7 @@
     "./utils/open-url": "./src/utils/open-url.ts",
     "./utils/workspace": "./src/utils/workspace.ts",
     "./utils/workspace-slug": "./src/utils/workspace-slug.ts",
+    "./utils/time-zone": "./src/utils/time-zone.ts",
     "./labels": "./src/labels/index.ts",
     "./labels/auto": "./src/labels/auto/index.ts",
     "./labels/storage": "./src/labels/storage.ts",
