@@ -1327,17 +1327,31 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   - The connection must come from a process of the runner's own tree that started with the grant's address in its
     environment (`/proc/net/tcp`, then the `fd` folders). A token taken out of the agent and used from anywhere else
     is 401 `wrong_process`. Sandboxed commands have their own network namespace and cannot reach the port at all.
-- **Then** the proxy reads the key from the credential store, so a changed key applies at once (502 `no_key` when
-  there is none). It puts the key where the token was and passes the request on, streaming the answer back
-  unbuffered (no redirects followed). It logs only the outcome: never a header, the path, a body, the token or the
-  key.
+- **Then** the proxy reads the credential from the credential store for each request, so a changed one applies at
+  once (502 `no_key` when there is none), puts it in according to the grant's kind (RUN-23) and passes the request
+  on, streaming the answer back unbuffered (no redirects followed). It logs only the outcome: never a header, the
+  path, a body, the token or the credential.
+  - `key`: the key, where the token was.
+  - `bearer`: an access token the runner mints or refreshes, as `Authorization: Bearer`; the token's header or `?key=`
+    is removed.
+  - `sigv4`: AWS access keys (`src/key-proxy/sigv4.ts`). The agent signs with the token as its access key id; the
+    proxy drops that signature (`authorization`, `x-amz-date`, `x-amz-security-token`) and signs the request again
+    with `@smithy/signature-v4` for the target host's region (else the grant's), adding the session token of
+    temporary keys. A `key` grant refuses an AWS signature (400 `bad_request`).
+- **Amazon Bedrock (RUN-23).** Its AWS SDK does not use `fetch`, so the interceptor cannot reroute it: the runner
+  sends the Pi server the proxy's address for the connection's runtime endpoint as the Bedrock VPC endpoint
+  (`bedrockRuntimeEndpoint`: the VPC endpoint, else `bedrock-runtime.<region>.amazonaws.com` in the access keys'
+  region, else the connection's, else `us-east-1`), and the grant reaches that host alone. Access keys become
+  `AWS_ACCESS_KEY_ID` = the token and `AWS_SECRET_ACCESS_KEY` = `nexgile-key-proxy-placeholder` (no session token),
+  and get a `sigv4` grant; an API key becomes `AWS_BEARER_TOKEN_BEDROCK` = the token, a `key` grant. With every path
+  of a host allowed (`/`), a path may hold encoded slashes (an inference profile ARN as the model id).
 - **Refused in the cloud**, because their credential would have to be in the agent:
   - Claude sign-ins and other sign-ins (`oauth`), GitHub Copilot;
-  - Amazon Bedrock (AWS credentials sign each request), Vertex AI (a service account), Microsoft Foundry with
-    Entra ID;
+  - Vertex AI (a service account), Microsoft Foundry with Entra ID;
+  - Amazon Bedrock with an AWS profile or the environment's credentials (the runner has none to sign with);
   - a connection that reads another client's sign-in file.
 
-  The session fails with the reason. Putting these through the proxy too is #584.
+  The session fails with the reason. #584 puts the rest of these through the proxy too.
 - **Metrics and log.** `runner_key_proxy_requests_total{result}`, `runner_key_proxy_added_seconds`;
   `runner.key_proxy` at start, `key_proxy.refused` (`result`, `sessionId`) for each refusal.
 - **Cost.** Bun 1.4.4, 4-CPU container, `scripts/key-proxy-latency.ts`, 50 turns each, process check on: the proxy
@@ -1349,7 +1363,10 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   - `packages/shared/src/agent/__tests__/key-broker.test.ts` covers the agent side.
   - `src/__tests__/key-proxy.integration.test.ts` runs a real runner with Pi and Claude sessions. The key is in
     neither agent's `/proc/<pid>/environ` nor its `gcore` dump. A token taken from the dump is refused. The control
-    without the proxy finds the key in the dump.
+    without the proxy finds the key in the dump. RUN-23 adds Bedrock with access keys and with an API key against a
+    local stand-in (`src/__tests__/helpers/fake-bedrock.ts`: LocalStack's Bedrock needs its paid plan and has no
+    ConverseStream), which checks the proxy's signature with its own SigV4 verifier
+    (`src/__tests__/helpers/sigv4-verify.ts`) and answers in AWS's event-stream encoding.
   - Break-out check 39 checks the same in the image.
 
 ## Terminal (RUN-07)

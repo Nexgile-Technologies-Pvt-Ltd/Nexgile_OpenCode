@@ -11,7 +11,14 @@
  * - the runner's output holds no form of the key.
  *
  * The control run, the same turn without the proxy, finds the key in the agent's core dump: the check would see it.
- * Linux only (`/proc`, gcore). About a minute.
+ *
+ * RUN-23 (#584), one case per connection type whose credential signs or is minted, each against a local stand-in:
+ * - Amazon Bedrock with access keys (and a session token): the agent's AWS SDK signs with the token as its access key
+ *   id; the stand-in (`helpers/fake-bedrock.ts`) checks the proxy's SigV4 signature with the real keys and answers
+ *   ConverseStream. Neither the key id, the secret nor the session token is in the agent's environment or core dump.
+ * - Amazon Bedrock with an API key: the agent's bearer token is the grant's token, the stand-in gets the key.
+ *
+ * Linux only (`/proc`, gcore). About two minutes.
  */
 import { afterAll, describe, expect, it } from 'bun:test'
 import { randomInt } from 'node:crypto'
@@ -21,6 +28,7 @@ import { join } from 'node:path'
 import { startFakeAnthropicServer } from '../../../electron/e2e/support/fake-anthropic-server.ts'
 import { startFakeLlmServer, lastUserText, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { processTree } from '../key-proxy/proxy.ts'
+import { lastBedrockUserText, startFakeBedrock } from './helpers/fake-bedrock.ts'
 import { keyForms } from './helpers/key-forms.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
@@ -253,6 +261,95 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
       await anthropic.close()
     }
+  }, 240_000)
+
+  /** A Bedrock turn held at the stand-in while `inspect` looks at the agent (access keys, or a Bedrock API key). */
+  async function heldBedrockTurn(auth: 'keys' | 'apiKey'): Promise<void> {
+    const upper = 'GHIJKLMNOPQRSTUVWXYZ'
+    const letters = (n: number, from = KEY_LETTERS) => Array.from({ length: n }, () => from[randomInt(from.length)]).join('')
+    const keys = { accessKeyId: `ASIA${letters(16, upper)}`, secretAccessKey: letters(40), sessionToken: `IQoJb3JpZ2luX2Vj${letters(80)}` }
+    const apiKey = `ABSKQmVkcm9ja0FQSUtleS${letters(60)}`
+    const needles = auth === 'keys'
+      ? [...keyForms(keys.secretAccessKey), ...keyForms(keys.accessKeyId).map(f => ({ ...f, form: `key id ${f.form}` })), ...keyForms(keys.sessionToken).map(f => ({ ...f, form: `session token ${f.form}` }))]
+      : keyForms(apiKey)
+    const region = 'eu-west-1'
+    const model = 'anthropic.claude-sonnet-4-5-20250929-v1:0'
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    const bedrock = await startFakeBedrock({
+      reply: 'RUN23_BEDROCK_REPLY through the proxy',
+      ...(auth === 'keys' ? { keys: { ...keys, region, service: 'bedrock' } } : { apiKey }),
+      hold: req => (Array.isArray((req.body.toolConfig as { tools?: unknown[] } | undefined)?.tools) && lastBedrockUserText(req.body).includes('RUN23_HOLD') ? held : undefined),
+    })
+    const runner = await spawnRunner({ mode: 'dev', env: { NEXGILE_KEY_PROXY: '1', ...devEndpointEnv(bedrock.url) } })
+    made.push(runner.dirs.root)
+    let conn: RpcConn | null = null
+    try {
+      await runner.waitReady(30_000)
+      conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+      await conn.invoke('window:switchWorkspace', wsId)
+      await conn.invoke('LLM_Connection:save', { slug: 'bedrock-fake', name: 'Bedrock (stand-in)', providerType: 'pi', piAuthProvider: 'amazon-bedrock', authType: auth === 'keys' ? 'iam_credentials' : 'api_key', createdAt: Date.now() })
+      expect(await conn.invoke<unknown>('settings:setupLlmConnection', {
+        slug: 'bedrock-fake', piAuthProvider: 'amazon-bedrock', awsRegion: region,
+        ...(auth === 'keys' ? { bedrockAuthMethod: 'iam_credentials', iamCredentials: keys } : { bedrockAuthMethod: 'api_key', credential: apiKey }),
+        providerOptions: { bedrock: { region, crossRegion: false, vpcEndpoint: bedrock.url } },
+        defaultModel: model, models: [model], modelSelectionMode: 'userDefined3Tier',
+      })).toEqual({ success: true })
+      const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'bedrock-fake', workingDirectory: 'none' })
+      const from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'RUN23_HOLD please')
+      const asked = () => bedrock.requests.find(r => r.accepted && lastBedrockUserText(r.body).includes('RUN23_HOLD'))
+      await until('Bedrock asked', () => !!asked() || bedrock.requests.some(r => !r.accepted), Boolean, 60_000)
+      expect(bedrock.requests.filter(r => !r.accepted).map(r => r.verdict)).toEqual([])
+      const piPid = (await until('the Pi subprocess', () => piProcess(runner.proc.pid), pid => pid !== null, 10_000))!
+
+      const request = asked()!
+      expect(request.modelId).toBe(model)
+      const environ = environOf(piPid)
+      if (auth === 'keys') {
+        // Signed by the proxy with the real keys, in the region; the agent holds the token as its access key id
+        expect(request.verdict).toMatchObject({ ok: true })
+        expect(request.headers['x-amz-security-token']).toBe(keys.sessionToken)
+        expect(request.headers.authorization).toContain(`Credential=${keys.accessKeyId}/`)
+        expect(environ).toMatch(/(?:^|\0)AWS_ACCESS_KEY_ID=nxkp_[A-Za-z0-9_-]{43}(?:\0|$)/)
+        expect(environ).toContain('\0AWS_SECRET_ACCESS_KEY=nexgile-key-proxy-placeholder\0')
+        expect(environ).not.toContain('AWS_SESSION_TOKEN=')
+      } else {
+        // The API key put in by the proxy; the agent holds the token as its bearer token
+        expect(request.headers.authorization).toBe(`Bearer ${apiKey}`)
+        expect(environ).toMatch(/(?:^|\0)AWS_BEARER_TOKEN_BEDROCK=nxkp_[A-Za-z0-9_-]{43}(?:\0|$)/)
+        expect(environ).not.toContain('AWS_ACCESS_KEY_ID=')
+      }
+      expect(environ).toContain(`\0NEXGILE_KEY_PROXY_HOSTS=${new URL(bedrock.url).host}\0`)
+      expect(needles.filter(n => Buffer.from(environ).includes(n.bytes)).map(n => n.form)).toEqual([])
+      const dump = await scanCoreDump(piPid, needles)
+      console.log(`key-proxy bedrock (${auth}): Pi pid ${piPid}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, forms found ${dump.found.length} of ${needles.length}, ${dump.tokens.length} token(s)`)
+      expect(dump.bytes).toBeGreaterThan(1_000_000)
+      expect(dump.found).toEqual([])
+      expect(dump.tokens.length).toBeGreaterThanOrEqual(1)
+
+      release()
+      const events = () => conn!.events.slice(from).filter(e => e.channel === 'session:event').map(e => e.args?.[0] as SessionEvent).filter(e => e?.sessionId === session.id)
+      await until('the Bedrock turn complete', events, list => list.some(e => e.type === 'complete'), 45_000)
+      const { messages } = await conn.invoke<{ messages: Array<{ role: string; content: string }> }>('sessions:getMessages', session.id)
+      expect(messages.some(m => m.role === 'assistant' && m.content.includes('RUN23_BEDROCK_REPLY'))).toBe(true)
+      expect(bedrock.requests.every(r => r.accepted)).toBe(true)
+      expect(needles.filter(n => Buffer.from(runner.output()).includes(n.bytes)).map(n => n.form)).toEqual([])
+    } finally {
+      release()
+      await conn?.close()
+      if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+      await bedrock.close()
+    }
+  }
+
+  it('Amazon Bedrock with access keys: the proxy signs each request; no key id, secret or session token in the agent', async () => {
+    await heldBedrockTurn('keys')
+  }, 240_000)
+
+  it('Amazon Bedrock with an API key: the proxy puts it in; the agent holds a token', async () => {
+    await heldBedrockTurn('apiKey')
   }, 240_000)
 
   it('control: without the proxy the same check finds the key in the agent\'s memory', async () => {

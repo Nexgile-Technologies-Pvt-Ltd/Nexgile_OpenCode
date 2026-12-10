@@ -1,21 +1,27 @@
 /**
  * RUN-20: the runner's key broker (`@nexgile/shared/agent/key-broker`): a grant on the key proxy for each session's
  * connection, with the hosts and paths its provider is called at, and the key read from the credential store for each
- * request. A connection whose credential cannot be swapped in as a header (a sign-in, Amazon Bedrock's AWS
- * credentials, Vertex AI's service account, Microsoft Foundry's Entra ID) is refused: it is not used in the cloud.
+ * request. A connection whose credential the proxy cannot stand in for is refused: it is not used in the cloud.
+ *
+ * RUN-23: Amazon Bedrock's access keys stay in the runner too: the grant re-signs each request (`sigv4`), for the
+ * connection's runtime endpoint (`bedrockRuntimeEndpoint`). Bedrock with an AWS profile or the machine's environment
+ * has nothing on the runner to sign with and is still refused.
  *
  * A session's grants are revoked when it asks again for another connection (its token rotates with the connection),
  * when the agent process ends (the backends call `revoke()`), and with `revokeSession`.
  */
 import { KeyBrokerRefusal, keyProxyUrlFor, temporaryConnection, type AgentKeyBroker, type AgentKeyGrant, type AgentKeyGrantRequest } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
-import type { KeyGrantTarget, KeyProxy } from './proxy.ts'
+import { bedrockRuntimeEndpoint } from '@nexgile/shared/config/provider-options'
+import type { AwsCredentials, GrantCredential, KeyGrantTarget, KeyProxy } from './proxy.ts'
 
 export interface RunnerKeyBrokerOptions {
   proxy: KeyProxy
   connection: (slug: string) => LlmConnection | null
   /** The connection's key (its API key, or the bearer token of a `bearer_token` connection). */
   loadKey: (slug: string) => Promise<string | null>
+  /** A Bedrock connection's AWS access keys and their region (RUN-23); without it such a connection is refused. */
+  loadAwsCredentials?: (slug: string) => Promise<(AwsCredentials & { region?: string }) | null>
   /** The base URLs Pi calls a provider's models at (`@earendil-works/pi-ai` `getModels(provider)`). */
   piBaseUrls: (provider: string) => readonly string[]
   /** `host:port` entries reached over http (the local stack's model, `NEXGILE_DEV_ENDPOINT_HOSTS`; never in production). */
@@ -24,12 +30,18 @@ export interface RunnerKeyBrokerOptions {
 
 const KEY_AUTH_TYPES = new Set(['api_key', 'api_key_with_endpoint', 'bearer_token'])
 
+const BEDROCK = 'amazon-bedrock'
+
 /** Why a connection's credential cannot go through the proxy, or null when it can. */
 export function credentialRefusal(connection: LlmConnection): string | null {
   const name = connection.name || connection.slug
   if (connection.vertex) return `${name} uses Vertex AI, whose service account signs its own requests`
   if (connection.foundry && connection.authType !== 'api_key') return `${name} signs in to Microsoft Foundry with Entra ID`
-  if (connection.piAuthProvider === 'amazon-bedrock') return `${name} uses Amazon Bedrock, whose AWS credentials sign each request`
+  // Bedrock's access keys are signed with by the runner; an API key is swapped like any other
+  if (connection.piAuthProvider === BEDROCK) {
+    if (connection.authType === 'iam_credentials' || connection.authType === 'api_key') return null
+    return `${name} uses the AWS profile or environment of the computer it runs on, which the cloud does not have`
+  }
   if (connection.piAuthProvider === 'github-copilot') return `${name} uses a GitHub Copilot sign-in`
   if (connection.credentialsPath) return `${name} reads its token from another client's sign-in file`
   if (connection.authType === 'none') return null
@@ -94,22 +106,47 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
         throw new KeyBrokerRefusal(`${refusal}, so the cloud cannot keep its credential out of the agent: use an API key connection in the cloud.`)
       }
       if (connection.authType === 'none') return null
-      // A custom endpoint's key goes to that endpoint only, never to the hosts of the provider its API looks like
-      const customEndpoint = !!connection.customEndpoint || connection.providerType === 'pi_compat'
-      const urls = req.backend === 'claude'
-        ? [req.baseUrl || 'https://api.anthropic.com']
-        : [...(req.piProvider && !customEndpoint ? opts.piBaseUrls(req.piProvider) : []), req.baseUrl, connection.baseUrl]
+      const slug = req.connectionSlug
+      let credential: GrantCredential = { kind: 'key', load: () => opts.loadKey(slug) }
+      let urls: (string | undefined)[]
+      if (connection.piAuthProvider === BEDROCK && req.backend === 'pi') {
+        // Its runtime endpoint alone (the region's, or its VPC endpoint), in the region its access keys are for
+        let keyRegion: string | undefined
+        if (connection.authType === 'iam_credentials') {
+          const loadAws = opts.loadAwsCredentials
+          if (!loadAws) throw new KeyBrokerRefusal(`${connection.name || connection.slug} uses Amazon Bedrock access keys, which this runner cannot read.`)
+          const keys = await loadAws(slug)
+          if (!keys) throw new KeyBrokerRefusal(`${connection.name || connection.slug} has no AWS access keys saved.`)
+          keyRegion = keys.region
+          const endpoint = bedrockRuntimeEndpoint(connection.providerOptions?.bedrock, keyRegion)
+          credential = {
+            kind: 'sigv4',
+            service: 'bedrock',
+            region: endpoint.region,
+            load: async () => {
+              const current = await loadAws(slug)
+              return current ? { accessKeyId: current.accessKeyId, secretAccessKey: current.secretAccessKey, ...(current.sessionToken ? { sessionToken: current.sessionToken } : {}) } : null
+            },
+          }
+        }
+        urls = [bedrockRuntimeEndpoint(connection.providerOptions?.bedrock, keyRegion).url]
+      } else {
+        // A custom endpoint's key goes to that endpoint only, never to the hosts of the provider its API looks like
+        const customEndpoint = !!connection.customEndpoint || connection.providerType === 'pi_compat'
+        urls = req.backend === 'claude'
+          ? [req.baseUrl || 'https://api.anthropic.com']
+          : [...(req.piProvider && !customEndpoint ? opts.piBaseUrls(req.piProvider) : []), req.baseUrl, connection.baseUrl]
+      }
       const targets = grantTargets(urls, opts.httpHosts)
       if (targets.size === 0) throw new KeyBrokerRefusal(`The cloud does not know which address ${connection.name || connection.slug} calls, so its key cannot be used.`)
 
       // The token rotates with the connection: a session asking for another one loses the grants it had
       const previous = sessions.get(req.sessionId)
       if (previous && previous.slug !== req.connectionSlug) revokeSession(req.sessionId)
-      const slug = req.connectionSlug
       const grant = opts.proxy.grant({
         sessionId: req.sessionId,
         targets,
-        loadKey: () => opts.loadKey(slug),
+        credential,
         ...(req.pid ? { pid: req.pid } : {}),
       })
       const entry = sessions.get(req.sessionId) ?? { slug, revokes: new Set<() => void>() }

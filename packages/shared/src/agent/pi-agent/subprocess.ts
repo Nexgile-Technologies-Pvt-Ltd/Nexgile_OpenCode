@@ -31,7 +31,8 @@ import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
 import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
-import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_URL_ENV, KeyBrokerRefusal, type AgentKeyGrant } from '../key-broker.ts'
+import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, type AgentKeyGrant } from '../key-broker.ts'
+import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
 import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
 
 /**
@@ -191,23 +192,43 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
 
   // RUN-20: in the cloud runner the subprocess never holds the provider key. It gets a token for this session and the
   // runner's key proxy address; its network interceptor sends the provider's requests there, and the proxy puts the
-  // key in place of the token. A credential the proxy cannot stand in for (a sign-in, AWS or Google credentials that
-  // sign each request) is refused before anything starts.
+  // key in place of the token. A credential the proxy cannot stand in for (a sign-in, Google credentials that sign
+  // each request) is refused before anything starts.
+  // RUN-23: Bedrock's AWS SDK does not go through the interceptor: its endpoint becomes the proxy's address for the
+  // connection's runtime endpoint (sent as the VPC endpoint the Pi server registers), and access keys become the
+  // token as access key id with a placeholder secret; the proxy signs each request again with the real keys.
+  const connectionOptions: ProviderOptions | undefined = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.providerOptions : undefined;
+  const bedrockEndpoint = runtime.piAuthProvider === 'amazon-bedrock'
+    ? bedrockRuntimeEndpoint(connectionOptions?.bedrock, piAuth?.credential.type === 'iam' ? piAuth.credential.region : undefined)
+    : null;
   let keyGrant: AgentKeyGrant | null;
+  let providerOptions = connectionOptions;
   try {
     keyGrant = await grantProviderKey.call(this, {
       sessionId,
       piProvider: runtime.piAuthProvider,
-      baseUrl: runtime.baseUrl,
+      baseUrl: bedrockEndpoint?.url ?? runtime.baseUrl,
       hasCredential: !!piAuth || !!legacyApiKey,
       interceptor: !!interceptorPath,
     });
+    if (keyGrant && bedrockEndpoint) {
+      const proxied = keyGrant.proxied(bedrockEndpoint.url);
+      if (!proxied) {
+        keyGrant.revoke();
+        throw new KeyBrokerRefusal('The cloud could not route this Amazon Bedrock connection through the runner\'s key proxy.');
+      }
+      providerOptions = { ...connectionOptions, bedrock: { ...connectionOptions?.bedrock, region: bedrockEndpoint.region, vpcEndpoint: proxied.replace(/\/+$/, '') } };
+    }
   } catch (error) {
     this.subprocessReadyReject?.(error instanceof Error ? error : new Error(String(error)));
     throw error;
   }
   if (keyGrant) {
     if (piAuth?.credential.type === 'api_key') piAuth = { ...piAuth, credential: { type: 'api_key', key: keyGrant.token } };
+    if (piAuth?.credential.type === 'iam') {
+      const { region } = piAuth.credential;
+      piAuth = { ...piAuth, credential: { type: 'iam', accessKeyId: keyGrant.token, secretAccessKey: KEY_PROXY_PLACEHOLDER_AWS_SECRET, ...(region ? { region } : {}) } };
+    }
     if (legacyApiKey) legacyApiKey = keyGrant.token;
   }
 
@@ -305,7 +326,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     customEndpoint: runtime.customEndpoint,
     customModels: runtime.customModels,
     // Provider-specific options (PRV-02): applied to each request by the subprocess
-    providerOptions: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.providerOptions : undefined,
+    providerOptions,
     // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info
     modelSettings: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined,
     autoCompactWindow: this.config.autoCompactWindow,

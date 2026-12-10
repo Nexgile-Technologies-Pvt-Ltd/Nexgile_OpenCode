@@ -60,6 +60,12 @@ export class KeyBrokerRefusal extends Error {
 }
 
 /** The variables the Pi subprocess's network interceptor reads to send provider requests through the key proxy. */
+/**
+ * RUN-23: the secret access key an agent's AWS SDK signs with when the runner holds the connection's access keys (its
+ * access key id is the grant's token). Not a credential: the key proxy drops that signature and signs again.
+ */
+export const KEY_PROXY_PLACEHOLDER_AWS_SECRET = 'nexgile-key-proxy-placeholder'
+
 export const KEY_PROXY_URL_ENV = 'NEXGILE_KEY_PROXY_URL'
 export const KEY_PROXY_HOSTS_ENV = 'NEXGILE_KEY_PROXY_HOSTS'
 /** Every token starts with this (so a check can tell a token from a key). */

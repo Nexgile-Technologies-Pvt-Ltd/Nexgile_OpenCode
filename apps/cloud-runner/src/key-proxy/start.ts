@@ -6,11 +6,13 @@
 import { setAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
 import { createRunnerKeyBroker } from './broker.ts'
-import { startKeyProxy, type KeyProxy, type KeyProxyOutcome, type PeerEnviron } from './proxy.ts'
+import { startKeyProxy, type AwsCredentials, type KeyProxy, type KeyProxyOutcome, type PeerEnviron } from './proxy.ts'
 
 export interface RunnerKeyProxyOptions {
   connection: (slug: string) => LlmConnection | null
   loadKey: (slug: string) => Promise<string | null>
+  /** A Bedrock connection's access keys (RUN-23). */
+  loadAwsCredentials?: (slug: string) => Promise<(AwsCredentials & { region?: string }) | null>
   piBaseUrls: (provider: string) => readonly string[]
   httpHosts?: readonly string[]
   onOutcome?: (outcome: KeyProxyOutcome) => void
@@ -35,6 +37,7 @@ export async function startRunnerKeyProxy(opts: RunnerKeyProxyOptions): Promise<
     proxy,
     connection: opts.connection,
     loadKey: opts.loadKey,
+    ...(opts.loadAwsCredentials ? { loadAwsCredentials: opts.loadAwsCredentials } : {}),
     piBaseUrls: opts.piBaseUrls,
     ...(opts.httpHosts ? { httpHosts: opts.httpHosts } : {}),
   })

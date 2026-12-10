@@ -2,12 +2,18 @@
  * RUN-20 (#571): the runner's key broker. Which hosts and paths a grant reaches, which connections are refused (their
  * credential cannot go through the proxy), the token rotating with the session's connection, and a whole Pi-style round
  * trip through the proxy to a fake provider.
+ *
+ * RUN-23 (#584): Amazon Bedrock. Access keys get a `sigv4` grant on the connection's runtime endpoint alone (its
+ * region's, or its VPC endpoint), and a round trip is signed with the real keys; a Bedrock API key is a key grant on
+ * the same endpoint; an AWS profile or the machine's environment is still refused.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { KeyBrokerRefusal, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
+import { KeyBrokerRefusal, KEY_PROXY_PLACEHOLDER_AWS_SECRET, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
+import { receivedRequest, verifySigV4, type ReceivedRequest } from '../../__tests__/helpers/sigv4-verify.ts'
 import { createRunnerKeyBroker, credentialRefusal, grantTargets } from '../broker.ts'
-import { startKeyProxy, type KeyProxy } from '../proxy.ts'
+import { startKeyProxy, type AwsCredentials, type KeyProxy } from '../proxy.ts'
+import { signAwsRequest } from '../sigv4.ts'
 
 const conn = (over: Partial<LlmConnection>): LlmConnection => ({
   slug: 'c',
@@ -47,14 +53,17 @@ describe('grant targets', () => {
 })
 
 describe('which connections the cloud refuses', () => {
-  it('a key connection passes; sign-ins and request-signing credentials are refused', () => {
+  it('a key connection and Bedrock\'s access keys pass; sign-ins and credentials the runner cannot stand in for are refused', () => {
     expect(credentialRefusal(conn({ authType: 'api_key' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'api_key_with_endpoint' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'bearer_token' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'none' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'oauth' }))).toContain('oauth sign-in')
-    expect(credentialRefusal(conn({ authType: 'iam_credentials', piAuthProvider: 'amazon-bedrock' }))).toContain('Amazon Bedrock')
-    expect(credentialRefusal(conn({ authType: 'api_key', piAuthProvider: 'amazon-bedrock' }))).toContain('Amazon Bedrock')
+    // RUN-23: Bedrock's access keys and API key go through the proxy; a profile or the machine's environment cannot
+    expect(credentialRefusal(conn({ authType: 'iam_credentials', piAuthProvider: 'amazon-bedrock' }))).toBeNull()
+    expect(credentialRefusal(conn({ authType: 'api_key', piAuthProvider: 'amazon-bedrock' }))).toBeNull()
+    expect(credentialRefusal(conn({ authType: 'environment', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { profile: 'dev' } } }))).toContain('AWS profile or environment')
+    expect(credentialRefusal(conn({ authType: 'iam_credentials' }))).toContain('iam credentials sign-in')
     expect(credentialRefusal(conn({ authType: 'service_account_file', vertex: { projectId: 'p', family: 'gemini' } as LlmConnection['vertex'] }))).toContain('Vertex AI')
     expect(credentialRefusal(conn({ authType: 'api_key', credentialsPath: '/home/u/.qwen/oauth_creds.json' }))).toContain('sign-in file')
     expect(credentialRefusal(conn({ authType: 'environment', foundry: { resource: 'r' } as LlmConnection['foundry'] }))).toContain('Entra ID')
@@ -168,5 +177,73 @@ describe('a connection test (an unsaved connection)', () => {
     expect(grant?.hosts).toEqual(['api.deepseek.com'])
     grant?.revoke()
     await expect(broker.grant(req)).rejects.toBeInstanceOf(KeyBrokerRefusal)
+  })
+})
+
+describe('Amazon Bedrock grants (RUN-23)', () => {
+  let proxy: KeyProxy
+  let upstream: ReturnType<typeof Bun.serve>
+  let upHost: string
+  const seen: ReceivedRequest[] = []
+  const KEYS: AwsCredentials & { region?: string } = { accessKeyId: ['AKIA', 'BROKER23', 'EXAMPLE1'].join(''), secretAccessKey: ['broker23', 'x'.repeat(30)].join('/'), region: 'eu-central-1' }
+  const connections: Record<string, LlmConnection> = {}
+
+  beforeAll(async () => {
+    upstream = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async req => { seen.push(await receivedRequest(req)); return Response.json({ ok: true }) } })
+    upHost = `127.0.0.1:${upstream.port}`
+    connections.iam = conn({ slug: 'iam', authType: 'iam_credentials', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { region: 'us-west-2' } } })
+    connections.vpc = conn({ slug: 'vpc', authType: 'iam_credentials', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { vpcEndpoint: `http://${upHost}` } } })
+    connections.bkey = conn({ slug: 'bkey', authType: 'api_key', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { region: 'ap-northeast-1' } } })
+    connections.profile = conn({ slug: 'profile', authType: 'environment', piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { profile: 'dev' } } })
+    proxy = await startKeyProxy({ peerEnviron: false })
+  })
+  afterAll(async () => {
+    await proxy.stop()
+    upstream.stop(true)
+  })
+
+  const broker = (aws?: (slug: string) => Promise<(AwsCredentials & { region?: string }) | null>) => createRunnerKeyBroker({
+    proxy,
+    connection: slug => connections[slug] ?? null,
+    loadKey: async slug => (slug === 'bkey' ? 'bedrock-api-key-0001' : null),
+    ...(aws ? { loadAwsCredentials: aws } : {}),
+    piBaseUrls: provider => (provider === 'amazon-bedrock' ? ['https://bedrock-runtime.us-east-1.amazonaws.com'] : []),
+    httpHosts: [upHost],
+  })
+
+  it('access keys: a grant on the runtime endpoint alone, in the keys\' region', async () => {
+    const b = broker(async slug => (slug === 'iam' ? KEYS : null))
+    const grant = (await b.grant({ sessionId: 'b1', connectionSlug: 'iam', backend: 'pi', piProvider: 'amazon-bedrock' }))!
+    expect(grant.hosts).toEqual(['bedrock-runtime.eu-central-1.amazonaws.com'])
+    expect(grant.proxied('https://bedrock-runtime.eu-central-1.amazonaws.com/model/m/converse-stream')).toBe(`${grant.proxyUrl}/bedrock-runtime.eu-central-1.amazonaws.com/model/m/converse-stream`)
+    expect(grant.proxied('https://bedrock-runtime.us-east-1.amazonaws.com/model/m/converse-stream')).toBeNull()
+    grant.revoke()
+  })
+
+  it('a VPC endpoint: requests signed with the real keys in the keys\' region reach it', async () => {
+    const b = broker(async () => KEYS)
+    const grant = (await b.grant({ sessionId: 'b2', connectionSlug: 'vpc', backend: 'pi', piProvider: 'amazon-bedrock' }))!
+    expect(grant.hosts).toEqual([upHost])
+    const url = new URL(grant.proxied(`http://${upHost}/model/m/converse-stream`)!)
+    const headers = await signAwsRequest({ method: 'POST', url, headers: new Headers({ 'content-type': 'application/json' }), body: new TextEncoder().encode('{}').buffer as ArrayBuffer }, {
+      credentials: { accessKeyId: grant.token, secretAccessKey: KEY_PROXY_PLACEHOLDER_AWS_SECRET }, region: 'eu-central-1', service: 'bedrock',
+    })
+    seen.length = 0
+    expect((await fetch(url, { method: 'POST', headers, body: '{}' })).status).toBe(200)
+    expect(verifySigV4(seen[0]!, { ...KEYS, region: 'eu-central-1', service: 'bedrock' })).toMatchObject({ ok: true })
+    grant.revoke()
+  })
+
+  it('a Bedrock API key is a key grant on the region\'s endpoint', async () => {
+    const grant = (await broker().grant({ sessionId: 'b3', connectionSlug: 'bkey', backend: 'pi', piProvider: 'amazon-bedrock' }))!
+    expect(grant.hosts).toEqual(['bedrock-runtime.ap-northeast-1.amazonaws.com'])
+    grant.revoke()
+  })
+
+  it('refuses a profile, keys that are not saved, and a runner that cannot read them', async () => {
+    await expect(broker(async () => KEYS).grant({ sessionId: 'b4', connectionSlug: 'profile', backend: 'pi', piProvider: 'amazon-bedrock' })).rejects.toThrow('AWS profile or environment')
+    await expect(broker(async () => null).grant({ sessionId: 'b4', connectionSlug: 'iam', backend: 'pi', piProvider: 'amazon-bedrock' })).rejects.toThrow('no AWS access keys saved')
+    await expect(broker().grant({ sessionId: 'b4', connectionSlug: 'iam', backend: 'pi', piProvider: 'amazon-bedrock' })).rejects.toThrow('cannot read')
+    expect(proxy.size()).toBe(0)
   })
 })
