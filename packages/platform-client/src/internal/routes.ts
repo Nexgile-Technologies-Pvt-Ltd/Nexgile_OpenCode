@@ -18,6 +18,8 @@
  * POST /internal/v1/runner/file-transfers/:transferId/complete          runner.fileTransfers.complete  the session token (WEB-14)
  * POST /internal/v1/runner/source-sign-ins  runner.sourceSignIns.create  the session token (WEB-16)
  * GET  /internal/v1/runner/ai-settings      runner.aiSettings            the session token (WEB-17)
+ * GET  /internal/v1/runner/library-skills    runner.librarySkills.list    the session token (SAG-03)
+ * GET  /internal/v1/runner/library-skills/:name/versions/:version/bundle  runner.librarySkills.bundle  the session token (SAG-03)
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
@@ -58,6 +60,7 @@ import {
 } from './file-transfers.ts'
 import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordRequest, SourceSignInRecordResponse } from './source-sign-ins.ts'
 import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse } from './ai-settings.ts'
+import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibraryBundleParams, RunnerLibrarySkillList } from './skills-library.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -218,6 +221,24 @@ export const RUNNER_ROUTES = {
     method: 'GET',
     path: `/internal/v1/runner/${AI_SETTINGS_ROUTE}`,
     response: RunnerAiSettingsResponse,
+    auth: 'runner',
+    scope: 'none',
+  }),
+  // SAG-03: what the workspace loads of the organisation's Skills Library, and each version's tar (internal/skills-library.ts).
+  'runner.librarySkills.list': defineRoute({
+    id: 'runner.librarySkills.list',
+    method: 'GET',
+    path: `/internal/v1/runner/${LIBRARY_SKILLS_ROUTE}`,
+    response: RunnerLibrarySkillList,
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.librarySkills.bundle': defineRoute({
+    id: 'runner.librarySkills.bundle',
+    method: 'GET',
+    path: `/internal/v1/runner/${LIBRARY_SKILLS_ROUTE}/:name/versions/:version/bundle`,
+    params: RunnerLibraryBundleParams,
+    response: { kind: 'stream', contentTypes: [RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE] },
     auth: 'runner',
     scope: 'none',
   }),

@@ -44,6 +44,12 @@ export const TITLE_BAR_STOPLIGHT_INSET = INSETS.stoplight
 export const TITLE_BAR_CAPTION_INSET = INSETS.caption
 /** Floating title-bar controls sit over the panels' header row: above --z-panel (50), below popovers/modals */
 const TITLE_BAR_CONTROLS_Z = 'calc(var(--z-panel) + 1)'
+/**
+ * The header row's top: under the connection banner while it shows (TransportConnectionBanner sets
+ * --shell-banner-height), which pushes the panels down. Without it the controls floated over the banner's
+ * Retry and Sign in (HND-05).
+ */
+const TITLE_BAR_TOP = 'var(--shell-banner-height, 0px)'
 /** First glyph of the row lands on the 16px gutter (28px buttons pad 6px) */
 const ROW_EDGE_PADDING = 10
 /** Title-bar icon buttons (TopBarButton) are 28px square */
@@ -192,8 +198,9 @@ export function TitleBarFloatingToggle({ onToggleSidebar, side = "left", rightOf
     return (
       <div
         data-titlebar-floating-toggle="right"
-        className="fixed top-0 flex items-center"
+        className="fixed flex items-center"
         style={{
+          top: TITLE_BAR_TOP,
           height: TITLE_BAR_HEIGHT,
           right: hasActions ? rightOffset : TITLE_BAR_CAPTION_INSET,
           paddingLeft: 8,
@@ -208,8 +215,8 @@ export function TitleBarFloatingToggle({ onToggleSidebar, side = "left", rightOf
   return (
     <div
       data-titlebar-floating-toggle="left"
-      className="fixed top-0 left-0 flex items-center"
-      style={{ height: TITLE_BAR_HEIGHT, paddingLeft: TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
+      className="fixed left-0 flex items-center"
+      style={{ top: TITLE_BAR_TOP, height: TITLE_BAR_HEIGHT, paddingLeft: TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
       <SidebarToggleButton onToggleSidebar={onToggleSidebar} side="left" />
     </div>
@@ -321,8 +328,8 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
     <div
       ref={ref}
       data-titlebar-actions=""
-      className="fixed top-0 flex items-center gap-1 pl-2"
-      style={{ height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
+      className="fixed flex items-center gap-1 pl-2"
+      style={{ top: TITLE_BAR_TOP, height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
       {/* The shell runs in the app's main process (in the web app, in the workspace's runner) */}
       {sessionControls && terminalAvailable && (

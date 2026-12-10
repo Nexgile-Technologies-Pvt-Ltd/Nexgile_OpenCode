@@ -1109,6 +1109,37 @@ were first applied (no version). The platform shows it to the organisation's adm
 ([docs/cloud/organisation-ai.md](../../docs/cloud/organisation-ai.md), "When a shared connection fails"). Logged as
 `org_ai_settings.connection_error` (`slug`, `code`, `sent`: false when held back by the 10 minutes).
 
+## Skills Library (SAG-03)
+
+With a platform, the runner loads its organisation's Skills Library (`src/library-skills.ts`): the newest approved
+version of each active skill that is For everyone or installed in this workspace, as organisation skills (`source:
+'org'`), in the desktop's layout (`<config>/org-skills/library-<orgId>/`, `@nexgile/shared/skills` `org-skills.ts`).
+
+- **Routes.** `GET /internal/v1/runner/library-skills` (`RunnerLibrarySkillList`, through `createPlatformApi`) lists
+  what the workspace loads, with the organisation's name and library page (a path of the web app, never an address);
+  `GET /internal/v1/runner/library-skills/:name/versions/:version/bundle` streams one version's tar, read up to 10 MB
+  with no redirect followed (60 s an attempt, retried on a 5xx or a network error). Both use the session token; the
+  workspace comes from it. A runner never gets a signed address.
+- **When.** At start, in the background once the engine runs: one list, the entry configured (any other library
+  entry on the volume removed), then a sync from that list. Then core's organisation skills sync every 6 hours, and
+  `skills:syncLibrary` (platform-api's `skills` service only, `() → { revision }`), which platform-api calls after an
+  approval, a deprecation, a For everyone change or an install in this workspace. A stopped runner is not woken: it
+  syncs when it starts.
+- **Failures.** A list or a download that fails, a SHA-256 that does not match the list, or a bundle the rules refuse
+  keeps the copy in use (nothing that loads changes), and the error shows in Settings, Organisation skills. A start
+  whose list fails keeps the entry as the volume held it. While the library's switch is off the list is empty with
+  revision `disabled`, so the next sync removes the library skills.
+- **Publishing from the workspace.** `skills:exportBundle` (`(workspaceId, { slug, source: 'workspace' | 'project',
+  workingDirectory? }) → { name, tarBase64, sha256 }`, platform-api's `skills` service only) packs a workspace skill, or
+  a project skill of a folder inside the workspace's folders, as the library's tar; past 10 MB it answers
+  `HANDLER_ERROR` with `reason: 'bundle_too_large'` before anything is sent (`skill_not_found` and `bundle_invalid`
+  with the rule for the others).
+- **Handler deps.** The runner passes `skillsLibrary: 'host'`, so core never starts the desktop's library entries
+  (which follow a signed-in cloud account).
+
+Log: `skills.library_sync` (below). platform-api counts the two routes in `skills_library_internal_requests_total`
+(`docs/runbooks/specs-skills-library.md`).
+
 ## Health
 
 On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
@@ -1697,6 +1728,11 @@ RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugg
 
 WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply`, `org_ai_settings.restore` and
 `org_ai_settings.connection_error` ("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
+
+SAG-03 adds `skills.library_sync` (component `skills`): one line per sync of the organisation's Skills Library whatever
+started it (`result` `ok` or `error`, `changed`, `revision`: its first 12 characters or `disabled`, `skills`: how many
+load, `code` of a failure; `step: list` for a start whose list failed), never a skill's name, a file or a reason's text
+("Skills Library").
 
 WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
 `refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,

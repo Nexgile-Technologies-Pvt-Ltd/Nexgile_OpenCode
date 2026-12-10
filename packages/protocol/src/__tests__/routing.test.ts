@@ -180,4 +180,19 @@ describe('Skills Library channels (SAG-03)', () => {
   test('the cloud table says the web app does not use it', () => {
     expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'none', status: 'available', kind: 'invoke' })
   })
+
+  // A cloud workspace's skill for publishing, and a sync after a change: platform-api's skills service, on the runner
+  const runnerChannels = [RPC_CHANNELS.skills.EXPORT_BUNDLE, RPC_CHANNELS.skills.SYNC_LIBRARY]
+
+  test('skills:exportBundle and skills:syncLibrary are remote-eligible', () => {
+    expect(runnerChannels).toEqual(['skills:exportBundle', 'skills:syncLibrary'])
+    for (const ch of runnerChannels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
+    }
+  })
+
+  test('the cloud table serves them on the runner to platform services only', () => {
+    for (const ch of runnerChannels) expect(CLOUD_CHANNELS[ch]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+  })
 })

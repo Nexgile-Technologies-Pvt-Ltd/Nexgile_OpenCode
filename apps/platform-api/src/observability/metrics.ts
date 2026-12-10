@@ -420,6 +420,8 @@ export interface HttpMetrics {
   skillsLibraryPublish: Counter
   /** SAG-03: bytes of each stored Skills Library bundle (its canonical tar). */
   skillsLibraryBundleBytes: Histogram
+  /** SAG-03: answers of the two runner routes (`list`, `bundle`), by HTTP status. */
+  skillsLibraryInternalRequests: Counter
   /** SPC-14: seconds from a source change (a document revision, a comment, a work item) to its search chunks being written. */
   specsSearchIndexLag: Histogram
   /** SPC-14: search chunks in every organisation, sampled every hour by the worker. */
@@ -621,6 +623,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),
     skillsLibraryPublish: registry.counter('skills_library_publish_total', 'Skills Library publishes, by result: approved, pending, bundle_invalid or scan_blocked (SAG-03).', ['result']),
     skillsLibraryBundleBytes: registry.histogram('skills_library_bundle_bytes', 'Bytes of each stored Skills Library bundle, its canonical tar (SAG-03).', [], SKILL_BUNDLE_BYTES_BUCKETS),
+    skillsLibraryInternalRequests: registry.counter('skills_library_internal_requests_total', 'Answers of the Skills Library runner routes, by route (list or bundle) and HTTP status (SAG-03).', ['route', 'status']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

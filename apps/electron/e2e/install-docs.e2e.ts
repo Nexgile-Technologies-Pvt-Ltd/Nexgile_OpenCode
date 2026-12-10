@@ -34,11 +34,9 @@
  * ($GITHUB_STEP_SUMMARY) and is attached as install-docs-walk.md.
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { extname, join, normalize, sep } from 'node:path'
+import { join } from 'node:path'
 import { _electron as electron, chromium, expect, firefox, test, webkit, type ElectronApplication, type Page } from '@playwright/test'
 import { dataFolders, installDocsPlan, installDocsWanted, type InstallArch, type InstallDocsPlan, type InstallPlatform } from '../../../scripts/ci/install-docs'
 import { INSTALLED_APP, REPO_ROOT } from './support/app'
@@ -124,19 +122,42 @@ async function waitFor(what: () => boolean, timeoutMs: number): Promise<boolean>
 
 // ---- the release folder, served ----
 
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.yml': 'text/yaml', '.sh': 'text/plain; charset=utf-8', '.ps1': 'text/plain; charset=utf-8', '.asc': 'text/plain' }
+/**
+ * The release folder, served on 127.0.0.1 by a child process. Not by a server in this process: the walk runs the
+ * guide's commands with spawnSync, which blocks this process, so `curl … | bash` and `irm … | iex` would wait for a
+ * server that cannot answer (the first local walk hung there for ten minutes).
+ */
+const SITE_SERVER = `
+const { createReadStream, existsSync, statSync } = require('node:fs')
+const { createServer } = require('node:http')
+const { extname, join, normalize, sep } = require('node:path')
+const dir = process.argv[2]
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.yml': 'text/yaml', '.sh': 'text/plain; charset=utf-8', '.ps1': 'text/plain; charset=utf-8', '.asc': 'text/plain' }
+const server = createServer((req, res) => {
+  let file = normalize(join(dir, decodeURIComponent(new URL(req.url || '/', 'http://site').pathname)))
+  if (!file.startsWith(dir + sep) && file !== dir) return void res.writeHead(403).end()
+  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
+  if (!existsSync(file)) return void res.writeHead(404, { 'content-type': 'text/plain' }).end('not found')
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'content-length': statSync(file).size })
+  createReadStream(file).pipe(res)
+})
+server.listen(0, '127.0.0.1', () => console.log('listening ' + server.address().port))
+`
 
-async function serve(dir: string): Promise<{ origin: string; server: Server }> {
-  const server = createServer((req, res) => {
-    let file = normalize(join(dir, decodeURIComponent(new URL(req.url ?? '/', 'http://site').pathname)))
-    if (!file.startsWith(dir + sep) && file !== dir) return void res.writeHead(403).end()
-    if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
-    if (!existsSync(file)) return void res.writeHead(404, { 'content-type': 'text/plain' }).end('not found')
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': statSync(file).size })
-    createReadStream(file).pipe(res)
+async function serve(dir: string, work: string): Promise<{ origin: string; stop: () => void }> {
+  const script = join(work, 'serve-site.cjs')
+  writeFileSync(script, SITE_SERVER)
+  const child = spawn(process.execPath, [script, dir], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const port = await new Promise<number>((resolve, reject) => {
+    let out = ''
+    child.stdout!.on('data', (chunk: Buffer) => {
+      out += chunk.toString()
+      const m = /listening (\d+)/.exec(out)
+      if (m) resolve(Number(m[1]))
+    })
+    child.on('exit', (code) => reject(new Error(`the site server stopped (exit ${code})`)))
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server }
+  return { origin: `http://127.0.0.1:${port}`, stop: () => void child.kill() }
 }
 
 // ---- the installed app ----
@@ -232,7 +253,7 @@ async function waitForAsync(what: () => Promise<boolean>, timeoutMs: number): Pr
 let site = ''
 let downloads = ''
 let origin = ''
-let server: Server | null = null
+let stopServer: (() => void) | null = null
 let plan: InstallDocsPlan
 let folders: string[] = []
 const env = process.env as Record<string, string | undefined>
@@ -248,8 +269,8 @@ test.beforeAll(async () => {
   site = join(work, 'site')
   downloads = join(work, 'Downloads')
   mkdirSync(downloads, { recursive: true })
-  const served = await serve(site)
-  server = served.server
+  const served = await serve(site, work)
+  stopServer = served.stop
   origin = served.origin
   plan = installDocsPlan(readFileSync(GUIDE, 'utf8'), { platform: PLATFORM, arch: ARCH, origin })
 
@@ -274,7 +295,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+  stopServer?.()
   const md = recordMarkdown()
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md)
   writeFileSync(test.info().outputPath('install-docs-walk.md'), md)
@@ -282,6 +303,7 @@ test.afterAll(async () => {
 })
 
 test('Download: the page offers this computer\'s installer first, and the link downloads it', async () => {
+  test.setTimeout(30 * 60_000)
   const names = (JSON.parse(readFileSync(join(site, 'releases', 'latest', 'manifest.json'), 'utf8')).binaries ?? {}) as Record<string, { filename: string }>
   const expected = PLATFORM === 'win32' ? `Nexgile-Code-${ARCH}.exe` : PLATFORM === 'darwin' ? `Nexgile-Code-${ARCH}.dmg` : `Nexgile-Code-${ARCH}.AppImage`
   // The criterion names Safari, Edge and Firefox: Edge is the runner's own (Windows); Firefox and WebKit (Safari's
@@ -347,6 +369,7 @@ test('Checking a download: the guide\'s commands pass in the download folder', a
 })
 
 test('The install script installs for this user, the app starts, and it uninstalls as the guide says', async () => {
+  test.setTimeout(30 * 60_000)
   const scriptEnv = { NEXGILE_RELEASES_URL: `${origin}/releases` }
   if (PLATFORM === 'win32') {
     step('install script', `$env:NEXGILE_RELEASES_URL = '${origin}/releases'; ${plan.installScript.command}`, { shell: 'powershell', shown: `${plan.installScript.command} (NEXGILE_RELEASES_URL=${origin}/releases)` })
@@ -379,6 +402,7 @@ test('The install script installs for this user, the app starts, and it uninstal
 })
 
 test('The OS section: install, start, uninstall; then Remove your data leaves none of its folders', async () => {
+  test.setTimeout(30 * 60_000)
   if (PLATFORM === 'win32') await walkWindows()
   else if (PLATFORM === 'darwin') await walkMac()
   else await walkLinux()

@@ -10,9 +10,11 @@
  * GET  /internal/v1/runner/secrets          runner.secrets         session token  30 per hour per instance
  * POST /internal/v1/runner/events           runner.events          session token  120 per minute per instance
  * GET  /internal/v1/runner/ai-settings      runner.aiSettings      session token  120 per hour per instance (WEB-17, ai-settings/handlers.ts)
+ * GET  /internal/v1/runner/library-skills    runner.librarySkills.list    session token  30 per hour per instance (SAG-03, skills-library/runner-routes.ts)
+ * GET  /internal/v1/runner/library-skills/:name/versions/:version/bundle  runner.librarySkills.bundle  session token  200 per hour per instance (SAG-03)
  *
  * The binder authenticates with `deps.runnerControl.authenticator` (bind-routes.ts) and counts the limits per runner
- * instance (`key: 'runner'`). A route another issue adds under `/internal/v1/runner/` (WEB-14, WEB-16, WEB-17) uses
+ * instance (`key: 'runner'`). A route another issue adds under `/internal/v1/runner/` (WEB-14, WEB-16, WEB-17, SAG-03) uses
  * `runnerRoute` below, so it gets the same credential and workspace rule. Answers that carry a token, a key or a
  * secret are `no-store`; the delivery routes audit themselves (deliveries.ts), so the binder writes no row of its own.
  */

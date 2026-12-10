@@ -15,8 +15,8 @@
  * - **Sync now** (`refreshCloudLibrarySkills`) reads the profile again (cached 10 minutes), so an organisation the
  *   person joined since is listed.
  *
- * A host whose entries come from elsewhere (the cloud runner, SAG-03 M3) passes `skillsLibrary: 'host'` in its
- * handler deps, and this is never started there.
+ * A host whose entries come from elsewhere (the cloud runner, `apps/cloud-runner/src/library-skills.ts`) passes
+ * `skillsLibrary: 'host'` in its handler deps, and this is never started there.
  *
  * Logs (`[skills-library]`) name the address, organisation ids and outcomes, never a token or a signed address.
  */

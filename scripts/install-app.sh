@@ -413,12 +413,16 @@ WRAPPER_EOF
     printf "%b\n" "    ${BOLD}echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.bashrc${NC}"
     echo ""
 
-    # FUSE check
-    if ! command -v fusermount >/dev/null 2>&1; then
-        warn "FUSE required but not detected."
-        printf "%b\n" "  Install: ${BOLD}sudo apt install fuse libfuse2${NC} (Debian/Ubuntu)"
-        printf "%b\n" "           ${BOLD}sudo dnf install fuse fuse-libs${NC} (Fedora)"
+    # FUSE check: the AppImage needs FUSE 2's library, libfuse.so.2 (the install guide's "Linux" section). Not the
+    # `fuse` package or `fusermount`: on Ubuntu 22.04 and later `fuse` replaces fuse3, which the desktop depends on,
+    # and FUSE 2's library works there with fuse3's fusermount3
+    if ! { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q 'libfuse\.so\.2'; then
+        warn "FUSE 2 (libfuse.so.2) not found: the AppImage needs it."
+        printf "%b\n" "  Install: ${BOLD}sudo apt install libfuse2t64${NC} (Ubuntu 24.04 and later)"
+        printf "%b\n" "           ${BOLD}sudo apt install libfuse2${NC} (older Ubuntu, Debian)"
+        printf "%b\n" "           ${BOLD}sudo dnf install fuse-libs${NC} (Fedora)"
         printf "%b\n" "           ${BOLD}sudo pacman -S fuse2${NC} (Arch)"
+        printf "%b\n" "  Or run it without FUSE: ${BOLD}$APPIMAGE_INSTALL_PATH --appimage-extract-and-run${NC}"
     fi
 
     echo ""
