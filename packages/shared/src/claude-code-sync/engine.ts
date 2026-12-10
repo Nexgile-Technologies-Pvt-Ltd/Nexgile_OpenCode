@@ -12,6 +12,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
 import { basename, join } from 'path';
 import { invalidateSkillsCache } from '../skills/storage.ts';
+import { mirrorFolder } from '../utils/mirror-folder.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import { gateOnScan, installPluginFromFolder, setPluginEnabled, uninstallPlugin, type InstallPluginOptions } from '../plugins/install.ts';
 import { recordSkillScan } from '../skills/scans.ts';
@@ -117,11 +118,13 @@ function listDirs(dir: string): string[] {
   }
 }
 
-/** Replace `dest` with a copy of `src` (skipping VCS and dependency folders) */
+/**
+ * Make `dest` a copy of `src` (skipping VCS and dependency folders), in place: the service watches
+ * each skill and plugin folder, and on Windows a watched folder deleted and copied again is refused
+ * with EPERM while the watcher still holds the old one.
+ */
 function replaceDir(src: string, dest: string): void {
-  rmSync(dest, { recursive: true, force: true });
-  mkdirSync(join(dest, '..'), { recursive: true });
-  cpSync(src, dest, { recursive: true, filter: (from) => !SYNC_SKIPPED_ENTRIES.has(basename(from)) });
+  mirrorFolder(src, dest, { skip: SYNC_SKIPPED_ENTRIES });
 }
 
 function message(e: unknown): string {
