@@ -4,11 +4,13 @@ OPS-06 (#496). What the cloud product keeps copies of, how fast it comes back, a
 
 | Milestone | Status |
 |---|---|
-| **M1, tooling on the local stack** | On `main`: this document (data stores and Proposed targets), `infra/dr/` (the `DrProvider` interface, the local adapter, `restore-db.ts`, `restore-volume.ts`, `restore-object.ts`, `verify-db.ts`, `tables.json`) and the volume snapshot scheduler. |
-| M2, staging backups | Waits on Aryan: the backup account in the backup region, the operator roles, OPS-02 and OPS-11 applied to staging. Adds PITR and dumps on staging, the dump image and job, object replication, the D2 provider's adapter and the alerts. |
-| M3, drills and production | Waits on M2 and the DR account. Adds the runbooks, the drill schedule and log, and production. |
+| **M1, tooling on the local stack** | On `main` (dev170): this document, `infra/dr/` (the `DrProvider` interface, the local adapter, `restore-db.ts`, `restore-volume.ts`, `restore-object.ts`, `verify-db.ts`, `tables.json`) and the volume snapshot scheduler. |
+| **M2, staging backups** | The code is dev172's, tested on mocked providers and the local stack. Applying it to staging waits on the AWS accounts (#580 A). |
+| **M3, drills and production** | The code and the drills' stand-ins on local staging are dev172's. The drills on staging and in the DR account, and production, wait on the same accounts (#580 A). |
 
-Every number below is **Proposed** until Aryan confirms it on #496.
+The recovery targets below are **confirmed**. Aryan's answers of 3 December 2026 were delegated to dev209
+([the answers on #496](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/496#issuecomment-7362963417);
+[the delegation](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164)).
 
 ## Data stores
 
@@ -27,7 +29,8 @@ One row per store. A new data store needs a row here (OPS-05's review checklist)
 
 ## Recovery targets
 
-Proposed; Aryan confirms them in a comment on #496.
+Confirmed as written in step 2 of #496, for every scenario
+([the owner's answers](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/496#issuecomment-7362963417), item 1).
 
 | Scenario | RPO (data loss at most) | RTO (back in service within) |
 |---|---|---|
@@ -40,8 +43,39 @@ Proposed; Aryan confirms them in a comment on #496.
 | Production account compromised or deleted | 24 h | 24 h |
 | Organisation deleted by its owner | restorable for 7 days (soft delete, OPS-07), not after | 1 h |
 
-If the D2 provider cannot copy WAL-based backups to the backup region at least hourly, the database copy is the daily
-snapshot and its region-loss RPO becomes 24 h; M2 records which one it is here.
+### Accounts and regions
+
+Backups live in a separate account in the backup region, and restore drills run in another isolated account
+(the owner's answers, item 2). Each environment's `terraform.tfvars` names its `backup_region`.
+
+| Cloud | Backup account | DR account | Primary region | Backup region |
+|---|---|---|---|---|
+| AWS (Nexgile's own environments) | `nexgile-backup` (AWS Organizations account) | `nexgile-dr` | `us-east-2` | `us-west-2` |
+| GCP | project `nexgile-backup` | project `nexgile-dr` | the environment's | `us-east1` |
+| Azure | subscription `nexgile-backup` | subscription `nexgile-dr` | the environment's | `centralus` |
+| OCI | compartment `nexgile-backup` | compartment `nexgile-dr` | the environment's | `us-phoenix-1` |
+
+The two people who may read the backup account for a restore are Aryan and dev170, until Aryan names someone else;
+every read is logged. Granting them access waits on the accounts (#580 E).
+
+### Each cloud's copies
+
+The parts of steps 3 to 5 that differ by cloud (the owner's answers, item 3):
+
+| | AWS | GCP | Azure | OCI |
+|---|---|---|---|---|
+| Database copy to the backup region | RDS cross-region automated backups | Cloud SQL cross-region replica | geo-redundant backup storage | backup copy to the backup region |
+| Compliance lock for `nexgile-<env>-backups` | S3 Object Lock, compliance mode | locked bucket retention policy | locked time-based immutability | retention rule, locked |
+| `objects` replication | S3 replication | a dual- or cross-region copy job | object replication | bucket replication policy |
+| Region-loss RPO of the database | 1 h (RDS copies snapshots and transaction logs as soon as they are ready) | 1 h (the replica follows the primary) | 1 h (Azure gives less than 1 h for a geo-restore) | 24 h: the copy is of the daily backup |
+
+On OCI the database's region-loss RPO is 24 h rather than 1 h, as step 3 of #496 allows: OCI copies backups, not
+transaction logs, and Oracle states that the RPO follows the backup schedule. Every other figure above holds on every
+cloud.
+
+A delete of one object version is not replicated on AWS (S3 documents it), so PLT-17's deletion hooks repeat every
+delete in the replica (`OBJECT_STORAGE_REPLICA_*`, [object-storage.md](object-storage.md)). That stays the rule on
+every cloud, and each cloud's own behaviour is checked when its conformance account exists (#580 D).
 
 ## Workspace volumes
 
