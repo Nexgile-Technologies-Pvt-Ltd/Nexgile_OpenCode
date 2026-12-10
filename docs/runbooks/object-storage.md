@@ -32,6 +32,11 @@ has the expected values):
 - `versioning`, `public_access_block`, `anonymous_access`, `encryption`, `lifecycle`, `cors`: someone changed the
   bucket outside OPS-02's infrastructure code, or the code has not been applied. Re-apply OPS-02's configuration; do
   not fix it by hand in the console, or the next apply undoes it.
+- With `--replication` (OPS-06): `replication` on `objects` means the copy in the backup region is not being made, or
+  not for every object; the replica's `versioning` or `lifecycle` means it would keep too little or too much. Re-apply
+  OPS-02's configuration (`object-storage`'s `replica_region`); an unset `OBJECT_STORAGE_REPLICA_BUCKET` is the
+  deployment's value (the module's `replica` output). Until it is fixed a region loss can lose recent files:
+  [backups.md](backups.md).
 - `anonymous_access` failing (an anonymous read works) is a possible data exposure: SEV2,
   [security-incident.md](security-incident.md), and block public access first.
 

@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { FAKE_LLM_REPLY } from '../../dev/fake-llm-config.ts'
 import { SEED_CONTENT, SEED_PROMPTS } from '../../dev/seed/seed-content.ts'
-import { isSeedAddress, isServiceLine, parseDuration, scanPaths, SERVICE_OUTPUT } from '../scan-logs.ts'
+import { isSeedAddress, isServiceLine, lokiLines, parseDuration, scanLoki, scanPaths, SERVICE_OUTPUT } from '../scan-logs.ts'
 
 const SCRIPT = resolve(import.meta.dir, '..', 'scan-logs.ts')
 const j = (...parts: string[]) => parts.join('')
@@ -131,9 +131,10 @@ describe('the command', () => {
     expect(JSON.parse(r.stdout.toString())).toMatchObject({ files: 1, lines: 1, findings: [{ line: 1, rule: 'jwt' }] })
   })
 
-  test('exit 2: an environment whose log store comes with M2, a bad option or duration, a missing path', () => {
+  test('exit 2: an environment whose log store is not given, a bad option or duration, a missing path', () => {
     const staging = run('--env', 'staging', '--since', '24h')
-    expect([staging.exitCode, staging.stderr.toString()]).toEqual([2, expect.stringContaining('comes with OPS-04 M2')])
+    expect([staging.exitCode, staging.stderr.toString()]).toEqual([2, expect.stringContaining('needs NEXGILE_LOKI_URL')])
+    expect(run('--loki', 'not a url').exitCode).toBe(2)
     expect(run('--env', 'qa').exitCode).toBe(2)
     expect(run('--since', 'yesterday').exitCode).toBe(2)
     expect(run('--frobnicate').exitCode).toBe(2)
@@ -266,7 +267,105 @@ describe('the command, OPS-07', () => {
     const file = join(root, 'cmd-env.log')
     writeFileSync(file, 'fine\n')
     expect(run(file, '--env', 'local').exitCode).toBe(0)
-    expect(run(file, '--source', 'production').stderr.toString()).toContain('comes with OPS-04 M2')
+    expect(run(file, '--source', 'production').stderr.toString()).toContain('needs NEXGILE_LOKI_URL')
     expect(run(file, '--source', 'qa').exitCode).toBe(2)
+  })
+})
+
+describe('--loki: a Loki log store (OPS-04 M2)', () => {
+  /** A fake Loki: entries of two services, answered page by page as Loki does (forward, `limit` entries at most). */
+  function fakeLoki(entries: Array<{ ts: bigint; service: string; message: string; metadata?: Record<string, string> }>) {
+    const requests: URL[] = []
+    const auth: Array<string | null> = []
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(req) {
+        const url = new URL(req.url)
+        requests.push(url)
+        auth.push(req.headers.get('authorization'))
+        if (url.pathname !== '/loki/api/v1/query_range') return new Response('not found', { status: 404 })
+        const start = BigInt(url.searchParams.get('start')!)
+        const end = BigInt(url.searchParams.get('end')!)
+        const limit = Number(url.searchParams.get('limit'))
+        const page = entries.filter((e) => e.ts >= start && e.ts <= end).sort((a, b) => (a.ts < b.ts ? -1 : 1)).slice(0, limit)
+        const streams = new Map<string, { stream: Record<string, string>; values: Array<[string, string, Record<string, string>]> }>()
+        for (const e of page) {
+          const key = `${e.service}${JSON.stringify(e.metadata ?? {})}`
+          if (!streams.has(key)) streams.set(key, { stream: { service_name: e.service, deployment_environment: 'staging' }, values: [] })
+          streams.get(key)!.values.push([String(e.ts), e.message, e.metadata ?? {}])
+        }
+        return Response.json({ status: 'success', data: { resultType: 'streams', result: [...streams.values()] } })
+      },
+    })
+    return { url: `http://127.0.0.1:${server.port}`, requests, auth, stop: () => server.stop(true) }
+  }
+
+  const ms = (n: number) => BigInt(n) * 1_000_000n
+  const entries: Array<{ ts: bigint; service: string; message: string; metadata?: Record<string, string> }> = [
+    { ts: ms(1000), service: 'nexgile-platform-api', message: 'GET /api/v1/orgs', metadata: { event: 'request', route: 'orgs.list' } },
+    { ts: ms(1001), service: 'nexgile-runner', message: 'turn done', metadata: { event: 'turn_ended' } },
+    // the leak is in a field the collector kept as structured metadata, not in the message
+    { ts: ms(1002), service: 'nexgile-platform-api', message: 'invitation sent', metadata: { event: 'invitation.sent', invitee: SECRETS.email } },
+    { ts: ms(1003), service: 'nexgile-runner', message: `token ${SECRETS.ghs}` },
+    { ts: ms(1004), service: 'nexgile-platform-api', message: 'fine', metadata: { event: 'request', note: '[REDACTED_EMAIL]' } },
+    // a seeded address is a finding in a service's own entries, even locally
+    { ts: ms(1005), service: 'nexgile-platform-api', message: `seeded ${j('editor', '@', 'acme.test')}` },
+  ]
+
+  test('reads every entry page by page, as the JSON line its service wrote, with basic auth for Grafana Cloud', async () => {
+    const loki = fakeLoki(entries)
+    try {
+      const lines: Array<{ service: string; line: string }> = []
+      for await (const l of lokiLines({ url: `${loki.url}/`, user: '12345', token: 'glc-test', pageSize: 2 }, 1000, 2000)) lines.push(l)
+      expect(lines.length).toBe(entries.length)
+      expect(lines.map((l) => l.service)).toEqual(entries.map((e) => e.service))
+      expect(JSON.parse(lines[0]!.line)).toEqual({ service_name: 'nexgile-platform-api', deployment_environment: 'staging', event: 'request', route: 'orgs.list', service: 'nexgile-platform-api', msg: 'GET /api/v1/orgs' })
+      // 6 entries in pages of 2: 3 full pages and an empty one
+      expect(loki.requests.length).toBe(4)
+      expect(loki.requests[0]!.searchParams.get('query')).toBe('{service_name=~".+"}')
+      expect(loki.requests[0]!.searchParams.get('direction')).toBe('forward')
+      expect(loki.requests[1]!.searchParams.get('start')).toBe(String(ms(1001) + 1n))
+      expect(loki.auth[0]).toBe(`Basic ${Buffer.from('12345:glc-test').toString('base64')}`)
+    } finally {
+      loki.stop()
+    }
+  })
+
+  test('finds a leak in a message or a kept field, never a marker, and the seeded addresses in service entries', async () => {
+    const loki = fakeLoki(entries)
+    try {
+      const result = await scanLoki({ url: loki.url, pageSize: 4 }, { since: 1000, until: 2000, source: 'local' })
+      expect(result.files).toBe(2)
+      expect(result.lines).toBe(6)
+      expect(result.findings.map((f) => [f.file, f.line, f.rule])).toEqual([
+        ['loki:nexgile-platform-api', 3, 'email'],
+        ['loki:nexgile-runner', 4, 'github-token'],
+        ['loki:nexgile-platform-api', 6, 'email'],
+      ])
+      expect(JSON.stringify(result)).not.toContain(SECRETS.email)
+      expect(JSON.stringify(result)).not.toContain(SECRETS.ghs)
+    } finally {
+      loki.stop()
+    }
+  })
+
+  test('a Loki that refuses is an error, not an empty scan', async () => {
+    const refusing = (async () => new Response('denied', { status: 401 })) as unknown as typeof fetch
+    await expect(scanLoki({ url: 'https://logs.example.test', fetch: refusing }, { since: 0, until: 1 })).rejects.toThrow('Loki answered 401 to query_range')
+  })
+
+  test('the command line: --loki reads the store, exit 1 with findings', async () => {
+    const loki = fakeLoki(entries.map((e) => ({ ...e, ts: BigInt(Date.now() - 60_000) * 1_000_000n + e.ts % 1_000_000_000n })))
+    try {
+      const proc = Bun.spawn([process.execPath, 'run', SCRIPT, '--loki', loki.url, '--since', '1h'], { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NEXGILE_LOKI_URL: '' } })
+      const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+      expect(code).toBe(1)
+      expect(out).toContain('loki:nexgile-runner:4: github-token')
+      expect(out).toMatch(/2 services, 6 entries since .*, 3 findings/)
+      expect(out).not.toContain(SECRETS.ghs)
+    } finally {
+      loki.stop()
+    }
   })
 })

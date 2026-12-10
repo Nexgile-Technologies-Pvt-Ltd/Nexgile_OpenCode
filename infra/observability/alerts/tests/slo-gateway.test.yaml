@@ -1,0 +1,157 @@
+# promtool unit tests of ../slo-gateway.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present. Series are per minute.
+rule_files:
+  - ../slo-gateway.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # A healthy gateway: 0.1% of connections fail, no upgrade errors, the relay adds under 10 ms to the runner (the
+  # direction back to the browser is slower and does not count), one 4103 a minute all along. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_connects_total{job="nexgile-platform-api",instance="api-1",result="opened"}'
+        values: '0+999x150'
+      - series: 'gateway_connects_total{job="nexgile-platform-api",instance="api-1",result="failed"}'
+        values: '0+1x150'
+      - series: 'gateway_upgrades_total{job="nexgile-platform-api",instance="api-1",outcome="opened"}'
+        values: '0+1000x150'
+      - series: 'gateway_upgrades_total{job="nexgile-platform-api",instance="api-1",outcome="error"}'
+        values: '0x150'
+      - series: 'gateway_relay_latency_seconds_bucket{job="nexgile-platform-api",instance="api-1",direction="to_runner",le="0.01"}'
+        values: '0+100x150'
+      - series: 'gateway_relay_latency_seconds_bucket{job="nexgile-platform-api",instance="api-1",direction="to_runner",le="+Inf"}'
+        values: '0+100x150'
+      - series: 'gateway_relay_latency_seconds_bucket{job="nexgile-platform-api",instance="api-1",direction="to_browser",le="0.01"}'
+        values: '0x150'
+      - series: 'gateway_relay_latency_seconds_bucket{job="nexgile-platform-api",instance="api-1",direction="to_browser",le="+Inf"}'
+        values: '0+100x150'
+      - series: 'gateway_closes_total{job="nexgile-platform-api",instance="api-1",code="4103"}'
+        values: '0+1x150'
+    alert_rule_test:
+      - { eval_time: 140m, alertname: GatewayConnectBudgetBurnFast, exp_alerts: [] }
+      - { eval_time: 140m, alertname: GatewayConnectBudgetBurnSlow, exp_alerts: [] }
+      - { eval_time: 140m, alertname: GatewayConnectBudgetBurnTicket, exp_alerts: [] }
+      - { eval_time: 140m, alertname: GatewayAddedLatencyP95, exp_alerts: [] }
+      - { eval_time: 140m, alertname: GatewayUpgradeErrors, exp_alerts: [] }
+      - { eval_time: 140m, alertname: GatewayRunnerDisconnects, exp_alerts: [] }
+    promql_expr_test:
+      - expr: nexgile:gateway_connect_errors:ratio_rate1h
+        eval_time: 140m
+        exp_samples:
+          - labels: 'nexgile:gateway_connect_errors:ratio_rate1h{slo="gateway-connect"}'
+            value: 0.001
+
+  # 10% of connections end failed (the runner gone before the handshake): the fast burn pages after its 2 minutes, the
+  # slow burn after its 15, the ticket after its hour.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_connects_total{job="nexgile-platform-api",instance="api-1",result="opened"}'
+        values: '0+900x90'
+      - series: 'gateway_connects_total{job="nexgile-platform-api",instance="api-1",result="failed"}'
+        values: '0+100x90'
+    alert_rule_test:
+      - { eval_time: 1m, alertname: GatewayConnectBudgetBurnFast, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: GatewayConnectBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: gateway-connect, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Gateway connect success'
+              summary: 'Workspace connections are failing fast enough to spend 2% of the 30-day error budget in an hour.'
+              description: '10% of connections to running or woken workspaces failed in the last hour; the beta budget allows 0.5%.'
+              runbook_url: 'docs/runbooks/gateway-connect.md'
+      - { eval_time: 10m, alertname: GatewayConnectBudgetBurnSlow, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: GatewayConnectBudgetBurnSlow
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: gateway-connect, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Gateway connect success'
+              summary: 'Workspace connections are failing fast enough to spend 5% of the 30-day error budget in 6 hours.'
+              description: '10% of connections failed in the last 6 hours; the beta budget allows 0.5%.'
+              runbook_url: 'docs/runbooks/gateway-connect.md'
+      - { eval_time: 30m, alertname: GatewayConnectBudgetBurnTicket, exp_alerts: [] }
+      - eval_time: 80m
+        alertname: GatewayConnectBudgetBurnTicket
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, slo: gateway-connect, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Gateway connect success'
+              summary: 'Workspace connections have spent their error budget at the SLO''s rate for 3 days (10% of the 30-day budget).'
+              description: '10% of connections failed over 3 days; the beta budget allows 0.5%.'
+              runbook_url: 'docs/runbooks/gateway-connect.md'
+      - { eval_time: 80m, alertname: GatewayUpgradeErrors, exp_alerts: [] }
+
+  # 10% of upgrades end in a server error before any connection exists: PLT-08's page after its 5 minutes, and the
+  # errors count against the connect SLO too.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_upgrades_total{job="nexgile-platform-api",instance="api-1",outcome="opened"}'
+        values: '0+90x30'
+      - series: 'gateway_upgrades_total{job="nexgile-platform-api",instance="api-1",outcome="error"}'
+        values: '0+10x30'
+      - series: 'gateway_connects_total{job="nexgile-platform-api",instance="api-1",result="opened"}'
+        values: '0+90x30'
+      - series: 'gateway_connects_total{job="nexgile-platform-api",instance="api-1",result="failed"}'
+        values: '0x30'
+    alert_rule_test:
+      - { eval_time: 3m, alertname: GatewayUpgradeErrors, exp_alerts: [] }
+      - eval_time: 15m
+        alertname: GatewayUpgradeErrors
+        exp_alerts:
+          - exp_labels: { severity: page, owner: PLT-08, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Gateway upgrade errors'
+              summary: 'More than 5% of WebSocket upgrades to the gateway have failed with a server error for 5 minutes.'
+              description: '10% of upgrades ended in `outcome="error"`.'
+              runbook_url: 'docs/runbooks/gateway-upgrade-errors.md'
+      - eval_time: 15m
+        alertname: GatewayConnectBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: gateway-connect, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Gateway connect success'
+              summary: 'Workspace connections are failing fast enough to spend 2% of the 30-day error budget in an hour.'
+              description: '10% of connections to running or woken workspaces failed in the last hour; the beta budget allows 0.5%.'
+              runbook_url: 'docs/runbooks/gateway-connect.md'
+
+  # Half the messages to the runner wait 10 to 100 ms in the relay: p95 is about 91 ms, over the 50 ms target, and the
+  # page comes after its 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_relay_latency_seconds_bucket{job="nexgile-platform-api",instance="api-1",direction="to_runner",le="0.01"}'
+        values: '0+50x40'
+      - series: 'gateway_relay_latency_seconds_bucket{job="nexgile-platform-api",instance="api-1",direction="to_runner",le="0.1"}'
+        values: '0+100x40'
+      - series: 'gateway_relay_latency_seconds_bucket{job="nexgile-platform-api",instance="api-1",direction="to_runner",le="+Inf"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: GatewayAddedLatencyP95, exp_alerts: [] }
+      - eval_time: 35m
+        alertname: GatewayAddedLatencyP95
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: gateway-added-latency, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Gateway added latency'
+              summary: 'The gateway''s p95 time from receiving a browser message to sending it to the runner has been over 50 ms for 15 minutes.'
+              description: 'p95 is 91ms (target 50 ms).'
+              runbook_url: 'docs/runbooks/gateway-latency.md'
+
+  # No 4103 for 50 minutes, then two a minute: the last 10 minutes run at more than 3 times the hour's rate, so PLT-08's
+  # ticket after its 10 minutes (not before), until the hour's rate catches up 20 minutes after the step.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_closes_total{job="nexgile-platform-api",instance="api-1",code="4103"}'
+        values: '0x50 2+2x30'
+    alert_rule_test:
+      - { eval_time: 50m, alertname: GatewayRunnerDisconnects, exp_alerts: [] }
+      - eval_time: 66m
+        alertname: GatewayRunnerDisconnects
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PLT-08, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Gateway 4103 closes'
+              summary: 'Connections closed 4103 (runner unreachable or gone) are running at more than 3 times the hour''s average.'
+              description: '2 4103 closes a minute over the last 10 minutes.'
+              runbook_url: 'docs/runbooks/gateway-connect.md#gateway-4103-closes'

@@ -522,6 +522,19 @@ export async function runningByClass(db: Db): Promise<Record<ResourceClassName, 
   return counts
 }
 
+/** OPS-04: workspaces in each lifecycle state but `deleted` (counts only, every state present), for `runners_by_state`. */
+export async function workspacesByState(db: Db): Promise<Record<Exclude<WorkspaceState, 'deleted'>, number>> {
+  const counts: Record<Exclude<WorkspaceState, 'deleted'>, number> = { pending: 0, provisioning: 0, starting: 0, running: 0, stopping: 0, stopped: 0, failed: 0, deleting: 0 }
+  const rows = await db.system(
+    'runner.reconcile',
+    (tx: Tx) => tx.named('runners.by_state')<{ state: Exclude<WorkspaceState, 'deleted'>; n: number }>`
+      select state, count(*)::int as n from workspaces where state <> 'deleted' group by state`,
+    { name: 'runners.by_state' },
+  )
+  for (const r of rows) counts[r.state] = r.n
+  return counts
+}
+
 // ---- idle stop, scheduled wakes and orphans (PLT-07 M4; cross-organisation lists are ids only) ----
 
 export interface RunningWorkspace {

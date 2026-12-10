@@ -467,8 +467,13 @@ describe('signing configuration', () => {
     expect(describePlan(azure)).toBe('win32: azure-trusted-signing, publisher "Nexgile Technologies Private Limited"')
 
     const pfx = planWindowsSigning({ WIN_CSC_LINK: 'x', WIN_CSC_KEY_PASSWORD: 'p', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' })
-    expect(pfx).toMatchObject({ method: 'certificate-file', missing: [], builderArgs: ['-c.win.signtoolOptions.publisherName=Nexgile'] })
-    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs[0]).toBe('-c.win.signtoolOptions.certificateSha1=ABC')
+    // SHA-256 only: the Windows SDK's signtool (Arm Windows) refuses electron-builder's SHA-1 pass, which has no /fd
+    expect(pfx).toMatchObject({ method: 'certificate-file', missing: [], builderArgs: ['-c.win.signtoolOptions.signingHashAlgorithms=sha256', '-c.win.signtoolOptions.publisherName=Nexgile'] })
+    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs).toEqual([
+      '-c.win.signtoolOptions.certificateSha1=ABC',
+      '-c.win.signtoolOptions.signingHashAlgorithms=sha256',
+      '-c.win.signtoolOptions.publisherName=Nexgile',
+    ])
 
     const none = planWindowsSigning({})
     expect(none.method).toBe('unsigned')
@@ -2490,6 +2495,6 @@ describe('the workflows and the update key (DSK-15)', () => {
     expect(install.env.CELL_UPDATE_EXPECT).toBe("${{ inputs.release-artifacts && 'refused-signature' || '' }}")
     const cell = read('scripts', 'ci', 'linux-package-cell.sh')
     expect(cell).toContain('NEXGILE_E2E_UPDATE_EXPECT="$update_expect"')
-    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash) ;;")
+    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash|refused-copied-list) ;;")
   })
 })

@@ -4,6 +4,7 @@
 
 locals {
   outputs = {
-    key_ids = { for p in var.purposes : p => "stub-key-${var.env}-${p}" }
+    key_ids         = { for p in var.purposes : p => "stub-key-${var.env}-${p}" }
+    replica_key_ids = var.replica_region == null ? {} : { for p in var.purposes : p => "stub-key-${var.env}-${p}-${var.replica_region}" }
   }
 }

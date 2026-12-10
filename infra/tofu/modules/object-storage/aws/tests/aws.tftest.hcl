@@ -233,8 +233,16 @@ run "platform_api_may_only_delete_in_the_replica" {
     error_message = "PLT-17's deletion hooks delete every version in the replica, and may do nothing else there."
   }
   assert {
-    condition     = alltrue([for s in data.aws_iam_policy_document.platform_api[0].statement : !anytrue([for r in s.resources : strcontains(r, "objects-replica")]) if !contains(["DeleteInTheReplica", "DeleteReplicaVersions"], s.sid)])
+    condition     = alltrue([for s in data.aws_iam_policy_document.platform_api[0].statement : !anytrue([for r in s.resources : strcontains(r, "objects-replica")]) if !contains(["DeleteInTheReplica", "DeleteReplicaVersions", "ReadTheReplicaSettings"], s.sid)])
     error_message = "No other statement names the replica."
+  }
+  assert {
+    condition     = toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.actions if s.sid == "ReadTheReplicaSettings"])) == toset(["s3:GetBucketVersioning", "s3:GetLifecycleConfiguration"]) && toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.resources if s.sid == "ReadTheReplicaSettings"])) == toset([aws_s3_bucket.replica[0].arn])
+    error_message = "storage.ts check --replication reads the replica's versioning and lifecycle, and no object of it."
+  }
+  assert {
+    condition     = toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.actions if s.sid == "ReadTheReplicationRule"])) == toset(["s3:GetReplicationConfiguration"]) && toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.resources if s.sid == "ReadTheReplicationRule"])) == toset([aws_s3_bucket.this["objects"].arn])
+    error_message = "storage.ts check --replication reads objects' replication rule, and nothing else's."
   }
   assert {
     condition     = output.replica == { bucket = "nexgile-staging-objects-replica", endpoint = "https://s3.us-west-2.amazonaws.com", region = "us-west-2" }

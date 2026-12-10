@@ -126,6 +126,31 @@ describe('runDumpJob', () => {
     expect(readdirSync(dir).filter((f) => f.includes('.dump'))).toEqual([])
   })
 
+  test('after a stored dump, whether the bucket still protects it is pushed: 1 for versions under 35-day compliance lock, 0 and an error line otherwise', async () => {
+    const dir = scratch()
+    const pgDump = fakePgDump(dir, `printf 'PGDMP' > "$OUT"; head -c 100 /dev/zero >> "$OUT"; exit 0`)
+    for (const [settings, expected] of [
+      [{ versioning: true, mode: 'COMPLIANCE', days: 35 }, 1],
+      [{ versioning: true, mode: 'GOVERNANCE', days: 35 }, 0],
+      [{ versioning: true, mode: 'COMPLIANCE', days: 7 }, 0],
+      [{ versioning: false, mode: null, days: 0 }, 0],
+    ] as const) {
+      const { d, pushed, lines } = deps({ store: { upload: async () => ({ versionId: 'v1' }), protection: async () => ({ ...settings }) } })
+      expect((await runDumpJob(config(dir, { pgDump, env: 'production' }), d)).ok).toBe(true)
+      expect(pushed.flat().find((m) => m.name === 'backup_bucket_protected')).toMatchObject({ kind: 'gauge', points: [{ attributes: { kind: 'dump' }, value: expected }] })
+      expect(lines.some((l) => JSON.parse(l).event === 'backup.bucket.unprotected')).toBe(expected === 0)
+    }
+  })
+
+  test('settings the job may not read push no protection gauge, and the dump still counts as stored', async () => {
+    const dir = scratch()
+    const pgDump = fakePgDump(dir, `printf 'PGDMP' > "$OUT"; exit 0`)
+    const { d, pushed, lines } = deps({ store: { upload: async () => ({ versionId: 'v1' }), protection: async () => { throw Object.assign(new Error('Access Denied'), { name: 'AccessDenied' }) } } })
+    expect((await runDumpJob(config(dir, { pgDump }), d)).ok).toBe(true)
+    expect(names(pushed)).toEqual(['backup_last_success_timestamp', 'backup_size_bytes'])
+    expect(JSON.parse(lines.at(-1)!)).toMatchObject({ level: 'error', event: 'backup.bucket.unreadable' })
+  })
+
   test('pg_dump gets the connection as PG* variables: the password is never an argument, and the flags are the issue\'s', async () => {
     const dir = scratch()
     const pgDump = fakePgDump(dir, `printf 'PGDMP' > "$OUT"; exit 0`)
@@ -257,6 +282,22 @@ describe('S3BackupStore', () => {
     const c = client(2)
     await expect(new S3BackupStore(c as never, 'bkt', 10).upload('dumps/k.dump', file, 'f'.repeat(64))).rejects.toThrow('connection reset')
     expect(c.sent.map((s) => s.name)).toEqual(['CreateMultipartUploadCommand', 'UploadPartCommand', 'UploadPartCommand', 'AbortMultipartUploadCommand'])
+  })
+})
+
+describe('S3BackupStore.protection', () => {
+  test("reads the bucket's versioning and default Object Lock", async () => {
+    const answers: Record<string, unknown> = {
+      GetBucketVersioningCommand: { Status: 'Enabled' },
+      GetObjectLockConfigurationCommand: { ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 35 } } } },
+    }
+    const client = { send: async (cmd: { constructor: { name: string } }) => answers[cmd.constructor.name] }
+    expect(await new S3BackupStore(client as never, 'b').protection()).toEqual({ versioning: true, mode: 'COMPLIANCE', days: 35 })
+    answers.GetObjectLockConfigurationCommand = { ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Years: 1 } } } }
+    expect((await new S3BackupStore(client as never, 'b').protection()).days).toBe(365)
+    answers.GetObjectLockConfigurationCommand = { ObjectLockConfiguration: {} }
+    answers.GetBucketVersioningCommand = { Status: 'Suspended' }
+    expect(await new S3BackupStore(client as never, 'b').protection()).toEqual({ versioning: false, mode: null, days: 0 })
   })
 })
 

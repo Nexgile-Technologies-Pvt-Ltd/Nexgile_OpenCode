@@ -213,7 +213,7 @@ variable "access" {
 }
 
 variable "backups" {
-  description = "OPS-06 (docs/cloud/backups.md): the backup image cloud-backup by digest (M3 sets it by hand, then OPS-03's pipeline, like api.image), the OTLP collector its jobs report to, and in staging the monthly DR drill's job and workflow role."
+  description = "OPS-06 (docs/cloud/backups.md): the backup image cloud-backup by digest (M3 sets it by hand, then OPS-03's pipeline, like api.image), the OTLP collector its jobs report to, and in staging the weekly DR drill's job and workflow role."
   type = object({
     image         = optional(string)
     otlp_endpoint = optional(string)

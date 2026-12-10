@@ -104,6 +104,12 @@ run "only_the_environments_dump_job_writes_and_it_never_reads" {
     error_message = "The dump job is denied every read, list and delete, whatever its own account grants."
   }
   assert {
+    condition = anytrue([for s in data.aws_iam_policy_document.backups["staging"].statement :
+      s.sid == "DumpJobReadsTheProtection" && s.actions == toset(["s3:GetBucketVersioning", "s3:GetBucketObjectLockConfiguration"]) && s.resources == toset(["arn:aws:s3:::nexgile-staging-backups"])
+    ])
+    error_message = "The dump job reads the bucket's versioning and lock settings, on the bucket only, never an object."
+  }
+  assert {
     condition     = alltrue([for e in ["staging", "production"] : anytrue([for s in data.aws_iam_policy_document.backups[e].statement : s.sid == "OnlyTls" && s.effect == "Deny"])])
     error_message = "Every dump bucket refuses a request not over TLS."
   }

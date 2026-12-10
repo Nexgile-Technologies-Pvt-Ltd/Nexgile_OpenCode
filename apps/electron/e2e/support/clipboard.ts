@@ -4,6 +4,11 @@
  */
 import type { ElectronApplication } from '@playwright/test'
 
+/** The clipboard's text, with Windows' CRLF line ends read as LF (Windows turns LF into CRLF on the clipboard). */
+export async function clipboardText(app: ElectronApplication): Promise<string> {
+  return (await app.evaluate(({ clipboard }) => clipboard.readText())).replace(/\r\n/g, '\n')
+}
+
 /** The clipboard's PNG bytes, or null when it holds no image. */
 export async function clipboardPng(app: ElectronApplication): Promise<Buffer | null> {
   const base64 = await app.evaluate(async ({ clipboard }) => {

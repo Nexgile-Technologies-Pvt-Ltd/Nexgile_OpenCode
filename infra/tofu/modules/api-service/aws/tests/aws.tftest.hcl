@@ -248,8 +248,18 @@ run "the_internal_listener_is_reached_only_from_internal_allowed_subnets" {
     error_message = "The NetworkPolicy admits the public listener and, apart, the internal one."
   }
   assert {
-    condition     = alltrue([for i in kubernetes_network_policy_v1.this.spec[0].ingress : alltrue([for f in i.from : !contains(["0.0.0.0/0", "::/0"], f.ip_block[0].cidr)])])
+    condition     = alltrue([for i in kubernetes_network_policy_v1.this.spec[0].ingress : alltrue([for f in i.from : length(f.ip_block) == 0 || !contains(["0.0.0.0/0", "::/0"], f.ip_block[0].cidr)])])
     error_message = "No open range reaches either listener."
+  }
+  assert {
+    condition = (
+      length(kubernetes_network_policy_v1.this.spec[0].ingress) == 3 &&
+      kubernetes_network_policy_v1.this.spec[0].ingress[2].ports[0].port == "8081" &&
+      length(kubernetes_network_policy_v1.this.spec[0].ingress[2].from) == 1 &&
+      kubernetes_network_policy_v1.this.spec[0].ingress[2].from[0].namespace_selector[0].match_labels == tomap({ "kubernetes.io/metadata.name" = "nexgile-observability" }) &&
+      kubernetes_network_policy_v1.this.spec[0].ingress[2].from[0].pod_selector[0].match_labels == tomap({ "app.kubernetes.io/name" = "nexgile-otel-collector" })
+    )
+    error_message = "OPS-04's collector, and only its pods, reach the internal listener for /metrics."
   }
   assert {
     condition     = kubernetes_manifest.node_class.manifest.spec.networkPolicy == "DefaultAllow" && output.environment["PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES"] == "1"

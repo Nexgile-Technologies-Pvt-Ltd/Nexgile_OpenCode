@@ -8,17 +8,25 @@
  *   `#<heading anchor>`), never an absolute URL;
  * - for a rule that is turned on: an existing runbook with the five sections `RUNBOOK_SECTIONS`, as `## ` headings in
  *   that order (and the anchor, when one is given);
- * - for a rule turned off (`enabled: "false"`): `waits_for`, the issue that turns it on; its runbook may not exist yet.
+ * - for a rule turned off (`enabled: "false"`): `waits_for`, the issue that turns it on; its runbook may not exist yet;
+ * - for an alert another system raises (`delivered_by`: `sentry`, the error tracker, or `cloudwatch`, the cloud
+ *   provider's events; OPS-04 M2): turned off, so the ruler never loads it; `waits_for` only while that system's issue is
+ *   not on `main`.
+ *
+ * The files are `infra/observability/alerts/*.yaml` (PromQL, which promtool also checks: `promRuleFiles`) and
+ * `infra/observability/alerts/logs/*.yaml` (LogQL rules for the log store's ruler, OPS-04 M2).
  *
  *   bun run infra/observability/check-alerts.ts        prints every problem; exit 1 when there is one
  *
  * scripts/__tests__/runbook-links.test.ts runs it on the repository and on fixtures.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 export const RUNBOOK_SECTIONS = ['What it means', 'Dashboard', 'First 5 minutes', 'Mitigations', 'When to escalate'] as const
 export const ISSUE_ID = /^(FND|DSK|PLT|RUN|WEB|SPC|SAG|HND|OPS)-\d{2}$/
+/** OPS-04 M2: the systems that raise an alert written here but not loaded into the ruler (`delivered_by`). */
+export const DELIVERED_BY = ['sentry', 'cloudwatch'] as const
 const RUNBOOK_URL = /^docs\/runbooks\/([a-z0-9][a-z0-9-]*)\.md(?:#([a-z0-9-]+))?$/
 
 export interface AlertRule {
@@ -37,7 +45,8 @@ export interface AlertProblem {
 
 /** The alerting rules of one file (recording rules are left out), or the problems that stop it being read. */
 export function readAlertFile(path: string): { rules: AlertRule[]; problems: AlertProblem[] } {
-  const file = basename(path)
+  // a log rule file is named with its folder, so `logs/x.yaml` and `x.yaml` stay apart in messages
+  const file = basename(dirname(path)) === LOG_RULES_DIR ? `${LOG_RULES_DIR}/${basename(path)}` : basename(path)
   let doc: unknown
   try {
     doc = Bun.YAML.parse(readFileSync(path, 'utf8'))
@@ -101,14 +110,19 @@ export function checkAlerts(files: string[], repoRoot: string): AlertProblem[] {
       const earlier = seen.get(rule.alert)
       if (earlier) at(`alert name also used in ${earlier}`)
       else seen.set(rule.alert, rule.file)
-      const { severity, owner, enabled, waits_for: waitsFor } = rule.labels
+      const { severity, owner, enabled, waits_for: waitsFor, delivered_by: deliveredBy } = rule.labels
       if (severity !== 'page' && severity !== 'ticket') at(`severity is ${severity === undefined ? 'missing' : JSON.stringify(severity)} (page or ticket)`)
       if (!owner) at('no owner label')
       else if (!ISSUE_ID.test(owner)) at(`owner ${JSON.stringify(owner)} is not an issue id such as PLT-01`)
       for (const key of ['title', 'summary'] as const) if (!rule.annotations[key]) at(`no ${key} annotation`)
       const off = enabled === 'false'
       if (enabled !== undefined && !off) at(`enabled is ${JSON.stringify(enabled)} (only "false" is a value; leave it out for a rule that is on)`)
-      if (off && !(waitsFor && ISSUE_ID.test(waitsFor))) at('turned off without waits_for naming the issue that turns it on')
+      if (deliveredBy !== undefined) {
+        if (!(DELIVERED_BY as readonly string[]).includes(deliveredBy)) at(`delivered_by is ${JSON.stringify(deliveredBy)} (${DELIVERED_BY.join(' or ')})`)
+        if (!off) at('delivered_by another system but not turned off (the ruler would load it)')
+      }
+      if (waitsFor !== undefined && !ISSUE_ID.test(waitsFor)) at(`waits_for ${JSON.stringify(waitsFor)} is not an issue id such as PLT-01`)
+      else if (off && deliveredBy === undefined && !waitsFor) at('turned off without waits_for naming the issue that turns it on')
       const url = rule.annotations.runbook_url
       if (!url) {
         at('no runbook_url')
@@ -131,11 +145,25 @@ export function checkAlerts(files: string[], repoRoot: string): AlertProblem[] {
   return problems
 }
 
-/** The rule files of the repository: `infra/observability/alerts/*.yaml`, not the promtool tests. */
+/** The folder of `infra/observability/alerts/` that holds the log rules (LogQL). */
+export const LOG_RULES_DIR = 'logs'
+
+const yamlFilesIn = (dir: string): string[] =>
+  existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.yaml') || f.endsWith('.yml')).sort().map((f) => join(dir, f)) : []
+
+/** The PromQL rule files: `infra/observability/alerts/*.yaml`, not the promtool tests (what promtool checks). */
+export function promRuleFiles(repoRoot: string): string[] {
+  return yamlFilesIn(join(repoRoot, 'infra', 'observability', 'alerts'))
+}
+
+/** The log rule files (LogQL): `infra/observability/alerts/logs/*.yaml`. */
+export function logRuleFiles(repoRoot: string): string[] {
+  return yamlFilesIn(join(repoRoot, 'infra', 'observability', 'alerts', LOG_RULES_DIR))
+}
+
+/** Every rule file of the repository, PromQL and LogQL. */
 export function alertFiles(repoRoot: string): string[] {
-  const dir = join(repoRoot, 'infra', 'observability', 'alerts')
-  if (!existsSync(dir)) return []
-  return readdirSync(dir).filter((f) => f.endsWith('.yaml') || f.endsWith('.yml')).sort().map((f) => join(dir, f))
+  return [...promRuleFiles(repoRoot), ...logRuleFiles(repoRoot)]
 }
 
 if (import.meta.main) {

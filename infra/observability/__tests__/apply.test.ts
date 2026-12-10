@@ -1,0 +1,519 @@
+/**
+ * OPS-04 M2: apply.ts against a fake Grafana Cloud stack (the metrics and log rulers' config API, Mimir's
+ * Alertmanager, Grafana's folders, dashboards, search and annotations, and the query API), so the deploy job's step
+ * is checked without an account (#580 D).
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { resolve } from 'node:path'
+import { CHECK_IMAGES } from '../apply-check.ts'
+import { DASHBOARDS } from '../dashboards/build.ts'
+import { deployableRuleFiles, type RuleGroup } from '../rules.ts'
+import {
+  applyAlertmanager,
+  canonical,
+  createHttp,
+  dashboardFiles,
+  main,
+  mimirRuler,
+  missingSettings,
+  namespaceOf,
+  parseArgs,
+  redact,
+  runnerAlertNames,
+  syncRules,
+  withRunbookLinks,
+  type Endpoint,
+} from '../apply.ts'
+
+const ROOT = resolve(import.meta.dir, '..', '..', '..')
+const TOKEN = 'glc_fake-access-policy-token-0001'
+const GRAFANA_TOKEN = 'glsa_fake-service-account-token-0002'
+const PAGE_URL = 'https://irm.example.test/integrations/v1/alertmanager/page-secret-0003/'
+const TICKET_URL = 'https://irm.example.test/integrations/v1/alertmanager/ticket-secret-0004/'
+const SHA = 'a'.repeat(40)
+
+interface Recorded {
+  method: string
+  path: string
+  auth: string | null
+  type: string | null
+  body: string
+}
+
+/** One fake stack: every API apply.ts calls, in memory. */
+class FakeStack {
+  mimir: Record<string, RuleGroup[]> = {}
+  loki: Record<string, RuleGroup[]> = {}
+  alertmanager: string | null = null
+  folders = new Map<string, string>()
+  /** Folders the token may not see (Grafana leaves them out of the list). */
+  hiddenFolders = new Set<string>()
+  dashboards = new Map<string, { json: Record<string, unknown>; folderUid: string }>()
+  annotations: Array<{ time: number; tags: string[]; text: string }> = []
+  queryResult: Array<{ metric: Record<string, string>; value: [number, string] }> = []
+  requests: Recorded[] = []
+  /** Answers to give before the real ones, first matching path first. */
+  failures: Array<{ path: RegExp; status: number; body: string; times: number }> = []
+  server!: ReturnType<typeof Bun.serve>
+
+  get url() {
+    return `http://127.0.0.1:${this.server.port}`
+  }
+
+  start() {
+    this.server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (req) => this.handle(req) })
+  }
+
+  reset() {
+    this.mimir = {}
+    this.loki = {}
+    this.alertmanager = null
+    this.folders.clear()
+    this.hiddenFolders.clear()
+    this.dashboards.clear()
+    this.annotations = []
+    this.queryResult = []
+    this.requests = []
+    this.failures = []
+  }
+
+  writes() {
+    return this.requests.filter((r) => r.method !== 'GET')
+  }
+
+  private async handle(req: Request): Promise<Response> {
+    const url = new URL(req.url)
+    const path = url.pathname
+    const body = await req.text()
+    this.requests.push({ method: req.method, path: path + url.search, auth: req.headers.get('authorization'), type: req.headers.get('content-type'), body })
+    const failure = this.failures.find((f) => f.times > 0 && f.path.test(path))
+    if (failure) {
+      failure.times--
+      return new Response(failure.body, { status: failure.status })
+    }
+    const auth = req.headers.get('authorization') ?? ''
+    if (path.startsWith('/api/') && !path.startsWith('/api/v1/alerts')) {
+      if (auth !== `Bearer ${GRAFANA_TOKEN}`) return new Response('{"message":"Unauthorized"}', { status: 401 })
+      return this.grafana(req.method, path, url, body)
+    }
+    const user = path.startsWith('/loki/') ? 'loki-user' : 'mimir-user'
+    if (auth !== `Basic ${Buffer.from(`${user}:${TOKEN}`).toString('base64')}`) return new Response('authentication error: invalid token', { status: 401 })
+    if (path.startsWith('/prometheus/config/v1/rules')) return this.ruler(this.mimir, '/prometheus/config/v1/rules', req.method, path, body)
+    if (path.startsWith('/loki/api/v1/rules')) return this.ruler(this.loki, '/loki/api/v1/rules', req.method, path, body)
+    if (path === '/api/v1/alerts') {
+      if (req.method === 'GET') return this.alertmanager === null ? new Response('alertmanager storage object not found', { status: 404 }) : new Response(Bun.YAML.stringify({ template_files: {}, alertmanager_config: this.alertmanager }))
+      const parsed = Bun.YAML.parse(body) as { alertmanager_config: string }
+      Bun.YAML.parse(parsed.alertmanager_config)
+      this.alertmanager = parsed.alertmanager_config
+      return new Response(null, { status: 201 })
+    }
+    if (path === '/prometheus/api/v1/query') {
+      return Response.json({ status: 'success', data: { resultType: 'vector', result: this.queryResult } })
+    }
+    return new Response('not found', { status: 404 })
+  }
+
+  private ruler(store: Record<string, RuleGroup[]>, base: string, method: string, path: string, body: string): Response {
+    const [ns, group] = path.slice(base.length + 1).split('/').map(decodeURIComponent)
+    if (method === 'GET' && !ns) {
+      return Object.keys(store).length === 0 ? new Response('no rule groups found', { status: 404 }) : new Response(Bun.YAML.stringify(store), { headers: { 'content-type': 'application/yaml' } })
+    }
+    if (method === 'POST' && ns && !group) {
+      const parsed = Bun.YAML.parse(body) as RuleGroup
+      if (!parsed?.name || !Array.isArray(parsed.rules) || parsed.rules.length === 0) return new Response('invalid rule group', { status: 400 })
+      store[ns] = [...(store[ns] ?? []).filter((g) => g.name !== parsed.name), parsed]
+      return new Response('{"status":"success"}', { status: 202 })
+    }
+    if (method === 'DELETE' && ns && group) {
+      store[ns] = (store[ns] ?? []).filter((g) => g.name !== group)
+      if (store[ns]!.length === 0) delete store[ns]
+      return new Response(null, { status: 202 })
+    }
+    if (method === 'DELETE' && ns) {
+      delete store[ns]
+      return new Response(null, { status: 202 })
+    }
+    return new Response('bad request', { status: 400 })
+  }
+
+  private grafana(method: string, path: string, url: URL, body: string): Response {
+    if (method === 'GET' && path === '/api/folders') {
+      return Response.json([...this.folders].filter(([uid]) => !this.hiddenFolders.has(uid)).map(([uid, title]) => ({ uid, title })))
+    }
+    if (method === 'POST' && path === '/api/folders') {
+      const { uid, title } = JSON.parse(body) as { uid: string; title: string }
+      if (this.folders.has(uid)) return Response.json({ message: 'a folder with the same uid already exists' }, { status: 409 })
+      this.folders.set(uid, title)
+      return Response.json({ uid, title })
+    }
+    if (method === 'POST' && path === '/api/dashboards/db') {
+      const { dashboard, folderUid, overwrite } = JSON.parse(body) as { dashboard: Record<string, unknown>; folderUid: string; overwrite: boolean }
+      if (!this.folders.has(folderUid)) return Response.json({ message: 'folder not found' }, { status: 400 })
+      if (dashboard.id !== null) return Response.json({ message: 'dashboard not found' }, { status: 404 })
+      if (this.dashboards.has(String(dashboard.uid)) && !overwrite) return Response.json({ message: 'version-mismatch' }, { status: 412 })
+      this.dashboards.set(String(dashboard.uid), { json: dashboard, folderUid })
+      return Response.json({ status: 'success', uid: dashboard.uid })
+    }
+    if (method === 'GET' && path === '/api/search') {
+      const folder = url.searchParams.get('folderUIDs')
+      return Response.json([...this.dashboards].filter(([, d]) => d.folderUid === folder).map(([uid, d]) => ({ uid, folderUid: d.folderUid, type: 'dash-db' })))
+    }
+    if (method === 'DELETE' && path.startsWith('/api/dashboards/uid/')) {
+      this.dashboards.delete(decodeURIComponent(path.slice('/api/dashboards/uid/'.length)))
+      return Response.json({ message: 'deleted' })
+    }
+    if (method === 'POST' && path === '/api/annotations') {
+      this.annotations.push(JSON.parse(body) as { time: number; tags: string[]; text: string })
+      return Response.json({ id: this.annotations.length, message: 'Annotation added' })
+    }
+    return Response.json({ message: 'not found' }, { status: 404 })
+  }
+}
+
+const stack = new FakeStack()
+
+function settings(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+  return {
+    NEXGILE_OBS_MIMIR_URL: stack.url,
+    NEXGILE_OBS_MIMIR_USER: 'mimir-user',
+    NEXGILE_OBS_LOKI_URL: stack.url,
+    NEXGILE_OBS_LOKI_USER: 'loki-user',
+    NEXGILE_OBS_ALERTMANAGER_URL: stack.url,
+    NEXGILE_OBS_TOKEN: TOKEN,
+    NEXGILE_OBS_GRAFANA_URL: stack.url,
+    NEXGILE_OBS_GRAFANA_TOKEN: GRAFANA_TOKEN,
+    NEXGILE_OBS_OTLP_URL: 'https://otlp.example.test/otlp',
+    NEXGILE_OBS_OTLP_USER: '123456',
+    NEXGILE_ALERTS_PAGE_WEBHOOK_URL: PAGE_URL,
+    NEXGILE_ALERTS_TICKET_WEBHOOK_URL: TICKET_URL,
+    GITHUB_SHA: SHA,
+    GITHUB_REPOSITORY: 'owner/repo',
+    ...overrides,
+  }
+}
+
+/** kubectl as the deploy job runs it: what it was asked, answered with success. */
+const kubectl: string[] = []
+async function run(argv: string[], env = settings()) {
+  const out: string[] = []
+  const err: string[] = []
+  const code = await main(argv, { env, log: (l) => out.push(l), error: (l) => err.push(l), backoffMs: [5, 5], now: () => 1_765_000_000_000, run: (a) => (kubectl.push(a.slice(0, 2).join(' ')), { status: 0, output: '' }) })
+  return { code, out: out.join('\n'), err: err.join('\n') }
+}
+
+const FILES = deployableRuleFiles(ROOT)
+const PROM_FILES = FILES.filter((f) => f.kind === 'prometheus')
+const LOKI_FILES = FILES.filter((f) => f.kind === 'loki')
+
+beforeAll(() => stack.start())
+afterAll(() => stack.server.stop(true))
+beforeEach(() => {
+  stack.reset()
+  kubectl.length = 0
+})
+
+describe('apply.ts rules', () => {
+  test('loads every deployable group into its ruler, one nexgile- namespace per file, with runbook links at the commit', async () => {
+    const r = await run(['rules', '--env', 'staging'])
+    expect(r.err).toBe('')
+    expect(r.code).toBe(0)
+    expect(Object.keys(stack.mimir).sort()).toEqual(PROM_FILES.map(namespaceOf).sort())
+    expect(Object.keys(stack.loki).sort()).toEqual(LOKI_FILES.map(namespaceOf).sort())
+    expect(Object.keys(stack.loki)).toContain('nexgile-platform-logs')
+    for (const file of PROM_FILES) {
+      const loaded = stack.mimir[namespaceOf(file)]!
+      expect(loaded.map((g) => g.name).sort()).toEqual(file.groups.map((g) => g.name).sort())
+      for (const group of file.groups) expect(canonical(loaded.find((g) => g.name === group.name))).toBe(canonical(withRunbookLinks([group], `https://github.com/owner/repo/blob/${SHA}`)[0]))
+    }
+    const rules = Object.values(stack.mimir).flat().flatMap((g) => g.rules)
+    // the rules that are off never reach the ruler
+    expect(rules.some((rule) => (rule.labels as Record<string, string> | undefined)?.enabled === 'false')).toBe(false)
+    const skipped = FILES.flatMap((f) => f.skipped)
+    expect(skipped.length).toBeGreaterThan(0)
+    for (const name of skipped) expect(rules.some((rule) => rule.alert === name)).toBe(false)
+    for (const rule of rules.filter((x) => typeof x.alert === 'string')) {
+      expect((rule.annotations as Record<string, string>).runbook_url).toMatch(new RegExp(`^https://github\\.com/owner/repo/blob/${SHA}/docs/runbooks/[a-z0-9-]+\\.md(#[a-z0-9-]+)?$`))
+    }
+    const total = FILES.reduce((n, f) => n + f.groups.length, 0)
+    expect(stack.writes()).toHaveLength(total)
+    expect(stack.writes().every((w) => w.type === 'application/yaml')).toBe(true)
+    expect(r.out).toContain(`metrics ruler: ${PROM_FILES.reduce((n, f) => n + f.groups.length, 0)} created, 0 changed, 0 unchanged, 0 deleted`)
+  })
+
+  test('a second run changes nothing and sends no write', async () => {
+    expect((await run(['rules', '--env', 'staging'])).code).toBe(0)
+    stack.requests = []
+    const r = await run(['rules', '--env', 'staging'])
+    expect(r.code).toBe(0)
+    expect(stack.writes()).toEqual([])
+    expect(r.out).toMatch(/metrics ruler: 0 created, 0 changed, \d+ unchanged, 0 deleted/)
+  })
+
+  test("deletes a stale group and a stale file's namespace, changes an edited group, and leaves other namespaces alone", async () => {
+    expect((await run(['rules', '--env', 'staging'])).code).toBe(0)
+    const ns = namespaceOf(PROM_FILES[0]!)
+    stack.mimir[ns]!.push({ name: 'removed-group', rules: [{ alert: 'Gone', expr: 'vector(1)' }] })
+    stack.mimir['nexgile-removed-file'] = [{ name: 'old', rules: [{ record: 'x:y', expr: 'vector(1)' }] }]
+    stack.mimir['grafana-integrations'] = [{ name: 'theirs', rules: [{ record: 'a:b', expr: 'vector(1)' }] }]
+    stack.mimir[ns]![0] = { ...stack.mimir[ns]![0]!, interval: '7m' }
+    stack.requests = []
+    const r = await run(['rules', '--env', 'staging'])
+    expect(r.code).toBe(0)
+    expect(stack.mimir[ns]!.some((g) => g.name === 'removed-group')).toBe(false)
+    expect(stack.mimir['nexgile-removed-file']).toBeUndefined()
+    expect(stack.mimir['grafana-integrations']).toHaveLength(1)
+    expect(stack.writes().map((w) => `${w.method} ${w.path}`)).toEqual([
+      `POST /prometheus/config/v1/rules/${ns}`,
+      `DELETE /prometheus/config/v1/rules/${ns}/removed-group`,
+      'DELETE /prometheus/config/v1/rules/nexgile-removed-file',
+    ])
+    expect(r.out).toContain('1 changed')
+    expect(r.out).toContain('2 deleted')
+  })
+
+  test('--dry-run reads the rulers, prints what would change and writes nothing', async () => {
+    const r = await run(['rules', '--env', 'staging', '--dry-run'])
+    expect(r.code).toBe(0)
+    expect(stack.writes()).toEqual([])
+    expect(Object.keys(stack.mimir)).toEqual([])
+    expect(r.out).toContain('[dry run] rules → metrics ruler')
+    expect(r.out).toContain(`create ${namespaceOf(PROM_FILES[0]!)}/`)
+  })
+
+  test('without GITHUB_REPOSITORY the runbook links stay repository paths', () => {
+    const group = PROM_FILES[0]!.groups[0]!
+    expect(withRunbookLinks([group], null)[0]).toBe(group)
+  })
+
+  test('a ruler that refuses a group fails the run with its answer, the token cut out', async () => {
+    stack.failures.push({ path: /^\/prometheus\/config\/v1\/rules\/.+/, status: 400, body: `bad group; you sent ${TOKEN}`, times: 1 })
+    const r = await run(['rules', '--env', 'staging'])
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('answered 400: bad group; you sent [redacted]')
+    expect(r.err + r.out).not.toContain(TOKEN)
+  })
+})
+
+describe('apply.ts alertmanager', () => {
+  test('sets the routing with both webhook addresses, then finds it unchanged', async () => {
+    const r = await run(['alertmanager', '--env', 'production'])
+    expect(r.code).toBe(0)
+    expect(r.out).toBe('alertmanager: configuration changed')
+    const config = Bun.YAML.parse(stack.alertmanager!) as { receivers: Array<{ name: string; webhook_configs?: Array<{ url: string }> }> }
+    const urls = config.receivers.flatMap((x) => x.webhook_configs ?? []).map((w) => w.url)
+    expect(urls).toContain(PAGE_URL)
+    expect(urls).toContain(TICKET_URL)
+    expect(r.out + r.err).not.toContain('secret-000')
+    stack.requests = []
+    const again = await run(['alertmanager', '--env', 'production'])
+    expect(again.out).toBe('alertmanager: configuration unchanged')
+    expect(stack.writes()).toEqual([])
+  })
+
+  test('refuses a plain http webhook address before any request, without printing it', async () => {
+    const r = await run(['alertmanager', '--env', 'production'], settings({ NEXGILE_ALERTS_PAGE_WEBHOOK_URL: 'http://irm.example.test/page-secret-0005' }))
+    expect(r.code).toBe(2)
+    expect(r.err).toContain("the page receiver's address: plain http is only for a loopback address")
+    expect(r.err).not.toContain('page-secret-0005')
+    expect(stack.requests).toEqual([])
+  })
+
+  test('the dry run compares and writes nothing', async () => {
+    const r = await run(['alertmanager', '--env', 'production', '--dry-run'])
+    expect(r.code).toBe(0)
+    expect(r.out).toBe('[dry run] alertmanager: configuration changed')
+    expect(stack.alertmanager).toBeNull()
+  })
+
+  test('a configuration with any characters travels as one value', async () => {
+    const http = createHttp({ backoffMs: [] })
+    const endpoint: Endpoint = { url: stack.url, user: 'mimir-user', token: TOKEN, auth: 'basic' }
+    const config = 'route:\n  receiver: x # "quoted" $1 $& \\n\nreceivers:\n  - name: x\n'
+    expect(await applyAlertmanager(http, endpoint, config)).toBe('changed')
+    expect(stack.alertmanager).toBe(config)
+  })
+})
+
+describe('apply.ts dashboards and the deploy marker', () => {
+  test('creates the folder once and every dashboard in it, then overwrites them', async () => {
+    const r = await run(['dashboards', '--env', 'staging'])
+    expect(r.code).toBe(0)
+    expect([...stack.folders]).toEqual([['nexgile', 'Nexgile']])
+    expect([...stack.dashboards.keys()].sort()).toEqual(DASHBOARDS.map((d) => d.uid).sort())
+    for (const d of dashboardFiles()) expect(stack.dashboards.get(d.uid)!.json).toEqual({ ...d.json, id: null })
+    const posts = stack.writes().filter((w) => w.path === '/api/dashboards/db').map((w) => JSON.parse(w.body) as { overwrite: boolean; folderUid: string; message: string })
+    expect(posts.every((p) => p.overwrite && p.folderUid === 'nexgile' && p.message === `OPS-04 deploy of ${SHA.slice(0, 12)} to staging`)).toBe(true)
+    expect(r.out).toContain(`dashboards: folder created, ${DASHBOARDS.length} applied, 0 deleted`)
+    stack.requests = []
+    const again = await run(['dashboards', '--env', 'staging'])
+    expect(again.code).toBe(0)
+    expect(stack.writes().filter((w) => w.path === '/api/folders')).toEqual([])
+    expect(again.out).toContain(`dashboards: folder exists, ${DASHBOARDS.length} applied, 0 deleted`)
+  })
+
+  test("deletes a nexgile- dashboard that left the repository, never someone else's", async () => {
+    expect((await run(['dashboards', '--env', 'staging'])).code).toBe(0)
+    stack.dashboards.set('nexgile-retired', { json: { uid: 'nexgile-retired' }, folderUid: 'nexgile' })
+    stack.dashboards.set('team-notes', { json: { uid: 'team-notes' }, folderUid: 'nexgile' })
+    const r = await run(['dashboards', '--env', 'staging'])
+    expect(r.code).toBe(0)
+    expect(stack.dashboards.has('nexgile-retired')).toBe(false)
+    expect(stack.dashboards.has('team-notes')).toBe(true)
+  })
+
+  test('a folder the token cannot see is named, not overwritten', async () => {
+    stack.folders.set('nexgile', 'Nexgile')
+    stack.hiddenFolders.add('nexgile')
+    const r = await run(['dashboards', '--env', 'staging'])
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('the folder nexgile exists but this token cannot see it')
+    expect(stack.writes().filter((w) => w.path === '/api/dashboards/db')).toEqual([])
+  })
+
+  test('the marker carries the deploy tag, the environment and the release', async () => {
+    const r = await run(['annotate-deploy', '--env', 'production'])
+    expect(r.code).toBe(0)
+    expect(stack.annotations).toEqual([{ time: 1_765_000_000_000, tags: ['deploy', 'production'], text: `Deploy of ${SHA.slice(0, 12)} to production` }])
+    // every dashboard's annotation query matches it
+    for (const d of dashboardFiles()) {
+      const list = (d.json.annotations as { list: Array<{ target?: { tags?: string[] } }> }).list
+      expect(list.some((a) => a.target?.tags?.every((t) => stack.annotations[0]!.tags.includes(t)))).toBe(true)
+    }
+  })
+
+  test('the release comes from --manifest when given', async () => {
+    const dir = await Bun.$`mktemp -d`.text()
+    const file = `${dir.trim()}/m.json`
+    await Bun.write(file, JSON.stringify({ sha: 'b'.repeat(40) }))
+    expect((await run(['annotate-deploy', '--env', 'staging', '--manifest', file])).code).toBe(0)
+    expect(stack.annotations[0]!.text).toBe(`Deploy of ${'b'.repeat(12)} to staging`)
+    await Bun.write(file, JSON.stringify({ sha: 'nope' }))
+    const bad = await run(['annotate-deploy', '--env', 'staging', '--manifest', file])
+    expect(bad.code).toBe(2)
+    expect(bad.err).toContain('has no 40-character sha')
+  })
+
+  test('a wrong Grafana token fails with 401 and never prints the token', async () => {
+    const r = await run(['dashboards', '--env', 'staging'], settings({ NEXGILE_OBS_GRAFANA_TOKEN: 'glsa_wrong-token-0006' }))
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('answered 401')
+    expect(r.err + r.out).not.toContain('glsa_wrong-token-0006')
+  })
+})
+
+describe('apply.ts all', () => {
+  test('the collector, rules, Alertmanager, dashboards and the marker in that order', async () => {
+    const r = await run(['all', '--env', 'staging'])
+    expect(r.err).toBe('')
+    expect(r.code).toBe(0)
+    expect(kubectl).toEqual(['kubectl apply', 'kubectl rollout'])
+    expect(r.out.split('\n')[0]).toBe('collector → nexgile-observability')
+    const order = stack.writes().map((w) => (w.path.startsWith('/prometheus/') ? 'mimir' : w.path.startsWith('/loki/') ? 'loki' : w.path === '/api/v1/alerts' ? 'alertmanager' : w.path === '/api/annotations' ? 'marker' : 'grafana'))
+    expect([...new Set(order)]).toEqual(['mimir', 'loki', 'alertmanager', 'grafana', 'marker'])
+    expect(stack.annotations).toHaveLength(1)
+    for (const secret of [TOKEN, GRAFANA_TOKEN, PAGE_URL, TICKET_URL]) expect(r.out + r.err).not.toContain(secret)
+  })
+
+  test('names every missing setting and sends nothing', async () => {
+    const r = await run(['all', '--env', 'staging'], settings({ NEXGILE_OBS_LOKI_URL: undefined, NEXGILE_OBS_GRAFANA_TOKEN: ' ' }))
+    expect(r.code).toBe(2)
+    expect(r.err).toContain('needs NEXGILE_OBS_LOKI_URL, NEXGILE_OBS_GRAFANA_TOKEN')
+    expect(stack.requests).toEqual([])
+  })
+
+  test('the marker needs the release', async () => {
+    const r = await run(['all', '--env', 'staging'], settings({ GITHUB_SHA: undefined }))
+    expect(r.code).toBe(2)
+    expect(r.err).toContain('--manifest <file> or GITHUB_SHA')
+  })
+
+  test('a busy backend is retried; a refusal is not', async () => {
+    stack.failures.push({ path: /^\/api\/annotations$/, status: 503, body: 'try later', times: 2 })
+    expect((await run(['annotate-deploy', '--env', 'staging'])).code).toBe(0)
+    expect(stack.requests.filter((x) => x.path === '/api/annotations')).toHaveLength(3)
+    stack.reset()
+    stack.failures.push({ path: /^\/api\/annotations$/, status: 503, body: 'down', times: 5 })
+    const down = await run(['annotate-deploy', '--env', 'staging'])
+    expect(down.code).toBe(1)
+    expect(down.err).toContain('POST /api/annotations: 503 down')
+    expect(stack.requests.filter((x) => x.path === '/api/annotations')).toHaveLength(3)
+    stack.reset()
+    stack.failures.push({ path: /^\/api\/annotations$/, status: 400, body: 'bad', times: 5 })
+    expect((await run(['annotate-deploy', '--env', 'staging'])).code).toBe(1)
+    expect(stack.requests.filter((x) => x.path === '/api/annotations')).toHaveLength(1)
+  })
+})
+
+describe('apply.ts runner-alerts (the gate of deploy.ts runner-promote)', () => {
+  test('passes when no runner alert fired, and asks for every runner alert over the window', async () => {
+    const names = runnerAlertNames(FILES)
+    const r = await run(['runner-alerts', '--env', 'staging'])
+    expect(r.code).toBe(0)
+    expect(r.out).toBe(`None of the ${names.length} runner alerts fired in staging in the last 24h.`)
+    const q = new URL(`http://x${stack.requests[0]!.path}`).searchParams
+    expect(q.get('query')).toBe(`max by (alertname) (max_over_time(ALERTS{alertstate="firing", alertname=~"${names.join('|')}"}[24h]))`)
+    expect(q.get('time')).toBe('1765000000')
+    // every rule of the two runner files that is on, whichever service measures it, and nothing else
+    expect(names).toContain('RunnerSandboxUnavailable')
+    expect(names).toContain('RunnerWakeP95')
+    expect(names).toContain('RunnerSilent')
+    const expected = PROM_FILES.filter((f) => f.name === 'runners.yaml' || f.name === 'slo-runners.yaml').flatMap((f) => f.groups.flatMap((g) => g.rules.map((x) => x.alert))).filter((x) => typeof x === 'string')
+    expect(names).toEqual([...new Set(expected as string[])].sort())
+  })
+
+  test('fails naming the alerts that fired', async () => {
+    stack.queryResult = [
+      { metric: { alertname: 'RunnerWakeFailures' }, value: [0, '1'] },
+      { metric: { alertname: 'RunnerCreateSlow' }, value: [0, '1'] },
+    ]
+    const r = await run(['runner-alerts', '--env', 'production', '--since', '36h'])
+    expect(r.code).toBe(1)
+    expect(r.out).toBe('2 runner alerts fired in production in the last 36h: RunnerCreateSlow, RunnerWakeFailures')
+    expect(stack.requests[0]!.path).toContain(encodeURIComponent('[36h]'))
+  })
+})
+
+describe('apply.ts arguments and helpers', () => {
+  test('refuses unknown commands, environments, flags and durations', () => {
+    expect(parseArgs([])).toContain('the command is one of')
+    expect(parseArgs(['rules'])).toBe('--env staging|production is required')
+    expect(parseArgs(['rules', '--env', 'dev'])).toBe('--env staging|production is required')
+    expect(parseArgs(['rules', '--env', 'staging', '--force'])).toBe('unknown argument --force')
+    expect(parseArgs(['runner-alerts', '--env', 'staging', '--since', 'a day'])).toContain('is not a duration')
+    expect(parseArgs(['all', '--env', 'production', '--dry-run'])).toEqual({ command: 'all', env: 'production', since: '24h', dryRun: true })
+  })
+
+  test('each command needs only its own settings', () => {
+    expect(missingSettings('annotate-deploy', { NEXGILE_OBS_GRAFANA_URL: 'https://g', NEXGILE_OBS_GRAFANA_TOKEN: 't' })).toEqual([])
+    expect(missingSettings('runner-alerts', {})).toEqual(['NEXGILE_OBS_MIMIR_URL', 'NEXGILE_OBS_MIMIR_USER', 'NEXGILE_OBS_TOKEN'])
+    expect(missingSettings('all', {})).toHaveLength(12)
+    expect(missingSettings('collector', {})).toEqual(['NEXGILE_OBS_OTLP_URL', 'NEXGILE_OBS_OTLP_USER'])
+  })
+
+  test('canonical ignores key order and empty values, not content', () => {
+    expect(canonical({ b: 1, a: { d: [1, 2], c: null } })).toBe(canonical({ a: { d: [1, 2] }, b: 1 }))
+    expect(canonical({ a: [1, 2] })).not.toBe(canonical({ a: [2, 1] }))
+  })
+
+  test('redact cuts every occurrence', () => {
+    expect(redact('x tok y tok', ['tok'])).toBe('x [redacted] y [redacted]')
+  })
+
+  test('the dry run guard refuses a write even if a caller forgets to skip it', async () => {
+    const http = createHttp({ dryRun: true, backoffMs: [] })
+    await expect(syncRules(http, mimirRuler({ url: stack.url, user: 'mimir-user', token: TOKEN, auth: 'basic' }), PROM_FILES.slice(0, 1))).rejects.toThrow('dry run: POST')
+    expect(stack.writes()).toEqual([])
+  })
+
+  test("the local check's images are pinned by digest", () => {
+    for (const image of Object.values(CHECK_IMAGES)) expect(image).toMatch(/^[a-z0-9./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/)
+  })
+
+  test('the command line runs it end to end', async () => {
+    const proc = Bun.spawn(['bun', resolve(import.meta.dir, '..', 'apply.ts'), 'annotate-deploy', '--env', 'staging'], { env: { PATH: process.env.PATH, ...settings() } as Record<string, string>, stdout: 'pipe', stderr: 'pipe' })
+    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+    expect(code).toBe(0)
+    expect(out.trim()).toBe(`deploy marker: "Deploy of ${SHA.slice(0, 12)} to staging" tagged deploy, staging`)
+    expect(stack.annotations).toHaveLength(1)
+  })
+})

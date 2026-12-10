@@ -5,10 +5,11 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { WORK_ITEM_ALWAYS_FIELDS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, type WorkItem } from '@nexgile/platform-client'
-import { parseSeedWorkItemsArgs, runSeedWorkItemsScript, SeedWorkItemsUsageError } from '../../../../scripts/seed-work-items.ts'
+import { parseSeedWorkItemsArgs, runSeedWorkItemsScript, SEED_POOL_MAX, seedDatabaseConfig, SeedWorkItemsUsageError } from '../../../../scripts/seed-work-items.ts'
 import { filterKeys, projectItem, quotedTextArray, weekOf } from '../query.ts'
 import { phasesFor, planItems, SEED_BASE_DATE, SEED_LABELS, seededRandom } from '../seed-large.ts'
 import { viewJson, viewQueryOutdated, type SavedViewRow } from '../views.ts'
+import type { PlatformConfig } from '../../../config.ts'
 
 const OWNER = '01a23b43-c2c3-7000-9fb1-d25d0b51e6aa'
 const OTHER = '01a23b43-c2c3-7000-9fb1-d25d0b51e6ab'
@@ -150,5 +151,12 @@ describe('scripts/seed-work-items.ts', () => {
     const err: string[] = []
     expect(await runSeedWorkItemsScript(['--org', 'acme'], { env: { NEXGILE_ENV: 'test' }, io: { out: () => {}, err: (l) => err.push(l) } })).toBe(2)
     expect(err.join('\n')).toContain('Usage')
+  })
+
+  test('opens small pools: two runs at once next to the API stay under PostgreSQL\'s 100 connections', () => {
+    // the API's default pool size (DATABASE_POOL_MAX)
+    const config = { env: 'test', database: { url: 'postgres://nowhere.invalid/x', poolMax: 20, statementTimeoutMs: 5_000 } } as unknown as PlatformConfig
+    expect(seedDatabaseConfig(config).database).toEqual({ ...config.database, poolMax: SEED_POOL_MAX })
+    expect(seedDatabaseConfig({ ...config, database: { ...config.database, poolMax: 2 } }).database.poolMax).toBe(2)
   })
 })

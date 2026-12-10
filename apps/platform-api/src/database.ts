@@ -5,7 +5,10 @@
  * Log events: `db_slow_query` (a query over 500 ms, with its name only), `db_system` (debug, each `Db.system()`
  * call), `db_pool_timeout` and `db_statement_timeout` (answered 503 by the error handler in http/app.ts).
  * Metrics: `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`, `db_pool_waiting{pool}`,
- * `db_system_access_total{task}`.
+ * `db_system_access_total{task}`. OPS-04: the server's own numbers, sampled every 30 s (`startDbServerSampler`):
+ * `db_server_connections`, `db_server_max_connections`, `db_server_database_size_bytes`,
+ * `db_server_storage_limit_bytes`, `db_server_start_time_seconds`, `db_server_in_recovery`; a failed sample logs
+ * `db_server_sample_failed`.
  */
 import {
   assertAppRole,
@@ -17,9 +20,10 @@ import {
   type DbObserver,
 } from '@nexgile/db'
 import type { PlatformConfig } from './config.ts'
+import type { Lifecycle } from './lifecycle.ts'
 import type { ReadinessRegistry } from './modules/health/readiness.ts'
 import type { Logger } from './observability/logger.ts'
-import type { Counter, Gauge, Histogram, MetricsRegistry } from './observability/metrics.ts'
+import type { Counter, DbServerMetrics, Gauge, Histogram, MetricsRegistry } from './observability/metrics.ts'
 
 /** A query slower than this is logged as `db_slow_query` (name only, never SQL text). */
 export const SLOW_QUERY_MS = 500
@@ -41,6 +45,57 @@ export function createDbMetrics(registry: MetricsRegistry): DbMetrics {
     poolWaiting: registry.gauge('db_pool_waiting', 'Transactions waiting for a free database connection, by pool.', ['pool']),
     systemAccess: registry.counter('db_system_access_total', 'Db.system() calls (cross-organisation access), by task.', ['task']),
   }
+}
+
+/** OPS-04: how often each instance samples the database server (the alert rules take the largest instance's value). */
+export const DB_SERVER_SAMPLE_MS = 30_000
+
+/**
+ * OPS-04: samples the database server's connections, size, start time and recovery state for the database alerts
+ * (infra/observability/alerts/database.yaml), through `Db.system('db.server_stats')` so it never takes a request
+ * connection. One sample at a time; a failed one keeps the last values (the readiness check reports the outage).
+ */
+export function startDbServerSampler(input: {
+  db: Pick<Db, 'system'>
+  metrics: DbServerMetrics
+  storageLimitBytes: number | null
+  lifecycle: Pick<Lifecycle, 'onShutdown'>
+  logger: Logger
+  intervalMs?: number
+}): { sample(): Promise<void>; stop(): void } {
+  input.metrics.storageLimit.set(input.storageLimitBytes ?? 0)
+  let running: Promise<void> | null = null
+  const sample = (): Promise<void> =>
+    (running ??= (async () => {
+      try {
+        const [row] = await input.db.system(
+          'db.server_stats',
+          (tx) => tx.named('db.server_stats')<{ connections: number; max_connections: number; database_bytes: number; started_at: number; in_recovery: boolean }>`
+            select (select count(*) from pg_stat_activity where backend_type = 'client backend')::int as connections,
+              current_setting('max_connections')::int as max_connections,
+              pg_database_size(current_database())::float8 as database_bytes,
+              extract(epoch from pg_postmaster_start_time())::float8 as started_at,
+              pg_is_in_recovery() as in_recovery`,
+          { name: 'db.server_stats' },
+        )
+        if (!row) return
+        input.metrics.connections.set(row.connections)
+        input.metrics.maxConnections.set(row.max_connections)
+        input.metrics.databaseSize.set(row.database_bytes)
+        input.metrics.startTime.set(row.started_at)
+        input.metrics.inRecovery.set(row.in_recovery ? 1 : 0)
+      } catch (err) {
+        input.logger.warn('The database server could not be sampled', { event: 'db_server_sample_failed', err })
+      } finally {
+        running = null
+      }
+    })())
+  const timer = setInterval(() => void sample(), input.intervalMs ?? DB_SERVER_SAMPLE_MS)
+  ;(timer as { unref?: () => void }).unref?.()
+  void sample()
+  const stop = () => clearInterval(timer)
+  input.lifecycle.onShutdown('db_server sampler', async () => stop())
+  return { sample, stop }
 }
 
 /** Connects the data layer's hooks to the metrics and the logger. */

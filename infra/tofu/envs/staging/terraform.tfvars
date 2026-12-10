@@ -50,5 +50,5 @@ access = { operator_principals = [], support_principals = [] }
 
 # OPS-06: image set in M3 to the cloud-backup image by digest (then OPS-03's
 # pipeline); otlp_endpoint is the environment's collector (OPS-04), whose
-# headers are the secret OTEL_EXPORTER_OTLP_HEADERS. dr_drill: the monthly DR drill's job and its workflow role (OPS-06 step 9).
+# headers are the secret OTEL_EXPORTER_OTLP_HEADERS. dr_drill: the weekly DR drill's job and its workflow role (OPS-06 step 9).
 backups = { image = null, otlp_endpoint = null, dr_drill = true }

@@ -32,7 +32,8 @@ Rules for every text:
 > `<What we know now, in one or two sentences.>` `<What customers can do.>` We will post another update by `<time>`
 > UTC.
 
-Post one at least every hour while the incident lasts, and when anything customers notice changes.
+Post one at least every 30 minutes while the incident lasts ([incident-response.md](incident-response.md)), and when
+anything customers notice changes.
 
 ## Resolved
 

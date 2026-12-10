@@ -45,6 +45,11 @@ export interface GatewayData extends Record<string, unknown> {
   /** The person's workspace role (PLT-07's grant): the runner token's `role` and the channel policy's role. */
   role: CloudRole
   displayName: string
+  /**
+   * OPS-04: the W3C `traceparent` the upgrade carried (the header, or the web app's `traceparent` query parameter),
+   * validated; the connection's span continues it and the runner connection carries the span on. Absent: a new trace.
+   */
+  traceparent?: string | null
 }
 
 export type GatewaySocket = ServerWebSocket<WebSocketData<GatewayData>>
@@ -55,6 +60,23 @@ export const CONNECTING_QUEUE_MAX = 64
 export const UPSTREAM_QUEUE_MAX_BYTES = 8 * 1024 * 1024
 /** One message in RELAY_SAMPLE has its relay time measured (`gateway_relay_latency_seconds`). */
 const RELAY_SAMPLE = 100
+/** OPS-04: task starts one connection waits on at once (`gateway_task_start_seconds`); more are not measured. */
+export const TASK_STARTS_MAX = 16
+/**
+ * OPS-04: a connection that woke its runner and sends `sessions:sendMessage` this soon after the runner's
+ * `handshake_ack` had the send waiting on the wake (the client connects on the call and sends right after the ack),
+ * so that task start counts from the upgrade, as `runner_was="stopped"`.
+ */
+export const WOKE_SEND_WINDOW_MS = 2_000
+const SEND_MESSAGE_CHANNEL = 'sessions:sendMessage'
+const SESSION_EVENT_CHANNEL = 'session:event'
+
+/** OPS-04: a task start waiting for its first session event (`gateway_task_start_seconds`). */
+interface TaskStart {
+  requestId: string
+  atMs: number
+  runnerWas: 'running' | 'stopped'
+}
 
 /** What a connection needs of its gateway (index.ts). */
 export interface ConnectionContext {
@@ -111,8 +133,14 @@ export class GatewayConnection {
   bytesIn = 0
   bytesOut = 0
   readonly span: RequestSpan
+  /** OPS-04: this connection found its workspace not running and waited for the wake (index.ts `ensureRunner`). */
+  wokeRunner = false
 
   private readonly limits: ConnectionLimits
+  /** OPS-04: task starts (`sessions:sendMessage` forwarded) by session id, until the session's first event comes back. */
+  private readonly taskStarts = new Map<string, TaskStart>()
+  private ackAtMs: number | null = null
+  private sentMessage = false
   private relay: Relay | null = null
   private upstream: Upstream | null = null
   private queue: string[] = []
@@ -141,6 +169,13 @@ export class GatewayConnection {
   /** The relay's pending server-to-client requests (tests). */
   get pendingCount(): number {
     return this.relay?.pendingCount ?? 0
+  }
+
+  /** OPS-04: when the oldest task start still waiting for its first session event began (epoch ms), or null. */
+  get oldestTaskStartMs(): number | null {
+    let oldest: number | null = null
+    for (const start of this.taskStarts.values()) if (oldest === null || start.atMs < oldest) oldest = start.atMs
+    return oldest
   }
 
   // ---- browser side ----
@@ -198,6 +233,7 @@ export class GatewayConnection {
     switch (v.act) {
       case 'forward':
         upstream.send(text)
+        if (v.type === 'request' && text.includes(SEND_MESSAGE_CHANNEL)) this.noteTaskStart(text)
         this.ctx.metrics.messages.inc({ direction: 'to_runner', type: v.type })
         this.ctx.metrics.bytes.inc({ direction: 'to_runner' }, Buffer.byteLength(text))
         if (started !== null) this.ctx.metrics.relayLatency.observe({ direction: 'to_runner' }, (performance.now() - started) / 1000)
@@ -214,6 +250,43 @@ export class GatewayConnection {
       case 'close':
         this.close(v.code, v.reason)
         return
+    }
+  }
+
+  /** OPS-04: a `sessions:sendMessage` went to the runner: its task start waits for the session's first event. */
+  private noteTaskStart(text: string): void {
+    const env = parseEnvelope(text)
+    if (!env || env.channel !== SEND_MESSAGE_CHANNEL || typeof env.id !== 'string') return
+    const sessionId = Array.isArray(env.args) ? env.args[0] : undefined
+    const first = !this.sentMessage
+    this.sentMessage = true
+    if (typeof sessionId !== 'string' || this.taskStarts.has(sessionId) || this.taskStarts.size >= TASK_STARTS_MAX) return
+    const now = Date.now()
+    const waitedOnWake = first && this.wokeRunner && this.ackAtMs !== null && now - this.ackAtMs <= WOKE_SEND_WINDOW_MS
+    this.taskStarts.set(sessionId, { requestId: env.id, atMs: waitedOnWake ? this.openedAtMs : now, runnerWas: waitedOnWake ? 'stopped' : 'running' })
+  }
+
+  /**
+   * OPS-04: a runner message went to the browser while task starts wait. The session's first `session:event` ends its
+   * start (`gateway_task_start_seconds`); a refused `sessions:sendMessage` (its answer carries `error`) started nothing.
+   */
+  private noteTaskAnswer(text: string, type: 'response' | 'event' | 'error'): void {
+    if (type === 'event') {
+      if (!text.includes(SESSION_EVENT_CHANNEL)) return
+      const env = parseEnvelope(text)
+      const event = env?.channel === SESSION_EVENT_CHANNEL && Array.isArray(env.args) ? (env.args[0] as { sessionId?: unknown } | undefined) : undefined
+      const sessionId = typeof event?.sessionId === 'string' ? event.sessionId : null
+      const start = sessionId === null ? undefined : this.taskStarts.get(sessionId)
+      if (!start || sessionId === null) return
+      this.taskStarts.delete(sessionId)
+      this.ctx.metrics.taskStart.observe({ runner_was: start.runnerWas }, (Date.now() - start.atMs) / 1000)
+      return
+    }
+    for (const [sessionId, start] of this.taskStarts) {
+      if (!text.includes(start.requestId)) continue
+      const env = parseEnvelope(text)
+      if (env?.id === start.requestId && (env.type === 'error' || env.error !== undefined)) this.taskStarts.delete(sessionId)
+      return
     }
   }
 
@@ -298,6 +371,8 @@ export class GatewayConnection {
     try {
       upstream = await openUpstream(running.endpoint.rpcUrl, {
         tlsCa: this.ctx.tlsCa(),
+        // OPS-04: the runner's spans join this connection's trace (server-core reads the upgrade's header)
+        traceparent: `00-${this.span.traceId}-${this.span.spanId}-01`,
         timeoutMs: this.ctx.upstreamTimeoutMs,
         warmingUp: () => readyAt !== null && Date.now() - readyAt.getTime() < this.ctx.warmupMs,
         handlers: {
@@ -347,6 +422,7 @@ export class GatewayConnection {
         this.ctx.metrics.upstreamConnect.observe(undefined, (performance.now() - this.ackStarted) / 1000)
         this.state = 'open'
         this.reachedOpen = true
+        this.ackAtMs = Date.now()
         if (!this.sendBrowser(filterHandshakeAck(env, this.data.role, this.ctx.config.maxMessageBytes, this.ctx.table))) return
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: 'handshake_ack' })
         this.ctx.opened(this)
@@ -375,6 +451,7 @@ export class GatewayConnection {
     switch (v.act) {
       case 'forward':
         if (!this.sendBrowser(text)) return
+        if (this.taskStarts.size > 0 && v.type !== 'request') this.noteTaskAnswer(text, v.type)
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: v.type })
         this.ctx.metrics.bytes.inc({ direction: 'to_browser' }, Buffer.byteLength(text))
         if (started !== null) this.ctx.metrics.relayLatency.observe({ direction: 'to_browser' }, (performance.now() - started) / 1000)
@@ -438,6 +515,7 @@ export class GatewayConnection {
     this.stopTimers()
     this.closeUpstream()
     this.queue = []
+    this.taskStarts.clear()
     // The browser's own reason text is not kept (it is the browser's words); its code is.
     void reason
     this.ctx.closed(this, this.closeCode ?? code, this.closeReason ?? 'browser_closed')

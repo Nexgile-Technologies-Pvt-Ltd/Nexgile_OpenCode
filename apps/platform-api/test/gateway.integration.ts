@@ -824,6 +824,140 @@ describe('relay', () => {
   })
 })
 
+describe('OPS-04: traces and task starts', () => {
+  const metricLines = (s: Served, prefix: string) => s.metrics.registry.render().split('\n').filter((l) => l.startsWith(prefix))
+  const metricValue = (s: Served, prefix: string) => Number(metricLines(s, prefix)[0]?.split(' ').at(-1) ?? 0)
+  const startCount = (s: Served, runnerWas: string) => metricValue(s, `gateway_task_start_seconds_count{runner_was="${runnerWas}"}`)
+  const startSum = (s: Served, runnerWas: string) => metricValue(s, `gateway_task_start_seconds_sum{runner_was="${runnerWas}"}`)
+  const TRACE_ID = '4bf92f3577b34da6a3ce929d0e0e4736'
+  const BROWSER_SPAN = '00f067aa0ba902b7'
+
+  async function openWith(path: string, who: Person, headers: Record<string, string> = {}): Promise<RawWs> {
+    cookies.add(who.cookie)
+    const ws = await RawWs.open(`${gwA.url}${path}`, { headers: { Origin: ORIGIN, Cookie: who.cookie, ...headers } })
+    if (isRefused(ws)) throw new Error(`the upgrade was refused: ${ws.status} ${ws.body}`)
+    ws.sendJson(handshake())
+    expect((await ws.next(8_000)).type).toBe('handshake_ack')
+    return ws
+  }
+
+  test("the web app's traceparent query parameter, or the header, is continued: the runner's requests carry the browser's trace with the gateway connection's span as parent; a malformed one starts a trace", async () => {
+    const r = await runnerFor()
+    extraRunners.push(r)
+    const owner = ctx.members.A.owner
+    const id = await runningWorkspace(A(), [], r.endpoint())
+    const parent = `00-${TRACE_ID}-${BROWSER_SPAN}-01`
+    for (const [path, headers] of [
+      [`${rpcPath(A(), id)}?traceparent=${parent}`, {}],
+      [rpcPath(A(), id), { traceparent: parent }],
+    ] as const) {
+      const ws = await openWith(path, owner, headers)
+      expect((await call(ws, 'sessions:get', ['t'])).result.session).toBe('from-the-runner')
+      const conn = gwA.gateway.connections().at(-1)!
+      expect(conn.span.traceId).toBe(TRACE_ID)
+      expect(conn.span.parentSpanId).toBe(BROWSER_SPAN)
+      expect(r.traceparents.at(-1)).toBe(`00-${TRACE_ID}-${conn.span.spanId}-01`)
+      ws.close(1000)
+      await ws.waitClose()
+    }
+    const ws = await openWith(`${rpcPath(A(), id)}?traceparent=00-${'0'.repeat(32)}-${BROWSER_SPAN}-01`, owner)
+    await call(ws, 'sessions:get', ['t'])
+    const conn = gwA.gateway.connections().at(-1)!
+    expect(conn.span.traceId).not.toBe('0'.repeat(32))
+    expect(conn.span.parentSpanId).toBeUndefined()
+    expect(r.traceparents.at(-1)).toBe(`00-${conn.span.traceId}-${conn.span.spanId}-01`)
+    ws.close(1000)
+    await ws.waitClose()
+  })
+
+  test('the connect SLI: a handshake the runner answers counts gateway_connects_total{result="opened"}, one it refuses (4103) result="failed"; a stopped workspace (4101) counts neither', async () => {
+    const r = await runnerFor()
+    extraRunners.push(r)
+    const id = await runningWorkspace(A(), [], r.endpoint())
+    const count = (result: string) => metricValue(gwA, `gateway_connects_total{result="${result}"}`)
+    const before = { opened: count('opened'), failed: count('failed') }
+    const { ws } = await connect(gwA, ctx.members.A.owner, A(), id)
+    expect(count('opened')).toBe(before.opened + 1)
+    ws.close(1000)
+    await ws.waitClose()
+    r.refuse = true
+    const refused = await opened(gwA, ctx.members.A.owner, A(), id)
+    refused.sendJson(handshake())
+    await closedWith(refused, 4103)
+    await gwA.gateway.idle()
+    r.refuse = false
+    expect(count('failed')).toBe(before.failed + 1)
+    await stopWorkspace(id)
+    const stopped = await opened(gwA, ctx.members.A.owner, A(), id)
+    stopped.sendJson(handshake())
+    await closedWith(stopped, 4101, 8_000)
+    await gwA.gateway.idle()
+    expect([count('opened'), count('failed')]).toEqual([before.opened + 1, before.failed + 1])
+  }, 20_000)
+
+  test('task start: sessions:sendMessage to the first session:event of that session is gateway_task_start_seconds{runner_was="running"}; the oldest waiting start is gateway_task_start_pending_oldest_seconds; a refused send counts nothing', async () => {
+    const r = await runnerFor()
+    extraRunners.push(r)
+    r.handle('sessions:sendMessage', (sessionId) => (sessionId === 's-refused' ? Promise.reject(new Error('Session not found')) : { accepted: true, messageId: 'm-1' }))
+    const id = await runningWorkspace(A(), [], r.endpoint())
+    const { ws } = await connect(gwA, ctx.members.A.owner, A(), id)
+    const conn = gwA.gateway.connections().at(-1)!
+    const before = startCount(gwA, 'running')
+    expect((await call(ws, 'sessions:sendMessage', ['s-ops04', MARKER])).result).toMatchObject({ accepted: true })
+    // another session's event does not end it
+    r.push('session:event', { type: 'text_delta', sessionId: 's-other', delta: 'x' })
+    await ws.until((m) => m.type === 'event' && m.args?.[0]?.sessionId === 's-other')
+    expect(conn.oldestTaskStartMs).not.toBeNull()
+    expect(metricValue(gwA, 'gateway_task_start_pending_oldest_seconds ')).toBeGreaterThan(0)
+    expect(startCount(gwA, 'running')).toBe(before)
+    r.push('session:event', { type: 'text_delta', sessionId: 's-ops04', delta: 'hi' })
+    await ws.until((m) => m.type === 'event' && m.args?.[0]?.sessionId === 's-ops04')
+    expect(startCount(gwA, 'running')).toBe(before + 1)
+    expect(conn.oldestTaskStartMs).toBeNull()
+    // the session's later events are not counted again
+    r.push('session:event', { type: 'complete', sessionId: 's-ops04' })
+    await ws.until((m) => m.type === 'event' && m.args?.[0]?.type === 'complete')
+    expect(startCount(gwA, 'running')).toBe(before + 1)
+    // a send the runner refused started nothing: nothing waits for it
+    const refused = await call(ws, 'sessions:sendMessage', ['s-refused', 'x'])
+    expect(refused.error ?? refused.type === 'error').toBeTruthy()
+    expect(conn.oldestTaskStartMs).toBeNull()
+    expect(startCount(gwA, 'running')).toBe(before + 1)
+    ws.close(1000)
+    await ws.waitClose()
+  })
+
+  test('task start with the runner stopped: the connection woke it and the send came right after the ack, so the start counts from the upgrade as runner_was="stopped"', async () => {
+    const r = await runnerFor()
+    extraRunners.push(r)
+    const id = await runningWorkspace(A(), [], r.endpoint())
+    await stopWorkspace(id)
+    const before = { count: startCount(gwA, 'stopped'), sum: startSum(gwA, 'stopped') }
+    const ws = await opened(gwA, ctx.members.A.owner, A(), id)
+    ws.sendJson(handshake())
+    for (let i = 0; i < 50 && (await row(id)).desired_state !== 'running'; i++) await Bun.sleep(20)
+    expect((await row(id)).desired_state).toBe('running')
+    // the wake the person waits through
+    await Bun.sleep(400)
+    await settle(id, A())
+    expect((await ws.next(8_000)).type).toBe('handshake_ack')
+    await call(ws, 'sessions:sendMessage', ['s-woken', 'hello'])
+    r.push('session:event', { type: 'text_delta', sessionId: 's-woken', delta: 'hi' })
+    await ws.until((m) => m.type === 'event' && m.args?.[0]?.sessionId === 's-woken')
+    expect(startCount(gwA, 'stopped')).toBe(before.count + 1)
+    expect(startSum(gwA, 'stopped') - before.sum).toBeGreaterThanOrEqual(0.4)
+    // the next send on the same connection is an ordinary start
+    const running = startCount(gwA, 'running')
+    await call(ws, 'sessions:sendMessage', ['s-next', 'again'])
+    r.push('session:event', { type: 'text_delta', sessionId: 's-next', delta: 'hi' })
+    await ws.until((m) => m.type === 'event' && m.args?.[0]?.sessionId === 's-next')
+    expect(startCount(gwA, 'running')).toBe(running + 1)
+    expect(startCount(gwA, 'stopped')).toBe(before.count + 1)
+    ws.close(1000)
+    await ws.waitClose()
+  }, 20_000)
+})
+
 describe('the probe script (scripts/gateway-probe.ts)', () => {
   let s: Served
   let dir: string
