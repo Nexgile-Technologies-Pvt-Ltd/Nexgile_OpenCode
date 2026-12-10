@@ -2,7 +2,7 @@
  * WEB-04's Agents home on the local stack: the new workspace's row (state, repositories, owner, last activity) follows
  * Stop, Start and Delete without a reload; the delete dialog's exact name; a workspace deleted elsewhere; what a viewer
  * and an admin who was not added see; polling while the server fails and while the tab is hidden; 200 workspaces;
- * names with HTML as text; axe at 1280 px and 390 px.
+ * names with HTML as text; axe at 1280 px and 390 px; a Start and an open refused at capacity (OPS-13).
  *
  * The switcher inside the shared app and the workspace URL of another organisation use WEB-05's workspace page. The
  * tests that wait for a running workspace need runner containers (`NEXGILE_DEV_RUNNERS=provider`,
@@ -110,6 +110,44 @@ test.describe('with a workspace', () => {
     await (await stop.count() ? stop : start).click()
     await expect(page.getByRole('alert')).toHaveText(en('cloud.workspace.gone'))
     await expect(row(page, ws.id)).toHaveCount(0)
+  })
+
+  // OPS-13 (WEB-11 case): the platform's refusal at the environment's cap. The cap is PLATFORM_MAX_RUNNING_RUNNERS, a
+  // setting the stack starts with (the refusal itself: platform-api's capacity tests), so the start answers it here as
+  // the platform does: 503 capacity_full, Retry-After 60, details.max.
+  test('a Start or an open refused at capacity says cloud.capacity.full as an alert, on the home and on the workspace page', async ({ page, org }) => {
+    test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+    const ws = await createWorkspace(org, installed)
+    await page.goto(`/o/${org.slug}/agents`)
+    await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.running'), { timeout: 60_000 })
+    await row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.stop') }).click()
+    await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.stopped'), { timeout: 60_000 })
+
+    let refused = 0
+    await page.route(`**/api/v1/orgs/${org.id}/workspaces/${ws.id}/start`, (route) => {
+      refused += 1
+      return route.fulfill({
+        status: 503,
+        headers: { 'content-type': 'application/json', 'retry-after': '60' },
+        body: JSON.stringify({ error: { code: 'capacity_full', message: 'Every runner the environment may run is running.', requestId: 'req_e2e_capacity', details: { max: 2, retryAfterSeconds: 60 } } }),
+      })
+    })
+    await row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.start') }).click()
+    await expect(page.getByRole('alert').filter({ hasText: en('cloud.capacity.full') })).toBeVisible()
+    await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.stopped'))
+    await expectNoSeriousViolations(page)
+
+    // The workspace page starts a stopped workspace when it opens: the start-up view says the same, once
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await expect(page.getByRole('alert').filter({ hasText: en('cloud.capacity.full') })).toHaveCount(1, { timeout: 30_000 })
+    await expect(page.getByRole('button', { name: en('cloud.agents.action.start') })).toBeVisible()
+    await expectNoSeriousViolations(page)
+    expect(refused).toBe(2)
+
+    // At the cap no longer: Start starts it, and the alert goes
+    await page.unroute(`**/api/v1/orgs/${org.id}/workspaces/${ws.id}/start`)
+    await page.getByRole('button', { name: en('cloud.agents.action.start') }).click()
+    await expect(page.getByRole('alert').filter({ hasText: en('cloud.capacity.full') })).toHaveCount(0)
   })
 
   test('a deleted workspace disappears at the next poll', async ({ page, org }) => {
