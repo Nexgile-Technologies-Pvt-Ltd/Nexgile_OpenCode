@@ -143,9 +143,10 @@ Identity Center with MFA.
 6. **Secret values.** Set each entry as in [Secrets](#secrets). platform-api does not start until its secrets have
    values.
 7. **Database roles.** Run [`infra/db/bootstrap-roles.sql`](../../infra/db/bootstrap-roles.sql) with the `postgres`
-   module's admin credentials (`admin_secret_ref`), then set the three passwords with psql's `\password`
+   module's admin credentials (`admin_secret_ref`), then set the four passwords with psql's `\password`
    ([infra/tofu/README.md](../../infra/tofu/README.md#database-roles)). Put the same passwords into `DATABASE_URL`,
-   `DATABASE_SYSTEM_URL` and `DATABASE_MIGRATOR_URL`.
+   `DATABASE_SYSTEM_URL`, `DATABASE_MIGRATOR_URL` and the backup dump job's `DATABASE_BACKUP_URL`
+   ([backups.md](backups.md)).
 8. **Deploy** with OPS-03's `cloud-deploy.yml` ([deploy.md](deploy.md)), which migrates the database before it
    deploys.
 9. **The break-glass alert.** Each address in `alert_recipients` gets an email from AWS Notifications asking it to
