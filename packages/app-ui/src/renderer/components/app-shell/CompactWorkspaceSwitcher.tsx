@@ -17,6 +17,7 @@ import {
   DrawerClose,
 } from "@/components/ui/drawer"
 import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
+import { CloudWorkspaceBadge } from "./CloudWorkspaceBadge"
 import { WorkspaceCreationScreen } from "@/components/workspace"
 import { RemoveWorkspaceDialog } from "@/components/workspace/RemoveWorkspaceDialog"
 import { useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
@@ -199,6 +200,7 @@ function LocalCompactWorkspaceSwitcher({
               fallbackClassName="rounded-full text-[11px]"
             />
             <span className="truncate min-w-0 flex-1 text-left">{selectedWorkspace?.name || 'Workspace'}</span>
+            {selectedWorkspace?.cloud && <CloudWorkspaceBadge />}
             <ChevronDown data-slot="chevron" className="h-3 w-3 text-tertiary shrink-0" />
             {hasUnreadInOtherWorkspaces && <span className="size-1.5 rounded-full bg-accent-solid shrink-0" />}
           </button>
@@ -239,6 +241,7 @@ function LocalCompactWorkspaceSwitcher({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="truncate text-copy font-medium">{workspace.name}</span>
+                        {workspace.cloud && <CloudWorkspaceBadge />}
                         {workspaceUnreadMap?.[workspace.id] && <span className="size-1.5 rounded-full bg-accent-solid shrink-0" />}
                       </div>
                     </div>

@@ -128,6 +128,24 @@ export function cloudGatewayResource(address: string): string {
   return `${address.replace(/\/+$/, '')}${CLOUD_GATEWAY_PATH}`
 }
 
+/**
+ * The runner gateway's address of a cloud workspace for a token connection (HND-05): `ws(s)://<host>[/prefix]/api/v1/
+ * orgs/<orgId>/workspaces/<workspaceId>/rpc?auth=token` (`wss://` for an `https://` address). The token itself never goes
+ * in the address: it travels in the first message. Ids that are not UUIDs are refused before any connection.
+ */
+export function cloudWorkspaceRpcUrl(address: string, orgId: string, workspaceId: string): string {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (!uuid.test(orgId) || !uuid.test(workspaceId)) throw new TypeError('cloudWorkspaceRpcUrl: the organisation and workspace must be ids')
+  const url = new URL(address)
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new TypeError('cloudWorkspaceRpcUrl: the address must be http(s)')
+  const scheme = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  const prefix = url.pathname.replace(/\/+$/, '')
+  return `${scheme}//${url.host}${prefix}/api/v1/orgs/${orgId}/workspaces/${workspaceId}/rpc?${CLOUD_GATEWAY_TOKEN_QUERY}`
+}
+
+/** What a token connection adds to the gateway's address (HND-05; platform-api's `wantsTokenConnection` reads it). */
+export const CLOUD_GATEWAY_TOKEN_QUERY = 'auth=token'
+
 /** The first-party OAuth client of the desktop app on Nexgile Cloud (HND-06, seeded by migration 0039). */
 export const NEXGILE_DESKTOP_CLOUD_CLIENT_ID = 'nexgile-desktop-cloud'
 
