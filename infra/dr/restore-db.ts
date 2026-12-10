@@ -82,7 +82,12 @@ export function providerFor(env: DrEnvironment): LocalDrProvider | AwsDrProvider
   const objectStorage = stack.OBJECT_STORAGE_ENDPOINT && stack.OBJECT_STORAGE_ACCESS_KEY_ID && stack.OBJECT_STORAGE_SECRET_ACCESS_KEY
     ? { endpoint: stack.OBJECT_STORAGE_ENDPOINT, region: stack.OBJECT_STORAGE_REGION || 'us-east-1', accessKeyId: stack.OBJECT_STORAGE_ACCESS_KEY_ID, secretAccessKey: stack.OBJECT_STORAGE_SECRET_ACCESS_KEY }
     : undefined
-  return new LocalDrProvider({ adminUrl: stack.DATABASE_URL!, objectStorage })
+  // OPS-11's snapshots of the stack's workspace volumes, with the runner image's tar (as platform-api's scheduler)
+  const volumes = async () => {
+    const { DockerVolumeSnapshots } = await import('../../apps/platform-api/src/modules/runners/providers/docker-snapshots.ts')
+    return new DockerVolumeSnapshots({ helperImage: stack.RUNNER_IMAGE || 'nexgile/cloud-runner:dev' })
+  }
+  return new LocalDrProvider({ adminUrl: stack.DATABASE_URL!, objectStorage, volumes })
 }
 
 export async function main(argv: string[], deps: Deps = { provider: providerFor, print: (l) => console.log(l), now: () => performance.now() }): Promise<number> {

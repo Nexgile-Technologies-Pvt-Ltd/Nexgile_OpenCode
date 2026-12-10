@@ -188,7 +188,7 @@ URL with its user or password.
 | `bun infra/dr/restore-db.ts --env <env> --from-dump <latest\|file\|key> --target <name>` | Restore a dump into a new database. Locally `latest` first writes a fresh dump of `nexgile` to `infra/.data/dr/` |
 | `bun infra/dr/restore-db.ts --env local --cleanup [--target <name>]` | Drop a database a restore made (default `drill`); refuses one without the restore mark |
 | `bun infra/dr/verify-db.ts --endpoint <url> [--source <url>] [--release <sha>] [--smoke-env <file> \| --no-smoke]` | Check a restored database (below) |
-| `bun infra/dr/restore-volume.ts --env <env> --workspace <id> --snapshot <id\|latest>` | Restore a volume snapshot as a new volume; locally into `infra/.data/dr/restored/<workspace>` |
+| `bun infra/dr/restore-volume.ts --env <env> --workspace <id> --snapshot <id\|latest>` | Restore a snapshot of the workspace (`latest`: its newest) as its volume, never over one that exists: through OPS-11's `VolumeSnapshots` (locally the stack's Docker snapshots; a workspace without them gets a folder copy in `infra/.data/dr/restored/<workspace>`) |
 | `bun infra/dr/restore-volume.ts --env <env> --list`, `--env local --take <folder>` | List volume snapshots; take a local one of a folder in `infra/.data/` (drills) |
 | `bun infra/dr/restore-object.ts --env <env> --bucket objects --key orgs/<orgId>/<class>/<objectId> --version <id>` | Copy an earlier version of an object over the current one |
 

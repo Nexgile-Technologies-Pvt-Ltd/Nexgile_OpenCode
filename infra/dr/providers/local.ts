@@ -9,15 +9,17 @@
  *   restored into a new database of the stack, like a dump.
  * - A restore makes a new database, marks it with a comment (`RESTORED_MARK`) and never touches one that exists;
  *   a restore that fails drops what it made. `dropRestored` drops only databases with that mark.
- * - `restoreVolume` copies a folder snapshot (`infra/.data/dr/volumes/<id>/`) to `infra/.data/dr/restored/<workspace>/`,
- *   links copied as links, never followed.
+ * - `restoreVolume` restores OPS-11's snapshot of the workspace's own Docker volume (`DockerVolumeSnapshots`, the tar
+ *   files the stack's snapshot scheduler keeps in `infra/.data/snapshots/`) as that volume, refusing one that exists,
+ *   so the workspace starts on it in the web app. Without such snapshots it copies a folder snapshot
+ *   (`infra/.data/dr/volumes/<id>/`) to `infra/.data/dr/restored/<workspace>/`, links copied as links, never followed.
  * - `restoreObjectVersion` copies an old version of an object over the current one in the local S3 server, which keeps
  *   versions of `nexgile-dev-objects` (the `object-storage-buckets` seed turns versioning on).
  */
 import { SQL } from 'bun'
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
-import { checkTargetName, databaseOf, DrError, RESTORED_MARK, safeUrl, scrubUrls, withDatabase, type BackupEntry, type DrProvider } from '../provider.ts'
+import { checkTargetName, databaseOf, DrError, RESTORED_MARK, restoreThrough, safeUrl, scrubUrls, withDatabase, workspaceVolume, type BackupEntry, type DrProvider, type VolumeRestorer } from '../provider.ts'
 import { LocalPitr, type PitrRun } from './local-pitr.ts'
 
 export const REPO_ROOT = resolve(import.meta.dir, '../../..')
@@ -55,6 +57,8 @@ export interface LocalProviderOptions {
   composeProject?: string
   run?: Runner
   now?: () => Date
+  /** OPS-11's snapshots of the stack's workspace volumes (`DockerVolumeSnapshots`), loaded when a volume restore needs them. */
+  volumes?: () => Promise<VolumeRestorer>
   /** The local S3 server's settings (infra/.env.local `OBJECT_STORAGE_*`), for `restoreObjectVersion`. */
   objectStorage?: { endpoint: string; region: string; accessKeyId: string; secretAccessKey: string }
   /** A query on the stack's server as the superuser (default: Bun's SQL on `adminUrl`). Tests pass a fake. */
@@ -65,6 +69,8 @@ export interface LocalProviderOptions {
 }
 
 const SNAPSHOT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
+/** OPS-11's snapshot ids (`DockerVolumeSnapshots`, like the hosted providers'). */
+const OPS11_SNAPSHOT_ID = /^snap-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const DUMP_MAGIC = 'PGDMP'
 
 export class LocalDrProvider implements DrProvider {
@@ -210,15 +216,29 @@ export class LocalDrProvider implements DrProvider {
     })
   }
 
-  async restoreVolume(snapshotId: string, targetWorkspaceId: string): Promise<void> {
+  async restoreVolume(snapshotId: string, targetWorkspaceId: string): Promise<string> {
     if (!SNAPSHOT_ID.test(snapshotId)) throw new DrError(`snapshot ${JSON.stringify(snapshotId.slice(0, 40))} is not a snapshot id`, 2)
     if (!SNAPSHOT_ID.test(targetWorkspaceId)) throw new DrError(`workspace ${JSON.stringify(targetWorkspaceId.slice(0, 40))} is not a workspace id`, 2)
+    // OPS-11's snapshots of the workspace's own volume, when the stack keeps any (or when one is named by its id)
+    if (this.o.volumes && (snapshotId === 'latest' || OPS11_SNAPSHOT_ID.test(snapshotId))) {
+      const volumes = await this.o.volumes()
+      if (OPS11_SNAPSHOT_ID.test(snapshotId) || (await volumes.listSnapshots(workspaceVolume(targetWorkspaceId))).length > 0) {
+        return restoreThrough(volumes, snapshotId, targetWorkspaceId)
+      }
+    }
+    if (snapshotId === 'latest') {
+      const dir = join(this.drDir, 'volumes')
+      const newest = existsSync(dir) ? readdirSync(dir).map((f) => ({ f, at: statSync(join(dir, f)).mtimeMs })).sort((a, b) => b.at - a.at)[0] : undefined
+      if (!newest) throw new DrError(`no volume snapshot of ${targetWorkspaceId} to restore`)
+      snapshotId = newest.f
+    }
     const source = join(this.drDir, 'volumes', snapshotId)
     const target = join(this.drDir, 'restored', targetWorkspaceId)
     if (!existsSync(source) || !statSync(source).isDirectory()) throw new DrError(`no local volume snapshot ${snapshotId} in infra/.data/dr/volumes`)
     if (existsSync(target)) throw new DrError(`a restored volume of ${targetWorkspaceId} already exists; nothing was changed`)
     mkdirSync(join(this.drDir, 'restored'), { recursive: true })
     cpSync(source, target, { recursive: true, dereference: false, verbatimSymlinks: true, errorOnExist: true })
+    return snapshotId
   }
 
   /** Takes a local volume snapshot: a copy of `folder` (inside the repository's `infra/.data/`). Its id. */

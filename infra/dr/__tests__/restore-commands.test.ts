@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readOptions, reportError } from '../cli.ts'
 import { readLocalStackEnv, stackEnvFromFile } from '../env-file.ts'
-import { DrError, type BackupEntry, type DrProvider } from '../provider.ts'
+import { DrError, type BackupEntry, type DrProvider, type VolumeRestorer } from '../provider.ts'
 import { LocalDrProvider } from '../providers/local.ts'
 import { main as objectMain, parseObjectArgs, refusal, type ObjectDeps } from '../restore-object.ts'
 import { main as volumeMain, parseVolumeArgs, type VolumeDeps } from '../restore-volume.ts'
@@ -110,7 +110,7 @@ describe('restore-volume.ts', () => {
     }
   })
 
-  test('latest is the newest snapshot; the restore is timed and logged', async () => {
+  test('latest goes to the provider, which knows the workspace\'s newest snapshot; the restore is timed and logged', async () => {
     const restored: string[][] = []
     const backups: BackupEntry[] = [
       { kind: 'volume', id: 'old', takenAt: new Date('2026-11-01T00:00:00Z'), region: 'local' },
@@ -119,13 +119,13 @@ describe('restore-volume.ts', () => {
       // A database snapshot (the AWS adapter lists RDS's) is never taken for a volume, however new
       { kind: 'snapshot', id: 'rds:nexgile-staging-2026-12-02', takenAt: new Date('2026-12-02T00:00:00Z'), region: 'us-east-2' },
     ]
-    const { provider } = fakeProvider({ listBackups: async () => backups, restoreVolume: async (s, w) => void restored.push([s, w]) })
+    const { provider } = fakeProvider({ listBackups: async () => backups, restoreVolume: async (s, w) => (restored.push([s, w]), s === 'latest' ? 'newest' : s) })
     const lines: string[] = []
     let t = 0
     const deps: VolumeDeps = { provider: () => provider, print: (l) => lines.push(l), now: () => (t += 2000) }
     expect(await volumeMain(['--env', 'local', '--workspace', 'ws-1', '--snapshot', 'latest'], deps)).toBe(0)
     expect(await volumeMain(['--env', 'local', '--workspace', 'ws-2', '--snapshot', 'old'], deps)).toBe(0)
-    expect(restored).toEqual([['newest', 'ws-1'], ['old', 'ws-2']])
+    expect(restored).toEqual([['latest', 'ws-1'], ['old', 'ws-2']])
     expect(lines.slice(0, 2)).toEqual(['restored the volume snapshot newest for workspace ws-1 in 2 s', 'dr.restore.done kind=volume seconds=2'])
     expect(await volumeMain(['--env', 'local', '--list'], deps)).toBe(0)
     expect(lines.slice(-2)).toEqual(['old  2026-11-01T00:00:00.000Z  local', 'newest  2026-11-30T00:00:00.000Z  local'])
@@ -133,12 +133,12 @@ describe('restore-volume.ts', () => {
 
   test('no snapshot to restore, a provider refusal, an environment without a provider', async () => {
     const lines: string[] = []
-    const empty = fakeProvider()
+    const empty = fakeProvider({ restoreVolume: async (_s, w) => { throw new DrError(`no volume snapshot of ${w} to restore`) } })
     const deps: VolumeDeps = { provider: () => empty.provider, print: (l) => lines.push(l), now: () => 0 }
     expect(await volumeMain(['--env', 'local', '--workspace', 'ws-1', '--snapshot', 'latest'], deps)).toBe(1)
     expect(await volumeMain(['--env', 'local', '--list'], deps)).toBe(0)
     expect(await volumeMain(['--env', 'local', '--take', 'infra/.data/runner-1'], deps)).toBe(1)
-    expect(lines).toEqual(['error: no volume snapshot in local to restore', 'no volume snapshots', 'error: --take is not available for local'])
+    expect(lines).toEqual(['error: no volume snapshot of ws-1 to restore', 'no volume snapshots', 'error: --take is not available for local'])
     const none: VolumeDeps = { ...deps, provider: (env) => { throw new DrError(`no DR provider for ${env} yet`) } }
     expect(await volumeMain(['--env', 'staging', '--list'], none)).toBe(1)
     expect(lines.at(-1)).toBe('error: no DR provider for staging yet')
@@ -163,6 +163,54 @@ describe('restore-volume.ts', () => {
       'dr.restore.done kind=volume seconds=0',
       'error: a restored volume of ws-9 already exists; nothing was changed',
     ])
+  })
+
+  test('the local adapter restores OPS-11\'s snapshot of the workspace\'s own volume, newest first, never over one that exists', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dr-vol-'))
+    dirs.push(root)
+    const WS = '01a2609b-fc35-722b-b80e-47f066feaa3d'
+    const snap = (id: string, takenAt: string) => ({ id, volumeRef: `nexgile-ws-${WS}`, takenAt, region: 'local', reason: 'stop' })
+    const NEW = 'snap-11111111-2222-4333-8444-555555555555'
+    const OLD = 'snap-66666666-7777-4888-9999-000000000000'
+    const restored: string[] = []
+    const existing = new Set<string>()
+    let loaded = 0
+    const volumes: VolumeRestorer = {
+      // newest first, as DockerVolumeSnapshots and the hosted providers list them
+      listSnapshots: async (ref) => (ref === `nexgile-ws-${WS}` ? [snap(NEW, '2026-12-10T15:45:10Z'), snap(OLD, '2026-12-10T09:00:00Z')] : []),
+      restoreVolume: async (s, t) => {
+        const ref = `nexgile-ws-${t.workspaceId}`
+        if (existing.has(ref)) throw new Error('the target workspace already has a volume; a restore never overwrites one')
+        existing.add(ref)
+        restored.push(`${s.id} -> ${ref}`)
+        return { volumeRef: ref }
+      },
+    }
+    const local = new LocalDrProvider({ adminUrl: 'postgres://n:p@127.0.0.1:5442/nexgile', repoRoot: root, run: async () => ({ code: 0, stderr: '' }), volumes: async () => (loaded++, volumes) })
+    const lines: string[] = []
+    const deps: VolumeDeps = { provider: () => local, print: (l) => lines.push(l), now: () => 0 }
+    expect(await volumeMain(['--env', 'local', '--workspace', WS, '--snapshot', 'latest'], deps)).toBe(0)
+    expect(await volumeMain(['--env', 'local', '--workspace', WS, '--snapshot', OLD], deps)).toBe(1)
+    existing.clear()
+    expect(await volumeMain(['--env', 'local', '--workspace', WS, '--snapshot', OLD], deps)).toBe(0)
+    expect(await volumeMain(['--env', 'local', '--workspace', WS, '--snapshot', 'snap-00000000-0000-4000-8000-000000000000'], deps)).toBe(1)
+    expect(restored).toEqual([`${NEW} -> nexgile-ws-${WS}`, `${OLD} -> nexgile-ws-${WS}`])
+    expect(lines).toEqual([
+      `restored the volume snapshot ${NEW} for workspace ${WS} in 0 s`,
+      'dr.restore.done kind=volume seconds=0',
+      `error: restoring ${OLD} as nexgile-ws-${WS} failed: the target workspace already has a volume; a restore never overwrites one`,
+      `restored the volume snapshot ${OLD} for workspace ${WS} in 0 s`,
+      'dr.restore.done kind=volume seconds=0',
+      `error: no snapshot snap-00000000-0000-4000-8000-000000000000 of nexgile-ws-${WS}`,
+    ])
+    // A workspace OPS-11 never snapshotted falls back to the folder snapshots, of which there are none here
+    lines.length = 0
+    expect(await volumeMain(['--env', 'local', '--workspace', 'ws-without', '--snapshot', 'latest'], deps)).toBe(1)
+    expect(lines).toEqual(['error: no volume snapshot of ws-without to restore'])
+    // A folder snapshot by its own name never loads Docker's
+    const before = loaded
+    expect(await volumeMain(['--env', 'local', '--workspace', 'ws-x', '--snapshot', 'runner-1-20261201T100000Z'], deps)).toBe(1)
+    expect(loaded).toBe(before)
   })
 })
 

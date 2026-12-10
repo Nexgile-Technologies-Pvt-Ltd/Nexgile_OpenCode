@@ -65,7 +65,7 @@ describe('URLs are never printed with their credentials', () => {
     const ok: DrProvider = {
       restoreDatabaseFromDump: async (_e, _k, target) => ({ endpoint: withDatabase(URL_WITH_PASSWORD, target) }),
       restoreDatabaseToTime: async () => { throw new DrError(`could not reach ${URL_WITH_PASSWORD}`) },
-      restoreVolume: async () => {},
+      restoreVolume: async () => 'snap',
       restoreObjectVersion: async () => {},
       listBackups: async () => [],
     }
@@ -85,7 +85,7 @@ describe('URLs are never printed with their credentials', () => {
     const rds: DrProvider = {
       restoreDatabaseFromDump: async () => ({ endpoint: '' }),
       restoreDatabaseToTime: async () => ({ endpoint: 'postgres://nexgile-staging-drill-1.abc.us-east-2.rds.amazonaws.com:5432/nexgile', lastTransactionAt: null, backupsReachedAt: new Date('2026-12-10T03:58:40Z') }),
-      restoreVolume: async () => {},
+      restoreVolume: async () => 'snap',
       restoreObjectVersion: async () => {},
       listBackups: async () => [],
     }
@@ -105,7 +105,7 @@ describe('URLs are never printed with their credentials', () => {
     const refuse: DrProvider = {
       restoreDatabaseFromDump: async () => { throw new DrError('--target drill already exists; nothing was changed') },
       restoreDatabaseToTime: async () => ({ endpoint: '' }),
-      restoreVolume: async () => {},
+      restoreVolume: async () => 'snap',
       restoreObjectVersion: async () => {},
       listBackups: async () => [],
     }

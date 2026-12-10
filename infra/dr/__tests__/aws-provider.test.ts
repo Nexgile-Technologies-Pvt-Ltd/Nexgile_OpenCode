@@ -263,8 +263,11 @@ describe('AwsDrProvider.listBackups and restoreVolume', () => {
     const restored: unknown[] = []
     const snap = { id: 'nexgile-snap-1', volumeRef: 'nexgile-ws-w', takenAt: '2026-12-10T00:00:00Z', region: 'us-east-2', reason: 'stop' }
     const p = provider({ volumes: { listSnapshots: async () => [snap], restoreVolume: async (s, t) => (restored.push([s.id, t.workspaceId]), { volumeRef: 'x' }) } }, [])
-    await p.restoreVolume('latest', 'w')
-    expect(restored).toEqual([['nexgile-snap-1', 'w']])
+    expect(await p.restoreVolume('latest', 'w')).toBe('nexgile-snap-1')
+    expect(await p.restoreVolume('nexgile-snap-1', 'w')).toBe('nexgile-snap-1')
+    expect(restored).toEqual([['nexgile-snap-1', 'w'], ['nexgile-snap-1', 'w']])
+    await expect(p.restoreVolume('nexgile-snap-2', 'w')).rejects.toThrow('no snapshot nexgile-snap-2 of nexgile-ws-w')
+    await expect(provider({ volumes: { listSnapshots: async () => [], restoreVolume: async () => ({ volumeRef: 'x' }) } }, []).restoreVolume('latest', 'w')).rejects.toThrow('no snapshot of nexgile-ws-w to restore')
     await expect(provider({}, []).restoreVolume('latest', 'w')).rejects.toThrow('OPS-11 M2')
   })
 })

@@ -83,12 +83,25 @@ are the same checks on the local stack (OPS-01's `bun run cloud:dev`), with the 
 - **RPO achieved:** 0 (the previous version). **RTO achieved:** 0.2 s. Target 1 h.
 - **Problems found:** none. **Follow-up:** none.
 
-### 2026-12-10: workspace volume snapshot and copy, local stack
+### 2026-12-10: workspace volume snapshot, copy and restore, local stack
 
 - **Scenario:** the same end-to-end workspace, stopped from the web app at 15:44. Operator: dev172.
 - **Result:** the next `backups.volume_snapshots` cycle (15:45:10) took its stop snapshot and copied it to the backup
   region (`local-backup`): `stop_snapshots 1, copies 1, failures 0, overdue 0, copies_overdue 0`;
   `backup_last_success_timestamp{kind="volume"}` and `{kind="volume_copy"}` set, `backup_volumes_overdue 0`,
   `backup_copies_overdue 0`.
-- **Not covered here:** opening a restored volume in the web app; the hosted restore waits on OPS-11 M2 and the staging
-  drill (#580 A).
+- **Then the volume was lost and restored** (16:19 UTC): the workspace's runner container and its volume (with the
+  overlay's three layers) removed; `bun infra/dr/restore-volume.ts --env local --workspace <id> --snapshot latest`
+  restored the stop snapshot `snap-e76c2d76-…` (402 MB, its SHA-256 checked first) as the workspace's volume in 2.6 s;
+  a second restore was refused ("the target workspace already has a volume; a restore never overwrites one", exit 1).
+  Both threads' session files were byte for byte as before the loss (18 and 11 lines, the same SHA-256), and the
+  encrypted credentials file was back.
+- **In the web app:** Start, running 33 s later; the workspace opened with the coordinator's whole conversation (the
+  person's message, both replies, the thread's Finished card with pull request #1) and the thread "Fix blank-name greet
+  test and open PR" with its final report. A new message to the coordinator went to DeepSeek through the workspace's
+  stored connection (2 calls, both 200) and was answered: the credentials decrypt on the restored volume.
+- **RPO achieved:** 0 (a stop snapshot of a stopped workspace). **RTO achieved:** 69 s, from the restore's start to the
+  threads open in the web app. Target 30 min.
+- **Problems found:** `restore-volume.ts --snapshot latest` resolved `latest` from the backup list, which on AWS holds
+  no volume entries, so it would have refused on staging; each adapter now resolves the workspace's own newest snapshot
+  (fixed with this drill). **Follow-up:** the hosted restore waits on OPS-11 M2 and the staging drill (#580 A).
