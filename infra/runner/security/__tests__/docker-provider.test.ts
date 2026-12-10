@@ -185,7 +185,8 @@ afterAll(async () => {
     for (const id of left.stdout.split('\n').filter(Boolean)) await docker('container', 'rm', '-f', id)
     for (const v of testVolumes) {
       const users = await docker('container', 'ls', '-aq', '--filter', `volume=${v}`)
-      if (!users.stdout.trim()) await docker('volume', 'rm', v)
+      // deleteVolume also removes the overlay's three layer volumes (RUN-09 check 2).
+      if (!users.stdout.trim()) await inner.deleteVolume(v).catch(() => {})
     }
     await docker('network', 'rm', NETWORK)
   }

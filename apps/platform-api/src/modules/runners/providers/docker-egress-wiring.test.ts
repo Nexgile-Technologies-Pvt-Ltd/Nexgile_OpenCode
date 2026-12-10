@@ -80,8 +80,11 @@ function spec(): RunnerSpec {
   }
 }
 
+/** The workspace volume is already the provider's overlay with nosuid,nodev (docker-args.test.ts checks how it is made). */
+const OVERLAY_OPTIONS = JSON.stringify({ device: 'overlay', o: 'lowerdir=/var/lib/docker/volumes/l/_data,upperdir=/var/lib/docker/volumes/u/_data,workdir=/var/lib/docker/volumes/w/_data,nosuid,nodev', type: 'overlay' })
+
 function provider(respond: (args: readonly string[]) => Partial<DockerExecResult> | undefined = () => undefined) {
-  const { exec, calls } = recordingExec(respond)
+  const { exec, calls } = recordingExec((args) => respond(args) ?? (args[0] === 'volume' && args[1] === 'inspect' ? { stdout: `${OVERLAY_OPTIONS}\n` } : undefined))
   const p = new DockerRunnerProvider({
     env: 'development',
     network: 'nexgile-runners',
