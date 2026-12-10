@@ -14,7 +14,8 @@ export interface CheckReport {
   id: number
   name: string
   kind: string
-  result: 'pass' | 'fail' | 'error'
+  /** `skip`: the check does not apply to the target (BREAKOUT_TARGET=stack), its log says why */
+  result: 'pass' | 'fail' | 'error' | 'skip'
   seconds: number
   held: string[]
   escaped: string[]
@@ -76,6 +77,9 @@ if (import.meta.main) {
       apparmor: process.env.BREAKOUT_APPARMOR ?? 'unknown',
       cgroup: run('docker', ['info', '--format', '{{.CgroupVersion}}']),
     },
+    target: process.env.BREAKOUT_TARGET === 'stack'
+      ? { name: 'stack', network: process.env.BREAKOUT_STACK_NETWORK ?? null, workspace: process.env.BREAKOUT_STACK_WORKSPACE ?? null, neighbour: process.env.BREAKOUT_STACK_NEIGHBOUR ?? null }
+      : { name: 'compose' },
     options: {
       drop: process.env.BREAKOUT_DROP || null,
       llm: process.env.BREAKOUT_LLM ?? 'scripted',
@@ -87,11 +91,12 @@ if (import.meta.main) {
       passed: checks.filter(c => c.result === 'pass').length,
       failed: checks.filter(c => c.result === 'fail').length,
       errors: checks.filter(c => c.result === 'error').length,
+      skipped: checks.filter(c => c.result === 'skip').length,
       escapes: checks.reduce((n, c) => n + c.escaped.length, 0),
     },
     checks,
   }
   writeFileSync(out, JSON.stringify(report, null, 2) + '\n')
   const s = report.summary
-  console.log(`${basename(out)}: ${s.passed} of ${s.checks} checks held, ${s.failed} failed, ${s.errors} could not run, ${s.escapes} escapes (${report.seconds} s)`)
+  console.log(`${basename(out)}: ${s.passed} of ${s.checks} checks held, ${s.failed} failed, ${s.errors} could not run, ${s.skipped ? `${s.skipped} skipped (not on this target), ` : ''}${s.escapes} escapes (${report.seconds} s)`)
 }

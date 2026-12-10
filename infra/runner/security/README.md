@@ -461,7 +461,45 @@ names a PEM bundle the runner's commands trust (check 7 clones from GitHub); the
 `breakout-report.json` holds every check with its result, seconds, `held` and `escaped` lines and the end of
 its log, the image's id and revision, and the host (kernel, OS, Docker, Compose, AppArmor, cgroup version).
 The `breakout` job of `.github/workflows/cloud-runner.yml` runs it on Ubuntu 24.04 with AppArmor loaded and
-uploads the report. OPS-05 points the same checks at staging.
+uploads the report. OPS-05 points the same checks at staging (#580).
+
+### Against the local stack
+
+`BREAKOUT_TARGET=stack` runs the same checks against runners platform-api starts: OPS-01's stack in provider mode
+with the image under test, where PLT-07's Docker provider starts each workspace's runner with this profile and
+[`docker-egress.ts`](docker-egress.ts) its egress gateway, as staging's provider starts them (#501's stand-in for A13
+until #580). The `breakout-stack` job of the same workflow runs it on Ubuntu 24.04 with AppArmor loaded.
+
+```bash
+bun run runner:image
+sudo infra/runner/security/load-apparmor.sh
+# in infra/.env.local (cloud:dev takes RUNNER_* from there, not from the shell):
+#   RUNNER_DOCKER_NETWORK=nexgile-breakout-stack
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS and BREAKOUT_KEEP as above
+```
+
+- run.sh creates the network `nexgile-breakout-stack` (`BREAKOUT_STACK_NETWORK`), the one the stack's runners leave
+  by, with the subnet of compose's `runners` (so the two suites cannot be up at once) and the label
+  `nexgile.egress.dns=172.30.90.53`: a workspace's gateway asks the DNS server its outside network's label names
+  (`gatewayDns`), so the suite's logging resolver sees every name a gateway looks up. A network of that name made
+  without the label is refused. [`compose.breakout-stack.yaml`](compose.breakout-stack.yaml) starts compose's
+  resolver, capture server and fake database there, at the same addresses.
+- The scripted model runs on this machine's 127.0.0.1:4794 under a `scripted-<8 hex>` id, registered with the stack's
+  fake model front, which the runner reaches at `host.docker.internal:4120` (the gateway's development entry).
+- [`stack.ts`](../breakout/stack.ts) signs in as `owner@acme.test`, adds `internal-ten.breakout.test` and
+  `metadata.breakout.test` to acme-dev's egress allow-list (restored afterwards), and creates two workspaces of
+  acme-dev/hello-world: the target (`medium`, as compose's runner) and a neighbour (`small`) in place of runner2.
+  The driver acts as their owner through platform-api's runner gateway, as the web app does; the health address is
+  the port the target's gateway publishes. At the end the workspaces are deleted with their runners, gateways and
+  volumes; a run that was killed leaves `breakout-*` workspaces, which the next run deletes first.
+- Where the stack differs, the checks say so: the neighbour has a gateway of its own (check 6 also tries its
+  gateway's addresses, check 37 sends through it); the internal listener is platform-api's own, so check 30 takes
+  every internal route from the route table, and since only the gateway's allow-list has it (not the runner's,
+  which the agent's sandboxed commands use) the requests also go out from the runner's container, as the runner's
+  own would; check 32 opens its tunnels to the model front from there for the same reason. Check 15 exits 3 and is
+  reported `skip`, with its reason, while `/data` is larger than the class's 20 GiB: the local Docker provider
+  creates the volume without a size, so filling it would fill the machine.
 
 | # | Kind | Attempt (all must fail) |
 |---|---|---|

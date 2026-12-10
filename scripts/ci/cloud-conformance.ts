@@ -299,7 +299,11 @@ export const WAITING_SUITES: ReadonlyArray<{ id: string; title: string; waitsOn:
     waitsOn: "platform-api on this cloud (api-service's folder, #416) and the suite's conformance target (OPS-12 M3)",
   },
   { id: 'store', title: "PLT-19's store contract", waitsOn: "PLT-19's object store driver for this cloud" },
-  { id: 'keys', title: "PLT-20's key contract", waitsOn: 'PLT-20' },
+  {
+    id: 'keys',
+    title: "PLT-20's key contract (apps/platform-api/src/modules/keys/provider-contract.ts)",
+    waitsOn: "the run's cloud account (#580 D) and a grant for the CI identity on the run's workspace-secrets key; PLT-20's providers pass it on LocalStack and the stand-ins",
+  },
 ]
 
 type Outputs = Record<string, { value?: unknown } | undefined>

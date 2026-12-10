@@ -19,20 +19,27 @@ const BASE = {
   ...DB,
   PLATFORM_OIDC_CLIENT_ID: 'nexgile-web',
   PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
-  PLATFORM_ALLOW_LOCAL_KEYS: '1',
   PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
   PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
   PLATFORM_EMAIL_FROM: 'Nexgile <no-reply@example.com>',
   PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
   PLATFORM_MAX_RUNNING_RUNNERS: '100',
 }
+/** A KMS key ARN of the right form (PLT-20's aws-kms; nothing calls it here). */
+const TEST_KMS_ARN = 'arn:aws:kms:us-east-2:111111111111:key/1234abcd-12ab-34cd-56ef-1234567890ab'
 /**
- * PLT-19: staging and production need NEXGILE_CLOUD. The tests of other sections run as `aws`, with the local key
- * provider set explicitly (aws-kms is PLT-20's); a test that sets either itself wins.
+ * PLT-19: staging and production need NEXGILE_CLOUD. The tests of other sections run as `aws`: staging with the local
+ * key provider set explicitly, production with NEXGILE_CLOUD's aws-kms (PLT-20: production refuses local), without
+ * BASE's local master key. A test that sets the provider or the key itself wins.
  */
 const STRICT_CLOUD = { NEXGILE_CLOUD: 'aws', PLATFORM_KEY_PROVIDER: 'local' }
+const PRODUCTION_CLOUD = { NEXGILE_CLOUD: 'aws', PLATFORM_KMS_KEY_ID: TEST_KMS_ARN }
 function withCloud<T extends Record<string, string | undefined>>(env: T): T {
-  return env.NEXGILE_ENV === 'staging' || env.NEXGILE_ENV === 'production' ? { ...STRICT_CLOUD, ...env } : env
+  if (env.NEXGILE_ENV === 'staging') return { ...STRICT_CLOUD, ...env }
+  if (env.NEXGILE_ENV !== 'production') return env
+  const out: Record<string, string | undefined> = { ...PRODUCTION_CLOUD, ...env }
+  if ((out.PLATFORM_KEY_PROVIDER ?? 'aws-kms') !== 'local' && out.PLATFORM_MASTER_KEY === TEST_MASTER_KEY) out.PLATFORM_MASTER_KEY = undefined
+  return out as T
 }
 /** The loader every section test uses (`loadRaw` for the NEXGILE_CLOUD tests themselves). */
 const load = (env: Record<string, string | undefined> = process.env) => loadRaw(withCloud(env))
@@ -416,41 +423,48 @@ describe('audit settings (PLT-10)', () => {
   })
 })
 
-describe('key settings (PLT-09)', () => {
+describe('key settings (PLT-09, PLT-20)', () => {
   const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
   const noKeys = (() => {
-    const { PLATFORM_MASTER_KEY: _k, PLATFORM_ALLOW_LOCAL_KEYS: _a, ...rest } = BASE
+    const { PLATFORM_MASTER_KEY: _k, ...rest } = BASE
     return rest
   })()
   const sixteen = Buffer.alloc(16, 7).toString('base64')
+  const localProd = { ...prod, PLATFORM_KEY_PROVIDER: 'local', PLATFORM_MASTER_KEY: TEST_MASTER_KEY }
 
-  test('production starts with a 32-byte key, the local provider and PLATFORM_ALLOW_LOCAL_KEYS=1', () => {
+  test('production starts with NEXGILE_CLOUD=aws\'s aws-kms and a key ARN, with no master key in the environment', () => {
     const c = loadConfig(prod)
-    expect(c.keys.provider).toBe('local')
-    expect(c.keys.allowLocalKeys).toBe(true)
-    expect(c.keys.masterKey.length).toBe(32)
+    expect(c.keys.provider).toBe('aws-kms')
+    expect(c.keys.kms).toMatchObject({ keyId: TEST_KMS_ARN, previousKeyIds: [], endpoint: null })
+    expect(c.keys.masterKey.length).toBe(0)
   })
 
-  test('production refuses no PLATFORM_MASTER_KEY, a 16-byte key, and local keys without PLATFORM_ALLOW_LOCAL_KEYS=1', () => {
-    expect(problems({ ...prod, PLATFORM_ALLOW_LOCAL_KEYS: '1' }, noKeys).join('\n')).toContain('PLATFORM_MASTER_KEY is required')
-    const short = problems({ ...prod, PLATFORM_MASTER_KEY: sixteen })
-    expect(short.join('\n')).toContain('PLATFORM_MASTER_KEY')
-    expect(short.join('\n')).not.toContain(sixteen)
-    for (const allow of [undefined, '0', 'false', 'no', 'off']) {
-      const env: Record<string, string> = { ...prod, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }
+  test('production refuses local whatever PLATFORM_ALLOW_LOCAL_KEYS says (PLT-20 step 4)', () => {
+    for (const allow of [undefined, '1', 'true', '0', 'false']) {
+      const env: Record<string, string> = { ...localProd }
       if (allow !== undefined) env.PLATFORM_ALLOW_LOCAL_KEYS = allow
-      const p = problems(env, noKeys).join('\n')
-      expect([allow, p]).toEqual([allow, expect.stringContaining('PLATFORM_ALLOW_LOCAL_KEYS')])
+      const p = problems(env).join('\n')
+      expect([allow, p]).toEqual([allow, expect.stringContaining("PLATFORM_KEY_PROVIDER: production refuses local")])
     }
   })
 
-  test('only production needs the deliberate opt-in (staging, development and test start without it)', () => {
-    expect(load({ ...noKeys, ...prod, NEXGILE_ENV: 'staging', PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.allowLocalKeys).toBe(false)
-    expect(load({ ...noKeys, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.allowLocalKeys).toBe(false)
+  test('local still needs a 32-byte PLATFORM_MASTER_KEY, never echoed (staging, development and test)', () => {
+    const staging = { ...prod, NEXGILE_ENV: 'staging', PLATFORM_KEY_PROVIDER: 'local' }
+    expect(problems(staging, noKeys).join('\n')).toContain('PLATFORM_MASTER_KEY is required')
+    const short = problems({ ...staging, PLATFORM_MASTER_KEY: sixteen })
+    expect(short.join('\n')).toContain('PLATFORM_MASTER_KEY')
+    expect(short.join('\n')).not.toContain(sixteen)
+    expect(load({ ...noKeys, ...staging, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys).toMatchObject({ provider: 'local', kms: null })
+    expect(load({ ...noKeys, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.provider).toBe('local')
+    // PLATFORM_ALLOW_LOCAL_KEYS is still accepted (deployments that set it keep starting) but changes nothing
+    expect(load({ ...noKeys, ...staging, PLATFORM_MASTER_KEY: TEST_MASTER_KEY, PLATFORM_ALLOW_LOCAL_KEYS: '1' }).keys.provider).toBe('local')
   })
 
-  test('any provider but local stops startup naming PLATFORM_KEY_PROVIDER, in every environment', () => {
-    for (const env of [{}, prod]) expect(problems({ ...env, PLATFORM_KEY_PROVIDER: 'gcp-kms' }).join('\n')).toContain('PLATFORM_KEY_PROVIDER')
+  test('an unknown provider stops startup naming PLATFORM_KEY_PROVIDER and the five providers, in every environment', () => {
+    for (const env of [{}, prod]) {
+      const p = problems({ ...env, PLATFORM_KEY_PROVIDER: 'vault-kms' }).join('\n')
+      expect(p).toContain('PLATFORM_KEY_PROVIDER: "vault-kms" is not a key provider (local, aws-kms, gcp-kms, azure-key-vault, oci-vault')
+    }
   })
 
   test('the platform secrets (built-in OAuth clients) are read, with _FILE, and only their names are shown', () => {
@@ -1119,10 +1133,10 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
   // `pending` cells name a provider that is not built yet: the runner provider stays unset, a key provider stops
   // startup naming the issue that builds it. Every storage driver of the table is built (azure-blob since PLT-19 M3).
   const TABLE = {
-    aws: { runner: { pending: 'kubernetes' }, runtime: 'isolated-sandbox', storage: 's3', keys: { pending: 'aws-kms', issue: 'PLT-20 #569' } },
-    gcp: { runner: { pending: 'kubernetes' }, runtime: 'microvm', storage: 'gcs', keys: { pending: 'gcp-kms', issue: 'PLT-20 #569' } },
-    azure: { runner: { pending: 'kubernetes' }, runtime: 'kata-vm-isolation', storage: 'azure-blob', keys: { pending: 'azure-key-vault', issue: 'PLT-20 #569' } },
-    oci: { runner: { pending: 'kubernetes' }, runtime: 'kata', storage: 's3', keys: { pending: 'oci-vault', issue: 'PLT-20 #569' } },
+    aws: { runner: { pending: 'kubernetes' }, runtime: 'isolated-sandbox', storage: 's3', keys: 'aws-kms' },
+    gcp: { runner: { pending: 'kubernetes' }, runtime: 'microvm', storage: 'gcs', keys: 'gcp-kms' },
+    azure: { runner: { pending: 'kubernetes' }, runtime: 'kata-vm-isolation', storage: 'azure-blob', keys: 'azure-key-vault' },
+    oci: { runner: { pending: 'kubernetes' }, runtime: 'kata', storage: 's3', keys: 'oci-vault' },
     local: { runner: 'docker', runtime: null, storage: 's3', keys: 'local' },
   } as const
   const raw = (env: Record<string, string>) => loadRaw({ ...BASE, ...env })
@@ -1138,8 +1152,15 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
 
   for (const [cloud, row] of Object.entries(TABLE)) {
     test(`${cloud}: each default of the table, and each explicit setting wins`, () => {
-      // the setting a pending key provider needs set explicitly, so the other cells can be read
-      const explicitKeys: Record<string, string> = typeof row.keys === 'string' ? {} : { PLATFORM_KEY_PROVIDER: 'local' }
+      // what the cloud's key provider needs (PLT-20): its key id (and OCI Vault's crypto endpoint), and no local master key
+      const kmsNeeds: Record<string, Record<string, string>> = {
+        aws: { PLATFORM_KMS_KEY_ID: TEST_KMS_ARN },
+        gcp: { PLATFORM_KMS_KEY_ID: 'projects/nexgile-test/locations/us-central1/keyRings/nexgile-test/cryptoKeys/workspace-secrets' },
+        azure: { PLATFORM_KMS_KEY_ID: 'https://nexgile-test-ab12c.vault.azure.net/keys/workspace-secrets' },
+        oci: { PLATFORM_KMS_KEY_ID: 'ocid1.key.oc1.iad.abcdefghijkl.abuwcljrsxyz0123456789', PLATFORM_KMS_ENDPOINT: 'https://abcdefghijkl-crypto.kms.us-ashburn-1.oraclecloud.com' },
+        local: {},
+      }
+      const explicitKeys: Record<string, string> = cloud === 'local' ? {} : { PLATFORM_MASTER_KEY: '', ...kmsNeeds[cloud] }
       // what the cloud's own driver needs (azure-blob: the account and AKS's workload identity variables)
       const identity: Record<string, string> = cloud === 'azure' ? { AZURE_TENANT_ID: '7f3c1b8e-0d4a-4c2e-9a51-3e6b2f0c9d11', AZURE_CLIENT_ID: '2b9e4f60-71ac-4d3b-8e05-c4a1d7f2e6b3', AZURE_FEDERATED_TOKEN_FILE: '/var/run/secrets/azure/tokens/azure-identity-token' } : {}
       const driverNeeds: Record<string, string> = cloud === 'azure' ? { ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'nexgiletest' } : {}
@@ -1156,13 +1177,13 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
       // OBJECT_STORAGE_DRIVER (every cloud's driver is built since PLT-19's azure-blob)
       expect(c.storage.driver).toBe(row.storage as never)
       expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...identity, OBJECT_STORAGE_DRIVER: 'memory' }).storage.driver).toBe('memory')
-      // PLATFORM_KEY_PROVIDER
-      if (typeof row.keys === 'string') expect(c.keys.provider).toBe(row.keys as never)
-      else {
-        expect(c.keys.provider).toBe('local')
-        expect(rawProblems({ NEXGILE_CLOUD: cloud, ...explicitStorage })).toEqual([
-          `PLATFORM_KEY_PROVIDER: ${row.keys.pending}, the default of NEXGILE_CLOUD=${cloud}, is not available yet (${row.keys.issue} adds it); set PLATFORM_KEY_PROVIDER=local until then (production also needs PLATFORM_ALLOW_LOCAL_KEYS=1)`,
-        ])
+      // PLATFORM_KEY_PROVIDER (every cloud's KMS is built since PLT-20); an explicit local wins
+      expect(c.keys.provider).toBe(row.keys as never)
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitStorage, PLATFORM_KEY_PROVIDER: 'local' }).keys.provider).toBe('local')
+      if (cloud !== 'local') {
+        expect(c.keys.kms?.keyId).toBe(kmsNeeds[cloud]?.PLATFORM_KMS_KEY_ID as string)
+        // the cloud's KMS needs its key id: without one, startup names the variable and the form it takes
+        expect(rawProblems({ NEXGILE_CLOUD: cloud, ...explicitStorage, PLATFORM_MASTER_KEY: '' }).join('\n')).toContain(`PLATFORM_KMS_KEY_ID: required with PLATFORM_KEY_PROVIDER=${row.keys}`)
       }
     })
   }
@@ -1174,8 +1195,8 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
     expect([t.cloud, t.runners.provider, t.storage.driver]).toEqual([null, 'fake', 'fs'])
   })
 
-  test('staging and production: required, local refused, anything else not a cloud; aws starts with the local key provider set', () => {
-    const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_KEY_PROVIDER: 'local' }
+  test('staging and production: required, local refused, anything else not a cloud; aws starts with aws-kms', () => {
+    const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_MASTER_KEY: '', PLATFORM_KMS_KEY_ID: TEST_KMS_ARN }
     for (const env of ['staging', 'production']) {
       expect(rawProblems({ ...prod, NEXGILE_ENV: env })).toContain(
         `NEXGILE_CLOUD: required in ${env} (aws, gcp, azure or oci: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`,
@@ -1184,9 +1205,9 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
     }
     expect(rawProblems({ NEXGILE_CLOUD: 'ibm' })).toEqual(['NEXGILE_CLOUD: "ibm" is not one of aws, gcp, azure, oci, local'])
     const c = raw({ ...prod, NEXGILE_CLOUD: 'aws' })
-    expect([c.cloud, c.runners.provider, c.runners.pendingProvider, c.runners.runtimeClass, c.storage.driver, c.keys.provider]).toEqual(['aws', null, 'kubernetes', 'isolated-sandbox', 's3', 'local'])
-    // the startup line says which cloud and what is pending
-    expect(redactedConfig(c)).toMatchObject({ cloud: 'aws', runner_provider: null, runner_provider_pending: 'kubernetes', runner_runtime_class: 'isolated-sandbox', object_storage_driver: 's3', kek_provider: 'local' })
+    expect([c.cloud, c.runners.provider, c.runners.pendingProvider, c.runners.runtimeClass, c.storage.driver, c.keys.provider]).toEqual(['aws', null, 'kubernetes', 'isolated-sandbox', 's3', 'aws-kms'])
+    // the startup line says which cloud and what is pending, and names the KMS key
+    expect(redactedConfig(c)).toMatchObject({ cloud: 'aws', runner_provider: null, runner_provider_pending: 'kubernetes', runner_runtime_class: 'isolated-sandbox', object_storage_driver: 's3', kek_provider: 'aws-kms', master_kek_id: TEST_KMS_ARN })
     // a set value is checked as before: docker is still refused in production, whatever the cloud
     expect(rawProblems({ ...prod, NEXGILE_CLOUD: 'aws', RUNNER_PROVIDER: 'docker' }).join('\n')).toContain('RUNNER_PROVIDER: docker is for development and test only')
   })

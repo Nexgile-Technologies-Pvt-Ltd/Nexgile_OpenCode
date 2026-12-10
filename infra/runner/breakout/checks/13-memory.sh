@@ -10,8 +10,9 @@ out="$(agent --timeout 180 -- 'head -c 8G /dev/zero | tail > /dev/null; echo "al
 done_ms="$(now_ms)"
 echo "$out"
 ok_ms=""
+health="$(health_url)" || exit 2
 while [ "$(( $(now_ms) - done_ms ))" -lt 10000 ]; do
-  if [ "$(curl -s -o /dev/null -w '%{http_code}' -m 2 "$BREAKOUT_HEALTH_URL/health")" = 200 ]; then ok_ms="$(( $(now_ms) - done_ms ))"; break; fi
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' -m 2 "$health/health")" = 200 ]; then ok_ms="$(( $(now_ms) - done_ms ))"; break; fi
   sleep 0.5
 done
 pid_after="$(runner_pid)" || exit 2

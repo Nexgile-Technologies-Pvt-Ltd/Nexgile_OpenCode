@@ -1413,6 +1413,13 @@ export const RPC_CHANNELS = {
     CHANGED: 'cloudSpecs:changed',
   },
   /**
+   * The computer's Nexgile Cloud account beyond Specs (HND-05, #470): the cloud workspaces the signed-in person may
+   * open from the desktop. Local only: the account, its tokens and the `/api` calls stay on this computer.
+   */
+  cloudAccount: {
+    LIST_WORKSPACES: 'cloudAccount:listWorkspaces',
+  },
+  /**
    * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's
    * `nexgile-specs` source, and runs of them on this computer. Local only: the web app has its own work item pages.
    */

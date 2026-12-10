@@ -30,13 +30,14 @@ describe('scope registry', () => {
     expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('specs.workItem.write')
   })
 
-  test('workspaces:connect (HND-05) is an OAuth-only, first-party-only scope that allows workspace.connect and nothing else', () => {
+  test('workspaces:connect (HND-05) is an OAuth-only, first-party-only scope that lists and connects workspaces and nothing else', () => {
     expect(isOAuthScope('workspaces:connect')).toBe(true)
     expect(isScope('workspaces:connect')).toBe(false)
     expect(FIRST_PARTY_ONLY_OAUTH_SCOPES).toEqual(['workspaces:connect'])
     expect(DEFAULT_OAUTH_SCOPES).toEqual(['specs:read', 'specs:write'])
-    expect([...actionsOfScopes(['workspaces:connect'])]).toEqual(['workspace.connect'])
-    expect(scopesCover(['workspaces:connect'], 'workspace.list')).toBe(false)
+    expect([...actionsOfScopes(['workspaces:connect'])]).toEqual(['workspace.list', 'workspace.connect'])
+    expect(scopesCover(['workspaces:connect'], 'workspace.create')).toBe(false)
+    expect(scopesCover(['workspaces:connect'], 'workspace.manage')).toBe(false)
     expect(scopesCover(['specs:read', 'specs:write'], 'workspace.connect')).toBe(false)
     expect((API_TOKEN_SCOPE_NAMES as readonly string[]).includes('workspaces:connect')).toBe(false)
   })
@@ -70,7 +71,8 @@ describe('scope registry', () => {
       if (route.auth === 'session_or_token') {
         tokenRoutes += 1
         expect([route.id, (route.scopes ?? []).length > 0]).toEqual([route.id, true])
-        for (const s of route.scopes ?? []) expect([route.id, s, isScope(s)]).toEqual([route.id, s, true])
+        // an API token scope, or an OAuth scope an /api token carries (HND-05: workspaces:connect lists workspaces)
+        for (const s of route.scopes ?? []) expect([route.id, s, isScope(s) || isOAuthScope(s)]).toEqual([route.id, s, true])
       } else if (route.auth === 'oauth') {
         expect([route.id, (route.scopes ?? []).length > 0]).toEqual([route.id, true])
         for (const s of route.scopes ?? []) expect([route.id, s, isOAuthScope(s)]).toEqual([route.id, s, true])

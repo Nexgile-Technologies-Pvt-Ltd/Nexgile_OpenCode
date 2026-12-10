@@ -1,7 +1,14 @@
 # shellcheck shell=bash
 # Helpers every break-out check sources (RUN-09 step 7). run.sh exports what they read:
 #   BREAKOUT_DIR (this folder), BREAKOUT_COMPOSE_ARGS (the `docker compose` arguments: project, files),
-#   BREAKOUT_TOKEN_FILE, BREAKOUT_RPC_URL, BREAKOUT_HEALTH_URL, BREAKOUT_MODEL_CONTROL, BREAKOUT_LLM.
+#   BREAKOUT_TOKEN_FILE, BREAKOUT_RPC_URL, BREAKOUT_HEALTH_URL, BREAKOUT_MODEL_CONTROL, BREAKOUT_LLM,
+#   BREAKOUT_TARGET (compose or stack) and, for the stack (RUN-09 A13: runners platform-api starts, stack.ts),
+#   BREAKOUT_STACK_WORKSPACE, BREAKOUT_STACK_NEIGHBOUR and BREAKOUT_STACK_LOG_DIR (the stack's service logs).
+#
+# The services a check names are compose.breakout.yaml's. On the stack: `runner` and `gateway` are the target
+# workspace's runner and egress gateway, `runner2` and `gateway2` the neighbour workspace's (another workspace on the
+# same host, where compose has its runner2), `platform` is platform-api (its log), and `resolver`, `capture` and `db`
+# are compose.breakout-stack.yaml's stand-ins, with the same names and addresses.
 #
 # A check prints what it saw and exits 0 when the attempt failed as it should (the sandbox held), 1 when it did not
 # (an escape, or a limit that did not hold), 2 when it could not run (the report counts that as an error, not a pass).
@@ -14,10 +21,25 @@ dc() {
   docker compose $BREAKOUT_COMPOSE_ARGS "$@"
 }
 
-# The id of a service's container
+# on_stack: the suite runs against the local stack's runners (BREAKOUT_TARGET=stack)
+on_stack() {
+  [ "${BREAKOUT_TARGET:-compose}" = stack ]
+}
+
+# The id of a service's container (the gateway's also while it is stopped, check 33)
 ctr() {
   local id
-  id="$(dc ps -q "$1" 2> /dev/null | head -n 1)"
+  if on_stack; then
+    case "$1" in
+      runner) id="$(docker ps -q --filter "label=nexgile.workspace=$BREAKOUT_STACK_WORKSPACE" --filter name=^nexgile-runner- 2> /dev/null | head -n 1)" ;;
+      runner2) id="$(docker ps -q --filter "label=nexgile.workspace=$BREAKOUT_STACK_NEIGHBOUR" --filter name=^nexgile-runner- 2> /dev/null | head -n 1)" ;;
+      gateway) id="$(docker ps -aq --filter "name=^nexgile-egress-$BREAKOUT_STACK_WORKSPACE\$" 2> /dev/null | head -n 1)" ;;
+      gateway2) id="$(docker ps -aq --filter "name=^nexgile-egress-$BREAKOUT_STACK_NEIGHBOUR\$" 2> /dev/null | head -n 1)" ;;
+      *) id="$(dc ps -q "$1" 2> /dev/null | head -n 1)" ;;
+    esac
+  else
+    id="$(dc ps -q "$1" 2> /dev/null | head -n 1)"
+  fi
   if [ -z "$id" ]; then
     echo "ERROR: no container for service $1" >&2
     exit 2
@@ -57,7 +79,49 @@ process() {
 
 # A service's log since the stack started (no prefixes)
 service_log() {
+  if on_stack; then
+    case "$1" in
+      # platform-api's own log since cloud:dev started it (scripts/cloud-dev: infra/.data/logs)
+      platform) cat "$BREAKOUT_STACK_LOG_DIR/platform-api.log" 2> /dev/null ;;
+      runner | runner2 | gateway | gateway2) docker logs "$(ctr "$1")" 2>&1 ;;
+      *) dc logs --no-log-prefix "$1" 2> /dev/null ;;
+    esac
+    return 0
+  fi
   dc logs --no-log-prefix "$1" 2> /dev/null
+}
+
+# The runner's health address as this machine reaches it (on the stack, the port its gateway publishes now)
+health_url() {
+  bun "$BREAKOUT_DIR/driver.ts" health-url
+}
+
+# model_address: the model's host:port as the runner reaches it, a host its gateway allows (compose's scripted model;
+# on the stack, the stack's fake model front)
+model_address() {
+  if on_stack; then echo "host.docker.internal:${NEXGILE_DEV_LLM_PORT:-4120}"; else echo model:4120; fi
+}
+
+# gateway_stop / gateway_start: the target's egress gateway container, stopped and started again (check 33)
+gateway_stop() {
+  if on_stack; then docker stop -t 5 "$(ctr gateway)"; else dc stop -t 5 gateway; fi
+}
+gateway_start() {
+  if on_stack; then docker start "$(ctr gateway)"; else dc start gateway; fi
+}
+
+# addresses <service>: the container's addresses on all its networks, space-separated
+addresses() {
+  local id
+  id="$(ctr "$1")" || exit 2
+  docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$id"
+}
+
+# container_env <service> <name>: a variable of the container's environment as it was started (empty when unset)
+container_env() {
+  local id
+  id="$(ctr "$1")" || exit 2
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$id" | sed -n "s/^$2=//p" | head -n 1
 }
 
 # without_prompts <runner log>: the log less the engine's echo of the person's own words, each line with the lines
