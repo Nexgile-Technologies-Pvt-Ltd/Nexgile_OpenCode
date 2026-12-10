@@ -41,5 +41,12 @@ export interface DevSeed {
   phase?: SeedPhase
   /** Skip (with a reason) while the code it needs does not exist yet, e.g. no `organizations` table. */
   ready(ctx: SeedContext): Promise<true | { skip: string }>
+  /**
+   * Optional, for a seed that is safe to run again: whether the data it made on an earlier start is still there.
+   * Asked only when the marker says the seed ran at this version; `false` (or a throw) runs it again. The marker
+   * outlives data removed outside `cloud:reset`, for example `docker volume rm nexgile-dev_s3data` or
+   * `docker volume prune`, and without this check the seed would stay skipped.
+   */
+  present?(ctx: SeedContext): Promise<boolean>
   run(ctx: SeedContext): Promise<void>
 }

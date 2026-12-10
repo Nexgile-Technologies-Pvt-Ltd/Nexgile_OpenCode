@@ -93,6 +93,51 @@ describe('runSeeds', () => {
     expect(readMarker(marker).a?.version).toBe(2)
   })
 
+  it('runs a seed again when the marker says it ran but its present check finds its data gone (or cannot tell)', async () => {
+    const dir = tempDir()
+    const marker = join(dir, 'seeded.json')
+    const calls: string[] = []
+    let present: boolean | 'throws' = true
+    const checked = (): DevSeed => ({
+      ...seed('buckets', { calls }),
+      async present() {
+        if (present === 'throws') throw new Error('connect ECONNREFUSED 127.0.0.1:9500')
+        return present
+      },
+    })
+    const ctx = context(dir)
+    const opts = { markerFile: marker, serviceReady: allReady }
+    expect(await runSeeds([checked(), seed('after', { calls, dependsOn: ['buckets'] })], ctx, opts)).toEqual([
+      { name: 'buckets', status: 'ran', detail: 'v1' },
+      { name: 'after', status: 'ran', detail: 'v1' },
+    ])
+    // Data still there: done, not run
+    expect((await runSeeds([checked(), seed('after', { calls, dependsOn: ['buckets'] })], ctx, opts)).map(r => r.status)).toEqual(['done', 'done'])
+    expect(calls).toEqual(['buckets', 'after'])
+
+    // Removed outside cloud:reset (the marker stays): run again; the seed after it keeps its own marker
+    present = false
+    expect(await runSeeds([checked(), seed('after', { calls, dependsOn: ['buckets'] })], ctx, opts)).toEqual([
+      { name: 'buckets', status: 'ran', detail: 'v1, its data was gone' },
+      { name: 'after', status: 'done', detail: 'v1' },
+    ])
+    expect(calls).toEqual(['buckets', 'after', 'buckets'])
+    expect(ctx.lines).toContain('[seed buckets] the data it made is gone (removed outside cloud:reset): running it again')
+
+    // A check that cannot answer runs the seed, whose own error then says why
+    present = 'throws'
+    expect((await runSeeds([checked()], ctx, opts))[0]).toEqual({ name: 'buckets', status: 'ran', detail: 'v1, its data was gone' })
+    expect(calls).toEqual(['buckets', 'after', 'buckets', 'buckets'])
+
+    // Never asked when the marker does not say it ran (first start or a version bump)
+    let asked = 0
+    const counted: DevSeed = { ...seed('fresh', { calls, version: 1 }), async present() { asked++; return true } }
+    await runSeeds([counted], ctx, opts)
+    expect(asked).toBe(0)
+    await runSeeds([counted], ctx, opts)
+    expect(asked).toBe(1)
+  })
+
   it('skips a seed whose code is not ready, with its reason, and the seeds that need it', async () => {
     const dir = tempDir()
     const marker = join(dir, 'seeded.json')
@@ -207,8 +252,12 @@ describe('phases', () => {
     expect(buckets.services ?? []).toEqual([])
     expect(buckets.dependsOn ?? []).toEqual([])
     expect(() => checkSeedPhases(SEEDS)).not.toThrow()
-    // Every other seed runs after the host services
-    expect(SEEDS.filter(s => seedPhase(s) === 'backing').map(s => s.name)).toEqual(['object-storage-buckets'])
+    // So does the release site's bucket (DSK-04), which needs only the s3 container; every other seed runs after
+    // the host services
+    expect(SEEDS.filter(s => seedPhase(s) === 'backing').map(s => s.name)).toEqual(['object-storage-buckets', 'release-site'])
+    const site = SEEDS.find(s => s.name === 'release-site')!
+    expect(site.services ?? []).toEqual([])
+    expect(site.dependsOn ?? []).toEqual([])
   })
 })
 
@@ -244,7 +293,7 @@ describe('registry', () => {
     // github-installation: PLT-05 (apps/platform-api/test/seed-github-installation.integration.ts);
     // spec-project: SPC-01 (apps/platform-api/test/seed-spec-project.integration.ts);
     // spec-work-items: SPC-10 (apps/platform-api/test/seed-spec-work-items.integration.ts)
-    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'orgs-and-members', 'github-installation', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
+    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'release-site', 'orgs-and-members', 'github-installation', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
     expect(SEEDS.find(s => s.name === 'github-fixtures')!.services).toEqual(['fake-github'])
     expect(SEEDS.find(s => s.name === 'github-installation')!).toMatchObject({ services: ['fake-github'], dependsOn: ['orgs-and-members', 'github-fixtures'] })
     // it runs after both seeds it needs

@@ -244,6 +244,7 @@ describe('connections', () => {
       models: ['deepseek-chat', 'deepseek-reasoner'],
       defaultModel: 'deepseek-chat',
       keyLast4: key.slice(-4),
+      lastError: null,
       workspaceScope: 'all',
       workspaceIds: [],
       version: 1,
@@ -456,6 +457,114 @@ describe('connections', () => {
     await w.t.admin`delete from workspaces where id = ${ws}`
     const list = await app.call(o.owner, 'GET', connections(o.org.id))
     expect(list.body.items.map((c: { id: string; workspaceIds: string[] }) => [c.id, c.workspaceIds])).toEqual([[id, []]])
+  })
+})
+
+// ---- the last error a workspace reported ----
+
+describe('the last error a workspace reported', () => {
+  /** The organisation's AI settings version now (what a runner has applied after its next fetch). */
+  const versionOf = async (orgId: string) => Number((((await w.t.admin`select version from org_ai_settings where org_id = ${orgId}`) as Array<{ version: number }>)[0]?.version ?? 0))
+  const warning = (slug: string, errorCode: string, settingsVersion: number, at = new Date(w.clock.now).toISOString()) => ({
+    id: crypto.randomUUID(),
+    type: 'runner.warning',
+    at,
+    data: { code: 'org_ai_connection_error', connectionSlug: `org-${slug}`, errorCode, settingsVersion },
+  })
+  async function report(r: Running, ...events: Array<ReturnType<typeof warning>>): Promise<void> {
+    const res = await rc('POST', 'events', r.session, { events })
+    expect([res.status, res.body]).toEqual([200, { accepted: events.length, rejected: [] }])
+  }
+  async function lastErrorOf(who: Person, orgId: string, id: string): Promise<unknown> {
+    const list = await app.call(who, 'GET', connections(orgId))
+    expect(list.status).toBe(200)
+    return list.body.items.find((c: { id: string }) => c.id === id)?.lastError
+  }
+
+  test("a runner's report about a shared connection: owners and admins see its code, time and workspace; editors and viewers null; no text kept", async () => {
+    const o = await newOrg()
+    const r = await runningWorkspace(o.org.id, o.owner)
+    const { id, answer } = await created(o.owner, o.org.id, { slug: 'shared-openai', name: 'Shared OpenAI' })
+    expect(answer.body.connection.lastError).toBeNull()
+    const at = new Date(w.clock.now - 5_000).toISOString()
+    await report(r, warning('shared-openai', 'invalid_api_key', await versionOf(o.org.id), at))
+    const name = (((await w.t.admin`select name from workspaces where id = ${r.id}`) as Array<{ name: string }>)[0]!).name
+    for (const who of [o.owner, o.admin]) expect(await lastErrorOf(who, o.org.id, id)).toEqual({ code: 'invalid_api_key', at, workspaceId: r.id, workspaceName: name })
+    for (const who of [o.editor, o.viewer]) expect(await lastErrorOf(who, o.org.id, id)).toBeNull()
+    // the event is kept as PLT-15 keeps every event (30 days), with codes only
+    const [row] = (await w.t.admin`select payload from runner_events where workspace_id = ${r.id} and type = 'runner.warning'`) as Array<{ payload: { data: Record<string, unknown> } }>
+    expect(Object.keys(row!.payload)).toEqual(['data'])
+    expect(row!.payload.data).toEqual({ code: 'org_ai_connection_error', connectionSlug: 'org-shared-openai', errorCode: 'invalid_api_key', settingsVersion: await versionOf(o.org.id) })
+    // a later error replaces it; an earlier one arriving late does not
+    const later = new Date(w.clock.now - 1_000).toISOString()
+    await report(r, warning('shared-openai', 'rate_limited', await versionOf(o.org.id), later), warning('shared-openai', 'billing_error', await versionOf(o.org.id), new Date(w.clock.now - 60_000).toISOString()))
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toMatchObject({ code: 'rate_limited', at: later })
+    // a runner clock ahead of the platform: kept at the platform's now
+    await report(r, warning('shared-openai', 'network_error', await versionOf(o.org.id), new Date(w.clock.now + 3_600_000).toISOString()))
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toMatchObject({ code: 'network_error', at: new Date(w.clock.now).toISOString() })
+  })
+
+  test("only a workspace in the connection's scope can report it; an unknown slug, another organisation's runner and other warnings change nothing", async () => {
+    const o = await newOrg()
+    const r1 = await runningWorkspace(o.org.id, o.owner)
+    const r2 = await runningWorkspace(o.org.id, o.owner)
+    const { id } = await created(o.owner, o.org.id, { slug: 'only-w1', workspaceScope: 'selected', workspaceIds: [r1.id] })
+    const v = await versionOf(o.org.id)
+    await report(r2, warning('only-w1', 'invalid_api_key', v))
+    await report(r1, warning('no-such-connection', 'invalid_api_key', v))
+    await report(r1, { id: crypto.randomUUID(), type: 'runner.warning', at: new Date(w.clock.now).toISOString(), data: { code: 'disk_low' } } as never)
+    // B's runner names A's slug: B has no such connection, A's is untouched
+    const rb = await runningWorkspace(B(), ctx.members.B.owner)
+    await report(rb, warning('only-w1', 'invalid_api_key', 99))
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toBeNull()
+    await report(r1, warning('only-w1', 'service_unavailable', v))
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toMatchObject({ code: 'service_unavailable', workspaceId: r1.id })
+  })
+
+  test('a new key clears it, and a report from a runner still on the settings before does not count', async () => {
+    const o = await newOrg()
+    const r = await runningWorkspace(o.org.id, o.owner)
+    const { id } = await created(o.owner, o.org.id, { slug: 'rotating' })
+    const before = await versionOf(o.org.id)
+    // a runner on the version before the connection existed cannot report about it
+    await report(r, warning('rotating', 'invalid_api_key', before - 1))
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toBeNull()
+    await report(r, warning('rotating', 'invalid_api_key', before))
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toMatchObject({ code: 'invalid_api_key' })
+
+    const newKey = guardedValue()
+    handedOut.add(newKey)
+    const rotated = await app.call(o.owner, 'PUT', connections(o.org.id, id, true), { apiKey: newKey })
+    expect([rotated.status, rotated.body.connection.lastError]).toEqual([200, null])
+    const after = await versionOf(o.org.id)
+    expect(after).toBe(before + 1)
+    w.clock.now += 1_000
+    await report(r, warning('rotating', 'invalid_api_key', before))
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toBeNull()
+    await report(r, warning('rotating', 'invalid_api_key', after))
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toMatchObject({ code: 'invalid_api_key' })
+  })
+
+  test('a rename keeps it; new models or a new address clear it; deleting the workspace keeps the error without its name', async () => {
+    const o = await newOrg()
+    const r = await runningWorkspace(o.org.id, o.owner)
+    const { id } = await created(o.owner, o.org.id, { slug: 'editing', presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://llm.example.com/v1', models: ['llm-1'], defaultModel: undefined })
+    await report(r, warning('editing', 'invalid_model', await versionOf(o.org.id)))
+    const renamed = await app.call(o.owner, 'PATCH', connections(o.org.id, id), { expectedVersion: 1, name: 'Renamed' })
+    expect([renamed.status, renamed.body.connection.lastError?.code]).toEqual([200, 'invalid_model'])
+    const remodelled = await app.call(o.owner, 'PATCH', connections(o.org.id, id), { expectedVersion: 2, models: ['llm-2'] })
+    expect([remodelled.status, remodelled.body.connection.lastError]).toEqual([200, null])
+    w.clock.now += 1_000
+    await report(r, warning('editing', 'network_error', await versionOf(o.org.id)))
+    const moved = await app.call(o.owner, 'PATCH', connections(o.org.id, id), { expectedVersion: 3, baseUrl: 'https://llm2.example.com/v1' })
+    expect([moved.status, moved.body.connection.lastError]).toEqual([200, null])
+
+    w.clock.now += 1_000
+    await report(r, warning('editing', 'network_error', await versionOf(o.org.id)))
+    await w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted' where id = ${r.id}`
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toMatchObject({ code: 'network_error', workspaceId: r.id, workspaceName: null })
+    await w.t.admin`delete from workspaces where id = ${r.id}`
+    expect(await lastErrorOf(o.owner, o.org.id, id)).toMatchObject({ code: 'network_error', workspaceId: null, workspaceName: null })
   })
 })
 

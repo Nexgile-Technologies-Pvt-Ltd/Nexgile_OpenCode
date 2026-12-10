@@ -53,12 +53,15 @@ let docId = ''
 let poisonDocId = ''
 let workspaceId = ''
 let repoFullName = ''
+let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
 const flags = { chat: true, mcp: true, knowledge: false }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180 }
 const turnDeps: { graceMs: number } = { graceMs: 30_000 }
 const created: string[] = []
+/** The calls to `setAgentWorkspaceRepositories` (SAG-01 follow-up: the agent workspace follows the project's repositories). */
+const following: Array<{ workspaceId: string; repositoryIds: string[] }> = []
 
 /** Texts that must never be in a log line or an audit row. */
 const secretTexts: string[] = []
@@ -98,6 +101,7 @@ beforeAll(async () => {
 
   const installationId = Bun.randomUUIDv7()
   const gitRepositoryId = Bun.randomUUIDv7()
+  repoId = gitRepositoryId
   const now = new Date(w.clock.now)
   repoFullName = `Acme-${Date.now().toString(36)}/App`
   await w.t.admin`
@@ -158,6 +162,15 @@ beforeAll(async () => {
         const id = await agentWorkspace(input.specProjectId, 'Made by the first chat')
         created.push(id)
         return { id } as Awaited<ReturnType<AgentChatTurnsDeps['runners']['createAgentWorkspace']>>
+      },
+      // as PLT-07's setAgentWorkspaceRepositories writes them (its own tests are in workspaces.integration.ts)
+      async setAgentWorkspaceRepositories(_orgId, ws, repositoryIds) {
+        following.push({ workspaceId: ws, repositoryIds: [...repositoryIds] })
+        await w.t.admin`delete from workspace_repositories where workspace_id = ${ws}`
+        for (const [position, id] of repositoryIds.entries()) {
+          await w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${ws}, ${A}, ${id}, ${position})`
+        }
+        return { added: [...repositoryIds], removed: [] }
       },
     },
     toolFlag: (key) => (key === 'specs.mcp' ? flags.mcp : flags.knowledge),
@@ -387,6 +400,8 @@ describe('a turn on the runner', () => {
     expect(req!.timeoutMs).toBe(60_000)
     expect(req!.workingDirectory).toBe('/data/workspace')
     expect(req!.repositories).toEqual([repoFullName])
+    // the agent workspace was made before the repository was connected: it takes it before the turn, once
+    expect(following).toEqual([{ workspaceId, repositoryIds: [repoId] }])
     const call = runner.calls.find((x) => x.channel === 'specs:agentChatSend' && (x.args[1] as SpecAgentChatRequest).messageId === s.messageId)!
     expect(call).toMatchObject({ service: 'specs-agent', actingFor: { userId: P.editor.userId }, target: { orgId: A, workspaceId } })
     expect(call.args[0]).toBe(ENGINE_WS)
@@ -414,6 +429,11 @@ describe('a turn on the runner', () => {
     await until(() => tokenOutcome(tokenDuringTurn), (o) => o === 'revoked', 5000, 'the token to be revoked')
     expect(heldAgentChatTurns()).toBe(0)
     await stream.close()
+    // the next turn finds the workspace with the project's repositories: nothing to change
+    script = defaultScript
+    const next = await sent(P.editor, chatId, 'And the second step?')
+    expect(await ended(next.messageId)).toMatchObject({ status: 'done' })
+    expect(following).toHaveLength(1)
   })
 
   test('the stream on another instance gets the text through LISTEN, and a reconnect with Last-Event-ID gets the rest from the row', async () => {

@@ -1,0 +1,38 @@
+# promtool unit tests of ../gateway-token.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts
+# when Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../gateway-token.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Ordinary traffic: a few refusals and many timeouts on two instances: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_token_handshake_failures_total{job="nexgile-platform-api",instance="a",reason="timeout"}'
+        values: '0+20x60'
+      - series: 'gateway_token_handshake_failures_total{job="nexgile-platform-api",instance="a",reason="invalid_token"}'
+        values: '0+1x60'
+      - series: 'gateway_token_handshake_failures_total{job="nexgile-platform-api",instance="b",reason="wrong_resource"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - { eval_time: 50m, alertname: GatewayTokenHandshakeFailuresHigh, exp_alerts: [] }
+
+  # Someone trying tokens: 60 invalid tokens in 10 minutes on two instances together: a ticket.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_token_handshake_failures_total{job="nexgile-platform-api",instance="a",reason="invalid_token"}'
+        values: '0x10 0+4x20'
+      - series: 'gateway_token_handshake_failures_total{job="nexgile-platform-api",instance="b",reason="missing_scope"}'
+        values: '0x10 0+3x20'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: GatewayTokenHandshakeFailuresHigh, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: GatewayTokenHandshakeFailuresHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: HND-05, service: nexgile-platform-api }
+            exp_annotations:
+              title: Many refused token handshakes at the runner gateway
+              summary: More than 50 token handshakes (the desktop app opening cloud workspaces) were refused within 10 minutes.
+              description: 'Split gateway_token_handshake_failures_total by reason. invalid_token or wrong_resource from one address is someone trying tokens; from many desktops at once it is a desktop release or the OAuth server (oauth_verify_total). disabled counts while cloud.desktop_workspaces is off on purpose.'
+              runbook_url: docs/runbooks/gateway-token.md#handshakes-refused

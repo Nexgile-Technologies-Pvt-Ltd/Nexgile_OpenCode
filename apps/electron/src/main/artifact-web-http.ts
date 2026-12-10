@@ -56,16 +56,16 @@ export const ARTIFACT_WEB_BASE_HEADERS: Record<string, string> = {
 
 /**
  * The page's policy: the app's own scripts and styles, the creation's frames (which inherit it,
- * and add their own, `withArtifactFramePolicy`), the WebSocket back to this server, the fonts the
- * app uses. Nothing else from the network.
+ * and add their own, `withArtifactFramePolicy`), the WebSocket back to this server, and the app's own
+ * fonts (packages/ui's fonts.css). Nothing from the network.
  */
 export const ARTIFACT_WEB_PAGE_CSP = [
   "default-src 'self'",
   // Inline: a creation's own code runs in its srcdoc frame, which inherits this policy
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "font-src 'self' data:",
   "media-src 'self' data: blob:",
   "connect-src 'self'",
   "worker-src 'self' blob:",

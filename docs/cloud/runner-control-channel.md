@@ -224,6 +224,11 @@ repo, event }]`, where `event` is an event name such as `push` or `event.action`
   `check_run`, `check_suite` and `workflow_run` by their `pull_requests`); a trigger matches `event` or
   `event.action`. Each matching workspace is woken with PLT-07's `wake(orgId, workspaceId, 'github_event')`: audited
   `workspace.started` (`reason: github_event`) with actor `webhook` `github:<delivery id>`, then a reconcile.
+  RUN-19: a GitLab connection's `Merge Request Hook` and `Push Hook` (PLT-06's `gitlab.webhook` job) wake the same way,
+  a merge request watch matching its `object_attributes.iid`; the reason is `gitlab_event` and the actor
+  `gitlab:<delivery id>`. A GitLab project's `repo` is its path (`group/subgroup/project`, up to 20 segments and 200
+  characters). A GitLab installed under a sub-path names its projects with that path in front, so its events match
+  no watch, and its workspaces are not woken by webhooks.
 - **At most once per workspace per 5 minutes** (`runner.github_wake:<workspace id>` in the rate-limit store, counted
   only when it woke): a busy repository never keeps a workspace from its idle stop. A held-back wake logs
   `runner_github_wake_limited`.
@@ -260,12 +265,20 @@ and when a token is near its end):
   installation is suspended or gone, 404 when a repository is no longer in its installation).
 - PLT-06: one more entry per GitLab or generic connection of the workspace's repositories (the 20 counts them too),
   `{ "provider": "gitlab" | "generic", "host", "username", "token", "expiresAt" (null when it never expires),
-  "repositories" }` with no `apiUrl` or bot: the connection's stored token, for that workspace's repositories of the
-  connection only, and only while its state is `valid` and `expiresAt` has not passed (otherwise 409 `conflict`,
-  `details.reason: credential_invalid`, which the runner shows to the person). `host` is `hostname`, or
-  `hostname:port` for a port other than 443; RUN-03's credential helper must answer only for that exact host. Audited
-  `git.token.issued` with the provider and host. Until RUN-19 the runner uses only GitHub entries
+  "repositories", "baseUrl", "scopes" }` with no `apiUrl` or bot: the connection's stored token, for that workspace's
+  repositories of the connection only, and only while its state is `valid` and `expiresAt` has not passed. `host` is
+  `hostname`, or `hostname:port` for a port other than 443; RUN-03's credential helper must answer only for that exact
+  host. `baseUrl` is the connection's URL with its sub-path, `scopes` the token's recorded scopes (RUN-19). Audited
+  `git.token.issued` with the provider and host. The runner uses them since RUN-19
   ([git-hosts.md](git-hosts.md#runners)).
+- RUN-19: a connection whose token is not valid or has expired is listed in `unavailable`, `[{ "provider", "host",
+  "repositories", "reason": "credential_invalid", "message" }]` (present only when not empty, at most 20), and logs
+  `runner_git_credentials_unavailable`; the rest of the answer is unaffected. Before RUN-19 it made the whole answer
+  409 `conflict`.
+- RUN-19: `register` and `GET workspace` list GitLab and generic repositories with `provider` (absent for GitHub's,
+  as before). Their `fullName` is the project path (`group/subgroup/project`) and their `mountPath`
+  `/data/workspace/<fullName>`, or `/data/workspace/<host>/<fullName>` when that path equals or contains a GitHub
+  repository's (compared case-insensitively).
 
 ### protector-key
 
@@ -328,7 +341,7 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `session.turn_finished` | model, counts | stored; PLT-11 counts turns |
 | `task.finished` | task id, outcome, duration | activity rows |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
-| `runner.warning` | a `code` | stored, for on-call |
+| `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |
 
 Adding a type: add its strict `data` schema to `RUNNER_EVENT_TYPES` (every string with a `max()`), a sample to
 `packages/platform-client/test/internal/runner-events.test.ts`, and a row above. An older platform answers
@@ -338,7 +351,7 @@ Adding a type: add its strict `data` schema to `RUNNER_EVENT_TYPES` (every strin
 types, for PLT-11, PLT-12 and OPS-04. A sink gets the checked event and `{ tx, orgId, workspaceId, runnerInstanceId,
 log }`, runs inside the transaction that stores the event (so it writes nothing when the event is a repeat), must
 finish quickly and must not call the network: one that has work to do enqueues a job in `tx`. `createRunnerControl`
-wires PLT-10's audit and activity sinks itself, before the registered ones.
+wires PLT-10's audit and activity sinks and WEB-17's shared-connection error sink itself, before the registered ones.
 
 ### file transfers
 

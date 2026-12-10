@@ -8,7 +8,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import type { S3Client } from '@aws-sdk/client-s3'
-import { applyBucketPlan, bucketPlan, objectStorageSettings, webOrigin } from '../object-storage-buckets.ts'
+import { applyBucketPlan, bucketPlan, bucketsPresent, objectStorageBuckets, objectStorageSettings, webOrigin } from '../object-storage-buckets.ts'
 
 const STACK_ENV = {
   OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:9500',
@@ -114,6 +114,19 @@ describe('applying the plan', () => {
     ])
     expect(lines).toContain('nexgile-dev-objects: created, versioning Enabled, CORS PUT from http://localhost:5180, anonymous requests get 403')
     expect(lines).toContain('nexgile-dev-exports: created, versioning off, CORS PUT+GET from http://localhost:5180, anonymous requests get 403')
+  })
+
+  it('bucketsPresent: true with both buckets, false when one was removed, and throws when the server does not answer', async () => {
+    expect(await bucketsPresent(standIn({ existing: ['nexgile-dev-objects', 'nexgile-dev-exports'] }).client, bucketPlan(STACK_ENV))).toBe(true)
+    expect(await bucketsPresent(standIn({ existing: ['nexgile-dev-objects'] }).client, bucketPlan(STACK_ENV))).toBe(false)
+    expect(await bucketsPresent(standIn().client, bucketPlan(STACK_ENV))).toBe(false)
+    const down = standIn({ refuse: name => name === 'HeadBucket' }).client
+    await expect(bucketsPresent(down, bucketPlan(STACK_ENV))).rejects.toThrow('HeadBucket is not implemented')
+  })
+
+  it('the seed has a present check, so a removed s3 volume seeds the buckets again before platform-api starts', () => {
+    expect(typeof objectStorageBuckets.present).toBe('function')
+    expect(objectStorageBuckets.phase).toBe('backing')
   })
 
   it('keeps buckets that exist (running it again changes nothing)', async () => {

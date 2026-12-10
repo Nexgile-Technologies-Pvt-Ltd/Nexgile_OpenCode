@@ -45,6 +45,7 @@
   "dependencies": {
     "@nexgile/agent-resources": "workspace:*",
     "@nexgile/core": "workspace:*",
+    "@nexgile/platform-client": "workspace:*",
     "@nexgile/session-tools-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@nexgile/ui": "workspace:*",
@@ -55,7 +56,7 @@
     "jose": "^6.0.0",
     "node-html-parser": "^6.1.0",
     "ws": "^8.19.0",
-    "sharp": "0.34.5",
+    "sharp": "0.35.6",
     "@earendil-works/pi-ai": "1.6.1",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0"

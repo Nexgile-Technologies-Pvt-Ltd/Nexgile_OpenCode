@@ -120,6 +120,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     ? {
       workspaceRoot: checkoutConfig.workspaceRoot,
       repositories: () => checkoutConfig.repositories(),
+      ...(checkoutConfig.refresh ? { refresh: () => checkoutConfig.refresh!() } : {}),
       git: options.git ?? spawnCodeIndexGit({ gitConfigArgs: () => checkoutConfig.gitConfigArgs?.() ?? [] }),
       log: (message) => log.warn(message),
     }

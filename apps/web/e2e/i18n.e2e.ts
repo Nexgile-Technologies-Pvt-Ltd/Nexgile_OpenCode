@@ -6,10 +6,16 @@
  *   offers the browser's. Not now hides it for that workspace (also after a reload) and writes nothing; without the
  *   browser's note it shows again. A refused write keeps the notice with its error. Use it writes `timezone` to the
  *   preferences and keeps their other fields; after that the notice is not shown, even without the browser's note.
+ * - A scheduled task made in the project's dialog in `Asia/Kolkata` (where Chromium and WebKit answer `Asia/Calcutta`)
+ *   for 09:00 is listed at 09:00 and stored with `timezone: 'Asia/Kolkata'` (`@nexgile/shared/utils/time-zone`).
+ * - No raw `web.…`, `cloud.…` or `specs.…` key on these screens; accessibility.e2e.ts's report scans every screen it
+ *   walks for them (support/axe-report.ts).
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { rawKeysIn } from './support/axe-report.ts'
 import { expect, test } from './support/fixtures.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
@@ -38,6 +44,9 @@ async function staysHidden(page: Page): Promise<void> {
   await holds(() => page.locator('[data-timezone-notice]').count(), 0, 2_000, 'the time zone notice')
 }
 
+/** The raw translation keys the page shows. */
+const rawKeysOnScreen = async (page: Page) => rawKeysIn(await page.evaluate(() => document.body.innerText))
+
 /** Loads the workspace page again and waits for the shared app's project chat. */
 async function reloadApp(page: Page): Promise<void> {
   await page.reload()
@@ -49,11 +58,14 @@ test.describe('the page language', () => {
     await page.goto(`/o/${org.slug}/agents`)
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    expect(await rawKeysOnScreen(page)).toEqual([])
   })
 })
 
 test.describe('the time zone notice', () => {
   test.use({ timezoneId: 'Asia/Kolkata', locale: 'en-IN' })
+
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
   // The page leaves the app before its workspace's runner goes, so no read is cut off by the deletion
   test.afterEach(async ({ page, org }) => {
@@ -68,6 +80,7 @@ test.describe('the time zone notice', () => {
     const notice = page.locator('[data-timezone-notice]')
     await expect(notice).toContainText(en('cloud.timezone.notice', { zone: 'Asia/Kolkata' }))
     await expectNoSeriousViolations(page)
+    expect(await rawKeysOnScreen(page)).toEqual([])
 
     // Not now: hidden for this workspace, also after a reload, and nothing written
     await notice.getByRole('button', { name: en('cloud.timezone.notNow'), exact: true }).click()
@@ -109,5 +122,49 @@ test.describe('the time zone notice', () => {
     await page.evaluate(() => window.localStorage.removeItem('nexgile.web.timezoneNotice.v1'))
     await reloadApp(page)
     await staysHidden(page)
+  })
+})
+
+test.describe('a scheduled task in Asia/Kolkata', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.use({ timezoneId: 'Asia/Kolkata', locale: 'en-IN' })
+
+  test.afterEach(async ({ page, org }) => {
+    await page.goto('about:blank')
+    await deleteWorkspaces(org)
+  })
+
+  test('made in the dialog for 09:00: listed at 09:00, stored with timezone Asia/Kolkata', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(420_000)
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    // The notice for the workspace's own clock is not what this test is about
+    const notice = page.locator('[data-timezone-notice]')
+    if (await notice.isVisible()) await notice.getByRole('button', { name: en('cloud.timezone.notNow'), exact: true }).click()
+
+    await page.getByTestId('project-more-menu').click()
+    await page.getByTestId('project-menu-schedules').click()
+    await page.getByRole('button', { name: en('projectSchedules.newButton') }).click()
+    const dialog = page.getByRole('dialog')
+    const name = `Morning digest ${Date.now().toString(36)}`
+    await dialog.getByPlaceholder(en('projectSchedules.namePlaceholder')).fill(name)
+    await dialog.getByPlaceholder(en('projectSchedules.promptPlaceholder')).fill('Write the morning digest.')
+    // The dialog's schedule starts at weekdays, 09:00, on this browser's clock, by the zone's current name
+    await expect(dialog).toContainText('Asia/Kolkata')
+    await expect(dialog).not.toContainText('Asia/Calcutta')
+    await dialog.getByRole('button', { name: en('projectSchedules.save') }).click()
+    await expect(dialog).toBeHidden()
+
+    const listed = page.getByText(en('projectSchedules.when.weekdays', { time: '09:00' })).first()
+    await expect(listed).toBeVisible()
+    // Its next run is at 09:00 here
+    await expect(page.getByText(/^Next run: .*\b0?9:00\b/i).first()).toBeVisible()
+    const stored = await page.evaluate(async (id) => {
+      const api = (window as unknown as { electronAPI: { getWindowWorkspace(): Promise<string | null>; getAutomations(ws: string): Promise<unknown> } }).electronAPI
+      const config = await api.getAutomations((await api.getWindowWorkspace()) ?? id) as { automations?: { SchedulerTick?: Array<Record<string, unknown>> } }
+      return config.automations?.SchedulerTick ?? []
+    }, workspace.id)
+    expect(stored.find(m => m.name === name)).toMatchObject({ cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' })
+    expect(await rawKeysOnScreen(page)).toEqual([])
+    await expectNoSeriousViolations(page)
   })
 })

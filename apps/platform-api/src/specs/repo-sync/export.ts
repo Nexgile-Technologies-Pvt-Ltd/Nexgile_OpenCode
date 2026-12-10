@@ -27,6 +27,13 @@
  * marks the export `failed` with GitHub's status. An export still `running` 15 minutes after its last step is
  * `abandoned` by the next request for that project and repository, or by the hourly sweep.
  *
+ * RUN-19: a repository of a GitLab connection (PLT-06) exports the same way through `GitLabHostClient`: the same
+ * branch, commit message, body and checks, and a merge request. The route refuses a token without the `api` scope
+ * (409 `api_scope_missing`) before anything is written; the commit goes onto the branch itself, so a push to a reused
+ * branch between its read and the commit is `repository_changed`. GitLab's refusals are `gitlab_refused`,
+ * `gitlab_unavailable`, `gitlab_rate_limited` and `gitlab_access_unavailable` (the token was refused, or PLT-06 marked
+ * it invalid or expired). A generic Git server is still refused (`provider_not_supported`).
+ *
  * SPC-17: the images of a spec's documents go with it (assets.ts): each link to a ready image of a document of the
  * project becomes `assets/<id>-<name>` in the committed Markdown, and the image's stored bytes are committed at
  * `<specs root>/<slug>/assets/<id>-<name>` (and recorded with the export's files). The stored documents keep their
@@ -50,7 +57,8 @@ import type { SpecsChangeActor } from '../store.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { assetPath } from '../attachment-names.ts'
 import { ASSET_LIMITS, assetIdsIn, attachmentIdsIn, documentImages, toAssetLinks, type AssetAttachment } from './assets.ts'
-import { gitBlobSha, type GitHostClient, type RepoRef } from './git-host.ts'
+import { gitBlobSha, GitHostBranchMovedError, type GitHostClient, type RepoRef } from './git-host.ts'
+import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError, isGitLabUnavailable } from './gitlab-host-client.ts'
 import { layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
 import { assertExportPath, type ExportRoots } from './paths.ts'
 import {
@@ -79,9 +87,9 @@ export const EXPORT_MAX_ATTEMPTS = 3
 export const RATE_LIMIT_WAIT_MS = 60_000
 
 export interface ExportMetrics {
-  /** `specs_repo_exports_total{result}`: opened, updated, failed, abandoned. */
+  /** `specs_repo_exports_total{result,provider}`: opened, updated, failed, abandoned; github or gitlab. */
   exports?: Pick<Counter, 'inc'>
-  /** `specs_repo_export_duration_seconds`, from the request to the pull request. */
+  /** `specs_repo_export_duration_seconds{provider}`, from the request to the pull request. */
   duration?: Pick<Histogram, 'observe'>
 }
 
@@ -89,8 +97,13 @@ export interface ExportEnv {
   db: Db
   events: SpecsEventContext
   maxDocumentBytes: number
-  /** The Git host of a connected repository (GitHub with PLT-05's tokens; memory in the unit tests). */
+  /** The Git host of a connected repository (GitHub with PLT-05's tokens, GitLab with PLT-06's; memory in the unit tests). */
   host: (orgId: string, repo: ConnectedRepository) => GitHostClient
+  /**
+   * Refuses a repository whose host this deployment cannot reach: without the GitHub App, anything but a connected
+   * GitLab repository (`null`: none is connected under that id), as the route did before RUN-19.
+   */
+  assertHost?: (repo: ConnectedRepository | null) => void
   /** The web app's origin, for the link back to the project in the pull request body. */
   publicUrl: string
   now: () => number
@@ -233,8 +246,9 @@ export async function changedInRepository(
   files: readonly Pick<LayoutFile, 'path' | 'content' | 'documentId'>[],
   states: ReadonlyMap<string, { baseBlobSha: string }>,
   ours: ReadonlySet<string> = new Set(),
+  roots?: readonly string[],
 ): Promise<string[]> {
-  const tree = new Map((await host.readTree(ref, treeSha)).map((e) => [e.path, e]))
+  const tree = new Map((await host.readTree(ref, treeSha, roots)).map((e) => [e.path, e]))
   const changed: string[] = []
   for (const f of files) {
     const there = tree.get(f.path)
@@ -253,7 +267,7 @@ export async function changedInRepository(
   return changed
 }
 
-const repositoryChanged = (paths: string[]) =>
+export const repositoryChanged = (paths: string[]) =>
   new ApiError('repository_changed', `Someone changed ${paths.length === 1 ? `${paths[0]} ` : `${paths.length} files `}in the repository since the last sync. Import first, or export again and overwrite them.`, {
     details: { paths: paths.slice(0, 100), choices: ['import_first', 'overwrite'] },
   })
@@ -281,9 +295,13 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
   const prepared = await env.db.withOrg(
     input.orgId,
     async (tx) => {
-      const repo = await connectedRepository(tx, input.projectId, input.body.repositoryId)
-      if (repo.removed) throw new ApiError('conflict', 'The repository was removed from the GitHub installation.', { details: { reason: 'repository_removed' } })
-      if (repo.provider !== 'github') throw new ApiError('conflict', 'Export goes to GitHub repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
+      const repo = await connectedRepository(tx, input.projectId, input.body.repositoryId).catch((e: unknown) => {
+        if (e instanceof ApiError && e.code === 'not_found') env.assertHost?.(null)
+        throw e
+      })
+      env.assertHost?.(repo)
+      if (repo.removed) throw new ApiError('conflict', `The repository was removed from the ${repo.provider === 'gitlab' ? 'GitLab connection' : 'GitHub installation'}.`, { details: { reason: 'repository_removed', provider: repo.provider } })
+      if (repo.provider !== 'github' && repo.provider !== 'gitlab') throw new ApiError('conflict', 'Export goes to GitHub and GitLab repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       // an import being applied from this repository holds the lock exclusively
       if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
       const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id })
@@ -294,7 +312,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
         throw new ApiError('rate_limited', `A project can be exported ${REPO_SYNC_LIMITS.exportsPerHour} times an hour.`, { details: { limit: 'exports_per_hour', retryAfterSeconds: retryAfter }, headers: { 'Retry-After': String(retryAfter) } })
       }
       const abandoned = await abandonStaleExports(tx, input.projectId, repo.id, new Date(now.getTime() - REPO_SYNC_LIMITS.abandonedAfterMinutes * 60_000))
-      for (const _ of abandoned) env.metrics?.exports?.inc({ result: 'abandoned' })
+      for (const _ of abandoned) env.metrics?.exports?.inc({ result: 'abandoned', provider: repo.provider })
       await insertExport(tx, {
         id: exportId,
         projectId: input.projectId,
@@ -319,25 +337,38 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
     assertNoSecrets(files)
     const host = env.host(input.orgId, repo)
     const ref = repoRefOf(input.orgId, repo)
+    // RUN-19: a GitLab token that cannot write is refused here, before the job writes anything
+    await host.assertCanWrite?.(ref)
     const head = await host.getBranchHead(ref, baseBranch)
     if (!head) throw new ApiError('not_found', `The branch ${baseBranch} does not exist in ${repo.fullName}.`, { details: { reason: 'base_branch_not_found', branch: baseBranch } })
     if (input.body.overwriteRepositoryChanges !== true) {
       const ours = await env.db.withOrg(input.orgId, (tx) => exportedBlobs(tx, repo.id, files.map((f) => f.path)), { name: 'specs.repo_sync.export.ours' })
-      const changed = await changedInRepository(host, ref, head.treeSha, files, states, ours)
+      const changed = await changedInRepository(host, ref, head.treeSha, files, states, ours, rootsOfRepo(repo))
       if (changed.length > 0) throw repositoryChanged(changed)
     }
   } catch (err) {
     const refusal = refusalOf(err)
-    await failExport(env, input.orgId, exportId, 'queued', refusal, input.actor)
+    await failExport(env, input.orgId, exportId, 'queued', refusal, input.actor, repo.provider)
     throw refusal
   }
   await createJobQueue(env.db).enqueue({ kind: EXPORT_JOB, orgId: input.orgId, payload: { orgId: input.orgId, exportId }, dedupeKey: `export:${exportId}`, maxAttempts: EXPORT_MAX_ATTEMPTS })
   return { exportId }
 }
 
-/** An error as the API's refusal: GitHub's and PLT-05's become 409 or 503 answers that name no secret. */
+/** The folders an export writes under (the GitLab client lists just these). */
+const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot]
+
+/** An error as the API's refusal: GitHub's, GitLab's and PLT-05's become 409 or 503 answers that name no secret. */
 export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): ApiError {
   if (err instanceof ApiError) return err
+  if (err instanceof GitHostBranchMovedError) return repositoryChanged([err.branch])
+  if (err instanceof GitLabScopeError) return new ApiError('conflict', 'This GitLab token cannot open merge requests (needs the api scope).', { details: { reason: 'api_scope_missing' } })
+  if (err instanceof GitLabAccessError) return new ApiError('conflict', err.message, { details: { reason: 'gitlab_access_unavailable', cause: err.reason } })
+  if (err instanceof GitLabHostRateLimitError) return new ApiError('unavailable', 'GitLab is limiting calls; try again later.', { details: { reason: 'gitlab_rate_limited', gitlabStatus: err.status } })
+  if (err instanceof GitLabHostRequestError) {
+    if (err.retryable || err.status === null) return new ApiError('unavailable', 'GitLab did not answer as expected; try again later.', { details: { reason: 'gitlab_unavailable', gitlabStatus: err.status, endpoint: err.op } })
+    return new ApiError('conflict', `GitLab refused the ${what}: ${err.message}`, { details: { reason: 'gitlab_refused', gitlabStatus: err.status, endpoint: err.op } })
+  }
   if (err instanceof GitHubInstallationUnavailableError) {
     return new ApiError('conflict', err.reason === 'suspended' ? 'The GitHub installation is suspended.' : 'The GitHub installation was removed.', { details: { reason: err.reason === 'suspended' ? 'installation_suspended' : 'installation_removed' } })
   }
@@ -351,7 +382,7 @@ export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): A
 }
 
 /** Marks the export `failed` with the refusal's code and details, and records `specs.repo.export_failed`. */
-export async function failExport(env: ExportEnv, orgId: string, exportId: string, step: SpecExportStep, err: ApiError, actor: SpecsChangeActor | null): Promise<void> {
+export async function failExport(env: ExportEnv, orgId: string, exportId: string, step: SpecExportStep, err: ApiError, actor: SpecsChangeActor | null, provider?: string): Promise<void> {
   const details: Record<string, unknown> = { ...(err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? (err.details as Record<string, unknown>) : {}), step }
   await env.db.withOrg(
     orgId,
@@ -366,13 +397,26 @@ export async function failExport(env: ExportEnv, orgId: string, exportId: string
         objectId: exportId,
         source: actor?.source ?? 'person',
         actorUserId: actor?.userId ?? row.createdBy,
-        data: { repository_id: row.repositoryId, step, error: err.code.slice(0, 100), github_status: typeof details.githubStatus === 'number' ? details.githubStatus : null, paths: Array.isArray(details.paths) ? details.paths.length : 0 },
+        data: {
+          repository_id: row.repositoryId,
+          step,
+          error: err.code.slice(0, 100),
+          github_status: typeof details.githubStatus === 'number' ? details.githubStatus : typeof details.gitlabStatus === 'number' ? details.gitlabStatus : null,
+          paths: Array.isArray(details.paths) ? details.paths.length : 0,
+        },
       })
     },
     { name: 'specs.repo_sync.export.fail' },
   )
-  env.metrics?.exports?.inc({ result: 'failed' })
-  env.logger.warn('specs.repo.export_failed', { event: 'specs.repo.export_failed', export_id: exportId, step, error: err.code, github_status: details.githubStatus ?? null })
+  env.metrics?.exports?.inc({ result: 'failed', provider: provider ?? '' })
+  env.logger.warn('specs.repo.export_failed', {
+    event: 'specs.repo.export_failed',
+    export_id: exportId,
+    step,
+    error: err.code,
+    provider: provider ?? null,
+    ...(details.gitlabStatus !== undefined ? { gitlab_status: details.gitlabStatus } : { github_status: details.githubStatus ?? null }),
+  })
 }
 
 // ── the job ─────────────────────────────────────────────────────────────────
@@ -383,6 +427,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
   if (!started || started.status !== 'running') return
   let step: SpecExportStep = started.step
   const actor: SpecsChangeActor = { userId: started.createdBy, source: 'person' } as SpecsChangeActor
+  let provider: string | undefined
   try {
     // 1. versions
     if (!done(step, 'versions')) {
@@ -406,6 +451,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       { name: 'specs.repo_sync.export.check' },
     )
     if (!done(step, 'checked')) step = 'checked'
+    provider = repo.provider
     const host = env.host(orgId, repo)
     const ref = repoRefOf(orgId, repo)
     let row = (await env.db.withOrg(orgId, (tx) => getExport(tx, exportId), { name: 'specs.repo_sync.export.read' }))!
@@ -415,7 +461,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       const head = await waitingOutRateLimits(env, () => host.getBranchHead(ref, row.baseBranch))
       if (!head) throw new ApiError('not_found', `The branch ${row.baseBranch} does not exist in ${repo.fullName}.`, { details: { reason: 'base_branch_not_found', branch: row.baseBranch } })
       if (!row.overwriteRepositoryChanges) {
-        const changed = await waitingOutRateLimits(env, () => changedInRepository(host, ref, head.treeSha, files, states, ours))
+        const changed = await waitingOutRateLimits(env, () => changedInRepository(host, ref, head.treeSha, files, states, ours, rootsOfRepo(repo)))
         if (changed.length > 0) throw repositoryChanged(changed)
       }
       // the open export pull request's branch, when its head is still the commit made for it
@@ -437,7 +483,9 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       const bytes = assets.length > 0 ? await assetBytes(env.objects!, orgId, assets) : []
       const changes = [...files.map((f) => ({ path: f.path, content: f.content as string | Uint8Array })), ...assets.map((a, i) => ({ path: a.path, content: bytes[i]! }))]
       const records = [...files.map(fileRecord), ...assets.map((a, i) => ({ path: a.path, blobSha: gitBlobSha(bytes[i]!), documentId: null, specId: a.specId, revision: null }))]
-      const { commitSha } = await waitingOutRateLimits(env, () => host.createCommit(ref, { parentSha: parent.commitSha, baseTreeSha: parent.treeSha, files: changes, message }))
+      const { commitSha } = await waitingOutRateLimits(env, () =>
+        host.createCommit(ref, { parentSha: parent.commitSha, baseTreeSha: parent.treeSha, files: changes, message, branch, roots: rootsOfRepo(repo) }),
+      )
       await env.db.withOrg(orgId, (tx) => updateExport(tx, exportId, { step: 'committed', branch, commitSha, parentSha: parent.commitSha, reusedBranch: reused, files: records }), {
         name: 'specs.repo_sync.export.committed',
       })
@@ -497,13 +545,13 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       },
       { name: 'specs.repo_sync.export.done' },
     )
-    env.metrics?.exports?.inc({ result: status })
-    env.metrics?.duration?.observe(undefined, (env.now() - started.createdAt.getTime()) / 1000)
+    env.metrics?.exports?.inc({ result: status, provider: repo.provider })
+    env.metrics?.duration?.observe({ provider: repo.provider }, (env.now() - started.createdAt.getTime()) / 1000)
     env.logger.info('specs.repo.export_step', { event: 'specs.repo.export_step', export_id: exportId, step: 'pull_request', duration_ms: env.now() - started.createdAt.getTime() })
   } catch (err) {
-    const retry = !(err instanceof ApiError) && isGitHubUnavailable(err) && job !== undefined && job.attempt < job.maxAttempts
+    const retry = !(err instanceof ApiError) && (isGitHubUnavailable(err) || isGitLabUnavailable(err)) && job !== undefined && job.attempt < job.maxAttempts
     if (retry) throw err
-    await failExport(env, orgId, exportId, step, refusalOf(err), actor)
+    await failExport(env, orgId, exportId, step, refusalOf(err), actor, provider)
   }
 }
 
@@ -542,12 +590,12 @@ async function freeBranchName(env: ExportEnv, host: GitHostClient, ref: RepoRef,
   throw new ApiError('conflict', 'Too many export branches were made this minute.', { details: { reason: 'branch_taken' } })
 }
 
-/** Runs `fn`, waiting out a rate limit of at most `RATE_LIMIT_WAIT_MS` once per call (a secondary rate limit). */
+/** Runs `fn`, waiting out a rate limit (GitHub's or GitLab's) of at most `RATE_LIMIT_WAIT_MS` once per call. */
 async function waitingOutRateLimits<T>(env: ExportEnv, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    if (!(err instanceof GitHubRateLimitError)) throw err
+    if (!(err instanceof GitHubRateLimitError) && !(err instanceof GitLabHostRateLimitError)) throw err
     const wait = err.resetAt - env.now()
     if (wait > RATE_LIMIT_WAIT_MS) throw err
     await (env.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(Math.max(0, wait))

@@ -7,6 +7,7 @@
 import type { SpecExport, SpecImport, SpecImportChunk, SpecImportFile, SpecImportFileStatus, SpecImportRefusal, SpecImportResolution, SpecRepoStatus } from '@nexgile/platform-client'
 import { hasConflictMarkers } from '@nexgile/shared/artifacts/merge3'
 import { diffLines, sideBySideRows, type SideBySideRow } from '@nexgile/shared/artifacts/version-diff'
+import { isMergeRequestUrl } from '@nexgile/shared/threads/pull-requests'
 import { codeOf, detailString, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -15,7 +16,7 @@ export const shortSha = (sha: string): string => sha.slice(0, 7)
 // ── the status line ─────────────────────────────────────────────────────────
 
 export type StatusItem =
-  | { kind: 'removed' }
+  | { kind: 'removed'; provider: SpecRepoStatus['provider'] }
   | { kind: 'neverSynced' }
   | { kind: 'inSync'; ref: string | null; sha: string }
   | { kind: 'changedHere'; count: number; sha: string }
@@ -30,7 +31,7 @@ export type StatusItem =
  * repository changed since the last sync (with Import).
  */
 export function statusItems(s: SpecRepoStatus): StatusItem[] {
-  if (s.removed) return [{ kind: 'removed' }]
+  if (s.removed) return [{ kind: 'removed', provider: s.provider }]
   const items: StatusItem[] = []
   if (!s.sync) items.push({ kind: 'neverSynced' })
   else if (s.changedHere > 0) items.push({ kind: 'changedHere', count: s.changedHere, sha: shortSha(s.sync.commitSha) })
@@ -42,6 +43,16 @@ export function statusItems(s: SpecRepoStatus): StatusItem[] {
   else if (e?.status === 'failed' && e.error && e.error !== 'repository_changed') items.push({ kind: 'exportFailed', error: e.error })
   if (s.changedThere.length > 0) items.push({ kind: 'changedThere', count: s.changedThere.length, importId: s.pendingImport?.id ?? null })
   return items
+}
+
+/** RUN-19: whether a repository's specs can be imported (GitHub only for now; a GitLab repository is exported to only). */
+export const importsFrom = (provider: SpecRepoStatus['provider'] | undefined): boolean => provider === undefined || provider === 'github'
+
+/** RUN-19: an export's request in words: a GitLab merge request ("Merge request !12") by its address, else a pull request ("#12"). */
+export function exportRequestKeys(url: string): { opened: string; updated: string; open: string; status: string } {
+  return isMergeRequestUrl(url)
+    ? { opened: 'specs.repo.export.mergeRequestOpened', updated: 'specs.repo.export.mergeRequestUpdated', open: 'specs.repo.export.openMergeRequest', status: 'specs.repo.status.mergeRequest' }
+    : { opened: 'specs.repo.export.opened', updated: 'specs.repo.export.updated', open: 'specs.repo.export.openPullRequest', status: 'specs.repo.status.pullRequest' }
 }
 
 // ── refusals ────────────────────────────────────────────────────────────────
@@ -74,6 +85,11 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   github_rate_limited: 'specs.repo.errors.githubUnavailable',
   github_unavailable: 'specs.repo.errors.githubUnavailable',
   github_app_not_configured: 'specs.repo.errors.githubNotConfigured',
+  api_scope_missing: 'specs.repo.errors.apiScopeMissing',
+  gitlab_access_unavailable: 'specs.repo.errors.gitlabAccessUnavailable',
+  gitlab_refused: 'specs.repo.errors.gitlabRefused',
+  gitlab_rate_limited: 'specs.repo.errors.gitlabUnavailable',
+  gitlab_unavailable: 'specs.repo.errors.gitlabUnavailable',
   path_taken: 'specs.repo.errors.pathTaken',
   branch_taken: 'specs.repo.errors.githubRefused',
   import_applied: 'specs.repo.errors.importApplied',
@@ -106,6 +122,7 @@ export function repoProblem(error: unknown): RepoProblem {
   if (code === 'unresolved_conflicts') return { key: CODE_KEYS[code]!, paths: pathsOf(error) }
   if (code === 'not_found' && reason === 'base_branch_not_found') return { key: 'specs.repo.errors.baseBranchNotFound', values: { branch: detailString(error, 'branch') ?? '' } }
   if (code === 'not_found' && reason === 'ref_not_found') return { key: 'specs.repo.errors.refNotFound', values: { ref: detailString(error, 'ref') ?? '' } }
+  if (reason === 'repository_removed' && detailString(error, 'provider') === 'gitlab') return { key: 'specs.repo.errors.repositoryRemovedGitLab' }
   if (code === 'rate_limited') return { key: 'specs.repo.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error) / 60)) }, retryable: true }
   if (reason && Object.hasOwn(REASON_KEYS, reason)) {
     const retryable = code === 'unavailable' || statusOf(error) === 503

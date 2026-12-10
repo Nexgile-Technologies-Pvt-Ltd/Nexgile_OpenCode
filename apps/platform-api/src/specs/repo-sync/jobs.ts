@@ -6,15 +6,22 @@
  *   with `feature_disabled` before it calls GitHub.
  * - `specs.repo_sync.sweep` (hourly) marks exports left `running` for 15 minutes `failed` (`abandoned`), which frees
  *   the project and repository for the next export.
+ * - `specs.repo_sync.follow` (daily, RUN-19) reads the merge request of each open export to a GitLab repository, so a
+ *   connection without a webhook (or a delivery that never came) still sees its merges: merged, the export's files
+ *   become sync states as the `Merge Request Hook` would make them; closed, the exports are `closed`. An organisation
+ *   with the kill switch off, or a merge request GitLab cannot be asked about now, is left for the next day.
  */
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
-import { EXPORT_JOB, EXPORT_MAX_ATTEMPTS, failExport, runExport, type ExportEnv } from './export.ts'
-import { abandonStaleExports, getExport, staleExportTargets } from './store.ts'
+import { EXPORT_JOB, EXPORT_MAX_ATTEMPTS, failExport, repoRefOf, runExport, type ExportEnv } from './export.ts'
+import { abandonStaleExports, connectedRepository, getExport, openGitLabExports, staleExportTargets } from './store.ts'
+import { closeExports } from './webhook.ts'
 
 export const SWEEP_JOB = 'specs.repo_sync.sweep'
 export const SWEEP_EVERY_SECONDS = 3600
+export const FOLLOW_JOB = 'specs.repo_sync.follow'
+export const FOLLOW_EVERY_SECONDS = 86_400
 
 export interface RepoSyncJobDeps {
   env: () => ExportEnv
@@ -46,13 +53,47 @@ export function registerRepoSyncJobs(registry: JobRegistry, deps: RepoSyncJobDep
     async handler(_payload, ctx) {
       const env = deps.env()
       const cutoff = new Date(ctx.now().getTime() - REPO_SYNC_LIMITS.abandonedAfterMinutes * 60_000)
-      let abandoned = 0
       for (const t of await staleExportTargets(ctx.db, cutoff)) {
         const ids = await ctx.db.withOrg(t.orgId, (tx) => abandonStaleExports(tx, t.projectId, t.repositoryId, cutoff), { name: 'specs.repo_sync.sweep.abandon' })
-        abandoned += ids.length
         for (const id of ids) ctx.log.warn('An export was left running and is abandoned', { event: 'specs.repo.export_failed', export_id: id, error: 'abandoned' })
+        if (ids.length > 0) env.metrics?.exports?.inc({ result: 'abandoned', provider: t.provider ?? '' }, ids.length)
       }
-      if (abandoned > 0) env.metrics?.exports?.inc({ result: 'abandoned' }, abandoned)
     },
   })
+  registry.register(FOLLOW_JOB, {
+    samplePayload: {},
+    schedule: { everySeconds: FOLLOW_EVERY_SECONDS },
+    maxAttempts: 3,
+    async handler(_payload, ctx) {
+      const env = deps.env()
+      const followed = await followOpenGitLabExports(env, ctx.db, deps.enabled, ctx.log)
+      ctx.log.info('The open GitLab export merge requests were read', { event: 'specs.repo.export_followed', ...followed })
+    },
+  })
+}
+
+/** The daily follow-up (see the file comment): how many merge requests were read, merged, closed and left unread. */
+export async function followOpenGitLabExports(
+  env: Pick<ExportEnv, 'db' | 'host' | 'logger'>,
+  db: ExportEnv['db'],
+  enabled: (orgId: string) => boolean,
+  log: Pick<ExportEnv['logger'], 'warn'>,
+): Promise<{ read: number; merged: number; closed: number; unread: number }> {
+  const out = { read: 0, merged: 0, closed: 0, unread: 0 }
+  for (const t of await openGitLabExports(db)) {
+    if (!enabled(t.orgId)) continue
+    try {
+      const repo = await env.db.withOrg(t.orgId, (tx) => connectedRepository(tx, t.projectId, t.repositoryId), { name: 'specs.repo_sync.follow.repository' })
+      const host = env.host(t.orgId, repo)
+      const pr = await host.readPullRequest?.(repoRefOf(t.orgId, repo), t.prNumber)
+      out.read += 1
+      if (!pr || pr.state === 'open' || pr.branch !== t.branch) continue
+      const changed = await closeExports(env, { orgId: t.orgId, gitRepositoryId: t.gitRepositoryId, deliveryId: null, provider: 'gitlab' }, { number: t.prNumber, branch: t.branch, merged: pr.state === 'merged', mergeCommitSha: pr.mergeCommitSha })
+      if (changed > 0) out[pr.state === 'merged' ? 'merged' : 'closed'] += 1
+    } catch (err) {
+      out.unread += 1
+      log.warn('An export merge request could not be read', { event: 'specs.repo.export_follow_failed', org_id: t.orgId, pr_number: t.prNumber, error: err instanceof Error ? err.name : 'unknown' })
+    }
+  }
+  return out
 }

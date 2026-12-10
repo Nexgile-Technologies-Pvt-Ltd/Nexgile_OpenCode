@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { BETA_FLAG, betaShown } from '../beta'
 import { FlagsStore } from '../flags'
+import { getDocPageUrl } from '@nexgile/shared/docs/doc-links'
 import { helpLinks, safeFeedbackUrl } from '../help-links'
 import { createWebPlatformClient } from '../platform'
 import { errorAnswer, fakeFetch, type Answer } from './fake-fetch'
@@ -79,8 +80,9 @@ describe('the beta badge', () => {
 })
 
 describe('"Send feedback" in the Help menu', () => {
-  test('with the beta on and the address set: after the status page, before "Terms and privacy"', () => {
+  test('with the beta on and the address set: after "Documentation" and the status page, before "Terms and privacy"', () => {
     expect(helpLinks({ NEXGILE_WEB_PUBLIC_STATUS_URL: STATUS, NEXGILE_WEB_PUBLIC_FEEDBACK_URL: FEEDBACK }, { beta: true })).toEqual([
+      { id: 'documentation', labelKey: 'web.help.documentation', href: getDocPageUrl('cloud-help') },
       { id: 'status', labelKey: 'web.help.status', href: STATUS },
       { id: 'feedback', labelKey: 'web.beta.feedback', href: FEEDBACK },
       { id: 'legal', labelKey: 'web.legal.links.menu', href: '/legal/terms' },
@@ -89,7 +91,8 @@ describe('"Send feedback" in the Help menu', () => {
   })
 
   test('not while the beta is off or unknown, nor with the address unset, empty or blank', () => {
-    const ids = (env: Parameters<typeof helpLinks>[0], beta?: boolean) => helpLinks(env, beta === undefined ? undefined : { beta }).map(l => l.id)
+    // OPS-09's "Documentation" is always there, first
+    const ids = (env: Parameters<typeof helpLinks>[0], beta?: boolean) => helpLinks(env, beta === undefined ? undefined : { beta }).map(l => l.id).filter(id => id !== 'documentation')
     expect(ids({ NEXGILE_WEB_PUBLIC_FEEDBACK_URL: FEEDBACK }, false)).toEqual(['legal'])
     expect(ids({ NEXGILE_WEB_PUBLIC_FEEDBACK_URL: FEEDBACK })).toEqual(['legal'])
     for (const value of [undefined, '', '   ']) expect(ids({ NEXGILE_WEB_PUBLIC_FEEDBACK_URL: value }, true)).toEqual(['legal'])

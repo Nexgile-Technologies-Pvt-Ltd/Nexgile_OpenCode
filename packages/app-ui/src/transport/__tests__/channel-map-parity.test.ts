@@ -31,6 +31,8 @@ type ApiToChannelMapKeys = Exclude<
   | 'setConfirmDialogHandler' // the page's own confirmation dialog, kept in the preload
   | 'onTransportConnectionStateChanged'
   | 'reconnectTransport'
+  | 'getActiveCloudWorkspace' // HND-05: the routed client's own state, no IPC
+  | 'onActiveCloudWorkspaceChanged' // HND-05: the routed client's own listener, no IPC
   | 'isChannelAvailable'
   | 'getSystemWarnings' // reads env var set at startup — no IPC needed
   | 'getWindowVibrancy' // reads a launch argument set by window-manager — no IPC needed

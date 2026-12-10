@@ -1,8 +1,8 @@
 /**
  * The web versions of hidden methods (WEB-02 step 8). A hidden method that is still called fails
  * closed: a promise method rejects at once with `HostFeatureUnavailableError` (`code:
- * 'host_unavailable'`), a listener returns a no-op unsubscribe (its push never comes), and the one
- * synchronous method (`revealSessionPopup`, called from an animation frame) does nothing. Each
+ * 'host_unavailable'`), a listener returns a no-op unsubscribe (its push never comes), and a
+ * synchronous method (`SYNC_HIDDEN_METHODS`) returns `undefined`. Each
  * method logs one `[web-host]` line, however often it is called; listeners log nothing, since the
  * shared app subscribes to the desktop's menu and badge events at start.
  *
@@ -18,8 +18,12 @@ export const HOST_UNAVAILABLE = 'host_unavailable'
 /** Prefix of every console line the web host writes about a method it does not offer. */
 export const WEB_HOST_LOG_PREFIX = '[web-host]'
 
-/** The hidden methods that return no promise. */
-export const SYNC_HIDDEN_METHODS: ReadonlySet<string> = new Set(['revealSessionPopup'])
+/**
+ * The hidden methods that return no promise: `revealSessionPopup` (called from an animation frame) and HND-05's
+ * `getActiveCloudWorkspace`, which the shared app reads while it renders (`useActiveCloudWorkspace`); answered
+ * `undefined`, the shared app reads "no desktop cloud workspace", as before the method existed.
+ */
+export const SYNC_HIDDEN_METHODS: ReadonlySet<string> = new Set(['revealSessionPopup', 'getActiveCloudWorkspace'])
 
 /** Hidden methods whose error says more than `web.host.unavailable`. */
 export const HIDDEN_METHOD_MESSAGES: Readonly<Record<string, string>> = {

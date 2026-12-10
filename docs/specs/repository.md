@@ -30,6 +30,9 @@ and stays with the text. `<name>` is the file's name with every character outsid
 `-` (at most 80 characters), so `../../.github/workflows/x.yml.png` is written as
 `assets/<id>-github-workflows-x.yml.png` inside the spec's folder. An image of another organisation or another project,
 or one whose file is gone, keeps its address. Product, steering and system design documents keep their addresses too.
+An export adds and updates files and never deletes one: an image taken out of a document stays in the spec's
+`assets/` folder until someone removes it in the repository. An import reads only the images a document links to, so
+such a file is never brought back.
 
 An export writes nothing else. A file under `.github/`, a path with `..` or a `.git` folder, a symlink, an `assets/`
 file whose name is not `<attachment id>-<safe name>`, or anything outside the two folders (other than a system design

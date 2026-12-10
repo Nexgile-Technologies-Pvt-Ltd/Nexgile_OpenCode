@@ -4,6 +4,7 @@ import { AI_SETTINGS_ROUTE, OrgConnectionWorkspaceSlug, RUNNER_ROUTES, RunnerAiS
 import { ROUTES } from '../src/routes.ts'
 import {
   AI_API_KEY_MAX,
+  AI_CONNECTION_ERROR_CODES,
   AI_CONNECTIONS_PER_ORG,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
@@ -21,7 +22,7 @@ import {
 
 const ID = '0195d8a4-6c1e-7a00-8000-000000000001'
 const AT = '2026-12-01T10:00:00.000Z'
-const create = { slug: 'deepseek', name: 'DeepSeek', presetId: 'deepseek', providerType: 'pi', apiKey: 'sk-abcdefgh1234', workspaceScope: 'all' } as const
+const create = { slug: 'deepseek', name: 'DeepSeek', presetId: 'deepseek', providerType: 'pi', apiKey: 'sk-abcdefgh1234', workspaceScope: 'all' } as const // gitleaks:allow: a test value, not a secret (OPS-05)
 const connection: AiConnection = {
   id: ID,
   slug: 'deepseek',
@@ -37,6 +38,7 @@ const connection: AiConnection = {
   version: 1,
   createdAt: AT,
   updatedAt: AT,
+  lastError: null,
 }
 const policy: PutAiPolicyBody = { expectedVersion: 0, allowedModels: ['deepseek-*'], allowedMcpServers: null, defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: 'deepseek' }
 
@@ -103,9 +105,20 @@ describe('connections', () => {
   test('an answer never carries the key: only keyLast4 (null for members)', () => {
     expect(AiConnection.parse(connection)).toEqual(connection)
     expect(AiConnection.parse({ ...connection, keyLast4: null }).keyLast4).toBeNull()
-    expect(AiConnection.safeParse({ ...connection, apiKey: 'sk-abcdefgh1234' }).success).toBe(false)
+    expect(AiConnection.safeParse({ ...connection, apiKey: 'sk-abcdefgh1234' }).success).toBe(false) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(AiConnection.safeParse({ ...connection, keyLast4: '12345' }).success).toBe(false)
     expect(AI_CONNECTIONS_PER_ORG).toBe(50)
+  })
+
+  test("the last error a workspace reported is a known code, a time and the workspace (null once it is gone), never the provider's text", () => {
+    const lastError = { code: 'invalid_api_key', at: AT, workspaceId: ID, workspaceName: 'Acme web' } as const
+    expect(AiConnection.parse({ ...connection, lastError })).toEqual({ ...connection, lastError })
+    expect(AiConnection.parse({ ...connection, lastError: { ...lastError, workspaceId: null, workspaceName: null } }).lastError?.workspaceId).toBeNull()
+    expect(AiConnection.safeParse({ ...connection, lastError: { ...lastError, code: 'aborted' } }).success).toBe(false)
+    expect(AiConnection.safeParse({ ...connection, lastError: { ...lastError, message: '401 Incorrect API key sk-…' } }).success).toBe(false)
+    expect(AiConnection.safeParse({ ...connection, lastError: undefined }).success).toBe(false)
+    // errors of the request itself are not about the connection
+    for (const code of ['image_too_large', 'model_refusal', 'invalid_request', 'mcp_unreachable', 'empty_response', 'unknown_error']) expect(AI_CONNECTION_ERROR_CODES).not.toContain(code as never)
   })
 })
 
@@ -137,7 +150,7 @@ describe("the runner's answer", () => {
   test('connections are org-<slug> with the key; the policy carries only managed keys; extra fields are accepted', () => {
     const answer: RunnerAiSettingsResponse = {
       version: 4,
-      connections: [{ slug: 'org-deepseek', name: 'DeepSeek', providerType: 'pi', presetId: 'deepseek', models: [], apiKey: 'sk-abcdefgh1234' }],
+      connections: [{ slug: 'org-deepseek', name: 'DeepSeek', providerType: 'pi', presetId: 'deepseek', models: [], apiKey: 'sk-abcdefgh1234' }], // gitleaks:allow: a test value, not a secret (OPS-05)
       policy: { allowWorkspaceConnections: false, defaultConnectionSlug: 'org-deepseek', allowedModels: ['deepseek-*'] },
     }
     expect(RunnerAiSettingsResponse.parse(answer)).toEqual(answer)

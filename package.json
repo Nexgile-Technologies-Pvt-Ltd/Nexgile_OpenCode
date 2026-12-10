@@ -22,7 +22,10 @@
   "overrides": {
     "cross-spawn": "7.1.2",
     "curry": "workspace:*",
-    "fast-xml-parser": "5.7.3"
+    "fast-xml-parser": "5.7.3",
+    "@earendil-works/pi-coding-agent": {
+      "minimatch": "11.0.12"
+    }
   },
   "scripts": {
     "test": "bun run server:build:subprocess && bun test && bun scripts/run-isolated-tests.ts",
@@ -55,6 +58,7 @@
     "load:check": "bun infra/load/check.ts",
     "benchmark:artifacts": "bun scripts/benchmark-artifacts.ts",
     "perf:bundle": "bun run scripts/check-bundle-budgets.ts",
+    "perf:bundle:web": "bun run scripts/check-web-bundle-budgets.ts",
     "check:app-ui-browser": "bun run scripts/check-app-ui-browser.ts",
     "test:doc-tools": "cd packages/agent-resources/resources && bun ../../../scripts/run-python.ts -m unittest scripts.tests.test_pdf_tool_smoke scripts.tests.test_xlsx_tool_smoke scripts.tests.test_docx_tool_smoke scripts.tests.test_pptx_tool_smoke scripts.tests.test_img_tool_smoke scripts.tests.test_ical_tool_smoke scripts.tests.test_doc_diff_smoke scripts.tests.test_markitdown_smoke",
     "db:migrate": "bun packages/db/src/migrate.ts up",

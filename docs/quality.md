@@ -8,7 +8,9 @@ report that shows every number against its budget and against `main` in each
 run's summary (DSK-10). The numbers are in
 [`apps/electron/quality/budgets.json`](../apps/electron/quality/budgets.json).
 How the CI jobs that check them run (shards, caches, reports, required checks)
-is in [`docs/ci.md`](ci.md).
+is in [`docs/ci.md`](ci.md). The web app's targets and budgets (WEB-12) are in
+[Web app](#web-app) below, with their numbers in
+[`apps/web/quality/budgets.json`](../apps/web/quality/budgets.json).
 
 ## Accessibility targets
 
@@ -279,11 +281,117 @@ bun run perf:bundle --json > bundle.json
 bun run scripts/perf-report.ts --current bundle.json [--current performance.json] [--baseline-dir <main's files>]
 ```
 
+## Web app
+
+The web app (`apps/web`, the shell and the shared app on a cloud workspace)
+has the same accessibility target as the desktop app, checked in Chromium,
+Firefox and WebKit at 1280 px and on two phones at 390 px, and budgets of its
+own for its bundle and its speed (WEB-12, #482). Which browsers it supports is
+in [`docs/cloud/supported-browsers.md`](cloud/supported-browsers.md), with the
+manual checks run before each release.
+
+### Accessibility targets
+
+**Target: WCAG 2.2 level AA**, with the desktop's axe tags and failing impacts
+(`accessibility` in `apps/electron/quality/budgets.json`, the one source).
+
+| Check | How | Where |
+|---|---|---|
+| No serious or critical violation on every screen below | axe-core, put into the page by Playwright (the app's policy blocks `eval`) | `apps/web/e2e/accessibility.e2e.ts` |
+| No raw `web.…`, `cloud.…` or `specs.…` key shown on those screens | the same scan reads `document.body.innerText` | same file (`support/axe-report.ts`) |
+| The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
+| A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
+| No sideways scroll at 320 to 1280 px, headings whole at 200% text | layout measured in the page | `apps/web/e2e/responsive.e2e.ts` |
+
+Projects (`apps/web/e2e/playwright.config.ts`): `chromium`, `firefox` and
+`webkit` at 1280 px; `mobile-chromium` (Pixel 7 at 390 × 844) and
+`mobile-webkit` (iPhone 13), which run only the accessibility and touch files;
+`edge` (Microsoft Edge) only in the nightly run (`NEXGILE_E2E_EDGE=1`). Firefox
+has no mobile mode in Playwright: its narrow checks set 390 px with
+`page.setViewportSize`.
+
+Screens scanned, each a line of the attached `accessibility-report.txt`:
+
+- signed out: sign-in, sign-up, an invitation (signed out and as the invited
+  person), welcome, new organisation, and the unsupported-browser page (its
+  details open too);
+- the shell: every account tab, the inbox empty and with items, the
+  notification menu open, the Agents home with no workspace, the not-found page,
+  and `/unsubscribe` from an email's link, before and after confirming;
+- every organisation settings page, the Secrets page's add dialog (with a
+  message) and replace dialog (asking first), and a workspace's Secrets tab;
+- the Agents and a workspace: New workspace with the installation's
+  repositories, the start-up view at the trust step, the project page, a new
+  chat and a chat with a reply, the search and command palettes, the project
+  chat with a thread card, the thread pane, Review changes, every Settings page
+  the web shows and an AI connection's form, a creation in a tab of its own,
+  the Agents home with the workspace, its delete dialog, and the waking overlay.
+
+Keyboard journey (the three desktop browsers): the first Tab reaches "Skip to
+main content", shown while focused, and Enter moves into `main`; New workspace
+with Tab, type-ahead, Space and Enter, then the trust step; New Chat with
+Alt+N (the web's key: Ctrl+N belongs to the browser), Enter sends and the reply
+arrives; the search palette (Ctrl/Cmd+K, arrows) and Settings (Ctrl/Cmd+,) keep
+Tab inside and close with Escape; an invalid form sends the focus to its first
+invalid field.
+
+Conventions for web pages, on top of the desktop's above:
+
+- **No fixed waits.** `scanAccessibility` waits for the page's finite
+  animations to end (`document.getAnimations()`), not for a time.
+- **A modal surface is scanned on its own.** An open menu or popover makes the
+  rest of the page inert, so the scan names it (`{ include: '[data-notification-menu]' }`).
+- **No literal UI text** under `apps/web/src`: the `no-literal-ui-text` lint
+  rule flags JSX text and literal `aria-label`, `title`, `placeholder`, `alt`
+  and `label` values. Dates, numbers and money come from `apps/web/src/format.ts`.
+- **Text fields are 16 px below 768 px**, so phones do not zoom into them, and
+  every target is at least 24 × 24 px.
+
+Screen readers, real phones, the shortcut table, text spacing and contrast in
+custom themes are checked by hand before each release (the checklist in
+`docs/cloud/supported-browsers.md`).
+
+### Bundle budgets (`bun run perf:bundle:web`)
+
+`bun run web:build` writes `apps/web/dist/bundle-report.json` (WEB-01);
+`scripts/check-web-bundle-budgets.ts` reads it against `bundle` in
+`apps/web/quality/budgets.json` and prints a table (`--json` for a machine).
+The Web end-to-end workflow runs both before its browser tests, so a pull
+request over a budget fails with the table.
+
+| Budget | Value | Measured (Dec 2026) |
+|---|---|---|
+| Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~183 KB |
+| Locale chunk (FND-08's English strings), gzip, on its own line | 230 KB | ~200 KB |
+| Shell initial CSS | 300 KB | ~101 KB |
+| Workspace page: the shell plus the lazy `@/App` group, gzip | 2,800 KB | ~2,074 KB |
+
+The locale chunk's budget was proposed at 160 KB and raised to 230 KB in
+WEB-12: the chunk is the whole of `packages/shared/src/i18n/locales/en.json`
+(about 11,800 strings, the desktop's and the web's in one file), which already
+came to 197 to 200 KB gzip. Splitting it by surface is a change to FND-08's loading,
+not to the web shell; until then the budget keeps about 15% room above the
+measured size, so a large addition still fails.
+
+### Runtime budgets (`apps/web/e2e/performance.e2e.ts`, Chromium)
+
+| Budget | Value |
+|---|---|
+| Sign-in page, navigation start to the Continue button on screen | 3,000 ms |
+| A running workspace's page, navigation start to a project chat box that takes text | 10,000 ms (the desktop's warm start to a ready composer) |
+| Keystroke to paint in a chat composer, 95th percentile | 50 ms |
+
+Each page time is the median of three loads after one warm-up load (CI runs
+the stack's development server, whose first load compiles modules). The test
+attaches `performance.json` and logs each number.
+
 ## Changing a budget
 
 1. Find out why the number moved. Run `bun run perf:bundle` or
    `bun run test:e2e performance.e2e.ts` on `main` and on your branch, and
-   compare them.
+   compare them. For the web app: `bun run web:build && bun run perf:bundle:web`,
+   or `bun run test:e2e:web -- performance.e2e.ts --project=chromium`; its
+   numbers are in `apps/web/quality/budgets.json`.
 2. Prefer fixing the cause. For example, move a large dependency behind
    `React.lazy` or a dynamic `import()`, or add a `lazyOnly` marker so it
    can't come back.

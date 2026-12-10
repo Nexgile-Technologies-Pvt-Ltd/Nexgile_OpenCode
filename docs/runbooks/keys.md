@@ -27,6 +27,13 @@ chat or a shell history either (use a file that only you can read, then delete i
 
 ## Rotating the master key
 
+With a KMS key provider (`aws-kms`, `gcp-kms`, `azure-key-vault`, `oci-vault`; PLT-20), the key service's own
+automatic rotation needs nothing from you. To move to another KMS key (the permissions on the old one may be
+compromised, or the key must be destroyed), follow
+[Changing the KMS key](../cloud/secrets-and-keys.md#changing-the-kms-key): the same steps as below with
+`PLATFORM_KMS_KEY_ID` and `PLATFORM_KMS_KEY_IDS_PREVIOUS`, and `rotate-master` without `--new-key-file`. The steps
+below are for the `local` provider.
+
 Every step can be undone until step 5. Do it in a quiet hour and tell the on-call channel when you start and end.
 
 1. **Make the new key** in the secret manager: `openssl rand -base64 32`. Keep the old one.
@@ -49,7 +56,10 @@ Every step can be undone until step 5. Do it in a quiet hour and tell the on-cal
 
 Start [security-incident.md](security-incident.md) (SEV2 at least) at the same time; this runbook is its key part.
 
-- **The master key:** rotate it (all the steps above, without waiting for a quiet hour). If the database may have
+- **The master key:** rotate it (all the steps above, without waiting for a quiet hour). With a KMS provider the key
+  material cannot leave the key service: what can leak is the permission to use it, so first remove the grant from
+  every identity but platform-api's, check the key service's audit log (CloudTrail, Cloud Audit Logs, Key Vault
+  diagnostics, OCI Audit) for calls you do not expect, then change to a new key. If the database may have
   leaked too, also rotate every organisation's data key, because whoever has both can unwrap the old ones:
   `bun scripts/keys.ts rotate-org --org <id>` for each id of `select id from organizations`.
 - **A signing key:** `bun scripts/keys.ts rotate-signing --immediate`. The new key signs at once and the old ones leave

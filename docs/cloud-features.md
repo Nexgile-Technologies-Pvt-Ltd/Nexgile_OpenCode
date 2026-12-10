@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-896 channels.
+915 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 715 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 127 | |
+| Not offered | 146 | |
 
 ### Planned, by issue
 
@@ -1364,13 +1364,13 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a GitLab connection shows its merge request, read with GitLab's API (RUN-19). |
 | `prWatch:unsubscribe` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:refresh` | Served by runner | viewer and up | As on the desktop. |
-| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. |
-| `prWatch:bind` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a GitLab merge request: its details are on the thread's card (RUN-19). |
+| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A GitLab merge request is refused: it is watched from its branch only (RUN-19). |
 | `prWatch:unbind` | Served by runner | editor and up | As on the desktop. |
-| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a GitLab merge request: Merge when ready on the thread's card merges it (RUN-19). |
 | `prWatch:setAutoFix` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
@@ -1905,6 +1905,52 @@ Planned:
 | `account:cancelSignIn` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:signOut` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:checkLicense` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
+
+### cloudSpecs
+
+7 channels: 0 work, 7 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `cloudSpecs:getStatus` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:cancelSignIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signOut` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signOutAccount` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:setAddress` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:changed` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+
+### cloudAccount
+
+4 channels: 0 work, 4 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `cloudAccount:listWorkspaces` | The desktop app's list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself. |
+| `cloudAccount:signIn` | The desktop app's own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in. |
+| `cloudAccount:addWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |
+| `cloudAccount:getGatewayToken` | The desktop app's token for its connection to a cloud workspace (HND-05); the web app connects with its session. |
+
+### workItems
+
+8 channels: 0 work, 8 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `workItems:list` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:get` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:setStatus` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:startThread` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:startSpecTask` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:localTargets` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:retry` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:changed` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
 
 ### cloudWorkspace
 

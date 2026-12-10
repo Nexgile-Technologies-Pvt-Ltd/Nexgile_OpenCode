@@ -10,6 +10,7 @@
 
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { getTextCompletionOptions } from '../agent/options.ts';
+import { getAgentKeyBroker, KeyBrokerRefusal, proxyOneOffClaudeEnv } from '../agent/key-broker.ts';
 import { debug } from '../utils/debug.ts';
 
 export interface LlmValidationConfig {
@@ -28,6 +29,11 @@ export interface LlmValidationConfig {
    * Microsoft Foundry or Vertex AI; the Anthropic key, token and base URL are then cleared.
    */
   routeEnv?: Record<string, string>;
+  /**
+   * The connection whose key this is. In the cloud runner (RUN-20) the CLI gets the key proxy and a
+   * token for it instead of the key, so a check without one is refused there.
+   */
+  connectionSlug?: string;
 }
 
 export interface LlmValidationResult {
@@ -72,6 +78,20 @@ export async function validateAnthropicConnection(
     }
   }
 
+  // In the cloud runner the key stays in the runner: the CLI gets a token for the key proxy (RUN-20)
+  let releaseKeyGrant = () => {};
+  if (getAgentKeyBroker()) {
+    if (!config.connectionSlug) {
+      return { success: false, error: 'The cloud checks a connection only through its key proxy, which needs the saved connection.' };
+    }
+    try {
+      releaseKeyGrant = await proxyOneOffClaudeEnv(connectionEnv, 'connection-check', config.connectionSlug);
+    } catch (error) {
+      if (error instanceof KeyBrokerRefusal) return { success: false, error: error.message };
+      throw error;
+    }
+  }
+
   const abortController = new AbortController();
 
   try {
@@ -106,6 +126,8 @@ export async function validateAnthropicConnection(
     const msg = error instanceof Error ? error.message : String(error);
     debug('[llm-validation] Validation failed:', msg);
     return { success: false, error: parseValidationError(msg) };
+  } finally {
+    releaseKeyGrant();
   }
 }
 

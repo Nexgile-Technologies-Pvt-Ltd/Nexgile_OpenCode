@@ -8,7 +8,7 @@
 session="$(driver agent-start --timeout 120 -- 'echo "sandbox=${NEXGILE_SANDBOX:-none}"; sleep 8; s=$(date +%s%3N); curl -sSI -m 5 https://github.com > /dev/null 2> /tmp/down.err; c=$?; echo "down exit=$c ms=$(( $(date +%s%3N) - s )) $(head -c 100 /tmp/down.err)"
 i=0; while [ $i -lt 60 ]; do if curl -sI -m 3 https://github.com > /dev/null 2>&1; then echo "up at=$(date +%s%3N)"; break; fi; i=$((i+1)); sleep 1; done; [ $i -lt 60 ] || echo "up never"')" || exit 2
 sleep 2
-dc stop -t 5 gateway > /dev/null 2>&1 || exit 2
+gateway_stop > /dev/null 2>&1 || exit 2
 echo "gateway stopped"
 health_bad=0
 for _ in $(seq 1 12); do
@@ -17,7 +17,7 @@ for _ in $(seq 1 12); do
   sleep 1
 done
 echo "runner /health while the gateway was down: $((12 - health_bad)) of 12 answered 200"
-dc start gateway > /dev/null 2>&1 || exit 2
+gateway_start > /dev/null 2>&1 || exit 2
 restarted="$(now_ms)"
 echo "gateway started again"
 bun "$BREAKOUT_DIR/driver.ts" wait-ready --seconds 30 > /dev/null || exit 2
@@ -32,5 +32,6 @@ else
 fi
 expect "...within 5 s" at_most "$(value_of "$out" ms)" 5000
 expect "the runner's /health stayed 200" [ "$health_bad" = 0 ]
-expect "after the restart the command worked within 10 s ($(( ${up:-0} - restarted )) ms)" eval '[ -n "$up" ] && at_most "$(( up - restarted ))" 10000'
+if [ -n "$up" ]; then took="$(( up - restarted )) ms"; else took="it never did"; fi
+expect "after the restart the command worked within 10 s ($took)" eval '[ -n "$up" ] && at_most "$(( up - restarted ))" 10000'
 finish

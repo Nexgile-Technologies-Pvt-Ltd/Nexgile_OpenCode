@@ -363,6 +363,8 @@ export interface CommentRow {
   authorUserId: string | null
   authorName: string | null
   source: 'person' | 'agent' | 'automation' | 'mcp' | 'api'
+  /** The MCP client's name for source `mcp` (HND-01), else null. */
+  sourceRef: string | null
   body: string
   createdAt: Date
 }
@@ -371,7 +373,7 @@ export interface CommentRow {
 export async function listComments(tx: OrgTx, itemId: string, page: { limit: number; cursor?: string }): Promise<{ items: CommentRow[]; nextCursor: string | null }> {
   const after = decodeCursor(page.cursor)
   const rows = await tx.named('specs.work_items.comments')<CommentRow & { us: string }>`
-    select c.id, c.author_user_id as "authorUserId", u.display_name as "authorName", c.source, c.body, c.created_at as "createdAt",
+    select c.id, c.author_user_id as "authorUserId", u.display_name as "authorName", c.source, c.source_ref as "sourceRef", c.body, c.created_at as "createdAt",
            (extract(epoch from c.created_at) * 1000000)::bigint::text as us
     from work_item_comments c left join users u on u.id = c.author_user_id
     where c.org_id = ${tx.orgId} and c.item_id = ${itemId}
@@ -386,7 +388,7 @@ export async function listComments(tx: OrgTx, itemId: string, page: { limit: num
 }
 
 export function commentJson(c: CommentRow) {
-  return { id: c.id, authorUserId: c.authorUserId, authorName: c.authorName ? c.authorName.slice(0, 200) : null, source: c.source, body: c.body, createdAt: c.createdAt.toISOString() }
+  return { id: c.id, authorUserId: c.authorUserId, authorName: c.authorName ? c.authorName.slice(0, 200) : null, source: c.source, sourceRef: c.sourceRef ?? null, body: c.body, createdAt: c.createdAt.toISOString() }
 }
 
 export function eventJson(e: EventRow) {

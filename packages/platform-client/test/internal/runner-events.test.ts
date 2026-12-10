@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
+  AI_CONNECTION_ERROR_WARNING,
   RUNNER_EVENT_DATA_MAX_BYTES,
   RUNNER_EVENT_TYPES,
   RunnerEventsBody,
@@ -162,6 +163,16 @@ describe('RUNNER_EVENT_TYPES', () => {
     expect(runnerEventRejection(event('task.finished', { taskId: 't', outcome: 'maybe' }))).toBe('invalid_data')
     expect(runnerEventRejection(event('runner.warning', {}))).toBe('invalid_data')
     expect(runnerEventRejection(event('session.turn_finished', { model: '' }))).toBe('invalid_data')
+  })
+
+  test("WEB-17's warning about a shared AI connection: its org- slug, a known error code and the settings version; never text", () => {
+    const warning = { code: AI_CONNECTION_ERROR_WARNING, connectionSlug: 'org-acme-openai', errorCode: 'invalid_api_key', settingsVersion: 4 }
+    expect(runnerEventRejection(event('runner.warning', warning))).toBeNull()
+    expect(runnerEventRejection(event('runner.warning', { ...warning, connectionSlug: 'acme-openai' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', { ...warning, connectionSlug: 'org-Acme' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', { ...warning, errorCode: 'image_too_large' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', { ...warning, settingsVersion: -1 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', { ...warning, message: '401 Incorrect API key' }))).toBe('invalid_data')
   })
 
   test('usage.ai_tokens needs every count, never a negative one, and a finite cost', () => {

@@ -309,6 +309,16 @@ export const FLAGS = [
     created: CREATED,
     enforcedIn: "PLT-12's sender (checks isEnabled when it lands)",
   },
+  {
+    key: 'cloud.desktop_workspaces',
+    description:
+      'Cloud workspaces opened from the desktop app (HND-05): while off, a token upgrade of the runner gateway answers 403 feature_disabled and open token connections close with 4102 within 30 seconds. Connections of the web app (session cookie) are untouched.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-09',
+    enforcedIn: 'modules/gateway/index.ts (the token upgrade, and a 10 s check of open token connections)',
+  },
 ] as const satisfies readonly FlagDefinition[]
 
 export type { FlagKey }

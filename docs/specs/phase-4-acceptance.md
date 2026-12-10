@@ -113,21 +113,48 @@ main suite runs `@phase4` too, and the journey skips there (no runner containers
 
 ## On staging
 
-OPS-03 is to run `@phase4` against staging after each staging deploy, with a failure blocking promotion. That run waits
-for OPS-03's staging deploy and the staging test people (`NEXGILE_STAGING_TEST_USERS`), which the repository owner
-arranges; until both exist the journey skips against staging (`E2E_STORAGE_STATE_DIR` set), saying so. On staging the
-development sign-in does not run, so the staging run is to use:
+OPS-03 is to run `@phase4` against staging after each staging deploy, with a failure blocking promotion. On staging
+the development sign-in does not run, so with `E2E_STORAGE_STATE_DIR` set the journey takes its staging path
+(`apps/web/e2e/specs/support/phase4-staging.ts`):
 
 - **People:** OPS-03's `scripts/deploy/staging-sign-in.ts` writes storage state for the entries `specs-asha`,
   `specs-ben`, `specs-chen` and `specs-vik` of the `staging` environment's `NEXGILE_STAGING_TEST_USERS` into
-  `E2E_STORAGE_STATE_DIR`; `E2E_PHASE4_PEOPLE` (`{ "asha": "<email>", "ben": …, "chen": …, "vik": … }`, no passwords)
-  gives the journey their emails.
-- **Model:** OPS-08's staging fake model with the script `infra/load/fake-llm/scripts/phase4.json` (model id
-  `fake-phase4`, an "OpenAI Compatible" connection): the same four steps as the local scripted model. RUN-09 must list
+  `E2E_STORAGE_STATE_DIR`; `E2E_PHASE4_PEOPLE` (`{ "asha": "<email>", "ben": …, "chen": …, "vik": …, "outsider": … }`,
+  no passwords) gives the journey their emails. `outsider`, a person in none of the journey's organisations, is
+  optional: without it step 11's 404 for an outsider is checked on the local stack only, and the step log says so.
+  The journey refuses a value that is not JSON, misses one of the four, names one person twice, has a key it does not
+  know or an email that cannot name a storage state file, without printing the value.
+- **Model:** OPS-08's staging fake model with the script `infra/load/fake-llm/scripts/phase4.json`, as an "OpenAI
+  Compatible" connection: `E2E_PHASE4_MODEL_URL` is its base URL as the runner reaches it, `E2E_PHASE4_MODEL_ID` its
+  model id (default `fake-phase4`). It runs the same four steps as the local scripted model, but cannot read the task,
+  so its pull request's body names `NEX-1` without the item's link; step 7 checks for the key there. RUN-09 must list
   the journey's organisations (`e2e-…`) as allowed to reach it.
-- **GitHub:** staging's test installation and repository; the merge goes through that installation's REST API instead
-  of the fake's `/_dev/` route.
+- **"Acme Dev"** is the local stack's seed, so the closing check of its counts runs on the local stack only.
+- **GitHub:** connecting staging's test installation and merging through its REST API need the test GitHub App and
+  repository, which wait on the owner (issue #580, section B). Until they exist the journey skips on staging itself
+  (a web address that is not this machine), saying so; local staging (below) uses the fake GitHub.
 - **Clean-up:** the organisation is left for OPS-03's daily clean-up of `E2E ` organisations older than 24 hours.
+
+### Local staging
+
+Until OPS-03's staging and its test people exist (issue #580, sections A and D), the staging path runs against the
+local stack standing in for staging: provider runners, the built web app (`--web=dist`) and the fake GitHub.
+`apps/web/e2e/specs/support/local-staging.ts` seeds the four people (`specs-asha@specs.test` …, and
+`specs-outsider@specs.test`) by signing each in through the development provider's page as a new person, writes their
+storage states the way `staging-sign-in.ts` is to (`<folder>/specs-asha.json` …, mode 0600, the web origin's cookies
+only), serves OPS-08's fake model with `phase4.json` behind the stack's model front (the address runner containers
+may reach), and writes the variables to `<folder>/phase4.env`. It keeps the model running until it is stopped.
+
+```bash
+bun run runner:image
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --web=dist --detach
+NEXGILE_DEV_RUNNERS=provider bun apps/web/e2e/specs/support/local-staging.ts --out /tmp/phase4-staging &
+set -a; . /tmp/phase4-staging/phase4.env; set +a
+NEXGILE_DEV_RUNNERS=provider bun run test:e2e:web -- --project=chromium --grep @phase4
+kill %1    # takes the fake model off the front
+```
+
+The journey's organisations are kept, as on staging; `bun run cloud:reset --yes` clears them.
 
 ## Results
 
@@ -137,6 +164,10 @@ development sign-in does not run, so the staging run is to use:
 | 2026-12-03 21:15 UTC | the same, next run | pass, 14 of 14 steps | 11 ms | 141 s |
 | 2026-12-03 21:18 UTC | the same, next run | pass, 14 of 14 steps | 13 ms | 142 s |
 | 2026-12-03 21:21 UTC | the same, `E2E_PHASE4_BUDGET_SCALE=0.01` | fails at step 2: "step 2 (SPC-02, SPC-03, SPC-15): typingP95Ms 18 ms is over its budget of 5 ms" | 18 ms | stopped at step 2 |
+| 2026-12-10 00:00 UTC | local staging (above): the staging path with `specs-asha`, `specs-ben`, `specs-chen`, `specs-vik` and `specs-outsider` from their storage states, OPS-08's model with `phase4.json`, the built web app | pass, 14 of 14 steps | 8 ms | 97 s |
+| 2026-12-10 00:02 UTC | the same, next run | pass, 14 of 14 steps | 10 ms | 95 s |
+| 2026-12-10 00:04 UTC | the same, next run | pass, 14 of 14 steps | 18 ms | 100 s |
+| 2026-12-10 00:06 UTC | local stack, provider runners, the built web app (no `E2E_STORAGE_STATE_DIR`) | pass, 14 of 14 steps | 11 ms | 93 s |
 
 In the three passing runs the other budgets measured: the lock 420 to 542 ms and Chen read-only 484 to 592 ms (2 s),
 In progress on all four pages 1.7 to 2.8 s after the run moved it (10 s), the MCP change on Asha's list 868 to 889 ms
@@ -149,8 +180,16 @@ stalled the job worker (SPC-10, SPC-12, HND-02); an assignment notice was droppe
 item of the same key in another organisation within five minutes (SPC-10); and going offline could leave the editor
 saying "Saved" until the socket's closing handshake ended (SPC-03).
 
-The staging run waits for OPS-03's staging deploy and the staging test people (`NEXGILE_STAGING_TEST_USERS`); its link
-goes here once it has passed.
+In the four 2026-12-10 runs the lock took 285 to 405 ms and Chen read-only 300 to 440 ms (2 s), In progress 409 to
+656 ms (10 s), the MCP change on Asha's list 821 to 926 ms (5 s), Editing again 418 to 443 ms (2 s) and the offline
+sentence 807 to 1300 ms (5 s). The first local staging runs found three more bugs, fixed in SPC-18's commit: the
+mention typed `@spe`, which every `specs-` person matches, so the journey now types the shortest prefix only Ben has;
+the built web app's server (`web:serve`, WEB-10) closed an event stream after 10 quiet seconds, because Bun's default
+idle timeout applied (now 255 s, the most Bun allows); and OPS-08's fake model answered Auto mode's reviewer with prose,
+so the cloud run's first command waited for a person (it now allows at once).
+
+The run on staging itself waits for OPS-03's staging deploy, the staging test people and the test GitHub App, which
+moved to #580 (A, B and D); local staging stands in for it until then, and its link goes here once it has passed.
 
 ## The desktop check
 
@@ -158,7 +197,15 @@ By hand, once per phase: in the desktop app add a source of type MCP, transport 
 OAuth; sign in as Chen in the browser; in a chat with that source ask for "my work items": `NEX-2` is listed. The
 result is on issue #504.
 
-Last done 2026-12-03 against the local stack, with the desktop app built from SPC-18's tree under Xvfb and Playwright
+Last done 2026-12-10 against local staging, as `specs-chen@specs.test`, with the desktop app built from SPC-18's tree
+under Xvfb and Playwright in place of hands: **Settings > Account > Nexgile Cloud > Sign in** (which makes the source
+`nexgile-specs`, MCP over http to `<cloud>/mcp`, OAuth) with Chen's browser a page signed in as Chen; the consent page
+said "Signed in as specs-chen@specs.test", the source was connected, **Work items** listed `NEX-2` (once per journey
+organisation), and with **Nexgile Specs** turned on in the chat's Sources a DeepSeek (`deepseek-chat`) chat asked "What
+are my work items?" called `list_work_items` and answered with `NEX-2` only. Its `get_work_item` on the key, which five
+organisations share, came back as an MCP SDK schema error rather than `ambiguous_item` (reported on HND-01, #386).
+
+Before that, 2026-12-03 against the local stack, with the desktop app built from SPC-18's tree under Xvfb and Playwright
 in place of hands (the source written as its `config.json`, **Sign in to Nexgile Cloud** pressed on the MCP Servers
 page, Chen's browser a page signed in as Chen): the consent page said "Signed in as member@acme.test", **Allow** brought
 the source to Connected with 10 tools, and a DeepSeek (`deepseek-chat`) chat asked "What are my work items?" called

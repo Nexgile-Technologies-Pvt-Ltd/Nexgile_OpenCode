@@ -1,0 +1,23 @@
+# Alerts as code for token connections of the runner gateway (HND-05: the desktop app opening cloud workspaces with an
+# OAuth token; docs/cloud/runner-gateway.md, "Token connections"). Prometheus rule format, as slo-api.yaml; checked by
+# scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and
+# infra/observability/alerts/tests/gateway-token.test.yaml.
+#
+# platform-api's counter (apps/platform-api/src/modules/gateway/metrics.ts), exported at 0 for every reason from the
+# start so `increase()` sees an instance's first:
+# - `gateway_token_handshake_failures_total{reason}`: token handshakes the gateway refused: `timeout` (no handshake
+#   within 5 s, closed 4104), `invalid_token`, `wrong_resource` (a token of `/mcp` or `/api`), `missing_scope`
+#   (closed 4106) and `disabled` (the kill switch `cloud.desktop_workspaces` is off).
+# Timeouts are left out: a desktop that loses its network between the upgrade and its handshake is ordinary.
+
+groups:
+  - name: gateway-token
+    rules:
+      - alert: GatewayTokenHandshakeFailuresHigh
+        expr: sum(increase(gateway_token_handshake_failures_total{job="nexgile-platform-api",reason!="timeout"}[10m])) > 50
+        labels: { severity: ticket, owner: HND-05, service: nexgile-platform-api }
+        annotations:
+          title: Many refused token handshakes at the runner gateway
+          summary: More than 50 token handshakes (the desktop app opening cloud workspaces) were refused within 10 minutes.
+          description: 'Split gateway_token_handshake_failures_total by reason. invalid_token or wrong_resource from one address is someone trying tokens; from many desktops at once it is a desktop release or the OAuth server (oauth_verify_total). disabled counts while cloud.desktop_workspaces is off on purpose.'
+          runbook_url: docs/runbooks/gateway-token.md#handshakes-refused

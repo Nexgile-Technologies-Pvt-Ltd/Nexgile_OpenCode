@@ -299,7 +299,11 @@ export const WAITING_SUITES: ReadonlyArray<{ id: string; title: string; waitsOn:
     waitsOn: "platform-api on this cloud (api-service's folder, #416) and the suite's conformance target (OPS-12 M3)",
   },
   { id: 'store', title: "PLT-19's store contract", waitsOn: "PLT-19's object store driver for this cloud" },
-  { id: 'keys', title: "PLT-20's key contract", waitsOn: 'PLT-20' },
+  {
+    id: 'keys',
+    title: "PLT-20's key contract (apps/platform-api/src/modules/keys/provider-contract.ts)",
+    waitsOn: "the run's cloud account (#580 D) and a grant for the CI identity on the run's workspace-secrets key; PLT-20's providers pass it on LocalStack and the stand-ins",
+  },
 ]
 
 type Outputs = Record<string, { value?: unknown } | undefined>
@@ -476,6 +480,15 @@ async function prepare(cloud: Cloud, deps: Deps): Promise<number> {
 
 async function login(cloud: Cloud, deps: Deps): Promise<number> {
   const env = deps.env
+  // The clean-up job logs in first, with no prepare before it: the login checks what it reads itself, so an account
+  // not set up yet names each missing variable instead of writing GCP credentials from empty values or asking Entra
+  // for a tenant called "v2.0".
+  const own = new Set(VARIABLES[cloud].map((v) => v.name))
+  const problems = checkVariables(cloud, env).filter((p) => own.has(p.slice(0, p.indexOf(' '))))
+  if (problems.length) {
+    for (const p of problems) fail(deps, `${p} (docs/cloud/infrastructure.md, "Conformance runs")`, '')
+    return 1
+  }
   const dir = join(workDir(env), 'credentials')
   if (cloud === 'gcp') {
     mask(deps, env.ACTIONS_ID_TOKEN_REQUEST_TOKEN ?? '')
@@ -496,8 +509,6 @@ async function login(cloud: Cloud, deps: Deps): Promise<number> {
     deps.print('Azure: OpenTofu uses the OIDC token; az is logged in with it.')
     return 0
   }
-  const secret = checkVariables('oci', env).filter((p) => p.startsWith('NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET '))
-  if (secret.length) return fail(deps, `${secret[0]} (an Actions secret of the conformance environment)`, '')
   mask(deps, value(env, 'NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET'))
   const jwt = await githubToken(value(env, 'NEXGILE_CONFORMANCE_OCI_DOMAIN_URL').replace(/:443$/, ''), env, deps.fetch)
   mask(deps, jwt)

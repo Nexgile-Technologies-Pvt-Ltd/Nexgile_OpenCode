@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { startFakeLlmServer, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { readCredentialKeyId } from '../secret-protector.ts'
+import { keyForms } from './helpers/key-forms.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
@@ -49,26 +50,6 @@ function walk(dir: string, out: string[] = []): string[] {
   return out
 }
 
-/** The forms a key could be kept in: as written, base64 (both alphabets, three alignments), hex, UTF-16LE. */
-export function keyForms(key: string): Array<{ form: string; bytes: Buffer }> {
-  const forms: Array<{ form: string; bytes: Buffer }> = [
-    { form: 'as written', bytes: Buffer.from(key, 'utf8') },
-    { form: 'hex', bytes: Buffer.from(Buffer.from(key, 'utf8').toString('hex')) },
-    { form: 'UTF-16LE', bytes: Buffer.from(key, 'utf16le') },
-  ]
-  for (let shift = 0; shift < 3; shift++) {
-    const shifted = Buffer.concat([Buffer.alloc(shift, 0x20), Buffer.from(key, 'utf8')])
-    // The characters that depend only on the key's own bytes: drop the first group's leading ones and the tail
-    const skip = shift === 0 ? 0 : 4
-    for (const encoding of ['base64', 'base64url'] as const) {
-      const text = shifted.toString(encoding).replace(/=+$/, '')
-      const core = text.slice(skip, text.length - 4)
-      forms.push({ form: `${encoding} (+${shift})`, bytes: Buffer.from(core) })
-    }
-  }
-  return forms
-}
-
 /** Each file under `root` holding a form of `key`: `<path>: <form>`. A file gone since the listing is skipped. */
 function filesHolding(root: string, key: string): string[] {
   const forms = keyForms(key)
@@ -88,7 +69,7 @@ function filesHolding(root: string, key: string): string[] {
 
 describe('keyForms', () => {
   it('finds a key inside a longer base64 text at any alignment, and as hex', () => {
-    const key = 'sk-0123456789abcdefXYZ'
+    const key = 'sk-0123456789abcdefXYZ' // gitleaks:allow: a test value, not a secret (OPS-05)
     for (const prefix of ['', 'a', 'ab', 'abc']) {
       const stored = Buffer.from(Buffer.from(`{"apiKey":"${prefix}${key}"}`).toString('base64'))
       expect(keyForms(key).some(f => stored.includes(f.bytes)), prefix).toBe(true)
@@ -183,7 +164,7 @@ describe.skipIf(!platformModeRunnable)('a key saved through the form\'s RPC is e
 
   it('a removed connection\'s key is gone from the store, and still in no file', async () => {
     expect(await conn!.invoke<unknown>('LLM_Connection:delete', 'anthropic-web06')).toMatchObject({ success: true })
-    expect(await conn!.invoke<string | null>('LLM_Connection:getApiKey', 'anthropic-web06')).toBeNull()
+    expect(await conn!.invoke<string | null>('LLM_Connection:getApiKey', 'anthropic-web06')).toBeNull() // gitleaks:allow: a test value, not a secret (OPS-05)
     expect((await conn!.invoke<Array<{ slug: string }>>('LLM_Connection:list')).map(c => c.slug)).not.toContain('anthropic-web06')
     expect(filesHolding(dirs.root, ANTHROPIC_KEY)).toEqual([])
     expect(await conn!.invoke<string | null>('LLM_Connection:getApiKey', 'pi-api-key')).toEndWith(OPENAI_COMPATIBLE_KEY.slice(-4))

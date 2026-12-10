@@ -467,6 +467,7 @@ const McpSourceConfigSchema = z.object({
   url: z.string().url().optional(),
   authType: z.enum(['oauth', 'bearer', 'none']).optional(),
   clientId: z.string().optional(),
+  oauthClientId: z.string().min(1).max(200).optional(),
   oauthRelay: z.boolean().optional(),
   scopes: z.array(z.string()).optional(),
   // Stdio fields
@@ -499,6 +500,7 @@ const ApiOAuthConfigSchema = z.object({
   clientSecret: z.string().optional(),
   scopes: z.array(z.string()).optional(),
   audience: z.string().optional(),
+  revocationUrl: z.string().url().optional(),
   extraParams: z.record(z.string(), z.string()).optional(),
 });
 

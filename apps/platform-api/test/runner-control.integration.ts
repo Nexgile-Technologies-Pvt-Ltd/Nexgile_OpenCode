@@ -156,6 +156,23 @@ async function repositories(orgId: string, count = 2, fullNames?: string[]): Pro
   return { ids, names, externalIds, installationExternalId: String(15_000_000 + k) }
 }
 
+/** RUN-19: a PLT-06 GitLab connection's project as `repositories` holds it (`<project id>@<installation>`), under a subgroup. */
+async function gitlabProject(orgId: string): Promise<{ ids: string[]; names: string[] }> {
+  const inst = Bun.randomUUIDv7()
+  const now = new Date(w.clock.now)
+  const k = ++n
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+    values (${inst}, ${orgId}, 'gitlab', ${inst}, ${`rc-gl-${k}`}, 'group', 'selected', ${now}, ${now})`
+  const id = Bun.randomUUIDv7()
+  const fullName = `rc-gl-${k}/platform/api`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+    values (${id}, ${orgId}, ${inst}, 'gitlab', ${`${101 + k}@${inst}`}, ${fullName}, 'main', true,
+      ${`https://gitlab.test/${fullName}`}, ${`https://gitlab.test/${fullName}.git`}, ${now})`
+  return { ids: [id], names: [fullName] }
+}
+
 async function row(id: string): Promise<Record<string, any>> {
   const [r] = (await w.t.admin`select * from workspaces where id = ${id}`) as Array<Record<string, any>>
   return r!
@@ -1512,6 +1529,53 @@ describe('platform calls and GitHub wakes (M3)', () => {
     expect(await auditRows('workspace.started', { orgId: A(), targetId: r.id })).toHaveLength(2)
     await m3Until(() => deliveryDone(third.deliveryId), 'the third delivery')
     await m3.runners.idle()
+  })
+
+  test("RUN-19: watch a GitLab merge request (a subgroup project), stop, PLT-06's Merge Request Hook for its iid wakes it (gitlab_event); another iid does not", async () => {
+    const project = await gitlabProject(A())
+    const [repo] = project.names
+    const r = await m3Running(A(), { ...project, externalIds: [], installationExternalId: '' })
+    expect((await rc('POST', 'heartbeat', r.session, heartbeatBody({ watchedPullRequests: [{ repo: repo!, number: 12 }] }), { via: m3.app })).status).toBe(200)
+    expect((await watchRows(r.id)).map(({ xmin: _x, ...rest }) => rest)).toEqual([{ kind: 'pull_request', repo: repo!, number: 12, event: null }])
+    await m3Stop(r.id)
+    // As PLT-06's gitlab.webhook job publishes a merge request of the connection's project
+    const hook = (iid: number) => {
+      const deliveryId = Bun.randomUUIDv7()
+      return {
+        deliveryId,
+        publish: () => w.deps.git.bus.publish({
+          provider: 'gitlab', orgId: A(), repositoryId: project.ids[0]!, event: 'Merge Request Hook', action: 'update', deliveryId,
+          // The global id is not the iid the thread watches
+          payload: { object_kind: 'merge_request', project: { id: 101 }, object_attributes: { id: 90_000 + iid, iid, action: 'update' } },
+        }),
+      }
+    }
+    const woken = () => metric('runner_github_wakes_total{outcome="woken"}')
+    const wokenBefore = woken()
+
+    await hook(13).publish()
+    expect((await row(r.id)).desired_state).toBe('stopped')
+
+    const first = hook(12)
+    await first.publish()
+    await m3Until(async () => (await row(r.id)).desired_state === 'running', 'the wake', 30_000)
+    await m3.runners.idle()
+    await m3Until(async () => (await row(r.id)).state === 'running', 'the workspace runs')
+    const started = await auditRows('workspace.started', { orgId: A(), targetId: r.id })
+    expect(started).toHaveLength(1)
+    expect(started[0]).toMatchObject({ actor_type: 'webhook', actor_id: `gitlab:${first.deliveryId}` })
+    expect(started[0]!.details).toEqual({ reason: 'gitlab_event', from_state: 'stopped' })
+    expect(woken()).not.toEqual(wokenBefore)
+    expect(m3.log.entries().find((l) => l.event === 'runner_github_wake' && l.workspace_id === r.id)).toMatchObject({ provider: 'gitlab', github_event: 'Merge Request Hook', delivery_id: first.deliveryId })
+
+    // The same 5-minute limit as GitHub's
+    await m3Stop(r.id)
+    w.clock.now += 2 * 60_000
+    const second = hook(12)
+    await second.publish()
+    expect((await row(r.id)).desired_state).toBe('stopped')
+    expect(m3.log.entries().find((l) => l.event === 'runner_github_wake_limited' && l.delivery_id === second.deliveryId)).toMatchObject({ workspace_id: r.id, provider: 'gitlab' })
+    w.clock.now += 10 * 60_000
   })
 
   test('a trigger watch wakes for its event (and event.action); a repository detached from the workspace wakes nothing', async () => {

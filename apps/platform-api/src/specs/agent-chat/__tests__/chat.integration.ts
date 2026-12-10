@@ -277,6 +277,7 @@ describe('starting and reading chats', () => {
       ['GET', chatsPath(), undefined],
       ['POST', chatsPath(), {}],
       ['GET', chatPath(chatId), undefined],
+      ['GET', `${chatPath(chatId)}/events`, undefined],
       ['POST', `${chatPath(chatId)}/messages`, { text: 'hi' }],
       ['POST', `${chatPath(chatId)}/cancel`, undefined],
       ['DELETE', chatPath(chatId), undefined],

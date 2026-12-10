@@ -11,6 +11,7 @@ import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { wrapChildCommand } from '../../utils/child-command-wrapper.ts'
+import { bunStartFlags } from '../../utils/bun-start-flags.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
@@ -30,6 +31,8 @@ import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
 import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
+import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_URL_ENV, KeyBrokerRefusal, type AgentKeyGrant } from '../key-broker.ts'
+import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
 
 /**
  * Look up the bound project (if any) and return a snapshot for system-prompt injection.
@@ -155,6 +158,9 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   if (interceptorPath) {
     args.unshift('--require', interceptorPath);
   }
+  // The subprocess starts in the session's folder (a checkout an agent writes): Bun must not read its bunfig.toml
+  // (a preload would run outside the sandbox, with the session's credentials) nor its .env (RUN-21)
+  args.unshift(...bunStartFlags(nodePath));
 
   // Resolve credentials before spawning so we can derive AWS env vars
   // from the same fetch that produces piAuth (single source of truth).
@@ -175,27 +181,62 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   // Custom endpoint mode must NOT fall back to global API keys — keyless local endpoints
   // are valid, and non-local endpoints should fail explicitly instead of using unrelated creds.
   // Neither may a connection of another provider: the legacy key is an Anthropic key.
-  const piAuth = await this.getPiAuth();
+  let piAuth = await this.getPiAuth();
   const isCustomEndpointMode = !!runtime.customEndpoint;
   const mayUseLegacyKey = !runtime.piAuthProvider || runtime.piAuthProvider === 'anthropic';
-  const legacyApiKey = (!piAuth && !isCustomEndpointMode && mayUseLegacyKey) ? await this.getApiKey() : undefined;
+  let legacyApiKey = (!piAuth && !isCustomEndpointMode && mayUseLegacyKey) ? await this.getApiKey() : undefined;
   if (isCustomEndpointMode && !piAuth) {
     this.debug('Custom endpoint mode: no provider credential configured, sending empty API key');
+  }
+
+  // RUN-20: in the cloud runner the subprocess never holds the provider key. It gets a token for this session and the
+  // runner's key proxy address; its network interceptor sends the provider's requests there, and the proxy puts the
+  // key in place of the token. A credential the proxy cannot stand in for (a sign-in, AWS or Google credentials that
+  // sign each request) is refused before anything starts.
+  let keyGrant: AgentKeyGrant | null;
+  try {
+    keyGrant = await grantProviderKey.call(this, {
+      sessionId,
+      piProvider: runtime.piAuthProvider,
+      baseUrl: runtime.baseUrl,
+      hasCredential: !!piAuth || !!legacyApiKey,
+      interceptor: !!interceptorPath,
+    });
+  } catch (error) {
+    this.subprocessReadyReject?.(error instanceof Error ? error : new Error(String(error)));
+    throw error;
+  }
+  if (keyGrant) {
+    if (piAuth?.credential.type === 'api_key') piAuth = { ...piAuth, credential: { type: 'api_key', key: keyGrant.token } };
+    if (legacyApiKey) legacyApiKey = keyGrant.token;
   }
 
   // Derive AWS env vars from the piAuth credential (single fetch, no race).
   const awsEnv = this.buildAwsEnv(piAuth, runtime);
   const providerEnv = await this.buildProviderEnv(runtime);
+  const env = buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir });
+  if (keyGrant) Object.assign(env, keyProxyEnv(env, keyGrant));
 
   // Spawn the subprocess (through the cloud runner's process limits for the agent when it set them, RUN-09 and RUN-16)
   const launch = wrapChildCommand(nodePath, args, 'agent');
-  const child = spawn(launch.command, launch.args, {
-    cwd,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    env: buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir }),
-  });
+  let child: ReturnType<typeof spawn>;
+  try {
+    child = spawn(launch.command, launch.args, {
+      cwd,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env,
+    });
+  } catch (error) {
+    keyGrant?.revoke();
+    throw error;
+  }
 
   this.subprocess = child;
+  // The token dies with the process
+  if (keyGrant) {
+    child.once('exit', () => keyGrant.revoke());
+    child.once('error', () => keyGrant.revoke());
+  }
 
   // Set up readline for JSONL parsing from stdout
   this.readline = createInterface({
@@ -396,4 +437,48 @@ export function syncProxyTools(this: PiAgent): void {
   this.send({ type: 'register_tools', tools, disabledTools });
   this.sentProxyTools = json;
   this.debug(`Sent ${tools.length} proxy tools to the subprocess`);
+}
+
+/**
+ * RUN-20: the key proxy grant for this subprocess, or null without a broker (the desktop) or without a credential to
+ * keep out (a keyless endpoint). Throws `KeyBrokerRefusal` when the connection cannot be used that way.
+ */
+async function grantProviderKey(this: PiAgent, opts: {
+  sessionId: string;
+  piProvider?: string;
+  baseUrl?: string;
+  hasCredential: boolean;
+  interceptor: boolean;
+}): Promise<AgentKeyGrant | null> {
+  const broker = getAgentKeyBroker();
+  if (!broker || !opts.hasCredential) return null;
+  const slug = this.config.connectionSlug;
+  if (!slug) throw new KeyBrokerRefusal('The cloud runs agents only with an AI connection whose key it holds.');
+  // Without the interceptor nothing would send the provider's requests to the proxy
+  if (!opts.interceptor) throw new KeyBrokerRefusal('The cloud cannot start this agent: its network interceptor, which sends provider requests through the key proxy, is missing.');
+  const grant = await broker.grant({
+    sessionId: opts.sessionId,
+    connectionSlug: slug,
+    backend: 'pi',
+    ...(opts.piProvider ? { piProvider: opts.piProvider } : {}),
+    ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
+    pid: () => this.subprocess?.pid,
+  });
+  if (grant) this.debug(`Provider key held by the runner's key proxy (${grant.hosts.length} host(s))`);
+  return grant;
+}
+
+/**
+ * The subprocess's variables for the proxy: its address, the hosts it stands for, and loopback kept off any HTTP proxy.
+ * Its Bash commands do not get the two proxy variables (`COMMAND_ENV_DENY_ENV`): a command has no use for the address.
+ */
+export function keyProxyEnv(env: NodeJS.ProcessEnv, grant: Pick<AgentKeyGrant, 'proxyUrl' | 'hosts'>): Record<string, string> {
+  const list = (value: string | undefined, add: string[]) => [...new Set([...(value ?? '').split(',').map(s => s.trim()).filter(Boolean), ...add])].join(',');
+  return {
+    [KEY_PROXY_URL_ENV]: grant.proxyUrl,
+    [KEY_PROXY_HOSTS_ENV]: grant.hosts.join(','),
+    NO_PROXY: list(env.NO_PROXY, ['127.0.0.1', 'localhost']),
+    no_proxy: list(env.no_proxy ?? env.NO_PROXY, ['127.0.0.1', 'localhost']),
+    [COMMAND_ENV_DENY_ENV]: list(env[COMMAND_ENV_DENY_ENV], [KEY_PROXY_URL_ENV, KEY_PROXY_HOSTS_ENV]),
+  };
 }

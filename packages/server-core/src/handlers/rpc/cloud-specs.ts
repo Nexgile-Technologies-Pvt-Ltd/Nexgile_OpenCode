@@ -1,0 +1,164 @@
+/**
+ * Settings → Account → Nexgile Cloud (HND-03, #435): the `cloudSpecs:*` channels, all local only. The cloud account of
+ * this computer (`cloud/cloud-account.ts`) and each workspace's `nexgile-specs` source (`cloud/cloud-specs-source.ts`).
+ * HND-05 (#470) adds `cloudAccount:listWorkspaces`, the cloud workspaces the account may open.
+ *
+ * Every change pushes `cloudSpecs:changed` (the workspace's id, or null for the account) and, when a workspace's
+ * sources changed, `sources:changed`, so Settings, the sources list and Work items reload.
+ */
+
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { loadWorkspaceSources } from '@nexgile/shared/sources'
+import type { CloudAccountSignInResult, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
+import type { Workspace } from '@nexgile/core/types'
+import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import type { HandlerDeps } from '../handler-deps'
+import { nexgileCloudAccount } from '../../cloud/cloud-account'
+import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
+
+export const HANDLED_CHANNELS = [
+  RPC_CHANNELS.cloudSpecs.GET_STATUS,
+  RPC_CHANNELS.cloudSpecs.SIGN_IN,
+  RPC_CHANNELS.cloudSpecs.CANCEL_SIGN_IN,
+  RPC_CHANNELS.cloudSpecs.SIGN_OUT,
+  RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT,
+  RPC_CHANNELS.cloudSpecs.SET_ADDRESS,
+  RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
+  RPC_CHANNELS.cloudAccount.SIGN_IN,
+  RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
+  RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
+] as const
+
+/** Called when a workspace signed in to the cloud (the work items outbox sends what waits). */
+const signedInListeners = new Set<(workspaceId: string) => void>()
+
+/** Work items hear of a workspace's sign-in here. */
+export function onCloudSpecsSignedIn(listener: (workspaceId: string) => void): () => void {
+  signedInListeners.add(listener)
+  return () => signedInListeners.delete(listener)
+}
+
+/** Called when a workspace is signed out of the cloud (the work items outbox drops its entries). */
+const signedOutListeners = new Set<(workspaceId: string) => void | Promise<void>>()
+
+/** Work items (and later issues) hear of a workspace's sign-out here. */
+export function onCloudSpecsSignedOut(listener: (workspaceId: string) => void | Promise<void>): () => void {
+  signedOutListeners.add(listener)
+  return () => signedOutListeners.delete(listener)
+}
+
+function workspaceIdOf(ctx: { workspaceId?: string | null }, value: unknown): string {
+  const id = typeof value === 'string' && value ? value : ctx.workspaceId
+  if (!id) throw new Error('No workspace given')
+  return id
+}
+
+function addressOf(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('The cloud address must be text')
+  if (value.length > 2048) throw new Error('The cloud address is too long')
+  return value
+}
+
+/** Makes the process's account and service with the push and log wiring (once; later calls get the same). */
+export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): CloudSpecsService {
+  const logger = deps.platform.logger
+  const log = { info: (message: string) => logger.info(message), warn: (message: string) => logger.warn(message) }
+  const changed = (workspaceId: string | null) => pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, workspaceId)
+  let service: CloudSpecsService | null = null
+  const account = nexgileCloudAccount({
+    log,
+    // Signing the computer out signs every workspace's source of that address out with it
+    onSignOut: async address => { await service?.signOutWorkspacesOf(address) },
+    onChanged: () => changed(null),
+  })
+  service = cloudSpecsService({
+    account,
+    log,
+    sourcesChanged: workspaceId => {
+      const workspace = getWorkspaceByNameOrId(workspaceId)
+      if (workspace) pushTyped(server, RPC_CHANNELS.sources.CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id, loadWorkspaceSources(workspace.rootPath))
+      changed(workspaceId)
+    },
+    signedOut: async workspaceId => {
+      for (const listener of signedOutListeners) {
+        try {
+          await listener(workspaceId)
+        } catch (error) {
+          logger.warn(`[cloud-account] ${workspaceId}: sign-out listener failed: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+    },
+  })
+  return service
+}
+
+export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps): void {
+  const service = wireCloudSpecs(server, deps)
+
+  server.handle(RPC_CHANNELS.cloudSpecs.GET_STATUS, async (ctx, workspaceId?: unknown): Promise<CloudSpecsStatus> =>
+    service.getStatus(workspaceIdOf(ctx, workspaceId)))
+
+  server.handle(RPC_CHANNELS.cloudSpecs.SIGN_IN, async (ctx, workspaceId: unknown, address: unknown): Promise<CloudSpecsSignInResult> => {
+    const id = workspaceIdOf(ctx, workspaceId)
+    const result = await service.signIn(id, addressOf(address))
+    if (result.state === 'source_ready') {
+      for (const listener of signedInListeners) {
+        try {
+          listener(id)
+        } catch (error) {
+          deps.platform.logger.warn(`[cloud-account] ${id}: sign-in listener failed: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+    }
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.cloudSpecs.CANCEL_SIGN_IN, async (ctx, workspaceId?: unknown): Promise<CloudSpecsStatus> => {
+    service.account.cancelSignIn()
+    return service.getStatus(workspaceIdOf(ctx, workspaceId))
+  })
+
+  server.handle(RPC_CHANNELS.cloudSpecs.SIGN_OUT, async (ctx, workspaceId?: unknown): Promise<CloudSpecsStatus> =>
+    service.signOut(workspaceIdOf(ctx, workspaceId)))
+
+  server.handle(RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT, async (ctx, workspaceId?: unknown): Promise<CloudSpecsStatus> =>
+    service.signOutAccount(workspaceIdOf(ctx, workspaceId)))
+
+  server.handle(RPC_CHANNELS.cloudSpecs.SET_ADDRESS, async (ctx, workspaceId: unknown, address: unknown): Promise<CloudSpecsStatus> => {
+    const id = workspaceIdOf(ctx, workspaceId)
+    const status = await service.setAddress(id, addressOf(address))
+    pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, null)
+    return status
+  })
+
+  // HND-05: the cloud workspaces the account may open (Settings' Cloud workspaces row, the Add workspace step)
+  server.handle(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES, async (): Promise<CloudWorkspaceList> => service.listWorkspaces())
+
+  server.handle(RPC_CHANNELS.cloudAccount.SIGN_IN, async (): Promise<CloudAccountSignInResult> => service.signInAccount())
+
+  server.handle(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE, async (_ctx, choice: unknown): Promise<Workspace> =>
+    service.addCloudWorkspace(cloudWorkspaceChoiceOf(choice)))
+
+  // The routed client asks on every connect and reconnect to a cloud workspace; the token is never logged
+  server.handle(RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN, async (_ctx, apiUrl: unknown, options?: unknown): Promise<CloudGatewayToken> =>
+    service.gatewayToken(addressOf(apiUrl), { fresh: (options as { fresh?: unknown } | undefined)?.fresh === true }))
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The Open a cloud workspace step's choice, checked: ids are UUIDs, names are short text. */
+export function cloudWorkspaceChoiceOf(value: unknown): CloudWorkspaceChoice {
+  const v = (value ?? {}) as Record<string, unknown>
+  const text = (key: string, max: number): string => {
+    const raw = v[key]
+    if (typeof raw !== 'string' || !raw.trim() || raw.length > max) throw new Error(`The cloud workspace's ${key} is missing or too long`)
+    return raw.trim()
+  }
+  const id = (key: string): string => {
+    const raw = text(key, 36)
+    if (!UUID.test(raw)) throw new Error(`The cloud workspace's ${key} is not an id`)
+    return raw.toLowerCase()
+  }
+  return { orgId: id('orgId'), orgName: text('orgName', 200), workspaceId: id('workspaceId'), name: text('name', 200) }
+}

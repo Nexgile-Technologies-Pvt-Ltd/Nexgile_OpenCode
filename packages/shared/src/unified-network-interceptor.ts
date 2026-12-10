@@ -33,7 +33,7 @@ import {
   intentSchema,
 } from './interceptor-common.ts';
 import { FEATURE_FLAGS } from './feature-flags.ts';
-import { resolveRequestContext } from './interceptor-request-utils.ts';
+import { resolveRequestContext, withKeyProxy } from './interceptor-request-utils.ts';
 
 // Type alias for fetch's HeadersInit
 type HeadersInitType = Headers | Record<string, string> | string[][];
@@ -2242,7 +2242,9 @@ function synthesizeMalformedBodyResponse(
 // INTERCEPTED FETCH
 // ============================================================================
 
-const originalFetch = globalThis.fetch.bind(globalThis);
+// RUN-20: in the cloud runner, provider requests go to the runner's key proxy (the process holds a token, not the key)
+const baseFetch = globalThis.fetch.bind(globalThis);
+const originalFetch = withKeyProxy(baseFetch);
 
 async function interceptedFetch(
   input: string | URL | Request,
@@ -2365,8 +2367,8 @@ const fetchProxy = new Proxy(interceptedFetch, {
     return Reflect.apply(target, thisArg, args);
   },
   get(target, prop, receiver) {
-    if (prop in originalFetch) {
-      return (originalFetch as unknown as Record<string | symbol, unknown>)[
+    if (prop in baseFetch) {
+      return (baseFetch as unknown as Record<string | symbol, unknown>)[
         prop
       ];
     }

@@ -125,6 +125,10 @@ run "platform_api_reaches_objects_and_exports_only" {
     error_message = "Signed URLs use the regional host; the server uses the SDK's default."
   }
   assert {
+    condition     = output.driver_settings == { OBJECT_STORAGE_REGION = "us-east-2" }
+    error_message = "The s3 driver signs for the buckets' region (its default is us-east-1)."
+  }
+  assert {
     condition     = length(aws_iam_role_policy.platform_api) == 1
     error_message = "platform-api gets one policy for objects and exports."
   }

@@ -830,13 +830,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sourceControl:generateCommitMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // prWatch (9): Pull request watching.
-  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A branch on a GitLab connection shows its merge request, read with GitLab\'s API (RUN-19).' },
   'prWatch:unsubscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:refresh': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. None for a GitLab merge request: its details are on the thread\'s card (RUN-19).' },
+  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A GitLab merge request is refused: it is watched from its branch only (RUN-19).' },
   'prWatch:unbind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Refused for a GitLab merge request: Merge when ready on the thread\'s card merges it (RUN-19).' },
   'prWatch:setAutoFix': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
@@ -1198,6 +1198,31 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'account:cancelSignIn': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:signOut': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:checkLicense': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
+
+  // cloudSpecs (7): Nexgile Cloud's sign-in on the desktop (HND-03).
+  'cloudSpecs:getStatus': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:signIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:cancelSignIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:signOut': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:signOutAccount': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:setAddress': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+  'cloudSpecs:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
+
+  // cloudAccount (4): the cloud workspaces the desktop may open (HND-05).
+  'cloudAccount:listWorkspaces': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself.' },
+  'cloudAccount:signIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in.' },
+  'cloudAccount:addWorkspace': { host: 'none', status: 'available', kind: 'invoke', note: 'Adds a cloud workspace to the desktop app\'s own workspace list (HND-05); the web app lists the organisation\'s workspaces itself.' },
+  'cloudAccount:getGatewayToken': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s token for its connection to a cloud workspace (HND-05); the web app connects with its session.' },
+
+  // workItems (8): Work items on the desktop (HND-03).
+  'workItems:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:get': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:setStatus': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:startThread': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:startSpecTask': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:localTargets': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:retry': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
 
   // cloudWorkspace (9): The cloud workspace's connected repositories (RUN-03), their trust (RUN-05), its AI provider policy (RUN-11), its egress check and its source list (WEB-16).
   'cloud-workspace:get-status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: each connected repository\'s checkout state, its trust and when the GitHub token expires.' },

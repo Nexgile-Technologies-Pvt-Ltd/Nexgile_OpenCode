@@ -3,10 +3,11 @@
 The cloud holds other people's credentials: Git tokens, project environment variables, MCP server secrets and AI
 provider keys that agents use. This page covers how platform-api keeps them: the key hierarchy, what is encrypted
 where, the secrets API, the keys the runners get, the signing keys behind runner tokens, rotation, and what to do on
-call (PLT-09, issue #431).
+call (PLT-09, issue #431), and the cloud key services that hold the master key in production (PLT-20, issue #569).
 
 Code: `apps/platform-api/src/modules/keys/` (provider, encryption, secrets service, workspace keys, signing, rotation,
-handlers, jobs), `apps/platform-api/scripts/keys.ts` (rotation and verification commands),
+handlers, jobs; the KMS providers in `aws-kms.ts`, `gcp-kms.ts`, `azure-key-vault.ts`, `oci-vault.ts`,
+`kms-providers.ts` and their contract in `provider-contract.ts`), `apps/platform-api/scripts/keys.ts` (rotation and verification commands),
 `packages/platform-client/src/schemas/{secrets,keys}.ts` (routes and schemas),
 `packages/platform-client/src/internal/runner-token.ts` (the runner token claims), migration
 `packages/db/migrations/0007_keys_secrets.sql`.
@@ -14,7 +15,8 @@ handlers, jobs), `apps/platform-api/scripts/keys.ts` (rotation and verification 
 ## The key hierarchy
 
 ```
-PLATFORM_MASTER_KEY (environment or secret manager; never in the database)
+master key: a key in the cloud's KMS (PLATFORM_KMS_KEY_ID), or PLATFORM_MASTER_KEY with the local provider
+            (never in the database)
 ├── org_keys: one data key (DEK) per organisation and version
 │   ├── secrets: the organisation's and its workspaces' secret values
 │   ├── workspace_keys: each workspace's runner protector key (RUN-04)
@@ -22,9 +24,12 @@ PLATFORM_MASTER_KEY (environment or secret manager; never in the database)
 └── signing_keys: the platform's Ed25519 private keys (runner tokens, platform calls)
 ```
 
-- The **master key** (key encryption key, KEK) is 32 random bytes. Its id, `kek_id`, is the first 8 hex characters of
-  its SHA-256; rows name the id of the key that wrapped them, never the key. The key provider (`provider.ts`) is the
-  only code that holds it.
+- The **master key** (key encryption key, KEK) wraps the keys below. In staging and production it is a key in the
+  cloud's key service (KMS), which never leaves it: `kek_id` is the key's own id there (an ARN, a resource name, a key
+  identifier or an OCID; [Key providers](#key-providers-plt-20)). With the `local` provider (development, tests and
+  the local stack) it is 32 random bytes in `PLATFORM_MASTER_KEY`, and `kek_id` is the first 8 hex characters of its
+  SHA-256. Rows name the id of the key that wrapped them, never the key; the key provider (`provider.ts`) is the only
+  code that uses it.
 - An **organisation data key** (DEK) is 32 random bytes made the first time the organisation encrypts something. One
   organisation can never decrypt another's values: each has its own DEK, and the associated data below binds every
   ciphertext to its organisation and row.
@@ -54,25 +59,30 @@ never gives away most of a short value.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PLATFORM_KEY_PROVIDER` | `local` | The key provider. Until D2 chooses a cloud KMS, `local` is the only one; any other value stops startup naming the variable. |
-| `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required | Base64 of 32 random bytes (`openssl rand -base64 32`). Missing: startup stops with `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`. There is no built-in development key. |
-| `PLATFORM_MASTER_KEYS_PREVIOUS` (or `_FILE`) | empty | Comma-separated base64 keys used only to unwrap, during a master key rotation. |
-| `PLATFORM_ALLOW_LOCAL_KEYS` | unset | Production only: the `local` provider is refused unless this is `1` (or `true`, `yes`, `on`), set deliberately. Staging does not need it. |
+| `PLATFORM_KEY_PROVIDER` | `NEXGILE_CLOUD`'s, else `local` | `local`, `aws-kms`, `gcp-kms`, `azure-key-vault` or `oci-vault` ([Key providers](#key-providers-plt-20)). `NEXGILE_CLOUD=aws` makes it `aws-kms`, `gcp` `gcp-kms`, `azure` `azure-key-vault`, `oci` `oci-vault`. Production refuses `local`. |
+| `PLATFORM_KMS_KEY_ID` | required with a KMS provider | The current key, in the provider's form: an AWS key ARN, a Cloud KMS crypto key name, a versionless Key Vault key identifier or an OCI key OCID. New keys are wrapped under it. |
+| `PLATFORM_KMS_KEY_IDS_PREVIOUS` | empty | Comma-separated earlier keys of the same provider, used only to unwrap, during a [KMS key change](#changing-the-kms-key). |
+| `PLATFORM_KMS_ENDPOINT` | the cloud's own | Another address for the key service: a VPC or private endpoint's DNS name, LocalStack in tests. Required with `oci-vault` (the vault's crypto endpoint); refused with `azure-key-vault` (its key id names the vault). `https` outside development and test; never on this machine in staging or production. |
+| `PLATFORM_KMS_OCI_AUTH` | `workload-identity` | `oci-vault` only: `workload-identity` (OKE) or `config-file` (an OCI CLI config, `OCI_CLI_CONFIG_FILE` and `OCI_CLI_PROFILE`; refused in production). |
+| `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required with `local` | Base64 of 32 random bytes (`openssl rand -base64 32`). Missing with `local`: startup stops with `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`. There is no built-in development key. Refused with a KMS provider: a local key that rows still use goes in `PLATFORM_MASTER_KEYS_PREVIOUS` ([Moving from local to a KMS](#moving-from-local-to-a-kms)). |
+| `PLATFORM_MASTER_KEYS_PREVIOUS` (or `_FILE`) | empty | Comma-separated base64 local keys used only to unwrap: during a local master key rotation, or while rows move from `local` to a KMS. |
+| `PLATFORM_ALLOW_LOCAL_KEYS` | unset | No longer has an effect (production refuses `local` whatever it says); accepted so an old deployment's settings still load. Remove it. |
 | `PLATFORM_DEK_CACHE_SECONDS` | `300` | How long an unwrapped DEK stays in memory, 0 to 300 (0 = never cached). |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET` (each also `_FILE`) | unset | Platform secrets for hosted source sign-in, read with `getPlatformSecret(name)` and passed to runners by PLT-15 (WEB-16). |
 
-In production, startup also refuses a key that is not 32 bytes. The startup log line names the provider and key ids
-only: `kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds` and
-`platform_env_set` (which of the platform secrets are set, never their values).
+Startup refuses a local key that is not 32 bytes. The startup log line names the provider and key ids only:
+`kek_provider`, `master_kek_id` (the KMS key id, or the local key's id), `previous_master_kek_ids` (KMS ids, then
+local ids), `kms_endpoint` (when set), `dek_cache_seconds` and `platform_env_set` (which of the platform secrets are
+set, never their values).
 
 **Development.** `apps/platform-api/.env.local` holds `PLATFORM_MASTER_KEY=<base64 of 32 bytes>`; the local stack
 (`bun run cloud:dev`, docs/cloud/local-stack.md) generates one into `infra/.env.local`. A new master key makes the
 existing development secrets unreadable: drop and recreate the development database and run `bun run db:migrate`.
 
-**Staging and production.** The key comes from the hosting's secret manager (OPS-02), mounted as
-`PLATFORM_MASTER_KEY_FILE`. Until a KMS adapter exists for the provider chosen under D2, these environments run the
-`local` provider with `PLATFORM_ALLOW_LOCAL_KEYS=1` and the master key only in the secret manager; OPS-05's threat
-model records this as an accepted risk.
+**Staging and production.** The master key is the `workspace-secrets` key of OPS-02's kms module (its `key_ids`
+output) in the cloud's own key service, used through the service's workload identity: no key material is in the
+environment. `NEXGILE_CLOUD` picks the provider. Production refuses `local`; staging may still run it with the key in
+the secret manager (`PLATFORM_MASTER_KEY_FILE`) until it moves to its KMS (OPS-05's accepted risk AR1).
 
 ## The secrets API
 
@@ -245,7 +255,7 @@ environment), adding `--env-file=../../infra/.env.local` before the script path 
 
 ```sh
 cd apps/platform-api
-bun scripts/keys.ts rotate-master --new-key-file <path> [--batch-size 500] [--pause-ms 0]
+bun scripts/keys.ts rotate-master [--new-key-file <path>] [--batch-size 500] [--pause-ms 0]   # the file: local only
 bun scripts/keys.ts rotate-org --org <organisation id> [--batch-size 500]
 bun scripts/keys.ts rotate-signing [--immediate]
 bun scripts/keys.ts verify [--batch-size 500]
@@ -256,6 +266,10 @@ They print the result on stdout and progress on stderr as `keys_rotation_progres
 left, and 2 a usage error.
 
 ### Rotating the master key
+
+This is the `local` provider's rotation. With a KMS provider the key's own automatic rotation needs nothing here, and
+moving to another key is [Changing the KMS key](#changing-the-kms-key): the same steps with
+`PLATFORM_KMS_KEY_ID` and `PLATFORM_KMS_KEY_IDS_PREVIOUS`, and `rotate-master` without a key file.
 
 Do this when a master key may have leaked, when someone who knew it leaves, or on the schedule OPS-09 sets. Every
 step can be undone until step 5.
@@ -337,8 +351,18 @@ OPS-06's restore drill.
   `bun scripts/keys.ts verify`; a `decrypt_failed` row was changed in the database (restore it from a backup), an
   `unknown_key` row needs its master key back in `PLATFORM_MASTER_KEYS_PREVIOUS`.
 - **Startup stops with `master_key_unknown`:** the log names the key ids (`kek_ids`) rows use that the instance does
-  not have. Put the missing key back in `PLATFORM_MASTER_KEYS_PREVIOUS` (or fix `PLATFORM_MASTER_KEY`); never delete
-  the rows.
+  not have. Put the missing key back in `PLATFORM_KMS_KEY_IDS_PREVIOUS` (a KMS key id) or
+  `PLATFORM_MASTER_KEYS_PREVIOUS` (a local key id), or fix `PLATFORM_KMS_KEY_ID` or `PLATFORM_MASTER_KEY`; never
+  delete the rows.
+- **Startup stops with `key_provider_unusable`:** the KMS refused the startup wrap and unwrap of the current key. The
+  `reason` is the service's code: an access error means the workload identity lacks the
+  [permission](#key-providers-plt-20) on that key; a disabled key (`DisabledException`, `key_disabled`,
+  `FAILED_PRECONDITION`) or one pending deletion (`KMSInvalidStateException`) means someone changed the key: enable it,
+  or cancel the deletion within its window; a timeout or `status_5xx` means the service did not answer.
+- **Requests answer 503 and log `key_unavailable` with `reason: provider_unavailable`:** the KMS stopped answering or
+  refused the key after startup (the `code` says which). Data keys already cached keep working for up to
+  `PLATFORM_DEK_CACHE_SECONDS`. Check the cloud's status and the key's state; nothing in the database is wrong, so do
+  not run a rotation.
 - **"My workspace does not get a secret":** the `secret.delivered` audit rows (one per runner instance and secrets
   version) list the names it received (PLT-15); check the secret's scope, `shareWithWorkspaces` and `expiresAt`.
 
@@ -346,8 +370,10 @@ OPS-06's restore drill.
 
 | Log event | Fields |
 |---|---|
-| `keys_ready` | startup done: `key_provider`, `master_key_id` |
+| `keys_ready` | startup done: `key_provider`, `master_key_id`, and with a KMS provider `kms_probe_ms` (the startup wrap and unwrap) |
 | `master_key_unknown` (fatal) | `kek_ids` the database uses that are not configured |
+| `key_provider_unusable` (fatal) | the KMS provider cannot use its current key at startup: `key_provider`, `kek_id`, `reason` (`provider_unavailable: <the service's code>`, such as `AccessDeniedException`, `DisabledException`, `status_403_PERMISSION_DENIED`) |
+| `key_unavailable` (warn) | a request needed a key it could not open (503): `route`, `reason`, and for a KMS `kek_id` and `code` |
 | `signing_key_created` | the first key of a new database: `kid`, `active_from` |
 | `signing_key_rotated` | `kid`, `active_from`, `immediate`, `retiring` |
 | `keys_rotate_signing` | the daily job: `rotated`, `kid`, `active_from`, `retired_deleted` |
@@ -381,23 +407,182 @@ value a new test writes.
 
 ## Backups and recovery
 
-Database backups (OPS-06) hold ciphertext and wrapped keys only. The master key is not in the database: back it up
-with the secret manager's own recovery (OPS-02, OPS-06), because losing it makes every secret, organisation key and
-signing key unreadable, and nothing can bring them back. OPS-06's restore drill includes `bun scripts/keys.ts verify`.
+Database backups (OPS-06) hold ciphertext and wrapped keys only. The master key is not in the database: a KMS key is
+kept by the key service (the kms module refuses to turn off its deletion window, 30 days by default, so a deleted key
+can be restored within it); a local key must be backed up with the secret manager's own recovery (OPS-02, OPS-06).
+Losing it makes every secret, organisation key and signing key unreadable, and nothing can bring them back. OPS-06's restore drill includes `bun scripts/keys.ts verify`.
 Deleting an organisation (OPS-07) is to drop its DEKs first (crypto-shredding), then its rows.
 
-## With a cloud KMS (D2)
+## Key providers (PLT-20)
 
-`KeyProvider` (`provider.ts`) is the seam: `currentKekId()`, `knows(kekId)`, `wrap(dek, aad)` and
-`unwrap(wrapped, aad)`. A KMS adapter (a follow-up issue per provider once D2 chooses hosting) implements it with the
-KMS's own key id as `kek_id` and the associated data as the KMS encryption context. Then:
+`KeyProvider` (`provider.ts`) is the seam: `currentKekId()`, `kekIds()`, `knows(kekId)`, `wrap(dek, aad)` and
+`unwrap(wrapped, aad)`. Organisation keys, secrets, signing keys, rotation and the API are the same for every provider.
+A KMS provider is a chain (`KeyChain`): the current key (`PLATFORM_KMS_KEY_ID`) wraps; it, the previous KMS keys
+(`PLATFORM_KMS_KEY_IDS_PREVIOUS`) and then the local keys of `PLATFORM_MASTER_KEYS_PREVIOUS` unwrap, each the rows that
+name it.
 
-- the master key never enters the process, and `PLATFORM_MASTER_KEY` is not needed for that provider;
-- `PLATFORM_ALLOW_LOCAL_KEYS` is no longer set in production;
-- master key rotation becomes a KMS key rotation plus `rotate-master` to re-wrap under the new key version, or
-  nothing for a KMS that keeps old versions able to decrypt;
-- organisation keys, secrets, signing and the API do not change, and DEKs are still cached so each value does not
-  cost a KMS call.
+What every KMS provider does the same way:
+
+- The associated data of each wrapped key (`org-key:<orgId>:<version>`, `signing-key:<kid>`) is bound by the key
+  service itself, so a wrapped key copied into another row does not open.
+- **Startup** wraps and unwraps 32 random bytes with the current key before serving (`kms_probe_ms` in `keys_ready`).
+  A wrong key id, a disabled key or a missing permission stops startup with `key_provider_unusable`, naming the key
+  and the service's code.
+- **Time limits and retries:** 5 s per attempt and at most 3 attempts (100 ms and 400 ms apart), only for network
+  errors, time-outs, 408, 429 and 5xx answers. A refusal is not retried.
+- **Failures:** a ciphertext the service refuses (changed, cut, another key's, other associated data) is
+  `decrypt_failed`; a key id the chain does not hold is `unknown_key`, with no call to the service; anything else
+  (access, a disabled or deleted key, throttling, no answer) is `provider_unavailable` with a short code, such as
+  `AccessDeniedException`, `status_403_PERMISSION_DENIED` or `timeout`. Requests answer 503 `unavailable`, and
+  `rotate-master` and `verify` stop instead of counting rows as broken. No error, log line or audit row carries a
+  key, a value or a ciphertext: the services' own messages never leave the provider files.
+- **Cost:** an unwrap calls the service only when the organisation's data key is not in the cache
+  (`PLATFORM_DEK_CACHE_SECONDS`, 300 s by default), so an instance makes at most one call per organisation key every
+  five minutes. Measured against LocalStack's KMS in the test container (`aws-kms.integration.ts`, 200 organisations):
+  an unwrap with the cache warm p95 0.007 ms; a cache miss (the database read and the KMS call) p95 5.6 ms; a KMS
+  `Decrypt` alone p95 4.9 ms. OPS-17's conformance runs record each cloud's own numbers (#580 D).
+
+| Provider | `kek_id` (`PLATFORM_KMS_KEY_ID`) | Calls | Identity | Permission on the key |
+|---|---|---|---|---|
+| `aws-kms` | the key ARN, `arn:aws:kms:<region>:<account>:key/<id>` (never an alias) | `Encrypt`, `Decrypt` with encryption context `{"nexgile:aad": <aad>}` | EKS Pod Identity (the AWS SDK's default chain) | `kms:Encrypt`, `kms:Decrypt` |
+| `gcp-kms` | the crypto key name, `projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>` (no version) | REST `:encrypt`, `:decrypt` with `additionalAuthenticatedData` and CRC32C checksums | GKE Workload Identity (the metadata server) | `roles/cloudkms.cryptoKeyEncrypterDecrypter` |
+| `azure-key-vault` | the versionless key identifier, `https://<vault>.vault.azure.net/keys/<name>` | `wrapkey`, `unwrapkey` (RSA-OAEP-256) and `GET` the key | AKS workload identity (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_FEDERATED_TOKEN_FILE`) | Key Vault Crypto User |
+| `oci-vault` | the key OCID, `ocid1.key.oc1.<region>.…` | the vault's crypto endpoint `/20180608/encrypt`, `/decrypt` with `associatedData` | OKE workload identity (a resource principal session token) | `use keys` |
+
+The identity is platform-api's workload identity: the one object-storage's module makes (`platform_api_identity`),
+which OPS-02's api-service runs the service and the `keys.ts` one-off task as. Grant the permission on the
+`workspace-secrets` key of the kms module (its `key_ids` output) only, and on a previous key only the decrypt half.
+
+### aws-kms
+
+```sh
+PLATFORM_KEY_PROVIDER=aws-kms        # or NEXGILE_CLOUD=aws
+PLATFORM_KMS_KEY_ID=arn:aws:kms:us-east-2:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab
+# PLATFORM_KMS_ENDPOINT=https://vpce-0abc-kms.us-east-2.vpce.amazonaws.com   only for an interface endpoint without private DNS
+```
+
+- The region is the ARN's; a previous key may be in another region (one client per region).
+- The wrapped key is KMS's ciphertext blob; the IV and tag columns stay empty. `Decrypt` names the key, so KMS refuses
+  a blob of another key (`IncorrectKeyException`) instead of opening it with whatever key it names.
+- The IAM policy of the role (the kms module's key policy leaves access to IAM):
+
+  ```json
+  {
+    "Effect": "Allow",
+    "Action": ["kms:Encrypt", "kms:Decrypt"],
+    "Resource": "<workspace-secrets key ARN>",
+    "Condition": { "ForAllValues:StringEquals": { "kms:EncryptionContextKeys": ["nexgile:aad"] } }
+  }
+  ```
+
+  plus `kms:Decrypt` alone on each ARN in `PLATFORM_KMS_KEY_IDS_PREVIOUS`.
+- **Rotation:** the kms module turns on KMS's yearly automatic rotation. The ARN stays the same and KMS keeps every
+  older key material, so nothing in the database changes. Changing to another key (a new ARN) is
+  [Changing the KMS key](#changing-the-kms-key).
+
+### gcp-kms
+
+```sh
+PLATFORM_KEY_PROVIDER=gcp-kms        # or NEXGILE_CLOUD=gcp
+PLATFORM_KMS_KEY_ID=projects/nexgile-prod/locations/us-central1/keyRings/nexgile-production/cryptoKeys/nexgile-production-workspace-secrets
+# PLATFORM_KMS_ENDPOINT=https://cloudkms.googleapis.com   (default; a Private Service Connect name otherwise)
+```
+
+- Every request and answer carries CRC32C checksums, as Google's data integrity guidance asks: a checksum that does
+  not match is tried once more, then `provider_unavailable` (`integrity_check_failed`). An answer naming another key is
+  refused.
+- Grant the platform-api Google service account (bound to the Kubernetes service account by Workload Identity)
+  `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the crypto key, and `roles/cloudkms.cryptoKeyDecrypter` on a
+  previous key.
+- **Rotation:** the kms module rotates every 90 days. Cloud KMS wraps under the primary version and records the
+  version in the ciphertext, so older rows keep opening while their version is enabled. Never disable or destroy a
+  version that rows may use: change to a new key first, which re-wraps every row.
+
+### azure-key-vault
+
+```sh
+PLATFORM_KEY_PROVIDER=azure-key-vault   # or NEXGILE_CLOUD=azure
+PLATFORM_KMS_KEY_ID=https://nexgile-production-kv.vault.azure.net/keys/nexgile-production-workspace-secrets
+# AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_FEDERATED_TOKEN_FILE (and AZURE_AUTHORITY_HOST) come from AKS workload identity
+```
+
+- Key Vault's `wrapkey` takes no associated data, so the provider seals the data key with AES-256-GCM under a random
+  content key, with associated data `azure-key-vault:<key id>/<version>:<aad>`, and Key Vault wraps the content key
+  (RSA-OAEP-256 with the vault's RSA-HSM key). The stored value holds the format, the key version, the wrapped content
+  key and the sealed data key.
+- The current version comes from `GET <key id>` and is kept 10 minutes (up to 24 hours when Key Vault does not
+  answer). Unwrap uses the version the value names.
+- Give the managed identity the pod federates to the **Key Vault Crypto User** role on the key (scope
+  `<vault id>/keys/<name>`). The vault's firewall admits the cluster's subnet (the kms module's `subnet_ids`).
+- **Rotation:** the key's rotation policy makes a new version every year. New wraps use it within 10 minutes; older
+  versions keep unwrapping (Key Vault allows `unwrapKey` on an expired version). Never disable an older version: change
+  to a new key first.
+
+### oci-vault
+
+```sh
+PLATFORM_KEY_PROVIDER=oci-vault      # or NEXGILE_CLOUD=oci
+PLATFORM_KMS_KEY_ID=ocid1.key.oc1.iad.<…>
+PLATFORM_KMS_ENDPOINT=https://<vault>-crypto.kms.us-ashburn-1.oraclecloud.com   # the vault's crypto endpoint
+# PLATFORM_KMS_OCI_AUTH=workload-identity (default); config-file with OCI_CLI_CONFIG_FILE, OCI_CLI_PROFILE (not production)
+```
+
+- The crypto endpoint is the vault's: `oci kms management vault get --vault-id <vault OCID> --query 'data."crypto-endpoint"'`.
+- Requests are signed (RSA-SHA256, OCI's HTTP signature). In OKE the key is a session key whose resource principal
+  token comes from the cluster's proxymux (`https://$KUBERNETES_SERVICE_HOST:12250`), renewed 5 minutes before it
+  expires and once more on a 401.
+- The policy, in the key's compartment:
+
+  ```
+  Allow any-user to use keys in compartment <compartment> where all {
+    request.principal.type = 'workload', request.principal.namespace = '<namespace>',
+    request.principal.service_account = 'platform-api', request.principal.cluster_id = '<cluster OCID>',
+    target.key.id = '<key OCID>' }
+  ```
+- **Rotation:** the kms module rotates the key yearly; older versions keep decrypting while they are enabled.
+
+### Changing the KMS key
+
+To move to another key (a suspected compromise of the key's permissions, another account or project, a key that must
+be destroyed), with no request failing on the way. Each step can be undone until step 5.
+
+1. **Make the new key** (a new purpose key of the kms module, or by hand) and grant the identity the full permission
+   on it.
+2. **Announce it.** Add the new key to `PLATFORM_KMS_KEY_IDS_PREVIOUS` on every instance, keeping
+   `PLATFORM_KMS_KEY_ID`, and restart them one by one: every instance can now open what the new key wraps.
+3. **Switch.** Set `PLATFORM_KMS_KEY_ID` to the new key and `PLATFORM_KMS_KEY_IDS_PREVIOUS` to the old one on every
+   instance, and restart them one by one.
+4. **Re-wrap.** From one place with the step 3 settings: `bun scripts/keys.ts rotate-master` (no key file; the new key
+   is `PLATFORM_KMS_KEY_ID`). It ends with `0 rows left under other master keys` and `0 failures`, and can be stopped
+   and run again.
+5. **Remove the old key** from `PLATFORM_KMS_KEY_IDS_PREVIOUS`, restart, and run `bun scripts/keys.ts verify`.
+6. **Keep the old key** enabled, with only the decrypt grant, as long as database backups taken before step 4 are kept
+   (OPS-06); then schedule its deletion.
+
+`aws-kms.integration.ts` runs steps 2 to 5 with one instance in step 2's settings and one in step 3's taking writes
+with no data key cache while `rotate-master` runs: none answers 503.
+
+### Moving from local to a KMS
+
+A database whose rows are under a local master key (a staging database from before PLT-20, for example):
+
+1. Grant the identity the permission on the KMS key.
+2. On every instance set `PLATFORM_KEY_PROVIDER` (or `NEXGILE_CLOUD`) and `PLATFORM_KMS_KEY_ID`, move the local key from
+   `PLATFORM_MASTER_KEY` to `PLATFORM_MASTER_KEYS_PREVIOUS` (`PLATFORM_MASTER_KEY` must be unset), and restart all of
+   them together (an instance still on `local` cannot open a key a KMS instance has just made). Without the local key,
+   startup stops with `master_key_unknown` naming its key id.
+3. `bun scripts/keys.ts rotate-master` re-wraps every row under the KMS key.
+4. `bun scripts/keys.ts verify`, then remove `PLATFORM_MASTER_KEYS_PREVIOUS` and restart. Keep the local key in the
+   secret manager while backups taken before step 3 are kept.
+
+### Running a provider locally
+
+- `aws-kms`: LocalStack (`docker run -d -p 127.0.0.1:4566:4566 -e SERVICES=kms localstack/localstack:4.9`), keys made
+  with `aws --endpoint-url http://127.0.0.1:4566 kms create-key`, and `PLATFORM_KMS_ENDPOINT=http://127.0.0.1:4566`
+  with `AWS_ACCESS_KEY_ID=test` and `AWS_SECRET_ACCESS_KEY=test`.
+- `gcp-kms`, `azure-key-vault`, `oci-vault`: their APIs' stand-ins in `apps/platform-api/test/helpers/kms-standins.ts`
+  (each checks the identity, the signature or the token the provider sends, and keeps real key versions); the clouds'
+  own services run in OPS-17's conformance runs (#580 D).
 
 ## Testing
 
@@ -407,5 +592,14 @@ KMS's own key id as `kek_id` and the associated data as the KMS encryption conte
   isolation, limits, `If-None-Match`, `resolveForWorkspace` with 200 secrets under 50 ms, encryption, audit) and
   `keys-rotation.integration.ts` (startup on an empty database, an unknown master key, `rotate-master` killed after
   its first batch and run again, `rotate-org` with two processes, signing rotation, `verify`).
+- Key providers (PLT-20): `provider-contract.ts` is the contract every provider passes (round trip, the associated
+  data bound, changed or cut ciphertexts, a relabelled key, an unknown key id refused without a call, rotation, 50
+  calls at once, the startup probe, and no key, value or ciphertext in any error). `bun test test/kms-providers.test.ts`
+  runs it for `local` and for `gcp-kms`, `azure-key-vault` and `oci-vault` (workload identity and config file) on
+  their stand-ins, with retries, time-outs, token renewal, version caching and the configuration's refusals.
+  `test/aws-kms.integration.ts` (in `bun run test:platform`) runs it for `aws-kms` on LocalStack's KMS
+  (`TEST_LOCALSTACK_URL`, or a container it starts with Docker; under `CI` a missing LocalStack fails the file), with
+  real platform-api processes: the move from `local`, a disabled key at startup, the key change of
+  [Changing the KMS key](#changing-the-kms-key) under writes with no 503, the log check, and the latency numbers above.
 - The secrets routes have tenant-isolation fixtures (`test/isolation-fixtures.ts`) and contract fixtures
   (`test/contract.integration.ts`); the JWKS route is exempt from isolation because it has no organisation.

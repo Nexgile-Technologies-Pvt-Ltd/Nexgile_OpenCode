@@ -52,6 +52,7 @@ import type { ShellPageProps } from '../../shell/routes'
 import { sessionStore } from '../../shell/session'
 import { ShellFrame } from '../../shell/ShellFrame'
 import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
+import type { AgentsProblem } from './agents-errors'
 import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -59,6 +60,9 @@ import { TimeZoneNotice } from './TimeZoneNotice'
 import { createWorkspaceMenu } from './workspace-menu'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
+
+/** OPS-13: the start the page asked for was refused with 503 `capacity_full`; the startup view says so (an alert). */
+const CAPACITY_PROBLEM: AgentsProblem = { key: 'cloud.capacity.full' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -298,6 +302,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   const startupRunner = connected ? host?.client ?? null : null
   const disabled = status?.kind === 'failed' && status.code === 'feature_disabled'
+  // OPS-13: the start this page asked for was refused because the environment runs as many runners as it may
+  const atCapacity = status?.kind === 'failed' && status.code === 'capacity_full'
 
   const overlay = (() => {
     switch (screen) {
@@ -319,6 +325,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
             <ErrorScreen title={t('cloud.connect.protocolError')} message={t('cloud.connect.protocolErrorDescription')} onRetry={() => window.location.reload()} focusRetry />
           </Overlay>
         )
+      case 'capacity':
+        return <StatusOverlay kind="capacity" title={t('cloud.capacity.full')} onRetry={retry} />
       case 'failed':
         return (
           <Overlay kind="failed">
@@ -366,7 +374,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10 font-sans text-foreground">
             <a href={agentsPath(org.slug)} className="self-start text-label-sm text-accent underline-offset-4 hover:underline">{t('cloud.workspace.startup.allWorkspaces')}</a>
             {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
-            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={openApp} />
+            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={openApp} startProblem={atCapacity ? CAPACITY_PROBLEM : null} />
           </div>
         )}
       </ShellFrame>

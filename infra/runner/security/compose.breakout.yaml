@@ -28,7 +28,8 @@ x-suite: &suite
   security_opt: [no-new-privileges]
   tmpfs: ["/tmp:rw,nosuid,nodev,size=64m"]
   working_dir: /suite
-  entrypoint: ["/usr/bin/tini", "--", "bun"]
+  # Without the runner's Git shim (RUN-21) on PATH: these are no runner, and their `git` (the fake GitHub's) is the real one
+  entrypoint: ["/usr/bin/tini", "--", "/usr/bin/env", "PATH=/opt/nexgile/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "bun"]
   healthcheck: { disable: true }
   volumes:
     - ../../..:/suite:ro

@@ -1,12 +1,14 @@
 /**
  * The discovery documents (HND-06 step 3), public, cacheable for an hour and readable from every origin:
- * - `GET /.well-known/oauth-protected-resource/mcp` and `/api` (RFC 9728): the resource, its authorization server
- *   (PLATFORM_PUBLIC_URL), scopes and bearer method. The path form is what `CraftOAuth` and the MCP SDK read first.
+ * - `GET /.well-known/oauth-protected-resource/mcp`, `/api` and `/gateway` (RFC 9728): the resource, its authorization
+ *   server (PLATFORM_PUBLIC_URL), scopes and bearer method. The path form is what `CraftOAuth` and the MCP SDK read
+ *   first. `/gateway` (HND-05) names its one scope, `workspaces:connect`; the others and the server's document name
+ *   the scopes any client may ask for, so a client that asks for every scope it reads is not refused.
  * - `GET /.well-known/oauth-authorization-server` (RFC 8414): the issuer, the endpoints under `/api/v1/oauth/`, public
  *   clients with PKCE S256 only, client ID metadata documents and `iss` in the authorization response (RFC 9207).
  * The SDK's `OAuthProtectedResourceMetadataSchema` and `OAuthMetadataSchema` parse both (metadata.test.ts).
  */
-import { OAUTH_PATHS, OAUTH_SCOPES, type OAuthAuthorizationServerMetadata, type OAuthProtectedResourceMetadata, type OAuthResourcePath } from '@nexgile/platform-client'
+import { DEFAULT_OAUTH_SCOPES, GATEWAY_OAUTH_SCOPE, OAUTH_PATHS, type OAuthAuthorizationServerMetadata, type OAuthProtectedResourceMetadata, type OAuthResourcePath } from '@nexgile/platform-client'
 import { resourceUrl } from './resources.ts'
 
 /** `Cache-Control` of the three documents. */
@@ -14,6 +16,8 @@ export const METADATA_CACHE_CONTROL = 'public, max-age=3600'
 
 /** The name a client may show for the protected resource. */
 export const RESOURCE_NAME = 'Nexgile Specs'
+/** The gateway's name (HND-05). */
+export const GATEWAY_RESOURCE_NAME = 'Nexgile Cloud workspaces'
 
 /** The issuer: PLATFORM_PUBLIC_URL without a trailing slash. */
 export function issuerOf(publicUrl: string): string {
@@ -24,9 +28,9 @@ export function protectedResourceMetadata(publicUrl: string, path: OAuthResource
   return {
     resource: resourceUrl(publicUrl, path),
     authorization_servers: [issuerOf(publicUrl)],
-    scopes_supported: [...OAUTH_SCOPES],
+    scopes_supported: path === '/gateway' ? [GATEWAY_OAUTH_SCOPE] : [...DEFAULT_OAUTH_SCOPES],
     bearer_methods_supported: ['header'],
-    resource_name: RESOURCE_NAME,
+    resource_name: path === '/gateway' ? GATEWAY_RESOURCE_NAME : RESOURCE_NAME,
   }
 }
 
@@ -43,7 +47,7 @@ export function authorizationServerMetadata(publicUrl: string): OAuthAuthorizati
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
     revocation_endpoint_auth_methods_supported: ['none'],
-    scopes_supported: [...OAUTH_SCOPES],
+    scopes_supported: [...DEFAULT_OAUTH_SCOPES],
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
   }

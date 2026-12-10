@@ -186,6 +186,15 @@ jobs:
         if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y rpm libarchive-tools
 
+      # DSK-02: a certificate whose key is in Azure Key Vault Premium signs through AzureSignTool
+      # (scripts/release/azure-key-vault-sign.cjs, electron-builder's sign hook; docs/release.md)
+      - name: Install AzureSignTool (Windows signing with a certificate in Azure Key Vault)
+        if: matrix.platform == 'win32' && vars.NEXGILE_AZURE_KEY_VAULT_URL != ''
+        shell: pwsh
+        run: |
+          dotnet tool install --global AzureSignTool --version 7.0.1
+          Join-Path $env:USERPROFILE '.dotnet\tools' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Build${{ env.RELEASE == 'true' && ' and sign' || '' }}
         shell: bash
         run: |
@@ -214,11 +223,14 @@ jobs:
           APPLE_API_KEY: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_P8 || '' }}
           APPLE_API_KEY_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_ID || '' }}
           APPLE_API_ISSUER: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_ISSUER || '' }}
-          # Windows: Authenticode (Artifact Signing, formerly Azure Trusted Signing; a .pfx; or a certificate in the store)
+          # Windows: Authenticode (Artifact Signing, formerly Azure Trusted Signing; a certificate in Azure Key
+          # Vault; a .pfx; or a certificate in the store)
           NEXGILE_WIN_PUBLISHER_NAME: ${{ matrix.platform == 'win32' && vars.NEXGILE_WIN_PUBLISHER_NAME || '' }}
           NEXGILE_AZURE_SIGNING_ENDPOINT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ENDPOINT || '' }}
           NEXGILE_AZURE_SIGNING_ACCOUNT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ACCOUNT || '' }}
           NEXGILE_AZURE_SIGNING_PROFILE: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_PROFILE || '' }}
+          NEXGILE_AZURE_KEY_VAULT_URL: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_KEY_VAULT_URL || '' }}
+          NEXGILE_AZURE_KEY_VAULT_CERTIFICATE: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_KEY_VAULT_CERTIFICATE || '' }}
           AZURE_TENANT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_SECRET || '' }}

@@ -175,7 +175,7 @@ describe('electron-builder.yml', () => {
  */
 function evaluate(expression: string, context: Record<string, unknown>): unknown {
   const inner = /^\$\{\{\s*([\s\S]*?)\s*\}\}$/.exec(expression.trim())?.[1] ?? expression
-  const tokens = inner.match(/'(?:[^']|'')*'|==|&&|\|\||\(|\)|[A-Za-z_][\w.-]*/g) ?? []
+  const tokens = inner.match(/'(?:[^']|'')*'|==|!=|&&|\|\||\(|\)|[A-Za-z_][\w.-]*/g) ?? []
   let i = 0
   const primary = (): unknown => {
     const token = tokens[i++]!
@@ -189,7 +189,13 @@ function evaluate(expression: string, context: Record<string, unknown>): unknown
   }
   const equals = (): unknown => {
     let value = primary()
-    while (tokens[i] === '==') { i++; value = value === primary() }
+    while (tokens[i] === '==' || tokens[i] === '!=') {
+      const negate = tokens[i++] === '!='
+      // GitHub compares a missing variable as '' (vars.NAME != '' is false when NAME is unset)
+      const left = value ?? ''
+      const right = primary() ?? ''
+      value = negate ? left !== right : left === right
+    }
     return value
   }
   const and = (): unknown => {
@@ -239,6 +245,30 @@ describe('release workflow', () => {
     // The other Windows settings follow the same rule, so a macOS or Linux job never sees them
     for (const name of ['NEXGILE_WIN_PUBLISHER_NAME', 'AZURE_CLIENT_SECRET', 'WIN_CSC_LINK']) {
       expect(evaluate(env[name]!, { matrix: { platform: 'darwin' }, vars: { [name]: 'x' }, secrets: { AZURE_CLIENT_SECRET: 'x', WINDOWS_CERTIFICATE_PFX_BASE64: 'x' } })).toBe('')
+    }
+  })
+
+  it('installs AzureSignTool on Windows only when the Key Vault method is set, and passes its names to the Windows builds only (DSK-02)', () => {
+    const updateE2e = yaml.load(readFileSync(join(ROOT, '.github', 'workflows', 'update-e2e.yml'), 'utf-8')) as Record<string, any>
+    const jobs: Array<[string, Array<Record<string, any>>, Record<string, string>]> = [
+      ['release.yml', buildSteps, buildSteps.find(s => String(s.name).startsWith('Build'))!.env],
+      ['update-e2e.yml', updateE2e.jobs.update.steps, updateE2e.jobs.update.env],
+    ]
+    for (const [file, steps, env] of jobs) {
+      const install = steps.find(s => String(s.name).startsWith('Install AzureSignTool'))
+      expect(install, file).toBeDefined()
+      expect(install!.run).toContain('dotnet tool install --global AzureSignTool --version 7.0.1')
+      // before the build that calls it
+      expect(steps.indexOf(install!)).toBeLessThan(steps.findIndex(s => /^Build/.test(String(s.name))))
+      const vault = { NEXGILE_AZURE_KEY_VAULT_URL: 'https://nexgile-signing.vault.azure.net' }
+      for (const m of matrix) {
+        expect(Boolean(evaluate(install!.if, { matrix: m, vars: vault }))).toBe(m.platform === 'win32')
+        expect(Boolean(evaluate(install!.if, { matrix: m, vars: {} }))).toBe(false)
+        for (const name of ['NEXGILE_AZURE_KEY_VAULT_URL', 'NEXGILE_AZURE_KEY_VAULT_CERTIFICATE']) {
+          expect(env[name], `${file} ${name}`).toBeDefined()
+          expect(evaluate(env[name]!, { matrix: m, vars: { [name]: 'x' } })).toBe(m.platform === 'win32' ? 'x' : '')
+        }
+      }
     }
   })
 

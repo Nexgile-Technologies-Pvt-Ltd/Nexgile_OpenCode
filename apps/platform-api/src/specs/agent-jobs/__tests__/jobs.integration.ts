@@ -910,6 +910,73 @@ describe('what becomes a suggestion', () => {
     expect(req.prompt).toContain("The project's repository is checked out in your working directory.")
   })
 
+  test("a repository connected after the project's agent workspace was made joins it before the next job; one disconnected leaves it", async () => {
+    const n = Date.now().toString(36)
+    const inst = Bun.randomUUIDv7()
+    const repoId = Bun.randomUUIDv7()
+    const at = new Date(w.clock.now)
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${inst}, ${A}, 'github', ${`agl-${n}`}, ${`agl-${n}`}, 'organization', 'selected', ${{ metadata: 'read' }}::jsonb, ${P.owner.userId}, ${at}, ${at})`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+      values (${repoId}, ${A}, ${inst}, 'github', ${`agl-repo-${n}`}, ${`agl-${n}/app`}, 'main', true, ${`https://github.com/agl-${n}/app`}, ${`https://github.com/agl-${n}/app.git`}, ${at}, ${at})`
+    const later = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const project = await createProject(tx, sctx, { userId: P.owner.userId, source: 'person' }, { name: 'Repository later', key: `L${n.slice(-5).toUpperCase()}`, description: 'SAG-01', visibility: 'private' })
+        await putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, project.id, P.editor.userId, 'editor')
+        return project.id
+      },
+      { userId: P.owner.userId },
+    )
+    // the project's agent workspace, made by its first job while no repository was connected (inserted as PLT-07's
+    // createAgentWorkspace makes it: the organisation's workspace quota is spent by this file's other projects)
+    const agentWs = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, spec_project_id, desired_state, state, provider)
+      values (${agentWs}, ${A}, ${`Project agent ${n}`}, ${P.owner.userId}, 'specs_agent', ${later}, 'running', 'running', 'fake')`
+    await w.t.admin`update spec_projects set agent_workspace_id = ${agentWs} where id = ${later}`
+    const held = async () => ((await w.t.admin`select repository_id::text as id from workspace_repositories where workspace_id = ${agentWs} order by position`) as Array<{ id: string }>).map((r) => r.id)
+    // its own app: the person's hour of jobs (30) is the other tests'
+    const app = freshApp()
+    const draft = async () => {
+      const spec = await newSpec({ project: later })
+      script = () => ({ reply: replyWith(ONE_LINE) })
+      const res = await app.call(P.editor, 'POST', jobsPath(A, later), { kind: 'draft', target: 'requirements', specId: spec.specId })
+      expect(res.status, res.text).toBe(202)
+      const id = res.body.job.id as string
+      await dispatchAll()
+      expect(await jobRow(id)).toMatchObject({ status: 'succeeded', workspaceId: agentWs })
+      return requestOf(id)!
+    }
+    expect((await draft()).workingDirectory).toBeUndefined()
+
+    // connected now: the next job gives the workspace the repository before the runner call (its runner sees the new
+    // list at its next heartbeat), and the turn works in the checkouts folder
+    const connected = await app.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${later}/repositories`, { gitRepositoryId: repoId })
+    expect(connected.status, connected.text).toBe(201)
+    const withRepo = await draft()
+    expect(await held()).toEqual([repoId])
+    expect(withRepo.workingDirectory).toBe('/data/workspace')
+    expect(withRepo.prompt).toContain("The project's repository is checked out in your working directory.")
+    const changed = async () => ((await w.t.admin`select details from audit_events where action = 'workspace.repositories_changed' and target_id = ${agentWs} order by occurred_at, id`) as Array<{ details: unknown }>).map((r) => r.details)
+    expect(await changed()).toEqual([{ spec_project_id: later, added: [repoId], removed: [], repositories: 1 }])
+    // the same again changes nothing
+    await draft()
+    expect(await changed()).toHaveLength(1)
+
+    // disconnected: the next job takes it away
+    const gone = await app.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/spec-projects/${later}/repositories/${connected.body.id}`)
+    expect(gone.status, gone.text).toBe(204)
+    expect((await draft()).workingDirectory).toBeUndefined()
+    expect(await held()).toEqual([])
+    expect(await changed()).toEqual([
+      { spec_project_id: later, added: [repoId], removed: [], repositories: 1 },
+      { spec_project_id: later, added: [], removed: [repoId], repositories: 0 },
+    ])
+  })
+
   test('SAG-07: a design draft on a project with a ready code index carries code snippets, masked; asleep, indexing, off or another target, none', async () => {
     const n = Date.now().toString(36)
     const inst = Bun.randomUUIDv7()

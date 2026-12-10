@@ -19,20 +19,14 @@ beyond their licence, licences that need a decision, and the services that run o
 
 ## Licences that wait for a decision
 
-These ship today and pass `bun run licenses:check` only as exceptions with a reason and no approval yet
-(`scripts/licenses/policy.json`, `approvedBy` empty). A release build of the desktop app (`--require-approved`) fails
-until they are approved on the issue named in each reason.
-
-| Package | Licence | Where | The question |
-|---|---|---|---|
-| `@img/sharp-libvips-*` | LGPL-3.0-or-later | Desktop app, both images (sharp, through `packages/server-core`) | libvips is loaded as its own, unmodified, replaceable shared library and its source is public; the owner or counsel accepts it. |
-
-The Claude Agent SDK and Copilot CLI rows (above) wait for counsel. `duck` (BSD 2-Clause, a helper of `lop` in the
-`cloud-runner` image) also waits, with its reason in `policy.json`.
+Only the Claude Agent SDK and Copilot CLI rows (above) wait, for counsel (#580, section E). They ship today and pass
+`bun run licenses:check` only as exceptions with a reason and no approval yet (`scripts/licenses/policy.json`,
+`approvedBy` empty), so a release build of the desktop app (`--require-approved`) fails on them until counsel answers.
 
 ## Licences the owner decided
 
-The owner's decisions on DSK-14 (#441, 2026-12-03, delegated to dev209), recorded in `policy.json`'s `approvedBy`:
+The owner's decisions on DSK-14 (#441, 2026-12-03) and OPS-14 (#475, 2026-12-09), each delegated to dev209 and
+recorded in `policy.json`'s `approvedBy`:
 
 | Package | Licence | Where | Decision |
 |---|---|---|---|
@@ -42,6 +36,8 @@ The owner's decisions on DSK-14 (#441, 2026-12-03, delegated to dev209), recorde
 | `deep-freeze` 0.0.1, `identity-function` 1.0.0 | public domain | Desktop app, both images (`bash-parser`) | Approved. |
 | `libheif-js` 1.23.5 | LGPL-3.0 | Desktop app, `cloud-runner` image | Approved only as its own file. The desktop app ships it unmodified as `dist/resources/libheif/libheif-bundle.js` with its licence, and the main process loads it from there; it is never bundled into `main.cjs`, so a person can replace it (`scripts/build/libheif.ts`; a build that bundles it fails). |
 | `curry` 1.2.0 | none declared | was: desktop app, both images (`bash-parser`) | Not approved: replaced. `packages/curry` is the repository's own MIT implementation of its API, installed in its place through the root `package.json`'s `overrides`; the npm package is no longer installed. |
+| `@img/sharp-libvips-*` | LGPL-3.0-or-later | Desktop app, both images (sharp, through `packages/server-core`) | Approved on #475 (2026-12-09): libvips is loaded as its own, separate, unmodified and replaceable shared library, its source is public, and its licence ships in the list. |
+| `duck` | BSD (the BSD 2-Clause text) | `cloud-runner` image (a helper of `lop`, for `mammoth` and `markitdown-js`) | Approved on #475 (2026-12-09) as BSD 2-Clause; its licence text ships in the list. |
 
 ## Services in the local development stack only
 

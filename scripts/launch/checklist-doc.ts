@@ -4,7 +4,7 @@
  */
 import { CHECKS } from './gate'
 import { SIGNOFF_FILES } from './signoffs'
-import type { GateCheck, Product } from './types'
+import { DEFERRED_ISSUE, type GateCheck, type Product } from './types'
 
 export const CHECKLIST_DOC = 'docs/launch/checklist.md'
 
@@ -65,6 +65,13 @@ export function renderChecklist(): string {
     '```',
     '',
     'A line without a name, a date or a link, a date in the future, or a date older than the window counts as missing.',
+    '',
+    `A row that does not pass also prints \`waits for #${DEFERRED_ISSUE}:\` with the parts of it that wait for an owner-only item`,
+    `Aryan parked on #${DEFERRED_ISSUE} on 9 December 2026 (its section letter, then the item), and the summary says which failing rows`,
+    'wait for nothing there. These never make a row pass; on local staging they tell the failures that wait for the owner from',
+    'the ones that do not. Rows with parked items:',
+    '',
+    ...CHECKS.filter((c) => c.deferred?.length).map((c) => `- ${c.id}: ${c.deferred!.map((d) => `${d.section}, ${d.what}`).join('; ')}`),
     '',
     '## Before the first external user (`--stage closed-beta`)',
     '',

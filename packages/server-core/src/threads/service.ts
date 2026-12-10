@@ -115,7 +115,7 @@ import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/
 import type { ThreadRecording } from '@nexgile/shared/threads/types'
 import { spawn } from 'node:child_process'
 import type { ThreadWorktrees } from './worktrees'
-import { ThreadGitHub } from './github'
+import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './notifier'
 import { StatusBoardKeeper } from './status-board'
@@ -151,8 +151,8 @@ export interface ThreadsServiceHost {
   devServers?: () => DevServerHost | null
   /** THR-14: how a thread's app is checked and its port picked (tests). */
   apps?: Omit<ThreadAppsDeps, 'host'>
-  /** THR-15/16: the GitHub CLI (tests); default `gh` on the PATH. */
-  github?: ThreadGitHub
+  /** THR-15/16: the Git host of threads' pull requests (tests); default `gh` on the PATH, or the host's own (RUN-19, `setThreadGitHost`). */
+  github?: ThreadGitHost
   /** THR-16: the PR watcher's ticks (tests). */
   prWatchTimers?: PrWatcherTimers
   /**
@@ -274,7 +274,7 @@ export class ThreadsService {
   private coordinatorInstance: ProjectCoordinator | null = null
   private runnerInstance: ThreadRunner | null = null
   private prWatcherInstance: ThreadPrWatcher | null = null
-  private readonly githubCli: ThreadGitHub
+  private readonly githubCli: ThreadGitHost
   /** THR-16: the projects the app has open (their page opened them since it started), watched for PRs. */
   private readonly openProjects = new Map<string, { workspaceId: string; projectId: string }>()
   /** THR-23: the window (RPC client) that runs each project (`workspace/project`): the first that opened it. */
@@ -284,12 +284,15 @@ export class ThreadsService {
   private notifierInstance: ThreadNotifier | null = null
   private statusBoardInstance: StatusBoardKeeper | null = null
   private workItemEventsInstance: WorkItemThreadEvents | null = null
+  /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
+  private readonly workItemListeners = new Set<(change: WorkItemThreadChanged) => void>()
   private githubEventsInstance: GitHubEventWatcher | null = null
   /** The hourly look at the open projects' idle threads (resolved after 7 days). */
   private idleSweep: ReturnType<typeof setInterval> | null = null
 
   constructor(readonly host: ThreadsServiceHost) {
-    this.githubCli = host.github ?? new ThreadGitHub()
+    // RUN-19: the host's own Git host when it installed one (the cloud runner), else `gh`
+    this.githubCli = host.github ?? defaultThreadGitHost()
   }
 
   /** The projects' coordinators (THR-03). Throws when this host runs no sessions. */
@@ -1765,7 +1768,7 @@ export class ThreadsService {
       folder,
       files: files.map(f => f.path),
       trailer: threadTrailer(config.id, threadId),
-      landing: threadLandingReminder(landing),
+      landing: threadLandingReminder({ ...landing, requests: await requestsByOf(this.githubCli, made.workDir) }),
     }))
     this.host.log?.info(`[threads] ${config.slug}: chat ${sessionId} moved to thread ${threadId} in ${made.worktree} on ${made.branch} (${files.length} file(s))`)
     return { outcome: 'moved', projectId: config.id, projectSlug: config.slug, threadId, files: files.map(f => f.path) }
@@ -1819,17 +1822,37 @@ export class ThreadsService {
     this.workItemEvents?.changed(workspaceId, projectId)
   }
 
-  /** HND-02: what work item threads tell the platform; null where the host takes none (the desktop). */
+  /**
+   * HND-03: follow work item threads' changes in this process (the desktop app's runs of its work items, which the
+   * host's `workItemChanged` does not take there). Same changes, same 2 s spacing. Returns the unsubscribe.
+   */
+  onWorkItemThreadChanged(listener: (change: WorkItemThreadChanged) => void): () => void {
+    this.workItemListeners.add(listener)
+    return () => {
+      this.workItemListeners.delete(listener)
+    }
+  }
+
+  /** HND-02: what work item threads tell the platform (and HND-03's listeners); null where no one takes them. */
   get workItemEvents(): WorkItemThreadEvents | null {
-    const emit = this.host.workItemChanged
-    if (!emit) return null
+    if (!this.host.workItemChanged && this.workItemListeners.size === 0) return null
     this.workItemEventsInstance ??= new WorkItemThreadEvents({
       project: (workspaceId, projectId) => {
         const root = this.host.resolveWorkspaceRoot(workspaceId)
         const project = root ? loadProjectById(root, projectId) : null
         return root && project ? { root, slug: project.config.slug } : null
       },
-      emit,
+      // The host's hook is read at each change (the cloud runner may install it after the service was made)
+      emit: (change) => {
+        this.host.workItemChanged?.(change)
+        for (const listener of [...this.workItemListeners]) {
+          try {
+            listener(change)
+          } catch (error) {
+            this.host.log?.warn(`[threads] a work item listener failed: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
+      },
       ...(this.host.log ? { log: this.host.log } : {}),
       ...(this.host.workItemEventTimers ? { timers: this.host.workItemEventTimers } : {}),
     })
@@ -1849,13 +1872,36 @@ export function configureThreadsService(factory: () => ThreadsServiceHost): void
   hostFactory = factory
 }
 
+const startListeners = new Set<(service: ThreadsService) => void>()
+
 export function getThreadsService(): ThreadsService {
   if (!instance) {
     if (!hostFactory) throw new Error('Threads service is not configured')
-    instance = new ThreadsService(hostFactory())
-    instance.host.log?.info('[threads] service started')
+    const made = new ThreadsService(hostFactory())
+    instance = made
+    made.host.log?.info('[threads] service started')
+    for (const listener of [...startListeners]) listener(made)
   }
   return instance
+}
+
+/**
+ * HND-03: `fn` runs once the service is made (at once when it already is), without making it: the desktop's work
+ * items follow their threads only once something started the service. Returns the unsubscribe.
+ */
+export function whenThreadsServiceStarts(fn: (service: ThreadsService) => void): () => void {
+  if (instance) {
+    fn(instance)
+    return () => {}
+  }
+  const once = (service: ThreadsService) => {
+    startListeners.delete(once)
+    fn(service)
+  }
+  startListeners.add(once)
+  return () => {
+    startListeners.delete(once)
+  }
 }
 
 export function threadsServiceStarted(): boolean {
@@ -1866,4 +1912,5 @@ export function threadsServiceStarted(): boolean {
 export function resetThreadsServiceForTests(): void {
   instance = null
   hostFactory = null
+  startListeners.clear()
 }

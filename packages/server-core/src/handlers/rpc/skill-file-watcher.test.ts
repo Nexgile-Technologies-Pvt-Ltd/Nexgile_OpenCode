@@ -45,7 +45,7 @@ describe('skill folder watcher (SKL-10)', () => {
       .toEqual([[join(folder, '.nexgile'), false]])
     let calls = 0
     watchSkillFolders('ws', folder, [nexgile], () => { calls++ })
-    // macOS starts the watch a moment after watch() returns (DSK-12)
+    // On macOS a skill made at once after the watch started was once not reported at all (DSK-12): a moment first
     await new Promise(r => setTimeout(r, 300))
     writeFileSync(join(folder, '.nexgile', 'other.txt'), 'x')
     skill(nexgile, 'first')

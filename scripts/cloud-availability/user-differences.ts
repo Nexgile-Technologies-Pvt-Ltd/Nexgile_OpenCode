@@ -142,6 +142,11 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
     match: ['feedback'],
   },
   {
+    what: 'Signing the desktop app in to Nexgile Cloud, and its **Work items** view, which runs an item in a project on your computer',
+    instead: 'In Cloud you are already signed in: your work items are in **Specs**, under **My work**.',
+    match: ['cloudSpecs', 'cloudAccount', 'workItems'],
+  },
+  {
     what: 'Opening these help pages in an app window',
     instead: 'Read them on the docs site, at code.nexgile.com/docs.',
     match: ['docs'],

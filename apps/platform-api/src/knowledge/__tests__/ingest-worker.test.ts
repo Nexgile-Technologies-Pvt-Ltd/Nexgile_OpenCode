@@ -41,7 +41,8 @@ describe('each fixture type converts', () => {
   for (const f of FIXTURE_TYPES) {
     test(f.file, async () => {
       let peak = 0
-      const { markdown } = await extractor({ onPeakRss: (b) => (peak = b) }).extract(fixture(f.file), f.type)
+      // Sampled every 25 ms: on a fast runner (GitHub's arm64 one) the 3 MB document converts within one 500 ms interval
+      const { markdown } = await extractor({ onPeakRss: (b) => (peak = b), rssIntervalMs: 25 }).extract(fixture(f.file), f.type)
       for (const s of f.expect) expect(markdown).toContain(s)
       for (const s of f.not ?? []) expect(markdown).not.toContain(s)
       if (f.file === 'requirements-3mb.docx' && LINUX) {
@@ -120,7 +121,9 @@ describe('isolation', () => {
       const names = JSON.parse(markdown) as string[]
       expect(names).not.toContain('DATABASE_URL')
       expect(names.filter((n) => n.startsWith('OBJECT_STORAGE_'))).toEqual([])
-      expect(names.filter((n) => !['PATH', 'TMPDIR'].includes(n) && !/^(BUN_|NODE_|_$|PWD$|SHLVL$|OLDPWD$)/.test(n))).toEqual([])
+      // On Windows libuv adds the variables every Windows process needs (SYSTEMROOT, TEMP, USERPROFILE and the like)
+      const windows = process.platform === 'win32' ? /^(HOMEDRIVE|HOMEPATH|LOGONSERVER|SYSTEMDRIVE|SYSTEMROOT|TEMP|USERDOMAIN|USERNAME|USERPROFILE|WINDIR)$/ : /^$/
+      expect(names.filter((n) => !['PATH', 'TMPDIR'].includes(n) && !/^(BUN_|NODE_|_$|PWD$|SHLVL$|OLDPWD$)/.test(n) && !windows.test(n))).toEqual([])
     } finally {
       if (saved.db === undefined) delete process.env.DATABASE_URL
       else process.env.DATABASE_URL = saved.db

@@ -299,9 +299,15 @@ export function workItemSyncText(text: string): string {
   return cutLine(redactSecretsInText(text.trim()), WORK_ITEM_SYNC_TEXT_MAX)
 }
 
-/** The comment on an item whose cloud run finished without a pull request (`summary`: the thread's last report). */
-export function workItemNoPrComment(summary: string | null | undefined): string {
-  return workItemSyncText(`The cloud run finished without a pull request: ${summary?.trim() || 'it gave no summary.'}`)
+/**
+ * What the item's comments call the run: HND-02's runs in the cloud workspace, or HND-03's runs on a person's computer
+ * (the desktop app's **Start as a thread**).
+ */
+export type WorkItemRunName = 'cloud run' | 'desktop run'
+
+/** The comment on an item whose run finished without a pull request (`summary`: the thread's last report). */
+export function workItemNoPrComment(summary: string | null | undefined, run: WorkItemRunName = 'cloud run'): string {
+  return workItemSyncText(`The ${run} finished without a pull request: ${summary?.trim() || 'it gave no summary.'}`)
 }
 
 /**
@@ -319,9 +325,10 @@ export function workItemNoPrComment(summary: string | null | undefined): string 
  * | Failed, Stopped | none | comment with the reason, once per change |
  * | Resolved | none | none |
  *
- * A state that did not change gives nothing but the PR link.
+ * A state that did not change gives nothing but the PR link. `run` names the run in the comments ("The desktop run
+ * failed: …" for HND-03's runs on a person's computer).
  */
-export function workItemSyncFor(previous: ThreadState | null, now: WorkItemThreadNow): WorkItemSync {
+export function workItemSyncFor(previous: ThreadState | null, now: WorkItemThreadNow, run: WorkItemRunName = 'cloud run'): WorkItemSync {
   const sync: WorkItemSync = {}
   if (now.pr?.url) sync.linkPr = now.pr.url
   if (previous === now.state) return sync
@@ -333,17 +340,17 @@ export function workItemSyncFor(previous: ThreadState | null, now: WorkItemThrea
       break
     case 'finished':
       if (now.pr && (now.pr.state === 'open' || now.pr.state === 'draft')) sync.status = 'in_review'
-      else if (!now.pr) sync.comment = workItemNoPrComment(summary)
+      else if (!now.pr) sync.comment = workItemNoPrComment(summary, run)
       break
     case 'blocked':
       sync.status = 'blocked'
-      sync.blockedReason = workItemSyncText(summary || reason || 'The cloud run is blocked')
+      sync.blockedReason = workItemSyncText(summary || reason || `The ${run} is blocked`)
       break
     case 'failed':
-      sync.comment = workItemSyncText(`The cloud run failed: ${summary || reason || 'no reason was given.'}`)
+      sync.comment = workItemSyncText(`The ${run} failed: ${summary || reason || 'no reason was given.'}`)
       break
     case 'stopped':
-      sync.comment = workItemSyncText(`The cloud run stopped: ${reason || summary || 'no reason was given.'}`)
+      sync.comment = workItemSyncText(`The ${run} stopped: ${reason || summary || 'no reason was given.'}`)
       break
     default:
       // Queued, Needs you (PLT-15's thread.needs_you tells the person), Resolved: nothing

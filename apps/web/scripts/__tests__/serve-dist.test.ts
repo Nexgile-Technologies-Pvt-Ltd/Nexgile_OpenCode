@@ -10,9 +10,11 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Server } from 'bun'
 import { ASSET_CACHE_CONTROL, webHeadersTable, webSecurityHeaders } from '../../build/security-headers'
-import { builtFramesOrigin, sendableCode, startServeDist, type ServeDist } from '../serve-dist'
+import { builtFramesOrigin, refusedHandshakeStatus, sendableCode, startServeDist, type ServeDist } from '../serve-dist'
 
 const OPTIONS = { framesOrigin: 'http://127.0.0.1:5181', inlineScriptHashes: ['sha256-AAAA'], production: false }
+/** Longer than Bun's default idle timeout (10 s; it ends a quiet connection after about 12 s), which cut event streams through web:serve (SPC-18 local staging). */
+const QUIET_MS = 15_000
 const ROOT = mkdtempSync(join(tmpdir(), 'nexgile-serve-dist-'))
 const DIST = join(ROOT, 'dist')
 const FRAMES = join(ROOT, 'dist-frames')
@@ -36,6 +38,8 @@ beforeAll(async () => {
   write(join(DIST, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
   write(join(DIST, 'bundle-report.json'), '{}')
   write(join(DIST, '.vite', 'manifest.json'), '{}')
+  write(join(DIST, '.well-known', 'security.txt'), 'Contact: mailto:security@example.test\n')
+  write(join(DIST, '.well-known', 'other.txt'), 'not for the site')
   write(join(DIST, '_headers.json'), JSON.stringify(webHeadersTable(OPTIONS)))
   write(SECRET_OUTSIDE, 'outside the site')
   write(join(FRAMES, 'frame.html'), '<!doctype html><title>frame</title>')
@@ -45,12 +49,29 @@ beforeAll(async () => {
   upstream = Bun.serve<{ origin: string }, never>({
     hostname: '127.0.0.1',
     port: 0,
+    // platform-api keeps a quiet connection open longer than Bun's default 10 s (its idleTimeoutSeconds)
+    idleTimeout: 60,
     async fetch(request, server) {
       const url = new URL(request.url)
       const headers = Object.fromEntries(request.headers.entries())
+      if (url.pathname === '/api/v1/me/notifications/stream') {
+        // an event stream with a quiet spell longer than Bun's default idle timeout between its two events
+        const encoder = new TextEncoder()
+        const body = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            controller.enqueue(encoder.encode('event: unread\ndata: {"count":0}\n\n'))
+            await Bun.sleep(QUIET_MS)
+            controller.enqueue(encoder.encode('event: unread\ndata: {"count":1}\n\n'))
+            controller.close()
+          },
+        })
+        return new Response(body, { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' } })
+      }
       if (url.pathname.endsWith('/rpc')) {
         // PLT-08's check: only the app origin may open the gateway
         if (headers.origin !== 'http://localhost:5180') return new Response('origin_not_allowed', { status: 403 })
+        // and a workspace the person cannot see answers as one that does not exist
+        if (url.pathname.includes('/workspaces/missing/')) return new Response('not_found', { status: 404 })
         seen.push({ method: 'UPGRADE', path: url.pathname + url.search, headers, body: '' })
         return server.upgrade(request, { data: { origin: headers.origin }, headers: { 'Sec-WebSocket-Protocol': 'nexgile.v1' } }) ? undefined : new Response('no', { status: 400 })
       }
@@ -116,7 +137,7 @@ describe('the app files', () => {
   })
 
   test('a missing asset or file is a 404 with the common headers, never the shell', async () => {
-    for (const path of ['/assets/missing.js', '/assets/', '/missing.svg', '/robots.txt', '/.well-known/security.txt', '/.env']) {
+    for (const path of ['/assets/missing.js', '/assets/', '/missing.svg', '/robots.txt', '/.well-known/missing.txt', '/.env']) {
       const response = await get(path)
       expect(response.status, path).toBe(404)
       expect(await response.text(), path).not.toContain('<title>app</title>')
@@ -124,8 +145,20 @@ describe('the app files', () => {
     }
   })
 
+  test('/.well-known/security.txt (OPS-05, RFC 9116) is served as the CDN serves it: text, with the common headers', async () => {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await get('/.well-known/security.txt', { method })
+      expect(response.status, method).toBe(200)
+      expect(response.headers.get('content-type'), method).toBe('text/plain;charset=utf-8')
+      expect(response.headers.get('x-content-type-options'), method).toBe('nosniff')
+      expect(await response.text(), method).toBe(method === 'GET' ? 'Contact: mailto:security@example.test\n' : '')
+    }
+    const encoded = await get('/%2Ewell-known/security.txt')
+    expect(encoded.status).toBe(200)
+  })
+
   test('the build files, source maps and dot files are never served', async () => {
-    for (const path of ['/_headers.json', '/bundle-report.json', '/assets/index-abc123.js.map', '/.vite/manifest.json', '/.vite/', '/%2evite/manifest.json']) {
+    for (const path of ['/_headers.json', '/bundle-report.json', '/assets/index-abc123.js.map', '/.vite/manifest.json', '/.vite/', '/%2evite/manifest.json', '/.well-known/other.txt', '/.well-known/', '/.well-known/security.txt/']) {
       const response = await get(path)
       expect(response.status, path).toBe(404)
       expect(await response.text(), path).not.toContain('sources')
@@ -213,6 +246,15 @@ describe('the platform paths through the proxy', () => {
       await down.stop()
     }
   })
+
+  test('an event stream stays open through a quiet spell longer than 10 s: both events arrive, the stream ends cleanly', async () => {
+    const response = await get('/api/v1/me/notifications/stream', { headers: { Accept: 'text/event-stream' } })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('text/event-stream')
+    // with Bun's default idle timeout the proxy cut the connection here and reading threw
+    const text = await response.text()
+    expect(text).toBe('event: unread\ndata: {"count":0}\n\nevent: unread\ndata: {"count":1}\n\n')
+  }, QUIET_MS + 10_000)
 })
 
 describe('the gateway WebSocket through the proxy', () => {
@@ -262,6 +304,40 @@ describe('the gateway WebSocket through the proxy', () => {
     expect(events).not.toContain('open')
   })
 
+  test("a refused handshake keeps the gateway's status, as the production edge does; an unreachable platform is 502", async () => {
+    const status = async (base: string, path: string, origin: string) => {
+      const url = new URL(path, base)
+      const request = [`GET ${url.pathname} HTTP/1.1`, `Host: ${url.host}`, 'Connection: Upgrade', 'Upgrade: websocket', 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', `Origin: ${origin}`, '', ''].join('\r\n')
+      return await new Promise<string>((resolve, reject) => {
+        let data = ''
+        void Bun.connect({
+          hostname: url.hostname,
+          port: Number(url.port),
+          socket: {
+            open: socket => void socket.write(request),
+            data: (socket, chunk) => {
+              data += Buffer.from(chunk).toString('latin1')
+              const line = /^HTTP\/1\.1 (\d{3})/.exec(data)
+              if (line) {
+                socket.end()
+                resolve(line[1]!)
+              }
+            },
+            error: (_socket, error) => reject(error),
+          },
+        })
+      })
+    }
+    expect(await status(served.url, '/api/v1/orgs/o1/workspaces/w1/rpc', 'http://localhost:5199')).toBe('403')
+    expect(await status(served.url, '/api/v1/orgs/o1/workspaces/missing/rpc', 'http://localhost:5180')).toBe('404')
+    const down = startServeDist({ distDir: DIST, framesDir: FRAMES, platformUrl: 'http://127.0.0.1:9', port: 0, framesPort: 0 })
+    try {
+      expect(await status(down.url, '/api/v1/orgs/o1/workspaces/w1/rpc', 'http://localhost:5180')).toBe('502')
+    } finally {
+      await down.stop()
+    }
+  })
+
   test('the browser closing goes to the gateway', async () => {
     const { socket, done } = open({ Origin: 'http://localhost:5180' })
     await new Promise<void>(resolve => socket.addEventListener('open', () => resolve(), { once: true }))
@@ -284,6 +360,13 @@ describe('the frames site', () => {
 })
 
 describe('helpers', () => {
+  test("refusedHandshakeStatus: the status in Bun's client error, else 502", () => {
+    const failed = (status: string) => `WebSocket connection to 'ws://127.0.0.1:4100/api/v1/orgs/o/workspaces/w/rpc' failed: Expected 101 status code: ${status}`
+    expect(['401', '403', '404', '409', '429', '503'].map(code => refusedHandshakeStatus(failed(code)))).toEqual([401, 403, 404, 409, 429, 503])
+    // not a refusal status, no status, or no answer at all
+    expect([failed('200'), failed('302'), failed('4011'), 'connect ECONNREFUSED 127.0.0.1:4100', undefined].map(refusedHandshakeStatus)).toEqual([502, 502, 502, 502, 502])
+  })
+
   test('sendableCode: report-only codes become 1011', () => {
     expect([1000, 1001, 1008, 1011, 4001, 3000].map(sendableCode)).toEqual([1000, 1001, 1008, 1011, 4001, 3000])
     expect([1005, 1006, 1004, 1015, 999, 2000, 5000].map(sendableCode)).toEqual([1011, 1011, 1011, 1011, 1011, 1011, 1011])

@@ -3,6 +3,8 @@
  * connected repository; `not_connected` or `bad_request` for everything else (an evil host, `http` outside
  * development and test, a line over 4 KiB, invalid JSON, a slow client, too many connections); one log line per
  * request and never a token in it. The helper prints `quit=1` and the reason on stderr when there is no token.
+ * RUN-19: a GitLab or generic host gets its own connection's token for its sub-path and projects only, PLT-06's
+ * message for a connection marked invalid, and no API token through any op.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spawn } from 'node:child_process'
@@ -13,9 +15,11 @@ import { setLogWriters } from '../../log.ts'
 import { NOT_CONNECTED_MESSAGE, startCredentialSocket, type CredentialSocket, type CredentialSource } from '../credential-socket.ts'
 import { readGitHubHost, type GitHubHost } from '../host.ts'
 import { GitHubAccessError, UNAVAILABLE_MESSAGE, type GitHubAccess } from '../token-broker.ts'
+import { GitHostTokens } from '../../gitlab/host-tokens.ts'
+import type { PlatformApi } from '../../platform-api.ts'
 
 const HELPER = resolve(import.meta.dir, '../../../../../infra/runner/bin/git-credential-nexgile')
-const TOKEN = 'ghs_socketTest0123456789abcdefghijklmnop'
+const TOKEN = 'ghs_socketTest0123456789abcdefghijklmnop' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 const hostOf = (url: string, environment = 'test'): GitHubHost =>
   readGitHubHost(name => ({ GITHUB_API_URL: url, GITHUB_WEB_URL: url } as Record<string, string>)[name], environment, []).github
@@ -251,5 +255,89 @@ describe.skipIf(!UNIX_SOCKETS)('credential socket (https GitHub, NEXGILE_ENV=sta
     const plain = join(dir, 'plain-file')
     writeFileSync(plain, 'x')
     await expect(startCredentialSocket({ path: plain, broker, host: hostOf('https://github.com', 'staging'), allowHttp: false })).rejects.toThrow('exists and is not a socket')
+  })
+})
+
+describe.skipIf(!UNIX_SOCKETS)('credential socket: GitLab and generic hosts (RUN-19)', () => {
+  const GL_TOKEN = `gl-socket-token-${'k'.repeat(24)}`
+  const OTHER_TOKEN = `gl-socket-token-${'m'.repeat(24)}`
+  const GENERIC_TOKEN = `generic-socket-token-${'n'.repeat(16)}`
+  const INVALID_MESSAGE = 'The access token of the Git connection to gitlab.example.com is not valid: an owner or admin must replace it.'
+  let socket: CredentialSocket
+  let path: string
+  let tokens: GitHostTokens
+  const platformDown = { baseUrl: 'http://platform.test', call: async () => { throw new Error('the platform is not asked in this test') } } as PlatformApi
+
+  beforeAll(async () => {
+    path = join(dir, 'gl.sock')
+    tokens = new GitHostTokens({ api: platformDown, sessionToken: () => 'nrs_x', allowHttp: true })
+    tokens.accept({
+      credentials: [
+        { provider: 'gitlab', host: '127.0.0.1:4111', username: 'nexgile', token: GL_TOKEN, expiresAt: null, repositories: ['acme/platform/api'], baseUrl: 'http://127.0.0.1:4111/gitlab', scopes: ['api'] },
+        { provider: 'gitlab', host: '127.0.0.1:4111', username: 'nexgile', token: OTHER_TOKEN, expiresAt: null, repositories: ['acme/other'], baseUrl: 'http://127.0.0.1:4111/gitlab', scopes: ['api'] },
+        { provider: 'generic', host: 'git.example.org', username: 'svc-bot', token: GENERIC_TOKEN, expiresAt: null, repositories: ['scm/tools'], baseUrl: 'https://git.example.org' },
+      ],
+      unavailable: [{ provider: 'gitlab', host: 'gitlab.example.com', repositories: ['team/app'], reason: 'credential_invalid', message: INVALID_MESSAGE }],
+    })
+    socket = await startCredentialSocket({ path, broker, host: hostOf('http://127.0.0.1:4110'), allowHttp: true, hostTokens: tokens, readTimeoutMs: 300 })
+  })
+  afterAll(() => socket.close())
+
+  test("answers each connection's own token for its host, sub-path and project; GitHub's host still gets GitHub's", async () => {
+    expect(await ask(path, git({ protocol: 'http', host: '127.0.0.1:4111', path: 'gitlab/acme/platform/api.git' }))).toEqual({ username: 'nexgile', password: GL_TOKEN })
+    expect(await ask(path, git({ protocol: 'http', host: '127.0.0.1:4111', path: 'gitlab/ACME/Platform/API' }))).toEqual({ username: 'nexgile', password: GL_TOKEN })
+    expect(await ask(path, git({ protocol: 'http', host: '127.0.0.1:4111', path: 'gitlab/acme/other.git' }))).toEqual({ username: 'nexgile', password: OTHER_TOKEN })
+    expect(await ask(path, git({ protocol: 'https', host: 'git.example.org', path: 'scm/tools.git' }))).toEqual({ username: 'svc-bot', password: GENERIC_TOKEN })
+    expect(await ask(path, git({ protocol: 'http', host: '127.0.0.1:4110', path: 'acme-dev/hello-world.git' }))).toEqual({ username: 'x-access-token', password: TOKEN })
+    const logged = lines.filter(l => l.includes('git.credential_request'))
+    expect(logged).toHaveLength(5)
+    expect(logged[0]).toContain('"host":"127.0.0.1:4111","repository":"acme/platform/api","result":"ok"')
+    const text = lines.join('\n')
+    for (const t of [GL_TOKEN, OTHER_TOKEN, GENERIC_TOKEN, TOKEN]) expect(text).not.toContain(t)
+  })
+
+  test("never a token for another project, sub-path, host or port, a GitHub repository on GitLab's host, or a path that climbs", async () => {
+    const refused = [
+      { protocol: 'http', host: '127.0.0.1:4111', path: 'gitlab/acme/platform/web.git' },
+      { protocol: 'http', host: '127.0.0.1:4111', path: 'acme/platform/api.git' },
+      { protocol: 'http', host: '127.0.0.1:4111', path: 'GitLab/acme/platform/api.git' },
+      { protocol: 'http', host: '127.0.0.1:4111', path: 'gitlab/acme/platform/../other.git' },
+      { protocol: 'http', host: '127.0.0.1:4111', path: 'gitlab/acme%2Fplatform/api.git' },
+      { protocol: 'http', host: '127.0.0.1:4111', path: 'gitlab/acme-dev/hello-world.git' },
+      { protocol: 'http', host: '127.0.0.1:4111' },
+      { protocol: 'http', host: '127.0.0.1:4112', path: 'gitlab/acme/platform/api.git' },
+      { protocol: 'http', host: '127.0.0.1:4111.evil.example', path: 'gitlab/acme/platform/api.git' },
+      { protocol: 'https', host: 'git.example.org', path: 'scm/Tools.git' },
+      { protocol: 'http', host: 'git.example.org', path: 'scm/tools.git' },
+      { protocol: 'https', host: 'gitlab.com', path: 'acme/platform/api.git' },
+      { protocol: 'http', host: '127.0.0.1:4110', path: 'acme/platform/api.git' },
+    ]
+    for (const req of refused) expect(await ask(path, git(req))).toEqual({ error: 'not_connected', message: NOT_CONNECTED_MESSAGE })
+    expect(lines.filter(l => l.includes('"result":"not_connected"'))).toHaveLength(refused.length)
+  })
+
+  test("a connection PLT-06 marked invalid answers PLT-06's message, which the helper prints", async () => {
+    expect(await ask(path, git({ protocol: 'https', host: 'gitlab.example.com', path: 'team/app.git' }))).toEqual({ error: 'unavailable', message: INVALID_MESSAGE })
+    const r = await helper(path, 'protocol=https\nhost=gitlab.example.com\npath=team/app.git\n\n')
+    expect(r.stdout).toBe('quit=1\n')
+    expect(r.stderr).toBe(`${INVALID_MESSAGE}\n`)
+    const ok = await helper(path, 'protocol=http\nhost=127.0.0.1:4111\npath=gitlab/acme/platform/api.git\n\n')
+    expect(ok.stdout).toBe(`username=nexgile\npassword=${GL_TOKEN}\n`)
+  })
+
+  test("no socket hands out a GitLab API token: op api and gh for GitLab's host are refused", async () => {
+    expect(await ask(path, `${JSON.stringify({ op: 'api', host: '127.0.0.1:4111', project: 'acme/platform/api' })}\n`)).toEqual({ error: 'bad_request' })
+    expect(await ask(path, `${JSON.stringify({ op: 'gh', host: '127.0.0.1:4111' })}\n`)).toEqual({ error: 'bad_request' })
+    expect(lines.join('\n')).not.toContain(GL_TOKEN)
+  })
+
+  test('a lookup that throws is unavailable, never a token', async () => {
+    const p2 = join(dir, 'gl-throw.sock')
+    const s2 = await startCredentialSocket({ path: p2, broker, host: hostOf('http://127.0.0.1:4110'), allowHttp: true, hostTokens: { forGit: async () => { throw new Error('boom') } } })
+    try {
+      expect(await ask(p2, git({ protocol: 'http', host: '127.0.0.1:4111', path: 'gitlab/acme/platform/api.git' }))).toEqual({ error: 'unavailable', message: UNAVAILABLE_MESSAGE })
+    } finally {
+      await s2.close()
+    }
   })
 })

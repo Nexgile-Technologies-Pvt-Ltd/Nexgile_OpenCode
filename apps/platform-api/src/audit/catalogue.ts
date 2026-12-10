@@ -243,7 +243,7 @@ const Host = z.string().max(253)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -659,7 +659,7 @@ export const AUDIT_ACTIONS = {
   'workspace.started': {
     targetType: 'workspace',
     details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
-    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, platform_call).',
+    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, platform_call).',
     sample: { reason: 'api_start', from_state: 'stopped' },
   },
   'workspace.stopped': {
@@ -705,6 +705,12 @@ export const AUDIT_ACTIONS = {
     description: "A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first.",
     sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c81', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c82', spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83' },
   },
+  'workspace.repositories_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({ spec_project_id: Uuid, added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100), repositories: Count }),
+    description: "A project agent's workspace took its spec project's connected repositories (SAG-01): the ones added and removed, and how many it has now.",
+    sample: { spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83', added: ['01a2273d-97a2-7000-9e62-918f72541c84'], removed: [], repositories: 1 },
+  },
   // PLT-08: a person's browser connected to a workspace's runner through the gateway (written once the runner
   // accepted the handshake). The disconnect is an activity row only (`workspace.disconnected`), not audited.
   'workspace.connected': {
@@ -712,6 +718,15 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ connection_id: z.string().max(64).regex(/^[A-Za-z0-9-]{1,64}$/), runner_instance_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']) }),
     description: "A person's browser connected to the workspace's runner through the gateway, with their workspace role.",
     sample: { connection_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', role: 'editor' },
+  },
+  // HND-05: the desktop app opened a cloud workspace through the gateway with an OAuth token (a token connection),
+  // written once the gateway accepted the token and reserved the connection. Its close is logged
+  // (`gateway.token_closed`), not audited; `workspace.connected` follows once the runner accepts the handshake.
+  'gateway.token_connected': {
+    targetType: 'workspace',
+    details: z.strictObject({ workspace_id: Uuid, grant_id: Uuid, client_id: z.string().min(1).max(200) }),
+    description: "A person's desktop app opened the workspace through the gateway with an OAuth token: the workspace, the OAuth grant and its client (HND-05).",
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c84', grant_id: '01a2273d-97a2-7000-9e62-918f72541c87', client_id: 'nexgile-desktop-cloud' },
   },
   // WEB-14: a large file reached the workspace from a person's browser, or a workspace file was stored for a person
   // to download, through object storage (never the file's name or path). The actor is the person.

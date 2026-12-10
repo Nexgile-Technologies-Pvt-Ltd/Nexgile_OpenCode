@@ -9,6 +9,8 @@ export interface RepoChoice {
   defaultBranch: string | null
   removed: boolean
   specsRoot?: string
+  /** RUN-19: a GitLab repository's export opens a merge request. */
+  provider?: 'github' | 'gitlab' | 'generic'
 }
 
 /** At most this many paths of a refusal are listed; the rest are counted. */

@@ -1,0 +1,348 @@
+/**
+ * RUN-20: the runner's key proxy. An agent process (the Pi subprocess, the Claude Code CLI) holds a per-session token,
+ * never the provider key: its provider requests go to this proxy on 127.0.0.1, which checks the token, the process,
+ * the destination and the path, puts the real key in place of the token and passes the request on, streaming the
+ * answer back unbuffered.
+ *
+ * A request: `<method> http://127.0.0.1:<port>/k/<route>/<host>/<path>?<query>`, the token where the provider's client
+ * puts its key (`Authorization: Bearer`, `x-api-key`, `api-key`, `x-goog-api-key` or the `key` query parameter).
+ * - `route` names one grant (a session's connection); unknown: 404 `unknown_route`.
+ * - `host` must be one of the grant's (the connection's provider, `broker.ts`), and the path under one of that host's
+ *   prefixes (the provider's base path); else 403 `host_not_allowed` or `path_not_allowed`.
+ * - The token must be the grant's (compared in constant time); another grant's token is `stolen_token`, a wrong one
+ *   `bad_token`: 401. A request with no credential at all is passed on without one (`forwarded_anonymous`).
+ * - The connection must come from the grant's agent process: the process holding the client end of the TCP connection
+ *   (`/proc/net/tcp`, then the `fd` folders of the runner's own process tree) started with the grant's address in its
+ *   environment (`NEXGILE_KEY_PROXY_URL` for Pi, `ANTHROPIC_BASE_URL` for Claude). A token taken from one session and
+ *   used from another process, with or without that session's route, is `wrong_process`, 401. Sandboxed commands have
+ *   their own network namespace and never reach the proxy at all.
+ * - The key is read from the runner's credential store for each request (`loadKey`), so a changed key is used at once.
+ *
+ * Nothing of a request is logged but its outcome (`onOutcome`): never the token, the key, a header, the path or a body.
+ */
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
+
+/** Where a client puts its key: the header (or query parameter) the token was found in is where the key goes. */
+const KEY_HEADERS = ['authorization', 'x-api-key', 'api-key', 'x-goog-api-key'] as const
+const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'content-length'])
+/** The largest request body passed on (a turn with images stays well under it). */
+export const MAX_REQUEST_BYTES = 64 * 1024 * 1024
+const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
+
+export type KeyProxyResult =
+  | 'forwarded'
+  | 'forwarded_anonymous'
+  | 'unknown_route'
+  | 'host_not_allowed'
+  | 'path_not_allowed'
+  | 'bad_token'
+  | 'stolen_token'
+  | 'wrong_process'
+  | 'no_key'
+  | 'upstream_error'
+  | 'bad_request'
+
+export interface KeyProxyOutcome {
+  result: KeyProxyResult
+  /** The grant's session, when the route was known. */
+  sessionId?: string
+  /** For `forwarded`: the upstream's status, and the time the proxy added before the request left (ms). */
+  status?: number
+  addedMs?: number
+}
+
+/** Where a grant's host is reached: its origin (`https://api.deepseek.com`) and the path prefixes a request may use. */
+export interface KeyGrantTarget {
+  origin: string
+  /** `/v1`, …; `/` allows every path. */
+  paths: readonly string[]
+}
+
+export interface KeyGrantInput {
+  sessionId: string
+  /** Hosts (`name` or `name:port`, lower case) this grant may reach. */
+  targets: ReadonlyMap<string, KeyGrantTarget>
+  /** The real key, read when a request comes (null: the connection has none now). */
+  loadKey: () => Promise<string | null>
+  /** The agent process, once known: looked at first when finding which process a connection comes from. */
+  pid?: () => number | undefined
+}
+
+export interface KeyGrant {
+  /** The token the agent process holds instead of the key. */
+  readonly token: string
+  /** `http://127.0.0.1:<port>/k/<route>`: a request goes to `<baseUrl>/<host>/<path>`. */
+  readonly baseUrl: string
+  /** The hosts of `targets`. */
+  readonly hosts: readonly string[]
+  revoke(): void
+}
+
+interface Grant {
+  route: string
+  digest: Buffer
+  input: KeyGrantInput
+}
+
+/** Which process a loopback connection from `peerPort` comes from: its environment, or null when none is found. */
+export type PeerEnviron = (peerPort: number, serverPort: number, hint: number | undefined) => string | null
+
+export interface KeyProxyOptions {
+  onOutcome?: (outcome: KeyProxyOutcome) => void
+  /** For tests: the fetch that reaches the upstream. */
+  fetch?: typeof fetch
+  /**
+   * How a connection's process is found (default: `procPeerEnviron()` on Linux). `false` turns the process check off:
+   * only for a runner that is not on Linux (development), never in the cloud.
+   */
+  peerEnviron?: PeerEnviron | false
+}
+
+export interface KeyProxy {
+  readonly port: number
+  grant(input: KeyGrantInput): KeyGrant
+  /** Revokes every grant of a session (its end, or its connection changed). */
+  revokeSession(sessionId: string): void
+  /** Grants alive (for tests and the health line). */
+  size(): number
+  stop(): Promise<void>
+}
+
+const digestOf = (token: string): Buffer => createHash('sha256').update(token).digest()
+
+/** Where the token is in a request: the header's name (or `query:key`) and the token. */
+function findToken(req: Request, url: URL): { carrier: string; token: string } | null {
+  for (const name of KEY_HEADERS) {
+    const value = req.headers.get(name)
+    if (!value) continue
+    const token = name === 'authorization' ? value.replace(/^Bearer\s+/i, '') : value
+    if (token) return { carrier: name, token: token.trim() }
+  }
+  const key = url.searchParams.get('key')
+  return key ? { carrier: 'query:key', token: key } : null
+}
+
+/** The inode of the client end of a loopback TCP connection from `peerPort` to `serverPort` (Linux), or null. */
+export function clientSocketInode(peerPort: number, serverPort: number, read: (path: string) => string = p => readFileSync(p, 'utf8')): string | null {
+  const hex = (port: number) => port.toString(16).toUpperCase().padStart(4, '0')
+  for (const file of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    let text: string
+    try {
+      text = read(file)
+    } catch {
+      continue
+    }
+    for (const line of text.split('\n').slice(1)) {
+      const fields = line.trim().split(/\s+/)
+      if (fields.length < 10) continue
+      const [local, remote, inode] = [fields[1]!, fields[2]!, fields[9]!]
+      if (local.endsWith(`:${hex(peerPort)}`) && remote.endsWith(`:${hex(serverPort)}`) && inode !== '0') return inode
+    }
+  }
+  return null
+}
+
+/** `root` and every process under it (from `/proc/<pid>/task/<tid>/children`), breadth first. */
+export function processTree(root: number, limit = 4096): number[] {
+  const out: number[] = []
+  const queue = [root]
+  const seen = new Set<number>()
+  while (queue.length && out.length < limit) {
+    const pid = queue.shift()!
+    if (seen.has(pid)) continue
+    seen.add(pid)
+    out.push(pid)
+    let tasks: string[]
+    try {
+      tasks = readdirSync(`/proc/${pid}/task`)
+    } catch {
+      continue
+    }
+    for (const task of tasks) {
+      try {
+        const children = readFileSync(`/proc/${pid}/task/${task}/children`, 'utf8').trim()
+        if (children) for (const child of children.split(/\s+/)) queue.push(Number(child))
+      } catch { /* gone */ }
+    }
+  }
+  return out
+}
+
+/** Whether `pid` holds the socket `inode`. */
+export function processHoldsSocket(pid: number, inode: string): boolean {
+  const want = `socket:[${inode}]`
+  let fds: string[]
+  try {
+    fds = readdirSync(`/proc/${pid}/fd`)
+  } catch {
+    return false
+  }
+  for (const fd of fds) {
+    try {
+      if (readlinkSync(`/proc/${pid}/fd/${fd}`) === want) return true
+    } catch { /* closed meanwhile */ }
+  }
+  return false
+}
+
+/**
+ * The default `PeerEnviron` (Linux): the client socket's inode from `/proc/net/tcp`, the process of `root`'s tree
+ * holding it (the grant's own process first), and that process's environment as it started. Remembered per socket
+ * inode (a keep-alive connection is looked up once; inodes are not reused while the socket lives).
+ */
+export function procPeerEnviron(root: number = process.pid, cacheSize = 512): PeerEnviron {
+  const cache = new Map<string, string | null>()
+  return (peerPort, serverPort, hint) => {
+    const inode = clientSocketInode(peerPort, serverPort)
+    if (!inode) return null
+    if (cache.has(inode)) return cache.get(inode)!
+    let environ: string | null = null
+    const candidates = hint !== undefined ? [hint, ...processTree(root).filter(p => p !== hint)] : processTree(root)
+    for (const pid of candidates) {
+      if (pid === process.pid || !processHoldsSocket(pid, inode)) continue
+      try {
+        environ = readFileSync(`/proc/${pid}/environ`, 'utf8')
+      } catch {
+        environ = null
+      }
+      break
+    }
+    cache.set(inode, environ)
+    if (cache.size > cacheSize) cache.delete(cache.keys().next().value!)
+    return environ
+  }
+}
+
+/** Whether a request path (after the host) is under one of `prefixes`: no encoded dot or slash, which a server may decode. */
+export function pathAllowed(path: string, prefixes: readonly string[]): boolean {
+  if (/%2e|%2f|%5c/i.test(path) || path.includes('\\')) return false
+  return prefixes.some(prefix => prefix === '/' || path === prefix || path.startsWith(`${prefix}/`))
+}
+
+export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProxy> {
+  const grants = new Map<string, Grant>()
+  const upstreamFetch = opts.fetch ?? fetch
+  const peerEnviron = opts.peerEnviron === false ? null : (opts.peerEnviron ?? (process.platform === 'linux' ? procPeerEnviron() : null))
+  const outcome = (o: KeyProxyOutcome) => opts.onOutcome?.(o)
+  const deny = (status: number, result: KeyProxyResult, sessionId?: string) => {
+    outcome({ result, ...(sessionId ? { sessionId } : {}) })
+    return Response.json({ error: { type: 'key_proxy', code: result } }, { status })
+  }
+
+  let port = 0
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    idleTimeout: 0,
+    maxRequestBodySize: MAX_REQUEST_BYTES,
+    async fetch(req, srv) {
+      const arrived = performance.now()
+      let url: URL
+      try {
+        url = new URL(req.url)
+      } catch {
+        return deny(400, 'bad_request')
+      }
+      const match = /^\/k\/([0-9a-f]{32})\/([a-z0-9.-]+(?::\d{1,5})?)(\/.*)?$/.exec(url.pathname)
+      if (!match) return deny(404, 'unknown_route')
+      const [, route, host, rest] = match as unknown as [string, string, string, string | undefined]
+      const grant = grants.get(route)
+      if (!grant) return deny(404, 'unknown_route')
+      const { sessionId } = grant.input
+      const target = grant.input.targets.get(host)
+      if (!target) return deny(403, 'host_not_allowed', sessionId)
+      const path = rest ?? '/'
+      if (!pathAllowed(path, target.paths)) return deny(403, 'path_not_allowed', sessionId)
+      if (!METHODS.has(req.method)) return deny(405, 'bad_request', sessionId)
+      // A request with no credential at all (the Claude CLI's `HEAD /api/hello` reachability check) is passed on
+      // as it came, with no key: it gets nothing the agent could not get from the provider itself
+      const found = findToken(req, url)
+      const presented = found ? digestOf(found.token) : null
+      if (found && (!presented || !timingSafeEqual(presented, grant.digest))) {
+        const other = presented && [...grants.values()].some(g => g !== grant && timingSafeEqual(presented, g.digest))
+        return deny(401, other ? 'stolen_token' : 'bad_token', sessionId)
+      }
+      if (peerEnviron) {
+        const peer = srv.requestIP(req)
+        const environ = peer ? peerEnviron(peer.port, port, grant.input.pid?.()) : null
+        // The grant's address as a whole word of the environment: `…/k/<route>` then the end of the value or a `/`
+        const base = `http://127.0.0.1:${port}/k/${route}`
+        if (!environ || !environ.split('\0').some(entry => { const at = entry.indexOf(base); return at > 0 && (entry.length === at + base.length || entry[at + base.length] === '/') })) {
+          return deny(401, 'wrong_process', sessionId)
+        }
+      }
+      let key: string | null = null
+      if (found) {
+        try {
+          key = await grant.input.loadKey()
+        } catch {
+          key = null
+        }
+        if (!key) return deny(502, 'no_key', sessionId)
+      }
+
+      const headers = new Headers()
+      for (const [name, value] of req.headers) {
+        if (!HOP_BY_HOP.has(name.toLowerCase())) headers.set(name, value)
+      }
+      const upstreamUrl = new URL(`${target.origin}${path}`)
+      for (const [name, value] of url.searchParams) upstreamUrl.searchParams.append(name, value)
+      if (found && key) {
+        if (found.carrier === 'query:key') upstreamUrl.searchParams.set('key', key)
+        else headers.set(found.carrier, found.carrier === 'authorization' ? `Bearer ${key}` : key)
+      }
+
+      let body: ArrayBuffer | undefined
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        try {
+          body = await req.arrayBuffer()
+        } catch {
+          return deny(400, 'bad_request', sessionId)
+        }
+      }
+      const addedMs = performance.now() - arrived
+      let upstream: Response
+      try {
+        upstream = await upstreamFetch(upstreamUrl, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', signal: req.signal })
+      } catch {
+        return deny(502, 'upstream_error', sessionId)
+      }
+      outcome({ result: found ? 'forwarded' : 'forwarded_anonymous', sessionId, status: upstream.status, addedMs })
+      const out = new Headers()
+      // Bun's fetch has already decoded the body: its length and encoding no longer hold
+      for (const [name, value] of upstream.headers) {
+        const lower = name.toLowerCase()
+        if (!HOP_BY_HOP.has(lower) && lower !== 'content-encoding') out.append(name, value)
+      }
+      return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out })
+    },
+    error() {
+      return Response.json({ error: { type: 'key_proxy', code: 'bad_request' } }, { status: 500 })
+    },
+  })
+  port = server.port!
+
+  return {
+    port,
+    grant(input) {
+      const route = randomBytes(16).toString('hex')
+      const token = `nxkp_${randomBytes(32).toString('base64url')}`
+      grants.set(route, { route, digest: digestOf(token), input })
+      return {
+        token,
+        baseUrl: `http://127.0.0.1:${port}/k/${route}`,
+        hosts: [...input.targets.keys()],
+        revoke: () => { grants.delete(route) },
+      }
+    },
+    revokeSession(sessionId) {
+      for (const [route, grant] of grants) if (grant.input.sessionId === sessionId) grants.delete(route)
+    },
+    size: () => grants.size,
+    async stop() {
+      grants.clear()
+      await server.stop(true)
+    },
+  }
+}

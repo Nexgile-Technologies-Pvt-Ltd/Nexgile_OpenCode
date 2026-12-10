@@ -271,6 +271,13 @@ export interface McpSourceConfig {
   clientId?: string;
 
   /**
+   * A known OAuth client id for a server that has one for this app (HND-03: Nexgile Cloud's first-party
+   * `nexgile-desktop-cloud`). When set, the sign-in uses it as a public client (no secret) and skips dynamic
+   * client registration; unset, sign-in registers a client as before.
+   */
+  oauthClientId?: string;
+
+  /**
    * For a non-loopback OAuth callback (a self-hosted server), route the redirect
    * through the Nexgile relay page. Defaults to true. Desktop sign-in always uses
    * the loopback callback directly, so this has no effect there.
@@ -349,6 +356,11 @@ export interface ApiOAuthConfig {
    * authorization, token and refresh requests.
    */
   resource?: string;
+  /**
+   * RFC 7009 token revocation endpoint. When set, signing the source out (`oauth:revoke`) revokes its refresh token
+   * there first, so the provider ends the whole grant (WEB-16). Without it nothing is sent to the provider.
+   */
+  revocationUrl?: string;
   /** Additional parameters to include in the authorization URL */
   extraParams?: Record<string, string>;
 }

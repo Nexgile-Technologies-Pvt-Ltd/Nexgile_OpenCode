@@ -69,8 +69,8 @@ export const WEBSOCKET_OPTIONS = {
 export const BACKPRESSURE_HEADROOM_BYTES = BUN_WS_MAX_MESSAGE_BYTES + 64 * 1024
 
 /**
- * The listener's options with the gateway's limits. A message over `maxPayloadLength` ends the connection (Bun 1.3.10:
- * close 1006, "Received too big message", never delivered). On Bun 1.3.10 `ws.send` returns -1 (queued) until
+ * The listener's options with the gateway's limits. A message over `maxPayloadLength` ends the connection and is never
+ * delivered (Bun 1.4: close 1009, message too big; Bun 1.3.10 dropped the connection, 1006). On Bun 1.3.10 `ws.send` returns -1 (queued) until
  * `backpressureLimit` bytes wait and 0 (dropped, not queued) beyond it, and a close frame past the limit is dropped
  * too (the browser then sees 1006, not the code). So the limit is GATEWAY_MAX_OUTBOUND_QUEUE_BYTES plus room for one
  * more message and the close frame: the gateway closes 4107 as soon as a send leaves more than its queue waiting

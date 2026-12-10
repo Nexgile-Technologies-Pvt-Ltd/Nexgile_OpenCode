@@ -439,13 +439,14 @@ export interface DiagnosticsEnv {
 }
 
 export async function exportLogs(env: DiagnosticsEnv): Promise<import('@nexgile/shared/protocol').ExportLogsResult> {
-  const [{ app, shell }, diagnostics, { getWorkspaces }, { loadWorkspaceSources }, { getUpdateInfo }, { getAppVersion }] = await Promise.all([
+  const [{ app, shell }, diagnostics, { getWorkspaces }, { loadWorkspaceSources }, { getUpdateInfo }, { getAppVersion }, { workItemsDiagnostics }] = await Promise.all([
     import('electron'),
     import('../diagnostics'),
     import('@nexgile/shared/config'),
     import('@nexgile/shared/sources'),
     import('../auto-update'),
     import('@nexgile/shared/version'),
+    import('@nexgile/server-core/handlers/rpc/work-items'),
   ])
   const mainLogFile = env.getLogFilePath?.()
   const systemInfo = diagnostics.buildSystemInfo({
@@ -457,6 +458,7 @@ export async function exportLogs(env: DiagnosticsEnv): Promise<import('@nexgile/
     updateInfo: getUpdateInfo(),
     workspaces: getWorkspaces().map(ws => ({ id: ws.id, name: ws.name, rootPath: ws.rootPath })),
     loadSources: (rootPath) => loadWorkspaceSources(rootPath) as unknown as Array<{ config: Record<string, unknown> }>,
+    workItems: workItemsDiagnostics(),
   })
   const result = diagnostics.writeDebugZip(diagnostics.resolveExportFolder(userFolderPath(app, 'downloads'), userHomePath(app)), {
     groups: diagnostics.collectLogGroups(mainLogFile),

@@ -4,10 +4,11 @@
  * `wireDockerEgress(config, logger)` runs once at platform-api's start (`main`, after `loadConfig` and before
  * `startPlatform`, so before the reconciler's first pass). When `RUNNER_PROVIDER` is `docker` and `NEXGILE_ENV` is
  * `development`, it imports RUN-09's `docker-egress.ts` at run time from RUNNER_DOCKER_SECURITY_DIR (default this
- * checkout's `infra/runner/security`, the folder whose profile every runner already gets), so no other provider, no
- * other environment and no production image loads it. It registers the gateway with `registerDockerEgress` and logs
- * `runner_docker_egress_registered` once. In every other case it does nothing: in `test`, runners join
- * RUNNER_DOCKER_NETWORK directly (PLT-07 step 4).
+ * checkout's `infra/runner/security`, the folder whose profile every runner already gets), so no other provider and no
+ * other environment loads it. The platform-api image carries the file next to the profile (`infra/Dockerfile.api`), as
+ * it starts in development with this provider (`infra/api/smoke-test.sh`). It registers the gateway with
+ * `registerDockerEgress` and logs `runner_docker_egress_registered` once. In every other case it does nothing: in
+ * `test`, runners join RUNNER_DOCKER_NETWORK directly (PLT-07 step 4).
  *
  * What the registered gateway does for a workspace:
  * - `start`: creates RUNNER_DOCKER_NETWORK when it is missing (as the provider does for a runner without a gateway;
@@ -16,7 +17,8 @@
  *   runner's plus the local stack's model address the runner calls by name (`host.docker.internal:4120`, the
  *   development entries of DEV_ENDPOINT_HOSTS: the runner's default model address in development, and the one an
  *   organisation's AI connection may use there). Without it every agent turn on the stack's fake model is refused
- *   (`port`). The runner's own list, which commands in its sandbox use, does not get it;
+ *   (`port`). When the runner's list names the bare `host.docker.internal`, it also gets WEB-16's fake OAuth MCP
+ *   server (`developmentSourceHosts`). The runner's own list, which commands in its sandbox use, gets neither;
  * - `ports`: the host ports the running gateway publishes (`workspaceEgressPorts`), read on every call, so a gateway
  *   that outlived a restart of platform-api, or that Docker started again on other ports, is still found;
  * - `stop`: `stopWorkspaceEgress` (the gateway and its network; never the volume).
@@ -90,7 +92,7 @@ export async function wireDockerEgress(config: Pick<PlatformConfig, 'env' | 'run
         workspaceId: opts.workspaceId,
         image: opts.image,
         externalNetwork: opts.externalNetwork,
-        env: { ...opts.env, NEXGILE_EGRESS_ALLOWED_DOMAINS: gatewayAllowList(opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS, modelHosts) },
+        env: { ...opts.env, NEXGILE_EGRESS_ALLOWED_DOMAINS: gatewayAllowList(opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS, [...modelHosts, ...developmentSourceHosts(opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS)]) },
         platformUrl: opts.platformUrl,
         // Host port 0: Docker picks free ports on 127.0.0.1; `ports` reads which.
         publish: { runnerHost: opts.runnerHost, ports: [{ hostPort: 0, runnerPort: opts.runnerPorts.rpc }, { hostPort: 0, runnerPort: opts.runnerPorts.health }] },
@@ -117,6 +119,24 @@ export async function wireDockerEgress(config: Pick<PlatformConfig, 'env' | 'run
 /** The `host:port` entries of DEV_ENDPOINT_HOSTS that name a host (an address is never an allow-list entry). */
 export function developmentModelHosts(hosts: readonly string[]): string[] {
   return hosts.filter(entry => /^[a-z][a-z0-9.-]*:\d{1,5}$/i.test(entry) && !/^[\d.]+:/.test(entry)).map(entry => entry.toLowerCase())
+}
+
+/**
+ * WEB-16's fake OAuth MCP server as a development runner reaches it (`infra/dev/fake-oauth-mcp.ts`; 4130 is on RUN-09's
+ * DEV_HOST_PORTS, a constant there too).
+ */
+export const DEV_OAUTH_MCP_HOST = 'host.docker.internal:4130'
+
+/**
+ * The fake OAuth MCP server's `host:port` when the runner's list names the bare `host.docker.internal`, otherwise
+ * none. An organisation's list holds host names without ports (PLT-04), and a bare name lets only 80 and 443 through
+ * the gateway, which passes a development port only when its list names that `host:port`. So an organisation that
+ * allowed the stack's host on Settings > Network access (as the Sources e2e and docs/cloud/sources.md do) reaches the
+ * fake's sign-in and tools, and one that did not is refused, as the Sources page says.
+ */
+export function developmentSourceHosts(runnerList: string | undefined): string[] {
+  const entries = (runnerList ?? '').split(',').map(entry => entry.trim().toLowerCase())
+  return entries.includes('host.docker.internal') ? [DEV_OAUTH_MCP_HOST] : []
 }
 
 /** The runner's allow-list (comma-separated) with `extra` added once each, in order. */

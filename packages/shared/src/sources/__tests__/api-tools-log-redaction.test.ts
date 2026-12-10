@@ -11,7 +11,7 @@ import { executeApiRequest } from '../api-tools.ts';
 import type { ApiConfig } from '../types.ts';
 import { disableDebug, enableDebug } from '../../utils/debug.ts';
 
-const SECRET = 'sk-live-9f8e7d6c5b4a-topsecret';
+const SECRET = 'sk-live-9f8e7d6c5b4a-topsecret'; // gitleaks:allow: a test value, not a secret (OPS-05)
 
 function captureStderr(): { restore: () => void; text: () => string } {
   const original = process.stderr.write.bind(process.stderr);

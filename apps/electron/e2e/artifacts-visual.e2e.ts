@@ -45,9 +45,6 @@ const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120">
 const LOGIN_FLOW = 'flowchart LR\n  A[Sign in] --> B{Face ID?}\n  B -->|yes| C[Balances]\n  B -->|no| D[PIN] --> C'
 const BAD_FLOW = 'loginflow\n  A --> B'
 
-/** The app's own UI fonts, linked by its index.html. */
-const APP_FONT_STYLESHEET = 'https://fonts.googleapis.com/css2?family=Inter:opsz'
-
 /**
  * A page that probes its sandbox from inside and shows what it found, the theme it is told, and the
  * `signups` value of its data (init and data messages of the page bridge).
@@ -170,8 +167,7 @@ test('ART-18: an SVG with a script and onload draws with both removed, with no d
   const consoleErrors: string[] = []
   window.on('dialog', dialog => { dialogs.push(dialog.message()); void dialog.dismiss() })
   window.on('console', message => {
-    // The app's own UI font stylesheet (index.html) cannot load where the network is blocked; that is not the picture's
-    if (message.type() === 'error' && !message.location().url.startsWith(APP_FONT_STYLESHEET)) consoleErrors.push(`${message.text()} ${message.location().url}`)
+    if (message.type() === 'error') consoleErrors.push(`${message.text()} ${message.location().url}`)
   })
   const requested: string[] = []
   window.on('request', request => requested.push(request.url()))
@@ -206,7 +202,7 @@ test('ART-18: an SVG with a script and onload draws with both removed, with no d
   expect(dialogs).toEqual([])
   expect(consoleErrors).toEqual([])
   // Nothing the picture names was fetched
-  expect(requested.filter(url => /^https?:/.test(url) && !url.startsWith(APP_FONT_STYLESHEET))).toEqual([])
+  expect(requested.filter(url => /^https?:/.test(url))).toEqual([])
   expect(pageErrors).toEqual([])
 })
 
@@ -287,7 +283,7 @@ test('ART-18: the diagram has a Source switch; SVG and Mermaid follow the theme 
   await mermaid.getByRole('button', { name: 'Diagram', exact: true }).click()
   await expect(mermaid.locator('svg').first()).toBeVisible()
   // Neither drawing fetched anything (the diagram renderer's web-font import is taken out)
-  expect(requested.filter(url => /^https?:/.test(url) && !url.startsWith(APP_FONT_STYLESHEET))).toEqual([])
+  expect(requested.filter(url => /^https?:/.test(url))).toEqual([])
   expect(pageErrors).toEqual([])
 })
 

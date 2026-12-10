@@ -5,6 +5,7 @@ variables {
   env            = "staging"
   bucket         = "web-static"
   bucket_name    = "nexgile-staging-web-static"
+  origin         = { host = "nexgile-staging-web-static.storage.example.invalid" }
   host_name      = "app.staging.example.com"
   certificate_id = "stub-certificate-app.staging.example.com"
   headers_file   = "apps/web/dist/_headers.json"
@@ -74,6 +75,7 @@ run "frames_host_serves_frame_html_and_its_kit_only" {
   variables {
     bucket         = "web-frames"
     bucket_name    = "nexgile-staging-web-frames"
+    origin         = { host = "nexgile-staging-web-frames.storage.example.invalid" }
     host_name      = "frames.staging.example-frames.com"
     certificate_id = "stub-certificate-frames"
     headers_file   = "apps/web/dist-frames/_headers.json"
@@ -123,6 +125,14 @@ run "http_api_origin_is_refused" {
     api_origin_url = "http://api-lb.stub.invalid"
   }
   expect_failures = [var.api_origin_url]
+}
+
+run "an_origin_given_as_a_url_is_refused" {
+  command = plan
+  variables {
+    origin = { host = "https://nexgile-staging-web-static.s3.us-east-2.amazonaws.com/" }
+  }
+  expect_failures = [var.origin]
 }
 
 run "route_dropping_the_cookie_header_is_refused" {

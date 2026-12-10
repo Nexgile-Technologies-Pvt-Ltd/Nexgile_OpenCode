@@ -73,6 +73,7 @@ Flags of `cloud:dev` and `cloud:reset`:
 | `--no-web` | Do not start the web app. |
 | `--web=dev\|dist` | The Vite dev server (default) or the production build served by WEB-10's `web:serve`. With `dist` the web service runs `web:build` first, which takes about 2 minutes on 4 cores, so its start may take up to 6 minutes instead of the dev server's 90 s (a failed build stops `cloud:dev` at once). |
 | `--github=fake\|app` | The fake GitHub (default) or your own test GitHub App. |
+| `--gitlab=fake\|off` | Start the fake GitLab on `https://localhost:4111` (RUN-19; off by default), see "Fake GitLab". |
 | `--llm=fake\|real` | Configure the host runner with the fake model (default), or add nothing (you enter your own key in the web app). |
 | `--profile=<name>` | Turn on a Compose profile of `infra/compose.yaml`: `otel` (OPS-04) starts the local telemetry, see "Local telemetry". An unknown profile name is an error. |
 | `--yes` | `cloud:reset` without the question. |
@@ -228,8 +229,9 @@ them in dependency order and waits for each health check before the services tha
 | Id | Starts | Port | Health | Until its issue lands |
 |---|---|---|---|---|
 | `fake-github` | `bun --watch infra/dev/fake-github/server.ts` (not with `--github=app`) | 4110, 4112 | `GET /healthz` | always on |
+| `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
-| `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange) for source sign-ins | 4130 | `GET /healthz` | always on (WEB-16) |
+| `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
@@ -315,6 +317,9 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
 A runner container reaches the host at `host.docker.internal`, and only through RUN-09's egress
 gateway (never the `nexgile-dev` network of PostgreSQL): platform-api's internal listener on 4101,
 the fake GitHub on 4110 and 4112, and the fake model at `http://host.docker.internal:4120/v1`.
+The fake OAuth MCP server (`http://host.docker.internal:4130`) is reached only by a workspace whose
+organisation lists `host.docker.internal` on Settings > Network access: that list takes host names
+without ports, so platform-api adds `host.docker.internal:4130` to the gateway's list for it.
 platform-api logs `runner_docker_egress_registered` when it starts; each workspace then has a gateway
 container and an internal network, both named `nexgile-egress-<workspace id>`, which stay while the
 workspace is stopped and go when it is deleted.
@@ -558,6 +563,36 @@ moving the base branch: done, above), SAG-06 (`refs/pull/<n>/head`,
 `GET .../pulls/:number`), OPS-07 (`DELETE /app/installations/:id`: done, above) and OPS-12 (the isolation
 fixtures).
 
+## Fake GitLab (`--gitlab=fake`, RUN-19)
+
+`bun run cloud:dev --gitlab=fake` also starts the fake GitLab of PLT-06's and RUN-19's tests
+(`apps/platform-api/test/fakes/fake-gitlab.ts`, one fake for both) on **https://localhost:4111**:
+
+- HTTPS only, because PLT-06 connects `https://` hosts only. Its certificate is made with `openssl` on the
+  first start in `infra/.data/fake-gitlab/tls/` (for `localhost` and `127.0.0.1`); without `openssl` the
+  service stops at once and says so.
+- The group `acme`, its subgroup `acme/platform` and the project **`acme/platform/api`** (id 101), a real
+  repository kept in `infra/.data/fake-gitlab/git/` between starts. Merge requests, pipelines and notes live
+  in memory and are gone after a restart.
+- A group access token with `api`, `read_repository` and `write_repository`, made on the first start and
+  kept in `infra/.data/fake-gitlab/token` (mode 600). It is never printed, and the stack's log filter
+  replaces it with `[redacted]` in the fake's output.
+- platform-api gets `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS=127.0.0.1/32` (added to yours) and
+  `NODE_EXTRA_CA_CERTS` set to the fake's certificate (unless you set one), so a connection to
+  `https://localhost:4111` passes PLT-06's checks. The host runner gets the same `NODE_EXTRA_CA_CERTS`
+  for its GitLab calls, and Git trusts the certificate for that address only
+  (`GIT_CONFIG_COUNT`, `http.https://localhost:4111/.sslCAInfo`). A shell that sets `GIT_SSL_CAINFO`
+  overrides that, so unset it for the runner.
+
+Connect the project as an owner of Acme Dev (Settings, Git, or PLT-06's route), reading the token from the
+file rather than pasting it anywhere else:
+
+```bash
+curl -s -X POST http://127.0.0.1:4100/api/v1/orgs/<orgId>/git/connections -H 'content-type: application/json' -b <session cookie> --data "{\"provider\":\"gitlab\",\"baseUrl\":\"https://localhost:4111\",\"token\":\"$(cat infra/.data/fake-gitlab/token)\",\"label\":\"Fake GitLab\"}"
+```
+
+The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`--gitlab=fake`).
+
 ## Test GitHub App (`--github=app`)
 
 For a manual check against real GitHub, each developer uses their own test App on their own
@@ -596,21 +631,27 @@ folder yet, in dependency order, in two phases. A seed with `phase: 'backing'` h
 service needs at startup: it runs right after the containers are healthy and the migrations ran,
 before any host service starts, so it may use only the containers (it names no host service and
 depends on no seed of the second phase; `cloud:dev` refuses one that does), and if it fails
-`cloud:dev` stops before starting the host services. Today that is `object-storage-buckets`:
-platform-api checks its buckets at startup (PLT-17) and stops without them. Every other seed runs
+`cloud:dev` stops before starting the host services. Today those are `object-storage-buckets`
+(platform-api checks its buckets at startup, PLT-17, and stops without them) and `release-site`. Every other seed runs
 after the host services are healthy, and may depend on a backing seed. Each runs once per data
 folder and version: `infra/.data/seeded.json` records the name and version of each seed that ran,
 so bumping a seed's `version` runs it again on existing data, and `cloud:reset` deletes the marker
 with the data. A seed whose code does not exist yet (for example no `organizations` table before
 PLT-04) is skipped with its reason and runs on the first start after that code lands; a seed
 whose service is not running is skipped; a failed seed stops `cloud:dev` with exit 1 and runs
-again next time. The ready table ends with one result per seed.
+again next time. A seed that is safe to run again can also give a `present` check, asked when the
+marker says it ran: when its data is gone, it runs again and its result says "its data was gone".
+`object-storage-buckets` has one, so removing the S3 volume outside `cloud:reset` (for example
+`docker volume rm nexgile-dev_s3data` or `docker volume prune`) seeds the buckets again on the next
+start instead of leaving platform-api to stop with `object_storage_unusable`. The ready table ends
+with one result per seed.
 
 | Seed | What it creates | Issue |
 |---|---|---|
 | `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world`, `acme-dev/specs-demo` and `globex-dev/secret-repo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
 | `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
 | `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below); runs before the host services (`phase: 'backing'`) | OPS-01 |
+| `release-site` | the bucket `nexgile-dev-releases`, the stand-in for code.nexgile.com: anyone reads its files at `http://127.0.0.1:9500/nexgile-dev-releases/...`, while listing it and writing to it need the stack's key (below); runs before the host services | DSK-04 |
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 | `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |
@@ -661,6 +702,17 @@ Running it again keeps the buckets and their objects. platform-api uses them thr
 ([object-storage.md](object-storage.md)); without them it stops at startup with
 `object_storage_unusable`, naming the missing bucket, which is why this seed runs before the host
 services (on a fresh data folder, and after `cloud:reset`).
+
+**`release-site`** makes the bucket `nexgile-dev-releases`. It stands in for code.nexgile.com,
+whose real host waits on the owner (#580). A release is published to it with `publish.ts` and
+`NEXGILE_RELEASES_S3_ENDPOINT`, and an installed app updates from it with `NEXGILE_SITE_URL`
+(docs/release.md "Rehearsing a release on the local stack"). As CloudFront serves the real site,
+anyone may read its files. `infra/dev/s3/s3.json` gives the identity `anonymous` the single action
+`Read:nexgile-dev-releases`, so the other buckets stay closed. Listing the bucket and writing to it
+need the stack's key, as the real bucket is private behind Origin Access Control. The seed checks
+all three with requests that carry no key (a missing file answers 404, a listing and a write 403),
+and fails with what to change when one is answered otherwise. It has a `present` check, like
+`object-storage-buckets`. Running it again keeps what was published.
 
 | Bucket | Versioning | CORS (from `PLATFORM_PUBLIC_URL`'s origin, `http://localhost:5180`, only) | Lifecycle |
 |---|---|---|---|

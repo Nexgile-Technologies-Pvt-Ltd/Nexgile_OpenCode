@@ -24,6 +24,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { useInterFont } from './support/settings-dialog'
 import { closeProjectPanel, openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 import { currentWorkspace, expectLightAndDark, seedArtifact, versionsOnDisk } from './support/artifacts'
 import { formatViolations, scanAccessibility } from './support/axe'
@@ -125,6 +126,8 @@ test('a thread\'s artifacts show on its report, in the project\'s Artifacts and 
   test.setTimeout(300_000)
   const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
+  // Its baselines draw the app's text in Inter: pick the font the app ships, so the machine's system font does not count
+  await useInterFont(window)
   await window.evaluate(async () => {
     const api = (window as unknown as { electronAPI: any }).electronAPI
     await api.threads.setSettings({ enabled: true, exploreOnFirstOpen: false, maxAtOnce: 3 })

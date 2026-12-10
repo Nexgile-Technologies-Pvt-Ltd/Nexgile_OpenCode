@@ -13,7 +13,7 @@ import yaml from 'js-yaml'
 const ROOT = resolve(import.meta.dir, '../..')
 const text = readFileSync(join(ROOT, '.github/workflows/test.yml'), 'utf8')
 
-interface Step { name?: string; id?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; 'timeout-minutes'?: number; with?: { path?: string } }
+interface Step { name?: string; id?: string; uses?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; 'timeout-minutes'?: number; with?: { path?: string } }
 const workflow = yaml.load(text) as {
   on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown; schedule?: { cron: string }[] }
   concurrency: { group: string; 'cancel-in-progress': string | boolean }
@@ -105,6 +105,27 @@ describe('test.yml', () => {
     expect(e2e.name).toBe(`End-to-end (\${{ matrix.os }}, shard \${{ matrix.shard }}/${shards.length})`)
     for (const name of ['Run end-to-end tests (Linux)', 'Run end-to-end tests (macOS, Windows)']) {
       expect(step('e2e', name).run).toContain(`--shard=\${{ matrix.shard }}/${shards.length} `)
+    }
+  })
+
+  // Run 46926933968 (2 Dec): the Office exports in artifacts-export.e2e.ts and artifacts-rtl-and-fit.e2e.ts failed with "spawn uv ENOENT"
+  test('the e2e job installs uv before its tests, with the same pinned action as the unit job', () => {
+    const steps = workflow.jobs.e2e!.steps!
+    const setupUv = (job: string) => workflow.jobs[job]!.steps!.find(s => s.uses?.startsWith('astral-sh/setup-uv@'))
+    expect(setupUv('e2e')?.uses).toMatch(/^astral-sh\/setup-uv@[0-9a-f]{40}$/)
+    expect(setupUv('e2e')?.uses).toBe(setupUv('unit')!.uses!)
+    for (const name of ['Measure runtime performance', 'Run end-to-end tests (Linux)', 'Run end-to-end tests (macOS, Windows)']) {
+      expect(steps.indexOf(setupUv('e2e')!)).toBeLessThan(steps.indexOf(step('e2e', name)))
+    }
+  })
+
+  // Run 46998633348 (3 Dec): hooks-json.e2e.ts:188 failed with "pnpm: command not found" on the Ubuntu runner
+  test('the e2e job installs a pinned pnpm before its tests', () => {
+    const steps = workflow.jobs.e2e!.steps!
+    const pnpm = step('e2e', 'Install pnpm')
+    expect(pnpm.run).toMatch(/^npm install -g pnpm@\d+\.\d+\.\d+$/)
+    for (const name of ['Measure runtime performance', 'Run end-to-end tests (Linux)', 'Run end-to-end tests (macOS, Windows)']) {
+      expect(steps.indexOf(pnpm)).toBeLessThan(steps.indexOf(step('e2e', name)))
     }
   })
 

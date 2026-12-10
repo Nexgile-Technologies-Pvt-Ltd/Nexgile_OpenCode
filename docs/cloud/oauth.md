@@ -23,6 +23,7 @@ limits and audit record are in [docs/specs/mcp.md](../specs/mcp.md), and how to 
 | `GET /.well-known/oauth-authorization-server` | Authorization server metadata (RFC 8414) |
 | `GET /.well-known/oauth-protected-resource/mcp` | Protected resource metadata of the MCP endpoint (RFC 9728) |
 | `GET /.well-known/oauth-protected-resource/api` | Protected resource metadata of the REST API (first-party clients) |
+| `GET /.well-known/oauth-protected-resource/gateway` | Protected resource metadata of the runner gateway (the desktop app, HND-05) |
 | `POST /api/v1/oauth/register` | Dynamic client registration (RFC 7591), public clients only |
 | `GET /api/v1/oauth/authorize` | Authorization (RFC 6749 §4.1, PKCE S256, RFC 8707 `resource`, RFC 9207 `iss`) |
 | `POST /api/v1/oauth/token` | Code exchange and refresh (form body) |
@@ -54,17 +55,22 @@ The authorization server metadata names the four endpoints above, `response_type
 |---|---|---|
 | `<PLATFORM_PUBLIC_URL>/mcp` | the Specs MCP endpoint (HND-01) | every client |
 | `<PLATFORM_PUBLIC_URL>/api` | the REST API under `/api/v1` (platform-client calls from the desktop) | first-party clients only |
+| `<PLATFORM_PUBLIC_URL>/gateway` | the runner gateway's token connections (HND-05, [runner-gateway.md](runner-gateway.md)) | `nexgile-desktop-cloud` only (migration 0077) |
 
 Identifiers are compared after removing trailing slashes; a fragment is refused. A request without `resource` gets
-`/mcp` and is counted by `oauth_resource_defaulted_total`. A registered client asking for `/api` gets
+`/mcp` and is counted by `oauth_resource_defaulted_total`. A registered client asking for `/api` or `/gateway` gets
 `invalid_target`.
 
 Scopes, from `apps/platform-api/src/authz/scopes.ts` (`OAUTH_SCOPE_ACTIONS`):
 
 - `specs:read`: see projects, specs and work items the person can open;
-- `specs:write`: change the status of work items, link pull requests, comment and suggest edits, as the person.
+- `specs:write`: change the status of work items, link pull requests, comment and suggest edits, as the person;
+- `workspaces:connect` (HND-05): open the cloud workspaces the person can use through the runner gateway. Only
+  first-party clients may ask for it (`invalid_scope` for any other); it is not an API token scope. On `/api` it
+  reaches only `GET /api/v1/orgs/:orgId/workspaces` (`workspaces.list`), which the desktop reads to show the
+  workspaces the person can open.
 
-A request without `scope` gets both. Organisation access is never stored in a token: every call is authorised again
+A request without `scope` gets `specs:read` and `specs:write`. Organisation access is never stored in a token: every call is authorised again
 by PLT-04, so a person removed from an organisation loses access on the next call.
 
 ## Clients
@@ -72,7 +78,7 @@ by PLT-04, so a person removed from an organisation loses access on the next cal
 - **The desktop app** (`nexgile-desktop-cloud`, kind `first_party`), seeded by migration `0039_oauth.sql` with the
   redirect URIs `http://localhost/oauth/callback` and `http://127.0.0.1/oauth/callback` (CraftOAuth's) and
   `http://localhost/callback` and `http://127.0.0.1/callback` (the `oauth:start` flow's), any port, and the resources
-  `/mcp` and `/api`. If the row goes missing, platform-api puts it back at startup (`oauth_first_party_restored`).
+  `/mcp`, `/api` and `/gateway` (migration 0077 added `/gateway`). If the row goes missing, platform-api puts it back at startup (`oauth_first_party_restored`).
   The Nexgile account sign-in already uses the client id `nexgile-desktop` with the account server, hence the
   other name.
 - **Registered clients** (`POST /api/v1/oauth/register`): a JSON body of client metadata.

@@ -8,4 +8,14 @@
 #   # Reason: <why the finding does not apply or is accepted>. Owner: <person>. Exception row: <number>.
 #   AVD-XXX-0000 exp:2027-02-28
 #
+# A waiver here covers every file under infra/. A waiver for some resources only is an inline comment
+# directly above the resource or attribute trivy flags, the same reason line and then the check id and
+# expiry; trivy applies it to that block alone and drops it after the expiry:
+#
+#   # Reason: <why>. Owner: <person>. Exception row: <number>.
+#   #trivy:ignore:AWS-0000:exp:2027-02-28
+#
+# scripts/__tests__/tofu-modules.test.ts checks that each inline waiver has its exceptions row, with the
+# same check and expiry.
+#
 # No waivers yet.

@@ -20,7 +20,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.workspaces.CREATE,
   RPC_CHANNELS.workspaces.CHECK_SLUG,
 
-  // trust — trusted folders on this machine (issue #15)
+  // trust — trusted folders on this machine (issue #15); in a desktop cloud workspace the runner's (HND-05 routing rule 1)
   RPC_CHANNELS.trust.LIST,
   RPC_CHANNELS.trust.ADD,
   RPC_CHANNELS.trust.REMOVE,
@@ -314,7 +314,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
   RPC_CHANNELS.browserCookies.IMPORT,
-  // terminal — PTY processes run in the local desktop app (node-pty)
+  // terminal — PTY processes run in the local desktop app (node-pty); in a desktop cloud workspace on the runner (HND-05 routing rule 1)
   RPC_CHANNELS.terminal.OPEN,
   RPC_CHANNELS.terminal.WRITE,
   RPC_CHANNELS.terminal.RESIZE,
@@ -436,6 +436,31 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.account.CANCEL_SIGN_IN,
   RPC_CHANNELS.account.SIGN_OUT,
   RPC_CHANNELS.account.CHECK_LICENSE,
+
+  // cloudSpecs — Nexgile Cloud's sign-in on this computer: its browser, loopback callback and credential store (HND-03)
+  RPC_CHANNELS.cloudSpecs.GET_STATUS,
+  RPC_CHANNELS.cloudSpecs.SIGN_IN,
+  RPC_CHANNELS.cloudSpecs.CANCEL_SIGN_IN,
+  RPC_CHANNELS.cloudSpecs.SIGN_OUT,
+  RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT,
+  RPC_CHANNELS.cloudSpecs.SET_ADDRESS,
+  RPC_CHANNELS.cloudSpecs.CHANGED,
+
+  // cloudAccount — the cloud workspaces this computer's Nexgile Cloud account may open, read with its `/api` token (HND-05)
+  RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
+  RPC_CHANNELS.cloudAccount.SIGN_IN,
+  RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
+  RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
+
+  // workItems — Nexgile Cloud's work items on this computer, run in its local projects (HND-03)
+  RPC_CHANNELS.workItems.LIST,
+  RPC_CHANNELS.workItems.GET,
+  RPC_CHANNELS.workItems.SET_STATUS,
+  RPC_CHANNELS.workItems.START_THREAD,
+  RPC_CHANNELS.workItems.START_SPEC_TASK,
+  RPC_CHANNELS.workItems.LOCAL_TARGETS,
+  RPC_CHANNELS.workItems.RETRY,
+  RPC_CHANNELS.workItems.CHANGED,
 ])
 
 // ---------------------------------------------------------------------------

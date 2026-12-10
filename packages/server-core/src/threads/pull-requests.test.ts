@@ -22,6 +22,8 @@ import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { checksOf, ThreadGitHub, threadPrOf, type CommandRunner } from './github'
+import type { ThreadGitHost } from './git-host'
+import type { ThreadPr } from '@nexgile/shared/threads/types'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { isHostedRemote, ThreadWorktrees } from './worktrees'
 
@@ -352,5 +354,184 @@ describe('ThreadGitHub', () => {
     expect(isHostedRemote('C:\\repos\\origin.git')).toBe(false)
     expect(isHostedRemote('../origin.git')).toBe(false)
     expect(isHostedRemote('')).toBe(false)
+  })
+})
+
+/**
+ * RUN-19: a repository whose merge requests the host opens and merges (GitLab on the cloud runner): the thread only
+ * pushes; its turn ending with the branch pushed opens the merge request; Merge it merges it in the app at the head it
+ * reads then, and the thread is never asked to.
+ */
+describe('RUN-19: a host that opens the merge requests', () => {
+  const MR_URL = (n: number) => `https://gitlab.example.com/acme/shop/-/merge_requests/${n}`
+
+  /** GitLab as the runner's `ThreadGitLab` answers it, kept in memory; `git` runs for real. */
+  class FakeHost implements ThreadGitHost {
+    readonly mrs: Array<{ number: number; head: string; base?: string; title: string; body: string; state: 'open' | 'merged'; sha: string }> = []
+    readonly calls: string[] = []
+    readonly merged: Array<{ number: number; method: string; head: string }> = []
+    squash = false
+    private readonly gh = new ThreadGitHub(github.run)
+    private record(n: (typeof this.mrs)[number]): ThreadPr {
+      return { number: n.number, url: MR_URL(n.number), repo: 'acme/shop', title: n.title, state: n.state, checks: 'none', review: 'none', at: new Date().toISOString() }
+    }
+    async requestsBy() {
+      return 'host' as const
+    }
+    async prForBranch(_cwd: string, branch: string) {
+      this.calls.push(`prForBranch ${branch}`)
+      const found = this.mrs.findLast(m => m.head === branch)
+      return found && this.record(found)
+    }
+    async prCreate(_cwd: string, o: { head: string; base?: string; title: string; body: string }) {
+      this.calls.push(`prCreate ${o.head}`)
+      const made = { number: this.mrs.length + 1, head: o.head, base: o.base, title: o.title, body: o.body, state: 'open' as const, sha: sh(repo, ['rev-parse', `refs/remotes/origin/${o.head}`]) }
+      this.mrs.push(made)
+      return this.record(made)
+    }
+    branchOnRemote(cwd: string, branch: string) {
+      return this.gh.branchOnRemote(cwd, branch)
+    }
+    async prBody() { return '' }
+    async prEditBody() {}
+    async prView(_cwd: string, pr: { number: number }) {
+      this.calls.push(`prView ${pr.number}`)
+      const m = this.mrs[pr.number - 1]!
+      return { number: m.number, state: m.state === 'merged' ? 'MERGED' : 'OPEN', headRefOid: m.sha, url: MR_URL(m.number) } as never
+    }
+    async prInlineComments() { return [] }
+    async viewerLogin() { return 'group_10_bot' }
+    async mergeMethod() {
+      return this.squash ? 'squash' as const : 'merge' as const
+    }
+    async prMerge(_cwd: string, pr: { number: number }, o: { method: string; head: string }) {
+      this.calls.push(`prMerge ${pr.number}`)
+      const m = this.mrs[pr.number - 1]!
+      if (o.head !== m.sha) throw new Error(`Merge request !${pr.number} was not merged: its branch changed after it was read, so it was left for the next read`)
+      this.merged.push({ number: pr.number, ...o })
+      m.state = 'merged'
+    }
+  }
+
+  let host: FakeHost
+  let hostRunner: ThreadRunner
+  const found: string[] = []
+
+  beforeEach(() => {
+    sh(repo, ['remote', 'set-url', 'origin', 'https://gitlab.example.com/acme/shop.git'])
+    sh(repo, ['config', `url.${join(dir, 'origin.git')}.insteadOf`, 'https://gitlab.example.com/acme/shop.git'])
+    host = new FakeHost()
+    found.length = 0
+    hostRunner = new ThreadRunner(
+      {
+        sessions: sessions.api,
+        settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }),
+        changed: () => {},
+        isFolderTrusted: () => true,
+        worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
+        github: host,
+        prFound: (_ws, _project, threadId) => { found.push(threadId) },
+      },
+      (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+    )
+  })
+
+  it('tells the thread to push only; its turn ending pushed opens the merge request once, titled after the task with its report', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix login')
+    await hostRunner.schedule('ws', project.id)
+    const first = sessions.sent.get('s1')![0]!
+    expect(first).toContain('You do not open, edit or merge it yourself: there is no `gh` or `glab` for it here')
+    expect(first).toContain('the merge request is opened from it, titled after your task')
+    expect(first).not.toContain('gh pr create')
+    const started = get(project.slug, th.id)
+    commitAndPush(started)
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Login works again.', did: '' })
+    sessions.end('s1', 'Login works again.')
+    await hostRunner.settled()
+
+    const rec = get(project.slug, th.id)
+    expect(host.mrs).toEqual([expect.objectContaining({ number: 1, head: started.branch, title: 'Fix login', state: 'open' })])
+    expect(host.mrs[0]!.body).toContain('Login works again.')
+    expect(rec.pr).toMatchObject({ number: 1, url: MR_URL(1), state: 'open' })
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'pr_card')).toEqual([expect.objectContaining({ number: 1, url: MR_URL(1) })])
+    expect(buttons(rec)).toEqual(['merge_it', 'review_pr'])
+    // Read again: the open one is found, none opened twice
+    await hostRunner.refreshPr('ws', project.id, th.id)
+    expect(host.calls.filter(c => c.startsWith('prCreate'))).toHaveLength(1)
+  })
+
+  it('a branch not pushed opens nothing; a landing other than "Open a pull request" waits for Create PR', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    updateProject(root, project.slug, { threadSettings: { landing: 'push_branch' } } as never)
+    const th = add(project.slug, 'Fix logout')
+    await hostRunner.schedule('ws', project.id)
+    expect(sessions.sent.get('s1')![0]!).toContain('The person opens a merge request from it with Create PR on your card.')
+    const started = get(project.slug, th.id)
+    writeFileSync(join(started.worktree!, 'app.ts'), 'export const a = 3\n')
+    sh(started.worktree!, ['commit', '-qam', 'three'])
+    sessions.end('s1', 'Done.')
+    await hostRunner.settled()
+    expect(host.mrs).toEqual([])
+    sh(started.worktree!, ['push', '-q', '-u', 'origin', started.branch!])
+    await hostRunner.refreshPr('ws', project.id, th.id)
+    expect(host.mrs).toEqual([])
+    expect(buttons(get(project.slug, th.id))).toEqual(['create_pr'])
+    await hostRunner.prAction('ws', project.id, th.id, 'create_pr')
+    expect(host.mrs).toEqual([expect.objectContaining({ number: 1, head: started.branch, base: 'main' })])
+  })
+
+  it('Merge it merges in the app at the head read then, with the project\'s method; the thread is not asked', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix search')
+    await hostRunner.schedule('ws', project.id)
+    commitAndPush(get(project.slug, th.id))
+    sessions.end('s1', 'Search works.')
+    await hostRunner.settled()
+    const sentBefore = sessions.sent.get('s1')!.length
+    host.squash = true
+
+    expect(await hostRunner.prAction('ws', project.id, th.id, 'merge_it')).toEqual({})
+    expect(host.merged).toEqual([{ number: 1, method: 'squash', head: host.mrs[0]!.sha }])
+    expect(sessions.sent.get('s1')!.length).toBe(sentBefore)
+    expect(get(project.slug, th.id).pr?.state).toBe('merged')
+    expect(found).toContain(th.id)
+  })
+
+  it('a push after the read: the merge is refused with the reason, nothing is merged', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix cart')
+    await hostRunner.schedule('ws', project.id)
+    commitAndPush(get(project.slug, th.id))
+    sessions.end('s1', 'Cart works.')
+    await hostRunner.settled()
+    // Someone pushes after the view is read: the fake's head moves between prView and prMerge
+    const view = host.prView.bind(host)
+    host.prView = async (cwd, pr) => {
+      const v = await view(cwd, pr)
+      host.mrs[0]!.sha = 'f'.repeat(40)
+      return v
+    }
+    await expect(hostRunner.prAction('ws', project.id, th.id, 'merge_it')).rejects.toThrow('Merge request !1 was not merged: its branch changed after it was read')
+    expect(host.merged).toEqual([])
+    expect(get(project.slug, th.id).pr?.state).toBe('open')
+  })
+
+  it('the other buttons ask the thread in merge request words, never with gh', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix filters')
+    await hostRunner.schedule('ws', project.id)
+    commitAndPush(get(project.slug, th.id))
+    sessions.end('s1', 'Filters work.')
+    await hostRunner.settled()
+    // Fix CI is shown only for failing checks: the record says so
+    updateThreads(root, project.slug, threads => {
+      const t = threads.find(x => x.id === th.id)!
+      t.pr = { ...t.pr!, checks: 'failing' }
+    })
+    await hostRunner.prAction('ws', project.id, th.id, 'fix_ci')
+    const last = sessions.sent.get('s1')!.at(-1)!
+    expect(last).toContain('merge request !1')
+    expect(last).not.toContain('gh ')
   })
 })

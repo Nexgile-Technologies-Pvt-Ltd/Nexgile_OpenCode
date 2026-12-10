@@ -129,6 +129,23 @@ jobs:
           NEXGILE_E2E_MODEL_API_KEY: ${{ secrets.NEXGILE_E2E_MODEL_API_KEY }}
         run: bun run test:e2e:web -- --grep "@nightly|@smoke" --grep-invert @quarantine
 
+      # WEB-12: Microsoft Edge (the config's `edge` project, added with NEXGILE_E2E_EDGE=1) on the files that check
+      # browser support, layout, language and accessibility; tests that need the fake GitHub skip themselves here
+      - name: Install Microsoft Edge
+        if: ${{ !cancelled() }}
+        run: npx playwright install --with-deps msedge
+
+      - name: Stack suite in Edge
+        if: ${{ !cancelled() }}
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: edge
+          NEXGILE_E2E_EDGE: "1"
+        run: >-
+          bun run test:e2e:web -- --project=edge
+          harness.e2e.ts browsers.e2e.ts responsive.e2e.ts i18n.e2e.ts accessibility.e2e.ts
+          --grep-invert "@nightly|@quarantine|@security"
+
       - name: Stop the local stack
         if: always()
         run: bun run cloud:down || true

@@ -63,6 +63,8 @@ export type RunnerLogEvent =
   | 'github.token_refresh'
   | 'git.credential_request'
   | 'git.credential_socket'
+  | 'git.host_tokens'
+  | 'gitlab.request'
   | 'github.checkout'
   | 'github.git_home_config'
   | 'github.workspace'
@@ -119,6 +121,10 @@ export type RunnerLogEvent =
   | 'runner.hardened'
   | 'runner.sandbox'
   | 'sandbox.launch_refused'
+  | 'runner.git_sandbox'
+  | 'git.sandbox_refused'
+  | 'runner.key_proxy'
+  | 'key_proxy.refused'
   | 'sandbox.file_tool_refused'
   // The artifact pages (artifacts.ts, RUN-15): kinds, results, times and sizes, never a name, a document or a page's content
   | 'runner.artifact_pages'
@@ -157,10 +163,12 @@ export type RunnerLogEvent =
   | 'source.folder_refused'
   // The organisation's AI settings (providers/org-ai-settings.ts, WEB-17; component `providers`): `apply` (result,
   // `settings_version`, counts, the managed policy keys), `fetch` (a failure's status and code) and `restore` (what a
-  // restart wrote again), never a key, a model list, an address or a glob
+  // restart wrote again), never a key, a model list, an address or a glob; `connection_error` (a chat on a shared
+  // connection failed: its slug, the error's code and whether the warning was sent; never the error's text)
   | 'org_ai_settings.apply'
   | 'org_ai_settings.fetch'
   | 'org_ai_settings.restore'
+  | 'org_ai_settings.connection_error'
 
 export type LogLevel = RunnerLogLevel
 

@@ -9,10 +9,11 @@
  *   `SPECS_AGENT_ORG_CONCURRENT_JOBS` the job stays `queued` and the same kind is enqueued again 10 seconds later
  *   (`agent-job:<jobId>:<n>`). Otherwise it builds the prompt from the stored Markdown (pending suggestions excluded),
  *   marks the job `dispatched` and enqueues its watchdog; then, outside the transaction, it finds or makes the
- *   project's agent workspace (PLT-07's `createAgentWorkspace`, kept in `spec_projects.agent_workspace_id`), opens the
- *   `specs:agentJobFinished` subscription and calls `specs:runAgentJob` (PLT-15, `service: 'specs-agent'`, acting for
- *   the person who asked or the automation; `wake` true, so a stopped runner is started). When the runner answers,
- *   the job is `running` and the PLT-02 job completes; the wait goes on in this process (`waitForResult`).
+ *   project's agent workspace (PLT-07's `createAgentWorkspace`, kept in `spec_projects.agent_workspace_id`; one made
+ *   earlier first takes the project's connected repositories when they changed, `setAgentWorkspaceRepositories`),
+ *   opens the `specs:agentJobFinished` subscription and calls `specs:runAgentJob` (PLT-15, `service: 'specs-agent'`,
+ *   acting for the person who asked or the automation; `wake` true, so a stopped runner is started). When the runner
+ *   answers, the job is `running` and the PLT-02 job completes; the wait goes on in this process (`waitForResult`).
  * - A runner that cannot be reached puts the job back to `queued` and fails the PLT-02 job, which PLT-02 retries with
  *   its backoff (`min(2^attempts × 10 s, 1 h)`); after the 4th attempt the job ends `failed` / `runner_unavailable`.
  * - The wait reads the job's status every 2 seconds (a cancel stops the runner's turn) and the kill switch every 10
@@ -33,6 +34,8 @@ import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import type { RunnerServices } from '../../modules/runners/index.ts'
+import type { Logger } from '../../observability/logger.ts'
 import { AgentJobTargetGone, registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
@@ -146,6 +149,8 @@ interface Prepared {
   /** `owner/name` of the project's repositories (SAG-07's code search). */
   repositoryNames: string[]
   repositoryIds: string[]
+  /** The repositories the project's agent workspace has now (empty without one). */
+  workspaceRepositoryIds: string[]
 }
 
 type PhaseOne = { kind: 'skip' } | { kind: 'requeued' } | { kind: 'ended'; row: AgentJobRow } | ({ kind: 'go' } & Prepared)
@@ -153,7 +158,7 @@ type PhaseOne = { kind: 'skip' } | { kind: 'requeued' } | { kind: 'ended'; row: 
 export async function projectRunnerFacts(
   tx: OrgTx,
   projectId: string,
-): Promise<{ workspaceId: string | null; ownerUserId: string | null; repositoryIds: string[]; repositoryNames: string[] }> {
+): Promise<{ workspaceId: string | null; ownerUserId: string | null; repositoryIds: string[]; repositoryNames: string[]; workspaceRepositoryIds: string[] }> {
   const [project] = await tx.named('specs.agent_jobs.project')<{ workspaceId: string | null; createdBy: string | null }>`
     select agent_workspace_id as "workspaceId", created_by as "createdBy" from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
   // The owner: the project's creator while still an owner, else its longest-standing owner.
@@ -163,7 +168,41 @@ export async function projectRunnerFacts(
   const repos = await tx.named('specs.agent_jobs.project_repositories')<{ id: string; fullName: string }>`
     select c.git_repository_id as id, r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null order by c.created_at, c.id limit ${AGENT_WORKSPACE_REPOSITORIES}`
-  return { workspaceId: project?.workspaceId ?? null, ownerUserId, repositoryIds: repos.map((r) => r.id), repositoryNames: repos.map((r) => r.fullName) }
+  const workspaceId = project?.workspaceId ?? null
+  const held = workspaceId
+    ? await tx.named('specs.agent_jobs.workspace_repositories')<{ id: string }>`
+        select repository_id::text as id from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by position`
+    : []
+  return { workspaceId, ownerUserId, repositoryIds: repos.map((r) => r.id), repositoryNames: repos.map((r) => r.fullName), workspaceRepositoryIds: held.map((r) => r.id) }
+}
+
+/** Whether the project's agent workspace holds other repositories than the project's connected ones. */
+export function agentWorkspaceRepositoriesDiffer(facts: { repositoryIds: readonly string[]; workspaceRepositoryIds: readonly string[] }): boolean {
+  const want = new Set(facts.repositoryIds.map((id) => id.toLowerCase()))
+  const held = new Set(facts.workspaceRepositoryIds.map((id) => id.toLowerCase()))
+  return want.size !== held.size || [...want].some((id) => !held.has(id))
+}
+
+/**
+ * Give the project's agent workspace the project's connected repositories when they differ (a repository connected
+ * or disconnected after the workspace was made). A failure is logged and the job or turn goes on with what the
+ * workspace has: a check on a repository it lacks then ends as before (`checkout_failed`).
+ */
+export async function followProjectRepositories(
+  runners: Pick<RunnerServices, 'setAgentWorkspaceRepositories'>,
+  logger: Logger,
+  orgId: string,
+  workspaceId: string,
+  facts: { repositoryIds: readonly string[]; workspaceRepositoryIds: readonly string[] },
+  ids: Record<string, string>,
+): Promise<void> {
+  if (!agentWorkspaceRepositoriesDiffer(facts)) return
+  try {
+    const change = await runners.setAgentWorkspaceRepositories(orgId, workspaceId, facts.repositoryIds)
+    logger.info('The project agent workspace took the project\'s repositories', { event: 'specs.agent_workspace.repositories_changed', org_id: orgId, workspace_id: workspaceId, added: change.added.length, removed: change.removed.length, ...ids })
+  } catch (err) {
+    logger.warn('The project agent workspace could not take the project\'s repositories', { event: 'specs.agent_workspace.repositories_failed', org_id: orgId, workspace_id: workspaceId, detail: detailOf(err), ...ids })
+  }
 }
 
 async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
@@ -344,6 +383,8 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     } catch (err) {
       return unreachable(env, ctx, job, err, `workspace:${detailOf(err)}`)
     }
+  } else {
+    await followProjectRepositories(env.runners, env.logger, job.orgId, workspaceId, p, { job_id: job.id })
   }
   const target: RunnerCallTarget = { orgId: job.orgId, workspaceId }
   const actingFor = actingForOf(job)

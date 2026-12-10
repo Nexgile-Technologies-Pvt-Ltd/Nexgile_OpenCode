@@ -5,8 +5,10 @@
 # allows as narrowly as it can and says why. Never allow a real secret: rotate it and follow
 # docs/runbooks/security-incident.md, "A leaked secret". Test keys are built from parts at run time (as the
 # tests of packages/shared/src/artifacts/secret-check.ts do), so no scanner ever sees a whole one, and need no
-# entry. A finding in an old commit that was a test value gets a fingerprint line in .gitleaksignore with
-# its reason on the line above.
+# entry. A test value that gitleaks' generic rule still reads as a key (a made-up token, the apiKey field of a
+# fixture) carries `gitleaks:allow` and its reason in a comment on its own line instead; review it like any
+# other exception. A finding in an old commit that was a test value gets a fingerprint line in .gitleaksignore
+# with its reason on the line above.
 
 [extend]
 useDefault = true
@@ -17,3 +19,15 @@ condition = "AND"
 paths = ['''(?:^|/)bun\.lock$''']
 regexTarget = "match"
 regexes = ['''sha512-[A-Za-z0-9+/]{86}={0,2}''']
+
+[[allowlists]]
+description = "The sample Sec-WebSocket-Key of RFC 6455, section 1.3 (base64 of 'the sample nonce'), which the WebSocket upgrade tests send: a published example, not a secret."
+regexTarget = "match"
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']
+
+[[allowlists]]
+description = "The public key of the desktop app's Chrome extension (manifest.json's key, an RSA SubjectPublicKeyInfo that fixes the extension's ID): public by design, not a secret."
+condition = "AND"
+paths = ['''^apps/electron/resources/chrome-extension/manifest\.json$''']
+regexTarget = "match"
+regexes = ['''MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA[A-Za-z0-9+/]+={0,2}''']

@@ -13,9 +13,9 @@ import { port } from './ports.ts'
 import { containerPorts } from './runners-mode.ts'
 import { otelProfileOn, platformApiOtelEnv, runnerOtelEnv } from './otel-profile.ts'
 
-export type DevServiceId = 'fake-github' | 'fake-llm' | 'fake-oauth-mcp' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
+export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
 
-export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-llm', 'fake-oauth-mcp', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
 
 export interface DevContext {
   paths: StackPaths
@@ -92,6 +92,34 @@ export function platformApiWithheld(repoRoot: string, env: Record<string, string
 
 const localhost = (p: number, path = '') => `http://127.0.0.1:${p}${path}`
 
+/** RUN-19: the fake GitLab's development certificate (made by `infra/dev/fake-gitlab/server.ts` on its first start). */
+export const fakeGitLabCaFile = (ctx: Pick<DevContext, 'paths'>): string => join(ctx.paths.dataDir, 'fake-gitlab', 'tls', 'cert.pem')
+
+/**
+ * RUN-19, `--gitlab=fake`: what platform-api needs to connect `https://localhost:<port>` (PLT-06 refuses a host on a
+ * private address unless `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` names it, and must trust the fake's certificate).
+ */
+export function platformApiGitLabEnv(ctx: DevContext): Record<string, string> {
+  if (ctx.flags.gitlab !== 'fake') return {}
+  return {
+    PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: [ctx.env.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS, '127.0.0.1/32'].filter(Boolean).join(','),
+    NODE_EXTRA_CA_CERTS: ctx.env.NODE_EXTRA_CA_CERTS || fakeGitLabCaFile(ctx),
+  }
+}
+
+/** RUN-19, `--gitlab=fake`: the host runner trusts the fake's certificate for its GitLab calls and, for that address only, for Git. */
+export function runnerGitLabEnv(ctx: DevContext): Record<string, string> {
+  if (ctx.flags.gitlab !== 'fake') return {}
+  const ca = fakeGitLabCaFile(ctx)
+  return {
+    NODE_EXTRA_CA_CERTS: ctx.env.NODE_EXTRA_CA_CERTS || ca,
+    // git's own configuration from the environment (git 2.31+), scoped to the fake's address
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: `http.https://localhost:${port(ctx.env, 'NEXGILE_DEV_GITLAB_PORT')}/.sslCAInfo`,
+    GIT_CONFIG_VALUE_0: ca,
+  }
+}
+
 /** smee-client's command (root devDependency). */
 export const SMEE_BIN = 'node_modules/smee-client/bin/smee.js'
 
@@ -119,6 +147,7 @@ export function runnerEnv(ctx: DevContext): Record<string, string> {
     NEXGILE_DEV_ENDPOINT_HOSTS: `127.0.0.1:${port(ctx.env, 'NEXGILE_DEV_LLM_PORT')}`,
     // --profile=otel (OPS-04): operator metrics and spans to the local collector (RUN-12)
     ...(otelProfileOn(ctx.flags.profiles) ? runnerOtelEnv(ctx.env) : {}),
+    ...runnerGitLabEnv(ctx),
   }
 }
 
@@ -152,6 +181,22 @@ export const DEV_SERVICES: DevService[] = [
       const body = (await res?.json().catch(() => null)) as { tls?: boolean; tlsError?: string } | null
       return body && body.tls === false ? `no HTTPS listener for gh: ${body.tlsError ?? 'openssl is not installed'}` : null
     },
+  },
+  {
+    // RUN-19 step 8: the fake GitLab, over HTTPS because PLT-06 connects https:// hosts only
+    id: 'fake-gitlab',
+    command: ctx => ['bun', '--watch', 'infra/dev/fake-gitlab/server.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_GITLAB_PORT')), '--data-dir', ctx.paths.dataDir],
+    requires: 'infra/dev/fake-gitlab/server.ts',
+    addedBy: 'RUN-19',
+    logPrefix: '[gitlab]',
+    port: env => port(env, 'NEXGILE_DEV_GITLAB_PORT'),
+    url: env => `https://localhost:${port(env, 'NEXGILE_DEV_GITLAB_PORT')} (project acme/platform/api)`,
+    // over TLS on 127.0.0.1 (probeStatus); it exits at once when it cannot make its certificate
+    health: env => ({ url: `https://127.0.0.1:${port(env, 'NEXGILE_DEV_GITLAB_PORT')}/healthz`, expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+    disabledBy: flags => (flags.gitlab !== 'fake' ? 'without --gitlab=fake' : null),
+    secretFiles: ctx => [join(ctx.paths.dataDir, 'fake-gitlab', 'token')],
   },
   {
     id: 'fake-llm',
@@ -206,6 +251,7 @@ export const DEV_SERVICES: DevService[] = [
       PLATFORM_INTERNAL_PORT: String(port(ctx.env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT')),
       // --profile=otel (OPS-04): request spans to the local collector, JSON lines for its file reader
       ...(otelProfileOn(ctx.flags.profiles) ? platformApiOtelEnv(ctx.env) : {}),
+      ...platformApiGitLabEnv(ctx),
     }),
     withheldEnv: (ctx, env) => ({ keys: platformApiWithheld(ctx.paths.repoRoot, env), reason: 'platform-api does not read them yet; the issue that adds one to KNOWN_PLATFORM_VARIABLES gets it' }),
   },

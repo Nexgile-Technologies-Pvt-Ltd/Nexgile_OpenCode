@@ -765,13 +765,23 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
-    // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts)
+    // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
+    // SAG-09's agent chats are personal: any member who may view the project starts one, and only that person reads or
+    // changes it, so another member, an admin and another organisation get 404, a viewer may not apply a proposal, and
+    // signed out is 401 (src/specs/agent-chat/__tests__/chat.integration.ts, and turns.integration.ts for the answer stream)
     expect(Object.keys(MATRIX).sort()).toEqual(
       Object.keys(ROUTES)
-        .filter((id) => id.startsWith('specs.') && id !== 'specs.collab.socket' && !(id in SPECS_FEEDBACK_ROUTES) && !(id in SPECS_AUTOMATIONS_ROUTES))
+        .filter(
+          (id) =>
+            id.startsWith('specs.') &&
+            id !== 'specs.collab.socket' &&
+            !(id in SPECS_FEEDBACK_ROUTES) &&
+            !(id in SPECS_AUTOMATIONS_ROUTES) &&
+            !(id in SPECS_AGENT_CHAT_ROUTES),
+        )
         .sort(),
     )
   })

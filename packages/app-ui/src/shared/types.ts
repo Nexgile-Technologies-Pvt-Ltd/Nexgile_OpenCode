@@ -572,6 +572,10 @@ export interface ElectronAPI {
   getTransportConnectionState(): Promise<TransportConnectionState>
   onTransportConnectionStateChanged(callback: (state: TransportConnectionState) => void): () => void
   reconnectTransport(): Promise<void>
+  /** Preload-local (HND-05): the active cloud workspace of this window, null for a local one. Absent in other hosts. */
+  getActiveCloudWorkspace?(): import('@nexgile/core/types').CloudWorkspaceTarget | null
+  /** Preload-local (HND-05): called after each switch with the cloud workspace, or null. */
+  onActiveCloudWorkspaceChanged?(callback: (cloud: import('@nexgile/core/types').CloudWorkspaceTarget | null) => void): () => void
 
   /** Fired after a WebSocket reconnect. isStale=true means buffer was evicted — full refresh needed. */
   onReconnected(callback: (isStale: boolean) => void): () => void
@@ -1183,6 +1187,34 @@ export interface ElectronAPI {
   cancelNexgileSignIn(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
   signOutNexgileAccount(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
   checkNexgileLicense(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
+
+  // Nexgile Cloud: the cloud account of this computer and this workspace's `nexgile-specs` source (HND-03)
+  getCloudSpecsStatus(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  signInToCloudSpecs(workspaceId: string, address: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsSignInResult>
+  cancelCloudSpecsSignIn(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  signOutCloudSpecs(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  signOutCloudAccount(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  setCloudAddress(workspaceId: string, address: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  /** A workspace's cloud status changed (null: the cloud account, so every workspace) */
+  onCloudSpecsChanged(callback: (workspaceId: string | null) => void): () => void
+  /** The cloud workspaces the computer's cloud account may open, per organisation (HND-05) */
+  listCloudWorkspaces(): Promise<import('@nexgile/shared/cloud/types').CloudWorkspaceList>
+  /** The cloud account's own sign-in, before opening a cloud workspace (HND-05) */
+  signInToCloudAccount(): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
+  /** Adds a cloud workspace to this computer's list (HND-05) */
+  addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
+
+  // Work items from Nexgile Cloud, run on this computer (HND-03)
+  listWorkItems(workspaceId: string, filter?: import('@nexgile/shared/cloud/work-items').WorkItemsListFilter): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsListResult>
+  getWorkItem(workspaceId: string, key: string, organisation?: string): Promise<import('@nexgile/shared/cloud/work-items').WorkItemGetResult>
+  setWorkItemStatus(workspaceId: string, key: string, status: import('@nexgile/shared/cloud/work-items').DesktopSetStatus, options?: { organisation?: string; takeOver?: boolean }): Promise<import('@nexgile/shared/cloud/work-items').WorkItemSetStatusResult>
+  startWorkItemThread(workspaceId: string, key: string, options?: import('@nexgile/shared/cloud/work-items').WorkItemStartOptions): Promise<import('@nexgile/shared/cloud/work-items').WorkItemStartResult>
+  startWorkItemSpecTask(workspaceId: string, key: string, options?: import('@nexgile/shared/cloud/work-items').WorkItemStartOptions): Promise<import('@nexgile/shared/cloud/work-items').WorkItemStartResult>
+  getWorkItemLocalTargets(workspaceId: string, key: string, organisation?: string): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsResult<{ targets: import('@nexgile/shared/cloud/work-items').WorkItemLocalTarget[] }>>
+  /** Send again what waits for an item: its outbox entries and a comment shown as Not sent */
+  retryWorkItem(workspaceId: string, key: string, organisation?: string): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsResult<{ sent: boolean }>>
+  /** A work item changed (its key), or the workspace's list (null) */
+  onWorkItemsChanged(callback: (workspaceId: string, key: string | null) => void): () => void
 
   // OpenTelemetry export of agent activity (#80)
   /** Managed settings (MDM / Group Policy / policy file) in force on this computer (issue #79) */
@@ -2046,10 +2078,23 @@ export interface WorkflowsNavigationState {
 }
 
 /**
+ * Work items navigation state (HND-03, #435)
+ *
+ * Full-width view (like workflows): the person's Nexgile Cloud work items on the left; `details`
+ * selects one item (by its organisation's slug and key), whose page shows on the right.
+ */
+export interface WorkItemsNavigationState {
+  navigator: 'workItems'
+  details: { type: 'item'; organisation: string; key: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/**
  * Unified navigation state
  */
 export type NavigationState =
   | WorkflowsNavigationState
+  | WorkItemsNavigationState
   | SessionsNavigationState
   | SourcesNavigationState
   | SettingsNavigationState
@@ -2108,6 +2153,10 @@ export const isArtifactsNavigation = (
 export const isWorkflowsNavigation = (
   state: NavigationState
 ): state is WorkflowsNavigationState => state.navigator === 'workflows'
+
+export const isWorkItemsNavigation = (
+  state: NavigationState
+): state is WorkItemsNavigationState => state.navigator === 'workItems'
 
 export const DEFAULT_NAVIGATION_STATE: NavigationState = {
   navigator: 'sessions',
@@ -2177,6 +2226,10 @@ export const getNavigationStateKey = (state: NavigationState): string => {
       return `workflows/run/${state.details.workflowSlug}/${state.details.runId}`
     }
     return 'workflows'
+  }
+  if (state.navigator === 'workItems') {
+    if (state.details?.type === 'item') return `work-items/item/${state.details.organisation}/${state.details.key}`
+    return 'work-items'
   }
   if (state.navigator === 'settings') {
     if (state.subpage === null) return 'settings'
@@ -2290,6 +2343,16 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
       return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
     }
     return { navigator: 'workflows', details: null }
+  }
+
+  // Handle work items
+  if (key === 'work-items') return { navigator: 'workItems', details: null }
+  if (key.startsWith('work-items/item/')) {
+    const [organisation, itemKey] = key.slice(16).split('/')
+    if (organisation && itemKey) {
+      return { navigator: 'workItems', details: { type: 'item', organisation, key: itemKey } }
+    }
+    return { navigator: 'workItems', details: null }
   }
 
   // Handle settings

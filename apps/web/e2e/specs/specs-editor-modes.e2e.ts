@@ -10,6 +10,8 @@
  * - AC15: with `specs.coediting` off for the organisation (OPS-16), the page opens read-only with "This feature is
  *   turned off for now." and no Editing (Suggesting stays, through SPC-04's API); turned on again, a reload offers
  *   Editing.
+ * - OPS-16 AC3: with it off, a second editor opening a document the first has open gets it read-only with that
+ *   sentence, the first editor's open connection turns read-only too, and nothing sent to the live document is stored.
  * - AC9: axe finds no serious or critical issue in Editing, Suggesting and Viewing; the modes, the task boxes, the
  *   meta chips and the outline work with the keyboard.
  * - Step 3: shared content this version's schema cannot hold (a node a newer version would add, put into the page's
@@ -176,6 +178,48 @@ test('AC15: with specs.coediting off for the organisation the page is read-only 
   }).toPass({ timeout: 60_000 })
   expect(await mode(page)).toBe('editing')
   await expect(editorContent(page)).toHaveAttribute('contenteditable', 'true')
+})
+
+test('OPS-16 AC3: with specs.coediting off, a second editor opening a document the first has open gets it read-only with OPS-16\'s sentence, and the first turns read-only too', async ({ page, browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' })
+  const documentId = target.documents.requirements!
+  const second = team.people[EDITOR]!.page
+  // The reloads at the end cut each page's open event streams (notifications, the project's events) mid-answer
+  const streamCut = /ERR_INCOMPLETE_CHUNKED_ENCODING/
+  consoleGuard.allow(streamCut)
+  team.people[EDITOR]!.consoleGuard.allow(streamCut)
+  // the first editor has the document open and writing
+  await openDocument(page, team, target, 'requirements')
+  expect(await mode(page)).toBe('editing')
+  await setFlag('specs.coediting', '--deny-org', team.orgSlug)
+  try {
+    // the second editor opens it: read-only, with "This feature is turned off for now."
+    await expect(async () => {
+      await openDocument(second, team, target, 'requirements')
+      await expect(second.locator('[data-collab-status]')).toHaveText(en('web.flags.disabled'), { timeout: 5_000 })
+    }).toPass({ timeout: 60_000 })
+    expect(await modes(second)).toEqual(['suggesting', 'viewing'])
+    await expect(second.locator('[data-read-only-reason]')).toHaveCount(0)
+    // the first editor's open connection turns read-only as well: rooms read the flag every 10 s
+    await expect(page.locator('[data-collab-status]')).toHaveText(en('web.flags.disabled'), { timeout: 30_000 })
+    expect(await modes(page)).toEqual(['suggesting', 'viewing'])
+    // nothing either editor sends to the live document is stored while it is off
+    const before = await storedMarkdown(team, documentId)
+    expect(await writeFromOutside(team, target, 'requirements', EDITOR, 'second editor wrote this while off')).toMatchObject({ sent: true, stored: false })
+    expect(await writeFromOutside(team, target, 'requirements', team.owner.email, 'first editor wrote this while off')).toMatchObject({ sent: true, stored: false })
+    expect(await storedMarkdown(team, documentId)).toBe(before)
+  } finally {
+    await setFlag('specs.coediting', '--remove-deny-org', team.orgSlug)
+  }
+  // on again: a reload offers Editing to both
+  for (const editor of [page, second]) {
+    await expect(async () => {
+      await editor.reload()
+      await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+      expect(await modes(editor)).toContain('editing')
+    }).toPass({ timeout: 60_000 })
+  }
 })
 
 test('step 3: content this version cannot show is kept, not removed; editing pauses and the status line says to reload', async ({ page, browser, specsTeam, consoleGuard }) => {

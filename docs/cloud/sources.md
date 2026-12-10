@@ -63,6 +63,20 @@ The popup's page (`/oauth/done?result=<result>`) says one of these:
 
 A stopped workspace is started for the sign-in (it may take a little while), and stops again when idle as usual.
 
+### After the sign-in: refresh and signing out
+
+- **Refresh.** The runner refreshes a source's access token by itself with the refresh token the provider gave, shortly
+  before the token runs out (within its last 5 minutes, or at once when it already has), so an expired token is never
+  sent. A provider that hands out a new refresh token each time (rotation) is followed. When the provider refuses the
+  refresh (the grant was revoked on its side, or ran out), the source shows as needing a new sign-in, and chats go on
+  without it.
+- **Signing out** is the owner's (`oauth:revoke`; the web app has no button for it yet). The runner first revokes the
+  refresh token at the provider (RFC 7009), so the provider ends the whole grant, then deletes the workspace's tokens,
+  and the source needs a new sign-in. The provider is told when it says where: an MCP server whose OAuth metadata names
+  a `revocation_endpoint`, an API source that finds its sign-in from its `baseUrl` (the same metadata), or an API
+  source whose `api.oauth` block names `revocationUrl`. Google, Microsoft and Slack sources, and providers without such
+  an endpoint, are not told; the tokens are still deleted. A provider that cannot be reached does not stop the sign-out.
+
 ### Your own Google client
 
 The platform's built-in Google client covers the usual Google sources. If your source uses a Google OAuth client of

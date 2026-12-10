@@ -602,11 +602,140 @@ stderr line (tokens redacted); `github.checkout` in the log has the action, code
 |---|---|
 | `not_connected` | The repository is not in the workspace's connected list, or the App's installation does not include it (PLT-05). |
 | `invalid_repository` | The platform's entry: `fullName`, a `mountPath` outside `NEXGILE_WORKSPACE_ROOT` or under a link, or a `cloneUrl` for another host than `GITHUB_WEB_URL`. |
-| `auth_failed` | GitHub refused the token: the installation lost the repository, or the repository is gone (`Repository not found`). |
+| `auth_failed` | GitHub refused the token: the installation lost the repository, or the repository is gone (`Repository not found`). GitLab (RUN-19): GitLab refused the token (`HTTP Basic: Access denied`, or `You are not allowed to push code` without `write_repository`), or PLT-06 marked the connection invalid or its token expired: an owner or admin replaces it. |
 | `clone_timeout` | Larger than `NEXGILE_GIT_CLONE_TIMEOUT_MS` allows, or GitHub is slow; the next sync tries again. |
 | `disk_full` | The volume is full (OPS-07's quota). |
 | `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
-| `git_error` | Anything else; the message is Git's own. |
+| `git_error` | Anything else; the message is Git's own. "The network policy refused <host> (<reason>)" (RUN-19): the network gateway refused the Git host (RUN-09's reason, `not_allowed` for a host not on the allow-list). |
+
+### GitLab and other Git hosts (RUN-19)
+
+A workspace's repositories can also come from a GitLab connection or a generic Git server (PLT-06,
+[git-hosts.md](../../docs/cloud/git-hosts.md)). `register` and `GET workspace` list them with `provider: 'gitlab'` or
+`'generic'`; `git-credentials` answers one entry per connection beside GitHub's, with the connection's `baseUrl` (its
+sub-path when GitLab is installed under one), `username`, `token`, `expiresAt` and `scopes`, and a connection an owner
+must fix in its `unavailable` list with PLT-06's message.
+
+**The tokens** (`src/gitlab/host-tokens.ts`). `GitHostTokens` keeps those entries in the runner's memory only, fed by
+every `git-credentials` answer (the GitHub broker's included). Each entry serves its host and sub-path only; GitLab's
+project paths (`group/sub/project`) are compared case-insensitively, a generic server's repository path exactly; two
+connections on one host are told apart by their repositories. The entries are read again after 15 minutes, when a token
+expires within 5 minutes (at most once a minute), when the connected list names a new repository, and when a host refuses
+a token; one request at a time, with a jittered 1 to 60 s backoff after a failure, during which the tokens that have not
+expired keep working. A token past its `expiresAt` is never handed out. Every token is registered with the log redaction
+as it arrives; `git.host_tokens` lines carry hosts and counts only.
+
+**Git.** The credential socket answers a GitLab or generic host with that connection's `username` and token, only for a
+connected repository on its host and sub-path (`http` only in development and test), PLT-06's message for a connection
+marked invalid, and `not_connected` otherwise. No socket hands out a token for the GitLab API: any other `op` is
+`bad_request`. `~/.gitconfig` gets `[credential "<baseUrl>"]` with the helper for each host, and `url.<baseUrl>/.insteadOf`
+for `git@<host>:` and `ssh://git@<host>/` (one per host name), rewritten when the hosts change. `GITLAB_TOKEN`,
+`GL_TOKEN`, `GITLAB_PRIVATE_TOKEN` and `GITLAB_ACCESS_TOKEN` are removed from every command's environment.
+
+**Checkouts.** A GitLab entry needs a project path of at least two plain segments, a GitLab or generic `cloneUrl` over
+HTTPS (HTTP in development and test) on a host other than `GITHUB_WEB_URL`, with no user, query, `%`, `.` or `..`, ending
+with the project path (a generic server's path is the repository's whole path). It is checked out at its `mountPath`:
+`<NEXGILE_WORKSPACE_ROOT>/<group>/<subgroup>/<project>`, or `<root>/<host>/<path>` when that path is taken by another
+repository (PLT-15 decides). Before each clone or fetch its connection's token is asked for: an invalid connection fails
+with PLT-06's message (`auth_failed`) and a repository the platform handed no token for with `not_connected`, without
+running Git. When GitLab refuses the token, the tokens are read again and Git runs once more if the platform now hands
+out another (an owner replaced it in PLT-06), so a replaced token works without a restart. After a clone or fetch the
+checkout commits as the connection's bot: `user.name` and `user.email` in its own `.git/config` from GitLab's
+`GET /user` (a no-reply address `<username>@noreply.<host>` when GitLab shows no e-mail), `Nexgile Cloud` for a generic
+server. A `.git/config` holding `glpat-` or a URL with a user name is deleted with the clone. When Git fails with a 403
+or 503 from the proxy, the runner asks the network gateway itself (a `CONNECT` of its own, `src/github/egress-probe.ts`)
+and the status says "The network policy refused <host> (<reason>): it is not on this workspace's network allow-list."
+with RUN-09's `X-Nexgile-Egress-Reason`.
+
+**The GitLab API** (`src/gitlab/client.ts`). The runner's own calls (its commit identity and the merge requests below)
+use REST v4 over `fetch` with the `PRIVATE-TOKEN` header and the project path encoded once as `:id`; 15 s per call, at
+most 4 in flight, and a 429 or 5xx (or no answer) tried at most 3 more times after `Retry-After` (at most 30 s) or a
+jittered 1, 2, 4 s. A write (`POST`, `PUT`) is tried again only after a 429, which says GitLab did not do it, so a merge
+is never sent twice. Each try is one `gitlab.request` line (op, host, status, seconds, attempt, result: `ok`,
+`rate_limited`, `server_error`, `timeout`, `unreachable`, or `refused` for another 4xx) and counted in
+`runner_gitlab_requests_total{op,result}` and `runner_gitlab_request_seconds`. GitLab.com's limits are per user (for a
+connection, its token's bot) and by plan: see the rate limits under **Merge requests**.
+
+**Merge requests** (`src/gitlab/thread-gitlab.ts`, `map.ts`, `router.ts`). Threads, their PR card and Coding mode reach
+a pull request through server-core's `ThreadGitHost`; the runner installs `RunnerThreadGitHost` with
+`setThreadGitHost`. It reads the folder's `origin` (or the request's address) and sends the call to `gh` for the
+runner's GitHub host, as before, to `ThreadGitLab` for a project of one of the workspace's GitLab connections (its
+host and sub-path), and refuses any other host with "Merge requests are not available for this Git host." (Git still
+works there). On GitLab:
+
+- **A thread only pushes.** There is no `gh` or `glab` in the sandbox and no API token for the agent, so a thread in a
+  GitLab project is told to commit and push its branch and nothing else. When its turn ends and the project's landing
+  is a pull request, the runner opens the merge request into the base branch as the connection's bot (title: the
+  thread's title; description: its report), once: an open one of the branch is used instead (GitLab's 409 "Another
+  open merge request already exists" included). With another landing, the card's **Create PR** opens it the same way.
+- **The card** shows `!N` and "Merge request !N" for a merge request address. Its state, checks, review and
+  mergeability come from the merge request in `gh pr view`'s shape (`map.ts`), so the watcher and the card are the
+  same code as for GitHub:
+  - state: `opened` and `locked` are open (draft when `draft`), then `merged`, `closed`;
+  - checks: `head_pipeline.status` as one check named "pipeline": `success` and `skipped` pass, `failed` fails,
+    `canceled` is done without failing (as a cancelled GitHub check), every other status (`running`, `pending`,
+    `manual`, `scheduled`, an unknown one) is pending, and no pipeline is none;
+  - review: GitLab's "Request changes" is changes requested, approvals still needed are review required, an approval
+    is approved;
+  - mergeable, from `detailed_merge_status`: `mergeable` can merge, `conflict` conflicts, `need_rebase` is behind,
+    `unchecked`, `checking`, `preparing` and `approvals_syncing` are unknown, and every other status (`ci_must_pass`,
+    `not_approved`, `discussions_not_resolved`, …) blocks, so Merge when ready waits for GitLab.
+- **The watcher** (THR-16's `ThreadPrWatcher`, every 2 minutes or the project's **Check pull requests every**) reads a
+  merge request with 3 calls: the merge request (with its pipeline), its approvals and its discussions (all pages);
+  the project's settings are read once in 10 minutes, so the first read makes 4. With the card's **Tell the thread
+  about failing checks and review comments** on, a failed pipeline (with its address) and a new note go to the thread,
+  in the same "GitHub:" message as for GitHub. GitLab does not say what a note's author may do in the project, so a
+  note counts as a member's only on a private project or when its author approved the merge request; others are never
+  passed to the thread. Diff notes are inline comments.
+- **Merge it** and **Merge when ready** merge from the runner (`PUT …/merge` with the head that was read and the
+  project's method: `squash` when the project requires it, else a merge commit); GitLab's own "merge when pipeline
+  succeeds" is never asked for. A push after the read makes GitLab answer 409: "Merge request !N was not merged: its
+  branch changed after it was read", nothing is merged, and Merge when ready tries again when the merge request
+  changes. A draft (405) and a conflict (406) are said in GitLab's words. After the merge the card reads it again and
+  the thread is resolved, as for GitHub.
+- **The chat chip** (`services/pr-watch`): the runner sets `setExtraRemoteHosts` with its GitLab hosts (so
+  `group/sub/project` remotes parse) and `setMergeRequestWatchClient`, which reads the branch's merge request with 3
+  calls (the branch's merge requests, approvals, discussions). The chip says "GitLab", counts a `canceled` pipeline as
+  failed (as GitHub's rollup counts a cancelled check) and uses the same schedule as for GitHub (15 s while a pipeline
+  runs, 30 s after a change, 2 minutes when quiet).
+- **The picker** (Coding mode's new session) lists the workspace's GitLab projects with their host beside the GitHub
+  repositories (`setGitHubRepoLister`, `provider: 'gitlab'`). A project the runner has checked out is listed once, as
+  that checkout, and a pick makes a worktree from it; one not on disk yet is cloned with `git clone` from its
+  connection's clone URL (the credential helper gives the token). The picker does not list generic Git servers.
+
+Rate limits: GitLab.com counts API, web and Git over HTTPS requests per user (for a connection, its token's bot) and by
+plan (docs.gitlab.com/user/gitlab_com/rate_limits, read 2026-12-04): Free 5,000 an hour with bursts of 100 a minute (the
+Free limits are in effect), Premium 15,000 an hour (1,250 a minute), Ultimate 25,000 an hour (2,000 a minute); its older
+limit of 2,000 API requests a minute per user applies on every plan too. At the default 2 minutes, 50 watched merge
+requests make 75 calls a minute (3 each), 4,500 an hour: within Free's 5,000, with little left for Git and the chip.
+Merge requests unchanged for an hour are read every 10 minutes (50 make 900 an hour). The chip reads every 15 s while a
+pipeline runs (3 calls), so 50 chips open on running pipelines make 600 a minute: beyond Free's burst, and kept up,
+every plan's hourly limit; GitLab then answers 429 and the client waits its `Retry-After`. A self-managed GitLab's
+limits are its administrator's.
+
+What is not done yet: the news lines under the card (`threads.pr.news.*`) still say "Pull request #N", and the thread's
+messages start "GitHub:", for a merge request too. Generic Git servers have no merge requests. A token without `api`
+clones and pushes, and the card says "This GitLab token cannot open merge requests (needs the api scope)." Specs'
+export to a GitLab project is platform-api's ([docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#spec-export-as-a-merge-request)).
+
+**What an agent command can do on GitLab:** clone, fetch and push the connected projects as the connection's bot, within
+the token's scopes (`write_repository` to push). **What it cannot do:** get a token for another project or host, read
+one from a file, remote URL or its environment, or ask the socket for one outside Git (`op: 'api'` is `bad_request`).
+
+**Accepted risk.** As with GitHub, a command can ask the helper for the token, so a prompt-injected agent can use it with
+the token's scopes (a project or group access token, chosen by the owner in PLT-06) until it is replaced, and send it
+only to hosts RUN-09's egress rules allow. GitLab has one token for Git and the API: with `api` (which opening merge
+requests needs) that includes GitLab's API, and the token lives up to a year where GitHub's lasts an hour. Hence
+PLT-06's advice of one project token with the Developer role; GitLab's protected branches are the real guard.
+
+**Checked against:** GitLab's documentation of `GET /user`, project access tokens (any non-blank Git user name with the
+token; the bot `project_<id>_bot_<random>`), REST conventions (`PRIVATE-TOKEN`, URL-encoded paths, 429 with
+`Retry-After`), the GitLab.com rate limits, and (for merge requests) the Merge requests API (`state`, `draft`,
+`detailed_merge_status`, `head_pipeline`, `sha` on merge, 405/406/409), the Merge request approvals API, the
+Discussions API (diff note `position`), the Projects API (`squash_option`, `default_branch`, `visibility`) and the
+pipeline statuses, read 2026-12-04; PLT-06's fake GitLab (`apps/platform-api/test/fakes/
+fake-gitlab.ts`) serves Git smart HTTP over real bare repositories for the tests (`src/gitlab/__tests__/`,
+`test/gitlab.integration.test.ts`).
 
 ## Code index (SAG-07)
 
@@ -837,8 +966,18 @@ and hands the code to this runner (`src/sources/`).
 - **Built-in OAuth clients.** The platform's Google, Microsoft and Slack clients come in `platformEnv` ("Workspace
   secrets") and reach only the engine's sign-ins (`setBuiltInOAuthClients`), never `process.env`.
 
+- **Refresh and sign-out.** The engine refreshes an OAuth source's token before it is used when it is within 5 minutes
+  of expiry or past it (`TokenRefreshManager`; an API source's tool asks before each request), keeping a rotated refresh
+  token; a refused refresh marks the source `needs_auth`. `oauth:revoke` (owner) revokes the refresh token at the
+  source's server first (`SourceCredentialManager.revokeAtServer`: an MCP server's `revocation_endpoint`, the one a
+  generic OAuth API source discovers from `baseUrl`, or its `api.oauth.revocationUrl`; best effort), then deletes the
+  credential and pushes `sources:changed`.
+
 `source-oauth.integration.test.ts` runs it on a real runner with the fake platform and the local stack's fake OAuth MCP
-server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`).
+server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`). `source-oauth-tokens.integration.test.ts` takes an
+MCP server, an API source discovered from `baseUrl` and an API source with an `api.oauth` block through the exchange, a
+refresh before each use near expiry (rotation checked), an expired token, the owner's revoke at the server (editors and
+viewers refused) and a grant revoked at the server behind the runner's back.
 
 ## AI providers (RUN-11)
 
@@ -958,6 +1097,17 @@ set, `defaultChanged`, the `managed` keys, `allowWorkspaceConnections`; at error
 redaction. `runner_org_ai_settings_apply_total{result}` and the gauge
 `runner_org_ai_settings_version` ("Telemetry").
 
+**A shared connection that fails** (`providers/org-ai-connection-errors.ts`). The session event sink hands each session
+event to the reporter. A `typed_error` whose code is one of platform-client's `AI_CONNECTION_ERROR_CODES` (a refused
+key or credentials, an expired sign-in, billing, a rate limit, a missing model or one without tools, a data policy, the
+provider failing, down or out of reach), in a session whose connection (or, without one, the workspace's default) is an
+`org-` one, goes to the platform as `runner.warning` `{ code: 'org_ai_connection_error', connectionSlug, errorCode,
+settingsVersion }` through the events outbox, the flusher kicked at once. Never the error's text, which can quote the
+provider's answer. At most one per connection and code every 10 minutes, and none before the organisation's settings
+were first applied (no version). The platform shows it to the organisation's admins as the connection's last error
+([docs/cloud/organisation-ai.md](../../docs/cloud/organisation-ai.md), "When a shared connection fails"). Logged as
+`org_ai_settings.connection_error` (`slug`, `code`, `sent`: false when held back by the 10 minutes).
+
 ## Health
 
 On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
@@ -1073,12 +1223,101 @@ sandbox, which answers only for connected repositories ("Git and GitHub"). Over 
 egress proxy, so the GitHub host must be on the allow-list (`github.com` is). A commit in a thread's worktree writes
 the repository's git folders and runs the thread commit hooks (`<config>/thread-hooks`, readable only).
 
-**Accepted risk (waiting on a decision).** The agent's process holds its session's provider key, so a model
-manipulated by a prompt or a repository could try to send it out through a tool that is not a file tool, such as a
-web fetch. RUN-09's allow-list limits where it can go (only allowed hosts, no DNS from commands) and no log line
-holds it. The agent's commands do not get it: the Claude SDK's sandbox denies the connection's variables to Bash
-(`credentials.envVars`), and Pi's subprocess removes them before a command runs. The full fix is a key proxy in the
-runner, so that agent processes hold a per-session token instead of the key.
+**The runner's own Git (RUN-21).** A sandboxed command can write its checkout's `.git/config` and `.git/hooks`
+(`core.fsmonitor`, a `filter.<x>.clean` driver, `core.sshCommand`, `diff.<x>.textconv`, hooks), which Git runs as
+commands. So every `git` of the runner's own process tree also runs in bubblewrap, through the same launcher
+(`purpose: 'other'`, `src/git-sandbox/`):
+
+- **How it is reached.** A shim `git` comes first on `PATH`. In the image it is `/opt/nexgile/git-sandbox/bin/git`,
+  written at build time for the runner's Bun and `/run/nexgile/git-sandbox` (`scripts/write-git-shim.ts`), owned by
+  root and read-only, because `/run/nexgile` is mounted `noexec` in every deployment; the runner uses it when it is
+  the exact file it would write itself (`preinstalledShimDir`). Elsewhere the runner writes it into
+  `<sandbox folder>/bin`. The client it starts and the plan socket are in the sandbox folder (`/run/nexgile/git-sandbox`,
+  else `~/.nexgile/git-sandbox`), written at start. The shim sends the call to a plan socket
+  served by the runner's Git sandbox process (`host.ts`, a child of the runner holding no runner secret) and runs
+  what it answers, in the caller's folder with the caller's stdin, stdout, stderr and exit code. That process, not
+  the runner's event loop, answers, so the runner's synchronous `spawnSync('git', …)` calls (the developer context
+  of each turn, auto mode, the security scan, a thread's cleanup) work too. Bun 1.3.10 looks a synchronous spawn's
+  command up in the `PATH` the process started with, so the folder must be on `PATH` from the start: the runner
+  checks it with `git --nexgile-shim-probe` (`spawnSync` and `Bun.spawnSync`) and exits 1 when its `git` is not the shim.
+- **Which calls run where.**
+
+  | Calls | Where |
+  |---|---|
+  | RUN-03's clones, fetches and syncs; the web app's source control (status, diff, stage, commit, branches, push, pull); commit trailers; thread worktrees (add, remove, prune) and their commits; PR lookups; the code index; the developer context and auto mode; `git` run by `gh` and by the Pi subprocess | bubblewrap: the folders of the repository the call names writable (`-C`, `--git-dir`, `--work-tree`, `GIT_DIR` and its kin, the clone, init or worktree target), the rest read-only, the runner's paths hidden |
+  | Subcommands that never use the network (status, add, commit, branch, config, rev-parse, ls-files, tag, worktree list and prune, …: `OFFLINE_SUBCOMMANDS` in `plan.ts`) | the same, with no network at all |
+  | The rest (clone, fetch, pull, push, ls-remote, submodule; also diff, log, show and checkout, which read objects a partial clone fetches on demand; and unknown ones) | the same, with the network `limited`: only through the sandbox's egress proxy, within `NEXGILE_EGRESS_ALLOWED_DOMAINS`; the Git credential socket is bound in |
+  | `git --version`, `--exec-path`, `--html-path`, `--man-path`, `--info-path` | directly: they read no repository |
+  | The agent's own `git` | already in its command's sandbox; the shim's folder is hidden and dropped from its `PATH`, so it runs the real Git |
+
+  The runner keeps no Git repository outside a checkout (no bare mirror): RUN-03 clones into the workspace. A folder
+  derived from a repository's own files (a `.git` file's `gitdir:`, the linked worktree list) is made writable only
+  when it overlaps no hidden path; a thread worktree under `<config>/worktrees` stays read-only to a call made
+  elsewhere.
+- **Fail closed.** No socket, no answer within 30 s, an answer it cannot read or a refusal: the shim prints one
+  `fatal:` line, exits 128, and Git does not run. When the Git sandbox process dies it is started again (1 s, 2 s, 4 s
+  … at most 30 s apart; `runner.git_sandbox` `result: exited`); meanwhile the readiness check `git_sandbox` is false.
+  Each call counts in `runner_git_calls_total{result,network}`; a refusal logs `git.sandbox_refused`.
+- **Cost.** 40 calls each on a 4-CPU container with Bun 1.4.4, the image's (`src/__tests__/git-sandbox.test.ts`,
+  "measures the extra time"): `git status` directly p50 3.0 ms, p95 3.8 ms; through the sandbox with no network p50
+  24 ms, p95 25 ms; with the `limited` network (its own namespace and egress bridge) p50 43 ms, p95 46 ms.
+- **Tests.** The unit suite plants the settings and hooks above, then runs status, diff, add, commit, log, checkout,
+  worktree and push calls through the shim: no marker outside, the markers inside present.
+  `test/sandbox-github.integration.test.ts` does the same against a running runner with RUN-03's fake GitHub (the
+  web app's status, diff, stage, commit and push, then a sync). Break-out check 38 does it in the image.
+
+### The provider key stays in the runner (RUN-20, `src/key-proxy/`)
+
+No agent process holds a provider key. Wherever commands are sandboxed (`NEXGILE_SANDBOX_REQUIRED=1`: staging and
+production; `NEXGILE_KEY_PROXY=1` turns it on in development) the runner starts its key proxy on `127.0.0.1` and sets
+the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
+
+- **Pi.** The init message carries a per-session token (`nxkp_` and 32 random bytes) in place of the key, and the
+  subprocess gets `NEXGILE_KEY_PROXY_URL` (`http://127.0.0.1:<port>/k/<route>`) and `NEXGILE_KEY_PROXY_HOSTS`. Its
+  network interceptor sends every request for one of those hosts to the proxy (`withKeyProxy`). Its Bash commands
+  get neither variable (`NEXGILE_COMMAND_ENV_DENY`). The token dies with the process.
+- **Claude.** `ANTHROPIC_BASE_URL` is the proxy's address for the connection's endpoint and `ANTHROPIC_API_KEY` (or
+  `ANTHROPIC_AUTH_TOKEN`) the token. A session keeps its grant while its connection and endpoint stay the same, since
+  its live CLI started with that token, and the grant ends with the agent. Publish to Claude, connection checks and
+  connection tests get one-off grants, revoked when they end. `buildClaudeSubprocessEnv` refuses to start the CLI with
+  a provider credential in its environment while the broker is set.
+- **What the proxy checks** for each request, `<method> /k/<route>/<host>/<path>`:
+  - the route names a live grant (else 404 `unknown_route`);
+  - the host is one of the grant's and the path under one of its base paths (else 403 `host_not_allowed` or
+    `path_not_allowed`). A Pi grant reaches the hosts Pi calls the provider's models at (`getPiProviderBaseUrls`)
+    plus the connection's own base URL. A custom endpoint's grant reaches that endpoint only. A Claude grant reaches
+    its endpoint. `http:` only for `NEXGILE_DEV_ENDPOINT_HOSTS`.
+  - The token, where the client puts its key (`Authorization: Bearer`, `x-api-key`, `api-key`, `x-goog-api-key`,
+    `?key=`), must be the grant's, compared in constant time. Another session's token is 401 `stolen_token`; any
+    other wrong token is 401 `bad_token`. A request with no credential at all (the Claude CLI's `HEAD /api/hello`) is
+    passed on without one (`forwarded_anonymous`).
+  - The connection must come from a process of the runner's own tree that started with the grant's address in its
+    environment (`/proc/net/tcp`, then the `fd` folders). A token taken out of the agent and used from anywhere else
+    is 401 `wrong_process`. Sandboxed commands have their own network namespace and cannot reach the port at all.
+- **Then** the proxy reads the key from the credential store, so a changed key applies at once (502 `no_key` when
+  there is none). It puts the key where the token was and passes the request on, streaming the answer back
+  unbuffered (no redirects followed). It logs only the outcome: never a header, the path, a body, the token or the
+  key.
+- **Refused in the cloud**, because their credential would have to be in the agent:
+  - Claude sign-ins and other sign-ins (`oauth`), GitHub Copilot;
+  - Amazon Bedrock (AWS credentials sign each request), Vertex AI (a service account), Microsoft Foundry with
+    Entra ID;
+  - a connection that reads another client's sign-in file.
+
+  The session fails with the reason. Putting these through the proxy too is #584.
+- **Metrics and log.** `runner_key_proxy_requests_total{result}`, `runner_key_proxy_added_seconds`;
+  `runner.key_proxy` at start, `key_proxy.refused` (`result`, `sessionId`) for each refusal.
+- **Cost.** Bun 1.4.4, 4-CPU container, `scripts/key-proxy-latency.ts`, 50 turns each, process check on: the proxy
+  adds p50 1.7 ms and p95 2.3 ms before a request leaves. First token from a scripted model (30 ms): direct p95
+  33.0 ms, proxied p95 35.8 ms (+2.8 ms). From DeepSeek, the provider's own variation is far larger than that: two
+  runs gave a p95 difference of +418 ms and −17.5 ms.
+- **Tests.**
+  - `src/key-proxy/__tests__/` covers the proxy and the broker.
+  - `packages/shared/src/agent/__tests__/key-broker.test.ts` covers the agent side.
+  - `src/__tests__/key-proxy.integration.test.ts` runs a real runner with Pi and Claude sessions. The key is in
+    neither agent's `/proc/<pid>/environ` nor its `gcore` dump. A token taken from the dump is refused. The control
+    without the proxy finds the key in the dump.
+  - Break-out check 39 checks the same in the image.
 
 ## Terminal (RUN-07)
 
@@ -1407,7 +1646,10 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `unresolved`, and `sub`, never the link) is logged for each refused `#url`; RUN-03 adds `github.token_refresh` (`result`,
 `expiresAt`, `repositoryCount`), `git.credential_socket`, `git.credential_request` (`op`, `host`, `repository`, `result`,
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
-`seconds`), `github.git_home_config` and `github.workspace`; SAG-07 adds `code_index.refresh` (`repository`, `commit`
+`seconds`), `github.git_home_config` and `github.workspace`; RUN-19 adds `git.host_tokens` (`result`, `hosts`, `entries`,
+`refused`, `unavailable`, or `reason`, `failures`, `retryInMs`, `keptEntries`), `gitlab.request` (`op`, `host`, `status`,
+`seconds`, `attempt`, `result`; never a path or the token), and `github.checkout` `action` `identity` and `result`
+`retry` (`reason` `token_replaced`); SAG-07 adds `code_index.refresh` (`repository`, `commit`
 (12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
@@ -1436,6 +1678,11 @@ OPS-13 adds `runner.turn_time_limit` (`minutes`, `from` `NEXGILE_RUNNER_MAX_TURN
 RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be done), `runner.sandbox` (`backend`; at error with
 `reason` when bubblewrap cannot start), `sandbox.launch_refused` (error: `purpose`, `reason`) and `sandbox.file_tool_refused`
 (warn: `tool`, `pathClass`, `sessionId`; never the path or the file's text).
+RUN-20 adds `runner.key_proxy` (`result: listening`) and `key_proxy.refused` (`result`, and `sessionId` when the route
+was known; never a token, header or path), at error, or at warn for `no_key` and `upstream_error`.
+
+RUN-21 adds `runner.git_sandbox` (`result`: `listening`, or at error `exited` with `code`, `signal` and `restartInMs`) and
+`git.sandbox_refused` (`result`: `refused` at error with `subcommand`, or `bad_request` at warn; `reason`).
 
 RUN-07 adds `terminal.opened`, `terminal.exited`, `terminal.shared_write`, `terminal.switched_off`,
 `terminal.dev_server_host`, `dev_server.start`, `pty_host.started`, `pty_host.exited` and `pty_host.error` ("Terminal").
@@ -1447,8 +1694,8 @@ asked; once a minute for the same three), never a path, a header or a request ("
 
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
-WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply` and `org_ai_settings.restore`
-("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
+WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply`, `org_ai_settings.restore` and
+`org_ai_settings.connection_error` ("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
 
 WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
 `refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,
@@ -1493,6 +1740,8 @@ adds its metrics there and here.
 | `runner_github_token_refresh_total` | counter | `result` | RUN-03 (`github.token_refresh`) |
 | `runner_git_credential_requests_total` | counter | `result` | RUN-03 (`git.credential_request`) |
 | `runner_clone_total`, `runner_clone_seconds` | counter, histogram | `result` | RUN-03 (`github.checkout`, clones) |
+| `runner_gitlab_requests_total` | counter | `op`, `result` (`ok`, `rate_limited`, `server_error`, `refused`, `timeout`, `unreachable`) | RUN-19 (`gitlab.request`, each try) |
+| `runner_gitlab_request_seconds` | histogram | | RUN-19 (`gitlab.request`, each try) |
 | `runner_volume_claim_total` | counter | `result` | RUN-04 (`volume.claim`) |
 | `runner_data_key_fetch_seconds` | histogram | | RUN-04 (`data_key.fetch`) |
 | `runner_credentials_locked` | gauge | | RUN-04 (`credentials.locked`) |
@@ -1503,6 +1752,9 @@ adds its metrics there and here.
 | `runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total`, `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total` | gauge, counters, histogram | `result` | RUN-08 (`src/runner-metrics.ts`) |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
 | `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
+| `runner_key_proxy_requests_total` | counter | `result` (`forwarded`, `forwarded_anonymous`, `unknown_route`, `host_not_allowed`, `path_not_allowed`, `bad_token`, `stolen_token`, `wrong_process`, `no_key`, `upstream_error`, `bad_request`) | RUN-20: each request through the key proxy (`key_proxy.refused` when refused) |
+| `runner_key_proxy_added_seconds` | histogram | | RUN-20: the time the key proxy adds before a request leaves for the provider |
+| `runner_git_calls_total` | counter | `result` (`sandboxed`, `direct`, `refused`, `bad_request`), `network` (`limited`, `blocked`, `none`) | RUN-21: each call of the runner's own Git through the shim (`git.sandbox_refused` when refused) |
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |
 | `runner_terminals`, `runner_terminal_output_dropped_bytes_total` | gauge, counter | `kind` (`shell`, `task`) | RUN-07, read from the terminal manager at each export |
 | `runner_dev_servers_started_total`, `runner_pty_host_restarts_total` | counters | `result` (`started`, `reused`, `refused`, `error`) | RUN-07 (`dev_server.start`, `pty_host.started`) |
@@ -1627,7 +1879,10 @@ mode that asks only while untrusted, and the reconcile after `cloud-trust.json` 
 one JSON line per push and a summary, exit 1 when a push failed, used a stale token or a token reached the log.
 `infra/runner/github-smoke.sh` runs the image against a real test App (`GITHUB_TEST_APP_ID`,
 `GITHUB_TEST_APP_PRIVATE_KEY_FILE`, `GITHUB_TEST_INSTALLATION_ID`, `GITHUB_TEST_REPO`, `GITHUB_TEST_UNCONNECTED_REPO`) and
-prints `skipped: <the first one missing> is not set` without them.
+prints `skipped: <the first one missing> is not set` without them. Against OPS-01's fake GitHub on the same host (its
+header lists the values) the runner reaches the fake at `host.docker.internal` through the dev relay, as a
+provider-mode runner of the local stack does: since RUN-21 the runner's own Git runs in the sandbox, whose network
+cannot reach the container's `127.0.0.1`.
 
 RUN-06: `browser.test.ts` (no Chromium: the runner-side refusals, the allow-list of the direct mode, the four
 network modes, the browser proxy's credential and the gateway's refusals kept and expired against a fake

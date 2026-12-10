@@ -388,6 +388,29 @@ describe('logins', () => {
     expect(refused.printed.at(-1)).toBe('::error title=Conformance login::az login with the federated token failed: AADSTS700213: No matching federated identity record found')
   })
 
+  test('an account not set up yet: the login names each variable its cloud lacks, and calls, runs and writes nothing', async () => {
+    const ws = workspace()
+    const unset: Env = { GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', ACTIONS_ID_TOKEN_REQUEST_URL: GOOD.ACTIONS_ID_TOKEN_REQUEST_URL, ACTIONS_ID_TOKEN_REQUEST_TOKEN: GOOD.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
+    for (const cloud of ['gcp', 'azure', 'oci'] as const) {
+      const f = fake({ ...unset, RUNNER_TEMP: join(ws.dir, cloud), GITHUB_ENV: ws.githubEnv, HOME_FOR_TESTS: join(ws.dir, cloud, 'home') })
+      expect(await main(['login', cloud], f.deps)).toBe(1)
+      const names = variablesOf(cloud).filter((v) => v.name.includes(`_${cloud.toUpperCase()}_`)).map((v) => v.name)
+      expect(f.printed).toEqual(names.map((n) => expect.stringMatching(new RegExp(`^::error title=Conformance login::${n} is not set: .+ \\(docs/cloud/infrastructure\\.md, "Conformance runs"\\)$`))))
+      expect(f.printed.join('\n')).not.toContain('BUDGET_USD')
+      expect({ fetched: f.fetched, ran: f.ran }).toEqual({ fetched: [], ran: [] })
+      expect(existsSync(join(ws.dir, cloud, 'conformance', 'credentials'))).toBe(false)
+      expect(existsSync(join(ws.dir, cloud, 'home', '.oci'))).toBe(false)
+    }
+    expect(existsSync(ws.githubEnv)).toBe(false)
+
+    const malformed = fake({ ...GOOD, NEXGILE_CONFORMANCE_AZURE_TENANT_ID: 'v2.0', RUNNER_TEMP: ws.dir }, { responses: [Response.json({ value: 'github-jwt' })] })
+    expect(await main(['login', 'azure'], malformed.deps)).toBe(1)
+    expect(malformed.printed).toHaveLength(1)
+    expect(malformed.printed[0]).toStartWith('::error title=Conformance login::NEXGILE_CONFORMANCE_AZURE_TENANT_ID is not in the expected form:')
+    expect(malformed.printed[0]).not.toContain('v2.0')
+    expect({ fetched: malformed.fetched, ran: malformed.ran }).toEqual({ fetched: [], ran: [] })
+  })
+
   test("without id-token: write there is no token, and the login says what the job needs", async () => {
     const f = fake({ ...GOOD, ACTIONS_ID_TOKEN_REQUEST_URL: undefined })
     expect(await main(['login', 'azure'], f.deps)).toBe(1)
@@ -493,7 +516,7 @@ describe('suites', () => {
     ])
     const summaryText = readFileSync(ws.summaryFile, 'utf8')
     expect(summaryText).toStartWith('### Conformance on gcp (confab12cd)')
-    expect(summaryText).toContain("| PLT-20's key contract | skipped | waits on PLT-20 |")
+    expect(summaryText).toContain("| PLT-20's key contract (apps/platform-api/src/modules/keys/provider-contract.ts) | skipped | waits on the run's cloud account (#580 D)")
 
     await Bun.write(outputsFile, JSON.stringify({ ...OUTPUTS, env: { value: 'confother' } }))
     expect(await main(['suites', 'gcp', '--outputs', outputsFile], fake({ RUNNER_TEMP: ws.dir, NEXGILE_CONFORMANCE_ENV: 'confab12cd' }).deps)).toBe(1)

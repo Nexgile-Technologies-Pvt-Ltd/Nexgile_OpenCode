@@ -9,7 +9,7 @@ afterEach(() => {
   for (const fn of cleanups.splice(0)) fn();
 });
 
-function setup(opts: { isIgnored?: (rel: string) => boolean; debounceMs?: number } = {}) {
+async function setup(opts: { isIgnored?: (rel: string) => boolean; debounceMs?: number } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'nexgile-watch-'));
   mkdirSync(join(root, 'src'));
   mkdirSync(join(root, 'node_modules'));
@@ -21,6 +21,9 @@ function setup(opts: { isIgnored?: (rel: string) => boolean; debounceMs?: number
     watcher.stop();
     rmSync(root, { recursive: true, force: true });
   });
+  // macOS can report the folder and file made just above, before the watch started (DSK-12): not the test's events
+  await new Promise(r => setTimeout(r, (opts.debounceMs ?? 50) + 150));
+  events.length = 0;
   return { root, events, watcher };
 }
 
@@ -36,9 +39,7 @@ const summary = (events: ProjectFileEvent[]) => events.map(e => `${e.type}:${e.r
 
 describe('ProjectFileWatcher (KR-86)', () => {
   it('reports create, save and delete', async () => {
-    // The app's own 300 ms debounce: macOS reports a new file as created and then changed, now and then more than
-    // 50 ms apart on a busy runner (DSK-12)
-    const { root, events } = setup({ debounceMs: 300 });
+    const { root, events } = await setup();
     writeFileSync(join(root, 'src', 'new.ts'), 'x');
     await waitFor(() => events.length >= 1);
     writeFileSync(join(root, 'src', 'existing.ts'), 'b');
@@ -54,7 +55,7 @@ describe('ProjectFileWatcher (KR-86)', () => {
     // busy macOS runner once reported this burst in two parts more than 50 ms apart (DSK-12)
     let events: ProjectFileEvent[] = [];
     for (let attempt = 0; ; attempt++) {
-      const run = setup({ debounceMs: 300 });
+      const run = await setup({ debounceMs: 300 });
       events = run.events;
       writeFileSync(join(run.root, 'src', 'existing.ts.tmp~'), 'c');
       renameSync(join(run.root, 'src', 'existing.ts.tmp~'), join(run.root, 'src', 'existing.ts'));
@@ -70,7 +71,7 @@ describe('ProjectFileWatcher (KR-86)', () => {
   });
 
   it('skips node_modules and ignored paths', async () => {
-    const { root, events } = setup({ isIgnored: rel => rel.endsWith('.log') });
+    const { root, events } = await setup({ isIgnored: rel => rel.endsWith('.log') });
     writeFileSync(join(root, 'node_modules', 'x.js'), 'x');
     writeFileSync(join(root, 'debug.log'), 'x');
     writeFileSync(join(root, 'kept.md'), 'x');
@@ -81,8 +82,30 @@ describe('ProjectFileWatcher (KR-86)', () => {
     expect(isInSkippedDir('src/a.ts')).toBe(false);
   });
 
+  it('reports a file in a new folder once, as created', async () => {
+    // The folder's event reports the file; its own event found it unchanged and reported a Save as well
+    const { root, events } = await setup();
+    mkdirSync(join(root, 'feature'));
+    writeFileSync(join(root, 'feature', 'a.ts'), 'x');
+    await waitFor(() => events.length >= 1);
+    await new Promise(r => setTimeout(r, 200));
+    expect(summary(events)).toEqual(['create:feature/a.ts']);
+  });
+
+  it('reports nothing for an event that finds the file as it was reported, and a Save once it changes', async () => {
+    const { root, events, watcher } = await setup();
+    writeFileSync(join(root, 'src', 'new.ts'), 'x');
+    await waitFor(() => events.length >= 1);
+    watcher.notify('src/new.ts');
+    await new Promise(r => setTimeout(r, 200));
+    expect(summary(events)).toEqual(['create:src/new.ts']);
+    writeFileSync(join(root, 'src', 'new.ts'), 'y');
+    await waitFor(() => events.length >= 2);
+    expect(summary(events)).toEqual(['create:src/new.ts', 'save:src/new.ts']);
+  });
+
   it('accepts explicit notifications for paths fs.watch missed', async () => {
-    const { root, events, watcher } = setup();
+    const { root, events, watcher } = await setup();
     mkdirSync(join(root, 'deep', 'er'), { recursive: true });
     writeFileSync(join(root, 'deep', 'er', 'f.ts'), 'x');
     watcher.notify('deep/er/f.ts');

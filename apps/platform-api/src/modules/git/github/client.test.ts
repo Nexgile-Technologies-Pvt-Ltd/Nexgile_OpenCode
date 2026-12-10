@@ -138,7 +138,7 @@ describe('errors', () => {
   })
 
   test('an error message never carries a token, JWT or secret GitHub echoes back', async () => {
-    const leaked = 'ghs_16C7e42F292c6912E7710c838347Ae178B4a'
+    const leaked = 'ghs_16C7e42F292c6912E7710c838347Ae178B4a' // gitleaks:allow: a test value, not a secret (OPS-05)
     const { c } = client([json({ message: `token ${leaked} is invalid` }, 401)])
     const err = await c.request({ endpoint: 'e', path: '/e', auth: { kind: 'token', token: leaked } }).catch((e) => e)
     expect(err.message).not.toContain(leaked)

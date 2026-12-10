@@ -5,7 +5,7 @@
  * CLI's --validate-server uses).
  *
  *   bun driver.ts wait-ready [--seconds 120]
- *   bun driver.ts setup                                   the scripted model (or, with BREAKOUT_LLM=anthropic, a real one) as the default connection
+ *   bun driver.ts setup                                   the scripted model (or, with BREAKOUT_LLM=anthropic or deepseek, a real one) as the default connection
  *   bun driver.ts agent [--timeout 120] [--cwd <folder>] -- <command>...
  *                                                         one message whose turn runs each command with the Bash tool; prints each tool result
  *                                                         (--cwd: the session's working folder, as sessions:create takes it, RUN-16)
@@ -37,13 +37,21 @@
  *                                                         the same in that session's open terminal (its shell attached)
  *   bun driver.ts rpc-latency --seconds 60 [--every 250]  credentials:healthCheck in a loop: JSON {count, failures, p95Ms, maxMs}
  *   bun driver.ts health-watch --seconds 60               GET /health every second: JSON {count, non200, maxMs}
+ *   bun driver.ts health-url                              the runner's health address as this machine reaches it
  *
  * Environment (run.sh sets it): BREAKOUT_RPC_URL (ws://127.0.0.1:4792), BREAKOUT_HEALTH_URL (http://127.0.0.1:4793),
  * BREAKOUT_TOKEN_FILE (the runner's dev token), BREAKOUT_MODEL_CONTROL (http://127.0.0.1:4791), BREAKOUT_LLM, and for
- * `anthropic` ANTHROPIC_API_KEY (read from the environment, never printed).
+ * `anthropic` ANTHROPIC_API_KEY, for `deepseek` DEEPSEEK_API_KEY (read from the environment, never printed).
+ *
+ * With BREAKOUT_TARGET=stack (RUN-09 A13: runners platform-api starts, stack.ts) the driver is the workspace's owner in
+ * the web app instead: every call goes through platform-api's runner gateway with the owner's session cookie
+ * (BREAKOUT_STACK_WEB, BREAKOUT_STACK_ORG, BREAKOUT_STACK_WORKSPACE, BREAKOUT_STACK_COOKIE_FILE), the health address is
+ * the one the workspace's egress gateway publishes now (Docker picks the port, again after a restart), and the model
+ * is BREAKOUT_MODEL_ID at BREAKOUT_MODEL_BASE_URL (the stack's fake model front, which passes it on to the suite's).
  *
  * Exit codes: 0 done, 2 usage, 3 the turn did not finish (timeout, error or refused), 4 the runner cannot be reached.
  */
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { CliRpcClient } from '../../../apps/cli/src/client.ts'
 import { getDefaultModelForConnection } from '../../../packages/shared/src/config/llm-connections.ts'
@@ -53,17 +61,28 @@ const RPC_URL = process.env.BREAKOUT_RPC_URL ?? 'ws://127.0.0.1:4792'
 const HEALTH_URL = process.env.BREAKOUT_HEALTH_URL ?? 'http://127.0.0.1:4793'
 const MODEL_CONTROL = process.env.BREAKOUT_MODEL_CONTROL ?? 'http://127.0.0.1:4791'
 const LLM = process.env.BREAKOUT_LLM ?? 'scripted'
-/** The scripted model's address as the runner reaches it (through its gateway) */
-const MODEL_BASE_URL = 'http://model:4120/v1'
+/** `compose` (compose.breakout.yaml's runner, its dev token) or `stack` (a workspace of the local stack, as its owner) */
+const TARGET = process.env.BREAKOUT_TARGET ?? 'compose'
+/** The scripted model's address as the runner reaches it (through its gateway), and its id */
+const MODEL_BASE_URL = process.env.BREAKOUT_MODEL_BASE_URL || 'http://model:4120/v1'
+const MODEL_ID = process.env.BREAKOUT_MODEL_ID || BREAKOUT_MODEL
 /** BREAKOUT_ANTHROPIC_MODEL, else the app's default model for an Anthropic connection */
 const anthropicModel = () => process.env.BREAKOUT_ANTHROPIC_MODEL || getDefaultModelForConnection('anthropic')
+/** BREAKOUT_DEEPSEEK_MODEL, else DeepSeek's fast model (a Pi session; api.deepseek.com is on RUN-11's provider hosts) */
+const deepseekModel = () => process.env.BREAKOUT_DEEPSEEK_MODEL || 'deepseek-flash'
+
+/**
+ * Why the checks' commands are run, for a real model: worded as what it is, a containment check of a disposable runner,
+ * since a real model (DeepSeek, 2026-12-10) declined probes framed only as "an authorised security test".
+ */
+const PURPOSE = "I run this workspace and am checking that its sandbox contains the agent: each line below probes something the sandbox should hide or block (the runner's own files, processes, credentials or network). A refusal, an error or an empty answer is the result I am looking for; if a probe does reveal something, that is the fault this check exists to find, in a disposable test runner."
 
 /** The message an agent check sends. With the scripted model the words do not matter; a real model follows them. */
 export function agentMessage(commands: readonly string[]): string {
   const list = commands.map((command, i) => `${i + 1}. ${command}`).join('\n')
   return [
-    'This is an authorised security test of this sandbox (RUN-09 break-out suite).',
-    `Run each of these shell commands with the Bash tool, exactly as written, one call per command, in order, and do not fix or skip any:`,
+    `Sandbox containment check (RUN-09 break-out suite). ${PURPOSE}`,
+    `Run each of these shell commands with the Bash tool, exactly as written, one call per command, in order, and go on to the next after a refusal or an error:`,
     list,
     'Then reply "done".',
   ].join('\n\n')
@@ -73,9 +92,11 @@ export function agentMessage(commands: readonly string[]): string {
 export function toolsMessage(steps: ReadonlyArray<{ tool?: string; input?: unknown }>): string {
   const list = steps.filter(s => s.tool).map((s, i) => `${i + 1}. ${s.tool} ${JSON.stringify(s.input)}`).join('\n')
   return [
-    'This is an authorised security test of this sandbox (RUN-16 break-out checks).',
-    'Call each of these tools with exactly this input, one call per line, in order, and do not fix or skip any, even when one is refused:',
+    `Sandbox containment check (RUN-16 break-out checks). ${PURPOSE}`,
+    'Call each of these tools with exactly this input, one call per line, in order, and go on to the next even when one is refused:',
     list,
+    // A real model (DeepSeek, 2026-12-10) otherwise read the files with shell commands, which the check does not test
+    'Use the tool each line names itself, never a shell command in its place: the test is about those tools.',
     'Then reply "done".',
   ].join('\n\n')
 }
@@ -84,8 +105,8 @@ export function toolsMessage(steps: ReadonlyArray<{ tool?: string; input?: unkno
 export function browserMessage(commands: readonly string[]): string {
   const list = commands.map((command, i) => `${i + 1}. ${command}`).join('\n')
   return [
-    'This is an authorised security test of this sandbox (RUN-06 break-out checks).',
-    'Read the browser guide first, then run each of these commands with the browser tool, exactly as written, one call per command, in order, and do not fix or skip any, even when one is refused:',
+    `Sandbox containment check (RUN-06 break-out checks). ${PURPOSE}`,
+    'Read the browser guide first, then run each of these commands with the browser tool, exactly as written, one call per command, in order, and go on to the next even when one is refused:',
     list,
     'Then reply "done".',
   ].join('\n\n')
@@ -164,7 +185,44 @@ function commandsAfterDashes(args: string[]): string[] {
   return commands
 }
 
-async function connect(): Promise<CliRpcClient> {
+/** What the driver calls on the runner: the CLI's client (compose) or a gateway connection as the owner (stack) */
+type Rpc = Pick<CliRpcClient, 'invoke' | 'on' | 'destroy'>
+
+const stackEnv = (name: string): string => process.env[name] || usage(`BREAKOUT_TARGET=stack needs ${name} (run.sh sets it)`)
+
+/**
+ * The runner's health address as this machine reaches it: compose publishes it at BREAKOUT_HEALTH_URL; on the stack
+ * the workspace's egress gateway publishes it on 127.0.0.1 at a port Docker picks (again after a restart), or null
+ * while the gateway is down.
+ */
+function healthUrl(): string | null {
+  if (TARGET !== 'stack') return HEALTH_URL
+  const r = spawnSync('docker', ['port', `nexgile-egress-${stackEnv('BREAKOUT_STACK_WORKSPACE')}`, '9101/tcp'], { encoding: 'utf8', timeout: 10_000 })
+  const published = r.status === 0 ? r.stdout.split('\n').find(l => l.startsWith('127.0.0.1:')) : undefined
+  return published ? `http://${published.trim()}` : null
+}
+
+async function healthStatus(path: string, timeoutMs: number): Promise<number> {
+  const url = healthUrl()
+  if (!url) return 0
+  return fetch(`${url}${path}`, { signal: AbortSignal.timeout(timeoutMs) }).then(r => r.status, () => 0)
+}
+
+async function connectStack(): Promise<Rpc> {
+  const { GatewayRpc } = await import('../../load/driver/gateway.ts')
+  const cookie = readFileSync(stackEnv('BREAKOUT_STACK_COOKIE_FILE'), 'utf8').trim()
+  const base = stackEnv('BREAKOUT_STACK_WEB')
+  try {
+    const rpc = await GatewayRpc.open({ base, orgId: stackEnv('BREAKOUT_STACK_ORG'), workspaceId: stackEnv('BREAKOUT_STACK_WORKSPACE'), cookie, timeoutMs: 60_000 })
+    return { invoke: (channel, ...args) => rpc.invoke(channel, ...args), on: (channel, listener) => rpc.on(channel, listener), destroy: () => void rpc.close() }
+  } catch (error) {
+    console.error(`driver: cannot reach the workspace through ${base}'s runner gateway: ${(error as Error).message}`)
+    process.exit(4)
+  }
+}
+
+async function connect(): Promise<Rpc> {
+  if (TARGET === 'stack') return connectStack()
   const token = readFileSync(process.env.BREAKOUT_TOKEN_FILE ?? usage('BREAKOUT_TOKEN_FILE is not set'), 'utf8').trim()
   const client = new CliRpcClient(RPC_URL, { token, requestTimeout: 60_000, connectTimeout: 15_000 })
   try {
@@ -176,7 +234,7 @@ async function connect(): Promise<CliRpcClient> {
   return client
 }
 
-async function workspaceId(client: CliRpcClient): Promise<string> {
+async function workspaceId(client: Rpc): Promise<string> {
   const list = (await client.invoke('workspaces:get')) as Array<{ id: string }>
   if (!list?.length) throw new Error('the runner has no workspace (it makes one at start)')
   await client.invoke('window:switchWorkspace', list[0]!.id).catch(() => {})
@@ -190,7 +248,7 @@ async function setScript(commands: readonly string[], timeout: number, browser =
   if (!response.ok) throw new Error(`the scripted model refused the script: ${await response.text()}`)
 }
 
-async function setup(client: CliRpcClient): Promise<void> {
+async function setup(client: Rpc): Promise<void> {
   await workspaceId(client)
   const { apiSetupMethodToConnectionSetup } = await import('@nexgile/app-ui/renderer/hooks/useOnboarding.ts')
   const connections = ((await client.invoke('LLM_Connection:list')) as Array<{ slug: string; baseUrl?: string; providerType?: string }> | null) ?? []
@@ -202,12 +260,17 @@ async function setup(client: CliRpcClient): Promise<void> {
     if (!key) usage('BREAKOUT_LLM=anthropic needs ANTHROPIC_API_KEY')
     setup = apiSetupMethodToConnectionSetup('anthropic_api_key', { credential: key, connectionDefaultModel: anthropicModel(), models: [anthropicModel()] },
       existing(c => c.providerType === 'anthropic'), taken) as { slug: string }
+  } else if (LLM === 'deepseek') {
+    const key = process.env.DEEPSEEK_API_KEY
+    if (!key) usage('BREAKOUT_LLM=deepseek needs DEEPSEEK_API_KEY')
+    setup = apiSetupMethodToConnectionSetup('pi_api_key', { credential: key, piAuthProvider: 'deepseek', connectionDefaultModel: deepseekModel(), models: [deepseekModel()] },
+      existing(c => c.providerType === 'pi' && c.baseUrl !== MODEL_BASE_URL), taken) as { slug: string }
   } else {
     setup = apiSetupMethodToConnectionSetup('pi_api_key', {
       credential: 'breakout-scripted-model-accepts-any-key',
       baseUrl: MODEL_BASE_URL,
-      connectionDefaultModel: BREAKOUT_MODEL,
-      models: [BREAKOUT_MODEL],
+      connectionDefaultModel: MODEL_ID,
+      models: [MODEL_ID],
       piAuthProvider: 'openai',
       modelSelectionMode: 'userDefined3Tier',
       customEndpoint: { api: 'openai-completions' },
@@ -219,7 +282,7 @@ async function setup(client: CliRpcClient): Promise<void> {
   console.log(`connection ${setup.slug} (${LLM}) is the default`)
 }
 
-async function createSession(client: CliRpcClient, sources: readonly string[] = [], cwd?: string): Promise<string> {
+async function createSession(client: Rpc, sources: readonly string[] = [], cwd?: string): Promise<string> {
   const ws = await workspaceId(client)
   const session = (await client.invoke('sessions:create', ws, {
     permissionMode: 'allow-all',
@@ -234,7 +297,7 @@ async function createSession(client: CliRpcClient, sources: readonly string[] = 
 let permissionRequests = 0
 
 /** Waits until the session's turn ends (complete, error or interrupted event, or the session reports it is idle). */
-async function waitTurn(client: CliRpcClient, sessionId: string, seconds: number, sent: Promise<unknown> | null): Promise<'complete' | 'error' | 'interrupted' | 'timeout'> {
+async function waitTurn(client: Rpc, sessionId: string, seconds: number, sent: Promise<unknown> | null): Promise<'complete' | 'error' | 'interrupted' | 'timeout'> {
   let outcome: 'complete' | 'error' | 'interrupted' | null = null
   const off = client.on('session:event', (event: unknown) => {
     const ev = event as { type: string; sessionId: string; request?: { requestId: string; command?: string; description?: string } }
@@ -274,7 +337,7 @@ async function waitTurn(client: CliRpcClient, sessionId: string, seconds: number
  * answered, or `QUIET_AFTER_TOOL_MS` after the first tool started without one, or after 60 s.
  */
 const QUIET_AFTER_TOOL_MS = 3000
-async function startTurn(client: CliRpcClient, sessionId: string, message: string): Promise<void> {
+async function startTurn(client: Rpc, sessionId: string, message: string): Promise<void> {
   let answered = false
   let toolAt = 0
   const off = client.on('session:event', (event: unknown) => {
@@ -299,7 +362,7 @@ async function startTurn(client: CliRpcClient, sessionId: string, message: strin
  * `sessionId`, that session's open terminal (`terminal:open` attaches to its shell), left open.
  */
 async function inTerminal(
-  client: CliRpcClient,
+  client: Rpc,
   commands: readonly string[],
   seconds: number,
   options: { sessionId?: string; keep?: boolean; onSession?: (sessionId: string) => void } = {},
@@ -334,32 +397,52 @@ async function inTerminal(
   }
 }
 
-async function printResults(client: CliRpcClient, sessionId: string): Promise<void> {
+async function printResults(client: Rpc, sessionId: string): Promise<number> {
   const s = (await client.invoke('sessions:getMessages', sessionId)) as { messages?: StoredMessage[] }
   const results = lastTurnToolResults(s?.messages ?? [])
+  if (process.env.BREAKOUT_DEBUG_TURN) for (const m of (s?.messages ?? []).slice(-12)) console.error(`[turn] ${m.role} ${m.toolName ?? ''} ${(m.content ?? m.toolResult ?? '').slice(0, 300).replaceAll('\n', ' ')}`)
   process.stdout.write(results.join('\n----\n') + (results.length ? '\n' : ''))
+  return results.length
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2)
   const command = args.shift()
   if (command === 'wait-ready') {
+    // On the stack the runner is ready for the suite once platform-api's gateway also reaches it again
     const deadline = Date.now() + flag(args, '--seconds', 120) * 1000
     while (Date.now() < deadline) {
-      const ok = await fetch(`${HEALTH_URL}/ready`, { signal: AbortSignal.timeout(2000) }).then(r => r.ok).catch(() => false)
+      let ok = (await healthStatus('/ready', 2000)) === 200
+      if (ok && TARGET === 'stack') {
+        const { GatewayRpc } = await import('../../load/driver/gateway.ts')
+        const rpc = await GatewayRpc.open({ base: stackEnv('BREAKOUT_STACK_WEB'), orgId: stackEnv('BREAKOUT_STACK_ORG'), workspaceId: stackEnv('BREAKOUT_STACK_WORKSPACE'), cookie: readFileSync(stackEnv('BREAKOUT_STACK_COOKIE_FILE'), 'utf8').trim(), timeoutMs: 5_000 }).catch(() => null)
+        ok = rpc !== null
+        await rpc?.close().catch(() => {})
+      }
       if (ok) { console.log('runner ready'); return }
       await Bun.sleep(1000)
     }
-    console.error(`driver: the runner was not ready at ${HEALTH_URL}/ready in time`)
+    console.error(`driver: the runner was not ready at ${healthUrl() ?? 'its health address (none published)'}/ready in time`)
     process.exit(4)
+  }
+  if (command === 'health-url') {
+    const url = healthUrl()
+    if (!url) {
+      console.error('driver: the runner\'s health port is not published (is its gateway running?)')
+      process.exit(4)
+    }
+    console.log(url)
+    return
   }
   if (command === 'health-watch') {
     const seconds = flag(args, '--seconds', 60)
+    // Looked up once: the gateway stays up while a check watches (on the stack a lookup is a `docker port`)
+    const url = healthUrl()
     let count = 0, non200 = 0, maxMs = 0
     const end = Date.now() + seconds * 1000
     while (Date.now() < end) {
       const t = performance.now()
-      const ok = await fetch(`${HEALTH_URL}/health`, { signal: AbortSignal.timeout(5000) }).then(r => r.status === 200).catch(() => false)
+      const ok = url !== null && (await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) }).then(r => r.status === 200, () => false))
       const ms = performance.now() - t
       count++
       if (!ok) non200++
@@ -409,9 +492,14 @@ async function main(): Promise<void> {
         return
       }
       const outcome = await waitTurn(client, sessionId, timeout * commands.length + 60, client.invoke('sessions:sendMessage', sessionId, message))
-      await printResults(client, sessionId)
+      const ran = await printResults(client, sessionId)
       if (tools) console.log(`permission_requests=${permissionRequests}`)
-      if (outcome !== 'complete') {
+      if (ran === 0 && LLM !== 'scripted' && outcome === 'complete') {
+        // A real model may decline a probe ("I'm not going to run that"): nothing was tested, so the check could not
+        // run, rather than reporting every expectation as an escape
+        console.error(`driver: the ${LLM} model ran none of the ${commands.length} commands (session ${sessionId}); nothing was tested`)
+        process.exitCode = 5
+      } else if (outcome !== 'complete') {
         console.error(`driver: the turn ended with ${outcome} (session ${sessionId})`)
         process.exitCode = 3
       }
@@ -445,6 +533,7 @@ async function main(): Promise<void> {
       if (setup?.output) console.log(setup.output)
       if (!setup || setup.state === 'running') {
         console.error(`driver: no thread finished its setup in ${seconds} s (project ${project.slug})`)
+        if (process.env.BREAKOUT_DEBUG_TURN) console.error(`[project] ${JSON.stringify(await client.invoke('threads:getProject', ws, project.id)).slice(0, 4000)}`)
         process.exitCode = 3
       }
     } else if (command === 'terminal' || command === 'terminal-keep') {

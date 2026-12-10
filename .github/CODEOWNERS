@@ -3,40 +3,39 @@
 # Security owners review changes to authentication, authorisation, the gateway,
 # the runner boundary, secrets, migrations, infrastructure and CI
 # (OPS-05, #481, docs/security/review-checklist.md). When an issue adds a
-# security-relevant folder, it adds its line here in the same pull request.
+# security-relevant folder, it adds its line here, with its owner, in the same
+# pull request.
 #
-# A pattern with no owner after it has no code owner, so GitHub requires no
-# review for it yet. The security owner is Aryan (D12, decided on #481): add
-# his GitHub account, or a team he names (for example
-# @Nexgile-Technologies-Pvt-Ltd/security), after each pattern, and remove the
-# comment below. A required review also needs the paid GitHub plan (#436).
+# The security owner is Aryan (D12, decided on #481). Every pattern names
+# @nexgileweb, the owner's decision on OPS-03 (#436, 9 December 2026). GitHub
+# requires these reviews only once the repository is on the paid plan with a
+# ruleset that asks for code owners' review (#580, section D).
 
-# owners: waiting for Aryan
-/apps/platform-api/src/auth/**
-/apps/platform-api/src/authz/**
-/apps/platform-api/src/http/**
-/apps/platform-api/src/audit/**
-/apps/platform-api/src/audit.ts
-/apps/platform-api/src/modules/identity/**
-/apps/platform-api/src/modules/orgs/**
-/apps/platform-api/src/modules/gateway/**
-/apps/platform-api/src/modules/runners/**
-/apps/platform-api/src/modules/keys/**
-/apps/platform-api/scripts/keys.ts
-/apps/platform-api/scripts/github-token.ts
-/apps/platform-api/src/modules/storage/**
-/apps/platform-api/src/modules/sso/**
-/apps/platform-api/src/modules/oauth/**
-/apps/platform-api/src/modules/git/**
-/apps/platform-api/src/mcp/**
-/apps/platform-api/src/admin/**
-/packages/platform-client/src/internal/**
-/packages/db/migrations/**
-/packages/db/src/migrate.ts
-/packages/db/src/migration-rules.ts
-/scripts/deploy/**
-/apps/cloud-runner/**
-/infra/**
-/.github/workflows/**
-/deploy/promotions/**
-/.github/CODEOWNERS
+/apps/platform-api/src/auth/** @nexgileweb
+/apps/platform-api/src/authz/** @nexgileweb
+/apps/platform-api/src/http/** @nexgileweb
+/apps/platform-api/src/audit/** @nexgileweb
+/apps/platform-api/src/audit.ts @nexgileweb
+/apps/platform-api/src/modules/identity/** @nexgileweb
+/apps/platform-api/src/modules/orgs/** @nexgileweb
+/apps/platform-api/src/modules/gateway/** @nexgileweb
+/apps/platform-api/src/modules/runners/** @nexgileweb
+/apps/platform-api/src/modules/keys/** @nexgileweb
+/apps/platform-api/scripts/keys.ts @nexgileweb
+/apps/platform-api/scripts/github-token.ts @nexgileweb
+/apps/platform-api/src/modules/storage/** @nexgileweb
+/apps/platform-api/src/modules/sso/** @nexgileweb
+/apps/platform-api/src/modules/oauth/** @nexgileweb
+/apps/platform-api/src/modules/git/** @nexgileweb
+/apps/platform-api/src/mcp/** @nexgileweb
+/apps/platform-api/src/admin/** @nexgileweb
+/packages/platform-client/src/internal/** @nexgileweb
+/packages/db/migrations/** @nexgileweb
+/packages/db/src/migrate.ts @nexgileweb
+/packages/db/src/migration-rules.ts @nexgileweb
+/scripts/deploy/** @nexgileweb
+/apps/cloud-runner/** @nexgileweb
+/infra/** @nexgileweb
+/.github/workflows/** @nexgileweb
+/deploy/promotions/** @nexgileweb
+/.github/CODEOWNERS @nexgileweb
