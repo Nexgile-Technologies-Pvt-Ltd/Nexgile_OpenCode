@@ -21,7 +21,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { AlertTriangle, Eye, FileText, FolderOpen, GitBranch, Pencil, Plus, RefreshCw, Settings2, Store, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, Eye, FileText, FolderOpen, GitBranch, Library, Pencil, Plus, RefreshCw, Settings2, Store, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Spinner } from '@nexgile/ui'
 import {
@@ -552,8 +552,12 @@ function namesLine(t: Translate, names: string[]): string {
 
 function OrgRepository({ repo, onRemove }: { repo: OrgSkillsRepositoryState; onRemove: (repo: OrgSkillsRepositoryState) => void }) {
   const { t } = useTranslation()
+  // A Skills Library entry (SAG-03): its organisation, no branch or commit to show
+  const library = repo.kind === 'library'
   const synced = repo.sha && repo.syncedAt
-    ? t('settings.skills.org.syncedAt', { sha: repo.sha.slice(0, 7), time: new Date(repo.syncedAt).toLocaleString() })
+    ? library
+      ? t('settings.skills.library.syncedAt', { time: new Date(repo.syncedAt).toLocaleString() })
+      : t('settings.skills.org.syncedAt', { sha: repo.sha.slice(0, 7), time: new Date(repo.syncedAt).toLocaleString() })
     : null
   const status = repo.status === 'ok' ? synced
     : repo.status === 'never' ? t('settings.skills.org.never')
@@ -561,12 +565,21 @@ function OrgRepository({ repo, onRemove }: { repo: OrgSkillsRepositoryState; onR
     : repo.status === 'invalid' ? t('settings.skills.org.invalid')
     : synced ? t('settings.skills.org.errorKeeping', { synced }) : t('settings.skills.org.errorNothing')
   return (
-    <li className="flex items-start gap-3 px-3.5 py-2.5" data-org-repository={repo.url} data-org-status={repo.status}>
-      <GitBranch className="mt-0.5 size-4 shrink-0 text-tertiary" aria-hidden />
+    <li className="flex items-start gap-3 px-3.5 py-2.5" data-org-repository={repo.url} data-org-status={repo.status} {...(library ? { 'data-org-library': repo.orgName ?? '' } : {})}>
+      {library ? <Library className="mt-0.5 size-4 shrink-0 text-tertiary" aria-hidden /> : <GitBranch className="mt-0.5 size-4 shrink-0 text-tertiary" aria-hidden />}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono text-label text-primary [overflow-wrap:anywhere]">{repo.url}</span>
-          <span className="text-label-sm text-tertiary">{repo.ref}{repo.path !== 'skills' ? ` · ${repo.path}` : ''}</span>
+          {library ? (
+            <>
+              <span className="text-label font-medium text-primary [overflow-wrap:anywhere]">{repo.orgName}</span>
+              <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary" title={repo.url}>{t('settings.skills.library.badge')}</span>
+            </>
+          ) : (
+            <>
+              <span className="font-mono text-label text-primary [overflow-wrap:anywhere]">{repo.url}</span>
+              <span className="text-label-sm text-tertiary">{repo.ref}{repo.path !== 'skills' ? ` · ${repo.path}` : ''}</span>
+            </>
+          )}
           {repo.setBy === 'policy' && (
             <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary" title={t('settings.skills.org.setByPolicyTooltip')}>
               {t('settings.skills.org.setByPolicy')}
