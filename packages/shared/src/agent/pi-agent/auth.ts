@@ -181,10 +181,14 @@ export async function buildProviderEnv(
 ): Promise<Record<string, string>> {
   const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
   if (!connection?.vertex || connection.vertex.family !== 'gemini' || runtime.piAuthProvider !== 'google-vertex') return {};
-  const serviceAccount = connection.authType === 'service_account_file'
+  // RUN-23: in the cloud the runner keeps the service account key and the agent's requests go through its key proxy,
+  // so no key file is written and none is named
+  const inCloud = !!getAgentKeyBroker();
+  const serviceAccount = connection.authType === 'service_account_file' && !inCloud
     ? await getCredentialManager().getLlmServiceAccount(connection.slug)
     : null;
   const env = buildVertexGeminiEnv(connection.vertex, serviceAccount?.serviceAccountJson);
+  if (inCloud) delete env.GOOGLE_APPLICATION_CREDENTIALS;
   this.debug(`Vertex AI env for ${connection.slug}: project ${env.GOOGLE_CLOUD_PROJECT}, region ${env.GOOGLE_CLOUD_LOCATION}${env.GOOGLE_APPLICATION_CREDENTIALS ? ', key file' : ', application default credentials'}`);
   return env;
 }

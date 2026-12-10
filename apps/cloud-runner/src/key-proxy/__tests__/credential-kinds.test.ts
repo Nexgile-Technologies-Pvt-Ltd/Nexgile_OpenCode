@@ -3,12 +3,15 @@
  * access key id of the agent's AWS signature and signs the request again with the runner's access keys: an upstream
  * that checks signatures the way AWS does (its own verifier, `helpers/sigv4-verify.ts`) accepts it, with the real key
  * id, the session token when there is one, and nothing of the agent's signature or token. A `bearer` grant sends the
- * runner's current access token as `Authorization: Bearer` wherever the token came. Refusals stay as for keys.
+ * runner's current access token as `Authorization: Bearer` wherever the token came; a credential the provider refused
+ * is answered `credential_refused` with the reason, and a minted token the provider answers 401 to is minted once more
+ * (a key revoked mid-session is named in that answer). Refusals stay as for keys.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { KEY_PROXY_PLACEHOLDER_AWS_SECRET } from '@nexgile/shared/agent/key-broker'
 import { receivedRequest, verifySigV4, type ReceivedRequest, type SigV4Verdict } from '../../__tests__/helpers/sigv4-verify.ts'
+import { CredentialRefused } from '../token-sources.ts'
 import { startKeyProxy, type AwsCredentials, type GrantCredential, type KeyGrant, type KeyProxy, type KeyProxyOutcome } from '../proxy.ts'
 import { awsRegionOfHost, sigV4AccessKeyId, signAwsRequest } from '../sigv4.ts'
 
@@ -194,6 +197,79 @@ describe('a bearer grant (an access token the runner mints)', () => {
       expect(res.status).toBe(502)
       expect(outcomes.at(-1)).toEqual({ result: 'no_key', sessionId: 's1' })
     })
+  })
+})
+
+describe('a refused credential (RUN-23)', () => {
+  const REASON = 'Google refused the connection\'s service account key (invalid_grant: Invalid JWT Signature.). Paste a current key.'
+
+  it('is answered 401 credential_refused with the reason, and the provider is not asked', async () => {
+    await withProxy({ kind: 'bearer', load: async () => { throw new CredentialRefused(REASON) } }, async ({ grant, outcomes }) => {
+      seen.length = 0
+      const res = await fetch(`${grant.baseUrl}/${upHost}/v1/x`, { method: 'POST', headers: { 'x-goog-api-key': grant.token }, body: '{}' })
+      expect(res.status).toBe(401)
+      expect(await res.json()).toEqual({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: REASON } })
+      expect(outcomes).toEqual([{ result: 'credential_refused', sessionId: 's1' }])
+      expect(seen).toHaveLength(0)
+    })
+  })
+
+  it('a minted token the provider answers 401 to is minted once more: a refusal names the reason, a new token leaves the 401', async () => {
+    // The provider accepts only `live` tokens
+    const live = new Set<string>()
+    const provider = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: req => (live.has((req.headers.get('authorization') ?? '').slice(7))
+        ? Response.json({ ok: true })
+        : Response.json({ error: { code: 401, status: 'UNAUTHENTICATED' } }, { status: 401 })),
+    })
+    const host = `127.0.0.1:${provider.port}`
+    // Like the runner's token source: the token is kept until dropped, then minted again (refused once revoked)
+    let current: string | null = null
+    let minted = 0
+    let revoked = false
+    const rejected: string[] = []
+    const credential: GrantCredential = {
+      kind: 'bearer',
+      load: async () => {
+        if (current) return current
+        if (revoked) throw new CredentialRefused(REASON)
+        current = `token-${++minted}`
+        return current
+      },
+      rejected: token => {
+        rejected.push(token)
+        if (token === current) current = null
+      },
+    }
+    const outcomes: KeyProxyOutcome[] = []
+    const proxy = await startKeyProxy({ onOutcome: o => outcomes.push(o), peerEnviron: false })
+    try {
+      const grant = proxy.grant({ sessionId: 's1', targets: new Map([[host, { origin: `http://${host}`, paths: ['/'] }]]), credential })
+      const call = () => fetch(`${grant.baseUrl}/${host}/v1/x`, { method: 'POST', headers: { authorization: `Bearer ${grant.token}` }, body: '{}' })
+      live.add('token-1')
+      expect((await call()).status).toBe(200)
+      // Expired early at the provider: its 401 goes back as it was, and the next request carries a new token
+      live.clear()
+      const expired = await call()
+      expect(expired.status).toBe(401)
+      expect(await expired.json()).toEqual({ error: { code: 401, status: 'UNAUTHENTICATED' } })
+      expect(rejected).toEqual(['token-1'])
+      live.add('token-2')
+      expect((await call()).status).toBe(200)
+      // Revoked mid-session: the provider's 401 becomes the refusal with its reason, on that same request
+      live.clear()
+      revoked = true
+      const refused = await call()
+      expect(refused.status).toBe(401)
+      expect(await refused.json()).toEqual({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: REASON } })
+      expect(rejected).toEqual(['token-1', 'token-2'])
+      expect(outcomes.map(o => o.result)).toEqual(['forwarded', 'forwarded', 'forwarded', 'credential_refused'])
+    } finally {
+      await proxy.stop()
+      await provider.stop(true)
+    }
   })
 })
 

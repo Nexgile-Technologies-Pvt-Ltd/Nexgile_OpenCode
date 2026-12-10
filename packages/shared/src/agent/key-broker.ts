@@ -11,9 +11,13 @@
  * - Claude: `ANTHROPIC_BASE_URL` is the proxy's address for the connection's endpoint, and `ANTHROPIC_API_KEY` (or
  *   `ANTHROPIC_AUTH_TOKEN`) the token (`proxyClaudeConnectionEnv`). `buildClaudeSubprocessEnv` refuses to start the
  *   CLI with a provider credential while a broker is set (`assertNoClaudeProviderCredential`).
+ * - Claude on Vertex AI (RUN-23): `ANTHROPIC_VERTEX_BASE_URL` is the proxy's address for the region's `/v1`, the CLI
+ *   skips its own Google sign-in (`CLAUDE_CODE_SKIP_VERTEX_AUTH`) and sends the token as `Authorization: Bearer`
+ *   (`ANTHROPIC_CUSTOM_HEADERS`); the proxy sends the access token the runner mints from the service account key.
  */
 
 import type { LlmConnection } from '../config/llm-connections.ts'
+import { vertexEndpoint } from '../config/provider-catalog.ts'
 
 export type AgentKeyBackend = 'pi' | 'claude'
 
@@ -60,14 +64,13 @@ export class KeyBrokerRefusal extends Error {
 }
 
 /** The variables the Pi subprocess's network interceptor reads to send provider requests through the key proxy. */
+export const KEY_PROXY_URL_ENV = 'NEXGILE_KEY_PROXY_URL'
+export const KEY_PROXY_HOSTS_ENV = 'NEXGILE_KEY_PROXY_HOSTS'
 /**
  * RUN-23: the secret access key an agent's AWS SDK signs with when the runner holds the connection's access keys (its
  * access key id is the grant's token). Not a credential: the key proxy drops that signature and signs again.
  */
 export const KEY_PROXY_PLACEHOLDER_AWS_SECRET = 'nexgile-key-proxy-placeholder'
-
-export const KEY_PROXY_URL_ENV = 'NEXGILE_KEY_PROXY_URL'
-export const KEY_PROXY_HOSTS_ENV = 'NEXGILE_KEY_PROXY_HOSTS'
 /** Every token starts with this (so a check can tell a token from a key). */
 export const KEY_PROXY_TOKEN_PREFIX = 'nxkp_'
 
@@ -160,11 +163,12 @@ export async function proxyClaudeConnectionEnv(
     held?.grant.revoke()
     return null
   }
-  if (env.CLAUDE_CODE_OAUTH_TOKEN || env.CLAUDE_CODE_USE_VERTEX === '1' || env.CLAUDE_CODE_USE_FOUNDRY === '1' || env.CLAUDE_CODE_USE_BEDROCK === '1') {
+  if (env.CLAUDE_CODE_USE_VERTEX === '1') return proxyClaudeVertexEnv(env, req, keyBroker, held)
+  if (env.CLAUDE_CODE_OAUTH_TOKEN || env.CLAUDE_CODE_USE_FOUNDRY === '1' || env.CLAUDE_CODE_USE_BEDROCK === '1') {
     held?.grant.revoke()
     throw new KeyBrokerRefusal(
       'This connection cannot be used in the cloud yet: the cloud keeps provider keys out of the agent, and a Claude sign-in, '
-      + 'Vertex AI, Microsoft Foundry or Amazon Bedrock credential cannot be swapped in by the runner. Use an Anthropic API key connection.',
+      + 'Microsoft Foundry or Amazon Bedrock credential cannot be swapped in by the runner. Use an Anthropic API key connection.',
     )
   }
   const carrier = env.ANTHROPIC_AUTH_TOKEN ? 'ANTHROPIC_AUTH_TOKEN' : 'ANTHROPIC_API_KEY'
@@ -188,6 +192,44 @@ export async function proxyClaudeConnectionEnv(
   // The CLI adds `/v1/messages`: a trailing slash would double it
   env.ANTHROPIC_BASE_URL = proxied.replace(/\/+$/, '')
   env[carrier] = next.grant.token
+  return next
+}
+
+/** `ANTHROPIC_CUSTOM_HEADERS` (one `Name: value` per line) with `name` set to `value`, any earlier `name` line dropped. */
+function withCustomHeader(headers: string | undefined, name: string, value: string): string {
+  const lines = (headers ?? '').split('\n').filter(line => line.trim() && line.split(':')[0]!.trim().toLowerCase() !== name.toLowerCase())
+  return [...lines, `${name}: ${value}`].join('\n')
+}
+
+/** RUN-23: Claude on Vertex AI through the key proxy (`proxyClaudeConnectionEnv`). */
+async function proxyClaudeVertexEnv(
+  env: Record<string, string>,
+  req: Omit<AgentKeyGrantRequest, 'backend' | 'baseUrl'>,
+  keyBroker: AgentKeyBroker,
+  held: HeldClaudeGrant | null,
+): Promise<HeldClaudeGrant | null> {
+  const endpoint = vertexEndpoint(env.ANTHROPIC_VERTEX_PROJECT_ID, env.CLOUD_ML_REGION)
+  if (!endpoint) {
+    held?.grant.revoke()
+    throw new KeyBrokerRefusal('The cloud could not route this Vertex AI connection through the runner\'s key proxy: its project or region is not one Vertex AI has.')
+  }
+  const upstream = endpoint.locationBase
+  let next = held && held.connectionSlug === req.connectionSlug && held.upstream === upstream ? held : null
+  if (!next) {
+    held?.grant.revoke()
+    const grant = await keyBroker.grant({ ...req, backend: 'claude', baseUrl: upstream })
+    if (!grant) throw new KeyBrokerRefusal('The cloud runs Vertex AI only with a service account key the runner holds.')
+    next = { grant, connectionSlug: req.connectionSlug, upstream }
+  }
+  const proxied = next.grant.proxied(endpoint.apiBase)
+  if (!proxied) {
+    next.grant.revoke()
+    throw new KeyBrokerRefusal('The cloud could not route this connection\'s endpoint through the runner\'s key proxy.')
+  }
+  env.ANTHROPIC_VERTEX_BASE_URL = proxied.replace(/\/+$/, '')
+  env.CLAUDE_CODE_SKIP_VERTEX_AUTH = '1'
+  env.ANTHROPIC_CUSTOM_HEADERS = withCustomHeader(env.ANTHROPIC_CUSTOM_HEADERS, 'Authorization', `Bearer ${next.grant.token}`)
+  delete env.GOOGLE_APPLICATION_CREDENTIALS
   return next
 }
 

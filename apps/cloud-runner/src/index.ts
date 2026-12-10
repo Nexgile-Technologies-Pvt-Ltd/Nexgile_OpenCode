@@ -618,8 +618,10 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
       connection: getLlmConnection,
       loadKey: slug => getCredentialManager().getLlmApiKey(slug),
       loadAwsCredentials: slug => getCredentialManager().getLlmIamCredentials(slug),
+      loadServiceAccount: async slug => (await getCredentialManager().getLlmServiceAccount(slug))?.serviceAccountJson ?? null,
       piBaseUrls: getPiProviderBaseUrls,
       httpHosts: cfg.devEndpointHosts,
+      standIns: cfg.testProviderStandIns,
       onOutcome: outcome => {
         incrementCounter('runner_key_proxy_requests_total', 1, { result: outcome.result })
         if (outcome.result === 'forwarded' || outcome.result === 'forwarded_anonymous') {
@@ -628,7 +630,7 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
         }
         // Never the token, the key, a header, the path or a body: what was refused, and for which session
         const fields = { result: outcome.result, ...(outcome.sessionId ? { sessionId: outcome.sessionId } : {}), ...(outcome.status ? { status: outcome.status } : {}) }
-        logEvent('key_proxy.refused', fields, outcome.result === 'upstream_error' || outcome.result === 'no_key' ? 'warn' : 'error')
+        logEvent('key_proxy.refused', fields, outcome.result === 'upstream_error' || outcome.result === 'no_key' || outcome.result === 'credential_refused' ? 'warn' : 'error')
       },
     })
   } catch (error) {

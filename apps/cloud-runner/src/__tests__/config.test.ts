@@ -319,6 +319,22 @@ describe('AI provider settings (RUN-11)', () => {
     expect(p.join('\n')).not.toContain('S3CRET')
   })
 
+  it('NEXGILE_TEST_PROVIDER_STANDINS (RUN-23): provider hosts at loopback stand-ins, only with NEXGILE_ENV=test', () => {
+    expect(readRunnerConfig(dev()).testProviderStandIns.size).toBe(0)
+    const standIns = readRunnerConfig(dev({ NEXGILE_ENV: 'test', NEXGILE_TEST_PROVIDER_STANDINS: 'oauth2.googleapis.com=127.0.0.1:4801, europe-west4-aiplatform.googleapis.com=127.0.0.1:4801' })).testProviderStandIns
+    expect(Object.fromEntries(standIns)).toEqual({ 'oauth2.googleapis.com': 'http://127.0.0.1:4801', 'europe-west4-aiplatform.googleapis.com': 'http://127.0.0.1:4801' })
+    for (const environment of ['development', 'staging', 'production']) {
+      const env = environment === 'development' ? dev({ NEXGILE_TEST_PROVIDER_STANDINS: 'oauth2.googleapis.com=127.0.0.1:4801' }) : platform({ NEXGILE_ENV: environment, HOME: '/data/home', NEXGILE_TEST_PROVIDER_STANDINS: 'oauth2.googleapis.com=127.0.0.1:4801' })
+      expect(problems(env), environment).toContain('NEXGILE_TEST_PROVIDER_STANDINS is allowed only when NEXGILE_ENV is test')
+    }
+    // Only loopback stand-ins, only host names (lower case), and the value is never printed
+    for (const raw of ['oauth2.googleapis.com=10.0.0.5:80', 'oauth2.googleapis.com=127.0.0.1', 'OAuth2.googleapis.com=127.0.0.1:1', '=127.0.0.1:1', 'oauth2.googleapis.com', 'localhost=127.0.0.1:1', 'S3CRET-VALUE-do-not-print=127.0.0.1:1']) {
+      const p = problems(dev({ NEXGILE_ENV: 'test', NEXGILE_TEST_PROVIDER_STANDINS: raw }))
+      expect(p, raw).toContain('NEXGILE_TEST_PROVIDER_STANDINS must be a comma list of host=127.0.0.1:port entries')
+      expect(p.join('\n')).not.toContain('S3CRET')
+    }
+  })
+
   it('runner-settings.ts imports only the import-free address check and a type', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'providers', 'runner-settings.ts'), 'utf8')
     const imports = [...source.matchAll(/^import .* from ['"]([^'"]+)['"]/gm)].map(m => m[0])

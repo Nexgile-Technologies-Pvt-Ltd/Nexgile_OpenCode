@@ -22,6 +22,7 @@ import type { ProfileModelSettings } from './profile-settings.ts';
 import type { ProviderOptions } from './provider-options.ts';
 import type { FoundryConnectionConfig, VertexConnectionConfig } from './provider-catalog.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { getAgentKeyBroker } from '../agent/key-broker.ts';
 import { isModelAllowed } from '../managed-settings/match.ts';
 import {
   CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
@@ -1433,6 +1434,8 @@ export async function resolveAuthEnvVars(
       CLOUD_ML_REGION: vertex.region?.trim() || 'us-east5',
     };
     // A pasted key is used only while the connection is set to it (a key file or ADC otherwise).
+    // In the cloud (RUN-23) the runner keeps the key and mints the access tokens: no key file is written for the CLI
+    if (getAgentKeyBroker()) return { envVars: vertexEnv, success: true };
     const serviceAccount = connection.authType === 'service_account_file'
       ? await credentialManager.getLlmServiceAccount(connectionSlug)
       : null;

@@ -17,13 +17,20 @@
  *   id; the stand-in (`helpers/fake-bedrock.ts`) checks the proxy's SigV4 signature with the real keys and answers
  *   ConverseStream. Neither the key id, the secret nor the session token is in the agent's environment or core dump.
  * - Amazon Bedrock with an API key: the agent's bearer token is the grant's token, the stand-in gets the key.
+ * - Gemini on Vertex AI with a pasted service account key: the runner mints the access token with the key (the token
+ *   endpoint stand-in, `helpers/fake-google.ts`, checks the JWT with the account's public key) and the proxy sends it
+ *   to the project's location; the agent's Pi SDK holds the grant's token as its API key. Neither the private key nor
+ *   the access token is in the agent's environment or core dump, and no key file is written for it. Then the key is
+ *   revoked: the next turn fails at once with Google's reason, and Google is asked for a token once, not in a loop.
+ * - Claude on Vertex AI: the Claude CLI's Vertex address is the proxy and its Authorization header the grant's token
+ *   (`CLAUDE_CODE_SKIP_VERTEX_AUTH`); the Google stand-in passes its requests to the fake Anthropic server.
  * After each, with DEEPSEEK_API_KEY set, a DeepSeek session (deepseek-chat) on the same runner answers through the
  * key swap, and the key is in no process of the runner's tree nor its output.
  *
  * Linux only (`/proc`, gcore). About two minutes.
  */
 import { afterAll, describe, expect, it } from 'bun:test'
-import { randomInt } from 'node:crypto'
+import { generateKeyPairSync, randomInt } from 'node:crypto'
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,6 +38,7 @@ import { startFakeAnthropicServer } from '../../../electron/e2e/support/fake-ant
 import { startFakeLlmServer, lastUserText, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { processTree } from '../key-proxy/proxy.ts'
 import { lastBedrockUserText, startFakeBedrock } from './helpers/fake-bedrock.ts'
+import { GOOGLE_TOKEN_URI, lastGeminiUserText, startFakeGoogle, type FakeGoogle } from './helpers/fake-google.ts'
 import { keyForms } from './helpers/key-forms.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
@@ -394,6 +402,188 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
   it('Amazon Bedrock with an API key: the proxy puts it in; the agent holds a token', async () => {
     await heldBedrockTurn('apiKey')
   }, 240_000)
+
+  /** A made-up Google service account key, and the forms of it to look for: PEM lines (also in the JSON) and DER. */
+  function serviceAccount(projectId: string) {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+    const der = privateKey.export({ type: 'pkcs8', format: 'der' })
+    const clientEmail = `run23-it@${projectId}.iam.gserviceaccount.com`
+    const json = JSON.stringify({ type: 'service_account', project_id: projectId, private_key_id: 'run23', private_key: pem, client_email: clientEmail, client_id: '1', token_uri: GOOGLE_TOKEN_URI })
+    const lines = pem.split('\n').filter(line => line && !line.startsWith('-----'))
+    const needles = [
+      ...keyForms(lines[3]!).map(f => ({ ...f, form: `private key line 4 ${f.form}` })),
+      ...keyForms(lines[12]!).map(f => ({ ...f, form: `private key line 13 ${f.form}` })),
+      { form: 'private key DER', bytes: der.subarray(200, 248) },
+    ]
+    return { json, clientEmail, publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }).toString(), needles }
+  }
+
+  /** The access tokens Google issued so far, as needles. */
+  const issuedNeedles = (google: FakeGoogle) => google.issued.flatMap(token => keyForms(token).map(f => ({ ...f, form: `access token ${f.form}` })))
+
+  const sessionEvents = (conn: RpcConn, from: number, sessionId: string) => conn.events.slice(from).filter(e => e.channel === 'session:event').map(e => e.args?.[0] as SessionEvent & Record<string, unknown>).filter(e => e?.sessionId === sessionId)
+
+  it('Gemini on Vertex AI: the runner mints the access token; neither the key nor the token is in the agent; a revoked key fails the turn with Google\'s reason', async () => {
+    const projectId = 'run23-project-1'
+    const location = 'europe-west4'
+    const host = `${location}-aiplatform.googleapis.com`
+    const account = serviceAccount(projectId)
+    const model = 'gemini-2.5-flash'
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    const google = await startFakeGoogle({
+      clientEmail: account.clientEmail, publicKeyPem: account.publicKeyPem, projectId, location, reply: 'RUN23_VERTEX_REPLY through the proxy',
+      hold: req => (lastGeminiUserText(req.body).includes('RUN23_HOLD') ? held : undefined),
+    })
+    const port = new URL(google.url).host
+    const runner = await spawnRunner({ mode: 'dev', env: { NEXGILE_KEY_PROXY: '1', NEXGILE_TEST_PROVIDER_STANDINS: `oauth2.googleapis.com=${port},${host}=${port}` } })
+    made.push(runner.dirs.root)
+    let conn: RpcConn | null = null
+    try {
+      await runner.waitReady(30_000)
+      conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+      await conn.invoke('window:switchWorkspace', wsId)
+      // What the web form sends for Vertex AI with a pasted key (the catalog's `vertex` preset on a new connection)
+      expect(await conn.invoke<unknown>('settings:setupLlmConnection', {
+        slug: 'pi-api-key', providerPreset: 'vertex', vertex: { family: 'gemini', projectId, region: location },
+        vertexCredentialsJson: account.json, defaultModel: model, models: [model],
+      })).toEqual({ success: true })
+      const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none' })
+      let from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'RUN23_HOLD please')
+      const asked = () => google.requests.find(r => r.accepted && lastGeminiUserText(r.body).includes('RUN23_HOLD'))
+      await until('Vertex AI asked', () => !!asked() || google.requests.some(r => !r.accepted) || sessionEvents(conn!, from, session.id).some(e => e.type === 'error' || e.type === 'complete'), Boolean, 60_000)
+      expect(google.requests.filter(r => !r.accepted).map(r => r.path)).toEqual([])
+      const request = asked()!
+      expect(request).toBeDefined()
+      const piPid = (await until('the Pi subprocess', () => piProcess(runner.proc.pid), pid => pid !== null, 10_000))!
+
+      // The project's location on the region's host, with the access token the runner minted; nothing of the agent's
+      expect(request.path).toBe(`/v1/projects/${projectId}/locations/${location}/publishers/google/models/${model}:streamGenerateContent?alt=sse`)
+      expect(google.tokenRequests).toEqual([{ granted: true }])
+      expect(request.headers.authorization).toBe(`Bearer ${google.issued[0]}`)
+      expect(request.headers['x-goog-api-key']).toBeUndefined()
+      const environ = environOf(piPid)
+      expect(environ).toContain(`\0NEXGILE_KEY_PROXY_HOSTS=${host}\0`)
+      expect(environ).not.toContain('GOOGLE_APPLICATION_CREDENTIALS=')
+      const needles = [...account.needles, ...issuedNeedles(google)]
+      expect(needles.filter(n => Buffer.from(environ).includes(n.bytes)).map(n => n.form)).toEqual([])
+      const dump = await scanCoreDump(piPid, needles)
+      console.log(`key-proxy vertex (gemini): Pi pid ${piPid}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, forms found ${dump.found.length} of ${needles.length}, ${dump.tokens.length} token(s)`)
+      expect(dump.bytes).toBeGreaterThan(1_000_000)
+      expect(dump.found).toEqual([])
+      expect(dump.tokens.length).toBeGreaterThanOrEqual(1)
+      // No key file was written for the agent
+      const keyFiles = Bun.spawnSync(['grep', '-rlF', account.clientEmail, runner.dirs.root]).stdout.toString().split('\n').filter(Boolean)
+      expect(keyFiles.filter(f => !f.includes('credentials'))).toEqual([])
+
+      release()
+      await until('the Vertex turn complete', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 45_000)
+      let { messages } = await conn.invoke<{ messages: Array<{ role: string; content: string }> }>('sessions:getMessages', session.id)
+      expect(messages.some(m => m.role === 'assistant' && m.content.includes('RUN23_VERTEX_REPLY'))).toBe(true)
+
+      // The key is revoked (deleted at Google): the next turn fails with Google's reason, without asking again and again
+      google.revoke()
+      const tokenRequests = google.tokenRequests.length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'A second turn')
+      await until('the turn after the key was revoked ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
+      ;({ messages } = await conn.invoke<{ messages: Array<{ role: string; content: string }> }>('sessions:getMessages', session.id))
+      const failed = messages.at(-1) as { role: string; content: string; errorCode?: string; errorCanRetry?: boolean }
+      console.log(`key-proxy vertex (revoked): ${JSON.stringify(failed.content)}, token requests after revoke ${google.tokenRequests.length - tokenRequests}`)
+      // The person sees Google's reason and what to do; no Retry offered, and the turn was not sent again
+      expect(failed).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(failed.content).toBe('Invalid Credentials: Google refused the connection\'s service account key (invalid_grant: Invalid JWT Signature.). The key may have been deleted or its account disabled: paste a current key in the connection.')
+      expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'typed_error')).toHaveLength(1)
+      // A new session with the revoked key fails when it starts, with the same reason
+      const next = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none' })
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', next.id, 'A new session')
+      await until('the new session\'s turn ends', () => sessionEvents(conn!, from, next.id), list => list.some(e => e.type === 'complete'), 60_000)
+      const started = (await conn.invoke<{ messages: Array<{ role: string; content: string }> }>('sessions:getMessages', next.id)).messages.at(-1)!
+      expect(started).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(started.content).toBe(failed.content)
+      // Google was asked for a token once after the key was revoked: the refusal is kept, not asked again in a loop
+      expect(google.tokenRequests.length - tokenRequests).toBe(1)
+      expect(runnerEvents(runner.output(), 'key_proxy.refused').map(f => f.result)).toContain('credential_refused')
+      expect(account.needles.filter(n => Buffer.from(runner.output()).includes(n.bytes)).map(n => n.form)).toEqual([])
+      await deepSeekTurn(conn, wsId, runner)
+    } finally {
+      release()
+      await conn?.close()
+      if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+      await google.close()
+    }
+  }, 300_000)
+
+  it.skipIf(!claudeRunnable)('Claude on Vertex AI: the CLI\'s Vertex address is the proxy and its Authorization the grant\'s token; the runner mints the access token', async () => {
+    const projectId = 'run23-project-2'
+    const location = 'us-east5'
+    const host = `${location}-aiplatform.googleapis.com`
+    const account = serviceAccount(projectId)
+    const anthropic = await startFakeAnthropicServer('echo RUN23-VERTEX-CLAUDE-OK')
+    const google = await startFakeGoogle({ clientEmail: account.clientEmail, publicKeyPem: account.publicKeyPem, projectId, location, anthropic })
+    const port = new URL(google.url).host
+    // Not as root, as in the Claude case above
+    const runnerTmp = mkdtempSync(join(tmpdir(), 'run23-tmp-'))
+    made.push(runnerTmp)
+    giveToChild(runnerTmp)
+    const runner = await spawnRunner({ mode: 'dev', unprivileged: isRoot(), env: { NEXGILE_KEY_PROXY: '1', TMPDIR: runnerTmp, NEXGILE_TEST_PROVIDER_STANDINS: `oauth2.googleapis.com=${port},${host}=${port}` } })
+    made.push(runner.dirs.root)
+    let conn: RpcConn | null = null
+    try {
+      await runner.waitReady(30_000)
+      conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+      await conn.invoke('window:switchWorkspace', wsId)
+      expect(await conn.invoke<unknown>('settings:setupLlmConnection', {
+        slug: 'pi-api-key', providerPreset: 'vertex', vertex: { family: 'claude', projectId, region: location },
+        vertexCredentialsJson: account.json, defaultModel: 'claude-sonnet-4-5', models: ['claude-sonnet-4-5'],
+      })).toEqual({ success: true })
+      const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none' })
+      const from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'Run the probe.')
+      await until('the Claude turn complete', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 120_000)
+      const { messages } = await conn.invoke<{ messages: Array<{ role: string; content: string }> }>('sessions:getMessages', session.id)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(anthropic.results.some(r => r.startsWith('RUN23-VERTEX-CLAUDE-OK'))).toBe(true)
+      // Every Vertex request was the project's location, with the access token the runner minted
+      expect(google.requests.length).toBeGreaterThan(0)
+      expect(google.requests.filter(r => !r.accepted).map(r => r.path)).toEqual([])
+      expect(google.requests.every(r => r.path.startsWith(`/v1/projects/${projectId}/locations/${location}/publishers/anthropic/models/`))).toBe(true)
+      expect(new Set(google.requests.map(r => r.headers.authorization))).toEqual(new Set(google.issued.map(t => `Bearer ${t}`)))
+      expect(google.tokenRequests.every(t => t.granted)).toBe(true)
+
+      // The CLI holds the proxy's address and a token; no key, no access token, no key file
+      const withGrant = () => processTree(runner.proc.pid).filter(pid => {
+        try {
+          return pid !== runner.proc.pid && /(?:^|\0)ANTHROPIC_VERTEX_BASE_URL=http:\/\/127\.0\.0\.1:\d+\/k\/[0-9a-f]{32}\//.test(environOf(pid))
+        } catch {
+          return false
+        }
+      })
+      const cli = (await until('one Claude CLI left with a grant', withGrant, list => list.length === 1, 60_000))[0]!
+      const environ = environOf(cli)
+      expect(environ).toContain(`/${host}/v1\0`)
+      expect(environ).toMatch(/(?:^|\0)ANTHROPIC_CUSTOM_HEADERS=[^\0]*Authorization: Bearer nxkp_[A-Za-z0-9_-]{43}/)
+      expect(environ).toContain('\0CLAUDE_CODE_SKIP_VERTEX_AUTH=1\0')
+      expect(environ).not.toContain('GOOGLE_APPLICATION_CREDENTIALS=')
+      const needles = [...account.needles, ...issuedNeedles(google)]
+      expect(needles.filter(n => Buffer.from(environ).includes(n.bytes)).map(n => n.form)).toEqual([])
+      const dump = await scanCoreDump(cli, needles)
+      console.log(`key-proxy vertex (claude): CLI pid ${cli}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, forms found ${dump.found.length} of ${needles.length}, ${google.requests.length} Vertex request(s)`)
+      expect(dump.found).toEqual([])
+      expect(account.needles.filter(n => Buffer.from(runner.output()).includes(n.bytes)).map(n => n.form)).toEqual([])
+      await deepSeekTurn(conn, wsId, runner)
+    } finally {
+      await conn?.close()
+      if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+      await google.close()
+      await anthropic.close()
+    }
+  }, 300_000)
 
   it('control: without the proxy the same check finds the key in the agent\'s memory', async () => {
     const key = newKey()

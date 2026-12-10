@@ -96,6 +96,31 @@ describe('proxyClaudeConnectionEnv', () => {
     }
   })
 
+  it('Claude on Vertex AI (RUN-23): the proxy as the Vertex base URL, the CLI\'s Google sign-in skipped, the token as a bearer header, no key file', async () => {
+    const broker = fakeBroker()
+    setAgentKeyBroker(broker)
+    const env: Record<string, string> = { CLAUDE_CODE_USE_VERTEX: '1', ANTHROPIC_VERTEX_PROJECT_ID: 'my-project-1', CLOUD_ML_REGION: 'europe-west1', GOOGLE_APPLICATION_CREDENTIALS: '/tmp/key.json', ANTHROPIC_CUSTOM_HEADERS: 'X-Team: a\nauthorization: Bearer old' }
+    const held = await proxyClaudeConnectionEnv(env, { sessionId: 's', connectionSlug: 'vx' })
+    expect(broker.requests).toEqual([{ sessionId: 's', connectionSlug: 'vx', backend: 'claude', baseUrl: 'https://europe-west1-aiplatform.googleapis.com/v1/projects/my-project-1/locations/europe-west1' }])
+    expect(env).toEqual({
+      CLAUDE_CODE_USE_VERTEX: '1',
+      ANTHROPIC_VERTEX_PROJECT_ID: 'my-project-1',
+      CLOUD_ML_REGION: 'europe-west1',
+      ANTHROPIC_VERTEX_BASE_URL: `${PROXY}/europe-west1-aiplatform.googleapis.com/v1`,
+      CLAUDE_CODE_SKIP_VERTEX_AUTH: '1',
+      ANTHROPIC_CUSTOM_HEADERS: `X-Team: a\nAuthorization: Bearer ${TOKEN}`,
+    })
+    expect(() => assertNoClaudeProviderCredential(env)).not.toThrow()
+    // The same connection and region keeps the grant; global has no region in its host
+    expect(await proxyClaudeConnectionEnv({ CLAUDE_CODE_USE_VERTEX: '1', ANTHROPIC_VERTEX_PROJECT_ID: 'my-project-1', CLOUD_ML_REGION: 'europe-west1' }, { sessionId: 's', connectionSlug: 'vx' }, broker, held)).toBe(held)
+    const global: Record<string, string> = { CLAUDE_CODE_USE_VERTEX: '1', ANTHROPIC_VERTEX_PROJECT_ID: 'p1', CLOUD_ML_REGION: 'global' }
+    await proxyClaudeConnectionEnv(global, { sessionId: 's2', connectionSlug: 'vx' })
+    expect(global.ANTHROPIC_VERTEX_BASE_URL).toBe(`${PROXY}/aiplatform.googleapis.com/v1`)
+    for (const bad of [{ ANTHROPIC_VERTEX_PROJECT_ID: 'p/x', CLOUD_ML_REGION: 'us-east5' }, { ANTHROPIC_VERTEX_PROJECT_ID: 'p1', CLOUD_ML_REGION: 'evil.example/' }]) {
+      await expect(proxyClaudeConnectionEnv({ CLAUDE_CODE_USE_VERTEX: '1', ...bad }, { sessionId: 's3', connectionSlug: 'vx' })).rejects.toBeInstanceOf(KeyBrokerRefusal)
+    }
+  })
+
   it('keeps the held grant for the same connection and endpoint (a live CLI holds its token), and revokes it otherwise', async () => {
     const broker = fakeBroker()
     setAgentKeyBroker(broker)
