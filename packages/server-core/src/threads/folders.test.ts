@@ -207,7 +207,7 @@ describe('a thread across several repositories', () => {
     const access = getThreadFolderAccess(started.sessionId!)!
     expect(access.own).toContain(normalFolder(web.worktree))
     // HND-07: auto mode lets the reviewer decide only the landing push of these, its own branches
-    expect(getThreadBranches(started.sessionId!)).toEqual([...new Set([started.branch!, web.branch])])
+    expect(getThreadBranches(started.sessionId!)).toEqual({ branches: [...new Set([started.branch!, web.branch])], worktrees: [started.worktree!, web.worktree] })
 
     // The thread commits in each, pushes and opens a PR in each.
     commitAndPush(started.worktree!, started.branch!, 'items.ts')
@@ -351,7 +351,7 @@ describe('a thread that asks for another folder', () => {
     expect(sh(repo.worktree, ['branch', '--show-current'])).toBe(repo.branch)
     expect(sessions.last(sessionId)).toContain(`You have a git worktree of your own in that repository: ${repo.worktree}`)
     expect(getThreadFolderAccess(sessionId)!.own).toContain(normalFolder(repo.worktree))
-    expect(getThreadBranches(sessionId)).toEqual([...new Set([given.branch!, repo.branch])])
+    expect(getThreadBranches(sessionId)).toEqual({ branches: [...new Set([given.branch!, repo.branch])], worktrees: [given.worktree!, repo.worktree] })
 
     // Deny: the folder stays closed, and the thread is told to carry on without it.
     sessions.end(sessionId)

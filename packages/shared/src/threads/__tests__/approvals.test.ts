@@ -83,19 +83,20 @@ describe('never covered', () => {
   })
 
   // HND-07: auto mode lets the reviewer decide only the landing push of one of these
-  it("its own branches: its branch and one in each more repository, never one named like its base", () => {
-    expect(threadOwnBranches({ branch: 'nexgile/thread-a/b', base: 'origin/main' })).toEqual(['nexgile/thread-a/b'])
+  it("its own branches: its branch and one in each more repository, never one named like its base, and its worktrees", () => {
+    expect(threadOwnBranches({ branch: 'nexgile/thread-a/b', base: 'origin/main', worktree: '/w/a' })).toEqual({ branches: ['nexgile/thread-a/b'], worktrees: ['/w/a'] })
     expect(threadOwnBranches({
       branch: 'nexgile/thread-a/b',
       base: 'origin/main',
+      worktree: '/w/a',
       repos: [
         { folder: '/p/api', worktree: '/w/api', branch: 'nexgile/thread-a/b-api', base: 'origin/develop' },
         { folder: '/p/web', worktree: '/w/web', branch: 'nexgile/thread-a/b', base: 'origin/main' },
       ],
-    })).toEqual(['nexgile/thread-a/b', 'nexgile/thread-a/b-api'])
-    expect(threadOwnBranches({})).toEqual([])
-    expect(threadOwnBranches({ branch: 'main', base: 'origin/main' })).toEqual([])
-    expect(threadOwnBranches({ branch: 'develop', base: 'refs/heads/develop' })).toEqual([])
+    })).toEqual({ branches: ['nexgile/thread-a/b', 'nexgile/thread-a/b-api'], worktrees: ['/w/a', '/w/api', '/w/web'] })
+    expect(threadOwnBranches({})).toEqual({ branches: [], worktrees: [] })
+    expect(threadOwnBranches({ branch: 'main', base: 'origin/main' }).branches).toEqual([])
+    expect(threadOwnBranches({ branch: 'develop', base: 'refs/heads/develop' }).branches).toEqual([])
   })
 })
 

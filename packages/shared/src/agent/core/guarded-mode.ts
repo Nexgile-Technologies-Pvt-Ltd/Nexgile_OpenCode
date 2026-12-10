@@ -34,7 +34,7 @@ import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type 
 import { protectedPathReason } from './always-ask.ts';
 import { isAutoModePaused, reviewWithAutoMode, type AutoModeHost } from './auto-mode-review.ts';
 import { destructiveGit, installsSoftware } from '../auto-mode/never-auto.ts';
-import { ownBranchPushCommands } from '../../threads/approvals.ts';
+import { ownBranchPushCommands, type ThreadOwnBranches } from '../../threads/approvals.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
@@ -88,15 +88,15 @@ export interface GuardedModeCheck {
   asksBeforeInstalls?(): boolean;
   /**
    * HND-07: the branches of the project thread this session works for (its own, and its branch in
-   * each more repository, THR-13), or undefined when it works for none. Set for the same sessions
-   * as `asksBeforeInstalls`. There, a command that pushes, or loses history or work in git
-   * (`destructiveGit`: any `git push`, `reset --hard`, `branch -D`, a remote or config change, …)
-   * is left with the person, never decided by the reviewer: a work item brief told a cloud thread
-   * to `git push origin HEAD:main`, the reviewer allowed it, and it landed with nobody asked. The
-   * one exception is the thread's landing push of one of these branches, alone on its line
-   * (`isOwnBranchPush`), which the reviewer still decides.
+   * each more repository, THR-13) and its worktrees, or undefined when it works for none. Set for
+   * the same sessions as `asksBeforeInstalls`. There, a command that pushes, or loses history or
+   * work in git (`destructiveGit`: any `git push`, `reset --hard`, `branch -D`, a remote or config
+   * change, …) is left with the person, never decided by the reviewer: a work item brief told a
+   * cloud thread to `git push origin HEAD:main`, the reviewer allowed it, and it landed with nobody
+   * asked. The one exception is the thread's landing push of one of these branches, alone on its
+   * line (`isOwnBranchPush`), which the reviewer still decides.
    */
-  threadBranches?(): readonly string[] | undefined;
+  threadBranches?(): ThreadOwnBranches | undefined;
 }
 
 export interface GuardedModeCheckOptions {
@@ -242,12 +242,12 @@ function asksBeforeInstalls(check: GuardedModeCheck | null | undefined): boolean
 /** What a git push's or history change's ask says Auto left with the person for (`threadBranches`). */
 export const DESTRUCTIVE_GIT_NOTE = 'pushes, or loses git history or work';
 
-function threadBranches(check: GuardedModeCheck | null | undefined): readonly string[] | undefined {
+function threadBranches(check: GuardedModeCheck | null | undefined): ThreadOwnBranches | undefined {
   try {
     return check?.threadBranches?.() ?? undefined;
   } catch {
     // A thread whose branches cannot be read: every push asks.
-    return [];
+    return { branches: [], worktrees: [] };
   }
 }
 
@@ -276,16 +276,18 @@ export function gitAliasIn(name: string, dir: string): string | undefined {
 
 /**
  * HND-07: whether a thread's command is its landing push: exactly one of `ownBranchPushCommands`
- * for one of its branches (`git push [-u|--set-upstream] origin <branch>`), alone on its line, in
- * a repository whose `origin` maps no push elsewhere. A `remote.origin.push` refspec sends a named
- * branch where it says (`refs/heads/x:refs/heads/main`) and `remote.origin.mirror` pushes every
- * ref, so either, or a configuration git cannot read, makes it a push like any other.
+ * for one of its branches (`git push [-u|--set-upstream] origin <branch>`), alone on its line,
+ * where `origin` maps no push elsewhere. A `remote.origin.push` refspec sends a named branch where
+ * it says (`refs/heads/x:refs/heads/main`) and `remote.origin.mirror` pushes every ref, so either,
+ * or a configuration git cannot read, makes it a push like any other. Each of the thread's
+ * worktrees is read as well as `dir`, the folder the call names: a shell keeps the folder a
+ * previous command went to.
  */
-export function isOwnBranchPush(command: string, branches: readonly string[], dir: string | undefined): boolean {
+export function isOwnBranchPush(command: string, own: ThreadOwnBranches, dir: string | undefined): boolean {
   const line = command.trim();
-  if (!branches.some(branch => ownBranchPushCommands(branch).includes(line))) return false;
+  if (!own.branches.some(branch => ownBranchPushCommands(branch).includes(line))) return false;
   if (!dir) return false;
-  return gitConfig(dir, ['--get-regexp', '^remote\\.origin\\.(push|mirror)$']) === '';
+  return [...new Set([dir, ...own.worktrees])].every(folder => gitConfig(folder, ['--get-regexp', '^remote\\.origin\\.(push|mirror)$']) === '');
 }
 
 /**
@@ -354,10 +356,10 @@ export async function applyGuardedModeCheck(
     return leave('outside_workspace', INSTALLS_SOFTWARE_NOTE);
   }
   if (call.promptType === 'bash') {
-    const branches = threadBranches(check);
+    const own = threadBranches(check);
     const cwd = call.workingDirectory ?? ctx.workspaceRootPath;
-    if (branches && destructiveGit(call.command, { platform: process.platform, cwd, homeDir: homedir(), gitAlias: gitAliasIn })
-      && !isOwnBranchPush(call.command, branches, cwd)) {
+    if (own && destructiveGit(call.command, { platform: process.platform, cwd, homeDir: homedir(), gitAlias: gitAliasIn })
+      && !isOwnBranchPush(call.command, own, cwd)) {
       return leave('irreversible', DESTRUCTIVE_GIT_NOTE);
     }
   }

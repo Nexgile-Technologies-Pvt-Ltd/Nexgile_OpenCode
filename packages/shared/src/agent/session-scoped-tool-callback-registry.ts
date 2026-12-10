@@ -318,16 +318,16 @@ export function getThreadApprovals(sessionId: string): import('./core/thread-app
 // HND-07: the branches of a thread's session (its own, and one in each more repository, THR-13).
 // In auto mode a command that pushes or loses git history asks the person, except the landing push
 // of one of these alone on its line (`GuardedModeCheck.threadBranches`).
-const threadBranchNames = new Map<string, readonly string[]>();
+const threadBranchNames = new Map<string, import('../threads/approvals.ts').ThreadOwnBranches>();
 
-/** Set (or, with undefined, clear) the branches of a thread's session. */
-export function setThreadBranches(sessionId: string, branches: readonly string[] | undefined): void {
-  if (branches) threadBranchNames.set(sessionId, [...branches]);
+/** Set (or, with undefined, clear) the branches of a thread's session, and the worktrees it has them in. */
+export function setThreadBranches(sessionId: string, own: import('../threads/approvals.ts').ThreadOwnBranches | undefined): void {
+  if (own) threadBranchNames.set(sessionId, { branches: [...own.branches], worktrees: [...own.worktrees] });
   else threadBranchNames.delete(sessionId);
 }
 
-/** The branches of a thread's session; undefined for any other session. */
-export function getThreadBranches(sessionId: string): readonly string[] | undefined {
+/** The branches of a thread's session, and its worktrees; undefined for any other session. */
+export function getThreadBranches(sessionId: string): import('../threads/approvals.ts').ThreadOwnBranches | undefined {
   return threadBranchNames.get(sessionId);
 }
 

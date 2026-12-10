@@ -439,9 +439,10 @@ describe("a sub-task's prompts reach the chat waiting for it", () => {
     try {
       expect([threadWaitsOn('parent'), threadWaitsOn(reviewer), threadWaitsOn(tester), threadWaitsOn('someone-else')]).toEqual([true, true, true, false])
       // HND-07: a thread with no branch yet has none to push without asking; then its sub-tasks have its branches
-      expect(threadBranchesOf(tester)).toEqual([])
-      setThreadBranches('parent', ['nexgile/thread-a/b'])
-      expect([threadBranchesOf('parent'), threadBranchesOf(reviewer), threadBranchesOf(tester), threadBranchesOf('someone-else')]).toEqual([['nexgile/thread-a/b'], ['nexgile/thread-a/b'], ['nexgile/thread-a/b'], undefined])
+      expect(threadBranchesOf(tester)).toEqual({ branches: [], worktrees: [] })
+      const own = { branches: ['nexgile/thread-a/b'], worktrees: ['/w/thread-a'] }
+      setThreadBranches('parent', own)
+      expect([threadBranchesOf('parent'), threadBranchesOf(reviewer), threadBranchesOf(tester), threadBranchesOf('someone-else')]).toEqual([own, own, own, undefined])
       // Once the thread no longer waits for them, they are on their own again
       stopDelegationsOf(h.sm, 'parent')
       await until(() => pendingDelegationsOf('parent').length === 0)

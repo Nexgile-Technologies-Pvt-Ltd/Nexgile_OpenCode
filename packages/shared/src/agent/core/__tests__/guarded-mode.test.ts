@@ -291,11 +291,12 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     },
     facts: () => ({ os: 'linux', sandboxed: false }),
   };
-  const threadOf = (branches: readonly string[] | undefined | (() => never), attended = true): GuardedModeCheck => ({
+  /** A thread with these branches (its worktree is the repository), or no thread (undefined). */
+  const threadOf = (branches: readonly string[] | undefined | (() => never), attended = true, worktrees?: string[]): GuardedModeCheck => ({
     reviewer,
     isAttended: () => attended,
     asksBeforeInstalls: () => branches !== undefined,
-    threadBranches: typeof branches === 'function' ? branches : () => branches,
+    threadBranches: typeof branches === 'function' ? branches : () => branches && { branches: [...branches], worktrees: worktrees ?? [repo] },
   });
   const bash = (command: string) => ({ ...ctx('Bash', { command }), workingDirectory: repo });
 
@@ -368,7 +369,18 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     ]) {
       expect([command, await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))]).toMatchObject([command, { type: 'prompt', autoModeRisk: 'irreversible' }]);
     }
-    // origin's push refspec would send the branch to main: it asks
+    // origin's push refspec, in another of its worktrees (a shell may still be there), would send the branch to main: it asks
+    const other = mkdtempSync(join(tmpdir(), 'guard-thread-other-'));
+    try {
+      spawnSync('git', ['init', '-q'], { cwd: other });
+      expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}`), threadOf([BRANCH], true, [repo, other]))).toBe(allow);
+      spawnSync('git', ['config', 'remote.origin.push', `refs/heads/${BRANCH}:refs/heads/main`], { cwd: other });
+      expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}`), threadOf([BRANCH], true, [repo, other]))).toMatchObject({ type: 'prompt', autoModeRisk: 'irreversible' });
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+    asked.length = 0;
+    // …and in the folder the call runs in
     git('config', 'remote.origin.push', `refs/heads/${BRANCH}:refs/heads/main`);
     expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}`), threadOf([BRANCH]))).toMatchObject({ type: 'prompt', autoModeRisk: 'irreversible' });
     // A thread with no branch (it works in the project's folder), or whose branches cannot be read
@@ -396,11 +408,13 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
   });
 
   it('isOwnBranchPush: exactly the landing push, in a repository whose origin maps no push elsewhere', () => {
-    expect(isOwnBranchPush(`git push origin ${BRANCH}`, [BRANCH], repo)).toBe(true);
-    expect(isOwnBranchPush(`git push origin ${BRANCH}`, [], repo)).toBe(false);
-    expect(isOwnBranchPush(`git push origin ${BRANCH}`, [BRANCH], undefined)).toBe(false);
-    expect(isOwnBranchPush(`git push origin ${BRANCH}`, [BRANCH], join(repo, 'missing'))).toBe(false);
+    const own = { branches: [BRANCH], worktrees: [repo] };
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, repo)).toBe(true);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, { branches: [], worktrees: [repo] }, repo)).toBe(false);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, undefined)).toBe(false);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, join(repo, 'missing'))).toBe(false);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, { branches: [BRANCH], worktrees: [repo, join(repo, 'missing')] }, repo)).toBe(false);
     git('config', 'remote.origin.mirror', 'true');
-    expect(isOwnBranchPush(`git push origin ${BRANCH}`, [BRANCH], repo)).toBe(false);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, repo)).toBe(false);
   });
 });
