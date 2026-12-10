@@ -202,3 +202,12 @@ variable "alert_recipients" {
     error_message = "alert_recipients lists the ops email and the on-call channel (OPS-04), which Aryan sets up (#378)."
   }
 }
+
+variable "access" {
+  description = "Who may take the operator and read-only support roles (OPS-02 step 8; the access module): on AWS the IAM roles of IAM Identity Center's permission sets for the people Aryan names (#580). Empty: nobody takes them, and only the launch-status role starts a task."
+  type = object({
+    operator_principals = list(string)
+    support_principals  = list(string)
+  })
+  default = { operator_principals = [], support_principals = [] }
+}
