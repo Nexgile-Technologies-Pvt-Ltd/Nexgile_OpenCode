@@ -4,11 +4,13 @@
 #
 # Azure has no stand-alone managed certificate service: its managed public
 # certificates belong to Front Door custom domains. So this folder creates the
-# environment's Front Door profile (nexgile-<env>, Standard) when certificate
-# names are given, one custom domain per name with a Front Door managed
-# certificate (TLS 1.2 or later), and the _dnsauth TXT record that validates it
-# in the zone. certificate_ids are the custom domains' ids: the cdn-static-site
-# and api-service folders route those domains to their origins.
+# environment's Front Door profile (nexgile-<env>; Premium, since
+# cdn-static-site/azure reaches the sites and the API through Private Link,
+# which Standard lacks) when certificate names are given, one custom domain
+# per name with a Front Door managed certificate (TLS 1.2 or later), and the
+# _dnsauth TXT record that validates it in the zone. certificate_ids are the
+# custom domains' ids: the cdn-static-site and api-service folders route those
+# domains to their origins.
 #
 # DNSSEC: the azurerm provider has no resource for Azure DNS's DNSSEC, so the
 # engineer signs the zone once with `az network dns dnssec-config create`
@@ -149,7 +151,7 @@ resource "azurerm_cdn_frontdoor_profile" "this" {
   count               = length(var.certificate_names) > 0 ? 1 : 0
   name                = "nexgile-${var.env}"
   resource_group_name = local.rg
-  sku_name            = "Standard_AzureFrontDoor"
+  sku_name            = "Premium_AzureFrontDoor"
   tags                = local.tags
 }
 

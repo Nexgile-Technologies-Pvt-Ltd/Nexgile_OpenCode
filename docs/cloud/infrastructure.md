@@ -10,9 +10,10 @@ clouds. The desktop app uses none of this.
 | Part | State |
 |---|---|
 | Module contracts, the four clouds' folders for the base modules, `envs/ops` | On `main`, tested on mocked providers ([infra/tofu/README.md](../../infra/tofu/README.md#status)) |
-| The cluster on all four clouds, the CDN on AWS and GCP | On `main`, tested on mocked providers |
+| The cluster on all four clouds, the CDN on AWS, GCP and Azure | On `main`, tested on mocked providers; the CDN's rules are replayed against `web:serve` |
 | `api-service` and `runner-hosts` on AWS, `envs/staging` | On `main`, tested on mocked providers; their internet egress is exception 1 of the [exceptions](../security/vulnerability-management.md#exceptions) |
-| `api-service` on GCP, Azure and OCI; `cdn-static-site` on Azure and OCI | Being written (OPS-02 M2) |
+| `api-service` on GCP and Azure | Written and tested on mocked providers; they wait on the scope of exception 1, asked on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416) |
+| `api-service` and `cdn-static-site` on OCI | Being written (OPS-02 M2) |
 | OPS-17's conformance environments for GCP, Azure and OCI, their workflow and the clean-up job | On `main`, tested on mocked providers and fakes; the first run waits on the accounts ([Conformance runs](#conformance-runs), #378) |
 | Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
 | The operator and read-only support roles (OPS-02 step 8) | Not written yet (M4) |
@@ -154,6 +155,7 @@ Steps that OpenTofu's providers cannot do, run once per environment by the engin
 | GCP | Before the first apply: `gcloud beta services identity create --service=sqladmin.googleapis.com`, which creates Cloud SQL's service agent; an instance with a customer-managed key needs it first. The modules turn on no API except Container Scanning, so turn on the ones they use: `gcloud services enable compute.googleapis.com container.googleapis.com sqladmin.googleapis.com servicenetworking.googleapis.com secretmanager.googleapis.com cloudkms.googleapis.com dns.googleapis.com artifactregistry.googleapis.com certificatemanager.googleapis.com storage.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com billingbudgets.googleapis.com monitoring.googleapis.com`. |
 | GCP | After the first apply: write the database admin password into the empty `admin_secret_ref` secret. |
 | Azure | After the first apply: sign the zone with `az network dns dnssec-config create --resource-group nexgile-<env> --zone-name <domain>`, then add its DS record at the parent (the azurerm provider cannot turn DNSSEC on). |
+| Azure | After the first apply: approve Front Door's private endpoint connections, which it asks for on the `web-static` and `web-frames` sites' storage accounts and on platform-api's Private Link Service (in the cluster's node resource group); Front Door sends them nothing until then. For each resource id: `az network private-endpoint-connection list --id <resource id>`, check that the pending request's message names the environment and Front Door, then `az network private-endpoint-connection approve --id <connection id> --description "nexgile <env>: Front Door"`. |
 | OCI | Certificates: OCI issues no public certificates, so `certificate_names` stays empty until #416 decides where they come from. |
 
 ## Conformance runs

@@ -1,0 +1,6 @@
+{
+  "/*": {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'self'; img-src https://img000.example.com https://img001.example.com https://img002.example.com https://img003.example.com https://img004.example.com https://img005.example.com https://img006.example.com https://img007.example.com https://img008.example.com https://img009.example.com https://img010.example.com https://img011.example.com https://img012.example.com https://img013.example.com https://img014.example.com https://img015.example.com https://img016.example.com https://img017.example.com https://img018.example.com https://img019.example.com https://img020.example.com https://img021.example.com https://img022.example.com https://img023.example.com https://img024.example.com https://img025.example.com https://img026.example.com https://img027.example.com https://img028.example.com https://img029.example.com"
+  }
+}
