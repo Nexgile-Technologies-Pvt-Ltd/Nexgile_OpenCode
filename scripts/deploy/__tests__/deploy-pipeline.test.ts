@@ -494,7 +494,7 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     const output = join(work, 'route-output.txt')
     writeFileSync(files, `${PROMOTION}\n`)
     const lines: string[] = []
-    expect(await deployMain(['route', 'x', '--files', files, '--github-output', output], { out: l => lines.push(l) })).toBe(0)
+    expect(await deployMain(['route', '--files', files, '--github-output', output], { out: l => lines.push(l) })).toBe(0)
     expect(readFileSync(output, 'utf8')).toBe(`kind=promote\nsha=${SHA}\n`)
     expect(lines).toEqual([`Promote ${SHA} to production`])
   })
@@ -541,6 +541,18 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
       expect(await checkIndex(base, '0'.repeat(64))).toContain('the manifest names')
       expect(await checkApi(`${base}/api/v1/orgs`)).toBeNull()
       expect(await checkApi(base)).toContain("not platform-api's JSON 401")
+      // As the plan runs them: the command, then its flags
+      const lines: string[] = []
+      expect(await deployMain(['check-index', '--url', base, '--sha256', createHash('sha256').update(index).digest('hex')], { out: l => lines.push(l) })).toBe(0)
+      expect(await deployMain(['check-api', '--url', `${base}/api/v1/orgs`], { out: l => lines.push(l) })).toBe(0)
+      expect(lines).toEqual([`${base} serves the release's index.html`, `${base}/api/v1/orgs: platform-api answers through the CDN`])
+      const quiet = console.error
+      console.error = () => {}
+      try {
+        expect(await deployMain(['check-index', '--url', base, '--sha256', '0'.repeat(64)], { out: () => {} })).toBe(2)
+      } finally {
+        console.error = quiet
+      }
     } finally {
       server.stop(true)
     }

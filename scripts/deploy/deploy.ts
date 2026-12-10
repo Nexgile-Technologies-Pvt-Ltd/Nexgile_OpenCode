@@ -432,7 +432,10 @@ export async function checkIndex(url: string, sha256: string, fetchImpl: typeof 
 export async function main(argv: string[], options: { env?: Record<string, string | undefined>; run?: Runner; out?: (line: string) => void; environmentsDir?: string } = {}): Promise<number> {
   const env = options.env ?? process.env
   const out = options.out ?? console.log
-  const [mode, what, ...rest] = argv
+  // `plan|apply <what> --flags…`; the one-word commands (route, check-index, check-api, check-available) take flags only
+  const [mode, ...after] = argv
+  const what = after[0] !== undefined && !after[0].startsWith('--') ? after[0] : undefined
+  const rest = what === undefined ? after : after.slice(1)
   const flags: Record<string, string> = {}
   for (let i = 0; i < rest.length; i += 2) {
     const flag = rest[i]!
