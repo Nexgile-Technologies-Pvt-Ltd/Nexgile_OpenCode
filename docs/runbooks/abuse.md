@@ -1,6 +1,6 @@
 ---
 owner: OPS-13
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-10
 alerts: [AbuseMining, AbuseSignal, AbuseDetectorStale, AbuseSourceFailing]
 ---
 # Abuse and suspension
@@ -185,6 +185,10 @@ it and measure the time to restored access (the synthetic checks passing again).
 
 | Date | Environment | Target | Time to stopped runners | Time to restored access | Operator ticket |
 |---|---|---|---|---|---|
+| 2026-12-10 | local staging (`NEXGILE_DEV_RUNNERS=provider`, `--web=dist`) | an `E2E` test organisation with two running workspaces, by `bun run admin suspend --org` | 3.7 s | 0.4 s (its routes answer); 6.2 s to a workspace running again on its next open | [#464](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/464) |
 
-No drill has run yet: staging and its operator role come with OPS-02. The same steps against PostgreSQL run in
-`apps/platform-api/test/suspension.integration.ts`, which fails when runners take 60 s or more to stop.
+The first row ran on local staging, the stand-in for staging until its AWS accounts exist (#580, item A); the drill on
+staging with `nexgile-synthetic` and the operator role waits there. Running `suspend` and `unsuspend` a second time
+changed nothing, the open workspace page said the organisation was suspended within 4 s, and the owners got the email.
+The same steps against PostgreSQL run in `apps/platform-api/test/suspension.integration.ts`, which fails when runners
+take 60 s or more to stop.

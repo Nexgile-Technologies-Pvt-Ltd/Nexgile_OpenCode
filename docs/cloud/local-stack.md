@@ -200,6 +200,7 @@ host service and to `docker compose`. Rules:
 | `GITHUB_APP_CLIENT_SECRET` | generated | PLT-05 |
 | `NEXGILE_DEV_GITHUB_SETUP_URL` | `http://localhost:5180/api/v1/git/github/callback` | PLT-05, WEB-04 |
 | `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` | `localhost:4112` and `infra/.data/fake-github/tls/cert.pem` (absolute path); `host.docker.internal:4112` and the mounted copy in provider mode | RUN-03 |
+| `NEXGILE_DEV_GITLAB_HOST`, `NEXGILE_DEV_GITLAB_CA_FILE` | With `--gitlab=fake` only: `localhost:4111` and `infra/.data/fake-gitlab/tls/cert.pem` (absolute path); `host.docker.internal:4111` and the mounted copy in provider mode | RUN-19 |
 | `RUNNER_PROVIDER`, `RUNNER_IMAGE`, `RUNNER_DOCKER_PLATFORM_URL`, `RUNNER_DOCKER_NETWORK` | unset in the default host mode; with `NEXGILE_DEV_RUNNERS=provider`: `docker`, `nexgile/cloud-runner:dev`, `http://host.docker.internal:4101` and `nexgile-runners` | PLT-07 |
 | `SPECS_AGENT_MCP_URL` | unset; `http://host.docker.internal:4100/mcp` in provider mode | SAG-09 |
 | `SPECS_AGENT_CHAT_MAX_COST_USD`, `SPECS_AGENT_CHAT_TIMEOUT_MS`, `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, `SPECS_AGENT_CHAT_RETENTION_DAYS` | `0.50`, `180000`, `60`, `180`: the cap and wall time of one Ask the agent turn, the turns a person starts in an organisation in a UTC day, and the days a chat not updated is kept | SAG-09 |
@@ -231,7 +232,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-github` | `bun --watch infra/dev/fake-github/server.ts` (not with `--github=app`) | 4110, 4112 | `GET /healthz` | always on |
 | `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
-| `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange) for source sign-ins | 4130 | `GET /healthz` | always on (WEB-16) |
+| `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
@@ -317,6 +318,9 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
 A runner container reaches the host at `host.docker.internal`, and only through RUN-09's egress
 gateway (never the `nexgile-dev` network of PostgreSQL): platform-api's internal listener on 4101,
 the fake GitHub on 4110 and 4112, and the fake model at `http://host.docker.internal:4120/v1`.
+The fake OAuth MCP server (`http://host.docker.internal:4130`) is reached only by a workspace whose
+organisation lists `host.docker.internal` on Settings > Network access: that list takes host names
+without ports, so platform-api adds `host.docker.internal:4130` to the gateway's list for it.
 platform-api logs `runner_docker_egress_registered` when it starts; each workspace then has a gateway
 container and an internal network, both named `nexgile-egress-<workspace id>`, which stay while the
 workspace is stopped and go when it is deleted.
@@ -446,6 +450,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `GET /installation/repositories` | The token's repositories, with `per_page` and `page` and a `Link` header. |
 | `GET /repos/:owner/:repo`, `.../branches`, `.../branches/:name` | The repository (`default_branch`) and the branches of its bare repository. |
 | `POST`, `GET /repos/:owner/:repo/pulls`, `GET .../pulls/:n`, `GET .../pulls/:n/comments` | Pull requests kept in memory, numbered from 1 per repository; a second open PR from the same branch is a 422 as on GitHub. `GET .../pulls/:n` answers `{ number, title, body, state, draft, head: { ref, sha, repo }, base: { ref, sha } }`. Opening, reading or pushing to a pull request moves `refs/pull/<n>/head` in the bare repository to its head commit, as GitHub does, so a runner can fetch it (SAG-06). |
+| `GET /repos/:owner/:repo/pulls/:n/files` | The files the pull request changes since its head left its base, as GitHub lists them (`filename`, `status` added, removed, modified or renamed with `previous_filename`, `additions`, `deletions`, `changes`, `sha`; no `patch`). WEB-05's nightly journey on the fake reads it. |
 | `PATCH /repos/:owner/:repo/pulls/:n` `{ title?, body?, base?, state? }` | Edits a pull request (SPC-13's next export to an open PR rewrites its description). Needs `pull_requests: write`. |
 | `GET /repos/:owner/:repo/git/trees/:sha` (`?recursive=1`), `GET .../git/blobs/:sha` | The Git Data reads of SPC-13's import, from the bare repository: a tree (`:sha` may be a commit, a branch or a tree) and a blob in base64. |
 | `POST /repos/:owner/:repo/git/blobs`, `.../git/trees`, `.../git/commits`, `.../git/refs`, `PATCH .../git/refs/heads/:branch` `{ sha, force? }` | The Git Data writes of SPC-13's export, written into the bare repository with `git hash-object -w`, `read-tree` and `update-index` on a temporary index, `commit-tree` and `update-ref` (so the exported branch is the one a runner clones). A tree takes `base_tree` and entries with `content` or `sha` (`sha: null` removes a path); an unsafe path is a 422. `POST .../git/refs` for a ref that exists is a 422 "Reference already exists"; the `PATCH` refuses a move that is not a fast-forward without `force: true` with 422 "Update is not a fast forward", as GitHub does. Writing needs `contents: write`. |
@@ -577,9 +582,15 @@ fixtures).
 - platform-api gets `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS=127.0.0.1/32` (added to yours) and
   `NODE_EXTRA_CA_CERTS` set to the fake's certificate (unless you set one), so a connection to
   `https://localhost:4111` passes PLT-06's checks. The host runner gets the same `NODE_EXTRA_CA_CERTS`
-  for its GitLab calls, and Git trusts the certificate for that address only
-  (`GIT_CONFIG_COUNT`, `http.https://localhost:4111/.sslCAInfo`). A shell that sets `GIT_SSL_CAINFO`
-  overrides that, so unset it for the runner.
+  for its GitLab calls, and `NEXGILE_DEV_GITLAB_HOST=localhost:4111` with `NEXGILE_DEV_GITLAB_CA_FILE`, so
+  its Git trusts the certificate for that address only (`http.https://localhost:4111/.sslCAInfo`, in the
+  runner's `~/.gitconfig` and on its own Git commands). A shell that sets `GIT_SSL_CAINFO` overrides that,
+  so unset it for the runner.
+- With `NEXGILE_DEV_RUNNERS=provider`, runner containers get the same through PLT-07's Docker provider:
+  a read-only mount of the certificate, `NEXGILE_DEV_GITLAB_HOST=host.docker.internal:4111`,
+  `NEXGILE_DEV_GITLAB_CA_FILE` and `NODE_EXTRA_CA_CERTS` (`RUNNER_DOCKER_DEV_GITLAB_CA_FILE`, in
+  [platform-api.md](platform-api.md)). The connection still says `https://localhost:4111`: a runner
+  container is handed `host.docker.internal:4111` for its clone URL, credentials and egress list.
 
 Connect the project as an owner of Acme Dev (Settings, Git, or PLT-06's route), reading the token from the
 file rather than pasting it anywhere else:

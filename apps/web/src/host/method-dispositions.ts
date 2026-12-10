@@ -112,8 +112,10 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   signOutCloudAccount: REPLACED,
   setCloudAddress: REPLACED,
   onCloudSpecsChanged: REPLACED,
-  // cloudAccount (1): the cloud workspaces the desktop may open (HND-05); the web app lists them itself
+  // cloudAccount (3): the cloud workspaces the desktop may open (HND-05); the web app lists them itself
   listCloudWorkspaces: REPLACED,
+  signInToCloudAccount: REPLACED,
+  addCloudWorkspace: REPLACED,
   // workItems (8): the desktop's Work items view runs items on this computer (HND-03); the web app has SPC-10's pages
   listWorkItems: REPLACED,
   getWorkItem: REPLACED,
@@ -411,9 +413,14 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   // WEB-09: a download of the runner file; the path with Copy path and Download
   openFile: BROWSER,
   showInFolder: BROWSER,
-  // skills (2)
+  // skills (3)
   openSkillInEditor: DESKTOP_ONLY,
   openSkillInFinder: DESKTOP_ONLY,
+  // SAG-03: Publish to organisation through the platform's route for the page's workspace (methods/skill-publish.ts)
+  publishSkillToLibrary: BROWSER,
+  // SAG-03: the desktop's Install for me with its own cloud sign-in; the web app installs from a skill's library page
+  getLibraryCatalog: REPLACED,
+  setLibraryInstallForMe: REPLACED,
   // specs (2)
   openSpecInEditor: DESKTOP_ONLY,
   openSpecInFinder: DESKTOP_ONLY,
@@ -538,6 +545,9 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   removeWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', until: 'WEB-04', note: 'Cloud workspaces are removed in the workspace list.' },
   transferSessionToWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'Moving a session between workspaces on the computer.' },
   onTransferProgress: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'Moving a session between workspaces on the computer.' },
+  // HND-05: which of the desktop's workspaces is a cloud workspace opened from Nexgile Cloud; the web app is always in one
+  getActiveCloudWorkspace: { kind: 'hidden', reason: 'desktop-only', note: 'Whether the desktop window shows a cloud workspace.' },
+  onActiveCloudWorkspaceChanged: { kind: 'hidden', reason: 'desktop-only', note: 'Whether the desktop window shows a cloud workspace.' },
 } as const satisfies Record<PreloadOnlyMethod, Disposition>
 
 /**
@@ -561,10 +571,13 @@ export function methodChannel(method: string): string | undefined {
   return (CHANNEL_MAP as Record<string, { channel: string } | undefined>)[method]?.channel
 }
 
+/** The preload's own methods that subscribe (no channel-map entry says so). */
+const PRELOAD_LISTENERS: ReadonlySet<string> = new Set(['onTransportConnectionStateChanged', 'onTransferProgress', 'onActiveCloudWorkspaceChanged'])
+
 /** Whether the method subscribes to pushes (it returns an unsubscribe function). */
 export function isListenerMethod(method: string): boolean {
   const entry = (CHANNEL_MAP as Record<string, { type: string } | undefined>)[method]
-  return entry ? entry.type === 'listener' : method === 'onTransportConnectionStateChanged' || method === 'onTransferProgress'
+  return entry ? entry.type === 'listener' : PRELOAD_LISTENERS.has(method)
 }
 
 function withChannel(method: string, disposition: Disposition): Disposition {

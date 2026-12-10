@@ -24,6 +24,7 @@
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
@@ -118,6 +119,9 @@ test('AC7: an Editor demoted to Viewer while typing is read-only within 2 s with
   expect(await mode(editor)).toBe('editing')
   await caretAtEndOf(editor, 'so that <benefit>')
 
+  // Between the socket's "rights changed" and the page reading the project again, the page still has the Editor's
+  // rights and offers Suggesting: a word typed then is sent as a suggestion and the server refuses it (403)
+  team.people[EDITOR]!.consoleGuard.allow(new RegExp(`/documents/${documentId}/suggestions$`))
   let typing = true
   let typed = 0
   const typist = (async () => {
@@ -223,7 +227,7 @@ test('OPS-16 AC3: with specs.coediting off, a second editor opening a document t
 })
 
 test('step 3: content this version cannot show is kept, not removed; editing pauses and the status line says to reload', async ({ page, browser, specsTeam, consoleGuard }) => {
-  consoleGuard.allow(/net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED/)
+  consoleGuard.allow(OFFLINE_ERRORS)
   const team = await specsTeam(browser, [])
   const target = await editorSpec(team, {})
   const documentId = target.documents.requirements!

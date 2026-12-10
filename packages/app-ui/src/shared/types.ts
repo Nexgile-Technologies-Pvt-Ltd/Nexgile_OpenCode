@@ -572,6 +572,10 @@ export interface ElectronAPI {
   getTransportConnectionState(): Promise<TransportConnectionState>
   onTransportConnectionStateChanged(callback: (state: TransportConnectionState) => void): () => void
   reconnectTransport(): Promise<void>
+  /** Preload-local (HND-05): the active cloud workspace of this window, null for a local one. Absent in other hosts. */
+  getActiveCloudWorkspace?(): import('@nexgile/core/types').CloudWorkspaceTarget | null
+  /** Preload-local (HND-05): called after each switch with the cloud workspace, or null. */
+  onActiveCloudWorkspaceChanged?(callback: (cloud: import('@nexgile/core/types').CloudWorkspaceTarget | null) => void): () => void
 
   /** Fired after a WebSocket reconnect. isStale=true means buffer was evicted — full refresh needed. */
   onReconnected(callback: (isStale: boolean) => void): () => void
@@ -806,6 +810,11 @@ export interface ElectronAPI {
   syncOrgSkills(): Promise<import('@nexgile/shared/skills/org-skills-types').OrgSkillsState>
   addOrgSkillsRepository(input: import('@nexgile/shared/skills/org-skills-types').OrgSkillsRepositoryInput): Promise<{ ok: true; id: string } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
   removeOrgSkillsRepository(id: string): Promise<{ ok: true } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
+  /** Publish to organisation (SAG-03): the skill folder, sent to the organisation's Skills Library with the cloud account */
+  publishSkillToLibrary(workspaceId: string, request: import('@nexgile/shared/skills/library-publish-types').SkillPublishRequest): Promise<import('@nexgile/shared/skills/library-publish-types').SkillPublishResult>
+  /** Install for me (SAG-03): the active skills of a Skills Library entry's organisation, and installing one for this person */
+  getLibraryCatalog(orgId: string): Promise<import('@nexgile/shared/skills/library-install-types').LibraryCatalogResult>
+  setLibraryInstallForMe(orgId: string, skillId: string, installed: boolean): Promise<import('@nexgile/shared/skills/library-install-types').LibraryInstallForMeResult>
   // Servers started by skills (MCP-11)
   listSkillMcpServers(workspaceId: string): Promise<import('@nexgile/shared/skills/skill-mcp-types').SkillMcpServerEntry[]>
   decideSkillMcp(decision: import('@nexgile/shared/skills/skill-mcp-types').SkillMcpDecision): Promise<number>
@@ -1195,6 +1204,10 @@ export interface ElectronAPI {
   onCloudSpecsChanged(callback: (workspaceId: string | null) => void): () => void
   /** The cloud workspaces the computer's cloud account may open, per organisation (HND-05) */
   listCloudWorkspaces(): Promise<import('@nexgile/shared/cloud/types').CloudWorkspaceList>
+  /** The cloud account's own sign-in, before opening a cloud workspace (HND-05) */
+  signInToCloudAccount(): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
+  /** Adds a cloud workspace to this computer's list (HND-05) */
+  addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems(workspaceId: string, filter?: import('@nexgile/shared/cloud/work-items').WorkItemsListFilter): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsListResult>

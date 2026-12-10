@@ -128,6 +128,24 @@ export function cloudGatewayResource(address: string): string {
   return `${address.replace(/\/+$/, '')}${CLOUD_GATEWAY_PATH}`
 }
 
+/**
+ * The runner gateway's address of a cloud workspace for a token connection (HND-05): `ws(s)://<host>[/prefix]/api/v1/
+ * orgs/<orgId>/workspaces/<workspaceId>/rpc?auth=token` (`wss://` for an `https://` address). The token itself never goes
+ * in the address: it travels in the first message. Ids that are not UUIDs are refused before any connection.
+ */
+export function cloudWorkspaceRpcUrl(address: string, orgId: string, workspaceId: string): string {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (!uuid.test(orgId) || !uuid.test(workspaceId)) throw new TypeError('cloudWorkspaceRpcUrl: the organisation and workspace must be ids')
+  const url = new URL(address)
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new TypeError('cloudWorkspaceRpcUrl: the address must be http(s)')
+  const scheme = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  const prefix = url.pathname.replace(/\/+$/, '')
+  return `${scheme}//${url.host}${prefix}/api/v1/orgs/${orgId}/workspaces/${workspaceId}/rpc?${CLOUD_GATEWAY_TOKEN_QUERY}`
+}
+
+/** What a token connection adds to the gateway's address (HND-05; platform-api's `wantsTokenConnection` reads it). */
+export const CLOUD_GATEWAY_TOKEN_QUERY = 'auth=token'
+
 /** The first-party OAuth client of the desktop app on Nexgile Cloud (HND-06, seeded by migration 0039). */
 export const NEXGILE_DESKTOP_CLOUD_CLIENT_ID = 'nexgile-desktop-cloud'
 
@@ -135,10 +153,11 @@ export const NEXGILE_DESKTOP_CLOUD_CLIENT_ID = 'nexgile-desktop-cloud'
 export const NEXGILE_SPECS_SOURCE_SLUG = 'nexgile-specs'
 
 /**
- * The scopes the desktop asks for: HND-06's `specs:read` and `specs:write`, and HND-05's `workspaces:connect` (open
- * cloud workspaces through the runner gateway; only Nexgile's own client may ask for it).
+ * The scopes the desktop asks for: HND-06's `specs:read` and `specs:write`, HND-05's `workspaces:connect` (open
+ * cloud workspaces through the runner gateway; only Nexgile's own client may ask for it), and SAG-03's `skills:read`
+ * and `skills:write` (load the organisation's Skills Library, publish a skill to it).
  */
-export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect'] as const
+export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'] as const
 /** The scopes a workspace's `nexgile-specs` source asks for (its MCP sign-in; covered by the account's grant). */
 export const NEXGILE_CLOUD_SPECS_SCOPES = ['specs:read', 'specs:write'] as const
 /** The scope a gateway token needs (HND-05). */

@@ -69,3 +69,23 @@ export interface CloudWorkspaceOrganisation {
 export type CloudWorkspaceList =
   | { state: 'ok'; address: string; organisations: CloudWorkspaceOrganisation[] }
   | { state: 'needs_sign_in' | 'unreachable' | 'no_address'; address: string | null; message?: string }
+
+/** What `cloudAccount:signIn` answers: the account's own sign-in at the address in force (HND-05's Add workspace step). */
+export type CloudAccountSignInResult =
+  | { state: 'signed_in' }
+  | { state: 'cancelled' | 'unreachable' | 'no_address'; message?: string }
+
+/** The cloud workspace the Open a cloud workspace step adds to this computer's list (`cloudAccount:addWorkspace`). */
+export interface CloudWorkspaceChoice {
+  orgId: string
+  orgName: string
+  workspaceId: string
+  /** The workspace's name in the cloud; the local entry is named after it. */
+  name: string
+}
+
+/** A gateway token and when it ends (epoch milliseconds): `cloudAccount:getGatewayToken`, asked on every connect. */
+export interface CloudGatewayToken {
+  token: string
+  expiresAt: number
+}

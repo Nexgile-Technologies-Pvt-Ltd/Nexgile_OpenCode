@@ -416,6 +416,12 @@ export interface HttpMetrics {
   knowledgeChunks: Gauge
   /** SAG-02: files sent to the extract service, by result (`ok`, `refused`: it answered 422, `error`: 5xx or no answer). */
   knowledgeExtractRequests: Counter
+  /** SAG-03: Skills Library publishes, by result (`approved`, `pending`, `bundle_invalid`, `scan_blocked`). */
+  skillsLibraryPublish: Counter
+  /** SAG-03: bytes of each stored Skills Library bundle (its canonical tar). */
+  skillsLibraryBundleBytes: Histogram
+  /** SAG-03: answers of the two runner routes (`list`, `bundle`), by HTTP status. */
+  skillsLibraryInternalRequests: Counter
   /** SPC-14: seconds from a source change (a document revision, a comment, a work item) to its search chunks being written. */
   specsSearchIndexLag: Histogram
   /** SPC-14: search chunks in every organisation, sampled every hour by the worker. */
@@ -438,6 +444,8 @@ export const CODE_INDEX_SEARCH_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20,
 /** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
 /** SAG-01: an agent job takes seconds to the job timeout (10 minutes by default). */
 export const AGENT_JOB_DURATION_BUCKETS = [1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 900] as const
+/** SAG-03: a skill bundle is a few kilobytes to 10 MB. */
+export const SKILL_BUNDLE_BYTES_BUCKETS = [4096, 16_384, 65_536, 262_144, 1_048_576, 2_097_152, 5_242_880, 10_485_760, 11_534_336] as const
 /** Drift checks: seconds to an hour (the agent job takes most of it; SAG-06 promises 10 minutes). */
 export const DRIFT_CHECK_BUCKETS = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600] as const
 /** The public feedback form's answers (SAG-05: p95 under 0.5 s). */
@@ -613,6 +621,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsSearchResultsEmpty: registry.counter('specs_search_results_empty_total', 'Specs searches that found nothing, by where they were asked: rest or mcp (SPC-14; never the words).', ['route']),
     specsSearchTimeouts: registry.counter('specs_search_timeouts_total', 'Specs searches stopped at the 3 s statement timeout, by where they were asked: rest or mcp (SPC-14).', ['route']),
     knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),
+    skillsLibraryPublish: registry.counter('skills_library_publish_total', 'Skills Library publishes, by result: approved, pending, bundle_invalid or scan_blocked (SAG-03).', ['result']),
+    skillsLibraryBundleBytes: registry.histogram('skills_library_bundle_bytes', 'Bytes of each stored Skills Library bundle, its canonical tar (SAG-03).', [], SKILL_BUNDLE_BYTES_BUCKETS),
+    skillsLibraryInternalRequests: registry.counter('skills_library_internal_requests_total', 'Answers of the Skills Library runner routes, by route (list or bundle) and HTTP status (SAG-03).', ['route', 'status']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

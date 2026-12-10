@@ -9,7 +9,7 @@ import { REPO_ROOT } from '../check'
 import { CHECKLIST_DOC, renderChecklist } from '../checklist-doc'
 import { CHECKS } from '../gate'
 import { parseSignoffs, SignoffBook } from '../signoffs'
-import { STAGES } from '../types'
+import { DEFERRED_SECTIONS, STAGES } from '../types'
 
 const range = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${String(i + 1).padStart(2, '0')}`)
 
@@ -48,6 +48,16 @@ describe('CHECKS', () => {
       const labels = (c.signoffs ?? []).map((s) => s.label.toLowerCase())
       expect(new Set(labels).size).toBe(labels.length)
     }
+  })
+
+  test('the items parked on #580 (OPS-10, #422): each names a section of the issue and what waits there, at most once a section', () => {
+    for (const c of CHECKS) {
+      for (const d of c.deferred ?? []) expect({ id: c.id, section: d.section in DEFERRED_SECTIONS, what: d.what.length > 8 }).toEqual({ id: c.id, section: true, what: true })
+      const sections = (c.deferred ?? []).map((d) => d.section)
+      expect({ id: c.id, sections: new Set(sections).size }).toEqual({ id: c.id, sections: sections.length })
+    }
+    // the rows that wait for nothing on #580: the plan's own issues, CI on main, the ADRs, and the paid and GA rows the owner decides
+    expect(CHECKS.filter((c) => !c.deferred?.length).map((c) => c.id)).toEqual(['G01', 'G02', 'G20', 'S01', 'P01', 'P03', 'P04', 'GA03', 'GA04'])
   })
 
   test('the stage of each group: G and S before the closed beta, GA at GA, P before the first paying customer', () => {

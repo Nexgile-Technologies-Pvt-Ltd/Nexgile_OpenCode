@@ -2,7 +2,9 @@
  * Talking to a workspace's runner directly, as platform-api's gateway and `callRunner` do (OPS-12 step 4), for cases
  * that send a runner a token built by hand. Local only: the Docker provider publishes each runner's RPC port on
  * 127.0.0.1 and labels its container `nexgile.workspace=<id>` (PLT-07); the runner instance id is the container's name
- * after `nexgile-runner-`.
+ * after `nexgile-runner-`. With RUN-09's egress gateway (`NEXGILE_DEV_RUNNERS=provider`) the runner sits on an internal
+ * network and publishes nothing: the workspace's gateway container (`nexgile-egress-<id>`, labelled
+ * `nexgile.egress.workspace=<id>`) publishes the same two ports and relays them, as platform-api reads them.
  */
 import { spawnSync } from 'node:child_process'
 import { PROTOCOL_VERSION } from '@nexgile/shared/protocol'
@@ -38,8 +40,10 @@ export async function runnerOf(workspaceId: string, timeoutMs = 90_000): Promise
     const ps = spawnSync('docker', ['ps', '--filter', `label=nexgile.workspace=${workspaceId}`, '--filter', 'status=running', '--format', '{{.Names}}'], { encoding: 'utf8', timeout: 15_000 })
     if (ps.status !== 0) return null
     for (const name of ps.stdout.split('\n').filter(Boolean)) {
-      const rpc = publishedOn(name, RUNNER_RPC_PORT)
-      const health = publishedOn(name, RUNNER_HEALTH_PORT)
+      // the runner's own ports, or the ones its egress gateway publishes for it (RUN-09)
+      const via = publishedOn(name, RUNNER_RPC_PORT) ? name : egressGatewayOf(workspaceId)
+      const rpc = via ? publishedOn(via, RUNNER_RPC_PORT) : undefined
+      const health = via ? publishedOn(via, RUNNER_HEALTH_PORT) : undefined
       if (!rpc || !health) continue
       const ready = await fetch(`http://${health}/ready`, { signal: AbortSignal.timeout(3_000) }).then((r) => r.status === 200, () => false)
       if (ready) return { rid: name.replace(/^nexgile-runner-/, ''), container: name, rpcUrl: `ws://${rpc}` }
@@ -47,6 +51,12 @@ export async function runnerOf(workspaceId: string, timeoutMs = 90_000): Promise
     if (Date.now() > deadline) return null
     await Bun.sleep(1_000)
   }
+}
+
+/** The running egress gateway container of `workspaceId` (RUN-09), or undefined without one. */
+function egressGatewayOf(workspaceId: string): string | undefined {
+  const ps = spawnSync('docker', ['ps', '--filter', `label=nexgile.egress.workspace=${workspaceId}`, '--filter', 'status=running', '--format', '{{.Names}}'], { encoding: 'utf8', timeout: 15_000 })
+  return ps.status === 0 ? ps.stdout.split('\n').find(Boolean) : undefined
 }
 
 /** The platform URL the runner was started with (`NEXGILE_PLATFORM_URL`, PLT-07): how it reaches platform-api. */

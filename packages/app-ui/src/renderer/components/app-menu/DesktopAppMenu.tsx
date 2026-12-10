@@ -208,7 +208,9 @@ export function DesktopAppMenu({
   const canAskDebugMode = isMethodAvailable('isDebugMode')
   useEffect(() => {
     if (!canAskDebugMode) return
-    window.electronAPI.isDebugMode().then(setIsDebugMode)
+    // On a web workspace page the answer comes from the runner, and a call made between two connections (a role
+    // change closes one) fails: no answer is not debug mode
+    window.electronAPI.isDebugMode().then(setIsDebugMode, () => setIsDebugMode(false))
   }, [canAskDebugMode])
 
   const sidebarPosition = useAtomValue(sidebarPositionAtom)

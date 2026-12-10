@@ -56,6 +56,9 @@ bun run test:e2e:web:dev-runner                              # end-to-end on the
 bun run test:e2e:web                                         # end-to-end against the local stack (WEB-11, e2e/README.md)
 bun run test:e2e:web:dev-runner -- --grep host-methods   # WEB-02's host methods (after the smoke test, which they depend on)
 bun run test:e2e:web:dev-runner -- --grep frames.e2e     # WEB-13's frames origin
+bun run web:build && bun run perf:bundle:web               # the build against apps/web/quality/budgets.json (WEB-12)
+bun run test:e2e:web -- accessibility.e2e.ts                # every screen under axe, desktop browsers and the two phones
+bun run test:e2e:web -- --project=mobile-webkit             # the phone projects run accessibility.e2e.ts and touch.e2e.ts
 ```
 
 The development-runner suite (`e2e/dev-runner/`) runs in Chromium, then Firefox, then WebKit on the
@@ -79,6 +82,9 @@ same files.
 | `NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN` | unset | Object storage's public origin (PLT-17's `OBJECT_STORAGE_PUBLIC_ENDPOINT`): added to the policy's `img-src` and `connect-src` for signed uploads and previews (WEB-14) |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL` | unset | The Nexgile account's registration page; `/sign-up` links to it when set (decision D4) |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_URL` | unset | The Nexgile account's profile page; `/account` links to it when set (decision D4) |
+| `NEXGILE_WEB_PUBLIC_STATUS_URL` | unset | The status page: the Help menu's "Service status" (OPS-04); unset, no item |
+| `NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL` | unset | The support mailbox, one plain address: the Help menu's "Report a problem" drafts an email to it with the page's organisation and workspace ids, the last request id, the browser and the release (OPS-09, `src/shell/report-problem.ts`); unset or not one address, no item. `support@nexgile.com` in `infra/deploy/web-env/` |
+| `NEXGILE_WEB_PUBLIC_FEEDBACK_URL` | unset | The beta feedback address: the Help menu's "Send feedback" while the beta allow-list is on (OPS-10) |
 | `NEXGILE_FRAMES_APP_ORIGINS` | `http://localhost:5180,http://127.0.0.1:5180` | App origins that may embed frames and send them documents (frames dev server and build); required for an `https:` frames origin |
 | `NEXGILE_FRAMES_PORT` | `5181` | Port of the frames dev server that `dev` starts, and of the frames site `web:serve` serves (`bun run cloud:dev` sets it from `NEXGILE_DEV_FRAMES_PORT`) |
 | `NEXGILE_ARTIFACT_KIT_DIR` | unset | A staged kit the frames server serves as it is; unset, `dev` stages one in a temporary folder |
@@ -270,7 +276,9 @@ runner containers (`NEXGILE_DEV_RUNNERS=provider`), each workspace made once per
 (`e2e/support/workspace.ts`):
 
 - `golden-journey.e2e.ts`: create, trust, ask the project chat, the thread's commit and pull request on the fake GitHub,
-  resolve; its `@nightly` variant runs with a real model key;
+  resolve; its `@nightly` variants (`golden-journey.nightly.e2e.ts`) run the same journey with a real model key on the
+  fake GitHub in App mode, then a pull request merged while the workspace is stopped, which the wake shows merged
+  before the project is opened;
 - `reconnect.e2e.ts`: every close code, a refused upgrade, sign-out elsewhere, offline, the kill switches, a drop while
   a reply streams, `workspaces.stop` while a thread works, two and ten tabs, a viewer, HTML in names;
 - `tasks.e2e.ts` (step 9): Stop mid-stream, a Manual permission prompt, a plan, switching model, a thread started, told
@@ -494,6 +502,26 @@ The policy (`src/browser-support/policy.ts`, `SUPPORTED_BROWSERS`) and what happ
 - **Tests.** `src/browser-support/__tests__/` (each check, the page, the tab's choice, the breadcrumbs, the docs table, the
   notice), `packages/app-ui/src/renderer/hooks/__tests__/useFieldSizingFallback.test.ts`, and `e2e/browsers.e2e.ts` in
   every project.
+
+## Dates, numbers, money and text
+
+- **The format helpers.** `src/format.ts` makes every `Intl` formatter under `src/`: `formatDate`, `formatDateTime`,
+  `formatRelative`, `formatNumber`, `formatMoney` (digits from the currency's minor unit), `formatBytes` (the desktop's
+  1,024 steps and digits, the unit's name from `Intl`) and `formatList`, in the active language
+  (`i18n.resolvedLanguage`) and the browser's time zone. Formatters are made once per language and options and cached; a
+  language `Intl` refuses reads as English. A shell page never calls `toLocale…` or `new Intl.…` itself (a grep outside
+  tests finds only `format.ts`); the shared screens (`packages/app-ui`) keep `getDateLocale`.
+- **Time zones by their current name.** `browserTimeZone()` and `currentZoneName()` read the zone through
+  `@nexgile/shared/utils/time-zone`, the one table of renamed zones (Chromium and WebKit answer `Asia/Calcutta` in
+  Kolkata; the app stores and shows `Asia/Kolkata`). New workspace presets its zone with it, the time zone notice offers
+  it, and the shared schedule dialogs store it.
+- **No literal UI text.** `eslint-rules/no-literal-ui-text.cjs` (on for `src/`, not tests or the `/__dev` route) flags JSX
+  text with a letter, a string written as a child, and literals in `aria-label`, `title`, `placeholder`, `alt` and
+  `label`; its allow list holds only non-words, each with its reason. `<html lang>` follows `i18n.resolvedLanguage`
+  (`src/html-lang.ts`). The fallback notice above is the one exception.
+- **Budgets and the accessibility suite.** `quality/budgets.json` holds the web's bundle and runtime budgets;
+  `docs/quality.md` ("Web app") lists the screens `e2e/accessibility.e2e.ts` scans, the keyboard journey, and how to
+  raise a budget.
 
 ## Frames origin
 

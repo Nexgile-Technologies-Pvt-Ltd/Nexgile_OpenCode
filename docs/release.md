@@ -97,7 +97,7 @@ started on the tag (Run workflow > Use workflow from > the tag), or `prepare` st
 
 | Input | What it does |
 |---|---|
-| **dry run** (on by default) | Builds unsigned, uploads nothing, skips the release gate and only warns about the published versions. The would-be site folder is the artifact `release-site-dry-run` (7 days), and `github-release` checks it and prints the `gh` commands it would run |
+| **dry run** (on by default) | Builds unsigned, uploads nothing, skips the release gate and only warns about the published versions. It uses no environment, so it runs on `main` under the tag-only rule too. The would-be site folder is the artifact `release-site-dry-run` (7 days), and `github-release` checks it and prints the `gh` commands it would run |
 | **only** (`all`, `darwin`, `win32`, `linux`) | Builds that platform only. Such a run publishes nothing and makes no GitHub Release unless it is a dry run, where `publish` requires only that platform's files |
 | **notes** | The one line for `versions.json`; empty takes the notes file's titles |
 | **edition** | `standard`, or `taa` ([TAA edition](#taa-edition)) |
@@ -112,6 +112,132 @@ stable version is tagged: real provider accounts and sign-ins, usage and balance
 against the real registries, screen readers, the keyboard and a custom theme, managed settings, the TAA
 installers and uninstalling, on every system. Each failure gets a `[DSK-07 finding]` issue linked from
 its row, and the owner decides which of them the release waits for (DSK-16).
+
+### The go/no-go list
+
+Every stable release (the first one is DSK-16, #465) is decided on this list. Copy the table into the
+release's issue, fill **Result** for each line (passed, failed, or accepted by the owner in writing, with
+a link) and attach the evidence without personal data. A line that fails makes the release a no-go until
+it is fixed or the owner accepts it in writing.
+
+| Line | Evidence | Result |
+|---|---|---|
+| The candidate `vX.Y.Z-rc.N` has been on the beta channel for at least 3 days (Proposed) with no halt | `versions.json` date | |
+| Validate and Tests are green on the candidate's commit on Linux, Windows and macOS | run links (DSK-06, DSK-12) | |
+| The DSK-07 checklist is filled for this candidate (or the owner's shortened version, with the reason) | checklist link | |
+| Every `[DSK-07 finding]` issue is closed, or the owner marked it "not blocking" with a reason | issue list | |
+| Signatures: `verify-signature.ts --require-signed` passed in all six build jobs (the Release run's **Check signatures**), DSK-01's check of the app inside both DMGs (`spctl --assess --type execute -vv` and `xcrun stapler validate` on the mounted app), `Get-AuthenticodeSignature` on both `.exe`, `gpg --verify SHA256SUMS.asc` and the DSK-15 update signature (`SHA256SUMS.sig`, named in `publish`'s summary) | command output | |
+| `check-notices.ts` passed in all six build jobs (**Check licences and notices**, DSK-14) | run link | |
+| Crash reports from the candidate reach Sentry with readable stack traces, and none before consent (DSK-08) | Sentry link, without user data | |
+| The update from the previous candidate to this one worked on every system (DSK-05 step 7, DSK-15) | rehearsal record | |
+| The halt and way back were rehearsed on this release line ([A bad release](#a-bad-release), [Rehearsing the launch](#rehearsing-the-launch)) | rehearsal record | |
+| The download page, install guide, privacy page, security contact and support contact are live (DSK-08, DSK-09) | URLs | |
+| [Supported systems](#supported-systems) and `installing.md` list only systems backed by the closing comments of DSK-03, DSK-05, DSK-06, DSK-07 and DSK-12 | the section with its run links | |
+| `apps/electron/resources/release-notes/X.Y.Z.md` has a "Known issues" heading listing each accepted finding | file link | |
+| Size and speed numbers (DSK-10, information only, not a gate) | job summary link | |
+| The candidate's Electron major is one of the latest three stable majors and its patch is the newest of that major at tag time (`bun scripts/check-electron-support.ts --release`, **Check the shipped Electron is supported** in `prepare`, DSK-17) | job log line of `prepare` | |
+| Dependency advisories: `bun audit --audit-level=high --json` on the candidate's commit, filtered to the packages in DSK-14's `apps/electron/dist/meta/desktop-packages.json`, lists no high or critical advisory without an owner note (package, advisory id, why it is not reachable or the fix date) | command output | |
+| No open issue labelled `product: desktop` with priority P0 or P1 that is a security bug (title or label `security`), apart from those the owner accepted in writing | issue search link | |
+| Expiry dates more than 90 days away: the Developer ID Application certificate (DSK-01), the Windows signing certificate or Azure client secret (DSK-02), the Linux release key (`gpg --list-keys`, DSK-03), the `Expires` of `security.txt` (DSK-08); the Ed25519 update key has no expiry (DSK-15) | the dates | |
+| Offline backups exist for the `.p12`, the `.p8`, the Linux release key with its revocation certificate, and the update signing key (owner confirms; locations not posted) | owner comment | |
+| The privacy, security and support contacts each acknowledged a test message within 48 hours in the last 30 days (DSK-08 step 12) | dates | |
+| The Sentry alert rules sent their test notifications in the last 30 days (DSK-08 step 11) | screenshot | |
+| The network capture of DSK-08 step 7 was repeated on this candidate on one OS, with no new host (or the owner confirms no network code changed since the last capture) | host list | |
+| The owner (or counsel) confirmed this candidate's `THIRD_PARTY_LICENSES.txt`, or its diff against the last confirmed list has no new licence type (DSK-14) | comment link | |
+
+### Freeze, go and publish
+
+1. **Freeze.** When the owner names the candidate, only fixes for this release merge to `main` until the
+   stable tag. A fix after the candidate means a new candidate (`rc.N+1`), and the lines on the beta
+   days, green checks, checklist, signatures, notices, update, Electron support, advisories and network
+   capture are checked again for it.
+2. **Go.** The owner (Aryan, or the person he names) comments "go for X.Y.Z from rc.N" on the release's
+   issue with the filled table, and may change the thresholds of [Watch and widen](#watch-and-widen) in
+   that comment. "No-go" names the lines that failed.
+3. **Publish.** On `main`, at the candidate's commit: `bun run release X.Y.Z`, commit, push `main` only,
+   wait for Validate and Tests to pass on that commit, then tag `vX.Y.Z` and push the tag (not the single
+   `git push origin main vX.Y.Z` the script prints). `git log vX.Y.Z-rc.N..vX.Y.Z --oneline` then shows
+   only the version commit. The release starts at `NEXGILE_ROLLOUT_START_PERCENT` ([Staged rollout](#staged-rollout)).
+   Check that the four feeds of `releases/latest/` and `releases/beta/` name `X.Y.Z` with
+   `stagingPercentage` set, `versions.json` lists it without `"channel": "beta"`, and the GitHub Release
+   is published, not a prerelease, and marked Latest:
+
+   ```bash
+   for f in latest latest-mac latest-linux latest-linux-arm64; do curl -fsS "https://code.nexgile.com/releases/latest/$f.yml" | grep -E "^version|stagingPercentage"; done
+   gh release view vX.Y.Z --json isDraft,isPrerelease
+   gh release list --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName'
+   ```
+
+### Watch and widen
+
+Proposed thresholds; the owner may change them in the go comment.
+
+- **Watch** twice a day: Sentry issues filtered by `release:X.Y.Z`, Sentry's release health for `X.Y.Z`
+  (crash-free sessions and crash-free users, from consenting installs only), DSK-05's update errors
+  (`update.stage`), new GitHub issues and the support address.
+- **Halt** ([A bad release](#a-bad-release), Rollout with **percent** 0) on any data-loss or security bug,
+  a new crash group that reaches more than 1% of the users reporting for this release, or crash-free
+  sessions below 99.5% over the last 24 hours once at least 200 sessions are reported (DSK-08's alert
+  rule).
+- **Widen** after 48 hours without a halt and with crash-free sessions at or above 99.5% to 50%; after 48
+  more, to 100%. Before each raise, read the support address and the GitHub issues: reports come only
+  from users who agreed to crash reports, so a quiet Sentry is not proof.
+- **Record** each change in [the rollout record](#the-rollout-record).
+- **After 100%**, install from `https://code.nexgile.com/download/` on clean machines (macOS 15 Apple
+  silicon and Intel, Windows 11 x64 and Arm, Ubuntu 24.04 x64 with the `.deb` and the AppImage, Fedora 44
+  with the `.rpm`): each opens with no OS warning, shows `X.Y.Z` in Settings > App > About and shows the
+  licence files. On one machine per OS with the candidate installed, Check Now offers `X.Y.Z` and
+  installs it. Seven days after 100%, post the summary (versions, dates, rollout steps, crash numbers,
+  issues found) on the release's issue.
+
+`scripts/release/release-health.ts` applies the halt rules to release-health numbers. Until the Sentry
+project exists (#580) it reads them from a local capture endpoint, which a build made with
+`NEXGILE_SENTRY_DSN=http://rehearsal@127.0.0.1:<port>/1` sends what it would send Sentry:
+
+```bash
+bun scripts/release/release-health.ts capture --port 9700 --out dist/rehearsal/envelopes.jsonl   # runs until stopped
+bun scripts/release/release-health.ts health --release X.Y.Z --envelopes dist/rehearsal/envelopes.jsonl
+# Release X.Y.Z: 3 sessions (1 crashed, 0 abnormal, 0 errored), crash-free sessions 66.66%, 2 users reporting
+#   crash group (new): Error: ...: 1 events, 1 users (50%)
+# HALT: new crash group "Error: ..." reached 1 of 2 users (50% > 1%)
+```
+
+It counts a session once, by its worst status (the app sends it when the run ends, or as `crashed`
+when it crashes), crash-free sessions as Sentry does (sessions that did not end crashed), users by the
+crash report ID, and a crash group (an unhandled error or a native crash) as new when no other release
+in the capture has it.
+
+### The rollout record
+
+One table on the release's issue, one row per change of the share (the start, each raise, a halt, a
+pointing back), with the numbers read at that moment. `release-health.ts record` appends a row, with the
+values read from Sentry by hand or, in a rehearsal, from the capture file:
+
+| Time (UTC) | Version | Change | Reason | Crash-free sessions | Sessions | Users reporting | Source |
+|---|---|---|---|---|---|---|---|
+| 2027-01-12 09:30 | 1.0.0 | 0% → 10% | published from v1.0.0 | n/a | 0 | 0 | Sentry release health |
+| 2027-01-14 10:05 | 1.0.0 | 10% → 50% | 48 h, no halt, support and issues read | 99.82% | 1140 | 412 | Sentry release health |
+| 2027-01-15 16:40 | 1.0.0 | 50% → 0% (halt) | new crash group "TypeError: …" at 1.4% of users (#612) | 99.61% | 2980 | 1102 | Sentry release health |
+
+```bash
+bun scripts/release/release-health.ts record --file rollout-record.md --version 1.0.0 --change 10-50 \
+  --reason "48 h, no halt, support and issues read" --crash-free 99.82 --sessions 1140 --users 412
+```
+
+A halt also records the time from the decision to the end of the Rollout run ([A bad release](#a-bad-release)).
+
+### Rehearsing the launch
+
+Before the first stable release, the whole launch runs once against the local release site
+("Rehearsing a release on the local stack" under [Publishing to code.nexgile.com](#publishing-to-codenexgilecom)) with throwaway
+keys and the capture endpoint above: two builds A and B with the capture endpoint's DSN baked in,
+installed on Linux (`.deb` and AppImage) and Windows (the test certificate of
+[Windows: Authenticode](#windows-authenticode)), B published at 10%, raised to 50% and installed, a halt
+when B's numbers meet a halt rule, 100%, and `--point-latest-to A`, each change written to a rollout
+record with the capture's numbers. `installed-package.e2e.ts`'s staged rollout test does the install,
+update and rollout steps on Linux with `NEXGILE_E2E_ROLLOUT_SITE` set and writes the record when
+`NEXGILE_E2E_ROLLOUT_RECORD` and `NEXGILE_E2E_CAPTURE_ENVELOPES` are set too; Windows runs the same test
+in `windows-signing.yml`'s `update` job. Record the result on DSK-16 (#465).
 
 ## Versions
 
@@ -534,7 +660,15 @@ The `.deb` and `.rpm` also install an AppArmor profile
 Ubuntu 24.04+ blocks unprivileged user namespaces for programs without one, which
 stops Electron's sandbox and the agent sandbox (bubblewrap). The profile is
 `unconfined` apart from allowing user namespaces. electron-builder's post-install
-script only loads it where AppArmor runs and supports `abi/4.0`.
+script only loads it where AppArmor runs and supports `abi/4.0`. The `apparmor` job of
+`linux-packages.yml` checks it on the `ubuntu-24.04` and `ubuntu-24.04-arm` hosts (not in
+a container, since AppArmor is the host's): with
+`kernel.apparmor_restrict_unprivileged_userns=1`, as on an Ubuntu 24.04 desktop, it installs
+build A's `.deb`, checks `aa-status` lists `nexgile-code`, and runs `installed-package.e2e.ts`
+with `NEXGILE_E2E_APPARMOR=1` and `NEXGILE_E2E_CHROMIUM_SANDBOX=1`: the app runs as
+`nexgile-code (unconfined)`, a command it starts may make a user namespace (as bubblewrap
+does) where the test runner may not, and with Chromium's sandbox on, the renderer has a user
+namespace of its own; the start and chat tests run with the sandbox on too.
 
 ### The app's update key
 
@@ -605,6 +739,37 @@ An app built with that key folder updates from the rehearsal when it starts with
 for this computer only). Delete the throwaway public key from
 `apps/electron/resources/update-keys/` afterwards. `bun run cloud:reset` empties the bucket.
 
+**Without Docker** (a Windows runner, where the stack's containers do not run),
+`scripts/release/local-release-site.ts start --data <dir> [--port 9500] [--github-env <file>]`
+runs the same server, SeaweedFS 4.55, from its release binary (pinned by SHA-256; Arm
+Windows runs the x64 build) with the stack's `s3.json`, makes the bucket and checks it as
+the seed does, and prints the `NEXGILE_RELEASES_S3_*` settings and `NEXGILE_SITE_URL`;
+`stop --data <dir>` ends it.
+
+**A staged rollout on the site** (DSK-05). With versions A and B built with the same
+throwaway key folder, A published (`--channel stable`) and B published with
+`--rollout 10`, and A installed, `installed-package.e2e.ts` moves the rollout with
+`rollout.ts` and checks the installed app at each step. It places the install at 0.3
+of the share (its `.updaterId`): at 10% Check Now says "You're up to date", at 50% it
+downloads B, checks it against B's signed `SHA256SUMS` and installs it on restart, at
+100% the feeds have no `stagingPercentage`, and after `--point-latest-to <A>` the feeds
+serve A again while the install stays on B (electron-updater never downgrades).
+
+```bash
+# With the settings above in the environment, and the throwaway key's private part in NEXGILE_UPDATE_SIGNING_KEY
+bun run release:publish --artifacts <A's build folder> --version <A> --channel stable --verify-url "$NEXGILE_SITE_URL"
+bun run release:publish --artifacts <B's build folder> --version <B> --channel stable --rollout 10 --verify-url "$NEXGILE_SITE_URL"
+sudo dpkg -i <A's build folder>/Nexgile-Code-x64.deb
+NEXGILE_E2E_APP_EXECUTABLE=/opt/nexgile-code/nexgile-code NEXGILE_E2E_PACKAGE_TYPE=deb \
+  NEXGILE_E2E_ROLLOUT_SITE="$NEXGILE_SITE_URL" NEXGILE_E2E_UPDATE_VERSION=<B> \
+  xvfb-run -a bun run test:e2e installed-package --retries=0 -g "follows a staged rollout"
+```
+
+For an AppImage, point `NEXGILE_E2E_APP_EXECUTABLE` at a copy of A's `.AppImage` with
+`NEXGILE_E2E_PACKAGE_TYPE=AppImage` (and `APPIMAGE_EXTRACT_AND_RUN=1` where FUSE is
+missing); the update replaces that file. The test leaves the site serving A: publish B
+again with `--force --rollout 10` before another run.
+
 ### Built into the app
 
 Optional, same as for local builds: `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`,
@@ -663,8 +828,8 @@ and where.
    those tags. There are no environment reviewers, since a private repository needs
    Enterprise for them. With that rule every job that uses the environment runs only
    on a `v*` tag: run Rollout and Update end-to-end by hand with `--ref v<version>`
-   (Run workflow > Use workflow from > the tag), and a Release dry run from a tag too
-   (on `main` its `build` job stops at the environment). Until Team is bought,
+   (Run workflow > Use workflow from > the tag). A Release dry run uses no environment
+   (the owner's decision of 9 December on #428), so it still runs on `main`. Until Team is bought,
    GitHub Free gives a private repository no environment rules or rulesets (the
    rulesets API answered 403 "Upgrade to GitHub Pro or make this repository public"
    on 2026-11-28). The release gate (only commits of `main` or `release/*` that
@@ -734,10 +899,10 @@ the field, so it is never held back.
   of `releases/latest/`, and of `releases/beta/` when it moves too. A beta release starts at
   every install. A by-hand Release run takes the input **rollout percent**.
 - **Raise.** Run **Rollout** (Actions > Rollout > Run workflow) with the version and a higher
-  **percent**; 100 removes the field. Proposed steps: 10, 25, 50, 100, each after at least a
-  day with no new top issue for the version in Sentry, no rise in update errors
-  (`update.stage`) and the host's request logs showing the share was reached (downloads of
-  the version's installers per day).
+  **percent**; 100 removes the field. For a stable release the steps are 10, 50 and 100, each
+  after 48 hours without a halt ([Watch and widen](#watch-and-widen)), with no rise in update
+  errors (`update.stage`) and the host's request logs showing the share was reached (downloads of
+  the version's installers per day); each change goes in [the rollout record](#the-rollout-record).
 - **What it changes.** Only the feeds of the channel folder (`releases/latest/` or
   `releases/beta/`, under `releases/taa/` for the TAA edition), written `no-cache`. It
   refuses when a channel serves another version than the one named, so a share is never
@@ -865,6 +1030,15 @@ from these runs reaches Sentry readable (DSK-08 fails such a build without `SENT
 Linux updates are tested by `updates.e2e.ts` in `test.yml` (including the staged rollout and
 a cut download) and by `installed-package.e2e.ts` in `linux-packages.yml`. The Windows
 all-users install, which updates with one administrator prompt, is checked by hand.
+
+While the company's certificate waits on the owner (#580), the `update` job of
+`windows-signing.yml` runs the Windows legs with the self-signed test certificate
+([Windows: Authenticode](#windows-authenticode)) on `windows-latest` and `windows-11-arm`:
+it builds B and A signed with it, starts a local release site
+(`local-release-site.ts`, "Rehearsing a release on the local stack" under [Publishing to code.nexgile.com](#publishing-to-codenexgilecom)),
+publishes A and then B at 10%, installs A and runs the staged rollout test above with the
+publisher check expected; then it uninstalls, builds A expecting another publisher, and
+that install must refuse B with "not signed by the application owner".
 
 ## How updates are checked
 

@@ -22,6 +22,11 @@ import {
   createDockerExec,
   withDevGithubEgress,
   statusFromInspect,
+  isWorkspaceOverlay,
+  layerVolumeName,
+  OVERLAY_MOUNT_FAILED,
+  plainVolumeMessage,
+  VOLUME_MOUNT_FLAGS,
   type DockerExecResult,
 } from './docker.ts'
 
@@ -52,8 +57,20 @@ function spec(over: Partial<RunnerSpec> = {}): RunnerSpec {
 
 type Responder = (args: readonly string[]) => Partial<DockerExecResult> | undefined
 
+const LAYERS = ['lower', 'upper', 'work'] as const
+const layerPath = (layer: string) => `/var/lib/docker/volumes/${layerVolumeName(WS, layer as 'lower')}/_data`
+const OVERLAY_OPTIONS = JSON.stringify({ device: 'overlay', o: `lowerdir=${layerPath('lower')},upperdir=${layerPath('upper')},workdir=${layerPath('work')},nosuid,nodev`, type: 'overlay' })
+const isVolumeInspect = (args: readonly string[], format: string) => args[0] === 'volume' && args[1] === 'inspect' && args[3] === format
+
+/** What a daemon answers for the workspace volume by default: it is the overlay, and the layers' folders. */
+const daemonVolumes: Responder = (args) => {
+  if (isVolumeInspect(args, '{{json .Options}}')) return { stdout: `${OVERLAY_OPTIONS}\n` }
+  if (isVolumeInspect(args, '{{.Mountpoint}}')) return { stdout: args.slice(4).map((name) => `/var/lib/docker/volumes/${name}/_data\n`).join('') }
+  return undefined
+}
+
 /** A provider whose `docker` calls are recorded and answered by `respond` (default: exit 0, no output). */
-function provider(opts: { env?: 'development' | 'test'; respond?: Responder; caFile?: string; hostPlatform?: NodeJS.Platform; logger?: Logger } = {}) {
+function provider(opts: { env?: 'development' | 'test'; respond?: Responder; caFile?: string; gitlabCaFile?: string; hostPlatform?: NodeJS.Platform; logger?: Logger } = {}) {
   const calls: string[][] = []
   const bootstrapDir = join(mkdtempSync(join(dir, 'case-')), 'runner-bootstrap')
   const p = new DockerRunnerProvider({
@@ -62,11 +79,12 @@ function provider(opts: { env?: 'development' | 'test'; respond?: Responder; caF
     platformUrl: 'http://host.docker.internal:8081',
     bootstrapDir,
     devGhCaFile: opts.caFile ?? join(dir, 'no-such-cert.pem'),
+    ...(opts.gitlabCaFile ? { devGitLabCaFile: opts.gitlabCaFile } : {}),
     hostPlatform: opts.hostPlatform ?? 'linux',
     ...(opts.logger ? { logger: opts.logger } : {}),
     exec: async (args) => {
       calls.push([...args])
-      return { code: 0, stdout: '', stderr: '', ...(opts.respond?.(args) ?? {}) }
+      return { code: 0, stdout: '', stderr: '', ...(opts.respond?.(args) ?? daemonVolumes(args) ?? {}) }
     },
   })
   return { p, calls, bootstrapDir }
@@ -271,6 +289,60 @@ describe('fake GitHub over HTTPS (development only)', () => {
   })
 })
 
+describe('fake GitLab over HTTPS (RUN-19, development only)', () => {
+  const cert = join(dir, 'fake-gitlab-cert.pem')
+  writeFileSync(cert, '-----BEGIN CERTIFICATE-----\nR0xURVNU\n-----END CERTIFICATE-----\n')
+
+  test("development with the certificate file: the fake's address, the CA for Git and Node, and a read-only bind mount", async () => {
+    const { logger, lines } = memoryLogger()
+    const { p, calls } = provider({ gitlabCaFile: cert, logger })
+    await p.create(spec())
+    const args = createCall(calls)
+    expect(envOf(args)).toMatchObject({
+      NEXGILE_DEV_GITLAB_HOST: 'host.docker.internal:4111',
+      NEXGILE_DEV_GITLAB_CA_FILE: '/etc/nexgile-dev/fake-gitlab-ca.pem',
+      NODE_EXTRA_CA_CERTS: '/etc/nexgile-dev/fake-gitlab-ca.pem',
+    })
+    expect(args).toContain(`type=bind,source=${cert},target=/etc/nexgile-dev/fake-gitlab-ca.pem,readonly`)
+    // the fake GitHub's file is missing in this case: its variables stay out, independently
+    expect(args.join(' ')).not.toContain('NEXGILE_DEV_GH_')
+    expect(lines.filter((l) => String(l.fields?.event ?? '').includes('gitlab'))).toEqual([])
+  })
+
+  test('with both fakes, each gets its own variables and mount', async () => {
+    const gh = join(dir, 'fake-github-cert-2.pem')
+    writeFileSync(gh, '-----BEGIN CERTIFICATE-----\nR0g=\n-----END CERTIFICATE-----\n')
+    const { p, calls } = provider({ caFile: gh, gitlabCaFile: cert })
+    await p.create(spec())
+    const args = createCall(calls)
+    expect(envOf(args)).toMatchObject({ NEXGILE_DEV_GH_CA_FILE: '/etc/nexgile-dev/fake-github-ca.pem', NEXGILE_DEV_GITLAB_CA_FILE: '/etc/nexgile-dev/fake-gitlab-ca.pem' })
+    expect(args.filter((a) => a.startsWith('type=bind,source=') && a.includes('/etc/nexgile-dev/'))).toEqual([
+      `type=bind,source=${gh},target=/etc/nexgile-dev/fake-github-ca.pem,readonly`,
+      `type=bind,source=${cert},target=/etc/nexgile-dev/fake-gitlab-ca.pem,readonly`,
+    ])
+  })
+
+  test('a missing file (no --gitlab=fake) adds nothing and logs nothing; NEXGILE_ENV test adds nothing even with the file', async () => {
+    const { logger, lines } = memoryLogger()
+    const missing = provider({ gitlabCaFile: join(dir, 'no-such-gitlab-cert.pem'), logger })
+    await missing.p.create(spec())
+    const test = provider({ env: 'test', gitlabCaFile: cert })
+    await test.p.create(spec())
+    for (const args of [createCall(missing.calls), createCall(test.calls)]) {
+      expect(args.join(' ')).not.toContain('NEXGILE_DEV_GITLAB')
+      expect(args.join(' ')).not.toContain('NODE_EXTRA_CA_CERTS')
+      expect(args.join(' ')).not.toContain('fake-gitlab-ca.pem')
+    }
+    expect(lines.filter((l) => String(l.fields?.event ?? '').includes('gitlab'))).toEqual([])
+  })
+
+  test('the setting is an absolute path without a comma', () => {
+    for (const bad of ['certs/gitlab.pem', '/tmp/a,readonly=false.pem']) {
+      expect(() => new DockerRunnerProvider({ env: 'development', network: 'n', platformUrl: 'http://x', bootstrapDir: dir, devGhCaFile: cert, devGitLabCaFile: bad })).toThrow('RUNNER_DOCKER_DEV_GITLAB_CA_FILE must be an absolute path without a comma')
+    }
+  })
+})
+
 describe('the bootstrap file', () => {
   // POSIX modes; Windows has none to check.
   test.skipIf(process.platform === 'win32')('written with modes 0700 / 0755 / 0644, mounted read-only, never in an argument; removed at onRunning, stop and delete', async () => {
@@ -313,7 +385,8 @@ describe('the bootstrap file', () => {
     const woke = await p.wake(containerName(INST), spec({ runnerInstanceId: next, env: { TZ: 'UTC' } }))
     expect(woke.providerRef).toBe(`nexgile-runner-${next}`)
     // The network was checked by the first create; this process does not ask again.
-    expect(calls.map((c) => c.slice(0, 2).join(' '))).toEqual(['container rm', 'container create', 'container start'])
+    // RUN-09: the volume is checked (an overlay with nosuid,nodev) before the container is made.
+    expect(calls.map((c) => c.slice(0, 2).join(' '))).toEqual(['container rm', 'volume inspect', 'container create', 'container start'])
     expect(calls[0]).toEqual(['container', 'rm', '--force', containerName(INST)])
     expect(createCall(calls)).toContain(`type=volume,source=nexgile-ws-${WS},target=/data`)
     expect(existsSync(join(bootstrapDir, INST))).toBe(false)
@@ -430,7 +503,108 @@ describe("Docker's answers", () => {
   test('volumes carry ids only', async () => {
     const { p, calls } = provider()
     expect(await p.ensureVolume(spec())).toEqual({ volumeRef: `nexgile-ws-${WS}` })
-    expect(calls).toEqual([['volume', 'create', '--label', 'nexgile.managed=1', '--label', `nexgile.org=${ORG}`, '--label', `nexgile.workspace=${WS}`, `nexgile-ws-${WS}`]])
+    expect(calls).toEqual([['volume', 'inspect', '--format', '{{json .Options}}', `nexgile-ws-${WS}`]])
+  })
+})
+
+describe('the workspace volume: an overlay with nosuid,nodev (RUN-09 check 2)', () => {
+  const NAME = `nexgile-ws-${WS}`
+  const labels = ['--label', 'nexgile.managed=1', '--label', `nexgile.org=${ORG}`, '--label', `nexgile.workspace=${WS}`]
+  /** A daemon without the volume until the overlay is created. */
+  const missingUntilCreated = () => {
+    let made = false
+    return (args: readonly string[]): Partial<DockerExecResult> | undefined => {
+      if (args[0] === 'volume' && args[1] === 'create' && args.at(-1) === NAME) made = true
+      if (isVolumeInspect(args, '{{json .Options}}') && !made) return { code: 1, stderr: `Error response from daemon: get ${NAME}: no such volume\n` }
+      return daemonVolumes(args)
+    }
+  }
+
+  test("profile.json's volume options are the flags the provider mounts it with", () => {
+    const profile = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../../infra/runner/security/profile.json'), 'utf8')) as { volume: { path: string; options: string[]; setBy: string } }
+    expect(profile.volume.path).toBe('/data')
+    expect(profile.volume.setBy).toBe('provider')
+    expect(['rw', ...VOLUME_MOUNT_FLAGS]).toEqual(profile.volume.options)
+  })
+
+  test('a missing volume: three plain layers, their folders read back, the overlay on them with nosuid,nodev, its options read back', async () => {
+    const { p, calls } = provider({ respond: missingUntilCreated() })
+    expect(await p.ensureVolume(spec())).toEqual({ volumeRef: NAME })
+    expect(calls).toEqual([
+      ['volume', 'inspect', '--format', '{{json .Options}}', NAME],
+      ...LAYERS.map((layer) => ['volume', 'create', ...labels, '--label', `nexgile.volume-layer=${layer}`, `nexgile-layer-${WS}-${layer}`]),
+      ['volume', 'inspect', '--format', '{{.Mountpoint}}', ...LAYERS.map((layer) => `nexgile-layer-${WS}-${layer}`)],
+      ['volume', 'create', '--driver', 'local', '--opt', 'type=overlay', '--opt', 'device=overlay', '--opt', `o=lowerdir=${layerPath('lower')},upperdir=${layerPath('upper')},workdir=${layerPath('work')},nosuid,nodev`, ...labels, NAME],
+      ['volume', 'inspect', '--format', '{{json .Options}}', NAME],
+    ])
+  })
+
+  test('an existing overlay is used as it is (one inspect); create checks it before the container, so wake does too', async () => {
+    const { p, calls } = provider()
+    await p.create(spec())
+    expect(calls.map((c) => c.slice(0, 2).join(' '))).toEqual(['volume inspect', 'network inspect', 'container create'])
+  })
+
+  test("a plain volume of that name is refused, by ensureVolume and by create, before anything is made", async () => {
+    for (const stdout of ['null\n', '{}\n', JSON.stringify({ type: 'overlay', device: 'overlay', o: `lowerdir=/a,upperdir=/b,workdir=/c,nodev` })]) {
+      const { p, calls } = provider({ respond: (args) => (isVolumeInspect(args, '{{json .Options}}') ? { stdout } : undefined) })
+      await expect(p.ensureVolume(spec())).rejects.toThrow(plainVolumeMessage(NAME))
+      await expect(p.create(spec())).rejects.toThrow(plainVolumeMessage(NAME))
+      expect(calls.filter((c) => c[0] !== 'volume' || c[1] !== 'inspect')).toEqual([])
+    }
+    expect(plainVolumeMessage(NAME)).toContain(`docker volume rm ${NAME}`)
+  })
+
+  test('a plain volume made at the same moment (Docker answers the existing name) is refused after the create', async () => {
+    const { p } = provider({
+      respond: (() => {
+        let asked = 0
+        return (args: readonly string[]) => (isVolumeInspect(args, '{{json .Options}}') ? (asked++ === 0 ? { code: 1, stderr: `Error response from daemon: get ${NAME}: no such volume` } : { stdout: 'null\n' }) : daemonVolumes(args))
+      })(),
+    })
+    await expect(p.ensureVolume(spec())).rejects.toThrow(plainVolumeMessage(NAME))
+  })
+
+  test('a daemon folder overlayfs cannot name (comma, colon, space, relative) stops before the overlay is created', async () => {
+    for (const bad of ['/var/lib/do,cker/v/_data', '/var/lib/docker:x/_data', '/var/lib/my docker/_data', 'volumes/x/_data']) {
+      const respond = missingUntilCreated()
+      const { p, calls } = provider({ respond: (args) => (isVolumeInspect(args, '{{.Mountpoint}}') ? { stdout: `${layerPath('lower')}\n${bad}\n${layerPath('work')}\n` } : respond(args)) })
+      await expect(p.ensureVolume(spec())).rejects.toThrow('the daemon keeps volumes where overlayfs cannot name them')
+      expect(calls.some((c) => c.includes('type=overlay'))).toBe(false)
+    }
+  })
+
+  test('isWorkspaceOverlay: the overlay with both flags and three layers only', () => {
+    expect(isWorkspaceOverlay(OVERLAY_OPTIONS)).toBe(true)
+    for (const bad of ['', 'null', '{}', '[]', 'not json', JSON.stringify({ type: 'none', device: '/x', o: 'bind,nosuid,nodev' }), JSON.stringify({ type: 'overlay', device: 'overlay', o: 'lowerdir=/a,upperdir=/b,workdir=/c,nosuid' }), JSON.stringify({ type: 'overlay', device: 'overlay', o: 'lowerdir=/a,upperdir=/b,nosuid,nodev' }), JSON.stringify({ type: 'tmpfs', device: 'tmpfs', o: 'nosuid,nodev' })]) {
+      expect(isWorkspaceOverlay(bad)).toBe(false)
+    }
+  })
+
+  test('deleteVolume removes the overlay, then its three layers; a volume in use throws before any layer is touched', async () => {
+    const { p, calls } = provider()
+    await p.deleteVolume(NAME)
+    expect(calls).toEqual([['volume', 'rm', NAME], ...LAYERS.map((layer) => ['volume', 'rm', `nexgile-layer-${WS}-${layer}`])])
+    const busy = provider({ respond: (args) => (args[0] === 'volume' && args[1] === 'rm' && args[2] === NAME ? { code: 1, stderr: `Error response from daemon: remove ${NAME}: volume is in use - [abc]` } : undefined) })
+    await expect(busy.p.deleteVolume(NAME)).rejects.toThrow('volume is in use')
+    expect(busy.calls).toEqual([['volume', 'rm', NAME]])
+    // A ref of another shape has no layers to remove.
+    const other = provider()
+    await other.p.deleteVolume('some-volume')
+    expect(other.calls).toEqual([['volume', 'rm', 'some-volume']])
+  })
+
+  test("a daemon that cannot mount the overlay: OVERLAY_MOUNT_FAILED's message and the end of Docker's line, never a plain mount", async () => {
+    const daemonLine = `Error response from daemon: failed to populate volume: error while mounting volume '/var/lib/docker/volumes/${NAME}/_data': failed to mount local volume: mount overlay:/var/lib/docker/volumes/${NAME}/_data, flags: 0x6, data: lowerdir=${layerPath('lower')},upperdir=${layerPath('upper')},workdir=${layerPath('work')},nosuid,nodev: invalid argument`
+    const { p, calls } = provider({ respond: (args) => (args[0] === 'container' && args[1] === 'create' ? { code: 1, stderr: `${daemonLine}\n` } : undefined) })
+    const err = (await p.create(spec()).catch((e: unknown) => e)) as Error
+    expect(err).toBeInstanceOf(DockerError)
+    expect(err.message).toStartWith(`docker container create failed (exit 1): ${OVERLAY_MOUNT_FAILED}. Docker said: …`)
+    expect(err.message).toEndWith('nosuid,nodev: invalid argument')
+    expect(calls.filter((c) => c[1] === 'start')).toEqual([])
+    // Another failure keeps Docker's first line as it was.
+    const other = provider({ respond: (args) => (args[1] === 'start' ? { code: 1, stderr: 'Error response from daemon: something else\n' } : undefined) })
+    await expect(other.p.start(containerName(INST))).rejects.toThrow('docker container start failed (exit 1): Error response from daemon: something else')
   })
 })
 
@@ -457,7 +631,7 @@ describe('the egress gateway seam (RUN-09)', () => {
     expect(envOf(args)).toMatchObject({ HTTPS_PROXY: 'http://egress:3128', HTTP_PROXY: 'http://egress:3128', NO_PROXY: 'host.docker.internal', https_proxy: 'http://egress:3128', http_proxy: 'http://egress:3128', no_proxy: '' })
     await p.delete(containerName(INST))
     expect(stopped).toEqual([WS])
-    expect(calls.find((c) => c[1] === 'inspect')).toEqual(['container', 'inspect', '--format', '{{index .Config.Labels "nexgile.workspace"}}', containerName(INST)])
+    expect(calls.find((c) => c[0] === 'container' && c[1] === 'inspect')).toEqual(['container', 'inspect', '--format', '{{index .Config.Labels "nexgile.workspace"}}', containerName(INST)])
   })
 
   test('after the registration is removed, runners join RUNNER_DOCKER_NETWORK again', async () => {

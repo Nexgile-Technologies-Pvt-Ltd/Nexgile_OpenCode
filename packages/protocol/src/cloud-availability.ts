@@ -491,6 +491,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'skills:orgAdd': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: SAME },
   'skills:orgRemove': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: SAME },
   'skills:mcpList': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
+  'skills:libraryCatalog': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill\'s Skills Library page installs it for the person.' },
+  'skills:libraryInstallForMe': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill\'s Skills Library page installs it for the person.' },
+  'skills:exportBundle': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-03: a workspace or project skill as the Skills Library\'s tar (at most 10 MB), from platform-api\'s skills service acting for the person publishing. The project folder only inside the workspace\'s folders.' },
+  'skills:syncLibrary': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-03: loads the organisation\'s Skills Library again after a change, from platform-api\'s skills service (runner only).' },
+  'skills:publishToLibrary': { host: 'web', status: 'available', kind: 'invoke', note: 'Publish to organisation (SAG-03): the web app sends the platform\'s publish route for the workspace, whose runner packs the skill (skills:exportBundle); the desktop app sends it with its own cloud sign-in.' },
   'skills:mcpDecide': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Approves an MCP server a skill brings, for every member.' },
   'skills:mcpChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
@@ -1208,8 +1213,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloudSpecs:setAddress': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
   'cloudSpecs:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
 
-  // cloudAccount (1): the cloud workspaces the desktop may open (HND-05).
+  // cloudAccount (4): the cloud workspaces the desktop may open (HND-05).
   'cloudAccount:listWorkspaces': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself.' },
+  'cloudAccount:signIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in.' },
+  'cloudAccount:addWorkspace': { host: 'none', status: 'available', kind: 'invoke', note: 'Adds a cloud workspace to the desktop app\'s own workspace list (HND-05); the web app lists the organisation\'s workspaces itself.' },
+  'cloudAccount:getGatewayToken': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s token for its connection to a cloud workspace (HND-05); the web app connects with its session.' },
 
   // workItems (8): Work items on the desktop (HND-03).
   'workItems:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },

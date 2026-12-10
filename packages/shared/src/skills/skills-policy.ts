@@ -61,6 +61,8 @@ export interface SkillsPolicy {
   allowSkillMcp?: boolean;
   /** The organisation's skills repositories (SKL-06); `[]` turns the feature off */
   skillsRepositories?: SkillsRepository[];
+  /** `false`: no skill of a Nexgile Cloud Skills Library is fetched or loaded (SAG-03) */
+  librarySkills?: boolean;
 }
 
 export const SKILLS_POLICY_KEYS = [
@@ -76,6 +78,7 @@ export const SKILLS_POLICY_KEYS = [
   'scanBeforeInstall',
   'allowSkillMcp',
   'skillsRepositories',
+  'librarySkills',
 ] as const satisfies ReadonlyArray<keyof SkillsPolicy>;
 
 /** How the managed setting holds it: the policy, or why it cannot be used */
@@ -131,7 +134,7 @@ export function parseSkillsPolicy(raw: unknown): { ok: true; policy: SkillsPolic
   const top = unknownKeys(value, SKILLS_POLICY_KEYS, '');
   if (top) problems.push(top);
 
-  const bool = (key: 'installFromUrl' | 'allowProjectSkills' | 'allowSkillShell' | 'allowSkillMcp') => {
+  const bool = (key: 'installFromUrl' | 'allowProjectSkills' | 'allowSkillShell' | 'allowSkillMcp' | 'librarySkills') => {
     if (value[key] === undefined) return;
     const parsed = boolOf(value[key]);
     if (parsed === undefined) problems.push(`${key}: expected a boolean`);
@@ -171,6 +174,7 @@ export function parseSkillsPolicy(raw: unknown): { ok: true; policy: SkillsPolic
   bool('allowProjectSkills');
   bool('allowSkillShell');
   bool('allowSkillMcp');
+  bool('librarySkills');
   names('forbiddenSkills');
   names('requiredSkills');
   if (value.scanBeforeInstall !== undefined) {
@@ -281,6 +285,8 @@ export interface SkillsPolicyDecision {
   isSourceAllowed(source: { githubOwner?: string; githubRepo?: string }): boolean;
   /** Whether an organisation skills repository may be contacted (SKL-06) */
   isGitUrlAllowed(url: string): boolean;
+  /** Whether a Skills Library of the signed-in cloud account is synced and loaded (SAG-03; on unless `false`) */
+  allowLibrarySkills: boolean;
   skillsRepositories?: SkillsRepository[];
 }
 
@@ -323,6 +329,7 @@ export function evaluateSkillsPolicy(state: SkillsPolicyState): SkillsPolicyDeci
       isRequired: () => false,
       isSourceAllowed: () => false,
       isGitUrlAllowed: () => false,
+      allowLibrarySkills: false,
     };
   }
   const policy: SkillsPolicy = state.kind === 'policy' ? state.policy : {};
@@ -361,6 +368,7 @@ export function evaluateSkillsPolicy(state: SkillsPolicyState): SkillsPolicyDeci
       return allowedSources.some(rule => 'gitUrl' in rule && gitUrlMatches(rule.gitUrl, shown))
         || (github !== undefined && isSourceAllowed(github));
     },
+    allowLibrarySkills: policy.librarySkills !== false,
     ...(policy.skillsRepositories ? { skillsRepositories: policy.skillsRepositories } : {}),
   };
 }

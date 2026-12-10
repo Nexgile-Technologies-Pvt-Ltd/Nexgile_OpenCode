@@ -1,8 +1,8 @@
 # Nexgile Cloud in the desktop app
 
-Nexgile Cloud is where your team's specs and work items live. The desktop app can sign in to it, show the
-work items assigned to you, and run one of them on your computer, as a thread of a local project or as a task
-of a spec's `tasks.md`. While it runs, the item's status moves on in the cloud by itself (In progress, then In
+Nexgile Cloud is where your team's specs, work items and cloud workspaces live. The desktop app can sign in to
+it, open a cloud workspace ([Cloud workspaces](#cloud-workspaces)), show the work items assigned to you, and run
+one of them on your computer, as a thread of a local project or as a task of a spec's `tasks.md`. While it runs, the item's status moves on in the cloud by itself (In progress, then In
 review), so the team sees where the work is without anyone updating it by hand.
 
 This is separate from the Nexgile account under **Settings → Account → Nexgile account**, which is used for
@@ -33,6 +33,50 @@ a second workspace, or signing in again after **Sign out**, completes without a 
 **Sign out** (This workspace row) revokes the workspace's sign-in at the server, deletes its credential, turns the
 `nexgile-specs` source off and deletes the changes still waiting to be sent (the outbox, below). **Sign out of
 Nexgile Cloud** signs the computer out, and every workspace with it.
+
+## Cloud workspaces
+
+A cloud workspace runs in Nexgile Cloud (its runner), the same workspace your team opens in the web app. The
+desktop app can open it next to the workspaces on your computer: its chats, threads, files and terminal are the
+cloud's, and what you send there shows in the web app too.
+
+1. Open the workspace menu, **Add Workspace…**, then **Open a cloud workspace**. The choice is there when the
+   Cloud address is set (see [Sign in](#sign-in)).
+2. If this computer is not signed in to Nexgile Cloud yet, click **Sign in to Nexgile Cloud** and allow the app in
+   your browser, as above. If you signed in before cloud workspaces came, the app asks you to sign in once more.
+3. Pick the organisation (when you are in more than one) and the workspace. The list shows the workspaces you
+   may open (owner, editor or viewer) with your role and the workspace's state. Click **Open**.
+
+The workspace joins your list with a **Cloud** badge in the workspace menu, and opens. **Settings → Account →
+Nexgile Cloud → Cloud workspaces** lists the same workspaces.
+
+What changes in a cloud workspace:
+
+- The agent runs in the cloud with the workspace's AI connections and policies; your computer's own AI
+  connections are not used.
+- Things that belong to this computer stay on it: the app's windows, settings, theme and shortcuts, the built-in
+  browser, sign-ins and work items. Things that need this computer's files are hidden: adding a local folder,
+  language servers, Run and Debug, editor extensions, Office add-ins and computer use.
+- The terminal is the cloud session's terminal (in the session's folder in the cloud), as in the web app.
+- Folder trust is the cloud workspace's: a repository's checkout is trusted by a workspace owner (at its current
+  commit), and **Settings → Permissions → Trusted folders** lists the cloud workspace's trusted checkouts, as in
+  the web app. Your computer's trusted folders do not apply there.
+- An agent that uses a browser uses the cloud workspace's own browser, not the app's browser pane.
+- A feature the cloud does not offer answers "Not available in a cloud workspace".
+
+| Banner | What it means |
+|---|---|
+| Connecting to the cloud workspace | Opening it through Nexgile Cloud. |
+| Starting your workspace | It was stopped and is starting; it opens by itself once ready. |
+| Workspace unavailable | It is stopped, deleted or turned off. Check it in Nexgile Cloud, then **Retry**. |
+| Too many connections | Nexgile Cloud asked the app to wait; it connects again shortly. |
+| Sign in to Nexgile Cloud again | The sign-in ended (it was revoked on Connected apps, or expired). Click **Sign in**. |
+| You no longer have access to this workspace | Your access was removed or your role changed. Ask its owner. |
+| Reconnecting to the cloud workspace | The connection dropped; chats pick up where they were once it is back. |
+
+The app connects with a short-lived token for that one purpose, asked for on every connection and renewed about a
+minute before it ends; the token is never written to disk or to the logs. Removing the workspace from your list
+(workspace menu, the bin icon) removes only this computer's entry: the workspace stays in Nexgile Cloud.
 
 ## The Work items view
 
@@ -140,8 +184,12 @@ Nothing from your code, diffs or chats is sent.
 `CONFIG_DIR` is `~/.nexgile-opencode` unless `NEXGILE_CONFIG_DIR` is set. Tokens are kept only in the app's
 encrypted credential store.
 
-The app's log has `[work-items]` and `[cloud-account]` lines with item keys, tool names and HTTP status codes,
-never tokens, briefs or comment text. **Help → Export Logs** adds the Work items counts (calls that changed items,
+A cloud workspace's entry has a folder of its own, `<CONFIG_DIR>/workspaces/<name>/.nexgile`, which keeps only
+this computer's view settings of it; its chats and files stay in the cloud.
+
+The app's log has `[work-items]` and `[cloud-account]` lines with item keys, tool names and HTTP status codes, and
+`[cloud-workspace]` lines for each connection of a cloud workspace (the address and when its token ends, or why
+there was none), never tokens, briefs or comment text. **Help → Export Logs** adds the Work items counts (calls that changed items,
 the outbox's size and sends, runs going) to `system-info.json`.
 
 ## Start over

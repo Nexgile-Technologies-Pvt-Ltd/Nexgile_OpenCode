@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { startFakeLlmServer, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { readCredentialKeyId } from '../secret-protector.ts'
+import { keyForms } from './helpers/key-forms.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
@@ -47,26 +48,6 @@ function walk(dir: string, out: string[] = []): string[] {
     else if (st.isFile()) out.push(path)
   }
   return out
-}
-
-/** The forms a key could be kept in: as written, base64 (both alphabets, three alignments), hex, UTF-16LE. */
-export function keyForms(key: string): Array<{ form: string; bytes: Buffer }> {
-  const forms: Array<{ form: string; bytes: Buffer }> = [
-    { form: 'as written', bytes: Buffer.from(key, 'utf8') },
-    { form: 'hex', bytes: Buffer.from(Buffer.from(key, 'utf8').toString('hex')) },
-    { form: 'UTF-16LE', bytes: Buffer.from(key, 'utf16le') },
-  ]
-  for (let shift = 0; shift < 3; shift++) {
-    const shifted = Buffer.concat([Buffer.alloc(shift, 0x20), Buffer.from(key, 'utf8')])
-    // The characters that depend only on the key's own bytes: drop the first group's leading ones and the tail
-    const skip = shift === 0 ? 0 : 4
-    for (const encoding of ['base64', 'base64url'] as const) {
-      const text = shifted.toString(encoding).replace(/=+$/, '')
-      const core = text.slice(skip, text.length - 4)
-      forms.push({ form: `${encoding} (+${shift})`, bytes: Buffer.from(core) })
-    }
-  }
-  return forms
 }
 
 /** Each file under `root` holding a form of `key`: `<path>: <form>`. A file gone since the listing is skipped. */

@@ -25,7 +25,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unzipSync, strFromU8 } from 'fflate'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
-import { expect } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import type { ArtifactConfig, ArtifactPlace, ArtifactType, ArtifactVersion } from '@nexgile/core/types'
 import { artifactPaths, createArtifact as writeArtifactRecord } from '@nexgile/shared/artifacts/store'
 import { messageText, type FakeLlmServer, type FakeResponder, type FakeToolCall, type RecordedRequest } from './fake-llm-server'
@@ -762,9 +762,28 @@ export async function setAppTheme(app: ElectronApplication, window: Page, theme:
 }
 
 /**
+ * Compares `target` with its Linux baseline `name` (next to the test, `-linux.png`). Windows and macOS draw text
+ * and edges differently, so their pictures are attached to the test instead, as artifacts-templates.e2e.ts does:
+ * a baseline per system could only be made on CI, and every visual change would leave those runs red until
+ * someone committed them (DSK-06, 10 Dec 2026). The rest of the test runs everywhere.
+ */
+export async function expectScreenshot(
+  target: Locator,
+  name: string,
+  options: { maxDiffPixelRatio?: number; mask?: Locator[]; caret?: 'hide' | 'initial' } = {},
+): Promise<void> {
+  const shot = { animations: 'disabled' as const, ...(options.caret ? { caret: options.caret } : {}), ...(options.mask ? { mask: options.mask } : {}) }
+  if (process.platform === 'linux') {
+    await expect(target).toHaveScreenshot(name, { ...shot, maxDiffPixelRatio: options.maxDiffPixelRatio ?? 0.01 })
+  } else {
+    await test.info().attach(name, { body: await target.screenshot(shot), contentType: 'image/png' })
+  }
+}
+
+/**
  * Compares `target` with its baselines in light and dark (`<name>-light.png`, `<name>-dark.png`
- * next to the test, per platform), and keeps copies in E2E_SCREENSHOT_DIR when set. The app is
- * left in light. Mask anything that changes from run to run (a date, a "1s ago").
+ * next to the test, on Linux: `expectScreenshot`), and keeps copies in E2E_SCREENSHOT_DIR when set.
+ * The app is left in light. Mask anything that changes from run to run (a date, a "1s ago").
  */
 export async function expectLightAndDark(
   app: ElectronApplication,
@@ -776,12 +795,7 @@ export async function expectLightAndDark(
   for (const theme of ['light', 'dark'] as const) {
     await setAppTheme(app, window, theme)
     if (options.settleMs) await window.waitForTimeout(options.settleMs)
-    await expect(target).toHaveScreenshot(`${name}-${theme}.png`, {
-      animations: 'disabled',
-      caret: 'hide',
-      maxDiffPixelRatio: options.maxDiffPixelRatio ?? 0.01,
-      ...(options.mask ? { mask: options.mask } : {}),
-    })
+    await expectScreenshot(target, `${name}-${theme}.png`, { caret: 'hide', maxDiffPixelRatio: options.maxDiffPixelRatio, mask: options.mask })
     const dir = process.env.E2E_SCREENSHOT_DIR
     if (dir) await window.screenshot({ path: join(dir, `${name}-${theme}.png`) })
   }

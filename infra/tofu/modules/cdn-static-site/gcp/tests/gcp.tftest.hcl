@@ -20,6 +20,7 @@ variables {
   env            = "staging"
   bucket         = "web-static"
   bucket_name    = "nexgile-staging-web-static"
+  origin         = { host = "nexgile-staging-web-static.storage.example.invalid" }
   host_name      = "app.staging.example.com"
   certificate_id = "projects/nexgile-staging/locations/global/certificates/nexgile-staging-cdn"
   headers_file   = "tests/fixtures/web/_headers.json"
@@ -319,6 +320,7 @@ run "the_frames_origin_serves_its_files_only" {
   variables {
     bucket         = "web-frames"
     bucket_name    = "nexgile-staging-web-frames"
+    origin         = { host = "nexgile-staging-web-frames.storage.example.invalid" }
     host_name      = "frames.staging.example-frames.com"
     headers_file   = "tests/fixtures/frames/_headers.json"
     api_origin_url = null

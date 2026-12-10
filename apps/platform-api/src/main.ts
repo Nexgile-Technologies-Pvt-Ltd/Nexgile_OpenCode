@@ -117,6 +117,7 @@ import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
@@ -586,6 +587,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeedbackAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createFeedbackAttachmentMetrics(metrics.registry) }))
     registerFeedbackExportParts()
     registerFeedbackDeletionStep()
+    // SAG-03: library changes reach running cloud workspaces (skills:syncLibrary); rejected versions go after 30 days
+    registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
     // SAG-09: Ask the agent chats go 24 hours after Delete chat and after SPECS_AGENT_CHAT_RETENTION_DAYS without use;
     // they are part of their owner's personal export only, and go with their owner's account (`agent_chat.person`)
     registerAgentChatJobs(registry, { retentionDays: config.specsAgent.chatRetentionDays })

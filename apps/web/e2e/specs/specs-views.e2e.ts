@@ -37,7 +37,7 @@ import { cpus } from 'node:os'
 import type { Locator, Page } from '@playwright/test'
 import type { WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { ConsoleGuard } from '../support/guards.ts'
+import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -48,7 +48,6 @@ const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
 /** For the one test with a real model; read from the environment, never printed. */
 const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY ?? ''
-const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED/
 
 const itemsPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.project(team.orgSlug, key)}/items${query}`
 const myWorkPath = (team: SpecsTeam) => `${specsPaths.home(team.orgSlug)}/my-work`

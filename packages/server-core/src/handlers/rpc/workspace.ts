@@ -126,7 +126,8 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
     }
     end()
 
-    return { workspaceId }
+    // HND-05: a cloud workspace's target, so the desktop's routed client connects to it (null for a local one)
+    return { workspaceId, cloud: workspace?.cloud ?? null }
   })
 
   // ============================================================

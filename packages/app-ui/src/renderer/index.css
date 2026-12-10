@@ -136,6 +136,19 @@ body {
   app-region: no-drag;
 }
 
+/* The connection banner (TransportConnectionBanner) is the desktop window's top row: its ends clear the macOS traffic
+   lights and the Windows caption buttons (HND-05). Compact keeps the TopBar above it, so it has no window controls. */
+.shell-banner {
+  padding-left: max(1rem, var(--banner-stoplight, 0px));
+  padding-right: calc(1rem + var(--banner-caption, 0px));
+}
+@media (max-width: 768px) {
+  .shell-banner {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
 [data-window-caption]::backdrop,
 body:has([data-file-preview]) [data-window-caption] {
   display: none;

@@ -101,6 +101,7 @@ import {
 import { DeliverablePreviewOverlay } from '@/components/deliverables/DeliverablePreviewOverlay'
 import { useLinkInterceptor, type FilePreviewState } from '@/hooks/useLinkInterceptor'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
+import { useActiveCloudWorkspace } from '@/hooks/useActiveCloudWorkspace'
 import { useStaleSessionRecovery } from '@/hooks/useStaleSessionRecovery'
 import { TransportConnectionBanner, shouldShowTransportConnectionBanner } from '@/components/app-shell/TransportConnectionBanner'
 import { FileLinkActionMenu } from '@/components/app-shell/FileLinkActionMenu'
@@ -348,9 +349,10 @@ export default function App() {
   // Initialize renderer perf tracking early (debug mode = running from source)
   // Uses useEffect with empty deps to run once on mount before any session switches
   useEffect(() => {
+    // A failed call (a web workspace page between two connections) leaves perf tracking off
     window.electronAPI.isDebugMode().then((isDebug) => {
       initRendererPerf(isDebug)
-    })
+    }, () => initRendererPerf(false))
   }, [])
 
   // App state: loading -> check auth -> onboarding or ready
@@ -1928,6 +1930,18 @@ export default function App() {
     })
   }, [])
 
+  // HND-05: a cloud workspace's connection has its own banner copy, and Sign in when the cloud sign-in ended
+  const activeCloudWorkspace = useActiveCloudWorkspace()
+  const handleCloudSignIn = useCallback(() => {
+    void (async () => {
+      const result = await window.electronAPI.signInToCloudAccount()
+      if (result.state === 'signed_in') await window.electronAPI.reconnectTransport()
+    })().catch((error) => {
+      const message = error instanceof Error ? error.message : 'Unknown error'
+      toast.error(t('toast.reconnectFailed'), { description: message })
+    })
+  }, [t])
+
   // Markdown Review (#25): comments and "Edit with agent" requests go to the focused chat,
   // or to a new chat when none is open.
   const focusedSessionId = useAtomValue(focusedSessionIdAtom)
@@ -2445,6 +2459,8 @@ export default function App() {
               <TransportConnectionBanner
                 state={connectionState}
                 onRetry={handleReconnectTransport}
+                cloud={activeCloudWorkspace != null}
+                onSignIn={handleCloudSignIn}
               />
             )}
             <div className="flex-1 min-h-0">

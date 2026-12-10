@@ -1530,6 +1530,8 @@ describe('BrowserPaneManager', () => {
       wc._emit('console-message', 2, 'deprecated API', 1, 'http://127.0.0.1:4780/app.js')
       wc._emit('console-message', 1, 'just info', 1, '')
       wc._emit('console-message', 2, '%cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold;', 1, '')
+      // As Electron gives it on Windows and macOS: the %c style applied
+      wc._emit('console-message', 2, 'Electron Security Warning (Insecure Content-Security-Policy) This renderer process has either no Content Security\n    Policy set or a policy with "unsafe-eval" enabled.', 1, 'node:electron/js2c/sandbox_bundle')
       request(wc, 'http://127.0.0.1:4780/missing.js', { statusCode: 404 })
       request(wc, 'http://127.0.0.1:4780/api/items?fail=1', { statusCode: 500 })
       request(wc, 'http://127.0.0.1:4780/ok.js', { statusCode: 200 })

@@ -8,6 +8,7 @@
  */
 
 import * as React from 'react'
+import { localTimeZone } from '@nexgile/shared/utils/time-zone'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useRegisterModal } from '@/context/ModalContext'
@@ -65,7 +66,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
   const [onceAt, setOnceAt] = React.useState(draft.runAt ? toLocalInputValue(draft.runAt) : defaultOnceValue())
   const [saving, setSaving] = React.useState(false)
   // Schedules made here run on this computer's clock
-  const timezone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
+  const timezone = React.useMemo(() => localTimeZone() ?? undefined, [])
   const runAt = repeat === 'once' ? fromLocalInputValue(onceAt) : null
 
   const canSave = prompt.trim().length > 0 && (repeat === 'once' ? !!runAt : cron.trim().split(/\s+/).length === 5) && !saving

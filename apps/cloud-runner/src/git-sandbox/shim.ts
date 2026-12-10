@@ -27,6 +27,9 @@ export const PLAN_TIMEOUT_MS = 30_000
  */
 export const SHIM_PROBE_FLAG = '--nexgile-shim-probe'
 
+/** What the shim says when the runner's Git sandbox folder is missing: no runner started here (another use of the image). */
+export const SHIM_NOT_RUNNING = "fatal: Git runs here only through the cloud runner's Git sandbox, which is not running (for another use of this image, start it without /opt/nexgile/git-sandbox/bin on PATH)"
+
 /** A shell word for `value`, single-quoted. */
 export function shellWord(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
@@ -40,7 +43,7 @@ export function shimScript(opts: { dir: string; runtime: string }): string {
     '# RUN-21: the cloud runner\'s own Git runs in bubblewrap (apps/cloud-runner/src/git-sandbox/shim.ts). Written at start.',
     `${SHIM_CWD_ENV}=$(pwd -P 2>/dev/null) || { echo "fatal: the working folder is gone" >&2; exit 128; }`,
     `export ${SHIM_CWD_ENV}`,
-    `cd ${shellWord(opts.dir)} || exit 128`,
+    `cd ${shellWord(opts.dir)} 2>/dev/null || { echo ${shellWord(SHIM_NOT_RUNNING)} >&2; exit 128; }`,
     `exec ${shellWord(opts.runtime)} --no-env-file --config=/dev/null ${shellWord(client)} "$@"`,
     '',
   ].join('\n')

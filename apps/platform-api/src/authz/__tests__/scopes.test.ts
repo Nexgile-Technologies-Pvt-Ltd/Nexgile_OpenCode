@@ -17,23 +17,29 @@ describe('scope registry', () => {
     expect(API_TOKEN_SCOPES.map((s) => s.scope as string).sort()).toEqual(Object.keys(SCOPES).sort())
   })
 
-  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions', () => {
+  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions; SAG-03 skills:read and skills:write', () => {
     expect(Object.keys(OAUTH_SCOPE_ACTIONS)).toEqual([...OAUTH_SCOPES])
-    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect'])
+    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'])
     for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS)) {
       expect(name).toMatch(SCOPE_NAME)
       if (name === 'workspaces:connect') continue
       expect(isScope(name)).toBe(true)
       expect([...actions] as string[]).toEqual([...SCOPES[name as keyof typeof SCOPES]])
-      for (const a of actions) expect([name, a, isAction(a), a.startsWith('specs.')]).toEqual([name, a, true, true])
+      const area = name.startsWith('skills:') ? 'skills.' : 'specs.'
+      for (const a of actions) expect([name, a, isAction(a), a.startsWith(area)]).toEqual([name, a, true, true])
     }
+    // SAG-03: review and the library's settings have no scope (sessions only)
+    expect(OAUTH_SCOPE_ACTIONS['skills:read']).toEqual(['skills.read'])
+    expect(OAUTH_SCOPE_ACTIONS['skills:write']).toEqual(['skills.publish', 'skills.install'])
+    expect(Object.values(SCOPES).flat()).not.toContain('skills.review')
     expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('specs.workItem.write')
   })
 
   test('workspaces:connect (HND-05) is an OAuth-only, first-party-only scope that lists and connects workspaces and nothing else', () => {
     expect(isOAuthScope('workspaces:connect')).toBe(true)
     expect(isScope('workspaces:connect')).toBe(false)
-    expect(FIRST_PARTY_ONLY_OAUTH_SCOPES).toEqual(['workspaces:connect'])
+    // SAG-03: the Skills Library's scopes are the first-party desktop's only, as workspaces:connect is
+    expect(FIRST_PARTY_ONLY_OAUTH_SCOPES).toEqual(['workspaces:connect', 'skills:read', 'skills:write'])
     expect(DEFAULT_OAUTH_SCOPES).toEqual(['specs:read', 'specs:write'])
     expect([...actionsOfScopes(['workspaces:connect'])]).toEqual(['workspace.list', 'workspace.connect'])
     expect(scopesCover(['workspaces:connect'], 'workspace.create')).toBe(false)

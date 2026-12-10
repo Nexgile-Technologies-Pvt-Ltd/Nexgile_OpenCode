@@ -1161,7 +1161,8 @@ export async function discoverOAuthMetadata(
 /**
  * Revokes an MCP source's refresh token at its authorization server (RFC 7009), so its whole token family stops
  * (HND-03: Sign out of Nexgile Cloud; `oauth:revoke` for any source). Best effort: answers false when the server
- * publishes no `revocation_endpoint` or could not be reached; a refusal from the server throws.
+ * publishes no `revocation_endpoint` or could not be reached; a refusal from the server throws. WEB-16: an API source
+ * that discovers its server from `baseUrl` passes that address as `mcpUrl`.
  */
 export async function revokeMcpOAuthToken(input: {
   mcpUrl: string;
@@ -1172,17 +1173,33 @@ export async function revokeMcpOAuthToken(input: {
 }): Promise<boolean> {
   const metadata = await discoverOAuthMetadata(input.mcpUrl);
   if (!metadata?.revocation_endpoint) return false;
-  const response = await (input.fetch ?? fetch)(metadata.revocation_endpoint, {
+  await revokeOAuthToken({ ...input, revocationUrl: metadata.revocation_endpoint });
+  return true;
+}
+
+/**
+ * One RFC 7009 revocation request to `revocationUrl` (`client_secret` sent in the body for a confidential client, as
+ * the generic token exchange does). Throws when the server refuses it or cannot be reached in time.
+ */
+export async function revokeOAuthToken(input: {
+  revocationUrl: string;
+  token: string;
+  clientId: string;
+  clientSecret?: string;
+  tokenTypeHint?: 'refresh_token' | 'access_token';
+  fetch?: typeof fetch;
+}): Promise<void> {
+  const response = await (input.fetch ?? fetch)(input.revocationUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       token: input.token,
       client_id: input.clientId,
+      ...(input.clientSecret ? { client_secret: input.clientSecret } : {}),
       ...(input.tokenTypeHint ? { token_type_hint: input.tokenTypeHint } : {}),
     }).toString(),
     signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS * 3),
   });
   if (!response.ok) throw new Error(`Revoking the token failed (HTTP ${response.status})`);
   await response.arrayBuffer().catch(() => undefined);
-  return true;
 }

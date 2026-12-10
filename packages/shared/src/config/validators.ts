@@ -500,6 +500,7 @@ const ApiOAuthConfigSchema = z.object({
   clientSecret: z.string().optional(),
   scopes: z.array(z.string()).optional(),
   audience: z.string().optional(),
+  revocationUrl: z.string().url().optional(),
   extraParams: z.record(z.string(), z.string()).optional(),
 });
 

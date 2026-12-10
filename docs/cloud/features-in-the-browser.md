@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (671 of the app's 885 client methods go to it). Another 66 are answered by the browser tab itself:
+run on the cloud runner (671 of the app's 892 client methods go to it). Another 67 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -59,7 +59,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (148 methods)
+## What is not in the browser (154 methods)
 
 The controls for these are not shown in the web app.
 
@@ -69,6 +69,8 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 
 | Area | Feature | Why | Comes with |
 |---|---|---|---|
+| app | `getActiveCloudWorkspace` | Whether the desktop window shows a cloud workspace. |  |
+| app | `onActiveCloudWorkspaceChanged` | Whether the desktop window shows a cloud workspace. |  |
 | app | `revealSessionPopup` | Session pop-up windows of the desktop app. |  |
 | app | `setDefaultZoomLevel` | The browser's own zoom applies to the page. |  |
 | background | `getBackgroundSettings` | Running in the background on the computer. |  |
@@ -198,7 +200,9 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | audit | `verifyAuditRecord` | The cloud's audit log is platform-api's. | PLT-10 |
 | auth | `logout` | The desktop app's "Reset": deleting a workspace is WEB-04's and signing out WEB-03's. |  |
 | auth | `showLogoutConfirmation` | The desktop app's "Reset" question. |  |
+| cloudAccount | `addCloudWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |  |
 | cloudAccount | `listCloudWorkspaces` | The desktop app's list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself. |  |
+| cloudAccount | `signInToCloudAccount` | The desktop app's own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in. |  |
 | cloudSpecs | `cancelCloudSpecsSignIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
 | cloudSpecs | `getCloudSpecsStatus` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
 | cloudSpecs | `onCloudSpecsChanged` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |  |
@@ -212,6 +216,8 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | output | `onOutputLogsAppended` | Not pushed in the cloud: a push reaches every member, and the output is the owner's. The Output panel lists again when opened (output:list). |  |
 | releaseNotes | `getLatestReleaseVersion` | The desktop app's release notes; the web app's changes are announced by OPS-09. |  |
 | releaseNotes | `getReleaseNotes` | The desktop app's release notes; the web app's changes are announced by OPS-09. |  |
+| skills | `getLibraryCatalog` | The desktop app's Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill's Skills Library page installs it for the person. |  |
+| skills | `setLibraryInstallForMe` | The desktop app's Install for me in Settings, Skills (SAG-03), with its own cloud sign-in; in the web app a skill's Skills Library page installs it for the person. |  |
 | workItems | `getWorkItem` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
 | workItems | `getWorkItemLocalTargets` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |
 | workItems | `listWorkItems` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |  |

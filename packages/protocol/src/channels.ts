@@ -434,6 +434,25 @@ export const RPC_CHANNELS = {
     ORG_ADD: 'skills:orgAdd',
     /** (id) → { ok: true } | { ok: false; error }: remove one of your own and its copy */
     ORG_REMOVE: 'skills:orgRemove',
+    /**
+     * (workspaceId, SkillPublishRequest) → SkillPublishResult: Publish to organisation (SAG-03): the skill folder as a
+     * tar, sent to the organisation's Skills Library with the computer's cloud account
+     */
+    PUBLISH_TO_LIBRARY: 'skills:publishToLibrary',
+    /** (orgId) → LibraryCatalogResult: the active skills of a Skills Library entry's organisation, for Install for me (SAG-03) */
+    LIBRARY_CATALOG: 'skills:libraryCatalog',
+    /**
+     * (orgId, skillId, installed) → LibraryInstallForMeResult: install a library skill for this person's desktop apps,
+     * or uninstall it, with the computer's cloud account; the library entries sync after it (SAG-03)
+     */
+    LIBRARY_INSTALL_FOR_ME: 'skills:libraryInstallForMe',
+    /**
+     * (workspaceId, SkillExportBundleRequest) → SkillExportedBundle: a cloud workspace's skill folder as the library's
+     * canonical tar, for platform-api's `skills` service publishing it (SAG-03; runner only, at most 10 MB of tar)
+     */
+    EXPORT_BUNDLE: 'skills:exportBundle',
+    /** () → { revision }: sync the organisation's Skills Library now, for platform-api's `skills` service (SAG-03; runner only) */
+    SYNC_LIBRARY: 'skills:syncLibrary',
     /** (workspaceId) → SkillMcpServerEntry[]: servers skills started in the workspace's sessions (MCP-11) */
     MCP_LIST: 'skills:mcpList',
     /** (SkillMcpDecision) → number: approve or decline a skill's server definition; returns the sessions it applied to */
@@ -1414,10 +1433,17 @@ export const RPC_CHANNELS = {
   },
   /**
    * The computer's Nexgile Cloud account beyond Specs (HND-05, #470): the cloud workspaces the signed-in person may
-   * open from the desktop. Local only: the account, its tokens and the `/api` calls stay on this computer.
+   * open from the desktop, and the gateway tokens of the connections to them. Local only: the account, its tokens and
+   * the `/api` calls stay on this computer.
    */
   cloudAccount: {
     LIST_WORKSPACES: 'cloudAccount:listWorkspaces',
+    /** The account's own sign-in at the address in force (the Open a cloud workspace step) */
+    SIGN_IN: 'cloudAccount:signIn',
+    /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
+    ADD_WORKSPACE: 'cloudAccount:addWorkspace',
+    /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */
+    GET_GATEWAY_TOKEN: 'cloudAccount:getGatewayToken',
   },
   /**
    * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's

@@ -5,8 +5,17 @@
  *
  * - The `docker` CLI is run with an argument array (`Bun.spawn(['docker', …])`, never a shell), as the repository
  *   does for `gh`. Names, labels and arguments hold ids only, never a value a person typed.
- * - Volume `nexgile-ws-<workspaceId>` mounted at `/data`. A Docker named volume has no size limit, so `sizeGiB` is not
- *   enforced here.
+ * - Volume `nexgile-ws-<workspaceId>` mounted at `/data`, `nosuid,nodev` as RUN-09's profile asks (`profile.json`'s
+ *   `volume.options`, which it leaves to the provider). `--mount type=volume` takes no mount flags, and a local volume
+ *   bound from a folder (`o=bind,nosuid,nodev`) comes up without them (the kernel ignores them on a bind), so the
+ *   workspace's volume is a local overlay volume with `nosuid,nodev` (`ensureWorkspaceVolume`). Its layers are three
+ *   plain volumes, `nexgile-layer-<workspaceId>-lower` (empty), `-upper` (the files) and `-work` (overlayfs's own), at the
+ *   daemon's paths (`docker volume inspect`'s Mountpoint), so they hold on Docker Desktop's VM too, and only the daemon
+ *   writes and removes them (the runner's files are uid 10001's, overlayfs's work folder is root's). Docker mounts the
+ *   overlay while a container uses it; the files stay in `-upper` across stop and wake, and `deleteVolume` removes all
+ *   four. A plain volume of that name (made before this, or by Docker itself for a missing name) is refused, never
+ *   mounted without the flags, and a daemon that cannot mount the overlay fails with `OVERLAY_MOUNT_FAILED`'s message.
+ *   No volume here has a size limit, so `sizeGiB` is not enforced (staging's provider sizes it).
  * - Container `nexgile-runner-<runnerInstanceId>` (the provider ref) on `RUNNER_DOCKER_NETWORK`, created when missing.
  * - Limits `--cpus`, `--memory`, `--memory-swap` (equal to `--memory`) and `--pids-limit` always come from the resource
  *   class. `security.dockerArgs` may not set them, nor the name, network, ports or privileges.
@@ -22,6 +31,11 @@
  *   `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` and a read-only bind mount of that public certificate, and the
  *   fake's `host:port`s join `NEXGILE_EGRESS_ALLOWED_DOMAINS` (`withDevGithubEgress`, also in the gateway's copy).
  *   When the file is missing, `runner_dev_gh_ca_missing` is logged once and none of these is added.
+ * - Fake GitLab over HTTPS (RUN-19, `cloud:dev --gitlab=fake`): in development only, when
+ *   `RUNNER_DOCKER_DEV_GITLAB_CA_FILE` exists, the runner gets a read-only bind mount of that public certificate,
+ *   `NEXGILE_DEV_GITLAB_HOST` and `NEXGILE_DEV_GITLAB_CA_FILE` (its Git trusts the certificate for that address only)
+ *   and `NODE_EXTRA_CA_CERTS` (its GitLab calls). The connection's host reaches the egress list through
+ *   `reachableFromRunner` (env.ts). A missing file is normal (no `--gitlab=fake`) and adds nothing.
  * - Bootstrap token: written to `<RUNNER_DOCKER_BOOTSTRAP_DIR>/<runnerInstanceId>/runner-credential` (parent 0700,
  *   folder 0755, file 0644), bind-mounted read-only at `/run/nexgile-bootstrap`, named by
  *   `NEXGILE_RUNNER_CREDENTIAL_FILE`. The folder is removed at `onRunning`, `stop`, `delete` and `wake`. The token is
@@ -51,6 +65,9 @@ export const BOOTSTRAP_FILE_NAME = 'runner-credential'
 export const CREDENTIAL_FILE = `${BOOTSTRAP_MOUNT}/${BOOTSTRAP_FILE_NAME}`
 export const DEV_GH_HOST = 'host.docker.internal:4112'
 export const DEV_GH_CA_TARGET = '/etc/nexgile-dev/fake-github-ca.pem'
+/** RUN-19: OPS-01's fake GitLab (`NEXGILE_DEV_GITLAB_PORT`, 4111) as a runner container reaches it. */
+export const DEV_GITLAB_HOST = 'host.docker.internal:4111'
+export const DEV_GITLAB_CA_TARGET = '/etc/nexgile-dev/fake-gitlab-ca.pem'
 /** RUN-02's tmpfs mounts, used when `security.profile` is `none`. */
 export const RUNNER_TMPFS: readonly string[] = Object.freeze(['/tmp:rw,nosuid,nodev,size=1g', '/run/nexgile:rw,nosuid,nodev,noexec,size=1m,uid=10001,gid=10001'])
 export const CONTAINER_PREFIX = 'nexgile-runner-'
@@ -58,6 +75,12 @@ export const CONTAINER_PREFIX = 'nexgile-runner-'
 export const EGRESS_PREFIX = 'nexgile-egress-'
 export const EGRESS_LABEL = 'nexgile.egress.workspace'
 export const VOLUME_PREFIX = 'nexgile-ws-'
+/** The plain volumes a workspace volume's overlay is made of: `nexgile-layer-<workspaceId>-<layer>`. */
+export const LAYER_PREFIX = 'nexgile-layer-'
+export const VOLUME_LAYERS = Object.freeze(['lower', 'upper', 'work'] as const)
+export type VolumeLayer = (typeof VOLUME_LAYERS)[number]
+/** `profile.json`'s `volume.options` besides `rw`: the flags the workspace volume is mounted with. */
+export const VOLUME_MOUNT_FLAGS: readonly string[] = Object.freeze(['nosuid', 'nodev'])
 
 /** Ids are UUIDs; anything else never reaches a `docker` argument or a path. */
 const ID = /^[0-9a-fA-F][0-9a-fA-F-]{0,63}$/
@@ -75,6 +98,20 @@ const APPARMOR_FAILED = /apparmor failed to apply profile|unable to apply apparm
 export const APPARMOR_NOT_LOADED =
   "the host has AppArmor and RUN-09's runner profile is not loaded, so the runner cannot start: run `sudo infra/runner/security/load-apparmor.sh` once (it lasts until the next reboot)"
 
+/** Docker's error when it cannot mount a volume of the local driver with options (here: the workspace's overlay). */
+const VOLUME_MOUNT_FAILED = /error while mounting volume|failed to mount local volume/i
+/** The error detail in its place, followed by Docker's own line. */
+export const OVERLAY_MOUNT_FAILED =
+  "Docker could not mount the workspace volume, an overlay volume with nosuid,nodev as RUN-09's profile asks: the Docker provider needs a Linux daemon (Docker Engine, or Docker Desktop's VM) whose data folder supports overlayfs, and the workspace's three nexgile-layer- volumes"
+
+/** A refused plain volume: what to do, since the provider never mounts it without `nosuid,nodev`. */
+export function plainVolumeMessage(name: string): string {
+  return `${name} is a plain Docker volume (made before the provider mounted /data nosuid,nodev, or by Docker for a missing name), and the provider does not mount /data without those flags: copy out what you need, remove it (docker volume rm ${name}) and start the workspace again, which makes a new one`
+}
+
+/** overlayfs takes its folders in one option, separated by `,` and `:`: a daemon path with either (or a space) cannot be a layer. */
+const LAYER_PATH = /^\/[^,:\s]{1,4095}$/
+
 /** Flags `security.dockerArgs` may not carry: the provider owns limits, name, network, ports, mounts of /data and privileges. */
 const RESERVED_FLAGS = ['--cpus', '--memory', '-m', '--memory-swap', '--pids-limit', '--name', '--network', '--net', '--network-alias', '-p', '--publish', '-P', '--publish-all', '--privileged', '--pull', '--rm', '--restart']
 
@@ -84,6 +121,10 @@ export function containerName(runnerInstanceId: string): string {
 
 export function volumeName(workspaceId: string): string {
   return `${VOLUME_PREFIX}${workspaceId}`
+}
+
+export function layerVolumeName(workspaceId: string, layer: VolumeLayer): string {
+  return `${LAYER_PREFIX}${workspaceId}-${layer}`
 }
 
 /** The runner instance id of a container ref, or null for a ref this provider did not name. */
@@ -196,6 +237,26 @@ function classify(stderr: string): DockerErrorKind {
   return 'other'
 }
 
+/**
+ * Runs docker through `exec`; a non-zero exit throws `DockerError` unless its kind is in `ok`. The error's detail is
+ * Docker's first line, or what to do in its place for the AppArmor profile and the workspace volume's overlay.
+ */
+export async function dockerCall(
+  exec: DockerExec,
+  args: readonly string[],
+  opts: { ok?: readonly DockerErrorKind[]; timeoutMs?: number } = {},
+): Promise<{ stdout: string; kind: DockerErrorKind | null }> {
+  const r = await exec(args, opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {})
+  if (r.code === 0) return { stdout: r.stdout, kind: null }
+  const kind = classify(r.stderr)
+  if (opts.ok?.includes(kind)) return { stdout: r.stdout, kind }
+  const line = (r.stderr.trim().split('\n').find((l) => l.trim()) ?? 'no output').trim()
+  let detail = line.slice(0, 300)
+  if (APPARMOR_FAILED.test(r.stderr)) detail = APPARMOR_NOT_LOADED
+  else if (VOLUME_MOUNT_FAILED.test(r.stderr) && r.stderr.includes(VOLUME_PREFIX)) detail = `${OVERLAY_MOUNT_FAILED}. Docker said: ${line.length > 300 ? `…${line.slice(-300)}` : line}`
+  throw new DockerError(commandName(args), r.code, kind, detail)
+}
+
 /** `docker container create` → `container create`; only the subcommand words, never an argument value. */
 function commandName(args: readonly string[]): string {
   const words: string[] = []
@@ -216,6 +277,8 @@ export interface DockerCreateInputs {
   bootstrapFolder: string
   /** The fake GitHub's certificate on the host, when the development variables apply (absolute). */
   devGhCaFile: string | null
+  /** RUN-19: the fake GitLab's certificate on the host, when the development variables apply (absolute). */
+  devGitLabCaFile?: string | null
   /** `process.platform` of the host; Linux gets `--add-host=host.docker.internal:host-gateway`. */
   hostPlatform: NodeJS.Platform
   /** The egress gateway's proxy variables (RUN-09). */
@@ -247,11 +310,17 @@ export function withDevGithubEgress(env: Readonly<Record<string, string>>): Reco
 }
 
 /** The environment a runner container gets: the spec's, the credential file, the development and egress variables. */
-export function containerEnv(spec: RunnerSpec, inputs: Pick<DockerCreateInputs, 'devGhCaFile' | 'extraEnv'>): Record<string, string> {
+export function containerEnv(spec: RunnerSpec, inputs: Pick<DockerCreateInputs, 'devGhCaFile' | 'devGitLabCaFile' | 'extraEnv'>): Record<string, string> {
   const env: Record<string, string> = { ...(inputs.devGhCaFile ? withDevGithubEgress(spec.env) : spec.env), NEXGILE_RUNNER_CREDENTIAL_FILE: CREDENTIAL_FILE }
   if (inputs.devGhCaFile) {
     env.NEXGILE_DEV_GH_HOST = DEV_GH_HOST
     env.NEXGILE_DEV_GH_CA_FILE = DEV_GH_CA_TARGET
+  }
+  if (inputs.devGitLabCaFile) {
+    env.NEXGILE_DEV_GITLAB_HOST = DEV_GITLAB_HOST
+    env.NEXGILE_DEV_GITLAB_CA_FILE = DEV_GITLAB_CA_TARGET
+    // Node and Bun read it at start, in addition to their own roots
+    env.NODE_EXTRA_CA_CERTS = DEV_GITLAB_CA_TARGET
   }
   for (const [k, v] of Object.entries(inputs.extraEnv ?? {})) env[k] = v
   return env
@@ -304,6 +373,7 @@ export function dockerCreateArgs(spec: RunnerSpec, inputs: DockerCreateInputs): 
   args.push('--mount', `type=volume,source=${volumeName(spec.workspaceId)},target=${spec.volume.mountPath}`)
   args.push('--mount', `type=bind,source=${inputs.bootstrapFolder},target=${BOOTSTRAP_MOUNT},readonly`)
   if (inputs.devGhCaFile) args.push('--mount', `type=bind,source=${inputs.devGhCaFile},target=${DEV_GH_CA_TARGET},readonly`)
+  if (inputs.devGitLabCaFile) args.push('--mount', `type=bind,source=${inputs.devGitLabCaFile},target=${DEV_GITLAB_CA_TARGET},readonly`)
   if (spec.security.profile === 'none') for (const t of RUNNER_TMPFS) args.push('--tmpfs', t)
   else args.push(...spec.security.dockerArgs)
   if (!inputs.viaEgress) args.push('-p', `127.0.0.1::${RPC_PORT}`, '-p', `127.0.0.1::${HEALTH_PORT}`)
@@ -316,6 +386,77 @@ export function dockerCreateArgs(spec: RunnerSpec, inputs: DockerCreateInputs): 
   }
   args.push(spec.image)
   return args
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The workspace volume: an overlay with nosuid,nodev over three plain volumes (see the header).
+
+/** True when `{{json .Options}}` of a volume is the workspace overlay: three layers and every `VOLUME_MOUNT_FLAGS`. */
+export function isWorkspaceOverlay(optionsJson: string): boolean {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(optionsJson)
+  } catch {
+    return false
+  }
+  if (!parsed || typeof parsed !== 'object') return false
+  const { type, device, o } = parsed as Record<string, unknown>
+  if (type !== 'overlay' || device !== 'overlay' || typeof o !== 'string') return false
+  const items = o.split(',')
+  return VOLUME_MOUNT_FLAGS.every((f) => items.includes(f)) && ['lowerdir=', 'upperdir=', 'workdir='].every((k) => items.some((i) => i.startsWith(k)))
+}
+
+/** The workspace id of `nexgile-ws-<id>`, or null. */
+function workspaceOfVolume(volumeRef: string): string | null {
+  if (!volumeRef.startsWith(VOLUME_PREFIX)) return null
+  const id = volumeRef.slice(VOLUME_PREFIX.length)
+  return ID.test(id) ? id : null
+}
+
+/**
+ * Makes the workspace's volume when it is missing (its three layers, then the overlay on their paths), or checks the
+ * one there is: a plain volume of that name is refused. Idempotent and safe to run twice at once (Docker answers an
+ * existing name with that volume); the overlay's options are read back, so a plain volume made at the same moment is
+ * refused too. Also used by the snapshot restore (`labels`: `nexgile.restored-from`).
+ */
+export async function ensureWorkspaceVolume(
+  exec: DockerExec,
+  o: { orgId: string; workspaceId: string; labels?: Record<string, string> },
+): Promise<{ volumeRef: string }> {
+  if (!ID.test(o.workspaceId)) throw new TypeError('docker provider: workspaceId is not an id')
+  if (!ID.test(o.orgId)) throw new TypeError('docker provider: orgId is not an id')
+  const extra = Object.entries(o.labels ?? {})
+  for (const [k, v] of extra) if (!LABEL_KEY.test(k) || !REF.test(v)) throw new TypeError(`docker provider: label ${JSON.stringify(k)} holds something other than an id`)
+  const name = volumeName(o.workspaceId)
+  const options = (): Promise<{ stdout: string; kind: DockerErrorKind | null }> => dockerCall(exec, ['volume', 'inspect', '--format', '{{json .Options}}', name], { ok: ['not_found'] })
+  const refusePlain = (r: { stdout: string; kind: DockerErrorKind | null }): void => {
+    if (r.kind === null && !isWorkspaceOverlay(r.stdout.trim())) throw new DockerError('volume inspect', 0, 'other', plainVolumeMessage(name))
+  }
+  const found = await options()
+  refusePlain(found)
+  if (found.kind === null) return { volumeRef: name }
+  const labels = ['--label', 'nexgile.managed=1', '--label', `nexgile.org=${o.orgId}`, '--label', `nexgile.workspace=${o.workspaceId}`, ...extra.flatMap(([k, v]) => ['--label', `${k}=${v}`])]
+  const layers = VOLUME_LAYERS.map((layer) => layerVolumeName(o.workspaceId, layer))
+  for (const [i, layer] of layers.entries()) await dockerCall(exec, ['volume', 'create', ...labels, '--label', `nexgile.volume-layer=${VOLUME_LAYERS[i]}`, layer])
+  const paths = (await dockerCall(exec, ['volume', 'inspect', '--format', '{{.Mountpoint}}', ...layers])).stdout.trim().split('\n').map((l) => l.trim())
+  if (paths.length !== layers.length || !paths.every((p) => LAYER_PATH.test(p))) {
+    throw new DockerError('volume inspect', 0, 'other', `the daemon keeps volumes where overlayfs cannot name them (an absolute path without a comma, colon or space): ${paths.join(' ').slice(0, 200)}`)
+  }
+  const [lower, upper, work] = paths as [string, string, string]
+  await dockerCall(exec, ['volume', 'create', '--driver', 'local', '--opt', 'type=overlay', '--opt', 'device=overlay', '--opt', `o=lowerdir=${lower},upperdir=${upper},workdir=${work},${VOLUME_MOUNT_FLAGS.join(',')}`, ...labels, name])
+  const made = await options()
+  if (made.kind !== null) throw new DockerError('volume inspect', 1, 'not_found', `${name} was removed while it was made`)
+  refusePlain(made)
+  return { volumeRef: name }
+}
+
+/** Removes the workspace's volume, then its layers (a volume in use throws before any layer is touched). */
+export async function removeWorkspaceVolume(exec: DockerExec, volumeRef: string): Promise<void> {
+  if (!REF.test(volumeRef)) return
+  await dockerCall(exec, ['volume', 'rm', volumeRef], { ok: ['not_found'] })
+  const workspaceId = workspaceOfVolume(volumeRef)
+  if (!workspaceId) return
+  for (const layer of VOLUME_LAYERS) await dockerCall(exec, ['volume', 'rm', layerVolumeName(workspaceId, layer)], { ok: ['not_found'] })
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -399,6 +540,8 @@ export interface DockerRunnerProviderOptions {
   bootstrapDir: string
   /** RUNNER_DOCKER_DEV_GH_CA_FILE, absolute. */
   devGhCaFile: string
+  /** RUN-19: RUNNER_DOCKER_DEV_GITLAB_CA_FILE, absolute (none: no fake GitLab certificate is mounted). */
+  devGitLabCaFile?: string
   /**
    * What every runner spec gets (`runnerSecurity`): RUN-09's profile from `loadDockerRunnerSecurity`, which
    * `providerFor` always passes. Default `{ profile: 'none' }`, which only the stub image works under (tests).
@@ -427,6 +570,7 @@ export class DockerRunnerProvider implements RunnerProvider {
     for (const [name, p] of [
       ['RUNNER_DOCKER_BOOTSTRAP_DIR', o.bootstrapDir],
       ['RUNNER_DOCKER_DEV_GH_CA_FILE', o.devGhCaFile],
+      ['RUNNER_DOCKER_DEV_GITLAB_CA_FILE', o.devGitLabCaFile ?? '/'],
     ] as const) {
       if (!isAbsolute(p) || p.includes(',')) throw new TypeError(`docker provider: ${name} must be an absolute path without a comma`)
     }
@@ -442,13 +586,8 @@ export class DockerRunnerProvider implements RunnerProvider {
   }
 
   /** Runs docker; a non-zero exit throws `DockerError` unless its kind is in `ok`. */
-  private async run(args: readonly string[], opts: { ok?: readonly DockerErrorKind[]; timeoutMs?: number } = {}): Promise<{ stdout: string; kind: DockerErrorKind | null }> {
-    const r = await this.exec(args, opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {})
-    if (r.code === 0) return { stdout: r.stdout, kind: null }
-    const kind = classify(r.stderr)
-    if (opts.ok?.includes(kind)) return { stdout: r.stdout, kind }
-    const detail = APPARMOR_FAILED.test(r.stderr) ? APPARMOR_NOT_LOADED : (r.stderr.trim().split('\n').find((l) => l.trim()) ?? 'no output').trim().slice(0, 300)
-    throw new DockerError(commandName(args), r.code, kind, detail)
+  private run(args: readonly string[], opts: { ok?: readonly DockerErrorKind[]; timeoutMs?: number } = {}): Promise<{ stdout: string; kind: DockerErrorKind | null }> {
+    return dockerCall(this.exec, args, opts)
   }
 
   private ensureNetwork(): Promise<void> {
@@ -474,6 +613,12 @@ export class DockerRunnerProvider implements RunnerProvider {
       })
     }
     return null
+  }
+
+  /** RUN-19: the fake GitLab's certificate when the development variables apply and it exists, else null. */
+  private devGitLabCa(): string | null {
+    if (this.o.env !== 'development' || !this.o.devGitLabCaFile) return null
+    return existsSync(this.o.devGitLabCaFile) ? this.o.devGitLabCaFile : null
   }
 
   private bootstrapFolder(runnerInstanceId: string): string {
@@ -506,13 +651,13 @@ export class DockerRunnerProvider implements RunnerProvider {
 
   async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
     checkSpec(spec)
-    const name = volumeName(spec.workspaceId)
-    await this.run(['volume', 'create', '--label', 'nexgile.managed=1', '--label', `nexgile.org=${spec.orgId}`, '--label', `nexgile.workspace=${spec.workspaceId}`, name])
-    return { volumeRef: name }
+    return ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId })
   }
 
   async create(spec: RunnerSpec): Promise<{ providerRef: string }> {
     checkSpec(spec)
+    // First: Docker would make a missing volume plain, and a plain one is never mounted (wake comes here too).
+    await ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId })
     const name = containerName(spec.runnerInstanceId)
     let network = this.o.network
     let extraEnv: Record<string, string> = {}
@@ -533,7 +678,7 @@ export class DockerRunnerProvider implements RunnerProvider {
     } else {
       await this.ensureNetwork()
     }
-    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile, hostPlatform: this.hostPlatform, extraEnv, viaEgress: egress !== null })
+    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile, devGitLabCaFile: this.devGitLabCa(), hostPlatform: this.hostPlatform, extraEnv, viaEgress: egress !== null })
     try {
       await this.run(args, { ok: ['conflict'] })
     } catch (err) {
@@ -594,8 +739,7 @@ export class DockerRunnerProvider implements RunnerProvider {
   }
 
   async deleteVolume(volumeRef: string): Promise<void> {
-    if (!REF.test(volumeRef)) return
-    await this.run(['volume', 'rm', volumeRef], { ok: ['not_found'] })
+    await removeWorkspaceVolume(this.exec, volumeRef)
   }
 
   async status(providerRef: string): Promise<RunnerStatus> {

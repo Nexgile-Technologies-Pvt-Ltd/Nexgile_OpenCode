@@ -3,8 +3,11 @@ import { homedir, hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { openSettingsPage } from './support/settings-dialog'
 import { enterWithoutConnection } from './support/setup'
 import { startFakeSentryServer, type FakeSentryServer } from './support/fake-sentry-server'
+import { setUpFakeModel } from './support/chat'
+import { startFakeLlmServer } from './support/fake-llm-server'
 
 // Issue #8: crash reports go to Nexgile's Sentry DSN and only after the user opts in.
 
@@ -96,6 +99,56 @@ test('the Privacy section in Settings shows and changes the crash report choice'
   await expect.poll(() => savedConsent(profile.configDir)).toBe('granted')
   await toggle.click()
   await expect.poll(() => savedConsent(profile.configDir)).toBe('denied')
+})
+
+/** The release-health session updates the envelopes carry: `{ sid, status, errors }` (DSK-16). */
+function sessionUpdates(envelopes: string[]): Array<{ sid: string; status: string; errors: number }> {
+  return envelopes.flatMap(envelope => {
+    const lines = envelope.split('\n')
+    return lines.flatMap((line, i) => {
+      try {
+        if (JSON.parse(line)?.type !== 'session') return []
+        const session = JSON.parse(lines[i + 1] ?? '')
+        return [{ sid: session.sid, status: session.status, errors: session.errors }]
+      } catch {
+        return []
+      }
+    })
+  })
+}
+
+test('a quit ends the release-health session as exited, so the next start reports no abnormal session (DSK-16)', async ({ launch }) => {
+  test.setTimeout(180_000)
+  const env = { NEXGILE_SENTRY_DSN: sentry.dsn }
+  // The app's before-quit cleans up and calls app.exit(), which skips the will-quit where Sentry ends the session
+  const quit = async (app: Awaited<ReturnType<typeof launch>>) => {
+    const closed = new Promise<void>(resolve => app.app.once('close', () => resolve()))
+    await app.app.evaluate(({ app }) => { setTimeout(() => app.quit(), 100) })
+    await closed
+  }
+  const first = await launch({ env })
+  await enterWithoutConnection(first.window)
+  await first.window.getByTestId('crash-reporting-consent').getByRole('button', { name: 'Send crash reports' }).click()
+  await first.window.waitForTimeout(2_000)
+  await quit(first)
+  await expect.poll(() => sessionUpdates(sentry.envelopes).length, { timeout: 30_000 }).toBeGreaterThan(0)
+  const [ended] = sessionUpdates(sentry.envelopes)
+  expect(ended).toMatchObject({ status: 'exited', errors: 0 })
+
+  const second = await launch({ env })
+  await expect(second.window.getByRole('button', { name: /^New/ }).first()).toBeVisible()
+  // Settings > App, as the launch rehearsal opens it: it asks for Crafty's status
+  await openSettingsPage(second.window, 'App')
+  await second.window.waitForTimeout(3_000)
+  await quit(second)
+  await expect.poll(() => sessionUpdates(sentry.envelopes).length, { timeout: 30_000 }).toBeGreaterThan(1)
+  const updates = sessionUpdates(sentry.envelopes)
+  // The first run's session is never sent again as abnormal; each run ends exited
+  expect(updates.filter(u => u.sid === ended!.sid).map(u => u.status)).toEqual(['exited'])
+  expect(updates.map(u => u.status)).toEqual(['exited', 'exited'])
+  // A start with crash reports on reports no error: on Linux and Windows, Settings > App once asked for Crafty's
+  // status, whose IPC only macOS registers, and the session counted that as an error (DSK-16's rehearsal)
+  expect(updates.map(u => u.errors)).toEqual([0, 0])
 })
 
 test('a build without a DSN never asks and cannot send', async ({ launch }) => {
@@ -251,6 +304,32 @@ test.describe('the capture endpoint (DSK-08)', () => {
     await throwRendererError(app.window, 'e2e-renderer-after-off')
     await app.window.waitForTimeout(20_000)
     expect(capture.envelopes.slice(before)).toEqual([])
+  })
+
+  test('a custom endpoint set up after start is tagged model custom on the next report, without a restart', async ({ launch, profile }) => {
+    test.setTimeout(180_000)
+    const llm = await startFakeLlmServer({ reply: 'Done.' })
+    try {
+      const app = await launch({ env: { NEXGILE_SENTRY_DSN: capture.dsn } })
+      // The question opens as onboarding ends, over its last screen
+      await app.window.addLocatorHandler(app.window.getByTestId('crash-reporting-consent'), async consent => {
+        await consent.getByRole('button', { name: 'Send crash reports' }).click()
+      }, { times: 1 })
+      // The tags were set at start, with no connection; onboarding adds a custom endpoint
+      await setUpFakeModel(app.window, llm, 'acme-finance-gpt-prod')
+      await expect.poll(() => savedConsent(profile.configDir)).toBe('granted')
+
+      await app.app.evaluate(() => { setTimeout(() => { void Promise.reject(new Error('e2e-tags-main')) }, 0) })
+      await throwRendererError(app.window, 'e2e-tags-renderer')
+      for (const marker of ['e2e-tags-main', 'e2e-tags-renderer']) {
+        await expect.poll(() => eventsIn(marker).length, { timeout: 60_000 }).toBeGreaterThan(0)
+        const [event] = eventsIn(marker)
+        expect({ marker, tags: event!.tags }).toMatchObject({ marker, tags: { model: 'custom', hasCustomEndpoint: 'true', providerType: expect.not.stringMatching(/^unknown$/) } })
+        expect({ marker, named: capture.envelopes.filter(envelope => envelope.includes(marker)).some(envelope => envelope.includes('acme-finance')) }).toEqual({ marker, named: false })
+      }
+    } finally {
+      await llm.close()
+    }
   })
 
   /**

@@ -270,6 +270,14 @@ jobs:
       - name: Load the AppArmor profile
         run: sudo infra/runner/security/load-apparmor.sh --require
 
+      # Check 2's provider half on this daemon: the Docker provider's workspace volume is an overlay mounted
+      # nosuid,nodev, kept across stop and wake, removed with its layers, and a plain one is refused.
+      - name: The Docker provider's workspace volume
+        run: bun test apps/platform-api/src/modules/runners/providers/docker-volume.test.ts
+        env:
+          DOCKER_VOLUME_TEST_IMAGE: ${{ env.RUNNER_IMAGE }}
+          DOCKER_VOLUME_TEST_REQUIRED: "1"
+
       # cloud:dev writes the rest of infra/.env.local (with its generated secrets) around this line
       - name: The stack's runners leave by the suite's network
         run: printf 'RUNNER_DOCKER_NETWORK=nexgile-breakout-stack\n' > infra/.env.local

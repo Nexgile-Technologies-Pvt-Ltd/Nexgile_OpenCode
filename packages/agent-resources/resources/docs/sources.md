@@ -590,6 +590,7 @@ The `oauth` block fields (only needed for explicit config):
 - `scopes` (optional): Requested OAuth scopes
 - `audience` (optional): Auth0-style audience parameter
 - `resource` (optional): RFC 8707 resource indicator for servers that issue audience-scoped tokens; sent on the authorization, token and refresh requests
+- `revocationUrl` (optional): RFC 7009 revocation endpoint. Signing the source out revokes its refresh token there, so the provider ends the grant too. A source without an `oauth` block finds it in the metadata it discovers from `baseUrl`
 - `extraParams` (optional): Additional query params for the authorization URL (e.g. `{"access_type": "offline"}`)
 
 To trigger OAuth authentication, use `source_oauth_trigger` (the same tool used for MCP OAuth):

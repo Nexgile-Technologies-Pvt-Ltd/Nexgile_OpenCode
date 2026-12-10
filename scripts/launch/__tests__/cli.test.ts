@@ -146,4 +146,33 @@ describe('formatReport', () => {
     expect(text).toContain('P01   (pass)     Metering and billing live, a test charge and refund [PLT-11, PLT-16]')
     expect(text).toContain('22 rows required at open-beta: 21 pass, 0 fail, 0 unknown, 1 missing a sign-off. The gate is closed.')
   })
+
+  test('a row that does not pass names what waits for #580; a passing row and a row with nothing there do not', async () => {
+    const world = passingWorld()
+    world.files['docs/launch/cloud.md'] = world.files['docs/launch/cloud.md']!.replace('- [x] G19 Beta support mailbox', '- [ ] G19 Beta support mailbox')
+    world.files['docs/security/pentest.md'] = world.files['docs/security/pentest.md']!.replace('| Open after the retest | 0 | 0 |', '| Open after the retest | 0 | 1 |')
+    const { report } = await runWorld(world, { product: 'cloud', stage: 'closed-beta' })
+    const rows = Object.fromEntries(report.rows.map((r) => [r.id, r]))
+    expect(rows.G08!.outcome).toBe('fail')
+    expect(rows.G08!.deferred).toEqual([{ section: 'E', what: 'the pen-test firm and contract' }])
+    expect(rows.G19!.deferred).toEqual([{ section: 'E', what: 'the beta support mailbox and someone outside the team' }])
+    // a passing row carries none, even where its check names items on #580
+    expect(rows.G16!.outcome).toBe('pass')
+    expect(rows.G16!.deferred).toBeUndefined()
+    const text = formatReport(report)
+    expect(text).toContain('      waits for #580: E, the pen-test firm and contract')
+    expect(text).toContain('Of the 2 required rows that do not pass, 2 name parts that wait for #580 (Aryan\'s owner-only items).')
+    expect(text.split('\n').filter((l) => l.includes('waits for #580'))).toHaveLength(2)
+  })
+
+  test('a failing row with nothing on #580 is listed as waiting for nothing there', async () => {
+    const world = passingWorld()
+    world.files['docs/security/pentest.md'] = world.files['docs/security/pentest.md']!.replace('| Open after the retest | 0 | 0 |', '| Open after the retest | 0 | 1 |')
+    world.files['docs/launch/cloud.md'] = world.files['docs/launch/cloud.md']!.replace('- [x] G19 Beta support mailbox', '- [ ] G19 Beta support mailbox')
+    const { report } = await runWorld(world, { product: 'cloud', stage: 'closed-beta' })
+    const g20 = report.rows.find((r) => r.id === 'G20')!
+    const failing = { ...g20, outcome: 'fail' as const, detail: 'an ADR is not accepted' }
+    const text = formatReport({ ...report, rows: report.rows.map((r) => (r.id === 'G20' ? failing : r)), summary: { ...report.summary, pass: report.summary.pass - 1, fail: report.summary.fail + 1 } })
+    expect(text).toContain('Of the 3 required rows that do not pass, 2 name parts that wait for #580 (Aryan\'s owner-only items); G20 wait for nothing there.')
+  })
 })

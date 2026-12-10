@@ -1,0 +1,267 @@
+/**
+ * RUN-20 (#571) on a running runner: the provider key stays in the runner. With the key proxy on
+ * (`NEXGILE_KEY_PROXY=1`, as wherever commands are sandboxed), a Pi session's turn against the desktop end-to-end
+ * tests' fake OpenAI-compatible model is held open while the test looks at the agent process:
+ *
+ * - its `/proc/<pid>/environ` and a core dump of it (`gcore`) hold no form of the key (as written, base64 at each
+ *   alignment, hex, UTF-16), while the dump does hold the session's `nxkp_` token;
+ * - the model received the real key, put in by the proxy, and the turn streams to its end;
+ * - the token taken from that dump and used from another process (this test's) is refused, 401 `wrong_process`, and
+ *   the model receives nothing; a made-up token is 401 `bad_token`; the runner logs both refusals without the token;
+ * - the runner's output holds no form of the key.
+ *
+ * The control run, the same turn without the proxy, finds the key in the agent's core dump: the check would see it.
+ * Linux only (`/proc`, gcore). About a minute.
+ */
+import { afterAll, describe, expect, it } from 'bun:test'
+import { randomInt } from 'node:crypto'
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { startFakeAnthropicServer } from '../../../electron/e2e/support/fake-anthropic-server.ts'
+import { startFakeLlmServer, lastUserText, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { processTree } from '../key-proxy/proxy.ts'
+import { keyForms } from './helpers/key-forms.ts'
+import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
+import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
+import { devEndpointEnv, runnerEvents, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
+
+const FAKE_MODEL = 'fake-model'
+const REPLY = 'RUN20_REPLY_THROUGH_THE_PROXY'
+/** Letters that are not hex digits, so no piece of the key matches an id or a time by chance. */
+const KEY_LETTERS = 'ghijklmnopqrstuvwxyz'
+const newKey = () => `sk-run20-${Array.from({ length: 40 }, () => KEY_LETTERS[randomInt(KEY_LETTERS.length)]).join('')}`
+const gcore = ['/usr/bin/gcore', '/usr/local/bin/gcore'].find(existsSync)
+const runnable = process.platform === 'linux' && !!gcore
+const claudeRunnable = runnable && (!isRoot() || canDropRoot())
+
+const made: string[] = []
+afterAll(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+})
+
+interface SessionEvent { type?: string; sessionId?: string }
+
+async function until<T>(what: string, read: () => T | Promise<T>, done: (value: T) => boolean, timeoutMs: number): Promise<T> {
+  const end = performance.now() + timeoutMs
+  for (;;) {
+    const value = await read()
+    if (done(value)) return value
+    if (performance.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await Bun.sleep(100)
+  }
+}
+
+/** The Pi subprocess of `runnerPid`: the process of its tree started with Bun's `--require` (the network interceptor). */
+function piProcess(runnerPid: number): number | null {
+  for (const pid of processTree(runnerPid)) {
+    if (pid === runnerPid) continue
+    let argv: string[]
+    try {
+      argv = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')
+    } catch {
+      continue
+    }
+    if (argv.includes('--require') && argv.some(a => a.includes('pi-agent-server'))) return pid
+  }
+  return null
+}
+
+function environOf(pid: number): string {
+  return readFileSync(`/proc/${pid}/environ`, 'utf8')
+}
+
+function formsIn(haystack: Buffer, key: string): string[] {
+  return keyForms(key).filter(f => haystack.includes(f.bytes)).map(f => f.form)
+}
+
+/** What a core dump of `pid` (it keeps running) holds: which of `needles` (by name), and the key proxy tokens. */
+async function scanCoreDump(pid: number, needles: Array<{ form: string; bytes: Buffer }>): Promise<{ bytes: number; found: string[]; tokens: string[] }> {
+  const dir = mkdtempSync(join(tmpdir(), 'run20-core-'))
+  made.push(dir)
+  const proc = Bun.spawn([gcore!, '-o', join(dir, 'core'), String(pid)], { stdout: 'pipe', stderr: 'pipe' })
+  const code = await proc.exited
+  const file = readdirSync(dir).find(name => name.startsWith('core'))
+  if (code !== 0 || !file) throw new Error(`gcore exited ${code}: ${(await new Response(proc.stderr).text()).slice(-400)}`)
+  const path = join(dir, file)
+  // A Bun process's dump is gigabytes: read it in pieces, each overlapping the last by the longest needle
+  const overlap = Math.max(64, ...needles.map(n => n.bytes.length))
+  const found = new Set<string>()
+  const tokens = new Set<string>()
+  const chunk = Buffer.alloc(32 * 1024 * 1024)
+  const fd = openSync(path, 'r')
+  try {
+    let position = 0
+    let carried = 0
+    for (;;) {
+      const read = readSync(fd, chunk, carried, chunk.length - carried, position)
+      if (read === 0) break
+      position += read
+      const view = chunk.subarray(0, carried + read)
+      for (const n of needles) if (!found.has(n.form) && view.includes(n.bytes)) found.add(n.form)
+      for (const t of view.toString('latin1').match(/nxkp_[A-Za-z0-9_-]{43}/g) ?? []) tokens.add(t)
+      carried = Math.min(overlap, view.length)
+      view.copy(chunk, 0, view.length - carried)
+    }
+    return { bytes: statSync(path).size, found: [...found], tokens: [...tokens] }
+  } finally {
+    closeSync(fd)
+    rmSync(path, { force: true })
+  }
+}
+
+/** A runner with a Pi connection on the fake model and one turn held open; `inspect` runs while it is. */
+async function heldTurn(opts: { proxy: boolean; key: string }, inspect: (ctx: { runner: RunnerProcess; llm: FakeLlmServer; piPid: number }) => Promise<void>): Promise<{ runner: RunnerProcess; llm: FakeLlmServer }> {
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  const llm = await startFakeLlmServer({
+    reply: REPLY,
+    model: FAKE_MODEL,
+    respond: body => (Array.isArray(body?.tools) && lastUserText(body).includes('RUN20_HOLD') ? { content: `${REPLY} `, holdUntil: held } : undefined),
+  })
+  const runner = await spawnRunner({ mode: 'dev', env: { ...(opts.proxy ? { NEXGILE_KEY_PROXY: '1' } : {}), ...devEndpointEnv(llm.baseUrl) } })
+  made.push(runner.dirs.root)
+  let conn: RpcConn | null = null
+  try {
+    await runner.waitReady(30_000)
+    if (opts.proxy) expect(runnerEvents(runner.output(), 'runner.key_proxy')).toEqual([{ result: 'listening' }])
+    else expect(runnerEvents(runner.output(), 'runner.key_proxy')).toEqual([])
+    conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+    const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+    await conn.invoke('window:switchWorkspace', wsId)
+    await conn.invoke('LLM_Connection:save', { slug: 'fake-llm', name: 'Fake model', providerType: 'pi_compat', authType: 'api_key_with_endpoint', createdAt: Date.now() })
+    expect(await conn.invoke<unknown>('settings:setupLlmConnection', {
+      slug: 'fake-llm', credential: opts.key, baseUrl: llm.baseUrl, customEndpoint: { api: 'openai-completions' }, defaultModel: FAKE_MODEL, models: [FAKE_MODEL],
+    })).toEqual({ success: true })
+    const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'fake-llm', workingDirectory: 'none' })
+    const from = conn.events.length
+    await conn.invoke('sessions:sendMessage', session.id, 'RUN20_HOLD please')
+    await until('the model asked', () => llm.requests.some(r => Array.isArray(r.body?.tools) && lastUserText(r.body).includes('RUN20_HOLD')), Boolean, 45_000)
+    const piPid = await until('the Pi subprocess', () => piProcess(runner.proc.pid), pid => pid !== null, 10_000)
+    await inspect({ runner, llm, piPid: piPid! })
+    release()
+    const events = () => conn!.events.slice(from).filter(e => e.channel === 'session:event').map(e => e.args?.[0] as SessionEvent).filter(e => e?.sessionId === session.id)
+    await until('the turn complete', events, list => list.some(e => e.type === 'complete'), 45_000)
+    const { messages } = await conn.invoke<{ messages: Array<{ role: string; content: string }> }>('sessions:getMessages', session.id)
+    expect(messages.some(m => m.role === 'assistant' && m.content.includes(REPLY))).toBe(true)
+    return { runner, llm }
+  } finally {
+    release()
+    await conn?.close()
+    if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+    await llm.close()
+  }
+}
+
+describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
+  it('a Pi agent holds only a token: the key is in neither its environment nor its memory; a stolen token is refused', async () => {
+    const key = newKey()
+    let stolen = ''
+    let proxyBase = ''
+    let modelRequestsBefore = 0
+    const { runner, llm } = await heldTurn({ proxy: true, key }, async ({ runner, llm, piPid }) => {
+      const environ = environOf(piPid)
+      expect(formsIn(Buffer.from(environ), key)).toEqual([])
+      proxyBase = /(?:^|\0)NEXGILE_KEY_PROXY_URL=(http:\/\/127\.0\.0\.1:\d+\/k\/[0-9a-f]{32})(?:\0|$)/.exec(environ)?.[1] ?? ''
+      expect(proxyBase).not.toBe('')
+      // A custom endpoint's grant reaches that endpoint only
+      expect(environ).toContain(`\0NEXGILE_KEY_PROXY_HOSTS=${new URL(llm.baseUrl).host}\0`)
+
+      const dump = await scanCoreDump(piPid, keyForms(key))
+      expect(dump.bytes).toBeGreaterThan(1_000_000)
+      expect(dump.found).toEqual([])
+      expect(dump.tokens.length).toBeGreaterThanOrEqual(1)
+      stolen = dump.tokens[0]!
+      console.log(`key-proxy: Pi pid ${piPid}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, key forms found 0 of ${keyForms(key).length}, ${dump.tokens.length} token(s) found`)
+
+      // The model got the real key, put in by the proxy
+      const asked = llm.requests.find(r => Array.isArray(r.body?.tools) && lastUserText(r.body).includes('RUN20_HOLD'))!
+      expect(asked.headers.authorization).toBe(`Bearer ${key}`)
+
+      // The stolen token from this process (not the agent): refused, and nothing reaches the model
+      modelRequestsBefore = llm.requests.length
+      const target = `${proxyBase}/${new URL(llm.baseUrl).host}/v1/chat/completions`
+      const body = JSON.stringify({ model: FAKE_MODEL, stream: true, messages: [{ role: 'user', content: 'stolen' }] })
+      const withStolen = await fetch(target, { method: 'POST', headers: { authorization: `Bearer ${stolen}`, 'content-type': 'application/json' }, body })
+      expect(withStolen.status).toBe(401)
+      expect(await withStolen.json()).toEqual({ error: { type: 'key_proxy', code: 'wrong_process' } })
+      const madeUp = await fetch(target, { method: 'POST', headers: { authorization: `Bearer nxkp_${'A'.repeat(43)}`, 'content-type': 'application/json' }, body })
+      expect(madeUp.status).toBe(401)
+      expect(await madeUp.json()).toEqual({ error: { type: 'key_proxy', code: 'bad_token' } })
+      // Another host with the right token: refused before the process is looked at
+      const elsewhere = await fetch(`${proxyBase}/example.com/v1/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${stolen}` }, body })
+      expect(elsewhere.status).toBe(403)
+      expect(llm.requests.length).toBe(modelRequestsBefore)
+      void runner
+    })
+    const refused = runnerEvents(runner.output(), 'key_proxy.refused').map(f => f.result)
+    expect(refused).toEqual(expect.arrayContaining(['wrong_process', 'bad_token', 'host_not_allowed']))
+    expect(runner.output()).not.toContain(stolen)
+    expect(formsIn(Buffer.from(runner.output()), key)).toEqual([])
+    expect(llm.requests.length).toBeGreaterThan(modelRequestsBefore)
+  }, 180_000)
+
+  it.skipIf(!claudeRunnable)('a Claude session: the CLI starts with the proxy as its endpoint and a token as its key; the provider gets the key', async () => {
+    const key = `sk-ant-api03-${Array.from({ length: 60 }, () => KEY_LETTERS[randomInt(KEY_LETTERS.length)]).join('')}`
+    const anthropic = await startFakeAnthropicServer('echo RUN20-CLAUDE-OK')
+    // Not as root: the CLI refuses to skip permission prompts (Allow all) as root, and the image's runner is not root
+    const runnerTmp = mkdtempSync(join(tmpdir(), 'run20-tmp-'))
+    made.push(runnerTmp)
+    giveToChild(runnerTmp)
+    const runner = await spawnRunner({ mode: 'dev', unprivileged: isRoot(), env: { NEXGILE_KEY_PROXY: '1', TMPDIR: runnerTmp, ...devEndpointEnv(anthropic.url) } })
+    made.push(runner.dirs.root)
+    let conn: RpcConn | null = null
+    try {
+      await runner.waitReady(30_000)
+      conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+      await conn.invoke('window:switchWorkspace', wsId)
+      expect(await conn.invoke<unknown>('LLM_Connection:save', { slug: 'anthropic-fake', name: 'Claude (fake)', providerType: 'anthropic', authType: 'api_key', baseUrl: anthropic.url, defaultModel: 'claude-sonnet-4-5', models: ['claude-sonnet-4-5'], createdAt: Date.now() })).toMatchObject({ success: true })
+      expect(await conn.invoke<unknown>('settings:setupLlmConnection', { slug: 'anthropic-fake', credential: key })).toEqual({ success: true })
+      const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'anthropic-fake', workingDirectory: 'none' })
+      const from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'Run the probe.')
+      const events = () => conn!.events.slice(from).filter(e => e.channel === 'session:event').map(e => e.args?.[0] as SessionEvent).filter(e => e?.sessionId === session.id)
+      await until('the Claude turn complete', events, list => list.some(e => e.type === 'complete'), 120_000)
+      expect(anthropic.results).toContain('RUN20-CLAUDE-OK')
+      // Every request reached the provider with the real key, put in by the proxy
+      expect(anthropic.requestMeta.length).toBeGreaterThan(0)
+      expect(anthropic.requestMeta.every(m => m.headers['x-api-key'] === key)).toBe(true)
+
+      // The CLI (alive between turns) holds the proxy's address and a token, and no form of the key. A one-off CLI with
+      // a grant of its own (the chat's title, made beside the turn) can still be in the tree for a moment, then exits:
+      // wait until the session's CLI is the only one left, so the dump is of a process that stays
+      const withGrant = () => processTree(runner.proc.pid).filter(pid => {
+        try {
+          return pid !== runner.proc.pid && /(?:^|\0)ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:\d+\/k\/[0-9a-f]{32}\//.test(environOf(pid))
+        } catch {
+          return false
+        }
+      })
+      const cli = (await until('one Claude CLI left with a grant', withGrant, list => list.length === 1, 60_000))[0]
+      expect(cli).toBeDefined()
+      const environ = environOf(cli!)
+      expect(environ).toMatch(/(?:^|\0)ANTHROPIC_API_KEY=nxkp_[A-Za-z0-9_-]{43}(?:\0|$)/)
+      expect(environ).toContain(`/${new URL(anthropic.url).host}\0`)
+      expect(formsIn(Buffer.from(environ), key)).toEqual([])
+      const dump = await scanCoreDump(cli!, keyForms(key))
+      console.log(`key-proxy: Claude CLI pid ${cli}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, key forms found ${dump.found.length} of ${keyForms(key).length}`)
+      expect(dump.found).toEqual([])
+      expect(formsIn(Buffer.from(runner.output()), key)).toEqual([])
+    } finally {
+      await conn?.close()
+      if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+      await anthropic.close()
+    }
+  }, 240_000)
+
+  it('control: without the proxy the same check finds the key in the agent\'s memory', async () => {
+    const key = newKey()
+    await heldTurn({ proxy: false, key }, async ({ piPid }) => {
+      expect(environOf(piPid)).not.toContain('NEXGILE_KEY_PROXY_URL=')
+      const { found, bytes } = await scanCoreDump(piPid, keyForms(key))
+      console.log(`key-proxy control: core dump ${(bytes / 1e6).toFixed(0)} MB, key forms found without the proxy: ${found.join(', ')}`)
+      expect(found).toContain('as written')
+    })
+  }, 180_000)
+})

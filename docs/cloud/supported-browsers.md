@@ -78,3 +78,36 @@ When the browser takes a key, change `WEB_HOTKEY_DEFAULTS` and this table.
 | Alt+Shift+N / ⌥⇧N (New chat in a new panel) | not yet checked | not yet checked | not yet checked | not yet checked |
 | Ctrl+K / ⌘K (search) | not yet checked | not yet checked | not yet checked | not yet checked |
 | Ctrl+, / ⌘, (Settings) | not yet checked | not yet checked | not yet checked | not yet checked |
+
+## Manual checks before each release
+
+Automated tests cannot hear a screen reader, feel a phone's keyboard or judge a custom theme. Before each release, someone
+runs these checks and pastes the filled-in table into the release issue. Write "pass", or what went wrong and the issue
+opened for it.
+
+**Screen readers.** With each pair below: sign in, create a workspace, send a message and hear the reply, then open Settings.
+
+| Screen reader | Browser and system | Result |
+|---|---|---|
+| VoiceOver | Safari on macOS | not yet checked |
+| VoiceOver | Safari on iOS | not yet checked |
+| NVDA | Firefox on Windows | not yet checked |
+
+**Real phones.** On an iPhone and an Android phone, type into the composer with the on-screen keyboard: the box stays
+above the keyboard and the page does not zoom. Then rotate the phone: the composer and Send stay visible.
+
+| Phone | Typing | Rotation |
+|---|---|---|
+| iPhone (Safari) | not yet checked | not yet checked |
+| Android (Chrome) | not yet checked | not yet checked |
+
+**Keyboard and visual checks.**
+- The shortcut table above, in each browser of the policy.
+- Text spacing: apply the text spacing bookmarklet's rules (line height 1.5, paragraph spacing 2, letter spacing 0.12,
+  word spacing 0.16) on the shell pages. No text is cut off or overlaps.
+
+**Contrast.** In light and in dark mode, open the custom themes (Settings > Appearance) and check text, icons and focus
+rings against their backgrounds. axe judges colours as they are drawn, but not every theme a person can pick.
+
+The automated part (`accessibility.e2e.ts`, `keyboard.e2e.ts`, `touch.e2e.ts`, `responsive.e2e.ts`, `browsers.e2e.ts`)
+runs on every change; `docs/quality.md` ("Web app") lists what it covers.

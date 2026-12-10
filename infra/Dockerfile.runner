@@ -300,6 +300,7 @@ RUN set -eu; \
     install -d -o 10001 -g 10001 -m 0700 /data /run/nexgile; \
     install -D -m 0755 /app/apps/cloud-runner/bin/limit-run /opt/nexgile/bin/limit-run; \
     install -D -m 0755 /app/apps/cloud-runner/bin/chromium /opt/nexgile/libexec/chromium; \
+    bun /app/apps/cloud-runner/scripts/write-git-shim.ts /opt/nexgile/git-sandbox/bin; \
     prlimit --version > /dev/null; \
     NEXGILE_COMMAND_NPROC=4096 /opt/nexgile/libexec/chromium --version | grep -Eq ' [0-9]+\.[0-9]+\.[0-9]+'; \
     test -z "$(find /app /opt /usr/local/bin /usr/share/doc/nexgile -xdev ! -type l \( ! -user 0 -o -perm /022 \) -print -quit)"; \
@@ -312,7 +313,7 @@ RUN set -eu; \
     cd /; \
     test ! -e /app/.git; \
     test ! -e /etc/nexgile/managed-settings.json; \
-    test "$(stat -c '%U %a' /opt/nexgile/bin/git-credential-nexgile /opt/nexgile/bin/gh /etc/gitconfig | tr '\n' ' ')" = "root 755 root 755 root 644 "; \
+    test "$(stat -c '%U %a' /opt/nexgile/bin/git-credential-nexgile /opt/nexgile/bin/gh /etc/gitconfig /opt/nexgile/git-sandbox/bin/git | tr '\n' ' ')" = "root 755 root 755 root 644 root 755 "; \
     ! grep -qi 'github\.com' /etc/gitconfig
 
 # BUN_RUNTIME_TRANSPILER_CACHE_PATH (RUN-03): Bun keeps the transpiled copy of every source file over 50 KB in
@@ -320,9 +321,11 @@ RUN set -eu; \
 # grow it with each image version; the temporary folder keeps it for the container's life only.
 # NEXGILE_SANDBOX_REQUIRED (RUN-16): every command an agent, a hook, a thread setup step or a local MCP server runs
 # goes through bubblewrap, and the sandbox settings are locked on.
-# /run/nexgile/git-sandbox/bin first on PATH (RUN-21): the runner writes its Git shim there at start. Bun looks up a
-# synchronous spawn's command in the PATH the process started with, so the folder must be on it from the start (the
-# runner checks it and stops otherwise). Every command's sandbox hides /run/nexgile and drops the folder from PATH.
+# /opt/nexgile/git-sandbox/bin first on PATH (RUN-21): the runner's Git shim, written above for /run/nexgile/git-sandbox
+# (the client and the plan socket, which the runner writes at start) and this Bun. /run/nexgile is mounted noexec, so
+# the shim cannot be written there. Bun looks up a synchronous spawn's command in the PATH the process started with,
+# so the folder must be on it from the start (the runner checks it and stops otherwise). Every command's sandbox
+# hides /run/nexgile and drops the folder from PATH.
 ENV NEXGILE_RUNNER_MODE=platform \
     NEXGILE_SANDBOX_REQUIRED=1 \
     NEXGILE_RPC_HOST=0.0.0.0 \
@@ -338,7 +341,7 @@ ENV NEXGILE_RUNNER_MODE=platform \
     NEXGILE_SCRIPTS=/app/apps/electron/dist/resources/scripts \
     NEXGILE_GIT_HELPERS_DIR=/opt/nexgile/bin \
     NEXGILE_REAL_GH=/usr/bin/gh \
-    PATH=/run/nexgile/git-sandbox/bin:/opt/nexgile/bin:/app/apps/electron/dist/resources/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin \
+    PATH=/opt/nexgile/git-sandbox/bin:/opt/nexgile/bin:/app/apps/electron/dist/resources/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin \
     TMPDIR=/tmp \
     BUN_RUNTIME_TRANSPILER_CACHE_PATH=/tmp/bun-transpiler-cache
 
@@ -361,4 +364,6 @@ LABEL org.opencontainers.image.source="https://github.com/Nexgile-Technologies-P
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.vendor="Nexgile Technologies Pvt Ltd" \
-      org.opencontainers.image.title="Nexgile cloud runner"
+      org.opencontainers.image.title="Nexgile cloud runner" \
+      org.opencontainers.image.url="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.description="Nexgile cloud runner, the sandbox in which a Nexgile Cloud workspace runs its agents"

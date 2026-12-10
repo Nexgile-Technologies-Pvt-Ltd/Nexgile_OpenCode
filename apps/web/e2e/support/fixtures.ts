@@ -69,6 +69,13 @@ export interface FakeGithubHelpers {
   readFile(repo: string, path: string, ref: string): Promise<string | null>
   /** Open and closed pull requests of `owner/repo`. */
   pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
+  /**
+   * WEB-05's nightly journey, asked as a client asks GitHub: `GET /repos/:owner/:repo/pulls?head=<owner>:<branch>&state=open`,
+   * the open pull requests from one branch.
+   */
+  openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string } }>>
+  /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
+  pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
   openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
@@ -241,6 +248,12 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     async pullRequests(repo) {
       return get(repo, '/pulls?state=all&per_page=100')
+    },
+    async openPullRequestsFrom(repo, branch) {
+      return get(repo, `/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
+    },
+    async pullRequestFiles(repo, number) {
+      return get(repo, `/pulls/${number}/files?per_page=100`)
     },
     async openPullRequest(repo, pr) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pr) })
@@ -418,6 +431,9 @@ export const test = base.extend<Fixtures>({
       console.log(`[web-e2e] staging: organisation ${created.id} (${created.slug}) is kept; delete it by hand`)
       return
     }
+    // Leave the organisation's pages first: their polls (the workspace list, the unread count) would get 404 for the
+    // deleted organisation while the other fixtures close, and consoleGuard, checked last, would fail the test on them
+    await page.goto('about:blank').catch(() => {})
     await deleteOrg(created)
   },
 

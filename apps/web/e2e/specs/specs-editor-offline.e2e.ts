@@ -14,13 +14,12 @@ import type { Page } from '@playwright/test'
 import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
 import { signInAs } from '../support/people.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
 import { holds } from '../support/waits.ts'
 import { caretAtEndOf, collabStatus, databases, editorContent, editorSpec, offlineCopySaved, openDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
-/** The browser's messages while it is offline or a request is cut on purpose. */
-const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED/
 /** SPC-02's provider waits up to 30 s between tries (with jitter); coming back may take that long. */
 const BACK_WITHIN = 45_000
 
@@ -94,14 +93,15 @@ test('AC6: offline typing is kept and sent when back, also across a reload; the 
   expect(stored.split(TWO_HUNDRED.trim())).toHaveLength(2)
 })
 
-test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent text, the server\'s text in Suggesting', async ({ browser, specsTeam }) => {
+test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent text, the server\'s text in Suggesting', async ({ browser, browserName, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const target = await editorSpec(team, { [EDITOR]: 'editor' })
   const documentId = target.documents.requirements!
   const person = team.people[EDITOR]!
   const editor = person.page
   person.consoleGuard.allow(OFFLINE_ERRORS)
-  await person.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+  // Playwright has the clipboard permissions in Chromium only: Firefox and WebKit refuse the names
+  if (browserName === 'chromium') await person.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
   await openDocument(editor, team, target, 'requirements')
   expect(await editor.locator('[data-editor-mode]').getAttribute('data-editor-mode')).toBe('editing')
 
@@ -117,8 +117,11 @@ test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent
   await expect(banner).toContainText(en('specs.editor.status.unsentNotSaved'))
   await banner.locator('[data-copy-unsent]').click()
   await expect(banner.locator('[data-copy-result]')).toHaveText(en('specs.editor.status.copied'))
-  const clipboard = await editor.evaluate(() => navigator.clipboard.readText())
-  expect(clipboard).toContain('UNSENT-WORDS-OF-THE-EDITOR')
+  // Chromium lets the test read the clipboard back; in Firefox and WebKit the page cannot read it without a paste
+  if (browserName === 'chromium') {
+    const clipboard = await editor.evaluate(() => navigator.clipboard.readText())
+    expect(clipboard).toContain('UNSENT-WORDS-OF-THE-EDITOR')
+  }
 
   // the editor shows the server's text, in Suggesting, and the server never took the words
   await expect(editorContent(editor)).not.toContainText('UNSENT-WORDS-OF-THE-EDITOR')

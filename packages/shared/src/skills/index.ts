@@ -38,19 +38,31 @@ export * from './skill-paths.ts';
 export { NESTED_SKILL_SOURCES, NESTED_SKILLS_MAX_DEPTH, NESTED_SKILLS_MAX_FOLDERS, findNestedSkillFolders, nestedSkillName, nestedSkillScope } from './nested-skills.ts';
 export * from './org-skills-types.ts';
 export {
+  LIBRARY_ENTRY_REF,
   ORG_SKILLS_DEFAULT_PATH,
   ORG_SKILLS_DEFAULT_REF,
+  ORG_SKILLS_LIBRARY_FILE,
   ORG_SKILLS_SYNC_INTERVAL_MS,
   addOwnOrgSkillsRepository,
+  configureLibrarySkills,
   getOrgSkillsState,
   isOrgSkillsSyncing,
+  libraryEntryId,
   listOrgSkillFolders,
   onOrgSkillsChanged,
   orgSkillsRoot,
+  readLibraryEntries,
   removeOwnOrgSkillsRepository,
   setOrgSkillsEnvironmentForTests,
   startOrgSkillsSync,
+  syncLibraryEntries,
+  onLibrarySynced,
+  syncLibrarySkills,
   syncOrgSkills,
+  type LibrarySkillListing,
+  type LibrarySkillsClient,
+  type LibrarySkillsEntry,
+  type LibrarySource,
   type OrgSkillsEnvironment,
 } from './org-skills.ts';
 export * from './skills-policy.ts';

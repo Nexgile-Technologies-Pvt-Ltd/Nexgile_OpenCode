@@ -6,8 +6,8 @@ How a change to platform-api, the cloud runner or the web app gets from a pull r
 | Milestone | What | State |
 |---|---|---|
 | M1 | `cloud-ci.yml`: tests against the local stack, image builds with release rules, the image scan gate and SBOMs, migration checks (with the expand-and-contract rules below), the staging web build | in place; runs once GitHub Actions runs again (FND-02 billing) |
-| M2 | `cloud-deploy.yml` on push to `main`: build once, push by digest, sign, migrate, deploy to staging, smoke tests, release manifest | targets AWS first (D2); waits on OPS-02 and OPS-11 applied to staging and on the GitHub OIDC deploy role in `nexgile-staging`, which waits for the AWS accounts (#378, item 1). The staging test accounts come from the account server (#378, item 7) |
-| M3 | promotion of the exact staging manifest to production through the [promotion pull request](#production-promotion), and `cloud-rollback.yml` | after M2; the promotion ruleset needs GitHub Team, which Aryan buys (#378) |
+| M2 | `cloud-deploy.yml` on push to `main`: build once, push by digest, sign, migrate, deploy to staging, smoke tests, release manifest | the scripts are in place and tested without the cloud ([below](#staging-deploys-m2)); the workflow file is a patch the owner pushes (#580 F: this repository's automation cannot write workflows). Runs against AWS (D2) once OPS-02 and OPS-11 are applied to staging and the GitHub OIDC deploy role exists in `nexgile-staging` (#580 A). The staging test accounts come from the account server (#580 A) |
+| M3 | promotion of the exact staging manifest to production through the [promotion pull request](#production-promotion), and `cloud-rollback.yml` | the promotion check, the promotion and rollback plans are in place and tested against a fake GitHub API; the workflow files are in the same #580 F patch. The promotion ruleset needs GitHub Team (#580) |
 | M4 | nightly drift job, staging clean-up, `docs/runbooks/deploy-and-rollback.md` | after M3 |
 
 ## Cloud CI (`cloud-ci.yml`)
@@ -145,16 +145,89 @@ The files hold:
 WEB-03, WEB-10, OPS-04, OPS-09 and OPS-10 add their keys to both files. A test fails when `apps/web` declares a
 `NEXGILE_WEB_PUBLIC_*` value that the files lack.
 
-## What M2 to M4 add
+## Staging deploys (M2)
 
-The release manifest (`deploy/manifests/<sha>.json`: image digests, both web builds, migrations, SBOMs), images pushed
-by digest and signed with cosign keyless signing, the migration task with `DATABASE_MIGRATOR_URL`, `lock_timeout = 5s`
-and `statement_timeout = 15min`, rolling platform-api deploys, the web upload order and `_headers.json` check, the
-runner canary through PLT-07's `runner_image` setting, smoke tests, GitHub deployments, promotion of the exact
-staging manifest, rollback, the drift job and the staging clean-up are steps 1 and 4 to 9 of #436. Their owner
-inputs: the OIDC deploy roles per environment (OPS-02; staging's is a GitHub OIDC trust in the AWS account
-`nexgile-staging`), GitHub Team for the promotion ruleset, the staging test accounts (`NEXGILE_STAGING_TEST_USERS`, on
-the account server) and the test GitHub organisation for SPC-18's staging run.
+Every push to `main` builds one release and deploys it to staging. `cloud-deploy.yml` is a thin list of jobs; what
+each step does is in `scripts/deploy/`, so the same commands run on a laptop, and `deploy.ts plan` prints a deploy
+without touching the cloud.
+
+| Step of #436 | Script | What it does |
+|---|---|---|
+| 1 | `manifest.ts build` | the release manifest `deploy/manifests/<sha>.json`: both images by digest, both web builds (their prefix, the SHA-256 of `index.html` and the `NEXGILE_WEB_PUBLIC_*` values), the frames builds, the migration files in order, the SBOM file names |
+| 4.1 | `web-publish.ts stage` | uploads the staging and production web and frames builds into their release folders (`web/<sha>/<env>/`, `frames/<sha>/<env>/`); nothing users load changes. Promotion copies the production build; nothing is rebuilt |
+| 4.2 | cosign | keyless signing through GitHub OIDC, the CycloneDX SBOM attached as an attestation (cosign and oras are built from their Go modules at pinned versions by `scripts/deploy/install-tools.sh`) |
+| 4.3 to 4.8 | `deploy.ts apply deploy --env staging` | the deploy itself, below |
+| 5 | `migrations-forward.ts` | the migrations from the previous release's schema, [below](#migrations-forward-from-the-previous-release) |
+
+`deploy.ts deploy` runs these steps in order and stops at the first that fails:
+
+1. **Signatures.** `cosign verify` of each image with this repository's `cloud-deploy.yml` on `main` as the
+   identity, so an image the pipeline did not build never runs.
+2. **Migrations.** A one-off Kubernetes Job of the new platform-api image, from its `WORKDIR apps/platform-api`:
+   `bun ../../packages/db/src/migrate.ts up` (JSON lines in staging and production), with `DATABASE_URL` read from the `platform-api-migrator` secret
+   (OPS-02's `DATABASE_MIGRATOR_URL`, the role with DDL rights; the API's own role has none). `migrate.ts` takes the
+   advisory lock (two migrations never run at once) and sets `lock_timeout = 5s` and `statement_timeout = 15min` for
+   each file. The Job never retries (`backoffLimit: 0`); a failure stops the deploy here, and platform-api keeps
+   serving the previous digest.
+3. **platform-api.** A rolling update to the new digest with `maxUnavailable: 0` and `maxSurge: 1`: a new pod must
+   pass readiness before an old one stops. `kubectl rollout status` waits up to 10 minutes, then `check-available`
+   confirms that at least `minAvailable` pods serve (2 in production).
+4. **Web and frames.** `web-publish.ts live`: the release's hashed assets are copied to the bucket root first
+   (`public, max-age=31536000, immutable`), then the other files, then `index.html` (or `frame.html`, `no-cache`)
+   last, after its SHA-256 is checked against the manifest. `releases.json` at the root lists the releases that went
+   live; assets none of the last 10 releases use are removed, so open tabs and rollbacks keep working. Then
+   `web-publish.ts check-headers` fetches the entry through the CDN and fails when a header differs from the build's
+   `_headers.json`.
+5. **Runner canary.** PLT-07's `runner_image` setting, written from a pod of the new platform-api (`bun
+   scripts/settings.ts set`): `{ image: <stable digest>, canaryImage: <new digest>, canaryPercent: 10 }`. A
+   run of `deploy.ts runner-promote` moves every wake to the new image after 24 hours without a runner alert
+   (OPS-04); until those alerts exist it stops at that check and changes nothing.
+6. **Smoke tests.** `/healthz` and `/readyz` inside a platform-api pod (the CDN routes only `/api/*`, `/mcp` and
+   `/.well-known/*` to the API), the web app's `index.html` through the CDN, `/api/v1/orgs` answering a JSON 401
+   (the API is behind the CDN), and `bun scripts/storage.ts check` in a pod (PLT-17). The synthetic workspace
+   (OPS-04) and staging's fake-model task (OPS-08) print what they wait for until those exist.
+7. **Record.** A GitHub deployment of the commit to the environment, with the manifest, the number of migrations
+   applied, the storage check's result and the steps that still wait for other work in its payload
+   (`github-deployments.ts`); a failed deploy records a `failure` status. The promotion check reads these records,
+   and refuses a release whose staging deployment still had waiting steps: until the synthetic workspace, the
+   staging test accounts and the fake model exist, promotion stays blocked.
+
+Where each environment lives (the cluster, namespace, deployment, buckets and domains) is
+`infra/deploy/environments/<env>.json`: names only, no secrets. The values only the AWS account knows are variables
+of the GitHub environment, named in the file as `{NEXGILE_STAGING_REGISTRY}` and the like (#580 A).
+
+To see a deploy without the cloud:
+
+```bash
+bun scripts/deploy/manifest.ts check deploy/manifests/<sha>.json
+NEXGILE_STAGING_REGISTRY=… NEXGILE_STAGING_WEB_BUCKET=… NEXGILE_STAGING_FRAMES_BUCKET=… \
+NEXGILE_STAGING_DOMAIN=… NEXGILE_STAGING_FRAMES_DOMAIN=… \
+  bun scripts/deploy/deploy.ts plan deploy --env staging --manifest deploy/manifests/<sha>.json --runner-stable <ref@sha256:…>
+bun scripts/deploy/web-publish.ts live --manifest deploy/manifests/<sha>.json --env staging --site web --dry-run
+```
+
+`bun test scripts/deploy` runs every step against a folder for a bucket, a local server for the CDN and a fake
+GitHub API.
+
+### Migrations forward from the previous release
+
+`migrate verify` (M1) applies every migration to an empty database. A deploy meets a database the previous release
+left, so before staging, `migrations-forward.ts` checks that path too:
+
+```bash
+TEST_DATABASE_URL=<admin url> bun scripts/deploy/migrations-forward.ts --base-ref <sha of the release staging runs>
+```
+
+1. A scratch database gets the previous release's migrations (`git archive <ref> packages/db/migrations`).
+2. This release's `migrate up` runs on it: only the new files may apply, and a second run applies nothing.
+3. The previous release reads the newer schema, as during a rolling update and after a rollback: nothing of its own
+   is pending or changed, and it accepts the newer files as a newer release's.
+4. The expand-and-contract rules hold between the two (`migrate verify --base-dir`).
+
+The scratch database is dropped at the end, also on failure. Its test is
+`scripts/deploy/__tests__/migrations-forward.integration.ts` (`bun run test:platform`).
+
+## Production promotion and rollback (M3)
 
 ### Production promotion
 
@@ -175,3 +248,71 @@ environment reviewer approves a deploy. Instead:
 4. The `production` environment allows only `main`, so no other branch can reach its secrets.
 
 Until Team is bought, the ruleset cannot be set and gate G04 (OPS-10) cannot pass: promotion stays blocked.
+
+`promotion-check.ts` is the check of point 3. Run on the merge commit, it reads the GitHub REST API and refuses the
+promotion unless:
+
+- the commit is the merge of a pull request into `main`;
+- that pull request adds one file, `deploy/promotions/production/<sha>.json`, holding `{ "sha": "<sha>" }`;
+- a code owner of that file (from `.github/CODEOWNERS`, the last matching line) approved the pull request's last
+  commit and is not its author, and no code owner's latest review asks for changes;
+- staging has a successful deployment of that release whose manifest has the same image digests, web builds and
+  migrations, and that skipped no step waiting for other work.
+
+Then `deploy.ts promote` runs the pre-promotion checks other issues register in
+[`infra/deploy/promotion-checks/`](../../infra/deploy/promotion-checks/README.md) (OPS-12 adds its isolation run),
+verifies the staging images' signatures, copies each image by digest from the staging registry to production's with
+`oras copy --recursive` (the image's referrers, which are cosign's signature and SBOM attestation, come along), and
+runs the deploy's steps against production with the copies: their signatures, migrations,
+the rolling update with at least 2 pods, the production web build staged in the staging run, the runner canary,
+the smoke tests without the fake model, and the record. `deploy.ts deploy --env production` is refused: production
+is reached only through `promote`.
+
+Why not `cosign copy`: cosign v3 keeps signatures and attestations in its new bundle format, as OCI referrers of the
+image, and its own `copy` is deprecated. Between two local registries, a `cosign copy` of a signed and attested
+image kept the digest, but `cosign verify` and `cosign verify-attestation` found nothing on the copy; after
+`oras copy --recursive` both verified. A copy that loses its signature still cannot deploy: production's first step
+verifies it.
+
+### Rollback
+
+`cloud-rollback.yml` (`workflow_dispatch` with `environment` and `manifest`, an earlier release's SHA) runs
+`deploy.ts apply rollback`: the signatures, platform-api back to the earlier digest, the earlier `index.html` and
+`frame.html` (their assets are still on the bucket: they are among the last 10 releases), the runners pinned to the
+earlier runner image with `canaryPercent: 0`, the smoke tests and a record. It never runs migrations: the
+expand-and-contract rules keep the earlier code working on the newer schema.
+
+### The workflow files
+
+This repository's automation cannot write `.github/workflows/`, so `cloud-deploy.yml` and `cloud-rollback.yml` reach
+`main` as a patch the owner pushes (#580, section F). Their jobs call the scripts above; nothing in them deploys
+on its own. On a push to `main`, `deploy.ts route` reads the files the push changed: a push that adds only
+`deploy/promotions/production/<sha>.json` promotes that release, any other push builds and deploys itself to staging.
+The promotion job takes the release's manifest and production web build from the artefacts of the staging run of
+that commit (kept 90 days), so only a release built in the last 90 days can be promoted.
+
+No third-party action gets a deploy job's token. `scripts/deploy/aws-oidc.ts` exchanges the job's GitHub OIDC
+token for the environment's deploy role with STS (the role's trust policy names this repository, `main` and the
+environment), and `scripts/deploy/install-tools.sh` builds cosign and oras from their Go modules at pinned
+versions, checked against Go's checksum database. Until the repository variable `NEXGILE_CLOUD_DEPLOY` is `on`
+(#580 A: staging applied and its deploy role in place), a push to `main` builds nothing and the deploy jobs are
+skipped with a note, so `main` stays green.
+
+### What waits for the owner
+
+The OIDC deploy roles per environment (OPS-02; staging's is a GitHub OIDC trust in the AWS account `nexgile-staging`),
+the GitHub environments' variables from OPS-02's outputs, GitHub Team for the promotion ruleset, the staging test
+accounts (`NEXGILE_STAGING_TEST_USERS`, on the account server) and the test GitHub organisation for SPC-18's staging
+run (#580). M4 (the nightly drift job, the staging clean-up and `docs/runbooks/deploy-and-rollback.md`) follows.
+
+What `cloud-deploy.yml` and `cloud-rollback.yml` read. All of it is GitHub variables; no job uses a secret.
+
+| Where | Variable | What |
+|---|---|---|
+| `staging` environment | `NEXGILE_STAGING_DEPLOY_ROLE` | the ARN of the GitHub OIDC deploy role in `nexgile-staging` |
+| | `NEXGILE_STAGING_REGISTRY` | the ECR registry host and prefix the images are pushed to |
+| | `NEXGILE_STAGING_WEB_BUCKET`, `NEXGILE_STAGING_FRAMES_BUCKET` | the `web-static` and `web-frames` buckets |
+| | `NEXGILE_STAGING_OPS_BUCKET` (optional) | where each release's manifest is kept besides the workflow artefact |
+| `production` environment (deployment branch `main` only) | `NEXGILE_PRODUCTION_DEPLOY_ROLE`, `NEXGILE_PRODUCTION_REGISTRY`, `NEXGILE_PRODUCTION_WEB_BUCKET`, `NEXGILE_PRODUCTION_FRAMES_BUCKET` | as staging's; production's deploy role must also pull from staging's registry, because promotion copies the images (the manifest comes from the staging run's artefact, so production needs no ops bucket) |
+| repository | `NEXGILE_STAGING_DOMAIN`, `NEXGILE_STAGING_FRAMES_DOMAIN`, `NEXGILE_PRODUCTION_DOMAIN`, `NEXGILE_PRODUCTION_FRAMES_DOMAIN` | the domains the web builds are made for (Cloud CI already reads the staging two) |
+| repository | `NEXGILE_CLOUD_DEPLOY` | `on` once the rows above are set; until then a push to `main` deploys nothing |

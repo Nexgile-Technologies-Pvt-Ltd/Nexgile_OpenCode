@@ -222,7 +222,7 @@ async function checkWorkspaceToken(_workspaceId: string): Promise<CheckResult> {
  * Validate an API key by making a minimal query through the Claude Agent SDK.
  * Uses validateAnthropicConnection() which runs query() with maxTurns:1.
  */
-async function validateApiKeyWithAnthropic(apiKey: string, baseUrl?: string | null, providerLabel: string = 'Anthropic'): Promise<CheckResult> {
+async function validateApiKeyWithAnthropic(apiKey: string, baseUrl?: string | null, providerLabel: string = 'Anthropic', connectionSlug?: string): Promise<CheckResult> {
   try {
     const { getDefaultSummarizationModel } = await import('../config/models.ts');
     const model = getDefaultSummarizationModel();
@@ -231,6 +231,7 @@ async function validateApiKeyWithAnthropic(apiKey: string, baseUrl?: string | nu
       model,
       apiKey,
       baseUrl: baseUrl || undefined,
+      ...(connectionSlug ? { connectionSlug } : {}),
     });
 
     if (result.success) {
@@ -300,7 +301,7 @@ async function checkApiKey(providerLabel: string = 'Anthropic'): Promise<CheckRe
     }
 
     // Actually validate the key works
-    return await validateApiKeyWithAnthropic(apiKey, baseUrl, providerLabel);
+    return await validateApiKeyWithAnthropic(apiKey, baseUrl, providerLabel, defaultConnSlug ?? undefined);
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     return { ok: true, detail: `✓ API key: Check failed (${msg})` };

@@ -137,7 +137,7 @@ export const anthropicDriver: ProviderDriver = {
       const { getValidClaudeOAuthToken } = await import('../../../../auth/state.ts');
       const resolved = await resolveAuthEnvVars(connection, slug, credentialManager, getValidClaudeOAuthToken);
       if (!resolved.success) return { success: false, error: resolved.warning ?? 'Could not retrieve credentials' };
-      const routed = await validateAnthropicConnection({ model: connection.defaultModel!, routeEnv: resolved.envVars });
+      const routed = await validateAnthropicConnection({ model: connection.defaultModel!, routeEnv: resolved.envVars, connectionSlug: slug });
       return routed.success ? { success: true } : { success: false, error: routed.error };
     }
 
@@ -165,6 +165,7 @@ export const anthropicDriver: ProviderDriver = {
     // The Anthropic provider's custom base URL and Authorization header (PRV-02)
     const anthropicOptions = connection.providerOptions?.anthropic;
     const validationResult = await validateAnthropicConnection({
+      connectionSlug: slug,
       model: testModel,
       apiKey: apiKey || undefined,
       oauthToken: oauthToken || undefined,

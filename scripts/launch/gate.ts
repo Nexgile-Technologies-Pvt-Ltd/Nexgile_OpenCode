@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { issuesClosed, lastRunsPassed, latestDeployment, latestJobPassed, nightlyRuns, noOpenIssues, p1ClosedOrDeferred, productionReviewed, requiredChecks, rollbackDrill, buildOf } from './checks/github'
 import { backupsFresh, emailProvider, killSwitches, legalPages, legalVersions, ranWithin, runnerCap, securityTxt, slosMet, statusPage } from './checks/live'
 import { adrsAccepted, alertsOn, drillWithin, fileHolds, loggedWithin, pagingRunbooks, pentestRecord, readRepoFile, tableRows, threatModelBlocking } from './checks/repo'
-import { allOf, daysBetween, fail, pass, STAGES, unknown, type GateCheck, type GateContext, type GateResult, type Product, type Stage } from './types'
+import { allOf, daysBetween, fail, pass, STAGES, unknown, type Deferred, type GateCheck, type GateContext, type GateResult, type Product, type Stage } from './types'
 
 const BOTH: Product[] = ['cloud', 'specs']
 
@@ -159,69 +159,82 @@ export const CHECKS: readonly GateCheck[] = [
   {
     id: 'G03', title: 'The nightly drift check passed for 7 nights', products: BOTH, from: 'closed-beta', issues: ['OPS-02', 'OPS-03'], kind: 'auto',
     how: 'GitHub: the scheduled drift workflow passed on each of the last 7 nights, with a staging and a production job',
+    deferred: [{ section: 'A', what: 'staging and production on AWS, where the drift check runs' }],
     run: (ctx) => nightlyRuns(ctx, /drift/i, 'the drift check', 7, [/staging/i, /production/i]),
   },
   {
     id: 'G04', title: 'Reviewed promotion and a rollback drill within 30 days', products: BOTH, from: 'closed-beta', issues: ['OPS-03'], kind: 'auto',
     how: 'GitHub: the `production` environment needs a reviewer (or `main` needs two approvals with code-owner review, OPS-03 step 6); a successful `cloud-rollback.yml` production run in the last 30 days took 10 min or less',
+    deferred: [{ section: 'A', what: 'the production deployment and its rollback drill' }, { section: 'D', what: "the GitHub Team plan's reviewed `production` environment" }],
     run: async (ctx) => allOf([await productionReviewed(ctx), await rollbackDrill(ctx, 30, 10)]),
   },
   {
     id: 'G05', title: 'Production images signed, with SBOMs and no fixable critical vulnerability', products: BOTH, from: 'closed-beta', issues: ['OPS-03', 'OPS-05'], kind: 'auto',
     how: 'the latest production deployment\'s release manifest: every image by digest, `cosign verify` on each, an SBOM for each, and the `images` jobs of its Cloud CI run (Trivy) passed',
+    deferred: [{ section: 'A', what: 'the production deployment whose images are checked' }],
     run: productionImages,
   },
   {
     id: 'G06', title: 'Security scans required, SECURITY.md and security.txt', products: BOTH, from: 'closed-beta', issues: ['OPS-05'], kind: 'auto',
     how: `branch protection or a ruleset requires the \`security.yml\` jobs (${SECURITY_CHECKS.join(', ')}) on \`main\`; SECURITY.md's scope names Cloud and Specs; \`/.well-known/security.txt\` answers 200 with \`Contact\` and a future \`Expires\``,
+    deferred: [{ section: 'D', what: "the GitHub Team plan's required checks" }],
     run: async (ctx) => allOf([await requiredChecks(ctx, SECURITY_CHECKS), securityPolicy(ctx), await securityTxt(ctx)]),
   },
   {
     id: 'G07', title: 'Launch-blocking threat mitigations done', products: BOTH, from: 'closed-beta', issues: ['OPS-05'], kind: 'auto',
     how: '`docs/security/threat-model.md`: the issues owning the mitigation of every row marked `blocking` are closed',
+    deferred: [{ section: 'E', what: 'the threat model review' }],
     run: threatModelBlocking,
   },
   {
     id: 'G08', title: 'Pen test: no open critical or high finding, retest letter in date', products: BOTH, from: 'closed-beta', issues: ['OPS-15'], kind: 'auto',
     how: '`docs/security/pentest.md`: "Open after the retest" has 0 critical and 0 high; the retest letter is within 90 days until the closed-beta stage change, and after it the next full test is not overdue',
+    deferred: [{ section: 'E', what: 'the pen-test firm and contract' }],
     signoffs: [{ label: 'Pen test retest letter' }],
     run: async (ctx) => pentestRecord(ctx, 'cloud'),
   },
   {
     id: 'G09', title: 'Isolation suites green against staging for 14 nights', products: BOTH, from: 'closed-beta', issues: ['OPS-12', 'PLT-04', 'RUN-09'], kind: 'auto',
     how: 'GitHub: the isolation job against staging of the scheduled isolation workflow (OPS-12 M3) passed on each of the last 14 nights',
+    deferred: [{ section: 'A', what: 'staging, where the suites run nightly' }, { section: 'B', what: "OPS-12's test GitHub organisations" }],
     run: (ctx) => nightlyRuns(ctx, ISOLATION, 'the staging isolation suites', 14, [/isolation.*staging/i]),
   },
   {
     id: 'G10', title: 'Limits policy, runner cap, abuse detector and a suspension drill', products: BOTH, from: 'closed-beta', issues: ['OPS-13'], kind: 'auto',
     how: 'Cloud CI\'s `unit` job (with `limits-policy.test.ts`) passed on `main`; the launch status has a runner cap (20 or less in the closed beta) and an abuse detector run within 15 min',
+    deferred: [{ section: 'A', what: 'the suspension drill on staging' }],
     signoffs: [{ label: 'Suspension drill on staging', windowDays: 30 }],
     run: async (ctx) => allOf([await latestJobPassed(ctx, 'cloud-ci.yml', /^unit$/, "Cloud CI's unit job (limits-policy.test.ts)"), runnerCap(ctx), ranWithin(ctx, 'abuseDetectorLastRunAt', 'the abuse detector', 15)]),
   },
   {
     id: 'G11', title: 'Cloud SLOs met their beta targets for 14 days', products: BOTH, from: 'closed-beta', issues: ['OPS-04'], kind: 'auto',
     how: 'metrics: every Cloud SLI of `docs/cloud/slo.md` with a metric met its beta target over the last 14 days',
+    deferred: [{ section: 'A', what: 'staging and production traffic' }, { section: 'D', what: 'Grafana Cloud, read by the metrics key' }],
     run: (ctx) => slosMet({ ...ctx, product: 'cloud' }, 'beta', 14),
   },
   {
     id: 'G12', title: 'Runbooks, paging, rota and a game day', products: BOTH, from: 'closed-beta', issues: ['OPS-04', 'OPS-05'], kind: 'auto',
     how: 'every paging rule of `infra/observability/alerts` links a runbook that exists; `docs/runbooks/game-days.md` logs a game day within 90 days; `docs/runbooks/security-incident.md` exists',
+    deferred: [{ section: 'D', what: 'Grafana Cloud paging' }, { section: 'E', what: 'the on-call rota with phone numbers' }],
     signoffs: [{ label: 'Test page reached on-call within 5 minutes', windowDays: 30 }, { label: 'On-call rota has at least 2 people', windowDays: 90 }],
     run: async (ctx) => allOf([pagingRunbooks(ctx), loggedWithin(ctx, 'docs/runbooks/game-days.md', 'OPS-04 M3', /\d{4}-\d{2}-\d{2}/, 90, 'game day'), fileHolds(ctx, 'docs/runbooks/security-incident.md', 'OPS-05')]),
   },
   {
     id: 'G13', title: 'Status page live and linked from the web app', products: BOTH, from: 'closed-beta', issues: ['OPS-04'], kind: 'auto',
     how: `the latest deployment's release manifest: the web build's \`NEXGILE_WEB_PUBLIC_STATUS_URL\` is set (so the Help menu links it), answers 200 and lists ${STATUS_COMPONENTS.join(', ')}`,
+    deferred: [{ section: 'D', what: 'Atlassian Statuspage' }],
     run: deployedStatusPage,
   },
   {
     id: 'G14', title: 'Backups fresh and restore drills within 30 days', products: BOTH, from: 'closed-beta', issues: ['OPS-06'], kind: 'auto',
     how: 'metrics: the last database dump under 26 h old and `backup_volumes_overdue` 0; `docs/runbooks/dr-drill-log.md`: a production database restore and a volume restore within 30 days that met their targets',
+    deferred: [{ section: 'A', what: 'production backups and the backup account' }, { section: 'E', what: 'the two people who may read backups' }],
     run: async (ctx) => allOf([await backupsFresh(ctx), drillWithin(ctx, /production database/i, 'production database restore drill', 30), drillWithin(ctx, /volume/i, 'volume restore drill', 30)]),
   },
   {
     id: 'G15', title: 'Deletion and export tested, retention running, logs clean', products: BOTH, from: 'closed-beta', issues: ['OPS-07'], kind: 'auto',
     how: 'Cloud CI\'s `stack` job (OPS-07\'s deletion and export integration tests, and the log scan) passed on `main`; the retention job ran within 2 h; `docs/runbooks/data-breach.md` no longer says the deadlines are not yet confirmed',
+    deferred: [{ section: 'A', what: 'the staging export' }],
     run: async (ctx) =>
       allOf([
         await latestJobPassed(ctx, 'cloud-ci.yml', /^stack$/, "Cloud CI's stack job (deletion and export tests, log scan)"),
@@ -232,6 +245,7 @@ export const CHECKS: readonly GateCheck[] = [
   {
     id: 'G16', title: 'Legal pages, acceptance, notices and licences', products: BOTH, from: 'closed-beta', issues: ['OPS-14'], kind: 'auto',
     how: 'the legal texts are published (not drafts); every `/legal/*` page and `/NOTICE.txt` answer 200; the launch status asks for this commit\'s legal versions; Cloud CI\'s `images`, `licenses` and `stack` (acceptance.integration.ts) jobs passed on `main`',
+    deferred: [{ section: 'E', what: "counsel's sign-off of the legal texts" }],
     signoffs: [{ label: 'Counsel signed off the legal texts' }, { label: 'Counsel answered on hosted use of the Claude Agent SDK' }],
     run: async (ctx) =>
       allOf([
@@ -245,18 +259,21 @@ export const CHECKS: readonly GateCheck[] = [
   {
     id: 'G17', title: 'Load scenarios at launch scale, costs accepted, budget alerts', products: BOTH, from: 'closed-beta', issues: ['OPS-08', 'OPS-02'], kind: 'auto',
     how: '`docs/cloud/capacity-and-cost.md`: L1 to L5, L8 and L9 passed at launch scale within 60 days',
+    deferred: [{ section: 'A', what: 'the budgets and the load-testing budget' }],
     signoffs: [{ label: 'Aryan accepted the cost figures' }, { label: 'Budget alerts active' }],
     run: async (ctx) => loadResults(ctx, ['L1', 'L2', 'L3', 'L4', 'L5', 'L8', 'L9'], 60),
   },
   {
     id: 'G18', title: 'Kill switches in place and the beta allow-list on', products: BOTH, from: 'closed-beta', issues: ['OPS-16'], kind: 'auto',
     how: "the launch status lists every kill switch of OPS-16's registry, and the beta allow-list is on in the beta stages",
+    deferred: [{ section: 'A', what: 'every kill switch toggled on staging' }],
     signoffs: [{ label: 'Every kill switch toggled on staging', windowDays: 30 }],
     run: async (ctx) => killSwitches(ctx),
   },
   {
     id: 'G19', title: 'Beta support mailbox and onboarding guide tried', products: BOTH, from: 'closed-beta', issues: ['OPS-10'], kind: 'manual',
     how: '`docs/launch/beta-onboarding.md` exists; the rest is signed off',
+    deferred: [{ section: 'E', what: 'the beta support mailbox and someone outside the team' }],
     signoffs: [{ label: 'Beta support mailbox answered a test message', windowDays: 30 }, { label: 'Onboarding guide followed by someone outside the team' }],
     run: async (ctx) => fileHolds(ctx, 'docs/launch/beta-onboarding.md', 'OPS-10 M3'),
   },
@@ -268,11 +285,13 @@ export const CHECKS: readonly GateCheck[] = [
   {
     id: 'G21', title: 'Object storage checked, tested and restored', products: BOTH, from: 'closed-beta', issues: ['PLT-17', 'OPS-02', 'OPS-06', 'OPS-12'], kind: 'auto',
     how: "the production deployment recorded a passing `storage.ts check`; OPS-12's suites hold object storage cases (G09 runs them nightly); the drill log has an object restore within 30 days",
+    deferred: [{ section: 'A', what: 'the production deployment and its restore drill' }],
     run: async (ctx) => allOf([await storageCheck(ctx), objectStorageCases(ctx), drillWithin(ctx, /object/i, 'object restore drill', 30)]),
   },
   {
     id: 'G22', title: 'Real email provider, authenticated mail and delivery alerts', products: BOTH, from: 'closed-beta', issues: ['PLT-12', 'OPS-02', 'OPS-04'], kind: 'auto',
     how: 'the launch status\'s email provider is neither `log` nor `memory`; alert rules read `email_outbox_pending` and `emails_sent_total`',
+    deferred: [{ section: 'A', what: "production's email provider and domain" }],
     signoffs: [{ label: 'Production email passes SPF, DKIM and DMARC', windowDays: 30 }],
     run: async (ctx) => allOf([emailProvider(ctx), alertsOn(ctx, [{ label: 'Email outbox', metric: /email_outbox_pending/ }, { label: 'Email failures', metric: /emails_sent_total/ }], 'OPS-04')]),
   },
@@ -284,27 +303,32 @@ export const CHECKS: readonly GateCheck[] = [
   {
     id: 'S02', title: 'Specs SLOs met their beta targets for 14 days', products: ['specs'], from: 'closed-beta', issues: ['OPS-04', 'SPC-02', 'HND-01'], kind: 'auto',
     how: 'metrics: co-editing availability, edit propagation p95 (500 ms or less) and MCP availability met their beta targets over 14 days',
+    deferred: [{ section: 'A', what: 'staging and production traffic' }, { section: 'D', what: 'Grafana Cloud, read by the metrics key' }],
     run: (ctx) => slosMet({ ...ctx, product: 'specs' }, 'beta', 14),
   },
   {
     id: 'S03', title: "OPS-12's Specs suite green against staging for 14 nights", products: ['specs'], from: 'closed-beta', issues: ['OPS-12'], kind: 'auto',
     how: 'GitHub: the scheduled isolation workflow passed its Specs job against staging on each of the last 14 nights',
+    deferred: [{ section: 'A', what: 'staging, where the suite runs nightly' }, { section: 'B', what: "OPS-12's test GitHub organisations" }],
     run: (ctx) => nightlyRuns(ctx, ISOLATION, 'the staging Specs suite', 14, [/specs.*staging/i]),
   },
   {
     id: 'S04', title: 'Load scenarios L6 and L7 passed', products: ['specs'], from: 'closed-beta', issues: ['OPS-08'], kind: 'auto',
     how: '`docs/cloud/capacity-and-cost.md`: L6 (co-editing) and L7 (MCP) passed at launch scale within 60 days',
+    deferred: [{ section: 'A', what: 'the load-testing budget' }],
     run: async (ctx) => loadResults(ctx, ['L6', 'L7'], 60),
   },
   {
     id: 'S05', title: 'Specs retest letter with no open critical or high finding', products: ['specs'], from: 'closed-beta', issues: ['OPS-15'], kind: 'auto',
     how: '`docs/security/pentest.md`: the Specs retest letter date is set, 0 critical and 0 high open after the retest',
+    deferred: [{ section: 'E', what: 'the pen-test firm and contract' }],
     signoffs: [{ label: 'Specs retest letter' }],
     run: async (ctx) => pentestRecord(ctx, 'specs'),
   },
   {
     id: 'S06', title: 'Specs help pages published, specs kill switches toggled', products: ['specs'], from: 'closed-beta', issues: ['OPS-09', 'OPS-16'], kind: 'auto',
     how: 'GitHub: OPS-09 (help pages) is closed',
+    deferred: [{ section: 'A', what: 'the specs kill switches toggled on staging' }],
     signoffs: [{ label: 'Every specs kill switch toggled on staging', windowDays: 30 }],
     run: (ctx) => issuesClosed(ctx, ['OPS-09'], 'the help pages'),
   },
@@ -317,6 +341,7 @@ export const CHECKS: readonly GateCheck[] = [
   {
     id: 'P02', title: 'Paid terms and price list signed off by counsel', products: BOTH, from: 'paid', issues: ['OPS-14'], kind: 'manual',
     how: 'signed off only',
+    deferred: [{ section: 'E', what: "counsel's sign-off of the paid terms" }],
     signoffs: [{ label: 'Counsel signed off the terms with paid plans and the price list' }],
   },
   {
@@ -332,11 +357,13 @@ export const CHECKS: readonly GateCheck[] = [
   {
     id: 'GA01', title: 'SLOs met their GA targets for 30 days', products: BOTH, from: 'ga', issues: ['OPS-04'], kind: 'auto',
     how: "metrics: the product's SLIs met their GA targets over the last 30 days",
+    deferred: [{ section: 'A', what: 'production traffic' }, { section: 'D', what: 'Grafana Cloud, read by the metrics key' }],
     run: (ctx) => slosMet(ctx, 'ga', 30),
   },
   {
     id: 'GA02', title: "OPS-08's GA scenario passed at full scale", products: ['cloud'], from: 'ga', issues: ['OPS-08'], kind: 'auto',
     how: '`docs/cloud/capacity-and-cost.md`: the GA scenario passed at launch scale within 60 days',
+    deferred: [{ section: 'A', what: 'the load-testing budget' }],
     run: async (ctx) => loadResults(ctx, ['GA'], 60),
   },
   {
@@ -353,16 +380,19 @@ export const CHECKS: readonly GateCheck[] = [
   {
     id: 'GA05', title: 'A region game day within 90 days', products: BOTH, from: 'ga', issues: ['OPS-06'], kind: 'auto',
     how: '`docs/runbooks/dr-drill-log.md`: a region game day within 90 days that met its target',
+    deferred: [{ section: 'A', what: 'the disaster-recovery account' }],
     run: async (ctx) => drillWithin(ctx, /region/i, 'region game day', 90),
   },
   {
     id: 'GA06', title: 'On-call rota of at least 3 people', products: BOTH, from: 'ga', issues: ['OPS-04'], kind: 'manual',
     how: 'signed off only',
+    deferred: [{ section: 'E', what: 'the on-call rota' }],
     signoffs: [{ label: 'On-call rota has at least 3 people', windowDays: 90 }],
   },
   {
     id: 'GA07', title: 'Terms without beta clauses signed by counsel', products: BOTH, from: 'ga', issues: ['OPS-14'], kind: 'auto',
     how: '`apps/web/src/legal/terms.md` has no beta section and is not a draft',
+    deferred: [{ section: 'E', what: "counsel's sign-off of the terms" }],
     signoffs: [{ label: 'Counsel signed off the terms without beta clauses' }],
     run: async (ctx) => allOf([termsWithoutBeta(ctx), legalTextsPublished(ctx, ['terms'])]),
   },
@@ -379,6 +409,8 @@ export interface RowResult extends GateResult {
   issues: string[]
   kind: 'auto' | 'manual'
   required: boolean
+  /** A row that does not pass: the parts of it that wait for an item parked on #580 (none on a pass). */
+  deferred?: Deferred[]
 }
 
 /** One row: its automatic part (an error is "unknown"), then its sign-offs. */
@@ -393,5 +425,6 @@ export async function evaluate(check: GateCheck, ctx: GateContext): Promise<RowR
   }
   for (const spec of check.signoffs ?? []) parts.push(ctx.signoffs.answer(check.id, spec))
   const result = allOf(parts)
-  return { id: check.id, title: check.title, issues: check.issues, kind: check.kind, required: required(check, ctx.product, ctx.stage), ...result }
+  const deferred = result.outcome !== 'pass' && check.deferred?.length ? { deferred: check.deferred } : {}
+  return { id: check.id, title: check.title, issues: check.issues, kind: check.kind, required: required(check, ctx.product, ctx.stage), ...result, ...deferred }
 }

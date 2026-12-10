@@ -289,6 +289,17 @@ export const FLAGS = [
     gates: { routes: ['specs.feedback.publicForm', 'specs.feedback.publicSubmit'] },
   },
   {
+    key: 'specs.skills_library',
+    description:
+      'The organisation Skills Library (SAG-03): while off, publishing and installing answer 403 feature_disabled, and what desktop apps and cloud runners load is an empty list with revision `disabled`, so each removes its library skills at its next sync (6 hours at most, at once for a runner that starts). Browsing, review and deprecation keep working. To take one skill away at once, an Admin deprecates it instead.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-10',
+    gates: { routes: ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall'] },
+    enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list)",
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,

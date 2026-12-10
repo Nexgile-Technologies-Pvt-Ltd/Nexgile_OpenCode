@@ -246,6 +246,8 @@ export const CHANNEL_MAP = {
   setCloudAddress: invoke(RPC_CHANNELS.cloudSpecs.SET_ADDRESS),
   onCloudSpecsChanged: listener(RPC_CHANNELS.cloudSpecs.CHANGED),
   listCloudWorkspaces: invoke(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES),
+  signInToCloudAccount: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN),
+  addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems: invoke(RPC_CHANNELS.workItems.LIST),
@@ -383,6 +385,9 @@ export const CHANNEL_MAP = {
   syncOrgSkills: invoke(RPC_CHANNELS.skills.ORG_SYNC),
   addOrgSkillsRepository: invoke(RPC_CHANNELS.skills.ORG_ADD),
   removeOrgSkillsRepository: invoke(RPC_CHANNELS.skills.ORG_REMOVE),
+  publishSkillToLibrary: invoke(RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY),
+  getLibraryCatalog: invoke(RPC_CHANNELS.skills.LIBRARY_CATALOG),
+  setLibraryInstallForMe: invoke(RPC_CHANNELS.skills.LIBRARY_INSTALL_FOR_ME),
   listSkillMcpServers: invoke(RPC_CHANNELS.skills.MCP_LIST),
   decideSkillMcp: invoke(RPC_CHANNELS.skills.MCP_DECIDE),
   onSkillMcpChanged: listener(RPC_CHANNELS.skills.MCP_CHANGED),

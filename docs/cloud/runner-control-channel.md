@@ -105,6 +105,8 @@ installation tokens).
 | `POST /internal/v1/runner/file-transfers/:transferId/complete` | session | 120 per minute | `workspace.file_downloaded` (the person as actor) |
 | `POST /internal/v1/runner/source-sign-ins` | session | 120 per minute | none: a recorded sign-in changes no setting; how it ends is `source.signed_in` ([sources.md](sources.md#routes)) |
 | `GET /internal/v1/runner/ai-settings` | session | 120 per hour | `ai_connection.delivered` (connection ids only), once per instance and version that hands out a key ([organisation-ai.md](organisation-ai.md#the-runners-side)) |
+| `GET /internal/v1/runner/library-skills` | session | 30 per hour | none (reads only): the Skills Library skills the workspace loads (SAG-03) |
+| `GET /internal/v1/runner/library-skills/:name/versions/:version/bundle` | session | 200 per hour | none (reads only): the tar of a version that list may hold, streamed, never a signed address (SAG-03) |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,
@@ -341,7 +343,7 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `session.turn_finished` | model, counts | stored; PLT-11 counts turns |
 | `task.finished` | task id, outcome, duration | activity rows |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
-| `runner.warning` | a `code` | stored, for on-call |
+| `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |
 
 Adding a type: add its strict `data` schema to `RUNNER_EVENT_TYPES` (every string with a `max()`), a sample to
 `packages/platform-client/test/internal/runner-events.test.ts`, and a row above. An older platform answers
@@ -351,7 +353,7 @@ Adding a type: add its strict `data` schema to `RUNNER_EVENT_TYPES` (every strin
 types, for PLT-11, PLT-12 and OPS-04. A sink gets the checked event and `{ tx, orgId, workspaceId, runnerInstanceId,
 log }`, runs inside the transaction that stores the event (so it writes nothing when the event is a repeat), must
 finish quickly and must not call the network: one that has work to do enqueues a job in `tx`. `createRunnerControl`
-wires PLT-10's audit and activity sinks itself, before the registered ones.
+wires PLT-10's audit and activity sinks and WEB-17's shared-connection error sink itself, before the registered ones.
 
 ### file transfers
 

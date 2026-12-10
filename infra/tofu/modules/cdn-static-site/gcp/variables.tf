@@ -37,6 +37,18 @@ variable "bucket_name" {
   }
 }
 
+variable "origin" {
+  description = "Where the CDN reads the bucket: object-storage's cdn_origins[bucket], the origin's host name and, where the CDN reaches it over a private connection (Azure Front Door's Private Link), the resource that connection targets. Google Cloud's load balancer names the bucket by bucket_name instead."
+  type = object({
+    host                   = string
+    private_link_target_id = optional(string, "")
+  })
+  validation {
+    condition     = can(regex("^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$", var.origin.host))
+    error_message = "origin.host is a host name (object-storage's cdn_origins), without a scheme, port or path."
+  }
+}
+
 variable "host_name" {
   description = "Host name the CDN answers on: app.<domain> or app.staging.<domain>, or frames.<frames domain>."
   type        = string

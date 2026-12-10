@@ -47,6 +47,11 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'specs.project.create': WRITERS,
   'specs.search': ALL,
   'automations.pause': ADMINS,
+  // SAG-03: installing in a cloud workspace also needs access to the workspace (src/skills-library/routes.ts).
+  'skills.read': ALL,
+  'skills.publish': WRITERS,
+  'skills.review': ADMINS,
+  'skills.install': ALL,
   ...SPECS_RESOURCE_POLICY,
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).
   'knowledge.read': 'resource',

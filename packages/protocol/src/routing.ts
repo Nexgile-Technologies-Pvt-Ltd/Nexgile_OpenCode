@@ -20,7 +20,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.workspaces.CREATE,
   RPC_CHANNELS.workspaces.CHECK_SLUG,
 
-  // trust — trusted folders on this machine (issue #15)
+  // trust — trusted folders on this machine (issue #15); in a desktop cloud workspace the runner's (HND-05 routing rule 1)
   RPC_CHANNELS.trust.LIST,
   RPC_CHANNELS.trust.ADD,
   RPC_CHANNELS.trust.REMOVE,
@@ -72,6 +72,11 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // skills — local filesystem actions (guarded for remote)
   RPC_CHANNELS.skills.OPEN_EDITOR,
   RPC_CHANNELS.skills.OPEN_FINDER,
+  // skills — Publish to organisation: this computer's skill folder, sent with this computer's cloud account (SAG-03)
+  RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY,
+  // skills — Install for me: this computer's cloud account installs a library skill for the person (SAG-03)
+  RPC_CHANNELS.skills.LIBRARY_CATALOG,
+  RPC_CHANNELS.skills.LIBRARY_INSTALL_FOR_ME,
 
   // plugins — reveal folder in the local OS (guarded for remote)
   RPC_CHANNELS.plugins.OPEN_FOLDER,
@@ -314,7 +319,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
   RPC_CHANNELS.browserCookies.IMPORT,
-  // terminal — PTY processes run in the local desktop app (node-pty)
+  // terminal — PTY processes run in the local desktop app (node-pty); in a desktop cloud workspace on the runner (HND-05 routing rule 1)
   RPC_CHANNELS.terminal.OPEN,
   RPC_CHANNELS.terminal.WRITE,
   RPC_CHANNELS.terminal.RESIZE,
@@ -448,6 +453,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 
   // cloudAccount — the cloud workspaces this computer's Nexgile Cloud account may open, read with its `/api` token (HND-05)
   RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
+  RPC_CHANNELS.cloudAccount.SIGN_IN,
+  RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
+  RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 
   // workItems — Nexgile Cloud's work items on this computer, run in its local projects (HND-03)
   RPC_CHANNELS.workItems.LIST,
@@ -732,6 +740,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.ORG_SYNC,
   RPC_CHANNELS.skills.ORG_ADD,
   RPC_CHANNELS.skills.ORG_REMOVE,
+  // the Skills Library on the cloud runner, for platform-api's skills service (SAG-03)
+  RPC_CHANNELS.skills.EXPORT_BUNDLE,
+  RPC_CHANNELS.skills.SYNC_LIBRARY,
   RPC_CHANNELS.skills.MCP_LIST,
   RPC_CHANNELS.skills.MCP_DECIDE,
   RPC_CHANNELS.skills.MCP_CHANGED,
