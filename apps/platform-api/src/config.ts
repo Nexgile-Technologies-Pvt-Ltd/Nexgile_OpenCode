@@ -468,6 +468,12 @@ export interface DockerRunnerConfig {
    */
   devGhCaFile: string
   /**
+   * RUNNER_DOCKER_DEV_GITLAB_CA_FILE: development only, RUN-19's fake GitLab's public certificate (`cloud:dev
+   * --gitlab=fake`), which runner containers trust for `host.docker.internal:4111` (default
+   * `../../infra/.data/fake-gitlab/tls/cert.pem` from the folder platform-api runs from). An absolute path.
+   */
+  devGitLabCaFile: string
+  /**
    * RUNNER_DOCKER_SECURITY_DIR: RUN-09's folder (`profile.json`, `seccomp-runner.json`) whose profile every runner
    * container gets (providers/docker-security.ts); default this checkout's `infra/runner/security`. An absolute path.
    */
@@ -1177,6 +1183,7 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_PLATFORM_URL: z.string().max(2048).optional(),
   RUNNER_DOCKER_BOOTSTRAP_DIR: z.string().max(4096).default('.data/runner-bootstrap'),
   RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
+  RUNNER_DOCKER_DEV_GITLAB_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-gitlab/tls/cert.pem'),
   RUNNER_DOCKER_SECURITY_DIR: z.string().max(4096).optional(),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
@@ -1316,7 +1323,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     }
   }
 
-  const dockerPath = (name: 'RUNNER_DOCKER_BOOTSTRAP_DIR' | 'RUNNER_DOCKER_DEV_GH_CA_FILE'): string => {
+  const dockerPath = (name: 'RUNNER_DOCKER_BOOTSTRAP_DIR' | 'RUNNER_DOCKER_DEV_GH_CA_FILE' | 'RUNNER_DOCKER_DEV_GITLAB_CA_FILE'): string => {
     const value = resolvePath(cwd, e[name].trim())
     // `docker --mount` reads its value as comma-separated fields.
     if (value.includes(',')) problems.push(`${name}: must not contain a comma (Docker's --mount cannot take it)`)
@@ -1324,6 +1331,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   }
   const bootstrapDir = dockerPath('RUNNER_DOCKER_BOOTSTRAP_DIR')
   const devGhCaFile = dockerPath('RUNNER_DOCKER_DEV_GH_CA_FILE')
+  const devGitLabCaFile = dockerPath('RUNNER_DOCKER_DEV_GITLAB_CA_FILE')
   // From this file, not the working folder: platform-api is not always started from apps/platform-api (tests, scripts).
   const securityDir = e.RUNNER_DOCKER_SECURITY_DIR?.trim() ? resolvePath(cwd, e.RUNNER_DOCKER_SECURITY_DIR.trim()) : DEFAULT_RUNNER_DOCKER_SECURITY_DIR
   if (provider === 'docker') {
@@ -1357,6 +1365,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       platformUrl,
       bootstrapDir,
       devGhCaFile,
+      devGitLabCaFile,
       securityDir,
     },
   }

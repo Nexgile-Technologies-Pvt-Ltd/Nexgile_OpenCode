@@ -4,9 +4,10 @@
  * Each issue adds its routes' default answers here, parsed with the schemas of
  * `@nexgile/platform-client/internal` (RUN-04: register, refresh, protector-key, secrets, heartbeat; RUN-03:
  * workspace and git-credentials, with and without the fake GitHub; RUN-19: GitLab and generic hosts; WEB-16:
- * source-sign-ins).
+ * source-sign-ins; WEB-17: ai-settings; SAG-03: library-skills and its bundle route).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,9 +17,9 @@ import { readRunnerConfig } from '../config.ts'
 import { JwksCache } from '../jwks.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformCallClaims, PLATFORM_CALL_TOKEN_TYP, RUNNER_ACCESS_TOKEN_TYP, RunnerTokenClaims } from '../token-claims.ts'
-import { GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerAiSettingsResponse, RunnerEventsRequest, RunnerEventsResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, SourceSignInRecordRequest, SourceSignInRecordResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import { CONTENT_SHA256_HEADER, GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerAiSettingsResponse, RunnerEventsRequest, RunnerEventsResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerLibrarySkillList, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, SourceSignInRecordRequest, SourceSignInRecordResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
 import { startFakeGitHub } from '../../../../infra/dev/fake-github/server.ts'
-import { clientTokenClaims, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
+import { clientTokenClaims, FAKE_LIBRARY_ORGANISATION, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
 
 let platform: FakePlatform
 beforeAll(async () => { platform = await startFakePlatform() })
@@ -257,6 +258,49 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       expect(RunnerAiSettingsResponse.parse(await (await call(p, 'GET', 'ai-settings', reg.sessionToken)).json())).toEqual(answer)
       const beat = RunnerHeartbeatResponse.parse(await (await call(p, 'POST', 'heartbeat', reg.sessionToken, RunnerHeartbeat.parse(heartbeat))).json())
       expect(beat.aiSettingsVersion).toBe(4)
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it('SAG-03: library-skills needs the session token and answers RunnerLibrarySkillList; its bundle route streams a listed tar', async () => {
+    const p = await startFakePlatform()
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect((await call(p, 'GET', 'library-skills', p.bootstrapToken)).status).toBe(401)
+      const first = await call(p, 'GET', 'library-skills', reg.sessionToken)
+      expect(first.headers.get('cache-control')).toBe('no-store')
+      // No skill: the revision of the empty list, as platform-api's libraryRevision([]) is
+      expect(RunnerLibrarySkillList.parse(await first.json())).toEqual({
+        revision: createHash('sha256').update('').digest('hex'),
+        skills: [],
+        organisation: { ...FAKE_LIBRARY_ORGANISATION },
+      })
+      const tar = new Uint8Array([1, 2, 3, 4])
+      p.setLibrarySkills([{ name: 'pdf-forms', version: 2, tar }], { organisation: { name: 'Acme', path: '/o/acme/specs/skills-library' } })
+      const list = RunnerLibrarySkillList.parse(await (await call(p, 'GET', 'library-skills', reg.sessionToken)).json())
+      const sha256 = createHash('sha256').update(tar).digest('hex')
+      expect(list.skills).toEqual([{ skillId: expect.any(String), name: 'pdf-forms', version: 2, sha256, sizeBytes: 4 }])
+      expect(list.revision).toBe(createHash('sha256').update(`pdf-forms:${sha256}`).digest('hex'))
+      expect(list.organisation).toEqual({ name: 'Acme', path: '/o/acme/specs/skills-library' })
+      expect(p.librarySkillList()).toEqual(list)
+
+      expect((await call(p, 'GET', 'library-skills/pdf-forms/versions/2/bundle', p.bootstrapToken)).status).toBe(401)
+      const bundle = await call(p, 'GET', 'library-skills/pdf-forms/versions/2/bundle', reg.sessionToken)
+      expect(bundle.status).toBe(200)
+      expect(bundle.headers.get('content-type')).toBe('application/x-tar')
+      expect(bundle.headers.get(CONTENT_SHA256_HEADER)).toBe(sha256)
+      expect(new Uint8Array(await bundle.arrayBuffer())).toEqual(tar)
+      for (const route of ['library-skills/pdf-forms/versions/1/bundle', 'library-skills/other/versions/2/bundle']) {
+        const missing = await call(p, 'GET', route, reg.sessionToken)
+        expect(missing.status).toBe(404)
+        expect(await missing.json()).toEqual({ error: 'not_found' })
+      }
+
+      // The kill switch: revision disabled, no skill, and no bundle
+      p.setLibrarySkills([{ name: 'pdf-forms', version: 2, tar }], { disabled: true })
+      expect(RunnerLibrarySkillList.parse(await (await call(p, 'GET', 'library-skills', reg.sessionToken)).json())).toEqual({ revision: 'disabled', skills: [], organisation: { ...FAKE_LIBRARY_ORGANISATION } })
+      expect((await call(p, 'GET', 'library-skills/pdf-forms/versions/2/bundle', reg.sessionToken)).status).toBe(404)
     } finally {
       await p.stop()
     }

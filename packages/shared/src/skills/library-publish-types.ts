@@ -61,3 +61,23 @@ export type SkillPublishResult =
       /** `scan_blocked`: each high finding as `rule (file:line)`. */
       findings?: string[];
     };
+
+/**
+ * Publishing from a cloud workspace (SAG-03 step 4): what platform-api's `skills` service asks the runner on
+ * `skills:exportBundle` (workspaceId, request), and what the runner answers. A refusal is a handler error whose reason
+ * is `skill_not_found`, `bundle_too_large` or `bundle_invalid`.
+ */
+export interface SkillExportBundleRequest {
+  slug: string;
+  source: 'workspace' | 'project';
+  /** For a project skill: the project folder, inside the workspace's folders. */
+  workingDirectory?: string;
+}
+
+export interface SkillExportedBundle {
+  name: string;
+  /** The canonical tar (`packSkillFolder`), base64: at most 10 MB of tar, about 13.4 MiB of text. */
+  tarBase64: string;
+  /** SHA-256 of the tar, hex. */
+  sha256: string;
+}

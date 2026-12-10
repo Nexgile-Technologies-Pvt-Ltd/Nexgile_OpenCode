@@ -36,7 +36,7 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent, SAG-07\'s code-index and HND-02\'s handoff', () => {
+  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent, SAG-07\'s code-index, HND-02\'s handoff and SAG-03\'s skills', () => {
     expect(PLATFORM_SERVICES).toEqual({
       test: { channels: ['test:echo'], pushes: ['test:tick'] },
       'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
@@ -47,6 +47,7 @@ describe('PLATFORM_SERVICES', () => {
       },
       'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
       handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+      skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
     })
   })
 

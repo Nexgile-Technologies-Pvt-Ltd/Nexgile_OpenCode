@@ -11,7 +11,9 @@
  * (link, secret, scan, a small tar that expands past 10 MB, a raw body over 10 MB), idempotent replay, two concurrent
  * publishes of one name, the permission matrix (roles, another organisation, signed out, PLT-14 and HND-06 tokens with
  * and without each scope), the kill switch, the audit rows once per change, /metrics without ids, and a 10 MB bundle of
- * 200 files within 15 seconds and 64 MB of heap growth.
+ * 200 files within 15 seconds and 64 MB of heap growth. M3: the runner routes (what a workspace's runner lists and the
+ * tars it reads, by its credential only, with no address in any answer; the kill switch and the rate limit) and the
+ * runner's refusals of `skills:exportBundle` as a runner answers them.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -19,7 +21,7 @@ import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { LIBRARY_BUNDLE_CONTENT_TYPE, LIBRARY_BUNDLE_MAX_BYTES, LibraryPublishResult, LibrarySkillDetail, LibrarySkillList } from '@nexgile/platform-client'
-import { PLATFORM_SERVICES } from '@nexgile/platform-client/internal'
+import { CONTENT_SHA256_HEADER, PLATFORM_SERVICES, RunnerLibrarySkillList } from '@nexgile/platform-client/internal'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
@@ -29,7 +31,10 @@ import { addMember, BASE, createOrg, orgsWorld, twoOrgs, uniqueEmail, type Answe
 import { changeFlag } from '../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
-import { RunnerCallError } from '../../modules/runners/call-runner.ts'
+import { RunnerCallError, runnerCallErrorOf } from '../../modules/runners/call-runner.ts'
+import type { RunnerControl } from '../../modules/runners/control.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RunnerPrincipal } from '../../http/context.ts'
 import { LIBRARY_CHANGED_JOB, registerSkillsLibraryJobs, SKILLS_SERVICE, sweepRejectedVersions, SYNC_LIBRARY_CHANNEL } from '../jobs.ts'
 import { EXPORT_BUNDLE_CHANNEL } from '../service.ts'
 import { libraryRevision } from '../store.ts'
@@ -75,8 +80,9 @@ beforeAll(async () => {
   WS.other = await workspace(P.editor)
   WS.stopped = await workspace(P.editor, [], 'stopped')
   WS.shared = await workspace(P.owner, [[P.viewer, 'viewer']])
-  // M3 adds the `skills` entry to PLATFORM_SERVICES with the runner channels; until then the test's map carries it
-  runner = createFakeRunnerCalls({ services: { ...PLATFORM_SERVICES, [SKILLS_SERVICE]: { channels: ['workspaces:get', EXPORT_BUNDLE_CHANNEL, SYNC_LIBRARY_CHANNEL], pushes: [] } } })
+  // PLATFORM_SERVICES' `skills` entry (M3): the channels callRunner allows the library
+  expect(PLATFORM_SERVICES[SKILLS_SERVICE]).toEqual({ channels: ['workspaces:get', EXPORT_BUNDLE_CHANNEL, SYNC_LIBRARY_CHANNEL], pushes: [] })
+  runner = createFakeRunnerCalls({ services: PLATFORM_SERVICES })
   runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/config/workspaces/cloud' }])
   registerSkillsLibraryJobs(registry, () => ({ runnerCalls: runner.deps, objects: w.deps.objects }))
   queue = createJobQueue(w.t.db)
@@ -419,14 +425,27 @@ describe('publish from a cloud workspace', () => {
   test('the runner refuses a tar over 10 MB (bundle_too_large), has no such skill (404), or answers a tar that does not match its SHA-256 (503); a stopped workspace is 409 and the runner is not called', async () => {
     const name = newName('cloud')
     const body = { slug: name, source: 'workspace' }
+    // As a runner answers (`exportSkillBundle`): HANDLER_ERROR with the reason in its data
+    const refusal = (reason: string, data: Record<string, string> = {}) =>
+      runnerCallErrorOf({ code: 'HANDLER_ERROR', message: `${reason}: refused`, data: { reason, ...data } }, EXPORT_BUNDLE_CHANNEL)
+    runner.onCall(EXPORT_BUNDLE_CHANNEL, () => {
+      throw refusal('bundle_too_large')
+    })
+    expect(errorOf(await call(P.editor, 'POST', `${org()}/workspaces/${WS.running}/skills/publish`, body))).toEqual([422, 'bundle_too_large'])
+    runner.onCall(EXPORT_BUNDLE_CHANNEL, () => {
+      throw refusal('skill_not_found')
+    })
+    expect(errorOf(await call(P.editor, 'POST', `${org()}/workspaces/${WS.running}/skills/publish`, body))).toEqual([404, 'not_found'])
+    runner.onCall(EXPORT_BUNDLE_CHANNEL, () => {
+      throw refusal('bundle_invalid', { rule: 'symlink', file: 'link.md' })
+    })
+    const invalid = await call(P.editor, 'POST', `${org()}/workspaces/${WS.running}/skills/publish`, body)
+    expect([invalid.status, invalid.body.error?.code, invalid.body.error?.details?.rule]).toEqual([422, 'bundle_invalid', 'symlink'])
+    // the code alone (an older runner, or the fake's own errors) is read too
     runner.onCall(EXPORT_BUNDLE_CHANNEL, () => {
       throw new RunnerCallError('runner_error', 'The skill is over 10 MB', 'bundle_too_large')
     })
     expect(errorOf(await call(P.editor, 'POST', `${org()}/workspaces/${WS.running}/skills/publish`, body))).toEqual([422, 'bundle_too_large'])
-    runner.onCall(EXPORT_BUNDLE_CHANNEL, () => {
-      throw new RunnerCallError('runner_error', 'no such skill', 'skill_not_found')
-    })
-    expect(errorOf(await call(P.editor, 'POST', `${org()}/workspaces/${WS.running}/skills/publish`, body))).toEqual([404, 'not_found'])
     const tar = tarOf(name)
     runner.onCall(EXPORT_BUNDLE_CHANNEL, () => ({ name, tarBase64: Buffer.from(tar).toString('base64'), sha256: sha(enc.encode('another tar')) }))
     const bad = await call(P.editor, 'POST', `${org()}/workspaces/${WS.running}/skills/publish`, body)
@@ -440,6 +459,150 @@ describe('publish from a cloud workspace', () => {
     expect((await call(P.editor, 'POST', `${org()}/workspaces/${Bun.randomUUIDv7()}/skills/publish`, body)).status).toBe(404)
     expect((await call(P.viewer, 'POST', `${org()}/workspaces/${WS.shared}/skills/publish`, body)).status).toBe(403)
     expect((await w.t.admin`select count(*)::int as n from library_skills where name = ${name}`)[0].n).toBe(0)
+  })
+})
+
+// ---- what cloud runners load (M3) ----
+
+describe('the runner routes', () => {
+  /** A runner's session token of a workspace: `runner-session:<orgId>:<workspaceId>` (PLT-15's own tokens are checked in runner-control tests). */
+  const sessionOf = (orgId: string, workspaceId: string) => `runner-session:${orgId}:${workspaceId}`
+  const instances = new Map<string, string>()
+  let runnerApp: WorldApp
+
+  beforeAll(() => {
+    // The runner's credential as PLT-15's authenticator gives it, from the test's own token
+    const real = w.deps.runnerControl
+    const runnerControl = new Proxy(real, {
+      get(target, key) {
+        if (key !== 'authenticator') return Reflect.get(target, key)
+        return {
+          async authenticate({ request }: { request: Request }) {
+            const m = /^Bearer runner-session:([0-9a-f-]{36}):([0-9a-f-]{36})$/.exec(request.headers.get('authorization') ?? '')
+            if (!m) throw new ApiError('unauthenticated', 'The runner credential was refused.', { details: { reason: 'token_invalid' } })
+            const key = `${m[1]}:${m[2]}`
+            if (!instances.has(key)) instances.set(key, Bun.randomUUIDv7())
+            return { kind: 'runner', runnerInstanceId: instances.get(key)!, orgId: m[1]!, workspaceId: m[2]!, credentialId: `c-${key}`, credential: 'session' } satisfies RunnerPrincipal
+          },
+        }
+      },
+    }) as RunnerControl
+    runnerApp = w.app({ deps: { runnerControl, objects: w.deps.objects, runnerCalls: { ...runner.deps, openConnections: () => 0, close: () => {} } } })
+    apps.push(runnerApp)
+  })
+
+  const rc = async (orgId: string, workspaceId: string | null, route: string): Promise<Answer & { bytes: Uint8Array }> => {
+    const headers: Record<string, string> = workspaceId ? { authorization: `Bearer ${sessionOf(orgId, workspaceId)}` } : {}
+    const res = await runnerApp.request(`/internal/v1/runner/${route}`, { listener: 'internal', method: 'GET', headers })
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    const text = new TextDecoder().decode(bytes)
+    let body: any = {}
+    try {
+      body = (res.headers.get('content-type') ?? '').includes('json') && text ? JSON.parse(text) : {}
+    } catch {
+      body = {}
+    }
+    return { status: res.status, body, text, headers: res.headers, bytes }
+  }
+  const list = async (orgId: string, workspaceId: string) => {
+    const r = await rc(orgId, workspaceId, 'library-skills')
+    expect([r.status, r.text.slice(0, 200)]).toEqual([200, expect.any(String)])
+    expect(r.headers.get('cache-control')).toBe('no-store')
+    return { answer: RunnerLibrarySkillList.parse(r.body), text: r.text }
+  }
+  const counts = (): Record<string, number> => {
+    const text = runnerApp.deps.metrics.registry.render()
+    const out: Record<string, number> = {}
+    for (const m of text.matchAll(/^skills_library_internal_requests_total\{route="(\w+)",status="(\d+)"\} (\d+)/gm)) out[`${m[1]} ${m[2]}`] = Number(m[3])
+    return out
+  }
+
+  test('a runner lists what its workspace loads, with its organisation, and streams each listed tar; another workspace gets its own list, another organisation none of it; no answer holds an http URL', async () => {
+    const forAll = await approvedSkill(newName('runner-all'))
+    expect((await setForEveryone(P.admin, forAll.skill.id, true)).status).toBe(200)
+    const inWs = await approvedSkill(newName('runner-ws'))
+    expect((await call(P.editor, 'POST', `${org()}/workspaces/${WS.running}/skills/${inWs.skill.id}/install`)).status).toBe(200)
+    const pending = await published(P.editor, newName('runner-pending'))
+    const forMe = await approvedSkill(newName('runner-me'))
+    expect((await call(P.editor, 'POST', `${org()}/me/skills/${forMe.skill.id}/install`)).status).toBe(200)
+    await runChanged()
+
+    const { answer: a, text: aText } = await list(A, WS.running)
+    const names = a.skills.map((x) => x.name)
+    expect(names).toContain(forAll.skill.name)
+    expect(names).toContain(inWs.skill.name)
+    expect(names).not.toContain(pending.skill.name)
+    expect(names).not.toContain(forMe.skill.name)
+    expect(a.revision).toBe(libraryRevision(a.skills))
+    expect(a.organisation).toEqual({ name: c.orgA.name, path: `/o/${c.orgA.slug}/specs/skills-library` })
+
+    // another workspace of A: the For everyone skill, not the one installed in WS.running
+    const { answer: other, text: otherText } = await list(A, WS.other)
+    expect(other.skills.map((x) => x.name)).toContain(forAll.skill.name)
+    expect(other.skills.map((x) => x.name)).not.toContain(inWs.skill.name)
+    // a runner of B: none of A's skills; it cannot name A's workspace either (the credential names the workspace)
+    const wsB = Bun.randomUUIDv7()
+    const now = new Date(w.clock.now)
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+      values (${wsB}, ${c.orgB.id}, ${'sag03-ws-b'}, ${P.outsider.userId}, 'interactive', 'running', 'running', ${now}, 'fake', ${now})`
+    const { answer: b, text: bText } = await list(c.orgB.id, wsB)
+    expect(b.skills.filter((x) => names.includes(x.name))).toEqual([])
+    expect(b.organisation.name).toBe(c.orgB.name)
+    expect((await rc(c.orgB.id, WS.running, 'library-skills')).status).toBe(404)
+
+    // no answer to a runner holds an address (no signed URL ever reaches a runner)
+    for (const text of [aText, otherText, bText]) expect(text).not.toMatch(/https?:/i)
+
+    // each listed tar, streamed with its SHA-256; never a redirect
+    for (const skill of a.skills.filter((x) => x.name === forAll.skill.name || x.name === inWs.skill.name)) {
+      const r = await rc(A, WS.running, `library-skills/${skill.name}/versions/${skill.version}/bundle`)
+      expect([r.status, r.headers.get('content-type'), r.headers.get('location')]).toEqual([200, LIBRARY_BUNDLE_CONTENT_TYPE, null])
+      expect([sha(r.bytes), r.headers.get(CONTENT_SHA256_HEADER), r.bytes.length]).toEqual([skill.sha256, skill.sha256, skill.sizeBytes])
+      expect(r.text).not.toMatch(/https?:\/\/[^\s]*signature/i)
+    }
+    // not in its list: the skill installed elsewhere, a pending version, one for a person, an unknown version, another organisation
+    expect((await rc(A, WS.other, `library-skills/${inWs.skill.name}/versions/1/bundle`)).status).toBe(404)
+    expect((await rc(A, WS.running, `library-skills/${pending.skill.name}/versions/1/bundle`)).status).toBe(404)
+    expect((await rc(A, WS.running, `library-skills/${forMe.skill.name}/versions/1/bundle`)).status).toBe(404)
+    expect((await rc(A, WS.running, `library-skills/${forAll.skill.name}/versions/9/bundle`)).status).toBe(404)
+    expect((await rc(c.orgB.id, wsB, `library-skills/${forAll.skill.name}/versions/1/bundle`)).status).toBe(404)
+    // no credential: 401
+    expect((await rc(A, null, 'library-skills')).status).toBe(401)
+    expect((await rc(A, null, `library-skills/${forAll.skill.name}/versions/1/bundle`)).status).toBe(401)
+    // a deprecated skill leaves the list and its tar is not served
+    expect((await call(P.admin, 'POST', `${org()}/skills/${inWs.skill.id}/deprecate`)).status).toBe(200)
+    expect((await list(A, WS.running)).answer.skills.map((x) => x.name)).not.toContain(inWs.skill.name)
+    expect((await rc(A, WS.running, `library-skills/${inWs.skill.name}/versions/1/bundle`)).status).toBe(404)
+
+    const counted = counts()
+    expect(counted['list 200']).toBeGreaterThanOrEqual(4)
+    expect(counted['bundle 200']).toBeGreaterThanOrEqual(2)
+    expect(counted['bundle 404']).toBeGreaterThanOrEqual(6)
+    const lines = runnerApp.deps.metrics.registry.render().split('\n').filter((l) => l.startsWith('skills_library_internal'))
+    expect(lines.filter((l) => UUID_RE.test(l))).toEqual([])
+  })
+
+  test('with specs.skills_library off the list is empty with revision disabled and no tar is served; a runner over 30 lists an hour gets 429', async () => {
+    const p = await approvedSkill(newName('runner-off'))
+    expect((await setForEveryone(P.admin, p.skill.id, true)).status).toBe(200)
+    await setLibraryFlag(false)
+    try {
+      await runnerApp.deps.flags.refresh()
+      const off = (await list(A, WS.running)).answer
+      expect([off.revision, off.skills]).toEqual(['disabled', []])
+      expect((await rc(A, WS.running, `library-skills/${p.skill.name}/versions/1/bundle`)).status).toBe(404)
+    } finally {
+      await setLibraryFlag(true)
+      await runnerApp.deps.flags.refresh()
+    }
+    expect((await list(A, WS.running)).answer.skills.map((x) => x.name)).toContain(p.skill.name)
+
+    // 30 lists an hour per runner instance (a workspace no other test lists)
+    const ws = await workspace(P.editor)
+    for (let i = 0; i < 30; i++) expect((await rc(A, ws, 'library-skills')).status).toBe(200)
+    const limited = await rc(A, ws, 'library-skills')
+    expect([limited.status, limited.body.error?.code]).toEqual([429, 'rate_limited'])
   })
 })
 

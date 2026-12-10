@@ -13,6 +13,7 @@ import {
   egressAllowList,
   mayReachPrivateTestHosts,
   newBootstrapToken,
+  reachableHost,
   registerRunnerEgressHosts,
   registerWorkspaceEgressHosts,
   runnerEnv,
@@ -199,6 +200,30 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
     expect(list.slice(0, STARTING_EGRESS_HOSTS.length)).toEqual([...STARTING_EGRESS_HOSTS])
     expect(list.slice(STARTING_EGRESS_HOSTS.length)).toEqual(['git.acme.example', 'kind.example.com', 'gitlab.acme.example:8443'])
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx()).NEXGILE_EGRESS_ALLOWED_DOMAINS.split(',')).toEqual(egressAllowList(ctx()))
+  })
+
+  test("RUN-19: a connection's host as the runner reaches it: loopback names become host.docker.internal in a Docker runner, nothing else changes", () => {
+    const config = loadConfig(BASE)
+    const docker = new DockerRunnerProvider({ env: 'development', network: 'n', platformUrl: 'http://host.docker.internal:8081', bootstrapDir: '/tmp/nexgile-env-test', devGhCaFile: '/tmp/no-such-ca.pem', exec: async () => ({ code: 0, stdout: '', stderr: '' }) })
+    const fake = new FakeRunnerProvider()
+    for (const [host, viaDocker] of [
+      ['localhost:4111', 'host.docker.internal:4111'],
+      ['127.0.0.1:4111', 'host.docker.internal:4111'],
+      ['[::1]:4111', 'host.docker.internal:4111'],
+      ['LOCALHOST', 'host.docker.internal'],
+      ['gitlab.acme.example', 'gitlab.acme.example'],
+      ['gitlab.acme.example:8443', 'gitlab.acme.example:8443'],
+      ['GitLab.Acme.Example:443', 'GitLab.Acme.Example:443'],
+      ['10.0.0.5:4111', '10.0.0.5:4111'],
+      ['not a host', 'not a host'],
+    ] as const) {
+      expect([host, reachableHost(docker, host)]).toEqual([host, viaDocker])
+      expect([host, reachableHost(fake, host)]).toEqual([host, host])
+    }
+    const c = ctx({ workspaceEgressHosts: ['localhost:4111', 'gitlab.acme.example'] })
+    const list = (p: DockerRunnerProvider | FakeRunnerProvider) => runnerEnv(config, p, c).NEXGILE_EGRESS_ALLOWED_DOMAINS.split(',').slice(STARTING_EGRESS_HOSTS.length)
+    expect(list(docker)).toEqual(['host.docker.internal:4111', 'gitlab.acme.example'])
+    expect(list(fake)).toEqual(['localhost:4111', 'gitlab.acme.example'])
   })
 
   test("hosts registered for specs_agent reach only agent workspaces, are read at each start, and go when unregistered", () => {

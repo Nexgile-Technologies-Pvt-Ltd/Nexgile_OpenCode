@@ -6,7 +6,7 @@ import type { SkillsPolicySummary } from '@nexgile/shared/skills/skills-policy'
 import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, SkillInstallResult, SkillResolveUrlResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types'
 import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
 import type { OrgSkillsRepositoryInput } from '@nexgile/shared/skills/org-skills-types'
-import type { SkillPublishRequest, SkillPublishResult } from '@nexgile/shared/skills/library-publish-types'
+import type { SkillExportBundleRequest, SkillExportedBundle, SkillPublishRequest, SkillPublishResult } from '@nexgile/shared/skills/library-publish-types'
 import type { SkillMcpDecision } from '@nexgile/shared/skills/skill-mcp-types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -40,6 +40,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.ORG_ADD,
   RPC_CHANNELS.skills.ORG_REMOVE,
   RPC_CHANNELS.skills.PUBLISH_TO_LIBRARY,
+  RPC_CHANNELS.skills.EXPORT_BUNDLE,
+  RPC_CHANNELS.skills.SYNC_LIBRARY,
   RPC_CHANNELS.skills.MCP_LIST,
   RPC_CHANNELS.skills.MCP_DECIDE,
 ] as const
@@ -236,6 +238,27 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
       request,
       log: { info: (message) => logger.info(message), warn: (message) => logger.warn(message) },
     })
+  })
+
+  // The Skills Library on a cloud runner (SAG-03), for platform-api's skills service only (the cloud table's callers):
+  // a workspace or project skill as the library's tar for a person publishing it, and a sync after a change
+  server.handle(RPC_CHANNELS.skills.EXPORT_BUNDLE, async (_ctx, workspaceId: string, request: SkillExportBundleRequest): Promise<SkillExportedBundle> => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    const { exportSkillBundle } = await import('../../cloud/cloud-library-publish')
+    if (!workspace) {
+      const { CodedError } = await import('@nexgile/shared/protocol')
+      throw new CodedError('HANDLER_ERROR', 'skill_not_found: There is no such workspace.', { reason: 'skill_not_found' })
+    }
+    return exportSkillBundle(workspace.rootPath, request)
+  })
+
+  server.handle(RPC_CHANNELS.skills.SYNC_LIBRARY, async (): Promise<{ revision: string | null }> => {
+    const { syncLibraryEntries } = await import('@nexgile/shared/skills')
+    const results = await syncLibraryEntries()
+    // The runner has one entry, its organisation's; the revision in use once the sync is done (null: none yet)
+    const result = results[0]
+    if (result?.outcome === 'error') deps.platform.logger?.warn(`SKILLS: Skills Library sync failed: ${result.error?.code ?? 'error'}`)
+    return { revision: result?.sha ?? null }
   })
 
   // Get all skills for a workspace (and optionally project-level skills from workingDirectory)

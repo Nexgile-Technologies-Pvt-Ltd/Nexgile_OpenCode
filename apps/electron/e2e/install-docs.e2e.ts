@@ -40,7 +40,7 @@ import { join } from 'node:path'
 import { _electron as electron, chromium, expect, firefox, test, webkit, type ElectronApplication, type Page } from '@playwright/test'
 import { dataFolders, installDocsPlan, installDocsWanted, type InstallArch, type InstallDocsPlan, type InstallPlatform } from '../../../scripts/ci/install-docs'
 import { INSTALLED_APP, REPO_ROOT } from './support/app'
-import { enterWithoutConnection } from './support/setup'
+import { enterWithoutConnection, PROVIDER_FORM_TITLE } from './support/setup'
 
 const PLATFORM = process.platform as InstallPlatform
 const ARCH: InstallArch = process.arch === 'arm64' ? 'arm64' : 'x64'
@@ -88,13 +88,13 @@ const HAS_SUDO = PLATFORM !== 'win32' && spawnSync('sh', ['-c', 'command -v sudo
 interface Ran { ok: boolean; status: number | null; out: string }
 
 /** Runs `command` in bash or PowerShell in `cwd`; root without sudo (a container) runs a guide's `sudo` line as is. */
-function sh(command: string, opts: { cwd?: string; shell?: 'bash' | 'powershell'; env?: Record<string, string>; timeoutMs?: number } = {}): Ran {
+function sh(command: string, opts: { cwd?: string; shell?: 'bash' | 'powershell'; env?: Record<string, string>; timeoutMs?: number; input?: string } = {}): Ran {
   const shell = opts.shell ?? 'bash'
   const line = shell === 'bash' && IS_ROOT && !HAS_SUDO ? command.replace(/(^|&&\s*|\|\s*)sudo /g, '$1') : command
   const [exe, args] = shell === 'powershell'
     ? ['powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference = 'Stop'; ${line}`]]
     : ['bash', ['-c', line]]
-  const result = spawnSync(exe, args, { cwd: opts.cwd, encoding: 'utf8', env: { ...process.env, ...opts.env }, timeout: opts.timeoutMs ?? 600_000, maxBuffer: 64 * 1024 * 1024 })
+  const result = spawnSync(exe, args, { cwd: opts.cwd, input: opts.input, encoding: 'utf8', env: { ...process.env, ...opts.env }, timeout: opts.timeoutMs ?? 600_000, maxBuffer: 64 * 1024 * 1024 })
   const out = `${result.stdout ?? ''}${result.stderr ?? ''}${result.error ? `\n${result.error.message}` : ''}`
   return { ok: result.status === 0, status: result.status, out }
 }
@@ -173,7 +173,7 @@ async function startInstalled(name: string, executable: string, opts: { args?: s
     const window: Page = await app.firstWindow()
     const info = await app.evaluate(({ app: a }) => ({ version: a.getVersion(), packaged: a.isPackaged, exe: a.getPath('exe'), userData: a.getPath('userData') }))
     check(name, `starts: ${executable}`, info.packaged && info.version === VERSION, JSON.stringify(info))
-    await enterWithoutConnection(window)
+    await enterApp(window)
     await window.getByRole('button', { name: 'Nexgile Code menu' }).click()
     await window.getByRole('menuitem', { name: 'Help', exact: true }).click()
     await window.getByRole('menuitem', { name: 'Get Help' }).click()
@@ -181,12 +181,23 @@ async function startInstalled(name: string, executable: string, opts: { args?: s
     check(name, 'Help > Get Help opens the Get help page', shown)
     await window.screenshot({ path: test.info().outputPath(`${name.replace(/\W+/g, '-')}.png`) })
   } catch (err) {
-    check(name, `starts: ${executable}`, false, err instanceof Error ? err.message : String(err))
+    check(name, 'the window: setup screen or workspace, then the Help menu', false, err instanceof Error ? err.message : String(err))
   } finally {
     await app?.close().catch(() => {})
     // The app's helpers (and an AppImage's FUSE mount) end with it
     await new Promise((r) => setTimeout(r, 3_000))
   }
+}
+
+/**
+ * The first start shows the setup screen, entered here without a connection. A later start finds what the first one
+ * saved in ~/.nexgile-opencode, which an uninstall keeps (the guide says so), and opens straight on the workspace.
+ */
+async function enterApp(window: Page): Promise<void> {
+  const setup = window.getByRole('heading', { name: PROVIDER_FORM_TITLE })
+  const workspace = window.getByRole('button', { name: 'Select Workspace', includeHidden: true })
+  await expect(setup.or(workspace).first()).toBeVisible({ timeout: 60_000 })
+  if (await setup.isVisible()) await enterWithoutConnection(window)
 }
 
 // ---- Safari, through safaridriver (WebDriver) ----
@@ -464,7 +475,8 @@ async function trashMacApp(name: string, app: string): Promise<void> {
 
 async function walkLinux(): Promise<void> {
   const name = 'Linux, the .deb'
-  step(name, plan.install[0]!, { cwd: downloads, timeoutMs: 10 * 60_000 })
+  // apt asks "Do you want to continue? [Y/n]" when it adds packages or removes one; the person answers Y
+  step(name, plan.install[0]!, { cwd: downloads, timeoutMs: 10 * 60_000, input: 'Y\n' })
   check(name, 'installed /opt/nexgile-code and the nexgile-code command', existsSync('/opt/nexgile-code/nexgile-code') && sh('command -v nexgile-code').ok, sh('ls -l "$(command -v nexgile-code)"').out)
   check(name, 'the menu entry /usr/share/applications/nexgile-code.desktop', existsSync('/usr/share/applications/nexgile-code.desktop'))
   check(name, 'the AppArmor profile /etc/apparmor.d/nexgile-code', existsSync('/etc/apparmor.d/nexgile-code'))
@@ -486,7 +498,7 @@ async function walkLinux(): Promise<void> {
   } finally {
     if (had !== null) sh(`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=${had}`)
   }
-  step(name, plan.uninstall[0]!, { timeoutMs: 5 * 60_000 })
+  step(name, plan.uninstall[0]!, { timeoutMs: 5 * 60_000, input: 'Y\n' })
   check(name, '/opt/nexgile-code and the command are gone', !existsSync('/opt/nexgile-code') && !sh('command -v nexgile-code').ok)
   check(name, 'the data stays', existsSync(folders[0]!) && existsSync(folders[1]!), `${folders[0]}, ${folders[1]}`)
 }

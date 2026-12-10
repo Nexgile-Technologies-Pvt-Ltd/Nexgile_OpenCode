@@ -1,0 +1,25 @@
+# Alerts as code for the Skills Library (SAG-03, apps/platform-api/src/skills-library). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts, tests/specs-skills-library.test.yaml (promtool) and
+# apps/platform-api/src/skills-library/__tests__/alerts.test.ts (every metric a rule reads is registered).
+#
+# No label carries an organisation, workspace, person or skill: the runner routes are counted by route and status only.
+# Dead `skills.library_changed` and `skills.retention` jobs are ticketed by OPS-04's "Dead jobs" rule already.
+
+groups:
+  - name: specs-skills-library
+    rules:
+      - alert: SpecsSkillsLibraryRunnerBundlesFailing
+        expr: |
+          (
+            sum(increase(skills_library_internal_requests_total{job="nexgile-platform-api",route="bundle",status=~"5.."}[30m]))
+            /
+            sum(increase(skills_library_internal_requests_total{job="nexgile-platform-api",route="bundle"}[30m]))
+          ) > 0.05
+          and
+          sum(increase(skills_library_internal_requests_total{job="nexgile-platform-api",route="bundle"}[30m])) >= 20
+        labels: { severity: ticket, owner: SAG-03, service: nexgile-platform-api }
+        annotations:
+          title: Skills Library bundles failing for cloud runners
+          summary: 'More than 5% of the Skills Library bundles cloud runners asked for in the last 30 minutes answered 5xx.'
+          description: 'A runner whose download fails keeps the library skills it had and tries again at its next sync (6 hours at most, a restart, or the next change in its library). The skills.runner_bundle lines and the runners'' skills.library_sync lines (with a code) carry the workspace ids; PLT-17''s store is the usual cause.'
+          runbook_url: docs/runbooks/specs-skills-library.md#runners-cannot-download-bundles
