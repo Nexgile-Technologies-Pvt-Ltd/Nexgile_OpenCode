@@ -131,8 +131,11 @@ describe('TurnLedger', () => {
   })
 
   it('a ledger it cannot write logs once and never throws', () => {
-    const { logs } = setup()
-    const ledger = new TurnLedger({ configDir: '/proc/no-such-place', registry: new MetricsRegistry(), log: (e, f) => logs.push([e, f]) })
+    const { configDir, logs } = setup()
+    // A folder under a file can be made on no system (/proc/… can on Windows, as C:\proc\…)
+    const file = join(configDir, 'a-file')
+    writeFileSync(file, '')
+    const ledger = new TurnLedger({ configDir: join(file, 'ledger'), registry: new MetricsRegistry(), log: (e, f) => logs.push([e, f]) })
     expect(() => ledger.start()).not.toThrow()
     expect(() => ledger.started('s1')).not.toThrow()
     expect(logs.filter(([e]) => e === 'turn_ledger.unwritable')).toHaveLength(1)

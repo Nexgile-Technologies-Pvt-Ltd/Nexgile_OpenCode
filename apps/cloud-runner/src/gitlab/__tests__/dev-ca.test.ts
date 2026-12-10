@@ -81,7 +81,9 @@ describe('NEXGILE_DEV_GITLAB_HOST and NEXGILE_DEV_GITLAB_CA_FILE', () => {
   })
 })
 
-describe('real Git against the fake GitLab over HTTPS with its own certificate', () => {
+// The runner's Git runs in its Linux image only. Git for Windows on CI uses Windows' own TLS (schannel), which words
+// the refusal its own way and takes no CA file unless told to: what it does says nothing about the runner.
+describe.skipIf(process.platform === 'win32')('real Git against the fake GitLab over HTTPS with its own certificate', () => {
   let gl: FakeGitLab
   let certFile = ''
   let token = ''
