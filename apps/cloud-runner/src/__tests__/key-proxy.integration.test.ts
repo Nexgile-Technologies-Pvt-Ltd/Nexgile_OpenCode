@@ -228,14 +228,17 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       expect(anthropic.requestMeta.length).toBeGreaterThan(0)
       expect(anthropic.requestMeta.every(m => m.headers['x-api-key'] === key)).toBe(true)
 
-      // The CLI (alive between turns) holds the proxy's address and a token, and no form of the key
-      const cli = processTree(runner.proc.pid).find(pid => {
+      // The CLI (alive between turns) holds the proxy's address and a token, and no form of the key. A one-off CLI with
+      // a grant of its own (the chat's title, made beside the turn) can still be in the tree for a moment, then exits:
+      // wait until the session's CLI is the only one left, so the dump is of a process that stays
+      const withGrant = () => processTree(runner.proc.pid).filter(pid => {
         try {
           return pid !== runner.proc.pid && /(?:^|\0)ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:\d+\/k\/[0-9a-f]{32}\//.test(environOf(pid))
         } catch {
           return false
         }
       })
+      const cli = (await until('one Claude CLI left with a grant', withGrant, list => list.length === 1, 60_000))[0]
       expect(cli).toBeDefined()
       const environ = environOf(cli!)
       expect(environ).toMatch(/(?:^|\0)ANTHROPIC_API_KEY=nxkp_[A-Za-z0-9_-]{43}(?:\0|$)/)
