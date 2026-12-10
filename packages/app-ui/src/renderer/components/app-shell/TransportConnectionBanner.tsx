@@ -1,7 +1,9 @@
+import * as React from 'react'
 import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import type { TransportConnectionState } from '../../../shared/types'
+import { TITLE_BAR_CAPTION_INSET, TITLE_BAR_STOPLIGHT_INSET } from './TitleBar'
 
 export function shouldShowTransportConnectionBanner(state: TransportConnectionState | null): boolean {
   if (!state || state.mode === 'local') return false
@@ -141,6 +143,24 @@ export function TransportConnectionBanner({
 }) {
   const { t } = useTranslation()
   const copy = getTransportBannerCopy(state, { cloud })
+  const ref = React.useRef<HTMLDivElement>(null)
+
+  // HND-05: on desktop the banner is the window's top row and pushes the panels down; the title-bar controls that
+  // float over the panels' header row move down with them (TitleBar's TITLE_BAR_TOP), or they would cover Retry
+  // and Sign in.
+  React.useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const root = document.documentElement
+    const report = () => root.style.setProperty('--shell-banner-height', `${Math.ceil(element.getBoundingClientRect().height)}px`)
+    const observer = new ResizeObserver(report)
+    observer.observe(element)
+    report()
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--shell-banner-height')
+    }
+  }, [])
 
   const toneClasses = copy.tone === 'error'
     ? 'border-destructive/30 bg-destructive/10 text-destructive'
@@ -149,19 +169,27 @@ export function TransportConnectionBanner({
       : 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
 
   return (
-    <div className={`shrink-0 border-b px-4 py-2 ${toneClasses}`} role="status" data-testid="transport-banner">
+    // Its ends clear the window's own controls (macOS traffic lights, Windows caption buttons), and it drags the
+    // window as the title row under it does
+    <div
+      ref={ref}
+      className={`shell-banner titlebar-drag-region shrink-0 border-b py-2 ${toneClasses}`}
+      style={{ '--banner-stoplight': `${TITLE_BAR_STOPLIGHT_INSET}px`, '--banner-caption': `${TITLE_BAR_CAPTION_INSET}px` } as React.CSSProperties}
+      role="status"
+      data-testid="transport-banner"
+    >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium truncate">{copy.title}</p>
           <p className="text-xs opacity-90 truncate">{copy.description}</p>
         </div>
         {copy.showRetry && (
-          <Button size="sm" variant="outline" onClick={onRetry} className="shrink-0 h-7">
+          <Button size="sm" variant="outline" onClick={onRetry} className="titlebar-no-drag shrink-0 h-7">
             {t('common.retry')}
           </Button>
         )}
         {copy.signIn && onSignIn && (
-          <Button size="sm" variant="outline" onClick={onSignIn} className="shrink-0 h-7" data-testid="transport-sign-in">
+          <Button size="sm" variant="outline" onClick={onSignIn} className="titlebar-no-drag shrink-0 h-7" data-testid="transport-sign-in">
             {t('transport.cloud.signIn')}
           </Button>
         )}
