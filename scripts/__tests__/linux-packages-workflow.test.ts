@@ -240,7 +240,8 @@ describe('linux-packages.yml matrix and wiring', () => {
     expect(Object.keys(workflow.on).sort()).toEqual(['schedule', 'workflow_call', 'workflow_dispatch'])
     expect(workflow.on.workflow_call.inputs['release-artifacts'].type).toBe('boolean')
     expect(workflow.concurrency['cancel-in-progress']).toBe(false)
-    for (const [name, job] of Object.entries(jobs)) expect([name, job['timeout-minutes']]).toEqual([name, 30])
+    // The arm64 unit job runs the whole suite, which needs more than 30 minutes, as test.yml's unit job
+    for (const [name, job] of Object.entries(jobs)) expect([name, job['timeout-minutes']]).toEqual([name, name === 'unit-arm64' ? 60 : 30])
   })
 
   it('every script it runs exists', () => {

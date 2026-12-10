@@ -1537,7 +1537,8 @@ packages it built and signed are the ones installed; publishing waits for it.
 | `update-refusals` | `ubuntu-latest` | Not in Release runs. Two `ubuntu:24.04` `.deb` cells that install A and offer it a B changed by someone who can write to the release host (DSK-15), made by the x64 `build` job with `scripts/ci/update-variants.ts` (artifact `linux-update-variants-x64`, which the install cells do not download): `refused-hash` gets B's `.deb` with one byte changed and its new SHA-512 and size in `latest-linux.yml`, under B's untouched signed `SHA256SUMS` (`changed-byte`); `refused-copied-list` gets an older release's `.deb` (A's) with that release's own genuine `SHA256SUMS` and signature, behind B's feed (`copied-list`). A must download the update, refuse it (`hash-mismatch`, `signature-invalid`), delete the download and still be A after quitting. |
 | `unit-arm64` | `ubuntu-24.04-arm` | `bun run test` on arm64 (not in Release runs). On failure it lists the failing test files; compare them with the x64 unit job of the same commit, and report a file that fails only on arm64 as a bug. |
 
-Every job has `timeout-minutes: 30` and each matrix has `fail-fast: false`, so a
+Every job has `timeout-minutes: 30` (`unit-arm64` 60, as `test.yml`'s unit job: the
+whole suite needs more than 30 minutes) and each matrix has `fail-fast: false`, so a
 stuck or failing cell does not hide the others. A failing scheduled run opens or
 comments on the "main is failing" issue (`main-health.yml`, [CI](ci.md)).
 
