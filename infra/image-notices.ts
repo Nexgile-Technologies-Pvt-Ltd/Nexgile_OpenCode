@@ -3,8 +3,8 @@
  *
  * - on the Dockerfile (always): a stage runs scripts/licenses/collect.ts for the image's app with `--check --out
  *   /licenses`; the final stage copies /licenses to /usr/share/doc/nexgile, appends the Debian packages with
- *   infra/notices/debian-packages.sh after every step that installs one, and has the four OCI labels (licenses,
- *   vendor, source, title);
+ *   infra/notices/debian-packages.sh after every step that installs one, and has the OCI labels (licenses, vendor,
+ *   source, title, and its own url and description in place of the base image's);
  * - on the built image (NEXGILE_IMAGE_TESTS=1): LICENSE, NOTICE and TRADEMARK.md in /usr/share/doc/nexgile equal the
  *   repository's, THIRD_PARTY_LICENSES.txt lists the npm packages and the Debian packages, and the labels are there.
  */
@@ -61,13 +61,19 @@ export function noticeDockerfileProblems(text: string, app: string): string[] {
   return problems
 }
 
-/** The four OCI labels of the issue: licenses, vendor, source and title. */
+/**
+ * The four OCI labels of the issue (licenses, vendor, source and title), and the two a base image sets for itself:
+ * `oven/bun` labels its images with Bun's own url and description, which an image built on it keeps unless it sets
+ * its own, so ours must name Nexgile's.
+ */
 export function labelProblems(labels: Record<string, string>): string[] {
   const problems: string[] = []
   if (labels[`${LABEL}licenses`] !== 'Apache-2.0') problems.push(`label ${LABEL}licenses is ${JSON.stringify(labels[`${LABEL}licenses`] ?? null)}, not "Apache-2.0"`)
   if (labels[`${LABEL}vendor`] !== VENDOR) problems.push(`label ${LABEL}vendor is ${JSON.stringify(labels[`${LABEL}vendor`] ?? null)}, not "${VENDOR}"`)
   if (labels[`${LABEL}source`] !== SOURCE_URL) problems.push(`label ${LABEL}source is ${JSON.stringify(labels[`${LABEL}source`] ?? null)}, not ${SOURCE_URL}`)
   if (!labels[`${LABEL}title`]?.trim()) problems.push(`label ${LABEL}title is missing`)
+  if (labels[`${LABEL}url`] !== SOURCE_URL) problems.push(`label ${LABEL}url is ${JSON.stringify(labels[`${LABEL}url`] ?? null)}, not ${SOURCE_URL}`)
+  if (!/\bNexgile\b/.test(labels[`${LABEL}description`] ?? '')) problems.push(`label ${LABEL}description is ${JSON.stringify(labels[`${LABEL}description`] ?? null)}, not one that names Nexgile`)
   return problems
 }
 

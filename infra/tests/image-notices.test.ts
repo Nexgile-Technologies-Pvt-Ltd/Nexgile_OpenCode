@@ -27,6 +27,8 @@ const LABELS = {
   'org.opencontainers.image.vendor': VENDOR,
   'org.opencontainers.image.source': SOURCE_URL,
   'org.opencontainers.image.title': 'Nexgile cloud runner',
+  'org.opencontainers.image.url': SOURCE_URL,
+  'org.opencontainers.image.description': 'Nexgile cloud runner, the sandbox in which a Nexgile Cloud workspace runs its agents',
 }
 
 describe('the Dockerfile of each image', () => {
@@ -64,7 +66,7 @@ describe('the Dockerfile rules on fixtures', () => {
     overrides.copy ?? `COPY --from=notices /licenses/ ${NOTICE_DIR}/`,
     overrides.listing ?? `RUN --mount=type=bind,source=${DEBIAN_SCRIPT},target=/tmp/d.sh \\\n    sh /tmp/d.sh ${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt`,
     overrides.after ?? 'USER 1000:1000',
-    overrides.labels ?? `LABEL org.opencontainers.image.source="${SOURCE_URL}" org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.vendor="${VENDOR}" org.opencontainers.image.title="Nexgile platform API"`,
+    overrides.labels ?? `LABEL org.opencontainers.image.source="${SOURCE_URL}" org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.vendor="${VENDOR}" org.opencontainers.image.title="Nexgile platform API" org.opencontainers.image.url="${SOURCE_URL}" org.opencontainers.image.description="Nexgile platform API, for Nexgile Cloud and Specs"`,
   ].join('\n')
 
   test('a complete Dockerfile passes', () => {
@@ -87,12 +89,14 @@ describe('the Dockerfile rules on fixtures', () => {
     expect(noticeDockerfileProblems(good({ after: 'RUN node cli.js install --with-deps chromium' }), 'apps/platform-api')).toHaveLength(1)
   })
 
-  test('the four labels', () => {
+  test('the OCI labels: the four of the issue, and our own url and description', () => {
     expect(noticeDockerfileProblems(good({ labels: `LABEL org.opencontainers.image.source="https://example.com" org.opencontainers.image.licenses="MIT"` }), 'apps/platform-api')).toEqual([
       'label org.opencontainers.image.licenses is "MIT", not "Apache-2.0"',
       `label org.opencontainers.image.vendor is null, not "${VENDOR}"`,
       `label org.opencontainers.image.source is "https://example.com", not ${SOURCE_URL}`,
       'label org.opencontainers.image.title is missing',
+      `label org.opencontainers.image.url is null, not ${SOURCE_URL}`,
+      'label org.opencontainers.image.description is null, not one that names Nexgile',
     ])
   })
 })
@@ -117,6 +121,14 @@ describe('the built-image rules on fixtures', () => {
       `${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt does not list missing-pkg`,
       `${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt does not list the Debian packages (${DEBIAN_SCRIPT})`,
       `label org.opencontainers.image.vendor is "Someone", not "${VENDOR}"`,
+    ])
+  })
+
+  test("the base image's own url and description, kept because the Dockerfile set none, fail", () => {
+    const bun = { 'org.opencontainers.image.url': 'https://github.com/oven-sh/bun', 'org.opencontainers.image.description': 'Incredibly fast JavaScript runtime, bundler, test runner, and package manager – all in one' }
+    expect(builtNoticeProblems({ files, labels: { ...LABELS, ...bun } }, repository)).toEqual([
+      `label org.opencontainers.image.url is "https://github.com/oven-sh/bun", not ${SOURCE_URL}`,
+      'label org.opencontainers.image.description is "Incredibly fast JavaScript runtime, bundler, test runner, and package manager – all in one", not one that names Nexgile',
     ])
   })
 })
