@@ -40,6 +40,22 @@ resource "google_kms_crypto_key_iam_member" "gcs_agent" {
 locals {
   outputs = {
     # Through the grant, so a bucket is made only once its key may be used.
-    key_ids = { for p in var.purposes : p => google_kms_crypto_key_iam_member.gcs_agent[p].crypto_key_id }
+    key_ids         = { for p in var.purposes : p => google_kms_crypto_key_iam_member.gcs_agent[p].crypto_key_id }
+    replica_key_ids = {}
+  }
+}
+
+# OPS-06's copies of the keys in a replica_region come with this cloud's
+# conformance account (#580 D); until then a replica_region is refused rather
+# than ignored.
+resource "terraform_data" "replica_region" {
+  count = var.replica_region == null ? 0 : 1
+  input = var.replica_region
+
+  lifecycle {
+    precondition {
+      condition     = var.replica_region == null
+      error_message = "replica_region is not supported on Google Cloud yet: copies of the keys in another region come with its conformance account (OPS-06, #580 D)."
+    }
   }
 }

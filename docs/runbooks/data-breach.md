@@ -11,7 +11,7 @@ Last changed: 2026-12-03
 Use this runbook when personal data Nexgile Cloud holds may have been seen by someone not entitled to it, sent to the
 wrong place, changed, lost or deleted by mistake. It is reached from the [security incident](security-incident.md)
 runbook (a cross-tenant exposure, a leaked secret someone used, an exploited vulnerability) and from OPS-04's incident
-process (`incident-response.md`, which comes with OPS-04 M3 and will link here). It decides who is told, by when, and
+process ([incident-response.md](incident-response.md), step 7). It decides who is told, by when, and
 keeps a record of every decision; containment and evidence stay in the security incident runbook.
 
 **Notification deadlines: not yet confirmed.** Counsel confirms in a comment on #383 which laws apply and their
@@ -108,8 +108,8 @@ counsel says.
 
 ## Exercises
 
-A tabletop of one breach scenario is run before launch with Aryan, counsel and the on-call engineer, and recorded in
-OPS-04's `docs/runbooks/game-days.md`. That page comes with OPS-04 M3; until it exists the record is kept here.
+A tabletop of one breach scenario is run before launch with Aryan, counsel and the on-call engineer, and recorded here;
+[game-days.md](game-days.md) links this record (its own log holds only game days, which the launch gate counts).
 
 Scenario: a staging export link (OPS-07's organisation export, valid 24 hours) is pasted into a public issue by an
 admin of the synthetic organisation and opened from an unknown address before it expires. Walk steps 1 to 5: find the

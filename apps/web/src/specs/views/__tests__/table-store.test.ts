@@ -352,6 +352,43 @@ describe('board moves', () => {
     expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3', 'NEX-2'])
   })
 
+  test('a reorder reads its column again: when the server gave every card a key (none had one), the card stays where it was dropped', async () => {
+    const { client, calls, stored } = board(() => {
+      // the server's spread: every card of the project gets a key, in today's order with the moved card in its place
+      stored.set('id-1', { ...stored.get('id-1')!, orderKey: 'a0' })
+      stored.set('id-2', { ...stored.get('id-2')!, orderKey: 'a2' })
+      return { ...item(3), orderKey: 'a1', version: 2 }
+    })
+    stored.set('id-4', { ...stored.get('id-4')!, orderKey: 'a3' })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    await store.move('id-3', { sectionId: 'ready', value: 'ready', name: null, index: 1 }, {}, {})
+    await flush()
+    const reread = calls.filter((c) => c.id === 'specs.workItems.list' && c.input.query?.id).at(-1)!
+    expect([...(reread.input.query!.id as string[])].sort()).toEqual(['id-1', 'id-2', 'id-3'])
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3', 'NEX-2'])
+    expect(store.getSnapshot().sections.find((s) => s.id === 'ready')!.items.map((i) => i.orderKey)).toEqual(['a0', 'a1', 'a2'])
+  })
+
+  test("someone else's first reorder (a card read again comes with a key, the others were read without) reads the board again", async () => {
+    const { client, calls, stored } = board(() => item(1))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    // on the server: NEX-3 put between NEX-1 and NEX-2, so every card got a key
+    const spread = [item(1, { orderKey: 'a0' }), item(3, { orderKey: 'a1', version: 2 }), item(2, { orderKey: 'a2' }), item(4, { status: 'in_review', orderKey: 'a3' })]
+    stored.clear()
+    for (const i of spread) stored.set(i.id, i)
+    const before = calls.length
+    await store.recheck(new Set(['id-3']))
+    await flush()
+    // a read of each open column from the top, not only NEX-3 put among keys the board does not have
+    expect(calls.slice(before).some((c) => c.id === 'specs.workItems.list' && !c.input.query?.id)).toBe(true)
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3', 'NEX-2'])
+  })
+
   test('a 503 puts the card back in its column and place, and Try again sends the same move with the same key', async () => {
     let down = true
     const { client, calls } = board(() => {

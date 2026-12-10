@@ -12,7 +12,8 @@
  * - `tables`: every table of `infra/dr/tables.json` exists, and every table in the database is listed there;
  * - `rows`: every table the list does not mark optional has rows;
  * - `foreign keys`: no row points at a row that is not there (one `not exists` per foreign key);
- * - `row counts` (with `--source`): every table's count is within 1% of the source's;
+ * - `row counts` (with `--source`): every table's count is within 1% of the source's, except the queue tables that
+ *   `tables.json` marks `"counts": false`;
  * - `smoke`: platform-api, started against the restored database with the api role only (no jobs run) on ports 4198 and
  *   4199 with the environment of `--smoke-env` (default `infra/.env.local` when it exists), answers `GET /readyz` with 200.
  *
@@ -239,7 +240,9 @@ export async function verifyDatabase(options: VerifyOptions): Promise<{ ok: bool
 
     if (source) {
       const off: string[] = []
+      const skipped = [...counts.keys()].filter((t) => list[t]?.counts === false)
       for (const [t, n] of counts) {
+        if (list[t]?.counts === false) continue
         let s: number
         try {
           s = await countRows(source, t)
@@ -249,7 +252,8 @@ export async function verifyDatabase(options: VerifyOptions): Promise<{ ok: bool
         }
         if (!withinOnePercent(n, s)) off.push(`${t}: ${n} rows, the source ${s}`)
       }
-      checks.push(off.length > 0 ? { name: 'row counts', ok: false, detail: off.join('; ') } : { name: 'row counts', ok: true, detail: `${counts.size} tables within 1% of ${safeUrl(options.source!)}` })
+      const notCompared = skipped.length > 0 ? `; ${skipped.length} queue table${skipped.length === 1 ? '' : 's'} not compared (counts: false)` : ''
+      checks.push(off.length > 0 ? { name: 'row counts', ok: false, detail: off.join('; ') + notCompared } : { name: 'row counts', ok: true, detail: `${counts.size - skipped.length} tables within 1% of ${safeUrl(options.source!)}${notCompared}` })
     }
   } finally {
     await sql.close().catch(() => {})

@@ -168,11 +168,11 @@ export async function downloadBun(config: BuildConfig): Promise<void> {
 
     // Extract
     console.log('  Extracting...');
-    await $`unzip -o ${zipPath} -d ${tempDir}`.quiet();
-
-    // Copy binary
     const bunBinary = platform === 'win32' ? 'bun.exe' : 'bun';
     const sourcePath = join(tempDir, bunDownload, bunBinary);
+    await unzipInto(zipPath, tempDir, () => existsSync(sourcePath));
+
+    // Copy binary
     const destPath = join(vendorDir, bunBinary);
 
     copyFileSync(sourcePath, destPath);
@@ -187,6 +187,28 @@ export async function downloadBun(config: BuildConfig): Promise<void> {
     // Cleanup temp directory
     rmSync(tempDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Extracts a zip whose checksum was verified, with unzip. Its exit 1 means "warnings, but every file was extracted"
+ * (on a Windows runner: a scanner holding a file it just wrote, a timestamp it could not set), which passes when
+ * `extracted()` finds the file the build needs; any other failure is tried once more, then reported with unzip's own
+ * last lines (the Release dry run on 7daa8c307 stopped at "Failed with exit code 1" and nothing else).
+ */
+export async function unzipInto(zipPath: string, dir: string, extracted: () => boolean): Promise<void> {
+  let last = '';
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const result = await $`unzip -o ${zipPath} -d ${dir}`.quiet().nothrow();
+    if (result.exitCode === 0) return;
+    last = `${result.stderr.toString()}${result.stdout.toString()}`.trim().split('\n').slice(-20).join('\n');
+    if (result.exitCode === 1 && extracted()) {
+      console.log(`  unzip warned (exit 1); the file is there:\n${last}`);
+      return;
+    }
+    console.log(`  unzip ${zipPath} exited ${result.exitCode} (attempt ${attempt} of 2):\n${last}`);
+    if (attempt === 1) await Bun.sleep(2000);
+  }
+  throw new Error(`unzip ${zipPath} failed twice:\n${last}`);
 }
 
 /**
@@ -263,7 +285,7 @@ export async function downloadUv(config: BuildConfig): Promise<void> {
 
     if (uvDownload.endsWith('.zip')) {
       // Same extractor as the Bun download; Expand-Archive breaks on newer PowerShell/.NET runners.
-      await $`unzip -o ${assetPath} -d ${extractDir}`.quiet();
+      await unzipInto(assetPath, extractDir, () => findFileRecursive(extractDir, uvBinaryName) !== null);
     } else {
       await $`tar -xzf ${assetPath} -C ${extractDir}`;
     }

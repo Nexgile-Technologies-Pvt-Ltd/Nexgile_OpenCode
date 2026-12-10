@@ -468,7 +468,15 @@ describe('signing configuration', () => {
 
     const pfx = planWindowsSigning({ WIN_CSC_LINK: 'x', WIN_CSC_KEY_PASSWORD: 'p', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' })
     expect(pfx).toMatchObject({ method: 'certificate-file', missing: [], builderArgs: ['-c.win.signtoolOptions.publisherName=Nexgile'] })
-    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs[0]).toBe('-c.win.signtoolOptions.certificateSha1=ABC')
+    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs).toEqual([
+      '-c.win.signtoolOptions.certificateSha1=ABC',
+      '-c.win.signtoolOptions.publisherName=Nexgile',
+    ])
+    // No hash list on the command line: electron-builder reads `-c.….signingHashAlgorithms=sha256` as a string,
+    // which its schema refuses (Windows signing on 9beabbef8); the list is in electron-builder.yml
+    for (const plan of [pfx, planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC' }), planWindowsSigning({ NEXGILE_AZURE_KEY_VAULT_URL: 'u' })]) {
+      expect(plan.builderArgs.filter(arg => arg.includes('signingHashAlgorithms'))).toEqual([])
+    }
 
     const none = planWindowsSigning({})
     expect(none.method).toBe('unsigned')
@@ -490,7 +498,6 @@ describe('signing configuration', () => {
       expect(plan.missing).toEqual([])
       expect(plan.builderArgs).toEqual([
         `-c.win.signtoolOptions.sign=${AZURE_KEY_VAULT_SIGN_HOOK}`,
-        '-c.win.signtoolOptions.signingHashAlgorithms=sha256',
         '-c.win.signtoolOptions.publisherName=Nexgile Technologies Private Limited',
       ])
       // electron-builder runs in apps/electron, so the hook's path is absolute and the file is there
@@ -2490,6 +2497,6 @@ describe('the workflows and the update key (DSK-15)', () => {
     expect(install.env.CELL_UPDATE_EXPECT).toBe("${{ inputs.release-artifacts && 'refused-signature' || '' }}")
     const cell = read('scripts', 'ci', 'linux-package-cell.sh')
     expect(cell).toContain('NEXGILE_E2E_UPDATE_EXPECT="$update_expect"')
-    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash) ;;")
+    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash|refused-copied-list) ;;")
   })
 })

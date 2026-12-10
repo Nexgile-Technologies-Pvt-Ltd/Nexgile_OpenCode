@@ -21,6 +21,8 @@
  *   `not_found`, `exists`); then `backup_failures_total{kind}` counts it and `backup.snapshot.failed` is logged with the
  *   workspace, the operation, the provider's error code and the attempt. The rest of the cycle goes on.
  * - `backup_volumes_overdue` is set after each cycle: running workspaces without a snapshot in 7 h (OPS-06's alert).
+ * - `backup_copies_overdue` too, when BACKUP_REGION is set: workspaces with a home snapshot more than 26 h old that no
+ *   copy covers (newer than their newest copy), so the backup region misses more than a day of the volume.
  *
  * The workspaces are read with `Db.system('backups.snapshots')` (ids, organisation ids, state, volume ref and the time
  * of the last state change only).
@@ -38,6 +40,8 @@ const HOUR = 3_600_000
 export const SCHEDULED_EVERY_MS = 6 * HOUR
 export const COPY_EVERY_MS = 24 * HOUR
 export const OVERDUE_AFTER_MS = 7 * HOUR
+/** A home snapshot that no copy covers this long after it was taken makes the volume's copy overdue (daily copies, 2 h slack). */
+export const COPY_OVERDUE_AFTER_MS = 26 * HOUR
 /**
  * How far the provider's clock (a snapshot's `takenAt`) may be behind the database's (`state_changed_at`): a stop snapshot
  * taken up to this long "before" the stop still counts for it. Without it, a provider whose clock runs late gave a
@@ -62,6 +66,7 @@ export interface BackupMetrics {
   failures: Counter
   lastSuccess: Gauge
   volumesOverdue: Gauge
+  copiesOverdue: Gauge
 }
 
 export function createBackupMetrics(registry: MetricsRegistry): BackupMetrics {
@@ -69,6 +74,7 @@ export function createBackupMetrics(registry: MetricsRegistry): BackupMetrics {
     failures: registry.counter('backup_failures_total', 'Backup operations that failed after their retries, by kind (volume, volume_copy, volume_prune).', ['kind']),
     lastSuccess: registry.gauge('backup_last_success_timestamp', 'When a backup of this kind last succeeded (volume, volume_copy), in seconds since the epoch.', ['kind']),
     volumesOverdue: registry.gauge('backup_volumes_overdue', 'Running workspaces without a volume snapshot in the last 7 hours (set after each snapshot cycle).'),
+    copiesOverdue: registry.gauge('backup_copies_overdue', 'Workspaces with a volume snapshot older than 26 hours that no copy in the backup region covers (set after each snapshot cycle).'),
   }
 }
 
@@ -118,6 +124,14 @@ export function overdue(ws: SnapshotWorkspace, snapshots: readonly SnapshotRef[]
   return at.getTime() - (newest ? Date.parse(newest.takenAt) : ws.stateChangedAt.getTime()) > OVERDUE_AFTER_MS
 }
 
+/** True when the backup region misses a home snapshot taken more than 26 h ago (one newer than the newest copy). */
+export function copyOverdue(snapshots: readonly SnapshotRef[], at: Date, backupRegion: string | null): boolean {
+  if (!backupRegion) return false
+  const lastCopy = snapshots.filter((s) => s.region === backupRegion).sort(newestFirst)[0]
+  const copiedAt = lastCopy ? Date.parse(lastCopy.takenAt) : Number.NEGATIVE_INFINITY
+  return snapshots.some((s) => isHome(s, backupRegion) && Date.parse(s.takenAt) > copiedAt && at.getTime() - Date.parse(s.takenAt) > COPY_OVERDUE_AFTER_MS)
+}
+
 /** Every workspace that may hold a volume worth a snapshot (ids, state, volume ref, last change). */
 export async function snapshotWorkspaces(db: Db): Promise<SnapshotWorkspace[]> {
   return db.system(
@@ -152,6 +166,7 @@ export interface SnapshotCycleResult {
   deleted: number
   failures: number
   overdue: number
+  copiesOverdue: number
   ms: number
 }
 
@@ -164,7 +179,7 @@ class GaveUp extends Error {}
 export async function runSnapshotCycle(deps: SnapshotCycleDeps): Promise<SnapshotCycleResult> {
   const started = performance.now()
   const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms))
-  const result: SnapshotCycleResult = { workspaces: 0, taken: { stop: 0, scheduled: 0 }, copied: 0, deleted: 0, failures: 0, overdue: 0, ms: 0 }
+  const result: SnapshotCycleResult = { workspaces: 0, taken: { stop: 0, scheduled: 0 }, copied: 0, deleted: 0, failures: 0, overdue: 0, copiesOverdue: 0, ms: 0 }
   const workspaces = await deps.listWorkspaces()
   result.workspaces = workspaces.length
 
@@ -224,6 +239,7 @@ export async function runSnapshotCycle(deps: SnapshotCycleDeps): Promise<Snapsho
       }
     }
     if (overdue(ws, snaps, deps.now(), deps.backupRegion)) result.overdue++
+    if (copyOverdue(snaps, deps.now(), deps.backupRegion)) result.copiesOverdue++
   }
 
   // A fixed number of workers over the list, so 500 volumes take seconds, not minutes.
@@ -233,6 +249,7 @@ export async function runSnapshotCycle(deps: SnapshotCycleDeps): Promise<Snapsho
   }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(deps.concurrency ?? SNAPSHOT_CONCURRENCY, workspaces.length)) }, worker))
   deps.metrics.volumesOverdue.set(result.overdue)
+  deps.metrics.copiesOverdue.set(result.copiesOverdue)
   result.ms = Math.round(performance.now() - started)
   return result
 }
@@ -261,6 +278,7 @@ export function registerBackupJobs(registry: JobRegistry, deps: BackupJobDeps): 
         deleted: r.deleted,
         failures: r.failures,
         overdue: r.overdue,
+        copies_overdue: r.copiesOverdue,
         copies_enabled: deps.backupRegion !== null,
         duration_ms: r.ms,
       })

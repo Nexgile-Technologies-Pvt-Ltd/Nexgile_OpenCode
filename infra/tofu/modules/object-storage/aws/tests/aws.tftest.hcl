@@ -7,6 +7,12 @@ mock_provider "aws" {
       arn = "arn:aws:s3:::nexgile-staging-bucket"
     }
   }
+  mock_resource "aws_kms_key" {
+    defaults = {
+      arn    = "arn:aws:kms:us-west-2:111111111111:key/replica"
+      key_id = "replica"
+    }
+  }
   mock_resource "aws_iam_role" {
     defaults = {
       arn = "arn:aws:iam::111111111111:role/nexgile-staging-platform-api-storage"
@@ -35,7 +41,8 @@ mock_provider "aws" {
 }
 
 variables {
-  env = "staging"
+  env            = "staging"
+  replica_region = "us-west-2"
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "cloud"
@@ -190,4 +197,63 @@ run "a_conformance_run_deletes_its_buckets_with_their_objects" {
     condition     = alltrue([for b in aws_s3_bucket.this : b.force_destroy && b.tags["nexgile:env"] == "conformance" && startswith(b.bucket, "nexgile-confab12cd-")])
     error_message = "An OPS-17 conformance run's buckets carry its run in their names and are destroyed with their objects."
   }
+}
+
+# OPS-06 step 5 (docs/cloud/backups.md)
+run "objects_replicates_to_the_backup_region" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket.replica[0].region == "us-west-2" && aws_s3_bucket.replica[0].bucket == "nexgile-staging-objects-replica" && !aws_s3_bucket.replica[0].force_destroy
+    error_message = "The replica is a bucket in the backup region, never force-deleted."
+  }
+  assert {
+    condition     = one(aws_s3_bucket_versioning.replica[0].versioning_configuration).status == "Enabled" && one([for r in aws_s3_bucket_lifecycle_configuration.replica[0].rule : r if r.id == "expire-old-versions"]).noncurrent_version_expiration[0].noncurrent_days == 35
+    error_message = "The replica is versioned and keeps non-current versions 35 days, as the source does."
+  }
+  assert {
+    condition     = one(one(aws_s3_bucket_server_side_encryption_configuration.replica[0].rule).apply_server_side_encryption_by_default).kms_master_key_id == aws_kms_key.replica[0].arn && aws_kms_key.replica[0].region == "us-west-2"
+    error_message = "The replica is encrypted with a key in its own region."
+  }
+  assert {
+    condition     = one(aws_s3_bucket_replication_configuration.objects[0].rule).status == "Enabled" && one(one(aws_s3_bucket_replication_configuration.objects[0].rule).delete_marker_replication).status == "Enabled" && one(one(aws_s3_bucket_replication_configuration.objects[0].rule).destination).bucket == aws_s3_bucket.replica[0].arn
+    error_message = "Every object of objects, and its delete markers, replicate to the replica."
+  }
+  assert {
+    condition     = length(aws_s3_bucket_replication_configuration.objects) == 1 && aws_s3_bucket_replication_configuration.objects[0].bucket == aws_s3_bucket.this["objects"].id
+    error_message = "Only objects replicates; exports and the web buckets do not."
+  }
+}
+
+run "platform_api_may_only_delete_in_the_replica" {
+  command = apply
+
+  assert {
+    condition     = toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.actions if s.sid == "DeleteReplicaVersions"])) == toset(["s3:DeleteObject", "s3:DeleteObjectVersion"])
+    error_message = "PLT-17's deletion hooks delete every version in the replica, and may do nothing else there."
+  }
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.platform_api[0].statement : !anytrue([for r in s.resources : strcontains(r, "objects-replica")]) if !contains(["DeleteInTheReplica", "DeleteReplicaVersions", "ReadTheReplicaSettings"], s.sid)])
+    error_message = "No other statement names the replica."
+  }
+  assert {
+    condition     = toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.actions if s.sid == "ReadTheReplicaSettings"])) == toset(["s3:GetBucketVersioning", "s3:GetLifecycleConfiguration"]) && toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.resources if s.sid == "ReadTheReplicaSettings"])) == toset([aws_s3_bucket.replica[0].arn])
+    error_message = "storage.ts check --replication reads the replica's versioning and lifecycle, and no object of it."
+  }
+  assert {
+    condition     = toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.actions if s.sid == "ReadTheReplicationRule"])) == toset(["s3:GetReplicationConfiguration"]) && toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.resources if s.sid == "ReadTheReplicationRule"])) == toset([aws_s3_bucket.this["objects"].arn])
+    error_message = "storage.ts check --replication reads objects' replication rule, and nothing else's."
+  }
+  assert {
+    condition     = output.replica == { bucket = "nexgile-staging-objects-replica", endpoint = "https://s3.us-west-2.amazonaws.com", region = "us-west-2" }
+    error_message = "The replica output gives platform-api's OBJECT_STORAGE_REPLICA_* values."
+  }
+}
+
+run "the_replica_region_must_be_another_region" {
+  command = plan
+  variables {
+    replica_region = "us-east-2"
+  }
+  expect_failures = [aws_kms_key.replica]
 }

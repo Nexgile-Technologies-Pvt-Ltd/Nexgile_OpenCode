@@ -253,6 +253,8 @@ test.describe('organisation settings', () => {
     await replace.getByRole('button', { name: en('web.settings.secrets.save'), exact: true }).click()
     await expect(replace.locator('[data-secret-replace-confirm]')).toBeVisible()
     await report.scan('Secrets: replace, asking first')
+    // the question offers Back and Replace value; Back returns to the form, whose Cancel closes the dialog
+    await replace.getByRole('button', { name: en('web.settings.secrets.back'), exact: true }).click()
     await replace.getByRole('button', { name: en('cloud.common.cancel') }).click()
 
     // A workspace's Secrets tab (the workspace need not run)

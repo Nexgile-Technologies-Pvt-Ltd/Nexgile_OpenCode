@@ -283,6 +283,11 @@ export class TableStore {
       if (mine !== this.round) return
       // an item with an edit on its way keeps the edit shown: the edit's own answer reads it again
       const named = new Set([...ids].filter((id) => !this.state.saving.has(id)))
+      // in the cards' own order, a changed card with a key among cards read without one means the server gave every
+      // card a key (someone's first reorder): the others' keys are new too, so everything is read again
+      if (q.sort.includes('order') && page.items.some((i) => named.has(i.id) && i.orderKey) && this.state.sections.some((s) => s.items.some((i) => !named.has(i.id) && !i.orderKey))) {
+        return this.refresh()
+      }
       this.setSections((all) => {
         const base = groups ? sectionsOfGroups(groups.groups, all, this.collapsed) : all
         return base.map((s) => mergeChanged(s, named, page.items.filter((i) => memberOf(i, q.group, s) && keptInSection(i, q.filters, q.group, s)), q.sort))
@@ -375,7 +380,11 @@ export class TableStore {
         ),
       )
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(moved, answer as unknown as Record<string, unknown>)) })
-      void this.recheck(new Set([id]))
+      // a place among other cards may have given every card of the project a new key (the server spreads the keys when
+      // a neighbour has none yet, or when they grow too long), so the card's column is read again, not the card alone
+      const placed = after !== undefined || before !== undefined
+      const column = placed ? this.state.sections.find((s) => s.items.some((i) => i.id === id)) : undefined
+      void this.recheck(new Set(column ? column.items.map((i) => i.id) : [id]))
       return true
     } catch (error) {
       const kind = failureKind(error)

@@ -97,3 +97,38 @@ run "outputs_are_the_role_arns" {
     error_message = "On AWS the cluster names the deploy role by its ARN too."
   }
 }
+
+# OPS-06: the staging DR drill workflow may only start the drill's job.
+run "the_dr_drill_role_trusts_only_dr_drill_and_starts_only_the_drill" {
+  command = plan
+  variables {
+    dr_drill_permissions = [
+      {
+        sid        = "RunDrDrill"
+        actions    = ["ecs:RunTask"]
+        resources  = ["arn:aws:ecs:us-east-2:111111111111:task-definition/nexgile-staging-dr-drill:*"]
+        conditions = [{ test = "ArnEquals", variable = "ecs:cluster", values = ["arn:aws:ecs:us-east-2:111111111111:cluster/nexgile-staging-dr-drill"] }]
+      },
+    ]
+  }
+  assert {
+    condition     = anytrue([for c in data.aws_iam_policy_document.trust["dr-drill"].statement[0].condition : c.variable == "token.actions.githubusercontent.com:sub" && length(c.values) == 1 && contains(c.values, "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:staging-dr-drill")])
+    error_message = "The DR drill role trusts only staging-dr-drill."
+  }
+  assert {
+    condition     = aws_iam_role.dr_drill[0].name == "nexgile-staging-dr-drill" && aws_iam_role.dr_drill[0].max_session_duration == 3600
+    error_message = "The DR drill role is nexgile-staging-dr-drill, with sessions of at most an hour."
+  }
+  assert {
+    condition     = length(data.aws_iam_policy_document.dr_drill[0].statement) == 1 && data.aws_iam_policy_document.dr_drill[0].statement[0].actions == toset(["ecs:RunTask"])
+    error_message = "The DR drill role has dr_drill_permissions and nothing else."
+  }
+}
+
+run "no_dr_drill_role_without_permissions" {
+  command = plan
+  assert {
+    condition     = length(aws_iam_role.dr_drill) == 0 && !contains(keys(data.aws_iam_policy_document.trust), "dr-drill")
+    error_message = "Without dr_drill_permissions there is no DR drill role and no trust for its subject."
+  }
+}

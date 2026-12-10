@@ -62,6 +62,12 @@ mock_provider "aws" {
       id = "pl-0cf0cf0cf0cf0cf0c"
     }
   }
+  mock_resource "aws_kms_replica_key" {
+    defaults = {
+      arn    = "arn:aws:kms:us-west-2:111111111111:key/mrk-11111111111111111111111111111111"
+      key_id = "mrk-11111111111111111111111111111111"
+    }
+  }
   mock_resource "aws_kms_key" {
     defaults = {
       arn    = "arn:aws:kms:us-east-2:111111111111:key/11111111-1111-1111-1111-111111111111"
@@ -105,9 +111,26 @@ mock_provider "aws" {
       repository_url = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/image"
     }
   }
+  mock_resource "aws_ecs_cluster" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:111111111111:cluster/nexgile-production-job"
+    }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = {
+      arn                  = "arn:aws:ecs:us-east-2:111111111111:task-definition/nexgile-production-job:1"
+      arn_without_revision = "arn:aws:ecs:us-east-2:111111111111:task-definition/nexgile-production-job"
+    }
+  }
+  mock_resource "aws_backup_vault" {
+    defaults = {
+      arn = "arn:aws:backup:us-west-2:111111111111:backup-vault:nexgile-production-postgres-copies"
+    }
+  }
   mock_resource "aws_db_instance" {
     defaults = {
       address = "nexgile-production-postgres.abcdefghijkl.us-east-2.rds.amazonaws.com"
+      arn     = "arn:aws:rds:us-east-2:111111111111:db:nexgile-production-postgres"
       port    = 5432
       master_user_secret = [{
         secret_arn    = "arn:aws:secretsmanager:us-east-2:111111111111:secret:rds!db-0000-AbCdEf"
@@ -271,6 +294,11 @@ variables {
   }
   monthly_budget_usd = 2000
   alert_recipients   = ["ops@example.invalid"]
+  backups = {
+    image         = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/cloud-backup@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+    otlp_endpoint = "https://otlp.example.invalid"
+    dr_drill      = false
+  }
 }
 
 run "the_committed_values_wait_for_aryan" {
@@ -310,7 +338,7 @@ run "the_first_apply_creates_the_base_without_the_image" {
   }
 
   assert {
-    condition     = output.cluster_id == "nexgile-production" && length(output.registry_urls) == 2
+    condition     = output.cluster_id == "nexgile-production" && length(output.registry_urls) == 3
     error_message = "The first apply gives the cluster and the registry PLT-01's image is pushed to."
   }
 }
@@ -526,4 +554,44 @@ run "production_keeps_two_runner_hosts" {
     }
   }
   expect_failures = [var.runner_hosts]
+}
+
+# OPS-06: the daily dump at 02:00 UTC; production's drills run from the DR
+# account (#580 A), so it has no drill job or workflow role.
+run "the_database_is_dumped_daily_without_a_drill_role" {
+  command = plan
+
+  assert {
+    condition     = module.backup_dump.job_id == "nexgile-production-backup-dump"
+    error_message = "The dump job is nexgile-production-backup-dump."
+  }
+  assert {
+    condition     = output.backup_jobs.drill_job == null && output.backup_jobs.drill_role_arn == ""
+    error_message = "Production has no DR drill job or workflow role."
+  }
+}
+
+run "production_refuses_a_drill_role" {
+  command = plan
+  variables {
+    backups = {
+      image         = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/cloud-backup@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      otlp_endpoint = "https://otlp.example.invalid"
+      dr_drill      = true
+    }
+  }
+  expect_failures = [var.backups]
+}
+
+run "keys_and_secrets_have_copies_in_the_backup_region" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(module.kms.replica_key_ids)) == toset(["data", "workspace-secrets", "backups"])
+    error_message = "Every key has a replica in the backup region (OPS-06), so a region loss keeps the organisation keys readable."
+  }
+  assert {
+    condition     = alltrue([for s in module.secrets.secret_refs : s != ""]) && length(module.secrets.secret_refs) > 0
+    error_message = "The secrets exist."
+  }
 }

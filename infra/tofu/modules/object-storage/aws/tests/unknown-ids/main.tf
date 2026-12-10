@@ -13,8 +13,9 @@ locals {
 }
 
 module "this" {
-  source = "../.."
-  env    = "staging"
+  source         = "../.."
+  env            = "staging"
+  replica_region = "us-west-2"
   buckets = {
     objects = {
       versioning = true

@@ -113,13 +113,17 @@ resource "azurerm_role_assignment" "account_keys" {
 # and Cloud Storage, and nothing on it is anonymous. Owner: dev170. Exception row: 2.
 #trivy:ignore:AZU-0012:exp:2027-03-09
 resource "azurerm_storage_account" "this" {
-  count                             = local.data_account ? 1 : 0
-  name                              = local.account
-  resource_group_name               = data.azurerm_resource_group.env.name
-  location                          = data.azurerm_resource_group.env.location
-  account_kind                      = "StorageV2"
-  account_tier                      = "Standard"
-  account_replication_type          = "ZRS"
+  count               = local.data_account ? 1 : 0
+  name                = local.account
+  resource_group_name = data.azurerm_resource_group.env.name
+  location            = data.azurerm_resource_group.env.location
+  account_kind        = "StorageV2"
+  account_tier        = "Standard"
+  # OPS-06 step 5: with replica_region the account is geo-zone-redundant, so
+  # Azure copies it to the region's pair (eastus2 to centralus), and the
+  # azure-blob driver needs no replica bucket. Azure picks the pair, so
+  # replica_region only turns it on; exports, in the same account, is copied too.
+  account_replication_type          = var.replica_region != null && contains(keys(var.buckets), "objects") ? "GZRS" : "ZRS"
   min_tls_version                   = "TLS1_2"
   https_traffic_only_enabled        = true
   allow_nested_items_to_be_public   = false
@@ -427,5 +431,7 @@ locals {
       host                   = a.primary_web_host
       private_link_target_id = a.id
     } }
+    # Geo-zone-redundant storage keeps the second copy itself (above).
+    replica = null
   }
 }

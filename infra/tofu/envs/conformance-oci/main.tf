@@ -4,8 +4,10 @@
 # the run's own, every resource says nexgile:env = conformance (nexgile_env as
 # a freeform tag), and nothing blocks the destroy (modules' contracts). The
 # runs share the conformance compartment; a destroyed run's vault waits there
-# for its deletion window. object-storage, ci-access, the CDN and the services
+# for its deletion window. object-storage, the CDN and the services
 # (api-service, runner-hosts) join when their OCI folders exist (#416).
+# ci-access never joins: its contract takes staging or production only, and its
+# identity domain trust, users and deny policy need rights a run is not given.
 
 locals {
   env = "conf${var.run}"

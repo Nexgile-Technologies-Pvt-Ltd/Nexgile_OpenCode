@@ -142,3 +142,13 @@ variable "oci" {
     error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
   }
 }
+
+variable "replica_region" {
+  description = "Region the objects bucket is copied to (OPS-06 step 5; docs/cloud/backups.md, Each cloud's copies): a replica bucket where the cloud replicates between buckets (AWS), the second region of the bucket where the cloud keeps one bucket in two (a dual-region bucket on Google Cloud, geo-zone-redundant storage on Azure, which copies to the region's pair). Staging and production set it to their backup_region; null copies nothing."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.replica_region == null || can(regex("^[a-z]+(-[a-z]+)*-?[0-9]+$", var.replica_region)) || can(regex("^[a-z]+[a-z0-9]*$", var.replica_region))
+    error_message = "replica_region must be a region name, such as us-west-2, us-east1, centralus or us-phoenix-1."
+  }
+}

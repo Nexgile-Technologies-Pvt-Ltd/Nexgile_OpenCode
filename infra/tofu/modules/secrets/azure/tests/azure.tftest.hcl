@@ -93,3 +93,11 @@ run "ids_known_only_after_apply_still_plan" {
     source = "./tests/unknown-ids"
   }
 }
+
+run "a_replica_is_refused_for_now" {
+  command = plan
+  variables {
+    replica = { region = "centralus", kms_key_id = "a-key-in-centralus" }
+  }
+  expect_failures = [terraform_data.replica]
+}

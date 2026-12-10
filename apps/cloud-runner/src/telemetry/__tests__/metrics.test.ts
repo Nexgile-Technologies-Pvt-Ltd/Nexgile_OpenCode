@@ -269,7 +269,7 @@ describe('the events earlier issues log, as their metrics', () => {
   }
 
   it('maps only events that have a metric', () => {
-    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'code_index.refresh', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'gitlab.request', 'lsp.server_state', 'org_ai_settings.apply', 'org_ai_settings.restore', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'source.signin', 'volume.claim'])
+    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'code_index.refresh', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'gitlab.request', 'lsp.server_state', 'org_ai_settings.apply', 'org_ai_settings.restore', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'runner.features', 'runner.handshake', 'source.signin', 'trust.record_mismatch', 'volume.claim'])
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
@@ -288,6 +288,23 @@ describe('the events earlier issues log, as their metrics', () => {
     expect(counted('source.signin', { step: 'complete', sourceSlug: 'docs', flowId: 'f-1', result: 'token_exchange_failed', providerError: 'invalid_grant' }).value('runner_source_oauth_total', { step: 'complete', result: 'token_exchange_failed' })).toBe(1)
     // A step outside the two is other, never a free text
     expect(counted('source.signin', { step: 'somewhere/else', result: 'ok' }).value('runner_source_oauth_total', { step: 'other', result: 'ok' })).toBe(1)
+  })
+  it('OPS-04 runner_handshakes_total{result,reason} from RUN-01\'s runner.handshake lines', () => {
+    expect(counted('runner.handshake', { result: 'refused', reason: 'signature', kid: 'unknown', ms: 1 }).value('runner_handshakes_total', { result: 'refused', reason: 'signature' })).toBe(1)
+    expect(counted('runner.handshake', { result: 'refused', reason: 'issuer', ms: 1 }).value('runner_handshakes_total', { result: 'refused', reason: 'issuer' })).toBe(1)
+    // An accepted handshake has no reason; its subject never becomes a label
+    const ok = counted('runner.handshake', { result: 'accepted', kind: 'person', sub: randomUUID(), jti: randomUUID(), ms: 2 })
+    expect(ok.value('runner_handshakes_total', { result: 'accepted', reason: 'none' })).toBe(1)
+    expect(counted('runner.handshake', { result: 'refused', reason: 'made/up' }).value('runner_handshakes_total', { result: 'refused', reason: 'other' })).toBe(1)
+  })
+  it('OPS-04 runner_trust_record_mismatches_total{reason} from RUN-05\'s trust.record_mismatch lines', () => {
+    expect(counted('trust.record_mismatch', { file: 'cloud-trust.json', reason: 'unreadable', effect: 'x' }).value('runner_trust_record_mismatches_total', { reason: 'unreadable' })).toBe(1)
+    expect(counted('trust.record_mismatch', { repository: 'acme/app', path: '/data/w', had: 'x', effect: 'y' }).value('runner_trust_record_mismatches_total', { reason: 'mismatch' })).toBe(1)
+  })
+  it('OPS-04 runner_tasks_start_off from runner.features (the missed-schedule alert waits while the switch is off)', () => {
+    expect(counted('runner.features', { disabled: ['cloud.browser_tool', 'cloud.tasks.start'], before: [] }).value('runner_tasks_start_off')).toBe(1)
+    expect(counted('runner.features', { disabled: [], before: ['cloud.tasks.start'] }).value('runner_tasks_start_off')).toBe(0)
+    expect(counted('runner.features', { disabled: ['cloud.browser_tool'], before: [] }).value('runner_tasks_start_off')).toBe(0)
   })
   it('RUN-10 runner_rpc_refused_total{code}', () => {
     expect(counted('rpc.refused', { channel: 'x:y', code: 'FORBIDDEN_ROLE', sub: randomUUID() }).value('runner_rpc_refused_total', { code: 'FORBIDDEN_ROLE' })).toBe(1)

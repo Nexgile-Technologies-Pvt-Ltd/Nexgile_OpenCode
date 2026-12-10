@@ -269,7 +269,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     expect(operator.metricPoints('runner_turns_total').some(p => p.attributes.backend === 'pi' && p.attributes.outcome === 'ok' && p.value >= 2)).toBe(true)
     expect(operator.metricPoints('runner_ready').at(-1)!.value).toBe(1)
     const resource = operator.resources().at(-1)!
-    expect(resource).toEqual({ 'service.name': 'nexgile-runner', 'service.version': expect.any(String), 'nexgile.workspace_id': platform.workspaceId, 'nexgile.runner_id': platform.runnerId, 'deployment.environment': 'test' })
+    expect(resource).toEqual({ 'service.name': 'nexgile-runner', 'service.version': expect.any(String), 'service.instance.id': platform.runnerId, 'nexgile.workspace_id': platform.workspaceId, 'nexgile.runner_id': platform.runnerId, 'deployment.environment': 'test' })
     // Every label value of every metric: never a session, thread, user or workspace id, nor a repository name
     const ids = [sessionId, personSub, platform.workspaceId, platform.runnerId, wsId]
     for (const r of operator.received.filter(x => x.path === '/v1/metrics')) {

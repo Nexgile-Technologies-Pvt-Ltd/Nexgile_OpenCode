@@ -18,7 +18,9 @@ const run = promisify(execFile)
 const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
 
 export async function platformScript(args: string[]): Promise<string> {
-  const env = { ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT }
+  // A small database pool: Bun's pool opens its connections eagerly (20 by default), and with platform-api's own
+  // pools and two workers' scripts at once the stack's PostgreSQL (100 connections) answered "too many clients"
+  const env = { ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT, DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '4' }
   const { stdout } = await run('bun', ['--env-file=../../infra/.env.local', ...args], { cwd: PLATFORM_DIR, env, timeout: 60_000 })
   return stdout
 }

@@ -1749,8 +1749,9 @@ The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the 
 With `NEXGILE_RUNNER_OTLP_ENDPOINT`, every `NEXGILE_RUNNER_OTLP_INTERVAL_MS` (15 s) over OTLP/HTTP through the
 repository's `OtlpExporter` (gauges and histograms were added to its model for this; no OpenTelemetry SDK, ADR 0010).
 Counters and histograms are cumulative (a lost export loses no count); durations are in seconds (`_seconds`, unit `s`).
-Resource: `service.name=nexgile-runner`, `service.version`, `nexgile.workspace_id`, `nexgile.runner_id`,
-`deployment.environment`. The catalogue is `src/telemetry/metrics.ts` (`METRICS`); a runner issue merged after RUN-12
+Resource: `service.name=nexgile-runner`, `service.instance.id` (the runner id, `<runner id>:egress-gateway` for the
+egress gateway: one `instance` per process, so pushed counters never collide, OPS-04), `service.version`,
+`nexgile.workspace_id`, `nexgile.runner_id`, `deployment.environment`. The catalogue is `src/telemetry/metrics.ts` (`METRICS`); a runner issue merged after RUN-12
 adds its metrics there and here.
 
 | Metric | Kind | Labels | From |
@@ -1762,7 +1763,11 @@ adds its metrics there and here.
 | `runner_rpc_duration_seconds` | histogram | `channel_group` | arrival to answer |
 | `runner_ws_clients` | gauge | | open connections |
 | `runner_rpc_refused_total` | counter | `code` | the channel guard's refusals (`rpc.refused`, RUN-10) |
+| `runner_handshakes_total` | counter | `result` (`accepted`, `refused`), `reason` (`none`, or RUN-01's refusal: `signature`, `issuer`, `expired`, …) | every `runner.handshake` line (OPS-04's "Runner handshake keys" alert) |
+| `runner_trust_record_mismatches_total` | counter | `reason` (`unreadable`, `mismatch`) | every `trust.record_mismatch` line (RUN-05; OPS-04's "Trust record mismatch" alert) |
 | `runner_sessions_processing` | gauge | | sessions with a turn running |
+| `runner_turns_started_total` | counter | | turns started (OPS-04's task durability, `telemetry/turn-ledger.ts`) |
+| `runner_turns_lost_total` | counter | | turns an earlier process left open (killed, a host failure) that no later turn of their session ended within 24 hours; `<config>/cloud-turn-ledger.json` keeps the open and cut turns (session ids and times only) |
 | `runner_turns_total` | counter | `backend` (`claude`, `pi`), `outcome` (`ok`, `error`, `interrupted`) | finished turns |
 | `runner_turn_seconds` | histogram | `backend` | turn start to its end |
 | `runner_threads` | gauge | `state` (THR-01's states) | the projects' `threads.json`, read at each export (the threads service is not started for it) |
@@ -1788,6 +1793,7 @@ adds its metrics there and here.
 | `runner_browser_secret_types_total`, `runner_browser_signin_restores_total` | counters | `result` (`typed`, `not_approved`, `wrong_environment`, `locked`, `unknown`, `no_value`, `not_in_cloud`; `restored`, `failed`) | RUN-18's test accounts typed by name (`browser.secret_typed`) and saved sign-ins (`BrowserMetrics`) |
 | `runner_browser_recordings_total` | counter | `format` (`gif`, `webm`), `result` (`saved`, `time_limit`, `size_limit`, `failed`, `discarded`) | RUN-18's recordings that ended (`browser.recording`) |
 | `runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total`, `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total` | gauge, counters, histogram | `result` | RUN-08 (`src/runner-metrics.ts`) |
+| `runner_tasks_start_off` | gauge | | 1 while OPS-16's `cloud.tasks.start` is off for the workspace (`runner.features`); OPS-04's missed-schedule alert waits while it is |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
 | `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
 | `runner_key_proxy_requests_total` | counter | `result` (`forwarded`, `forwarded_anonymous`, `unknown_route`, `host_not_allowed`, `path_not_allowed`, `bad_token`, `stolen_token`, `wrong_process`, `no_key`, `upstream_error`, `bad_request`) | RUN-20: each request through the key proxy (`key_proxy.refused` when refused) |

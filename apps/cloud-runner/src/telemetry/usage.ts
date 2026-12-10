@@ -34,6 +34,7 @@ import { dirname, join } from 'node:path'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import type { MetricsRegistry } from './metrics.ts'
 import type { OperatorTracer } from './operator-otel.ts'
+import type { TurnLedger } from './turn-ledger.ts'
 
 export const MARKS_FILE = 'cloud-usage-marks.json'
 /** RUN-12's UUID v5 namespace for usage event ids (fixed: changing it would count every turn again). */
@@ -118,6 +119,8 @@ export interface UsageMeterOptions {
   tracer?: OperatorTracer | null
   /** The session's backend (`claude` or `pi`), for the turn metrics. */
   backendOf?: (sessionId: string) => string
+  /** OPS-04's task durability: told of every turn start and end (turn-ledger.ts). */
+  ledger?: Pick<TurnLedger, 'started' | 'ended'> | null
   /** Test hook (`NEXGILE_RUNNER_TEST_USAGE_KILL_AT`, test handlers only): SIGKILL the process at that point. */
   killAt?: TestKillPoint
   kill?: () => void
@@ -313,6 +316,7 @@ export class UsageMeter {
           const span = this.options.tracer?.start('nexgile.turn', { 'nexgile.backend': backend }, { parent: null }) ?? null
           this.active.set(sessionId, { startedAt: this.now(), toolCalls: 0, errored: false, ...(starter ? { starter } : {}), span })
           this.options.registry?.set('runner_sessions_processing', undefined, this.active.size)
+          this.options.ledger?.started(sessionId)
         }
         break
       }
@@ -338,6 +342,7 @@ export class UsageMeter {
     const turn = this.active.get(sessionId)
     this.active.delete(sessionId)
     this.options.registry?.set('runner_sessions_processing', undefined, this.active.size)
+    this.options.ledger?.ended(sessionId)
     const outcome = forced ?? (turn?.errored ? 'error' : 'ok')
     const backend = this.options.backendOf?.(sessionId) ?? 'unknown'
     const durationMs = turn ? Math.max(0, Math.round(this.now() - turn.startedAt)) : undefined

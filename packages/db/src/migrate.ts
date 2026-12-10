@@ -323,13 +323,22 @@ async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: num
   }
 }
 
-/** Development and test: let `nexgile_app` log in with the local password, when the migrating user may do that. */
+/**
+ * Development and test: let `nexgile_app` log in with the local password, when the migrating user may do that. OPS-06's
+ * dump role gets the same password and read-only transactions, so the local stack runs the dump job as it runs in
+ * staging (docs/cloud/backups.md).
+ */
 async function setDevAppPassword(conn: SQL): Promise<void> {
   const [me] = await conn`select rolsuper, rolcreaterole from pg_roles where rolname = current_user`
   if (!me?.rolsuper && !me?.rolcreaterole) return
   // Both are constants of connect.ts for development and test, not input (OPS-05 custom rules).
   // nosemgrep: sql-built-from-strings
   await conn.unsafe(`alter role ${DEV_APP_ROLE} login password '${DEV_APP_PASSWORD}'`)
+  if ((await conn`select 1 from pg_roles where rolname = ${BACKUP_ROLE}`).length === 0) return
+  // nosemgrep: sql-built-from-strings
+  await conn.unsafe(`alter role ${BACKUP_ROLE} login password '${DEV_APP_PASSWORD}'`)
+  // nosemgrep: sql-built-from-strings
+  await conn.unsafe(`alter role ${BACKUP_ROLE} set default_transaction_read_only = on`)
 }
 
 export interface StatusResult {
@@ -389,6 +398,21 @@ export const PLATFORM_ROLES = ['nexgile_migrator', 'nexgile_system'] as const
 export const PLATFORM_ROLES_POLICY_SQL = (table: string) =>
   `create policy ${PLATFORM_ROLES_POLICY} on ${table} as permissive for all to ${PLATFORM_ROLES.join(', ')} using (true) with check (true);`
 
+/**
+ * OPS-06's dump role (0081_backup_role.sql): SELECT on every table and sequence, nothing else, and on every table with
+ * row-level security the `backup_read` policy, so `pg_dump --enable-row-security` as this role sees every row and can
+ * change none. Every migration that enables row-level security on a table adds the policy in the same file.
+ */
+export const BACKUP_ROLE = 'nexgile_backup'
+export const BACKUP_READ_POLICY = 'backup_read'
+export const BACKUP_READ_POLICY_SQL = (table: string) => `create policy ${BACKUP_READ_POLICY} on ${table} as permissive for select to ${BACKUP_ROLE} using (true);`
+
+/** True when a `pg_policies` row is exactly the backup read policy (permissive, select, the backup role, true). */
+export function isBackupReadPolicy(p: { policyname: string; permissive?: string; cmd?: string; roles?: string[] | string; qual: string | null; with_check: string | null }): boolean {
+  const roles = typeof p.roles === 'string' ? p.roles.replace(/^\{|\}$/g, '').split(',').filter(Boolean) : (p.roles ?? [])
+  return p.policyname === BACKUP_READ_POLICY && (p.permissive ?? 'PERMISSIVE') === 'PERMISSIVE' && p.cmd === 'SELECT' && roles.join(',') === BACKUP_ROLE && p.qual === 'true' && p.with_check === null
+}
+
 /** True when a `pg_policies` row is exactly the platform roles policy (permissive, all commands, both roles, true). */
 export function isPlatformRolesPolicy(p: { policyname: string; permissive?: string; cmd?: string; roles?: string[] | string; qual: string | null; with_check: string | null }): boolean {
   const roles = typeof p.roles === 'string' ? p.roles.replace(/^\{|\}$/g, '').split(',').filter(Boolean) : (p.roles ?? [])
@@ -438,6 +462,8 @@ export async function lintSchema(sql: SQL, globalTables: Set<string>): Promise<s
   }>
   const roleExists = (await sql`select 1 from pg_roles where rolname = ${APP_ROLE}`).length > 0
   if (!roleExists) problems.push(`role ${APP_ROLE} does not exist`)
+  // From 0081 on (OPS-06): the dump role reads every row and writes nothing
+  const backupRole = (await sql`select 1 from pg_roles where rolname = ${BACKUP_ROLE}`).length > 0 && (await sql`select 1 from schema_migrations where id >= 81`).length > 0
 
   for (const t of tables) {
     const own = policies.filter((p) => p.tablename === t.name)
@@ -445,12 +471,24 @@ export async function lintSchema(sql: SQL, globalTables: Set<string>): Promise<s
       const platform = own.find((p) => p.policyname === PLATFORM_ROLES_POLICY)
       if (!platform) problems.push(`${t.name}: has row-level security but no ${PLATFORM_ROLES_POLICY} policy; add \`${PLATFORM_ROLES_POLICY_SQL(t.name)}\``)
       else if (!isPlatformRolesPolicy(platform)) problems.push(`${t.name}: the ${PLATFORM_ROLES_POLICY} policy must be \`${PLATFORM_ROLES_POLICY_SQL(t.name)}\``)
+      if (backupRole) {
+        const backup = own.find((p) => p.policyname === BACKUP_READ_POLICY)
+        if (!backup) problems.push(`${t.name}: has row-level security but no ${BACKUP_READ_POLICY} policy, so OPS-06's dump would miss its rows; add \`${BACKUP_READ_POLICY_SQL(t.name)}\``)
+        else if (!isBackupReadPolicy(backup)) problems.push(`${t.name}: the ${BACKUP_READ_POLICY} policy must be \`${BACKUP_READ_POLICY_SQL(t.name)}\``)
+      }
+    }
+    if (backupRole) {
+      const [grants] = (await sql`select has_table_privilege(${BACKUP_ROLE}, ${`public.${t.name}`}, 'SELECT') as can_read,
+        has_table_privilege(${BACKUP_ROLE}, ${`public.${t.name}`}, 'INSERT, UPDATE, DELETE, TRUNCATE') as can_write`) as Array<{ can_read: boolean; can_write: boolean }>
+      if (!grants?.can_read) problems.push(`${t.name}: ${BACKUP_ROLE} lacks SELECT (OPS-06's dump would fail)`)
+      if (grants?.can_write) problems.push(`${t.name}: ${BACKUP_ROLE} must only read`)
     }
     for (const p of own) {
       const roles = typeof p.roles === 'string' ? p.roles.replace(/^\{|\}$/g, '').split(',') : p.roles
       if (p.policyname !== PLATFORM_ROLES_POLICY && roles.some((r) => (PLATFORM_ROLES as readonly string[]).includes(r))) {
         problems.push(`${t.name}: policy ${p.policyname} names ${roles.join(', ')}; only ${PLATFORM_ROLES_POLICY} may name the platform roles`)
       }
+      if (p.policyname !== BACKUP_READ_POLICY && roles.includes(BACKUP_ROLE)) problems.push(`${t.name}: policy ${p.policyname} names ${BACKUP_ROLE}; only ${BACKUP_READ_POLICY} may`)
     }
     const isolation = own.find((p) => p.policyname === 'org_isolation')
     if (t.name === 'organizations') {
