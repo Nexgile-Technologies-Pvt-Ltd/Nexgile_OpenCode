@@ -17,8 +17,8 @@ import { bunStartFlags, isBunRuntime } from '@nexgile/shared/utils/bun-start-fla
 import { commandEnv, pathWithout } from '../sandbox-launcher.ts'
 import { humanishName, nearestExisting, parseGitArgv, planGitCall, type GitPlanContext } from '../git-sandbox/plan.ts'
 import { launchRequestFor, startGitSandbox, type GitCallOutcome, type GitSandbox } from '../git-sandbox/server.ts'
-import { findRealGit, gitSandboxSettings, hostEnvironment, startRunnerGitSandbox, type RunnerGitSandbox } from '../git-sandbox/start.ts'
-import { shellWord, SHIM_PROBE_FLAG } from '../git-sandbox/shim.ts'
+import { findRealGit, gitSandboxSettings, hostEnvironment, IMAGE_SHIM_DIR, preinstalledShimDir, startRunnerGitSandbox, type RunnerGitSandbox } from '../git-sandbox/start.ts'
+import { shellWord, shimScript, SHIM_PROBE_FLAG } from '../git-sandbox/shim.ts'
 
 const REAL_GIT = findRealGit(process.env.PATH) ?? '/usr/bin/git'
 
@@ -240,6 +240,37 @@ describe('environment and settings', () => {
     expect(win[1]).toMatch(/^--config=.*nexgile-empty-bunfig\.toml$/)
   })
 
+  it('uses the image\'s shim only when it is the exact file the runner would write, and nobody else may change it', () => {
+    expect(IMAGE_SHIM_DIR).toBe('/opt/nexgile/git-sandbox/bin')
+    const shimDir = join(root, 'image', 'bin')
+    const dir = '/run/nexgile/git-sandbox'
+    mkdirSync(shimDir, { recursive: true })
+    const file = join(shimDir, 'git')
+    expect(preinstalledShimDir(dir, process.execPath, shimDir)).toBeNull()
+    writeFileSync(file, shimScript({ dir, runtime: process.execPath }), { mode: 0o755 })
+    chmodSync(file, 0o755)
+    expect(preinstalledShimDir(dir, process.execPath, shimDir)).toBe(shimDir)
+    // Another folder (the runner fell back to ~/.nexgile because /run/nexgile was not writable), another Bun
+    expect(preinstalledShimDir('/data/home/.nexgile/git-sandbox', process.execPath, shimDir)).toBeNull()
+    expect(preinstalledShimDir(dir, '/opt/other/bun', shimDir)).toBeNull()
+    // Writable by the group or others, or not executable
+    chmodSync(file, 0o775)
+    expect(preinstalledShimDir(dir, process.execPath, shimDir)).toBeNull()
+    chmodSync(file, 0o644)
+    expect(preinstalledShimDir(dir, process.execPath, shimDir)).toBeNull()
+    chmodSync(file, 0o755)
+    writeFileSync(file, shimScript({ dir, runtime: process.execPath }) + 'echo changed\n')
+    expect(preinstalledShimDir(dir, process.execPath, shimDir)).toBeNull()
+  })
+
+  it('the image\'s build script writes the shim the runner accepts', () => {
+    const out = join(root, 'image-build', 'bin')
+    const run = spawnSync(process.execPath, [join(import.meta.dir, '..', '..', 'scripts', 'write-git-shim.ts'), out], { encoding: 'utf8' })
+    expect(run.status).toBe(0)
+    expect(statSync(join(out, 'git')).mode & 0o777).toBe(0o755)
+    expect(preinstalledShimDir('/run/nexgile/git-sandbox', process.execPath, out)).toBe(out)
+  })
+
   it('a shell word survives quotes', () => {
     expect(spawnSync('/bin/sh', ['-c', `printf %s ${shellWord("a'b c")}`], { encoding: 'utf8' }).stdout).toBe("a'b c")
   })
@@ -408,6 +439,51 @@ describe('the plan socket and the shim (a stand-in launcher)', () => {
     }
   })
 
+  it('with a shim written beforehand (the image\'s), writes no shim and runs Git through it', async () => {
+    const shimDir = join(root, 'stub', 'image-shim')
+    const preDir = join(root, 'stub', 'pre')
+    mkdirSync(shimDir, { recursive: true })
+    writeFileSync(join(shimDir, 'git'), shimScript({ dir: preDir, runtime: process.execPath }), { mode: 0o755 })
+    const pre = await startGitSandbox({ dir: preDir, binDir: shimDir, runtime: process.execPath, realGit: REAL_GIT, launch, context: () => ({ hidden: [], worktreeRoots: [] }) })
+    try {
+      expect(pre.binDir).toBe(shimDir)
+      expect(existsSync(join(preDir, 'bin'))).toBe(false)
+      const run = await runShim(shimDir, ['rev-parse', '--git-dir'], repo)
+      expect(run.code).toBe(0)
+      expect(run.stdout.trim()).toBe('.git')
+    } finally {
+      await pre.close()
+    }
+  })
+
+  // Every deployment mounts /run/nexgile noexec (infra/runner/security/profile.json): the shim cannot run from there,
+  // the client and the socket can. Needs root to mount a tmpfs (CI's image job runs the same through break-out 38).
+  const canMount = process.getuid?.() === 0 && spawnSync('mount', ['--version']).status === 0
+  it.skipIf(!canMount)('a noexec sandbox folder (as in every deployment): its own shim fails, the image\'s works', async () => {
+    const mnt = join(root, 'noexec')
+    mkdirSync(mnt, { recursive: true })
+    const mounted = spawnSync('mount', ['-t', 'tmpfs', '-o', 'rw,noexec,nosuid,nodev,size=1m', 'tmpfs', mnt])
+    if (mounted.status !== 0) return
+    try {
+      const own = await startGitSandbox({ dir: join(mnt, 'git-sandbox'), runtime: process.execPath, realGit: REAL_GIT, launch, context: () => ({ hidden: [], worktreeRoots: [] }) })
+      expect(spawnSync(join(own.binDir, 'git'), ['status'], { cwd: repo }).error).toMatchObject({ code: 'EACCES' })
+      await own.close()
+      const shimDir = join(root, 'stub', 'image-shim-noexec')
+      mkdirSync(shimDir, { recursive: true })
+      writeFileSync(join(shimDir, 'git'), shimScript({ dir: join(mnt, 'git-sandbox'), runtime: process.execPath }), { mode: 0o755 })
+      const pre = await startGitSandbox({ dir: join(mnt, 'git-sandbox'), binDir: shimDir, runtime: process.execPath, realGit: REAL_GIT, launch, context: () => ({ hidden: [], worktreeRoots: [] }) })
+      try {
+        const run = await runShim(shimDir, ['rev-parse', '--git-dir'], repo)
+        expect(run.code).toBe(0)
+        expect(run.stdout.trim()).toBe('.git')
+      } finally {
+        await pre.close()
+      }
+    } finally {
+      spawnSync('umount', ['-l', mnt])
+    }
+  })
+
   it('a synchronous `git` of a process finds the shim only when its folder was on PATH from the start (Bun 1.3.10)', () => {
     const script = join(root, 'stub', 'probe.ts')
     writeFileSync(script, `import { probeSyncGit } from ${JSON.stringify(join(import.meta.dir, '..', 'git-sandbox', 'start.ts'))}\nif (process.argv[3] === 'late') process.env.PATH = process.argv[4] + ':' + process.env.PATH\nconsole.log(JSON.stringify(probeSyncGit(process.argv[2])))\n`)
@@ -514,6 +590,25 @@ describe.skipIf(!!bwrapSkip)('the break-out (bubblewrap)', () => {
 
   it('puts the shim first on PATH', () => {
     expect(env.PATH!.split(':')[0]).toBe(started.binDir)
+    expect(started.binDir).toBe(join(cfg.homeDir, '.nexgile', 'git-sandbox', 'bin'))
+  })
+
+  it('uses a shim written at build time (the image\'s) when it matches, and Git runs through it', async () => {
+    const dir = join(cfg.homeDir, '.nexgile', 'git-sandbox-image')
+    const imageShimDir = join(root, 'run21-image', 'bin')
+    mkdirSync(imageShimDir, { recursive: true })
+    writeFileSync(join(imageShimDir, 'git'), shimScript({ dir, runtime: process.execPath }), { mode: 0o755 })
+    const imageEnv: NodeJS.ProcessEnv = { ...env, PATH: savedPath }
+    const other = await startRunnerGitSandbox({ cfg, tokenFiles: [], limitRun: () => [], dropped: new Set(['GH_TOKEN']), env: imageEnv, dir, imageShimDir })
+    try {
+      expect(other.binDir).toBe(imageShimDir)
+      expect(existsSync(join(dir, 'bin'))).toBe(false)
+      expect(imageEnv.PATH!.split(':')[0]).toBe(imageShimDir)
+      const run = await runShim(imageShimDir, ['rev-parse', '--git-dir'], repo, { env: { PATH: imageEnv.PATH!, HOME: cfg.homeDir } })
+      expect(`${run.code} ${run.stderr}`).toBe('0 ')
+    } finally {
+      await other.stop()
+    }
   })
 
   it('status, diff, add, commit, log, checkout and worktree calls: the planted code runs only in the sandbox', async () => {

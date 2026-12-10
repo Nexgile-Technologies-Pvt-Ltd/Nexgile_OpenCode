@@ -1207,8 +1207,12 @@ the repository's git folders and runs the thread commit hooks (`<config>/thread-
 commands. So every `git` of the runner's own process tree also runs in bubblewrap, through the same launcher
 (`purpose: 'other'`, `src/git-sandbox/`):
 
-- **How it is reached.** The runner writes a shim `git` into `/run/nexgile/git-sandbox/bin` (else
-  `~/.nexgile/git-sandbox/bin`), which the image's `ENV PATH` puts first. The shim sends the call to a plan socket
+- **How it is reached.** A shim `git` comes first on `PATH`. In the image it is `/opt/nexgile/git-sandbox/bin/git`,
+  written at build time for the runner's Bun and `/run/nexgile/git-sandbox` (`scripts/write-git-shim.ts`), owned by
+  root and read-only, because `/run/nexgile` is mounted `noexec` in every deployment; the runner uses it when it is
+  the exact file it would write itself (`preinstalledShimDir`). Elsewhere the runner writes it into
+  `<sandbox folder>/bin`. The client it starts and the plan socket are in the sandbox folder (`/run/nexgile/git-sandbox`,
+  else `~/.nexgile/git-sandbox`), written at start. The shim sends the call to a plan socket
   served by the runner's Git sandbox process (`host.ts`, a child of the runner holding no runner secret) and runs
   what it answers, in the caller's folder with the caller's stdin, stdout, stderr and exit code. That process, not
   the runner's event loop, answers, so the runner's synchronous `spawnSync('git', …)` calls (the developer context

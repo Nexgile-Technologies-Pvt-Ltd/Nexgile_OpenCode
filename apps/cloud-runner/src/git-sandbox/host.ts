@@ -24,8 +24,10 @@ import { gitSandboxSettings } from './settings.ts'
 
 export interface GitSandboxHostConfig {
   v: 1
-  /** The Git sandbox folder (`bin/git`, the client, the socket). */
+  /** The Git sandbox folder (the client, the socket and, unless `binDir` is another folder, `bin/git`). */
   dir: string
+  /** The shim's folder: `<dir>/bin`, or the image's (`preinstalledShimDir`). */
+  binDir: string
   realGit: string
   /** The Bun the shim starts its client with. */
   runtime: string
@@ -52,7 +54,7 @@ export async function runGitSandboxHost(
   send: (message: GitSandboxHostMessage) => void,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ stop(): Promise<void> }> {
-  const binDir = `${config.dir}/bin`
+  const binDir = config.binDir
   const launcher = createSandboxLauncher({
     paths: config.paths,
     env: { dropped: new Set(config.dropped), workspaceSecrets: () => ({}), pathDropped: () => [binDir] },
@@ -66,6 +68,7 @@ export async function runGitSandboxHost(
   try {
     const sandbox = await startGitSandbox({
       dir: config.dir,
+      ...(binDir !== `${config.dir}/bin` ? { binDir } : {}),
       runtime: config.runtime,
       realGit: config.realGit,
       launch: launcher.launch,

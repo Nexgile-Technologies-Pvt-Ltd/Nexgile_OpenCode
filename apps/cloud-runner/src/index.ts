@@ -409,7 +409,7 @@ if (sandboxForced) {
   const probe = probeSyncGit(gitSandbox!.socketPath)
   if (!probe.ok) {
     await gitSandbox!.stop()
-    fail(`the runner's Git sandbox: a synchronous \`git\` of the runner does not reach the shim (${probe.found}); start the runner with the Git sandbox's bin folder first on PATH (the image puts /run/nexgile/git-sandbox/bin there)`, 1)
+    fail(`the runner's Git sandbox: a synchronous \`git\` of the runner does not reach the shim (${probe.found}); start the runner with the Git sandbox's bin folder first on PATH (the image puts /opt/nexgile/git-sandbox/bin there)`, 1)
   }
   registerReadinessCheck('git_sandbox', () => gitSandbox?.ready() ?? false)
 }
