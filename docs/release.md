@@ -534,7 +534,15 @@ The `.deb` and `.rpm` also install an AppArmor profile
 Ubuntu 24.04+ blocks unprivileged user namespaces for programs without one, which
 stops Electron's sandbox and the agent sandbox (bubblewrap). The profile is
 `unconfined` apart from allowing user namespaces. electron-builder's post-install
-script only loads it where AppArmor runs and supports `abi/4.0`.
+script only loads it where AppArmor runs and supports `abi/4.0`. The `apparmor` job of
+`linux-packages.yml` checks it on the `ubuntu-24.04` and `ubuntu-24.04-arm` hosts (not in
+a container, since AppArmor is the host's): with
+`kernel.apparmor_restrict_unprivileged_userns=1`, as on an Ubuntu 24.04 desktop, it installs
+build A's `.deb`, checks `aa-status` lists `nexgile-code`, and runs `installed-package.e2e.ts`
+with `NEXGILE_E2E_APPARMOR=1` and `NEXGILE_E2E_CHROMIUM_SANDBOX=1`: the app runs as
+`nexgile-code (unconfined)`, a command it starts may make a user namespace (as bubblewrap
+does) where the test runner may not, and with Chromium's sandbox on, the renderer has a user
+namespace of its own; the start and chat tests run with the sandbox on too.
 
 ### The app's update key
 
@@ -604,6 +612,37 @@ An app built with that key folder updates from the rehearsal when it starts with
 `NEXGILE_SITE_URL=http://127.0.0.1:9500/nexgile-dev-releases` (an http: site is allowed
 for this computer only). Delete the throwaway public key from
 `apps/electron/resources/update-keys/` afterwards. `bun run cloud:reset` empties the bucket.
+
+**Without Docker** (a Windows runner, where the stack's containers do not run),
+`scripts/release/local-release-site.ts start --data <dir> [--port 9500] [--github-env <file>]`
+runs the same server, SeaweedFS 4.55, from its release binary (pinned by SHA-256; Arm
+Windows runs the x64 build) with the stack's `s3.json`, makes the bucket and checks it as
+the seed does, and prints the `NEXGILE_RELEASES_S3_*` settings and `NEXGILE_SITE_URL`;
+`stop --data <dir>` ends it.
+
+**A staged rollout on the site** (DSK-05). With versions A and B built with the same
+throwaway key folder, A published (`--channel stable`) and B published with
+`--rollout 10`, and A installed, `installed-package.e2e.ts` moves the rollout with
+`rollout.ts` and checks the installed app at each step. It places the install at 0.3
+of the share (its `.updaterId`): at 10% Check Now says "You're up to date", at 50% it
+downloads B, checks it against B's signed `SHA256SUMS` and installs it on restart, at
+100% the feeds have no `stagingPercentage`, and after `--point-latest-to <A>` the feeds
+serve A again while the install stays on B (electron-updater never downgrades).
+
+```bash
+# With the settings above in the environment, and the throwaway key's private part in NEXGILE_UPDATE_SIGNING_KEY
+bun run release:publish --artifacts <A's build folder> --version <A> --channel stable --verify-url "$NEXGILE_SITE_URL"
+bun run release:publish --artifacts <B's build folder> --version <B> --channel stable --rollout 10 --verify-url "$NEXGILE_SITE_URL"
+sudo dpkg -i <A's build folder>/Nexgile-Code-x64.deb
+NEXGILE_E2E_APP_EXECUTABLE=/opt/nexgile-code/nexgile-code NEXGILE_E2E_PACKAGE_TYPE=deb \
+  NEXGILE_E2E_ROLLOUT_SITE="$NEXGILE_SITE_URL" NEXGILE_E2E_UPDATE_VERSION=<B> \
+  xvfb-run -a bun run test:e2e installed-package --retries=0 -g "follows a staged rollout"
+```
+
+For an AppImage, point `NEXGILE_E2E_APP_EXECUTABLE` at a copy of A's `.AppImage` with
+`NEXGILE_E2E_PACKAGE_TYPE=AppImage` (and `APPIMAGE_EXTRACT_AND_RUN=1` where FUSE is
+missing); the update replaces that file. The test leaves the site serving A: publish B
+again with `--force --rollout 10` before another run.
 
 ### Built into the app
 
@@ -865,6 +904,15 @@ from these runs reaches Sentry readable (DSK-08 fails such a build without `SENT
 Linux updates are tested by `updates.e2e.ts` in `test.yml` (including the staged rollout and
 a cut download) and by `installed-package.e2e.ts` in `linux-packages.yml`. The Windows
 all-users install, which updates with one administrator prompt, is checked by hand.
+
+While the company's certificate waits on the owner (#580), the `update` job of
+`windows-signing.yml` runs the Windows legs with the self-signed test certificate
+([Windows: Authenticode](#windows-authenticode)) on `windows-latest` and `windows-11-arm`:
+it builds B and A signed with it, starts a local release site
+(`local-release-site.ts`, [Rehearsing a release on the local stack](#rehearsing-a-release-on-the-local-stack)),
+publishes A and then B at 10%, installs A and runs the staged rollout test above with the
+publisher check expected; then it uninstalls, builds A expecting another publisher, and
+that install must refuse B with "not signed by the application owner".
 
 ## How updates are checked
 
