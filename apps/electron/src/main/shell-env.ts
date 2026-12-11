@@ -40,7 +40,7 @@ export function loadShellEnv(): void {
 
   // The end-to-end tests give the app the whole environment they mean it to have. The runner's login shell
   // added its own folders back (a PATH without gh got the runner's gh again, DSK-12), so it is not asked there.
-  if (process.env.NEXGILE_E2E === '1') {
+  if (process.env.NEXGILE_E2E === '1' && process.env.NEXGILE_E2E_LOGIN_SHELL !== '1') {
     mainLog.info('[shell-env] Skipping in the end-to-end tests (their environment is the one to use)')
     return
   }
