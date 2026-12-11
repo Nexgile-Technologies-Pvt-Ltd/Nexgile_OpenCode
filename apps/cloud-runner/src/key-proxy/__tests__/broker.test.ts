@@ -15,20 +15,24 @@
  * (writing it back) and the grant is a `bearer` one on the sign-in's endpoint; a token Qwen answers 401 to is refreshed
  * and the request sent again; a revoked sign-in fails the grant with Qwen's reason; any other sign-in file is refused.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { KeyBrokerRefusal, KEY_PROXY_PLACEHOLDER_AWS_SECRET, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
+import { _resetRefreshMutex, getValidClaudeOAuthToken, type ClaudeOAuthConnections } from '@nexgile/shared/auth'
 import type { LlmConnection } from '@nexgile/shared/config'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from '../../../../electron/e2e/support/fake-anthropic-server.ts'
 import { startFakeLlmServer, type FakeLlmServer } from '../../../../electron/e2e/support/fake-llm-server.ts'
+import { OAUTH_BETA, startFakeClaudeSignIn, type FakeClaudeSignIn } from '../../__tests__/helpers/fake-claude-signin.ts'
 import { startFakeEntra, type FakeEntra } from '../../__tests__/helpers/fake-entra.ts'
 import { GOOGLE_TOKEN_URI, startFakeGoogle, type FakeGoogle } from '../../__tests__/helpers/fake-google.ts'
 import { startFakeQwen, type FakeQwen } from '../../__tests__/helpers/fake-qwen.ts'
 import { receivedRequest, verifySigV4, type ReceivedRequest } from '../../__tests__/helpers/sigv4-verify.ts'
+import { SIGNIN_NOT_OFFERED_MESSAGE } from '../../providers/signin-policy.ts'
 import { createRunnerKeyBroker, credentialRefusal, grantTargets } from '../broker.ts'
+import { CLAUDE_SIGN_IN_MISSING, CLAUDE_SIGN_IN_REFUSED, createSignInSources } from '../sign-ins.ts'
 import { startKeyProxy, type AwsCredentials, type KeyProxy } from '../proxy.ts'
 import { signAwsRequest } from '../sigv4.ts'
 import { NO_STAND_INS, withStandIns } from '../stand-ins.ts'
@@ -100,6 +104,8 @@ describe('which connections the cloud refuses', () => {
     expect(credentialRefusal(conn({ authType: 'bearer_token' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'none' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'oauth' }))).toContain('oauth sign-in')
+    // RUN-23: a Claude Pro or Max sign-in is kept and refreshed by the runner (whether it is offered is decided at the grant)
+    expect(credentialRefusal(conn({ providerType: 'anthropic', authType: 'oauth' }))).toBeNull()
     // RUN-23: Bedrock's access keys and API key go through the proxy; a profile or the machine's environment cannot
     expect(credentialRefusal(conn({ authType: 'iam_credentials', piAuthProvider: 'amazon-bedrock' }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'api_key', piAuthProvider: 'amazon-bedrock' }))).toBeNull()
@@ -659,5 +665,180 @@ describe('Qwen Code grants (RUN-23)', () => {
     expect(grant.hosts).toEqual([HOST])
     grant.revoke()
     expect(proxy.size()).toBe(0)
+  })
+})
+
+describe('Claude Pro or Max sign-in grants (RUN-23)', () => {
+  const API = 'https://api.anthropic.com'
+  let proxy: KeyProxy
+  let anthropic: FakeAnthropicServer
+  let claude: FakeClaudeSignIn
+  const realFetch = globalThis.fetch
+  const connections: Record<string, LlmConnection> = {}
+  /** The runner's credential store, as the shared refresh reads and writes it. */
+  let saved: Record<string, { accessToken: string; refreshToken?: string; expiresAt?: number }> = {}
+  const manager = {
+    getLlmOAuth: async (slug: string) => saved[slug] ?? null,
+    setLlmOAuth: async (slug: string, creds: { accessToken: string; refreshToken?: string; expiresAt?: number }) => { saved[slug] = creds },
+    getClaudeOAuthCredentials: async () => null,
+    setClaudeOAuthCredentials: async () => {},
+    delete: async () => true,
+    deleteLlmCredentials: async (slug: string) => { delete saved[slug] },
+  } as unknown as Parameters<typeof getValidClaudeOAuthToken>[1]
+  const oauthConnections = (): ClaudeOAuthConnections => ({ defaultSlug: null, slugs: Object.keys(connections) })
+  const store = {
+    saved: async (slug: string) => saved[slug]?.accessToken ?? null,
+    current: (slug: string, refused?: string) => getValidClaudeOAuthToken(slug, manager, oauthConnections(), refused ? { refused } : {}),
+  }
+  const signedIn = (slug: string, expiresInMs: number, at: FakeClaudeSignIn = claude) => {
+    connections[slug] = conn({ slug, name: 'Claude Max', providerType: 'anthropic', authType: 'oauth' })
+    saved[slug] = at.signIn(expiresInMs)
+    return saved[slug]!
+  }
+  const broker = (opts: { offered?: boolean; sources?: ReturnType<typeof createSignInSources> } = {}) => createRunnerKeyBroker({
+    proxy,
+    connection: slug => connections[slug] ?? null,
+    loadKey: async () => null,
+    piBaseUrls: () => [],
+    standIns: new Map([['api.anthropic.com', claude.url]]),
+    signIns: { offered: kind => kind === 'claude' && opts.offered !== false, source: opts.sources ?? createSignInSources(store) },
+  })
+  const messages = (url: string, token: string) => fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', authorization: `Bearer ${token}`, 'anthropic-beta': `${OAUTH_BETA},fine-grained-tool-streaming-2025-05-14` },
+    body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] }),
+  })
+
+  beforeAll(async () => {
+    anthropic = await startFakeAnthropicServer('echo unused')
+    claude = await startFakeClaudeSignIn({ anthropic })
+    proxy = await startKeyProxy({ peerEnviron: false })
+  })
+  afterAll(async () => {
+    await proxy.stop()
+    await claude.close()
+    await anthropic.close()
+  })
+  // The shared refresh asks platform.claude.com with the global fetch: the stand-in answers, for each test alone
+  let tokenHost = () => claude.url
+  beforeEach(() => {
+    _resetRefreshMutex()
+    globalThis.fetch = withStandIns(realFetch, new Map([['platform.claude.com', tokenHost()]]))
+  })
+  afterEach(() => {
+    globalThis.fetch = realFetch
+    tokenHost = () => claude.url
+  })
+
+  it('a grant on Anthropic\'s API alone; the agent\'s token reaches Anthropic as the sign-in\'s access token, refreshed when due and saved', async () => {
+    const first = signedIn('cm1', 60_000)
+    const asked = claude.tokenRequests.length
+    // The agent side asks for Anthropic's API (no base URL, or Anthropic's own)
+    const grant = (await broker().grant({ sessionId: 'c1', connectionSlug: 'cm1', backend: 'claude', baseUrl: `${API}/` }))!
+    expect(grant.hosts).toEqual(['api.anthropic.com'])
+    // Due within five minutes: refreshed when the session started, and the store holds the new sign-in
+    expect(claude.tokenRequests.slice(asked)).toEqual([{ grant: 'refresh_token', granted: true }])
+    const [access, refresh] = claude.issued.slice(-2)
+    expect(saved.cm1).toMatchObject({ accessToken: access, refreshToken: refresh })
+    expect(first.accessToken).not.toBe(access)
+    const requests = claude.requests.length
+    const res = await messages(grant.proxied(`${API}/v1/messages?beta=true`)!, grant.token)
+    expect(res.status).toBe(200)
+    expect(claude.requests.slice(requests)).toEqual([{ path: '/v1/messages?beta=true', auth: 'token', beta: true }])
+    expect(JSON.stringify(claude.requests)).not.toContain(grant.token)
+    grant.revoke()
+  })
+
+  it('a token Anthropic answers 401 to (run out or revoked early) is refreshed and the same request sent again: the agent sees none of it', async () => {
+    signedIn('cm2', 3_600_000)
+    const grant = (await broker().grant({ sessionId: 'c2', connectionSlug: 'cm2', backend: 'claude' }))!
+    const url = grant.proxied(`${API}/v1/messages`)!
+    expect((await messages(url, grant.token)).status).toBe(200)
+    claude.expireAccess()
+    const asked = claude.tokenRequests.length
+    const requests = claude.requests.length
+    expect((await messages(url, grant.token)).status).toBe(200)
+    expect(claude.requests.slice(requests).map(r => r.auth)).toEqual(['dead', 'token'])
+    expect(claude.tokenRequests.slice(asked)).toEqual([{ grant: 'refresh_token', granted: true }])
+    // Requests that come together with a dead token share one refresh, and each is sent again
+    claude.expireAccess()
+    const together = claude.tokenRequests.length
+    const statuses = await Promise.all([1, 2, 3].map(() => messages(url, grant.token).then(res => res.status)))
+    expect(statuses).toEqual([200, 200, 200])
+    expect(claude.tokenRequests.slice(together)).toEqual([{ grant: 'refresh_token', granted: true }])
+    grant.revoke()
+  })
+
+  it('a revoked sign-in fails the session with the reason; mid-session it is named on the next request, and Anthropic asked once', async () => {
+    const own = await startFakeClaudeSignIn({ anthropic })
+    tokenHost = () => own.url
+    globalThis.fetch = withStandIns(realFetch, new Map([['platform.claude.com', own.url]]))
+    try {
+      signedIn('cm3', 3_600_000, own)
+      // One broker and one set of sign-in sources, as a runner has
+      const b = createRunnerKeyBroker({
+        proxy,
+        connection: slug => connections[slug] ?? null,
+        loadKey: async () => null,
+        piBaseUrls: () => [],
+        standIns: new Map([['api.anthropic.com', own.url]]),
+        signIns: { offered: () => true, source: createSignInSources(store) },
+      })
+      const grant = (await b.grant({ sessionId: 'c3', connectionSlug: 'cm3', backend: 'claude' }))!
+      const url = grant.proxied(`${API}/v1/messages`)!
+      expect((await messages(url, grant.token)).status).toBe(200)
+      own.revoke()
+      const asked = own.tokenRequests.length
+      const res = await messages(url, grant.token)
+      expect(res.status).toBe(403)
+      const answer = await res.json() as { error: { code: string; message: string } }
+      expect(answer.error).toMatchObject({ code: 'credential_refused', message: CLAUDE_SIGN_IN_REFUSED })
+      expect(grant.refusal?.()).toBe(CLAUDE_SIGN_IN_REFUSED)
+      // The dead sign-in is cleared from the store, as on the desktop
+      expect(saved.cm3).toBeUndefined()
+      for (let i = 0; i < 3; i++) expect((await messages(url, grant.token)).status).toBe(403)
+      expect(own.tokenRequests.slice(asked)).toEqual([{ grant: 'refresh_token', granted: false, reason: 'invalid_grant' }])
+      grant.revoke()
+      // A new session is refused when it starts, with the same reason
+      await expect(b.grant({ sessionId: 'c4', connectionSlug: 'cm3', backend: 'claude' })).rejects.toThrow(CLAUDE_SIGN_IN_REFUSED)
+      expect(own.tokenRequests.length).toBe(asked + 1)
+      expect(proxy.size()).toBe(0)
+    } finally {
+      await own.close()
+    }
+  })
+
+  it('refuses a sign-in the cloud does not offer, a runner that cannot keep sign-ins, no sign-in saved, and another address', async () => {
+    signedIn('cm5', 3_600_000)
+    await expect(broker({ offered: false }).grant({ sessionId: 'c5', connectionSlug: 'cm5', backend: 'claude' })).rejects.toThrow(SIGNIN_NOT_OFFERED_MESSAGE)
+    const keyless = createRunnerKeyBroker({ proxy, connection: slug => connections[slug] ?? null, loadKey: async () => null, piBaseUrls: () => [] })
+    await expect(keyless.grant({ sessionId: 'c5', connectionSlug: 'cm5', backend: 'claude' })).rejects.toThrow('uses a sign-in this runner cannot keep')
+    await expect(broker().grant({ sessionId: 'c5', connectionSlug: 'cm5', backend: 'claude', baseUrl: 'https://gateway.example/anthropic' })).rejects.toThrow('sends its sign-in to https://api.anthropic.com only')
+    connections.cm6 = conn({ slug: 'cm6', providerType: 'anthropic', authType: 'oauth' })
+    const missing = await broker().grant({ sessionId: 'c6', connectionSlug: 'cm6', backend: 'claude' }).catch((e: unknown) => e)
+    expect(missing).toBeInstanceOf(KeyBrokerRefusal)
+    expect((missing as Error).message).toBe(CLAUDE_SIGN_IN_MISSING)
+    // Pi's sign-ins wait for their own milestones
+    connections.codex = conn({ slug: 'codex', providerType: 'pi', authType: 'oauth', piAuthProvider: 'openai-codex' })
+    await expect(broker().grant({ sessionId: 'c7', connectionSlug: 'codex', backend: 'pi', piProvider: 'openai-codex' })).rejects.toThrow('oauth sign-in')
+    expect(proxy.size()).toBe(0)
+  })
+
+  it('Anthropic not reachable when the session starts still grants: each request asks again', async () => {
+    signedIn('cm8', 60_000)
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url)
+      if (url.host === 'platform.claude.com') throw new TypeError('fetch failed')
+      return realFetch(input, init)
+    }) as typeof fetch
+    const grant = (await broker().grant({ sessionId: 'c8', connectionSlug: 'cm8', backend: 'claude' }))!
+    expect(grant.hosts).toEqual(['api.anthropic.com'])
+    // The sign-in is kept; the request fails as one that may pass (502), not as a refusal
+    const res = await messages(grant.proxied(`${API}/v1/messages`)!, grant.token)
+    expect(res.status).toBe(502)
+    expect(saved.cm8).toBeDefined()
+    globalThis.fetch = withStandIns(realFetch, new Map([['platform.claude.com', claude.url]]))
+    expect((await messages(grant.proxied(`${API}/v1/messages`)!, grant.token)).status).toBe(200)
+    grant.revoke()
   })
 })

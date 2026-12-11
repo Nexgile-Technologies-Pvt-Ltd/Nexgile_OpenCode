@@ -14,16 +14,22 @@
  * session starts). The Entra ID sign-in of a computer is refused. Qwen Code: the runner reads the Qwen client's sign-in
  * file and refreshes its token (`qwenCodeSignInMint`, checked when a session starts); the grant sends it as
  * `Authorization: Bearer` to the connection's endpoint. The cloud's setup still offers no Qwen Code connection (there is
- * no such file there); this is what serves one once there is a way to bring the sign-in (#580).
+ * no such file there); this is what serves one once there is a way to bring the sign-in (#580). A subscription sign-in
+ * (`sign-ins.ts`: Claude Pro or Max): the runner keeps and refreshes it, and the grant sends its current access token
+ * as `Authorization: Bearer` to the provider's API alone, checked when a session starts. Whether the cloud offers the
+ * sign-in is the sign-in policy's call: one it does not offer is refused here too, whatever the connection holds.
  *
  * A session's grants are revoked when it asks again for another connection (its token rotates with the connection),
  * when the agent process ends (the backends call `revoke()`), and with `revokeSession`.
  */
 import { KeyBrokerRefusal, keyProxyUrlFor, temporaryConnection, type AgentKeyBroker, type AgentKeyGrant, type AgentKeyGrantRequest } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
+import type { CloudSignInKind } from '@nexgile/shared/config/provider-availability'
 import { foundryEndpointUrl, parseFoundryServicePrincipal, VERTEX_DEFAULT_REGION, vertexEndpoint } from '@nexgile/shared/config/provider-catalog'
 import { bedrockRuntimeEndpoint } from '@nexgile/shared/config/provider-options'
 import type { AwsCredentials, GrantCredential, KeyGrantTarget, KeyProxy } from './proxy.ts'
+import { SIGNIN_NOT_OFFERED_MESSAGE } from '../providers/signin-policy.ts'
+import { SIGN_IN_ENDPOINTS, SIGN_IN_POLICY_KIND, signInKindOf, type KeptSignInKind } from './sign-ins.ts'
 import { NO_STAND_INS, withStandIns, type StandIns } from './stand-ins.ts'
 import { cachedTokenSource, CredentialRefused, entraClientCredentialsMint, googleServiceAccountMint, keyDigest, parseGoogleServiceAccountKey, qwenCodeSignInMint, type MintedToken, type TokenSource } from './token-sources.ts'
 
@@ -47,6 +53,14 @@ export interface RunnerKeyBrokerOptions {
   fetch?: typeof fetch
   /** RUN-23 tests: provider hosts answered by local stand-ins (`NEXGILE_TEST_PROVIDER_STANDINS`). */
   standIns?: StandIns
+  /**
+   * Subscription sign-ins the runner keeps (RUN-23, `sign-ins.ts`): whether the cloud offers each (the sign-in policy),
+   * and a connection's sign-in as a token source. Without it such a connection is refused.
+   */
+  signIns?: {
+    offered: (kind: CloudSignInKind) => boolean
+    source: (slug: string, kind: KeptSignInKind) => TokenSource
+  }
 }
 
 const KEY_AUTH_TYPES = new Set(['api_key', 'api_key_with_endpoint', 'bearer_token'])
@@ -77,8 +91,19 @@ export function credentialRefusal(connection: LlmConnection): string | null {
   if (connection.piAuthProvider === 'github-copilot') return `${name} uses a GitHub Copilot sign-in`
   if (connection.credentialsPath && !qwenSignInFile(connection)) return `${name} reads its token from another client's sign-in file`
   if (connection.authType === 'none') return null
+  // A subscription sign-in the runner keeps and refreshes; whether the cloud offers it is decided at the grant
+  if (signInKindOf(connection)) return null
   if (!KEY_AUTH_TYPES.has(connection.authType)) return `${name} uses a ${connection.authType.replace(/_/g, ' ')} sign-in`
   return null
+}
+
+/** A URL's origin (`https://host`), or null for one that does not parse. */
+function originOf(raw: string): string | null {
+  try {
+    return new URL(raw.trim()).origin
+  } catch {
+    return null
+  }
 }
 
 /** The base path a URL's requests stay under: its path without a trailing slash, `/` for none. */
@@ -180,6 +205,23 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
     }
   }
 
+  /**
+   * A subscription sign-in the runner keeps (one source per connection), checked now: a sign-in the provider refuses
+   * fails the session with the reason; the provider not reachable now leaves it to each request.
+   */
+  const signInCredential = async (slug: string, name: string, kind: KeptSignInKind): Promise<GrantCredential> => {
+    const signIns = opts.signIns
+    if (!signIns) throw new KeyBrokerRefusal(`${name} uses a sign-in this runner cannot keep.`)
+    if (!signIns.offered(SIGN_IN_POLICY_KIND[kind])) throw new KeyBrokerRefusal(SIGNIN_NOT_OFFERED_MESSAGE)
+    const source = signIns.source(slug, kind)
+    try {
+      await source.token()
+    } catch (error) {
+      if (error instanceof CredentialRefused) throw new KeyBrokerRefusal(error.message)
+    }
+    return { kind: 'bearer', load: () => source.token(), rejected: token => source.invalidate(token) }
+  }
+
   const revokeSession = (sessionId: string) => {
     const entry = sessions.get(sessionId)
     if (!entry) return
@@ -199,6 +241,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
         throw new KeyBrokerRefusal(`${refusal}, so the cloud cannot keep its credential out of the agent: use an API key connection in the cloud.`)
       }
       const qwenFile = qwenSignInFile(connection)
+      const signIn = signInKindOf(connection)
       // Keyless, unless its token is a sign-in the runner keeps (Qwen Code's connections have no stored key)
       if (connection.authType === 'none' && !qwenFile) return null
       const slug = req.connectionSlug
@@ -226,6 +269,15 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
         // The endpoint the sign-in is for (the file's `resource_url`, saved as the connection's base URL) alone
         credential = await qwenCredential(slug, qwenFile)
         urls = [req.baseUrl, connection.baseUrl]
+      } else if (signIn) {
+        // The provider's API alone: a subscription's access token goes nowhere else, whatever address the agent was given
+        const name = connection.name || connection.slug
+        const endpoint = SIGN_IN_ENDPOINTS[signIn]
+        if (req.baseUrl && originOf(req.baseUrl) !== endpoint) {
+          throw new KeyBrokerRefusal(`${name} sends its sign-in to ${endpoint} only, not to the address the connection names.`)
+        }
+        credential = await signInCredential(slug, name, signIn)
+        urls = [endpoint]
       } else if (connection.piAuthProvider === BEDROCK && req.backend === 'pi') {
         // Its runtime endpoint alone (the region's, or its VPC endpoint), in the region its access keys are for
         let keyRegion: string | undefined

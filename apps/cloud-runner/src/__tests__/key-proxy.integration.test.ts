@@ -36,6 +36,13 @@
  *   environment or core dump. Every access token then stops working: the next turn still answers (the proxy refreshes
  *   and sends the request again). Then the sign-in is revoked: the next turn fails once with Qwen's reason, and a new
  *   session is refused at start.
+ * - A Claude Pro or Max sign-in (the sign-in turned on for the runner under test, `NEXGILE_TEST_ENABLED_SIGNINS`): the
+ *   person signs in through the cloud as the web app does (the sign-in page's address, the code it shows, the exchange,
+ *   the connection's setup and test), against a stand-in for Anthropic's sign-in and API
+ *   (`helpers/fake-claude-signin.ts`). The CLI's Anthropic address is the proxy, its OAuth token the grant's token and
+ *   its non-essential traffic off; no access or refresh token is in its environment or core dump. Every access token
+ *   then stops working: the next turn still answers (the proxy refreshes and sends the request again). Then the
+ *   sign-in is revoked: the next turn fails once with the reason, and a new session asks to sign in again.
  * After each, with DEEPSEEK_API_KEY set, a DeepSeek session (deepseek-chat) on the same runner answers through the
  * key swap, and the key is in no process of the runner's tree nor its output.
  *
@@ -51,6 +58,8 @@ import { startFakeLlmServer, lastUserText, type FakeLlmServer } from '../../../e
 import { resolveCatalogProviderSetup } from '@nexgile/server-core/domain'
 import { processTree } from '../key-proxy/proxy.ts'
 import { lastBedrockUserText, startFakeBedrock } from './helpers/fake-bedrock.ts'
+import { CLAUDE_SIGN_IN_REFUSED } from '../key-proxy/sign-ins.ts'
+import { startFakeClaudeSignIn } from './helpers/fake-claude-signin.ts'
 import { startFakeEntra } from './helpers/fake-entra.ts'
 import { startFakeQwen } from './helpers/fake-qwen.ts'
 import { GOOGLE_TOKEN_URI, lastGeminiUserText, startFakeGoogle, type FakeGoogle } from './helpers/fake-google.ts'
@@ -86,6 +95,22 @@ async function until<T>(what: string, read: () => T | Promise<T>, done: (value: 
 }
 
 /** The Pi subprocess of `runnerPid`: the process of its tree started with Bun's `--require` (the network interceptor). */
+/** `read()` once it has not changed for two seconds (at most twenty). */
+async function settled(read: () => number): Promise<number> {
+  let last = read()
+  let since = Date.now()
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline && Date.now() - since < 2_000) {
+    await Bun.sleep(250)
+    const now = read()
+    if (now !== last) {
+      last = now
+      since = Date.now()
+    }
+  }
+  return last
+}
+
 function piProcess(runnerPid: number): number | null {
   for (const pid of processTree(runnerPid)) {
     if (pid === runnerPid) continue
@@ -721,6 +746,124 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       await conn?.close()
       if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
       await entra.close()
+      await anthropic.close()
+    }
+  }, 420_000)
+
+  it.skipIf(!claudeRunnable)('a Claude Pro or Max sign-in: kept and refreshed by the runner; the CLI holds a token and the proxy\'s address; a 401 is refreshed and sent again; a revoked sign-in fails the turn with the reason', async () => {
+    const anthropic = await startFakeAnthropicServer('echo RUN23-SIGNIN-OK')
+    const claude = await startFakeClaudeSignIn({ anthropic })
+    const port = new URL(claude.url).host
+    const runnerTmp = mkdtempSync(join(tmpdir(), 'run23-tmp-'))
+    made.push(runnerTmp)
+    giveToChild(runnerTmp)
+    const runner = await spawnRunner({
+      mode: 'dev',
+      unprivileged: isRoot(),
+      env: { NEXGILE_KEY_PROXY: '1', TMPDIR: runnerTmp, NEXGILE_TEST_ENABLED_SIGNINS: 'claude', NEXGILE_TEST_PROVIDER_STANDINS: `api.anthropic.com=${port},platform.claude.com=${port}` },
+    })
+    made.push(runner.dirs.root)
+    const tokenNeedles = () => claude.issued.flatMap(token => keyForms(token).map(f => ({ ...f, form: `${token.startsWith('sk-ant-ort') ? 'refresh' : 'access'} token ${token.slice(13, 19)}… ${f.form}` })))
+    type Message = { role: string; content: string; errorCode?: string; errorCanRetry?: boolean }
+    let conn: RpcConn | null = null
+    try {
+      await runner.waitReady(30_000)
+      conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+      await conn.invoke('window:switchWorkspace', wsId)
+      // Signed in as the web app does it: the sign-in page's address, the code the page shows, the exchange, the
+      // connection's setup and its test
+      const start = await conn.invoke<{ success: boolean; authUrl?: string; error?: string }>('onboarding:startClaudeOAuth')
+      expect(start).toMatchObject({ success: true })
+      const state = new URL(start.authUrl!).searchParams.get('state') ?? undefined
+      const exchanged = await conn.invoke<{ success: boolean; token?: string; error?: string; identity?: unknown }>('onboarding:exchangeClaudeCode', claude.code(state), 'claude-max')
+      expect(exchanged).toMatchObject({ success: true })
+      expect(await conn.invoke<unknown>('settings:setupLlmConnection', { slug: 'claude-max', credential: exchanged.token, oauthIdentity: exchanged.identity })).toEqual({ success: true })
+      expect(await conn.invoke<unknown>('LLM_Connection:test', 'claude-max')).toMatchObject({ success: true })
+      expect(claude.tokenRequests).toEqual([{ grant: 'authorization_code', granted: true }])
+
+      const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'claude-max', workingDirectory: 'none' })
+      let from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'Run the probe.')
+      await until('the signed-in Claude turn complete', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 120_000)
+      let { messages } = await conn.invoke<{ messages: Message[] }>('sessions:getMessages', session.id)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(anthropic.results.some(r => r.startsWith('RUN23-SIGNIN-OK'))).toBe(true)
+      // Every request reached Anthropic's Messages API with the sign-in's access token and the OAuth beta, and the
+      // access token from the sign-in was still good: no refresh
+      console.log(`key-proxy claude sign-in: ${claude.requests.length} request(s) to Anthropic: ${JSON.stringify([...new Set(claude.requests.map(r => r.path))])}`)
+      expect(claude.requests.length).toBeGreaterThan(0)
+      expect(claude.requests.filter(r => r.auth !== 'token' || !r.beta || !r.path.startsWith('/v1/messages'))).toEqual([])
+      expect(claude.tokenRequests).toHaveLength(1)
+
+      const cli = await claudeCli(runner, /(?:^|\0)CLAUDE_CODE_OAUTH_TOKEN=nxkp_[A-Za-z0-9_-]{43}(?:\0|$)/)
+      const environ = environOf(cli)
+      expect(environ).toMatch(/(?:^|\0)ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:\d+\/k\/[0-9a-f]{32}\/api\.anthropic\.com(?:\0|$)/)
+      expect(environ).toMatch(/(?:^|\0)CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1(?:\0|$)/)
+      expect(environ).not.toContain('CLAUDE_CODE_OAUTH_REFRESH_TOKEN=')
+      expect(environ).not.toContain('sk-ant-o')
+      const needles = tokenNeedles()
+      expect(needles.filter(n => Buffer.from(environ).includes(n.bytes)).map(n => n.form)).toEqual([])
+      const dump = await scanCoreDump(cli, needles)
+      console.log(`key-proxy claude sign-in: CLI pid ${cli}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, forms found ${dump.found.length} of ${needles.length} (${claude.issued.length} tokens), ${dump.tokens.length} grant token(s)`)
+      expect(dump.bytes).toBeGreaterThan(1_000_000)
+      expect(dump.found).toEqual([])
+
+      // Every access token stops working (run out or revoked early): the next turn still answers, the proxy refreshing
+      // the sign-in and sending the request again
+      claude.expireAccess()
+      let tokenRequests = claude.tokenRequests.length
+      let requests = claude.requests.length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'Run the probe again.')
+      await until('the turn after the access tokens stopped working ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 120_000)
+      ;({ messages } = await conn.invoke<{ messages: Message[] }>('sessions:getMessages', session.id))
+      const seen = claude.requests.slice(requests).map(r => r.auth)
+      console.log(`key-proxy claude sign-in (tokens stopped working): ${JSON.stringify(seen)}, token requests ${claude.tokenRequests.length - tokenRequests}`)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(seen[0]).toBe('dead')
+      expect(seen.filter(auth => auth === 'token').length).toBeGreaterThanOrEqual(seen.filter(auth => auth === 'dead').length)
+      expect(seen.filter(auth => auth === 'none')).toEqual([])
+      expect(claude.tokenRequests.slice(tokenRequests)).toEqual([{ grant: 'refresh_token', granted: true }])
+      expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'retry')).toEqual([])
+
+      // The sign-in is revoked: the next turn fails once with the reason, without asking again and again
+      claude.revoke()
+      tokenRequests = claude.tokenRequests.length
+      requests = claude.requests.length
+      const refusedBefore = runnerEvents(runner.output(), 'key_proxy.refused').length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'Run the probe once more.')
+      await until('the turn after the sign-in was revoked ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
+      // The CLI sends the turn's request again two or three times within a moment, each answered from memory (Anthropic
+      // is asked once, below); the runner's log lines can come a little after the turn ends
+      const refusals = (await settled(() => runnerEvents(runner.output(), 'key_proxy.refused').length)) - refusedBefore
+      ;({ messages } = await conn.invoke<{ messages: Message[] }>('sessions:getMessages', session.id))
+      const failed = messages.at(-1)!
+      console.log(`key-proxy claude sign-in (revoked): ${JSON.stringify({ role: failed.role, content: failed.content, errorCode: failed.errorCode, errorCanRetry: failed.errorCanRetry })}, token requests after ${claude.tokenRequests.length - tokenRequests}, Anthropic requests ${claude.requests.length - requests}, refusals ${refusals}`)
+      expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'retry')).toEqual([])
+      expect(failed).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(failed.content).toContain(CLAUDE_SIGN_IN_REFUSED)
+      expect(refusals).toBeGreaterThan(0)
+      expect(refusals).toBeLessThanOrEqual(5)
+      // A new session: the dead sign-in was cleared (as on the desktop), so it asks to sign in again, without asking
+      // Anthropic again
+      const next = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'claude-max', workingDirectory: 'none' })
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', next.id, 'A new session')
+      // Session Expired is retried once by the session (a new agent refreshes), so its error comes after a first end
+      const nextMessages = await until('the new session\'s error', async () => (await conn!.invoke<{ messages: Message[] }>('sessions:getMessages', next.id)).messages, list => list.at(-1)?.role === 'error', 60_000)
+      const started = nextMessages.at(-1)!
+      console.log(`key-proxy claude sign-in (revoked, new session): ${JSON.stringify({ role: started.role, content: started.content, errorCode: started.errorCode })}`)
+      expect(started).toMatchObject({ role: 'error', errorCode: 'expired_oauth_token' })
+      expect(sessionEvents(conn, from, next.id).filter(e => e.type === 'typed_error')).toHaveLength(1)
+      expect(claude.tokenRequests.length - tokenRequests).toBe(1)
+      expect(tokenNeedles().filter(n => Buffer.from(runner.output()).includes(n.bytes)).map(n => n.form)).toEqual([])
+      await deepSeekTurn(conn, wsId, runner)
+    } finally {
+      await conn?.close()
+      if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+      await claude.close()
       await anthropic.close()
     }
   }, 420_000)

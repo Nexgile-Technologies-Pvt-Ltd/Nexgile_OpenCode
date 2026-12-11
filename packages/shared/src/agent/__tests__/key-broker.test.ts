@@ -85,16 +85,37 @@ describe('proxyClaudeConnectionEnv', () => {
     assertNoClaudeProviderCredential(bearer)
   })
 
-  it('a keyless endpoint needs nothing; a sign-in or a cloud route is refused', async () => {
+  it('a keyless endpoint needs nothing; Bedrock in the CLI or a cloud route with nothing to route to is refused', async () => {
     setAgentKeyBroker(fakeBroker())
     const keyless = { ANTHROPIC_API_KEY: 'not-needed', ANTHROPIC_BASE_URL: 'https://llm.example.com' }
     expect(await proxyClaudeConnectionEnv(keyless, { sessionId: 's', connectionSlug: 'c' })).toBeNull()
     expect(keyless.ANTHROPIC_BASE_URL).toBe('https://llm.example.com')
-    // A sign-in, Bedrock in the CLI, and Vertex or Foundry with no project or resource
-    const refused: Record<string, string>[] = [{ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-x' }, { CLAUDE_CODE_USE_BEDROCK: '1' }, { CLAUDE_CODE_USE_VERTEX: '1' }, { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_API_KEY: 'k' }]
+    // Bedrock in the CLI (also with a sign-in), and Vertex or Foundry with no project or resource
+    const refused: Record<string, string>[] = [{ CLAUDE_CODE_USE_BEDROCK: '1' }, { CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-x' }, { CLAUDE_CODE_USE_VERTEX: '1' }, { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_API_KEY: 'k' }]
     for (const env of refused) {
       await expect(proxyClaudeConnectionEnv({ ...env }, { sessionId: 's', connectionSlug: 'c' })).rejects.toBeInstanceOf(KeyBrokerRefusal)
     }
+  })
+
+  it('a Claude Pro or Max sign-in (RUN-23): the proxy as Anthropic\'s address, the token as the OAuth token, the CLI kept to the model requests', async () => {
+    const broker = fakeBroker()
+    setAgentKeyBroker(broker)
+    const env: Record<string, string> = { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-access', CLAUDE_CODE_OAUTH_REFRESH_TOKEN: 'sk-ant-ort01-refresh', CLAUDE_CODE_SESSION_ACCESS_TOKEN: 'x' }
+    const held = await proxyClaudeConnectionEnv(env, { sessionId: 's', connectionSlug: 'claude-max' })
+    expect(broker.requests).toEqual([{ sessionId: 's', connectionSlug: 'claude-max', backend: 'claude', baseUrl: 'https://api.anthropic.com' }])
+    expect(env).toEqual({ ANTHROPIC_BASE_URL: `${PROXY}/api.anthropic.com`, CLAUDE_CODE_OAUTH_TOKEN: TOKEN, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
+    expect(() => assertNoClaudeProviderCredential(env)).not.toThrow()
+    // The same connection keeps the grant (the live CLI started with its token); another one gets a new grant
+    expect(await proxyClaudeConnectionEnv({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-new' }, { sessionId: 's', connectionSlug: 'claude-max' }, broker, held)).toBe(held)
+    expect(broker.revoked).toBe(0)
+    await proxyClaudeConnectionEnv({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-other' }, { sessionId: 's', connectionSlug: 'claude-max-2' }, broker, held)
+    expect(broker.revoked).toBe(1)
+    // A runner that keeps no such sign-in (no grant) refuses: the token never goes to the CLI
+    const none: AgentKeyBroker = { grant: async () => null }
+    const kept = { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-access' }
+    await expect(proxyClaudeConnectionEnv(kept, { sessionId: 's3', connectionSlug: 'claude-max' }, none)).rejects.toBeInstanceOf(KeyBrokerRefusal)
+    // Without the proxy the sign-in would be in the CLI's environment: refused before the CLI starts
+    expect(() => assertNoClaudeProviderCredential({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-access' })).toThrow('CLAUDE_CODE_OAUTH_TOKEN')
   })
 
   it('Claude on Vertex AI (RUN-23): the proxy as the Vertex base URL, the CLI\'s Google sign-in skipped, the token as a bearer header, no key file', async () => {
@@ -168,7 +189,7 @@ describe('proxyClaudeConnectionEnv', () => {
     expect(await proxyClaudeConnectionEnv({ ANTHROPIC_API_KEY: '' }, req, broker, other)).toBeNull()
     expect(broker.revoked).toBe(3)
     const held = await proxyClaudeConnectionEnv({ ANTHROPIC_API_KEY: 'k' }, req, broker)
-    await expect(proxyClaudeConnectionEnv({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-x' }, req, broker, held)).rejects.toBeInstanceOf(KeyBrokerRefusal)
+    await expect(proxyClaudeConnectionEnv({ CLAUDE_CODE_USE_BEDROCK: '1' }, req, broker, held)).rejects.toBeInstanceOf(KeyBrokerRefusal)
     expect(broker.revoked).toBe(4)
   })
 

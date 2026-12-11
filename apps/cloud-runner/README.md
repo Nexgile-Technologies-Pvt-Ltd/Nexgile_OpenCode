@@ -1376,6 +1376,19 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   no file (`getPiAuth`), so the runner is the only refresher. The cloud's setup still offers no Qwen Code connection
   (`cloud.ai.localCredentialFile`): there is no way yet to bring the sign-in there (#580 section E). Any other
   connection that reads a sign-in file is still refused.
+- **A Claude Pro or Max sign-in (RUN-23, mechanism only).** The sign-in stays in the runner's credential store, where
+  the sign-in channels save it, and the runner refreshes it with the desktop's refresh (`getValidClaudeOAuthToken`:
+  5 minutes before it runs out, one refresh per connection at a time; `src/key-proxy/sign-ins.ts`). The grant is a
+  `bearer` one on `https://api.anthropic.com` alone, whatever base URL the connection names (another one is refused).
+  The CLI gets `CLAUDE_CODE_OAUTH_TOKEN` = the token, `ANTHROPIC_BASE_URL` = the proxy's address for Anthropic's API,
+  and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`: signed in, the CLI otherwise also calls Anthropic's own address for
+  its account and telemetry, which would bypass the proxy (with the token, and fail). A token Anthropic answers 401 to
+  is refreshed before it is due (the `refused` option) and the request sent again. A refused refresh token clears the
+  sign-in, as on the desktop: the turn fails with "Anthropic refused the connection's Claude sign-in: it may have been
+  revoked or run out. Sign in to Claude again.", the CLI's two quick repeats of the request are answered from memory,
+  and a new session shows Session Expired. A sign-in the policy does not offer (`CLOUD_SIGNIN_POLICY`; the test build's
+  `NEXGILE_TEST_ENABLED_SIGNINS`) is refused at the grant, whatever the connection holds; the kill switch
+  (`cloud.signin`) stops new sign-ins, not this. Every entry of the policy is still off (#580).
 - **A credential the provider refuses** (a deleted service account key, an expired secret, a revoked sign-in) fails
   the session with the provider's reason, not a retry loop. The runner mints when the session starts, so a refused
   key stops it then ("Invalid Credentials: Google refused the connection's service account key (invalid_grant: …)").
@@ -1384,7 +1397,7 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   CLI wraps the reason in its own advice, so the Claude backend takes it from the grant (`refusal()`). A refusal is
   kept for a minute: retries do not ask the provider again.
 - **Refused in the cloud**, because their credential would have to be in the agent:
-  - Claude sign-ins and other sign-ins (`oauth`), GitHub Copilot;
+  - Pi's sign-ins (`oauth`: ChatGPT), GitHub Copilot;
   - Vertex AI with a key file on a computer or its gcloud sign-in, Microsoft Foundry with the computer's Entra ID
     sign-in;
   - Amazon Bedrock with an AWS profile or the environment's credentials (the runner has none to sign with);
@@ -1414,7 +1427,11 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
     against a Qwen stand-in (`src/__tests__/helpers/fake-qwen.ts`: a rotating refresh grant; the model paths need a
     live access token), with the connection put in the runner's config before it starts: the sign-in is refreshed
     when the session starts, every access token then stops working (the next turn still answers), then the sign-in is
-    revoked (the turn fails once with Qwen's reason). A test
+    revoked (the turn fails once with Qwen's reason). It adds a Claude Pro or Max sign-in made through the runner's
+    sign-in channels as the web app makes it, against a stand-in for Anthropic's sign-in and API
+    (`src/__tests__/helpers/fake-claude-signin.ts`: rotating refresh tokens; the Messages API needs a live access
+    token and the OAuth beta): every access token then stops working (the next turn still answers), then the sign-in
+    is revoked (the turn fails once with the reason, a new session shows Session Expired). A test
     runner (`NEXGILE_ENV=test` only) reaches a provider host at a local stand-in with
     `NEXGILE_TEST_PROVIDER_STANDINS=<host>=127.0.0.1:<port>,…`: the agent and the runner use the real host name, and
     only the proxy's and the token requests' last hop goes to the stand-in.

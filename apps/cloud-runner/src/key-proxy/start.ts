@@ -5,7 +5,7 @@
  */
 import { setAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
-import { createRunnerKeyBroker } from './broker.ts'
+import { createRunnerKeyBroker, type RunnerKeyBrokerOptions } from './broker.ts'
 import { startKeyProxy, type AwsCredentials, type KeyProxy, type KeyProxyOutcome, type PeerEnviron } from './proxy.ts'
 import { withStandIns, type StandIns } from './stand-ins.ts'
 
@@ -17,6 +17,8 @@ export interface RunnerKeyProxyOptions {
   /** A Vertex AI connection's pasted service account key (RUN-23). */
   loadServiceAccount?: (slug: string) => Promise<string | null>
   piBaseUrls: (provider: string) => readonly string[]
+  /** Subscription sign-ins the runner keeps (RUN-23): what the policy offers, and each connection's sign-in. */
+  signIns?: RunnerKeyBrokerOptions['signIns']
   httpHosts?: readonly string[]
   /** RUN-23 tests: provider hosts answered by local stand-ins (`NEXGILE_TEST_PROVIDER_STANDINS`). */
   standIns?: StandIns
@@ -48,6 +50,7 @@ export async function startRunnerKeyProxy(opts: RunnerKeyProxyOptions): Promise<
     piBaseUrls: opts.piBaseUrls,
     ...(opts.httpHosts ? { httpHosts: opts.httpHosts } : {}),
     ...(opts.standIns ? { standIns: opts.standIns } : {}),
+    ...(opts.signIns ? { signIns: opts.signIns } : {}),
   })
   setAgentKeyBroker(broker)
   let stopped = false

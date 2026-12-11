@@ -18,6 +18,8 @@
  *   endpoint. With the resource key, `ANTHROPIC_FOUNDRY_API_KEY` is the token. With a service principal, the CLI skips
  *   its own Entra ID sign-in (`CLAUDE_CODE_SKIP_FOUNDRY_AUTH`) and sends the token as `Authorization: Bearer`; the proxy
  *   sends the access token the runner gets for the principal.
+ * - A Claude Pro or Max sign-in (RUN-23): `CLAUDE_CODE_OAUTH_TOKEN` is the token and `ANTHROPIC_BASE_URL` the proxy's
+ *   address for Anthropic's API; the runner refreshes the sign-in and the proxy sends its current access token.
  */
 
 import type { LlmConnection } from '../config/llm-connections.ts'
@@ -175,13 +177,14 @@ export async function proxyClaudeConnectionEnv(
   }
   if (env.CLAUDE_CODE_USE_VERTEX === '1') return proxyClaudeVertexEnv(env, req, keyBroker, held)
   if (env.CLAUDE_CODE_USE_FOUNDRY === '1') return proxyClaudeFoundryEnv(env, req, keyBroker, held)
-  if (env.CLAUDE_CODE_OAUTH_TOKEN || env.CLAUDE_CODE_USE_BEDROCK === '1') {
+  if (env.CLAUDE_CODE_USE_BEDROCK === '1') {
     held?.grant.revoke()
     throw new KeyBrokerRefusal(
-      'This connection cannot be used in the cloud yet: the cloud keeps provider keys out of the agent, and a Claude sign-in '
-      + 'or an Amazon Bedrock credential cannot be swapped in by the runner. Use an Anthropic API key connection.',
+      'This connection cannot be used in the cloud yet: the cloud keeps provider keys out of the agent, and an Amazon '
+      + 'Bedrock credential cannot be swapped in by the runner for Claude. Use an Anthropic API key connection.',
     )
   }
+  if (env.CLAUDE_CODE_OAUTH_TOKEN) return proxyClaudeSignInEnv(env, req, keyBroker, held)
   const carrier = env.ANTHROPIC_AUTH_TOKEN ? 'ANTHROPIC_AUTH_TOKEN' : 'ANTHROPIC_API_KEY'
   if (isNoCredential(env[carrier] ?? '')) {
     held?.grant.revoke()
@@ -210,6 +213,40 @@ export async function proxyClaudeConnectionEnv(
 function withCustomHeader(headers: string | undefined, name: string, value: string): string {
   const lines = (headers ?? '').split('\n').filter(line => line.trim() && line.split(':')[0]!.trim().toLowerCase() !== name.toLowerCase())
   return [...lines, `${name}: ${value}`].join('\n')
+}
+
+/**
+ * RUN-23: a Claude Pro or Max sign-in through the key proxy (`proxyClaudeConnectionEnv`). The runner keeps the sign-in
+ * and refreshes it; the CLI gets the grant's token as its OAuth token (sent as `Authorization: Bearer`) and the proxy's
+ * address for the connection's endpoint. With a sign-in the CLI also calls Anthropic's own address for its account
+ * (profile, feature flags, telemetry), not the endpoint: `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` keeps it to the
+ * model requests, which go through the proxy.
+ */
+async function proxyClaudeSignInEnv(
+  env: Record<string, string>,
+  req: Omit<AgentKeyGrantRequest, 'backend' | 'baseUrl'>,
+  keyBroker: AgentKeyBroker,
+  held: HeldClaudeGrant | null,
+): Promise<HeldClaudeGrant | null> {
+  const upstream = env.ANTHROPIC_BASE_URL?.trim() || 'https://api.anthropic.com'
+  let next = held && held.connectionSlug === req.connectionSlug && held.upstream === upstream ? held : null
+  if (!next) {
+    held?.grant.revoke()
+    const grant = await keyBroker.grant({ ...req, backend: 'claude', baseUrl: upstream })
+    if (!grant) throw new KeyBrokerRefusal('The cloud runs a Claude sign-in only through the runner\'s key proxy.')
+    next = { grant, connectionSlug: req.connectionSlug, upstream }
+  }
+  const proxied = next.grant.proxied(upstream)
+  if (!proxied) {
+    next.grant.revoke()
+    throw new KeyBrokerRefusal('The cloud could not route this connection\'s endpoint through the runner\'s key proxy.')
+  }
+  env.ANTHROPIC_BASE_URL = proxied.replace(/\/+$/, '')
+  env.CLAUDE_CODE_OAUTH_TOKEN = next.grant.token
+  env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+  delete env.CLAUDE_CODE_OAUTH_REFRESH_TOKEN
+  delete env.CLAUDE_CODE_SESSION_ACCESS_TOKEN
+  return next
 }
 
 /** RUN-23: Claude on Vertex AI through the key proxy (`proxyClaudeConnectionEnv`). */
