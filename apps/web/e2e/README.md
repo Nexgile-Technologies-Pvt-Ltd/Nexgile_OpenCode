@@ -64,6 +64,11 @@ person, for setting data up and checking it. `support/axe.ts`'s `expectNoSerious
 runs axe with the desktop's tags and impacts (`apps/electron/quality/budgets.json`) under the app's
 own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three browsers.
 `support/waits.ts` has `holds` and `steady` (see "Flake policy").
+`support/load.ts`'s `gotoReady(page, url, ready)` opens a page and loads it again (at most twice) when Chromium cut its
+requests short with `net::ERR_NETWORK_CHANGED`: each runner container's Docker networks come and go on the machine,
+and the stack jobs' development server sends the app as hundreds of modules. `support/workspace.ts`'s
+`createSettledWorkspace(org, body)` makes a workspace that a test only needs to exist, and with runner containers
+returns once it runs (or failed), so its own networks are made before a page loads.
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.

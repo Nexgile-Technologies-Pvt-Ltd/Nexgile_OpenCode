@@ -18,6 +18,8 @@
  *   provider form of onboarding or of Settings > AI > Add connection, whichever is open; the runner tests the
  *   connection on the model before it saves it. The golden journey uses it.
  * - `allowFakeGithubFavicon(consoleGuard)`: for tests that visit the fake GitHub's install page in Firefox.
+ * - `createSettledWorkspace(org, body)`: a workspace through the API for a test that only needs one to exist, back
+ *   once its runner's start no longer changes the machine's networks.
  */
 import type { Page } from '@playwright/test'
 import type { PlatformClient, Workspace } from '@nexgile/platform-client'
@@ -25,6 +27,7 @@ import { expect, type FakeGithubHelpers, type InstalledApp, type TestOrg } from 
 import { signedInRequestContext } from './people.ts'
 import { stack } from './stack.ts'
 import { platformClient } from './platform.ts'
+import { runnerContainers } from './runners.ts'
 import { en } from './session-checks.ts'
 
 /** The fake and scripted models accept any key; this one is not a secret. */
@@ -239,6 +242,27 @@ export async function createReadyWorkspace(
   await page.goto(`/o/${org.slug}/agents/w/${workspace.id}`)
   const route = await trustAndOpen(page, deps.model)
   return { workspace, installed, route }
+}
+
+/**
+ * Creates a workspace through the API, for a test that needs one to exist but not to run. Where runners are containers
+ * (support/runners.ts) the workspace starts at once, and its runner's Docker networks behind RUN-09's egress gateway
+ * would cut short the requests of a page that loads meanwhile (net::ERR_NETWORK_CHANGED, as `createReadyWorkspace`
+ * says), so this returns once the workspace has settled: running, or failed. In host mode it stays starting and
+ * nothing on the machine changes, so this returns at once.
+ */
+export async function createSettledWorkspace(org: TestOrg, body: { name: string; repositoryIds: string[] }): Promise<Workspace> {
+  return asOwner(org, async (client) => {
+    const { workspace } = await client.call('workspaces.create', { params: { orgId: org.id }, body })
+    if (runnerContainers()) {
+      await expect.poll(async () => (await client.call('workspaces.get', { params: { orgId: org.id, workspaceId: workspace.id } })).workspace.state, {
+        timeout: 120_000,
+        intervals: [500, 1_000],
+        message: `workspace ${workspace.name} runs or fails, and its networks are made`,
+      }).toMatch(/^(running|failed)$/)
+    }
+    return workspace
+  })
 }
 
 /** Deletes the organisation's workspaces (a test's `afterEach`). */
