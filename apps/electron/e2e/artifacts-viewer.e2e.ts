@@ -289,11 +289,23 @@ test('artifact fullscreen hides native window controls and restores the window o
   }
   await window.getByRole('button', { name: 'Full screen', exact: true }).click()
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(true)
+  if (keepsFrame) {
+    await app.evaluate(({ BrowserWindow }) => {
+      const flag = globalThis as typeof globalThis & { leftFullScreen?: boolean }
+      flag.leftFullScreen = false
+      BrowserWindow.getAllWindows()[0]!.once('leave-full-screen', () => { flag.leftFullScreen = true })
+    })
+  }
   await window.evaluate(() => {
     globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: 'allSessions' }, bubbles: true }))
   })
   await expect(window.getByTestId('artifact-fullscreen')).toHaveCount(0)
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(false)
+  // As in the rounds above, macOS's exit animation has to end first: until then the page is still in fullscreen, and
+  // Full screen shows the viewer's overlay without asking the page again (no "Fullscreen unavailable": macOS runner,
+  // Tests run 48772606866, both attempts)
+  if (keepsFrame) await expect.poll(() => app.evaluate(() => (globalThis as typeof globalThis & { leftFullScreen?: boolean }).leftFullScreen)).toBe(true)
+  await expect.poll(() => window.evaluate(() => document.fullscreenElement === null)).toBe(true)
   await openArtifact(window, id)
   await expect(window.getByTestId('artifact-name')).toHaveText('Fullscreen test plan')
   await window.evaluate(() => {
