@@ -59,14 +59,18 @@ describe('FileHookDispatcher (E7-3, KR-86)', () => {
     const dispatcher = new FileHookDispatcher({ projectRoot: root, workspaceRootPath: workspace, debounceMs: 50, onRun: r => runs.push(r) });
     dispatcher.start();
     cleanups.push(() => dispatcher.stop());
+    // As in project-file-watcher.test.ts: let the macOS watch start before the first write. A file made at once was
+    // never reported there once in four runs (Tests run 48772606866, DSK-12), where it otherwise takes ~0.5 s
+    await new Promise(r => setTimeout(r, 200));
+    expect(runs).toEqual([]);
 
     writeFileSync(join(root, 'src', 'b.ts'), 'b'); // create (matches src/**/*.ts)
-    await waitFor(() => runs.length >= 1);
+    await waitFor(() => runs.length >= 1, 10_000);
     writeFileSync(join(root, 'src', 'a.ts'), 'changed'); // save
-    await waitFor(() => runs.length >= 2);
+    await waitFor(() => runs.length >= 2, 10_000);
     writeFileSync(join(root, 'notes.txt'), 'x'); // no hook
     unlinkSync(join(root, 'README.md')); // delete (*.md at any depth)
-    await waitFor(() => runs.length >= 3);
+    await waitFor(() => runs.length >= 3, 10_000);
     await dispatcher.idle();
 
     expect(readFileSync(join(root, 'events.log'), 'utf-8')).toBe('fileCreate src/b.ts\nfileSave src/a.ts\nfileDelete README.md\n');
@@ -78,7 +82,7 @@ describe('FileHookDispatcher (E7-3, KR-86)', () => {
     // Recorded in the run history the Hooks panel shows
     const history = readFileSync(join(workspace, 'hooks-history.jsonl'), 'utf-8').trim().split('\n');
     expect(history).toHaveLength(3);
-  });
+  }, 40_000);
 
   it('starts an agent session for agent actions, and does not loop while it works on the file', async () => {
     const { root, workspace } = project({
