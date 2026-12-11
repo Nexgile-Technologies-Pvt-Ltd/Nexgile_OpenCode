@@ -212,7 +212,11 @@ describe('issued certificates', () => {
     const keyFile = join(dir, 'openssl-ca.key')
     const certFile = join(dir, 'openssl-ca.crt')
     expect(openssl(['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', keyFile]).code).toBe(0)
-    const made = openssl(['req', '-x509', '-new', '-key', keyFile, '-sha256', '-days', '30', '-subj', '/C=IN/O=Nexgile/OU=Ops/CN=Nexgile Internal CA', '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:1', '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-out', certFile])
+    // A configuration of its own: with the system's and `-addext`, the Intel macOS runner's OpenSSL 1.1.1 wrote
+    // basicConstraints twice, and the CA read as no CA (DSK-12, #560; run 48818417211)
+    const configFile = join(dir, 'openssl-ca.cnf')
+    writeFileSync(configFile, '[req]\ndistinguished_name = dn\n[dn]\n[ca]\nbasicConstraints = critical,CA:TRUE,pathlen:1\nkeyUsage = critical,keyCertSign,cRLSign\nsubjectKeyIdentifier = hash\nauthorityKeyIdentifier = keyid:always\n')
+    const made = openssl(['req', '-config', configFile, '-extensions', 'ca', '-x509', '-new', '-key', keyFile, '-sha256', '-days', '30', '-subj', '/C=IN/O=Nexgile/OU=Ops/CN=Nexgile Internal CA', '-out', certFile])
     expect(made.code).toBe(0)
     const opensslCa = loadRunnerCa(readFileSync(certFile, 'utf8'), readFileSync(keyFile, 'utf8'))
     expect(opensslCa.certificate.basicConstraints).toEqual({ ca: true, pathLen: 1, critical: true })

@@ -63,8 +63,12 @@ test('parity audit: a £K KPI is written once, and a dashboard with no chart off
 
   for (const theme of ['light', 'dark'] as const) {
     await setAppTheme(app, window, theme)
-    await view.getByTestId('artifact-export-menu').click()
-    await expect(window.locator('[data-export-id]')).toHaveCount(1)
+    // A click on Export sometimes opened no menu (Linux and Windows runners, runs 48743191777 and 48829404574): it is
+    // clicked again while no menu is open
+    await expect(async () => {
+      if (await window.getByRole('menu').count() === 0) await view.getByTestId('artifact-export-menu').click({ timeout: 3_000 })
+      await expect(window.locator('[data-export-id]')).toHaveCount(1, { timeout: 3_000 })
+    }).toPass({ timeout: 30_000 })
     await expect(window.locator('[data-export-id="data-csv"]')).toBeVisible()
     await expect(window.locator('[data-export-id="data-png"]')).toHaveCount(0)
     await expect(window.locator('[data-export-id="data-svg"]')).toHaveCount(0)

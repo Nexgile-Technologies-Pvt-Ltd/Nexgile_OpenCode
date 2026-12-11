@@ -5,7 +5,7 @@
  * `openssl` the listener stays off.
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export interface TlsFiles { certFile: string; keyFile: string }
@@ -24,15 +24,27 @@ export function ensureTlsCert(dir: string): TlsFiles | { error: string } {
   if (existsSync(certFile) && existsSync(keyFile)) return { certFile, keyFile }
   if (!opensslAvailable()) return { error: 'openssl is not installed' }
   mkdirSync(dir, { recursive: true })
+  // A configuration of its own, so every openssl makes the same certificate: with the system's and `-addext`, OpenSSL
+  // 1.1.1 (the Intel macOS runner's) wrote basicConstraints twice, its configuration's and the one asked for, and Bun,
+  // Git and curl refused the certificate (DSK-12, #560; run 48818417211)
+  const configFile = join(dir, 'cert.cnf')
+  writeFileSync(configFile, [
+    '[req]', 'distinguished_name = dn', '[dn]', '[cert]',
+    `subjectAltName = ${TLS_NAMES}`,
+    'basicConstraints = critical,CA:TRUE',
+    'keyUsage = critical,digitalSignature,keyEncipherment,keyCertSign',
+    'extendedKeyUsage = serverAuth',
+    'subjectKeyIdentifier = hash',
+    'authorityKeyIdentifier = keyid:always',
+    '',
+  ].join('\n'))
   const r = spawnSync('openssl', [
-    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '825',
+    'req', '-config', configFile, '-extensions', 'cert',
+    '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '825',
     '-keyout', keyFile, '-out', certFile,
     '-subj', '/CN=localhost/O=Nexgile local stack (development only)',
-    '-addext', `subjectAltName=${TLS_NAMES}`,
-    '-addext', 'basicConstraints=critical,CA:TRUE',
-    '-addext', 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign',
-    '-addext', 'extendedKeyUsage=serverAuth',
   ], { encoding: 'utf8' })
+  rmSync(configFile, { force: true })
   if (r.error || r.status !== 0) return { error: `openssl failed: ${(r.stderr || String(r.error ?? '')).trim()}` }
   chmodSync(keyFile, 0o600)
   return { certFile, keyFile }
