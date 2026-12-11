@@ -1,7 +1,7 @@
 ---
 owner: OPS-04
 last_reviewed: 2026-12-10
-alerts: [RunnerHandshakeKeyFailures, RunnerTrustRecordMismatch, RunnerCannotPush, RunnerCloneFailures, RunnerGitLabRequestsFailing, RunnerCredentialsLocked, RunnerDiskFull, RunnerBrowserCrashLoop, RunnerBrowserPrivateAddresses, RunnerBrowserFramesDropped, RunnerTerminalHostRestarts, RunnerChannelErrors, RunnerLanguageServerRestarts, RunnerArtifactJobsFailing, RunnerMissedSchedule, RunnerAutoResumeLimit, RunnerSilent, RunnerEgressProbing, RunnerOutOfMemory, RunnerFileToolRefusals, RunnerProviderSetupsFailing, RunnerSignInReplay, RunnerNotReady, RunnerUnhandledRejections, RunnerEventLoopLag, RunnerTelemetryDropped, RunnerUsageNotMetered, RunnerExits]
+alerts: [RunnerHandshakeKeyFailures, RunnerTrustRecordMismatch, RunnerCannotPush, RunnerCloneFailures, RunnerGitLabRequestsFailing, RunnerCredentialsLocked, RunnerDiskFull, RunnerBrowserCrashLoop, RunnerBrowserPrivateAddresses, RunnerBrowserFramesDropped, RunnerTerminalHostRestarts, RunnerChannelErrors, RunnerLanguageServerRestarts, RunnerArtifactJobsFailing, RunnerMissedSchedule, RunnerAutoResumeLimit, RunnerSilent, RunnerCaExpiring, RunnerCaExpiringSoon, RunnerEgressProbing, RunnerOutOfMemory, RunnerFileToolRefusals, RunnerProviderSetupsFailing, RunnerSignInReplay, RunnerNotReady, RunnerUnhandledRejections, RunnerEventLoopLag, RunnerTelemetryDropped, RunnerUsageNotMetered, RunnerExits]
 ---
 # Runner tickets
 
@@ -126,6 +126,17 @@ RUN-08: platform-api shows a runner as running, but it has not sent a heartbeat 
 (`runner_heartbeat_age_seconds`). The runner process is hung or cannot reach the platform. The reconciler's readiness
 checks decide whether to restart it; if it stays silent, stop and start the workspace and read its last lines
 (`heartbeat.sent`, `runner.platform_call`).
+
+### Runner CA expiring
+
+OPS-11: the runner CA that platform-api signs every runner's certificate with (`RUNNER_TLS_CA_FILE` and
+`RUNNER_TLS_CA_KEY_FILE`, `RUNNER_PROVIDER=kubernetes`) expires within 45 days (RunnerCaExpiring) or 14 days
+(RunnerCaExpiringSoon), by `runner_tls_ca_expiry_timestamp_seconds`, the earliest of the platform-api instances. In
+its last 30 days new runners' certificates end when it does; in its last hour no runner is created, and once it has
+expired no workspace can start. A value of 0 means the files do not load (a half-written rotation: platform-api logs
+`runner CA:` errors on creates). Rotate it as [runner-hosting.md](../cloud/runner-hosting.md#the-runner-ca) says:
+the new certificate joins the old one in the CA file and the key is the new one. platform-api reads both files again
+when they change, so no restart; the alert clears at the next scrape.
 
 ### Egress probing
 

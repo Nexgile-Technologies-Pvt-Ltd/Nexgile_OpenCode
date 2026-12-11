@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { PiAgent } from '../pi-agent.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import { AbortReason } from '../core/session-lifecycle.ts'
+import { KeyBrokerRefusal } from '../key-broker.ts'
 
 function createConfig(): BackendConfig {
   return {
@@ -146,5 +147,41 @@ describe('PiAgent recovery state on abort', () => {
     expect(adapter.shouldCompleteQueue(true)).toBe(true)
 
     agent.destroy()
+  })
+})
+
+describe('PiAgent: a connection the cloud cannot use (RUN-20, RUN-23)', () => {
+  it('shows the refusal\'s reason as invalid credentials, with no retry, whatever words it holds', () => {
+    const agent = new PiAgent(createConfig())
+    // "service account" once read as a service outage, "connection" as a network error
+    for (const reason of [
+      'Google refused the connection\'s service account key (invalid_grant: Invalid JWT Signature.). The key may have been deleted or its account disabled: paste a current key in the connection.',
+      'Vertex (stand-in) uses a Google key file or the Google sign-in of the computer it runs on, which the cloud does not have',
+    ]) {
+      const parsed = agent.parsePiError(new KeyBrokerRefusal(reason))
+      expect(parsed).toMatchObject({ code: 'invalid_credentials', title: 'Invalid Credentials', message: reason, canRetry: false, originalError: reason })
+    }
+    // Other errors are read as before
+    expect(agent.parsePiError(new Error('503 service unavailable')).code).toBe('service_error')
+    agent.destroy()
+  })
+
+  it('a failed turn while the key proxy refuses the credential names the grant\'s reason, whatever the client kept of it', () => {
+    const reason = 'OpenAI refused the connection\'s ChatGPT sign-in: it may have been revoked or run out. Sign in to ChatGPT again.'
+    const failedTurn = (errorMessage: string) => JSON.stringify({ type: 'event', event: { type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage, content: [] } } })
+    const run = (refusal: string | null, errorMessage: string) => {
+      const agent = new PiAgent(createConfig())
+      const enqueued: any[] = []
+      ;(agent as any).eventQueue.enqueue = (event: any) => { enqueued.push(event) }
+      agent.keyGrant = { token: 'nxkp_x', proxyUrl: 'http://127.0.0.1:1/k/x', hosts: ['chatgpt.com'], proxied: () => null, refusal: () => refusal, revoke: () => {} }
+      ;(agent as any).handleLine(failedTurn(errorMessage))
+      agent.destroy()
+      return enqueued.filter(e => e.type === 'typed_error' || e.type === 'error')
+    }
+    // ChatGPT's client keeps only the answer's message: "connection" once read as a network error, with a retry
+    expect(run(reason, reason)).toEqual([expect.objectContaining({ type: 'typed_error', error: expect.objectContaining({ code: 'invalid_credentials', title: 'Invalid Credentials', message: reason, canRetry: false }) })])
+    expect(run(reason, 'Request failed')).toEqual([expect.objectContaining({ type: 'typed_error', error: expect.objectContaining({ code: 'invalid_credentials', message: reason, canRetry: false }) })])
+    // No refusal kept (a request went through since): read as before
+    expect(run(null, reason)[0].error.code).toBe('network_error')
   })
 })

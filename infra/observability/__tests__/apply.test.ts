@@ -1,7 +1,7 @@
 /**
  * OPS-04 M2: apply.ts against a fake Grafana Cloud stack (the metrics and log rulers' config API, Mimir's
- * Alertmanager, Grafana's folders, dashboards, search and annotations, and the query API), so the deploy job's step
- * is checked without an account (#580 D).
+ * Alertmanager, Grafana's folders, dashboards, search and annotations, Synthetic Monitoring and the query API) and a
+ * fake Statuspage (statuspage/fake.ts), so the deploy job's step is checked without an account (#580 D).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
@@ -23,9 +23,17 @@ import {
   syncRules,
   withRunbookLinks,
   applySynthetics,
+  applyStatuspage,
   type Endpoint,
 } from '../apply.ts'
+import { STATUS_COMPONENTS } from '../../../scripts/launch/gate.ts'
+import { COMPONENTS } from '../statuspage/components.js'
+import { FakeStatuspage } from '../statuspage/fake.ts'
+import { incidentTemplates } from '../statuspage/templates.ts'
 import { CHECKS, PROBES } from '../synthetics/checks.ts'
+
+/** Every check staging gets: the k6 checks, then the two certificate checks. */
+const JOBS = [...CHECKS.map((c) => c.job), 'nexgile-tls-app', 'nexgile-tls-frames']
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 const TOKEN = 'glc_fake-access-policy-token-0001'
@@ -219,6 +227,7 @@ class FakeStack {
 }
 
 const stack = new FakeStack()
+const statuspage = new FakeStatuspage()
 
 function settings(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
   return {
@@ -237,10 +246,23 @@ function settings(overrides: Record<string, string | undefined> = {}): Record<st
     NEXGILE_OBS_SM_URL: stack.url,
     NEXGILE_OBS_SM_TOKEN: SM_TOKEN,
     NEXGILE_STAGING_DOMAIN: 'staging.example.test',
+    NEXGILE_STAGING_FRAMES_DOMAIN: 'frames-staging.example.test',
     GITHUB_SHA: SHA,
     GITHUB_REPOSITORY: 'owner/repo',
     ...overrides,
   }
+}
+
+/** Production's: its domain and the status page as well. */
+function production(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+  return settings({
+    NEXGILE_PRODUCTION_DOMAIN: 'cloud.example.test',
+    NEXGILE_PRODUCTION_FRAMES_DOMAIN: 'frames.example.test',
+    NEXGILE_STATUSPAGE_URL: statuspage.url,
+    NEXGILE_STATUSPAGE_PAGE_ID: statuspage.pageId,
+    NEXGILE_STATUSPAGE_TOKEN: statuspage.token,
+    ...overrides,
+  })
 }
 
 /** kubectl as the deploy job runs it: what it was asked, answered with success. */
@@ -256,10 +278,17 @@ const FILES = deployableRuleFiles(ROOT)
 const PROM_FILES = FILES.filter((f) => f.kind === 'prometheus')
 const LOKI_FILES = FILES.filter((f) => f.kind === 'loki')
 
-beforeAll(() => stack.start())
-afterAll(() => stack.server.stop(true))
+beforeAll(() => {
+  stack.start()
+  statuspage.start()
+})
+afterAll(() => {
+  stack.server.stop(true)
+  statuspage.stop()
+})
 beforeEach(() => {
   stack.reset()
+  statuspage.reset()
   kubectl.length = 0
 })
 
@@ -461,19 +490,37 @@ describe('apply.ts synthetics', () => {
     expect(r.err).toBe('')
     expect(r.code).toBe(0)
     expect(r.out).toContain(`synthetics → ${STAGING_ORIGIN}`)
-    expect(r.out).toContain('synthetics: 3 added, 0 updated, 0 unchanged, 0 deleted')
+    expect(r.out).toContain('synthetics: 5 added, 0 updated, 0 unchanged, 0 deleted')
     expect(stack.checks.map((c) => [c.job, c.target, c.frequency, c.probes])).toEqual([
       ['nexgile-web', `${STAGING_ORIGIN}/`, 60_000, [7, 12, 30]],
       ['nexgile-api', `${STAGING_ORIGIN}/api/v1/orgs`, 60_000, [7, 12, 30]],
       ['nexgile-workspace', `${STAGING_ORIGIN}/api/v1/auth/sign-in`, 60_000, [7, 12, 30]],
+      ['nexgile-tls-app', `${STAGING_ORIGIN}/`, 300_000, [7, 12, 30]],
+      ['nexgile-tls-frames', 'https://frames.frames-staging.example.test/frame.html', 300_000, [7, 12, 30]],
     ])
     const browser = (stack.checks[2]!.settings as { browser: { script: string } }).browser.script
     expect(Buffer.from(browser, 'base64').toString('utf8')).toContain(`'${STAGING_ORIGIN}'`)
+    // The certificate checks are HTTP checks: no script, https required, no redirect followed
+    for (const c of stack.checks.slice(3)) expect(c.settings).toEqual({ http: { method: 'GET', ipVersion: 'V4', noFollowRedirects: true, failIfNotSSL: true } })
+    expect(r.out).toContain('add check nexgile-tls-frames (http, every 300 s from Frankfurt, London, Mumbai)')
     expect(stack.requests.every((q) => q.auth === `Bearer ${SM_TOKEN}`)).toBe(true)
     stack.requests = []
     const again = await run(['synthetics', '--env', 'staging'])
-    expect(again.out).toContain('synthetics: 0 added, 0 updated, 3 unchanged, 0 deleted')
+    expect(again.out).toContain('synthetics: 0 added, 0 updated, 5 unchanged, 0 deleted')
     expect(stack.writes()).toEqual([])
+  })
+
+  test("a certificate check whose HTTP settings drifted is updated; flags Synthetic Monitoring leaves out when false are no change", async () => {
+    await run(['synthetics', '--env', 'staging'])
+    const tls = stack.checks.find((c) => c.job === 'nexgile-tls-app')!
+    tls.settings = { http: { method: 'GET', ipVersion: 'V4', noFollowRedirects: true } }
+    const frames = stack.checks.find((c) => c.job === 'nexgile-tls-frames')!
+    frames.settings = { http: { method: 'GET', ipVersion: 'V4', noFollowRedirects: true, failIfNotSSL: true, failIfSSL: false, validStatusCodes: [], headers: [] } }
+    stack.requests = []
+    const r = await run(['synthetics', '--env', 'staging'])
+    expect(r.out).toContain('synthetics: 0 added, 1 updated, 4 unchanged, 0 deleted')
+    const update = stack.writes().find((w) => w.path === '/api/v1/check/update')!
+    expect(JSON.parse(update.body)).toMatchObject({ id: tls.id, job: 'nexgile-tls-app', settings: { http: { failIfNotSSL: true } } })
   })
 
   test("updates a check that drifted with its ids, deletes a nexgile- check that left the repository, never another's", async () => {
@@ -485,11 +532,11 @@ describe('apply.ts synthetics', () => {
     stack.requests = []
     const r = await run(['synthetics', '--env', 'staging'])
     expect(r.code).toBe(0)
-    expect(r.out).toContain('synthetics: 0 added, 1 updated, 2 unchanged, 1 deleted')
+    expect(r.out).toContain('synthetics: 0 added, 1 updated, 4 unchanged, 1 deleted')
     expect(r.out).toContain('delete check nexgile-old-check (no longer in the repository)')
     const update = stack.writes().find((w) => w.path === '/api/v1/check/update')!
     expect(JSON.parse(update.body)).toMatchObject({ id: web.id, tenantId: 9, job: 'nexgile-web', frequency: 60_000, probes: [7, 12, 30] })
-    expect(stack.checks.map((c) => c.job).sort()).toEqual(['nexgile-api', 'nexgile-web', 'nexgile-workspace', 'someone-elses'])
+    expect(stack.checks.map((c) => c.job).sort()).toEqual(['nexgile-api', 'nexgile-tls-app', 'nexgile-tls-frames', 'nexgile-web', 'nexgile-workspace', 'someone-elses'])
   })
 
   test('fields Synthetic Monitoring adds to a stored check, and the order of its probes and labels, are no change', async () => {
@@ -502,14 +549,17 @@ describe('apply.ts synthetics', () => {
       c.basicMetricsOnly = true
     }
     const r = await run(['synthetics', '--env', 'staging'])
-    expect(r.out).toContain('synthetics: 0 added, 0 updated, 3 unchanged, 0 deleted')
+    expect(r.out).toContain('synthetics: 0 added, 0 updated, 5 unchanged, 0 deleted')
   })
 
-  test('the origin changes every target and script (a new domain)', async () => {
+  test('the origin changes every target and script (a new domain); the frames domain only its certificate check', async () => {
     await run(['synthetics', '--env', 'staging'])
     const r = await run(['synthetics', '--env', 'staging'], settings({ NEXGILE_STAGING_DOMAIN: 'new.example.test' }))
-    expect(r.out).toContain('synthetics: 0 added, 3 updated, 0 unchanged, 0 deleted')
-    expect(stack.checks.every((c) => String(c.target).startsWith('https://app.new.example.test'))).toBe(true)
+    expect(r.out).toContain('synthetics: 0 added, 4 updated, 1 unchanged, 0 deleted')
+    expect(stack.checks.filter((c) => c.job !== 'nexgile-tls-frames').every((c) => String(c.target).startsWith('https://app.new.example.test/'))).toBe(true)
+    const frames = await run(['synthetics', '--env', 'staging'], settings({ NEXGILE_STAGING_DOMAIN: 'new.example.test', NEXGILE_STAGING_FRAMES_DOMAIN: 'other.example.test' }))
+    expect(frames.out).toContain('synthetics: 0 added, 1 updated, 4 unchanged, 0 deleted')
+    expect(stack.checks.find((c) => c.job === 'nexgile-tls-frames')!.target).toBe('https://frames.other.example.test/frame.html')
   })
 
   test('an unknown probe stops the run before any write, naming the probes there are', async () => {
@@ -527,11 +577,14 @@ describe('apply.ts synthetics', () => {
     expect(stack.requests).toEqual([])
     const allRun = await run(['all', '--env', 'staging'], settings({ NEXGILE_STAGING_DOMAIN: undefined }))
     expect(allRun.code).toBe(2)
+    const noFrames = await run(['synthetics', '--env', 'staging'], settings({ NEXGILE_STAGING_FRAMES_DOMAIN: undefined }))
+    expect(noFrames.code).toBe(2)
+    expect(noFrames.err).toContain('the staging frames origin needs NEXGILE_STAGING_FRAMES_DOMAIN')
     expect(stack.requests).toEqual([])
     expect(kubectl).toEqual([])
     const dry = await run(['synthetics', '--env', 'staging', '--dry-run'])
     expect(dry.code).toBe(0)
-    expect(dry.out).toContain('[dry run]   synthetics: 3 added, 0 updated, 0 unchanged, 0 deleted')
+    expect(dry.out).toContain('[dry run]   synthetics: 5 added, 0 updated, 0 unchanged, 0 deleted')
     expect(stack.writes()).toEqual([])
   })
 
@@ -553,6 +606,165 @@ describe('apply.ts synthetics', () => {
   })
 })
 
+describe('apply.ts statuspage (production only)', () => {
+  const pagePath = () => `/v1/pages/${statuspage.pageId}`
+
+  test('turns email subscriptions on, adds the seven components and the four incident templates; a second run writes nothing', async () => {
+    const r = await run(['statuspage', '--env', 'production'], production())
+    expect(r.err).toBe('')
+    expect(r.code).toBe(0)
+    expect(statuspage.settings).toMatchObject({ allow_page_subscribers: true, allow_email_subscribers: true })
+    expect(statuspage.components.map((c) => [c.name, c.description, c.status, c.showcase])).toEqual(COMPONENTS.map((c) => [c.name, c.description, 'operational', true]))
+    expect(statuspage.components.map((c) => c.name)).toEqual(STATUS_COMPONENTS)
+    expect(statuspage.templates.map((t) => [t.name, t.title, t.body, t.update_status, t.should_tweet, t.should_send_notifications])).toEqual(
+      incidentTemplates().map((t) => [t.name, t.title, t.body, t.update_status, false, true]),
+    )
+    expect(statuspage.requests.every((x) => x.auth === `OAuth ${statuspage.token}`)).toBe(true)
+    expect(statuspage.writes().every((x) => x.type === 'application/json')).toBe(true)
+    expect(r.out).toContain('statuspage: email subscriptions changed; components 7 added, 0 described, 0 unchanged; templates 4 added, 0 differ')
+    expect(r.out + r.err).not.toContain(statuspage.token)
+
+    statuspage.requests = []
+    const again = await run(['statuspage', '--env', 'production'], production())
+    expect(again.code).toBe(0)
+    expect(statuspage.writes()).toEqual([])
+    expect(statuspage.requests.map((x) => x.path)).toEqual([pagePath(), `${pagePath()}/components`, `${pagePath()}/incident_templates`])
+    expect(again.out).toContain('statuspage: email subscriptions unchanged; components 0 added, 0 described, 7 unchanged; templates 0 added, 0 differ')
+  })
+
+  test("keeps people's components and every status, describes a changed one, and reports a differing template without touching it", async () => {
+    statuspage.settings.allow_page_subscribers = true
+    statuspage.settings.allow_email_subscribers = true
+    statuspage.addComponent('Web app', { description: 'An older text.', status: 'partial_outage' })
+    statuspage.addComponent('Billing', { status: 'major_outage' })
+    statuspage.addComponent('Sign-in', { group: true })
+    const resolved = incidentTemplates().find((t) => t.name === 'Resolved')!
+    statuspage.templates.push({ id: 'tp1', name: 'Resolved', title: resolved.title, body: 'Fixed.', update_status: 'resolved', should_tweet: false, should_send_notifications: true, group_id: null, components: [] })
+    const r = await run(['statuspage', '--env', 'production'], production())
+    expect(r.code).toBe(0)
+    const web = statuspage.writes().filter((w) => w.method === 'PATCH')
+    expect(web.map((w) => JSON.parse(w.body))).toEqual([{ component: { description: COMPONENTS[0]!.description } }])
+    expect(statuspage.named('Web app').status).toBe('partial_outage')
+    expect(statuspage.named('Billing').status).toBe('major_outage')
+    expect(statuspage.components.filter((c) => c.name === 'Sign-in').map((c) => c.group)).toEqual([true, false])
+    expect(statuspage.templates.find((t) => t.id === 'tp1')!.body).toBe('Fixed.')
+    expect(statuspage.templates.map((t) => t.name).sort()).toEqual(['Incident start', 'Incident update', 'Planned maintenance', 'Resolved'])
+    expect(r.out).toContain('incident template Resolved differs from docs/runbooks/comms-templates.md')
+    expect(r.out).toContain("components 6 added, 1 described, 0 unchanged, 1 of people's left (Billing); templates 3 added, 1 differ")
+  })
+
+  test('two components of one name stop the run before anything is written', async () => {
+    statuspage.addComponent('API')
+    statuspage.addComponent('API')
+    const r = await run(['statuspage', '--env', 'production'], production())
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('the page has 2 components named "API": delete all but one in Statuspage')
+    expect(statuspage.writes()).toEqual([])
+  })
+
+  test('the dry run says what it would do and writes nothing', async () => {
+    const r = await run(['statuspage', '--env', 'production', '--dry-run'], production())
+    expect(r.code).toBe(0)
+    expect(r.out).toContain('[dry run] statuspage → page')
+    expect(r.out).toContain('  add component MCP endpoint')
+    expect(r.out).toContain('  add incident template Planned maintenance')
+    expect(statuspage.writes()).toEqual([])
+  })
+
+  test('staging has none; the page id and key are needed; only an https API is used; a wrong key is never printed', async () => {
+    const staging = await run(['statuspage', '--env', 'staging'], production())
+    expect(staging.code).toBe(2)
+    expect(staging.err).toContain('only production has a status page')
+    const missing = await run(['statuspage', '--env', 'production'], production({ NEXGILE_STATUSPAGE_PAGE_ID: undefined, NEXGILE_STATUSPAGE_TOKEN: '' }))
+    expect(missing.code).toBe(2)
+    expect(missing.err).toContain('needs NEXGILE_STATUSPAGE_PAGE_ID, NEXGILE_STATUSPAGE_TOKEN')
+    const plain = await run(['statuspage', '--env', 'production'], production({ NEXGILE_STATUSPAGE_URL: 'http://api.statuspage.example.test/v1' }))
+    expect(plain.code).toBe(2)
+    expect(plain.err).toContain('NEXGILE_STATUSPAGE_URL must be an https URL')
+    expect(statuspage.requests).toEqual([])
+    const wrong = await run(['statuspage', '--env', 'production'], production({ NEXGILE_STATUSPAGE_TOKEN: 'statuspage-wrong-key-0008' }))
+    expect(wrong.code).toBe(1)
+    expect(wrong.err).toContain(`GET /pages/${statuspage.pageId} answered 401`)
+    expect(wrong.out + wrong.err).not.toContain('statuspage-wrong-key-0008')
+  })
+
+  test("Statuspage's rate limit (420) is waited out", async () => {
+    statuspage.failures.push({ method: 'GET', path: /\/components$/, status: 420, times: 2 })
+    const r = await run(['statuspage', '--env', 'production'], production())
+    expect(r.code).toBe(0)
+    expect(statuspage.requests.filter((x) => x.method === 'GET' && x.path.endsWith('/components'))).toHaveLength(3)
+    expect(statuspage.components).toHaveLength(7)
+  })
+
+  test('applyStatuspage changes no status, even a component the updater would', async () => {
+    for (const c of COMPONENTS) statuspage.addComponent(c.name, { description: c.description, status: 'degraded_performance' })
+    const http = createHttp({ backoffMs: [] })
+    const s = await applyStatuspage(http, { url: statuspage.url, token: statuspage.token, auth: 'oauth' }, { pageId: statuspage.pageId, components: COMPONENTS, templates: [] })
+    expect(s.unchanged).toEqual(STATUS_COMPONENTS)
+    expect(statuspage.writes().map((w) => w.path)).toEqual([pagePath()])
+    expect(Object.values(statuspage.statuses())).toEqual(STATUS_COMPONENTS.map(() => 'degraded_performance'))
+  })
+})
+
+describe('apply.ts synthetics in production: the status page updater', () => {
+  test("adds nexgile-statuspage beside the other checks, its script the bundle with production's page and Alertmanager; a second run changes nothing", async () => {
+    stack.probes = stack.probes.filter((p) => p.name !== 'Ohio')
+    const r = await run(['synthetics', '--env', 'production'], production())
+    expect(r.err).toBe('')
+    expect(r.code).toBe(0)
+    expect(stack.checks.map((c) => c.job)).toEqual([...JOBS, 'nexgile-statuspage'])
+    const updater = stack.checks.find((c) => c.job === 'nexgile-statuspage')!
+    expect(updater.target).toBe(`${statuspage.url}/pages/${statuspage.pageId}`)
+    expect(updater.frequency).toBe(60_000)
+    expect(updater.labels).toEqual([
+      { name: 'env', value: 'production' },
+      { name: 'owner', value: 'OPS-04' },
+    ])
+    const script = Buffer.from((updater.settings as { scripted: { script: string } }).scripted.script, 'base64').toString('utf8')
+    expect(script).toContain(JSON.stringify(`${stack.url}/alertmanager/api/v2/alerts`))
+    expect(script).toContain('"mimir-user"')
+    expect(script).toContain(JSON.stringify(statuspage.pageId))
+    for (const secret of [TOKEN, SM_TOKEN, statuspage.token, GRAFANA_TOKEN]) expect(script + r.out).not.toContain(secret)
+    for (const c of CHECKS) expect(stack.checks.find((x) => x.job === c.job)!.target).toBe(`https://app.cloud.example.test${c.path}`)
+    expect(stack.checks.find((x) => x.job === 'nexgile-tls-frames')!.target).toBe('https://frames.frames.example.test/frame.html')
+
+    stack.requests = []
+    const again = await run(['synthetics', '--env', 'production'], production())
+    expect(again.code).toBe(0)
+    expect(stack.writes()).toEqual([])
+    expect(again.out).toContain('0 added, 0 updated, 6 unchanged, 0 deleted')
+  })
+
+  test("staging uploads no updater; production's needs the page id and Alertmanager, checked before any request", async () => {
+    expect(missingSettings('synthetics', { NEXGILE_OBS_SM_URL: 'https://sm', NEXGILE_OBS_SM_TOKEN: 't' }, 'production')).toEqual(['NEXGILE_STATUSPAGE_PAGE_ID', 'NEXGILE_OBS_ALERTMANAGER_URL', 'NEXGILE_OBS_MIMIR_USER'])
+    expect(missingSettings('synthetics', { NEXGILE_OBS_SM_URL: 'https://sm', NEXGILE_OBS_SM_TOKEN: 't' }, 'staging')).toEqual([])
+    const r = await run(['synthetics', '--env', 'production'], production({ NEXGILE_STATUSPAGE_PAGE_ID: undefined }))
+    expect(r.code).toBe(2)
+    expect(r.err).toContain('needs NEXGILE_STATUSPAGE_PAGE_ID')
+    const bad = await run(['synthetics', '--env', 'production'], production({ NEXGILE_STATUSPAGE_PAGE_ID: 'x/../y' }))
+    expect(bad.code).toBe(2)
+    expect(bad.err).toContain('the Statuspage page id is not one')
+    expect(stack.requests).toEqual([])
+    const staging = await run(['synthetics', '--env', 'staging'], production())
+    expect(staging.code).toBe(0)
+    expect(stack.checks.map((c) => c.job)).toEqual(JOBS)
+  })
+
+  test('production all: the status page after the dashboards and before the synthetic checks; it needs every setting of both', async () => {
+    const r = await run(['all', '--env', 'production'], production())
+    expect(r.err).toBe('')
+    expect(r.code).toBe(0)
+    const steps = r.out.split('\n').filter((l) => /^\S+ → /.test(l)).map((l) => l.split(' ')[0])
+    expect(steps).toEqual(['collector', 'rules', 'rules', 'dashboards', 'statuspage', 'synthetics'])
+    expect(statuspage.components).toHaveLength(7)
+    expect(stack.checks).toHaveLength(6)
+    const needs = missingSettings('all', {}, 'production')
+    expect(needs).toHaveLength(16)
+    expect(needs).toEqual(expect.arrayContaining(['NEXGILE_STATUSPAGE_PAGE_ID', 'NEXGILE_STATUSPAGE_TOKEN']))
+    for (const secret of [TOKEN, GRAFANA_TOKEN, PAGE_URL, TICKET_URL, SM_TOKEN, statuspage.token]) expect(r.out + r.err).not.toContain(secret)
+  })
+})
+
 describe('apply.ts all', () => {
   test('the collector, rules, Alertmanager, dashboards, synthetic checks and the marker in that order', async () => {
     const r = await run(['all', '--env', 'staging'])
@@ -565,7 +777,7 @@ describe('apply.ts all', () => {
     )
     expect([...new Set(order)]).toEqual(['mimir', 'loki', 'alertmanager', 'grafana', 'synthetics', 'marker'])
     expect(stack.annotations).toHaveLength(1)
-    expect(stack.checks.map((c) => c.job)).toEqual(CHECKS.map((c) => c.job))
+    expect(stack.checks.map((c) => c.job)).toEqual(JOBS)
     for (const secret of [TOKEN, GRAFANA_TOKEN, PAGE_URL, TICKET_URL, SM_TOKEN]) expect(r.out + r.err).not.toContain(secret)
   })
 

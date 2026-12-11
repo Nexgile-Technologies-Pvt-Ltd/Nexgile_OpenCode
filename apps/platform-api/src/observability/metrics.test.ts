@@ -36,6 +36,16 @@ describe('metrics', () => {
     }
     expect(text).toContain('le="0.005"')
     expect(text).toContain('le="10"')
+    // OPS-08 reads the API's CPU from this counter: it is the process's CPU time and only rises
+    const cpu = (body: string) => Number(/^process_cpu_seconds_total (\S+)$/m.exec(body)?.[1])
+    const first = cpu(text)
+    expect(first).toBeGreaterThan(0)
+    let spin = 0
+    for (const end = performance.now() + 20; performance.now() < end; ) spin++
+    expect(spin).toBeGreaterThan(0)
+    const second = cpu(await (await t.request('/metrics', { listener: 'internal' })).text())
+    expect(second).toBeGreaterThanOrEqual(first)
+    expect(text).toContain('# TYPE process_cpu_seconds_total counter')
   })
 
   test('metrics are never on the public listener', async () => {

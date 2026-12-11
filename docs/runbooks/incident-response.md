@@ -46,8 +46,9 @@ When in doubt, choose the higher severity: lowering it later costs nothing. A se
    since when (UTC), who leads. Whoever declares leads until they hand it on in the channel.
 3. **Status page** within 15 minutes of declaring, for SEV1 and SEV2: mark the affected components (Web app, Sign-in,
    API, Agent tasks, Git integration, Specs editing, MCP endpoint) and post the "Incident start" text of
-   [comms-templates.md](comms-templates.md). The synthetic checks turn a component "degraded" by themselves; the
-   incident's own update is still posted by hand.
+   [comms-templates.md](comms-templates.md) (the page's "Incident start" template). The updater turns a component
+   "degraded" by itself from the alerts and leaves the components of an open incident to you
+   ([status-page.md](status-page.md)); the incident's own update is still posted by hand.
 4. **Mitigate first.** Restore service before finding the cause: roll back the last deploy (`cloud-rollback.yml`,
    [deploy.md](../cloud/deploy.md#production-promotion-and-rollback-m3)), turn the feature off ([kill-switches.md](kill-switches.md)), scale, or fail over
    ([region-failover.md](region-failover.md)). Write each action and its time (UTC) in the channel as it happens: the

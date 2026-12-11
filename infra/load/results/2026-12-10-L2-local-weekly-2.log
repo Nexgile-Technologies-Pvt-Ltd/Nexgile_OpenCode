@@ -1,0 +1,11 @@
+2026-12-10T22:32:12.947Z load:run L2 (Gateway connections) --env local --scale 0.05 for 120 s against http://localhost:5180 at afb4de782443 with local changes to infra/load/README.md, infra/load/__tests__/cost.test.ts, infra/load/__tests__/failure.test.ts, infra/load/budgets.json, infra/load/cost.ts, infra/load/driver/containers.ts, infra/load/prices.json, infra/load/scenarios/L5-soak.ts
+2026-12-10T22:32:12.949Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T22:32:33.302Z L2: 100 connections to 5 runners from 10 people, 1 RPC/s each, for 120 s
+2026-12-10T22:34:59.450Z result: ../../../tmp/load-weekly/2026-12-10T22-32-12-947Z-L2.json
+2026-12-10T22:34:59.450Z == /tmp/load-weekly/2026-12-10T22-32-12-947Z-L2.json
+2026-12-10T22:34:59.450Z pass                L2 gateway-rtt-p95: round trip through the gateway p95 (bounds the added latency from above): measured 1.48 ms, budget <= 50 ms
+2026-12-10T22:34:59.450Z pass                L2 gateway-added-p95: added gateway latency p95 (gateway_relay_latency_seconds): measured 0.09 ms, budget <= 50 ms
+2026-12-10T22:34:59.450Z pass                L2 gateway-disconnects: unexpected disconnects: measured 0 count, budget == 0 count
+2026-12-10T22:34:59.450Z pass                L2 gateway-errors: RPC calls that got no answer or an error: measured 0.000%, budget < 0.100%
+2026-12-10T22:34:59.450Z L2 passed (local, scale 0.05, release afb4de782443)
+2026-12-10T22:34:59.454Z annotated on OPS-04's dashboards (Grafana annotation 25, tags load, L2, local)

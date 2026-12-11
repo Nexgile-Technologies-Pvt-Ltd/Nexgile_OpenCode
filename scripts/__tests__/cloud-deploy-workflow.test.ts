@@ -11,7 +11,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import yaml from 'js-yaml'
+import { readImageList } from '../../infra/image-rules.ts'
 import { checkWorkflow } from '../ci/workflow-rules.ts'
+import { IMAGES } from '../deploy/manifest.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const DEPLOY = '.github/workflows/cloud-deploy.yml'
@@ -36,6 +38,7 @@ interface Job {
   concurrency?: { group: string; 'cancel-in-progress': boolean }
   permissions?: Record<string, string>
   services?: Record<string, { image: string }>
+  strategy?: { 'fail-fast'?: boolean; matrix?: { include?: Array<Record<string, string>> } }
   env?: Record<string, string>
   steps: Step[]
 }
@@ -153,6 +156,18 @@ describe('cloud-deploy.yml and cloud-rollback.yml', () => {
     expect(stepIndex(job, 'Stage the staging builds')).toBeLessThan(stepIndex(job, 'Deploy to staging'))
     expect(job.steps[stepIndex(job, 'Deploy to staging')]!.run).toBe('bun scripts/deploy/deploy.ts apply deploy --env staging --manifest "$MANIFEST" --runner-stable "$STABLE"')
     expect(job.steps[stepIndex(job, 'Record a failed deploy')]!.if).toContain('failure()')
+  })
+
+  test("images: every image of the release manifest (OPS-06's backup among them) with its infra/images.json Dockerfile; the manifest names each by digest and SBOM", () => {
+    const matrix = deploy.jobs.images!.strategy!.matrix!.include!
+    expect(matrix.map(m => m.image)).toEqual([...IMAGES])
+    const dockerfiles = Object.fromEntries(readImageList().map(i => [i.name, i.dockerfile]))
+    for (const m of matrix) expect(m.dockerfile).toBe(dockerfiles[m.image]!)
+    const manifest = deploy.jobs.staging!.steps.find(s => s.name === 'Release manifest')!.run!
+    for (const name of IMAGES) {
+      expect(manifest).toContain(`--image "${name}=$(cat images/${name}.ref)"`)
+      expect(manifest).toContain(`--sbom ${name}=sbom-${name}.cdx.json`)
+    }
   })
 
   test('web: a build that would use a never-resolving domain stops the release', () => {

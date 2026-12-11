@@ -48,15 +48,26 @@ import { seedLarge } from './support/work-items.ts'
 /**
  * Runner containers come and go on this machine while these pages load: another worker's test starts or deletes an
  * agent workspace, and Docker adding or removing its network makes Chromium fail the requests in flight
- * (net::ERR_NETWORK_CHANGED, as support/workspace.ts says). Every person's page here allows that, and each test's own
- * checks still decide (in CI the board test's page logged 72 of them for its module loads, and every check passed).
+ * (net::ERR_NETWORK_CHANGED, as support/workspace.ts says; the harness allows that note). A page that saw it may also
+ * have had a lazily loaded module cut short ("Failed to fetch dynamically imported module"), which this file allows on
+ * that page only, and each test's own checks still decide whether the page works (in CI the roadmap test logged two
+ * for `specs/routes.tsx`, and every check passed).
  */
+function allowNetworkChanges(page: Page, guard: ConsoleGuard): void {
+  let seen = false
+  page.on('requestfailed', (request) => {
+    if (seen || request.failure()?.errorText !== 'net::ERR_NETWORK_CHANGED') return
+    seen = true
+    guard.allow(/^TypeError: Failed to fetch dynamically imported module: /)
+  })
+}
+
 const test = specsTest.extend({
-  specsTeam: async ({ specsTeam, consoleGuard }, use) => {
-    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+  specsTeam: async ({ specsTeam, page, consoleGuard }, use) => {
+    allowNetworkChanges(page, consoleGuard)
     await use(async (browser, members) => {
       const team = await specsTeam(browser, members)
-      for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+      for (const person of Object.values(team.people)) allowNetworkChanges(person.page, person.consoleGuard)
       return team
     })
   },
@@ -246,7 +257,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   const context = await browser.newContext()
   const other = await context.newPage()
   const guard = new ConsoleGuard().attach(other)
-  guard.allow('net::ERR_NETWORK_CHANGED')
+  allowNetworkChanges(other, guard)
   try {
     await signInAs(other, team.owner.email, link)
     await expect(other.locator('[data-group-row]').first()).toBeVisible()

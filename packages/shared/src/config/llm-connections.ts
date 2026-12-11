@@ -22,6 +22,7 @@ import type { ProfileModelSettings } from './profile-settings.ts';
 import type { ProviderOptions } from './provider-options.ts';
 import type { FoundryConnectionConfig, VertexConnectionConfig } from './provider-catalog.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { getAgentKeyBroker } from '../agent/key-broker.ts';
 import { isModelAllowed } from '../managed-settings/match.ts';
 import {
   CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
@@ -1408,6 +1409,10 @@ export async function resolveAuthEnvVars(
       if (!apiKey) return { envVars: {}, success: false, warning: `No API key found for: ${connectionSlug}` };
       foundryEnv.ANTHROPIC_FOUNDRY_API_KEY = apiKey;
     }
+    // RUN-23: a service principal stays in the cloud runner, which gets its access tokens for the key proxy
+    if (foundry.auth === 'service_principal' && !getAgentKeyBroker()) {
+      return { envVars: {}, success: false, warning: `Microsoft Foundry with a service principal runs only in the cloud: ${connectionSlug}` };
+    }
     // Models are deployment names, so the CLI's own requests on the opus, sonnet and haiku
     // aliases (e.g. memory selection on Sonnet) go to deployments too: best, balanced, fast.
     const deployments = (connection.models ?? []).map(m => typeof m === 'string' ? m : m.id).filter(Boolean);
@@ -1433,6 +1438,8 @@ export async function resolveAuthEnvVars(
       CLOUD_ML_REGION: vertex.region?.trim() || 'us-east5',
     };
     // A pasted key is used only while the connection is set to it (a key file or ADC otherwise).
+    // In the cloud (RUN-23) the runner keeps the key and mints the access tokens: no key file is written for the CLI
+    if (getAgentKeyBroker()) return { envVars: vertexEnv, success: true };
     const serviceAccount = connection.authType === 'service_account_file'
       ? await credentialManager.getLlmServiceAccount(connectionSlug)
       : null;

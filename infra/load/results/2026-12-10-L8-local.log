@@ -1,0 +1,22 @@
+2026-12-10T23:12:10.498Z load:run L8 (Failure) --env local --scale 0.05 for 600 s against http://localhost:5180 at 82de96b82a62
+2026-12-10T23:12:10.502Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T23:12:31.038Z L8: acme-dev/load-1 ready for its thread
+2026-12-10T23:12:31.185Z L8: acme-dev/load-2 ready for its thread
+2026-12-10T23:12:31.325Z L8: acme-dev/load-3 ready for its thread
+2026-12-10T23:12:31.440Z L8: globex-dev/load-1 ready for its thread
+2026-12-10T23:12:31.595Z L8: globex-dev/load-2 ready for its thread
+2026-12-10T23:12:40.418Z L8: 10 requests/s from 5 people and 80 tabs on 5 runners; warming up 20 s
+2026-12-10T23:13:01.722Z killed platform-api (SIGKILL to process group 3774); starting it again as an orchestrator would
+2026-12-10T23:13:02.989Z platform-api answers again 2569 ms after the kill
+2026-12-10T23:13:26.000Z L8 API kill: errors back to normal 2400 ms after it (25 failed requests); 80 tabs dropped, slowest back 25517 ms
+2026-12-10T23:13:34.173Z killed the runner host: docker kill of 5 runner containers
+2026-12-10T23:15:08.964Z L8 host kill: 5 runners killed; 5 of 5 threads finished; 80 tabs dropped, slowest back 92295 ms
+2026-12-10T23:15:25.318Z note: HTTP 502: 25
+2026-12-10T23:15:25.318Z note: slow reconnect after the host kill: 3 (e.g. load-0001@load.test on acme-dev/load-1: 4103 runner_disconnected, 12 attempts, 73462 ms; load-0001@load.test on acme-dev/load-1: 4103 runner_disconnected, 11 attempts, 73010 ms; load-0001@load.test on acme-dev/load-1: 4103 runner_disconnected, 11 attempts, 73019 ms)
+2026-12-10T23:15:25.318Z result: infra/load/results/local/2026-12-10T23-12-10-498Z-L8.json
+2026-12-10T23:15:25.318Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-12-10-498Z-L8.json
+2026-12-10T23:15:25.319Z pass                L8 api-recovery: API errors back to normal: measured 2400 ms, budget <= 30000 ms
+2026-12-10T23:15:25.319Z pass                L8 reconnect: clients reconnected after the API instance kill: measured 25517 ms, budget <= 30000 ms
+2026-12-10T23:15:25.319Z pass                L8 lost-turns: turns lost on the killed host: measured 0 count, budget == 0 count
+2026-12-10T23:15:25.319Z L8 passed (local, scale 0.05, release 82de96b82a62)
+2026-12-10T23:15:25.327Z annotated on OPS-04's dashboards (Grafana annotation 36, tags load, L8, local)

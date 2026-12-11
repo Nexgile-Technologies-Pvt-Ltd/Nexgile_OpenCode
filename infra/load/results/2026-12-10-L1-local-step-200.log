@@ -1,0 +1,15 @@
+2026-12-10T22:11:05.870Z load:run L1 (API mix) --env local --scale 1 for 60 s against http://localhost:5180 at afb4de782443 with local changes to infra/load/README.md, infra/load/__tests__/failure.test.ts, infra/load/budgets.json, infra/load/driver/containers.ts, infra/load/scenarios/L5-soak.ts
+2026-12-10T22:11:05.874Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T22:11:05.940Z load people: 50 new, 50 memberships added in acme-dev
+2026-12-10T22:11:05.967Z load people: 0 new, 50 memberships added in globex-dev
+2026-12-10T22:11:06.698Z L1: 200 requests/s for 60 s from 100 people over 2 organisations (18 routes)
+2026-12-10T22:12:21.748Z note: mix sent: detail: 2453, write: 1199, list: 8348
+2026-12-10T22:12:21.748Z result: ../../../tmp/stepup/2026-12-10T22-11-05-869Z-L1.json
+2026-12-10T22:12:21.749Z == /tmp/stepup/2026-12-10T22-11-05-869Z-L1.json
+2026-12-10T22:12:21.749Z pass                L1 api-p95: API latency p95: measured 5.52 ms, budget <= 300 ms
+2026-12-10T22:12:21.749Z pass                L1 api-p99: API latency p99: measured 9.55 ms, budget <= 1000 ms
+2026-12-10T22:12:21.749Z pass                L1 api-errors: errors other than 429: measured 0.000%, budget < 0.100%
+2026-12-10T22:12:21.749Z pass                L1 api-429: 429 answers (more means a per-route rule, not capacity, was measured): measured 0.000%, budget < 1.00%
+2026-12-10T22:12:21.749Z pass                L1 api-cpu: API CPU: measured 21.45%, budget < 70.00%
+2026-12-10T22:12:21.749Z L1 passed (local, scale 1, release afb4de782443)
+2026-12-10T22:12:21.754Z annotated on OPS-04's dashboards (Grafana annotation 18, tags load, L1, local)

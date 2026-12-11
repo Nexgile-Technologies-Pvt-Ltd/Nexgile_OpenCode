@@ -1,0 +1,109 @@
+# OPS-06 step 10: staging's weekly restore drill (docs/cloud/backups.md, "The weekly drill"; the record goes in
+# docs/runbooks/dr-drill-log.md). Mondays 04:00 UTC and by hand.
+#
+# 1. Signs in with the drill's own OIDC role (ci-access's dr_drill: restore the database into nexgile-staging-drill-*,
+#    delete only an instance tagged nexgile:drill, start the dr-drill job; no secret, no production).
+# 2. restore-db.ts restores staging's database to 5 minutes ago into a new instance, and prints the time it took and how
+#    far the backups lagged (RPO).
+# 3. Starts the in-network dr-drill job (bun /app/drill.js in the backup image), which runs verify-db's checks as the
+#    read-only role and pushes dr_restore_seconds, dr_drill_last_success_timestamp or dr_drill_failures_total.
+# 4. Always deletes the copy, then any nexgile:drill instance older than 24 h that an earlier run left.
+#
+# Nothing runs until the repository variable NEXGILE_DR_DRILL is on (#580 A: staging applied). The other variables come
+# from `tofu -chdir=infra/tofu/envs/staging output -json backup_jobs`: NEXGILE_DR_DRILL_ROLE_ARN (drill_role_arn) and
+# NEXGILE_DR_DRILL_JOB (the whole object, as JSON).
+name: DR drill
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dr-drill-staging
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    name: Restore staging and check the copy
+    if: github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && vars.NEXGILE_DR_DRILL == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    # The role trusts only this environment's token (dr_drill_oidc_subject: repo:<repo>:environment:staging-dr-drill)
+    environment: staging-dr-drill
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      NEXGILE_DR_DRILL_JOB: ${{ vars.NEXGILE_DR_DRILL_JOB }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # The restore tools use the AWS SDK's RDS and S3 clients (root devDependencies)
+      - name: Install
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: AWS credentials (the drill role)
+        env:
+          ROLE: ${{ vars.NEXGILE_DR_DRILL_ROLE_ARN }}
+        run: |
+          REGION="$(jq -r .region infra/deploy/environments/staging.json)"
+          echo "DR_REGION=$REGION" >> "$GITHUB_ENV"
+          bun scripts/deploy/aws-oidc.ts --role "$ROLE" --region "$REGION"
+
+      - name: Restore staging to 5 minutes ago
+        id: restore
+        run: |
+          TARGET="drill_$(date -u +%Y%m%d%H%M)"
+          TO="$(date -u -d '-5 minutes' +%Y-%m-%dT%H:%M:%SZ)"
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+          DR_DATABASE_ID="$(jq -r .drill_database <<<"$NEXGILE_DR_DRILL_JOB")" \
+            bun infra/dr/restore-db.ts --env staging --to "$TO" --target "$TARGET" | tee restore.txt
+          SECONDS_TAKEN="$(sed -n 's/^dr.restore.done kind=pitr seconds=\([0-9.]*\).*/\1/p' restore.txt)"
+          echo "seconds=${SECONDS_TAKEN%.*}" >> "$GITHUB_OUTPUT"
+          echo "rpo=$(sed -n 's/.* rpo_seconds=\([0-9]*\).*/\1/p' restore.txt)" >> "$GITHUB_OUTPUT"
+          echo "host=$(sed -n 's#^restored to .*: postgres://\([^/]*\)/.*#\1#p' restore.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Check the copy inside the network (dr-drill job)
+        env:
+          HOST: ${{ steps.restore.outputs.host }}
+          TARGET: ${{ steps.restore.outputs.target }}
+          RESTORE_SECONDS: ${{ steps.restore.outputs.seconds }}
+          RPO_SECONDS: ${{ steps.restore.outputs.rpo }}
+        run: |
+          job() { jq -r ".$1" <<<"$NEXGILE_DR_DRILL_JOB"; }
+          NETWORK="awsvpcConfiguration={subnets=[$(jq -r '.drill_subnets | join(",")' <<<"$NEXGILE_DR_DRILL_JOB")],securityGroups=[$(job drill_group)],assignPublicIp=DISABLED}"
+          OVERRIDES="$(jq -cn --arg host "$HOST" --arg target "$TARGET" --arg s "$RESTORE_SECONDS" --arg rpo "$RPO_SECONDS" \
+            '{containerOverrides: [{name: "dr-drill", environment: [{name: "DR_VERIFY_HOST", value: $host}, {name: "DR_TARGET", value: $target}, {name: "DR_RESTORE_SECONDS", value: $s}, {name: "DR_RPO_SECONDS", value: $rpo}]}]}')"
+          TASK="$(aws ecs run-task --cluster "$(job drill_cluster)" --task-definition "$(job drill_job)" --launch-type FARGATE \
+            --network-configuration "$NETWORK" --overrides "$OVERRIDES" --query 'tasks[0].taskArn' --output text)"
+          echo "task $TASK"
+          aws ecs wait tasks-stopped --cluster "$(job drill_cluster)" --tasks "$TASK"
+          CODE="$(aws ecs describe-tasks --cluster "$(job drill_cluster)" --tasks "$TASK" --query 'tasks[0].containers[0].exitCode' --output text)"
+          echo "The check exited $CODE; its lines are in the log group $(job drill_log)"
+          {
+            echo "### Restore drill $TARGET"
+            echo "| Restore | RPO (backups' lag) | Check |"
+            echo "|---|---|---|"
+            echo "| ${RESTORE_SECONDS} s | ${RPO_SECONDS:-?} s | exit $CODE |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$CODE" = "0"
+
+      - name: Delete the copy
+        if: always() && steps.restore.outputs.target != ''
+        env:
+          TARGET: ${{ steps.restore.outputs.target }}
+        run: DR_DATABASE_ID="$(jq -r .drill_database <<<"$NEXGILE_DR_DRILL_JOB")" bun infra/dr/restore-db.ts --env staging --cleanup --target "$TARGET"
+
+      - name: Delete drill leftovers older than 24 h
+        if: always()
+        run: bun infra/dr/cleanup-drill.ts --max-age-hours 24

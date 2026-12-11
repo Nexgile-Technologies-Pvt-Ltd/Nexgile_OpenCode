@@ -10,9 +10,10 @@ Status: Draft (OPS-04 M2, #463). Alerts: `TaskStartRunningP95`, `TaskStartStoppe
 
 ## What it means
 
-People press "Start task" (or send a message in a session) and wait too long for anything to happen. The gateway times
-each `sessions:sendMessage` it forwards until the session's first `session:event` comes back to that browser
-(`gateway_task_start_seconds{runner_was}`): p95 over 5 s with the runner running, or over 40 s when the connection had
+People press "Start task" (or send a message in a session or the project chat) and wait too long for anything to
+happen. The gateway times each `sessions:sendMessage` it forwards until the session's first `session:event` comes back to
+that browser, and each project chat message (`threads:sendMessage`) until the first event of the project's coordinator
+session (`gateway_task_start_seconds{runner_was}`): p95 over 5 s with the runner running, or over 40 s when the connection had
 to wake the runner first (counted from the upgrade). `TaskQueueAge` is a task that has waited more than 2 minutes and
 still has no event (`gateway_task_start_pending_oldest_seconds`): the runner accepted the message and is not starting
 it.
@@ -36,7 +37,8 @@ The SLO overview and the runners dashboard. In Explore:
 3. Is the kill switch `cloud.tasks.start` off for some organisations (the runner's `runner_tasks_start_off`)? Refused
    sends answer at once and are not counted; a switch flipping often is.
 4. `TaskQueueAge`: find the waiting connection's workspace in the gateway's lines (`gateway_connection_opened` of that
-   instance) and read that runner's `sessions:sendMessage` handling in its logs (`workspace_id`).
+   instance) and read that runner's `sessions:sendMessage` or `threads:sendMessage` handling in its logs
+   (`workspace_id`). The gateway's lines carry the connection's `trace_id`: open the trace from there.
 5. A runner image or platform-api deploy in the last hour?
 
 ## Mitigations

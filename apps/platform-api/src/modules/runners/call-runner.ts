@@ -28,14 +28,14 @@
  * channel may not be idempotent, so the service decides.
  *
  * With a `wss://` endpoint the runner's certificate is checked against RUNNER_TLS_CA_FILE when it is set, else
- * against the system's authorities; the check is never turned off.
+ * against the system's authorities; the check is never turned off. The file is read again when it changes, so a
+ * rotated CA is trusted from the next connection on, without a restart (tls-ca-file.ts).
  *
  * Every call writes the log line `runner.platform_call` (`platform_service`, channel, workspace, runner instance,
  * acting for, duration, outcome) and counts `runner_platform_calls_total{service,channel,outcome}` (a service or
  * channel outside `PLATFORM_SERVICES` is counted as `unknown` or `other`). A subscription writes one line when it
  * opens (outcome `subscribed`, or why it could not) and one when it ends (`closed`, or why).
  */
-import { readFileSync } from 'node:fs'
 import {
   actingForSubject,
   PLATFORM_CALL_MAX_LIFETIME_SECONDS,
@@ -54,6 +54,7 @@ import type { Counter } from '../../observability/metrics.ts'
 import { WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerServices, RunningRunner } from './index.ts'
 import type { RunnerEndpoint } from './provider.ts'
+import { caFileReader } from './tls-ca-file.ts'
 
 export const DEFAULT_CALL_TIMEOUT_MS = 30_000
 /** The longest `timeoutMs` a call may ask for. */
@@ -228,17 +229,8 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
   const pool = new Map<string, Connection>()
   /** Connections being opened (their token being signed), by the same key as `pool`. */
   const opening = new Map<string, Promise<Connection>>()
-  let tlsCa: string | null | undefined
-
-  function caText(): string | null {
-    if (tlsCa !== undefined) return tlsCa
-    if (!o.tlsCaFile) return (tlsCa = null)
-    try {
-      return (tlsCa = readFileSync(o.tlsCaFile, 'utf8'))
-    } catch {
-      throw new RunnerCallError('disconnected', `RUNNER_TLS_CA_FILE cannot be read: ${o.tlsCaFile}`, 'tls_ca_unreadable')
-    }
-  }
+  /** Read again when the file changes: a rotated CA is trusted from the next connection on (tls-ca-file.ts). */
+  const caText = caFileReader(o.tlsCaFile, () => new RunnerCallError('disconnected', `RUNNER_TLS_CA_FILE cannot be read: ${o.tlsCaFile}`, 'tls_ca_unreadable'))
 
   const metricLabels = (service: string, channel: string, outcome: string) => {
     const entry = serviceEntryOf(services, service)

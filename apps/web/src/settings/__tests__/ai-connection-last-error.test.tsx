@@ -13,6 +13,7 @@ import { AI_CONNECTION_ERROR_CODES, type AiConnectionLastError } from '@nexgile/
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { LastError } from '../AiConnectionLastError'
 import { LAST_ERROR_KEYS } from '../ai-settings-org-model'
+import { formatShortDateTime } from '../format'
 
 // As ai-settings-roles.test.tsx: the renderer of the React build another file may have loaded first
 const reactInternals = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED?: { ReactDebugCurrentFrame?: unknown } })
@@ -28,6 +29,11 @@ setupI18n()
 
 const AT = '2026-12-09T22:40:00.000Z'
 const WS = '0190a9b2-0000-7000-8000-00000000000a'
+/**
+ * "9 Dec 2026, 22:40" as this machine's Intl writes it: macOS's ICU joins the date and the time with " at " (as
+ * general-page.test.ts found), so the words around it are pinned and the time is the formatter's own.
+ */
+const AT_SHOWN = formatShortDateTime(AT, 'en-GB', 'UTC')
 
 function render(lastError: AiConnectionLastError | null): string {
   return renderToStaticMarkup(
@@ -59,7 +65,8 @@ describe('the Last error cell', () => {
 
   test('a refused key: the words, the workspace and the time, in that order', () => {
     const html = render({ code: 'invalid_api_key', at: AT, workspaceId: WS, workspaceName: 'Docs' })
-    expect(text(html)).toBe('The provider refused the key. Replace the key. In Docs, 9 Dec 2026, 22:40')
+    expect(AT_SHOWN).toMatch(/^9 Dec 2026\b.*\b22:40$/)
+    expect(text(html)).toBe(`The provider refused the key. Replace the key. In Docs, ${AT_SHOWN}`)
     expect(html).toContain('data-ai-last-error="invalid_api_key"')
     expect(html).toContain(`data-ai-last-error-at="${AT}"`)
   })
@@ -73,7 +80,7 @@ describe('the Last error cell', () => {
   })
 
   test('a workspace deleted since (its row gone, or deleted and kept): "a deleted workspace"', () => {
-    expect(text(render({ code: 'rate_limited', at: AT, workspaceId: null, workspaceName: null }))).toBe('The provider\'s rate limit was reached. In a deleted workspace, 9 Dec 2026, 22:40')
+    expect(text(render({ code: 'rate_limited', at: AT, workspaceId: null, workspaceName: null }))).toBe(`The provider's rate limit was reached. In a deleted workspace, ${AT_SHOWN}`)
     expect(text(render({ code: 'rate_limited', at: AT, workspaceId: WS, workspaceName: null }))).toContain('In a deleted workspace,')
   })
 

@@ -190,25 +190,37 @@ export async function downloadBun(config: BuildConfig): Promise<void> {
 }
 
 /**
- * Extracts a zip whose checksum was verified, with unzip. Its exit 1 means "warnings, but every file was extracted"
- * (on a Windows runner: a scanner holding a file it just wrote, a timestamp it could not set), which passes when
- * `extracted()` finds the file the build needs; any other failure is tried once more, then reported with unzip's own
- * last lines (the Release dry run on 7daa8c307 stopped at "Failed with exit code 1" and nothing else).
+ * Windows' own tar (bsdtar, in System32 since Windows 10 1803), which unpacks a zip too. Named by its path: in a
+ * workflow's bash step Git for Windows' GNU tar comes first on PATH, and it reads "D:\..." as a host to connect to
+ * ("tar: Cannot connect to D: resolve failed"); and unzip is not on every Windows runner ("command not found: unzip",
+ * the x64 Windows signing jobs of run 48615597549).
+ */
+export function windowsTar(): string {
+  return join(process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows', 'System32', 'tar.exe');
+}
+
+/**
+ * Extracts a zip whose checksum was verified: with Windows' own tar on Windows (`windowsTar`), with unzip elsewhere.
+ * Exit 1 passes when `extracted()` finds the file the build needs (unzip's 1 means "warnings, but every file was
+ * extracted"); any other failure is tried once more, then reported with the tool's own last lines.
  */
 export async function unzipInto(zipPath: string, dir: string, extracted: () => boolean): Promise<void> {
+  const tool = process.platform === 'win32' ? 'tar' : 'unzip';
   let last = '';
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const result = await $`unzip -o ${zipPath} -d ${dir}`.quiet().nothrow();
+    const result = process.platform === 'win32'
+      ? await $`${windowsTar()} -xf ${zipPath} -C ${dir}`.quiet().nothrow()
+      : await $`unzip -o ${zipPath} -d ${dir}`.quiet().nothrow();
     if (result.exitCode === 0) return;
     last = `${result.stderr.toString()}${result.stdout.toString()}`.trim().split('\n').slice(-20).join('\n');
     if (result.exitCode === 1 && extracted()) {
-      console.log(`  unzip warned (exit 1); the file is there:\n${last}`);
+      console.log(`  ${tool} warned (exit 1); the file is there:\n${last}`);
       return;
     }
-    console.log(`  unzip ${zipPath} exited ${result.exitCode} (attempt ${attempt} of 2):\n${last}`);
+    console.log(`  ${tool} ${zipPath} exited ${result.exitCode} (attempt ${attempt} of 2):\n${last}`);
     if (attempt === 1) await Bun.sleep(2000);
   }
-  throw new Error(`unzip ${zipPath} failed twice:\n${last}`);
+  throw new Error(`${tool} ${zipPath} failed twice:\n${last}`);
 }
 
 /**

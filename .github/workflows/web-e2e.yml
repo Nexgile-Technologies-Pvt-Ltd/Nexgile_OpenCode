@@ -213,13 +213,13 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: smoke
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep @smoke --grep-invert "@nightly|@quarantine"
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep @smoke --grep-invert "@nightly|@quarantine|@perf"
 
       - name: Stack suite
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: main
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep-invert "@smoke|@nightly|@quarantine|@security" --pass-with-no-tests
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf" --pass-with-no-tests
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack
@@ -313,6 +313,16 @@ jobs:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: security
         run: bun run test:e2e:web -- --grep @security --grep-invert "@nightly|@quarantine"
+
+      # Runtime budgets (@perf) on the built app people get, in Chromium. The stack jobs run the Vite development
+      # server, whose unbundled modules are not what a budget is for (WEB-18's audit paging, #469). One test at a
+      # time: a budget is the page's alone on the runner's 4 CPUs (SPC-03's typing target, 20 remote carets, went
+      # from p95 22-33 ms alone to 57 ms beside a second such test, #430).
+      - name: Performance budgets on the built app (@perf)
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: perf
+        run: bun run test:e2e:web -- --project=chromium --grep @perf --grep-invert "@nightly|@quarantine" --workers=1
 
       # The baseline scan (passive rules only) of the sign-in page and what it links to. zap-baseline.py
       # exits 1 or 2 when it has alerts at all; check-zap.ts decides on them (Medium or High fails unless

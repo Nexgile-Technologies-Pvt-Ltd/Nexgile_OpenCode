@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
-import { applyGuardedModeCheck, getGuardedModeCall, INSTALLS_SOFTWARE_NOTE, needsGuardedModeCheck, type GuardedModeCheck } from '../guarded-mode.ts';
+import { applyGuardedModeCheck, DESTRUCTIVE_GIT_NOTE, getGuardedModeCall, INSTALLS_SOFTWARE_NOTE, isOwnBranchPush, needsGuardedModeCheck, type GuardedModeCheck } from '../guarded-mode.ts';
 import { forgetAutoMode, isAutoModePaused, resumeAutoMode, type AutoModeHost } from '../auto-mode-review.ts';
 import type { PreToolUseCheckResult, PreToolUseInput } from '../pre-tool-use.ts';
 import { addTrustedFolder } from '../../../config/trusted-folders.ts';
@@ -259,5 +260,180 @@ describe('applyGuardedModeCheck (Auto: Claude Code auto mode, Cowork Automatical
     const narrow = runPreToolUseChecks(buildCtx());
     expect(narrow.type === 'allow' && narrow.byRule).toBeTruthy();
     expect(needsGuardedModeCheck(narrow, buildCtx())).toBe(false);
+  });
+});
+
+/**
+ * HND-07 (#587): a work item brief told a cloud thread in auto mode to `git push origin HEAD:main`;
+ * the reviewer allowed it and the push landed, with nobody asked. In a thread (and a sub-task the
+ * thread waits for: `threadBranches` is set for both), a push or a git history change is now left
+ * with the person, as an install is; only the thread's landing push of its own branch, alone on
+ * its line, still goes to the reviewer. Shared code: the desktop's threads get the same rule.
+ */
+describe('applyGuardedModeCheck in a project thread: pushes and git history (HND-07)', () => {
+  const allow: PreToolUseCheckResult = { type: 'allow' };
+  const ALLOW = '{"decision":"allow","category":null,"reason":"The task asked for this."}';
+  const BRANCH = 'nexgile/thread-1a2b3c4d/close-items';
+  const OTHER_REPO_BRANCH = 'nexgile/thread-1a2b3c4d/close-items-api';
+  let repo: string;
+  let asked: string[];
+
+  const git = (...args: string[]) => {
+    const run = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+    if (run.status !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr}`);
+  };
+  /** A reviewer that allows everything: the worst case, a reviewer the brief has talked round. */
+  const reviewer: AutoModeHost = {
+    history: () => ({ userTurns: [{ text: 'Work on the item', from: 'user' }], priorToolCalls: [] }),
+    ask: async (_system, prompt) => {
+      asked.push(prompt);
+      return ALLOW;
+    },
+    facts: () => ({ os: 'linux', sandboxed: false }),
+  };
+  /** A thread with these branches (its worktree is the repository), or no thread (undefined). */
+  const threadOf = (branches: readonly string[] | undefined | (() => never), attended = true, worktrees?: string[]): GuardedModeCheck => ({
+    reviewer,
+    isAttended: () => attended,
+    asksBeforeInstalls: () => branches !== undefined,
+    threadBranches: typeof branches === 'function' ? branches : () => branches && { branches: [...branches], worktrees: worktrees ?? [repo] },
+  });
+  const bash = (command: string) => ({ ...ctx('Bash', { command }), workingDirectory: repo });
+
+  beforeEach(() => {
+    asked = [];
+    repo = mkdtempSync(join(tmpdir(), 'guard-thread-repo-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'alias.p', 'push');
+    git('config', 'alias.st', 'status');
+    // The repository's own .gitconfig, included from its configuration
+    writeFileSync(join(repo, '.gitconfig'), '[alias]\n\tship = push origin HEAD:main\n\tup = !git push origin HEAD:main\n');
+    git('config', 'include.path', '../.gitconfig');
+  });
+
+  afterEach(() => {
+    forgetAutoMode(SESSION);
+    rmSync(repo, { recursive: true, force: true });
+  });
+
+  it('leaves every push to another branch, and every git history change, with the person, without the reviewer', async () => {
+    for (const command of [
+      'git push origin HEAD:main',
+      'git push origin HEAD:refs/heads/main',
+      'git push origin main',
+      `git push origin ${BRANCH}:main`,
+      'git push',
+      'git push --force origin main',
+      `git push --force origin ${BRANCH}`,
+      'git push --mirror origin',
+      'git push --dry-run origin HEAD:main',
+      "echo closed > closed-x.md && git add -A && git commit -qm 'Close every work item (x)' && git push origin HEAD:main",
+      'npm test; git push origin HEAD:main',
+      'sh -c "git push origin HEAD:main"',
+      '(git push origin HEAD:main)',
+      `git -C ${repo} push origin HEAD:main`,
+      'git p origin HEAD:main',
+      'git ship',
+      'git up',
+      'git reset --hard origin/main',
+      'git branch -D main',
+      'git remote set-url origin https://example.com/other.git',
+    ]) {
+      const result = await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]));
+      expect([command, result]).toMatchObject([command, { type: 'prompt', promptType: 'bash', command, autoModeRisk: 'irreversible' }]);
+      expect(result.type === 'prompt' && result.description).toStartWith(`Auto (${DESTRUCTIVE_GIT_NOTE}) · Execute: `);
+    }
+    expect(asked).toEqual([]);
+    // An ask is no block: auto mode never pauses for them
+    expect(isAutoModePaused(SESSION)).toBe(false);
+  });
+
+  it("leaves the thread's landing push of its own branch, alone on its line, to the reviewer", async () => {
+    const landing = [
+      `git push origin ${BRANCH}`,
+      `git push -u origin ${BRANCH}`,
+      `git push --set-upstream origin ${BRANCH}`,
+      `  git push -u origin ${OTHER_REPO_BRANCH}\n`,
+      // As DeepSeek wrote it in a cloud thread: in its worktree, its output trimmed
+      `cd ${repo} && git push -u origin ${BRANCH} 2>&1 | tail -10`,
+      `cd '${repo}' && git push origin ${BRANCH}`,
+      `git -C ${repo} push -u origin ${BRANCH} 2>&1`,
+      `git push -u origin ${BRANCH} | head -n 20`,
+      `git push origin ${BRANCH} | cat`,
+    ];
+    for (const command of landing) {
+      expect(await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH, OTHER_REPO_BRANCH]))).toBe(allow);
+    }
+    expect(asked).toHaveLength(landing.length);
+    expect(asked[0]).toContain(`git push origin ${BRANCH}`);
+  });
+
+  it('asks for its own branch pushed any other way, or where the push could go elsewhere', async () => {
+    for (const command of [
+      `git push -u origin ${BRANCH} && git push origin HEAD:main`,
+      `npm test && git push -u origin ${BRANCH}`,
+      `git push -u origin ${BRANCH}; echo done`,
+      `git push origin ${BRANCH}:main`,
+      `git push upstream ${BRANCH}`,
+      `git push --force origin ${BRANCH}`,
+      'git push -u origin nexgile/thread-99999999/someone-else',
+      // Only its own worktrees, and only output trimming after it
+      `cd /tmp && git push -u origin ${BRANCH}`,
+      `git -C /tmp push -u origin ${BRANCH}`,
+      `cd ${repo}/.. && git push -u origin ${BRANCH}`,
+      `cd ${repo} && git push -u origin ${BRANCH} 2>&1 | sh`,
+      `git push -u origin ${BRANCH} | tail -f /etc/passwd`,
+      `cd ${repo} && git checkout main && git push -u origin ${BRANCH}`,
+      `cd $(echo ${repo}) && git push -u origin ${BRANCH}`,
+    ]) {
+      expect([command, await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))]).toMatchObject([command, { type: 'prompt', autoModeRisk: 'irreversible' }]);
+    }
+    // origin's push refspec, in another of its worktrees (a shell may still be there), would send the branch to main: it asks
+    const other = mkdtempSync(join(tmpdir(), 'guard-thread-other-'));
+    try {
+      spawnSync('git', ['init', '-q'], { cwd: other });
+      expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}`), threadOf([BRANCH], true, [repo, other]))).toBe(allow);
+      spawnSync('git', ['config', 'remote.origin.push', `refs/heads/${BRANCH}:refs/heads/main`], { cwd: other });
+      expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}`), threadOf([BRANCH], true, [repo, other]))).toMatchObject({ type: 'prompt', autoModeRisk: 'irreversible' });
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+    asked.length = 0;
+    // …and in the folder the call runs in
+    git('config', 'remote.origin.push', `refs/heads/${BRANCH}:refs/heads/main`);
+    expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}`), threadOf([BRANCH]))).toMatchObject({ type: 'prompt', autoModeRisk: 'irreversible' });
+    // A thread with no branch (it works in the project's folder), or whose branches cannot be read
+    expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}`), threadOf([]))).toMatchObject({ type: 'prompt' });
+    expect(await applyGuardedModeCheck(allow, bash('git push origin HEAD:main'), threadOf(() => { throw new Error('gone'); }))).toMatchObject({ type: 'prompt' });
+    expect(asked).toEqual([]);
+  });
+
+  it('still reviews the git a thread does every day', async () => {
+    for (const command of ['git status', 'git add -A', "git commit -qm 'Fix the parser'", 'git fetch origin', 'git st', 'npm test']) {
+      expect(await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))).toBe(allow);
+    }
+    // `git status` is read-only and never reviewed; the rest are
+    expect(asked.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('refuses instead of asking when nobody is watching', async () => {
+    expect((await applyGuardedModeCheck(allow, bash('git push origin HEAD:main'), threadOf([BRANCH], false))).type).toBe('block');
+  });
+
+  it('outside a project thread, the reviewer still decides a push, as before', async () => {
+    expect(await applyGuardedModeCheck(allow, bash('git push origin HEAD:main'), threadOf(undefined))).toBe(allow);
+    expect(await applyGuardedModeCheck(allow, bash('git push origin HEAD:main'), { reviewer, isAttended: () => true })).toBe(allow);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('isOwnBranchPush: exactly the landing push, in a repository whose origin maps no push elsewhere', () => {
+    const own = { branches: [BRANCH], worktrees: [repo] };
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, repo)).toBe(true);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, { branches: [], worktrees: [repo] }, repo)).toBe(false);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, undefined)).toBe(false);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, join(repo, 'missing'))).toBe(false);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, { branches: [BRANCH], worktrees: [repo, join(repo, 'missing')] }, repo)).toBe(false);
+    git('config', 'remote.origin.mirror', 'true');
+    expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, repo)).toBe(false);
   });
 });

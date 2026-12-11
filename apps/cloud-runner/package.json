@@ -19,6 +19,7 @@
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
+    "@smithy/signature-v4": "5.3.8",
     "jose": "^6.0.0",
     "pyright": "1.1.414",
     "typescript": "5.9.3",

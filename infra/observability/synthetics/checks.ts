@@ -6,12 +6,20 @@
  *
  * What the checks measure (alerts/synthetics.yaml):
  * - `probe_success{job, instance, probe}`: 1 when a run of the check passed at that location, 0 when it failed;
- * - `nexgile_synthetic_web_up`: the share of locations whose last run of `nexgile-web` passed, the "Web app
- *   availability" SLI (docs/cloud/slo.md; OPS-10's launch gate averages it over its window);
+ * - `nexgile_synthetic_web_up`: 1 when most locations' last run of `nexgile-web` passed, the "Web app availability"
+ *   SLI (docs/cloud/slo.md; OPS-10's launch gate averages it over its window), with its error-budget alerts;
  * - `SyntheticCheckFailing` pages on 3 failed runs of one check in 5 minutes seen from at least 2 locations.
+ *
+ * Production also runs the status page updater as a check of its own (`nexgile-statuspage`, statuspage/updater.js,
+ * added by apply.ts): it is not a customer check, so its failures open a ticket instead.
  *
  * The Specs co-editing probe and the MCP `initialize` check wait for SPC-02 and HND-01 to run in staging; until then
  * they are items of the Specs launch checklist (OPS-10, docs/launch/specs.md), as the issue says.
+ *
+ * The certificate checks (`tlsChecks`, step 4's "TLS certificate" row) are Synthetic Monitoring HTTP checks of each
+ * https origin people's browsers open, every 5 minutes: `probe_ssl_earliest_cert_expiry{job, instance, probe}` is when
+ * the first certificate of the chain it was served expires (Unix time), read by the `Tls*` rules of synthetics.yaml.
+ * They are not k6 scripts, so `run-local.ts` does not run them.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -25,18 +33,28 @@ const ENVIRONMENTS_DIR = resolve(import.meta.dir, '..', '..', 'deploy', 'environ
  * missing.
  */
 export function appUrlOf(env: string, vars: Record<string, string | undefined>, dir = ENVIRONMENTS_DIR): string {
+  return originOf(env, 'appUrl', vars, dir)
+}
+
+/** The environment's frames origin (WEB-13's separate site): `framesUrl` of the same file, filled as `appUrlOf`. */
+export function framesUrlOf(env: string, vars: Record<string, string | undefined>, dir = ENVIRONMENTS_DIR): string {
+  return originOf(env, 'framesUrl', vars, dir)
+}
+
+function originOf(env: string, key: 'appUrl' | 'framesUrl', vars: Record<string, string | undefined>, dir: string): string {
   const file = join(dir, `${env}.json`)
   if (!existsSync(file)) throw new Error(`${file} not found`)
-  const template = (JSON.parse(readFileSync(file, 'utf8')) as { appUrl?: unknown }).appUrl
-  if (typeof template !== 'string') throw new Error(`${env}.json has no appUrl`)
+  const template = (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)[key]
+  if (typeof template !== 'string') throw new Error(`${env}.json has no ${key}`)
   const missing: string[] = []
   const url = template.replace(/\{([A-Z][A-Z0-9_]*)\}/g, (_, name: string) => {
     const value = vars[name]?.trim()
     if (!value) missing.push(name)
     return value ?? ''
   })
-  if (missing.length > 0) throw new Error(`the ${env} web origin needs ${missing.join(', ')} (the environment's GitHub variables)`)
-  if (!/^https:\/\/[a-z0-9.-]+$/.test(url)) throw new Error(`the ${env} web origin ${JSON.stringify(url)} is not an https origin`)
+  const what = key === 'appUrl' ? 'web' : 'frames'
+  if (missing.length > 0) throw new Error(`the ${env} ${what} origin needs ${missing.join(', ')} (the environment's GitHub variables)`)
+  if (!/^https:\/\/[a-z0-9.-]+$/.test(url)) throw new Error(`the ${env} ${what} origin ${JSON.stringify(url)} is not an https origin`)
   return url
 }
 
@@ -45,19 +63,42 @@ export interface SyntheticCheck {
   job: string
   /** The script in this folder. */
   script: string
-  /** `scripted` (k6) or `browser` (k6 browser). */
-  kind: 'scripted' | 'browser'
+  /** `scripted` (k6), `browser` (k6 browser) or `http` (Synthetic Monitoring's HTTP check: no script, `HTTP_SETTINGS`). */
+  kind: 'scripted' | 'browser' | 'http'
   /** The path the check starts from; with the web origin it is the check's target (the `instance` label). */
   path: string
   frequencyMs: number
   timeoutMs: number
+  /** A script already made (the status page updater's bundle), sent as it is instead of the file of `script`. */
+  source?: string
+  /** The target when it is not the web origin and `path`. */
+  target?: string
 }
 
+/** The k6 checks, every 60 s: what people do, in the order they do it. */
 export const CHECKS: SyntheticCheck[] = [
   { job: 'nexgile-web', script: 'web.js', kind: 'scripted', path: '/', frequencyMs: 60_000, timeoutMs: 20_000 },
   { job: 'nexgile-api', script: 'api.js', kind: 'scripted', path: '/api/v1/orgs', frequencyMs: 60_000, timeoutMs: 20_000 },
   { job: 'nexgile-workspace', script: 'workspace.js', kind: 'browser', path: '/api/v1/auth/sign-in', frequencyMs: 60_000, timeoutMs: 60_000 },
 ]
+
+/**
+ * The certificate checks of an environment's two https origins: the app (web app, API, gateway and MCP endpoint share
+ * it) and the frames site (`frame.html`, which deploy.ts already checks the headers of). Every 5 minutes is plenty for a
+ * date weeks away, and cheap: they never count toward `SyntheticCheckFailing` (3 failures in 5 minutes).
+ */
+export function tlsChecks(origins: { app: string; frames: string }): SyntheticCheck[] {
+  return [
+    { job: 'nexgile-tls-app', script: '', kind: 'http', path: '/', target: `${origins.app}/`, frequencyMs: 300_000, timeoutMs: 10_000 },
+    { job: 'nexgile-tls-frames', script: '', kind: 'http', path: '/frame.html', target: `${origins.frames}/frame.html`, frequencyMs: 300_000, timeoutMs: 10_000 },
+  ]
+}
+
+/**
+ * What an `http` check asks of Synthetic Monitoring: a GET over IPv4 that fails unless it is https, and does not follow
+ * a redirect, so the certificate measured is the target's own (both targets answer 200).
+ */
+export const HTTP_SETTINGS = { method: 'GET', ipVersion: 'V4', noFollowRedirects: true, failIfNotSSL: true } as const
 
 /**
  * The public probes every check runs from, by Synthetic Monitoring's names: three, so the 2-location page still works
@@ -92,15 +133,15 @@ export interface SmCheck {
   basicMetricsOnly: boolean
   probes: number[]
   labels: Array<{ name: string; value: string }>
-  settings: { scripted: { script: string } } | { browser: { script: string } }
+  settings: { scripted: { script: string } } | { browser: { script: string } } | { http: typeof HTTP_SETTINGS }
 }
 
 /** The check as the API takes it: the script base64 (the API's bytes), the probes by id, the environment as a label. */
 export function smCheck(check: SyntheticCheck, options: { baseUrl: string; env: string; probeIds: number[]; dir?: string }): SmCheck {
-  const script = Buffer.from(renderScript(check, options.baseUrl, options.dir), 'utf8').toString('base64')
+  const script = check.kind === 'http' ? '' : Buffer.from(check.source ?? renderScript(check, options.baseUrl, options.dir), 'utf8').toString('base64')
   return {
     job: check.job,
-    target: `${options.baseUrl}${check.path}`,
+    target: check.target ?? `${options.baseUrl}${check.path}`,
     frequency: check.frequencyMs,
     timeout: check.timeoutMs,
     enabled: true,
@@ -112,6 +153,6 @@ export function smCheck(check: SyntheticCheck, options: { baseUrl: string; env: 
       { name: 'env', value: options.env },
       { name: 'owner', value: 'OPS-04' },
     ],
-    settings: check.kind === 'browser' ? { browser: { script } } : { scripted: { script } },
+    settings: check.kind === 'http' ? { http: HTTP_SETTINGS } : check.kind === 'browser' ? { browser: { script } } : { scripted: { script } },
   }
 }

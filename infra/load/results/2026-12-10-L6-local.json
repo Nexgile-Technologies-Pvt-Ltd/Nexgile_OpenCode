@@ -1,0 +1,77 @@
+{
+  "scenario": "L6",
+  "env": "local",
+  "scale": 0.05,
+  "durationSeconds": 120,
+  "release": {
+    "sha": "82de96b82a62e667018c8ada3b654acd312ec873",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-10-L6-local.log",
+    "startedAt": "2026-12-10T23:01:23.149Z",
+    "finishedAt": "2026-12-10T23:03:41.127Z",
+    "localLink": "file:///home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-01-23-149Z-L6.log"
+  },
+  "environment": {
+    "web": "http://localhost:5180",
+    "project": "LOADC",
+    "organisations": "acme-dev, globex-dev",
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v1478",
+      "docker": "29.9.3",
+      "bun": "1.4.4"
+    },
+    "metricsStore": "local Prometheus (otel profile) through http://127.0.0.1:3300"
+  },
+  "limits": {
+    "socketsPerPerson": 10,
+    "people": 25,
+    "maxConnectionsPerDocument": 100,
+    "maxConnectionsPerPerson": 20,
+    "messagesPerSecond": 60
+  },
+  "load": {
+    "documentsOf10": 10,
+    "documentsOf25": 1,
+    "documents": 11,
+    "editors": 125,
+    "editsPerEditorPerSecond": 1
+  },
+  "metrics": {
+    "coediting.documents": 11,
+    "coediting.editors": 125,
+    "coediting.synced_ms": 534,
+    "coediting.edits_sent": 14876,
+    "coediting.edits_propagated": 14876,
+    "coediting.edits_lost": 0,
+    "coediting.edit_line_missing": 0,
+    "coediting.achieved_edits_per_second": 124.5,
+    "coediting.skipped_starts": 0,
+    "coediting.propagation.p50_ms": 1.97,
+    "coediting.propagation.p95_ms": 6.8,
+    "coediting.propagation.p99_ms": 10.87,
+    "coediting.propagation.max_ms": 79.86,
+    "coediting.socket_closes": 0,
+    "coediting.diverged_clients": 0,
+    "coediting.stored_differs": 0,
+    "driver.loop_lag.p95_ms": 2.84,
+    "driver.loop_lag.max_ms": 31.67,
+    "coediting.propagation_server.p95_ms": 9.5,
+    "coediting.apply_server.p95_ms": 4.751,
+    "coediting.persist_server.p95_ms": 9.06,
+    "coediting.rejected_server": null,
+    "coediting.persist_failures_server": null,
+    "coediting.connections_server_max": 136,
+    "api.cpu_cores_max": 0.1133,
+    "api.memory_max_bytes": 252092416
+  },
+  "notCollected": {
+    "coediting.rejected_server": "no series in local Prometheus (otel profile) through http://127.0.0.1:3300 for the run window (sum(increase(specs_collab_rejected_total{job=\"nexgile-platform-api\"}[134s])))",
+    "coediting.persist_failures_server": "no series in local Prometheus (otel profile) through http://127.0.0.1:3300 for the run window (sum(increase(specs_collab_persist_failures_total{job=\"nexgile-platform-api\"}[134s])))"
+  },
+  "notes": []
+}

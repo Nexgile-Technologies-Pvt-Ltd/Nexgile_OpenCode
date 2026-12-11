@@ -175,6 +175,19 @@ describe('ConsoleGuard', () => {
     expect(three.problems()).toEqual([])
   })
 
+  it('allows Chromium\'s note about a request a network change cut off, not the module import it broke or another network error', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', 'Failed to load resource: net::ERR_NETWORK_CHANGED', 'http://localhost:5180/settings/format.ts'))
+    p.emit('console', message('error', 'Failed to load resource: net::ERR_NETWORK_CHANGED', 'http://localhost:5180/api/v1/me'))
+    expect(guard.problems()).toEqual([])
+    // the page that broke from it still fails, and so do the other network errors (a test going offline allows those)
+    p.emit('pageerror', new TypeError('Failed to fetch dynamically imported module: http://localhost:5180/src/settings/SettingsPage.tsx'))
+    p.emit('console', message('error', 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'http://localhost:5180/api/v1/me'))
+    p.emit('console', message('error', 'Failed to load resource: net::ERR_CONNECTION_REFUSED', 'http://localhost:5180/api/v1/me'))
+    expect(guard.problems()).toHaveLength(3)
+  })
+
   it('OFFLINE_ERRORS covers Chromium\'s and WebKit\'s notes for a request made offline, not other failures', () => {
     const offline = ['Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_NETWORK_CHANGED', 'Failed to load resource: WebKit encountered an internal error']
     expect(offline.every(text => OFFLINE_ERRORS.test(text))).toBe(true)

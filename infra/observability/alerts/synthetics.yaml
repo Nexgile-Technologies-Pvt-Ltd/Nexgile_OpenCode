@@ -7,6 +7,10 @@
 # nexgile-workspace), `instance` its target, `probe` the location. A failed run is a sample of 0, so the failures of a
 # window are its samples less their sum.
 #
+# The certificate checks (nexgile-tls-app, nexgile-tls-frames: Synthetic Monitoring HTTP checks every 5 minutes, see
+# synthetics/checks.ts `tlsChecks`) also write probe_ssl_earliest_cert_expiry{job, instance, probe}: when the first
+# certificate of the chain they were served expires, as Unix time. Step 4's "TLS certificate" row is the `Tls*` rules.
+#
 # The "Web app availability" SLO (docs/cloud/slo.md, beta 99.9% over 30 days: the error budget is 0.001) counts what
 # most locations see: in each window, each location's share of failed runs, and of those the middle one (the median;
 # with two locations, their mean). One location's own network never spends the budget, as it never pages. Burn rates
@@ -24,12 +28,14 @@ groups:
       # median, as above). OPS-10's launch gate averages it over its window (scripts/launch/checks/live.ts).
       - record: nexgile_synthetic_web_up
         expr: quantile(0.5, probe_success{job="nexgile-web"})
-      # Step 4: "3 failures in 5 min from 2 locations". One location alone (its own network) never pages.
+      # Step 4: "3 failures in 5 min from 2 locations". One location alone (its own network) never pages. The status
+      # page updater (nexgile-statuspage, production only) is not a customer check: StatusPageUpdaterFailing below. Nor
+      # are the certificate checks: a certificate they cannot read is TlsCertificateUnknown.
       - alert: SyntheticCheckFailing
         expr: |
-          sum by (job, instance) (nexgile:synthetic_failures:5m) >= 3
+          sum by (job, instance) (nexgile:synthetic_failures:5m{job!~"nexgile-statuspage|nexgile-tls-.+"}) >= 3
           and on (job, instance)
-          count by (job, instance) (nexgile:synthetic_failures:5m > 0) >= 2
+          count by (job, instance) (nexgile:synthetic_failures:5m{job!~"nexgile-statuspage|nexgile-tls-.+"} > 0) >= 2
         labels: { severity: page, owner: OPS-04, service: synthetics }
         annotations:
           title: Synthetic check failing
@@ -51,6 +57,72 @@ groups:
           summary: A synthetic check has reported no run from any location for 30 minutes.
           description: '{{ $labels.job }} has no result in the metrics store.'
           runbook_url: docs/runbooks/synthetic-check-failing.md#no-results
+      # The status page updater (statuspage/updater.js) runs every 60 s from each location; most of its runs failing
+      # for 10 minutes means components no longer follow the alerts (people still update the page by hand).
+      - alert: StatusPageUpdaterFailing
+        expr: sum(nexgile:synthetic_failures:5m{job="nexgile-statuspage"}) >= 8
+        for: 10m
+        labels: { severity: ticket, owner: OPS-04, service: synthetics }
+        annotations:
+          title: Status page updater failing
+          summary: Most runs of the status page updater have failed for 10 minutes, so components no longer turn degraded by themselves.
+          description: '{{ $value }} of its runs failed in the last 5 minutes.'
+          runbook_url: docs/runbooks/status-page.md
+      # Production alone runs the updater, so "no result" means "none in 15 minutes after some in the last 3 days":
+      # staging, which never had one, stays quiet.
+      - alert: StatusPageUpdaterSilent
+        expr: |
+          count(last_over_time(probe_success{job="nexgile-statuspage"}[3d]))
+          unless count(last_over_time(probe_success{job="nexgile-statuspage"}[15m]))
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, service: synthetics }
+        annotations:
+          title: Status page updater silent
+          summary: The status page updater has reported no run from any location for 30 minutes, so components no longer turn degraded by themselves.
+          description: 'nexgile-statuspage ran in the last 3 days and has no result since.'
+          runbook_url: docs/runbooks/status-page.md
+
+  # Step 4's "TLS certificate" row: under 21 days a ticket, under 7 days a page. Each location's last reading of the
+  # day, the soonest of them: a renewed certificate counts from its first reading, and one no location can read any
+  # more (it expired, or the handshake fails) keeps the last date it had for a day, so the page does not go quiet.
+  - name: tls-certificates
+    rules:
+      - alert: TlsCertificateExpiring
+        expr: |
+          min by (job, instance) (last_over_time(probe_ssl_earliest_cert_expiry{job=~"nexgile-tls-.+"}[1d])) - time()
+            < 21 * 86400
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, service: synthetics }
+        annotations:
+          title: TLS certificate
+          summary: A certificate people's browsers are served expires in under 21 days.
+          description: '{{ $labels.instance }}: its certificate expires in {{ $value | humanizeDuration }}.'
+          runbook_url: docs/runbooks/tls-certificate.md
+      - alert: TlsCertificateExpiringSoon
+        expr: |
+          min by (job, instance) (last_over_time(probe_ssl_earliest_cert_expiry{job=~"nexgile-tls-.+"}[1d])) - time()
+            < 7 * 86400
+        for: 15m
+        labels: { severity: page, owner: OPS-04, service: synthetics }
+        annotations:
+          title: TLS certificate
+          summary: A certificate people's browsers are served expires in under 7 days.
+          description: '{{ $labels.instance }}: its certificate expires in {{ $value | humanizeDuration }}.'
+          runbook_url: docs/runbooks/tls-certificate.md
+      # A certificate check that has read no certificate for an hour (deleted, its probes offline, the site down, or the
+      # handshake failing) would leave the two rules above without a date. One line per check of `tlsChecks` (a test
+      # keeps them equal).
+      - alert: TlsCertificateUnknown
+        expr: |
+          absent_over_time(probe_ssl_earliest_cert_expiry{job="nexgile-tls-app"}[1h])
+          or absent_over_time(probe_ssl_earliest_cert_expiry{job="nexgile-tls-frames"}[1h])
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, service: synthetics }
+        annotations:
+          title: TLS certificate unknown
+          summary: A certificate check has read no certificate from any location for 75 minutes.
+          description: '{{ $labels.job }} has no certificate date in the metrics store.'
+          runbook_url: docs/runbooks/tls-certificate.md
 
   - name: slo-web-sli
     interval: 30s

@@ -415,9 +415,9 @@ test.describe('the task kill switch', () => {
 
   const toastOf = (page: Page, key: string) => page.locator('[data-sonner-toast]').filter({ hasText: en(key) })
 
-  test('project chat: with cloud.tasks.start off, the toast within 30 s, the text and the connection kept; back on, it sends', async ({ page, org, fakeGithub, fakeModel }) => {
+  test('project chat: with cloud.tasks.start off, the toast within 30 s, the text and the connection kept; back on, it sends', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
     const sockets = recordRunnerSockets(page)
-    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard })
     const app = sockets.at(-1)!
     expect(app.closed).toBe(false)
     const probe = gateProbe(page, { orgId: org.id, workspaceId: workspace.id }, 'threads:sendMessage', ['no-such-workspace', 'none', ''])
@@ -453,9 +453,9 @@ test.describe('the task kill switch', () => {
     expect(app.closed).toBe(false)
   })
 
-  test('a chat of the project: the toast, the text back in the composer and no error turn; back on, it sends', async ({ page, org, fakeGithub, fakeModel }) => {
+  test('a chat of the project: the toast, the text back in the composer and no error turn; back on, it sends', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
     const sockets = recordRunnerSockets(page)
-    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard })
     // The chat exists before the switch goes off (making one is gated too: sessions:create)
     await page.getByTestId('project-threads-button').click()
     await page.getByTestId('threads-panel-new-chat').click()

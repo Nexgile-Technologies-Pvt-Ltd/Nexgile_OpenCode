@@ -41,7 +41,8 @@ import { ACTIVITY_POLL_MS, ActivityTracker, PERSON_ACTIVE_MS } from './activity.
 import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
-import { setTestEnabledSignIns } from './providers/signin-policy.ts'
+import { CLOUD_SIGNIN_POLICY, enabledSignIns, setTestEnabledSignIns } from './providers/signin-policy.ts'
+import { withStandIns } from './key-proxy/stand-ins.ts'
 import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
 import { connectionErrorReporter } from './providers/org-ai-connection-errors.ts'
 import type { RunnerLibrarySkills } from './library-skills.ts'
@@ -96,6 +97,9 @@ function fail(line: string, code = EXIT_CONFIG): never {
 const cfg: RunnerConfig = loadRunnerConfigOrExit(process.env)
 // RUN-11: the sign-ins a test build turns on (config.ts accepts them only with NEXGILE_ENV=test)
 setTestEnabledSignIns(cfg.testEnabledSignIns)
+// RUN-23 tests: the runner's own requests to a stood-in provider host (a sign-in's code exchange and refresh) go to its
+// stand-in too (config.ts accepts NEXGILE_TEST_PROVIDER_STANDINS only with NEXGILE_ENV=test)
+if (cfg.testProviderStandIns.size > 0) globalThis.fetch = withStandIns(globalThis.fetch, cfg.testProviderStandIns)
 if (cfg.mode === 'platform' && process.getuid?.() === 0) fail('the runner must not run as root')
 
 const version = process.env.NEXGILE_VERSION || readVersion()
@@ -609,16 +613,56 @@ registerReadinessCheck('credentials', () => credentials.ready())
 // NEXGILE_KEY_PROXY=1 in development.
 let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null
 if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
-  const [{ startRunnerKeyProxy }, { getPiProviderBaseUrls }] = await Promise.all([
+  const [{ startRunnerKeyProxy }, { getPiProviderBaseUrls }, { createSignInSources }, { getValidClaudeOAuthToken, refreshChatGptTokens, refreshGitHubCopilotToken }] = await Promise.all([
     import('./key-proxy/start.ts'),
     import('@nexgile/shared/config'),
+    import('./key-proxy/sign-ins.ts'),
+    import('@nexgile/shared/auth'),
   ])
+  /** A ChatGPT or Copilot sign-in as the credential store keeps it. */
+  const savedSignIn = async (slug: string) => {
+    const saved = await getCredentialManager().getLlmOAuth(slug)
+    return saved?.accessToken ? {
+      accessToken: saved.accessToken,
+      ...(saved.idToken ? { idToken: saved.idToken } : {}),
+      ...(saved.refreshToken ? { refreshToken: saved.refreshToken } : {}),
+      ...(saved.expiresAt ? { expiresAt: saved.expiresAt } : {}),
+    } : null
+  }
   try {
     keyProxy = await startRunnerKeyProxy({
       connection: getLlmConnection,
       loadKey: slug => getCredentialManager().getLlmApiKey(slug),
+      loadAwsCredentials: slug => getCredentialManager().getLlmIamCredentials(slug),
+      loadServiceAccount: async slug => (await getCredentialManager().getLlmServiceAccount(slug))?.serviceAccountJson ?? null,
       piBaseUrls: getPiProviderBaseUrls,
+      // RUN-23: a sign-in the policy offers (the kill switch stops new sign-ins, not connections that hold one), kept
+      // and refreshed here with the desktop's refresh
+      signIns: {
+        offered: kind => enabledSignIns(CLOUD_SIGNIN_POLICY, false).has(kind),
+        source: createSignInSources({
+          claude: {
+            saved: async slug => (await getCredentialManager().getLlmOAuth(slug))?.accessToken ?? null,
+            current: (slug, refused) => getValidClaudeOAuthToken(slug, undefined, undefined, refused ? { refused } : {}),
+          },
+          chatgpt: {
+            saved: savedSignIn,
+            refresh: refreshToken => refreshChatGptTokens(refreshToken),
+            save: (slug, signIn) => getCredentialManager().setLlmOAuth(slug, signIn),
+          },
+          // The Copilot token as the access token, the GitHub token as the refresh token (as the sign-in saves them)
+          copilot: {
+            saved: savedSignIn,
+            refresh: async githubToken => {
+              const next = await refreshGitHubCopilotToken(githubToken)
+              return { accessToken: next.access, refreshToken: next.refresh, expiresAt: next.expires }
+            },
+            save: (slug, signIn) => getCredentialManager().setLlmOAuth(slug, signIn),
+          },
+        }),
+      },
       httpHosts: cfg.devEndpointHosts,
+      standIns: cfg.testProviderStandIns,
       onOutcome: outcome => {
         incrementCounter('runner_key_proxy_requests_total', 1, { result: outcome.result })
         if (outcome.result === 'forwarded' || outcome.result === 'forwarded_anonymous') {
@@ -627,7 +671,7 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
         }
         // Never the token, the key, a header, the path or a body: what was refused, and for which session
         const fields = { result: outcome.result, ...(outcome.sessionId ? { sessionId: outcome.sessionId } : {}), ...(outcome.status ? { status: outcome.status } : {}) }
-        logEvent('key_proxy.refused', fields, outcome.result === 'upstream_error' || outcome.result === 'no_key' ? 'warn' : 'error')
+        logEvent('key_proxy.refused', fields, outcome.result === 'upstream_error' || outcome.result === 'no_key' || outcome.result === 'credential_refused' ? 'warn' : 'error')
       },
     })
   } catch (error) {

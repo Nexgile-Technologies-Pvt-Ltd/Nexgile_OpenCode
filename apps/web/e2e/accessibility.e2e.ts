@@ -26,6 +26,7 @@ import type { Locator, Page } from '@playwright/test'
 import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { AccessibilityReport } from './support/axe-report.ts'
 import { deleteOrg, expect, test, type TestOrg } from './support/fixtures.ts'
+import { gotoReady } from './support/load.ts'
 import { devNotify, freshOwner, localStack, NEEDS_LOCAL_STACK, unsubscribeLinks, waitForMail } from './support/notifications.ts'
 import { recordOrg, signedInRequestContext, signInAs, signInNew } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -33,7 +34,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { asOwner, deleteWorkspaces, trustAndOpen } from './support/workspace.ts'
+import { asOwner, createSettledWorkspace, deleteWorkspaces, trustAndOpen } from './support/workspace.ts'
 
 /** The page's heading shows and nothing says it is still loading. */
 async function settled(page: Page): Promise<void> {
@@ -41,11 +42,15 @@ async function settled(page: Page): Promise<void> {
   await expect(page.getByText(en('web.shell.loading'), { exact: true })).toHaveCount(0, { timeout: 30_000 })
 }
 
-/** Goes to a shell page and scans it once it has settled. */
+/**
+ * Goes to a shell page and scans it once it has settled (loaded again if Chromium cut its modules short when a
+ * runner's network came or went, support/load.ts).
+ */
 async function visit(report: AccessibilityReport, page: Page, path: string, screen: string, ready?: Locator): Promise<void> {
-  await page.goto(path)
-  await settled(page)
-  if (ready) await expect(ready.first()).toBeVisible({ timeout: 30_000 })
+  await gotoReady(page, path, async () => {
+    await settled(page)
+    if (ready) await expect(ready.first()).toBeVisible({ timeout: 30_000 })
+  })
   await report.scan(screen)
 }
 
@@ -95,8 +100,7 @@ async function orgOf(email: string, label: string): Promise<TestOrg> {
  * 402 the platform answers).
  */
 async function settingsPageIds(page: Page, orgSlug: string): Promise<string[]> {
-  await page.goto(`/o/${orgSlug}/settings/general`)
-  await settled(page)
+  await gotoReady(page, `/o/${orgSlug}/settings/general`, () => settled(page))
   const fromList = await page.locator('[data-settings-nav]').evaluateAll(items => items.map(item => item.getAttribute('data-settings-nav')!))
   const ids = fromList.length ? fromList : await page.locator('#settings-page-picker option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))
   expect(ids.length).toBeGreaterThan(3)
@@ -161,8 +165,7 @@ test.describe('the shell', () => {
     test.setTimeout(300_000)
     const report = new AccessibilityReport(page)
 
-    await page.goto('/account/profile')
-    await settled(page)
+    await gotoReady(page, '/account/profile', () => settled(page))
     const tabs = await page.locator('[data-account-tab]').evaluateAll(items => items.map(item => item.getAttribute('data-account-tab')!))
     expect(tabs).toEqual(expect.arrayContaining(['profile', 'notifications', 'privacy']))
     for (const tab of tabs) {
@@ -238,15 +241,16 @@ test.describe('organisation settings', () => {
 
     // Secrets: the add dialog with a message, then the replace dialog's question
     await asOwner(org, client => client.call('secrets.org.put', { params: { orgId: org.id, name: 'DEPLOY_TOKEN' }, body: { value: `e2e-secret-${randomBytes(12).toString('hex')}`, kind: 'env' } }))
-    await page.goto(`/o/${org.slug}/settings/secrets`)
     const row = page.locator('[data-settings-table="secrets"] [data-row-key="DEPLOY_TOKEN"]')
-    await expect(row).toBeVisible()
+    await gotoReady(page, `/o/${org.slug}/settings/secrets`, () => expect(row).toBeVisible())
     await page.getByRole('button', { name: en('web.settings.secrets.add'), exact: true }).click()
     const add = page.locator('dialog[data-settings-dialog="add-secret"]')
     await add.getByLabel(en('web.settings.secrets.name'), { exact: true }).fill('1BAD')
     await add.getByLabel(en('web.settings.secrets.value'), { exact: true }).focus()
     await report.scan('Secrets: add, with a message')
+    // One click on Cancel closes it, also at 390 px, where the empty value's message would move Cancel (SecretDialog)
     await add.getByRole('button', { name: en('cloud.common.cancel') }).click()
+    await expect(add).toHaveCount(0)
     await row.getByRole('button', { name: en('web.settings.secrets.replaceOf', { name: 'DEPLOY_TOKEN' }) }).click()
     const replace = page.locator('dialog[data-settings-dialog="replace-secret"]')
     await replace.getByLabel(en('web.settings.secrets.value'), { exact: true }).fill(`e2e-secret-${randomBytes(12).toString('hex')}`)
@@ -259,9 +263,9 @@ test.describe('organisation settings', () => {
 
     // A workspace's Secrets tab (the workspace need not run)
     const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
-    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] } })).workspace)
-    await page.goto(`/o/${org.slug}/settings/workspaces`)
+    const ws = await createSettledWorkspace(org, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
     const wsRow = page.locator(`[data-settings-table="workspaces"] [data-row-key="${ws.id}"]`)
+    await gotoReady(page, `/o/${org.slug}/settings/workspaces`, () => expect(wsRow).toBeVisible())
     await wsRow.getByRole('button', { name: en('web.settings.workspaces.secretsOf', { name: ws.name }) }).click()
     const tab = page.locator('dialog[data-settings-dialog="workspace-access"]')
     await expect(tab.getByRole('tab', { name: en('web.settings.workspaces.secrets') })).toHaveAttribute('aria-selected', 'true')

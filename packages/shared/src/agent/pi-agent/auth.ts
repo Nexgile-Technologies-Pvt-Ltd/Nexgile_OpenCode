@@ -47,6 +47,13 @@ export async function getPiAuth(this: PiAgent): Promise<{
 
     // Qwen Code (PRV-01): the token comes from the Qwen client's OAuth file, refreshed when due.
     if (connection?.credentialsPath && connection.providerPreset === 'qwen-code') {
+      // RUN-23: in the cloud the runner reads and refreshes the file itself and its key proxy sends the token; a
+      // second refresher here would use up the refresh token the runner holds. The empty key only says that a
+      // credential exists: the subprocess gets the proxy's token in its place.
+      if (getAgentKeyBroker()) {
+        this.debug('Qwen Code sign-in held by the runner\'s key proxy');
+        return { provider: piAuthProvider, credential: { type: 'api_key', key: '' } };
+      }
       const { accessToken } = await getQwenCodeAccess(connection.credentialsPath);
       this.debug(`Read Qwen Code token from ${connection.credentialsPath}`);
       return { provider: piAuthProvider, credential: { type: 'api_key', key: accessToken } };
@@ -181,10 +188,14 @@ export async function buildProviderEnv(
 ): Promise<Record<string, string>> {
   const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
   if (!connection?.vertex || connection.vertex.family !== 'gemini' || runtime.piAuthProvider !== 'google-vertex') return {};
-  const serviceAccount = connection.authType === 'service_account_file'
+  // RUN-23: in the cloud the runner keeps the service account key and the agent's requests go through its key proxy,
+  // so no key file is written and none is named
+  const inCloud = !!getAgentKeyBroker();
+  const serviceAccount = connection.authType === 'service_account_file' && !inCloud
     ? await getCredentialManager().getLlmServiceAccount(connection.slug)
     : null;
   const env = buildVertexGeminiEnv(connection.vertex, serviceAccount?.serviceAccountJson);
+  if (inCloud) delete env.GOOGLE_APPLICATION_CREDENTIALS;
   this.debug(`Vertex AI env for ${connection.slug}: project ${env.GOOGLE_CLOUD_PROJECT}, region ${env.GOOGLE_CLOUD_LOCATION}${env.GOOGLE_APPLICATION_CREDENTIALS ? ', key file' : ', application default credentials'}`);
   return env;
 }
@@ -195,7 +206,7 @@ export async function buildProviderEnv(
  */
 export async function refreshAndPushTokens(this: PiAgent): Promise<void> {
   if (this.config.authType !== 'oauth') return;
-  // RUN-20: the cloud's key proxy refuses sign-ins, so no token ever goes to a subprocess there
+  // RUN-20/RUN-23: in the cloud the runner refreshes a sign-in for its key proxy, and no token goes to a subprocess
   if (getAgentKeyBroker()) return;
 
   const slug = this.config.connectionSlug || 'pi';

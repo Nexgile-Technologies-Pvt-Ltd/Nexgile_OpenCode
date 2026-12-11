@@ -1,7 +1,9 @@
 /**
  * SPC-11's roadmap speed on the local stack (a fresh organisation, SPC-16's `specsTeam`): a roadmap of 5,000 dated
- * items (step 10's script) at month zoom, scrolled from the top left to the bottom right in 5 s, three times. Printed:
+ * items (step 10's script) at month zoom, scrolled from the top left to the bottom right in 5 s, five times. Printed:
  * each pass's share of frames within one frame (16.7 ms at 60 Hz) of the previous one; the middle pass must reach 95 %.
+ * Five passes, not three: on an idle CI runner one pass swings by about 3 points (94.0, 97.6 and 94.8 % in one run,
+ * 96.6, 95.8 and 96.2 % on its retry), and the middle of five is steadier than the middle of three.
  *
  * In a file of its own because it records no video: the web e2e config keeps a video of every test that fails, and
  * recording one copies and encodes every frame. On a 4-core machine with software compositing that made 2 to 8 % of
@@ -33,11 +35,11 @@ test('roadmap timing: 5,000 dated items at month zoom scrolled for 5 s', async (
   await page.goto(roadmapPath(team, 'RL', '?zoom=month'))
   await expect(page.locator('[data-roadmap-bar]').first()).toBeVisible({ timeout: 30_000 })
   const region = page.locator('[data-roadmap-region]')
-  // one pass from the top left to the bottom right in 5 s (about 1,400 px a second down and 430 across here), three
+  // one pass from the top left to the bottom right in 5 s (about 1,400 px a second down and 430 across here), five
   // times; the share of frames within one frame (16.7 ms at 60 Hz, 17.5 with timer slack) of the previous one
   const timed = await alone(async () => {
     const passes: { frames: number; within: number; kept: number; p95: number; bars: number }[] = []
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 5; pass++) {
       await region.evaluate((el) => el.scrollTo(0, 0))
       // the tiles at the top are all drawn before the pass starts
       await steady(() => page.locator('[data-roadmap-bar]').count(), 300, { what: 'the bars drawn' })
@@ -74,8 +76,8 @@ test('roadmap timing: 5,000 dated items at month zoom scrolled for 5 s', async (
   const passes = timed.value
   const machine = `${cpus().length} × ${cpus()[0]?.model ?? 'unknown'}`
   const shown = passes.map((s) => ({ ...s, within: Math.round(s.within * 1000) / 10, kept: Math.round(s.kept * 1000) / 10, p95: Math.round(s.p95 * 10) / 10 }))
-  const median = [...passes].sort((a, b) => a.within - b.within)[1]!
-  console.log(`[timing] roadmap scroll, 5,000 dated items, month zoom, 3 passes of 5 s, ${browserName}: ${JSON.stringify({ passes: shown, medianWithin: Math.round(median.within * 1000) / 10, machine, waitedMs: timed.waitedMs, othersRunning: timed.othersRunning, busy: timed.busy })}`)
+  const median = [...passes].sort((a, b) => a.within - b.within)[2]!
+  console.log(`[timing] roadmap scroll, 5,000 dated items, month zoom, 5 passes of 5 s, ${browserName}: ${JSON.stringify({ passes: shown, medianWithin: Math.round(median.within * 1000) / 10, machine, waitedMs: timed.waitedMs, othersRunning: timed.othersRunning, busy: timed.busy })}`)
   // only the bars near the view are drawn
   for (const s of passes) expect(s.bars).toBeLessThan(1_000)
   if (browserName !== 'chromium') return

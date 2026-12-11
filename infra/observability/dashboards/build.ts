@@ -9,6 +9,8 @@
  *   local otel profile, staging and production.
  * - Deploy markers: every dashboard shows the Grafana annotations tagged `deploy` on every graph. The deploy job adds one
  *   after the smoke tests (`apply.ts annotate-deploy`, OPS-03's cloud-deploy.yml) with the release and environment.
+ * - Load runs: every dashboard also shows the annotations tagged `load`, which OPS-08's `load:run` adds for each run
+ *   (from its start to its end, with the scenario and environment).
  * - The SLO overview reads the rules' recording rules (`nexgile:*:ratio_rate5m`) and the same expressions as the
  *   latency alerts, with each SLO's beta target from docs/cloud/slo.md (OPS-10 moves them to GA with the alerts).
  * - Panels name only series platform-api, the runner or the collector register; the test checks every expression's
@@ -411,6 +413,14 @@ export function dashboardJson(def: DashboardDef): Record<string, unknown> {
           iconColor: 'purple',
           name: 'Deploys',
           target: { type: 'tags', tags: ['deploy'], limit: 100, matchAny: false },
+        },
+        {
+          // OPS-08: each load run, start to end (infra/load/driver/store.ts annotateRun), so its graphs explain themselves
+          datasource: { type: 'grafana', uid: '-- Grafana --' },
+          enable: true,
+          iconColor: 'orange',
+          name: 'Load tests',
+          target: { type: 'tags', tags: ['load'], limit: 100, matchAny: false },
         },
       ],
     },
