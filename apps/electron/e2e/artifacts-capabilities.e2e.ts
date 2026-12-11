@@ -173,8 +173,11 @@ test('ART-45: a checklist asks once on its first save, saves v2 as the person, a
   await expect(frame(window).locator('#passport')).toBeChecked()
   await expect(frame(window).locator('#charger')).not.toBeChecked()
 
-  // The next save is not asked
-  await frame(window).locator('#charger').check()
+  // The next save is not asked. As below, a frame drawn again just after opening can drop the tick (windows-latest,
+  // Tests run 48772606866: "Clicking the checkbox did not change its state"), so tick again in the frame that stays
+  await expect(async () => {
+    await frame(window).locator('#charger').check({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v3 of 3', { timeout: 20_000 })
   await expect(question(window)).toHaveCount(0)
   expect(await versionText(window, ws, id, 3)).toMatch(/id="charger" checked=""/)
