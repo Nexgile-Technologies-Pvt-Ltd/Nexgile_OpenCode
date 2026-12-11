@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { STATUS_COMPONENTS } from '../../../scripts/launch/gate.ts'
 import { deployableRuleFiles } from '../rules.ts'
-import { bundleUpdater, checkSettings, STATUSPAGE_DIR, UPDATER_JOB, updaterCheck, type UpdaterSettings } from '../statuspage/bundle.ts'
+import { bundleUpdater, checkSettings, STATUSPAGE_DIR, UPDATER_JOB, updaterCheck, withoutModuleMarkers, type UpdaterSettings } from '../statuspage/bundle.ts'
 import { COMPONENTS } from '../statuspage/components.js'
 import { FakeStatuspage } from '../statuspage/fake.ts'
 import { runUpdater } from '../statuspage/local.ts'
@@ -209,6 +209,13 @@ describe('the incident templates', () => {
 const SETTINGS: UpdaterSettings = { api: 'https://api.statuspage.io/v1', pageId: 'kctbh9vrtdwd', alertsUrl: 'https://alertmanager-prod-gb-south-1.grafana.net/alertmanager/api/v2/alerts', alertsUser: '1234567' }
 
 describe('the bundle', () => {
+  test("Bun's module markers go, from any folder (spaces, another drive); the code's own comments stay", () => {
+    const code = 'var a = 1;\n// see plan.js\n'
+    for (const marker of ['plan.js', 'infra/observability/statuspage/plan.js', '../home/user/a folder with spaces/repo/infra/observability/statuspage/plan.js', '../../D:/a b/Nexgile_OpenCode/infra/observability/statuspage/components.js']) {
+      expect(withoutModuleMarkers(`// ${marker}\n${code}`)).toBe(code)
+    }
+  })
+
   test('the same settings give the same bytes from any working directory; only the settings are written in', async () => {
     const here = process.cwd()
     const a = await bundleUpdater(SETTINGS)
