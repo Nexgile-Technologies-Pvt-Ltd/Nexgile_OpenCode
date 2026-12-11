@@ -11,7 +11,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setLogWriters } from '../../log.ts'
-import { GITCONFIG_MARKER, renderGitConfig, writeRunnerGitConfig } from '../gitconfig.ts'
+import { credentialHelperValue, GITCONFIG_MARKER, renderGitConfig, writeRunnerGitConfig } from '../gitconfig.ts'
+import { runnerGitTransportArgs } from '../checkouts.ts'
 import { readGitHubHost } from '../host.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'bootstrap-ws-'))
@@ -182,6 +183,30 @@ describe('~/.gitconfig', () => {
     } finally {
       restore()
     }
+  })
+
+  test('Git runs the helper from a folder whose path has a space and a quote, through the file and the command line (DSK-06 step 6)', () => {
+    const helpers = join(dir, "git helpers' folder")
+    mkdirSync(helpers)
+    // A stand-in for git-credential-nexgile that answers any host
+    writeFileSync(join(helpers, 'git-credential-nexgile'), '#!/bin/sh\n[ "$1" = get ] && printf "username=x-access-token\\npassword=from-the-helper\\n"\n', { mode: 0o755 })
+    const home = join(dir, 'home-spaced')
+    mkdirSync(home)
+    const restore = setLogWriters({ info: () => {}, warn: () => {} })
+    try {
+      expect(writeRunnerGitConfig({ homeDir: home, host: fakeHost, helpersDir: helpers, allowHttp: true })).toBe('written')
+    } finally {
+      restore()
+    }
+    const fill = (args: string[], env: Record<string, string>) => execFileSync('git', [...args, 'credential', 'fill'], {
+      input: 'protocol=https\nhost=example.com\npath=acme/app.git\n\n',
+      env: { PATH: process.env.PATH ?? '', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env },
+      encoding: 'utf8',
+    })
+    expect(fill([], { HOME: home })).toContain('password=from-the-helper')
+    expect(fill(runnerGitTransportArgs({ helpersDir: helpers, allowHttp: false }), { HOME: join(dir, 'no-home') })).toContain('password=from-the-helper')
+    // A plain path stays as it was written before
+    expect(credentialHelperValue('/opt/nexgile/bin')).toBe('/opt/nexgile/bin/git-credential-nexgile')
   })
 
   test("the image's /etc/gitconfig names no host and has the same transport rules", () => {

@@ -6,7 +6,7 @@
  * back; every header control is named and reachable; axe passes in the artifact's light and dark.
  */
 
-import type { Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { formatViolations, scanAccessibility } from './support/axe'
@@ -186,6 +186,22 @@ test('ART-16: rename persists; delete confirms and leaves the deleted state with
   expect(pageErrors).toEqual([])
 })
 
+/**
+ * On macOS the window's fullscreen changes animate, and isFullScreen() turns true as the animation into fullscreen
+ * starts. A change asked for before an animation ends got lost on the runner: entering again while leaving left the
+ * page out of fullscreen (run 48704482588), and leaving while entering left document.fullscreenElement set for good
+ * (run 48791788024, both attempts). Arms a flag for the window's next `event`; the returned wait polls for it.
+ */
+async function nextWindowEvent(app: ElectronApplication, event: 'enter-full-screen' | 'leave-full-screen'): Promise<() => Promise<void>> {
+  type Flags = typeof globalThis & { windowEvents?: Record<string, boolean> }
+  await app.evaluate(({ BrowserWindow }, event) => {
+    const flags = ((globalThis as Flags).windowEvents ??= {})
+    flags[event] = false
+    BrowserWindow.getAllWindows()[0]!.once(event as 'enter-full-screen', () => { flags[event] = true })
+  }, event)
+  return () => expect.poll(() => app.evaluate((_, event) => (globalThis as Flags).windowEvents?.[event], event)).toBe(true)
+}
+
 test('artifact fullscreen hides native window controls and restores the window on exit', async ({ launch }, testInfo) => {
   const { app, window, pageErrors } = await launch()
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
@@ -213,6 +229,7 @@ test('artifact fullscreen hides native window controls and restores the window o
     const toggle = window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })
     if (await toggle.isVisible()) await toggle.click()
     const previousBounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())
+    const entered = keepsFrame ? await nextWindowEvent(app, 'enter-full-screen') : undefined
     await window.getByRole('button', { name: 'Full screen', exact: true }).click()
     const fullscreen = window.getByTestId('artifact-fullscreen')
     await expect(fullscreen).toBeVisible()
@@ -220,6 +237,7 @@ test('artifact fullscreen hides native window controls and restores the window o
     const exit = fullscreen.getByRole('button', { name: 'Exit full screen', exact: true })
     await expect(exit).toBeVisible()
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(true)
+    await entered?.()
     await expect.poll(() => window.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
     const coverage = await fullscreen.evaluate(el => {
       const box = el.getBoundingClientRect()
@@ -255,21 +273,13 @@ test('artifact fullscreen hides native window controls and restores the window o
     await expect(fullscreen).toHaveCSS('background-color', theme === 'dark' ? 'rgb(251, 252, 251)' : 'rgb(18, 23, 22)')
     await expect(fullscreen.locator('[data-artifact-doc]')).toHaveCSS('background-color', theme === 'dark' ? 'rgb(251, 252, 251)' : 'rgb(18, 23, 22)')
     await expect(fullscreen.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })).toBeVisible()
-    // macOS animates leaving fullscreen. Asked to enter again before that ends, the page left fullscreen at once (the
-    // light round on the runner, run 48704482588, both attempts): the next round waits for 'leave-full-screen', which
-    // comes when the animation is over
-    if (keepsFrame) {
-      await app.evaluate(({ BrowserWindow }) => {
-        const flag = globalThis as typeof globalThis & { leftFullScreen?: boolean }
-        flag.leftFullScreen = false
-        BrowserWindow.getAllWindows()[0]!.once('leave-full-screen', () => { flag.leftFullScreen = true })
-      })
-    }
+    // The next round waits for 'leave-full-screen', which comes when macOS's exit animation is over (nextWindowEvent)
+    const left = keepsFrame ? await nextWindowEvent(app, 'leave-full-screen') : undefined
     if (theme === 'dark') await exit.click()
     else await window.keyboard.press('Escape')
     await expect(fullscreen).toHaveCount(0)
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(false)
-    if (keepsFrame) await expect.poll(() => app.evaluate(() => (globalThis as typeof globalThis & { leftFullScreen?: boolean }).leftFullScreen)).toBe(true)
+    await left?.()
     // The window comes back at its size. On the macOS runner the window is larger than the 1024 x 768 screen (launchApp),
     // and macOS places such a window again at the screen's bottom right corner on the way back from fullscreen
     // ({x: -376, y: -132} for {x: 0, y: -33}, DSK-12): there the position is macOS's; a frame that fits keeps its place
@@ -287,15 +297,12 @@ test('artifact fullscreen hides native window controls and restores the window o
     await expect(window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })).toBeVisible()
     await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
   }
+  const enteredLast = keepsFrame ? await nextWindowEvent(app, 'enter-full-screen') : undefined
   await window.getByRole('button', { name: 'Full screen', exact: true }).click()
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(true)
-  if (keepsFrame) {
-    await app.evaluate(({ BrowserWindow }) => {
-      const flag = globalThis as typeof globalThis & { leftFullScreen?: boolean }
-      flag.leftFullScreen = false
-      BrowserWindow.getAllWindows()[0]!.once('leave-full-screen', () => { flag.leftFullScreen = true })
-    })
-  }
+  // Leaving by moving to another page before macOS's animation into fullscreen had ended left the page in fullscreen
+  await enteredLast?.()
+  const leftLast = keepsFrame ? await nextWindowEvent(app, 'leave-full-screen') : undefined
   await window.evaluate(() => {
     globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: 'allSessions' }, bubbles: true }))
   })
@@ -304,7 +311,7 @@ test('artifact fullscreen hides native window controls and restores the window o
   // As in the rounds above, macOS's exit animation has to end first: until then the page is still in fullscreen, and
   // Full screen shows the viewer's overlay without asking the page again (no "Fullscreen unavailable": macOS runner,
   // Tests run 48772606866, both attempts)
-  if (keepsFrame) await expect.poll(() => app.evaluate(() => (globalThis as typeof globalThis & { leftFullScreen?: boolean }).leftFullScreen)).toBe(true)
+  await leftLast?.()
   await expect.poll(() => window.evaluate(() => document.fullscreenElement === null)).toBe(true)
   await openArtifact(window, id)
   await expect(window.getByTestId('artifact-name')).toHaveText('Fullscreen test plan')

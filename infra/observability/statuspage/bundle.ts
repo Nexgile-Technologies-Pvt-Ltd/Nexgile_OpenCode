@@ -50,9 +50,17 @@ export async function bundleUpdater(settings: UpdaterSettings, options: { local?
     define: { __NEXGILE_STATUSPAGE__: JSON.stringify({ api: settings.api, pageId: settings.pageId, alertsUrl: settings.alertsUrl, alertsUser: settings.alertsUser }) },
   })
   if (!result.success || result.outputs.length !== 1) throw new Error(`bundling updater.js failed: ${result.logs.map((l) => l.message).join('; ')}`)
-  // Bun marks where each module starts with its path from the working directory: left out, so the bytes do not
-  // depend on where apply.ts runs. On Windows, from another drive, that path names the drive (`../../D:/a/…`)
-  return (await result.outputs[0]!.text()).replace(/^\/\/ (?:\.\.\/)*(?:[A-Za-z]:\/)?[\w./-]+\.js\n/gm, '')
+  return withoutModuleMarkers(await result.outputs[0]!.text())
+}
+
+/**
+ * Bun marks where each module starts with its path from the working directory: left out, so the bytes do not depend
+ * on where apply.ts runs. On Windows, from another drive, that path names the drive (`../../D:/a/…`), and the folders
+ * on the way may have spaces in their names (`C:/Users/First Last/…`, DSK-06 step 6). A comment of the code itself
+ * that names a file without a folder (`// see plan.js`) stays.
+ */
+export function withoutModuleMarkers(text: string): string {
+  return text.replace(/^\/\/ (?:[^\n]*\/)?[\w.-]+\.js\n/gm, '')
 }
 
 /** The job of the updater's check (not a customer check: its failures open a ticket, StatusPageUpdaterFailing). */

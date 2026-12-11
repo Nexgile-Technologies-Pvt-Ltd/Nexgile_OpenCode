@@ -57,6 +57,7 @@ describe('real listeners', () => {
     expect((await json(ready)).status).toBe('ready')
   })
 
+  // Makes a certificate and starts the server: 5.1 s once on the Windows runner (main's Tests run 48791720588)
   test('with PLATFORM_INTERNAL_TLS_CERT and _KEY the internal listener serves HTTPS only (PLT-15 step 9)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'platform-api-tls-'))
     try {
@@ -88,7 +89,7 @@ describe('real listeners', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }, 30_000)
 
   test('the internal listener serves Prometheus text with http_requests_total; the public one has no /metrics', async () => {
     const s = serve()

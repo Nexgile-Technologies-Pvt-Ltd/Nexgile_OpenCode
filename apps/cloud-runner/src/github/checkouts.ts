@@ -34,6 +34,7 @@ import { isInside } from '../config.ts'
 import { logEvent, redact } from '../log.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { NOT_CONNECTED_MESSAGE } from './credential-socket.ts'
+import { credentialHelperValue } from './gitconfig.ts'
 import { GitHubAccessError, type GitHubAccess } from './token-broker.ts'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 import { devGitLabCaArgs, type DevGitLabCa } from '../gitlab/dev-ca.ts'
@@ -209,7 +210,7 @@ export function lastLine(stderr: string): string {
  * the fake GitHub in development and test). The code index's commands use them too (SAG-07).
  */
 export function runnerGitTransportArgs(opts: { helpersDir: string; allowHttp: boolean; devGitLabCa?: DevGitLabCa | null }): string[] {
-  const helper = join(opts.helpersDir, 'git-credential-nexgile')
+  const helper = credentialHelperValue(opts.helpersDir)
   return [
     '-c', 'credential.helper=', '-c', `credential.helper=${helper}`, '-c', 'credential.useHttpPath=true',
     '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',

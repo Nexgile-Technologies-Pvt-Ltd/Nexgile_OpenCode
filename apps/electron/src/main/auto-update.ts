@@ -57,6 +57,8 @@ import '@nexgile/shared/managed-settings'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
 import { reportUpdateError, reportUpdateVerifyFailure, updateErrorStage, type UpdateErrorReporter } from './update-error-report'
 import { verifyDownloadedUpdate, type VerifyResult } from './update-verify'
+import { verifyUpdatePublisher } from './update-publisher'
+import type { NsisUpdater } from 'electron-updater'
 import { RPC_CHANNELS, type UpdateInfo } from '@nexgile/app-ui/shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
 
@@ -437,6 +439,18 @@ autoUpdater.logger = {
   warn: (msg: unknown) => mainLog.warn('[electron-updater]', msg),
   error: (msg: unknown) => mainLog.error('[electron-updater]', msg),
   debug: (msg: unknown) => mainLog.info('[electron-updater:debug]', msg),
+}
+
+// Windows: the publisher of a downloaded installer is checked by update-publisher.ts, which refuses the update when it
+// cannot check, instead of electron-updater's check, which accepts it unchecked when PowerShell is slow (DSK-05).
+if (IS_WINDOWS && 'verifyUpdateCodeSignature' in autoUpdater) {
+  ;(autoUpdater as NsisUpdater).verifyUpdateCodeSignature = (publisherNames, file) =>
+    verifyUpdatePublisher(publisherNames, file, {
+      logger: {
+        info: (msg) => mainLog.info('[auto-update]', msg),
+        warn: (msg) => mainLog.warn('[auto-update]', msg),
+      },
+    })
 }
 
 // ─── Event handlers ───────────────────────────────────────────────────────────

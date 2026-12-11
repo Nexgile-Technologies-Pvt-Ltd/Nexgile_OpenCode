@@ -97,6 +97,11 @@ test('ART-11: create, update, read, list and open an artifact through scripted t
   // Update with an old/new pair
   await sendPrompt(window, 'Make the intro shorter SHORTER')
   await expect.poll(() => versionsOnDisk(ws, made.id), { timeout: 30_000 }).toEqual([1, 2])
+  // The store writes the version's folder before the artifact's config names it current (updateArtifact), so the
+  // folder can be there while the config still says 1 (Windows, run 48791788024): wait for the config too.
+  await expect.poll(() => {
+    try { return readVersionFromDisk(ws, made.id).meta.n } catch { return undefined }
+  }, { timeout: 30_000 }).toBe(2)
   const v2 = readVersionFromDisk(ws, made.id)
   expect(v2.meta).toMatchObject({ n: 2, author: 'agent', changeNote: 'Shorter intro' })
   expect(v2.content).toContain(SHORT_INTRO)
