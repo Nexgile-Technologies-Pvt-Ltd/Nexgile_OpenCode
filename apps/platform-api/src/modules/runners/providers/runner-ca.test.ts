@@ -4,7 +4,7 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { createPrivateKey, generateKeyPairSync, X509Certificate } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bitString, boolean, children, DerError, encodeLength, integer, namedBits, oid, pemBlocks, readOid, readTlv, sequence, setOf, time } from './der.ts'
@@ -316,6 +316,18 @@ describe('refusals', () => {
 })
 
 describe('RunnerCaIssuer', () => {
+  /**
+   * Writes `text` over `path` and moves its modified time on, as a rotation minutes apart would. The issuer sees a
+   * change by the files' inode, size and modified time; Windows can give writes a few milliseconds apart the same
+   * modified time, and a new key is the size of the old one (windows-latest, Tests run 48744192530).
+   */
+  let modified = Date.now()
+  const rewrite = (path: string, text: string) => {
+    writeFileSync(path, text)
+    const at = new Date((modified += 60_000))
+    utimesSync(path, at, at)
+  }
+
   test('issues from the files, reads them again after a rotation, and fails closed on a broken pair', async () => {
     const first = createRunnerCa({ commonName: 'First CA' })
     const certFile = file(first.certPem)
@@ -327,8 +339,8 @@ describe('RunnerCaIssuer', () => {
 
     // Rotation: the file holds the new and the old certificate, the key is the new one.
     const second = createRunnerCa({ commonName: 'Second CA' })
-    writeFileSync(certFile, second.certPem + first.certPem)
-    writeFileSync(keyFile, second.keyPem)
+    rewrite(certFile, second.certPem + first.certPem)
+    rewrite(keyFile, second.keyPem)
     // The expiry gauge reads the files as they are now, before any issue.
     expect(issuer.expiresAt?.getTime()).toBe(new Date(new X509Certificate(second.certPem).validTo).getTime())
     const b = await issuer.issue({ runnerInstanceId: 'x', dnsName: DNS, validHours: 24 }, call)
@@ -337,13 +349,13 @@ describe('RunnerCaIssuer', () => {
 
     // A half-written rotation (new certificate, old key): refused, and the previous pair is not used either.
     const third = createRunnerCa({ commonName: 'Third CA' })
-    writeFileSync(certFile, third.certPem)
+    rewrite(certFile, third.certPem)
     const err = await issuer.issue({ runnerInstanceId: 'x', dnsName: DNS, validHours: 24 }, call).catch((e) => e)
     expect(err).toBeInstanceOf(RunnerHostError)
     expect(err.code).toBe('invalid')
     expect(err.message).toContain('do not match')
     expect(issuer.expiresAt).toBeNull()
-    writeFileSync(keyFile, third.keyPem)
+    rewrite(keyFile, third.keyPem)
     const c = await issuer.issue({ runnerInstanceId: 'x', dnsName: DNS, validHours: 24 }, call)
     expect(new X509Certificate(c.certPem).verify(new X509Certificate(third.certPem).publicKey)).toBe(true)
   })
