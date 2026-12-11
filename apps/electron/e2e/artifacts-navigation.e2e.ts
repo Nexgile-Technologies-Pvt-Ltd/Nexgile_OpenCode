@@ -48,6 +48,7 @@ import {
   seedArtifact,
   versionsOnDisk,
   waitForArtifact,
+  waitForRestoredPlace,
 } from './support/artifacts'
 
 /** A long answer, so later turns push an earlier one out of view. */
@@ -215,6 +216,7 @@ test('ART-30: the palette finds artifacts, Ctrl+] opens the latest, pins come fi
   // ── After a restart: the pin and the new key are still there ──
   const second = await launch()
   const win2 = second.window
+  await waitForRestoredPlace(win2)
   // The app reopens where it was (the viewer); go to the gallery once the shell is up
   await expect(async () => {
     await navigateTo(win2, 'artifacts')

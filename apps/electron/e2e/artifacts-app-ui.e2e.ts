@@ -102,6 +102,7 @@ test('ART-69: the overlays work from the keyboard in the app (dialog, popover, t
   const rendered = await renderArtifactPage(app, await showcasePage('studio'), { width: 1280, theme: 'light' })
   const page = rendered.page
   try {
+    await rendered.focus()
     // The whole app, then each overlay open, pass axe at the app's WCAG levels
     expect(await axeProblems(page)).toBe('')
 

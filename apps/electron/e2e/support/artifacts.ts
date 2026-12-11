@@ -426,6 +426,16 @@ export async function modelSaw(llm: FakeLlmServer, marker: string, timeout = 60_
 // ─── Opening ─────────────────────────────────────────────────────────────────
 
 /** Moves the app to a route with its in-window navigation event (lib/navigate.ts). */
+/**
+ * Waits until a window that just opened has put back the place it reopens at. The app does that once the sessions
+ * have loaded, and a page opened before then is replaced by it: on GitHub's macOS runner that is seconds after the
+ * window shows (the gallery opened, then the last chat replaced it: artifacts-policy-managed and
+ * artifacts-navigation, Tests run 48704482588). The restore leaves its mark in `history.state`.
+ */
+export async function waitForRestoredPlace(window: Page): Promise<void> {
+  await expect.poll(() => window.evaluate(() => typeof (history.state as { seq?: unknown } | null)?.seq === 'number'), { timeout: 60_000 }).toBe(true)
+}
+
 export async function navigateTo(window: Page, route: string): Promise<void> {
   await window.evaluate((route) => {
     globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route }, bubbles: true }))
