@@ -191,8 +191,15 @@ test('global Markdown preview: workbench uses the same review and edits the file
   await sendPrompt(window, 'Hello there')
   await expect(transcriptMessage(window, 'Noted.')).toBeVisible({ timeout: 60_000 })
 
-  const [sessionDir] = findSessionDirs(profile.configDir)
-  expect(sessionDir).toBeTruthy()
+  // The chat's own folder: the one whose transcript holds the message. On Windows (run 48791788024) Session info
+  // listed no notes.md after it was written to the newest session folder, so the newest is not always the chat's.
+  let sessionDir: string | undefined
+  await expect.poll(() => {
+    sessionDir = findSessionDirs(profile.configDir).find(dir => {
+      try { return readFileSync(join(dir, 'session.jsonl'), 'utf8').includes('Hello there') } catch { return false }
+    })
+    return sessionDir
+  }, { timeout: 15_000 }).toBeTruthy()
   const specPath = join(sessionDir!, 'notes.md')
   writeFileSync(specPath, SPEC)
 

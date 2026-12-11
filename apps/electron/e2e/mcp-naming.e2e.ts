@@ -13,7 +13,7 @@ import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { setUpFakeModel } from './support/chat'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
-import { openCustomizeEntry } from './support/setup'
+import { closeWithEscape, openCustomizeEntry } from './support/setup'
 
 const SCREENSHOTS = process.env.MCP12_SCREENSHOTS
 
@@ -76,7 +76,9 @@ test('MCP-12: an MCP server is a server on every MCP surface; an API source stay
   await openSource(window, 'Weather API')
   await window.getByRole('button', { name: 'More', exact: true }).last().click()
   await expect(window.getByRole('menuitem', { name: 'Delete Source' })).toBeVisible()
-  await window.keyboard.press('Escape')
+  // One Escape left this menu open on GitHub's macOS runner (runs 48772606866 and 48791788024): the open menu hides
+  // the sidebar from the accessibility tree, so the next step never found the Toolkit button.
+  await closeWithEscape(window, window.getByRole('menu'))
 
   // The MCP server's page: its menu says "Delete server", and deleting it says so
   await openSource(window, 'Notes server')
