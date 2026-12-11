@@ -32,19 +32,24 @@ test.afterEach(async () => {
 const profileRow = (settings: Locator, name: string) =>
   settings.locator('[data-layout="settings-row"]').filter({ hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })
 
-async function openRowMenu(window: Page, settings: Locator, name: string): Promise<void> {
+/**
+ * Opens the profile's More menu and chooses `item` (a submenu's `then` after it). The list draws again after
+ * each save, which can swallow a click on the old row or close the open menu: on GitHub's Windows runner the
+ * menu closed between opening and the click on its item (Tests run 48861475829). So both steps are retried.
+ */
+async function chooseRowMenuItem(window: Page, settings: Locator, name: string, item: string, then?: string): Promise<void> {
   const more = profileRow(settings, name).getByRole('button', { name: 'More' })
-  // The list re-renders after each save, which can swallow a click on the old row: retry until the menu is open.
   await expect(async () => {
-    if (await more.getAttribute('data-state') !== 'open') await more.click()
-    await expect(window.getByRole('menuitem', { name: 'Add Profile' })).toBeVisible({ timeout: 2_000 })
+    if (await more.getAttribute('data-state') !== 'open') await more.click({ timeout: 3_000 })
+    const entry = window.getByRole('menuitem', { name: item })
+    if (!then) return await entry.click({ timeout: 2_000 })
+    await entry.hover({ timeout: 2_000 })
+    await window.getByRole('menuitem', { name: then, exact: true }).click({ timeout: 2_000 })
   }).toPass({ timeout: 30_000 })
 }
 
 async function setReasoningEffort(window: Page, settings: Locator, name: string, level: string): Promise<void> {
-  await openRowMenu(window, settings, name)
-  await window.getByRole('menuitem', { name: 'Model Reasoning Effort' }).hover()
-  await window.getByRole('menuitem', { name: level, exact: true }).click()
+  await chooseRowMenuItem(window, settings, name, 'Model Reasoning Effort', level)
   await expect(profileRow(settings, name)).toContainText(`Reasoning: ${level}`)
 }
 
@@ -78,8 +83,7 @@ test('PRV-03: profiles carry their reasoning effort, can be added and renamed, a
   await setReasoningEffort(window, settings, original.name, 'Low')
 
   // Add Profile: a copy on the same provider that uses the same sign-in
-  await openRowMenu(window, settings, original.name)
-  await window.getByRole('menuitem', { name: 'Add Profile' }).click()
+  await chooseRowMenuItem(window, settings, original.name, 'Add Profile')
   const dialog = window.getByRole('dialog').filter({ hasText: 'New Configuration Profile' })
   await dialog.getByPlaceholder('Enter profile name').fill(original.name)
   await dialog.getByRole('button', { name: /Create Profile/ }).click()
@@ -105,8 +109,7 @@ test('PRV-03: profiles carry their reasoning effort, can be added and renamed, a
   expect(effortsFor('First on the low profile')).toEqual(effortsFor('First on the low profile').map(() => 'low'))
 
   await openSettingsPage(window, 'AI Provider')
-  await openRowMenu(window, settings, 'Deep thinker')
-  await window.getByRole('menuitem', { name: 'Set as default' }).click()
+  await chooseRowMenuItem(window, settings, 'Deep thinker', 'Set as default')
   await closeSettings(window)
   await window.getByRole('button', { name: /^New\b/ }).first().click()
   await sendPrompt(window, 'Second on the deep profile')
@@ -115,11 +118,9 @@ test('PRV-03: profiles carry their reasoning effort, can be added and renamed, a
 
   // Delete: the copy can go (the original keeps its sign-in); the only profile cannot
   await openSettingsPage(window, 'AI Provider')
-  await openRowMenu(window, settings, 'Deep thinker')
-  await window.getByRole('menuitem', { name: 'Delete' }).click()
+  await chooseRowMenuItem(window, settings, 'Deep thinker', 'Delete')
   await expect(profileRow(settings, 'Deep thinker')).toHaveCount(0)
-  await openRowMenu(window, settings, original.name)
-  await window.getByRole('menuitem', { name: 'Delete' }).click()
+  await chooseRowMenuItem(window, settings, original.name, 'Delete')
   await expect(window.getByText('Cannot delete the only profile')).toBeVisible()
   await expect(profileRow(settings, original.name)).toBeVisible()
   expect(JSON.parse(readFileSync(configPath, 'utf-8')).llmConnections).toHaveLength(1)
