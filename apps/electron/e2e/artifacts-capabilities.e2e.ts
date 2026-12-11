@@ -281,8 +281,12 @@ test('ART-45: a file is offered through a Save dialog, Cancel writes nothing, an
   const bare = await seedPage(window, ws, 'Plain packing list', checklist('none'))
   await open(window, bare)
   await expect(frame(window).locator('#passport')).toBeVisible()
-  await frame(window).locator('#passport').check()
-  await expect(frame(window).locator('#status')).toHaveText('no bridge #1')
+  // As above: a frame drawn again just after opening loses the tick (windows-latest, Tests run 48772606866, both
+  // attempts: "Clicking the checkbox did not change its state"), so tick again in the frame that stays
+  await expect(async () => {
+    await frame(window).locator('#passport').check({ timeout: 2_000 })
+    await expect(frame(window).locator('#status')).toHaveText('no bridge #1', { timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
   await expect(question(window)).toHaveCount(0)
 })
 
