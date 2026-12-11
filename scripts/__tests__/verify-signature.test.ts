@@ -303,4 +303,38 @@ describe('the byte the ad hoc check changes', () => {
     writeFileSync(empty, '')
     expect(() => changeOneByte(empty)).toThrow(/empty: no byte to change/)
   })
+
+  it('in a signed Mach-O file is the middle of what the signature hashes, not of the file (its padding is not checked)', () => {
+    // A thin 64-bit Mach-O of 400 bytes whose LC_CODE_SIGNATURE data starts at 100
+    const thin = (): Buffer => {
+      const b = Buffer.alloc(400)
+      b.writeUInt32LE(0xfeedfacf, 0)
+      b.writeUInt32LE(2, 16) // ncmds
+      b.writeUInt32LE(32, 20) // sizeofcmds
+      b.writeUInt32LE(0x19, 32) // LC_SEGMENT_64, skipped
+      b.writeUInt32LE(16, 36)
+      b.writeUInt32LE(0x1d, 48) // LC_CODE_SIGNATURE
+      b.writeUInt32LE(16, 52)
+      b.writeUInt32LE(100, 56) // dataoff
+      b.writeUInt32LE(300, 60) // datasize
+      return b
+    }
+    const exe = join(scratch, 'thin')
+    writeFileSync(exe, thin())
+    expect(changeOneByte(exe)).toBe(50)
+    // A universal file: the first slice, at 4096
+    const fat = Buffer.concat([Buffer.alloc(4096), thin()])
+    fat.writeUInt32BE(0xcafebabe, 0)
+    fat.writeUInt32BE(1, 4)
+    fat.writeUInt32BE(4096, 16)
+    const universal = join(scratch, 'universal')
+    writeFileSync(universal, fat)
+    expect(changeOneByte(universal)).toBe(4096 + 50)
+    // Without a signature: the middle of the file
+    const unsigned = thin()
+    unsigned.writeUInt32LE(0x2, 48) // not LC_CODE_SIGNATURE
+    const plain = join(scratch, 'unsigned')
+    writeFileSync(plain, unsigned)
+    expect(changeOneByte(plain)).toBe(200)
+  })
 })

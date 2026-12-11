@@ -61,6 +61,16 @@ export function shouldOpenDefaultRoute({
 }
 
 /**
+ * Whether the initial restore puts back the panels the window's URL names (where the app was left,
+ * or what a reload shows). Not when the person went somewhere while the sessions were still loading:
+ * on a slow machine that is seconds after the window shows, and the restore took them back to the
+ * chat they had left (the gallery opened, then the last chat replaced it).
+ */
+export function shouldRestoreUrlPanels({ navigatedBeforeRestore }: { navigatedBeforeRestore: boolean }): boolean {
+  return !navigatedBeforeRestore
+}
+
+/**
  * Whether a session that has just been made takes over the focused panel. Making one takes a
  * moment (longer on a busy machine); if the panel moved in that time, the person chose somewhere
  * newer and stays there. The session is still made and listed. (#287: the empty history view's

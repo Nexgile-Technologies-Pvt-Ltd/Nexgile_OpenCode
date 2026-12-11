@@ -429,7 +429,11 @@ test('The OS section: install, start, uninstall; then Remove your data leaves no
   else if (PLATFORM === 'darwin') await walkMac()
   else await walkLinux()
 
-  step('remove your data', plan.removeData.command, { shell: plan.removeData.shell })
+  // PowerShell exits 1 when `-ErrorAction SilentlyContinue` hid an error, here a folder that is already gone (the
+  // uninstaller takes the app-data folder): the person sees nothing, so that is a pass, and the check below decides
+  const removed = sh(plan.removeData.command, { shell: plan.removeData.shell })
+  const hidden = !removed.ok && plan.removeData.shell === 'powershell' && /-ErrorAction SilentlyContinue/.test(plan.removeData.command) && removed.out.trim() === ''
+  note('remove your data', plan.removeData.command, removed.ok || hidden, hidden ? `exit ${removed.status} with nothing shown (a folder it names was already gone)` : removed.out)
   const left = folders.filter((f) => existsSync(f))
   check('remove your data', `none of ${folders.join(', ')} is left`, left.length === 0, left.join('\n'))
 })

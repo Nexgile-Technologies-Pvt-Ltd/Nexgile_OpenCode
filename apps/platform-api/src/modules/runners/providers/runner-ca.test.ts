@@ -181,7 +181,8 @@ describe('issued certificates', () => {
   })
 
   test.skipIf(!HAS_OPENSSL)('read in openssl x509 as CA:FALSE, digitalSignature, serverAuth, with the SAN and key ids', () => {
-    const text = openssl(['x509', '-in', file(leaf.certPem), '-noout', '-text']).out
+    // Windows' openssl ends its lines with CRLF
+    const text = openssl(['x509', '-in', file(leaf.certPem), '-noout', '-text']).out.replace(/\r\n/g, '\n')
     expect(text).toContain('Version: 3 (0x2)')
     expect(text).toContain('Signature Algorithm: ecdsa-with-SHA256')
     expect(text).toMatch(/X509v3 Basic Constraints: critical\s+CA:FALSE/)

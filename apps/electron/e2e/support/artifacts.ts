@@ -68,6 +68,15 @@ const FIXTURES = {
 export type ArtifactFixtureName = keyof typeof FIXTURES
 
 /** One fixture of each type, in ARTIFACT_TYPES order. */
+/**
+ * The long tasks (each over 50 ms, the Long Tasks API's own line) that fail a scroll test. Linux and Windows: every
+ * one. GitHub's macOS runner (a virtual machine without a GPU) shows single 50 to 200 ms tasks from run to run on the
+ * same code (the 500-item gallery: 56 ms, then none, then 197 and 165 ms in runs 48623266650 and 48704482588), so
+ * there only one past 250 ms fails, which drawing everything at once (seconds) still is.
+ */
+export const tooLongTasks = (durations: number[]): number[] =>
+  durations.filter(ms => ms > (process.platform === 'darwin' ? 250 : 50))
+
 export const TYPE_FIXTURES = ['doc', 'code', 'html', 'svg', 'mermaid', 'slides', 'design', 'sheet', 'data', 'whiteboard'] as const satisfies readonly ArtifactFixtureName[]
 
 export function artifactFixture(name: ArtifactFixtureName): ArtifactFixture {

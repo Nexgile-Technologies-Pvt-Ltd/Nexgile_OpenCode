@@ -766,9 +766,12 @@ export async function installUpdate(): Promise<void> {
   }
 
   try {
-    // isSilent=false shows the installer UI on Windows if needed (fallback)
+    // isSilent=true: on Windows the NSIS installer runs without its wizard, as it does when the update is installed
+    // on quit. The installer is the assisted one (oneClick: false), whose wizard, run for an update, waited for the
+    // person with the old version still installed (windows-signing run 48700138759); a per-machine install still asks
+    // for elevation. macOS and Linux ignore it.
     // isForceRunAfter=true ensures the app relaunches after install
-    autoUpdater.quitAndInstall(false, true)
+    autoUpdater.quitAndInstall(true, true)
   } catch (error) {
     __isUpdating = false
     autoUpdateLog.error('quitAndInstall failed', error)

@@ -51,8 +51,8 @@ export async function bundleUpdater(settings: UpdaterSettings, options: { local?
   })
   if (!result.success || result.outputs.length !== 1) throw new Error(`bundling updater.js failed: ${result.logs.map((l) => l.message).join('; ')}`)
   // Bun marks where each module starts with its path from the working directory: left out, so the bytes do not
-  // depend on where apply.ts runs
-  return (await result.outputs[0]!.text()).replace(/^\/\/ (?:\.\.\/)*[\w./-]+\.js\n/gm, '')
+  // depend on where apply.ts runs. On Windows, from another drive, that path names the drive (`../../D:/a/…`)
+  return (await result.outputs[0]!.text()).replace(/^\/\/ (?:\.\.\/)*(?:[A-Za-z]:\/)?[\w./-]+\.js\n/gm, '')
 }
 
 /** The job of the updater's check (not a customer check: its failures open a ticket, StatusPageUpdaterFailing). */

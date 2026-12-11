@@ -151,13 +151,58 @@ export function tamperTarget(app: string): string | undefined {
   return exe ? join(macos, exe) : undefined
 }
 
-/** Changes one byte in the middle of `file` in place (without reading the whole file); returns its offset. */
+const MH_MAGIC_64 = 0xfeedfacf
+const FAT_MAGIC = 0xcafebabe
+const LC_CODE_SIGNATURE = 0x1d
+
+/**
+ * The part of a Mach-O file its code signature hashes: from `start` (the slice) to `start + limit` (where
+ * LC_CODE_SIGNATURE's data begins). A thin 64-bit file, or the first slice of a universal one; undefined for anything
+ * else (app.asar, an unsigned file).
+ */
+export function machoSignedRange(fd: number, size: number): { start: number; limit: number } | undefined {
+  const read = (at: number, length: number): Buffer => {
+    const buf = Buffer.alloc(Math.max(0, Math.min(length, size - at)))
+    if (buf.length) readSync(fd, buf, 0, buf.length, at)
+    return buf
+  }
+  let start = 0
+  let header = read(0, 32)
+  if (header.length >= 28 && header.readUInt32BE(0) === FAT_MAGIC) {
+    if (header.readUInt32BE(4) < 1) return undefined
+    start = header.readUInt32BE(16) // the first fat_arch's offset
+    header = read(start, 32)
+  }
+  if (header.length < 32 || header.readUInt32LE(0) !== MH_MAGIC_64) return undefined
+  const ncmds = header.readUInt32LE(16)
+  const commands = read(start + 32, header.readUInt32LE(20))
+  for (let i = 0, at = 0; i < ncmds && at + 16 <= commands.length; i++) {
+    const cmd = commands.readUInt32LE(at)
+    const cmdsize = commands.readUInt32LE(at + 4)
+    if (cmd === LC_CODE_SIGNATURE) {
+      const limit = commands.readUInt32LE(at + 8)
+      return limit > 0 && start + limit <= size ? { start, limit } : undefined
+    }
+    if (cmdsize < 8) return undefined
+    at += cmdsize
+  }
+  return undefined
+}
+
+/**
+ * Changes one byte in the middle of `file` in place (without reading the whole file); returns its offset. In a signed
+ * Mach-O file it is the middle of what the signature hashes: the middle of the whole file can fall in the signature's
+ * own padding, which codesign does not check (Release dry run 48638796089: the x64 main executable, 31 KB, still
+ * verified with byte 15744 changed).
+ */
 export function changeOneByte(file: string): number {
   const size = statSync(file).size
   if (size === 0) throw new Error(`${file} is empty: no byte to change`)
-  const offset = Math.floor(size / 2)
   const fd = openSync(file, 'r+')
+  let offset: number
   try {
+    const signed = machoSignedRange(fd, size)
+    offset = signed ? signed.start + Math.floor(signed.limit / 2) : Math.floor(size / 2)
     const byte = Buffer.alloc(1)
     readSync(fd, byte, 0, 1, offset)
     byte[0] = byte[0]! ^ 0xff
