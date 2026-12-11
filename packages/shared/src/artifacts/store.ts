@@ -529,7 +529,9 @@ async function writeVersionFolder(
     await writeFileAtomic(nodePath.join(temp, ARTIFACT_VERSION_META_FILENAME), JSON.stringify(version, null, 2), {});
     await fs.rm(target, { recursive: true, force: true });
     await options.beforeCommit?.(target);
-    await fs.rename(temp, target);
+    // Windows refuses to rename a folder while a file in it is open elsewhere (a virus scan of the files just
+    // written): retried as the config's rename is (DSK-06: an update_artifact failed in 6 ms there)
+    await renameOver(temp, target);
   } catch (error) {
     await fs.rm(temp, { recursive: true, force: true }).catch(() => {});
     throw error;
