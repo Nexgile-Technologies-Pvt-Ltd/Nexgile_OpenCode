@@ -70,7 +70,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, join } from 'node:path'
@@ -548,18 +548,49 @@ function processRunning(pid: number): boolean {
   }
 }
 
-/** Waits for the installed version to be `version`; when it is not, prints the app's processes (and the installer's). */
+/**
+ * How long an update's install may take. On a Windows arm64 runner the NSIS installer (x86, emulated) and the old
+ * version's uninstaller look for the running app with PowerShell, which starts slowly there (electron-updater's own
+ * PowerShell call timed out after 30 s), and the installer still had not finished after 5 minutes, idle, in
+ * windows-signing run 48731352828; on x64 it took under a minute.
+ */
+const INSTALL_TIMEOUT_MS = process.platform === 'win32' && process.arch === 'arm64' ? 900_000 : 300_000
+
+/** Waits for the installed version to be `version`; when it is not, prints the processes an install runs. */
 async function expectInstalledVersion(pkg: PackageUpdate, version: string): Promise<void> {
   try {
-    await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(version))
+    await expect.poll(() => installedVersionNow(pkg), { timeout: INSTALL_TIMEOUT_MS, intervals: [2_000] }).toBe(pkg.shown(version))
   } catch (error) {
     const listing = process.platform === 'win32'
       ? spawnSync('tasklist', ['/v', '/fo', 'csv'], { encoding: 'utf-8' }).stdout
       : spawnSync('ps', ['-eo', 'pid,ppid,etime,args'], { encoding: 'utf-8' }).stdout
     const name = basename(INSTALLED_APP!, '.exe')
-    console.log(`Processes named like the app or its installer when the version was still ${installedVersionNow(pkg)}:\n${(listing ?? '').split(/\r?\n/).filter(line => line.includes(name) || /Nexgile-Code/.test(line)).join('\n') || '(none)'}`)
+    // The app, its installer, the old version's uninstaller (a copy in TEMP, Un_*.exe or Au_.exe) and the PowerShell
+    // and tasklist the installer runs to look for the app
+    const wanted = (line: string) => line.includes(name) || /Nexgile-Code|"(Un_\w*|Au_|powershell|pwsh|tasklist|taskkill)\.exe"/i.test(line)
+    console.log(`Processes of the install when the version was still ${installedVersionNow(pkg)}:\n${(listing ?? '').split(/\r?\n/).filter(wanted).join('\n') || '(none)'}`)
     throw error
   }
+}
+
+/**
+ * Removes electron-updater's download cache (app-update.yml's updaterCacheDirName in the OS's cache folder). An
+ * install finds an update of the same version there and installs it without downloading it again, and so without
+ * checking its publisher: the A that expects another publisher found the B the staged rollout had downloaded, and
+ * offered it (windows-signing run 48731352828).
+ */
+function clearUpdaterCache(): void {
+  const candidates = [
+    join(dirname(INSTALLED_APP!), 'resources', 'app-update.yml'), // Windows, Linux
+    join(dirname(dirname(INSTALLED_APP!)), 'Resources', 'app-update.yml'), // macOS: <app>/Contents/MacOS/<exe>
+  ]
+  const file = candidates.find(existsSync)
+  const name = file ? /^updaterCacheDirName:\s*['"]?([^'"\r\n]+)/m.exec(readFileSync(file, 'utf-8'))?.[1]?.trim() : undefined
+  if (!name) return
+  const base = process.platform === 'win32' ? process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local')
+    : process.platform === 'darwin' ? join(homedir(), 'Library', 'Caches')
+    : process.env.XDG_CACHE_HOME || join(homedir(), '.cache')
+  rmSync(join(base, name), { recursive: true, force: true })
 }
 
 /** The settings page's update controls (Settings > App must be open). */
@@ -787,7 +818,7 @@ async function servedFeed(feed: string): Promise<{ version: string; staging: num
 
 test('follows a staged rollout on the release site: held at 10%, updated at 50%; 100% and the way back leave it on the update (DSK-05)', async ({ launch, profile }, testInfo) => {
   test.skip(!ROLLOUT_SITE || !UPDATE_VERSION || !PACKAGE_TYPE, 'Set NEXGILE_E2E_ROLLOUT_SITE, NEXGILE_E2E_UPDATE_VERSION, NEXGILE_E2E_PACKAGE_TYPE and the NEXGILE_RELEASES_S3_* settings')
-  test.setTimeout(1_200_000)
+  test.setTimeout(1_200_000 + INSTALL_TIMEOUT_MS)
   const pkg = packageUpdate(PACKAGE_TYPE!)
   // DSK-15: the packaged app ignores an http: update host that is not this computer, so it updates from the site
   const env = { NEXGILE_SITE_URL: ROLLOUT_SITE!, NEXGILE_UPDATE_URL: IGNORED_UPDATE_URL }
@@ -913,6 +944,8 @@ test('refuses an update that fails its check against the signed SHA256SUMS (DSK-
   test.skip(process.platform === 'darwin', 'macOS: Squirrel.Mac takes the update before the check ends; the code signature protects it')
   test.setTimeout(600_000)
   const pkg = packageUpdate(PACKAGE_TYPE!)
+  // B must be downloaded, and so checked, by this install: not taken from the cache of an earlier test
+  clearUpdaterCache()
   const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
   let logFile = ''
   try {
@@ -946,6 +979,8 @@ test('refuses an update that is not signed by the application owner (DSK-05)', a
     'Set NEXGILE_E2E_UPDATE_EXPECT=refused-publisher with an installed app that expects another publisher than the update\'s')
   test.setTimeout(600_000)
   const pkg = packageUpdate(PACKAGE_TYPE!)
+  // B must be downloaded, and so checked, by this install: not taken from the cache of an earlier test
+  clearUpdaterCache()
   const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
   let logFile = ''
   try {
