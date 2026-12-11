@@ -102,9 +102,12 @@ describe('FileHookDispatcher (E7-3, KR-86)', () => {
     });
     dispatcher.start();
     cleanups.push(() => dispatcher.stop());
+    // Let the macOS watch start before the first write, as in the test above (the Intel Mac runner never reported this
+    // save within bun's 5 s, run 48818417211)
+    await new Promise(r => setTimeout(r, 200));
 
     writeFileSync(join(root, 'src', 'a.ts'), 'one');
-    await waitFor(() => requests.length === 1);
+    await waitFor(() => requests.length === 1, 10_000);
     expect(requests[0]!.prompt).toBe(fileHookAgentPrompt('Review this change.', 'fileSave', 'src/a.ts'));
     expect(requests[0]!.prompt).toContain('The file `src/a.ts` was saved');
 
@@ -117,8 +120,8 @@ describe('FileHookDispatcher (E7-3, KR-86)', () => {
 
     busy = false;
     writeFileSync(join(root, 'src', 'a.ts'), 'three');
-    await waitFor(() => requests.length === 2);
-  });
+    await waitFor(() => requests.length === 2, 10_000);
+  }, 40_000);
 
   it('skips ignored files', async () => {
     const { root, workspace } = project({
