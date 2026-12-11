@@ -17,7 +17,7 @@
  * `kit:` requests go to the app's own kit handler (ART-09, #242), so fonts and libraries load as
  * they do in the viewer. A kit file that fails to load is counted in `kitMisses`.
  */
-import type { ElectronApplication, Page } from '@playwright/test'
+import { expect, type ElectronApplication, type Page } from '@playwright/test'
 
 export type ArtifactTheme = 'light' | 'dark'
 
@@ -33,6 +33,8 @@ export interface RenderResult {
   page: Page
   findings: string[]
   kitMisses: string[]
+  /** Gives the window the keyboard and waits until the page has the focus. */
+  focus: () => Promise<void>
   /**
    * A picture of the whole page: the window grows to the page's height first, so nothing
    * scrolls (Playwright's fullPage capture lays an Electron window out without its scroll
@@ -116,6 +118,13 @@ export async function renderArtifactPage(app: ElectronApplication, html: string,
     page,
     findings,
     kitMisses,
+    // For a test that presses keys in the page. On GitHub's macOS runner the app's own window sometimes kept the
+    // focus after this one showed: a focused field read as "inactive", and keys went to the app (ART-69 in Tests
+    // runs 48743191777 and 48764359716, one attempt each)
+    focus: async () => {
+      await app.evaluate(({ BrowserWindow }, id) => { BrowserWindow.fromId(id)?.focus() }, windowId)
+      await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true)
+    },
     screenshot: async () => {
       const full = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight))
       await app.evaluate(({ BrowserWindow }, { id, width, full }) => {

@@ -68,6 +68,15 @@ const FIXTURES = {
 export type ArtifactFixtureName = keyof typeof FIXTURES
 
 /** One fixture of each type, in ARTIFACT_TYPES order. */
+/**
+ * The long tasks (each over 50 ms, the Long Tasks API's own line) that fail a scroll test. Linux and Windows: every
+ * one. GitHub's macOS runner (a virtual machine without a GPU) shows single 50 to 200 ms tasks from run to run on the
+ * same code (the 500-item gallery: 56 ms, then none, then 197 and 165 ms in runs 48623266650 and 48704482588), so
+ * there only one past 250 ms fails, which drawing everything at once (seconds) still is.
+ */
+export const tooLongTasks = (durations: number[]): number[] =>
+  durations.filter(ms => ms > (process.platform === 'darwin' ? 250 : 50))
+
 export const TYPE_FIXTURES = ['doc', 'code', 'html', 'svg', 'mermaid', 'slides', 'design', 'sheet', 'data', 'whiteboard'] as const satisfies readonly ArtifactFixtureName[]
 
 export function artifactFixture(name: ArtifactFixtureName): ArtifactFixture {
@@ -417,6 +426,16 @@ export async function modelSaw(llm: FakeLlmServer, marker: string, timeout = 60_
 // ─── Opening ─────────────────────────────────────────────────────────────────
 
 /** Moves the app to a route with its in-window navigation event (lib/navigate.ts). */
+/**
+ * Waits until a window that just opened has put back the place it reopens at. The app does that once the sessions
+ * have loaded, and a page opened before then is replaced by it: on GitHub's macOS runner that is seconds after the
+ * window shows (the gallery opened, then the last chat replaced it: artifacts-policy-managed and
+ * artifacts-navigation, Tests run 48704482588). The restore leaves its mark in `history.state`.
+ */
+export async function waitForRestoredPlace(window: Page): Promise<void> {
+  await expect.poll(() => window.evaluate(() => typeof (history.state as { seq?: unknown } | null)?.seq === 'number'), { timeout: 60_000 }).toBe(true)
+}
+
 export async function navigateTo(window: Page, route: string): Promise<void> {
   await window.evaluate((route) => {
     globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route }, bubbles: true }))

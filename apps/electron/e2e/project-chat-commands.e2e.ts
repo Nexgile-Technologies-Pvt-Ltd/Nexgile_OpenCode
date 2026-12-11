@@ -23,7 +23,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm } from './support/setup'
+import { closeWithEscape, completeOnboardingWithFakeLlm } from './support/setup'
 import { startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
@@ -216,8 +216,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
     await expect(settings).toBeVisible()
     await expect(settings.getByTestId(`project-settings-page-${section}`)).toBeVisible()
     if (command === 'mcp' || command === 'instructions') await shot(window, `04-settings-${command}`)
-    await window.keyboard.press('Escape')
-    await expect(settings).toHaveCount(0)
+    await closeWithEscape(window, settings)
   }
   // Picked with the mouse runs too
   await input.fill('/usa')

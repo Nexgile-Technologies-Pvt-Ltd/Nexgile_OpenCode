@@ -2,7 +2,7 @@
  * Shared steps for end-to-end tests: finish onboarding against the fake model
  * server, open a new chat and send a prompt.
  */
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { FakeLlmServer } from './fake-llm-server'
 
 export const E2E_API_KEY = 'sk-e2e-test-key'
@@ -87,4 +87,25 @@ export function transcriptMessage(window: Page, text: string) {
 export async function openCustomizeEntry(window: Page, entry: string | RegExp): Promise<void> {
   await window.getByRole('button', { name: 'Toolkit' }).click()
   await window.getByRole('menuitem', { name: entry }).click()
+}
+
+/**
+ * Presses Escape to close `layer` (a dialog or palette). On GitHub's macOS runner one Escape sometimes left a dialog
+ * open for good (project-chat-commands' Project settings and nam04's command palette in run 48704482588; both closed
+ * with one Escape in the run before it on the same runner image), so a second Escape follows there. What was open
+ * and focused just before the first one is written to the output then, to find what took it.
+ */
+export async function closeWithEscape(window: Page, layer: Locator): Promise<void> {
+  const before = await window.evaluate(() => ({
+    focused: `${document.activeElement?.tagName.toLowerCase()} ${document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.getAttribute('role') ?? ''}`,
+    open: [...document.querySelectorAll('[data-state="open"], [role="tooltip"], [data-radix-popper-content-wrapper]')]
+      .map(e => `${e.tagName.toLowerCase()} ${e.getAttribute('role') ?? ''} ${e.getAttribute('data-testid') ?? e.getAttribute('data-slot') ?? ''}`.trim()),
+  }))
+  await window.keyboard.press('Escape')
+  if (process.platform !== 'darwin') return expect(layer).toHaveCount(0)
+  const closed = await expect(layer).toHaveCount(0, { timeout: 5_000 }).then(() => true, () => false)
+  if (closed) return
+  console.log(`[closeWithEscape] one Escape left it open; before it: ${JSON.stringify(before)}`)
+  await window.keyboard.press('Escape')
+  await expect(layer).toHaveCount(0)
 }

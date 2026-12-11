@@ -102,12 +102,12 @@ test('ART-69: the overlays work from the keyboard in the app (dialog, popover, t
   const rendered = await renderArtifactPage(app, await showcasePage('studio'), { width: 1280, theme: 'light' })
   const page = rendered.page
   try {
+    await rendered.focus()
     // The whole app, then each overlay open, pass axe at the app's WCAG levels
     expect(await axeProblems(page)).toBe('')
 
     // The dialog: Enter opens it with focus in its first field; Escape closes it and focus comes back
     const invite = page.getByRole('button', { name: 'Invite people' })
-    console.log(`[focus-diag] start: ${JSON.stringify(await page.evaluate(() => ({ hasFocus: document.hasFocus() })))} ${JSON.stringify(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => ({ id: w.id, title: w.getTitle(), focused: w.isFocused(), visible: w.isVisible() }))))}`)
     await invite.focus()
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog', { name: 'Invite people' })
@@ -125,91 +125,12 @@ test('ART-69: the overlays work from the keyboard in the app (dialog, popover, t
     await page.getByRole('button', { name: 'Send invite' }).click()
     await expect(dialog).toBeHidden()
     await expect(page.locator('.ui-toasts[role="status"] .ui-toast')).toContainText('Invited ana@example.com.')
-    console.log(`[focus-diag] after the toast: ${JSON.stringify(await page.evaluate(() => ({ hasFocus: document.hasFocus(), active: (document.activeElement?.outerHTML ?? 'none').slice(0, 120) })))}`)
 
     // The popover: Enter opens it with focus inside, the arrow keys pick, which closes it on its button
     const range = page.getByRole('button', { name: 'Last 6 weeks' })
     await range.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog', { name: 'Date range' })).toBeVisible()
-    // DIAG (scratch, branch only): where focus is on the macOS runner
-    const focusState = async (when: string) => {
-      const doc = await page.evaluate(() => ({ hasFocus: document.hasFocus(), active: (document.activeElement?.outerHTML ?? 'none').slice(0, 160), visibility: document.visibilityState }))
-      const wins = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => ({ id: w.id, title: w.getTitle(), focused: w.isFocused(), visible: w.isVisible(), url: w.webContents.getURL().slice(0, 60) })))
-      console.log(`[focus-diag] ${when}: ${JSON.stringify(doc)} windows ${JSON.stringify(wins)}`)
-    }
-    await focusState('popover open')
-    await page.waitForTimeout(1_000)
-    await focusState('1 s later')
-    await expect(page.getByRole('radio', { name: 'Last 6 weeks' })).toBeFocused()
-    expect(await axeProblems(page, '.ui-popover')).toBe('')
-    await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('dialog', { name: 'Date range' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Last 12 weeks' })).toBeFocused()
-
-    // The tooltip shows on focus and Escape hides it
-    await page.getByRole('button', { name: 'Export' }).focus()
-    await expect(page.getByRole('tooltip')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('tooltip')).toBeHidden()
-
-    // Tabs move with the arrow keys and show their panel
-    await page.getByRole('tab', { name: 'Accounts' }).focus()
-    await page.keyboard.press('ArrowRight')
-    await expect(page.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByLabel('Workspace name')).toBeVisible()
-    expect(await axeProblems(page, '.ui-tabs')).toBe('')
-    expect(rendered.findings).toEqual([])
-  } finally {
-    await rendered.close()
-  }
-  expect(pageErrors).toEqual([])
-})
-
-test('ART-69 DIAG with the login shell: the overlays work from the keyboard in the app (dialog, popover, tooltip, toast), with no axe violation', async ({ launch }) => {
-  const { app, pageErrors } = await launch({ env: { NEXGILE_E2E_LOGIN_SHELL: '1' } })
-  const rendered = await renderArtifactPage(app, await showcasePage('studio'), { width: 1280, theme: 'light' })
-  const page = rendered.page
-  try {
-    // The whole app, then each overlay open, pass axe at the app's WCAG levels
-    expect(await axeProblems(page)).toBe('')
-
-    // The dialog: Enter opens it with focus in its first field; Escape closes it and focus comes back
-    const invite = page.getByRole('button', { name: 'Invite people' })
-    console.log(`[focus-diag] start: ${JSON.stringify(await page.evaluate(() => ({ hasFocus: document.hasFocus() })))} ${JSON.stringify(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => ({ id: w.id, title: w.getTitle(), focused: w.isFocused(), visible: w.isVisible() }))))}`)
-    await invite.focus()
-    await page.keyboard.press('Enter')
-    const dialog = page.getByRole('dialog', { name: 'Invite people' })
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('textbox', { name: 'Email' })).toBeFocused()
-    expect(await axeProblems(page, 'dialog')).toBe('')
-    await page.keyboard.type('ana@example.com')
-    await page.keyboard.press('Escape')
-    await expect(dialog).toBeHidden()
-    await expect(invite).toBeFocused()
-
-    // Sending the invite closes it and says so in a toast, in the polite live region
-    await page.keyboard.press('Enter')
-    await dialog.getByRole('textbox', { name: 'Email' }).fill('ana@example.com')
-    await page.getByRole('button', { name: 'Send invite' }).click()
-    await expect(dialog).toBeHidden()
-    await expect(page.locator('.ui-toasts[role="status"] .ui-toast')).toContainText('Invited ana@example.com.')
-    console.log(`[focus-diag] after the toast: ${JSON.stringify(await page.evaluate(() => ({ hasFocus: document.hasFocus(), active: (document.activeElement?.outerHTML ?? 'none').slice(0, 120) })))}`)
-
-    // The popover: Enter opens it with focus inside, the arrow keys pick, which closes it on its button
-    const range = page.getByRole('button', { name: 'Last 6 weeks' })
-    await range.focus()
-    await page.keyboard.press('Enter')
-    await expect(page.getByRole('dialog', { name: 'Date range' })).toBeVisible()
-    // DIAG (scratch, branch only): where focus is on the macOS runner
-    const focusState = async (when: string) => {
-      const doc = await page.evaluate(() => ({ hasFocus: document.hasFocus(), active: (document.activeElement?.outerHTML ?? 'none').slice(0, 160), visibility: document.visibilityState }))
-      const wins = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => ({ id: w.id, title: w.getTitle(), focused: w.isFocused(), visible: w.isVisible(), url: w.webContents.getURL().slice(0, 60) })))
-      console.log(`[focus-diag] ${when}: ${JSON.stringify(doc)} windows ${JSON.stringify(wins)}`)
-    }
-    await focusState('popover open')
-    await page.waitForTimeout(1_000)
-    await focusState('1 s later')
     await expect(page.getByRole('radio', { name: 'Last 6 weeks' })).toBeFocused()
     expect(await axeProblems(page, '.ui-popover')).toBe('')
     await page.keyboard.press('ArrowDown')
