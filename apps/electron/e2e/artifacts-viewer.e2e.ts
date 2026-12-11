@@ -399,15 +399,28 @@ test('document Contents scrolls independently without a scrollbar in normal and 
     expect(dimensions.scrollable).toBe(true)
     expect(dimensions.bottom).toBeLessThanOrEqual(dimensions.previewBottom)
     expect(dimensions.scrollbar).toBe('none')
-    // Fonts first: one that arrives late lays the document out again and scroll anchoring moves it (Linux CI has no
-    // Inter, the app's first font: 126 and 110 instead of 150 there, run 48471393456)
+    // Fonts and layout first: a document laid out again after the scroll below is moved by scroll anchoring, not by
+    // the wheel (126, 110 and 102 instead of 150 now and then on the Linux and Windows runners: runs 48471393456,
+    // 48743191777, 48772606866), so the page has to keep its size for a moment before it is scrolled
     await preview.evaluate(async el => { await el.ownerDocument.fonts.ready })
+    const layout = () => preview.evaluate(el => {
+      const first = el.querySelector('article p')?.getBoundingClientRect()
+      return { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, width: el.clientWidth, height: el.clientHeight, firstParagraph: first ? [first.width, first.height] : null }
+    })
+    await expect.poll(async () => {
+      const before = JSON.stringify(await layout())
+      await window.waitForTimeout(250)
+      return JSON.stringify(await layout()) === before
+    }, { timeout: 15_000 }).toBe(true)
     const documentScroll = await preview.evaluate(el => { el.scrollTop = 150; return el.scrollTop })
     expect(Math.abs(documentScroll - 150)).toBeLessThan(1)
+    const before = await layout()
     await contents.hover()
     await window.mouse.wheel(0, 400)
     await expect.poll(() => contents.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-    expect(await preview.evaluate(el => el.scrollTop)).toBe(documentScroll)
+    const after = await layout()
+    // When it moves, what else changed says why
+    expect(after.scrollTop, `the document moved: ${JSON.stringify({ before, after })}`).toBe(documentScroll)
 
     for (const bottom of [true, false]) {
       await contents.evaluate((el, bottom) => { el.scrollTop = bottom ? el.scrollHeight : 0 }, bottom)
