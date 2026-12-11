@@ -1253,6 +1253,13 @@ pages load from `file://`. To see a packaged app's fuses:
 bunx @electron/fuses read --app "apps/electron/release/linux-unpacked/nexgile-code"
 ```
 
+`installed-package.e2e.ts` reads them back from the binary an installed app runs
+from and compares them with `electronFuses` ("the installed package is the
+packaged app with the Electron fuses electron-builder.yml sets"), on every
+package `linux-packages.yml` and `windows-signing.yml` install. The Release dry
+run of 11 Dec 2026 (run 48731355792, 0.15.11) had the table's values in its
+Linux x64, Windows x64 and macOS arm64 apps.
+
 ## Supported systems
 
 What Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3) runs on, from Electron's README
