@@ -170,15 +170,18 @@ tests:
       - { eval_time: 200m, alertname: SyntheticCheckFailing, exp_alerts: [] }
 
   # Two locations fail one run in every five, in the same minute: never 3 failures in 5 minutes, so SyntheticCheckFailing
-  # stays quiet, but most locations see a fifth of the runs fail and the fast burn pages.
+  # stays quiet, but most locations see a fifth of the runs fail and the fast burn pages. The alert's group (slo-web) and
+  # the ratios' group (slo-web-sli, every 30 s) are evaluated concurrently, so at a given minute the alert reads either
+  # this minute's ratio or the one from 30 s before. Its description is checked after the hour is full (65m), where both
+  # are 12 failures in 60 runs; at 20m they are 4 in 21 or 4 in 20, and the test passed only when the ratios ran first.
   - interval: 1m
     input_series:
       - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Frankfurt"}'
-        values: '1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0'
+        values: '1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0'
       - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="London"}'
-        values: '1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0'
+        values: '1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0 1 1 1 1 0'
       - series: 'probe_success{job="nexgile-web",instance="https://app.example.test/",probe="Mumbai"}'
-        values: '1x30'
+        values: '1x70'
     promql_expr_test:
       - expr: nexgile:web_errors:ratio_rate5m
         eval_time: 20m
@@ -187,14 +190,15 @@ tests:
             value: 0.2
     alert_rule_test:
       - { eval_time: 20m, alertname: SyntheticCheckFailing, exp_alerts: [] }
-      - eval_time: 20m
+      - { eval_time: 65m, alertname: SyntheticCheckFailing, exp_alerts: [] }
+      - eval_time: 65m
         alertname: WebAppAvailabilityBudgetBurnFast
         exp_alerts:
           - exp_labels: { severity: page, owner: OPS-04, slo: web-availability, service: synthetics }
             exp_annotations:
               title: Web app availability
               summary: The web app fails to load from most locations often enough to spend 2% of its 30-day error budget in an hour.
-              description: "19.05% of the web check's runs failed in the last hour; the beta budget allows 0.1%."
+              description: "20% of the web check's runs failed in the last hour; the beta budget allows 0.1%."
               runbook_url: docs/runbooks/web-app-availability.md
 
   # The status page updater failing at every location: a ticket after 10 minutes, never SyntheticCheckFailing; a run
