@@ -69,6 +69,9 @@ requests short with `net::ERR_NETWORK_CHANGED`: each runner container's Docker n
 and the stack jobs' development server sends the app as hundreds of modules. `support/workspace.ts`'s
 `createSettledWorkspace(org, body)` makes a workspace that a test only needs to exist, and with runner containers
 returns once it runs (or failed), so its own networks are made before a page loads.
+`support/load.ts`'s `loadUntilShown(page, load, ready, { guard })` is for a load that is not a `goto` (a click that opens a lazily loaded
+page, a reload) and for pages whose own lazy modules may be cut: it loads again 2 s after a module was cut short rather
+than at the end of the check's timeout, at most four times, and lets the console guard through the cut-short import.
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
