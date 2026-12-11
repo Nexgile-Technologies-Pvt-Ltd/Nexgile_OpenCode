@@ -7,8 +7,8 @@ SLOs, what breaks first, and what a workspace costs. Findings go to
 | Milestone | What | State |
 |---|---|---|
 | M1 | this tooling on the local stack: the driver, `check.ts`, `budgets.json`, `run.ts`, the fake model, L1 to L3 at `--env local --scale 0.05` | done |
-| M2 | staging runs at beta scale (L1 to L5, L8, L9): load people, load generators, the staging fake model, the metrics store | needs Aryan (below) |
-| M3 | the cost model, the weekly regression, the GA scenario | needs Aryan (billing export) |
+| M2 | every scenario (L1 to L9) on the local stack, with server metrics from OPS-04's local store; staging runs at beta scale | local runs done; staging on #580 A ([below](#what-waits-for-staging)) |
+| M3 | the cost model (`cost.ts`, Proposed), the cost anomaly alert, the weekly regression (`weekly.ts`), the GA scenario | done locally (GA at `--scale 0.01`); real costs on #580 D, GA at 0.2 on #580 A |
 
 ## Running a scenario locally
 
@@ -19,8 +19,11 @@ bun run runner:image
 ```
 
 ```bash
-NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach --profile=otel
 ```
+
+`--profile=otel` starts OPS-04's local store (Prometheus and Grafana on http://127.0.0.1:3300), from which a run reads
+its server-side metrics and on which it marks itself; without it those metrics are "not checked locally".
 
 ```bash
 bun run load:run --scenario L3 --env local --scale 0.05
@@ -65,8 +68,8 @@ what each one already runs besides its `load-<n>` workspaces, stops load workspa
 
 **Between runs.** platform-api runs with `bun --watch` locally, so changing one of its files restarts it and drops
 every gateway connection (L2 then reports them as unexpected disconnects). A dead instance's connections still count
-toward PLT-08's limits for 90 s, so a run started within that time is refused 429 `too_many_connections`: wait
-90 s, or clear the registry as [runner-gateway.md](../../docs/cloud/runner-gateway.md) says.
+toward PLT-08's limits for 25 s, so a run started within that time is refused 429 `too_many_connections`: wait
+25 s, or clear the registry as [runner-gateway.md](../../docs/cloud/runner-gateway.md) says.
 
 ## The scenarios
 
@@ -75,7 +78,13 @@ toward PLT-08's limits for 90 s, so a run started within that time is refused 42
 | L1 API | 200 requests/s: 70% lists, 20% details, 10% writes | 10 requests/s from 5 people | p95 ≤ 300 ms, p99 ≤ 1 s, errors other than 429 < 0.1%, 429 < 1%, API CPU < 70% (staging) |
 | L2 Gateway | 2,000 WebSockets to 100 runners from 200 people, 1 RPC/s each | 100 to 5 runners from 10 people | round trip p95 ≤ 50 ms, no unexpected disconnect, RPC errors < 0.1%, added latency p95 ≤ 50 ms (staging) |
 | L3 Runners | 100 runners, a scripted turn every 30 s | 5 runners | task start p95 ≤ 5 s, no runner killed for memory, no lost turn |
-| L4 to L9, GA | wake storm, soak, co-editing, MCP, failure, events and files, GA | M2 and M3 | see `budgets.json` |
+| L4 Wake storm | 100 stopped workspaces woken within 60 s; then the cap lowered to admit half | 5 woken within 3 s; cap admits 2 | wake p50 ≤ 20 s, p95 ≤ 45 s, every wake connects, refusals at the cap `capacity_full` in < 1 s |
+| L9 Events, mail and files | 50 runners × 2 events/s; 20 uploads/s of 1 MB | 3 runners; 1 upload/s | events accepted p95 ≤ 200 ms, notification on the person's stream p95 ≤ 5 s, none missing, oldest email in the outbox ≤ 2 min, upload ready p95 ≤ 5 s, none failed, storage use equal to its objects |
+| L8 Failure | L1's rate and 1,600 tabs; one API instance killed, then one runner host with a thread turn on each runner | 10 requests/s, 80 tabs on 5 runners | API errors back to normal ≤ 30 s and tabs reconnected ≤ 30 s after the API kill; no turn lost on the killed host |
+| L5 Soak | 30% of L1, L2 and L3 together for 24 h | 30 min: 3 requests/s, 30 tabs, 2 runners | after the warm-up no service's memory grows > 10%, no SLO alert fires, no runner leaks, none still running 2 min after the stop |
+| L6 Co-editing | 200 documents with 10 editors and 5 with 25, 1 edit/s each | 10 documents of 10 and 1 of 25 (125 editors) | edit propagation p95 ≤ 500 ms, every client's final document equal to the server's |
+| L7 MCP | 100 clients, 2 requests/s each (list, get, update status of work items) | 5 clients | p95 ≤ 300 ms, errors < 0.1% |
+| GA | five times L1, L2, L3 and L6 together, 50 editors a document | `--scale 0.01`: 10 requests/s, 100 WebSockets, 5 runners, 2 documents of 50 | API p95 ≤ 300 ms, p99 ≤ 1 s, round trip p95 ≤ 50 ms, task start p95 ≤ 3 s, propagation p95 ≤ 300 ms (OPS-04's GA targets), no unexpected disconnect, lost turn or diverged client, the driver's loop lag p95 ≤ 50 ms |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -94,6 +103,65 @@ result shows it as "not checked locally".
 - **L3** gives each runner one session and sends a turn every 30 s from its own phase; the fake model's `fake-load`
   script reads a file, runs `git status`, writes a file and runs a short command, 2 to 10 s a turn. Task start is from
   sending the message to the session's first event; a turn whose reply is not in the thread at the end is lost.
+- **L4** stops the load workspaces, then opens each one's gateway connection at its own moment of the wake window, as
+  a person opening a stopped workspace does. The gateway closes 4101 `workspace_starting` after 5 s while the wake
+  goes on, and the driver opens again a second later; a runner that has just started may also miss the gateway's
+  handshake (4103 `runner_disconnected`), and the driver opens again at once, as the web app does. Both are counted
+  (`wake.reconnects_*`). Then it stops them again, lowers the cap on running runners to what the rest of the
+  environment holds plus half of them (`driver/control.ts`: locally a restart of platform-api under cloud:dev's
+  supervisor with `PLATFORM_MAX_RUNNING_RUNNERS`; in staging `kubectl set env` on the deployment), opens all of them
+  at once, and times the refusals (4102 `workspace_capacity`). The cap is put back whatever happens. Locally this
+  needs Linux (the service's environment comes from `/proc`).
+- **L8** runs L1's request rate and browser tabs (`driver/tab.ts`: each reopens after a close as the web app does,
+  every second at the longest) on the load runners, then kills platform-api (`driver/control.ts`: locally SIGKILL to
+  its process group and a start, as an orchestrator restarts a dead container). Recovery is from the kill to the end of
+  the last failed request, reconnect the slowest tab's close to its next working connection. Then every load runner
+  gets a thread with a turn running (the scenario's own fake model starts it from the project chat and holds the
+  turn) and the runner host goes (`docker kill` of the load runners); RUN-08 must resume every thread and each must
+  report finished. The host's tabs are timed too but not held to 30 s: a runner replacing a dead one waits for the dead
+  one's volume lease to go stale (RUN-04, 90 s), so they come back after about 80 s. Locally the run needs Linux.
+- **L9** gives each running load workspace's runner instance a session credential of its own for the run (a
+  `runner_credentials` row written with the stack's administrator URL, revoked at the end; the token stays in
+  memory) and sends runner events one call each, as the runner's outbox does, to the internal listener: turn usage,
+  thread notices and `thread.needs_you` (in-app and email). Each workspace owner's notification stream is open, and a
+  notification is timed from its event's call to its arrival there. Meanwhile the owners upload 1 MB work item
+  attachments (project `LOADF`, work items made per run): signed PUT, `objects.complete`, then the object read until
+  `ready`. Afterwards `storage.usage` must equal the sum of the counted objects, before and after the run's
+  attachments and work items are deleted. In staging the internal listener is not public, so L9 runs from inside the
+  cluster (#580 A).
+- **L5** runs L1's mix at 30% of its rate, 30% of L2's tabs (each reopening as the web app does) and 30% of L3's
+  runners with a turn every 30 s, together. The first hour (a quarter of a shorter run) is warm-up; each service's
+  memory is averaged over a window just after it and over the run's last window (2 minutes locally, 10 in staging),
+  platform-api's from the store and each load runner's from `docker stats`. Locally the SLO alerts are OPS-04's own
+  rules evaluated by a ruler the run starts (`driver/ruler.ts`: the alert drill's pinned Prometheus image, every PromQL
+  rule the deploy loads, scraping platform-api's internal `/metrics` with the metrics token from a file of mode 0600);
+  an alerting rule with an `slo` label that fired at any point after the warm-up fails the run. At the end the run
+  closes every tab, stops its workspaces and checks 2 minutes later that none of the load runners still runs.
+- **L6** opens each editor as the web app does: `@nexgile/spec-editor`'s own collaboration provider on a socket with
+  the person's cookie and the web origin, a new single-use ticket per connection (`driver/coediting.ts`). Every editor
+  owns one line of its document (project `LOADC`, a spec per document made per run) and rewrites it once a second, so
+  the document keeps its size. An edit is timed from the moment it is made to the moment the last other editor of the
+  document holds it; one that has not reached them all 15 s after the load is lost, and the percentiles are then not
+  measured. At the end a fresh client per document syncs the server's copy, and every editor's Markdown and state
+  vector must hash like it; the stored Markdown (SPC-02's materializer) is compared too. People hold at most 10
+  sockets each (SPC-02 allows 20 per person and instance), never two in one document.
+- **GA** runs L1, L2, L3 and co-editing with documents of 50 editors together, each part in a process of its own
+  (`driver/part.ts`), as staging's parts run on generators of their own, and the documents spread over several
+  processes (one a document, up to the machine's CPUs less two; `NEXGILE_LOAD_COEDIT_PROCESSES` sets it). A document
+  of 50 editors costs the driver about 0.3 cores, since each edit reaches 49 other clients: in one process with the
+  other parts, a local run at 0.01 lagged the driver's event loop by 1.1 s and timed API requests the server answered
+  in 89 ms at 1.2 s. The run fails when a co-editing process's loop lag p95 passes 50 ms, as its times are then the
+  driver's. L3 drives each runner over a gateway connection of its own, so L2 opens one fewer to each runner (PLT-08
+  allows 20 a workspace): at full GA, 9,500 of L2's and 500 of L3's make the 10,000 WebSockets. GA at `--scale 0.2`
+  needs staging's generators (#580 A); its 42 documents need about 13 cores of them for co-editing alone.
+- **L7** gives each client a load person, a personal API token of its own for the run (`specs:read`, `specs:write`,
+  revoked at the end; it stays in memory) and 4 work items assigned to that person in project `LOADM`. It calls
+  `/mcp` as a stateless MCP client (`driver/mcp.ts`: `initialize`, then `tools/call`) in a fixed mix: lists, reads
+  and one status change in five, flipping between in progress and in review. HND-01's limits are far under L7's rate
+  (600 tool calls and 60 changes an hour per token, 1,200 requests an hour per person, 600 a minute per address, against
+  7,200 an hour per client): the run refuses to start where they would be measured instead of the endpoint. Locally
+  `PLATFORM_RATE_LIMIT_FACTOR` (100) lifts them; staging needs the `MCP_*` settings raised for the run and the
+  generators spread over 20 addresses or more (#580 A).
 
 ## The fake model
 
@@ -114,12 +182,62 @@ result shows it as "not checked locally".
 bun infra/load/fake-llm/server.ts --port 8080 --turn-seconds 2-10
 ```
 
+## Server metrics and dashboard marks
+
+A run reads its server-side metrics from OPS-04's store for its own window (`driver/store.ts`): locally the `otel`
+profile's Prometheus through Grafana's data source proxy, in staging Grafana Cloud with OPS-04's settings
+(`NEXGILE_OBS_MIMIR_URL`, `NEXGILE_OBS_MIMIR_USER`, `NEXGILE_OBS_TOKEN`). It waits for the last scrape first (15 s
+locally, 45 s in staging, `NEXGILE_LOAD_SETTLE_SECONDS`).
+
+| Scenario | Read from the store |
+|---|---|
+| L1 | the busiest API instance's CPU as a share of its vCPUs (`process_cpu_seconds_total`; the threshold), and, recorded, the API's own p95, its largest memory and the database's connections |
+| L2 | the gateway's added latency p95 (`gateway_relay_latency_seconds`; the threshold), memory per open connection (the API's resident memory with every connection open less before the first), connections held |
+| L3 | runners running at the most, the gateway's task start p95; locally also each runner container's memory and CPU from `docker stats` (`driver/containers.ts`) |
+| L5 | platform-api's memory over the two windows (`process_resident_memory_bytes`; the growth threshold with each runner's from `docker stats`), and locally the ruler's `ALERTS` |
+| L6 | the server's propagation p95 (`specs_collab_propagation_seconds`), apply and store p95, refused updates, store failures, sockets held, the API's CPU and memory |
+| L7 | the server's tool call p95 (`mcp_tool_duration_ms`), tool calls and those that failed (`mcp_tool_calls_total`), the API's CPU and memory |
+
+A metric the store cannot give (no series, a failed query, no store) is recorded under `notCollected` with why, never as
+zero. After the check the run adds one Grafana annotation from its start to its end, tagged `load`, its scenario and
+its environment; every OPS-04 dashboard shows the `load` tag ("Load tests"). A missing annotation never fails a run.
+
 ## Result files
 
 A result names the release it ran against (`release.sha`) and the run that produced it (`run.link`: the workflow run,
 or the run's log as a `file://` URL); `check.ts` refuses a file without either, and recomputes every threshold from
-the file's metrics, so a number cannot be typed in by hand. Staging summaries are committed in `results/` as
-`<yyyy-mm-dd>-<scenario>.json` (M2).
+the file's metrics, so a number cannot be typed in by hand. A local result also names the machine it ran on
+(`environment.machine`: CPUs, memory, OS, Docker), since numbers from one machine set no capacity.
+
+Results worth keeping are committed in `results/` with the log that produced them:
+
+```bash
+bun infra/load/keep.ts infra/load/results/local/<file>.json [--label <word>]
+```
+
+It writes `results/<yyyy-mm-dd>-<scenario>-<env>[-<label>].json` and `.log` and points `run.link` at the committed log
+on GitHub (the machine's own link stays as `run.localLink`). `__tests__/results.test.ts` checks every committed file:
+its SHA and link, the log it links, and that the log is the same run's.
+
+## Regressions
+
+`check.ts --baseline <earlier result or folder>` also compares each p95 threshold metric with the median of the last
+four earlier runs of the same scenario and environment (step 7): more than 20 percent worse, and at least 5 ms worse
+(Proposed, so a 1 ms p95 becoming 1.3 ms is not a ticket), exits 1 with both values printed, even when the absolute
+budget still holds. A 100 ms sleep in a handler L1 calls passes L1's 300 ms budget but fails this.
+
+```bash
+bun run load:check infra/load/results/local/<new>.json --baseline infra/load/results/local/
+```
+
+`weekly.ts` is step 7's regression: L1 and L2 at 20 percent of the beta load (`--scale`), each written to `--history`
+and checked against its budget and the last four runs there. A regression, or a missed threshold, writes the ticket's
+Markdown (what regressed, the new result file and the earlier ones) to `--ticket` and exits 1; an environment that
+cannot run the scenarios yet (staging before #580 A) exits 3 with nothing compared.
+
+```bash
+bun run load:weekly --env local --scale 0.05 --history /tmp/load-weekly --ticket /tmp/load-weekly/ticket.md
+```
 
 ## Writing a scenario
 
@@ -127,11 +245,20 @@ A scenario (`scenarios/<ID>-<name>.ts`) exports a `Scenario`: its plan at a scal
 load, the limits in force and the measured metrics, named as in `budgets.json`. Register it in `run.ts`'s
 `SCENARIO_RUNNERS`, add its thresholds to `budgets.json`, and test its plan in `__tests__/driver.test.ts`.
 
-## What M2 and M3 need
+## What waits for staging
 
-- The load people `load-0001` … `load-0200` (to `load-1000` for GA) on the account server's staging client, with their
-  password in the staging secret manager as `NEXGILE_LOAD_USER_PASSWORD` (Aryan arranges).
-- Staging access that can create and destroy load generators, the monthly load-testing budget, and read access to the
-  billing export (Aryan).
-- From OPS-08 itself: `infra/tofu/modules/load-generators/`, the fake model in OPS-03's staging deploy, staging
-  sign-in through OPS-03's `signIn`, server metrics from OPS-04's store, `.github/workflows/load-weekly.yml`.
+The owner moved these to #580 (sections A and D); everything else runs on the local stack:
+
+- **A.** The load people `load-0001` … `load-0200` (to `load-1000` for GA) on the account server's staging client, with
+  their password in the staging secret manager as `NEXGILE_LOAD_USER_PASSWORD`, and staging sign-in through OPS-03's
+  `signIn`; the load generators (a `load-generators` module whose egress to the staging edge needs a vulnerability
+  management exception, AWS-0104); the fake model in OPS-03's staging deploy; for L7, HND-01's `MCP_*` limits raised for
+  the run and the generators spread over 20 addresses or more; for L9, a runner inside the cluster; for L3 at beta
+  scale (100 runners), staging's `max_hosts` raised to 15 for the run; GA at `--scale 0.2`, whose 42 co-editing
+  documents need about 13 cores of generators; and the weekly workflow `.github/workflows/load-weekly.yml` running
+  twice against staging.
+- **D.** The monthly load-testing budget, read access to the billing export, and the daily cost series
+  (`nexgile_environment_cost_daily_usd`) that `EnvironmentCostAnomaly` reads; then `cost.ts`'s list prices are replaced
+  by the export's figures, and Aryan accepts the figures or the targets.
+
+`run.ts --env staging` says which of these it is missing and sends nothing.

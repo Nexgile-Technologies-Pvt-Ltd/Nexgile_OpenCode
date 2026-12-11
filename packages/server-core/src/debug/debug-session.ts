@@ -7,6 +7,7 @@
  * response is awaited last.
  */
 
+import { realpathSync } from 'node:fs'
 import { basename } from 'node:path'
 import type {
   DebugBreakpointResult,
@@ -37,6 +38,14 @@ interface Capabilities {
 }
 
 const OUTPUT_CATEGORIES = new Set<DebugOutputCategory>(['stdout', 'stderr', 'console', 'important'])
+
+function realPath(path: string): string | null {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return null
+  }
+}
 
 export class DebugSession {
   private state: DebugSessionState
@@ -189,7 +198,7 @@ export class DebugSession {
         frames = trace.stackFrames.map(frame => ({
           id: frame.id,
           name: frame.name,
-          path: frame.source?.path ?? null,
+          path: this.appPath(frame.source?.path ?? null),
           line: frame.line,
           column: frame.column,
         }))
@@ -199,6 +208,20 @@ export class DebugSession {
     }
     if (token !== this.stopToken || this.ended) return
     this.update({ status: 'stopped', threadId, stopReason: typeof body.reason === 'string' ? body.reason : 'pause', frames })
+  }
+
+  /**
+   * A stopped file by the name the app gave it. Adapters name a file by its real path (Node: /private/var/… for the
+   * /var/… the app opened on macOS, links resolved), and the app knows a file by its own name: given the real one, it
+   * opened a second tab of the program and F9 there set a second breakpoint on the same line (DSK-12). A frame in the
+   * program or a file with breakpoints gets that file's name back; any other path is left as the adapter gave it.
+   */
+  private appPath(path: string | null): string | null {
+    if (!path) return path
+    const names = [this.config.program, ...this.breakpoints.keys()]
+    if (names.includes(path)) return path
+    const real = realPath(path)
+    return (real && names.find(name => realPath(name) === real)) || path
   }
 
   private finish(): void {

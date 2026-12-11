@@ -88,7 +88,7 @@ function uniqueIds(ids: Array<string | null | undefined>): string[] {
  * `qwenBaseUrl` is the endpoint read from the Qwen credentials file (the RPC reads it).
  */
 export function resolveCatalogProviderSetup(
-  setup: Pick<LlmConnectionSetup, 'providerPreset' | 'baseUrl' | 'credential' | 'models' | 'defaultModel' | 'vertex' | 'vertexCredentialsJson' | 'foundry' | 'credentialsPath' | 'customEndpoint'>,
+  setup: Pick<LlmConnectionSetup, 'providerPreset' | 'baseUrl' | 'credential' | 'models' | 'defaultModel' | 'vertex' | 'vertexCredentialsJson' | 'foundry' | 'foundryServicePrincipalJson' | 'credentialsPath' | 'customEndpoint'>,
   options: { isNewConnection: boolean; qwenBaseUrl?: string } = { isNewConnection: true },
 ): CatalogSetupResolution | null {
   const provider = getCatalogProvider(setup.providerPreset)
@@ -181,9 +181,13 @@ export function resolveCatalogProviderSetup(
     const endpoint = parseFoundryEndpoint(setup.foundry?.baseUrl ?? setup.foundry?.resource)
     if (!endpoint) return { ok: false, error: 'Enter your Microsoft Foundry resource name or endpoint.' }
     if (chosen.length === 0) return { ok: false, error: 'Enter the name of a Claude deployment.' }
-    const auth = setup.foundry?.auth === 'entra_id' ? 'entra_id' as const : 'api_key' as const
+    const auth = setup.foundry?.auth === 'entra_id' || setup.foundry?.auth === 'service_principal' ? setup.foundry.auth : 'api_key' as const
     if (auth === 'api_key' && !setup.credential?.trim() && options.isNewConnection) {
       return { ok: false, error: 'Enter your Microsoft Foundry API key, or sign in with Microsoft Entra ID.' }
+    }
+    // RUN-23: a pasted service principal, kept in the credential store (the RPC stores it)
+    if (auth === 'service_principal' && !setup.foundryServicePrincipalJson?.trim() && options.isNewConnection) {
+      return { ok: false, error: 'Paste the service principal that az ad sp create-for-rbac prints.' }
     }
     const foundry: FoundryConnectionConfig = { ...endpoint, auth }
     return {
@@ -192,7 +196,7 @@ export function resolveCatalogProviderSetup(
       updates: {
         ...common,
         providerType: 'anthropic',
-        authType: auth === 'api_key' ? 'api_key' : 'environment',
+        authType: auth === 'api_key' ? 'api_key' : auth === 'service_principal' ? 'service_account_file' : 'environment',
         piAuthProvider: undefined,
         baseUrl: undefined,
         customEndpoint: undefined,

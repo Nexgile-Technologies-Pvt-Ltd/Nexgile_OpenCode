@@ -11,6 +11,7 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { METRICS } from '../../../apps/cloud-runner/src/telemetry/metrics.ts'
+import { nameRegexRangeProblem } from '../check-alerts.ts'
 import { AVAILABILITY_SLOS, DASHBOARDS, DASHBOARDS_DIR, dashboardJson, expressions, fileOf, LATENCY_SLOS, render, SYNTHETIC_SLOS } from '../dashboards/build.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
@@ -72,6 +73,7 @@ describe('dashboards', () => {
     for (const def of DASHBOARDS) {
       const json = dashboardJson(def) as { annotations: { list: Array<{ name: string; target?: { tags: string[] } }> }; templating: { list: Array<{ name: string; type: string }> }; panels: Array<{ type: string; datasource?: { uid: string }; gridPos: { x: number; w: number } }> }
       expect(json.annotations.list.find((a) => a.name === 'Deploys')?.target?.tags).toEqual(['deploy'])
+      expect(json.annotations.list.find((a) => a.name === 'Load tests')?.target?.tags).toEqual(['load'])
       expect(json.templating.list.slice(0, 2).map((v) => [v.name, v.type])).toEqual([['prometheus', 'datasource'], ['loki', 'datasource']])
       for (const panel of json.panels.filter((p) => p.type !== 'row')) {
         expect(['${prometheus}', '${loki}']).toContain(panel.datasource!.uid)
@@ -110,6 +112,17 @@ describe('dashboards', () => {
     for (const [sli, target] of [['API latency', '300 ms'], ['API latency', '1 s'], ['Gateway added latency', '50 ms'], ['Task start, runner running', '5 s'], ['Task start, runner stopped', '40 s'], ['Runner wake time', '20 s'], ['Runner wake time', '45 s'], ['Runner create time', '90 s'], ['Specs edit propagation', '500 ms']] as const) {
       expect([sli, beta(sli).includes(target)]).toEqual([sli, true])
     }
+  })
+
+  test('no panel takes a range of a __name__ regex (it fails once two of the metrics share labels, as the collector\'s do)', () => {
+    const problems: string[] = []
+    for (const def of DASHBOARDS) {
+      for (const { panel, expr, logs } of expressions(def)) {
+        const problem = logs ? undefined : nameRegexRangeProblem(expr)
+        if (problem) problems.push(`${def.uid} / ${panel}: ${problem}`)
+      }
+    }
+    expect(problems).toEqual([])
   })
 
   test('every series a panel reads is registered, with labels it has', () => {

@@ -15,7 +15,7 @@ locals {
   # start the platform-api one-off task `bun scripts/launch-status.ts` of the
   # current image and read that task's output.
   launch_status_oidc_subject = "repo:${var.repository}:environment:${var.github_environment}-launch-status"
-  # OPS-06: the DR drill role. The monthly DR drill workflow
+  # OPS-06: the DR drill role. The weekly DR drill workflow
   # (.github/workflows/dr-drill.yml) runs in the GitHub environment
   # `<env>-dr-drill`, so neither the deploy jobs nor the launch check get it.
   # It may only start the drill's scheduled-job and read its log; the drill

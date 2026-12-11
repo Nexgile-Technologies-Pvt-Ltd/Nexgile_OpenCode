@@ -16,19 +16,20 @@ import type { Page } from '@playwright/test'
 import { autoModeVerdict, lastMessageRole, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { gotoReady } from './support/load.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, lastToolCallName, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 const activityPage = (org: TestOrg) => `/o/${org.slug}/settings/activity`
 const rows = (page: Page) => page.locator('[data-settings-table="activity"] tbody tr')
+const heading = (page: Page) => page.getByRole('heading', { level: 1, name: en('web.settings.activity.title') })
 
 test('a new organisation: everyone sees its creation and no thread; a workspace with no activity has its own empty text', async ({ page, org, addMember, signInAs, fakeGithub }) => {
-  await page.goto(activityPage(org))
-  await expect(page.getByRole('heading', { level: 1, name: en('web.settings.activity.title') })).toBeVisible()
+  await gotoReady(page, activityPage(org), () => expect(heading(page)).toBeVisible())
   await expect(rows(page)).toHaveCount(1)
   await expect(rows(page).locator('[data-activity-verb="org.created"] [data-activity-sentence]')).toHaveText(en('web.settings.activity.verb.orgCreated', { actor: 'Olivia Owner' }))
   await expect(page.locator('[data-activity-verb^="thread."]')).toHaveCount(0)
@@ -38,11 +39,11 @@ test('a new organisation: everyone sees its creation and no thread; a workspace 
 
   // A workspace (it need not run): the filter offers it, and its activity is empty
   const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
-  const workspace = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: `quiet-${randomBytes(2).toString('hex')}`, repositoryIds: [installed.repositories[0]!.id] } })).workspace)
+  const workspace = await createSettledWorkspace(org, { name: `quiet-${randomBytes(2).toString('hex')}`, repositoryIds: [installed.repositories[0]!.id] })
   try {
     const asked: URL[] = []
     page.on('request', r => { if (new URL(r.url()).pathname === `/api/v1/orgs/${org.id}/activity`) asked.push(new URL(r.url())) })
-    await page.reload()
+    await gotoReady(page, activityPage(org), () => expect(page.locator('[data-activity-workspace]')).toBeVisible())
     await page.locator('[data-activity-workspace]').selectOption(workspace.id)
     await expect.poll(() => asked.at(-1)?.searchParams.get('workspaceId')).toBe(workspace.id)
     await expect(page.getByText(en('web.settings.activity.emptyWorkspace'))).toBeVisible()
@@ -66,7 +67,7 @@ test('a new organisation: everyone sees its creation and no thread; a workspace 
 test('thread rows (by page.route, so every stack mode runs it): the title as text, a link to the session only for a workspace the person can open', async ({ page, org, fakeGithub }) => {
   page.on('dialog', dialog => { throw new Error(`a dialog opened: ${dialog.message()}`) })
   const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
-  const workspace = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: `notes-${randomBytes(2).toString('hex')}`, repositoryIds: [installed.repositories[0]!.id] } })).workspace)
+  const workspace = await createSettledWorkspace(org, { name: `notes-${randomBytes(2).toString('hex')}`, repositoryIds: [installed.repositories[0]!.id] })
   try {
     const hidden = '01970000-0000-7000-8000-00000000dead'
     const row = (id: string, verb: string, workspaceId: string, summary: Record<string, unknown>) => ({
@@ -80,8 +81,8 @@ test('thread rows (by page.route, so every stack mode runs it): the title as tex
       ],
       nextCursor: null,
     }) }))
-    await page.goto(activityPage(org))
     const finished = page.locator('[data-activity-verb="thread.finished"]')
+    await gotoReady(page, activityPage(org), () => expect(finished).toBeVisible())
     await expect(finished.locator('[data-activity-sentence]')).toHaveText(en('web.settings.activity.verb.threadFinished', { actor: 'Olivia Owner', title: '<img src=x onerror=alert(1)> notes' }))
     expect(await page.locator('img[src="x"]').count()).toBe(0)
     const link = finished.locator('[data-activity-link]')

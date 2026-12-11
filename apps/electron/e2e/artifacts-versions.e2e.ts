@@ -14,7 +14,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
-import { lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeToolCall, type FakeTurn } from './support/fake-llm-server'
+import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeToolCall, type FakeTurn } from './support/fake-llm-server'
 import { formatViolations, scanAccessibility } from './support/axe'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
@@ -87,10 +87,15 @@ test('ART-38: history lists authors, compares and restores', async ({ launch }) 
   await expect(window.getByTestId('artifact-card')).toHaveCount(1, { timeout: 90_000 })
   planId = (await window.getByTestId('artifact-card').first().getAttribute('data-artifact-id'))!
   await expect(transcriptMessage(window, 'Done with the plan.')).toBeVisible({ timeout: 30_000 })
+  // A version that is not written says why: the tool's answer to the model (on Windows, run 48623266650,
+  // HIST_TWO's update_artifact failed in 6 ms and the card never came; the chat showed only "1 failed")
+  const cards = (count: number) => expect(window.getByTestId('artifact-card')).toHaveCount(count, { timeout: 90_000 }).catch((error: Error) => {
+    throw new Error(`${error.message}\nThe last tool answer: ${llm.requests.flatMap(r => toolResultTexts(r.body)).at(-1) ?? '(none)'}`)
+  })
   await sendPrompt(window, 'Move it to Monday HIST_TWO')
-  await expect(window.getByTestId('artifact-card')).toHaveCount(2, { timeout: 90_000 })
+  await cards(2)
   await sendPrompt(window, 'Add the partners step HIST_THREE')
-  await expect(window.getByTestId('artifact-card')).toHaveCount(3, { timeout: 90_000 })
+  await cards(3)
   await expect(transcriptMessage(window, 'Done with the plan.').last()).toBeVisible({ timeout: 30_000 })
   const chatTitle = (await call<Array<{ id: string; name?: string; hidden?: boolean }>>(window, 'getSessions')).find(s => !s.hidden)
 

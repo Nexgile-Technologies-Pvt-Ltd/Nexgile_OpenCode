@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runCheck } from '../check.ts'
-import { checkLines, checkResult, compare, readBudgets, SCENARIOS, type LoadResult, type Op } from '../result.ts'
+import { checkLines, checkResult, compare, median, readBudgets, regressionLines, regressions, SCENARIOS, type LoadResult, type Op } from '../result.ts'
 
 const budgets = readBudgets()
 const dirs: string[] = []
@@ -148,5 +148,53 @@ describe('the command', () => {
     expect(run([writeResult(l1()), writeResult(l1({}, { 'api.errors.ratio': 0.5 }))]).code).toBe(1)
     expect(run([]).code).toBe(64)
     expect(run(['--nope']).code).toBe(64)
+  })
+})
+
+describe('the regression against earlier runs (step 7)', () => {
+  /** An earlier L1 run that started `day` days before 1 December with p95 `p95`. */
+  const earlier = (day: number, p95: number, over: Partial<LoadResult> = {}) =>
+    l1({ run: { link: `file:///tmp/load/${day}.log`, startedAt: new Date(Date.parse('2026-12-01T00:00:00Z') - day * 86_400_000).toISOString(), finishedAt: '' }, ...over }, { 'api.latency.p95_ms': p95 })
+
+  it('median of the last four runs', () => {
+    expect(median([3, 1, 2])).toBe(2)
+    expect(median([4, 1, 3, 2])).toBe(2.5)
+  })
+
+  it('more than 20% worse than the median of the last four is a regression; older runs, other scenarios and refused files are left out', () => {
+    const before = [earlier(1, 40), earlier(2, 42), earlier(3, 44), earlier(4, 46), earlier(5, 1000), earlier(1, 9, { env: 'staging' }), earlier(1, 9, { release: { sha: '' } })]
+    // median of 40, 42, 44, 46 is 43; limit 51.6
+    const ok = regressions(l1({}, { 'api.latency.p95_ms': 51.6 }), before, budgets)
+    expect(ok).toEqual([{ metric: 'api.latency.p95_ms', measured: 51.6, median: 43, runs: 4, limit: 43 * 1.2, regressed: false }])
+    const slow = regressions(l1({}, { 'api.latency.p95_ms': 51.7 }), before, budgets)
+    expect(slow[0]?.regressed).toBe(true)
+    expect(regressionLines(l1({}, { 'api.latency.p95_ms': 51.7 }), slow)).toEqual([
+      'regression          L1 api.latency.p95_ms: measured 51.7 ms, median of 4 earlier runs 43.0 ms, limit 51.6 ms (20% worse)',
+      'L1 regressed: 1 of 1 p95s more than 20% worse than the median of the earlier runs',
+    ])
+  })
+
+  it('a later run is never a baseline, a few milliseconds are noise, and with nothing earlier there is no comparison', () => {
+    expect(regressions(l1(), [l1({ run: { link: 'file:///x.log', startedAt: '2026-12-02T00:00:00Z', finishedAt: '' } }, { 'api.latency.p95_ms': 1 })], budgets)).toEqual([])
+    // 2 ms to 4 ms is twice as slow but within the 5 ms floor
+    expect(regressions(l1({}, { 'api.latency.p95_ms': 4 }), [earlier(1, 2)], budgets)[0]?.regressed).toBe(false)
+    expect(regressions(l1({}, { 'api.latency.p95_ms': 7.1 }), [earlier(1, 2)], budgets)[0]?.regressed).toBe(true)
+    expect(regressionLines(l1(), [])).toEqual(['no earlier L1 run in local to compare with'])
+  })
+
+  it('a deliberately slowed handler (100 ms) fails load:check --baseline with the measured p95 printed, though under the 300 ms budget', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'load-baseline-'))
+    dirs.push(dir)
+    for (const [i, p95] of [9.6, 8.7, 10.2, 9.1].entries()) writeFileSync(join(dir, `${i}.json`), JSON.stringify(earlier(i + 1, p95)))
+    writeFileSync(join(dir, 'notes.json'), '{not a result')
+    const slowed = writeResult(l1({}, { 'api.latency.p95_ms': 108.4, 'api.latency.p99_ms': 112 }))
+    const r = run([slowed, '--baseline', dir])
+    expect(r.code).toBe(1)
+    expect(r.text).toContain('pass                L1 api-p95: API latency p95: measured 108 ms, budget <= 300 ms')
+    expect(r.text).toContain('regression          L1 api.latency.p95_ms: measured 108.4 ms, median of 4 earlier runs 9.35 ms, limit 14.3 ms (1059% worse)')
+    expect(r.text).toContain('L1 regressed: 1 of 1 p95s more than 20% worse than the median of the earlier runs')
+    // The same release's own speed passes
+    expect(run([writeResult(l1({}, { 'api.latency.p95_ms': 9.9 })), '--baseline', dir]).code).toBe(0)
+    expect(run([slowed, '--baseline']).code).toBe(64)
   })
 })

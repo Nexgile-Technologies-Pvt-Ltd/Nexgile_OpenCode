@@ -11,7 +11,9 @@ import {
   getCatalogProvider,
   isCatalogProviderId,
   VERTEX_1M_CONTEXT_MODEL_IDS,
+  vertexEndpoint,
   vertexUses1MContext,
+  parseFoundryServicePrincipal,
   parseProviderModelList,
 } from '../provider-catalog.ts'
 import { toCustomEndpointModel } from '../llm-connections.ts'
@@ -202,5 +204,58 @@ describe('Vertex 1M context window (Beta)', () => {
     expect(vertexUses1MContext({ ...vertex, enable1MContext: false }, 'claude-sonnet-4-6')).toBe(false)
     expect(vertexUses1MContext({ ...vertex, family: 'gemini' }, 'claude-sonnet-4-6')).toBe(false)
     expect(vertexUses1MContext(undefined, 'claude-sonnet-4-6')).toBe(false)
+  })
+})
+
+describe('vertexEndpoint (RUN-23)', () => {
+  it('is the region\'s host and the project\'s location path; global has no region in its host', () => {
+    expect(vertexEndpoint('my-project-1', 'europe-west4')).toEqual({
+      host: 'europe-west4-aiplatform.googleapis.com',
+      apiBase: 'https://europe-west4-aiplatform.googleapis.com/v1',
+      locationBase: 'https://europe-west4-aiplatform.googleapis.com/v1/projects/my-project-1/locations/europe-west4',
+      projectId: 'my-project-1',
+      region: 'europe-west4',
+    })
+    expect(vertexEndpoint(' p ', 'global')).toMatchObject({ host: 'aiplatform.googleapis.com', locationBase: 'https://aiplatform.googleapis.com/v1/projects/p/locations/global' })
+    expect(vertexEndpoint('example.com:my-project', 'us-east5')?.locationBase).toBe('https://us-east5-aiplatform.googleapis.com/v1/projects/example.com:my-project/locations/us-east5')
+  })
+
+  it('is null for a project or region that could change the host or path', () => {
+    for (const region of ['us-central1.attacker.example', 'us-central1/', 'localhost', '', undefined, 'US-CENTRAL1']) {
+      expect(vertexEndpoint('p', region), String(region)).toBeNull()
+    }
+    for (const project of ['', 'a/b', '../x', 'p?x=1', 'p#x', 'P', 'p-', undefined]) {
+      expect(vertexEndpoint(project, 'us-central1'), String(project)).toBeNull()
+    }
+  })
+})
+
+describe('parseFoundryServicePrincipal (RUN-23)', () => {
+  const SECRET = ['abc8Q', '~', 'k'.repeat(34)].join('')
+  const TENANT = '3D1B2C4E-5F60-4A7B-8C9D-0E1F2A3B4C5D'
+  const APP = '0f6a3c3e-1b2d-4c5e-8f90-123456789abc'
+
+  it('reads what az ad sp create-for-rbac prints, or the same with client and tenant names', () => {
+    const cli = JSON.stringify({ appId: APP, displayName: 'nexgile-foundry', password: SECRET, tenant: TENANT })
+    expect(parseFoundryServicePrincipal(cli)).toEqual({ principal: { tenantId: TENANT.toLowerCase(), clientId: APP, clientSecret: SECRET } })
+    expect(parseFoundryServicePrincipal(JSON.stringify({ tenantId: 'contoso.onmicrosoft.com', clientId: APP, clientSecret: SECRET }))).toEqual({ principal: { tenantId: 'contoso.onmicrosoft.com', clientId: APP, clientSecret: SECRET } })
+    expect(parseFoundryServicePrincipal(`  ${JSON.stringify({ tenant_id: TENANT, client_id: APP, client_secret: SECRET })}\n`)).toMatchObject({ principal: { clientSecret: SECRET } })
+  })
+
+  it('says what is wrong without the secret', () => {
+    const error = (text: string) => {
+      const parsed = parseFoundryServicePrincipal(text)
+      expect('error' in parsed).toBe(true)
+      const message = (parsed as { error: string }).error
+      expect(message).not.toContain(SECRET)
+      return message
+    }
+    expect(error('{appId')).toContain('not valid JSON')
+    expect(error('[1]')).toContain('not a JSON object')
+    expect(error(JSON.stringify({ appId: APP, tenant: TENANT }))).toContain('needs its tenant, appId and password')
+    expect(error(JSON.stringify({ appId: APP, password: SECRET, tenant: 'not a tenant' }))).toContain('not a directory (tenant) ID or domain')
+    expect(error(JSON.stringify({ appId: 'nexgile-foundry', password: SECRET, tenant: TENANT }))).toContain('not an application (client) ID')
+    expect(error(JSON.stringify({ appId: APP, password: `${SECRET} x`, tenant: TENANT }))).toContain('not a client secret')
+    expect(error(JSON.stringify({ appId: APP, password: 'p'.repeat(257), tenant: TENANT }))).toContain('not a client secret')
   })
 })

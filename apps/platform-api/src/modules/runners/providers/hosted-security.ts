@@ -9,6 +9,8 @@
  * `checkPodSecurity` refuses anything weaker, so a provider is never built with a profile that lets a runner run as
  * root, keep a capability, share a host namespace or mount the service account token.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 export interface RunnerPodSecurity {
   runAsUser: number
@@ -89,6 +91,21 @@ export function podSecurityFromProfile(p: RunnerProfileShape): RunnerPodSecurity
   if (weaker.length > 0) throw new Error(`the runner security profile is weaker than OPS-11 allows: ${weaker.join(', ')}`)
   checkPodSecurity(security)
   return security
+}
+
+/**
+ * RUN-09's profile from its folder (`profile.json`; RUNNER_DOCKER_SECURITY_DIR, which the `kubernetes` provider reads
+ * too), in the strict form; throws naming the folder when it is missing or weaker.
+ */
+export function loadRunnerPodSecurity(dir: string): RunnerPodSecurity {
+  const file = join(dir, 'profile.json')
+  let profile: RunnerProfileShape
+  try {
+    profile = JSON.parse(readFileSync(file, 'utf8')) as RunnerProfileShape
+  } catch {
+    throw new Error(`RUNNER_DOCKER_SECURITY_DIR (${dir}) has no readable profile.json: point it at RUN-09's infra/runner/security folder`)
+  }
+  return podSecurityFromProfile(profile)
 }
 
 const PROFILE_NAME = /^[a-z0-9][a-z0-9._-]{0,99}$/

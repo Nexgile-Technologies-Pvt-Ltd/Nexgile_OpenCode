@@ -122,7 +122,7 @@ async function injectConnectionAuth(this: ClaudeAgent): Promise<PostInitResult> 
   } catch (error) {
     this.keyGrant = null;
     if (error instanceof KeyBrokerRefusal) {
-      return recordAuthFailure.call(this, { kind: 'connection', warning: error.message });
+      return recordAuthFailure.call(this, { kind: 'refused', warning: error.message });
     }
     throw error;
   }

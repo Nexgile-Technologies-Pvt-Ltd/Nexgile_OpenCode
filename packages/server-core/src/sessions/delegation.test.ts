@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { getDelegatedCompletionCallbacks, isDelegatedTaskSession, isDelegatedTurnCapReached, noteDelegatedModelTurn, setThreadReportCallbacks } from '@nexgile/shared/agent'
+import { getDelegatedCompletionCallbacks, isDelegatedTaskSession, isDelegatedTurnCapReached, noteDelegatedModelTurn, setThreadBranches, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf, takeBackgroundInbox, waitForBackgroundSubtasks } from './session-manager/delegation.ts'
 import { cancelProcessing } from './session-manager/turn-lifecycle.ts'
 import { sendEvent } from './session-manager/event-stream.ts'
-import { delegatorsOf, threadWaitsOn, waitedSubtasksOf } from './session-manager/delegation.ts'
+import { delegatorsOf, threadBranchesOf, threadWaitsOn, waitedSubtasksOf } from './session-manager/delegation.ts'
 
 // MSH-07: new_task / new_parallel_tasks start child sessions in modes and wait for their results.
 const workspace = { id: 'ws_test', name: 'Test Workspace', rootPath: '/tmp/test-workspace-delegation', createdAt: Date.now() }
@@ -434,15 +434,23 @@ describe("a sub-task's prompts reach the chat waiting for it", () => {
     const tester = h.created[1]!.id
     // Not a thread: nobody's install asks
     expect([threadWaitsOn('parent'), threadWaitsOn(reviewer), threadWaitsOn(tester)]).toEqual([false, false, false])
+    expect([threadBranchesOf('parent'), threadBranchesOf(tester)]).toEqual([undefined, undefined])
     setThreadReportCallbacks('parent', {} as never)
     try {
       expect([threadWaitsOn('parent'), threadWaitsOn(reviewer), threadWaitsOn(tester), threadWaitsOn('someone-else')]).toEqual([true, true, true, false])
+      // HND-07: a thread with no branch yet has none to push without asking; then its sub-tasks have its branches
+      expect(threadBranchesOf(tester)).toEqual({ branches: [], worktrees: [] })
+      const own = { branches: ['nexgile/thread-a/b'], worktrees: ['/w/thread-a'] }
+      setThreadBranches('parent', own)
+      expect([threadBranchesOf('parent'), threadBranchesOf(reviewer), threadBranchesOf(tester), threadBranchesOf('someone-else')]).toEqual([own, own, own, undefined])
       // Once the thread no longer waits for them, they are on their own again
       stopDelegationsOf(h.sm, 'parent')
       await until(() => pendingDelegationsOf('parent').length === 0)
       expect(threadWaitsOn(reviewer)).toBe(false)
+      expect(threadBranchesOf(reviewer)).toBeUndefined()
     } finally {
       setThreadReportCallbacks('parent', undefined)
+      setThreadBranches('parent', undefined)
       stopDelegationsOf(h.sm, reviewer)
     }
   })

@@ -45,6 +45,16 @@ describe('pacing', () => {
     expect(out).toMatchObject({ started: 3, skipped: 7 })
   })
 
+  it('stops starting work once its signal aborts, however long the duration', async () => {
+    const clock = fakeClock()
+    const stop = new AbortController()
+    const out = await paced({ ratePerSecond: 10, durationMs: 3_600_000, maxInFlight: 100, signal: stop.signal, now: clock.now, sleep: clock.sleep }, async (i) => {
+      if (i === 24) stop.abort()
+    })
+    expect(out.started).toBe(25)
+    expect(out.achievedPerSecond).toBe(10.42)
+  })
+
   it('refuses a rate or duration that is not positive', async () => {
     await expect(paced({ ratePerSecond: 0, durationMs: 1000, maxInFlight: 1 }, async () => {})).rejects.toThrow('must be positive')
   })

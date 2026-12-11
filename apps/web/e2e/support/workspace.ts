@@ -18,6 +18,8 @@
  *   provider form of onboarding or of Settings > AI > Add connection, whichever is open; the runner tests the
  *   connection on the model before it saves it. The golden journey uses it.
  * - `allowFakeGithubFavicon(consoleGuard)`: for tests that visit the fake GitHub's install page in Firefox.
+ * - `createSettledWorkspace(org, body)`: a workspace through the API for a test that only needs one to exist, back
+ *   once its runner's start no longer changes the machine's networks.
  */
 import type { Page } from '@playwright/test'
 import type { PlatformClient, Workspace } from '@nexgile/platform-client'
@@ -25,6 +27,9 @@ import { expect, type FakeGithubHelpers, type InstalledApp, type TestOrg } from 
 import { signedInRequestContext } from './people.ts'
 import { stack } from './stack.ts'
 import { platformClient } from './platform.ts'
+import type { ConsoleGuard } from './guards.ts'
+import { loadUntilShown } from './load.ts'
+import { runnerContainers } from './runners.ts'
 import { en } from './session-checks.ts'
 
 /** The fake and scripted models accept any key; this one is not a secret. */
@@ -154,25 +159,32 @@ export async function asOwner<T>(org: TestOrg, fn: (client: PlatformClient) => P
 /**
  * On the workspace page's start-up view, as its owner: trusts each repository once its checkout is ready, then, with
  * the shared app mounted (on onboarding: a new workspace has no AI connection), adds `model` and reloads. Resolves
- * once the shared app shows the project in the address (`?route=`), which it returns.
+ * once the shared app shows the project in the address (`?route=`), which it returns. Each step and the reload go
+ * through `loadUntilShown` (`guard`: the test's `consoleGuard`).
  */
-export async function trustAndOpen(page: Page, model: ModelEndpoint, options: { repositories?: number } = {}): Promise<string> {
+export async function trustAndOpen(page: Page, model: ModelEndpoint, options: { repositories?: number; guard?: ConsoleGuard } = {}): Promise<string> {
   const count = options.repositories ?? 1
   const app = page.locator('[data-workspace-app]')
-  for (let trusted = 0; trusted < count; trusted++) {
-    const trust = page.locator('[data-trust]').first().getByRole('button', { name: en('cloud.trust.trust') })
-    await expect(trust.or(app)).toBeVisible({ timeout: 120_000 })
+  const cards = page.locator('[data-trust]')
+  const trust = cards.first().getByRole('button', { name: en('cloud.trust.trust') })
+  // The shared app loads its modules once the last repository is trusted: one that a network change cut short leaves
+  // the shell's error page, so each step goes through `loadUntilShown`, which then loads the page again
+  let step: () => Promise<unknown> = async () => {}
+  for (let trusted = 0; ; trusted++) {
+    await loadUntilShown(page, step, trust.or(app).filter({ visible: true }).first(), { guard: options.guard, timeout: 120_000 })
     if (await app.isVisible()) break
-    await trust.click()
-    await expect(page.locator('[data-trust]')).toHaveCount(count - trusted - 1, { timeout: 30_000 })
+    if (trusted === count) throw new Error(`the workspace page still asks to trust a repository after ${count}`)
+    const before = await cards.count()
+    step = async () => {
+      await trust.click()
+      await expect.poll(() => cards.count(), { timeout: 30_000, message: 'the trusted repository\'s card goes' }).toBeLessThan(before)
+    }
   }
-  await expect(app).toBeVisible({ timeout: 30_000 })
   const route = new URL(page.url()).searchParams.get('route')
   if (!route) throw new Error(`the workspace page opened without a route in its address: ${page.url()}`)
   await addModelConnection(page, model)
-  await page.reload()
-  await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
-  await expect(page.locator('[data-testid="project-name-menu"]')).toBeVisible({ timeout: 60_000 })
+  // The project's screen is a module of its own, loaded after the shared app's: the page is ready once it shows
+  await loadUntilShown(page, () => page.reload(), page.locator('[data-testid="project-name-menu"]'), { guard: options.guard, timeout: 60_000 })
   return route
 }
 
@@ -211,12 +223,13 @@ export async function upgradeStatus(url: string, cookies: ReadonlyArray<{ name: 
 
 /**
  * A running workspace on the fake App's `hello-world`, open on its page with the shared app on the project. `files`
- * (path → text) are committed to the organisation's copy of the repository before the workspace clones it.
+ * (path → text) are committed to the organisation's copy of the repository before the workspace clones it. With
+ * `deps.guard` (the test's `consoleGuard`), a load of the page that a network change cut short is loaded again.
  */
 export async function createReadyWorkspace(
   page: Page,
   org: TestOrg,
-  deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint },
+  deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint; guard?: ConsoleGuard },
   options: { name?: string; files?: Record<string, string> } = {},
 ): Promise<{ workspace: Workspace; installed: InstalledApp; route: string }> {
   const installed = await deps.fakeGithub.installApp(org, { repositories: ['hello-world'] })
@@ -236,9 +249,31 @@ export async function createReadyWorkspace(
     }).toBe('running')
     return created
   })
-  await page.goto(`/o/${org.slug}/agents/w/${workspace.id}`)
-  const route = await trustAndOpen(page, deps.model)
+  const opened = page.locator('[data-startup], [data-workspace-app]').filter({ visible: true }).first()
+  await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents/w/${workspace.id}`), opened, { guard: deps.guard, timeout: 60_000 })
+  const route = await trustAndOpen(page, deps.model, { guard: deps.guard })
   return { workspace, installed, route }
+}
+
+/**
+ * Creates a workspace through the API, for a test that needs one to exist but not to run. Where runners are containers
+ * (support/runners.ts) the workspace starts at once, and its runner's Docker networks behind RUN-09's egress gateway
+ * would cut short the requests of a page that loads meanwhile (net::ERR_NETWORK_CHANGED, as `createReadyWorkspace`
+ * says), so this returns once the workspace has settled: running, or failed. In host mode it stays starting and
+ * nothing on the machine changes, so this returns at once.
+ */
+export async function createSettledWorkspace(org: TestOrg, body: { name: string; repositoryIds: string[] }): Promise<Workspace> {
+  return asOwner(org, async (client) => {
+    const { workspace } = await client.call('workspaces.create', { params: { orgId: org.id }, body })
+    if (runnerContainers()) {
+      await expect.poll(async () => (await client.call('workspaces.get', { params: { orgId: org.id, workspaceId: workspace.id } })).workspace.state, {
+        timeout: 120_000,
+        intervals: [500, 1_000],
+        message: `workspace ${workspace.name} runs or fails, and its networks are made`,
+      }).toMatch(/^(running|failed)$/)
+    }
+    return workspace
+  })
 }
 
 /** Deletes the organisation's workspaces (a test's `afterEach`). */

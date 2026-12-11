@@ -2,7 +2,8 @@
 # "Task queue age" row. Prometheus rule format; checked like every file here.
 #
 # Task start (`gateway_task_start_seconds{runner_was}`, platform-api's gateway): a `sessions:sendMessage` the gateway
-# forwarded to the session's first `session:event` relayed back to that browser. `runner_was="stopped"`: the connection
+# forwarded to the session's first `session:event` relayed back to that browser, or a project chat message
+# (`threads:sendMessage`) to the first event of the project's coordinator session. `runner_was="stopped"`: the connection
 # woke the runner and the send waited on it, so it counts from the upgrade. Latency SLOs page at p95 over the target for
 # 15 minutes (5 s running, 40 s stopped).
 #

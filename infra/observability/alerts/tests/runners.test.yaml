@@ -61,6 +61,8 @@ tests:
         values: '0+1x90'
       - series: 'runner_heartbeat_age_seconds{job="nexgile-platform-api",instance="api-1"}'
         values: '20x90'
+      - series: 'runner_tls_ca_expiry_timestamp_seconds{job="nexgile-platform-api",instance="api-1"}'
+        values: '31536000x90'
       - series: 'runner_egress_decisions_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",allowed="true",reason="none"}'
         values: '0+50x90'
       - series: 'runner_egress_decisions_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",allowed="false",reason="private_address"}'
@@ -106,6 +108,8 @@ tests:
       - { eval_time: 80m, alertname: RunnerMissedSchedule, exp_alerts: [] }
       - { eval_time: 80m, alertname: RunnerAutoResumeLimit, exp_alerts: [] }
       - { eval_time: 80m, alertname: RunnerSilent, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerCaExpiring, exp_alerts: [] }
+      - { eval_time: 80m, alertname: RunnerCaExpiringSoon, exp_alerts: [] }
       - { eval_time: 80m, alertname: RunnerMetadataAddress, exp_alerts: [] }
       - { eval_time: 80m, alertname: RunnerEgressProbing, exp_alerts: [] }
       - { eval_time: 80m, alertname: RunnerOutOfMemory, exp_alerts: [] }
@@ -504,3 +508,42 @@ tests:
               summary: 'More than 10% of runners have been dropping telemetry for 15 minutes.'
               description: '50% of runners dropped spans, metrics or logs.'
               runbook_url: 'docs/runbooks/runner-tickets.md#runner-telemetry-dropped'
+
+  # OPS-11: the runner CA. api-1's file expires 40 days from the start, api-2's (another instance, its mount not yet
+  # rotated) 10 days from it: the alerts read the earliest, so both fire. Ten minutes in, api-2 has the rotated file
+  # (a year): only the 45-day ticket stays, for api-1.
+  - interval: 1m
+    input_series:
+      - series: 'runner_tls_ca_expiry_timestamp_seconds{job="nexgile-platform-api",instance="api-1"}'
+        values: '3456000x30'
+      - series: 'runner_tls_ca_expiry_timestamp_seconds{job="nexgile-platform-api",instance="api-2"}'
+        values: '864000x9 31536000x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RunnerCaExpiring
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-11, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Runner CA expiring'
+              summary: 'The runner CA expires within 45 days, or its files do not load.'
+              description: 'It expires in 9d 23h 55m 0s; rotate it before new runners get shorter certificates.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#runner-ca-expiring'
+      - eval_time: 5m
+        alertname: RunnerCaExpiringSoon
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-11, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Runner CA expiring soon'
+              summary: 'The runner CA expires within 14 days, or its files do not load.'
+              description: 'It expires in 9d 23h 55m 0s; once it has, no workspace can start.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#runner-ca-expiring'
+      - eval_time: 20m
+        alertname: RunnerCaExpiring
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-11, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Runner CA expiring'
+              summary: 'The runner CA expires within 45 days, or its files do not load.'
+              description: 'It expires in 39d 23h 40m 0s; rotate it before new runners get shorter certificates.'
+              runbook_url: 'docs/runbooks/runner-tickets.md#runner-ca-expiring'
+      - { eval_time: 20m, alertname: RunnerCaExpiringSoon, exp_alerts: [] }

@@ -211,6 +211,7 @@ export async function setupRefusal(setupArg: unknown, ctx: SetupCheckContext): P
     ['iamCredentials.secretAccessKey', iam.secretAccessKey, PROVIDER_LIMITS.credentialBytes],
     ['iamCredentials.sessionToken', iam.sessionToken, PROVIDER_LIMITS.credentialBytes],
     ['vertexCredentialsJson', setup.vertexCredentialsJson, PROVIDER_LIMITS.serviceAccountJsonBytes],
+    ['foundryServicePrincipalJson', setup.foundryServicePrincipalJson, PROVIDER_LIMITS.serviceAccountJsonBytes],
   ])
   if (size) return size
   const shape = shapeRefusal(setup)

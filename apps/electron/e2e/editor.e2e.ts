@@ -72,11 +72,13 @@ test('edits a session file in the editor and sends selections and files to chat'
   await expect(workbench.locator('.view-lines span[class*="mtk"]').first()).toBeVisible()
   await expect(workbench.locator('.line-numbers').first()).toBeVisible()
 
-  // Folding: fold the function body and its lines disappear.
+  // Folding: fold the function body and its lines disappear. The editor's keys, as in VS Code: Ctrl+Shift+[ and ],
+  // and on macOS Cmd+Option+[ and ] (Cmd+Shift+[ there is the previous tab)
+  const FOLD = process.platform === 'darwin' ? 'Meta+Alt' : 'Control+Shift'
   await workbench.locator('.view-line').first().click()
-  await window.keyboard.press(`${MOD}+Shift+BracketLeft`)
+  await window.keyboard.press(`${FOLD}+BracketLeft`)
   await expect.poll(() => editorText(window)).not.toContain('return greeting')
-  await window.keyboard.press(`${MOD}+Shift+BracketRight`)
+  await window.keyboard.press(`${FOLD}+BracketRight`)
   await expect.poll(() => editorText(window)).toContain('return greeting')
 
   // Edit and save: the tab shows unsaved changes until saved, then the file on disk changes.

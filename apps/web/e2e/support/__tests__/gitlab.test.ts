@@ -18,8 +18,9 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 describe('names', () => {
   test("the project is the dev server's, and the files are under the stack's data folder or the override", () => {
     expect(FAKE_GITLAB_PROJECT).toBe(DEV_GITLAB_PROJECT.fullPath)
-    expect(fakeGitlabFiles({}, '/repo')).toEqual({ certFile: '/repo/infra/.data/fake-gitlab/tls/cert.pem', tokenFile: '/repo/infra/.data/fake-gitlab/token' })
-    expect(fakeGitlabFiles({ NEXGILE_E2E_FAKE_GITLAB_DATA_DIR: '/data' }, '/repo')).toEqual({ certFile: '/data/fake-gitlab/tls/cert.pem', tokenFile: '/data/fake-gitlab/token' })
+    // join(): the paths use the system's separator (backslashes on Windows)
+    expect(fakeGitlabFiles({}, '/repo')).toEqual({ certFile: join('/repo/infra/.data/fake-gitlab/tls/cert.pem'), tokenFile: join('/repo/infra/.data/fake-gitlab/token') })
+    expect(fakeGitlabFiles({ NEXGILE_E2E_FAKE_GITLAB_DATA_DIR: '/data' }, '/repo')).toEqual({ certFile: join('/data/fake-gitlab/tls/cert.pem'), tokenFile: join('/data/fake-gitlab/token') })
   })
 
   test('an empty token file is refused, naming the file only', () => {

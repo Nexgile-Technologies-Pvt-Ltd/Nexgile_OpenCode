@@ -132,6 +132,32 @@ describe('the checker, on fixtures', () => {
     expect(checkAlerts([a, b], root).map((p) => `${p.file} ${p.alert}: ${p.problem}`)).toEqual(['dup-b.yaml Twice: alert name also used in dup-a.yaml'])
   })
 
+  test('a range of a __name__ regex, in an alerting or a recording rule (it fails once two of the metrics share labels)', () => {
+    const path = join(root, 'alerts', 'names.yaml')
+    writeFileSync(
+      path,
+      JSON.stringify({
+        groups: [
+          {
+            name: 'names',
+            rules: [
+              { record: 'x:sent:rate5m', expr: 'sum(rate({__name__=~"otelcol_exporter_sent_.*"}[5m]))' },
+              { ...rule('ByName'), expr: 'sum by (__name__) (increase({ job="c", __name__ =~ "a_(b|c)_total" } [1h])) > 0' },
+              { ...rule('Last'), expr: 'last_over_time({__name__=~"a_.*"}[5m]) > 0' },
+              { ...rule('OneByOne'), expr: '(sum(rate(a_total[5m])) or vector(0)) + (sum(rate(b_total[5m])) or vector(0)) > 0' },
+              { ...rule('Instant'), expr: 'count({__name__=~"a_.*"}) > 0' },
+            ],
+          },
+        ],
+      }),
+    )
+    const why = "which fails once two of its metrics have the same labels: take each metric's range on its own"
+    expect(problemsOf(path)).toEqual([
+      `x:sent:rate5m: takes a range of {__name__=~"otelcol_exporter_sent_.*"}, ${why}`,
+      `ByName: takes a range of { job="c", __name__ =~ "a_(b|c)_total" }, ${why}`,
+    ])
+  })
+
   test('a file that is not YAML, an empty file, a group without rules, a rule that is neither kind', () => {
     const bad = join(root, 'alerts', 'bad.yaml')
     writeFileSync(bad, 'groups: [\n  - name: x\n    rules: : :\n')

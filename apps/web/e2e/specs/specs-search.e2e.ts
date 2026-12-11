@@ -233,6 +233,9 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`/requirements\\?thread=${escape(thread.id)}$`))
   await expect(page.locator(`[data-comment-thread-view="${thread.id}"]`)).toBeVisible({ timeout: 30_000 })
+  // the document's co-editing socket is open before the test leaves: leaving while it connects, WebKit logs the
+  // socket as failed
+  await expect(page.locator('[data-collab-status]')).toHaveAttribute('data-collab-status', 'synced', { timeout: 30_000 })
 
   // Back to the page, then the item's key: the item first, and Enter opens its page
   await page.goBack()

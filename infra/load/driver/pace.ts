@@ -7,6 +7,8 @@ export interface PaceOptions {
   ratePerSecond: number
   durationMs: number
   maxInFlight: number
+  /** Stops starting work once aborted (the run's phases decide when the load ends). */
+  signal?: AbortSignal
   now?: () => number
   sleep?: (ms: number) => Promise<void>
 }
@@ -31,8 +33,14 @@ export async function paced(options: PaceOptions, work: (index: number) => Promi
   let started = 0
   let skipped = 0
   for (let i = 0; i < total; i++) {
+    if (options.signal?.aborted) break
     const wait = start + i * interval - now()
-    if (wait > 0) await sleep(wait)
+    if (wait > 0) await sleep(Math.min(wait, options.signal ? 1_000 : wait))
+    if (options.signal?.aborted) break
+    if (start + i * interval - now() > 0) {
+      i--
+      continue
+    }
     if (running.size >= options.maxInFlight) {
       skipped++
       continue
@@ -44,7 +52,7 @@ export async function paced(options: PaceOptions, work: (index: number) => Promi
     started++
   }
   await Promise.all(running)
-  const seconds = Math.max(options.durationMs, now() - start) / 1000
+  const seconds = (options.signal?.aborted ? Math.max(1, now() - start) : Math.max(options.durationMs, now() - start)) / 1000
   return { started, skipped, achievedPerSecond: Math.round((started / seconds) * 100) / 100 }
 }
 

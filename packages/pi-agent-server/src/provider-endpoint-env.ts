@@ -1,9 +1,17 @@
 import type { ProviderConfig as ProviderConfigInput } from '@earendil-works/pi-coding-agent';
 import { mistralConversationsApi } from '@earendil-works/pi-ai/api/mistral-conversations.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
+import { openAICodexResponsesApi } from '@earendil-works/pi-ai/api/openai-codex-responses.lazy';
 import type { SimpleStreamOptions } from '@earendil-works/pi-ai';
 import { CLOUDFLARE_AI_GATEWAY_PROVIDER, parseCloudflareGatewayUrl } from '../../shared/src/config/cloudflare-gateway.ts';
 import { isCodestralModel, type ProviderOptions } from '../../shared/src/config/provider-options.ts';
+
+/**
+ * RUN-23: a Vertex AI project's location (`https://<region>-aiplatform.googleapis.com/v1/projects/<p>/locations/<l>`),
+ * the base URL the cloud gives Gemini on Vertex AI: the client then calls the project's models under it, with the key
+ * proxy's token as its API key, which the proxy replaces with the runner's access token.
+ */
+const VERTEX_LOCATION_BASE = /^https:\/\/(?:[a-z]+-[a-z]+\d{1,2}-)?aiplatform\.googleapis\.com\/v1\/projects\/[a-z0-9.:-]+\/locations\/[a-z0-9-]+$/;
 
 /**
  * Environment the Pi SDK reads a tenant-specific endpoint from, derived from the
@@ -69,17 +77,37 @@ export interface ProviderEndpointOverride {
  * - Mistral's Codestral base URL (PRV-02): only `codestral-*` models are called there.
  * - Anthropic's custom base URL and Authorization header (PRV-02): all its models are
  *   called at that base URL, with the key as `Authorization: Bearer` instead of x-api-key.
+ * - Vertex AI's project location as the base URL (RUN-23, the cloud): all Gemini models are called under it.
+ * - ChatGPT over the cloud's key proxy (RUN-23, `keyProxied`): every request over HTTP (SSE). Pi's ChatGPT client tries
+ *   a WebSocket first, which the network interceptor cannot send through the proxy: it would go to chatgpt.com
+ *   directly, with the proxy's token, and fail before falling back.
  * Custom endpoints have their own provider and get none.
  */
 export function providerEndpointOverrides(
   provider: string | undefined,
   baseUrl: string | undefined,
   options: ProviderOptions | undefined,
+  { keyProxied = false }: { keyProxied?: boolean } = {},
 ): ProviderEndpointOverride[] {
   const overrides: ProviderEndpointOverride[] = [];
+  if (provider === 'openai-codex' && keyProxied) {
+    const streams = openAICodexResponsesApi();
+    overrides.push({
+      provider,
+      config: {
+        api: 'openai-codex-responses',
+        streamSimple: (model, context, streamOptions) => streams.streamSimple(model, context, { ...streamOptions, transport: 'sse' }),
+      },
+      description: 'ChatGPT over HTTP (SSE) through the key proxy',
+    });
+  }
   const regional = providerBaseUrlOverride(provider, baseUrl);
   if (regional) {
     overrides.push({ provider: regional.provider, config: { baseUrl: regional.baseUrl }, description: `base URL ${regional.baseUrl}` });
+  }
+  const vertexBase = baseUrl?.trim();
+  if (provider === 'google-vertex' && vertexBase && VERTEX_LOCATION_BASE.test(vertexBase)) {
+    overrides.push({ provider, config: { baseUrl: vertexBase }, description: `Vertex AI location ${vertexBase}` });
   }
   const vpc = options?.bedrock?.vpcEndpoint?.trim();
   if (provider === 'amazon-bedrock' && vpc) {

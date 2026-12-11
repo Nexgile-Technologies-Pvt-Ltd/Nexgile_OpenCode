@@ -65,6 +65,9 @@ export async function renderArtifactPage(app: ElectronApplication, html: string,
       height,
       useContentSize: true,
       show: true,
+      // macOS 26 cuts a window to the screen (1024 x 677 on the runner) even when sized afterwards, so a 1280 px
+      // check, or a full-page screenshot, waited for a size it never got (DSK-12)
+      enableLargerThanScreen: true,
       title: 'artifact-render-check',
       webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true },
     })

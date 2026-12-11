@@ -14,9 +14,16 @@
  *   alertmanager     alertmanager/alertmanager.yaml with the Grafana IRM webhook addresses, into Mimir's Alertmanager.
  *   dashboards       dashboards/*.json into the folder `nexgile`, each overwriting its earlier version; a `nexgile-`
  *                    dashboard in that folder that is no longer in the repository is deleted.
+ *   statuspage       production only (the one status page, D10): the page's components (statuspage/components.js),
+ *                    email subscriptions on, and the incident templates of docs/runbooks/comms-templates.md; a missing
+ *                    component or template is made, a component's description kept current, nothing deleted.
+ *   synthetics       the synthetic checks of synthetics/checks.ts into Synthetic Monitoring, each script with the
+ *                    environment's web origin (`appUrl` of infra/deploy/environments/<env>.json); a check that differs
+ *                    is updated, a `nexgile-` check no longer in the repository deleted, other checks left alone. In
+ *                    production also the status page updater (statuspage/updater.js, bundled with its settings).
  *   annotate-deploy  the deploy marker: a Grafana annotation tagged `deploy` and the environment, which every dashboard
  *                    shows on every graph.
- *   all              the five above, in that order.
+ *   all              the seven above, in that order (staging has no `statuspage`).
  *   runner-alerts    exit 0 when no runner alert (the rules of alerts/runners.yaml and alerts/slo-runners.yaml that are
  *                    on) fired in the last `--since` (default 24h), exit 1 naming the ones that did: the gate of
  *                    deploy.ts runner-promote (OPS-03 step 4.6).
@@ -38,6 +45,10 @@
  *   NEXGILE_OBS_TOKEN                                an access policy token: metrics:read, rules:read, rules:write,
  *                                                    alerts:read, alerts:write
  *   NEXGILE_OBS_GRAFANA_URL, NEXGILE_OBS_GRAFANA_TOKEN  the stack's Grafana and a service account token (Editor)
+ *   NEXGILE_OBS_SM_URL, NEXGILE_OBS_SM_TOKEN         the stack's Synthetic Monitoring API and its access token
+ *   NEXGILE_STAGING_DOMAIN, NEXGILE_PRODUCTION_DOMAIN  the environment's domain (its web origin, for the checks)
+ *   NEXGILE_STATUSPAGE_PAGE_ID, NEXGILE_STATUSPAGE_TOKEN  production: the Statuspage page and an API key of it
+ *   NEXGILE_STATUSPAGE_URL                           Statuspage's API, https://api.statuspage.io/v1 when unset
  *   NEXGILE_ALERTS_PAGE_WEBHOOK_URL, NEXGILE_ALERTS_TICKET_WEBHOOK_URL  the Grafana IRM integrations (alertmanager/)
  *
  * No token or webhook address is ever printed: the Alertmanager configuration is compared, never shown, and an error
@@ -52,11 +63,15 @@ import { renderAlertmanagerConfig } from './alertmanager/config.ts'
 import { COLLECTOR, collectorManifest, type CollectorSettings } from './collector/kubernetes.ts'
 import { DASHBOARDS, DASHBOARDS_DIR, fileOf } from './dashboards/build.ts'
 import { deployableRuleFiles, durationSeconds, type DeployableRuleFile, type RuleGroup } from './rules.ts'
+import { appUrlOf, CHECKS, framesUrlOf, JOB_PREFIX, PROBES, smCheck, tlsChecks, type SmCheck, type SyntheticCheck } from './synthetics/checks.ts'
+import { bundleUpdater, STATUSPAGE_API, updaterCheck, type UpdaterSettings } from './statuspage/bundle.ts'
+import { COMPONENTS, type StatusComponent } from './statuspage/components.js'
+import { incidentTemplates, type IncidentTemplate } from './statuspage/templates.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 export const ENVIRONMENTS = ['staging', 'production'] as const
 export type ObsEnvironment = (typeof ENVIRONMENTS)[number]
-export const COMMANDS = ['collector', 'rules', 'alertmanager', 'dashboards', 'annotate-deploy', 'all', 'runner-alerts'] as const
+export const COMMANDS = ['collector', 'rules', 'alertmanager', 'dashboards', 'statuspage', 'synthetics', 'annotate-deploy', 'all', 'runner-alerts'] as const
 export type Command = (typeof COMMANDS)[number]
 /** The prefix of every ruler namespace this script owns; any other namespace is someone else's. */
 export const NAMESPACE_PREFIX = 'nexgile-'
@@ -68,8 +83,8 @@ export interface Endpoint {
   url: string
   user?: string
   token: string
-  /** `basic` (user and token: Mimir, Loki, Alertmanager) or `bearer` (Grafana's service account token). */
-  auth: 'basic' | 'bearer'
+  /** `basic` (user and token: Mimir, Loki, Alertmanager), `bearer` (Grafana's tokens) or `oauth` (Statuspage's key). */
+  auth: 'basic' | 'bearer' | 'oauth'
 }
 
 /** Which settings each command needs. */
@@ -78,20 +93,28 @@ const NEEDS: Record<Command, string[]> = {
   rules: ['NEXGILE_OBS_MIMIR_URL', 'NEXGILE_OBS_MIMIR_USER', 'NEXGILE_OBS_LOKI_URL', 'NEXGILE_OBS_LOKI_USER', 'NEXGILE_OBS_TOKEN'],
   alertmanager: ['NEXGILE_OBS_ALERTMANAGER_URL', 'NEXGILE_OBS_MIMIR_USER', 'NEXGILE_OBS_TOKEN', 'NEXGILE_ALERTS_PAGE_WEBHOOK_URL', 'NEXGILE_ALERTS_TICKET_WEBHOOK_URL'],
   dashboards: ['NEXGILE_OBS_GRAFANA_URL', 'NEXGILE_OBS_GRAFANA_TOKEN'],
+  statuspage: ['NEXGILE_STATUSPAGE_PAGE_ID', 'NEXGILE_STATUSPAGE_TOKEN'],
+  synthetics: ['NEXGILE_OBS_SM_URL', 'NEXGILE_OBS_SM_TOKEN'],
   'annotate-deploy': ['NEXGILE_OBS_GRAFANA_URL', 'NEXGILE_OBS_GRAFANA_TOKEN'],
   all: [],
   'runner-alerts': ['NEXGILE_OBS_MIMIR_URL', 'NEXGILE_OBS_MIMIR_USER', 'NEXGILE_OBS_TOKEN'],
 }
-NEEDS.all = [...new Set([...NEEDS.collector, ...NEEDS.rules, ...NEEDS.alertmanager, ...NEEDS.dashboards])]
+NEEDS.all = [...new Set([...NEEDS.collector, ...NEEDS.rules, ...NEEDS.alertmanager, ...NEEDS.dashboards, ...NEEDS.synthetics])]
 
-/** The settings `command` needs that are missing or empty. */
-export function missingSettings(command: Command, env: Record<string, string | undefined>): string[] {
-  return NEEDS[command].filter((name) => !env[name]?.trim())
+/** Production's synthetic checks also upload the status page updater, which reads production's Alertmanager. */
+const PRODUCTION_SYNTHETICS = ['NEXGILE_STATUSPAGE_PAGE_ID', 'NEXGILE_OBS_ALERTMANAGER_URL', 'NEXGILE_OBS_MIMIR_USER']
+
+/** The settings `command` needs in `obsEnv` that are missing or empty. */
+export function missingSettings(command: Command, env: Record<string, string | undefined>, obsEnv: ObsEnvironment = 'staging'): string[] {
+  const needs = [...NEEDS[command]]
+  if (obsEnv === 'production' && (command === 'synthetics' || command === 'all')) needs.push(...PRODUCTION_SYNTHETICS)
+  if (obsEnv === 'production' && command === 'all') needs.push(...NEEDS.statuspage)
+  return [...new Set(needs)].filter((name) => !env[name]?.trim())
 }
 
 /** The values never to print: every token and webhook address in the settings. */
 export function secretValues(env: Record<string, string | undefined>): string[] {
-  return ['NEXGILE_OBS_TOKEN', 'NEXGILE_OBS_GRAFANA_TOKEN', 'NEXGILE_ALERTS_PAGE_WEBHOOK_URL', 'NEXGILE_ALERTS_TICKET_WEBHOOK_URL']
+  return ['NEXGILE_OBS_TOKEN', 'NEXGILE_OBS_GRAFANA_TOKEN', 'NEXGILE_OBS_SM_TOKEN', 'NEXGILE_STATUSPAGE_TOKEN', 'NEXGILE_ALERTS_PAGE_WEBHOOK_URL', 'NEXGILE_ALERTS_TICKET_WEBHOOK_URL']
     .map((name) => env[name]?.trim() ?? '')
     .filter((v) => v.length >= 4)
 }
@@ -134,7 +157,8 @@ export function createHttp(options: HttpOptions = {}): Http {
       if (write && options.dryRun) throw new Error(`dry run: ${method} ${path} would be sent`)
       if (write) http.writes++
       const headers: Record<string, string> = {
-        authorization: endpoint.auth === 'bearer' ? `Bearer ${endpoint.token}` : `Basic ${Buffer.from(`${endpoint.user ?? ''}:${endpoint.token}`).toString('base64')}`,
+        authorization:
+          endpoint.auth === 'bearer' ? `Bearer ${endpoint.token}` : endpoint.auth === 'oauth' ? `OAuth ${endpoint.token}` : `Basic ${Buffer.from(`${endpoint.user ?? ''}:${endpoint.token}`).toString('base64')}`,
         accept: 'application/json, application/yaml;q=0.9, */*;q=0.5',
       }
       if (body) headers['content-type'] = body.type
@@ -145,7 +169,8 @@ export function createHttp(options: HttpOptions = {}): Http {
         try {
           const response = await doFetch(url, { method, headers, body: body?.text, signal: AbortSignal.timeout(options.timeoutMs ?? 30_000), redirect: 'error' })
           const text = await response.text()
-          if (response.status === 429 || response.status >= 500) {
+          // 420 and 429: Statuspage's rate limit (1 request a second per key)
+          if (response.status === 420 || response.status === 429 || response.status >= 500) {
             last = `${response.status} ${text.slice(0, 300)}`
             continue
           }
@@ -333,6 +358,184 @@ export async function applyDashboards(http: Http, grafana: Endpoint, dashboards:
   return summary
 }
 
+export interface SyntheticsSummary {
+  added: string[]
+  updated: string[]
+  unchanged: string[]
+  deleted: string[]
+}
+
+/** A check as Synthetic Monitoring answers it (what `smCheck` sends, with its ids and timestamps). */
+interface SmStoredCheck extends Partial<SmCheck> {
+  id: number
+  tenantId: number
+  job: string
+}
+
+/**
+ * The parts of a check that `apply.ts` owns, in one comparable form: the order of probes and labels left out, and of
+ * the settings only each kind's script, or an HTTP check's `HTTP_SETTINGS` fields (fields Synthetic Monitoring adds to
+ * a stored check do not count as a change; it leaves out a false flag).
+ */
+function checkShape(c: Partial<SmCheck>): string {
+  return canonical({
+    target: c.target,
+    frequency: c.frequency,
+    timeout: c.timeout,
+    enabled: c.enabled,
+    alertSensitivity: c.alertSensitivity,
+    basicMetricsOnly: c.basicMetricsOnly,
+    probes: [...(c.probes ?? [])].sort((a, b) => a - b),
+    labels: [...(c.labels ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    settings: Object.fromEntries(
+      Object.entries(c.settings ?? {}).map(([kind, v]) => {
+        const s = (v ?? {}) as Record<string, unknown>
+        if (kind !== 'http') return [kind, { script: s.script ?? null }]
+        return [kind, { method: s.method ?? null, ipVersion: s.ipVersion ?? null, noFollowRedirects: s.noFollowRedirects === true, failIfNotSSL: s.failIfNotSSL === true }]
+      }),
+    ),
+  })
+}
+
+/**
+ * The synthetic checks into Synthetic Monitoring: the probes resolved by name (an unknown name stops the run before any
+ * write), each check added or, when it differs, updated with its ids; a check whose job starts with `nexgile-` and is
+ * no longer in the repository (or a second check of one job) deleted. Checks of other jobs are never touched.
+ */
+export async function applySynthetics(
+  http: Http,
+  sm: Endpoint,
+  wanted: { checks: SyntheticCheck[]; probes: readonly string[]; baseUrl: string; env: ObsEnvironment; dir?: string },
+  options: { secrets?: string[]; dryRun?: boolean; log?: (line: string) => void } = {},
+): Promise<SyntheticsSummary> {
+  const secrets = options.secrets ?? []
+  const log = options.log ?? (() => {})
+  const summary: SyntheticsSummary = { added: [], updated: [], unchanged: [], deleted: [] }
+  const probeList = await http.send(sm, 'GET', '/api/v1/probe/list')
+  expectOk('GET', '/api/v1/probe/list', probeList, secrets, [200])
+  const probes = JSON.parse(probeList.text) as Array<{ id: number; name: string }>
+  const unknown = wanted.probes.filter((name) => !probes.some((p) => p.name === name))
+  if (unknown.length > 0) throw new BackendError(`Synthetic Monitoring has no probe named ${unknown.join(', ')} (it has ${probes.map((p) => p.name).sort().join(', ') || 'none'}): fix PROBES in synthetics/checks.ts`)
+  const probeIds = wanted.probes.map((name) => probes.find((p) => p.name === name)!.id)
+
+  const listed = await http.send(sm, 'GET', '/api/v1/check/list')
+  expectOk('GET', '/api/v1/check/list', listed, secrets, [200])
+  const existing = JSON.parse(listed.text) as SmStoredCheck[]
+  const kept = new Set<number>()
+  for (const check of wanted.checks) {
+    const body = smCheck(check, { baseUrl: wanted.baseUrl, env: wanted.env, probeIds, ...(wanted.dir ? { dir: wanted.dir } : {}) })
+    const current = existing.find((c) => c.job === check.job)
+    if (current) kept.add(current.id)
+    if (current && checkShape(current) === checkShape(body)) {
+      summary.unchanged.push(check.job)
+      continue
+    }
+    const [path, list] = current ? (['/api/v1/check/update', summary.updated] as const) : (['/api/v1/check/add', summary.added] as const)
+    list.push(check.job)
+    log(`  ${current ? 'update' : 'add'} check ${check.job} (${check.kind}, every ${check.frequencyMs / 1000} s from ${wanted.probes.join(', ')})`)
+    if (options.dryRun) continue
+    const payload = current ? { ...body, id: current.id, tenantId: current.tenantId } : body
+    expectOk('POST', path, await http.send(sm, 'POST', path, { type: 'application/json', text: JSON.stringify(payload) }), secrets)
+  }
+  for (const c of existing) {
+    if (!c.job.startsWith(JOB_PREFIX) || kept.has(c.id)) continue
+    summary.deleted.push(c.job)
+    log(`  delete check ${c.job} (${wanted.checks.some((w) => w.job === c.job) ? 'a second check of the job' : 'no longer in the repository'})`)
+    if (options.dryRun) continue
+    const path = `/api/v1/check/delete/${c.id}`
+    expectOk('DELETE', path, await http.send(sm, 'DELETE', path), secrets)
+  }
+  return summary
+}
+
+export interface StatuspageSummary {
+  /** `changed` when email subscriptions had to be turned on. */
+  subscriptions: 'changed' | 'unchanged'
+  created: string[]
+  described: string[]
+  unchanged: string[]
+  /** Components on the page that components.js does not name: a person's, never deleted. */
+  others: string[]
+  templatesCreated: string[]
+  /** Templates that differ from the runbook: the API cannot change one, so a person edits or deletes it there. */
+  templatesDiffer: string[]
+}
+
+interface PageComponentAnswer {
+  id: string
+  name: string
+  description: string | null
+  status: string
+  group?: boolean
+}
+
+/**
+ * The status page as the repository says (production's only): email subscriptions on, every component of
+ * components.js (made when missing, its description kept), and the incident templates of comms-templates.md (made
+ * when missing). Nothing is deleted, and no component's status is touched: statuses are the updater's and people's.
+ */
+export async function applyStatuspage(
+  http: Http,
+  api: Endpoint,
+  wanted: { pageId: string; components: StatusComponent[]; templates: IncidentTemplate[] },
+  options: { secrets?: string[]; dryRun?: boolean; log?: (line: string) => void } = {},
+): Promise<StatuspageSummary> {
+  const secrets = options.secrets ?? []
+  const log = options.log ?? (() => {})
+  const page = `/pages/${encodeURIComponent(wanted.pageId)}`
+  const summary: StatuspageSummary = { subscriptions: 'unchanged', created: [], described: [], unchanged: [], others: [], templatesCreated: [], templatesDiffer: [] }
+  const read = async <T>(path: string): Promise<T> => {
+    const r = await http.send(api, 'GET', path)
+    expectOk('GET', path, r, secrets, [200])
+    return JSON.parse(r.text) as T
+  }
+  const write = async (method: 'POST' | 'PATCH', path: string, body: unknown) => {
+    if (options.dryRun) return
+    expectOk(method, path, await http.send(api, method, path, { type: 'application/json', text: JSON.stringify(body) }), secrets, [200, 201])
+  }
+
+  // Everything is read before anything is written, so a page this cannot sort out is left as it was
+  const settings = await read<{ allow_page_subscribers?: boolean; allow_email_subscribers?: boolean }>(page)
+  const onPage = (await read<PageComponentAnswer[]>(`${page}/components`)).filter((c) => !c.group)
+  const templates = await read<Array<{ name: string; title: string; body: string; update_status?: string }>>(`${page}/incident_templates`)
+  for (const c of wanted.components) {
+    const same = onPage.filter((p) => p.name === c.name).length
+    if (same > 1) throw new BackendError(`the page has ${same} components named "${c.name}": delete all but one in Statuspage`)
+  }
+
+  if (settings.allow_page_subscribers !== true || settings.allow_email_subscribers !== true) {
+    summary.subscriptions = 'changed'
+    log('  turn email subscriptions on')
+    await write('PATCH', page, { page: { allow_page_subscribers: true, allow_email_subscribers: true } })
+  }
+  for (const c of wanted.components) {
+    const current = onPage.find((p) => p.name === c.name)
+    if (!current) {
+      summary.created.push(c.name)
+      log(`  add component ${c.name}`)
+      await write('POST', `${page}/components`, { component: { name: c.name, description: c.description, status: 'operational', showcase: true, only_show_if_degraded: false } })
+    } else if ((current.description ?? '') !== c.description) {
+      summary.described.push(c.name)
+      log(`  describe component ${c.name}`)
+      await write('PATCH', `${page}/components/${encodeURIComponent(current.id)}`, { component: { description: c.description } })
+    } else summary.unchanged.push(c.name)
+  }
+  summary.others = onPage.filter((p) => !wanted.components.some((c) => c.name === p.name)).map((p) => p.name)
+
+  for (const t of wanted.templates) {
+    const current = templates.find((x) => x.name === t.name)
+    if (!current) {
+      summary.templatesCreated.push(t.name)
+      log(`  add incident template ${t.name}`)
+      await write('POST', `${page}/incident_templates`, { template: { ...t, should_tweet: false, should_send_notifications: true, component_ids: [] } })
+    } else if (current.title !== t.title || current.body !== t.body || (current.update_status ?? t.update_status) !== t.update_status) {
+      summary.templatesDiffer.push(t.name)
+      log(`  incident template ${t.name} differs from docs/runbooks/comms-templates.md: edit it in Statuspage, or delete it there and run this again`)
+    }
+  }
+  return summary
+}
+
 /** The deploy marker every dashboard shows (their annotation query: tag `deploy`). */
 export async function annotateDeploy(http: Http, grafana: Endpoint, marker: { env: ObsEnvironment; sha: string; time: number }, options: { secrets?: string[]; dryRun?: boolean } = {}): Promise<{ tags: string[]; text: string }> {
   const tags = ['deploy', marker.env]
@@ -400,6 +603,7 @@ export function applyCollector(settings: CollectorSettings, run: CommandRunner, 
   if (options.dryRun) return
   const rollout = run(['kubectl', 'rollout', 'status', `daemonset/${COLLECTOR.name}`, '--namespace', COLLECTOR.namespace, '--timeout=10m'])
   if (rollout.status !== 0) throw new BackendError(`the collector's rollout did not finish: ${rollout.output.slice(0, 500)}`)
+  for (const line of rollout.output.split('\n').filter(Boolean)) log(`  ${line}`)
 }
 
 export interface Args {
@@ -466,7 +670,11 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
     error(`apply.ts: ${args}\nusage: bun infra/observability/apply.ts <${COMMANDS.join('|')}> --env staging|production [--manifest <file>] [--since 24h] [--dry-run]`)
     return 2
   }
-  const missing = missingSettings(args.command, env)
+  if (args.command === 'statuspage' && args.env !== 'production') {
+    error('apply.ts statuspage: only production has a status page (D10: status.cloud.nexgile.com)')
+    return 2
+  }
+  const missing = missingSettings(args.command, env, args.env)
   if (missing.length) {
     error(`apply.ts ${args.command}: needs ${missing.join(', ')} (the GitHub environment's secrets and variables, #580 D; docs/cloud/observability.md "Applying")`)
     return 2
@@ -489,6 +697,15 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
   const loki = (): Endpoint => ({ url: get('NEXGILE_OBS_LOKI_URL'), user: get('NEXGILE_OBS_LOKI_USER'), token: get('NEXGILE_OBS_TOKEN'), auth: 'basic' })
   const alertmanager = (): Endpoint => ({ url: get('NEXGILE_OBS_ALERTMANAGER_URL'), user: get('NEXGILE_OBS_MIMIR_USER'), token: get('NEXGILE_OBS_TOKEN'), auth: 'basic' })
   const grafana = (): Endpoint => ({ url: get('NEXGILE_OBS_GRAFANA_URL'), token: get('NEXGILE_OBS_GRAFANA_TOKEN'), auth: 'bearer' })
+  const sm = (): Endpoint => ({ url: get('NEXGILE_OBS_SM_URL'), token: get('NEXGILE_OBS_SM_TOKEN'), auth: 'bearer' })
+  const statuspageUrl = (env.NEXGILE_STATUSPAGE_URL?.trim() || STATUSPAGE_API).replace(/\/+$/, '')
+  if (args.command === 'statuspage' || (args.env === 'production' && (args.command === 'synthetics' || args.command === 'all'))) {
+    if (!/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(`${statuspageUrl}/`)) {
+      error('apply.ts: NEXGILE_STATUSPAGE_URL must be an https URL')
+      return 2
+    }
+  }
+  const statuspage = (): Endpoint => ({ url: statuspageUrl, token: get('NEXGILE_STATUSPAGE_TOKEN'), auth: 'oauth' })
   const prefix = args.dryRun ? '[dry run] ' : ''
   const repository = env.GITHUB_REPOSITORY?.trim()
   const runbookBase = repository && sha ? `https://github.com/${repository}/blob/${sha}` : null
@@ -503,7 +720,32 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
       log(`None of the ${names.length} runner alerts fired in ${args.env} in the last ${args.since}.`)
       return 0
     }
-    const steps: Command[] = args.command === 'all' ? ['collector', 'rules', 'alertmanager', 'dashboards', 'annotate-deploy'] : [args.command]
+    const steps: Command[] =
+      args.command === 'all'
+        ? ['collector', 'rules', 'alertmanager', 'dashboards', ...(args.env === 'production' ? (['statuspage'] as const) : []), 'synthetics', 'annotate-deploy']
+        : [args.command]
+    // The checks' web origin and production's updater script, before any step writes anything
+    let syntheticsBase = ''
+    const syntheticChecks: SyntheticCheck[] = [...CHECKS]
+    if (steps.includes('synthetics')) {
+      try {
+        const environments = options.repoRoot ? join(options.repoRoot, 'infra', 'deploy', 'environments') : undefined
+        syntheticsBase = appUrlOf(args.env, env, environments)
+        syntheticChecks.push(...tlsChecks({ app: syntheticsBase, frames: framesUrlOf(args.env, env, environments) }))
+        if (args.env === 'production') {
+          const updater: UpdaterSettings = {
+            api: statuspageUrl,
+            pageId: get('NEXGILE_STATUSPAGE_PAGE_ID'),
+            alertsUrl: `${get('NEXGILE_OBS_ALERTMANAGER_URL').replace(/\/+$/, '')}/alertmanager/api/v2/alerts`,
+            alertsUser: get('NEXGILE_OBS_MIMIR_USER'),
+          }
+          syntheticChecks.push(updaterCheck(await bundleUpdater(updater), updater))
+        }
+      } catch (err) {
+        error(`apply.ts synthetics: ${err instanceof Error ? err.message : String(err)}`)
+        return 2
+      }
+    }
     for (const step of steps) {
       if (step === 'collector') {
         let settings: CollectorSettings
@@ -539,6 +781,16 @@ export async function main(argv: string[], options: MainOptions = {}): Promise<n
         log(`${prefix}dashboards → folder ${FOLDER.uid}`)
         const s = await applyDashboards(http, grafana(), dashboardFiles(), { message: `OPS-04 deploy of ${sha?.slice(0, 12) ?? 'a local tree'} to ${args.env}`, secrets, dryRun: args.dryRun, log })
         log(`${prefix}  dashboards: folder ${s.folder}, ${s.applied.length} applied, ${s.deleted.length} deleted`)
+      } else if (step === 'statuspage') {
+        log(`${prefix}statuspage → page ${get('NEXGILE_STATUSPAGE_PAGE_ID')}`)
+        const s = await applyStatuspage(http, statuspage(), { pageId: get('NEXGILE_STATUSPAGE_PAGE_ID'), components: COMPONENTS, templates: incidentTemplates() }, { secrets, dryRun: args.dryRun, log })
+        log(
+          `${prefix}  statuspage: email subscriptions ${s.subscriptions}; components ${s.created.length} added, ${s.described.length} described, ${s.unchanged.length} unchanged${s.others.length ? `, ${s.others.length} of people's left (${s.others.join(', ')})` : ''}; templates ${s.templatesCreated.length} added, ${s.templatesDiffer.length} differ`,
+        )
+      } else if (step === 'synthetics') {
+        log(`${prefix}synthetics → ${syntheticsBase}`)
+        const s = await applySynthetics(http, sm(), { checks: syntheticChecks, probes: PROBES, baseUrl: syntheticsBase, env: args.env }, { secrets, dryRun: args.dryRun, log })
+        log(`${prefix}  synthetics: ${s.added.length} added, ${s.updated.length} updated, ${s.unchanged.length} unchanged, ${s.deleted.length} deleted`)
       } else if (step === 'annotate-deploy') {
         const marker = await annotateDeploy(http, grafana(), { env: args.env, sha: sha!, time: options.now?.() ?? Date.now() }, { secrets, dryRun: args.dryRun })
         log(`${prefix}deploy marker: "${marker.text}" tagged ${marker.tags.join(', ')}`)

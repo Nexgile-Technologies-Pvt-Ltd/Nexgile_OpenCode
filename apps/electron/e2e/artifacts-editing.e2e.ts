@@ -141,7 +141,8 @@ async function openViewer(window: Page, id: string): Promise<Locator> {
 /** Clicks at the end of the editor paragraph holding `text` and types `typed`. */
 async function typeAfter(window: Page, editor: Locator, text: string, typed: string): Promise<void> {
   await editor.locator('p', { hasText: text }).first().click()
-  await window.keyboard.press('End')
+  // The line's end: End, on macOS Cmd+Right (End scrolls there and leaves the caret where it was)
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
   await window.keyboard.type(typed)
 }
 
@@ -322,7 +323,8 @@ test('editing html: typed form state survives the agent\'s update, the source ed
   await expect(source.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 })
   await expect(source.locator('.view-lines')).toContainText('Sign-up, version 2')
   await source.locator('.view-lines').click()
-  await window.keyboard.press('Control+End')
+  // The document's end: Ctrl+End, on macOS Cmd+Down
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
   await window.keyboard.press('Enter')
   await window.keyboard.insertText('<p id="added">Added by hand</p>')
   const preview = view.getByTestId('artifact-edit-preview').frameLocator('iframe')

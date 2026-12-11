@@ -566,7 +566,7 @@ What one environment runs at once and how long a runner or a turn runs; [capacit
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
-| Runners running | environment | 10 (`PLATFORM_MAX_RUNNING_RUNNERS`) in development and test; 32 in staging and 320 in production (Proposed until OPS-08) | at once | 503 `capacity_full` with `Retry-After: 60`; opening a stopped workspace closes 4102 `workspace_capacity`; a scheduled wake is tried again 5 min later | OPS-13 |
+| Runners running | environment | 10 (`PLATFORM_MAX_RUNNING_RUNNERS`) in development and test; 28 in staging and 300 in production (OPS-08: the small runners the most hosts fit) | at once | 503 `capacity_full` with `Retry-After: 60`; opening a stopped workspace closes 4102 `workspace_capacity`; a scheduled wake is tried again 5 min later | OPS-13 |
 | One agent turn | turn | 240 min (`RUNNER_MAX_TURN_MINUTES`) | — | the turn is stopped with `cloud.task.durationLimit`; the next message continues the chat | OPS-13 |
 | A runner nobody uses | workspace | 30 min by default (`idleStopMinutes`, 5 to 240) | — | the runner is stopped (reason `idle`) | PLT-07 |
 | Restarts of a runner that keeps exiting | workspace | 3 (`RUNNER_MAX_RESTARTS`) | — | the workspace ends `failed` (`crash_loop`); only a start by a person runs it again | PLT-07 |
@@ -574,9 +574,9 @@ What one environment runs at once and how long a runner or a turn runs; [capacit
 | Clients of one runner | runner | 50 (`NEXGILE_RUNNER_MAX_CLIENTS`) | at once | one more is closed with 4008 | RUN-01 |
 | Source sign-ins waiting for the provider ([sources.md](sources.md)) | workspace | 20 | at once | the runner's record answers 429 `rate_limited` (`too_many_pending`); the sign-in is cancelled and the tab says to try again | WEB-16 |
 | A source sign-in link | sign-in | 10 min, used once | — | the callback sends the person to `/oauth/done?result=expired` | WEB-16 |
-| One `small` runner (Proposed until OPS-08) | runner | 1 vCPU, 2 GiB memory, 10 GiB disk, 1,024 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
-| One `medium` runner (Proposed until OPS-08) | runner | 2 vCPU, 4 GiB memory, 20 GiB disk, 2,048 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
-| One `large` runner (Proposed until OPS-08) | runner | 4 vCPU, 8 GiB memory, 40 GiB disk, 4,096 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
+| One `small` runner (Proposed; one peaked at 1.01 vCPU and 468 MiB in OPS-08's local runs) | runner | 1 vCPU, 2 GiB memory, 10 GiB disk, 1,024 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
+| One `medium` runner (Proposed) | runner | 2 vCPU, 4 GiB memory, 20 GiB disk, 2,048 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
+| One `large` runner (Proposed) | runner | 4 vCPU, 8 GiB memory, 40 GiB disk, 4,096 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 
 ## Gateway
 

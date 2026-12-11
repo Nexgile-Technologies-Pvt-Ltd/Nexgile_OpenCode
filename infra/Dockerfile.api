@@ -101,7 +101,8 @@ COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch
 COPY infra/abuse/blocklist.txt infra/abuse/blocklist.txt
 # RUN-09's runner profile, which startup checks whenever the Docker runner provider is chosen (the development default,
 # as in infra/api/smoke-test.sh), and its egress gateway, which startup loads with that provider in development
-# (docker-egress-wiring.ts); hosted runners take both from the provider
+# (docker-egress-wiring.ts); the kubernetes provider (OPS-11 M2) reads both too, the profile for its pods' security
+# context and the gateway for each sandbox's egress gateway pod
 COPY infra/runner/security/profile.json infra/runner/security/seccomp-runner.json infra/runner/security/docker-egress.ts \
      infra/runner/security/
 COPY NOTICE /app/

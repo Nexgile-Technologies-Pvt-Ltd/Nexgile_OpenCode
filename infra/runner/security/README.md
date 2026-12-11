@@ -163,7 +163,7 @@ A runner's only way out is its workspace's egress gateway. The runner shares a n
 gateway (on Docker an `--internal` network, on Kubernetes the `NetworkPolicy` above), resolves no outside
 name, and reaches everything, platform-api's internal listener included, through the gateway's proxy:
 `HTTPS_PROXY` and `HTTP_PROXY` (and the lower-case forms, which curl reads for plain HTTP), with `NO_PROXY`
-empty.
+empty on Docker ("Kubernetes" below names the platform's own hosts in it).
 
 The gateway is a mode of the runner image, `bun run --no-install apps/cloud-runner/src/egress-gateway.ts`
 (`--no-install`: it never installs a package, and on its read-only root Bun's auto-install would stop it at
@@ -271,6 +271,17 @@ directly. The web app's DeepSeek Browser panel test passed on those runners.
 From a runner on the internal network without the proxy, `__tests__/docker-egress.test.ts` sees the host on
 both bridges, `1.1.1.1:443` and `169.254.169.254:80` refuse the connection (`ECONNREFUSED`), and a DNS lookup
 fail (`ESERVFAIL`).
+
+### Kubernetes
+
+OPS-11 M2's binding (`apps/platform-api/src/modules/runners/providers/kubernetes-host.ts`,
+[runner-hosting.md](../../../docs/cloud/runner-hosting.md#the-kubernetes-binding-ops-11-m2)) loads this file the same
+way and gives every sandbox its own gateway pod with `gatewayEnv`'s variables and `GATEWAY_COMMAND`, a headless
+Service for its name, and the runner `runnerProxyEnv` for that name. The difference from Docker: platform-api's
+internal listener and the collector are cluster addresses, which the gateway refuses, and the runners'
+NetworkPolicy lets a runner reach them directly, so the runner's `NO_PROXY` holds their host names (those of
+`NEXGILE_PLATFORM_URL`, `NEXGILE_RUNNER_JWKS_URL` and `NEXGILE_RUNNER_OTLP_ENDPOINT`, which the runner's URL guard
+refuses for anything else). A per-workspace NetworkPolicy lets only the workspace's runners into its gateways.
 
 ## Processes
 

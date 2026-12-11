@@ -42,5 +42,5 @@ The gateway dashboard's upgrade outcomes. In Explore:
 
 ## When to escalate
 
-- Every upgrade fails: SEV1, follow `incident-response.md` (OPS-04 M3).
+- Every upgrade fails: SEV1, follow [incident-response.md](incident-response.md).
 - Errors stay above 5% for 15 minutes after a rollback: call the owner of PLT-08.

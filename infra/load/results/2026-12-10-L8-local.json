@@ -1,0 +1,71 @@
+{
+  "scenario": "L8",
+  "env": "local",
+  "scale": 0.05,
+  "durationSeconds": 600,
+  "release": {
+    "sha": "82de96b82a62e667018c8ada3b654acd312ec873",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-10-L8-local.log",
+    "startedAt": "2026-12-10T23:12:10.498Z",
+    "finishedAt": "2026-12-10T23:15:25.274Z",
+    "localLink": "file:///home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-12-10-498Z-L8.log"
+  },
+  "environment": {
+    "web": "http://localhost:5180",
+    "runners": "acme-dev/load-1, acme-dev/load-2, acme-dev/load-3, globex-dev/load-1, globex-dev/load-2",
+    "control": "local stack (cloud:dev supervisor, Docker)",
+    "model": "the scenario's thread model (held first turn, resumed turn reports finished)",
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v1478",
+      "docker": "29.9.3",
+      "bun": "1.4.4"
+    },
+    "metricsStore": "local Prometheus (otel profile) through http://127.0.0.1:3300"
+  },
+  "limits": {
+    "perUser": 10,
+    "perWorkspace": 20,
+    "perOrgRunning": 3,
+    "tabRetryMs": 1000,
+    "staleConnectionSeconds": 90
+  },
+  "load": {
+    "ratePerSecond": 10,
+    "apiPeople": 5,
+    "maxInFlight": 50,
+    "runners": 5,
+    "tabPeople": 10,
+    "tabs": 80,
+    "threads": 5
+  },
+  "metrics": {
+    "failure.api_recovery_ms": 2400,
+    "failure.api_failed_requests": 25,
+    "failure.reconnect_ms": 25517,
+    "failure.host_reconnect_ms": 92295,
+    "failure.api_tabs_dropped": 80,
+    "failure.host_tabs_dropped": 80,
+    "failure.lost_turns": 0,
+    "failure.threads": 5,
+    "failure.threads_resumed": 5,
+    "failure.thread_finished.max_ms": 95382.13,
+    "failure.runners_killed": 5,
+    "api.latency.p95_ms": 248.37,
+    "api.requests": 1486,
+    "api.rate.achieved_per_s": 10,
+    "gateway.rpc_calls": 3381,
+    "gateway.rpc_failed": 4,
+    "failure.api_server_requests": 1567.6929,
+    "failure.runners_running_server_max": 5
+  },
+  "notes": [
+    "HTTP 502: 25",
+    "slow reconnect after the host kill: 3 (e.g. load-0001@load.test on acme-dev/load-1: 4103 runner_disconnected, 12 attempts, 73462 ms; load-0001@load.test on acme-dev/load-1: 4103 runner_disconnected, 11 attempts, 73010 ms; load-0001@load.test on acme-dev/load-1: 4103 runner_disconnected, 11 attempts, 73019 ms)"
+  ]
+}

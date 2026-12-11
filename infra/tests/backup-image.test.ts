@@ -2,10 +2,8 @@
  * OPS-06 (#496): infra/Dockerfile.backup, the image of the daily dump job and the drill's check, under the release rules of OPS-03
  * (infra/image-rules.ts) and OPS-14 (infra/image-notices.ts).
  *
- * The image joins infra/images.json, and with it cloud-ci.yml's `images` job and cloud-deploy.yml, when the workflow
- * change on the owner-deferred tracker (#580, section F) lands; cloud-ci-workflow.test.ts requires the workflow and
- * the list to change together, and workflow files are the owner's to change. Until then this test holds the
- * Dockerfile to the same rules, so adding the entry is all that is left.
+ * The image is in infra/images.json, so cloud-ci.yml's `images` job builds it, holds it to the release rules and its
+ * size budget, and makes its SBOM (cloud-ci-workflow.test.ts requires the workflow and the list to change together).
  *
  *   docker build -f infra/Dockerfile.backup --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/backup:dev .
  *   NEXGILE_IMAGE_TESTS=1 bun test ./infra/tests/backup-image.test.ts
@@ -13,14 +11,17 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { parseDockerfile, workspaceManifests } from '../dockerfile-rules.ts'
 import { noticeDockerfileProblems } from '../image-notices.ts'
 import { dockerfileProblems, inspectProblems, readImageList, ROOT, type InspectedImage } from '../image-rules.ts'
 
 const FILE = 'infra/Dockerfile.backup'
 const text = readFileSync(join(ROOT, FILE), 'utf8')
-const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1'
+// As image-rules.test.ts: cloud-ci.yml's `images` job builds one image per matrix entry and names it in
+// NEXGILE_IMAGE_ONLY, so the backup image is checked only where it is built (or when no image is named)
+const ONLY = process.env.NEXGILE_IMAGE_ONLY
+const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'backup')
 const IMAGE = process.env.NEXGILE_IMAGE_BACKUP || 'nexgile/backup:dev'
 
 /** The repository files a script imports, itself included, following relative imports (type-only ones left out). */
@@ -28,7 +29,8 @@ function localImports(file: string, seen = new Set<string>()): Set<string> {
   if (seen.has(file)) return seen
   seen.add(file)
   const source = readFileSync(join(ROOT, file), 'utf8')
-  for (const m of source.matchAll(/^(?:import|export)\s+(?!type\b)[^'"]*?from\s+'(\.[^']+)'/gm)) localImports(relative(ROOT, resolve(dirname(join(ROOT, file)), m[1]!)), seen)
+  // Repository paths with / on every system (path.relative gives \ on Windows)
+  for (const m of source.matchAll(/^(?:import|export)\s+(?!type\b)[^'"]*?from\s+'(\.[^']+)'/gm)) localImports(relative(ROOT, resolve(dirname(join(ROOT, file)), m[1]!)).split(sep).join('/'), seen)
   return seen
 }
 
@@ -52,6 +54,8 @@ describe(FILE, () => {
     expect(text).toMatch(/^ENTRYPOINT \[\]$/m)
     expect(text).toMatch(/^CMD \["bun", "\/app\/dump-job.js"\]$/m)
     expect(text).toMatch(/^USER 999:999$/m)
+    // The base image's gosu (a Go binary only its dropped entrypoint uses) is removed, so Trivy's gate does not hold it
+    expect(text).toContain('rm -f /usr/local/bin/gosu')
   })
 
   test('.dockerignore lets in the jobs and the files they import, not their tests; the build copies each', () => {
@@ -74,8 +78,8 @@ describe(FILE, () => {
     expect(text).toContain('COPY infra/dr/tables.json /app/tables.json')
   })
 
-  test('not in infra/images.json yet: it joins with the workflow change of #580 F', () => {
-    expect(readImageList().map((i) => i.name)).not.toContain('backup')
+  test('in infra/images.json, so cloud-ci.yml builds it and holds it to the release rules and its budget', () => {
+    expect(readImageList().find((i) => i.name === 'backup')).toMatchObject({ dockerfile: 'infra/Dockerfile.backup', imageEnv: 'NEXGILE_IMAGE_BACKUP', defaultImage: 'nexgile/backup:dev' })
   })
 })
 
@@ -101,5 +105,7 @@ describe.skipIf(!ENABLED)(`the built image (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, (
     const files = spawnSync('docker', ['run', '--rm', IMAGE, 'sh', '-c', 'ls /app/packages/db/migrations | wc -l; test -s /app/tables.json && echo tables'], { encoding: 'utf8' })
     expect(Number(files.stdout.split('\n')[0])).toBeGreaterThan(80)
     expect(files.stdout).toContain('tables')
+    const gosu = spawnSync('docker', ['run', '--rm', IMAGE, 'sh', '-c', 'test ! -e /usr/local/bin/gosu'], { encoding: 'utf8' })
+    expect(gosu.status).toBe(0)
   }, 120_000)
 })

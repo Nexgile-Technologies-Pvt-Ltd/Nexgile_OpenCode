@@ -15,6 +15,7 @@ import type { Page, Request } from '@playwright/test'
 import { platformScript } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type InstalledApp, type TestOrg } from './support/fixtures.ts'
+import { loadUntilShown } from './support/load.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
@@ -94,10 +95,11 @@ test.describe('creating a workspace', () => {
     await deleteWorkspaces(org)
   })
 
-  test('the time zone is preset to the browser’s, and a double click on Create sends one request and makes one workspace', async ({ page, org }) => {
+  test('the time zone is preset to the browser’s, and a double click on Create sends one request and makes one workspace', async ({ page, org, consoleGuard }) => {
     const creates = recordCreates(page)
-    await page.goto(`/o/${org.slug}/agents/new`)
-    await choose(page, `${installed.account}/hello-world`)
+    const repository = `${installed.account}/hello-world`
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents/new`), page.getByRole('checkbox', { name: repository }), { guard: consoleGuard })
+    await choose(page, repository)
     await expect(page.getByLabel(en('cloud.newWorkspace.name.label'))).toHaveValue('hello-world')
     // The context runs in Asia/Kolkata; Chromium's and WebKit's ICU name it by its older IANA link, Asia/Calcutta. The
     // form presets the zone by its current name (WEB-12, `format.ts`), which the platform takes (isTimeZone).
@@ -106,19 +108,20 @@ test.describe('creating a workspace', () => {
     await expect(page.getByLabel(en('cloud.newWorkspace.timeZone.label'))).toHaveValue('Asia/Kolkata')
     await expectNoSeriousViolations(page)
 
-    await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).dblclick()
-    await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
     // The workspace page has loaded (its start-up view): leaving while the dev server still sends its module would
-    // log the aborted import as an error
-    await expect(page.locator('[data-startup]')).toBeVisible({ timeout: 30_000 })
+    // log the aborted import as an error. In CI a Docker network that came or went cut that module short (the page then
+    // stays on the shell's error boundary), so the page loads again then; the create is not sent again.
+    const create = page.getByRole('button', { name: en('cloud.newWorkspace.create') })
+    await loadUntilShown(page, () => create.dblclick(), page.locator('[data-startup]'), { guard: consoleGuard, timeout: 30_000 })
+    await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
     expect(creates).toHaveLength(1)
     const body = creates[0]!.postDataJSON() as { name: string; repositoryIds: string[]; timeZone: string }
     expect(body).toEqual({ name: 'hello-world', repositoryIds: [installed.repositories[0]!.id], timeZone: 'Asia/Kolkata' })
     expect(creates[0]!.headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
 
-    await page.goto(`/o/${org.slug}/agents`)
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), page.locator('[data-group="yours"]'), { guard: consoleGuard })
     await expect(page.locator('[data-group="yours"] tbody tr')).toHaveCount(1)
-    await expect(page.locator('[data-group="yours"]')).toContainText(`${installed.account}/hello-world`)
+    await expect(page.locator('[data-group="yours"]')).toContainText(repository)
   })
 
   test('a quota refusal on create says which limit and links to the usage page', async ({ page, org, consoleGuard }) => {

@@ -287,7 +287,7 @@ variables {
     frames = "../../modules/cdn-static-site/aws/tests/fixtures/frames/_headers.json"
   }
   account_id = "111111111111"
-  api        = { image = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", cpu = 2, memory_mb = 4096, min_instances = 2, max_instances = 10, max_running_runners = 320 }
+  api        = { image = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", cpu = 1, memory_mb = 2048, min_instances = 2, max_instances = 10, max_running_runners = 300 }
   cluster = {
     kubernetes_version = "1.37"
     admin_identities   = ["arn:aws:iam::111111111111:role/nexgile-break-glass"]
@@ -334,7 +334,7 @@ run "the_first_apply_creates_the_base_without_the_image" {
     ]
   }
   variables {
-    api = { image = null, cpu = 2, memory_mb = 4096, min_instances = 2, max_instances = 10, max_running_runners = 320 }
+    api = { image = null, cpu = 1, memory_mb = 2048, min_instances = 2, max_instances = 10, max_running_runners = 300 }
   }
 
   assert {
@@ -435,11 +435,11 @@ run "platform_api_takes_the_settings_other_owners_give_but_never_over_the_compos
   variables {
     api = {
       image               = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-      cpu                 = 2
-      memory_mb           = 4096
+      cpu                 = 1
+      memory_mb           = 2048
       min_instances       = 2
       max_instances       = 10
-      max_running_runners = 320
+      max_running_runners = 300
       settings = {
         PLATFORM_EMAIL_FROM = "Nexgile <no-reply@production.example.invalid>"
         PLATFORM_PUBLIC_URL = "https://elsewhere.example.invalid"
@@ -528,7 +528,7 @@ run "production_refuses_a_database_without_a_standby" {
 run "production_runs_two_platform_api_instances_at_least" {
   command = plan
   variables {
-    api = { image = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", cpu = 2, memory_mb = 4096, min_instances = 1, max_instances = 10, max_running_runners = 320 }
+    api = { image = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", cpu = 1, memory_mb = 2048, min_instances = 1, max_instances = 10, max_running_runners = 300 }
   }
   expect_failures = [var.api]
 }
@@ -536,7 +536,7 @@ run "production_runs_two_platform_api_instances_at_least" {
 run "production_lets_nobody_past_the_edge_limit" {
   command = plan
   variables {
-    api = { image = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", cpu = 2, memory_mb = 4096, min_instances = 2, max_instances = 10, max_running_runners = 320, edge_allowed_cidrs = ["198.51.100.0/24"] }
+    api = { image = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", cpu = 1, memory_mb = 2048, min_instances = 2, max_instances = 10, max_running_runners = 300, edge_allowed_cidrs = ["198.51.100.0/24"] }
   }
   expect_failures = [var.api]
 }

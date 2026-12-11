@@ -61,5 +61,5 @@ once is a runner host or the network between the gateway and the runners.
 
 - The fast burn fires and the failed share is over 10%: declare a SEV2 (a major feature degraded) and page the second
   person.
-- Every connection fails: SEV1, follow `incident-response.md` (OPS-04 M3).
+- Every connection fails: SEV1, follow [incident-response.md](incident-response.md).
 - Runners refuse tokens after a key rotation: call the owner of PLT-09 (keys) and PLT-08 (gateway).

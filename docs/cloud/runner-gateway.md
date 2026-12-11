@@ -201,8 +201,8 @@ session: the re-check moves the session's idle expiry as a request would (at mos
 ## Connection registry
 
 `gateway_connections` (migration `0015_gateway.sql`, [database.md](database.md)): one row per accepted connection
-with ids and times only. The instance touches its rows every 30 s; a row not touched for 90 s counts as closed (its
-instance crashed or was killed) for the limits and for PLT-07's idle stop, which asks `openConnections` through the
+with ids and times only. The instance touches its rows every 10 s (one update per organisation); a row not touched for
+25 s counts as closed (its instance crashed or was killed) for the limits and for PLT-07's idle stop, which asks `openConnections` through the
 workspace activity source: a workspace with an open connection is never stopped for idleness. The daily job
 `gateway.connections.cleanup` (worker role) deletes rows closed more than 30 days ago and closes stale open rows with
 1006. A connection's end is written to the activity feed (`workspace.disconnected`: connection id, close code,
@@ -257,7 +257,8 @@ reason, duration), not to the audit log.
 4. By code:
    - 403 `origin`: the page's origin is not in `PLATFORM_ALLOWED_ORIGINS`;
    - 429: `details.reason` says which limit; `too_many_connections` with `limit: 'user'` usually means many tabs;
-     rows of a killed instance stop counting 90 s after their `last_seen_at`;
+     rows of a killed instance stop counting 25 s after their `last_seen_at`, so its browsers may be refused for that
+     long when they reconnect (OPS-08's L8: with the earlier 90 s every tab of a killed instance took up to 89 s);
    - 4101 that never turns into a connection: the wake is stuck; read PLT-07's `workspace_events` for that workspace
      ([workspaces-and-runners.md](workspaces-and-runners.md));
    - 4103: `gateway_upstream_failed` names the runner instance and `timeout`, `refused` or the runner's close code

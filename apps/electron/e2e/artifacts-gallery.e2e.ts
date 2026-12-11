@@ -10,7 +10,9 @@
  * - Three columns at 1,280 px, one at 480 px, and no horizontal scroll; axe clean.
  * - 500 artifacts: drawn 24 at a time as the list scrolls, with no long task over 50 ms.
  *
- * Baselines (Linux) are in `artifacts-gallery.e2e.ts-snapshots/`.
+ * Baselines (Linux) are in `artifacts-gallery.e2e.ts-snapshots/`. They are the CI runner's rendering, which has no Inter
+ * font (the app's first choice), so the UI falls back to DejaVu Sans: on a machine with Inter, hide it to compare or
+ * write them (a fontconfig file that rejects Inter's fonts, through FONTCONFIG_FILE).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

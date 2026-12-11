@@ -191,10 +191,14 @@ describe('apply.ts collector', () => {
     expect(r.calls).toEqual([])
   })
 
-  test('applyCollector logs what kubectl applied', () => {
+  test('applyCollector logs what kubectl applied and how the rollout ended', () => {
     const r = recorder()
     const lines: string[] = []
     applyCollector(staging(), r.run, { log: (l) => lines.push(l) })
-    expect(lines).toEqual(['  configmap/nexgile-otel-collector serverside-applied', '  daemonset.apps/nexgile-otel-collector serverside-applied'])
+    expect(lines).toEqual([
+      '  configmap/nexgile-otel-collector serverside-applied',
+      '  daemonset.apps/nexgile-otel-collector serverside-applied',
+      '  daemon set "nexgile-otel-collector" successfully rolled out',
+    ])
   })
 })

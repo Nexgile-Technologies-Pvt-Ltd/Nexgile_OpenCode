@@ -385,6 +385,25 @@ function buildProxyErrorMessage(errorMessage: string, fullErrorText: string): st
 }
 
 /**
+ * RUN-23: the cloud runner's key proxy answers a request whose credential the provider refused (a revoked service
+ * account key, an expired secret) with `{"type":"error","error":{"type":"key_proxy","code":"credential_refused",
+ * "message":<the reason, for the person>}}`. The agent passes that body on as its error text.
+ */
+const KEY_PROXY_REFUSAL = /"type"\s*:\s*"key_proxy"\s*,\s*"code"\s*:\s*"credential_refused"\s*,\s*"message"\s*:\s*("(?:[^"\\]|\\.)*")/;
+
+/** The reason in a key proxy refusal, or null when the text holds none. */
+export function keyProxyRefusalReason(text: string): string | null {
+  const match = KEY_PROXY_REFUSAL.exec(text);
+  if (!match?.[1]) return null;
+  try {
+    const reason: unknown = JSON.parse(match[1]);
+    return typeof reason === 'string' && reason.trim() ? reason.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Parse an error and return a typed AgentError with user-friendly info
  */
 export function parseError(
@@ -395,6 +414,21 @@ export function parseError(
   const fullErrorText = extractErrorMessages(error);
   const errorMessage = error instanceof Error ? error.message : String(error);
   const lowerMessage = fullErrorText.toLowerCase();
+
+  // Resolve provider info from context
+  const providerInfo = providerContext
+    ? getProviderMetadata(
+        providerContext.providerType ?? 'anthropic',
+        providerContext.piAuthProvider,
+      ) ?? undefined
+    : undefined;
+
+  // RUN-23: a credential the provider refused, named by the cloud's key proxy. Its reason says what to do; not an
+  // expired token to refresh and send again (no auth retry), and no retry would change it
+  const refusal = keyProxyRefusalReason(fullErrorText);
+  if (refusal) {
+    return { code: 'invalid_credentials', ...ERROR_DEFINITIONS.invalid_credentials, message: refusal, canRetry: false, originalError: errorMessage, providerInfo };
+  }
 
   // Detect error type from message/status
   let code: ErrorCode = 'unknown_error';
@@ -470,14 +504,6 @@ export function parseError(
   // so the lookup is exhaustive — non-null assert to satisfy the
   // noUncheckedIndexedAccess compiler option after the cross-module import.
   const definition = ERROR_DEFINITIONS[code]!;
-
-  // Resolve provider info from context
-  const providerInfo = providerContext
-    ? getProviderMetadata(
-        providerContext.providerType ?? 'anthropic',
-        providerContext.piAuthProvider,
-      ) ?? undefined
-    : undefined;
 
   // For proxy_error, prefer safe user-facing text over raw HTML payloads.
   if (code === 'proxy_error') {

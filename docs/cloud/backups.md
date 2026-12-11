@@ -5,8 +5,13 @@ OPS-06 (#496). What the cloud product keeps copies of, how fast it comes back, a
 | Milestone | Status |
 |---|---|
 | **M1, tooling on the local stack** | On `main` (dev170): this document, `infra/dr/` (the `DrProvider` interface, the local adapter, `restore-db.ts`, `restore-volume.ts`, `restore-object.ts`, `verify-db.ts`, `tables.json`) and the volume snapshot scheduler. |
-| **M2, staging backups** | On `main` (dev172), tested on mocked providers and the local stack: point-in-time recovery on the local stack, the dump role, image and job ([The daily dump](#the-daily-dump)), the database's and `objects`' copies, the keys' and secrets' replicas, and the backup account in OpenTofu (`infra/tofu/envs/backup/`). Applying it to staging waits on the AWS accounts (#580 A), and the image joins CI with the workflow change of #580 F. |
-| **M3, drills and production** | On `main` (dev172): the AWS adapter of the restore tools, the weekly drill's check and clean-up ([The weekly drill](#the-weekly-drill)), the DR account's clean-up role ([below](#the-dr-accounts-clean-up)), the alerts ([runbook](../runbooks/backups.md)) and the runbooks; the drills' stand-ins on the local stack are in the [drill log](../runbooks/dr-drill-log.md). The drills on staging and in the DR account, and production, wait on the same accounts (#580 A); the drill and clean-up workflows are patches on #580 F. |
+| **M2, staging backups** | On `main` (dev172), tested on mocked providers and the local stack: point-in-time recovery on the local stack, the dump role, image and job ([The daily dump](#the-daily-dump)), the database's and `objects`' copies, the keys' and secrets' replicas, the backup account in OpenTofu (`infra/tofu/envs/backup/`), and `storage.ts check --replication` after each deploy. Applying it to staging waits on the AWS accounts (#580 A). The backup image is built, checked, signed and promoted in Cloud CI and Cloud deploy ([below](#the-daily-dump)). |
+| **M3, drills and production** | On `main` (dev172): the AWS adapter of the restore tools, the weekly drill's check and clean-up ([The weekly drill](#the-weekly-drill)), the DR account's clean-up role ([below](#the-dr-accounts-clean-up)), the alerts ([runbook](../runbooks/backups.md)) and the runbooks; the drills' stand-ins on the local stack are in the [drill log](../runbooks/dr-drill-log.md). The drills on staging and in the DR account, and production, wait on the same accounts (#580 A); the drill and clean-up workflows (`dr-drill.yml`, `dr-cleanup.yml`) are on `main` and stay off until then. |
+
+#496 is closed under Aryan's update of 9 December 2026: the code of every milestone and the workflows are on `main`,
+and the checks that need the AWS accounts and the two people who read backups were replaced by the local drills in
+the [drill log](../runbooks/dr-drill-log.md) until #580 A and E are done; the issue keeps `owner-deferred`, so they are
+run again then.
 
 The recovery targets below are **confirmed**. Aryan's answers of 3 December 2026 were delegated to dev209
 ([the answers on #496](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/496#issuecomment-7362963417);
@@ -91,7 +96,10 @@ versioning and 35-day rule ([object-storage.md](object-storage.md#the-replica-ch
 platform-api's `backups.volume_snapshots` job (`apps/platform-api/src/backups/volume-snapshots.ts`) runs every 15
 minutes on the worker role, once per period across instances (PLT-02), when `BACKUP_VOLUME_SNAPSHOTS=on`
 ([platform-api.md](platform-api.md)). It goes through OPS-11's `VolumeSnapshots`: the Docker daemon's tar files in
-`infra/.data/snapshots/` with `RUNNER_PROVIDER=docker`, OPS-11's hosted provider in staging and production.
+`infra/.data/snapshots/` with `RUNNER_PROVIDER=docker`, OPS-11's hosted provider in staging and production
+(`RUNNER_PROVIDER=kubernetes`: VolumeSnapshots of the runners' cluster, which stay in its region, so with that provider
+`BACKUP_REGION` is refused and the daily copies wait on the cloud's own snapshot copy;
+[runner-hosting.md](runner-hosting.md#the-kubernetes-binding-ops-11-m2)).
 
 | When | Keep |
 |---|---|
@@ -149,6 +157,13 @@ It exits 0 when the dump is stored, 1 when it is not, 2 when a setting is wrong.
 The role that writes in staging and production may put objects and nothing else: it can neither read, list nor delete
 them, and the bucket's Object Lock in compliance mode refuses a delete of a version from anyone, the operators
 included, until its 35 days have passed.
+
+**The image in the pipeline.** `cloud-ci.yml` builds and checks the backup image like the other two (its rules, the 1,002 MB budget, the Trivy gate, the SBOM), and
+`cloud-deploy.yml` builds, scans, pushes, signs and attests it with them. Each release manifest names it by digest
+(`images.backup`); the deploy verifies its signature, and the promotion copies it to production's registry with its
+signature, like platform-api's. Each environment's `backups.image` (`terraform.tfvars`) is that digest, from the
+staging registry in staging and from the promoted copy in production; it is set by hand at the first apply, like
+`api.image` (#580 A).
 
 **Locally**, the `backup-bucket` seed makes `nexgile-dev-backups` with Object Lock (compliance mode for 1 day, so the
 disk does not fill), and `infra/dev/s3/s3.json`'s identity `backup-writer` (key `nexgile-backup`) may only write to
@@ -284,7 +299,7 @@ mistake, restore into a new database as above and copy the rows back from it
 ## The weekly drill
 
 Staging restores itself every week and checks the copy, so the restore is known to work and to fit its RTO (step 10).
-The workflow `dr-drill.yml` (a patch on #580 F: workflow files are the owner's to push) runs on Mondays at 04:00 UTC
+The workflow `dr-drill.yml` runs on Mondays at 04:00 UTC
 and by hand, once the repository variable `NEXGILE_DR_DRILL` is `on`; `NEXGILE_DR_DRILL_ROLE_ARN` and
 `NEXGILE_DR_DRILL_JOB` come from `tofu output -json backup_jobs` of `envs/staging`:
 
@@ -313,7 +328,7 @@ repository. It may list the account's database instances and manual snapshots an
 copying or sharing a database or snapshot, and reading a dump, a secret or a key. An incident's restore (tagged
 `nexgile:dr-restore` only) stays until a person deletes it.
 
-The workflow `dr-cleanup.yml` (a patch on #580 F) runs `cleanup-drill.ts --max-age-hours 24` every hour with that role,
+The workflow `dr-cleanup.yml` runs `cleanup-drill.ts --max-age-hours 24` every hour with that role,
 once the repository variable `NEXGILE_DR_CLEANUP` is `on`; `NEXGILE_DR_CLEANUP_ROLE_ARN` comes from
 `tofu output -json cleanup` of `envs/dr`. Applying `envs/dr` waits on the account (#580 A), and the drills' network
 and the operators who restore into it on the account and the people (#580 A, E).

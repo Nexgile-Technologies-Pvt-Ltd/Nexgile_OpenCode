@@ -68,7 +68,22 @@ export const TASK_STARTS_MAX = 16
  * so that task start counts from the upgrade, as `runner_was="stopped"`.
  */
 export const WOKE_SEND_WINDOW_MS = 2_000
+/** OPS-04: projects whose coordinator session one connection remembers (`threads:getProject` answers); more are not. */
+export const COORDINATORS_MAX = 64
+/** OPS-04: `threads:getProject` answers one connection waits for at once; more are not read. */
+export const PROJECT_READS_MAX = 16
+/**
+ * OPS-04: how long a project chat message whose coordinator had no session yet waits to learn that session's id from
+ * a `threads:getProject` answer; then it is dropped, measured as nothing.
+ */
+export const UNKNOWN_COORDINATOR_MS = 10 * 60_000
+/** OPS-04: sessions whose first event one such message remembers while it waits. */
+const FIRST_EVENTS_MAX = 64
 const SEND_MESSAGE_CHANNEL = 'sessions:sendMessage'
+/** THR-03: the person's message in a project's chat, which its coordinator's session answers. */
+const CHAT_MESSAGE_CHANNEL = 'threads:sendMessage'
+/** THR-03: a project's chat and threads, `coordinatorSessionId` among them. */
+const PROJECT_READ_CHANNEL = 'threads:getProject'
 const SESSION_EVENT_CHANNEL = 'session:event'
 
 /** OPS-04: a task start waiting for its first session event (`gateway_task_start_seconds`). */
@@ -76,6 +91,14 @@ interface TaskStart {
   requestId: string
   atMs: number
   runnerWas: 'running' | 'stopped'
+}
+
+/**
+ * OPS-04: a project chat message sent before this connection knew the project's coordinator session (the project's
+ * first message makes it): the first event of each session after the send, until an answer names the coordinator.
+ */
+interface ChatStart extends TaskStart {
+  firstEvents: Map<string, number>
 }
 
 /** What a connection needs of its gateway (index.ts). */
@@ -137,8 +160,17 @@ export class GatewayConnection {
   wokeRunner = false
 
   private readonly limits: ConnectionLimits
-  /** OPS-04: task starts (`sessions:sendMessage` forwarded) by session id, until the session's first event comes back. */
+  /**
+   * OPS-04: task starts by session id, until the session's first event comes back: `sessions:sendMessage` forwarded
+   * (a chat), and `threads:sendMessage` (the project chat) to a project whose coordinator session is known.
+   */
   private readonly taskStarts = new Map<string, TaskStart>()
+  /** OPS-04: each project's coordinator session, by the project's id and its slug, as `threads:getProject` answered. */
+  private readonly coordinators = new Map<string, string>()
+  /** OPS-04: `threads:getProject` requests forwarded, by request id, until their answer. */
+  private readonly projectReads = new Set<string>()
+  /** OPS-04: project chat messages waiting to learn their coordinator's session, by the project as the browser named it. */
+  private readonly chatStarts = new Map<string, ChatStart>()
   private ackAtMs: number | null = null
   private sentMessage = false
   private relay: Relay | null = null
@@ -157,7 +189,16 @@ export class GatewayConnection {
   ) {
     this.data = ws.data
     this.span = span
-    this.log = ctx.logger.child({ connection_id: this.data.connectionId, workspace_id: this.data.workspaceId, org_id: this.data.orgId, user_id: this.data.userId })
+    // OPS-04: every line of the connection carries its trace (the web app's, continued) and the upgrade's request id
+    this.log = ctx.logger.child({
+      connection_id: this.data.connectionId,
+      workspace_id: this.data.workspaceId,
+      org_id: this.data.orgId,
+      user_id: this.data.userId,
+      trace_id: span.traceId,
+      span_id: span.spanId,
+      ...(typeof ws.data.requestId === 'string' ? { request_id: ws.data.requestId } : {}),
+    })
     this.limits = new ConnectionLimits(ctx.config, userBucket)
     this.handshakeTimer = setTimeout(() => this.close(CLOSE.protocolViolation, 'handshake_timeout'), ctx.handshakeTimeoutMs)
   }
@@ -233,7 +274,7 @@ export class GatewayConnection {
     switch (v.act) {
       case 'forward':
         upstream.send(text)
-        if (v.type === 'request' && text.includes(SEND_MESSAGE_CHANNEL)) this.noteTaskStart(text)
+        if (v.type === 'request' && (text.includes(SEND_MESSAGE_CHANNEL) || text.includes(CHAT_MESSAGE_CHANNEL) || text.includes(PROJECT_READ_CHANNEL))) this.noteTaskStart(text)
         this.ctx.metrics.messages.inc({ direction: 'to_runner', type: v.type })
         this.ctx.metrics.bytes.inc({ direction: 'to_runner' }, Buffer.byteLength(text))
         if (started !== null) this.ctx.metrics.relayLatency.observe({ direction: 'to_runner' }, (performance.now() - started) / 1000)
@@ -253,22 +294,45 @@ export class GatewayConnection {
     }
   }
 
-  /** OPS-04: a `sessions:sendMessage` went to the runner: its task start waits for the session's first event. */
+  /**
+   * OPS-04: a request went to the runner. A `sessions:sendMessage` starts a task that waits for its session's first
+   * event; a `threads:sendMessage` one that waits for the first event of the project's coordinator session (known from
+   * a `threads:getProject` answer, or learned from the next one); a `threads:getProject` is read when it is answered.
+   */
   private noteTaskStart(text: string): void {
     const env = parseEnvelope(text)
-    if (!env || env.channel !== SEND_MESSAGE_CHANNEL || typeof env.id !== 'string') return
-    const sessionId = Array.isArray(env.args) ? env.args[0] : undefined
+    if (!env || typeof env.id !== 'string') return
+    if (env.channel === PROJECT_READ_CHANNEL) {
+      if (this.projectReads.size < PROJECT_READS_MAX) this.projectReads.add(env.id)
+      return
+    }
+    if (env.channel !== SEND_MESSAGE_CHANNEL && env.channel !== CHAT_MESSAGE_CHANNEL) return
+    const args = Array.isArray(env.args) ? env.args : []
     const first = !this.sentMessage
     this.sentMessage = true
-    if (typeof sessionId !== 'string' || this.taskStarts.has(sessionId) || this.taskStarts.size >= TASK_STARTS_MAX) return
     const now = Date.now()
     const waitedOnWake = first && this.wokeRunner && this.ackAtMs !== null && now - this.ackAtMs <= WOKE_SEND_WINDOW_MS
-    this.taskStarts.set(sessionId, { requestId: env.id, atMs: waitedOnWake ? this.openedAtMs : now, runnerWas: waitedOnWake ? 'stopped' : 'running' })
+    const start: TaskStart = { requestId: env.id, atMs: waitedOnWake ? this.openedAtMs : now, runnerWas: waitedOnWake ? 'stopped' : 'running' }
+    if (this.taskStarts.size + this.chatStarts.size >= TASK_STARTS_MAX) return
+    if (env.channel === SEND_MESSAGE_CHANNEL) {
+      const sessionId = args[0]
+      if (typeof sessionId === 'string' && !this.taskStarts.has(sessionId)) this.taskStarts.set(sessionId, start)
+      return
+    }
+    const project = args[1]
+    if (typeof project !== 'string') return
+    const coordinator = this.coordinators.get(project)
+    if (coordinator !== undefined) {
+      if (!this.taskStarts.has(coordinator)) this.taskStarts.set(coordinator, start)
+    } else if (!this.chatStarts.has(project)) {
+      this.chatStarts.set(project, { ...start, firstEvents: new Map() })
+    }
   }
 
   /**
    * OPS-04: a runner message went to the browser while task starts wait. The session's first `session:event` ends its
-   * start (`gateway_task_start_seconds`); a refused `sessions:sendMessage` (its answer carries `error`) started nothing.
+   * start (`gateway_task_start_seconds`); a refused send (its answer carries `error`) started nothing. A
+   * `threads:getProject` answer names the project's coordinator session.
    */
   private noteTaskAnswer(text: string, type: 'response' | 'event' | 'error'): void {
     if (type === 'event') {
@@ -276,10 +340,24 @@ export class GatewayConnection {
       const env = parseEnvelope(text)
       const event = env?.channel === SESSION_EVENT_CHANNEL && Array.isArray(env.args) ? (env.args[0] as { sessionId?: unknown } | undefined) : undefined
       const sessionId = typeof event?.sessionId === 'string' ? event.sessionId : null
-      const start = sessionId === null ? undefined : this.taskStarts.get(sessionId)
-      if (!start || sessionId === null) return
+      if (sessionId === null) return
+      const now = Date.now()
+      for (const chat of this.chatStarts.values()) {
+        if (!chat.firstEvents.has(sessionId) && chat.firstEvents.size < FIRST_EVENTS_MAX) chat.firstEvents.set(sessionId, now)
+      }
+      const start = this.taskStarts.get(sessionId)
+      if (!start) return
       this.taskStarts.delete(sessionId)
-      this.ctx.metrics.taskStart.observe({ runner_was: start.runnerWas }, (Date.now() - start.atMs) / 1000)
+      this.ctx.metrics.taskStart.observe({ runner_was: start.runnerWas }, (now - start.atMs) / 1000)
+      return
+    }
+    for (const requestId of this.projectReads) {
+      if (!text.includes(requestId)) continue
+      const env = parseEnvelope(text)
+      if (env?.id !== requestId) continue
+      this.projectReads.delete(requestId)
+      const state = env.result as { projectId?: unknown; projectSlug?: unknown; coordinatorSessionId?: unknown } | undefined
+      if (type === 'response' && state) this.learnCoordinator(typeof state.coordinatorSessionId === 'string' && state.coordinatorSessionId ? state.coordinatorSessionId : null, [state.projectId, state.projectSlug])
       return
     }
     for (const [sessionId, start] of this.taskStarts) {
@@ -288,6 +366,46 @@ export class GatewayConnection {
       if (env?.id === start.requestId && (env.type === 'error' || env.error !== undefined)) this.taskStarts.delete(sessionId)
       return
     }
+    for (const [project, chat] of this.chatStarts) {
+      if (!text.includes(chat.requestId)) continue
+      const env = parseEnvelope(text)
+      if (env?.id === chat.requestId && (env.type === 'error' || env.error !== undefined)) this.chatStarts.delete(project)
+      return
+    }
+  }
+
+  /**
+   * OPS-04: a project's coordinator session as `threads:getProject` answered, under the project's id and its slug (null:
+   * it has none, as after Restart). A message waiting for it is measured now; one waiting on a session the
+   * coordinator no longer uses waits for its new one instead.
+   */
+  private learnCoordinator(sessionId: string | null, keys: unknown[]): void {
+    for (const key of keys) {
+      if (typeof key !== 'string' || !key) continue
+      const previous = this.coordinators.get(key)
+      if (previous !== undefined && previous !== sessionId) {
+        this.coordinators.delete(key)
+        const waiting = this.taskStarts.get(previous)
+        if (waiting && ![...this.coordinators.values()].includes(previous)) {
+          this.taskStarts.delete(previous)
+          if (!this.chatStarts.has(key)) this.chatStarts.set(key, { ...waiting, firstEvents: new Map() })
+        }
+      }
+      if (sessionId === null) continue
+      if (!this.coordinators.has(key) && this.coordinators.size >= COORDINATORS_MAX) continue
+      this.coordinators.set(key, sessionId)
+      const chat = this.chatStarts.get(key)
+      if (!chat) continue
+      this.chatStarts.delete(key)
+      const firstAt = chat.firstEvents.get(sessionId)
+      if (firstAt !== undefined) this.ctx.metrics.taskStart.observe({ runner_was: chat.runnerWas }, (firstAt - chat.atMs) / 1000)
+      else if (!this.taskStarts.has(sessionId)) this.taskStarts.set(sessionId, { requestId: chat.requestId, atMs: chat.atMs, runnerWas: chat.runnerWas })
+    }
+  }
+
+  /** OPS-04: project chat messages that never learned their coordinator's session are dropped (the heartbeat). */
+  private dropStaleChatStarts(now = Date.now()): void {
+    for (const [project, chat] of this.chatStarts) if (now - chat.atMs > UNKNOWN_COORDINATOR_MS) this.chatStarts.delete(project)
   }
 
   /** Send to the browser; a send Bun dropped, or a queue over GATEWAY_MAX_OUTBOUND_QUEUE_BYTES, closes 4107. */
@@ -315,6 +433,7 @@ export class GatewayConnection {
   heartbeat(): void {
     if (this.state === 'closed') return
     this.relay?.sweep()
+    this.dropStaleChatStarts()
     if (this.missedPongs >= 2) {
       this.closeCode ??= ABNORMAL_CLOSE
       this.closeReason ??= 'heartbeat'
@@ -451,7 +570,7 @@ export class GatewayConnection {
     switch (v.act) {
       case 'forward':
         if (!this.sendBrowser(text)) return
-        if (this.taskStarts.size > 0 && v.type !== 'request') this.noteTaskAnswer(text, v.type)
+        if ((this.taskStarts.size > 0 || this.chatStarts.size > 0 || this.projectReads.size > 0) && v.type !== 'request') this.noteTaskAnswer(text, v.type)
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: v.type })
         this.ctx.metrics.bytes.inc({ direction: 'to_browser' }, Buffer.byteLength(text))
         if (started !== null) this.ctx.metrics.relayLatency.observe({ direction: 'to_browser' }, (performance.now() - started) / 1000)
@@ -516,6 +635,8 @@ export class GatewayConnection {
     this.closeUpstream()
     this.queue = []
     this.taskStarts.clear()
+    this.chatStarts.clear()
+    this.projectReads.clear()
     // The browser's own reason text is not kept (it is the browser's words); its code is.
     void reason
     this.ctx.closed(this, this.closeCode ?? code, this.closeReason ?? 'browser_closed')

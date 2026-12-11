@@ -84,8 +84,8 @@ Record the pause in the History table below: the date, the reason and the incide
 (OPS-04) records it too. To restart, Aryan decides once the cause is fixed, and the History table records the
 decision. Then `bun run admin flags set cloud.signup --enabled true --reason "<decision>" --operator <email>`.
 
-OPS-04's incident process (`docs/runbooks/incident-response.md`, OPS-04 M3) links to this section; once that runbook
-exists, `scripts/launch/__tests__/stages.test.ts` fails until it does.
+OPS-04's incident process ([incident-response.md](../runbooks/incident-response.md), step 7) links to this section;
+`scripts/launch/__tests__/stages.test.ts` fails if it stops doing so.
 
 ## Sign-offs
 

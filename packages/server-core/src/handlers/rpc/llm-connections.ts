@@ -11,7 +11,7 @@ import {
 import { getModelRefreshService } from '@nexgile/server-core/model-fetchers'
 import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition, getConnectionUsage, storeSetupOAuthToken, deleteConnectionCredentials, releaseLegacyClaudeSlot } from '@nexgile/server-core/domain'
 import { homedir } from 'node:os'
-import { fetchCatalogProviderModels, getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
+import { fetchCatalogProviderModels, getCatalogProvider, parseFoundryServicePrincipal, type FoundryServicePrincipal } from '@nexgile/shared/config/provider-catalog'
 import { qwenCodeBaseUrl, readQwenCodeCredentials, validateVertexCredentialsJson } from '@nexgile/shared/config/provider-credentials'
 import { getWorkspaceOrThrow, buildBackendHostRuntimeContext } from '@nexgile/server-core/handlers'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -116,6 +116,13 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       if (setup.vertexCredentialsJson?.trim()) {
         const invalid = validateVertexCredentialsJson(setup.vertexCredentialsJson.trim())
         if (invalid) return { success: false, error: invalid }
+      }
+      // RUN-23: a Foundry service principal is checked before anything is saved; its secret is never in the error
+      let servicePrincipal: FoundryServicePrincipal | null = null
+      if (setup.foundryServicePrincipalJson?.trim()) {
+        const parsed = parseFoundryServicePrincipal(setup.foundryServicePrincipalJson)
+        if ('error' in parsed) return { success: false, error: parsed.error }
+        servicePrincipal = parsed.principal
       }
       if (setup.vertex?.keyFile?.trim().startsWith('~')) {
         setup = { ...setup, vertex: { ...setup.vertex, keyFile: expandHome(setup.vertex.keyFile.trim()) } }
@@ -397,7 +404,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // API key or IAM keys are written, so editing it never changes the profile it came from.
       // OAuth re-auth keeps the shared sign-in: one refresh token, never two copies of it.
       if (!isNewConnection && connection.credentialsFrom && pendingConnection.authType !== 'oauth'
-        && ((setup.credential && !isMasked) || setup.iamCredentials || setup.vertexCredentialsJson?.trim())) {
+        && ((setup.credential && !isMasked) || setup.iamCredentials || setup.vertexCredentialsJson?.trim() || servicePrincipal)) {
         await detachLlmProfileCredentials(setup.slug)
       }
       if (setup.credential && !isMasked) {
@@ -420,6 +427,12 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           region: catalogSetup.updates.vertex.region,
         })
         deps.platform.logger?.info('Saved Vertex AI credentials to LLM connection')
+      }
+
+      // Microsoft Foundry's service principal (RUN-23) — in the credential store, as its three fields
+      if (catalogSetup?.ok && catalogSetup.updates.foundry?.auth === 'service_principal' && servicePrincipal) {
+        await manager.setLlmServiceAccount(setup.slug, { serviceAccountJson: JSON.stringify(servicePrincipal) })
+        deps.platform.logger?.info('Saved a Microsoft Foundry service principal to LLM connection')
       }
 
       // Pi+Bedrock IAM credentials — stored separately from API keys

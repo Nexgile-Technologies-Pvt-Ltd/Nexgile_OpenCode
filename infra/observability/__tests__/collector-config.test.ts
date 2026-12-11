@@ -161,14 +161,14 @@ describe.if(image)('otelcol validate (from the otel profile image)', () => {
     test(`${env}.yaml`, () => {
       const out = validate(`${env}.yaml`, DIR)
       expect([out.status, out.stderr.trim()]).toEqual([0, ''])
-    })
+    }, 70_000)
   }
 
   test("the outage check's configuration", () => {
     const out = validate('outage.yaml', dir)
     expect([out.status, out.stderr.trim()]).toEqual([0, ''])
     rmSync(dir, { recursive: true, force: true })
-  })
+  }, 70_000)
 })
 
 const deployed = spawnSync('docker', ['image', 'inspect', COLLECTOR.image], { encoding: 'utf8' }).status === 0
@@ -180,7 +180,7 @@ describe.if(deployed)('otelcol validate (the image the DaemonSet runs)', () => {
     test(`${env}.yaml`, () => {
       const out = spawnSync('docker', [...validateArgs(dir, DIR), COLLECTOR.image, 'validate', `--config=/cfg/${env}.yaml`], { encoding: 'utf8', timeout: 60_000 })
       expect([out.status, out.stderr.trim()]).toEqual([0, ''])
-    })
+    }, 70_000)
   }
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 })

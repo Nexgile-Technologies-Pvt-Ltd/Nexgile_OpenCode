@@ -43,8 +43,9 @@ bun scripts/deploy/web-env.ts staging --release $(git rev-parse HEAD)
 
 ## Image release rules
 
-`infra/images.json` lists the images CI builds (later issues add theirs: OPS-06 the backup image, OPS-08 the fake
-model image for staging). `infra/tests/image-rules.test.ts` checks each one:
+`infra/images.json` lists the images CI builds: platform-api, the runner and OPS-06's backup image (the daily dump
+job and the drill's check, [backups.md](backups.md#the-daily-dump)); later issues add theirs (OPS-08 the fake model
+image for staging). `infra/tests/image-rules.test.ts` checks each one:
 
 - **On the Dockerfile** (always, no Docker needed): every workspace manifest is copied into the `deps` stage (a
   missing one breaks `bun install --frozen-lockfile`); every `FROM` names its image by tag and digest (Dependabot
@@ -55,13 +56,14 @@ model image for staging). `infra/tests/image-rules.test.ts` checks each one:
   loads (followed through `workspace:` dependencies), or the service would fail at its first import.
 - **On the built image** (`NEXGILE_IMAGE_TESTS=1`; otherwise skipped with the reason printed, so `bun test` needs no
   Docker): not root, a `HEALTHCHECK`, the three labels with a full commit as the revision (the one CI built, when
-  `NEXGILE_IMAGE_REVISION` is set), and no larger than its budget. It tests the images named by `NEXGILE_IMAGE_API`
-  and `NEXGILE_IMAGE_RUNNER` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`);
-  `NEXGILE_IMAGE_ONLY=<name>` limits it to one.
+  `NEXGILE_IMAGE_REVISION` is set), and no larger than its budget. It tests the images named by `NEXGILE_IMAGE_API`,
+  `NEXGILE_IMAGE_RUNNER` and `NEXGILE_IMAGE_BACKUP` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`,
+  `nexgile/backup:dev`); `NEXGILE_IMAGE_ONLY=<name>` limits it to one.
 - **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured plus 10 percent
   (814 MB). The issue proposed 400 MB; most of the image is the runtime dependencies `@nexgile/shared` brings in, so
   reaching that needs those trimmed or the service bundled. The runner: RUN-02's record in
-  `infra/runner/image-size.json` and its 10 percent budget.
+  `infra/runner/image-size.json` and its 10 percent budget. The backup image: 911 MB measured on 10 December 2026
+  plus 10 percent (1,002 MB).
 - **The API smoke test** (`infra/api/smoke-test.sh`) starts PostgreSQL 16 (the image `infra/compose.yaml` pins, with a
   password made for the run), runs the migrations as a one-off task of the image from its `WORKDIR apps/platform-api`
   (`bun ../../packages/db/src/migrate.ts up`), the way deploys run them, then the service with development settings:
@@ -153,7 +155,7 @@ without touching the cloud.
 
 | Step of #436 | Script | What it does |
 |---|---|---|
-| 1 | `manifest.ts build` | the release manifest `deploy/manifests/<sha>.json`: both images by digest, both web builds (their prefix, the SHA-256 of `index.html` and the `NEXGILE_WEB_PUBLIC_*` values), the frames builds, the migration files in order, the SBOM file names |
+| 1 | `manifest.ts build` | the release manifest `deploy/manifests/<sha>.json`: the three images by digest (platform-api, the runner, and OPS-06's backup image, which each environment's `backups.image` takes), both web builds (their prefix, the SHA-256 of `index.html` and the `NEXGILE_WEB_PUBLIC_*` values), the frames builds, the migration files in order, the SBOM file names |
 | 4.1 | `web-publish.ts stage` | uploads the staging and production web and frames builds into their release folders (`web/<sha>/<env>/`, `frames/<sha>/<env>/`); nothing users load changes. Promotion copies the production build; nothing is rebuilt |
 | 4.2 | cosign | keyless signing through GitHub OIDC, the CycloneDX SBOM attached as an attestation (cosign and oras are built from their Go modules at pinned versions by `scripts/deploy/install-tools.sh`) |
 | 4.3 to 4.8 | `deploy.ts apply deploy --env staging` | the deploy itself, below |

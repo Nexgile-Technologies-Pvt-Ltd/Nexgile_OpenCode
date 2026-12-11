@@ -259,7 +259,19 @@ test('artifact fullscreen hides native window controls and restores the window o
     else await window.keyboard.press('Escape')
     await expect(fullscreen).toHaveCount(0)
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(false)
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())).toEqual(previousBounds)
+    // The window comes back at its size. On the macOS runner the window is larger than the 1024 x 768 screen (launchApp),
+    // and macOS places such a window again at the screen's bottom right corner on the way back from fullscreen
+    // ({x: -376, y: -132} for {x: 0, y: -33}, DSK-12): there the position is macOS's; a frame that fits keeps its place
+    const bounds = () => app.evaluate(({ BrowserWindow, screen }) => {
+      const area = screen.getPrimaryDisplay().workArea
+      const { x, y, width, height } = BrowserWindow.getAllWindows()[0]!.getBounds()
+      return { x, y, width, height, fits: width <= area.width && height <= area.height }
+    })
+    const placedByMacOS = keepsFrame && !(await bounds()).fits
+    await expect.poll(async () => {
+      const { x, y, width, height } = await bounds()
+      return placedByMacOS ? { width, height } : { x, y, width, height }
+    }).toEqual(placedByMacOS ? { width: previousBounds.width, height: previousBounds.height } : previousBounds)
     await expect(window.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
     await expect(window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })).toBeVisible()
     await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
@@ -364,6 +376,9 @@ test('document Contents scrolls independently without a scrollbar in normal and 
     expect(dimensions.scrollable).toBe(true)
     expect(dimensions.bottom).toBeLessThanOrEqual(dimensions.previewBottom)
     expect(dimensions.scrollbar).toBe('none')
+    // Fonts first: one that arrives late lays the document out again and scroll anchoring moves it (Linux CI has no
+    // Inter, the app's first font: 126 and 110 instead of 150 there, run 48471393456)
+    await preview.evaluate(async el => { await el.ownerDocument.fonts.ready })
     const documentScroll = await preview.evaluate(el => { el.scrollTop = 150; return el.scrollTop })
     expect(Math.abs(documentScroll - 150)).toBeLessThan(1)
     await contents.hover()

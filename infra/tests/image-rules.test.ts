@@ -25,10 +25,11 @@ const SHA = '0123456789abcdef0123456789abcdef01234567'
 const DIGEST = `@sha256:${'c'.repeat(64)}`
 
 describe('infra/images.json', () => {
-  test('lists the API and runner images, each with a Dockerfile, a variable and a budget', () => {
+  test('lists the API, runner and backup images, each with a Dockerfile, a variable and a budget', () => {
     expect(images.map((i) => [i.name, i.dockerfile, i.imageEnv, i.defaultImage])).toEqual([
       ['platform-api', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_API', 'nexgile/platform-api:dev'],
       ['cloud-runner', 'infra/Dockerfile.runner', 'NEXGILE_IMAGE_RUNNER', 'nexgile/cloud-runner:dev'],
+      ['backup', 'infra/Dockerfile.backup', 'NEXGILE_IMAGE_BACKUP', 'nexgile/backup:dev'],
     ])
   })
 

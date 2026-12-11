@@ -1,0 +1,20 @@
+2026-12-10T23:15:55.598Z load:run L5 (Soak) --env local --scale 0.05 for 1800 s against http://localhost:5180 at 82de96b82a62
+2026-12-10T23:15:55.603Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T23:16:10.856Z L5: 3 requests/s, 30 tabs and 2 runners with a turn every 30 s, for 30 min (warm-up 8 min); ruler http://127.0.0.1:19190
+2026-12-10T23:46:31.604Z note: largest growth: runner e097a297b0c4 3.3%
+2026-12-10T23:46:31.604Z note: memory growth runner e097a297b0c4: 3.3%
+2026-12-10T23:46:31.605Z note: memory growth runner 316cc59938d3: 1.6%
+2026-12-10T23:46:31.605Z note: memory growth platform-api: 0.9%
+2026-12-10T23:46:31.605Z note: docker stats growth runner nexgile-runn: 4.0%
+2026-12-10T23:46:31.605Z note: heap growth acme-dev/load-1: 13.6%
+2026-12-10T23:46:31.605Z note: heap growth globex-dev/load-1: 8.7%
+2026-12-10T23:46:31.605Z note: resident memory trend runner e097a297b0c4: 51.1 MiB an hour
+2026-12-10T23:46:31.605Z note: resident memory trend runner 316cc59938d3: 25.0 MiB an hour
+2026-12-10T23:46:31.605Z result: infra/load/results/local/2026-12-10T23-15-55-598Z-L5.json
+2026-12-10T23:46:31.605Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-15-55-598Z-L5.json
+2026-12-10T23:46:31.606Z pass                L5 memory-growth: largest memory growth of a service after the first hour: measured 3.30%, budget <= 10.00%
+2026-12-10T23:46:31.606Z pass                L5 slo-alerts: SLO alerts fired: measured 0 count, budget == 0 count
+2026-12-10T23:46:31.606Z pass                L5 runner-leaks: running runners minus the expected count at the end: measured 0 count, budget == 0 count
+2026-12-10T23:46:31.606Z pass                L5 runners-stopped: load runners still running 2 minutes after the run stopped them: measured 0 count, budget == 0 count
+2026-12-10T23:46:31.606Z L5 passed (local, scale 0.05, release 82de96b82a62)
+2026-12-10T23:46:31.611Z annotated on OPS-04's dashboards (Grafana annotation 37, tags load, L5, local)

@@ -1,0 +1,75 @@
+# OPS-02 step 8: a one-off task of ${deployment} (tasks.tf). The members of the
+# task_commands groups may create Jobs in ${namespace} (their Role), and this
+# policy admits a Job of theirs only as the service's own pod (read live from
+# the Deployment, its parameter) with one of their commands: the same image,
+# identity, environment, secrets and hosts, no probe or hook that could run
+# something else, run once, stopped within an hour. Every cloud's api-service
+# folder keeps this file byte for byte; scripts/__tests__/task-policy.test.ts
+# runs it on a real API server.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ${policy}
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: apps/v1
+    kind: Deployment
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["batch"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs"]
+  matchConditions:
+    - name: started-by-a-task-group
+      expression: 'request.userInfo.groups.exists(g, g in ${groups})'
+  variables:
+    - name: withArgs
+      expression: '${with_args}'
+    - name: withoutArgs
+      expression: '${without_args}'
+    - name: pod
+      expression: 'object.spec.template.spec'
+    - name: service
+      expression: 'params.spec.template.spec'
+    - name: task
+      expression: 'object.spec.template.spec.containers[0]'
+    - name: own
+      expression: 'params.spec.template.spec.containers[0]'
+  validations:
+    - expression: "request.operation == 'CREATE'"
+      message: "A task is never changed: delete it and start a new one."
+    - expression: "(!has(object.spec.completions) || object.spec.completions == 1) && (!has(object.spec.parallelism) || object.spec.parallelism == 1) && (!has(object.spec.manualSelector) || !object.spec.manualSelector) && !has(object.spec.managedBy) && !has(object.spec.backoffLimitPerIndex)"
+      message: "A task runs one pod once, with the Job controller's own selector."
+    - expression: "has(object.spec.backoffLimit) && object.spec.backoffLimit == 0"
+      message: "A task is never retried: backoffLimit 0."
+    - expression: "has(object.spec.activeDeadlineSeconds) && object.spec.activeDeadlineSeconds > 0 && object.spec.activeDeadlineSeconds <= 3600"
+      message: "A task stops within an hour: activeDeadlineSeconds from 1 to 3600."
+    - expression: "has(object.spec.ttlSecondsAfterFinished) && object.spec.ttlSecondsAfterFinished <= 604800"
+      message: "A finished task is removed within 7 days: ttlSecondsAfterFinished at most 604800."
+    - expression: "has(object.spec.template.metadata.labels) && 'app.kubernetes.io/name' in object.spec.template.metadata.labels && object.spec.template.metadata.labels['app.kubernetes.io/name'] == '${task_label}'"
+      message: "A task's pod is labelled app.kubernetes.io/name=${task_label}, never as the service, so the service never routes to it."
+    - expression: "!has(object.spec.template.metadata.annotations)"
+      message: "A task's pod has no annotations."
+    - expression: "variables.pod.restartPolicy == 'Never'"
+      message: "A task's pod is never restarted: restartPolicy Never."
+%{ for f in pod_fields ~}
+    - expression: "has(variables.pod.${f}) == has(variables.service.${f}) && (!has(variables.pod.${f}) || variables.pod.${f} == variables.service.${f})"
+      message: "A task's ${f} is the service's own."
+%{ endfor ~}
+    - expression: "variables.pod.containers.size() == 1"
+      message: "A task runs one container."
+%{ for f in container_fields ~}
+    - expression: "has(variables.task.${f}) == has(variables.own.${f}) && (!has(variables.task.${f}) || variables.task.${f} == variables.own.${f})"
+      message: "A task's container has the service's own ${f}."
+%{ endfor ~}
+%{ for f in container_absent ~}
+    - expression: "!has(variables.task.${f})"
+      message: "A task's container has no ${f}."
+%{ endfor ~}
+    - expression: >-
+        has(variables.task.command) && request.userInfo.groups.exists(g,
+        (g in variables.withArgs && variables.withArgs[g].exists(c, c == variables.task.command)) ||
+        (g in variables.withoutArgs && variables.withoutArgs[g].exists(c, c == variables.task.command) && (!has(variables.task.args) || size(variables.task.args) == 0)))
+      messageExpression: "'This command is not one your group may start: ' + (has(variables.task.command) ? variables.task.command.join(' ') : '(none)')"

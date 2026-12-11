@@ -32,7 +32,7 @@ import type { AppDeps } from '../src/http/deps.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
 import { startPlatform } from '../src/main.ts'
 import { createGateway, type Gateway, type GatewayOptions } from '../src/modules/gateway/index.ts'
-import { cleanupGatewayConnections, countWorkspaceConnections } from '../src/modules/gateway/registry.ts'
+import { cleanupGatewayConnections, countWorkspaceConnections, STALE_AFTER_MS, TOUCH_INTERVAL_MS } from '../src/modules/gateway/registry.ts'
 import { registerWorkspaceActivitySource } from '../src/modules/runners/idle.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
 import type { RunnerEndpoint } from '../src/modules/runners/provider.ts'
@@ -435,7 +435,12 @@ describe('connection limits across two instances', () => {
     const open: RawWs[] = []
     for (let i = 0; i < 10; i++) {
       open.push(await opened(i % 2 ? gwB : gwA, owner, A(), i < 5 ? ws1 : ws2))
-      if (i === 4) w.clock.now += 61_000 // the per-person upgrade rate is 30 a minute; the clock moves, rows stay fresh
+      if (i === 4) {
+        // the per-person upgrade rate is 30 a minute; the clock moves, and the instances touch their rows as they do
+        // every TOUCH_INTERVAL_MS, so the rows stay fresh
+        w.clock.now += 61_000
+        for (const s of served) await s.gateway.touchTick()
+      }
     }
     const r = await refusedWith(gwB, owner, A(), ws1)
     expect([r.status, JSON.parse(r.body).error.details.reason, JSON.parse(r.body).error.details.limit]).toEqual([429, 'too_many_connections', 'user'])
@@ -454,6 +459,7 @@ describe('connection limits across two instances', () => {
     expect([full.status, JSON.parse(full.body).error.details.limit]).toEqual([429, 'workspace'])
     const other = await runningWorkspace(A(), [[ctx.members.A.editor, 'editor']])
     w.clock.now += 61_000
+    for (const s of served) await s.gateway.touchTick()
     open.push(await opened(gwB, ctx.members.A.editor, A(), other))
     open.push(await opened(gwA, ctx.members.A.editor, A(), other))
     const org = await refusedWith(gwB, ctx.members.A.editor, A(), other)
@@ -464,7 +470,7 @@ describe('connection limits across two instances', () => {
     await closeAll([...open, b])
   })
 
-  test("rows of an instance that stopped updating them (killed) stop counting 90 s after their last_seen_at", async () => {
+  test('rows of an instance that stopped updating them (killed) stop counting 25 s after their last_seen_at (OPS-08 L8: reconnect within 30 s)', async () => {
     const owner = ctx.members.A.owner
     const wsId = await runningWorkspace()
     const now = new Date(w.clock.now)
@@ -475,7 +481,11 @@ describe('connection limits across two instances', () => {
     }
     expect((await refusedWith(gwA, owner, A(), wsId)).status).toBe(429)
     expect(await countWorkspaceConnections(w.t.db, A(), wsId, new Date(w.clock.now))).toBe(10)
-    w.clock.now += 90_001
+    w.clock.now += 24_000
+    expect(await countWorkspaceConnections(w.t.db, A(), wsId, new Date(w.clock.now))).toBe(10)
+    expect(STALE_AFTER_MS).toBe(25_000)
+    expect(TOUCH_INTERVAL_MS * 2).toBeLessThan(STALE_AFTER_MS)
+    w.clock.now += 1_001
     expect(await countWorkspaceConnections(w.t.db, A(), wsId, new Date(w.clock.now))).toBe(0)
     const ok = await opened(gwA, owner, A(), wsId)
     // the daily clean-up closes them with 1006 at their last_seen_at
@@ -956,6 +966,86 @@ describe('OPS-04: traces and task starts', () => {
     ws.close(1000)
     await ws.waitClose()
   }, 20_000)
+  test("task start in the project chat: threads:sendMessage to the first session:event of the project's coordinator session, learned from the next threads:getProject answer when it had none; another session's event does not end it; after Restart the wait moves to the new session; a refused send counts nothing", async () => {
+    const r = await runnerFor()
+    extraRunners.push(r)
+    let coordinator: string | undefined
+    r.handle('threads:getProject', (_workspaceId, project) => ({ projectId: 'p-ops04', projectSlug: 'golden', chat: [], threads: [], folderTrusted: true, folder: null, asked: project, ...(coordinator ? { coordinatorSessionId: coordinator } : {}) }))
+    r.handle('threads:sendMessage', (_workspaceId, project) => (project === 'refused' ? Promise.reject(new Error('Project not found')) : { id: 'entry-1' }))
+    const id = await runningWorkspace(A(), [], r.endpoint())
+    const { ws } = await connect(gwA, ctx.members.A.owner, A(), id)
+    const conn = gwA.gateway.connections().at(-1)!
+    const event = async (sessionId: string) => {
+      r.push('session:event', { type: 'text_delta', sessionId, delta: 'x' })
+      await ws.until((m) => m.type === 'event' && m.args?.[0]?.sessionId === sessionId)
+    }
+    const before = { count: startCount(gwA, 'running'), sum: startSum(gwA, 'running') }
+
+    // The project's first message: its coordinator has no session yet, so the page's read names none
+    expect((await call(ws, 'threads:getProject', ['engine-ws', 'golden'])).result.coordinatorSessionId).toBeUndefined()
+    expect((await call(ws, 'threads:sendMessage', ['engine-ws', 'golden', MARKER])).result).toEqual({ id: 'entry-1' })
+    await event('s-thread-busy')
+    await Bun.sleep(300)
+    coordinator = 'coord-1'
+    await event('coord-1')
+    await Bun.sleep(500)
+    expect(startCount(gwA, 'running')).toBe(before.count)
+    // the page reads the project again (threads:changed) and learns the session, by the id the browser did not use
+    expect((await call(ws, 'threads:getProject', ['engine-ws', 'p-ops04'])).result.coordinatorSessionId).toBe('coord-1')
+    expect(startCount(gwA, 'running')).toBe(before.count + 1)
+    const first = startSum(gwA, 'running') - before.sum
+    expect(first).toBeGreaterThanOrEqual(0.3)
+    expect(first).toBeLessThan(0.75)
+
+    // Known now: the next message waits for that session alone
+    await call(ws, 'threads:sendMessage', ['engine-ws', 'golden', 'and again'])
+    expect(conn.oldestTaskStartMs).not.toBeNull()
+    await event('s-thread-busy')
+    expect(startCount(gwA, 'running')).toBe(before.count + 1)
+    await event('coord-1')
+    expect(startCount(gwA, 'running')).toBe(before.count + 2)
+    expect(conn.oldestTaskStartMs).toBeNull()
+
+    // Restart while a message waits: the read names no session, then the new one, whose first event ends it
+    await call(ws, 'threads:sendMessage', ['engine-ws', 'p-ops04', 'once more'])
+    coordinator = undefined
+    await call(ws, 'threads:getProject', ['engine-ws', 'golden'])
+    expect(conn.oldestTaskStartMs).toBeNull()
+    await event('coord-1')
+    coordinator = 'coord-2'
+    await call(ws, 'threads:getProject', ['engine-ws', 'golden'])
+    expect(conn.oldestTaskStartMs).not.toBeNull()
+    expect(startCount(gwA, 'running')).toBe(before.count + 2)
+    await event('coord-2')
+    expect(startCount(gwA, 'running')).toBe(before.count + 3)
+
+    // A message the runner refused started nothing
+    const refused = await call(ws, 'threads:sendMessage', ['engine-ws', 'refused', 'x'])
+    expect(refused.type === 'error' || refused.error !== undefined).toBe(true)
+    await call(ws, 'threads:getProject', ['engine-ws', 'refused'])
+    await event('coord-2')
+    expect(startCount(gwA, 'running')).toBe(before.count + 3)
+    expect(conn.oldestTaskStartMs).toBeNull()
+    ws.close(1000)
+    await ws.waitClose()
+  }, 20_000)
+
+  test("the connection's log lines carry its trace (the web app's, continued), its span and the upgrade's request id", async () => {
+    const r = await runnerFor()
+    extraRunners.push(r)
+    const id = await runningWorkspace(A(), [], r.endpoint())
+    const ws = await openWith(`${rpcPath(A(), id)}?traceparent=00-${TRACE_ID}-${BROWSER_SPAN}-01`, ctx.members.A.owner)
+    await call(ws, 'sessions:get', ['t'])
+    const conn = gwA.gateway.connections().at(-1)!
+    ws.close(1000)
+    await ws.waitClose()
+    await gwA.gateway.idle()
+    const upgrade = events(gwA, 'websocket_upgraded').at(-1)!
+    for (const name of ['gateway_connection_opened', 'gateway_connection_closed']) {
+      const line = events(gwA, name).filter((e) => e.connection_id === conn.id).at(-1)
+      expect(line).toMatchObject({ trace_id: TRACE_ID, span_id: conn.span.spanId, request_id: upgrade.request_id, connection_id: conn.id })
+    }
+  })
 })
 
 describe('the probe script (scripts/gateway-probe.ts)', () => {
@@ -1180,7 +1270,7 @@ describe('lifecycle', () => {
     o = await ownOrg('life')
   })
 
-  test('an open connection keeps the workspace from the idle stop (rows touched every 30 s); once closed, the idle stop applies', async () => {
+  test('an open connection keeps the workspace from the idle stop (rows touched every 10 s); once closed, the idle stop applies', async () => {
     const id = await runningWorkspace(o.org.id, [], undefined, o.owner)
     const { ws } = await connect(gwA, o.owner, o.org.id, id)
     const conn = gwA.gateway.connections().find((c) => c.data.workspaceId === id)!
@@ -1241,7 +1331,7 @@ describe('lifecycle', () => {
     expect(activity[0].summary).toMatchObject({ connectionId: conn.id, closeCode: 1000, reason: 'browser_closed' })
   })
 
-  test('the daily clean-up deletes rows closed more than 30 days ago and closes rows no instance touched for 90 s with 1006', async () => {
+  test('the daily clean-up deletes rows closed more than 30 days ago and closes rows no instance touched for 25 s with 1006', async () => {
     const id = await runningWorkspace(o.org.id, [], undefined, o.owner)
     const at = w.clock.now
     const old = `gw-old-${++n}`

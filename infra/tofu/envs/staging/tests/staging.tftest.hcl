@@ -285,7 +285,7 @@ variables {
     frames = "../../modules/cdn-static-site/aws/tests/fixtures/frames/_headers.json"
   }
   account_id = "111111111111"
-  api        = { image = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", cpu = 1, memory_mb = 2048, min_instances = 1, max_instances = 2, max_running_runners = 32 }
+  api        = { image = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", cpu = 1, memory_mb = 2048, min_instances = 1, max_instances = 2, max_running_runners = 28 }
   cluster = {
     kubernetes_version = "1.37"
     admin_identities   = ["arn:aws:iam::111111111111:role/nexgile-break-glass"]
@@ -332,7 +332,7 @@ run "the_first_apply_creates_the_base_without_the_image" {
     ]
   }
   variables {
-    api = { image = null, cpu = 1, memory_mb = 2048, min_instances = 1, max_instances = 2, max_running_runners = 32 }
+    api = { image = null, cpu = 1, memory_mb = 2048, min_instances = 1, max_instances = 2, max_running_runners = 28 }
   }
 
   assert {
@@ -437,7 +437,7 @@ run "platform_api_takes_the_settings_other_owners_give_but_never_over_the_compos
       memory_mb           = 2048
       min_instances       = 1
       max_instances       = 2
-      max_running_runners = 32
+      max_running_runners = 28
       settings = {
         PLATFORM_EMAIL_FROM = "Nexgile <no-reply@staging.example.invalid>"
         PLATFORM_PUBLIC_URL = "https://elsewhere.example.invalid"
@@ -514,7 +514,7 @@ run "an_account_id_is_twelve_digits" {
 }
 
 # OPS-06: the daily dump at 02:00 UTC to the backup account's bucket, and the
-# monthly drill's job and its workflow role.
+# weekly drill's job and its workflow role.
 run "the_database_is_dumped_daily_and_the_drill_can_be_started" {
   command = plan
 

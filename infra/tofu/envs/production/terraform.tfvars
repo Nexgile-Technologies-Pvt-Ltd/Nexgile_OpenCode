@@ -26,7 +26,9 @@ postgres = { instance_size = "db.m7g.xlarge", storage_gb = 100, max_storage_gb =
 # image: set to PLT-01's image by digest by OPS-03's pipeline.
 # settings: PLATFORM_OIDC_CLIENT_ID, GITHUB_APP_ID, GITHUB_APP_SLUG,
 # GITHUB_APP_CLIENT_ID and PLATFORM_EMAIL_FROM, which platform-api requires.
-api = { image = null, cpu = 2, memory_mb = 4096, min_instances = 2, max_instances = 10, max_running_runners = 320 }
+# OPS-08 (docs/cloud/capacity-and-cost.md): 1 vCPU, as platform-api is one Bun
+# process; the cap is 15 small runners on each of the 20 hosts.
+api = { image = null, cpu = 1, memory_mb = 2048, min_instances = 2, max_instances = 10, max_running_runners = 300 }
 
 # D2: EKS Auto Mode's isolated-sandbox, a Nitro Sandbox (microVM) per runner pod.
 runner_hosts = {

@@ -31,7 +31,9 @@ describe('electron-builder.yml', () => {
     // Signing comes from the environment (scripts/release/signing.ts), never from committed settings
     expect(config.mac.identity).toBeUndefined()
     expect(config.win.azureSignOptions).toBeUndefined()
-    expect(config.win.signtoolOptions).toBeUndefined()
+    // Only the hash: SHA-256 for every signtool method and the Key Vault hook. It is a list, which the command
+    // line cannot give (a string there fails electron-builder's schema), so it is the one Windows setting here.
+    expect(config.win.signtoolOptions).toEqual({ signingHashAlgorithms: ['sha256'] })
   })
 
   it('publishes to the Nexgile update feed', () => {

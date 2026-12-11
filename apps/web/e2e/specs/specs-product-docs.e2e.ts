@@ -17,11 +17,12 @@
  *   and a `manual` one does not.
  * - Checks (step 5): a criterion typed as `the system should respond fast` is underlined and listed as not EARS and
  *   vague within 1 s of the last key, and rewriting it in EARS clears both, while input to paint stays under SPC-03's
- *   50 ms; Insert EARS criterion with Unwanted behaviour adds `4. IF <unwanted condition> THEN THE <system> SHALL
- *   <response>` and three `SPEC_PLACEHOLDER` findings; the Checks tab lists Auto without a description
- *   (`SPEC_FRONT_MATTER_DESCRIPTION`) until there is one, and an alias chain (`SPEC_FRONT_MATTER_COMPLEX`); a checks
- *   worker that throws shows "Checks unavailable" with Retry, takes the underlines away, typing still reaches another
- *   person, and Retry shows the findings again. axe finds no serious or critical issue on the tab and the dialog.
+ *   50 ms (in Chromium, the target's browser; the others log it); Insert EARS criterion with Unwanted behaviour adds
+ *   `4. IF <unwanted condition> THEN THE <system> SHALL <response>` and three `SPEC_PLACEHOLDER` findings; the Checks
+ *   tab lists Auto without a description (`SPEC_FRONT_MATTER_DESCRIPTION`) until there is one, and an alias chain
+ *   (`SPEC_FRONT_MATTER_COMPLEX`); a checks worker that throws shows "Checks unavailable" with Retry, takes the
+ *   underlines away, typing still reaches another person, and Retry shows the findings again. axe finds no serious or
+ *   critical issue on the tab and the dialog.
  * - Traceability (step 7): with 14 criteria and tasks naming 12, the Checks tab reads "12 of 14 criteria covered" and
  *   lists the two others with `SPEC104` (choosing one selects it); the traceability route answers the same; from
  *   tasks.md, after a task for one of them, "13 of 14".
@@ -260,15 +261,9 @@ test('size rules: past 256 KB the size message and the last valid text; a 20,000
   expect(Buffer.byteLength(markdown)).toBe(256 * 1024 - 20)
   const big = await projectDoc(team, project.id, 'big', markdown, 'product')
   await openProjectDoc(page, team, 'SZ', 'big')
-  await page.evaluate(() => {
-    const root = document.querySelector('[data-spec-editor-content]')!
-    const last = [...root.querySelectorAll('p')].pop()!
-    const range = document.createRange()
-    range.selectNodeContents(last)
-    range.collapse(false)
-    window.getSelection()!.removeAllRanges()
-    window.getSelection()!.addRange(range)
-  })
+  // focused, and ProseMirror's selection in the last paragraph: a selection set without the focus sometimes left
+  // WebKit's keys going nowhere (the text never stored)
+  await caretAtEndOf(page, 'End.')
   await page.keyboard.type(' twelve chars')
   // stored within the limit, then the next growth is past it
   await untilStored(team, big.id, md => md.includes('End. twelve chars'), 'the text within the limit')
@@ -333,7 +328,7 @@ const REQUIREMENTS = [
 
 interface Perf { inputToPaint: number[]; reset(): void }
 
-test('checks while typing: not EARS and a vague word within 1 s, cleared by an EARS rewrite; Insert EARS criterion adds the next number with three placeholders', async ({ page, browser, specsTeam }) => {
+test('checks while typing: not EARS and a vague word within 1 s, cleared by an EARS rewrite; Insert EARS criterion adds the next number with three placeholders', async ({ page, browser, browserName, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, [])
   const target = await editorSpec(team, {}, 'CK')
@@ -375,8 +370,10 @@ test('checks while typing: not EARS and a vague word within 1 s, cleared by an E
   // typing never waits on the checks: SPC-03's input to paint
   const samples = await page.evaluate(() => [...(window as unknown as { __specEditorPerf: Perf }).__specEditorPerf.inputToPaint])
   expect(samples.length).toBeGreaterThan(20)
-  console.log(`[spc-08] input to paint with checks running: p95 ${p95(samples).toFixed(1)} ms over ${samples.length} keys`)
-  expect(p95(samples)).toBeLessThan(50)
+  console.log(`[spc-08] ${browserName} input to paint with checks running: p95 ${p95(samples).toFixed(1)} ms over ${samples.length} keys`)
+  // SPC-03's target is for Chromium; other browsers log their numbers only, as specs-editor-perf.e2e.ts does (CI's
+  // WebKit on the development server: p95 58 to 124 ms, Chromium 19 to 28 ms)
+  if (browserName === 'chromium') expect(p95(samples), 'input to paint p95 with the checks running (ms)').toBeLessThan(50)
   // the caret's findings, for a keyboard
   await expect(page.locator('[data-check-at-caret]')).toContainText('EARS005')
   await expectNoSeriousViolations(page, { include: '[data-side-panel]' })

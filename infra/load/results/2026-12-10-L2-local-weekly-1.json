@@ -1,0 +1,68 @@
+{
+  "scenario": "L2",
+  "env": "local",
+  "scale": 0.05,
+  "durationSeconds": 120,
+  "release": {
+    "sha": "afb4de7824435410a074b5266785ee5d76ec8dea",
+    "manifest": "local checkout",
+    "localChanges": [
+      "infra/load/README.md",
+      "infra/load/__tests__/cost.test.ts",
+      "infra/load/__tests__/failure.test.ts",
+      "infra/load/budgets.json",
+      "infra/load/cost.ts",
+      "infra/load/driver/containers.ts",
+      "infra/load/prices.json",
+      "infra/load/scenarios/L5-soak.ts"
+    ]
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-10-L2-local-weekly-1.log",
+    "startedAt": "2026-12-10T22:27:04.792Z",
+    "finishedAt": "2026-12-10T22:29:57.562Z",
+    "localLink": "file:///tmp/load-weekly/2026-12-10T22-27-04-792Z-L2.log"
+  },
+  "environment": {
+    "web": "http://localhost:5180",
+    "runners": "acme-dev/load-1, acme-dev/load-2, acme-dev/load-3, globex-dev/load-1, globex-dev/load-2",
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v1478",
+      "docker": "29.9.3",
+      "bun": "1.4.4"
+    },
+    "metricsStore": "local Prometheus (otel profile) through http://127.0.0.1:3300"
+  },
+  "limits": {
+    "perUser": 10,
+    "perWorkspace": 20,
+    "perOrg": 200,
+    "perOrgRunning": 3,
+    "runningCap": 10
+  },
+  "load": {
+    "runners": 5,
+    "people": 10,
+    "connections": 100,
+    "organisations": 1,
+    "rpcPerSecondEach": 1,
+    "durationSeconds": 120
+  },
+  "metrics": {
+    "gateway.connections": 100,
+    "gateway.connect.p95_ms": 67.76,
+    "gateway.rpc_calls": 12000,
+    "gateway.rpc_rtt.p50_ms": 1.06,
+    "gateway.rpc_rtt.p95_ms": 1.74,
+    "gateway.rpc_rtt.p99_ms": 3.22,
+    "gateway.rpc_errors.ratio": 0,
+    "gateway.unexpected_disconnects": 0,
+    "gateway.added_latency.p95_ms": 0.0969,
+    "gateway.memory_per_connection_kib": 23.965,
+    "gateway.connections.server_max": 100
+  },
+  "notes": []
+}

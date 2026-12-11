@@ -148,7 +148,8 @@ test('a TypeScript error: squiggle, status bar, Problems view, jump to it, fix i
   await expect(bar.getByTestId('status-bar-cursor')).toHaveText('Ln 5, Col 7')
 
   // From the keyboard: back in the list, Enter on the row does the same
-  await window.keyboard.press('Control+Home')
+  // The start of the file: Ctrl+Home, on macOS Cmd+Up
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home')
   await expect(bar.getByTestId('status-bar-cursor')).toHaveText('Ln 1, Col 1')
   await fileRow.focus()
   await window.keyboard.press('ArrowDown')

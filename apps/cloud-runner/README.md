@@ -218,6 +218,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` | none | WEB-16: platform-api's hosted callback for source sign-ins (`<PLATFORM_PUBLIC_URL>/api/v1/oauth/source-callback`, PLT-07 sets it). `oauth:start` accepts no other callback; unset, or not an `http(s)` address without a query, fragment or user (a `runner.config_warning` says so), every source sign-in is refused ("Source sign-ins") |
 | `NEXGILE_OAUTH_DIRECT_CALLBACK_URL` | the hosted callback | WEB-16: the callback shared `prepareOAuth` sends to the provider as it is, without the relay page's envelope. Unset, the runner sets it to `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` at start; an operator who needs the relay fallback sets it to an empty string (a `runner.config_warning` says sign-ins then go through the relay page) |
 | `NEXGILE_TEST_ENABLED_SIGNINS` | none | Tests only, with `NEXGILE_ENV=test`: a comma list of `claude`, `chatgpt` and `copilot` that the runner offers whatever the terms review says ("AI providers"); in any other environment, or with another name, it exits 78 |
+| `NEXGILE_TEST_PROVIDER_STANDINS` | none | Tests only, with `NEXGILE_ENV=test` (RUN-23): a comma list of `<provider host>=127.0.0.1:<port>`; the key proxy and the runner's token requests reach that host at the local stand-in. In any other environment, or in another form, it exits 78 |
 | `HTTPS_PROXY` (or `https_proxy`) | none | RUN-09's egress gateway, `http://host:port` (PLT-07 sets it). The agent's browser goes through it ("The agent's browser"); any other form exits 78 without printing it |
 | `NEXGILE_EGRESS_BROWSE_MODE` | `allowlist` | What the agent's browser reaches: `allowlist` (the workspace allow-list, as agent commands) or `public` (public hosts on ports 80 and 443, through the gateway's `browse` listener). `public` exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12` |
 | `NEXGILE_EGRESS_BROWSE_APPROVED` | none | `D12` once a security owner has approved decision D12 (FND-01); any other value exits 78 |
@@ -989,8 +990,8 @@ The provider setup is the engine's (`settings:setupLlmConnection`, `LLM_Connecti
 **Which providers.** `packages/shared/src/config/provider-availability.ts` classifies every preset, catalog id and
 sign-in for the cloud: API-key providers with a public endpoint and Vertex AI with a pasted service-account JSON work;
 OpenAI-compatible, custom, LiteLLM and LM Studio need a public `https://` address; Qwen Code's credential file, an AWS
-profile or environment credentials for Bedrock and Microsoft Entra ID for Foundry are refused ("Not available in the
-cloud; use an API key or access keys.").
+profile or environment credentials for Bedrock and the computer's Microsoft Entra ID sign-in for Foundry are refused
+("Not available in the cloud; use an API key or access keys."). Foundry with a pasted service principal works (RUN-23).
 
 **Before any request leaves the runner** (`src/providers/setup-checks.ts`, `endpoint-check.ts`), the four channels
 that take an address (`settings:setupLlmConnection`, `settings:testLlmConnectionSetup`, `LLM_Connection:save`,
@@ -1327,17 +1328,112 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   - The connection must come from a process of the runner's own tree that started with the grant's address in its
     environment (`/proc/net/tcp`, then the `fd` folders). A token taken out of the agent and used from anywhere else
     is 401 `wrong_process`. Sandboxed commands have their own network namespace and cannot reach the port at all.
-- **Then** the proxy reads the key from the credential store, so a changed key applies at once (502 `no_key` when
-  there is none). It puts the key where the token was and passes the request on, streaming the answer back
-  unbuffered (no redirects followed). It logs only the outcome: never a header, the path, a body, the token or the
-  key.
+- **Then** the proxy reads the credential from the credential store for each request, so a changed one applies at
+  once (502 `no_key` when there is none), puts it in according to the grant's kind (RUN-23) and passes the request
+  on, streaming the answer back unbuffered (no redirects followed). It logs only the outcome: never a header, the
+  path, a body, the token or the credential.
+  - `key`: the key, where the token was.
+  - `bearer`: an access token the runner mints or refreshes, as `Authorization: Bearer`; the token's header or `?key=`
+    is removed. When the provider answers 401 to a minted token, the proxy drops it and mints once more, and sends the
+    same request again with the new token (once): a token revoked or run out early costs the agent nothing.
+  - `sigv4`: AWS access keys (`src/key-proxy/sigv4.ts`). The agent signs with the token as its access key id; the
+    proxy drops that signature (`authorization`, `x-amz-date`, `x-amz-security-token`) and signs the request again
+    with `@smithy/signature-v4` for the target host's region (else the grant's), adding the session token of
+    temporary keys. A `key` grant refuses an AWS signature (400 `bad_request`).
+- **Amazon Bedrock (RUN-23).** Its AWS SDK does not use `fetch`, so the interceptor cannot reroute it: the runner
+  sends the Pi server the proxy's address for the connection's runtime endpoint as the Bedrock VPC endpoint
+  (`bedrockRuntimeEndpoint`: the VPC endpoint, else `bedrock-runtime.<region>.amazonaws.com` in the access keys'
+  region, else the connection's, else `us-east-1`), and the grant reaches that host alone. Access keys become
+  `AWS_ACCESS_KEY_ID` = the token and `AWS_SECRET_ACCESS_KEY` = `nexgile-key-proxy-placeholder` (no session token),
+  and get a `sigv4` grant; an API key becomes `AWS_BEARER_TOKEN_BEDROCK` = the token, a `key` grant. With every path
+  of a host allowed (`/`), a path may hold encoded slashes (an inference profile ARN as the model id).
+- **Vertex AI with a pasted service account key (RUN-23).** The runner mints the access token itself
+  (`src/key-proxy/token-sources.ts`: Google's JWT bearer grant, signed with the key, sent only to
+  `https://oauth2.googleapis.com/token`; one token per connection and key, minted again 5 minutes before it expires).
+  The grant is a `bearer` one on the project's location (`https://<region>-aiplatform.googleapis.com/v1/projects/<p>/
+  locations/<region>`, `aiplatform.googleapis.com` for `global`) alone. Gemini (Pi): the Pi server's `google-vertex`
+  provider gets that location as its base URL and the token as its API key (`x-goog-api-key`), which the proxy swaps
+  for the access token. Claude: `ANTHROPIC_VERTEX_BASE_URL` is the proxy's address for the host,
+  `CLAUDE_CODE_SKIP_VERTEX_AUTH=1`, and `ANTHROPIC_CUSTOM_HEADERS` carries `Authorization: Bearer <token>`. No key file
+  is written for the agent and `GOOGLE_APPLICATION_CREDENTIALS` is removed. A key file on a computer or its gcloud
+  sign-in is still refused.
+- **Microsoft Foundry (RUN-23).** The grant is on the resource's endpoint
+  (`https://<resource>.services.ai.azure.com/anthropic`) alone, and `ANTHROPIC_FOUNDRY_BASE_URL` is the proxy's
+  address for it. With the resource key (a `key` grant), `ANTHROPIC_FOUNDRY_API_KEY` is the token. With a pasted
+  service principal (what `az ad sp create-for-rbac` prints, kept like other cloud secrets as the connection's
+  service account file), the runner gets the access token itself with Entra ID's client credentials grant
+  (`https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, scope `https://cognitiveservices.azure.com/.default`;
+  `login.microsoftonline.com` is in the gateway's provider hosts), a `bearer` grant: the CLI gets
+  `CLAUDE_CODE_SKIP_FOUNDRY_AUTH=1` and `Authorization: Bearer <token>` in `ANTHROPIC_CUSTOM_HEADERS`. The principal
+  needs only the Cognitive Services User role on the resource. Entra ID's refusal (an expired or deleted secret) is
+  the session's reason, without Entra's trace lines. The computer's own Entra ID sign-in is still refused.
+- **Qwen Code (RUN-23, mechanism only).** The connection names the Qwen client's sign-in file (`oauth_creds.json`).
+  The runner reads it and refreshes the token itself (`qwenCodeSignInMint`: the file's access token while it is good
+  for more than 5 minutes and was not refused, else the Qwen client's refresh grant at
+  `https://chat.qwen.ai/api/v1/oauth2/token`, written back to the file whole and owner-only, and kept in memory in
+  case that write fails, since Qwen replaces the refresh token). The grant is a `bearer` one on the sign-in's endpoint
+  (its `resource_url`, the connection's base URL); the agent's Pi SDK gets an empty key the token replaces and reads
+  no file (`getPiAuth`), so the runner is the only refresher. The cloud's setup still offers no Qwen Code connection
+  (`cloud.ai.localCredentialFile`): there is no way yet to bring the sign-in there (#580 section E). Any other
+  connection that reads a sign-in file is still refused.
+- **A Claude Pro or Max sign-in (RUN-23, mechanism only).** The sign-in stays in the runner's credential store, where
+  the sign-in channels save it, and the runner refreshes it with the desktop's refresh (`getValidClaudeOAuthToken`:
+  5 minutes before it runs out, one refresh per connection at a time; `src/key-proxy/sign-ins.ts`). The grant is a
+  `bearer` one on `https://api.anthropic.com` alone, whatever base URL the connection names (another one is refused).
+  The CLI gets `CLAUDE_CODE_OAUTH_TOKEN` = the token, `ANTHROPIC_BASE_URL` = the proxy's address for Anthropic's API,
+  and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`: signed in, the CLI otherwise also calls Anthropic's own address for
+  its account and telemetry, which would bypass the proxy (with the token, and fail). A token Anthropic answers 401 to
+  is refreshed before it is due (the `refused` option) and the request sent again. A refused refresh token clears the
+  sign-in, as on the desktop: the turn fails with "Anthropic refused the connection's Claude sign-in: it may have been
+  revoked or run out. Sign in to Claude again.", the CLI's two quick repeats of the request are answered from memory,
+  and a new session shows Session Expired. A sign-in the policy does not offer (`CLOUD_SIGNIN_POLICY`; the test build's
+  `NEXGILE_TEST_ENABLED_SIGNINS`) is refused at the grant, whatever the connection holds; the kill switch
+  (`cloud.signin`) stops new sign-ins, not this. Every entry of the policy is still off (#580).
+- **A ChatGPT sign-in (RUN-23, mechanism only).** Pi's `openai-codex` connection (the `chatgpt-plus` preset). The sign-in
+  stays in the runner's credential store, where `chatgpt:completeOAuthFromUrl` saves it; the runner uses the saved
+  access token while it has more than 5 minutes left and refreshes it with the desktop's refresh
+  (`refreshChatGptTokens`, one refresh per connection at a time, the new refresh token saved back). The grant is a
+  `bearer` one on `https://chatgpt.com/backend-api` alone (another base URL is refused). Pi's ChatGPT client reads the
+  account from its key, a JWT, so its key is a stand-in JWT that names the account (`chatgpt_account_id`, not a
+  secret) with the token as its last part (`keyProxyChatGptKey`); the proxy reads the token there. The client sends
+  over HTTP (`transport: 'sse'`, set by the Pi server behind the proxy), never its WebSocket, which would bypass the
+  proxy. A token ChatGPT answers 401 to is refreshed and the request sent again. A refused refresh token (OpenAI's
+  401 `refresh_token_reused` or `refresh_token_invalidated`) fails the turn with "OpenAI refused the connection's
+  ChatGPT sign-in: it may have been revoked or run out. Sign in to ChatGPT again." and a new session the same way; the
+  sign-in stays saved for the person to sign in again over it. Pi's ChatGPT client keeps only the message of an error
+  answer, so the Pi backend takes the reason from the grant (`refusal()`), as the Claude backend does; that client
+  also sends a refused request up to twice more (its provider retries), each answered from memory. A refresh token
+  that another refresher of the runner used first (the usage check, `llmConnections:getUsage`) is not a refusal: the
+  tokens it saved are used. Off in the policy like the Claude sign-in.
+- **A GitHub Copilot sign-in (RUN-23, mechanism only).** Pi's `github-copilot` connection (the `github-copilot`
+  preset). `copilot:startOAuth` saves the sign-in in the runner's credential store: a short-lived Copilot token as the
+  access token and the GitHub token as the refresh token. The runner uses the saved Copilot token while it has more
+  than 5 minutes left and otherwise trades the GitHub token for a new one (`refreshGitHubCopilotToken`, one exchange
+  per connection at a time, saved back). The grant is a `bearer` one on the Copilot API host that the Copilot token
+  names (`proxy-ep=proxy.<tier>.githubcopilot.com` becomes `https://api.<tier>.githubcopilot.com`; a host that is not
+  GitHub Copilot's is refused, and so is another base URL). Pi's Copilot client reads that host from its Copilot
+  token, so its token is a stand-in naming the grant's host with the grant's token after it (`keyProxyCopilotToken`,
+  never running out, with no GitHub token), and the proxy reads the token there. No other sign-in reaches a Pi
+  subprocess in the cloud: the subprocess refuses to start with one. A Copilot token the API answers 401 to is
+  replaced and the request sent again. A GitHub token GitHub refuses (401, or 403 or 404 for an account without
+  Copilot) fails the turn with "GitHub refused the connection's GitHub Copilot sign-in: it may have been revoked, or
+  the account has no Copilot access. Sign in to GitHub Copilot again." and a new session the same way; the sign-in
+  stays saved. Off in the policy like the other sign-ins.
+- **A credential the provider refuses** (a deleted service account key, an expired secret, a revoked sign-in) fails
+  the session with the provider's reason, not a retry loop. The runner mints when the session starts, so a refused
+  key stops it then ("Invalid Credentials: Google refused the connection's service account key (invalid_grant: …)").
+  In the middle of a session the proxy answers 403 `credential_refused` with the reason as `error.message`, which the
+  agent shows the same way (a 403, because the Claude CLI asks again ten times over minutes after a 401). The Claude
+  CLI wraps the reason in its own advice and Pi's ChatGPT client drops the answer's body, so both backends take it
+  from the grant (`refusal()`) while it stands. A refusal is kept for a minute: retries do not ask the provider again.
 - **Refused in the cloud**, because their credential would have to be in the agent:
-  - Claude sign-ins and other sign-ins (`oauth`), GitHub Copilot;
-  - Amazon Bedrock (AWS credentials sign each request), Vertex AI (a service account), Microsoft Foundry with
-    Entra ID;
-  - a connection that reads another client's sign-in file.
+  - Vertex AI with a key file on a computer or its gcloud sign-in, Microsoft Foundry with the computer's Entra ID
+    sign-in;
+  - Amazon Bedrock with an AWS profile or the environment's credentials (the runner has none to sign with);
+  - a connection that reads another client's sign-in file, other than Qwen Code's.
 
-  The session fails with the reason. Putting these through the proxy too is #584.
+  The session fails with the reason. These stay refused: each names something on a computer the cloud does not have
+  (#584 put every other credential through the proxy).
 - **Metrics and log.** `runner_key_proxy_requests_total{result}`, `runner_key_proxy_added_seconds`;
   `runner.key_proxy` at start, `key_proxy.refused` (`result`, `sessionId`) for each refusal.
 - **Cost.** Bun 1.4.4, 4-CPU container, `scripts/key-proxy-latency.ts`, 50 turns each, process check on: the proxy
@@ -1349,7 +1445,34 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   - `packages/shared/src/agent/__tests__/key-broker.test.ts` covers the agent side.
   - `src/__tests__/key-proxy.integration.test.ts` runs a real runner with Pi and Claude sessions. The key is in
     neither agent's `/proc/<pid>/environ` nor its `gcore` dump. A token taken from the dump is refused. The control
-    without the proxy finds the key in the dump.
+    without the proxy finds the key in the dump. RUN-23 adds Bedrock with access keys and with an API key against a
+    local stand-in (`src/__tests__/helpers/fake-bedrock.ts`: LocalStack's Bedrock needs its paid plan and has no
+    ConverseStream), which checks the proxy's signature with its own SigV4 verifier
+    (`src/__tests__/helpers/sigv4-verify.ts`) and answers in AWS's event-stream encoding. It adds Gemini and Claude
+    on Vertex AI against a Google stand-in (`src/__tests__/helpers/fake-google.ts`: the token endpoint checks the JWT
+    with the account's public key; the model paths need an access token it issued), then revokes the key. It adds
+    Claude on Microsoft Foundry with a service principal against an Entra ID stand-in
+    (`src/__tests__/helpers/fake-entra.ts`, answering Entra's AADSTS errors), lets the secret expire (the turn fails
+    once with the reason, and a new session is refused with it), then uses the resource key. It adds Qwen Code
+    against a Qwen stand-in (`src/__tests__/helpers/fake-qwen.ts`: a rotating refresh grant; the model paths need a
+    live access token), with the connection put in the runner's config before it starts: the sign-in is refreshed
+    when the session starts, every access token then stops working (the next turn still answers), then the sign-in is
+    revoked (the turn fails once with Qwen's reason). It adds a Claude Pro or Max sign-in made through the runner's
+    sign-in channels as the web app makes it, against a stand-in for Anthropic's sign-in and API
+    (`src/__tests__/helpers/fake-claude-signin.ts`: rotating refresh tokens; the Messages API needs a live access
+    token and the OAuth beta): every access token then stops working (the next turn still answers), then the sign-in
+    is revoked (the turn fails once with the reason, a new session shows Session Expired). It adds a ChatGPT sign-in
+    made the same way (the sign-in page's address, the address it ended on pasted back), against a stand-in for
+    OpenAI's sign-in and ChatGPT's Codex backend (`src/__tests__/helpers/fake-chatgpt-signin.ts`: PKCE checked,
+    rotating refresh tokens, JWT access tokens naming the account; the backend needs a live access token and its
+    account, and reads zstd bodies): the same 401 and revoke turns, and a new session refused with the reason. It adds
+    a GitHub Copilot sign-in made through the device flow, against a stand-in for GitHub's device flow, its Copilot
+    token exchange and the Copilot API (`src/__tests__/helpers/fake-copilot-signin.ts`: Copilot tokens naming the API
+    host; the model APIs need a live Copilot token): no GitHub token or Copilot token in the agent, then the same 401
+    and revoke turns, and a new session refused with the reason. A test
+    runner (`NEXGILE_ENV=test` only) reaches a provider host at a local stand-in with
+    `NEXGILE_TEST_PROVIDER_STANDINS=<host>=127.0.0.1:<port>,…`: the agent and the runner use the real host name, and
+    only the proxy's and the token requests' last hop goes to the stand-in.
   - Break-out check 39 checks the same in the image.
 
 ## Terminal (RUN-07)
@@ -1796,7 +1919,7 @@ adds its metrics there and here.
 | `runner_tasks_start_off` | gauge | | 1 while OPS-16's `cloud.tasks.start` is off for the workspace (`runner.features`); OPS-04's missed-schedule alert waits while it is |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
 | `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
-| `runner_key_proxy_requests_total` | counter | `result` (`forwarded`, `forwarded_anonymous`, `unknown_route`, `host_not_allowed`, `path_not_allowed`, `bad_token`, `stolen_token`, `wrong_process`, `no_key`, `upstream_error`, `bad_request`) | RUN-20: each request through the key proxy (`key_proxy.refused` when refused) |
+| `runner_key_proxy_requests_total` | counter | `result` (`forwarded`, `forwarded_anonymous`, `unknown_route`, `host_not_allowed`, `path_not_allowed`, `bad_token`, `stolen_token`, `wrong_process`, `no_key`, `credential_refused`, `upstream_error`, `bad_request`) | RUN-20: each request through the key proxy (`key_proxy.refused` when refused) |
 | `runner_key_proxy_added_seconds` | histogram | | RUN-20: the time the key proxy adds before a request leaves for the provider |
 | `runner_git_calls_total` | counter | `result` (`sandboxed`, `direct`, `refused`, `bad_request`), `network` (`limited`, `blocked`, `none`) | RUN-21: each call of the runner's own Git through the shim (`git.sandbox_refused` when refused) |
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |

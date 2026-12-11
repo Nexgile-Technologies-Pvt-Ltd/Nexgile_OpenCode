@@ -1,0 +1,10 @@
+2026-12-10T22:50:34.884Z load:run L3 (Runners with scripted turns) --env local --scale 0.05 for 300 s against http://localhost:5180 at 82de96b82a62
+2026-12-10T22:50:34.889Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T22:51:05.928Z L3: 5 runners, a turn every 30 s each, for 300 s (model scripted-d37db0fd -> the load fake model)
+2026-12-10T22:56:21.341Z result: infra/load/results/local/2026-12-10T22-50-34-884Z-L3.json
+2026-12-10T22:56:21.341Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T22-50-34-884Z-L3.json
+2026-12-10T22:56:21.342Z pass                L3 task-start-p95: task start on a warm runner p95 (message sent to the first session event): measured 14 ms, budget <= 5000 ms
+2026-12-10T22:56:21.342Z pass                L3 killed-for-memory: runners killed for memory: measured 0 count, budget == 0 count
+2026-12-10T22:56:21.342Z pass                L3 lost-turns: turns missing from their thread: measured 0 count, budget == 0 count
+2026-12-10T22:56:21.342Z L3 passed (local, scale 0.05, release 82de96b82a62)
+2026-12-10T22:56:21.347Z annotated on OPS-04's dashboards (Grafana annotation 30, tags load, L3, local)

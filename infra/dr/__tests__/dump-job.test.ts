@@ -92,7 +92,8 @@ function deps(over: Partial<DumpJobDeps> = {}) {
 
 const names = (pushed: OtlpMetric[][]) => pushed.flat().map((m) => m.name).sort()
 
-describe('runDumpJob', () => {
+// The fake pg_dump is a shell script, so these run where the job does (Linux, the backup image) and on macOS, not Windows
+describe.skipIf(process.platform === 'win32')('runDumpJob', () => {
   test('a pg_dump that exits 1 half-way: nothing uploaded, no last_success_timestamp, one failure counted, no file left', async () => {
     const dir = scratch()
     const pgDump = fakePgDump(dir, `printf 'PGDMP' > "$OUT"; head -c 100000 /dev/zero >> "$OUT"; echo "pg_dump: error: query failed: server closed the connection unexpectedly" >&2; exit 1`)
