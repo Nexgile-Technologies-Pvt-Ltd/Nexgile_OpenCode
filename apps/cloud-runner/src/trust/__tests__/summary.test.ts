@@ -152,6 +152,8 @@ describe.skipIf(!posix)('trustSummary', () => {
     ])
   })
 
+  // The 2 s is the summary's own; making the 2,000-skill fixture repository (files, git add, commit) took over bun's
+  // 5 s on the Intel Mac runner (Tests run 48886135542, DSK-12), so the test itself gets 30 s
   it('cuts 2,000 skills to 500 and a 10,000-character hook prompt to 2,000, stays under 256 KiB and takes under 2 s', async () => {
     const files: Record<string, string> = {
       // hooks.json takes a command of at most 1,024 characters and a prompt of at most 20,000
@@ -168,7 +170,7 @@ describe.skipIf(!posix)('trustSummary', () => {
     expect(summary.wouldLoad.hooks[0]!.commands[0]!.length).toBe(SUMMARY_COMMAND_MAX_CHARS + 1)
     expect(summary.wouldLoad.hooks[0]!.commands[0]!.endsWith('…')).toBe(true)
     expect(Buffer.byteLength(JSON.stringify(summary))).toBeLessThan(SUMMARY_MAX_BYTES)
-  })
+  }, 30_000)
 
   it('cuts the longest lists until the whole summary fits in 256 KiB', async () => {
     const files: Record<string, string> = {}
