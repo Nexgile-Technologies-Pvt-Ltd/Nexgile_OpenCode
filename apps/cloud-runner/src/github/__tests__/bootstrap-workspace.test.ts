@@ -100,8 +100,9 @@ describe('~/.gitconfig', () => {
       restore()
     }
     const file = join(home, '.gitconfig')
-    // The helper's path, joined with the OS's separator (the runner itself runs on Linux)
-    const helper = join('/opt/nexgile/bin', 'git-credential-nexgile')
+    // The helper's path, joined with the OS's separator (the runner itself runs on Linux). On Windows its backslashes
+    // put it in the shell's quotes, as a path with a space is (credentialHelperValue)
+    const helper = credentialHelperValue('/opt/nexgile/bin')
     expect(readFileSync(file, 'utf8').startsWith(GITCONFIG_MARKER)).toBe(true)
     expect(get(file, '--get-all', 'credential.helper').split('\n')).toEqual(['', helper])
     expect(get(file, '--get-all', 'credential.http://127.0.0.1:4110.helper').split('\n')).toEqual(['', helper])
@@ -137,7 +138,7 @@ describe('~/.gitconfig', () => {
       restore()
     }
     const file = join(home, '.gitconfig')
-    const helper = join('/opt/nexgile/bin', 'git-credential-nexgile')
+    const helper = credentialHelperValue('/opt/nexgile/bin')
     for (const web of ['https://git.example.com/gitlab', 'https://gitlab.com', 'https://git.example.com/other', 'https://ok.example']) {
       expect(get(file, '--get-all', `credential.${web}.helper`).split('\n')).toEqual(['', helper])
       expect(get(file, '--get', `credential.${web}.useHttpPath`)).toBe('true')
@@ -205,8 +206,11 @@ describe('~/.gitconfig', () => {
     })
     expect(fill([], { HOME: home })).toContain('password=from-the-helper')
     expect(fill(runnerGitTransportArgs({ helpersDir: helpers, allowHttp: false }), { HOME: join(dir, 'no-home') })).toContain('password=from-the-helper')
-    // A plain path stays as it was written before
-    expect(credentialHelperValue('/opt/nexgile/bin')).toBe('/opt/nexgile/bin/git-credential-nexgile')
+    // A plain path stays as it was written before. Windows' backslashes are quoted: the shell Git runs an absolute
+    // helper with reads them as escapes (Windows unit, run 48829404574)
+    expect(credentialHelperValue('/opt/nexgile/bin')).toBe(process.platform === 'win32'
+      ? "!'\\opt\\nexgile\\bin\\git-credential-nexgile'"
+      : '/opt/nexgile/bin/git-credential-nexgile')
   })
 
   test("the image's /etc/gitconfig names no host and has the same transport rules", () => {
