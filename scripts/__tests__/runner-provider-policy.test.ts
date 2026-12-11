@@ -1,11 +1,13 @@
 /**
  * OPS-11 M2: the admission policy that narrows platform-api's writes where its RBAC cannot
- * (infra/tofu/modules/runner-hosts/aws/runner-provider-policy.yaml.tftpl and platform-access.tf). The ClusterRole
- * patches persistent volumes and snapshot contents anywhere, and the Role creates and updates any NetworkPolicy in
- * the runners' namespace; the policy admits only what apps/platform-api's kubernetes binding writes.
+ * (infra/tofu/modules/runner-hosts/<cloud>/runner-provider-policy.yaml.tftpl and platform-access.tf, the same files in
+ * every cloud's folder: tofu-modules.test.ts checks the copies). The ClusterRole patches persistent volumes and
+ * snapshot contents anywhere, and the Role creates and updates any NetworkPolicy in the runners' namespace; the
+ * policy admits only what apps/platform-api's kubernetes binding writes.
  *
- * Always: the template renders to a ValidatingAdmissionPolicy whose every rule has a message, with the binding's
- * gateway port; with OpenTofu installed, the rendering here is the one `templatefile` makes.
+ * Always, for each cloud's folder: the template renders to a ValidatingAdmissionPolicy whose every rule has a
+ * message, with the binding's gateway port; with OpenTofu installed, the rendering here is the one `templatefile`
+ * makes.
  *
  * With NEXGILE_K8S_TESTS=1 and kubectl pointing at a throwaway cluster (kind; the policy needs Kubernetes 1.30 or
  * later): the policy, its binding and platform-access.tf's Role and ClusterRoles are applied the way runner-hosts/aws
@@ -23,9 +25,13 @@ import * as egressModule from '../../infra/runner/security/docker-egress.ts'
 import { egressPolicyManifest, type KubernetesEgress } from '../../apps/platform-api/src/modules/runners/providers/kubernetes-host.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
-const FOLDER = join(ROOT, 'infra', 'tofu', 'modules', 'runner-hosts', 'aws')
-const TEMPLATE = readFileSync(join(FOLDER, 'runner-provider-policy.yaml.tftpl'), 'utf-8')
-const VARIABLES_TF = readFileSync(join(FOLDER, 'variables.tf'), 'utf-8')
+const RUNNER_HOSTS = join(ROOT, 'infra', 'tofu', 'modules', 'runner-hosts')
+/** The runner-hosts folders that apply the policy (D2's clouds). */
+const CLOUDS = ['aws', 'gcp', 'azure', 'oci'] as const
+const templateOf = (cloud: string) => readFileSync(join(RUNNER_HOSTS, cloud, 'runner-provider-policy.yaml.tftpl'), 'utf-8')
+/** runner-hosts' egress.gateway_port default in a folder's variables.tf, which must be docker-egress.ts's port (the binding's). */
+const gatewayPortOf = (cloud: string) =>
+  Number(readFileSync(join(RUNNER_HOSTS, cloud, 'variables.tf'), 'utf-8').match(/gateway_port\s+=\s+optional\(number, (\d+)\)/)?.[1])
 
 /** OpenTofu's templatefile for what this template uses: ${name}. */
 function render(template: string, vars: Record<string, string>): string {
@@ -43,8 +49,7 @@ const PLATFORM_NAMESPACE = 'nexgile-platform-api'
 const PLATFORM_USER = `system:serviceaccount:${PLATFORM_NAMESPACE}:platform-api`
 const POLICY = 'nexgile-runner-provider'
 const RUNTIME_CLASS = 'nexgile-runner'
-/** runner-hosts' egress.gateway_port default, which must be docker-egress.ts's port (the binding's). */
-const GATEWAY_PORT = Number(VARIABLES_TF.match(/gateway_port\s+=\s+optional\(number, (\d+)\)/)?.[1])
+const GATEWAY_PORT = gatewayPortOf('aws')
 const VARS = {
   policy: POLICY,
   user: PLATFORM_USER,
@@ -53,7 +58,8 @@ const VARS = {
   runner_policy: 'nexgile-runner',
   gateway_policy: 'nexgile-egress-gateway',
 }
-const POLICY_YAML = render(TEMPLATE, VARS)
+/** aws's copy, which the cases on a real API server apply (every folder's is the same). */
+const POLICY_YAML = render(templateOf('aws'), VARS)
 const EGRESS: KubernetesEgress = { module: egressModule }
 
 type Policy = {
@@ -67,40 +73,47 @@ type Policy = {
   }
 }
 
-describe('runner-provider-policy.yaml.tftpl renders', () => {
-  const policy = Bun.YAML.parse(POLICY_YAML) as Policy
+const tofu = spawnSync('tofu', ['version'], { encoding: 'utf-8' })
 
-  test("to a ValidatingAdmissionPolicy that fails closed and judges platform-api's service account alone", () => {
-    expect(policy.kind).toBe('ValidatingAdmissionPolicy')
-    expect(policy.metadata.name).toBe(POLICY)
-    expect(policy.spec.failurePolicy).toBe('Fail')
-    expect(policy.spec.matchConditions.map(c => c.expression)).toEqual([`request.userInfo.username == '${PLATFORM_USER}'`])
-  })
+for (const cloud of CLOUDS) {
+  describe(`runner-hosts/${cloud}'s runner-provider-policy.yaml.tftpl renders`, () => {
+    const template = templateOf(cloud)
+    const gatewayPort = gatewayPortOf(cloud)
+    const vars = { ...VARS, gateway_port: String(gatewayPort) }
+    const yaml = render(template, vars)
+    const policy = Bun.YAML.parse(yaml) as Policy
 
-  test('with a message on every rule, refused as Forbidden', () => {
-    expect(policy.spec.validations.length).toBeGreaterThan(5)
-    for (const v of policy.spec.validations) expect({ message: Boolean(v.message), reason: v.reason }).toEqual({ message: true, reason: 'Forbidden' })
-  })
+    test("to a ValidatingAdmissionPolicy that fails closed and judges platform-api's service account alone", () => {
+      expect(policy.kind).toBe('ValidatingAdmissionPolicy')
+      expect(policy.metadata.name).toBe(POLICY)
+      expect(policy.spec.failurePolicy).toBe('Fail')
+      expect(policy.spec.matchConditions.map(c => c.expression)).toEqual([`request.userInfo.username == '${PLATFORM_USER}'`])
+    })
 
-  test("with the binding's gateway port", () => {
-    expect(GATEWAY_PORT).toBe(egressModule.GATEWAY_PORT)
-    expect(policy.spec.variables.find(v => v.name === 'egressSpec')!.expression).toContain(`'port': dyn(${egressModule.GATEWAY_PORT})`)
-  })
+    test('with a message on every rule, refused as Forbidden', () => {
+      expect(policy.spec.validations.length).toBeGreaterThan(5)
+      for (const v of policy.spec.validations) expect({ message: Boolean(v.message), reason: v.reason }).toEqual({ message: true, reason: 'Forbidden' })
+    })
 
-  const tofu = spawnSync('tofu', ['version'], { encoding: 'utf-8' })
-  test.skipIf(tofu.status !== 0)("exactly as OpenTofu's templatefile renders it", () => {
-    const dir = mkdtempSync(join(tmpdir(), 'runner-provider-policy-'))
-    try {
-      writeFileSync(join(dir, 't.tftpl'), TEMPLATE)
-      const expr = `templatefile("t.tftpl", { ${Object.entries(VARS).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')} })`
-      const r = spawnSync('tofu', ['console'], { cwd: dir, input: `jsonencode(${expr})\n`, encoding: 'utf-8', env: { ...process.env, TF_IN_AUTOMATION: '1' } })
-      expect(r.status).toBe(0)
-      expect(JSON.parse(JSON.parse(r.stdout.trim()))).toBe(POLICY_YAML)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    test("with the binding's gateway port", () => {
+      expect(gatewayPort).toBe(egressModule.GATEWAY_PORT)
+      expect(policy.spec.variables.find(v => v.name === 'egressSpec')!.expression).toContain(`'port': dyn(${egressModule.GATEWAY_PORT})`)
+    })
+
+    test.skipIf(tofu.status !== 0)("exactly as OpenTofu's templatefile renders it", () => {
+      const dir = mkdtempSync(join(tmpdir(), 'runner-provider-policy-'))
+      try {
+        writeFileSync(join(dir, 't.tftpl'), template)
+        const expr = `templatefile("t.tftpl", { ${Object.entries(vars).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')} })`
+        const r = spawnSync('tofu', ['console'], { cwd: dir, input: `jsonencode(${expr})\n`, encoding: 'utf-8', env: { ...process.env, TF_IN_AUTOMATION: '1' } })
+        expect(r.status).toBe(0)
+        expect(JSON.parse(JSON.parse(r.stdout.trim()))).toBe(yaml)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
   })
-})
+}
 
 // ── On a real API server ─────────────────────────────────────────────────────
 

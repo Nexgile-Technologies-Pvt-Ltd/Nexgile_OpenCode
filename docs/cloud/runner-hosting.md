@@ -220,8 +220,8 @@ files do not load), and `RunnerCaExpiring` (45 days ahead) and `RunnerCaExpiring
 
 ### Cluster access
 
-runner-hosts' `aws` folder (`platform-access.tf`) grants platform-api's service account (`platform-api` in
-`nexgile-platform-api`) exactly what the binding calls, and creates the headless Service:
+Each runner-hosts folder (`aws`, `gcp`, `azure` and `oci`, `platform-access.tf`) grants platform-api's service account
+(`platform-api` in `nexgile-platform-api`) exactly what the binding calls, and creates the headless Service:
 
 | Scope | Resources | Verbs |
 |---|---|---|
@@ -253,7 +253,9 @@ platform-api's service account on those kinds:
 
 A refusal answers 403 `Forbidden` (not 422, which the binding would read as an object that changed), so the binding
 reports it as `unauthorized`. The policy needs Kubernetes 1.30 or later (`admissionregistration.k8s.io/v1`); the role
-bindings are created after it, so there is no moment with the access and without the policy.
+bindings are created after it, so there is no moment with the access and without the policy. `platform-access.tf` and
+`runner-provider-policy.yaml.tftpl` are the same files in every cloud's folder, which all name the namespace, labels
+and NetworkPolicies alike (`tofu-modules.test.ts` checks the copies byte for byte).
 
 ### On a local cluster (kind)
 
@@ -438,10 +440,9 @@ namespaces are admitted is open (below); the namespace is not loosened.
 
 **Still to do in M2:** a way to admit runner pods with user namespaces (`procMount: Unmasked`) under runner-hosts'
 namespace policy, then the kind run of both contract suites through this binding, then staging
-(`kubernetes.staging.test.ts`, skipped unless `NEXGILE_STAGING_TESTS=1`); the same Role, ClusterRole and Service in
-runner-hosts' `gcp`, `azure` and `oci` folders when they land; and copies of workspace volumes to the backup region
-through the cloud's own snapshot copy (OPS-06's daily copies; `BACKUP_REGION` is refused with this provider until
-then).
+(`kubernetes.staging.test.ts`, skipped unless `NEXGILE_STAGING_TESTS=1`); and copies of workspace volumes to the
+backup region through the cloud's own snapshot copy (OPS-06's daily copies; `BACKUP_REGION` is refused with this
+provider until then).
 
 ## Volumes and snapshots
 
@@ -487,7 +488,9 @@ runner's address is then in its runner subnet's ranges, as on the other clouds.
 ## GCP, Azure and OCI (OPS-17)
 
 Nexgile's own runners start on AWS; OPS-17 keeps the other three clouds' folders working with a conformance run each
-([infrastructure.md](infrastructure.md#conformance-runs)).
+([infrastructure.md](infrastructure.md#conformance-runs)). Each has AWS's platform-api access: the Role, ClusterRoles,
+admission policy and headless Service of [Cluster access](#cluster-access), and the gateways' NetworkPolicy without an
+ingress rule.
 
 **GCP, `runner-hosts/gcp`** (written and tested on mocked providers; held with `runner-hosts/aws` for the egress
 exception on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416): trivy rates the hosts'
@@ -601,7 +604,8 @@ many hosts in use. M3 exposes
 | `DockerVolumeSnapshots` on a real daemon: the snapshot contract, owners and modes, links, hostile archives | `providers/docker-snapshots.test.ts` (skips without Docker or the helper image) |
 | The `runner-hosts` and network contracts, the composition | `tofu test` in `infra/tofu`, `scripts/__tests__/tofu-modules.test.ts` |
 | The AWS node pool, its security group, NetworkPolicies (the gateways' without an ingress rule) and storage class, the provider's Role, ClusterRoles (the RuntimeClass one limited to its class), admission policy and headless Service on mocked providers | `infra/tofu/modules/runner-hosts/aws/tests/aws.tftest.hcl` |
-| The admission policy: rendered as tofu renders it, the gateway port the same as docker-egress.ts's; with `NEXGILE_K8S_TESTS=1` on a kind cluster, every refusal and admission of PersistentVolumes, VolumeSnapshotContents and NetworkPolicies as platform-api's service account, also with a ClusterRole that grants more | `scripts/__tests__/runner-provider-policy.test.ts` |
+| The same access, policy, Service and gateway NetworkPolicy in the GCP, Azure and OCI folders (each RuntimeClass grant limited to that cloud's class), on mocked providers; `platform-access.tf` and the policy byte for byte the same in every folder | `infra/tofu/modules/runner-hosts/{gcp,azure,oci}/tests/*.tftest.hcl`, `scripts/__tests__/tofu-modules.test.ts` |
+| The admission policy: each folder's copy rendered as tofu renders it, the gateway port the same as docker-egress.ts's; with `NEXGILE_K8S_TESTS=1` on a kind cluster, every refusal and admission of PersistentVolumes, VolumeSnapshotContents and NetworkPolicies as platform-api's service account, also with a ClusterRole that grants more | `scripts/__tests__/runner-provider-policy.test.ts` |
 | The kubernetes binding on a fake API server over TLS (`providers/kubernetes-fake-api.ts`: scheduling, readiness, admission, quotas, uid preconditions, PVC protection, snapshots, garbage collection, token rotation, Services, NetworkPolicies, `resourceVersion` conflicts): both contract suites through `HostedRunnerProvider`, a full lifecycle, crashes, the error table, no secret in any error, selector escaping, pagination, retain mode, the pod manifest against `RunnerPodSecurity` and `pod-security.yaml`, and the egress gateway: names, labels and owners for two workspaces, the per-workspace policy (shared by a workspace's sandboxes, collected with its claim, a stale one replaced, a foreign one left alone), the gateway pod against docker-egress.ts's `GATEWAY_RUN_ARGS`, each runner's proxy variables naming only its own gateway, stop and start order (the gateway stopped only once the runner pod has gone, or after the grace and the margin), a crashed, evicted or deleted gateway, the rollback of each refused object and of a conflict (through the adapter: no spec and no secret left), a foreign pod of the gateway's name, starts that pause rather than loop, and the RuntimeClass check (read once, `runc`, `crun` and `youki` refused before anything is written, a missing class, no access, a start) | `providers/kubernetes-host.test.ts` |
 | `RUNNER_TLS_CA_FILE` read again after a rotation by `callRunner` and the gateway's upstream: the old CA's runner, both while the file holds both, the new one only after | `modules/runners/call-runner.test.ts`, `modules/gateway/upstream.test.ts` |
 | The runner CA: DER vectors, leaves read back by `X509Certificate` and checked with `openssl verify -x509_strict -purpose sslserver`, P-256, P-384, RSA, an OpenSSL-made CA, an intermediate, rotation, a leaf capped at the CA's expiry and none in its last hour, and each refusal | `providers/runner-ca.test.ts` |
