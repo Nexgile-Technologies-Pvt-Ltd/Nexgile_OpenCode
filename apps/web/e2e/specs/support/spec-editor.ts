@@ -162,13 +162,18 @@ export async function caretAtEndOf(page: Page, text: string): Promise<void> {
 async function placeCaretAtEndOf(page: Page, text: string): Promise<void> {
   const found = await page.evaluate((text) => {
     const root = document.querySelector('[data-spec-editor-content]')!
+    // the document's own texts of a block, not a caret label or another widget (ProseMirror makes widgets
+    // contenteditable="false"): a remote caret inside the block would otherwise split `text` with its name
+    const ownTexts = (block: Element): Node[] => {
+      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement?.closest('[contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
+      const texts: Node[] = []
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n)
+      return texts
+    }
     const blocks = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, .spec-task-title, .spec-line-text, pre code')]
-    const block = blocks.find(b => b.textContent?.includes(text))
+    const block = blocks.find(b => b.textContent?.includes(text) || ownTexts(b).map(n => n.textContent ?? '').join('').includes(text))
     if (!block) return false
-    // the last text of the block that is the document's (not a caret label or another widget)
-    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement?.closest('[contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
-    let last: Node | null = null
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) last = n
+    const last = ownTexts(block).at(-1) ?? null
     const range = document.createRange()
     if (last) range.setStart(last, last.textContent?.length ?? 0)
     else range.setStart(block, 0)
