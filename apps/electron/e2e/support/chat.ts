@@ -16,10 +16,23 @@ export const transcriptMessage = (window: Page | Locator, text: string | RegExp)
 export const setUpFakeModel = (window: Page, llm: FakeLlmServer, model?: string): Promise<void> =>
   completeOnboardingWithFakeLlm(window, llm, model)
 
-/** Starts a new session and waits for its composer. */
+/** The focused panel's place, as the window's address keeps it (`allSessions/session/<id>` for a chat). */
+const currentRoute = (window: Page): Promise<string> =>
+  window.evaluate(() => new URLSearchParams(location.search).get('route') ?? '')
+
+/**
+ * Starts a new session and waits until the window shows it. The new chat is made in the background (half a
+ * second on GitHub's Windows runner) while the chat on screen keeps its composer: a prompt typed at once went
+ * to the old chat, and the window then moved to the new, empty one (editor.e2e.ts, Tests run 48861475829).
+ */
 export async function startNewSession(window: Page): Promise<void> {
+  const before = await currentRoute(window)
   // The sidebar's "New" row (the app also opens on a new session after onboarding).
   await window.locator('[data-tutorial="new-chat-button"]').first().click()
+  await expect.poll(async () => {
+    const route = await currentRoute(window)
+    return route !== before && /(^|\/)session\/[^/]+$/.test(route)
+  }, { timeout: 30_000 }).toBe(true)
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
 }
 
