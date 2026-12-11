@@ -11,6 +11,9 @@
  *   `REFRESH_MARGIN_MS` and was not answered 401 to, else the shared refresh (`refreshChatGptTokens`, OpenAI's refresh
  *   token grant), one at a time per connection, saved back with the new refresh token OpenAI may hand out. Its
  *   requests go to ChatGPT's backend API alone.
+ * - A GitHub Copilot sign-in (`copilot`, Pi's `github-copilot`): the same, with the short-lived Copilot token as the
+ *   access token and the GitHub token as the refresh token (`refreshGitHubCopilotToken`, GitHub's Copilot token
+ *   exchange). Its requests go to the Copilot API host the token names (`proxy-ep`), which must be GitHub Copilot's.
  *
  * Whether the cloud offers a sign-in is the sign-in policy's call (`providers/signin-policy.ts`), made by the broker
  * when a session asks for a grant: while the policy has a sign-in off, nothing here runs for it.
@@ -20,23 +23,27 @@
  * session whose sign-in stopped working fails with the reason at once. The provider not reachable or answering with an
  * error that may pass is a passing error. Nothing here logs or returns a token, nor the provider's error text.
  */
+import { copilotApiBaseUrl } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
 import type { CloudSignInKind } from '@nexgile/shared/config/provider-availability'
 import { CredentialRefused, REFRESH_MARGIN_MS, REFUSAL_KEPT_MS, type TokenSource } from './token-sources.ts'
 
-/** Where each sign-in's requests go: its access token is sent nowhere else. */
-export const SIGN_IN_ENDPOINTS = Object.freeze({
-  claude: 'https://api.anthropic.com',
-  chatgpt: 'https://chatgpt.com/backend-api',
-})
+export type KeptSignInKind = 'claude' | 'chatgpt' | 'copilot'
 
-export type KeptSignInKind = keyof typeof SIGN_IN_ENDPOINTS
+/** Where a sign-in's requests go, given its current access token: the token is sent nowhere else. */
+export function signInEndpoint(kind: KeptSignInKind, accessToken: string | null): string | null {
+  if (kind === 'claude') return 'https://api.anthropic.com'
+  if (kind === 'chatgpt') return 'https://chatgpt.com/backend-api'
+  // The account's Copilot API host, which GitHub names in the token; only one of GitHub Copilot's own
+  return accessToken ? copilotApiBaseUrl(accessToken) : null
+}
 
 /** The sign-in a connection uses, if it is one the runner keeps for the proxy. */
 export function signInKindOf(connection: LlmConnection): KeptSignInKind | null {
   if (connection.authType !== 'oauth') return null
   if (connection.providerType === 'anthropic') return 'claude'
   if (connection.providerType === 'pi' && connection.piAuthProvider === 'openai-codex') return 'chatgpt'
+  if (connection.providerType === 'pi' && connection.piAuthProvider === 'github-copilot') return 'copilot'
   return null
 }
 
@@ -44,7 +51,13 @@ export function signInKindOf(connection: LlmConnection): KeptSignInKind | null {
 export const SIGN_IN_POLICY_KIND: Readonly<Record<KeptSignInKind, CloudSignInKind>> = Object.freeze({
   claude: 'claude',
   chatgpt: 'chatgpt',
+  copilot: 'copilot',
 })
+
+/** A sign-in as the proxy's token source, which also reads the access token saved now (without refreshing it). */
+export interface SignInSource extends TokenSource {
+  saved(): Promise<string | null>
+}
 
 /** What the runner reads and refreshes a Claude sign-in with (the credential store and the shared refresh). */
 export interface ClaudeSignInStore {
@@ -57,8 +70,8 @@ export interface ClaudeSignInStore {
   current(slug: string, refused?: string): Promise<{ accessToken: string | null; transientRefreshError?: string }>
 }
 
-/** A ChatGPT sign-in as the credential store keeps it. */
-export interface ChatGptSignIn {
+/** A ChatGPT or GitHub Copilot sign-in as the credential store keeps it. */
+export interface SavedSignIn {
   accessToken: string
   idToken?: string
   refreshToken?: string
@@ -66,18 +79,52 @@ export interface ChatGptSignIn {
   expiresAt?: number
 }
 
-/** What the runner reads, refreshes and saves a ChatGPT sign-in with (the credential store and the shared refresh). */
-export interface ChatGptSignInStore {
-  saved(slug: string): Promise<ChatGptSignIn | null>
-  /** OpenAI's refresh token grant (`refreshChatGptTokens`); throws `Token refresh failed: <status> - …` when refused. */
-  refresh(refreshToken: string): Promise<ChatGptSignIn>
-  save(slug: string, signIn: ChatGptSignIn): Promise<void>
+/** What the runner reads, refreshes and saves such a sign-in with (the credential store and the shared refresh). */
+export interface RefreshingSignInStore {
+  saved(slug: string): Promise<SavedSignIn | null>
+  /**
+   * The provider's refresh: OpenAI's refresh token grant (`refreshChatGptTokens`, which throws `Token refresh failed:
+   * <status> - …` when refused) or GitHub's Copilot token exchange (`refreshGitHubCopilotToken`, `… failed: HTTP
+   * <status>`).
+   */
+  refresh(refreshToken: string): Promise<SavedSignIn>
+  save(slug: string, signIn: SavedSignIn): Promise<void>
 }
 
 export const CLAUDE_SIGN_IN_REFUSED = 'Anthropic refused the connection\'s Claude sign-in: it may have been revoked or run out. Sign in to Claude again.'
 export const CLAUDE_SIGN_IN_MISSING = 'The connection has no Claude sign-in saved. Sign in to Claude again.'
 export const CHATGPT_SIGN_IN_REFUSED = 'OpenAI refused the connection\'s ChatGPT sign-in: it may have been revoked or run out. Sign in to ChatGPT again.'
 export const CHATGPT_SIGN_IN_MISSING = 'The connection has no ChatGPT sign-in saved. Sign in to ChatGPT again.'
+export const COPILOT_SIGN_IN_REFUSED = 'GitHub refused the connection\'s GitHub Copilot sign-in: it may have been revoked, or the account has no Copilot access. Sign in to GitHub Copilot again.'
+export const COPILOT_SIGN_IN_MISSING = 'The connection has no GitHub Copilot sign-in saved. Sign in to GitHub Copilot again.'
+
+/** What a refreshing sign-in says, and which refresh failures are the provider refusing it. */
+interface RefreshingSignInKind {
+  missing: string
+  refused: string
+  /** A refresh that may succeed later: the provider's text stays out (it could echo what was sent). */
+  passing: string
+  /** The refresh failed because the provider refused the refresh token (not reachable, a 429 or 5xx pass). */
+  refusedBy(error: unknown): boolean
+}
+
+const statusOf = (error: unknown, pattern: RegExp): string | undefined => pattern.exec(error instanceof Error ? error.message : '')?.[1]
+
+const CHATGPT: RefreshingSignInKind = {
+  missing: CHATGPT_SIGN_IN_MISSING,
+  refused: CHATGPT_SIGN_IN_REFUSED,
+  passing: 'OpenAI could not refresh the connection\'s ChatGPT sign-in just now.',
+  // 400 invalid_grant, 401 used up or revoked, 403
+  refusedBy: error => ['400', '401', '403'].includes(statusOf(error, /^Token refresh failed: (\d{3}) - /) ?? ''),
+}
+
+const COPILOT: RefreshingSignInKind = {
+  missing: COPILOT_SIGN_IN_MISSING,
+  refused: COPILOT_SIGN_IN_REFUSED,
+  passing: 'GitHub could not refresh the connection\'s GitHub Copilot sign-in just now.',
+  // 401 a revoked GitHub token, 403 or 404 no Copilot access for the account
+  refusedBy: error => ['401', '403', '404'].includes(statusOf(error, /^GitHub Copilot token exchange failed: HTTP (\d{3})/) ?? ''),
+}
 
 /**
  * A refusal kept for `REFUSAL_KEPT_MS` with the access token saved when it was made: the same refusal is answered from
@@ -102,7 +149,7 @@ function refusalMemory(saved: () => Promise<string | null>, now: () => number) {
 }
 
 /** One connection's Claude sign-in as a token source for the proxy's `bearer` grant. */
-export function claudeSignInSource(slug: string, store: ClaudeSignInStore, opts: { now?: () => number } = {}): TokenSource {
+export function claudeSignInSource(slug: string, store: ClaudeSignInStore, opts: { now?: () => number } = {}): SignInSource {
   const now = opts.now ?? Date.now
   /** The access token Anthropic last answered 401 to. */
   let rejected: string | undefined
@@ -124,13 +171,14 @@ export function claudeSignInSource(slug: string, store: ClaudeSignInStore, opts:
     invalidate(token) {
       rejected = token
     },
+    saved: () => store.saved(slug),
   }
 }
 
-/** One connection's ChatGPT sign-in as a token source for the proxy's `bearer` grant. */
-export function chatGptSignInSource(slug: string, store: ChatGptSignInStore, opts: { now?: () => number } = {}): TokenSource {
+/** One connection's ChatGPT or GitHub Copilot sign-in as a token source for the proxy's `bearer` grant. */
+function refreshingSignInSource(slug: string, store: RefreshingSignInStore, kind: RefreshingSignInKind, opts: { now?: () => number }): SignInSource {
   const now = opts.now ?? Date.now
-  /** The access token OpenAI last answered 401 to. */
+  /** The access token the provider last answered 401 to. */
   let rejected: string | undefined
   /** The refresh under way: requests that come together share it (a used refresh token may not work twice). */
   let refreshing: Promise<string> | null = null
@@ -139,32 +187,30 @@ export function chatGptSignInSource(slug: string, store: ChatGptSignInStore, opt
     async token() {
       const saved = await store.saved(slug)
       memory.check(saved?.accessToken ?? null)
-      if (!saved?.accessToken) return memory.refuse(CHATGPT_SIGN_IN_MISSING)
+      if (!saved?.accessToken) return memory.refuse(kind.missing)
       const due = saved.expiresAt !== undefined && saved.expiresAt - REFRESH_MARGIN_MS <= now()
       if (saved.accessToken !== rejected && !due) {
         memory.clear()
         return saved.accessToken
       }
-      if (!saved.refreshToken) return memory.refuse(CHATGPT_SIGN_IN_REFUSED)
+      if (!saved.refreshToken) return memory.refuse(kind.refused)
       const refreshToken = saved.refreshToken
       refreshing ??= (async () => {
-        let next: ChatGptSignIn
+        let next: SavedSignIn
         try {
           next = await store.refresh(refreshToken)
         } catch (error) {
-          const status = /^Token refresh failed: (\d{3}) - /.exec(error instanceof Error ? error.message : '')?.[1]
-          if (status === '400' || status === '401' || status === '403') {
+          if (kind.refusedBy(error)) {
             // Another refresher of the runner (the usage check) may have used the refresh token first and saved the
             // tokens it got: those are the sign-in now
-            const now = await store.saved(slug)
-            if (now?.accessToken && now.refreshToken !== refreshToken && now.accessToken !== rejected) {
+            const current = await store.saved(slug)
+            if (current?.accessToken && current.refreshToken !== refreshToken && current.accessToken !== rejected) {
               memory.clear()
-              return now.accessToken
+              return current.accessToken
             }
-            // OpenAI refused the refresh token (400 invalid_grant, 401 used up or revoked, 403)
-            return memory.refuse(CHATGPT_SIGN_IN_REFUSED)
+            return memory.refuse(kind.refused)
           }
-          throw new Error('OpenAI could not refresh the connection\'s ChatGPT sign-in just now.')
+          throw new Error(kind.passing)
         }
         await store.save(slug, { ...next, refreshToken: next.refreshToken || refreshToken })
         memory.clear()
@@ -175,21 +221,33 @@ export function chatGptSignInSource(slug: string, store: ChatGptSignInStore, opt
     invalidate(token) {
       rejected = token
     },
+    saved: async () => (await store.saved(slug))?.accessToken ?? null,
   }
+}
+
+/** One connection's ChatGPT sign-in as a token source for the proxy's `bearer` grant. */
+export function chatGptSignInSource(slug: string, store: RefreshingSignInStore, opts: { now?: () => number } = {}): SignInSource {
+  return refreshingSignInSource(slug, store, CHATGPT, opts)
+}
+
+/** One connection's GitHub Copilot sign-in as a token source for the proxy's `bearer` grant. */
+export function copilotSignInSource(slug: string, store: RefreshingSignInStore, opts: { now?: () => number } = {}): SignInSource {
+  return refreshingSignInSource(slug, store, COPILOT, opts)
 }
 
 /** The runner's sign-in sources, one per connection (its 401s and refusal kept between sessions); null for a sign-in it has no store for. */
 export function createSignInSources(
-  stores: { claude?: ClaudeSignInStore; chatgpt?: ChatGptSignInStore },
+  stores: { claude?: ClaudeSignInStore; chatgpt?: RefreshingSignInStore; copilot?: RefreshingSignInStore },
   opts: { now?: () => number } = {},
-): (slug: string, kind: KeptSignInKind) => TokenSource | null {
-  const sources = new Map<string, TokenSource>()
+): (slug: string, kind: KeptSignInKind) => SignInSource | null {
+  const sources = new Map<string, SignInSource>()
   return (slug, kind) => {
     const key = `${kind}:${slug}`
     let source = sources.get(key) ?? null
     if (!source) {
       if (kind === 'claude' && stores.claude) source = claudeSignInSource(slug, stores.claude, opts)
       else if (kind === 'chatgpt' && stores.chatgpt) source = chatGptSignInSource(slug, stores.chatgpt, opts)
+      else if (kind === 'copilot' && stores.copilot) source = copilotSignInSource(slug, stores.copilot, opts)
       if (source) sources.set(key, source)
     }
     return source

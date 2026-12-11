@@ -14,9 +14,10 @@
  * of a computer is still refused. Qwen Code: the runner reads the Qwen client's sign-in file, refreshes it when due
  * (writing it back) and the grant is a `bearer` one on the sign-in's endpoint; a token Qwen answers 401 to is refreshed
  * and the request sent again; a revoked sign-in fails the grant with Qwen's reason; any other sign-in file is refused.
- * Subscription sign-ins (Claude Pro or Max, ChatGPT): a `bearer` grant on the provider's API alone, whose token the
- * runner keeps and refreshes (when due, or after a 401, the request then sent again); a revoked sign-in fails the
- * grant with the reason; a sign-in the cloud does not offer, or a runner that keeps none, is refused.
+ * Subscription sign-ins (Claude Pro or Max, ChatGPT, GitHub Copilot): a `bearer` grant on the provider's API alone
+ * (Copilot's: the API host its Copilot token names), whose token the runner keeps and refreshes (when due, or after a
+ * 401, the request then sent again); a revoked sign-in fails the grant with the reason; a sign-in the cloud does not
+ * offer, or a runner that keeps none, is refused.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
@@ -24,12 +25,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { KeyBrokerRefusal, KEY_PROXY_PLACEHOLDER_AWS_SECRET, keyProxyChatGptKey, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
-import { _resetRefreshMutex, getValidClaudeOAuthToken, refreshChatGptTokens, type ClaudeOAuthConnections } from '@nexgile/shared/auth'
+import { KeyBrokerRefusal, KEY_PROXY_PLACEHOLDER_AWS_SECRET, keyProxyChatGptKey, keyProxyCopilotToken, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
+import { _resetRefreshMutex, getValidClaudeOAuthToken, refreshChatGptTokens, refreshGitHubCopilotToken, type ClaudeOAuthConnections } from '@nexgile/shared/auth'
 import type { LlmConnection } from '@nexgile/shared/config'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from '../../../../electron/e2e/support/fake-anthropic-server.ts'
 import { startFakeLlmServer, type FakeLlmServer } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import { startFakeChatGptSignIn, type FakeChatGptSignIn } from '../../__tests__/helpers/fake-chatgpt-signin.ts'
+import { startFakeCopilotSignIn, type FakeCopilotSignIn } from '../../__tests__/helpers/fake-copilot-signin.ts'
 import { OAUTH_BETA, startFakeClaudeSignIn, type FakeClaudeSignIn } from '../../__tests__/helpers/fake-claude-signin.ts'
 import { startFakeEntra, type FakeEntra } from '../../__tests__/helpers/fake-entra.ts'
 import { GOOGLE_TOKEN_URI, startFakeGoogle, type FakeGoogle } from '../../__tests__/helpers/fake-google.ts'
@@ -37,7 +39,7 @@ import { startFakeQwen, type FakeQwen } from '../../__tests__/helpers/fake-qwen.
 import { receivedRequest, verifySigV4, type ReceivedRequest } from '../../__tests__/helpers/sigv4-verify.ts'
 import { SIGNIN_NOT_OFFERED_MESSAGE } from '../../providers/signin-policy.ts'
 import { createRunnerKeyBroker, credentialRefusal, grantTargets } from '../broker.ts'
-import { CHATGPT_SIGN_IN_MISSING, CHATGPT_SIGN_IN_REFUSED, CLAUDE_SIGN_IN_MISSING, CLAUDE_SIGN_IN_REFUSED, createSignInSources, type ChatGptSignIn, type ChatGptSignInStore } from '../sign-ins.ts'
+import { CHATGPT_SIGN_IN_MISSING, CHATGPT_SIGN_IN_REFUSED, CLAUDE_SIGN_IN_MISSING, CLAUDE_SIGN_IN_REFUSED, COPILOT_SIGN_IN_MISSING, COPILOT_SIGN_IN_REFUSED, createSignInSources, type SavedSignIn, type RefreshingSignInStore } from '../sign-ins.ts'
 import { startKeyProxy, type AwsCredentials, type KeyProxy } from '../proxy.ts'
 import { signAwsRequest } from '../sigv4.ts'
 import { NO_STAND_INS, withStandIns } from '../stand-ins.ts'
@@ -127,7 +129,10 @@ describe('which connections the cloud refuses', () => {
     // RUN-23: a pasted service principal is signed in with by the runner
     expect(credentialRefusal(conn({ authType: 'service_account_file', foundry: { resource: 'r', auth: 'service_principal' } }))).toBeNull()
     expect(credentialRefusal(conn({ authType: 'environment' }))).toContain('environment sign-in')
-    expect(credentialRefusal(conn({ authType: 'oauth', piAuthProvider: 'github-copilot' }))).toContain('GitHub Copilot')
+    // RUN-23: a GitHub Copilot sign-in is kept and refreshed by the runner; a Copilot connection without one is refused
+    expect(credentialRefusal(conn({ authType: 'oauth', piAuthProvider: 'github-copilot' }))).toBeNull()
+    expect(credentialRefusal(conn({ authType: 'api_key', piAuthProvider: 'github-copilot' }))).toContain('uses a GitHub Copilot token')
+    expect(credentialRefusal(conn({ providerType: 'pi_compat', authType: 'oauth', piAuthProvider: 'github-copilot' }))).toContain('uses a GitHub Copilot token')
   })
 })
 
@@ -823,9 +828,9 @@ describe('Claude Pro or Max sign-in grants (RUN-23)', () => {
     const missing = await broker().grant({ sessionId: 'c6', connectionSlug: 'cm6', backend: 'claude' }).catch((e: unknown) => e)
     expect(missing).toBeInstanceOf(KeyBrokerRefusal)
     expect((missing as Error).message).toBe(CLAUDE_SIGN_IN_MISSING)
-    // GitHub Copilot waits for its own milestone
+    // A runner that offers Claude sign-ins alone does not grant a GitHub Copilot sign-in
     connections.copilot = conn({ slug: 'copilot', providerType: 'pi', authType: 'oauth', piAuthProvider: 'github-copilot' })
-    await expect(broker().grant({ sessionId: 'c7', connectionSlug: 'copilot', backend: 'pi', piProvider: 'github-copilot' })).rejects.toThrow('GitHub Copilot sign-in')
+    await expect(broker().grant({ sessionId: 'c7', connectionSlug: 'copilot', backend: 'pi', piProvider: 'github-copilot' })).rejects.toThrow(SIGNIN_NOT_OFFERED_MESSAGE)
     expect(proxy.size()).toBe(0)
   })
 
@@ -855,9 +860,9 @@ describe('ChatGPT sign-in grants (RUN-23)', () => {
   const realFetch = globalThis.fetch
   const connections: Record<string, LlmConnection> = {}
   /** The runner's credential store. */
-  const saved: Record<string, ChatGptSignIn> = {}
+  const saved: Record<string, SavedSignIn> = {}
   /** The shared refresh, as the runner wires it (it asks auth.openai.com with the global fetch). */
-  const store: ChatGptSignInStore = {
+  const store: RefreshingSignInStore = {
     saved: async slug => (saved[slug] ? { ...saved[slug] } : null),
     refresh: refreshToken => refreshChatGptTokens(refreshToken),
     save: async (slug, signIn) => { saved[slug] = { ...signIn } },
@@ -1013,6 +1018,202 @@ describe('ChatGPT sign-in grants (RUN-23)', () => {
     expect(saved.cg8?.accessToken).toBe(first.accessToken)
     globalThis.fetch = withStandIns(realFetch, new Map([['auth.openai.com', chatgpt.url]]))
     expect((await responses(grant.proxied(`${BACKEND}/codex/responses`)!, key, chatgpt.accountId)).status).toBe(200)
+    grant.revoke()
+  })
+})
+
+describe('GitHub Copilot sign-in grants (RUN-23)', () => {
+  let proxy: KeyProxy
+  let copilot: FakeCopilotSignIn
+  const realFetch = globalThis.fetch
+  const connections: Record<string, LlmConnection> = {}
+  /** The runner's credential store. */
+  const saved: Record<string, SavedSignIn> = {}
+  /** The Copilot token exchange, as the runner wires it (it asks api.github.com with the global fetch). */
+  const store: RefreshingSignInStore = {
+    saved: async slug => (saved[slug] ? { ...saved[slug] } : null),
+    refresh: async githubToken => {
+      const next = await refreshGitHubCopilotToken(githubToken)
+      return { accessToken: next.access, refreshToken: next.refresh, expiresAt: next.expires }
+    },
+    save: async (slug, signIn) => { saved[slug] = { ...signIn } },
+  }
+  const signedIn = (slug: string, expiresInMs: number, at: FakeCopilotSignIn = copilot) => {
+    connections[slug] = conn({ slug, name: 'GitHub Copilot', providerType: 'pi', authType: 'oauth', piAuthProvider: 'github-copilot' })
+    saved[slug] = at.signIn(expiresInMs)
+    return saved[slug]!
+  }
+  const broker = (opts: { offered?: boolean; sources?: ReturnType<typeof createSignInSources>; at?: FakeCopilotSignIn } = {}) => createRunnerKeyBroker({
+    proxy,
+    connection: slug => connections[slug] ?? null,
+    loadKey: async () => null,
+    piBaseUrls: () => [],
+    standIns: new Map([[(opts.at ?? copilot).apiHost, (opts.at ?? copilot).url]]),
+    signIns: { offered: kind => kind === 'copilot' && opts.offered !== false, source: opts.sources ?? createSignInSources({ copilot: store }) },
+  })
+  const pi = (slug: string, sessionId: string) => ({ sessionId, connectionSlug: slug, backend: 'pi' as const, piProvider: 'github-copilot' })
+  /** A request as Pi's Copilot client sends it: its Copilot token as bearer, with Copilot's headers. */
+  const messages = (url: string, token: string) => fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, 'copilot-integration-id': 'vscode-chat', 'editor-version': 'vscode/1.107.0', 'openai-intent': 'conversation-edits', 'x-initiator': 'user' },
+    body: JSON.stringify({ model: 'claude-sonnet-5.5', max_tokens: 16, stream: true, messages: [{ role: 'user', content: 'hi' }] }),
+  })
+
+  beforeAll(async () => {
+    copilot = await startFakeCopilotSignIn({ reply: 'RUN23_COPILOT_REPLY' })
+    proxy = await startKeyProxy({ peerEnviron: false })
+  })
+  afterAll(async () => {
+    await proxy.stop()
+    await copilot.close()
+  })
+  // The exchange asks api.github.com with the global fetch: the stand-in answers, for each test alone
+  beforeEach(() => {
+    globalThis.fetch = withStandIns(realFetch, new Map([['api.github.com', copilot.url]]))
+  })
+  afterEach(() => {
+    globalThis.fetch = realFetch
+  })
+
+  it('a grant on the API host the sign-in names alone; the agent\'s stand-in token reaches Copilot as a Copilot token, got when due and saved', async () => {
+    const first = signedIn('cp1', 60_000)
+    const asked = copilot.tokenRequests.length
+    const grant = (await broker().grant(pi('cp1', 'p1')))!
+    expect(grant.hosts).toEqual(['api.individual.githubcopilot.com'])
+    expect(grant.proxied('https://api.individual.githubcopilot.com/v1/messages')).toBe(`${grant.proxyUrl}/api.individual.githubcopilot.com/v1/messages`)
+    for (const other of ['https://api.github.com/copilot_internal/v2/token', 'https://api.business.githubcopilot.com/v1/messages', 'https://github.com/login/device/code']) {
+      expect(grant.proxied(other)).toBeNull()
+    }
+    // Due within five minutes: a new Copilot token when the session started, saved with the same GitHub token
+    expect(copilot.tokenRequests.slice(asked)).toEqual([{ grant: 'copilot_token', granted: true }])
+    expect(saved.cp1).toMatchObject({ accessToken: copilot.issued.at(-1), refreshToken: first.refreshToken })
+    expect(saved.cp1!.expiresAt).toBeGreaterThan(Date.now() + 20 * 60_000)
+    expect(first.accessToken).not.toBe(saved.cp1!.accessToken)
+    // The agent's Copilot token names the host and carries only the grant's token
+    const token = keyProxyCopilotToken(grant.hosts[0]!, grant.token)
+    const requests = copilot.requests.length
+    const res = await messages(grant.proxied('https://api.individual.githubcopilot.com/v1/messages')!, token)
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain('RUN23_COPILOT_REPLY')
+    const chat = await messages(grant.proxied('https://api.individual.githubcopilot.com/chat/completions')!, token)
+    expect(chat.status).toBe(200)
+    expect(await chat.text()).toContain('RUN23_COPILOT_REPLY')
+    expect(copilot.requests.slice(requests)).toEqual([
+      { path: '/v1/messages', auth: 'token', api: 'messages', text: 'hi', tools: false },
+      { path: '/chat/completions', auth: 'token', api: 'chat', text: 'hi', tools: false },
+    ])
+    grant.revoke()
+  })
+
+  it('a business account\'s sign-in is granted on its own API host, as its Copilot token names it', async () => {
+    const business = await startFakeCopilotSignIn({ reply: 'RUN23_COPILOT_REPLY', tier: 'business' })
+    globalThis.fetch = withStandIns(realFetch, new Map([['api.github.com', business.url]]))
+    try {
+      signedIn('cp9', 3_600_000, business)
+      const grant = (await broker({ at: business }).grant(pi('cp9', 'p9')))!
+      expect(grant.hosts).toEqual(['api.business.githubcopilot.com'])
+      const res = await messages(grant.proxied('https://api.business.githubcopilot.com/v1/messages')!, keyProxyCopilotToken(grant.hosts[0]!, grant.token))
+      expect(res.status).toBe(200)
+      // A token still good: GitHub not asked
+      expect(business.tokenRequests).toEqual([])
+      grant.revoke()
+    } finally {
+      await business.close()
+    }
+  })
+
+  it('a Copilot token answered 401 to is replaced and the same request sent again; requests that come together share one exchange', async () => {
+    signedIn('cp2', 3_600_000)
+    const grant = (await broker().grant(pi('cp2', 'p2')))!
+    const url = grant.proxied('https://api.individual.githubcopilot.com/v1/messages')!
+    const token = keyProxyCopilotToken(grant.hosts[0]!, grant.token)
+    expect((await messages(url, token)).status).toBe(200)
+    copilot.expireAccess()
+    let asked = copilot.tokenRequests.length
+    let requests = copilot.requests.length
+    expect((await messages(url, token)).status).toBe(200)
+    expect(copilot.requests.slice(requests).map(r => r.auth)).toEqual(['dead', 'token'])
+    expect(copilot.tokenRequests.slice(asked)).toEqual([{ grant: 'copilot_token', granted: true }])
+    copilot.expireAccess()
+    asked = copilot.tokenRequests.length
+    requests = copilot.requests.length
+    const statuses = await Promise.all([1, 2, 3].map(() => messages(url, token).then(res => res.status)))
+    expect(statuses).toEqual([200, 200, 200])
+    expect(copilot.tokenRequests.slice(asked)).toEqual([{ grant: 'copilot_token', granted: true }])
+    grant.revoke()
+  })
+
+  it('a revoked sign-in fails the session with the reason; mid-session it is named on the next request, and GitHub asked once', async () => {
+    const own = await startFakeCopilotSignIn({ reply: 'RUN23_COPILOT_REPLY' })
+    globalThis.fetch = withStandIns(realFetch, new Map([['api.github.com', own.url]]))
+    try {
+      const first = signedIn('cp3', 3_600_000, own)
+      // One broker and one set of sign-in sources, as a runner has
+      const b = broker({ at: own })
+      const grant = (await b.grant(pi('cp3', 'p3')))!
+      const url = grant.proxied('https://api.individual.githubcopilot.com/v1/messages')!
+      const token = keyProxyCopilotToken(grant.hosts[0]!, grant.token)
+      expect((await messages(url, token)).status).toBe(200)
+      own.revoke()
+      const asked = own.tokenRequests.length
+      const res = await messages(url, token)
+      expect(res.status).toBe(403)
+      const answer = await res.json() as { error: { code: string; message: string } }
+      expect(answer.error).toMatchObject({ code: 'credential_refused', message: COPILOT_SIGN_IN_REFUSED })
+      expect(grant.refusal?.()).toBe(COPILOT_SIGN_IN_REFUSED)
+      // The sign-in stays saved (the person signs in again over it)
+      expect(saved.cp3).toMatchObject({ accessToken: first.accessToken, refreshToken: first.refreshToken })
+      for (let i = 0; i < 3; i++) expect((await messages(url, token)).status).toBe(403)
+      expect(own.tokenRequests.slice(asked)).toEqual([{ grant: 'copilot_token', granted: false, reason: 'bad_credentials' }])
+      grant.revoke()
+      // A new session is refused when it starts, with the same reason, without asking GitHub again
+      await expect(b.grant(pi('cp3', 'p4'))).rejects.toThrow(COPILOT_SIGN_IN_REFUSED)
+      expect(own.tokenRequests.length).toBe(asked + 1)
+      expect(proxy.size()).toBe(0)
+    } finally {
+      await own.close()
+    }
+  })
+
+  it('refuses a sign-in the cloud does not offer, a runner that cannot keep it, no sign-in saved, one naming no Copilot host, and another address', async () => {
+    signedIn('cp5', 3_600_000)
+    await expect(broker({ offered: false }).grant(pi('cp5', 'p5'))).rejects.toThrow(SIGNIN_NOT_OFFERED_MESSAGE)
+    // A runner that keeps ChatGPT sign-ins only
+    await expect(broker({ sources: createSignInSources({ chatgpt: store }) }).grant(pi('cp5', 'p5'))).rejects.toThrow('uses a sign-in this runner cannot keep')
+    // The connection's address must be the one the sign-in names
+    await expect(broker().grant({ ...pi('cp5', 'p5'), baseUrl: 'https://api.githubcopilot.com' })).rejects.toThrow('sends its sign-in to https://api.individual.githubcopilot.com only')
+    await expect(broker().grant({ ...pi('cp5', 'p5'), baseUrl: 'https://gateway.example/copilot' })).rejects.toThrow('sends its sign-in to https://api.individual.githubcopilot.com only')
+    const named = (await broker().grant({ ...pi('cp5', 'p5'), baseUrl: 'https://api.individual.githubcopilot.com/' }))!
+    expect(named.hosts).toEqual(['api.individual.githubcopilot.com'])
+    named.revoke()
+    connections.cp6 = conn({ slug: 'cp6', providerType: 'pi', authType: 'oauth', piAuthProvider: 'github-copilot' })
+    const missing = await broker().grant(pi('cp6', 'p6')).catch((e: unknown) => e)
+    expect(missing).toBeInstanceOf(KeyBrokerRefusal)
+    expect((missing as Error).message).toBe(COPILOT_SIGN_IN_MISSING)
+    // A Copilot token naming a host that is not GitHub Copilot's is never granted (its token would go there)
+    signedIn('cp7', 3_600_000)
+    saved.cp7 = { ...saved.cp7!, accessToken: saved.cp7!.accessToken.replace(/proxy-ep=[^;]+/, 'proxy-ep=proxy.copilot.evil.example') }
+    await expect(broker().grant(pi('cp7', 'p7'))).rejects.toThrow('GitHub Copilot\'s sign-in names no address of its provider\'s: sign in again.')
+    expect(proxy.size()).toBe(0)
+  })
+
+  it('GitHub not reachable when the session starts still grants on the saved token\'s host: each request asks again', async () => {
+    const first = signedIn('cp8', 60_000)
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url)
+      if (url.host === 'api.github.com') throw new TypeError('fetch failed')
+      return realFetch(input, init)
+    }) as typeof fetch
+    const grant = (await broker().grant(pi('cp8', 'p8')))!
+    expect(grant.hosts).toEqual(['api.individual.githubcopilot.com'])
+    const url = grant.proxied('https://api.individual.githubcopilot.com/v1/messages')!
+    const token = keyProxyCopilotToken(grant.hosts[0]!, grant.token)
+    // The request fails as one that may pass (502), not as a refusal
+    expect((await messages(url, token)).status).toBe(502)
+    expect(grant.refusal?.() ?? null).toBeNull()
+    expect(saved.cp8?.accessToken).toBe(first.accessToken)
+    globalThis.fetch = withStandIns(realFetch, new Map([['api.github.com', copilot.url]]))
+    expect((await messages(url, token)).status).toBe(200)
     grant.revoke()
   })
 })

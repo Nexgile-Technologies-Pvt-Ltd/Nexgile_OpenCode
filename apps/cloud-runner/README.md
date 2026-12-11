@@ -1405,6 +1405,20 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   also sends a refused request up to twice more (its provider retries), each answered from memory. A refresh token
   that another refresher of the runner used first (the usage check, `llmConnections:getUsage`) is not a refusal: the
   tokens it saved are used. Off in the policy like the Claude sign-in.
+- **A GitHub Copilot sign-in (RUN-23, mechanism only).** Pi's `github-copilot` connection (the `github-copilot`
+  preset). `copilot:startOAuth` saves the sign-in in the runner's credential store: a short-lived Copilot token as the
+  access token and the GitHub token as the refresh token. The runner uses the saved Copilot token while it has more
+  than 5 minutes left and otherwise trades the GitHub token for a new one (`refreshGitHubCopilotToken`, one exchange
+  per connection at a time, saved back). The grant is a `bearer` one on the Copilot API host that the Copilot token
+  names (`proxy-ep=proxy.<tier>.githubcopilot.com` becomes `https://api.<tier>.githubcopilot.com`; a host that is not
+  GitHub Copilot's is refused, and so is another base URL). Pi's Copilot client reads that host from its Copilot
+  token, so its token is a stand-in naming the grant's host with the grant's token after it (`keyProxyCopilotToken`,
+  never running out, with no GitHub token), and the proxy reads the token there. No other sign-in reaches a Pi
+  subprocess in the cloud: the subprocess refuses to start with one. A Copilot token the API answers 401 to is
+  replaced and the request sent again. A GitHub token GitHub refuses (401, or 403 or 404 for an account without
+  Copilot) fails the turn with "GitHub refused the connection's GitHub Copilot sign-in: it may have been revoked, or
+  the account has no Copilot access. Sign in to GitHub Copilot again." and a new session the same way; the sign-in
+  stays saved. Off in the policy like the other sign-ins.
 - **A credential the provider refuses** (a deleted service account key, an expired secret, a revoked sign-in) fails
   the session with the provider's reason, not a retry loop. The runner mints when the session starts, so a refused
   key stops it then ("Invalid Credentials: Google refused the connection's service account key (invalid_grant: …)").
@@ -1413,13 +1427,13 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   CLI wraps the reason in its own advice and Pi's ChatGPT client drops the answer's body, so both backends take it
   from the grant (`refusal()`) while it stands. A refusal is kept for a minute: retries do not ask the provider again.
 - **Refused in the cloud**, because their credential would have to be in the agent:
-  - a GitHub Copilot sign-in;
   - Vertex AI with a key file on a computer or its gcloud sign-in, Microsoft Foundry with the computer's Entra ID
     sign-in;
   - Amazon Bedrock with an AWS profile or the environment's credentials (the runner has none to sign with);
   - a connection that reads another client's sign-in file, other than Qwen Code's.
 
-  The session fails with the reason. #584 puts the rest of these through the proxy too.
+  The session fails with the reason. These stay refused: each names something on a computer the cloud does not have
+  (#584 put every other credential through the proxy).
 - **Metrics and log.** `runner_key_proxy_requests_total{result}`, `runner_key_proxy_added_seconds`;
   `runner.key_proxy` at start, `key_proxy.refused` (`result`, `sessionId`) for each refusal.
 - **Cost.** Bun 1.4.4, 4-CPU container, `scripts/key-proxy-latency.ts`, 50 turns each, process check on: the proxy
@@ -1451,7 +1465,11 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
     made the same way (the sign-in page's address, the address it ended on pasted back), against a stand-in for
     OpenAI's sign-in and ChatGPT's Codex backend (`src/__tests__/helpers/fake-chatgpt-signin.ts`: PKCE checked,
     rotating refresh tokens, JWT access tokens naming the account; the backend needs a live access token and its
-    account, and reads zstd bodies): the same 401 and revoke turns, and a new session refused with the reason. A test
+    account, and reads zstd bodies): the same 401 and revoke turns, and a new session refused with the reason. It adds
+    a GitHub Copilot sign-in made through the device flow, against a stand-in for GitHub's device flow, its Copilot
+    token exchange and the Copilot API (`src/__tests__/helpers/fake-copilot-signin.ts`: Copilot tokens naming the API
+    host; the model APIs need a live Copilot token): no GitHub token or Copilot token in the agent, then the same 401
+    and revoke turns, and a new session refused with the reason. A test
     runner (`NEXGILE_ENV=test` only) reaches a provider host at a local stand-in with
     `NEXGILE_TEST_PROVIDER_STANDINS=<host>=127.0.0.1:<port>,…`: the agent and the runner use the real host name, and
     only the proxy's and the token requests' last hop goes to the stand-in.

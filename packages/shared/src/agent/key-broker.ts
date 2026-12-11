@@ -23,6 +23,9 @@
  * - A ChatGPT sign-in on Pi (RUN-23): Pi's ChatGPT client reads the account from its access token (a JWT), so its key is
  *   a stand-in JWT that names the account and whose last part is the token (`keyProxyChatGptKey`); the runner refreshes
  *   the sign-in and the proxy sends its current access token.
+ * - A GitHub Copilot sign-in on Pi (RUN-23): Pi's Copilot client reads the API host from its Copilot token
+ *   (`proxy-ep=`), so its access token is a stand-in naming the grant's host with the token after it
+ *   (`keyProxyCopilotToken`), and it holds no GitHub token; the runner gets each Copilot token and the proxy sends it.
  */
 
 import type { LlmConnection } from '../config/llm-connections.ts'
@@ -117,6 +120,31 @@ export function keyProxyChatGptKey(accessToken: string, grantToken: string): str
   if (!accountId) throw new KeyBrokerRefusal('The connection\'s ChatGPT sign-in names no ChatGPT account: sign in to ChatGPT again.')
   const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64').replace(/=+$/, '')
   return `${part({ alg: 'none', typ: 'JWT' })}.${part({ [CHATGPT_AUTH_CLAIM]: { chatgpt_account_id: accountId } })}.${grantToken}`
+}
+
+/** GitHub Copilot's API hosts (`api.githubcopilot.com`, `api.individual.githubcopilot.com`, …). */
+const COPILOT_API_HOST = /^api\.(?:[a-z0-9-]+\.)*githubcopilot\.com$/
+
+/**
+ * The Copilot API base URL a Copilot token names (`proxy-ep=proxy.<tier>.githubcopilot.com` → `https://api.<tier>…`),
+ * as Pi's Copilot client reads it, or null when it names none or a host that is not GitHub Copilot's.
+ */
+export function copilotApiBaseUrl(copilotToken: string): string | null {
+  const proxyHost = /(?:^|;)proxy-ep=([^;]+)/.exec(copilotToken)?.[1]?.trim().toLowerCase()
+  if (!proxyHost) return null
+  const apiHost = proxyHost.replace(/^proxy\./, 'api.')
+  return COPILOT_API_HOST.test(apiHost) ? `https://${apiHost}` : null
+}
+
+/**
+ * RUN-23: the Copilot token Pi's Copilot client gets in the cloud: `proxy-ep=` names the grant's Copilot API host (the
+ * client sends its requests there, and the interceptor to the proxy) and the grant's token follows it, which the key
+ * proxy reads and replaces with the sign-in's current Copilot token. Nothing else of a Copilot token is in it.
+ */
+export function keyProxyCopilotToken(apiHost: string, grantToken: string): string {
+  const host = apiHost.toLowerCase()
+  if (!COPILOT_API_HOST.test(host)) throw new KeyBrokerRefusal('The cloud could not route this GitHub Copilot connection through the runner\'s key proxy.')
+  return `proxy-ep=${host.replace(/^api\./, 'proxy.')};${grantToken}`
 }
 
 let broker: AgentKeyBroker | null = null

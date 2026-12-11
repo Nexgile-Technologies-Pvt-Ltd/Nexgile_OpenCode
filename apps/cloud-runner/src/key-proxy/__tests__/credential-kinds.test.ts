@@ -10,7 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import { KEY_PROXY_PLACEHOLDER_AWS_SECRET, keyProxyChatGptKey } from '@nexgile/shared/agent/key-broker'
+import { KEY_PROXY_PLACEHOLDER_AWS_SECRET, keyProxyChatGptKey, keyProxyCopilotToken } from '@nexgile/shared/agent/key-broker'
 import { receivedRequest, verifySigV4, type ReceivedRequest, type SigV4Verdict } from '../../__tests__/helpers/sigv4-verify.ts'
 import { CredentialRefused } from '../token-sources.ts'
 import { startKeyProxy, type AwsCredentials, type GrantCredential, type KeyGrant, type KeyProxy, type KeyProxyOutcome } from '../proxy.ts'
@@ -202,6 +202,34 @@ describe('a bearer grant (an access token the runner mints)', () => {
       // Another token in the last part, a made-up one, or the token anywhere else in a JWT is refused as any wrong token
       const other = `nxkp_${randomBytes(32).toString('base64url')}`
       const refused = [`a.b.${other}`, `${grant.token}.b.c`, `a.${grant.token}.c`, `a.b.c.${grant.token}`, `a.b.${grant.token}x`]
+      for (const bearer of refused) {
+        expect((await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${bearer}` }, body: '{}' })).status, bearer).toBe(401)
+      }
+      expect(outcomes.slice(-refused.length).map(o => o.result)).toEqual(refused.map(() => 'bad_token'))
+      expect(seen).toHaveLength(1)
+    })
+  })
+
+  it('reads the token after a stand-in Copilot token\'s host (Pi\'s Copilot client), and nothing of it goes on', async () => {
+    await withProxy({ kind: 'bearer', load: async () => MINTED }, async ({ grant, outcomes }) => {
+      seen.length = 0
+      const url = `${grant.baseUrl}/${upHost}/v1/messages`
+      const standIn = keyProxyCopilotToken('api.individual.githubcopilot.com', grant.token)
+      const res = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${standIn}`, 'copilot-integration-id': 'vscode-chat' }, body: '{}' })
+      expect(res.status).toBe(200)
+      expect(seen[0]!.req.headers.authorization).toBe(`Bearer ${MINTED}`)
+      expect(seen[0]!.req.headers['copilot-integration-id']).toBe('vscode-chat')
+      expect(JSON.stringify(seen[0]!.req)).not.toContain('proxy-ep')
+      // Another token after the host, a host Pi would not read, or more of a Copilot token around it is refused as any wrong token
+      const other = `nxkp_${randomBytes(32).toString('base64url')}`
+      const refused = [
+        `proxy-ep=proxy.individual.githubcopilot.com;${other}`,
+        `tid=x;proxy-ep=proxy.individual.githubcopilot.com;${grant.token}`,
+        `proxy-ep=proxy.individual.githubcopilot.com;${grant.token};8kp=1:sig`,
+        `proxy-ep=PROXY.individual.githubcopilot.com;${grant.token}`,
+        `proxy-ep=;${grant.token}`,
+        `proxy-ep=proxy.individual.githubcopilot.com;${grant.token}x`,
+      ]
       for (const bearer of refused) {
         expect((await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${bearer}` }, body: '{}' })).status, bearer).toBe(401)
       }

@@ -31,7 +31,7 @@ import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
 import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
-import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, keyProxyChatGptKey, type AgentKeyGrant } from '../key-broker.ts'
+import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, keyProxyChatGptKey, keyProxyCopilotToken, type AgentKeyGrant } from '../key-broker.ts'
 import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
 import { VERTEX_DEFAULT_REGION, vertexEndpoint } from '../../config/provider-catalog.ts'
 import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
@@ -202,6 +202,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   // proxy sends the access token the runner mints from the service account key instead.
   // A ChatGPT sign-in: the client reads the account from its key, so the key is a stand-in JWT naming the account with
   // the token as its last part (`keyProxyChatGptKey`); the runner refreshes the sign-in and the proxy sends it.
+  // A GitHub Copilot sign-in: the client reads its API host from its Copilot token, so that is a stand-in naming the
+  // grant's host with the token after it (`keyProxyCopilotToken`), never running out; no GitHub token goes with it.
   const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
   const connectionOptions: ProviderOptions | undefined = connection?.providerOptions;
   const vertex = runtime.piAuthProvider === 'google-vertex' && connection?.vertex ? vertexEndpoint(connection.vertex.projectId, connection.vertex.region || VERTEX_DEFAULT_REGION) : null;
@@ -244,6 +246,21 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
         throw error;
       }
       keyedByGrant = true;
+    }
+    if (keyGrant && runtime.piAuthProvider === 'github-copilot' && piAuth?.credential.type === 'oauth') {
+      try {
+        if (keyGrant.hosts.length !== 1) throw new KeyBrokerRefusal('The cloud could not route this GitHub Copilot connection through the runner\'s key proxy.');
+        piAuth = { ...piAuth, credential: { type: 'oauth', access: keyProxyCopilotToken(keyGrant.hosts[0]!, keyGrant.token), refresh: '', expires: Number.MAX_SAFE_INTEGER } };
+      } catch (error) {
+        keyGrant.revoke();
+        throw error;
+      }
+      keyedByGrant = true;
+    }
+    // Any other sign-in would hand the agent its refresh token: none reaches a subprocess in the cloud
+    if (keyGrant && piAuth?.credential.type === 'oauth' && !keyedByGrant) {
+      keyGrant.revoke();
+      throw new KeyBrokerRefusal('This sign-in cannot go through the runner\'s key proxy, so the cloud cannot keep it out of the agent.');
     }
   } catch (error) {
     this.subprocessReadyReject?.(error instanceof Error ? error : new Error(String(error)));

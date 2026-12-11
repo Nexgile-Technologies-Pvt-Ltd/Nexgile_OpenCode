@@ -613,12 +613,22 @@ registerReadinessCheck('credentials', () => credentials.ready())
 // NEXGILE_KEY_PROXY=1 in development.
 let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null
 if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
-  const [{ startRunnerKeyProxy }, { getPiProviderBaseUrls }, { createSignInSources }, { getValidClaudeOAuthToken, refreshChatGptTokens }] = await Promise.all([
+  const [{ startRunnerKeyProxy }, { getPiProviderBaseUrls }, { createSignInSources }, { getValidClaudeOAuthToken, refreshChatGptTokens, refreshGitHubCopilotToken }] = await Promise.all([
     import('./key-proxy/start.ts'),
     import('@nexgile/shared/config'),
     import('./key-proxy/sign-ins.ts'),
     import('@nexgile/shared/auth'),
   ])
+  /** A ChatGPT or Copilot sign-in as the credential store keeps it. */
+  const savedSignIn = async (slug: string) => {
+    const saved = await getCredentialManager().getLlmOAuth(slug)
+    return saved?.accessToken ? {
+      accessToken: saved.accessToken,
+      ...(saved.idToken ? { idToken: saved.idToken } : {}),
+      ...(saved.refreshToken ? { refreshToken: saved.refreshToken } : {}),
+      ...(saved.expiresAt ? { expiresAt: saved.expiresAt } : {}),
+    } : null
+  }
   try {
     keyProxy = await startRunnerKeyProxy({
       connection: getLlmConnection,
@@ -636,16 +646,17 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
             current: (slug, refused) => getValidClaudeOAuthToken(slug, undefined, undefined, refused ? { refused } : {}),
           },
           chatgpt: {
-            saved: async slug => {
-              const saved = await getCredentialManager().getLlmOAuth(slug)
-              return saved?.accessToken ? {
-                accessToken: saved.accessToken,
-                ...(saved.idToken ? { idToken: saved.idToken } : {}),
-                ...(saved.refreshToken ? { refreshToken: saved.refreshToken } : {}),
-                ...(saved.expiresAt ? { expiresAt: saved.expiresAt } : {}),
-              } : null
-            },
+            saved: savedSignIn,
             refresh: refreshToken => refreshChatGptTokens(refreshToken),
+            save: (slug, signIn) => getCredentialManager().setLlmOAuth(slug, signIn),
+          },
+          // The Copilot token as the access token, the GitHub token as the refresh token (as the sign-in saves them)
+          copilot: {
+            saved: savedSignIn,
+            refresh: async githubToken => {
+              const next = await refreshGitHubCopilotToken(githubToken)
+              return { accessToken: next.access, refreshToken: next.refresh, expiresAt: next.expires }
+            },
             save: (slug, signIn) => getCredentialManager().setLlmOAuth(slug, signIn),
           },
         }),

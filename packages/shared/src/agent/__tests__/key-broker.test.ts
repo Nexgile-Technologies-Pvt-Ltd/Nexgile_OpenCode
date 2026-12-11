@@ -1,14 +1,17 @@
 /**
  * RUN-20 (#571): the agent side of the key proxy. How a Pi request URL is rewritten to the proxy, how a Claude
  * connection's variables are given the proxy's address and the token, which credentials are refused, and the last
- * check before the Claude CLI starts. RUN-23: the key Pi's ChatGPT client gets for a ChatGPT sign-in.
+ * check before the Claude CLI starts. RUN-23: the key Pi's ChatGPT client gets for a ChatGPT sign-in, and the Copilot
+ * token Pi's Copilot client gets for a GitHub Copilot sign-in.
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import {
   assertNoClaudeProviderCredential,
   chatGptAccountId,
+  copilotApiBaseUrl,
   KeyBrokerRefusal,
   keyProxyChatGptKey,
+  keyProxyCopilotToken,
   keyProxyUrlFor,
   proxyClaudeConnectionEnv,
   proxyOneOffClaudeEnv,
@@ -309,5 +312,46 @@ describe('the key Pi\'s ChatGPT client gets for a ChatGPT sign-in (RUN-23)', () 
   it('a sign-in that names no account is refused with what to do', () => {
     expect(() => keyProxyChatGptKey('opaque-token', TOKEN)).toThrow(KeyBrokerRefusal)
     expect(() => keyProxyChatGptKey(jwt({ sub: 'user-1' }), TOKEN)).toThrow('names no ChatGPT account: sign in to ChatGPT again.')
+  })
+})
+
+describe('the Copilot token Pi\'s Copilot client gets for a GitHub Copilot sign-in (RUN-23)', () => {
+  /** As Pi's Copilot client reads its API base URL from its token (`getBaseUrlFromToken` in pi-ai). */
+  const piBaseUrlOf = (token: string) => {
+    const match = token.match(/proxy-ep=([^;]+)/)
+    return match ? `https://${match[1]!.replace(/^proxy\./, 'api.')}` : null
+  }
+  const copilotToken = (proxyEp: string) => `tid=${'q'.repeat(32)};exp=2000000000;sku=monthly_subscriber_quota;proxy-ep=${proxyEp};st=dotcom;chat=1;8kp=1:${'z'.repeat(64)}`
+
+  it('reads the API host a Copilot token names, as Pi does; none that is not GitHub Copilot\'s', () => {
+    for (const tier of ['individual', 'business', 'enterprise']) {
+      const token = copilotToken(`proxy.${tier}.githubcopilot.com`)
+      expect(copilotApiBaseUrl(token)).toBe(`https://api.${tier}.githubcopilot.com`)
+      expect(copilotApiBaseUrl(token)).toBe(piBaseUrlOf(token))
+    }
+    expect(copilotApiBaseUrl(copilotToken('proxy.githubcopilot.com'))).toBe('https://api.githubcopilot.com')
+    expect(copilotApiBaseUrl(`proxy-ep=PROXY.Individual.GitHubCopilot.com;${TOKEN}`)).toBe('https://api.individual.githubcopilot.com')
+    // Not a GitHub Copilot host, or none named
+    expect(copilotApiBaseUrl(copilotToken('proxy.githubcopilot.com.evil.example'))).toBeNull()
+    expect(copilotApiBaseUrl(copilotToken('proxy.evilgithubcopilot.com'))).toBeNull()
+    expect(copilotApiBaseUrl(copilotToken('127.0.0.1:8080'))).toBeNull()
+    expect(copilotApiBaseUrl(`tid=x;not-proxy-ep=proxy.individual.githubcopilot.com`)).toBeNull()
+    expect(copilotApiBaseUrl('ghu_opaque')).toBeNull()
+    expect(copilotApiBaseUrl('')).toBeNull()
+  })
+
+  it('names the grant\'s API host for Pi and carries the grant\'s token after it; nothing of a Copilot token', () => {
+    const token = keyProxyCopilotToken('api.business.githubcopilot.com', TOKEN)
+    expect(token).toBe(`proxy-ep=proxy.business.githubcopilot.com;${TOKEN}`)
+    expect(piBaseUrlOf(token)).toBe('https://api.business.githubcopilot.com')
+    expect(copilotApiBaseUrl(token)).toBe('https://api.business.githubcopilot.com')
+    expect(token).not.toMatch(/tid=|exp=|8kp=|ghu_/)
+    // Usable as a bearer header as it is
+    expect(() => new Headers({ authorization: `Bearer ${token}` })).not.toThrow()
+  })
+
+  it('a grant on any other host is refused (nothing would route it)', () => {
+    expect(() => keyProxyCopilotToken('api.openai.com', TOKEN)).toThrow(KeyBrokerRefusal)
+    expect(() => keyProxyCopilotToken('api.githubcopilot.com.evil.example', TOKEN)).toThrow('could not route this GitHub Copilot connection')
   })
 })

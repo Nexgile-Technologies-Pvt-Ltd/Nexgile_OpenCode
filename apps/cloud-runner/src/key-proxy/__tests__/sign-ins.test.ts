@@ -1,7 +1,7 @@
 /**
  * RUN-23: a subscription sign-in as the key proxy's token source (`sign-ins.ts`): which connections are sign-ins the
- * runner keeps, and how a Claude or ChatGPT sign-in's token is read, refreshed when due or after a 401, refused, and
- * kept refused.
+ * runner keeps and where each sends its token, and how a Claude, ChatGPT or GitHub Copilot sign-in's token is read,
+ * refreshed when due or after a 401, refused, and kept refused.
  */
 import { describe, expect, it } from 'bun:test'
 import type { LlmConnection } from '@nexgile/shared/config'
@@ -12,10 +12,14 @@ import {
   CLAUDE_SIGN_IN_MISSING,
   CLAUDE_SIGN_IN_REFUSED,
   claudeSignInSource,
+  COPILOT_SIGN_IN_MISSING,
+  COPILOT_SIGN_IN_REFUSED,
+  copilotSignInSource,
   createSignInSources,
+  signInEndpoint,
   signInKindOf,
-  type ChatGptSignIn,
-  type ChatGptSignInStore,
+  type SavedSignIn,
+  type RefreshingSignInStore,
   type ClaudeSignInStore,
 } from '../sign-ins.ts'
 import { CredentialRefused, REFRESH_MARGIN_MS, REFUSAL_KEPT_MS } from '../token-sources.ts'
@@ -43,13 +47,26 @@ function fakeStore() {
 }
 
 describe('which connections are sign-ins the runner keeps', () => {
-  it('a Claude Pro or Max sign-in and a ChatGPT sign-in; not a key of either, nor GitHub Copilot (a later milestone)', () => {
+  it('a Claude Pro or Max, ChatGPT or GitHub Copilot sign-in; not a key of any of them', () => {
     expect(signInKindOf(conn({}))).toBe('claude')
     expect(signInKindOf(conn({ authType: 'api_key' }))).toBeNull()
     expect(signInKindOf(conn({ providerType: 'pi', piAuthProvider: 'openai-codex' }))).toBe('chatgpt')
     expect(signInKindOf(conn({ providerType: 'pi', authType: 'api_key', piAuthProvider: 'openai' }))).toBeNull()
     expect(signInKindOf(conn({ providerType: 'pi', authType: 'api_key', piAuthProvider: 'openai-codex' }))).toBeNull()
-    expect(signInKindOf(conn({ providerType: 'pi', piAuthProvider: 'github-copilot' }))).toBeNull()
+    expect(signInKindOf(conn({ providerType: 'pi', piAuthProvider: 'github-copilot' }))).toBe('copilot')
+    expect(signInKindOf(conn({ providerType: 'pi', authType: 'api_key', piAuthProvider: 'github-copilot' }))).toBeNull()
+    expect(signInKindOf(conn({ providerType: 'pi', piAuthProvider: 'anthropic' }))).toBeNull()
+  })
+
+  it('where each sends its token: Anthropic\'s API, ChatGPT\'s backend, the Copilot API host the token names (GitHub Copilot\'s only)', () => {
+    expect(signInEndpoint('claude', null)).toBe('https://api.anthropic.com')
+    expect(signInEndpoint('chatgpt', 'whatever')).toBe('https://chatgpt.com/backend-api')
+    expect(signInEndpoint('copilot', 'tid=x;exp=1;proxy-ep=proxy.individual.githubcopilot.com;8kp=1:y')).toBe('https://api.individual.githubcopilot.com')
+    expect(signInEndpoint('copilot', 'tid=x;proxy-ep=proxy.business.githubcopilot.com')).toBe('https://api.business.githubcopilot.com')
+    expect(signInEndpoint('copilot', 'tid=x;proxy-ep=proxy.githubcopilot.com.evil.example')).toBeNull()
+    expect(signInEndpoint('copilot', 'tid=x;proxy-ep=copilot-api.acme.ghe.com')).toBeNull()
+    expect(signInEndpoint('copilot', 'tid=x;exp=1')).toBeNull()
+    expect(signInEndpoint('copilot', null)).toBeNull()
   })
 })
 
@@ -125,14 +142,14 @@ describe('a Claude sign-in as a token source', () => {
 function fakeChatGptStore(now: () => number) {
   let n = 0
   const state = {
-    saved: { accessToken: 'cg-at-0', idToken: 'cg-id-0', refreshToken: 'cg-rt-0', expiresAt: now() + 3_600_000 } as ChatGptSignIn | null,
+    saved: { accessToken: 'cg-at-0', idToken: 'cg-id-0', refreshToken: 'cg-rt-0', expiresAt: now() + 3_600_000 } as SavedSignIn | null,
     /** What the next refresh does: hand out tokens (`rotate`: a new refresh token too), refuse with a status, or fail. */
     answer: { kind: 'tokens', rotate: true } as { kind: 'tokens'; rotate: boolean } | { kind: 'refused'; status: number } | { kind: 'down' },
     refreshed: [] as string[],
     saves: 0,
     gate: null as Promise<void> | null,
   }
-  const store: ChatGptSignInStore = {
+  const store: RefreshingSignInStore = {
     saved: async () => (state.saved ? { ...state.saved } : null),
     refresh: async refreshToken => {
       state.refreshed.push(refreshToken)
@@ -269,5 +286,82 @@ describe('a ChatGPT sign-in as a token source', () => {
     expect(sources('cg', 'chatgpt')).toBe(sources('cg', 'chatgpt'))
     expect(sources('cg', 'chatgpt')).not.toBe(sources('cg-2', 'chatgpt'))
     expect(sources('cg', 'claude')).toBeNull()
+  })
+})
+
+describe('a GitHub Copilot sign-in as a token source', () => {
+  /** The Copilot token as the access token, the GitHub token as the refresh token; the exchange as the test sets it. */
+  function fakeCopilotStore(now: () => number) {
+    let n = 0
+    const state = {
+      saved: { accessToken: 'tid=0;proxy-ep=proxy.individual.githubcopilot.com', refreshToken: 'ghu_0', expiresAt: now() + 1_500_000 } as SavedSignIn | null,
+      /** The exchange's answer: a Copilot token, or GitHub's HTTP status. */
+      answer: { kind: 'token' } as { kind: 'token' } | { kind: 'status'; status: number } | { kind: 'down' },
+      exchanged: [] as string[],
+    }
+    const store: RefreshingSignInStore = {
+      saved: async () => (state.saved ? { ...state.saved } : null),
+      refresh: async githubToken => {
+        state.exchanged.push(githubToken)
+        if (state.answer.kind === 'status') throw new Error(`GitHub Copilot token exchange failed: HTTP ${state.answer.status}`)
+        if (state.answer.kind === 'down') throw new Error('GitHub Copilot token exchange timed out after 30000ms')
+        n += 1
+        // The exchange keeps the GitHub token (it does not rotate)
+        return { accessToken: `tid=${n};proxy-ep=proxy.individual.githubcopilot.com`, refreshToken: githubToken, expiresAt: now() + 1_500_000 }
+      },
+      save: async (_slug, signIn) => { state.saved = { ...signIn } },
+    }
+    return { state, store }
+  }
+
+  it('a Copilot token due within the margin is exchanged again with the GitHub token, which stays saved', async () => {
+    let now = 7_000_000
+    const { state, store } = fakeCopilotStore(() => now)
+    const source = copilotSignInSource('gc', store, { now: () => now })
+    expect(await source.token()).toBe('tid=0;proxy-ep=proxy.individual.githubcopilot.com')
+    now = state.saved!.expiresAt! - REFRESH_MARGIN_MS + 1
+    expect(await source.token()).toBe('tid=1;proxy-ep=proxy.individual.githubcopilot.com')
+    expect(state.exchanged).toEqual(['ghu_0'])
+    expect(state.saved).toMatchObject({ accessToken: 'tid=1;proxy-ep=proxy.individual.githubcopilot.com', refreshToken: 'ghu_0' })
+    expect(await source.saved()).toBe('tid=1;proxy-ep=proxy.individual.githubcopilot.com')
+    // A Copilot token the API answered 401 to is exchanged again though not due
+    source.invalidate('tid=1;proxy-ep=proxy.individual.githubcopilot.com')
+    expect(await source.token()).toBe('tid=2;proxy-ep=proxy.individual.githubcopilot.com')
+  })
+
+  it('GitHub refusing the GitHub token (401) or the account (403, 404) is a refusal, kept; anything else passes', async () => {
+    const now = 7_000_000
+    for (const status of [401, 403, 404]) {
+      const { state, store } = fakeCopilotStore(() => now)
+      const source = copilotSignInSource('gc', store, { now: () => now })
+      source.invalidate(state.saved!.accessToken)
+      state.answer = { kind: 'status', status }
+      const error = await source.token().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(CredentialRefused)
+      expect((error as Error).message).toBe(COPILOT_SIGN_IN_REFUSED)
+      await expect(source.token()).rejects.toThrow(COPILOT_SIGN_IN_REFUSED)
+      expect(state.exchanged).toHaveLength(1)
+      // The sign-in stays saved
+      expect(state.saved?.refreshToken).toBe('ghu_0')
+    }
+    for (const answer of [{ kind: 'status' as const, status: 500 }, { kind: 'status' as const, status: 429 }, { kind: 'down' as const }]) {
+      const { state, store } = fakeCopilotStore(() => now)
+      const source = copilotSignInSource('gc', store, { now: () => now })
+      source.invalidate(state.saved!.accessToken)
+      state.answer = answer
+      const error = await source.token().catch((e: unknown) => e)
+      expect(error).not.toBeInstanceOf(CredentialRefused)
+      expect((error as Error).message).toBe('GitHub could not refresh the connection\'s GitHub Copilot sign-in just now.')
+    }
+  })
+
+  it('no sign-in saved is a refusal that says what to do; one source per connection', async () => {
+    const { state, store } = fakeCopilotStore(() => 0)
+    state.saved = null
+    await expect(copilotSignInSource('gc', store).token()).rejects.toThrow(COPILOT_SIGN_IN_MISSING)
+    expect(state.exchanged).toEqual([])
+    const sources = createSignInSources({ copilot: store })
+    expect(sources('gc', 'copilot')).toBe(sources('gc', 'copilot'))
+    expect(sources('gc', 'chatgpt')).toBeNull()
   })
 })

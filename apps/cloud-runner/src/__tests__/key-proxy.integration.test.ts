@@ -49,6 +49,12 @@
  *   that names the account with the grant's token as its last part, and sends over HTTP to the proxy; no access, id or
  *   refresh token is in its environment or core dump. Then the same 401 and revoke turns; a new session is refused at
  *   start with the reason.
+ * - A GitHub Copilot sign-in (turned on the same way): the person signs in through the cloud as the web app does (the
+ *   device flow, which ends when GitHub grants the code, then the connection's setup and test), against a stand-in for
+ *   GitHub's device flow, its Copilot token exchange and the Copilot API (`helpers/fake-copilot-signin.ts`). Pi's
+ *   Copilot client holds a Copilot token that names the grant's API host with the grant's token after it; no GitHub
+ *   token and no Copilot token is in its environment or core dump. Then the same 401 and revoke turns (a 401 gets a
+ *   new Copilot token; a revoked GitHub sign-in fails the turn with the reason); a new session is refused at start.
  * After each, with DEEPSEEK_API_KEY set, a DeepSeek session (deepseek-chat) on the same runner answers through the
  * key swap, and the key is in no process of the runner's tree nor its output.
  *
@@ -64,8 +70,9 @@ import { startFakeLlmServer, lastUserText, type FakeLlmServer } from '../../../e
 import { resolveCatalogProviderSetup } from '@nexgile/server-core/domain'
 import { processTree } from '../key-proxy/proxy.ts'
 import { lastBedrockUserText, startFakeBedrock } from './helpers/fake-bedrock.ts'
-import { CHATGPT_SIGN_IN_REFUSED, CLAUDE_SIGN_IN_REFUSED } from '../key-proxy/sign-ins.ts'
+import { CHATGPT_SIGN_IN_REFUSED, CLAUDE_SIGN_IN_REFUSED, COPILOT_SIGN_IN_REFUSED } from '../key-proxy/sign-ins.ts'
 import { startFakeChatGptSignIn } from './helpers/fake-chatgpt-signin.ts'
+import { startFakeCopilotSignIn } from './helpers/fake-copilot-signin.ts'
 import { startFakeClaudeSignIn } from './helpers/fake-claude-signin.ts'
 import { startFakeEntra } from './helpers/fake-entra.ts'
 import { startFakeQwen } from './helpers/fake-qwen.ts'
@@ -996,6 +1003,135 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       await conn?.close()
       if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
       await chatgpt.close()
+    }
+  }, 300_000)
+
+  it('a GitHub Copilot sign-in: the runner gets each Copilot token; Pi holds a stand-in naming the API host and a token; a 401 gets a new token; a revoked sign-in fails the turn with the reason', async () => {
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    const copilot = await startFakeCopilotSignIn({
+      reply: 'RUN23_COPILOT_REPLY through the proxy',
+      hold: request => (request.tools && request.text.includes('RUN23_HOLD') ? held : undefined),
+    })
+    const port = new URL(copilot.url).host
+    const runner = await spawnRunner({
+      mode: 'dev',
+      env: { NEXGILE_KEY_PROXY: '1', NEXGILE_TEST_ENABLED_SIGNINS: 'copilot', NEXGILE_TEST_PROVIDER_STANDINS: `github.com=${port},api.github.com=${port},${copilot.apiHost}=${port}` },
+    })
+    made.push(runner.dirs.root)
+    // Each token as a whole, and of a Copilot token its id and its signature alone (the parts no other token shares)
+    const tokenNeedles = () => copilot.issued.flatMap(token => {
+      const parts = token.startsWith('ghu_') ? [['GitHub token', token]] : [['Copilot token', token], ['Copilot token id', /tid=([^;]+)/.exec(token)![1]!], ['Copilot token signature', token.split('8kp=1:')[1]!]]
+      return parts.flatMap(([kind, value]) => keyForms(value!).map(f => ({ ...f, form: `${kind} ${value!.slice(-6)} ${f.form}` })))
+    })
+    type Message = { role: string; content: string; errorCode?: string; errorCanRetry?: boolean }
+    let conn: RpcConn | null = null
+    try {
+      await runner.waitReady(30_000)
+      conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+      await conn.invoke('window:switchWorkspace', wsId)
+      // Signed in as the web app does it: the device flow (it answers once GitHub grants the code, which the stand-in
+      // does on its second poll), then the connection's setup and its test
+      const codes = conn.events.length
+      expect(await conn.invoke<unknown>('copilot:startOAuth', 'github-copilot')).toEqual({ success: true })
+      expect(conn.events.slice(codes).some(e => e.channel === 'copilot:deviceCode')).toBe(true)
+      expect(copilot.tokenRequests.slice(0, 3)).toEqual([
+        { grant: 'device_code', granted: false, reason: 'authorization_pending' },
+        { grant: 'device_code', granted: true },
+        { grant: 'copilot_token', granted: true },
+      ])
+      expect(await conn.invoke<unknown>('settings:setupLlmConnection', { slug: 'github-copilot' })).toEqual({ success: true })
+      expect(await conn.invoke<unknown>('LLM_Connection:test', 'github-copilot')).toMatchObject({ success: true })
+      // The sign-in accepted the gated model's policy, as it does on a computer
+      expect(copilot.enabledModels()).toEqual(['claude-sonnet-5.5', 'claude-haiku-4.5'])
+
+      const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'github-copilot', workingDirectory: 'none' })
+      let from = conn.events.length
+      let tokenRequests = copilot.tokenRequests.length
+      let requests = copilot.requests.length
+      await conn.invoke('sessions:sendMessage', session.id, 'RUN23_HOLD please')
+      const asked = () => copilot.requests.slice(requests).find(r => r.tools && r.text.includes('RUN23_HOLD'))
+      await until('Copilot asked', () => !!asked() || copilot.requests.slice(requests).some(r => r.auth !== 'token') || sessionEvents(conn!, from, session.id).some(e => e.type === 'error' || e.type === 'complete'), Boolean, 60_000)
+      console.log(`key-proxy copilot: ${copilot.requests.length - requests} request(s) to Copilot: ${JSON.stringify(copilot.requests.slice(requests).map(r => ({ path: r.path, auth: r.auth, api: r.api, tools: r.tools })))}`)
+      // To the API host the sign-in names, with a live Copilot token
+      expect(asked()).toMatchObject({ auth: 'token' })
+      expect(asked()!.api).not.toBeNull()
+      expect(copilot.requests.slice(requests).filter(r => r.auth !== 'token')).toEqual([])
+      const piPid = (await until('the Pi subprocess', () => piProcess(runner.proc.pid), pid => pid !== null, 10_000))!
+      // The Copilot token was good: GitHub not asked when the session started
+      expect(copilot.tokenRequests.slice(tokenRequests)).toEqual([])
+      const environ = environOf(piPid)
+      expect(environ).toContain(`\0NEXGILE_KEY_PROXY_HOSTS=${copilot.apiHost}\0`)
+      const needles = tokenNeedles()
+      expect(needles.filter(n => Buffer.from(environ).includes(n.bytes)).map(n => n.form)).toEqual([])
+      const dump = await scanCoreDump(piPid, needles)
+      console.log(`key-proxy copilot: Pi pid ${piPid}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, forms found ${dump.found.length} of ${needles.length} (${copilot.issued.length} tokens), ${dump.tokens.length} grant token(s)`)
+      expect(dump.bytes).toBeGreaterThan(1_000_000)
+      expect(dump.found).toEqual([])
+      expect(dump.tokens.length).toBeGreaterThanOrEqual(1)
+
+      release()
+      await until('the Copilot turn complete', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 45_000)
+      let { messages } = await conn.invoke<{ messages: Message[] }>('sessions:getMessages', session.id)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(messages.some(m => m.role === 'assistant' && m.content.includes('RUN23_COPILOT_REPLY'))).toBe(true)
+
+      // Every Copilot token stops working (run out early): the next turn still answers, the proxy getting a new
+      // Copilot token and sending the request again
+      copilot.expireAccess()
+      tokenRequests = copilot.tokenRequests.length
+      requests = copilot.requests.length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'A second turn')
+      await until('the turn after the tokens stopped working ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
+      ;({ messages } = await conn.invoke<{ messages: Message[] }>('sessions:getMessages', session.id))
+      const seen = copilot.requests.slice(requests).map(r => r.auth)
+      console.log(`key-proxy copilot (tokens stopped working): ${JSON.stringify(seen)}, token requests ${JSON.stringify(copilot.tokenRequests.slice(tokenRequests))}`)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(messages.at(-1)).toMatchObject({ role: 'assistant' })
+      expect(seen[0]).toBe('dead')
+      expect(seen.filter(auth => auth === 'token').length).toBeGreaterThanOrEqual(seen.filter(auth => auth === 'dead').length)
+      expect(seen.filter(auth => auth === 'none')).toEqual([])
+      expect(copilot.tokenRequests.slice(tokenRequests)).toEqual([{ grant: 'copilot_token', granted: true }])
+
+      // The GitHub sign-in is revoked: the next turn fails once with the reason, without asking again and again
+      copilot.revoke()
+      tokenRequests = copilot.tokenRequests.length
+      requests = copilot.requests.length
+      const refusedBefore = runnerEvents(runner.output(), 'key_proxy.refused').length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'A third turn')
+      await until('the turn after the sign-in was revoked ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
+      const refusals = (await settled(() => runnerEvents(runner.output(), 'key_proxy.refused').length)) - refusedBefore
+      ;({ messages } = await conn.invoke<{ messages: Message[] }>('sessions:getMessages', session.id))
+      const failed = messages.at(-1)!
+      console.log(`key-proxy copilot (revoked): ${JSON.stringify({ role: failed.role, content: failed.content, errorCode: failed.errorCode, errorCanRetry: failed.errorCanRetry })}, token requests after ${JSON.stringify(copilot.tokenRequests.slice(tokenRequests))}, Copilot requests ${copilot.requests.length - requests}, refusals ${refusals}`)
+      expect(failed).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(failed.content).toContain(COPILOT_SIGN_IN_REFUSED)
+      expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'typed_error')).toHaveLength(1)
+      expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'retry')).toEqual([])
+      expect(refusals).toBeGreaterThan(0)
+      expect(refusals).toBeLessThanOrEqual(9)
+      expect(copilot.tokenRequests.slice(tokenRequests)).toEqual([{ grant: 'copilot_token', granted: false, reason: 'bad_credentials' }])
+      // A new session is refused when it starts, with the same reason (the sign-in stays saved, to be signed in again
+      // over), without asking GitHub again
+      const next = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'github-copilot', workingDirectory: 'none' })
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', next.id, 'A new session')
+      const nextMessages = await until('the new session\'s error', async () => (await conn!.invoke<{ messages: Message[] }>('sessions:getMessages', next.id)).messages, list => list.at(-1)?.role === 'error', 60_000)
+      const started = nextMessages.at(-1)!
+      console.log(`key-proxy copilot (revoked, new session): ${JSON.stringify({ role: started.role, content: started.content, errorCode: started.errorCode })}`)
+      expect(started).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(started.content).toContain(COPILOT_SIGN_IN_REFUSED)
+      expect(copilot.tokenRequests.length - tokenRequests).toBe(1)
+      expect(tokenNeedles().filter(n => Buffer.from(runner.output()).includes(n.bytes)).map(n => n.form)).toEqual([])
+      await deepSeekTurn(conn, wsId, runner)
+    } finally {
+      release()
+      await conn?.close()
+      if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+      await copilot.close()
     }
   }, 300_000)
 

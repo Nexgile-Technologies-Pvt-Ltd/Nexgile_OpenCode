@@ -6,8 +6,8 @@
  *
  * A request: `<method> http://127.0.0.1:<port>/k/<route>/<host>/<path>?<query>`, the token where the provider's client
  * puts its key (`Authorization: Bearer`, `x-api-key`, `api-key`, `x-goog-api-key` or the `key` query parameter). A
- * bearer may also be a stand-in JWT whose last part is the token (RUN-23: Pi's ChatGPT client reads its account from
- * its key, `keyProxyChatGptKey`).
+ * bearer may also be a stand-in that carries the token (RUN-23: Pi's ChatGPT client reads its account from its key, a
+ * JWT, `keyProxyChatGptKey`; its Copilot client the API host, `keyProxyCopilotToken`).
  * - `route` names one grant (a session's connection); unknown: 404 `unknown_route`.
  * - `host` must be one of the grant's (the connection's provider, `broker.ts`), and the path under one of that host's
  *   prefixes (the provider's base path); else 403 `host_not_allowed` or `path_not_allowed`.
@@ -155,8 +155,14 @@ export interface KeyProxy {
 
 const digestOf = (token: string): Buffer => createHash('sha256').update(token).digest()
 
-/** A stand-in JWT (two base64 parts, then a token) as a bearer: the token is its last part. */
-const STAND_IN_JWT = /^[A-Za-z0-9+/_-]+\.[A-Za-z0-9+/_-]+\.(nxkp_[A-Za-z0-9_-]{43})$/
+/**
+ * A bearer that carries the token after what the provider's client reads from its key: a stand-in JWT (two base64
+ * parts, then the token: ChatGPT) or a stand-in Copilot token (`proxy-ep=<host>;` then the token).
+ */
+const STAND_INS = [
+  /^[A-Za-z0-9+/_-]+\.[A-Za-z0-9+/_-]+\.(nxkp_[A-Za-z0-9_-]{43})$/,
+  /^proxy-ep=[a-z0-9.-]+;(nxkp_[A-Za-z0-9_-]{43})$/,
+]
 
 /**
  * Where the token is in a request: the header's name (or `query:key`, or `sigv4` for an AWS signature whose access
@@ -172,8 +178,8 @@ function findToken(req: Request, url: URL): { carrier: string; token: string } |
       continue
     }
     let token = (name === 'authorization' ? value.replace(/^Bearer\s+/i, '') : value).trim()
-    // RUN-23: Pi's ChatGPT client sends a JWT whose last part is the token (`keyProxyChatGptKey`)
-    if (name === 'authorization') token = STAND_IN_JWT.exec(token)?.[1] ?? token
+    // RUN-23: Pi's ChatGPT and Copilot clients send the token inside a stand-in (`keyProxyChatGptKey`, `keyProxyCopilotToken`)
+    if (name === 'authorization') token = STAND_INS.map(pattern => pattern.exec(token)?.[1]).find(Boolean) ?? token
     if (token) return { carrier: name, token }
   }
   const key = url.searchParams.get('key')

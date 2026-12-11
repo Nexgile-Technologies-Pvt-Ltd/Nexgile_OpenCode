@@ -29,7 +29,7 @@ import { foundryEndpointUrl, parseFoundryServicePrincipal, VERTEX_DEFAULT_REGION
 import { bedrockRuntimeEndpoint } from '@nexgile/shared/config/provider-options'
 import type { AwsCredentials, GrantCredential, KeyGrantTarget, KeyProxy } from './proxy.ts'
 import { SIGNIN_NOT_OFFERED_MESSAGE } from '../providers/signin-policy.ts'
-import { SIGN_IN_ENDPOINTS, SIGN_IN_POLICY_KIND, signInKindOf, type KeptSignInKind } from './sign-ins.ts'
+import { SIGN_IN_POLICY_KIND, signInEndpoint, signInKindOf, type KeptSignInKind, type SignInSource } from './sign-ins.ts'
 import { NO_STAND_INS, withStandIns, type StandIns } from './stand-ins.ts'
 import { cachedTokenSource, CredentialRefused, entraClientCredentialsMint, googleServiceAccountMint, keyDigest, parseGoogleServiceAccountKey, qwenCodeSignInMint, type MintedToken, type TokenSource } from './token-sources.ts'
 
@@ -60,7 +60,7 @@ export interface RunnerKeyBrokerOptions {
    */
   signIns?: {
     offered: (kind: CloudSignInKind) => boolean
-    source: (slug: string, kind: KeptSignInKind) => TokenSource | null
+    source: (slug: string, kind: KeptSignInKind) => SignInSource | null
   }
 }
 
@@ -89,7 +89,7 @@ export function credentialRefusal(connection: LlmConnection): string | null {
     if (connection.authType === 'iam_credentials' || connection.authType === 'api_key') return null
     return `${name} uses the AWS profile or environment of the computer it runs on, which the cloud does not have`
   }
-  if (connection.piAuthProvider === 'github-copilot') return `${name} uses a GitHub Copilot sign-in`
+  if (connection.piAuthProvider === 'github-copilot' && !signInKindOf(connection)) return `${name} uses a GitHub Copilot token`
   if (connection.credentialsPath && !qwenSignInFile(connection)) return `${name} reads its token from another client's sign-in file`
   if (connection.authType === 'none') return null
   // A subscription sign-in the runner keeps and refreshes; whether the cloud offers it is decided at the grant
@@ -210,20 +210,24 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
 
   /**
    * A subscription sign-in the runner keeps (one source per connection), checked now: a sign-in the provider refuses
-   * fails the session with the reason; the provider not reachable now leaves it to each request.
+   * fails the session with the reason; the provider not reachable now leaves it to each request. With the endpoint
+   * its access token goes to (a Copilot sign-in's names it: the current token, else the one saved).
    */
-  const signInCredential = async (slug: string, name: string, kind: KeptSignInKind): Promise<GrantCredential> => {
+  const signInGrant = async (slug: string, name: string, kind: KeptSignInKind): Promise<{ credential: GrantCredential; endpoint: string }> => {
     const signIns = opts.signIns
     if (!signIns) throw new KeyBrokerRefusal(`${name} uses a sign-in this runner cannot keep.`)
     if (!signIns.offered(SIGN_IN_POLICY_KIND[kind])) throw new KeyBrokerRefusal(SIGNIN_NOT_OFFERED_MESSAGE)
     const source = signIns.source(slug, kind)
     if (!source) throw new KeyBrokerRefusal(`${name} uses a sign-in this runner cannot keep.`)
+    let current: string | null = null
     try {
-      await source.token()
+      current = await source.token()
     } catch (error) {
       if (error instanceof CredentialRefused) throw new KeyBrokerRefusal(error.message)
     }
-    return { kind: 'bearer', load: () => source.token(), rejected: token => source.invalidate(token) }
+    const endpoint = signInEndpoint(kind, current ?? await source.saved())
+    if (!endpoint) throw new KeyBrokerRefusal(`${name}'s sign-in names no address of its provider's: sign in again.`)
+    return { credential: { kind: 'bearer', load: () => source.token(), rejected: token => source.invalidate(token) }, endpoint }
   }
 
   const revokeSession = (sessionId: string) => {
@@ -276,12 +280,18 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
       } else if (signIn) {
         // The provider's API alone: a subscription's access token goes nowhere else, whatever address the agent was given
         const name = connection.name || connection.slug
-        const endpoint = SIGN_IN_ENDPOINTS[signIn]
-        if (req.baseUrl && endpointOf(req.baseUrl) !== endpoint) {
-          throw new KeyBrokerRefusal(`${name} sends its sign-in to ${endpoint} only, not to the address the connection names.`)
+        const refuseOther = (endpoint: string) => {
+          if (req.baseUrl && endpointOf(req.baseUrl) !== endpoint) {
+            throw new KeyBrokerRefusal(`${name} sends its sign-in to ${endpoint} only, not to the address the connection names.`)
+          }
         }
-        credential = await signInCredential(slug, name, signIn)
-        urls = [endpoint]
+        // A fixed endpoint is checked before the provider is asked; a Copilot sign-in's comes with its token
+        const fixed = signIn === 'copilot' ? null : signInEndpoint(signIn, null)
+        if (fixed) refuseOther(fixed)
+        const granted = await signInGrant(slug, name, signIn)
+        if (!fixed) refuseOther(granted.endpoint)
+        credential = granted.credential
+        urls = [granted.endpoint]
       } else if (connection.piAuthProvider === BEDROCK && req.backend === 'pi') {
         // Its runtime endpoint alone (the region's, or its VPC endpoint), in the region its access keys are for
         let keyRegion: string | undefined
