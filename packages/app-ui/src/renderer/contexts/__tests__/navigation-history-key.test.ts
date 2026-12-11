@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute } from '../navigation-history'
+import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute, shouldRestoreUrlPanels } from '../navigation-history'
 
 describe('buildSemanticHistoryKey', () => {
   it('changes when focused panel index changes even if routes are identical', () => {
@@ -73,6 +73,15 @@ describe('shouldOpenDefaultRoute (#287)', () => {
   })
   it('a route in the URL is restored instead', () => {
     expect(shouldOpenDefaultRoute({ hasUrlRoute: true, navigatedBeforeRestore: false })).toBe(false)
+  })
+})
+
+describe('shouldRestoreUrlPanels', () => {
+  it('a start where nobody went anywhere yet reopens the panels of the URL', () => {
+    expect(shouldRestoreUrlPanels({ navigatedBeforeRestore: false })).toBe(true)
+  })
+  it('a place the person opened while the sessions were loading is kept, not replaced by the URL\'s', () => {
+    expect(shouldRestoreUrlPanels({ navigatedBeforeRestore: true })).toBe(false)
   })
 })
 

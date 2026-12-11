@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
+import { tooLongTasks } from './support/artifacts'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
@@ -267,7 +268,7 @@ test('ART-43: 5,000 rows × 20 columns scroll without long tasks over 50 ms', as
     return { seen, bottom: scroller.scrollHeight }
   })
   expect(longTasks.bottom).toBeGreaterThan(5000 * 26)
-  expect(longTasks.seen).toEqual([])
+  expect(tooLongTasks(longTasks.seen), `long tasks while scrolling: ${longTasks.seen.join(', ')} ms`).toEqual([])
   // The last row draws after a jump to the end
   await window.evaluate(() => {
     const scroller = document.querySelector('[data-sheet-grid] [role="grid"]')?.parentElement as HTMLElement
