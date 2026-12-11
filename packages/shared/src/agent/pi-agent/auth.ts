@@ -206,7 +206,7 @@ export async function buildProviderEnv(
  */
 export async function refreshAndPushTokens(this: PiAgent): Promise<void> {
   if (this.config.authType !== 'oauth') return;
-  // RUN-20: the cloud's key proxy refuses sign-ins, so no token ever goes to a subprocess there
+  // RUN-20/RUN-23: in the cloud the runner refreshes a sign-in for its key proxy, and no token goes to a subprocess
   if (getAgentKeyBroker()) return;
 
   const slug = this.config.connectionSlug || 'pi';

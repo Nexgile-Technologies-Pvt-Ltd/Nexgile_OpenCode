@@ -43,6 +43,12 @@
  *   its non-essential traffic off; no access or refresh token is in its environment or core dump. Every access token
  *   then stops working: the next turn still answers (the proxy refreshes and sends the request again). Then the
  *   sign-in is revoked: the next turn fails once with the reason, and a new session asks to sign in again.
+ * - A ChatGPT sign-in (turned on the same way): the person signs in through the cloud as the web app does (the sign-in
+ *   page's address, the address it ended on pasted back, the connection's setup and test), against a stand-in for
+ *   OpenAI's sign-in and ChatGPT's Codex backend (`helpers/fake-chatgpt-signin.ts`). Pi's ChatGPT client holds a key
+ *   that names the account with the grant's token as its last part, and sends over HTTP to the proxy; no access, id or
+ *   refresh token is in its environment or core dump. Then the same 401 and revoke turns; a new session is refused at
+ *   start with the reason.
  * After each, with DEEPSEEK_API_KEY set, a DeepSeek session (deepseek-chat) on the same runner answers through the
  * key swap, and the key is in no process of the runner's tree nor its output.
  *
@@ -58,7 +64,8 @@ import { startFakeLlmServer, lastUserText, type FakeLlmServer } from '../../../e
 import { resolveCatalogProviderSetup } from '@nexgile/server-core/domain'
 import { processTree } from '../key-proxy/proxy.ts'
 import { lastBedrockUserText, startFakeBedrock } from './helpers/fake-bedrock.ts'
-import { CLAUDE_SIGN_IN_REFUSED } from '../key-proxy/sign-ins.ts'
+import { CHATGPT_SIGN_IN_REFUSED, CLAUDE_SIGN_IN_REFUSED } from '../key-proxy/sign-ins.ts'
+import { startFakeChatGptSignIn } from './helpers/fake-chatgpt-signin.ts'
 import { startFakeClaudeSignIn } from './helpers/fake-claude-signin.ts'
 import { startFakeEntra } from './helpers/fake-entra.ts'
 import { startFakeQwen } from './helpers/fake-qwen.ts'
@@ -867,6 +874,130 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       await anthropic.close()
     }
   }, 420_000)
+
+  it('a ChatGPT sign-in: kept and refreshed by the runner; Pi holds a key naming the account and a token; a 401 is refreshed and sent again; a revoked sign-in fails the turn with the reason', async () => {
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    const chatgpt = await startFakeChatGptSignIn({
+      reply: 'RUN23_CHATGPT_REPLY through the proxy',
+      hold: request => (request.tools && request.text.includes('RUN23_HOLD') ? held : undefined),
+    })
+    const port = new URL(chatgpt.url).host
+    const runner = await spawnRunner({
+      mode: 'dev',
+      env: { NEXGILE_KEY_PROXY: '1', NEXGILE_TEST_ENABLED_SIGNINS: 'chatgpt', NEXGILE_TEST_PROVIDER_STANDINS: `chatgpt.com=${port},auth.openai.com=${port}` },
+    })
+    made.push(runner.dirs.root)
+    // Each token as a whole, and each JWT's signature alone (the part no other token shares)
+    const tokenNeedles = () => chatgpt.issued.flatMap((token, i) => {
+      const kind = token.startsWith('rt_') ? 'refresh' : i % 3 === 1 ? 'id' : 'access'
+      const parts = token.startsWith('rt_') ? [token] : [token, token.split('.')[2]!]
+      return parts.flatMap((value, j) => keyForms(value).map(f => ({ ...f, form: `${kind} token ${value.slice(-6)}${j ? ' (signature)' : ''} ${f.form}` })))
+    })
+    type Message = { role: string; content: string; errorCode?: string; errorCanRetry?: boolean }
+    let conn: RpcConn | null = null
+    try {
+      await runner.waitReady(30_000)
+      conn = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+      await conn.invoke('window:switchWorkspace', wsId)
+      // Signed in as the web app does it: the sign-in page's address, the address it ended on pasted back, the
+      // connection's setup and its test
+      const start = await conn.invoke<{ authUrl?: string; flowId?: string; success?: boolean; error?: string }>('chatgpt:startOAuth', 'chatgpt-plus')
+      expect(start.flowId).toBeString()
+      expect(new URL(start.authUrl!).origin).toBe('https://auth.openai.com')
+      expect(await conn.invoke<unknown>('chatgpt:completeOAuthFromUrl', start.flowId, chatgpt.callback(start.authUrl!))).toEqual({ success: true })
+      expect(await conn.invoke<unknown>('settings:setupLlmConnection', { slug: 'chatgpt-plus' })).toEqual({ success: true })
+      expect(await conn.invoke<unknown>('LLM_Connection:test', 'chatgpt-plus')).toMatchObject({ success: true })
+      expect(chatgpt.tokenRequests).toEqual([{ grant: 'authorization_code', granted: true }])
+
+      const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'chatgpt-plus', workingDirectory: 'none' })
+      let from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'RUN23_HOLD please')
+      const asked = () => chatgpt.requests.find(r => r.tools && r.text.includes('RUN23_HOLD'))
+      await until('ChatGPT asked', () => !!asked() || chatgpt.requests.some(r => r.auth !== 'token') || sessionEvents(conn!, from, session.id).some(e => e.type === 'error' || e.type === 'complete'), Boolean, 60_000)
+      console.log(`key-proxy chatgpt: ${chatgpt.requests.length} request(s) to ChatGPT: ${JSON.stringify(chatgpt.requests.map(r => ({ path: r.path, auth: r.auth, account: r.account, zstd: r.zstd, tools: r.tools })))}`)
+      // Over HTTP (no WebSocket past the proxy), to the Codex backend, with the sign-in's access token and its account
+      expect(asked()).toMatchObject({ path: '/backend-api/codex/responses', auth: 'token', account: true })
+      expect(chatgpt.requests.filter(r => r.auth !== 'token' || !r.account)).toEqual([])
+      const piPid = (await until('the Pi subprocess', () => piProcess(runner.proc.pid), pid => pid !== null, 10_000))!
+      // The sign-in was good: no refresh
+      expect(chatgpt.tokenRequests).toHaveLength(1)
+      const environ = environOf(piPid)
+      expect(environ).toContain('\0NEXGILE_KEY_PROXY_HOSTS=chatgpt.com\0')
+      const needles = tokenNeedles()
+      expect(needles.filter(n => Buffer.from(environ).includes(n.bytes)).map(n => n.form)).toEqual([])
+      const dump = await scanCoreDump(piPid, needles)
+      console.log(`key-proxy chatgpt: Pi pid ${piPid}, core dump ${(dump.bytes / 1e6).toFixed(0)} MB, forms found ${dump.found.length} of ${needles.length} (${chatgpt.issued.length} tokens), ${dump.tokens.length} grant token(s)`)
+      expect(dump.bytes).toBeGreaterThan(1_000_000)
+      expect(dump.found).toEqual([])
+      expect(dump.tokens.length).toBeGreaterThanOrEqual(1)
+
+      release()
+      await until('the ChatGPT turn complete', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 45_000)
+      let { messages } = await conn.invoke<{ messages: Message[] }>('sessions:getMessages', session.id)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(messages.some(m => m.role === 'assistant' && m.content.includes('RUN23_CHATGPT_REPLY'))).toBe(true)
+
+      // Every access token stops working (run out or revoked early): the next turn still answers, the proxy refreshing
+      // the sign-in and sending the request again
+      chatgpt.expireAccess()
+      let tokenRequests = chatgpt.tokenRequests.length
+      let requests = chatgpt.requests.length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'A second turn')
+      await until('the turn after the tokens stopped working ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
+      ;({ messages } = await conn.invoke<{ messages: Message[] }>('sessions:getMessages', session.id))
+      const seen = chatgpt.requests.slice(requests).map(r => r.auth)
+      console.log(`key-proxy chatgpt (tokens stopped working): ${JSON.stringify(seen)}, token requests ${chatgpt.tokenRequests.length - tokenRequests}`)
+      expect(messages.filter(m => m.role === 'error')).toEqual([])
+      expect(messages.at(-1)).toMatchObject({ role: 'assistant' })
+      expect(seen[0]).toBe('dead')
+      expect(seen.filter(auth => auth === 'token').length).toBeGreaterThanOrEqual(seen.filter(auth => auth === 'dead').length)
+      expect(seen.filter(auth => auth === 'none')).toEqual([])
+      expect(chatgpt.tokenRequests.slice(tokenRequests)).toEqual([{ grant: 'refresh_token', granted: true }])
+
+      // The sign-in is revoked: the next turn fails once with the reason, without asking again and again
+      chatgpt.revoke()
+      tokenRequests = chatgpt.tokenRequests.length
+      requests = chatgpt.requests.length
+      const refusedBefore = runnerEvents(runner.output(), 'key_proxy.refused').length
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', session.id, 'A third turn')
+      await until('the turn after the sign-in was revoked ends', () => sessionEvents(conn!, from, session.id), list => list.some(e => e.type === 'complete'), 60_000)
+      // Pi's ChatGPT client sends a refused request up to twice more (its provider retries, which it applies to any
+      // error), each answered from memory (OpenAI is asked once, below); a turn makes up to three model calls (the
+      // turn, the reaction, the next message's suggestion)
+      const refusals = (await settled(() => runnerEvents(runner.output(), 'key_proxy.refused').length)) - refusedBefore
+      ;({ messages } = await conn.invoke<{ messages: Message[] }>('sessions:getMessages', session.id))
+      const failed = messages.at(-1)!
+      console.log(`key-proxy chatgpt (revoked): ${JSON.stringify({ role: failed.role, content: failed.content, errorCode: failed.errorCode, errorCanRetry: failed.errorCanRetry })}, token requests after ${chatgpt.tokenRequests.length - tokenRequests}, ChatGPT requests ${chatgpt.requests.length - requests}, refusals ${refusals}`)
+      expect(failed).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(failed.content).toContain(CHATGPT_SIGN_IN_REFUSED)
+      expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'typed_error')).toHaveLength(1)
+      expect(sessionEvents(conn, from, session.id).filter(e => e.type === 'retry')).toEqual([])
+      expect(refusals).toBeGreaterThan(0)
+      expect(refusals).toBeLessThanOrEqual(9)
+      // A new session is refused when it starts, with the same reason (the sign-in stays saved, to be signed in again
+      // over), without asking OpenAI again
+      const next = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'chatgpt-plus', workingDirectory: 'none' })
+      from = conn.events.length
+      await conn.invoke('sessions:sendMessage', next.id, 'A new session')
+      const nextMessages = await until('the new session\'s error', async () => (await conn!.invoke<{ messages: Message[] }>('sessions:getMessages', next.id)).messages, list => list.at(-1)?.role === 'error', 60_000)
+      const started = nextMessages.at(-1)!
+      console.log(`key-proxy chatgpt (revoked, new session): ${JSON.stringify({ role: started.role, content: started.content, errorCode: started.errorCode })}`)
+      expect(started).toMatchObject({ role: 'error', errorCode: 'invalid_credentials', errorCanRetry: false })
+      expect(started.content).toContain(CHATGPT_SIGN_IN_REFUSED)
+      expect(chatgpt.tokenRequests.length - tokenRequests).toBe(1)
+      expect(tokenNeedles().filter(n => Buffer.from(runner.output()).includes(n.bytes)).map(n => n.form)).toEqual([])
+      await deepSeekTurn(conn, wsId, runner)
+    } finally {
+      release()
+      await conn?.close()
+      if (runner.proc.exitCode === null) await runner.stop('SIGTERM', 20_000).catch(() => runner.stop('SIGKILL'))
+      await chatgpt.close()
+    }
+  }, 300_000)
 
   /**
    * Puts a connection into the runner's config before it starts, with the engine workspace (as `dev-workspace.ts`

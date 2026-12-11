@@ -55,11 +55,12 @@ export interface RunnerKeyBrokerOptions {
   standIns?: StandIns
   /**
    * Subscription sign-ins the runner keeps (RUN-23, `sign-ins.ts`): whether the cloud offers each (the sign-in policy),
-   * and a connection's sign-in as a token source. Without it such a connection is refused.
+   * and a connection's sign-in as a token source (null for a sign-in it cannot keep). Without it such a connection is
+   * refused.
    */
   signIns?: {
     offered: (kind: CloudSignInKind) => boolean
-    source: (slug: string, kind: KeptSignInKind) => TokenSource
+    source: (slug: string, kind: KeptSignInKind) => TokenSource | null
   }
 }
 
@@ -97,19 +98,21 @@ export function credentialRefusal(connection: LlmConnection): string | null {
   return null
 }
 
-/** A URL's origin (`https://host`), or null for one that does not parse. */
-function originOf(raw: string): string | null {
-  try {
-    return new URL(raw.trim()).origin
-  } catch {
-    return null
-  }
-}
-
 /** The base path a URL's requests stay under: its path without a trailing slash, `/` for none. */
 function basePath(url: URL): string {
   const path = url.pathname.replace(/\/+$/, '')
   return path || '/'
+}
+
+/** A URL as an endpoint (`https://host` and its base path, no trailing slash), or null for one that does not parse. */
+function endpointOf(raw: string): string | null {
+  try {
+    const url = new URL(raw.trim())
+    const path = basePath(url)
+    return path === '/' ? url.origin : `${url.origin}${path}`
+  } catch {
+    return null
+  }
 }
 
 /** Adds `raw`'s host to `targets` (https, or http for a listed local host); templated URLs (`{location}`) are skipped. */
@@ -214,6 +217,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
     if (!signIns) throw new KeyBrokerRefusal(`${name} uses a sign-in this runner cannot keep.`)
     if (!signIns.offered(SIGN_IN_POLICY_KIND[kind])) throw new KeyBrokerRefusal(SIGNIN_NOT_OFFERED_MESSAGE)
     const source = signIns.source(slug, kind)
+    if (!source) throw new KeyBrokerRefusal(`${name} uses a sign-in this runner cannot keep.`)
     try {
       await source.token()
     } catch (error) {
@@ -273,7 +277,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
         // The provider's API alone: a subscription's access token goes nowhere else, whatever address the agent was given
         const name = connection.name || connection.slug
         const endpoint = SIGN_IN_ENDPOINTS[signIn]
-        if (req.baseUrl && originOf(req.baseUrl) !== endpoint) {
+        if (req.baseUrl && endpointOf(req.baseUrl) !== endpoint) {
           throw new KeyBrokerRefusal(`${name} sends its sign-in to ${endpoint} only, not to the address the connection names.`)
         }
         credential = await signInCredential(slug, name, signIn)

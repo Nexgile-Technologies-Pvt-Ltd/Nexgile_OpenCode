@@ -1,6 +1,7 @@
 import type { ProviderConfig as ProviderConfigInput } from '@earendil-works/pi-coding-agent';
 import { mistralConversationsApi } from '@earendil-works/pi-ai/api/mistral-conversations.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
+import { openAICodexResponsesApi } from '@earendil-works/pi-ai/api/openai-codex-responses.lazy';
 import type { SimpleStreamOptions } from '@earendil-works/pi-ai';
 import { CLOUDFLARE_AI_GATEWAY_PROVIDER, parseCloudflareGatewayUrl } from '../../shared/src/config/cloudflare-gateway.ts';
 import { isCodestralModel, type ProviderOptions } from '../../shared/src/config/provider-options.ts';
@@ -77,14 +78,29 @@ export interface ProviderEndpointOverride {
  * - Anthropic's custom base URL and Authorization header (PRV-02): all its models are
  *   called at that base URL, with the key as `Authorization: Bearer` instead of x-api-key.
  * - Vertex AI's project location as the base URL (RUN-23, the cloud): all Gemini models are called under it.
+ * - ChatGPT over the cloud's key proxy (RUN-23, `keyProxied`): every request over HTTP (SSE). Pi's ChatGPT client tries
+ *   a WebSocket first, which the network interceptor cannot send through the proxy: it would go to chatgpt.com
+ *   directly, with the proxy's token, and fail before falling back.
  * Custom endpoints have their own provider and get none.
  */
 export function providerEndpointOverrides(
   provider: string | undefined,
   baseUrl: string | undefined,
   options: ProviderOptions | undefined,
+  { keyProxied = false }: { keyProxied?: boolean } = {},
 ): ProviderEndpointOverride[] {
   const overrides: ProviderEndpointOverride[] = [];
+  if (provider === 'openai-codex' && keyProxied) {
+    const streams = openAICodexResponsesApi();
+    overrides.push({
+      provider,
+      config: {
+        api: 'openai-codex-responses',
+        streamSimple: (model, context, streamOptions) => streams.streamSimple(model, context, { ...streamOptions, transport: 'sse' }),
+      },
+      description: 'ChatGPT over HTTP (SSE) through the key proxy',
+    });
+  }
   const regional = providerBaseUrlOverride(provider, baseUrl);
   if (regional) {
     overrides.push({ provider: regional.provider, config: { baseUrl: regional.baseUrl }, description: `base URL ${regional.baseUrl}` });

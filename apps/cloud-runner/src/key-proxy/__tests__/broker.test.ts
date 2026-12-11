@@ -14,17 +14,22 @@
  * of a computer is still refused. Qwen Code: the runner reads the Qwen client's sign-in file, refreshes it when due
  * (writing it back) and the grant is a `bearer` one on the sign-in's endpoint; a token Qwen answers 401 to is refreshed
  * and the request sent again; a revoked sign-in fails the grant with Qwen's reason; any other sign-in file is refused.
+ * Subscription sign-ins (Claude Pro or Max, ChatGPT): a `bearer` grant on the provider's API alone, whose token the
+ * runner keeps and refreshes (when due, or after a 401, the request then sent again); a revoked sign-in fails the
+ * grant with the reason; a sign-in the cloud does not offer, or a runner that keeps none, is refused.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KeyBrokerRefusal, KEY_PROXY_PLACEHOLDER_AWS_SECRET, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
-import { _resetRefreshMutex, getValidClaudeOAuthToken, type ClaudeOAuthConnections } from '@nexgile/shared/auth'
+import { zstdCompressSync } from 'node:zlib'
+import { KeyBrokerRefusal, KEY_PROXY_PLACEHOLDER_AWS_SECRET, keyProxyChatGptKey, withTemporaryConnection } from '@nexgile/shared/agent/key-broker'
+import { _resetRefreshMutex, getValidClaudeOAuthToken, refreshChatGptTokens, type ClaudeOAuthConnections } from '@nexgile/shared/auth'
 import type { LlmConnection } from '@nexgile/shared/config'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from '../../../../electron/e2e/support/fake-anthropic-server.ts'
 import { startFakeLlmServer, type FakeLlmServer } from '../../../../electron/e2e/support/fake-llm-server.ts'
+import { startFakeChatGptSignIn, type FakeChatGptSignIn } from '../../__tests__/helpers/fake-chatgpt-signin.ts'
 import { OAUTH_BETA, startFakeClaudeSignIn, type FakeClaudeSignIn } from '../../__tests__/helpers/fake-claude-signin.ts'
 import { startFakeEntra, type FakeEntra } from '../../__tests__/helpers/fake-entra.ts'
 import { GOOGLE_TOKEN_URI, startFakeGoogle, type FakeGoogle } from '../../__tests__/helpers/fake-google.ts'
@@ -32,7 +37,7 @@ import { startFakeQwen, type FakeQwen } from '../../__tests__/helpers/fake-qwen.
 import { receivedRequest, verifySigV4, type ReceivedRequest } from '../../__tests__/helpers/sigv4-verify.ts'
 import { SIGNIN_NOT_OFFERED_MESSAGE } from '../../providers/signin-policy.ts'
 import { createRunnerKeyBroker, credentialRefusal, grantTargets } from '../broker.ts'
-import { CLAUDE_SIGN_IN_MISSING, CLAUDE_SIGN_IN_REFUSED, createSignInSources } from '../sign-ins.ts'
+import { CHATGPT_SIGN_IN_MISSING, CHATGPT_SIGN_IN_REFUSED, CLAUDE_SIGN_IN_MISSING, CLAUDE_SIGN_IN_REFUSED, createSignInSources, type ChatGptSignIn, type ChatGptSignInStore } from '../sign-ins.ts'
 import { startKeyProxy, type AwsCredentials, type KeyProxy } from '../proxy.ts'
 import { signAwsRequest } from '../sigv4.ts'
 import { NO_STAND_INS, withStandIns } from '../stand-ins.ts'
@@ -186,10 +191,10 @@ describe('the broker over a real proxy', () => {
     expect(proxy.size()).toBe(0)
   })
 
-  it('a keyless endpoint needs no grant; a sign-in or a connection that is gone is refused', async () => {
+  it('a keyless endpoint needs no grant; a sign-in (on a runner that keeps none) or a connection that is gone is refused', async () => {
     const b = broker()
     expect(await b.grant({ sessionId: 'k', connectionSlug: 'keyless', backend: 'pi' })).toBeNull()
-    await expect(b.grant({ sessionId: 'k', connectionSlug: 'signin', backend: 'pi', piProvider: 'openai-codex' })).rejects.toBeInstanceOf(KeyBrokerRefusal)
+    await expect(b.grant({ sessionId: 'k', connectionSlug: 'signin', backend: 'pi', piProvider: 'openai-codex' })).rejects.toThrow('uses a sign-in this runner cannot keep')
     await expect(b.grant({ sessionId: 'k', connectionSlug: 'gone', backend: 'pi' })).rejects.toThrow('does not exist')
     // A Pi provider the runner knows no address for, and no base URL of its own
     connections.nowhere = conn({ slug: 'nowhere', piAuthProvider: 'google-vertex-x' })
@@ -701,7 +706,7 @@ describe('Claude Pro or Max sign-in grants (RUN-23)', () => {
     loadKey: async () => null,
     piBaseUrls: () => [],
     standIns: new Map([['api.anthropic.com', claude.url]]),
-    signIns: { offered: kind => kind === 'claude' && opts.offered !== false, source: opts.sources ?? createSignInSources(store) },
+    signIns: { offered: kind => kind === 'claude' && opts.offered !== false, source: opts.sources ?? createSignInSources({ claude: store }) },
   })
   const messages = (url: string, token: string) => fetch(url, {
     method: 'POST',
@@ -782,7 +787,7 @@ describe('Claude Pro or Max sign-in grants (RUN-23)', () => {
         loadKey: async () => null,
         piBaseUrls: () => [],
         standIns: new Map([['api.anthropic.com', own.url]]),
-        signIns: { offered: () => true, source: createSignInSources(store) },
+        signIns: { offered: () => true, source: createSignInSources({ claude: store }) },
       })
       const grant = (await b.grant({ sessionId: 'c3', connectionSlug: 'cm3', backend: 'claude' }))!
       const url = grant.proxied(`${API}/v1/messages`)!
@@ -818,9 +823,9 @@ describe('Claude Pro or Max sign-in grants (RUN-23)', () => {
     const missing = await broker().grant({ sessionId: 'c6', connectionSlug: 'cm6', backend: 'claude' }).catch((e: unknown) => e)
     expect(missing).toBeInstanceOf(KeyBrokerRefusal)
     expect((missing as Error).message).toBe(CLAUDE_SIGN_IN_MISSING)
-    // Pi's sign-ins wait for their own milestones
-    connections.codex = conn({ slug: 'codex', providerType: 'pi', authType: 'oauth', piAuthProvider: 'openai-codex' })
-    await expect(broker().grant({ sessionId: 'c7', connectionSlug: 'codex', backend: 'pi', piProvider: 'openai-codex' })).rejects.toThrow('oauth sign-in')
+    // GitHub Copilot waits for its own milestone
+    connections.copilot = conn({ slug: 'copilot', providerType: 'pi', authType: 'oauth', piAuthProvider: 'github-copilot' })
+    await expect(broker().grant({ sessionId: 'c7', connectionSlug: 'copilot', backend: 'pi', piProvider: 'github-copilot' })).rejects.toThrow('GitHub Copilot sign-in')
     expect(proxy.size()).toBe(0)
   })
 
@@ -839,6 +844,175 @@ describe('Claude Pro or Max sign-in grants (RUN-23)', () => {
     expect(saved.cm8).toBeDefined()
     globalThis.fetch = withStandIns(realFetch, new Map([['platform.claude.com', claude.url]]))
     expect((await messages(grant.proxied(`${API}/v1/messages`)!, grant.token)).status).toBe(200)
+    grant.revoke()
+  })
+})
+
+describe('ChatGPT sign-in grants (RUN-23)', () => {
+  const BACKEND = 'https://chatgpt.com/backend-api'
+  let proxy: KeyProxy
+  let chatgpt: FakeChatGptSignIn
+  const realFetch = globalThis.fetch
+  const connections: Record<string, LlmConnection> = {}
+  /** The runner's credential store. */
+  const saved: Record<string, ChatGptSignIn> = {}
+  /** The shared refresh, as the runner wires it (it asks auth.openai.com with the global fetch). */
+  const store: ChatGptSignInStore = {
+    saved: async slug => (saved[slug] ? { ...saved[slug] } : null),
+    refresh: refreshToken => refreshChatGptTokens(refreshToken),
+    save: async (slug, signIn) => { saved[slug] = { ...signIn } },
+  }
+  const signedIn = (slug: string, expiresInMs: number, at: FakeChatGptSignIn = chatgpt) => {
+    connections[slug] = conn({ slug, name: 'ChatGPT Plus', providerType: 'pi', authType: 'oauth', piAuthProvider: 'openai-codex' })
+    saved[slug] = at.signIn(expiresInMs)
+    return saved[slug]!
+  }
+  const broker = (opts: { offered?: boolean; sources?: ReturnType<typeof createSignInSources>; at?: FakeChatGptSignIn } = {}) => createRunnerKeyBroker({
+    proxy,
+    connection: slug => connections[slug] ?? null,
+    loadKey: async () => null,
+    piBaseUrls: () => [],
+    standIns: new Map([['chatgpt.com', (opts.at ?? chatgpt).url]]),
+    signIns: { offered: kind => kind === 'chatgpt' && opts.offered !== false, source: opts.sources ?? createSignInSources({ chatgpt: store }) },
+  })
+  /** A Codex request as Pi's ChatGPT client sends it: the stand-in key as bearer, the account, a zstd body. */
+  const responses = (url: string, key: string, account: string) => fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'content-encoding': 'zstd', accept: 'text/event-stream', authorization: `Bearer ${key}`, 'chatgpt-account-id': account, 'OpenAI-Beta': 'responses=experimental', originator: 'pi' },
+    body: new Uint8Array(zstdCompressSync(JSON.stringify({ model: 'gpt-5.3-codex', stream: true, store: false, input: [{ role: 'user', content: [{ type: 'input_text', text: 'hi' }] }] }))),
+  })
+
+  beforeAll(async () => {
+    chatgpt = await startFakeChatGptSignIn({ reply: 'RUN23_CHATGPT_REPLY' })
+    proxy = await startKeyProxy({ peerEnviron: false })
+  })
+  afterAll(async () => {
+    await proxy.stop()
+    await chatgpt.close()
+  })
+  // The shared refresh asks auth.openai.com with the global fetch: the stand-in answers, for each test alone
+  beforeEach(() => {
+    globalThis.fetch = withStandIns(realFetch, new Map([['auth.openai.com', chatgpt.url]]))
+  })
+  afterEach(() => {
+    globalThis.fetch = realFetch
+  })
+
+  it('a grant on ChatGPT\'s backend alone; the agent\'s stand-in key reaches ChatGPT as the sign-in\'s access token, refreshed when due and saved', async () => {
+    const first = signedIn('cg1', 60_000)
+    const asked = chatgpt.tokenRequests.length
+    const grant = (await broker().grant({ sessionId: 'g1', connectionSlug: 'cg1', backend: 'pi', piProvider: 'openai-codex', baseUrl: BACKEND }))!
+    expect(grant.hosts).toEqual(['chatgpt.com'])
+    expect(grant.proxied('https://chatgpt.com/backend-api/codex/responses')).toBe(`${grant.proxyUrl}/chatgpt.com/backend-api/codex/responses`)
+    expect(grant.proxied('https://api.openai.com/v1/responses')).toBeNull()
+    // Due within five minutes: refreshed when the session started; the store holds the new sign-in
+    expect(chatgpt.tokenRequests.slice(asked)).toEqual([{ grant: 'refresh_token', granted: true }])
+    const [access, id, refresh] = chatgpt.issued.slice(-3)
+    expect(saved.cg1).toMatchObject({ accessToken: access, idToken: id, refreshToken: refresh })
+    expect(saved.cg1!.expiresAt).toBeGreaterThan(Date.now() + 3_600_000)
+    expect(first.accessToken).not.toBe(access)
+    // The agent's key names the account (read from the sign-in it was started with) and carries only the grant's token
+    const key = keyProxyChatGptKey(first.accessToken, grant.token)
+    expect(key).not.toContain(first.accessToken.split('.')[2]!)
+    const requests = chatgpt.requests.length
+    const res = await responses(grant.proxied(`${BACKEND}/codex/responses`)!, key, chatgpt.accountId)
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain('RUN23_CHATGPT_REPLY')
+    expect(chatgpt.requests.slice(requests)).toEqual([{ path: '/backend-api/codex/responses', auth: 'token', account: true, zstd: true, text: 'hi', tools: false }])
+    // Nothing else of chatgpt.com: the proxy refuses another path
+    const other = await responses(grant.proxied('https://chatgpt.com/c/new')!, key, chatgpt.accountId)
+    expect(other.status).toBe(403)
+    expect(((await other.json()) as { error: { code: string } }).error.code).toBe('path_not_allowed')
+    expect(chatgpt.requests.length).toBe(requests + 1)
+    grant.revoke()
+  })
+
+  it('a token ChatGPT answers 401 to is refreshed and the same (zstd) request sent again; requests that come together share one refresh', async () => {
+    const first = signedIn('cg2', 3_600_000)
+    const grant = (await broker().grant({ sessionId: 'g2', connectionSlug: 'cg2', backend: 'pi', piProvider: 'openai-codex' }))!
+    const url = grant.proxied(`${BACKEND}/codex/responses`)!
+    const key = keyProxyChatGptKey(first.accessToken, grant.token)
+    expect((await responses(url, key, chatgpt.accountId)).status).toBe(200)
+    chatgpt.expireAccess()
+    let asked = chatgpt.tokenRequests.length
+    let requests = chatgpt.requests.length
+    expect((await responses(url, key, chatgpt.accountId)).status).toBe(200)
+    expect(chatgpt.requests.slice(requests).map(r => [r.auth, r.zstd, r.text])).toEqual([['dead', true, 'hi'], ['token', true, 'hi']])
+    expect(chatgpt.tokenRequests.slice(asked)).toEqual([{ grant: 'refresh_token', granted: true }])
+    chatgpt.expireAccess()
+    asked = chatgpt.tokenRequests.length
+    requests = chatgpt.requests.length
+    const statuses = await Promise.all([1, 2, 3].map(() => responses(url, key, chatgpt.accountId).then(res => res.status)))
+    expect(statuses).toEqual([200, 200, 200])
+    // One refresh: a refresh token used twice would be refused (refresh_token_reused)
+    expect(chatgpt.tokenRequests.slice(asked)).toEqual([{ grant: 'refresh_token', granted: true }])
+    grant.revoke()
+  })
+
+  it('a revoked sign-in fails the session with the reason; mid-session it is named on the next request, and OpenAI asked once', async () => {
+    const own = await startFakeChatGptSignIn({ reply: 'RUN23_CHATGPT_REPLY' })
+    globalThis.fetch = withStandIns(realFetch, new Map([['auth.openai.com', own.url]]))
+    try {
+      const first = signedIn('cg3', 3_600_000, own)
+      // One broker and one set of sign-in sources, as a runner has
+      const b = broker({ at: own })
+      const grant = (await b.grant({ sessionId: 'g3', connectionSlug: 'cg3', backend: 'pi', piProvider: 'openai-codex' }))!
+      const url = grant.proxied(`${BACKEND}/codex/responses`)!
+      const key = keyProxyChatGptKey(first.accessToken, grant.token)
+      expect((await responses(url, key, own.accountId)).status).toBe(200)
+      own.revoke()
+      const asked = own.tokenRequests.length
+      const res = await responses(url, key, own.accountId)
+      expect(res.status).toBe(403)
+      const answer = await res.json() as { error: { code: string; message: string } }
+      expect(answer.error).toMatchObject({ code: 'credential_refused', message: CHATGPT_SIGN_IN_REFUSED })
+      expect(grant.refusal?.()).toBe(CHATGPT_SIGN_IN_REFUSED)
+      // The sign-in stays saved (the person signs in again over it)
+      expect(saved.cg3?.accessToken).toBe(first.accessToken)
+      for (let i = 0; i < 3; i++) expect((await responses(url, key, own.accountId)).status).toBe(403)
+      expect(own.tokenRequests.slice(asked)).toEqual([{ grant: 'refresh_token', granted: false, reason: 'refresh_token_invalidated' }])
+      grant.revoke()
+      // A new session is refused when it starts, with the same reason, without asking OpenAI again
+      await expect(b.grant({ sessionId: 'g4', connectionSlug: 'cg3', backend: 'pi', piProvider: 'openai-codex' })).rejects.toThrow(CHATGPT_SIGN_IN_REFUSED)
+      expect(own.tokenRequests.length).toBe(asked + 1)
+      expect(proxy.size()).toBe(0)
+    } finally {
+      await own.close()
+    }
+  })
+
+  it('refuses a sign-in the cloud does not offer, a runner that cannot keep it, no sign-in saved, and another address', async () => {
+    signedIn('cg5', 3_600_000)
+    const pi = { sessionId: 'g5', connectionSlug: 'cg5', backend: 'pi' as const, piProvider: 'openai-codex' }
+    await expect(broker({ offered: false }).grant(pi)).rejects.toThrow(SIGNIN_NOT_OFFERED_MESSAGE)
+    // A runner that keeps Claude sign-ins only
+    await expect(broker({ sources: createSignInSources({}) }).grant(pi)).rejects.toThrow('uses a sign-in this runner cannot keep')
+    await expect(broker().grant({ ...pi, baseUrl: 'https://gateway.example/backend-api' })).rejects.toThrow('sends its sign-in to https://chatgpt.com/backend-api only')
+    await expect(broker().grant({ ...pi, baseUrl: 'https://chatgpt.com/other-api' })).rejects.toThrow('sends its sign-in to https://chatgpt.com/backend-api only')
+    const slashed = (await broker().grant({ ...pi, baseUrl: `${BACKEND}/` }))!
+    expect(slashed.hosts).toEqual(['chatgpt.com'])
+    slashed.revoke()
+    connections.cg6 = conn({ slug: 'cg6', providerType: 'pi', authType: 'oauth', piAuthProvider: 'openai-codex' })
+    const missing = await broker().grant({ ...pi, sessionId: 'g6', connectionSlug: 'cg6' }).catch((e: unknown) => e)
+    expect(missing).toBeInstanceOf(KeyBrokerRefusal)
+    expect((missing as Error).message).toBe(CHATGPT_SIGN_IN_MISSING)
+    expect(proxy.size()).toBe(0)
+  })
+
+  it('OpenAI not reachable when the session starts still grants: each request asks again', async () => {
+    const first = signedIn('cg8', 60_000)
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url)
+      if (url.host === 'auth.openai.com') throw new TypeError('fetch failed')
+      return realFetch(input, init)
+    }) as typeof fetch
+    const grant = (await broker().grant({ sessionId: 'g8', connectionSlug: 'cg8', backend: 'pi', piProvider: 'openai-codex' }))!
+    const key = keyProxyChatGptKey(first.accessToken, grant.token)
+    // The request fails as one that may pass (502), not as a refusal
+    expect((await responses(grant.proxied(`${BACKEND}/codex/responses`)!, key, chatgpt.accountId)).status).toBe(502)
+    expect(saved.cg8?.accessToken).toBe(first.accessToken)
+    globalThis.fetch = withStandIns(realFetch, new Map([['auth.openai.com', chatgpt.url]]))
+    expect((await responses(grant.proxied(`${BACKEND}/codex/responses`)!, key, chatgpt.accountId)).status).toBe(200)
     grant.revoke()
   })
 })

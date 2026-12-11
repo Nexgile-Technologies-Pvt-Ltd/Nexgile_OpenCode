@@ -1,12 +1,14 @@
 /**
  * RUN-20 (#571): the agent side of the key proxy. How a Pi request URL is rewritten to the proxy, how a Claude
  * connection's variables are given the proxy's address and the token, which credentials are refused, and the last
- * check before the Claude CLI starts.
+ * check before the Claude CLI starts. RUN-23: the key Pi's ChatGPT client gets for a ChatGPT sign-in.
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import {
   assertNoClaudeProviderCredential,
+  chatGptAccountId,
   KeyBrokerRefusal,
+  keyProxyChatGptKey,
   keyProxyUrlFor,
   proxyClaudeConnectionEnv,
   proxyOneOffClaudeEnv,
@@ -266,5 +268,46 @@ describe('withKeyProxy (the Pi subprocess\'s network interceptor)', () => {
     const r = recorder()
     expect(withKeyProxy(r.fn, {})).toBe(r.fn)
     expect(withKeyProxy(r.fn, { NEXGILE_KEY_PROXY_URL: PROXY })).toBe(r.fn)
+  })
+})
+
+describe('the key Pi\'s ChatGPT client gets for a ChatGPT sign-in (RUN-23)', () => {
+  const CLAIM = 'https://api.openai.com/auth'
+  const jwt = (payload: unknown, encoding: 'base64' | 'base64url' = 'base64url') =>
+    `${Buffer.from('{"alg":"RS256","typ":"JWT"}').toString(encoding)}.${Buffer.from(JSON.stringify(payload)).toString(encoding)}.${'s'.repeat(86)}`
+  /** As Pi's ChatGPT client reads the account from its key (`extractAccountId`). */
+  const piAccountOf = (key: string) => {
+    const parts = key.split('.')
+    if (parts.length !== 3) throw new Error('Invalid token')
+    return (JSON.parse(atob(parts[1]!)) as Record<string, { chatgpt_account_id?: string }>)[CLAIM]?.chatgpt_account_id
+  }
+
+  it('reads the account from an access token, in either base64 alphabet; none from anything else', () => {
+    const payload = { [CLAIM]: { chatgpt_account_id: 'acct-run23-test', chatgpt_plan_type: 'plus' }, exp: 2_000_000_000, jti: '>>??~~' }
+    expect(chatGptAccountId(jwt(payload))).toBe('acct-run23-test')
+    expect(chatGptAccountId(jwt(payload, 'base64'))).toBe('acct-run23-test')
+    expect(chatGptAccountId('sk-not-a-jwt')).toBeNull()
+    expect(chatGptAccountId('a.b')).toBeNull()
+    expect(chatGptAccountId(`x.${Buffer.from('not json').toString('base64url')}.y`)).toBeNull()
+    expect(chatGptAccountId(jwt({ sub: 'user-1' }))).toBeNull()
+    expect(chatGptAccountId(jwt({ [CLAIM]: { chatgpt_account_id: '' } }))).toBeNull()
+    expect(chatGptAccountId(jwt({ [CLAIM]: { chatgpt_account_id: 42 } }))).toBeNull()
+  })
+
+  it('names the account and carries the grant\'s token as its last part; nothing else of the access token', () => {
+    const access = jwt({ [CLAIM]: { chatgpt_account_id: 'acct-run23-test', chatgpt_user_id: 'user-secretish' }, email: 'run23@example.test', exp: 2_000_000_000 })
+    const key = keyProxyChatGptKey(access, TOKEN)
+    const [header, payload, last] = key.split('.')
+    expect(last).toBe(TOKEN)
+    expect(piAccountOf(key)).toBe('acct-run23-test')
+    expect(JSON.parse(atob(header!))).toEqual({ alg: 'none', typ: 'JWT' })
+    expect(JSON.parse(atob(payload!))).toEqual({ [CLAIM]: { chatgpt_account_id: 'acct-run23-test' } })
+    expect(key).not.toContain(access.split('.')[2]!)
+    expect(key).not.toContain('=')
+  })
+
+  it('a sign-in that names no account is refused with what to do', () => {
+    expect(() => keyProxyChatGptKey('opaque-token', TOKEN)).toThrow(KeyBrokerRefusal)
+    expect(() => keyProxyChatGptKey(jwt({ sub: 'user-1' }), TOKEN)).toThrow('names no ChatGPT account: sign in to ChatGPT again.')
   })
 })

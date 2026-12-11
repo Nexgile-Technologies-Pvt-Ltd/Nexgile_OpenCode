@@ -31,7 +31,7 @@ import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
 import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
-import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, type AgentKeyGrant } from '../key-broker.ts'
+import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, keyProxyChatGptKey, type AgentKeyGrant } from '../key-broker.ts'
 import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
 import { VERTEX_DEFAULT_REGION, vertexEndpoint } from '../../config/provider-catalog.ts'
 import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
@@ -200,6 +200,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   // token as access key id with a placeholder secret; the proxy signs each request again with the real keys.
   // Gemini on Vertex AI: the token is sent as the client's API key to the project's location (its base URL), and the
   // proxy sends the access token the runner mints from the service account key instead.
+  // A ChatGPT sign-in: the client reads the account from its key, so the key is a stand-in JWT naming the account with
+  // the token as its last part (`keyProxyChatGptKey`); the runner refreshes the sign-in and the proxy sends it.
   const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
   const connectionOptions: ProviderOptions | undefined = connection?.providerOptions;
   const vertex = runtime.piAuthProvider === 'google-vertex' && connection?.vertex ? vertexEndpoint(connection.vertex.projectId, connection.vertex.region || VERTEX_DEFAULT_REGION) : null;
@@ -207,6 +209,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     ? bedrockRuntimeEndpoint(connectionOptions?.bedrock, piAuth?.credential.type === 'iam' ? piAuth.credential.region : undefined)
     : null;
   let keyGrant: AgentKeyGrant | null;
+  let keyedByGrant = false;
   let providerOptions = connectionOptions;
   let initBaseUrl = runtime.baseUrl;
   try {
@@ -233,12 +236,21 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
       initBaseUrl = vertex.locationBase;
       piAuth = { provider: runtime.piAuthProvider, credential: { type: 'api_key', key: keyGrant.token } };
     }
+    if (keyGrant && runtime.piAuthProvider === 'openai-codex' && piAuth?.credential.type === 'api_key') {
+      try {
+        piAuth = { ...piAuth, credential: { type: 'api_key', key: keyProxyChatGptKey(piAuth.credential.key, keyGrant.token) } };
+      } catch (error) {
+        keyGrant.revoke();
+        throw error;
+      }
+      keyedByGrant = true;
+    }
   } catch (error) {
     this.subprocessReadyReject?.(error instanceof Error ? error : new Error(String(error)));
     throw error;
   }
   if (keyGrant) {
-    if (piAuth?.credential.type === 'api_key') piAuth = { ...piAuth, credential: { type: 'api_key', key: keyGrant.token } };
+    if (piAuth?.credential.type === 'api_key' && !keyedByGrant) piAuth = { ...piAuth, credential: { type: 'api_key', key: keyGrant.token } };
     if (piAuth?.credential.type === 'iam') {
       const { region } = piAuth.credential;
       piAuth = { ...piAuth, credential: { type: 'iam', accessKeyId: keyGrant.token, secretAccessKey: KEY_PROXY_PLACEHOLDER_AWS_SECRET, ...(region ? { region } : {}) } };
@@ -267,10 +279,15 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   }
 
   this.subprocess = child;
+  this.keyGrant = keyGrant;
   // The token dies with the process
   if (keyGrant) {
-    child.once('exit', () => keyGrant.revoke());
-    child.once('error', () => keyGrant.revoke());
+    const end = () => {
+      keyGrant.revoke();
+      if (this.keyGrant === keyGrant) this.keyGrant = null;
+    };
+    child.once('exit', end);
+    child.once('error', end);
   }
 
   // Set up readline for JSONL parsing from stdout

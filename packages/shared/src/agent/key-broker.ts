@@ -20,6 +20,9 @@
  *   sends the access token the runner gets for the principal.
  * - A Claude Pro or Max sign-in (RUN-23): `CLAUDE_CODE_OAUTH_TOKEN` is the token and `ANTHROPIC_BASE_URL` the proxy's
  *   address for Anthropic's API; the runner refreshes the sign-in and the proxy sends its current access token.
+ * - A ChatGPT sign-in on Pi (RUN-23): Pi's ChatGPT client reads the account from its access token (a JWT), so its key is
+ *   a stand-in JWT that names the account and whose last part is the token (`keyProxyChatGptKey`); the runner refreshes
+ *   the sign-in and the proxy sends its current access token.
  */
 
 import type { LlmConnection } from '../config/llm-connections.ts'
@@ -85,6 +88,36 @@ export const KEY_PROXY_HOSTS_ENV = 'NEXGILE_KEY_PROXY_HOSTS'
 export const KEY_PROXY_PLACEHOLDER_AWS_SECRET = 'nexgile-key-proxy-placeholder'
 /** Every token starts with this (so a check can tell a token from a key). */
 export const KEY_PROXY_TOKEN_PREFIX = 'nxkp_'
+
+/** Where a ChatGPT access token (a JWT) names its account (Pi's and Codex's `JWT_CLAIM_PATH`). */
+const CHATGPT_AUTH_CLAIM = 'https://api.openai.com/auth'
+
+/** The ChatGPT account a sign-in's access token is for, or null when it names none (not a JWT, no claim). */
+export function chatGptAccountId(accessToken: string): string | null {
+  const parts = accessToken.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8')) as Record<string, unknown> | null
+    const auth = payload?.[CHATGPT_AUTH_CLAIM] as { chatgpt_account_id?: unknown } | undefined
+    return typeof auth?.chatgpt_account_id === 'string' && auth.chatgpt_account_id ? auth.chatgpt_account_id : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * RUN-23: the key Pi's ChatGPT client gets in the cloud. The client reads the account from its key, a JWT, and sends
+ * it as `chatgpt-account-id` with the key as `Authorization: Bearer`: this one names the sign-in's account and its last
+ * part is the grant's token, which the key proxy reads there and replaces with the sign-in's current access token. It
+ * is not signed and holds nothing else (no expiry, no user, no scope); the parts are base64 without padding, which the
+ * client's `atob` reads. Throws `KeyBrokerRefusal` when the sign-in names no account.
+ */
+export function keyProxyChatGptKey(accessToken: string, grantToken: string): string {
+  const accountId = chatGptAccountId(accessToken)
+  if (!accountId) throw new KeyBrokerRefusal('The connection\'s ChatGPT sign-in names no ChatGPT account: sign in to ChatGPT again.')
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64').replace(/=+$/, '')
+  return `${part({ alg: 'none', typ: 'JWT' })}.${part({ [CHATGPT_AUTH_CLAIM]: { chatgpt_account_id: accountId } })}.${grantToken}`
+}
 
 let broker: AgentKeyBroker | null = null
 

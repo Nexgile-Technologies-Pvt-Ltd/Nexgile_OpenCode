@@ -5,7 +5,9 @@
  * answer back unbuffered.
  *
  * A request: `<method> http://127.0.0.1:<port>/k/<route>/<host>/<path>?<query>`, the token where the provider's client
- * puts its key (`Authorization: Bearer`, `x-api-key`, `api-key`, `x-goog-api-key` or the `key` query parameter).
+ * puts its key (`Authorization: Bearer`, `x-api-key`, `api-key`, `x-goog-api-key` or the `key` query parameter). A
+ * bearer may also be a stand-in JWT whose last part is the token (RUN-23: Pi's ChatGPT client reads its account from
+ * its key, `keyProxyChatGptKey`).
  * - `route` names one grant (a session's connection); unknown: 404 `unknown_route`.
  * - `host` must be one of the grant's (the connection's provider, `broker.ts`), and the path under one of that host's
  *   prefixes (the provider's base path); else 403 `host_not_allowed` or `path_not_allowed`.
@@ -31,7 +33,8 @@
  * request with its reason in place of the provider's 401 (a key revoked mid-session); a new token is sent with the same
  * request once more (the request was buffered), so a token revoked or run out early costs the agent nothing; a second
  * 401 goes back as it came. The grant keeps the last refusal's reason (`refusal()`) until
- * a credential loads again: the Claude CLI wraps the reason in its own advice, so the Claude backend reads it there.
+ * a credential loads again: the Claude CLI wraps the reason in its own advice and Pi's ChatGPT client keeps only the
+ * message, so their backends read it there.
  *
  * Nothing of a request is logged but its outcome (`onOutcome`): never the token, the key, a header, the path or a body.
  */
@@ -152,6 +155,9 @@ export interface KeyProxy {
 
 const digestOf = (token: string): Buffer => createHash('sha256').update(token).digest()
 
+/** A stand-in JWT (two base64 parts, then a token) as a bearer: the token is its last part. */
+const STAND_IN_JWT = /^[A-Za-z0-9+/_-]+\.[A-Za-z0-9+/_-]+\.(nxkp_[A-Za-z0-9_-]{43})$/
+
 /**
  * Where the token is in a request: the header's name (or `query:key`, or `sigv4` for an AWS signature whose access
  * key id it is) and the token.
@@ -165,8 +171,10 @@ function findToken(req: Request, url: URL): { carrier: string; token: string } |
       if (keyId) return { carrier: 'sigv4', token: keyId }
       continue
     }
-    const token = name === 'authorization' ? value.replace(/^Bearer\s+/i, '') : value
-    if (token) return { carrier: name, token: token.trim() }
+    let token = (name === 'authorization' ? value.replace(/^Bearer\s+/i, '') : value).trim()
+    // RUN-23: Pi's ChatGPT client sends a JWT whose last part is the token (`keyProxyChatGptKey`)
+    if (name === 'authorization') token = STAND_IN_JWT.exec(token)?.[1] ?? token
+    if (token) return { carrier: name, token }
   }
   const key = url.searchParams.get('key')
   return key ? { carrier: 'query:key', token: key } : null

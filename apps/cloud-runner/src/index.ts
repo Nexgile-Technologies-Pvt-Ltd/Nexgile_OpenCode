@@ -613,7 +613,7 @@ registerReadinessCheck('credentials', () => credentials.ready())
 // NEXGILE_KEY_PROXY=1 in development.
 let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null
 if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
-  const [{ startRunnerKeyProxy }, { getPiProviderBaseUrls }, { createSignInSources }, { getValidClaudeOAuthToken }] = await Promise.all([
+  const [{ startRunnerKeyProxy }, { getPiProviderBaseUrls }, { createSignInSources }, { getValidClaudeOAuthToken, refreshChatGptTokens }] = await Promise.all([
     import('./key-proxy/start.ts'),
     import('@nexgile/shared/config'),
     import('./key-proxy/sign-ins.ts'),
@@ -631,8 +631,23 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
       signIns: {
         offered: kind => enabledSignIns(CLOUD_SIGNIN_POLICY, false).has(kind),
         source: createSignInSources({
-          saved: async slug => (await getCredentialManager().getLlmOAuth(slug))?.accessToken ?? null,
-          current: (slug, refused) => getValidClaudeOAuthToken(slug, undefined, undefined, refused ? { refused } : {}),
+          claude: {
+            saved: async slug => (await getCredentialManager().getLlmOAuth(slug))?.accessToken ?? null,
+            current: (slug, refused) => getValidClaudeOAuthToken(slug, undefined, undefined, refused ? { refused } : {}),
+          },
+          chatgpt: {
+            saved: async slug => {
+              const saved = await getCredentialManager().getLlmOAuth(slug)
+              return saved?.accessToken ? {
+                accessToken: saved.accessToken,
+                ...(saved.idToken ? { idToken: saved.idToken } : {}),
+                ...(saved.refreshToken ? { refreshToken: saved.refreshToken } : {}),
+                ...(saved.expiresAt ? { expiresAt: saved.expiresAt } : {}),
+              } : null
+            },
+            refresh: refreshToken => refreshChatGptTokens(refreshToken),
+            save: (slug, signIn) => getCredentialManager().setLlmOAuth(slug, signIn),
+          },
         }),
       },
       httpHosts: cfg.devEndpointHosts,

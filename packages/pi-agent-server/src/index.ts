@@ -1636,8 +1636,9 @@ function applyProviderBaseUrlOverride(registry: PiModelRegistry): void {
   for (const provider of baseUrlOverrideProviders) registry.unregisterProvider(provider);
   baseUrlOverrideProviders = [];
   if (!initConfig || initConfig.customEndpoint) return;
-  // Regional base URLs, Bedrock VPC endpoint, Codestral base URL (PRV-02)
-  for (const override of providerEndpointOverrides(initConfig.piAuth?.provider, initConfig.baseUrl, initConfig.providerOptions)) {
+  // Regional base URLs, Bedrock VPC endpoint, Codestral base URL (PRV-02); ChatGPT over SSE behind the key proxy (RUN-23)
+  const keyProxied = !!process.env.NEXGILE_KEY_PROXY_URL?.trim();
+  for (const override of providerEndpointOverrides(initConfig.piAuth?.provider, initConfig.baseUrl, initConfig.providerOptions, { keyProxied })) {
     registry.registerProvider(override.provider, override.config);
     baseUrlOverrideProviders.push(override.provider);
     debugLog(`Provider ${override.provider}: ${override.description}`);

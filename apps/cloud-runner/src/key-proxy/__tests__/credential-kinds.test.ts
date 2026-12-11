@@ -10,7 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import { KEY_PROXY_PLACEHOLDER_AWS_SECRET } from '@nexgile/shared/agent/key-broker'
+import { KEY_PROXY_PLACEHOLDER_AWS_SECRET, keyProxyChatGptKey } from '@nexgile/shared/agent/key-broker'
 import { receivedRequest, verifySigV4, type ReceivedRequest, type SigV4Verdict } from '../../__tests__/helpers/sigv4-verify.ts'
 import { CredentialRefused } from '../token-sources.ts'
 import { startKeyProxy, type AwsCredentials, type GrantCredential, type KeyGrant, type KeyProxy, type KeyProxyOutcome } from '../proxy.ts'
@@ -186,6 +186,27 @@ describe('a bearer grant (an access token the runner mints)', () => {
       }
       expect(seen[2]!.req.query.get('alt')).toBe('sse')
       expect(calls).toBe(3)
+    })
+  })
+
+  it('reads the token from the last part of a stand-in JWT bearer (Pi\'s ChatGPT client), and nothing of the JWT goes on', async () => {
+    await withProxy({ kind: 'bearer', load: async () => MINTED }, async ({ grant, outcomes }) => {
+      seen.length = 0
+      const url = `${grant.baseUrl}/${upHost}/backend-api/codex/responses`
+      const standIn = keyProxyChatGptKey(['eyJhbGciOiJSUzI1NiJ9', Buffer.from(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'acct-run23' } })).toString('base64url'), 'sig'].join('.'), grant.token)
+      const res = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${standIn}`, 'chatgpt-account-id': 'acct-run23' }, body: '{}' })
+      expect(res.status).toBe(200)
+      expect(seen[0]!.req.headers.authorization).toBe(`Bearer ${MINTED}`)
+      expect(seen[0]!.req.headers['chatgpt-account-id']).toBe('acct-run23')
+      expect(JSON.stringify(seen[0]!.req)).not.toContain(standIn.split('.')[0]!)
+      // Another token in the last part, a made-up one, or the token anywhere else in a JWT is refused as any wrong token
+      const other = `nxkp_${randomBytes(32).toString('base64url')}`
+      const refused = [`a.b.${other}`, `${grant.token}.b.c`, `a.${grant.token}.c`, `a.b.c.${grant.token}`, `a.b.${grant.token}x`]
+      for (const bearer of refused) {
+        expect((await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${bearer}` }, body: '{}' })).status, bearer).toBe(401)
+      }
+      expect(outcomes.slice(-refused.length).map(o => o.result)).toEqual(refused.map(() => 'bad_token'))
+      expect(seen).toHaveLength(1)
     })
   })
 

@@ -1389,15 +1389,31 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   and a new session shows Session Expired. A sign-in the policy does not offer (`CLOUD_SIGNIN_POLICY`; the test build's
   `NEXGILE_TEST_ENABLED_SIGNINS`) is refused at the grant, whatever the connection holds; the kill switch
   (`cloud.signin`) stops new sign-ins, not this. Every entry of the policy is still off (#580).
+- **A ChatGPT sign-in (RUN-23, mechanism only).** Pi's `openai-codex` connection (the `chatgpt-plus` preset). The sign-in
+  stays in the runner's credential store, where `chatgpt:completeOAuthFromUrl` saves it; the runner uses the saved
+  access token while it has more than 5 minutes left and refreshes it with the desktop's refresh
+  (`refreshChatGptTokens`, one refresh per connection at a time, the new refresh token saved back). The grant is a
+  `bearer` one on `https://chatgpt.com/backend-api` alone (another base URL is refused). Pi's ChatGPT client reads the
+  account from its key, a JWT, so its key is a stand-in JWT that names the account (`chatgpt_account_id`, not a
+  secret) with the token as its last part (`keyProxyChatGptKey`); the proxy reads the token there. The client sends
+  over HTTP (`transport: 'sse'`, set by the Pi server behind the proxy), never its WebSocket, which would bypass the
+  proxy. A token ChatGPT answers 401 to is refreshed and the request sent again. A refused refresh token (OpenAI's
+  401 `refresh_token_reused` or `refresh_token_invalidated`) fails the turn with "OpenAI refused the connection's
+  ChatGPT sign-in: it may have been revoked or run out. Sign in to ChatGPT again." and a new session the same way; the
+  sign-in stays saved for the person to sign in again over it. Pi's ChatGPT client keeps only the message of an error
+  answer, so the Pi backend takes the reason from the grant (`refusal()`), as the Claude backend does; that client
+  also sends a refused request up to twice more (its provider retries), each answered from memory. A refresh token
+  that another refresher of the runner used first (the usage check, `llmConnections:getUsage`) is not a refusal: the
+  tokens it saved are used. Off in the policy like the Claude sign-in.
 - **A credential the provider refuses** (a deleted service account key, an expired secret, a revoked sign-in) fails
   the session with the provider's reason, not a retry loop. The runner mints when the session starts, so a refused
   key stops it then ("Invalid Credentials: Google refused the connection's service account key (invalid_grant: …)").
   In the middle of a session the proxy answers 403 `credential_refused` with the reason as `error.message`, which the
   agent shows the same way (a 403, because the Claude CLI asks again ten times over minutes after a 401). The Claude
-  CLI wraps the reason in its own advice, so the Claude backend takes it from the grant (`refusal()`). A refusal is
-  kept for a minute: retries do not ask the provider again.
+  CLI wraps the reason in its own advice and Pi's ChatGPT client drops the answer's body, so both backends take it
+  from the grant (`refusal()`) while it stands. A refusal is kept for a minute: retries do not ask the provider again.
 - **Refused in the cloud**, because their credential would have to be in the agent:
-  - Pi's sign-ins (`oauth`: ChatGPT), GitHub Copilot;
+  - a GitHub Copilot sign-in;
   - Vertex AI with a key file on a computer or its gcloud sign-in, Microsoft Foundry with the computer's Entra ID
     sign-in;
   - Amazon Bedrock with an AWS profile or the environment's credentials (the runner has none to sign with);
@@ -1431,7 +1447,11 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
     sign-in channels as the web app makes it, against a stand-in for Anthropic's sign-in and API
     (`src/__tests__/helpers/fake-claude-signin.ts`: rotating refresh tokens; the Messages API needs a live access
     token and the OAuth beta): every access token then stops working (the next turn still answers), then the sign-in
-    is revoked (the turn fails once with the reason, a new session shows Session Expired). A test
+    is revoked (the turn fails once with the reason, a new session shows Session Expired). It adds a ChatGPT sign-in
+    made the same way (the sign-in page's address, the address it ended on pasted back), against a stand-in for
+    OpenAI's sign-in and ChatGPT's Codex backend (`src/__tests__/helpers/fake-chatgpt-signin.ts`: PKCE checked,
+    rotating refresh tokens, JWT access tokens naming the account; the backend needs a live access token and its
+    account, and reads zstd bodies): the same 401 and revoke turns, and a new session refused with the reason. A test
     runner (`NEXGILE_ENV=test` only) reaches a provider host at a local stand-in with
     `NEXGILE_TEST_PROVIDER_STANDINS=<host>=127.0.0.1:<port>,…`: the agent and the runner use the real host name, and
     only the proxy's and the token requests' last hop goes to the stand-in.
