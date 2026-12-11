@@ -182,6 +182,8 @@ The key that encrypts saved credentials is kept in your Keychain on macOS and in
 - **Ubuntu 24.04 or later: the app from the `.deb` does not start, and running `nexgile-code` in a terminal shows a sandbox error.** Check that `/etc/apparmor.d/nexgile-code` exists; if it does not, install the `.deb` again. If it does, load it with `sudo apparmor_parser -r /etc/apparmor.d/nexgile-code`.
 - **The AppImage does nothing, or says `dlopen(): error loading libfuse.so.2`.** Install FUSE 2 (see [Linux](#linux)) or run it with `--appimage-extract-and-run`.
 
+**Settings says "This update could not be verified, so it was not installed."** The app checks each update against the release's signed list of checksums before installing it. This one did not match, so the app deleted the download. The next check (at the next launch, or **Check Now**) tries again. If you keep seeing it, download the release from the download page, check it as [Checking a download](#checking-a-download) says, and tell us through [Get help](./get-help.md).
+
 **Updates fail.** Check that `https://code.nexgile.com/releases/versions.json` opens in your browser; a firewall or proxy may block the release server. Then choose **Help > Export Logs** and send the zip (it includes `auto-update.log`) as [Get help](./get-help.md) says.
 
 **Behind a proxy.** Set the proxy in **Settings > App > Network**; the app and its agents use it. Update checks and downloads use your system's proxy settings, so set the proxy there as well.
