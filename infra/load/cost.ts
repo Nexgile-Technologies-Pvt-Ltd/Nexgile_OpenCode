@@ -96,7 +96,7 @@ export function runnersPerHost(sizes: Pick<EnvSizes, 'hostVcpus' | 'hostGib'>, r
 
 const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits
 
-export function costModel(prices: PriceList, sizes: EnvSizes, m: Measured): { figures: CostFigure[]; runnersPerHost: number; apiRequestsPerSecondAt70: number } {
+export function costModel(prices: PriceList, sizes: EnvSizes, m: Measured): { figures: CostFigure[]; runnersPerHost: number; apiRequestsPerSecondAt70: number; apiBound: 'cpu' | 'pool' } {
   const fee = 1 + price(prices, 'autoModeFeeRatio')
   const hostHour = price(prices, 'runnerHostHourUsd') * fee
   const vcpuHour = hostHour / sizes.hostVcpus
@@ -145,19 +145,19 @@ export function costModel(prices: PriceList, sizes: EnvSizes, m: Measured): { fi
       figure: 'Cost per active runner-hour',
       value: Number.isFinite(runnerHour) ? round(runnerHour, 4) : null,
       unit: 'USD an hour',
-      how: `a ${sizes.hostVcpus}-vCPU host with Auto Mode's fee over the ${perHost} small runners it fits at RUN-09's limits, plus the volume's hour; measured use of an active runner: ${round(m.runnerCpuCores, 2)} cores and ${Math.round(m.runnerMemoryMib)} MiB (p95)`,
+      how: `one host of ${sizes.hostVcpus} vCPU with Auto Mode's fee over the ${perHost} small runners it fits at RUN-09's limits, plus the volume's hour; measured use of an active runner: ${round(m.runnerCpuCores, 2)} cores and ${Math.round(m.runnerMemoryMib)} MiB (p95)`,
       target: 'US$0.10 or less',
     },
     {
       figure: 'Cost per 1,000 API requests',
       value: round(per1000, 5),
       unit: 'USD',
-      how: `L1's ${round(cpuPerRequest * 1000, 2)} ms of API CPU a request at ${Math.round(m.apiRequestsPerSecond)} requests a second: ${Math.round(rpsAt70)} requests a second per ${sizes.apiVcpus}-vCPU instance (${rpsAt70 < byCpu ? 'where its database pool ran out in the step-up' : 'at 70 percent CPU'})${dbShare === null ? '; the database share not measured' : `, plus the database's share at its measured CPU`}`,
+      how: `L1's ${round(cpuPerRequest * 1000, 2)} ms of API CPU a request at ${Math.round(m.apiRequestsPerSecond)} requests a second: ${Math.round(rpsAt70)} requests a second per ${sizes.apiVcpus}-vCPU instance (${rpsAt70 < byCpu ? 'the step-up\'s last rate before requests waited for its database pool' : 'at 70 percent CPU'})${dbShare === null ? '; the database share not measured' : `, plus the database's share at its measured CPU`}`,
       target: 'recorded',
     },
     { figure: 'Model cost', value: null, unit: '', how: 'zero while customers bring their own keys (RUN-11)', target: 'n/a' },
   ]
-  return { figures, runnersPerHost: perHost, apiRequestsPerSecondAt70: Math.round(rpsAt70) }
+  return { figures, runnersPerHost: perHost, apiRequestsPerSecondAt70: Math.round(rpsAt70), apiBound: rpsAt70 < byCpu ? 'pool' : 'cpu' }
 }
 
 /** The sizes of an environment from its terraform.tfvars (OPS-02). */
@@ -233,5 +233,5 @@ if (import.meta.main) {
   const measured = measuredFrom(l1, l3, { where, volumeUsedGib: optional(get('--volume-used-gib')), databaseCpuCores: optional(get('--db-cores')), apiMaxRequestsPerSecond: optional(get('--api-max-rps')) })
   const model = costModel(prices, sizes, measured)
   console.log(markdownTable(model.figures, prices, where))
-  console.log(`\n${model.runnersPerHost} small runners per ${sizes.hostVcpus}-vCPU host; ${model.apiRequestsPerSecondAt70} requests a second per API instance at 70 percent CPU (${where}); prices ${prices.cloud} ${prices.region}, read ${prices.retrieved}.`)
+  console.log(`\n${model.runnersPerHost} small runners per ${sizes.hostVcpus}-vCPU host; ${model.apiRequestsPerSecondAt70} requests a second per API instance (${model.apiBound === 'pool' ? 'the last rate before requests waited for its database pool' : 'at 70 percent CPU'}; ${where}); prices ${prices.cloud} ${prices.region}, read ${prices.retrieved}.`)
 }

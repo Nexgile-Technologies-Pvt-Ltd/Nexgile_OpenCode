@@ -58,8 +58,9 @@ group by org_id order by count(*) desc limit 20;
 ## Mitigations
 
 - **Real demand, hosts to spare:** raise `PLATFORM_MAX_RUNNING_RUNNERS` in the environment's settings (OPS-02's
-  `api.max_running_runners`) and deploy. Raise it only as far as the host pool's `max_hosts` runs (the Proposed rule:
-  host vCPUs at the default class), and raise `max_hosts` and the budget in the same change when needed.
+  `api.max_running_runners`) and deploy. Raise it only as far as the host pool's `max_hosts` runs (OPS-08's rule: a
+  host's vCPUs less one, in small runners; 7 on an 8-vCPU host and 15 on a 16-vCPU host, capacity-and-cost.md), and
+  raise `max_hosts` and the budget in the same change when needed.
 - **Real demand, no hosts to spare:** leave the cap. People are told to try again in a minute and scheduled wakes
   wait; that is the cap doing its job. Open a capacity request with the numbers from the dashboard.
 - **One organisation:** if it breaks the terms (mining, a flood of wakes), suspend it as OPS-13's suspension runbook

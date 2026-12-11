@@ -1,0 +1,10 @@
+2026-12-10T20:09:12.080Z load:run L3 (Runners with scripted turns) --env local --scale 0.05 for 120 s against http://localhost:5180 at c2cb367f168f with local changes to apps/platform-api/src/observability/metrics.test.ts, apps/platform-api/src/observability/metrics.ts, infra/load/__tests__/check.test.ts, infra/load/__tests__/run.test.ts, infra/load/check.ts, infra/load/result.ts, infra/load/run.ts, infra/load/scenarios/L1-api.ts, infra/load/scenarios/L2-gateway.ts, infra/load/scenarios/L3-runners.ts, infra/load/scenarios/types.ts, infra/observability/__tests__/dashboards.test.ts, infra/observability/dashboards/build.ts, infra/observability/dashboards/database.json, infra/observability/dashboards/gateway.json, infra/observability/dashboards/runners.json, infra/observability/dashboards/service-overview.json, infra/observability/dashboards/slo-overview.json, infra/observability/dashboards/specs.json
+2026-12-10T20:09:12.085Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T20:09:39.758Z L3: 5 runners, a turn every 30 s each, for 120 s (model scripted-3613a685 -> the load fake model)
+2026-12-10T20:11:57.546Z result: infra/load/results/local/2026-12-10T20-09-12-080Z-L3.json
+2026-12-10T20:11:57.547Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T20-09-12-080Z-L3.json
+2026-12-10T20:11:57.549Z pass                L3 task-start-p95: task start on a warm runner p95 (message sent to the first session event): measured 15 ms, budget <= 5000 ms
+2026-12-10T20:11:57.549Z pass                L3 killed-for-memory: runners killed for memory: measured 0 count, budget == 0 count
+2026-12-10T20:11:57.549Z pass                L3 lost-turns: turns missing from their thread: measured 0 count, budget == 0 count
+2026-12-10T20:11:57.549Z L3 passed (local, scale 0.05, release c2cb367f168f)
+2026-12-10T20:11:57.570Z annotated on OPS-04's dashboards (Grafana annotation 4, tags load, L3, local)

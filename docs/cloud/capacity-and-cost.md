@@ -38,18 +38,22 @@ platform-api refuses to start in staging and production without it; development 
 
 ### The value per environment
 
-The cap should be what the runner hosts can run at the most hosts the pool may scale to. Until OPS-08 measures real
-workspaces, the Proposed values are the hosts' vCPUs at the default resource class (`small`, 1 vCPU and 2 GiB):
+The cap is what the runner hosts run at the most hosts the pool may scale to. On the local stack
+([load tests](#load-tests)), OPS-08 measured `small` runners (1 vCPU, 2 GiB) at 0.14 vCPU and 460 MiB at p95 through
+scripted turns, and at up to 1.01 vCPU just after starting. A runner uses its whole vCPU at its busiest, and its
+requests equal its limits (RUN-09). Memory does not bind: 7 runners, each with the sandbox's 256 MiB, take 15.75 of a
+host's 32 GiB. So a host fits its vCPUs less one kept for the node: 7 on an 8-vCPU host and 15 on a 16-vCPU host. That
+holds on hosts with one thread per core; on hosts with two, AWS keeps each sandbox to whole cores and a host fits about
+half as many ([#589](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/589)).
 
-| Environment | Runner hosts (OPS-11, Proposed) | `PLATFORM_MAX_RUNNING_RUNNERS` (Proposed) | Set in |
+| Environment | Runner hosts (OPS-11) | `PLATFORM_MAX_RUNNING_RUNNERS` (OPS-08) | Set in |
 |---|---|---|---|
 | development, test | the developer's Docker | 10 (default) | nothing; lower it in `infra/.env.local` to try the refusal ([local-stack.md](local-stack.md)) |
-| staging | up to 4 × `8-vcpu-32-gb` | 32 | `api.max_running_runners` in `infra/tofu/tests/compose/staging.tfvars`, `envs/staging` with OPS-02 M2 |
-| production | up to 20 × `16-vcpu-64-gb` | 320 | `api.max_running_runners` in `infra/tofu/tests/compose/production.tfvars`, `envs/production` with OPS-02 M2 |
+| staging | up to 4 × `8-vcpu-32-gb` | 28 (7 × 4) | `api.max_running_runners` in `infra/tofu/envs/staging/terraform.tfvars` and `tests/compose/staging.tfvars` |
+| production | up to 20 × `16-vcpu-64-gb` | 300 (15 × 20) | `api.max_running_runners` in `infra/tofu/envs/production/terraform.tfvars` and `tests/compose/production.tfvars` |
 
-OPS-08 replaces these with measured values: the runners one host runs at the p95 CPU and memory of real workspaces,
-times the most hosts the budget (`monthly_budget_usd`, OPS-02's `budgets` module) pays for. A larger or smaller host
-pool changes the cap in the same pull request.
+A larger or smaller host pool changes the cap in the same pull request, and staging's L3 with OPS-11's real hosts
+(#580 A) confirms runners per host.
 
 In production, the launch stage sets the cap below what the hosts can run (the owner's decision on #464; the stage
 limits of [docs/launch/cloud.md](../launch/cloud.md#stages), confirmed on #422): 20 or less in the closed beta, 50% of
@@ -97,36 +101,127 @@ once OPS-02's staging base is applied.
 ## Load tests
 
 OPS-08 (#398) measures what one environment carries, with the scenarios, thresholds and tooling in
-[infra/load/](../../infra/load/README.md) (`bun run load:run`, `bun run load:check`).
+[infra/load/](../../infra/load/README.md) (`bun run load:run`, `bun run load:check`, `bun run load:weekly`,
+`bun run load:cost`). Its findings are filed as #588 to #591 and #593.
 
-**Local runs (M1).** Against `bun run cloud:dev` with container runners, at scale 0.05 (one twentieth of the beta
-load). They check the tooling and the scenarios, not capacity: one machine runs the database, platform-api, the
-runners and the driver at once, so their numbers set no limit and no autoscaling bound.
+**Where they ran.** Every scenario ran on the local stack: `bun run cloud:dev` with container runners and OPS-04's
+local store (`--profile=otel`), at scale 0.05 (one twentieth of the beta load) unless the table says otherwise. The
+machine has 4 vCPUs (Intel Xeon, 2.3 GHz), 15.7 GiB of memory, Docker Engine 29.9.3 and Bun 1.4.4, and it runs the
+database, platform-api, the runners, OPS-04's store and the driver at once. The staging runs at beta scale wait for the
+load people, the load generators and the staging fake model (#580 A). Until then the capacity figures below are these
+local numbers, labelled local and Proposed, and staging replaces them.
 
-| Scenario (local, 0.05) | Run | Result | Measured |
+| Scenario | Load (local) | Result | Measured | File |
+|---|---|---|---|---|
+| L1 API | 10 requests/s for 120 s, 1,200 requests | passed | p95 7.4 ms, p99 9.8 ms, no errors, no 429 | [2026-12-10-L1-local](../../infra/load/results/2026-12-10-L1-local.json) |
+| L2 Gateway | 100 connections to 5 runners, 1 call/s each for 120 s | passed | round trip p95 1.8 ms, the gateway's added latency p95 0.1 ms, no unexpected disconnect | [2026-12-10-L2-local](../../infra/load/results/2026-12-10-L2-local.json) |
+| L3 Runners | 5 runners, a turn every 30 s for 300 s, 50 turns | passed | task start p95 14 ms, no lost turn, none killed for memory; a runner's CPU p95 0.14 vCPU (0.39 at the most), memory p95 460 MiB | [2026-12-10-L3-local](../../infra/load/results/2026-12-10-L3-local.json) |
+| L4 Wake storm | 5 stopped workspaces opened within 3 s; then the cap lowered to admit 2 | passed | wake p50 6.7 s, p95 7.3 s; 2 admitted, 3 refused `capacity_full`, the slowest refusal in 137 ms | [2026-12-10-L4-local](../../infra/load/results/2026-12-10-L4-local.json) |
+| L5 Soak | 3 requests/s, 30 tabs and 2 runners for 30 minutes (warm-up 8), 120 turns | passed | the largest memory growth after the warm-up 3.3 percent (a runner; platform-api 0.9), no SLO alert, no runner leaked or left running | [2026-12-10-L5-local](../../infra/load/results/2026-12-10-L5-local.json) |
+| L6 Co-editing | 125 editors on 11 documents, 1 edit/s each for 120 s | passed | propagation p95 6.8 ms, every client's document equal to the server's, none lost | [2026-12-10-L6-local](../../infra/load/results/2026-12-10-L6-local.json) |
+| L7 MCP | 5 clients, 2 requests/s each for 120 s, 1,200 calls | passed | p95 23.7 ms, no errors | [2026-12-10-L7-local](../../infra/load/results/2026-12-10-L7-local.json) |
+| L8 Failure | L1's rate and 80 tabs; the API killed, then the runners' host | passed | API errors over 2.4 s after the kill, tabs back within 25.5 s; 5 threads resumed, no turn lost; the host's tabs back in 92 s ([#591](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/591)) | [2026-12-10-L8-local](../../infra/load/results/2026-12-10-L8-local.json) |
+| L9 Events, mail and files | 3 runners × 2 events/s, 1 upload/s of 1 MB, for 120 s | passed | events accepted p95 46 ms, notifications p95 61 ms, none missing; oldest email 4.9 s; upload ready p95 1.1 s; storage use equal to its objects | [2026-12-10-L9-local](../../infra/load/results/2026-12-10-L9-local.json) |
+| GA (`--scale 0.01`) | 10 requests/s, 100 WebSockets, 5 runners and 2 documents of 50 editors together for 120 s, in 5 driver processes | passed | API p95 11 ms, round trip p95 3.9 ms, task start p95 15 ms, propagation p95 7.6 ms, the driver's loop lag p95 2 ms | [2026-12-11-GA-local](../../infra/load/results/2026-12-11-GA-local.json) |
+
+The kept files hold every threshold, the server's metrics from OPS-04's store and the run's log. L1 to L8 ran at
+82de96b8 without local changes, L9 and GA at b53d7b86. Other kept runs:
+
+- **L1 step-up:** [200](../../infra/load/results/2026-12-10-L1-local-step-200.json),
+  [600](../../infra/load/results/2026-12-10-L1-local-step-600.json) and
+  [900](../../infra/load/results/2026-12-10-L1-local-step-900.json) requests a second (below).
+- **The weekly regression, run twice:** [L1](../../infra/load/results/2026-12-10-L1-local-weekly-1.json) and
+  [L2](../../infra/load/results/2026-12-10-L2-local-weekly-1.json), then
+  [L1](../../infra/load/results/2026-12-10-L1-local-weekly-2.json) and
+  [L2](../../infra/load/results/2026-12-10-L2-local-weekly-2.json), each compared with the runs before it.
+- **The slowed handler:** a 100 ms sleep in `orgs.members.list`
+  ([result](../../infra/load/results/2026-12-10-L1-local-slowed-handler.json)). L1's p95 went to 106 ms. That is
+  within its 300 ms budget, so `load:check --baseline` catches it: "measured 106.1 ms, median of 2 earlier runs
+  6.80 ms".
+- **L3 with DeepSeek** ([result](../../infra/load/results/2026-12-10-L3-local-deepseek.json)): 2 runners for 4
+  minutes, every turn through a loopback forwarder that holds the key. 16 of 16 turns, turn p95 4.0 s.
+- **L3 right after start** ([result](../../infra/load/results/2026-12-10-L3-local-short.json)): a 2-minute run whose
+  runners peaked at 1.01 vCPU.
+- **Runs that failed, kept for what they found:**
+  - [L9 with 455 members per organisation](../../infra/load/results/2026-12-10-L9-local-455-members.json): events
+    p95 210 ms ([#593](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/593)).
+  - [GA in one driver process](../../infra/load/results/2026-12-10-GA-local-one-process.json): the driver's loop lagged
+    1.1 s.
+
+### Capacity findings (local, Proposed until staging)
+
+| Figure | Value | How it was measured |
+|---|---|---|
+| Requests a second per API instance | about 600 at 1 vCPU (p95 15 ms, 0.56 cores) | L1 stepped from 50 to 900 requests a second for 60 s each. At 900 the instance's 20 database connections were all in use with up to 145 requests waiting, and p95 rose to 149 ms while the API used only 0.65 cores; by CPU alone it would reach about 750 at 70 percent. platform-api is one Bun process, so its JavaScript uses one core: a 2-vCPU instance serves no more ([#588](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/588)) |
+| Connections per gateway instance | not set by the local runs | L2 holds 100 connections locally (PLT-08's 20 a workspace on the 5 runners a local run holds). Over five runs, platform-api's memory moved by −67 to +75 KiB a connection, which is within the instance's own variation. The gateway's added latency stayed at 0.1 ms p95. Staging's L2 (2,000 connections over 100 runners) measures it (#580 A). Until then PLT-08's limits bind first: 10 a person, 20 a workspace, 200 an organisation |
+| Runners per host | 7 small runners on an 8-vCPU host, 15 on a 16-vCPU host, with one thread per core | L3: through scripted turns a small runner used 0.14 vCPU and 460 MiB at p95 (0.39 vCPU and 468 MiB at the most); a 2-minute run that caught the runners just after starting measured up to 1.01 vCPU. Requests equal limits (RUN-09), so a host fits its vCPUs less one kept for the node. Memory does not bind (7 × 2.25 GiB of 32). On hosts with two threads per core a sandbox gets whole cores only with CPU requested in pairs, which fits 3 per 8-vCPU host ([#589](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/589)) |
+| Database headroom | 0.23 cores at 200 requests a second, 0.74 at 600; 41 of 100 connections | PostgreSQL's CPU during the L1 step-up (`docker stats`, p75), the connections from OPS-04's store. Staging's db.t4g.large (2 burstable vCPUs at a 30 percent baseline, 0.6 vCPU sustained) carries beta's 200 requests a second but not 600. Production's db.m7g.xlarge (4 vCPUs, not burstable) carries GA's 1,000 (about 1.2 cores) |
+| First bottleneck | the API instance's database pool | as above: past about 600 requests a second, requests wait for one of `DATABASE_POOL_MAX`'s 20 connections while CPU is at 0.56 to 0.65 cores, before the autoscaler's 70 percent target. Issue [#588](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/588) |
+
+Other findings:
+
+- **Runner memory per turn** ([#590](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/590)). A
+  per-process trace of two load runners over 34 turns each found the `cloud-runner` process growing about 0.33 MiB
+  a turn, steadily, while the agent's memory swings with its garbage collector. That is about 80 times what the session
+  stores on disk. It would add about 0.9 GiB to a runner busy for 24 hours. L5 now measures each runner as its
+  processes' resident memory (`docker top`), the same measure as platform-api's, and records the steepest runner's
+  trend in MiB an hour: 51 MiB an hour in the 30-minute soak, a turn every 30 s.
+- **Host loss** ([#591](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/591)). When L8 kills the
+  load runners' host, every thread resumes with no turn lost. The host's tabs come back after about 92 s, because the
+  replacement runner waits out the dead runner's 90-second volume lease (RUN-04). L8's 30-second budget applies to the
+  API kill, whose tabs come back within 25 s.
+- **Notifications check every member** ([#593](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/593)).
+  A runner event that notifies (`thread.*`) checks each member of its organisation for `workspace.connect`, one at a
+  time, inside the event's transaction. With 455 members per organisation (after the L1 step-up's load people), each
+  such event took 135 to 260 ms, and L9's events p95 was 210 ms against 200. With 55 members it was 46 ms. About
+  0.4 ms a member: an organisation of 2,000 would spend 0.8 s on each.
+- **The load driver itself** (GA). With L1, L2, L3 and 100 co-editors in one process, the driver's event loop lagged
+  1.1 s, and it reported API requests the server answered in 89 ms as 1.2 s. GA now runs each part in a process of its
+  own, as staging's generators are machines of their own, and fails when a co-editing process lags more than 50 ms
+  (p95). Each document of 50 editors costs the driver about 0.3 cores, so GA at `--scale 0.2` (42 documents) needs
+  about 13 cores of generators for co-editing alone.
+- **Fixed during OPS-08:**
+  - The notification stream dropped notifications whose transactions committed out of order (found by L9, cc6fc530b).
+  - A dead instance's gateway rows kept counting against PLT-08's limits for 90 s, refusing reconnects (found by L8,
+    now 25 s, a55a15577).
+  - GA's own gateway part and L3's sessions went over PLT-08's 20 connections a workspace (02bdb53a7).
+- **HND-01's limits and L7.** 600 tool calls and 60 changes an hour per token, 1,200 requests an hour per person and 600
+  a minute per address are far under L7's 7,200 an hour per client. Staging's L7 needs the `MCP_*` settings raised for
+  the run and the generators spread over 20 addresses or more (#580 A).
+
+### Values chosen
+
+| Setting | Staging | Production | Why |
 |---|---|---|---|
-| L1 API | 120 s, 10 requests/s from 5 people, 1,200 requests | passed | p95 8.7 ms, p99 10.9 ms, no errors, no 429 |
-| L2 Gateway | 60 s, 100 connections to 5 runners from 10 people, 6,000 calls | passed | round trip p50 1.2 ms, p95 3.5 ms, p99 5.4 ms; connect p95 55 ms; no disconnect, no error |
-| L3 Runners | 120 s, 5 runners, 20 turns | passed | task start p95 17 ms; turn p95 8.0 s (the fake model's 2 to 10 s); no lost turn; none killed for memory; 40 of 80 tool calls failed in the sandbox |
+| API instances (OPS-02's `api`) | 1 vCPU, 2 GiB, 1 to 2 | 1 vCPU, 2 GiB, 2 to 10 (was 2 vCPU and 4 GiB) | about 600 requests a second each: staging 1,200 against beta's 200, production 6,000 against GA's 1,000. One vCPU, as one Bun process uses one core and a 2-vCPU instance would never reach the autoscaler's target |
+| API autoscaling | 70 percent CPU (unchanged) | 70 percent CPU (unchanged) | the pool runs out first; [#588](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/588) proposes a larger pool, or scaling on `db_pool_waiting` |
+| Runner hosts (OPS-11's `runner_hosts`) | 1 to 4 × `8-vcpu-32-gb` (unchanged) | 2 to 20 × `16-vcpu-64-gb` (unchanged) | staging's 4 hosts run 28 runners, so beta-scale L3 (100 runners) on staging needs `max_hosts` 15 for the run (#580 A); GA's 500 runners need 34 production hosts, an OPS-10 decision, and the launch stage caps production lower until then |
+| `PLATFORM_MAX_RUNNING_RUNNERS` | 28 | 300 | 7 × 4 and 15 × 20 ([the cap](#the-value-per-environment)) |
 
-L1 ran on 30 November 2026 at 8d8b1250, L2 and L3 on 1 December at 713c2472, on one 4-vCPU machine (Docker Engine
-29.9.3). Until 6d90486b (RUN-16), platform-api started runners without RUN-09's profile and their sandbox could not
-start, so L2 opened none of its connections (#501). The failed tool calls are the scripted `bash` steps: the Docker
-provider deletes the runner's bootstrap folder once the runner registers, and the sandbox then cannot hide that mount
-point (#474); the turns complete without them.
+### Cost (M3, Proposed until the billing export)
 
-**Staging runs (M2, beta scale).** Per-instance capacity (requests per second per API instance at 70 percent CPU,
-connections per gateway instance), runners per host at RUN-09's limits, database headroom, the first bottleneck found
-and the issue filed for it, and from those the autoscaling bounds and the measured `PLATFORM_MAX_RUNNING_RUNNERS` that
-replace the Proposed values above. They wait for the load people and the staging load budget ([what M2 needs](../../infra/load/README.md#what-m2-and-m3-need)).
+The cost model `bun run load:cost` multiplies what the runs measured by list prices (`infra/load/prices.json`, aws
+us-east-2, read 10 December 2026, on demand) for staging's sizes. The billing export by the `nexgile:env`,
+`nexgile:org-id` and `nexgile:workspace-id` tags, and the monthly load-testing budget, are #580 D. Until they exist the
+figures are Proposed, and Aryan accepts them or the targets there.
 
-**Cost (M3).** From the billing export by the `nexgile:env`, `nexgile:org-id` and `nexgile:workspace-id` tags over the
-L3 and L5 windows and a quiet staging week:
-
-| Figure | How measured | Target (Proposed, Aryan confirms) | Measured |
+| Figure | How measured (local runs) | Target (Proposed, Aryan confirms) | Model (Proposed) |
 |---|---|---|---|
-| Fixed monthly cost per environment | control plane, database, load balancer, observability, outside tools | recorded, no target | M3 |
-| Cost per idle (stopped) workspace per month | volume plus snapshots plus copies (OPS-06) | US$1.00 or less | M3 |
-| Cost per active runner-hour | host compute share plus volume share | US$0.10 or less | M3 |
-| Cost per 1,000 API requests | API and database share at L1 | recorded | M3 |
+| Fixed monthly cost per environment | cluster, 1 API instance of 1 vCPU, 1 runner host of 8 vCPU, the database and 50 GB, a load balancer, 2 NAT gateways; observability and outside tools left out | recorded, no target | 681 USD a month |
+| Cost per idle (stopped) workspace per month | 10 GiB volume provisioned, plus 0.34 GiB used stored once as snapshots and once as their copies (OPS-06) | US$1.00 or less | 0.83 USD a month |
+| Cost per active runner-hour | one host of 8 vCPU with Auto Mode's fee over the 7 small runners it fits at RUN-09's limits, plus the volume's hour; measured use of an active runner: 0.14 cores and 460 MiB (p95) | US$0.10 or less | 0.0753 USD an hour |
+| Cost per 1,000 API requests | L1's 0.94 ms of API CPU a request at 600 requests a second: 600 requests a second per 1-vCPU instance (the step-up's last rate before requests waited for its database pool), plus the database's share at its measured CPU | recorded | 0.00006 USD |
 | Model cost | zero while customers bring their own keys (RUN-11) | n/a | n/a |
+
+The model's command: `bun run load:cost --l1 infra/load/results/2026-12-10-L1-local-step-600.json --l3
+infra/load/results/2026-12-10-L3-local.json --volume-used-gib 0.34 --db-cores 0.74 --api-max-rps 600`. The volume's
+used size is a load workspace's upper layer after its runs (367 MB), and the database's cores are PostgreSQL's at 600
+requests a second.
+
+- **Fixed cost and the budget.** Staging's smallest footprint costs more than D2's suggested US$500 a month, mostly the
+  one runner host `min_hosts` keeps (about US$380). A staging that may scale its runner hosts to zero when nothing runs
+  would cost about US$300 (#580 D).
+- **The daily cost alert.** `EnvironmentCostAnomaly` (ticket, [cost.md](../runbooks/cost.md)) fires when a day costs more
+  than 150 percent of the seven days before. Its promtool test runs on a synthetic cost series
+  (`infra/observability/alerts/tests/cost.test.yaml`). The real series, `nexgile_environment_cost_daily_usd` from the
+  billing export, is #580 D.

@@ -64,7 +64,7 @@ describe('the cost model (OPS-08 step 6)', () => {
     // the pool ran out at 600 in the step-up
     const capped = costModel(prices, staging, { ...measured, apiMaxRequestsPerSecond: 600 })
     expect(capped.apiRequestsPerSecondAt70).toBe(600)
-    expect(capped.figures.find((f) => f.figure === 'Cost per 1,000 API requests')!.how).toContain('database pool ran out')
+    expect(capped.figures.find((f) => f.figure === 'Cost per 1,000 API requests')!.how).toContain('waited for its database pool')
   })
 
   it('says which input a result lacks', () => {

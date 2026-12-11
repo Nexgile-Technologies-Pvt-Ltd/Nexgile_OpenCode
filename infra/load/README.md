@@ -8,7 +8,7 @@ SLOs, what breaks first, and what a workspace costs. Findings go to
 |---|---|---|
 | M1 | this tooling on the local stack: the driver, `check.ts`, `budgets.json`, `run.ts`, the fake model, L1 to L3 at `--env local --scale 0.05` | done |
 | M2 | every scenario (L1 to L9) on the local stack, with server metrics from OPS-04's local store; staging runs at beta scale | local runs done; staging on #580 A ([below](#what-waits-for-staging)) |
-| M3 | the cost model (`cost.ts`, Proposed), the cost anomaly alert, the weekly regression (`weekly.ts`), the GA scenario | done locally; real costs on #580 D |
+| M3 | the cost model (`cost.ts`, Proposed), the cost anomaly alert, the weekly regression (`weekly.ts`), the GA scenario | done locally (GA at `--scale 0.01`); real costs on #580 D, GA at 0.2 on #580 A |
 
 ## Running a scenario locally
 
@@ -253,9 +253,12 @@ The owner moved these to #580 (sections A and D); everything else runs on the lo
   their password in the staging secret manager as `NEXGILE_LOAD_USER_PASSWORD`, and staging sign-in through OPS-03's
   `signIn`; the load generators (a `load-generators` module whose egress to the staging edge needs a vulnerability
   management exception, AWS-0104); the fake model in OPS-03's staging deploy; for L7, HND-01's `MCP_*` limits raised for
-  the run and the generators spread over 20 addresses or more; for L9, a runner inside the cluster.
+  the run and the generators spread over 20 addresses or more; for L9, a runner inside the cluster; for L3 at beta
+  scale (100 runners), staging's `max_hosts` raised to 15 for the run; GA at `--scale 0.2`, whose 42 co-editing
+  documents need about 13 cores of generators; and the weekly workflow `.github/workflows/load-weekly.yml` running
+  twice against staging.
 - **D.** The monthly load-testing budget, read access to the billing export, and the daily cost series
   (`nexgile_environment_cost_daily_usd`) that `EnvironmentCostAnomaly` reads; then `cost.ts`'s list prices are replaced
-  by the export's figures.
+  by the export's figures, and Aryan accepts the figures or the targets.
 
 `run.ts --env staging` says which of these it is missing and sends nothing.

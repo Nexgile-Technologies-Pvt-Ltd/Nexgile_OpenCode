@@ -1,0 +1,9 @@
+2026-12-10T23:04:11.459Z load:run L7 (MCP) --env local --scale 0.05 for 120 s against http://localhost:5180 at 82de96b82a62
+2026-12-10T23:04:11.464Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T23:04:12.109Z L7: 5 MCP clients × 2 requests/s for 120 s (4 work items each in LOADM)
+2026-12-10T23:06:27.338Z result: infra/load/results/local/2026-12-10T23-04-11-459Z-L7.json
+2026-12-10T23:06:27.338Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-04-11-459Z-L7.json
+2026-12-10T23:06:27.339Z pass                L7 mcp-p95: MCP latency p95: measured 24 ms, budget <= 300 ms
+2026-12-10T23:06:27.339Z pass                L7 mcp-errors: MCP errors: measured 0.000%, budget < 0.100%
+2026-12-10T23:06:27.339Z L7 passed (local, scale 0.05, release 82de96b82a62)
+2026-12-10T23:06:27.344Z annotated on OPS-04's dashboards (Grafana annotation 34, tags load, L7, local)
