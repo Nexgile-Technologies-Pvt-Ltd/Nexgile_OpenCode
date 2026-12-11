@@ -186,7 +186,8 @@ test('an app in the panel, the card and the viewer: Code, Copy and Download, for
   await expect(source.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 })
   await expect(source.locator('.view-lines')).toContainText('Counter v2')
   await source.locator('.view-lines').click()
-  await window.keyboard.press('Control+End')
+  // The document's end: Ctrl+End, on macOS Cmd+Down
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
   await window.keyboard.insertText('\nconst broken = <div>\n')
   await page.getByTestId('artifact-edit-save').click()
   const editError = page.getByTestId('artifact-edit-error')

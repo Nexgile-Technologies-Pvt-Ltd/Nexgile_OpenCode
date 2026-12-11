@@ -179,8 +179,9 @@ test('installs an extension from the policy registry and runs it in the code edi
   await runEditorCommand(window, 'Format Document')
   await expect.poll(() => editorText(window)).toMatch(/^let x = 1\nprint "hi" # note/)
 
-  // Completions from the extension's provider and its snippets
-  await window.keyboard.press(`${MOD}+End`)
+  // Completions from the extension's provider and its snippets. The document's end: Ctrl+End, on macOS Cmd+Down
+  // (Cmd+End does nothing there, and "nexg" went in before "let")
+  await window.keyboard.press(isMac ? 'Meta+ArrowDown' : 'Control+End')
   await window.keyboard.type('nexg')
   await window.keyboard.press('Control+Space')
   const suggest = window.locator('.suggest-widget')
@@ -205,7 +206,7 @@ test('installs an extension from the policy registry and runs it in the code edi
   await window.keyboard.press('Escape')
 
   // A command from the command palette shows a message with buttons; "Insert" edits the file
-  await window.keyboard.press(`${MOD}+Home`)
+  await window.keyboard.press(isMac ? 'Meta+ArrowUp' : 'Control+Home')
   await runEditorCommand(window, 'Demo: Say Hello')
   const toast = window.locator('[data-sonner-toast]').filter({ hasText: 'Hello from Nexgile!' })
   await expect(toast).toContainText('Demo Language')

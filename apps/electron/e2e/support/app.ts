@@ -156,16 +156,17 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
     timeout: 90_000,
   })
 
-  // Windows: Electron reads Home, Desktop, Documents and Downloads from the OS profile, not from
-  // USERPROFILE, so exports and downloads would land in the real user's folders. Point them at the
-  // test home, as HOME already does on macOS and Linux.
-  if (process.platform === 'win32') {
+  // Windows and macOS: Electron reads Home, Desktop, Documents and Downloads from the OS account (the
+  // profile on Windows, NSHomeDirectory on macOS), not from USERPROFILE or HOME, so exports and downloads
+  // would land in the real user's folders (on the macOS runner Export logs wrote to /Users/runner, DSK-12).
+  // Point them at the test home, as HOME already does on Linux.
+  if (process.platform === 'win32' || process.platform === 'darwin') {
     const folders = { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads' } as const
     for (const folder of Object.values(folders)) mkdirSync(join(profile.home, folder), { recursive: true })
     await app.evaluate(({ app: electronApp }, { home, folders }) => {
       electronApp.setPath('home', home)
-      for (const [name, folder] of Object.entries(folders)) electronApp.setPath(name as 'desktop', `${home}\\${folder}`)
-    }, { home: profile.home, folders })
+      for (const [name, folder] of Object.entries(folders)) electronApp.setPath(name as 'desktop', folder)
+    }, { home: profile.home, folders: Object.fromEntries(Object.entries(folders).map(([name, folder]) => [name, join(profile.home, folder)])) })
   }
 
   const mainLog: string[] = []
