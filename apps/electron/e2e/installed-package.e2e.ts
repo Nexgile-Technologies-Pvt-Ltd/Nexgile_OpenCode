@@ -480,8 +480,13 @@ async function stopRelaunchedApp(): Promise<void> {
  * event: Playwright sends that when the process's output pipes have closed too, and on Windows and macOS the installer
  * the updater starts (NSIS, Squirrel's ShipIt) and the new version it starts keep them open, so it never came (update-e2e
  * run 48439082344 on Windows and macOS, windows-signing run 48638716385). The installed version is the real check.
+ *
+ * `pid` is the app's main process (`process.pid` in it, read before the click). Node keeps a quitting process alive
+ * while a debugger is attached ("Waiting for the debugger to disconnect..."), and the test's Playwright is one; the
+ * NSIS installer then waits for the old app to close, and the version stayed A (windows-signing run 48661374475). A
+ * person's app has no debugger, so when the process is still there 15 s after it quit, the test ends it.
  */
-async function quitForUpdate(app: ElectronApplication, window: Page, timeout = 300_000): Promise<void> {
+async function quitForUpdate(app: ElectronApplication, window: Page, pid: number, timeout = 300_000): Promise<void> {
   const proc = app.process()
   const exited = new Promise<boolean>(resolve => {
     if (proc.exitCode !== null || proc.signalCode !== null) resolve(true)
@@ -489,6 +494,35 @@ async function quitForUpdate(app: ElectronApplication, window: Page, timeout = 3
   })
   const windowClosed = window.isClosed() ? Promise.resolve(true) : window.waitForEvent('close', { timeout }).then(() => true, () => false)
   if (!(await Promise.race([exited, windowClosed]))) throw new Error(`The app did not quit for the update within ${timeout / 1000} s`)
+  const until = Date.now() + 15_000
+  while (processRunning(pid) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 500))
+  if (processRunning(pid)) {
+    console.log(`The app's main process ${pid} is still running 15 s after it quit for the update (held by the test's debugger); ending it`)
+    try { process.kill(pid) } catch { /* it ended meanwhile */ }
+  }
+}
+
+function processRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** Waits for the installed version to be `version`; when it is not, prints the app's processes (and the installer's). */
+async function expectInstalledVersion(pkg: PackageUpdate, version: string): Promise<void> {
+  try {
+    await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(version))
+  } catch (error) {
+    const listing = process.platform === 'win32'
+      ? spawnSync('tasklist', ['/v', '/fo', 'csv'], { encoding: 'utf-8' }).stdout
+      : spawnSync('ps', ['-eo', 'pid,ppid,etime,args'], { encoding: 'utf-8' }).stdout
+    const name = basename(INSTALLED_APP!, '.exe')
+    console.log(`Processes named like the app or its installer when the version was still ${installedVersionNow(pkg)}:\n${(listing ?? '').split(/\r?\n/).filter(line => line.includes(name) || /Nexgile-Code/.test(line)).join('\n') || '(none)'}`)
+    throw error
+  }
 }
 
 /** The settings page's update controls (Settings > App must be open). */
@@ -618,11 +652,12 @@ test('updates itself in the package format it was installed with', async ({ laun
       // or pacman) runs synchronously in the main process, which then answers nothing, so the click may never be
       // acknowledged; on macOS Squirrel.Mac swaps the bundle after the quit, on Windows the NSIS installer runs. The
       // app quitting (quitForUpdate) and the installed version are what count.
-      const quit = quitForUpdate(app, window)
+      const pid = await app.evaluate(() => process.pid)
+      const quit = quitForUpdate(app, window, pid)
       const clicked = ui.restart.click({ timeout: 300_000 }).catch(() => undefined)
       await quit
       await clicked
-      await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(UPDATE_VERSION!))
+      await expectInstalledVersion(pkg, UPDATE_VERSION!)
     })
 
     if (UPDATE_CHECKS) {
@@ -761,11 +796,12 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
       await ui.checkNow()
       await expect(ui.restart).toBeVisible({ timeout: 300_000 })
       expect(readFileSync(logFile, 'utf-8')).toMatch(placed('0.5'))
-      const quit = quitForUpdate(app, window)
+      const pid = await app.evaluate(() => process.pid)
+      const quit = quitForUpdate(app, window, pid)
       const clicked = ui.restart.click({ timeout: 300_000 }).catch(() => undefined)
       await quit
       await clicked
-      await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(UPDATE_VERSION!))
+      await expectInstalledVersion(pkg, UPDATE_VERSION!)
       await stopRelaunchedApp()
       ;({ app, window } = await launch({ env }))
       expect(await app.evaluate(({ app }) => app.getVersion())).toBe(UPDATE_VERSION)
