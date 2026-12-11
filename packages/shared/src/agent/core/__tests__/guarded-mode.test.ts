@@ -349,15 +349,18 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
   });
 
   it("leaves the thread's landing push of its own branch, alone on its line, to the reviewer", async () => {
+    // A folder outside quotes as a shell takes it: on Windows Git Bash reads a backslash there as an escape (the matcher
+    // does not take one), so the worktree is written with / as a model writes it there
+    const bare = repo.replace(/\\/g, '/');
     const landing = [
       `git push origin ${BRANCH}`,
       `git push -u origin ${BRANCH}`,
       `git push --set-upstream origin ${BRANCH}`,
       `  git push -u origin ${OTHER_REPO_BRANCH}\n`,
       // As DeepSeek wrote it in a cloud thread: in its worktree, its output trimmed
-      `cd ${repo} && git push -u origin ${BRANCH} 2>&1 | tail -10`,
+      `cd ${bare} && git push -u origin ${BRANCH} 2>&1 | tail -10`,
       `cd '${repo}' && git push origin ${BRANCH}`,
-      `git -C ${repo} push -u origin ${BRANCH} 2>&1`,
+      `git -C ${bare} push -u origin ${BRANCH} 2>&1`,
       `git push -u origin ${BRANCH} | head -n 20`,
       `git push origin ${BRANCH} | cat`,
     ];

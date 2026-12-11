@@ -251,7 +251,8 @@ describe('Qwen Code sign-ins (the Qwen client\'s OAuth file)', () => {
     const saved = read(file)
     expect(saved).toMatchObject({ access_token: access, refresh_token: refresh, token_type: 'Bearer', resource_url: 'portal.qwen.ai', expiry_date: minted.expiresAt })
     expect(saved.refresh_token).not.toBe(creds.refresh_token)
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX modes (the runner is Linux); as usage.test.ts
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
     // The next mint reads the refreshed file: no request
     const asked = qwen.tokenRequests.length
     expect((await qwenCodeSignInMint(file, { fetch: qwenFetch })()).token).toBe(access!)

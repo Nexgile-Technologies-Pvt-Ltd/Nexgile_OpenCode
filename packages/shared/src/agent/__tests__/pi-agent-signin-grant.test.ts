@@ -79,7 +79,9 @@ async function initOf(input: string): Promise<{ init: Record<string, any>; raw: 
   throw new Error('the subprocess got no init message')
 }
 
-describe('the sign-in a Pi subprocess starts with (RUN-23)', () => {
+// The runtime's stand-in is a shell script, which Windows does not run (the cloud runner, where the stand-in sign-in
+// matters, is Linux; on the desktop the sign-in goes through as it is)
+describe.skipIf(process.platform === 'win32')('the sign-in a Pi subprocess starts with (RUN-23)', () => {
   it('in the cloud, a GitHub Copilot sign-in is a stand-in naming the grant\'s API host with its token: no Copilot or GitHub token', async () => {
     const b = broker(['api.individual.githubcopilot.com'])
     setAgentKeyBroker(b)
