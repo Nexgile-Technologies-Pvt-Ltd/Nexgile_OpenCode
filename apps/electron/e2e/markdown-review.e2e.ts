@@ -115,8 +115,12 @@ test('global Markdown preview: side dock, repeated comments, same-file edits, Un
   await expect(window.getByRole('dialog')).toHaveCount(0)
   await expect(review.getByRole('heading', { name: 'Sign-in spec' })).toBeVisible()
   const addComment = async (quote: string, instruction: string) => {
-    await selectInDocument(window, quote)
-    await window.getByRole('button', { name: 'Comment', exact: true }).click()
+    // The selection's Comment button follows the page: one that moves or is drawn again (the review card just
+    // closed) is chosen again with a new selection
+    await expect(async () => {
+      await selectInDocument(window, quote)
+      await window.getByRole('button', { name: 'Comment', exact: true }).click({ timeout: 3_000 })
+    }).toPass({ timeout: 30_000 })
     await window.getByPlaceholder('Add a comment…').fill(instruction)
     await window.getByRole('button', { name: 'Save', exact: true }).click()
   }
@@ -139,7 +143,15 @@ test('global Markdown preview: side dock, repeated comments, same-file edits, Un
   // Reopen the existing applied comment, rather than creating a new comment on the new text.
   await review.getByRole('button', { name: 'View comment', exact: true }).click()
   await window.getByRole('button', { name: 'Edit', exact: true }).click()
-  await window.getByPlaceholder('Add a comment…').fill('Shorten again')
+  // The editor gets the comment's text and puts the caret at its end just after it opens: a fill in between went in
+  // after the old text ("Explain the errorShorten again", so nothing was edited; Tests run 48791788024 and locally,
+  // now and then), so fill until the box holds only the new text
+  const editor = window.getByPlaceholder('Add a comment…')
+  await expect(editor).toHaveValue('Explain the error')
+  await expect(async () => {
+    await editor.fill('Shorten again')
+    await expect(editor).toHaveValue('Shorten again', { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await window.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(card).toContainText('1 comment waiting')
   await expect(submit).toBeEnabled()
@@ -151,6 +163,7 @@ test('global Markdown preview: side dock, repeated comments, same-file edits, Un
   await expect(card).toContainText('1 comment waiting')
   await card.getByRole('button', { name: 'Delete comment 1' }).click()
   await review.getByRole('button', { name: 'Close review', exact: true }).click()
+  await expect(card).toBeHidden()
   await addComment('email address', 'Invalid edit')
   await submit.click()
   await review.getByRole('button', { name: /^Review/ }).click()
