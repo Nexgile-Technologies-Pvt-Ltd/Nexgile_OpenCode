@@ -92,6 +92,9 @@ test('the effort control shows Extra and marks Default; the 1M entry sends 1M re
     await expect(visible(window.getByRole('menuitem', { name: /^None/ }))).toBeVisible()
     await window.keyboard.press('Escape')
     await window.keyboard.press('Escape')
+    // The menu hands focus back to its chip as it closes: typing before then went to the chip, and nothing was sent
+    // (macOS runner, Tests runs 48743191777 and 48764359716, both attempts)
+    await expect(window.getByRole('menu')).toHaveCount(0)
 
     // The plain entry (the session's model): no 1M request
     await sendPrompt(window, 'plainprobe')
@@ -110,6 +113,7 @@ test('the effort control shows Extra and marks Default; the 1M entry sends 1M re
     await modelChip(window).click()
     await visible(window.getByRole('menuitem', { name: /1M context window/ })).click()
     await expect(window.getByRole('button', { name: /^Opus 4\.8 · 1M/ })).toBeVisible()
+    await expect(window.getByRole('menu')).toHaveCount(0)
     await sendPrompt(window, 'onemprobe')
     await expect.poll(() => agentRequests(anthropic, before).length, { timeout: 120_000 }).toBeGreaterThan(0)
     await expect.poll(() => anthropic.results.length, { timeout: 120_000 }).toBeGreaterThan(1)
