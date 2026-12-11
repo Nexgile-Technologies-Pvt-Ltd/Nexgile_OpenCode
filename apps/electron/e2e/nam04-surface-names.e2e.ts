@@ -11,7 +11,6 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { setUpFakeModel, startNewSession } from './support/chat'
-import { closeWithEscape } from './support/setup'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 const SCREENSHOTS = process.env.NAM04_SCREENSHOTS
@@ -48,7 +47,8 @@ async function commandOptions(window: Page, text: string): Promise<string[]> {
   await window.keyboard.type(text)
   await expect(palette.getByRole('option').first()).toBeVisible()
   const options = await palette.getByRole('option').allInnerTexts()
-  await closeWithEscape(window, palette)
+  await window.keyboard.press('Escape')
+  await expect(palette).toBeHidden()
   return options
 }
 

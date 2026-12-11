@@ -54,7 +54,7 @@ import { parsePermissionMode } from '@nexgile/shared/agent/mode-types'
 import { NAVIGATE_EVENT, type NavigateOptions } from '../lib/navigate'
 import { ARTIFACT_WINDOW, staysInArtifactWindow } from '../lib/artifact-window'
 import { normalizePanelRouteForReconcile } from './navigation-reconcile'
-import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute, shouldRestoreUrlPanels } from './navigation-history'
+import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute } from './navigation-history'
 import * as storage from '@/lib/local-storage'
 import type {
   DeepLinkNavigation,
@@ -1109,13 +1109,8 @@ export function NavigationProvider({
 
     const params = new URLSearchParams(window.location.search)
 
-    if (shouldRestoreUrlPanels({ navigatedBeforeRestore: navigatedBeforeRestoreRef.current })) {
-      // Reconcile panels + sidebar from current URL
-      reconcileFromUrlParamsRef.current(params)
-    } else {
-      // Where the person went stays, and the URL (what a reload or the next start reopens) follows it
-      syncUrlRef.current(false)
-    }
+    // Reconcile panels + sidebar from current URL
+    reconcileFromUrlParamsRef.current(params)
     lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
 
     // If nothing was in the URL and nobody went anywhere yet, navigate to default

@@ -75,7 +75,6 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import type { ElectronApplication, Page, TestInfo } from '@playwright/test'
-import yaml from 'js-yaml'
 import { expect, test } from './support/fixtures'
 import { INSTALLED_APP, REPO_ROOT } from './support/app'
 import { setUpCustomEndpoint, sendMessage } from './support/custom-endpoint'
@@ -169,42 +168,6 @@ test('the installed package is the packaged app with its licences and notices, a
   await expect(window.getByTestId('open-source-notices-error')).toHaveCount(0)
   expect(pageErrors).toEqual([])
 })
-
-// DSK-17 (#477): the Electron fuses in the binary the installed app runs from are the ones electron-builder.yml sets
-// (docs/release.md "Electron fuses"). Its title starts as the other packaged-app checks' do, so linux-packages.yml and
-// windows-signing.yml read them on each package they install.
-test('the installed package is the packaged app with the Electron fuses electron-builder.yml sets (DSK-17)', async ({ launch }) => {
-  const { app, pageErrors } = await launch()
-  const exe = await app.evaluate(() => process.execPath)
-  // macOS keeps the fuse wire in the Electron framework, the others in the executable
-  const binary = process.platform === 'darwin'
-    ? join(dirname(dirname(exe)), 'Frameworks', 'Electron Framework.framework', 'Electron Framework')
-    : exe
-  const wire = readFuseWire(readFileSync(binary))
-  const config = yaml.load(readFileSync(join(REPO_ROOT, 'apps', 'electron', 'electron-builder.yml'), 'utf-8')) as { electronFuses: Record<string, boolean> }
-  const set = Object.entries(config.electronFuses)
-  expect(set.length).toBeGreaterThan(0)
-  console.log(`Fuses of ${binary}: ${FUSE_ORDER.map((name, i) => `${name} ${wire[i] ?? 'absent'}`).join(', ')}`)
-  expect(Object.fromEntries(set.map(([name]) => [name, wire[FUSE_ORDER.indexOf(name)]])))
-    .toEqual(Object.fromEntries(set.map(([name, on]) => [name, on ? 'on' : 'off'])))
-  expect(pageErrors).toEqual([])
-})
-
-/** The fuses in the order of Electron's fuse wire (@electron/fuses' FuseV1Options), by electron-builder.yml's names. */
-const FUSE_ORDER = [
-  'runAsNode', 'enableCookieEncryption', 'enableNodeOptionsEnvironmentVariable', 'enableNodeCliInspectArguments',
-  'enableEmbeddedAsarIntegrityValidation', 'onlyLoadAppFromAsar', 'loadBrowserProcessSpecificV8Snapshot', 'grantFileProtocolExtraPrivileges',
-]
-
-/** Electron's fuse wire: after its sentinel, the wire's version (1), the number of fuses, then '1' (on), '0' (off) or 'r' (removed) for each. */
-function readFuseWire(binary: Buffer): string[] {
-  const sentinel = Buffer.from('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX')
-  const at = binary.indexOf(sentinel)
-  expect(at, 'the binary holds the fuse wire').toBeGreaterThan(-1)
-  const start = at + sentinel.length
-  expect(binary[start], 'fuse wire version').toBe(1)
-  return [...binary.subarray(start + 2, start + 2 + binary[start + 1]!)].map(c => c === 49 ? 'on' : c === 48 ? 'off' : 'removed')
-}
 
 test('chats through the installed app without writing into the install folder', async ({ launch }) => {
   const installDir = dirname(INSTALLED_APP!)

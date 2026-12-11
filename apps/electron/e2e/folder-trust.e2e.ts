@@ -106,8 +106,8 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   await openSettingsPage(window, 'Permissions')
   await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
   const list = window.getByTestId('trusted-folders')
-  await expect(list.getByText(realpathSync.native(project))).toBeVisible()
-  await list.getByRole('button', { name: `Stop trusting ${realpathSync.native(project)}` }).click()
+  await expect(list.getByText(project)).toBeVisible()
+  await list.getByRole('button', { name: `Stop trusting ${project}` }).click()
   await expect(list.getByText('No trusted folders yet', { exact: false })).toBeVisible()
   expect((JSON.parse(readFileSync(join(profile.configDir, 'trusted-folders.json'), 'utf-8')) as { folders: unknown[] }).folders).toEqual([])
   await window.evaluate(async (path) => {

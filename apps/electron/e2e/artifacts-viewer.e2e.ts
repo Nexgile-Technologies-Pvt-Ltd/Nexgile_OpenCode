@@ -255,21 +255,10 @@ test('artifact fullscreen hides native window controls and restores the window o
     await expect(fullscreen).toHaveCSS('background-color', theme === 'dark' ? 'rgb(251, 252, 251)' : 'rgb(18, 23, 22)')
     await expect(fullscreen.locator('[data-artifact-doc]')).toHaveCSS('background-color', theme === 'dark' ? 'rgb(251, 252, 251)' : 'rgb(18, 23, 22)')
     await expect(fullscreen.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })).toBeVisible()
-    // macOS animates leaving fullscreen. Asked to enter again before that ends, the page left fullscreen at once (the
-    // light round on the runner, run 48704482588, both attempts): the next round waits for 'leave-full-screen', which
-    // comes when the animation is over
-    if (keepsFrame) {
-      await app.evaluate(({ BrowserWindow }) => {
-        const flag = globalThis as typeof globalThis & { leftFullScreen?: boolean }
-        flag.leftFullScreen = false
-        BrowserWindow.getAllWindows()[0]!.once('leave-full-screen', () => { flag.leftFullScreen = true })
-      })
-    }
     if (theme === 'dark') await exit.click()
     else await window.keyboard.press('Escape')
     await expect(fullscreen).toHaveCount(0)
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(false)
-    if (keepsFrame) await expect.poll(() => app.evaluate(() => (globalThis as typeof globalThis & { leftFullScreen?: boolean }).leftFullScreen)).toBe(true)
     // The window comes back at its size. On the macOS runner the window is larger than the 1024 x 768 screen (launchApp),
     // and macOS places such a window again at the screen's bottom right corner on the way back from fullscreen
     // ({x: -376, y: -132} for {x: 0, y: -33}, DSK-12): there the position is macOS's; a frame that fits keeps its place

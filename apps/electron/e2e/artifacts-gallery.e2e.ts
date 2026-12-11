@@ -30,7 +30,6 @@ import {
   listArtifactsViaRpc,
   navigateTo,
   seedArtifact,
-  tooLongTasks,
   type ArtifactFixtureName,
   type SeedOptions,
   type WorkspaceRef,
@@ -364,6 +363,6 @@ test('ART-27: 500 artifacts are drawn as the gallery scrolls, with no long task 
   await window.waitForTimeout(500)
   const longTasks = await window.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks)
   console.log(`ART-27 500 artifacts: long tasks while scrolling: ${JSON.stringify(longTasks.map(d => Math.round(d)))}`)
-  expect(tooLongTasks(longTasks)).toEqual([])
+  expect(longTasks.filter(d => d > 50)).toEqual([])
   expect(pageErrors).toEqual([])
 })
