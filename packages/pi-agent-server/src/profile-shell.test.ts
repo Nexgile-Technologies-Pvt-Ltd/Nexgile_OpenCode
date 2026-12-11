@@ -142,7 +142,9 @@ describe.skipIf(process.platform !== 'win32')('native Windows shell profiles', (
     const pending = run(ops, 'Start-Sleep -Seconds 10', { signal: controller.signal })
     setTimeout(() => controller.abort(), 100)
     await expect(pending).rejects.toThrow('aborted')
-  })
+    // Windows PowerShell starts in seconds on a fresh GitHub windows-11-arm runner (bun's 5 s ran out there, run
+    // 48791924061); a stop that fails still fails fast, as the 10 s sleep ends without the rejection.
+  }, 30_000)
 })
 
 describe('createProfileBashToolDefinition', () => {
