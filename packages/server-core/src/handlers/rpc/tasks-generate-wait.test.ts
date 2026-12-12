@@ -22,8 +22,10 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 describe('waitForTurnReply', () => {
   it('keeps waiting while the turn shows activity, and resolves with its reply', async () => {
     const fake = fakeSessions()
-    const reply = waitForTurnReply(fake.sessions, 's', () => {}, { idleMs: 40, maxMs: 1_000 })
-    for (let i = 0; i < 5; i++) { await sleep(20); fake.act() } // 100 ms in all, never 40 ms idle
+    // 600 ms in all, never 400 ms idle. With 40 ms and an act every 20 ms, one 20 ms sleep on the shared macOS
+    // runner once took over 40 ms (DSK-12, Tests run 48977818912)
+    const reply = waitForTurnReply(fake.sessions, 's', () => {}, { idleMs: 400, maxMs: 5_000 })
+    for (let i = 0; i < 6; i++) { await sleep(100); fake.act() }
     fake.complete({ finalText: 'id: demo' })
     expect(await reply).toBe('id: demo')
     expect(fake.listeners()).toBe(0)
@@ -38,8 +40,8 @@ describe('waitForTurnReply', () => {
 
   it('fails a working turn at the cap', async () => {
     const fake = fakeSessions()
-    const reply = waitForTurnReply(fake.sessions, 's', () => {}, { idleMs: 40, maxMs: 80 })
-    const ticker = setInterval(fake.act, 10)
+    const reply = waitForTurnReply(fake.sessions, 's', () => {}, { idleMs: 400, maxMs: 800 })
+    const ticker = setInterval(fake.act, 50)
     try {
       await expect(reply).rejects.toThrow('timed out')
     } finally {
