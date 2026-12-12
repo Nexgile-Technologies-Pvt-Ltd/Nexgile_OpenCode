@@ -346,7 +346,7 @@ fake-github's "without openssl" puts the folders of Git and Bun on PATH. Two mor
 
 | Test | Reason |
 |---|---|
-| `profile-shell.test.ts`'s four POSIX shims (a Command Prompt and a WSL profile, their timeout, and `/bin/sh` as a profile) | They run the Windows code paths off Windows with `#!/bin/sh` stand-ins for cmd.exe and wsl.exe. On Windows the real cmd.exe and PowerShell run in "native Windows shell profiles" and a Git sh profile in Git's sh; the real wsl.exe needs a Linux distribution, which the hosted runner does not have |
+| `profile-shell.test.ts`'s four POSIX shims (a Command Prompt and a WSL profile, their timeout, and `/bin/sh` as a profile) | They run the Windows code paths off Windows with `#!/bin/sh` stand-ins for cmd.exe and wsl.exe. On Windows the real cmd.exe and PowerShell run in "native Windows shell profiles"; the real wsl.exe needs a Linux distribution, which the hosted runner does not have; and Windows has no `/bin/sh`: Git's `sh.exe` runs Git's bash, the shell Pi runs anyway, so a test there cannot tell a POSIX profile's shell from Pi's own |
 | `host-parts.test.ts` "an ended child's extra pipes never close a later socket" | `keepBunChildPipes` is for the browser host's Chromium, which runs only in the cloud runner's Linux image (see the Chromium row above) |
 
 **Run in a process of its own:** `services.test.ts` "a health probe reads the status line" starts a

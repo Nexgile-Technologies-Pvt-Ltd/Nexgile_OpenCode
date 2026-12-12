@@ -425,12 +425,17 @@ describe.skipIf(!hasGit)('Git over HTTP', () => {
 describe('without openssl', () => {
   it('keeps the HTTPS listener off, and /healthz says why', async () => {
     // A PATH with git and bun but no openssl. Off Windows: links to the two in a folder of their own (the folders
-    // they are in usually hold openssl too). On Windows: their own folders (Git's cmd folder and Bun's), which hold
-    // no openssl.exe; a launcher such as Git's cmd\git.exe does not work as a copy.
+    // they are in usually hold openssl too). On Windows: Git's cmd folder and Bun's own, which hold no openssl.exe.
+    // The git.exe found on the runner's PATH is in Git's ucrt64\bin, which has openssl.exe beside it, and Git's
+    // cmd\git.exe is a launcher that does not work as a copy.
     let pathDirs: string[]
     let bun = process.execPath
     if (process.platform === 'win32') {
-      pathDirs = [...new Set([dirname(Bun.which('git') ?? ''), dirname(process.execPath)])].filter(Boolean)
+      const git = Bun.which('git') ?? ''
+      const gitRoot = /^(.*?[\\/]Git)[\\/]/i.exec(git)?.[1] ?? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git')
+      const gitDir = [join(gitRoot, 'cmd'), dirname(git)].find(dir => existsSync(join(dir, 'git.exe')) && !existsSync(join(dir, 'openssl.exe')))
+      expect(gitDir, `a folder with git.exe and no openssl.exe, next to ${git}`).toBeDefined()
+      pathDirs = [gitDir!, dirname(process.execPath)]
       expect(pathDirs.filter(dir => existsSync(join(dir, 'openssl.exe')))).toEqual([])
     } else {
       const bin = mkdtempSync(join(tmpdir(), 'fake-github-noopenssl-'))

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BashOperations } from '@earendil-works/pi-coding-agent'
@@ -79,19 +79,12 @@ describe('createProfileShellOperations (#32)', () => {
 describe('createProfileBashOperations', () => {
   const sandboxOff = { wrapShellCommand: async (command: string) => ({ command, env: {}, sandboxed: false }) }
 
+  // Windows has no /bin/sh. Its POSIX profile is Git's shell, and Git's sh.exe runs Git's bash there, the shell Pi
+  // runs by default (Tests run 48950757261: $0 was /usr/bin/bash), so a test there could not tell them apart.
   it.skipIf(process.platform === 'win32')('runs POSIX profiles in their own shell', async () => {
     const ops = createProfileBashOperations(profile('sh', 'posix', '/bin/sh'), sandboxOff, { platform: 'linux' })
     const result = await run(ops, 'echo "$0"')
     expect(result.output).toBe('/bin/sh\n')
-  })
-
-  // On Windows a POSIX profile is Git's shell: its sh, not the bash Pi runs by default
-  const gitSh = join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'sh.exe')
-  it.skipIf(process.platform !== 'win32' || !existsSync(gitSh))('runs a Git sh profile in Git\'s sh on Windows', async () => {
-    const ops = createProfileBashOperations(profile('sh', 'posix', gitSh), sandboxOff, { platform: 'win32' })
-    const result = await run(ops, 'echo "$0"')
-    expect(result.output.trim()).toMatch(/(^|[\\/])sh(\.exe)?$/i)
-    expect(result.exitCode).toBe(0)
   })
 
   it('runs POSIX profiles in the sandbox with the profile\'s shell', async () => {
