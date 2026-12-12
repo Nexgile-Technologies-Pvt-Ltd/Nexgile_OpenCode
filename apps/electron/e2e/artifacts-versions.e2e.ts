@@ -85,6 +85,9 @@ test('ART-38: history lists authors, compares and restores', async ({ launch }) 
   // Three agent versions, from three turns of one chat
   await sendPrompt(window, 'Write a one-page launch plan HIST_ONE')
   await expect(window.getByTestId('artifact-card')).toHaveCount(1, { timeout: 90_000 })
+  // While the tool runs the card is the "writing" one, with no id yet: HIST_TWO then asked for artifact "null"
+  // (macOS runner, Tests run 48910232844)
+  await expect(window.getByTestId('artifact-card').first()).toHaveAttribute('data-artifact-id', /.+/, { timeout: 30_000 })
   planId = (await window.getByTestId('artifact-card').first().getAttribute('data-artifact-id'))!
   await expect(transcriptMessage(window, 'Done with the plan.')).toBeVisible({ timeout: 30_000 })
   // A version that is not written says why: the tool's answer to the model (on Windows, run 48623266650,

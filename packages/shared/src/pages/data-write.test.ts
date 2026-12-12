@@ -158,6 +158,21 @@ describe('page data write (spawned Bun one-shot)', () => {
     expect(finalSnap.series.s?.length).toBe(N);
   });
 
+  it('first writers of a new database all open it: the switch to WAL is tried again when SQLite answers busy at once', async () => {
+    // A writer that would deadlock with another got SQLITE_BUSY from `PRAGMA journal_mode = WAL` without waiting,
+    // busy_timeout or not (Ubuntu, Tests run 48910207476; 23 of 360 first writers, six at a time, in a stress run).
+    // Eight processes open one new database at the same moment, four times.
+    const storeTs = join(import.meta.dir, 'data-store.ts');
+    for (let round = 0; round < 4; round++) {
+      const dbPath = join(workspace, `first-writers-${round}`, 'data.sqlite');
+      const startAt = Date.now() + 1_200;
+      const script = `const { PageDataStore } = await import(${JSON.stringify(storeTs)}); while (Date.now() < ${startAt}); const store = new PageDataStore(${JSON.stringify(dbPath)}); store.close()`;
+      const writers = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, '-e', script], { stdout: 'ignore', stderr: 'pipe' }));
+      const ends = await Promise.all(writers.map(async (w) => ({ code: await w.exited, stderr: await new Response(w.stderr).text() })));
+      expect(ends.filter((e) => e.code !== 0).map((e) => e.stderr)).toEqual([]);
+    }
+  }, 60_000);
+
   it('enforces the kv/series growth caps transactionally (violating patch rolls back whole)', async () => {
     const page = createPage(workspace, { name: 'Capped', kind: 'live' }).slug;
 

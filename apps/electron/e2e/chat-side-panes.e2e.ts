@@ -12,6 +12,7 @@ import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, toolCallsOnPrompt, type FakeLlmServer } from './support/fake-llm-server'
 import { sendMessage, setUpCustomEndpoint, visible } from './support/custom-endpoint'
+import { closeWithEscape } from './support/setup'
 
 let llm: FakeLlmServer
 const CHECKLIST = '[x] Read the code\n[-] Fix the bug | Fixing the bug\n[ ] Run the tests'
@@ -49,8 +50,8 @@ test('Session header cards overlap the live browser without moving its page or a
   await window.getByRole('button', { name: 'Session info', exact: true }).click()
   const inlineCard = window.locator('[data-session-header-popup][data-state="open"]')
   await expect(inlineCard).toBeVisible()
-  await window.keyboard.press('Escape')
-  await expect(inlineCard).toHaveCount(0)
+  // One Escape left the card open for good on the macOS runner (both tries, Tests run 48910232844)
+  await closeWithEscape(window, inlineCard)
   // The browser at the row's right, under the header's cards: the session details column closed
   await window.getByRole('button', { name: 'Session details', exact: true }).click()
   await expect(window.locator('[data-session-details]')).toHaveCount(0)

@@ -71,9 +71,20 @@ export class PageDataStore {
     // concurrent first-writers each need the exclusive lock to flip journal_mode,
     // and without a timeout that contends immediately as SQLITE_BUSY. Setting it
     // first makes the WAL switch (and every later write) wait instead of failing
-    // (refresh script vs. agent write_page_data).
+    // (refresh script vs. agent write_page_data). Even with it, a writer that
+    // would deadlock with another gets SQLITE_BUSY at once (SQLite skips the
+    // wait then): 23 of 360 first writers, six at a time, failed so. The switch
+    // is tried again for up to 5 s.
     this.db.exec('PRAGMA busy_timeout = 5000;');
-    this.db.exec('PRAGMA journal_mode = WAL;');
+    for (const until = Date.now() + 5000; ;) {
+      try {
+        this.db.exec('PRAGMA journal_mode = WAL;');
+        break;
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'SQLITE_BUSY' || Date.now() > until) throw error;
+        Bun.sleepSync(10 + Math.random() * 20);
+      }
+    }
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS kv (
         key TEXT PRIMARY KEY,
