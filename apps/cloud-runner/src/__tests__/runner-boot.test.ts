@@ -103,7 +103,11 @@ describe('dev mode', () => {
     // The health server listens before this line. Windows takes about 2 s to refuse a connection to a port nobody
     // listens on yet, and by then the engine was ready: there /ready is asked from this line, and is seen saying 503
     // first. Elsewhere a refusal is immediate, so it is asked from the start: from this line the macOS runner once
-    // saw the engine ready at the first answer (Tests run 48927842701, attempt 2)
+    // saw the engine ready at the first answer (Tests run 48927842701, attempt 2).
+    // Until the first answer it is asked every 2 ms: the runner answers at once only for a few ms after the health
+    // server listens; then loading the engine's modules holds its thread for about 1.5 s, and a /ready asked then is
+    // answered after it. Asked every 20 ms, the macOS runner's first answer once came after that, and said 200
+    // (Tests run 48969160423)
     if (process.platform === 'win32') await runner.waitForEvent('runner.process_limits')
     const end = performance.now() + 20_000
     while (performance.now() < end) {
@@ -111,7 +115,7 @@ describe('dev mode', () => {
       const health = ready ? await fetch(`${runner.healthUrl}/health`).then(r => r.status).catch(() => null) : null
       timeline.push({ ready: ready?.status ?? null, failing: (ready?.body as { failing?: unknown } | undefined)?.failing, health })
       if (ready?.status === 200) break
-      await Bun.sleep(20)
+      await Bun.sleep(ready ? 20 : 2)
     }
     readyMs = await runner.waitReady()
   }, 30_000)
