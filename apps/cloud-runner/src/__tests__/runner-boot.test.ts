@@ -101,11 +101,14 @@ describe('dev mode', () => {
   beforeAll(async () => {
     runner = await spawnRunner({ mode: 'dev', env: { NEXGILE_RUNNER_ALLOWED_ORIGINS: 'https://app.example' } })
     // The health server listens before this line. Windows takes about 2 s to refuse a connection to a port nobody
-    // listens on yet, and by then the engine was ready: asked from here, /ready is seen saying 503 first
-    await runner.waitForEvent('runner.process_limits')
+    // listens on yet, and by then the engine was ready: there /ready is asked from this line, and is seen saying 503
+    // first. Elsewhere a refusal is immediate, so it is asked from the start: from this line the macOS runner once
+    // saw the engine ready at the first answer (Tests run 48927842701, attempt 2)
+    if (process.platform === 'win32') await runner.waitForEvent('runner.process_limits')
     const end = performance.now() + 20_000
     while (performance.now() < end) {
-      const [ready, health] = await Promise.all([runner.ready(), fetch(`${runner.healthUrl}/health`).then(r => r.status).catch(() => null)])
+      const ready = await runner.ready()
+      const health = ready ? await fetch(`${runner.healthUrl}/health`).then(r => r.status).catch(() => null) : null
       timeline.push({ ready: ready?.status ?? null, failing: (ready?.body as { failing?: unknown } | undefined)?.failing, health })
       if (ready?.status === 200) break
       await Bun.sleep(20)
