@@ -6,6 +6,11 @@
  * with no input; in the cloud in bubblewrap, through the runner's command launcher (RUN-16). Elsewhere than Windows it leads a process group of its own, so the timeout and a
  * stopped turn end whatever it left running too. Each stream keeps a little more than one
  * output's cap; the rest is read and dropped.
+ *
+ * The result does not wait for what the command left running in the background: once the shell
+ * has exited and its output has been quiet for `QUIET_AFTER_EXIT_MS`, the run ends without the
+ * rest. Such a process can keep the output open: `sleep 5 &` writes to it, and on Windows every
+ * process cmd.exe starts inherits it, `start /b` with its output sent to `nul` too.
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -27,6 +32,11 @@ export interface SkillShellProcessOptions {
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
 }
+
+/** How long the output must stay quiet after the shell exited before the run ends without the rest. */
+const QUIET_AFTER_EXIT_MS = 250;
+/** How often it is looked at: each look is a turn of the event loop, which reads what is waiting first. */
+const QUIET_CHECK_MS = 50;
 
 /** Enough of a stream to know it was cut: one character over the cap. */
 const KEEP_CHARS = SKILL_SHELL_OUTPUT_MAX_CHARS + 1;
@@ -75,8 +85,9 @@ export async function runSkillShellProcess(options: SkillShellProcessOptions): P
 
   const stdout = keep();
   const stderr = keep();
-  child.stdout?.on('data', (chunk: Buffer) => stdout.add(chunk));
-  child.stderr?.on('data', (chunk: Buffer) => stderr.add(chunk));
+  let chunks = 0;
+  child.stdout?.on('data', (chunk: Buffer) => { chunks++; stdout.add(chunk); });
+  child.stderr?.on('data', (chunk: Buffer) => { chunks++; stderr.add(chunk); });
 
   let timedOut = false;
   let spawnError: Error | undefined;
@@ -97,10 +108,12 @@ export async function runSkillShellProcess(options: SkillShellProcessOptions): P
 
   const exitCode = await new Promise<number | undefined>((resolve) => {
     let settled = false;
+    let quietCheck: ReturnType<typeof setInterval> | undefined;
     const settle = (code: number | undefined) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearInterval(quietCheck);
       signal?.removeEventListener('abort', onAbort);
       resolve(code);
     };
@@ -119,6 +132,24 @@ export async function runSkillShellProcess(options: SkillShellProcessOptions): P
       settle(1);
     });
     child.on('close', (code) => settle(code ?? undefined));
+    // The shell is done; what it left in the background may still hold the output open (see above)
+    child.on('exit', (code) => {
+      if (settled) return;
+      let seen = chunks;
+      let quietFor = 0;
+      quietCheck = setInterval(() => {
+        if (chunks !== seen) {
+          seen = chunks;
+          quietFor = 0;
+          return;
+        }
+        quietFor += QUIET_CHECK_MS;
+        if (quietFor < QUIET_AFTER_EXIT_MS) return;
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        settle(code ?? undefined);
+      }, QUIET_CHECK_MS);
+    });
   });
 
   // Whatever it left behind in its group ends with it
