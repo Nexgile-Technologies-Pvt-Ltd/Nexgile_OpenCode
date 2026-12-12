@@ -5,7 +5,7 @@
  * not made to do in a test: a token that expires, Entra refusing, a federated token file that rotates or is gone, a
  * busy service, deletes across listing pages, and a blob written again in the middle of a read.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +13,10 @@ import { AZURE_STORAGE_SCOPE, BLOCK_BYTES, createAzureBlobStore, workloadIdentit
 import { MULTIPART_MIN_PART_BYTES, MultipartIncompleteError, ObjectStoreUnavailableError, type ObjectStore } from '../src/modules/storage/object-store.ts'
 import { storeContract } from '../src/modules/storage/store-contract.ts'
 import { STANDIN_CLIENT, STANDIN_TENANT, startAzureStandIn, startEntraStandIn, type AzureStandIn, type EntraStandIn } from './helpers/azure-standin.ts'
+
+// GitHub's Windows runner sometimes pauses a few seconds (Tests run 48910232844: Entra refusing took 6.1 s where it takes
+// 3 to 7 ms, past Bun's 5 s)
+setDefaultTimeout(30_000)
 
 const entra: EntraStandIn = startEntraStandIn()
 const az: AzureStandIn = startAzureStandIn(entra, { containers: { 'standin-objects': true, 'standin-exports': false } })

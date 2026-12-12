@@ -5,7 +5,7 @@
  * (a counting wrapper); removal leaves no folder and no temporary ref; what a stopped runner left is swept; and SAG-06's
  * diff summary lists the changed files from the merge base, at most `maxFiles`.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
@@ -20,6 +20,10 @@ import {
   type AgentJobCheckoutDeps,
 } from './agent-job-checkout'
 import { spawnCodeIndexGit, type CodeIndexGit } from './repo-code-indexes'
+
+// Every test runs git several times: the diff summary took 2.5 s on Windows, 4.2 s on Windows on Arm, and passed
+// Bun's 5 s while a `git commit` was still running on a Windows runner that paused (Tests run 48910232844)
+setDefaultTimeout(30_000)
 
 let tmp: string
 

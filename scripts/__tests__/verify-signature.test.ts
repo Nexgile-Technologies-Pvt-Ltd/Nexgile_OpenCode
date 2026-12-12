@@ -4,7 +4,7 @@
  * unsigned build's app is signed ad hoc in a scratch copy, which must verify, and
  * must not once one byte of it changed.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -92,6 +92,10 @@ function fakeMac(state: Partial<Record<Where, { signed?: boolean; verifies?: boo
   }
   return { runner, calls }
 }
+
+// GitHub's Windows runner sometimes pauses a few seconds (Tests run 48910232844: the folders of a test took 6.5 s to make or remove where it takes
+// a few ms, past Bun's 5 s)
+setDefaultTimeout(30_000)
 
 let release: string
 let scratch: string

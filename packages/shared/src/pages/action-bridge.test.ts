@@ -81,21 +81,29 @@ describe('pages/action-bridge', () => {
     };
   }
 
-  async function readAudit(): Promise<Array<Record<string, unknown>>> {
-    // Audit writes are fire-and-forget: read once the log has stopped growing. A fixed tick was
-    // too short on Windows, where the ~260 appends of the lease-cap test take 30-50 ms.
-    const read = () => existsSync(auditPath)
-      ? readFileSync(auditPath, 'utf-8').trim().split('\n').filter(Boolean)
-      : [];
-    const deadline = Date.now() + 2_000;
-    let lines: string[] = [];
-    do {
-      const before = lines.length;
+  async function readAudit(until: (entry: Record<string, unknown>) => boolean): Promise<Array<Record<string, unknown>>> {
+    // Audit writes are fire-and-forget: read until the entry the test looks for is there (at most 10 s). Waiting
+    // until the log stopped growing was too short on Windows, where the ~260 appends of the lease-cap test paused
+    // over 20 ms before the eviction's (Tests run 48910232844).
+    const read = () => {
+      const lines = existsSync(auditPath) ? readFileSync(auditPath, 'utf-8').split('\n') : [];
+      const entries: Array<Record<string, unknown>> = [];
+      for (const line of lines) {
+        try {
+          entries.push(JSON.parse(line) as Record<string, unknown>);
+        } catch {
+          // an empty line, or one still being written
+        }
+      }
+      return entries;
+    };
+    const deadline = Date.now() + 10_000;
+    let entries = read();
+    while (!entries.some(until) && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      lines = read();
-      if (lines.length === before && lines.length > 0) break;
-    } while (Date.now() < deadline);
-    return lines.map((l) => JSON.parse(l));
+      entries = read();
+    }
+    return entries;
   }
 
   describe('happy path', () => {
@@ -117,7 +125,7 @@ describe('pages/action-bridge', () => {
       expect(calls).toHaveLength(1);
       expect((calls[0] as { invocation: { sourceSlug: string } }).invocation.sourceSlug).toBe('github');
 
-      const audit = await readAudit();
+      const audit = await readAudit((e) => e.event === 'page_action_executed');
       const executed = audit.find((e) => e.event === 'page_action_executed');
       expect(executed?.ok).toBe(true);
       expect(executed?.policyDecision).toBe('allow');
@@ -391,7 +399,7 @@ describe('pages/action-bridge', () => {
       // The executor receives the grant's pinned script/runtime/args, never page input.
       expect(seen[0]).toEqual({ pageSlug: 'dash', script: 'pages/dash/run.sh', runtime: 'bun', args: ['--once'] });
 
-      const audit = await readAudit();
+      const audit = await readAudit((e) => e.event === 'page_action_executed');
       const executed = audit.find((e) => e.event === 'page_action_executed');
       expect(executed?.ok).toBe(true);
       expect((executed?.invocation as { kind: string }).kind).toBe('script');
@@ -443,7 +451,7 @@ describe('pages/action-bridge', () => {
         }),
       );
 
-      const audit = await readAudit();
+      const audit = await readAudit((e) => e.event === 'page_action_rejected');
       const rejected = audit.find((e) => e.event === 'page_action_rejected');
       expect(rejected?.code).toBe('nonce-mismatch');
       const params = (rejected?.invocation as { params: Record<string, unknown> }).params;
@@ -472,10 +480,9 @@ describe('pages/action-bridge', () => {
       expect(overflow.error).toContain('rate-limited');
 
       // The rejection is part of the audit contract, same as validation rejections.
-      const audit = await readAudit();
-      const rejected = audit.find(
-        (e) => e.event === 'page_action_rejected' && e.requestId === overflowRequest.requestId,
-      );
+      const isOverflow = (e: Record<string, unknown>) => e.event === 'page_action_rejected' && e.requestId === overflowRequest.requestId;
+      const audit = await readAudit(isOverflow);
+      const rejected = audit.find(isOverflow);
       expect(rejected?.code).toBe('rate-limited');
 
       release();
@@ -536,7 +543,7 @@ describe('pages/action-bridge', () => {
 
       // …the newest works, and the eviction is on the audit trail.
       expect((await broker.executeAction(page, makeRequest(newest))).ok).toBe(true);
-      const audit = await readAudit();
+      const audit = await readAudit((e) => e.event === 'page_lease_evicted');
       const eviction = audit.find((e) => e.event === 'page_lease_evicted');
       expect(eviction?.leaseId).toBe(first.leaseId);
       expect(eviction?.reason).toBe('lease-store-full');

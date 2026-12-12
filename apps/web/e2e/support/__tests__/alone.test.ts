@@ -4,9 +4,9 @@
  * other worker is a child process using the same functions. The first three skip the CPU wait (`quietMs: 0`).
  */
 import { afterAll, describe, expect, it } from 'bun:test'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -89,18 +89,25 @@ describe('alone', () => {
 
   it('a file left by a worker that is gone is removed, not waited for', async () => {
     mkdirSync(DIR, { recursive: true })
-    // a pid no process has (above the kernel's limit)
-    writeFileSync(join(DIR, 'test-4194999'), '4194999')
-    writeFileSync(join(DIR, 'alone'), '4194999')
-    const t0 = Date.now()
-    expect(await enterTest()).toBeLessThan(500)
+    // The pid of a process that has ended. A made-up one (4194999, above Linux's limit) can name a running process on
+    // Windows, which ignores a pid's low two bits.
+    const gone = spawnSync(process.execPath, ['-e', '0']).pid
+    writeFileSync(join(DIR, `test-${gone}`), String(gone))
+    writeFileSync(join(DIR, 'alone'), String(gone))
+    // A test waits as long as the `alone` file's holder lives and a timing as long as another test runs (up to
+    // ALONE_WAIT_MS), so getting in at all shows the files were not waited for. The times allow for a runner that
+    // pauses: Windows took 2.8 s once (Tests run 48910232844) for what takes 5 ms.
+    expect(await enterTest()).toBeLessThan(10_000)
+    expect(existsSync(join(DIR, 'alone'))).toBe(false)
     const result = await alone(async () => 'ok', { quietMs: 0 })
     leaveTest()
-    expect(result.waitedMs).toBeLessThan(500)
+    expect(result.value).toBe('ok')
+    expect(result.othersRunning).toBe(0)
+    expect(result.waitedMs).toBeLessThan(10_000)
     expect(result.busy).toBeNull()
-    expect(Date.now() - t0).toBeLessThan(1_500)
+    expect(existsSync(join(DIR, `test-${gone}`))).toBe(false)
     expect(otherTests()).toEqual([])
-  })
+  }, 30_000)
 
   it('then waits for idle CPUs, at most `quietMs`, and says how busy they were', async () => {
     await enterTest()
