@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BashOperations } from '@earendil-works/pi-coding-agent'
@@ -44,6 +44,8 @@ async function run(ops: BashOperations, command: string, options: { timeout?: nu
   return { output, exitCode: result.exitCode }
 }
 
+// The POSIX shims below play cmd.exe and wsl.exe off Windows. On Windows the real cmd.exe and PowerShell run in
+// "native Windows shell profiles"; the real wsl.exe needs a Linux distribution, which the hosted runner does not have.
 describe('createProfileShellOperations (#32)', () => {
   it.skipIf(process.platform === 'win32')('runs a Command Prompt profile through the command variable (POSIX shim)', async () => {
     const ops = createProfileShellOperations(profile('cmd', 'cmd', fakeCmd), 'linux')
@@ -81,6 +83,15 @@ describe('createProfileBashOperations', () => {
     const ops = createProfileBashOperations(profile('sh', 'posix', '/bin/sh'), sandboxOff, { platform: 'linux' })
     const result = await run(ops, 'echo "$0"')
     expect(result.output).toBe('/bin/sh\n')
+  })
+
+  // On Windows a POSIX profile is Git's shell: its sh, not the bash Pi runs by default
+  const gitSh = join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'sh.exe')
+  it.skipIf(process.platform !== 'win32' || !existsSync(gitSh))('runs a Git sh profile in Git\'s sh on Windows', async () => {
+    const ops = createProfileBashOperations(profile('sh', 'posix', gitSh), sandboxOff, { platform: 'win32' })
+    const result = await run(ops, 'echo "$0"')
+    expect(result.output.trim()).toMatch(/(^|[\\/])sh(\.exe)?$/i)
+    expect(result.exitCode).toBe(0)
   })
 
   it('runs POSIX profiles in the sandbox with the profile\'s shell', async () => {

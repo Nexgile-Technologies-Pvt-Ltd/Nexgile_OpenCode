@@ -337,13 +337,17 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | `port-router.test.ts` (the router and `connectThroughInbound` against fake bridges, and "with the real bridge script"); the bridge's own tests (`bridge-inbound.test.ts` "the inbound socket" and its 0700 folders, `bridge-runtime.test.ts`); `session-sandbox.test.ts` "the process cap in front of bubblewrap" | The bridge runs only inside bubblewrap's sandbox, with a POSIX shell for its command, and its runtime and process cap are the cloud runner's (Linux): Unix sockets, POSIX modes and `/var/tmp`. The router connects only to a path `lstat()` reports as a socket (RUN-22), which a Unix socket on Windows is not |
 | The Chromium tests that use `test-browser.ts` (in `packages/shared`, `packages/server-core`, `packages/ui` and the desktop app), `packages/ui`'s `browser-sandbox.ts` (its Markdown, SVG, icon and preview checks), `mount.browser.test.ts`, the web app's `crash-fallback.browser.test.ts`, browser-host's `browser-features.integration.test.ts` and the journeys' `run-journeys-sandbox.test.ts` | Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout; the launch now fails at once and those tests return early, as where no Chromium is installed. The app draws its pages in Electron's Chromium |
 
-**Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
-first Windows unit run, which says which still fail): `skill-shell.test.ts` `runSkillShellProcess`,
-`confirm.test.ts` (an event hook's environment), `runner.test.ts` (two hook tests),
-`spec-task-hooks.test.ts`, `host-parts.test.ts` (extra pipes), `github-cli-check.test.ts` (a shell
-script `gh`; the compiled stand-in above fits), `profile-shell.test.ts` (four tests with POSIX
-shims), `hook-env-bash.test.ts` and `upstream-merge-check.test.ts` (a shell script `git`), and
-fake-github's `server.test.ts` "without openssl" (a PATH of symlinks found with `sh -c command -v`).
+The tests that were POSIX only in their own code now run on Windows too (DSK-06, #456): the hook and skill
+command tests give cmd.exe its own commands or run a Bun script from a file (`runner.test.ts`, `confirm.test.ts`,
+`spec-task-hooks.test.ts`, `skill-shell.test.ts`), the stand-in `gh` and `git` of `github-cli-check.test.ts`
+and `upstream-merge-check.test.ts` are Bun scripts compiled into an `.exe` there
+(`packages/shared/src/__tests__/fake-command.ts`), `hook-env-bash.test.ts` runs in Git Bash as Pi does, and
+fake-github's "without openssl" puts the folders of Git and Bun on PATH. Two more rows of the table above:
+
+| Test | Reason |
+|---|---|
+| `profile-shell.test.ts`'s four POSIX shims (a Command Prompt and a WSL profile, their timeout, and `/bin/sh` as a profile) | They run the Windows code paths off Windows with `#!/bin/sh` stand-ins for cmd.exe and wsl.exe. On Windows the real cmd.exe and PowerShell run in "native Windows shell profiles" and a Git sh profile in Git's sh; the real wsl.exe needs a Linux distribution, which the hosted runner does not have |
+| `host-parts.test.ts` "an ended child's extra pipes never close a later socket" | `keepBunChildPipes` is for the browser host's Chromium, which runs only in the cloud runner's Linux image (see the Chromium row above) |
 
 **Run in a process of its own:** `services.test.ts` "a health probe reads the status line" starts a
 `bun` for its sockets. In the whole run Bun 1.3.10 crashed there on macOS (a socket poll used after it

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { spawnSync } from 'child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { delimiter, join } from 'path'
+import { createFakeCommand, FAKE_COMMAND_SETUP_MS } from '../../../shared/src/__tests__/fake-command.ts'
 import { checkGitHubCli, ghWorkingFolder, probeGhAuthStatus, type GhProbeResult } from './github-cli-check'
 
 // THR-02 (#143): "Before you start" says whether gh is installed and signed in while a new
@@ -47,41 +49,51 @@ describe('checkGitHubCli', () => {
   })
 })
 
+/**
+ * A stand-in gh: signed in once the file THR02_GH_SIGNED_IN names exists, as after `gh auth login`; with
+ * THR02_GH_HANGS set it never answers.
+ */
+const GH_SCRIPT = `import { existsSync } from 'node:fs'
+const [command, sub] = process.argv.slice(2)
+if (command === 'auth' && sub === 'status') {
+  if (process.env.THR02_GH_HANGS) setTimeout(() => {}, 600_000)
+  else if (existsSync(process.env.THR02_GH_SIGNED_IN ?? '')) { console.log('Logged in to github.com account octo'); process.exit(0) }
+  else { console.error('You are not logged into any GitHub hosts. To log in, run: gh auth login'); process.exit(1) }
+} else process.exit(2)
+`
+
 describe('probeGhAuthStatus with a gh on PATH', () => {
   let bin: string
+  // The name the environment has it under (`Path` on Windows), so that setting it replaces the search path
+  const pathKey = Object.keys(process.env).find(name => name.toUpperCase() === 'PATH') ?? 'PATH'
   let savedPath: string | undefined
   const signedIn = () => join(bin, 'signed-in')
 
   beforeEach(() => {
     bin = mkdtempSync(join(tmpdir(), 'thr02-bin-'))
-    savedPath = process.env.PATH
-    // A stand-in gh: signed in once the marker file exists, as after `gh auth login`.
-    writeFileSync(join(bin, 'gh'), `#!/bin/sh
-if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
-  if [ -f "${signedIn()}" ]; then echo "Logged in to github.com account octo"; exit 0; fi
-  echo "You are not logged into any GitHub hosts. To log in, run: gh auth login" >&2; exit 1
-fi
-exit 2
-`)
-    chmodSync(join(bin, 'gh'), 0o755)
-    process.env.PATH = `${bin}:${savedPath ?? ''}`
-  })
+    savedPath = process.env[pathKey]
+    // Started once here: the first start of a new .exe on Windows can take seconds (the virus checker)
+    spawnSync(createFakeCommand(bin, 'gh', GH_SCRIPT), ['--version'], { timeout: FAKE_COMMAND_SETUP_MS / 2 })
+    process.env.THR02_GH_SIGNED_IN = signedIn()
+    process.env[pathKey] = `${bin}${delimiter}${savedPath ?? ''}`
+  }, FAKE_COMMAND_SETUP_MS)
   afterEach(() => {
-    process.env.PATH = savedPath
+    process.env[pathKey] = savedPath
+    delete process.env.THR02_GH_SIGNED_IN
+    delete process.env.THR02_GH_HANGS
     rmSync(bin, { recursive: true, force: true })
   })
 
-  it.skipIf(process.platform === 'win32')('says signed out, then passes on Check again after sign-in', async () => {
+  it('says signed out, then passes on Check again after sign-in', async () => {
     expect(await checkGitHubCli(bin)).toMatchObject({ ok: false, problem: 'gh-signed-out' })
     writeFileSync(signedIn(), '')
     expect(await checkGitHubCli(bin)).toMatchObject({ ok: true })
-  })
+  }, FAKE_COMMAND_SETUP_MS)
 
   // THR-02-14: a gh that never answers is stopped at the timeout; the check says it could not be
   // made (Create stays enabled: the dialog never waits on it to create).
-  it.skipIf(process.platform === 'win32')('stops a gh that hangs and reports it as an error', async () => {
-    writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexec sleep 600\n')
-    chmodSync(join(bin, 'gh'), 0o755)
+  it('stops a gh that hangs and reports it as an error', async () => {
+    process.env.THR02_GH_HANGS = '1'
     const started = Date.now()
     const result = await probeGhAuthStatus(tmpdir(), 500)
     expect(Date.now() - started).toBeLessThan(5_000)
@@ -89,8 +101,8 @@ exit 2
     expect(await checkGitHubCli(null, async () => result)).toMatchObject({ ok: false, problem: 'gh-error' })
   })
 
-  it.skipIf(process.platform === 'win32')('says gh is missing when it is not on PATH', async () => {
-    process.env.PATH = bin.replace(/[^/]+$/, 'no-such-bin')
+  it('says gh is missing when it is not on PATH', async () => {
+    process.env[pathKey] = join(bin, '..', 'no-such-bin')
     const result = await probeGhAuthStatus(tmpdir())
     expect(result.missing).toBe(true)
   })
