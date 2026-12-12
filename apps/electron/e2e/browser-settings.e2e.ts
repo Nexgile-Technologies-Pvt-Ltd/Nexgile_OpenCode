@@ -86,9 +86,10 @@ test('with "Let the agent use a browser" off the agent has no browser tool (BRW-
   await newChat(window)
   const before = llm.chatRequests.length
   await sendMessage(window, 'second question')
-  await expect.poll(() => llm!.chatRequests.slice(before).some(r => r?.stream), { timeout: 60_000 }).toBe(true)
+  // Wait for the agent's own turn (a request that offers tools): a streamed request made beside it can come
+  // first, and 'Done.' can already be on screen as the first chat's title (Ubuntu, Tests run 48861475829: none seen)
+  await expect.poll(() => offered(before).length, { timeout: 60_000 }).toBeGreaterThan(0)
   await expect(window.getByText('Done.').first()).toBeVisible({ timeout: 60_000 })
-  expect(offered(before).length).toBeGreaterThan(0)
   expect(offered(before).some((name: string) => /browser_tool$/.test(name))).toBe(false)
   expect(pageErrors).toEqual([])
 })

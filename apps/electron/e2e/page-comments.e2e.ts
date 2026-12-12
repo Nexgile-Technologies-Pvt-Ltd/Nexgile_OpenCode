@@ -44,6 +44,20 @@ async function screenshot(window: Page, name: string): Promise<void> {
 }
 
 /** The person's messages the agent was sent after the page was made. */
+/**
+ * Clicks a button of the comment card over the page. On the macOS runner a click soon after the card appeared went to
+ * the page's frame under it (run 48861475829, both attempts: the card took the page's <header> as its new target and
+ * stayed open), so the button is clicked once it has the pointer.
+ */
+async function pressCardButton(window: Page, testId: string): Promise<void> {
+  const button = window.getByTestId(testId)
+  await expect(async () => {
+    await button.hover()
+    expect(await button.evaluate(el => el.matches(':hover'))).toBe(true)
+  }).toPass({ timeout: 15_000 })
+  await button.click()
+}
+
 function sentTexts(server: FakeLlmServer): string[] {
   return server.requests
     .filter(r => r.method === 'POST' && Array.isArray(r.body?.tools) && r.body.tools.length > 0)
@@ -117,7 +131,7 @@ test('a page a turn wrote scrolls whole, and takes comments that go to the chat'
   await window.getByTestId('artifact-comment-input').fill('Make this lead shorter.')
   await screenshot(window, 'page-comments-2-card')
   const before = llm.requests.length
-  await window.getByTestId('artifact-comment-send').click()
+  await pressCardButton(window, 'artifact-comment-send')
   await expect(card).toHaveCount(0)
   await expect.poll(() => sentTexts(llm!).slice(-1)[0] ?? '', { timeout: 60_000 }).toContain('Make this lead shorter.')
   expect(llm.requests.length).toBeGreaterThan(before)
@@ -150,7 +164,7 @@ test('a page a turn wrote scrolls whole, and takes comments that go to the chat'
   await expect(window.getByTestId('artifact-comment-on')).toHaveText(/^A region, 2[12]\d × 1[12]\d$/)
   await expect(frame.locator('[data-nexgile-pick-marker]')).toHaveCount(1)
   await window.getByTestId('artifact-comment-input').fill('Too much empty space here.')
-  await window.getByTestId('artifact-comment-send').click()
+  await pressCardButton(window, 'artifact-comment-send')
   await expect(card).toHaveCount(0)
   await expect.poll(() => sentTexts(llm!).slice(-1)[0] ?? '', { timeout: 60_000 }).toContain('Too much empty space here.')
   expect(sentTexts(llm).slice(-1)[0]).toMatch(/On an area of the page, 2[12]\d × 1[12]\d px:/)
@@ -159,14 +173,14 @@ test('a page a turn wrote scrolls whole, and takes comments that go to the chat'
   // ── Add to the review: held, counted, then sent together ──
   await frame.locator('#title').click()
   await window.getByTestId('artifact-comment-input').fill('Say what the guide is for.')
-  await window.getByTestId('artifact-comment-hold').click()
+  await pressCardButton(window, 'artifact-comment-hold')
   await expect(card).toHaveCount(0)
   await expect(window.getByTestId('page-comments-count')).toHaveText('1')
   await frame.locator('#start-title').scrollIntoViewIfNeeded()
   await frame.locator('#start-title').click()
   await expect(window.getByTestId('artifact-comment-on')).toContainText('<h2> “Run it, then test it”')
   await window.getByTestId('artifact-comment-input').fill('Name the port.')
-  await window.getByTestId('artifact-comment-hold').click()
+  await pressCardButton(window, 'artifact-comment-hold')
   await expect(window.getByTestId('page-comments-count')).toHaveText('2')
   const sendReview = window.getByTestId('page-comments-send-review')
   await expect(sendReview).toHaveText('Send the review (2)')

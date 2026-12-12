@@ -242,7 +242,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await run(window, '/effort')
   await expect(window.getByRole('menu')).toBeVisible()
   await shot(window, '07-effort')
-  await window.keyboard.press('Escape')
+  await closeWithEscape(window, window.getByRole('menu'))
 
   // ── Rename, context, feedback ──────────────────────────────────────────────────────────────
   await run(window, '/rename')
@@ -250,8 +250,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await expect(rename).toBeVisible()
   await expect(rename.getByRole('textbox')).toHaveValue('shop')
   await shot(window, '08-rename')
-  await window.keyboard.press('Escape')
-  await expect(rename).toHaveCount(0)
+  await closeWithEscape(window, rename)
 
   await run(window, '/context')
   await expect(toast(window, "Coordinator's context")).toContainText('the coordinator has not answered')

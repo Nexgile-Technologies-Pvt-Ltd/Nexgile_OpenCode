@@ -266,7 +266,9 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
   let signedIn: Promise<void> | null = null
   const signInAndSave = () => (signedIn ??= agentSignsInAndSaves())
 
-  test('the agent types secret:staging-admin into the sign-in form and is signed in; the value is in no result, log line or panel state', () => signInAndSave())
+  // The sign-in starts the describe's first Chromium: 1.6 s on the Intel Mac runner once, over bun's 5 s the next time
+  // (Tests run 48886135542, DSK-12), so the two tests that may sign in get 30 s
+  test('the agent types secret:staging-admin into the sign-in form and is signed in; the value is in no result, log line or panel state', () => signInAndSave(), 30_000)
 
   async function agentSignsInAndSaves(): Promise<void> {
     // Tests that ran before this one left their refusals: only this one's events and counts are compared
@@ -338,7 +340,7 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
     const info = await waitFor(() => manager.listInstances().find(i => i.id === id && i.signIn?.restored)?.signIn)
     expect(info.offer).toBe(false)
     expect(manager.getSteps(id).some(step => step.label.startsWith('Opened with the sign-in saved for staging'))).toBe(true)
-  })
+  }, 30_000)
 
   test('on a second site and on production, typing by name is refused and the page\'s input log shows no value', async () => {
     const before = reads.length

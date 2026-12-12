@@ -39,13 +39,14 @@ test('project model and effort picks leave new regular chat preferences and exis
       await expect(picker).toContainText(label.toLowerCase().replaceAll(' ', '-'))
       await expect.poll(() => window.evaluate(async () => (window as any).electronAPI.getModelChoice())).toEqual(fixture.before)
     }
+    // The picker draws again after the model is saved, which can close its menu between the open and the click
+    // (Ubuntu, Tests run 48861475829): open it and choose the effort in one retried step.
     const reasoning = window.getByRole('menuitem', { name: /Extended reasoning depth/ })
     await expect(async () => {
       if (await picker.getAttribute('aria-expanded') !== 'true') await picker.click()
-      await expect(reasoning).toBeVisible({ timeout: 1500 })
+      await reasoning.click({ timeout: 1500 })
+      await window.getByRole('menuitem', { name: /^High/ }).click({ timeout: 1500 })
     }).toPass({ timeout: 15_000 })
-    await reasoning.click()
-    await window.getByRole('menuitem', { name: /^High/ }).click()
     await expect(picker).toContainText('High')
 
     const result = await window.evaluate(async ({ ws, existingId, slug }) => {

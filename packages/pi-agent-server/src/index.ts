@@ -353,6 +353,12 @@ let piSession: AgentSession | null = null;
 let piSessionPromptOverride: SystemPromptOverride | null = null;
 // A stop must also cancel a manual compact still waiting for auto-compaction.
 let compactionEpoch = 0;
+/**
+ * The abort the host asked for, while the aborted run is still ending (#594): its events are not sent, since the host
+ * ended its turn when it asked, and a prompt waits for it, at most PROMPT_ABORT_WAIT_MS.
+ */
+let abortInFlight: Promise<void> | null = null;
+const PROMPT_ABORT_WAIT_MS = 10_000;
 // Steering and dropping steers run one after another, in the order the host sent them.
 let steerChain: Promise<void> = Promise.resolve();
 // Steers sent while no session will run the next prompt (see WaitingSteers).
@@ -1469,6 +1475,12 @@ function extractToolExecutionMetadata(args: Record<string, unknown> | undefined)
 }
 
 function handleSessionEvent(event: AgentSessionEvent): void {
+  // The host ended its turn when it asked for the abort: what the aborted run still does is not sent (#594)
+  if (abortInFlight) {
+    if (event.type === 'tool_execution_end') pendingSessionToolCalls.delete(event.toolCallId);
+    if (event.type === 'agent_end') debugLog('The aborted run ended; its events were not sent');
+    return;
+  }
   let forwardedEvent: OutboundAgentEvent = event;
 
   // Log API errors for debugging and attach provider-native turn anchor for branch cutoffs.
@@ -1733,6 +1745,22 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
 }
 
 async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): Promise<void> {
+  // A prompt right after a Stop waits for the aborted run to end (#594). Sent while it still ran, the prompt was
+  // queued behind it as a follow-up the aborted run never took, and the run's end reached the host as the end of
+  // this prompt's turn: the person's message got no answer.
+  const aborting = abortInFlight;
+  if (aborting) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ended = await Promise.race([
+      aborting.then(() => true),
+      new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), PROMPT_ABORT_WAIT_MS); }),
+    ]);
+    clearTimeout(timer);
+    if (!ended) {
+      debugLog(`The aborted run had not ended after ${PROMPT_ABORT_WAIT_MS} ms: prompting anyway`);
+      if (abortInFlight === aborting) abortInFlight = null;
+    }
+  }
   chatMistakeGate.reset();
   currentUserMessage = msg.message;
 
@@ -1876,7 +1904,36 @@ function handleCancelEphemeralQuery(
 }
 
 async function handleAbort(): Promise<void> {
+  // Set before the abort starts, so no event of the aborted run goes out
+  let ended!: () => void;
+  const ending = new Promise<void>(resolve => { ended = resolve; });
+  abortInFlight = ending;
+  try {
+    await endAbortedRun();
+  } finally {
+    if (abortInFlight === ending) abortInFlight = null;
+    ended();
+  }
+}
+
+async function endAbortedRun(): Promise<void> {
   compactionEpoch++;
+
+  // What the run waits for from the main process is answered now: the SDK's abort waits until the run ends, and a
+  // tool the main process still runs (a browser takeover waits for the person) held it, and the next prompt, until
+  // that tool returned (#594). An answer the main process sends later finds nothing pending and is dropped.
+  for (const [, pending] of pendingPreToolUse) {
+    pending.resolve({ action: 'block', reason: 'Aborted' });
+  }
+  pendingPreToolUse.clear();
+  for (const [, pending] of pendingPostToolUse) pending.resolve(undefined);
+  pendingPostToolUse.clear();
+  for (const [, pending] of pendingToolExecutions) pending.resolve({ content: 'Aborted', isError: true });
+  pendingToolExecutions.clear();
+
+  // Clear speculative prefetch cache — in-flight prefetches will resolve but never be consumed
+  prefetchCache.clear();
+
   if (piSession) {
     try {
       await piSession.abort();
@@ -1884,17 +1941,6 @@ async function handleAbort(): Promise<void> {
       debugLog(`Abort failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-
-  // Reject all pending pre-tool-use requests
-  for (const [, pending] of pendingPreToolUse) {
-    pending.resolve({ action: 'block', reason: 'Aborted' });
-  }
-  pendingPreToolUse.clear();
-  for (const [, pending] of pendingPostToolUse) pending.resolve(undefined);
-  pendingPostToolUse.clear();
-
-  // Clear speculative prefetch cache — in-flight prefetches will resolve but never be consumed
-  prefetchCache.clear();
 }
 
 async function handleMiniCompletion(msg: Extract<InboundMessage, { type: 'mini_completion' }>): Promise<void> {

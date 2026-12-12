@@ -7,7 +7,7 @@
  * for good (the chat's file list, `sessions:getFiles`, then never answered).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -16,7 +16,7 @@ import type { HandlerFn, RequestContext } from '../../transport/types'
 import { cleanupSessionFileWatchForClient, registerSessionsHandlers, SESSION_FOLDER_WATCH_IDLE_MS, sessionFolderWatchesForTests } from './sessions'
 
 const root = mkdtempSync(join(tmpdir(), 'web09-session-watch-'))
-const folders: Record<string, string> = { one: join(root, 'one'), two: join(root, 'two'), busy: join(root, 'busy') }
+const folders: Record<string, string> = { one: join(root, 'one'), two: join(root, 'two'), busy: join(root, 'busy'), saving: join(root, 'saving') }
 const handlers = new Map<string, HandlerFn>()
 const pushes: Array<{ channel: string; clientId: string | undefined; sessionId: unknown }> = []
 
@@ -156,4 +156,18 @@ describe('one watcher per chat folder, closed once idle', () => {
     expect(files).not.toBe('timeout')
     expect((files as Array<{ name: string }>).map(file => file.name)).toEqual(expect.arrayContaining(['site', 'src', 'work']))
   }, 60_000)
+})
+
+describe('sessions:getFiles while the chat saves (DSK-06)', () => {
+  it('leaves out the transcript\'s save copies, and a file gone when it is looked at, instead of emptying the list', async () => {
+    const folder = folders.saving!
+    // Each save writes session.jsonl.tmp (or .header.tmp) and moves it over session.jsonl: listed, then gone. On
+    // GitHub's Windows runner the list then came back empty (editor.e2e.ts, Tests run 48861475829).
+    for (const name of ['session.jsonl', 'session.jsonl.tmp', 'session.jsonl.header.tmp']) writeFileSync(join(folder, name), '{}\n')
+    // A link to nothing is listed but cannot be looked at, as a copy moved away in between (Windows needs a privilege for links)
+    if (process.platform !== 'win32') symlinkSync(join(folder, 'moved-away'), join(folder, 'gone.txt'))
+    writeFileSync(join(folder, 'src', 'app.ts'), 'export {}\n')
+    const files = await getFiles('c1', 'saving')
+    expect(files.map(file => file.name)).toEqual(['src', 'notes.md'])
+  })
 })

@@ -14,7 +14,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { enterWithoutConnection } from './support/setup'
+import { closeWithEscape, enterWithoutConnection } from './support/setup'
 import { renderArtifactPage } from './support/artifact-render'
 import { artifactFixture, currentWorkspace, openArtifactPage, seedArtifact, setAppTheme, type ArtifactFixture } from './support/artifacts'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
@@ -64,7 +64,8 @@ test('parity audit: a £K KPI is written once, and a dashboard with no chart off
   for (const theme of ['light', 'dark'] as const) {
     await setAppTheme(app, window, theme)
     // A click on Export sometimes opened no menu (Linux and Windows runners, runs 48743191777 and 48829404574): it is
-    // clicked again while no menu is open
+    // clicked again while no menu is open. The menu of the round before is gone first (below): still closing, it was
+    // taken for the new one (Windows, run 48861475829)
     await expect(async () => {
       if (await window.getByRole('menu').count() === 0) await view.getByTestId('artifact-export-menu').click({ timeout: 3_000 })
       await expect(window.locator('[data-export-id]')).toHaveCount(1, { timeout: 3_000 })
@@ -73,7 +74,7 @@ test('parity audit: a £K KPI is written once, and a dashboard with no chart off
     await expect(window.locator('[data-export-id="data-png"]')).toHaveCount(0)
     await expect(window.locator('[data-export-id="data-svg"]')).toHaveCount(0)
     await shot(window, `parity-no-chart-export-${theme}`)
-    await window.keyboard.press('Escape')
+    await closeWithEscape(window, window.getByRole('menu'))
   }
   await setAppTheme(app, window, 'light')
 
