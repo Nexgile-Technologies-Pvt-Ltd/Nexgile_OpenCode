@@ -29,18 +29,18 @@ test('project model and effort picks leave new regular chat preferences and exis
     await window.reload()
     await window.getByTestId('pinned-project-row').filter({ hasText: 'Scoped models' }).click()
     const picker = window.getByTestId('project-chat-coordinator-model')
+    // The picker draws again after a model is saved, which can close its menu between the open and the click
+    // (Ubuntu, Tests run 48861475829 for the effort; 48910207476 for the second model): open it and choose in one
+    // retried step.
     for (const label of ['Project model', 'Other project model']) {
       const item = window.getByRole('menuitem', { name: new RegExp(`^${label} Image input`) })
       await expect(async () => {
         if (await picker.getAttribute('aria-expanded') !== 'true') await picker.click()
-        await expect(item).toBeVisible({ timeout: 1500 })
+        await item.click({ timeout: 1500 })
       }).toPass({ timeout: 15_000 })
-      await item.click()
       await expect(picker).toContainText(label.toLowerCase().replaceAll(' ', '-'))
       await expect.poll(() => window.evaluate(async () => (window as any).electronAPI.getModelChoice())).toEqual(fixture.before)
     }
-    // The picker draws again after the model is saved, which can close its menu between the open and the click
-    // (Ubuntu, Tests run 48861475829): open it and choose the effort in one retried step.
     const reasoning = window.getByRole('menuitem', { name: /Extended reasoning depth/ })
     await expect(async () => {
       if (await picker.getAttribute('aria-expanded') !== 'true') await picker.click()
