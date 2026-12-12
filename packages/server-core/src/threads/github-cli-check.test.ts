@@ -77,11 +77,20 @@ describe('probeGhAuthStatus with a gh on PATH', () => {
     process.env.THR02_GH_SIGNED_IN = signedIn()
     process.env[pathKey] = `${bin}${delimiter}${savedPath ?? ''}`
   }, FAKE_COMMAND_SETUP_MS)
-  afterEach(() => {
+  afterEach(async () => {
     process.env[pathKey] = savedPath
     delete process.env.THR02_GH_SIGNED_IN
     delete process.env.THR02_GH_HANGS
-    rmSync(bin, { recursive: true, force: true })
+    // On Windows a gh that just ended, run in this folder, can hold it for a moment (EBUSY, Tests run 48963885083)
+    for (let attempt = 0; ; attempt++) {
+      try {
+        rmSync(bin, { recursive: true, force: true })
+        return
+      } catch (error) {
+        if (attempt >= 30) throw error
+        await Bun.sleep(100)
+      }
+    }
   })
 
   it('says signed out, then passes on Check again after sign-in', async () => {
