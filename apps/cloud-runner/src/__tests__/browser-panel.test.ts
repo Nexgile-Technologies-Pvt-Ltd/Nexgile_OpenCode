@@ -76,7 +76,9 @@ beforeAll(async () => {
   const keep = (line: string) => { lines.push(line) }
   restoreLog = setLogWriters({ info: keep, warn: keep, error: keep })
   handlers = await import('../handlers.ts')
-})
+  // The first import of the runner's handlers in a run: about 1.5 s on Windows, but 17.5 s once on a pausing runner
+  // (Tests run 48950757261), past Bun's 5 s for a hook
+}, 60_000)
 afterAll(() => {
   restoreLog()
   if (previousConfigDir === undefined) delete process.env.NEXGILE_CONFIG_DIR
