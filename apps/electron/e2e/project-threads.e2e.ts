@@ -7,7 +7,7 @@
  * - Thread records live under the project folder (`projects/{slug}/threads/`) and go with it.
  * - App start-up does not change with 10 projects that have thread records (measured).
  */
-import { mkdirSync, mkdtempSync, readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, existsSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { ElectronApplication, Page } from '@playwright/test'
@@ -152,28 +152,26 @@ test('App start-up does not change with 10 projects that have thread records (TH
   await completeOnboardingWithFakeLlm(first.window, llm)
   await first.app.close()
 
-  /** From launch to the Projects button in the side menu, the median of three starts. */
-  const measure = async (): Promise<number> => {
-    const times: number[] = []
-    for (let i = 0; i < 3; i++) {
-      const started = performance.now()
-      const running = await launch()
-      await expect(running.window.getByRole('button', { name: 'Workstreams', exact: true }).first()).toBeVisible()
-      times.push(performance.now() - started)
-      expect(running.pageErrors).toEqual([])
-      await running.app.close()
-    }
-    return [...times].sort((a, b) => a - b)[1]!
+  /** From launch to the Workstreams button in the side menu. */
+  const startOnce = async (): Promise<number> => {
+    const started = performance.now()
+    const running = await launch()
+    await expect(running.window.getByRole('button', { name: 'Workstreams', exact: true }).first()).toBeVisible()
+    const took = performance.now() - started
+    expect(running.pageErrors).toEqual([])
+    await running.app.close()
+    return took
   }
 
-  const withoutProjects = await measure()
-
-  // 10 projects, each with 200 threads and a 2,000-line chat.
+  // 10 projects, each with 200 threads and a 2,000-line chat, written aside and moved into the workspace for each
+  // start with them.
   const root = workspaceRoot(profile.configDir, profile.home)
+  const projectsDir = join(root, 'projects')
+  const aside = join(profile.home, '.thr01-projects-aside')
   const folder = mkdtempSync(join(tmpdir(), 'thr01-folder-'))
-  for (let p = 0; p < 10; p++) {
-    const slug = `threads-${p}`
-    const dir = join(root, 'projects', slug)
+  const slugs = Array.from({ length: 10 }, (_, p) => `threads-${p}`)
+  slugs.forEach((slug, p) => {
+    const dir = join(aside, slug)
     mkdirSync(join(dir, 'threads'), { recursive: true })
     const now = Date.now()
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ id: `proj_thr${p}`, slug, name: `Threads ${p}`, workingDirectory: folder, createdAt: now, updatedAt: now }))
@@ -183,9 +181,28 @@ test('App start-up does not change with 10 projects that have thread records (TH
       threads: Array.from({ length: 200 }, (_, i) => ({ id: `thr_${p}_${i}`, title: `Thread ${i}`, task: 'x'.repeat(500), createdAt: at, folder, isolation: 'worktree', waitsFor: [], doneWhen: [], labels: [] })),
     }))
     writeFileSync(join(dir, 'threads', 'chat.jsonl'), Array.from({ length: 2000 }, (_, i) => JSON.stringify({ id: `msg_${i}`, at, kind: 'user_message', text: 'y'.repeat(300), files: [] })).join('\n') + '\n')
+  })
+  mkdirSync(projectsDir, { recursive: true })
+  const moveProjects = async (from: string, to: string) => {
+    for (const slug of slugs) {
+      // Windows may refuse for a moment a folder the closed app's processes still held
+      await expect(async () => renameSync(join(from, slug), join(to, slug))).toPass({ intervals: [100], timeout: 10_000 })
+    }
   }
 
-  const withProjects = await measure()
+  // Starts without and with the projects take turns, so a runner that slows down meanwhile slows both alike
+  // (macOS run 48927842701: each start of the second three took ~0.8 s longer, with no read of the projects).
+  const withoutTimes: number[] = []
+  const withTimes: number[] = []
+  for (let i = 0; i < 3; i++) {
+    withoutTimes.push(await startOnce())
+    await moveProjects(aside, projectsDir)
+    withTimes.push(await startOnce())
+    await moveProjects(projectsDir, aside)
+  }
+  const median = (times: number[]) => [...times].sort((a, b) => a - b)[1]!
+  const withoutProjects = median(withoutTimes)
+  const withProjects = median(withTimes)
   const measured = { withoutProjectsMs: Math.round(withoutProjects), withProjectsMs: Math.round(withProjects), differenceMs: Math.round(withProjects - withoutProjects) }
   console.log('[THR-01 start-up]', JSON.stringify(measured))
   await testInfo.attach('startup.json', { body: JSON.stringify(measured, null, 2), contentType: 'application/json' })
