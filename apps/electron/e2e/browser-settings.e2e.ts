@@ -75,6 +75,8 @@ test('with "Let the agent use a browser" off the agent has no browser tool (BRW-
   const offered = (from = 0) => (llm!.chatRequests.slice(from).filter(r => r?.stream && r?.tools?.length).at(-1)?.tools ?? []).map((t: any) => t?.function?.name as string)
 
   await sendMessage(window, 'first question')
+  // As below: 'Done.' can be the chat's title before the agent's own turn has asked (Windows, Tests run 48993482461)
+  await expect.poll(() => offered().length, { timeout: 60_000 }).toBeGreaterThan(0)
   await expect(window.getByText('Done.').first()).toBeVisible({ timeout: 60_000 })
   expect(offered().some((name: string) => /browser_tool$/.test(name))).toBe(true)
 
