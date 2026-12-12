@@ -64,6 +64,10 @@ export async function enterWithoutConnection(window: Page): Promise<void> {
   // includeHidden: a modal the app opens at start (e.g. the crash report question) hides the rest from
   // the accessibility tree, though the workspace button is on screen.
   await expect(window.getByRole('button', { name: 'Select Workspace', includeHidden: true })).toBeVisible()
+  // The reloaded window puts back its place once the sessions have loaded, and a page opened before then is
+  // replaced by it: on GitHub's macOS runner ART-45 and ART-60 opened an artifact page and found the new chat
+  // there instead (Tests run 48861475829). The restore leaves its mark in `history.state` (as waitForRestoredPlace).
+  await expect.poll(() => window.evaluate(() => typeof (history.state as { seq?: unknown } | null)?.seq === 'number'), { timeout: 60_000 }).toBe(true)
 }
 
 /** The composer's editable area. */
@@ -90,10 +94,11 @@ export async function openCustomizeEntry(window: Page, entry: string | RegExp): 
 }
 
 /**
- * Presses Escape to close `layer` (a dialog or palette). On GitHub's macOS runner one Escape sometimes left a dialog
- * open for good (project-chat-commands' Project settings and nam04's command palette in run 48704482588; both closed
- * with one Escape in the run before it on the same runner image), so a second Escape follows there. What was open
- * and focused just before the first one is written to the output then, to find what took it.
+ * Presses Escape to close `layer` (a dialog or palette). One Escape sometimes left a dialog open for good: on GitHub's
+ * macOS runner (project-chat-commands' Project settings and nam04's command palette in run 48704482588; both closed
+ * with one Escape in the run before it on the same runner image), and on Ubuntu too (project-chat-commands' Rename
+ * workstream dialog, its text field focused, in run 48861475829). So a second Escape follows on every system. What
+ * was open and focused just before the first one is written to the output then, to find what took it.
  */
 export async function closeWithEscape(window: Page, layer: Locator): Promise<void> {
   const before = await window.evaluate(() => ({
@@ -102,7 +107,6 @@ export async function closeWithEscape(window: Page, layer: Locator): Promise<voi
       .map(e => `${e.tagName.toLowerCase()} ${e.getAttribute('role') ?? ''} ${e.getAttribute('data-testid') ?? e.getAttribute('data-slot') ?? ''}`.trim()),
   }))
   await window.keyboard.press('Escape')
-  if (process.platform !== 'darwin') return expect(layer).toHaveCount(0)
   const closed = await expect(layer).toHaveCount(0, { timeout: 5_000 }).then(() => true, () => false)
   if (closed) return
   console.log(`[closeWithEscape] one Escape left it open; before it: ${JSON.stringify(before)}`)

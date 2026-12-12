@@ -120,7 +120,14 @@ test('a Foundry deployment of Claude chats with the resource key, uses a tool an
   expect(sessionUsage(profile.configDir)).toMatchObject({ inputTokens: expect.any(Number), outputTokens: expect.any(Number) })
   expect(sessionUsage(profile.configDir)!.inputTokens).toBeGreaterThan(0)
 
-  // Validate Connection tests the Foundry route itself (key and deployment), not ANTHROPIC_API_KEY
+  // Validate Connection tests the Foundry route itself (key and deployment), not ANTHROPIC_API_KEY. The chat's side
+  // requests can still be coming in (macOS, Tests run 48861475829): count from when none has come for 2 s
+  let seen = -1
+  await expect.poll(() => {
+    const quiet = foundry!.requests.length === seen
+    seen = foundry!.requests.length
+    return quiet
+  }, { intervals: [2_000], timeout: 30_000 }).toBe(true)
   const before = foundry.requests.length
   await openSettingsPage(window, 'AI Provider')
   const settings = window.getByRole('dialog')
@@ -134,7 +141,7 @@ test('a Foundry deployment of Claude chats with the resource key, uses a tool an
   await expect(settings.getByText('Connection valid')).toBeVisible({ timeout: 60_000 })
   const check = foundry.requests.slice(before).map((body, i) => ({ body, meta: foundry!.requestMeta[before + i]! }))
   expect(check.length).toBeGreaterThan(0)
-  expect(check.every(r => r.body.model === 'claude-sonnet-5' && r.meta.headers['x-api-key'] === 'test-foundry-key')).toBe(true)
+  expect(check.map(r => [r.body.model, r.meta.headers['x-api-key'] === 'test-foundry-key'])).toEqual(check.map(() => ['claude-sonnet-5', true]))
   expect(pageErrors).toEqual([])
 })
 
