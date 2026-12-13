@@ -181,6 +181,8 @@ export function main(argv: string[], env: Env = process.env, out: (line: string)
     return i >= 0 ? rest[i + 1] : undefined
   }
   try {
+    // TEMPORARY (#595 diagnosis, branch only): the update job (it sets ARCH) is not needed here, so it stops at once
+    if (command === 'cert' && env.ARCH) { console.error('diag branch: the update job is skipped'); return 3 }
     if (command === 'cert' || command === 'remove') {
       const why = refusal(env)
       if (why) throw new Error(`test-signing.ts ${command} refused: ${why}`)
@@ -208,6 +210,9 @@ export function main(argv: string[], env: Env = process.env, out: (line: string)
         return 1
       }
       out('Test signing check passed')
+      // TEMPORARY (#595 diagnosis, branch only): silent per-user installs in a loop
+      const installer = windowsSignedTargets(dir).installers[0]
+      if (installer) spawnSync('pwsh', ['-NoProfile', '-File', join(REPO_ROOT, 'scripts', 'release', 'diag-install.ps1'), '-Installer', installer, '-Count', env.DIAG_INSTALLS ?? '8'], { stdio: 'inherit' })
       return 0
     }
     throw new Error('Usage: bun scripts/release/test-signing.ts cert [--github-env <file>] | check [--dir <release folder>] [--publisher <CN>] | remove [--thumbprint <SHA-1>]')
