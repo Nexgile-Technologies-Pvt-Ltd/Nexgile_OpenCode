@@ -66,7 +66,8 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   // OPS-02 step 8: the operator and read-only support roles, the one-off tasks each group may start (api-service's
   // task_commands) and the alert when someone takes the break-glass role.
   'access': {
-    inputs: ['cluster_id', 'operator_principals', 'support_principals', 'launch_status_role_id', 'break_glass_role_name', 'alert_recipients', 'data_key_id', 'database_id', 'restore_buckets'],
+    // OPS-03: ci-access's drift role, which reads the cluster's kept objects for the nightly drift plan
+    inputs: ['cluster_id', 'operator_principals', 'support_principals', 'launch_status_role_id', 'drift_role_id', 'break_glass_role_name', 'alert_recipients', 'data_key_id', 'database_id', 'restore_buckets'],
     outputs: ['operator_role_id', 'support_role_id', 'kubernetes_groups', 'task_commands', 'break_glass_alert_id'],
   },
   // OPS-06 step 3: a container run to completion on a schedule or by hand (the daily dump, the DR drill, its cleanup).
@@ -180,6 +181,62 @@ describe('infra/tofu module contracts (static)', () => {
     expect(contract).toContain(`launch_status_command = ${JSON.stringify(TASKS['launch-status'].command).replaceAll(',', ', ')}`)
     expect(TASKS.admin.args).toBe(true)
     expect(TASKS['launch-status'].args).toBe(false)
+  })
+
+  it("the drift group reads exactly the Kubernetes kinds the AWS modules keep, and never a Secret (OPS-03)", () => {
+    // What each kubernetes_* resource type keeps, as <api group>/<resource>; kubernetes_manifest names its own.
+    const TYPES: Record<string, string> = {
+      kubernetes_namespace_v1: '/namespaces',
+      kubernetes_service_account_v1: '/serviceaccounts',
+      kubernetes_service_v1: '/services',
+      kubernetes_config_map_v1: '/configmaps',
+      kubernetes_secret_v1: '/secrets',
+      kubernetes_deployment_v1: 'apps/deployments',
+      kubernetes_daemon_set_v1: 'apps/daemonsets',
+      kubernetes_stateful_set_v1: 'apps/statefulsets',
+      kubernetes_horizontal_pod_autoscaler_v2: 'autoscaling/horizontalpodautoscalers',
+      kubernetes_pod_disruption_budget_v1: 'policy/poddisruptionbudgets',
+      kubernetes_network_policy_v1: 'networking.k8s.io/networkpolicies',
+      kubernetes_ingress_v1: 'networking.k8s.io/ingresses',
+      kubernetes_ingress_class_v1: 'networking.k8s.io/ingressclasses',
+      kubernetes_role_v1: 'rbac.authorization.k8s.io/roles',
+      kubernetes_role_binding_v1: 'rbac.authorization.k8s.io/rolebindings',
+      kubernetes_cluster_role_v1: 'rbac.authorization.k8s.io/clusterroles',
+      kubernetes_cluster_role_binding_v1: 'rbac.authorization.k8s.io/clusterrolebindings',
+      kubernetes_storage_class_v1: 'storage.k8s.io/storageclasses',
+    }
+    const plural = (kind: string) => {
+      const lower = kind.toLowerCase()
+      return lower.endsWith('y') ? `${lower.slice(0, -1)}ies` : lower.endsWith('s') ? `${lower}es` : `${lower}s`
+    }
+    const kept = new Set<string>()
+    const unknown: string[] = []
+    for (const m of moduleNames) {
+      const dir = join(MODULES_DIR, m, 'aws')
+      if (!existsSync(dir)) continue
+      for (const file of readdirSync(dir).filter((f) => f.endsWith('.tf') || f.endsWith('.yaml.tftpl'))) {
+        const text = read(join(dir, file))
+        for (const [, type] of text.matchAll(/^resource "(kubernetes_[a-z0-9_]+)"/gm)) {
+          if (type === 'kubernetes_manifest') continue
+          if (TYPES[type!]) kept.add(TYPES[type!]!)
+          else unknown.push(`${m}/aws/${file}: ${type}`)
+        }
+        // A manifest's apiVersion and kind, in HCL (apiVersion = "…") or in a YAML template (apiVersion: …).
+        for (const [, apiVersion, kind] of text.matchAll(/^\s*apiVersion\s*[=:]\s*"?([a-z0-9.\/-]+)"?\s*\n\s*kind\s*[=:]\s*"?([A-Za-z]+)"?/gm)) {
+          const group = apiVersion!.includes('/') ? apiVersion!.split('/')[0]! : ''
+          kept.add(`${group}/${plural(kind!)}`)
+        }
+      }
+    }
+    expect(unknown).toEqual([])
+    const access = read(join(MODULES_DIR, 'access', 'aws', 'main.tf'))
+    const reads = new Set<string>()
+    for (const [, group, resources] of access.matchAll(/\{ group = "([^"]*)", resources = \[([^\]]*)\] \}/g)) {
+      for (const [, r] of resources!.matchAll(/"([^"]+)"/g)) reads.add(`${group}/${r}`)
+    }
+    expect(reads.has('/secrets')).toBe(false)
+    expect(kept.has('/secrets')).toBe(false)
+    expect([...reads].sort()).toEqual([...kept].sort())
   })
 
   it('pins one OpenTofu version of 1.8 or later, used by every module', () => {

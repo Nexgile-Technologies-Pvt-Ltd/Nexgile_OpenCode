@@ -215,6 +215,12 @@ override_resource {
   }
 }
 override_resource {
+  target = module.ci_access.aws_iam_role.drift
+  values = {
+    arn = "arn:aws:iam::111111111111:role/nexgile-production-drift"
+  }
+}
+override_resource {
   target = module.dns.aws_acm_certificate.this
   values = {
     arn                       = "arn:aws:acm:us-east-2:111111111111:certificate/22222222-2222-2222-2222-222222222222"
@@ -593,5 +599,14 @@ run "keys_and_secrets_have_copies_in_the_backup_region" {
   assert {
     condition     = alltrue([for s in module.secrets.secret_refs : s != ""]) && length(module.secrets.secret_refs) > 0
     error_message = "The secrets exist."
+  }
+}
+
+run "the_drift_role_reads_the_cluster_as_its_own_group" {
+  command = plan
+
+  assert {
+    condition     = output.drift_role_id == "arn:aws:iam::111111111111:role/nexgile-production-drift" && module.access.kubernetes_groups["drift"] == "nexgile:drift"
+    error_message = "OPS-03's drift role is ci-access's, and the access module lets it into the cluster as nexgile:drift, which only reads the kept objects."
   }
 }

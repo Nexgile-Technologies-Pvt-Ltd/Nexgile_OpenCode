@@ -60,7 +60,7 @@ One environment, by module. Every resource is tagged `nexgile:env`, `nexgile:ser
 | Runner hosts: one microVM pod and one volume per workspace | `runner-hosts` (OPS-11) | Node pool with `isolated-sandbox` |
 | The web app and the frames site behind a CDN | `cdn-static-site` | CloudFront, AWS WAF |
 | Monthly budget and alerts | `budgets` | AWS Budgets |
-| GitHub Actions' deploy and launch-status roles, and staging's dr-drill role (OPS-06), by OIDC | `ci-access` | IAM roles |
+| GitHub Actions' deploy and launch-status roles, staging's dr-drill role (OPS-06) and the read-only drift role (OPS-03), by OIDC | `ci-access` | IAM roles |
 | The daily database dump at 02:00 UTC, and staging's drill check, each a container run to completion (OPS-06) | `scheduled-job` | ECS Fargate task, EventBridge Scheduler, its own roles and security group; no ingress |
 | The OpenTelemetry Collector, one pod per node, sending to Grafana Cloud (OPS-04) | `otel-collector`, and the deploy's `apply.ts collector` | Its own Pod Identity role reading three secrets, namespace `nexgile-observability`; a DaemonSet the deploy applies |
 
@@ -307,6 +307,8 @@ Every human is in IAM Identity Center with MFA. Nobody has long-lived cloud keys
 | `nexgile-<env>-deploy` (`ci-access`) | GitHub Actions jobs in the GitHub environment `<env>` only, by OIDC | Push images, upload the web build, invalidate the CDN, change the services' namespaces in the cluster | Read secret values; change IAM or key policies; delete or change the database; delete a bucket or change its policy or lifecycle (an explicit deny) |
 | `nexgile-<env>-launch-status` (`ci-access`) | GitHub Actions jobs in `<env>-launch-status` | Start platform-api's `scripts/launch-status.ts` task and read its output (OPS-10) | Anything else |
 | `nexgile-staging-dr-drill` (`ci-access`, staging only) | GitHub Actions jobs in `staging-dr-drill` (OPS-06) | Restore the database into a new `nexgile-staging-drill-*` instance, delete such an instance tagged `nexgile:drill`, start the drill's check job and read its log | Anything else; production has no such role |
+| `nexgile-<env>-drift` (`ci-access`) | GitHub Actions jobs in `<env>-drift` (OPS-03's nightly drift check), by OIDC | See every resource's settings (AWS's ReadOnlyAccess), which `tofu plan` reads; in the cluster, as `nexgile:drift`, get, list and watch the kinds of object OpenTofu keeps there | Read data or secret values: objects, secrets, parameters, decryption, logs, queues, tables (an explicit deny); read a Kubernetes Secret; change anything |
+| `nexgile-ops-<env>-state-reader` (`envs/ops`, the ops account) | GitHub Actions jobs in `<env>-drift`, by OIDC | Read `<env>/terraform.tfstate` in the state bucket and decrypt it through S3 | Write or lock the state; read another environment's state; anything else |
 | `nexgile-dr-drill-cleanup` (`envs/dr`, the DR account) | GitHub Actions jobs in `dr-cleanup` (OPS-06) | List the DR account's database instances and manual snapshots; delete only those tagged `nexgile:drill` = `true` | Tag, create, restore, copy or share a database or snapshot; read a dump, a secret or a key (an explicit deny) |
 | `nexgile-<env>-backup-dump` (`scheduled-job`) | The daily dump's task | Put objects under `dumps/` in `nexgile-<env>-backups` (the backup account) with that account's key; connect to the database as `nexgile_backup` | Read, list or delete a dump (the bucket's policy denies it, and Object Lock keeps each 35 days) |
 | platform-api's workload identity | platform-api's pods | Read its own secrets; read and write `objects` and `exports`, and read their settings (`storage.ts check`); sign their URLs (on GCP as its own service account, PLT-19); connect to the database | Reach other buckets, other secrets or the cloud's APIs beyond those; act as another service account |
@@ -348,6 +350,7 @@ Deployment's, so the same image, identity, environment, secrets, volumes and nod
 run once and stopped within an hour, and refuses anything else with the reason. The operators' group
 (`nexgile:operators`) may start `admin` with any arguments and `launch-status`; the launch-status role
 (`nexgile:launch-status`) only `launch-status`. Neither may exec into a pod, read a Secret or change the Deployment.
+The drift role (`nexgile:drift`) starts nothing: it only reads the objects OpenTofu keeps, for the nightly plan.
 
 The policy names each PodSpec field of the clusters' Kubernetes version (1.37). Before raising
 `cluster.kubernetes_version`, run `scripts/__tests__/task-policy.test.ts` against a kind cluster of the new version

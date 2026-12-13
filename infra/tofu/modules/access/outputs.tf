@@ -12,11 +12,12 @@ output "support_role_id" {
 }
 
 output "kubernetes_groups" {
-  description = "The Kubernetes group of each role in the cluster: operator, support and launch-status."
+  description = "The Kubernetes group of each role in the cluster: operator, support, launch-status and drift."
   value = {
     operator      = local.operator_group
     support       = local.support_group
     launch-status = local.launch_status_group
+    drift         = local.drift_group
   }
 }
 

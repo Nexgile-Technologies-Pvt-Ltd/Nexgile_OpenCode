@@ -57,6 +57,15 @@ variable "launch_status_role_id" {
   }
 }
 
+variable "drift_role_id" {
+  description = "ci-access's drift_role_id (OPS-03): it gets the Kubernetes group that may read the objects OpenTofu keeps in the cluster, for the nightly drift plan, and never a Secret."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.drift_role_id)) > 0
+    error_message = "drift_role_id must name ci-access's drift role."
+  }
+}
+
 variable "break_glass_role_name" {
   description = "The break-glass role Aryan makes by hand in the environment's account (#580): every session of it raises the break-glass alert. The module never creates or changes it."
   type        = string

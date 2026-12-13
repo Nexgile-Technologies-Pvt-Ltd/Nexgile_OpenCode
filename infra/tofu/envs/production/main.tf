@@ -450,6 +450,7 @@ module "access" {
   operator_principals   = var.access.operator_principals
   support_principals    = var.access.support_principals
   launch_status_role_id = module.ci_access.launch_status_role_id
+  drift_role_id         = module.ci_access.drift_role_id
   alert_recipients      = [for r in var.alert_recipients : r if strcontains(r, "@")]
   data_key_id           = module.kms.key_ids["data"]
   database_id           = module.postgres.identifier

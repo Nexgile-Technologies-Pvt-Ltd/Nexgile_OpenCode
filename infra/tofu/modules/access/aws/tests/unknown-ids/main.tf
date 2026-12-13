@@ -1,9 +1,9 @@
 # Feeds this folder what an environment's first apply feeds it: ids that exist
-# only after apply (the data key, ci-access's launch-status role). The plan
-# must still know how many of each resource there are.
+# only after apply (the data key, ci-access's launch-status and drift roles).
+# The plan must still know how many of each resource there are.
 
 resource "terraform_data" "id" {
-  for_each = toset(["data-key", "launch-status"])
+  for_each = toset(["data-key", "launch-status", "drift"])
 }
 
 locals {
@@ -19,6 +19,7 @@ module "this" {
   operator_principals   = ["arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_NexgileOperator_*"]
   support_principals    = ["arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_NexgileSupport_*"]
   launch_status_role_id = local.later["launch-status"]
+  drift_role_id         = local.later["drift"]
   alert_recipients      = ["ops@example.com"]
   data_key_id           = local.later["data-key"]
   database_id           = "nexgile-staging-postgres"

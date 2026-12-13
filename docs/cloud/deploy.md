@@ -352,8 +352,9 @@ roles with its OIDC token (`aws-oidc.ts --profile`, each into a named profile of
   `<env>/terraform.tfstate` and decrypts it through S3, nothing else. It cannot write, so the plan takes no lock and
   never blocks an engineer's apply.
 
-The drift role cannot read the Kubernetes objects OpenTofu keeps in the cluster yet; until it can, the plan of an
-environment fails at those objects.
+In the cluster, the `access` module lets the drift role in as the Kubernetes group `nexgile:drift`, bound to the
+ClusterRole `nexgile-drift-reader`: get, list and watch on exactly the kinds the environment's modules keep there (a
+static test in `scripts/__tests__/tofu-modules.test.ts` compares the list with the modules), never a Secret.
 
 ### The staging test people
 
