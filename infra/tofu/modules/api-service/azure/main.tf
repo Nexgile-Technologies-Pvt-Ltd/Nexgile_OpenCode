@@ -61,12 +61,12 @@ locals {
   name      = "nexgile-${var.env}-${var.name}"
   # RUN-09's pod-security.yaml and runner-hosts select platform-api's pods by
   # this label.
-  labels_k8s      = { "app.kubernetes.io/name" = "nexgile-${var.name}", "app.kubernetes.io/part-of" = "nexgile-cloud" }
+  labels          = { "app.kubernetes.io/name" = "nexgile-${var.name}", "app.kubernetes.io/part-of" = "nexgile-cloud" }
   selector        = { "app.kubernetes.io/name" = "nexgile-${var.name}" }
   host_pool_label = { key = "nexgile.com/host-pool", value = var.name }
   # A pod with this label gets its workload identity's token and Azure's
   # settings from AKS's webhook, for the service's own Azure SDK calls.
-  pod_labels = merge(local.labels_k8s, { "azure.workload.identity/use" = "true" })
+  pod_labels = merge(local.labels, { "azure.workload.identity/use" = "true" })
 
   # Subnet ids: /subscriptions/<s>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<name>.
   subnet_pattern = "^/subscriptions/([^/]+)/resourceGroups/([^/]+)/providers/Microsoft\\.Network/virtualNetworks/([^/]+)/subnets/([^/]+)$"
@@ -326,7 +326,7 @@ resource "kubernetes_service_account_v1" "this" {
   metadata {
     name        = var.name
     namespace   = kubernetes_namespace_v1.this.metadata[0].name
-    labels      = local.labels_k8s
+    labels      = local.labels
     annotations = { "azure.workload.identity/client-id" = local.identity_client_id }
   }
   automount_service_account_token = true
@@ -357,7 +357,7 @@ resource "kubernetes_deployment_v1" "this" {
   metadata {
     name      = var.name
     namespace = kubernetes_namespace_v1.this.metadata[0].name
-    labels    = local.labels_k8s
+    labels    = local.labels
   }
   wait_for_rollout = false
 
@@ -526,7 +526,7 @@ resource "kubernetes_service_v1" "this" {
   metadata {
     name      = var.name
     namespace = kubernetes_namespace_v1.this.metadata[0].name
-    labels    = local.labels_k8s
+    labels    = local.labels
   }
   spec {
     type     = "ClusterIP"
@@ -675,7 +675,7 @@ resource "kubernetes_service_v1" "public" {
   metadata {
     name      = "${var.name}-public"
     namespace = kubernetes_namespace_v1.this.metadata[0].name
-    labels    = local.labels_k8s
+    labels    = local.labels
     annotations = {
       "service.beta.kubernetes.io/azure-load-balancer-internal"        = "true"
       "service.beta.kubernetes.io/azure-load-balancer-internal-subnet" = local.subnet_parts[0][3]

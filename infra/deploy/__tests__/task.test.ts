@@ -80,6 +80,24 @@ describe('buildTaskJob', () => {
     expect(job.metadata).toEqual({ name: 'platform-api-task-20261210010203-abcd', namespace: NAMESPACE, labels })
   })
 
+  test("keeps the service pod's other labels (Azure's workload identity), never its name", () => {
+    const deployment = serviceDeployment()
+    deployment.spec.template.metadata = {
+      labels: { 'app.kubernetes.io/name': 'nexgile-platform-api', 'app.kubernetes.io/part-of': 'something-else', 'azure.workload.identity/use': 'true', odd: 7 },
+    }
+    const job = buildTaskJob(deployment, { service: 'platform-api', name: 'platform-api-task-20261210010203-abcd', command: ['bun', 'src/admin/cli.ts'], args: [], timeoutSeconds: 60 }) as unknown as JobShape
+    expect(job.spec.template.metadata).toEqual({
+      labels: { 'app.kubernetes.io/name': 'nexgile-platform-api-task', 'app.kubernetes.io/part-of': 'nexgile-cloud', 'azure.workload.identity/use': 'true' },
+    })
+    expect(job.metadata.labels).toEqual({ 'app.kubernetes.io/name': 'nexgile-platform-api-task', 'app.kubernetes.io/part-of': 'nexgile-cloud' })
+    for (const metadata of [undefined, {}, { labels: null }, { labels: ['x'] }, { labels: 'x' }]) {
+      const d = serviceDeployment()
+      d.spec.template.metadata = metadata as never
+      const j = buildTaskJob(d, { service: 'platform-api', name: 'n', command: ['bun', 'x'], args: [], timeoutSeconds: 10 }) as unknown as JobShape
+      expect(j.spec.template.metadata).toEqual({ labels: { 'app.kubernetes.io/name': 'nexgile-platform-api-task', 'app.kubernetes.io/part-of': 'nexgile-cloud' } })
+    }
+  })
+
   test('runs once, never restarts, stops at the timeout and is removed a day after it ends', () => {
     const job = build(undefined, undefined, 120)
     expect(job.spec.backoffLimit).toBe(0)

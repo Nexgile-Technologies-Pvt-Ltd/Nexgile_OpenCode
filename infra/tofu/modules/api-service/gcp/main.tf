@@ -37,16 +37,16 @@ data "google_compute_subnetwork" "internal_allowed" {
 }
 
 locals {
-  project = data.google_client_config.current.project
-  region  = data.google_client_config.current.region
-  labels  = { for k, v in local.tags : replace(lower(k), "/[^a-z0-9_-]/", "_") => replace(lower(v), "/[^a-z0-9_-]/", "_") }
+  project    = data.google_client_config.current.project
+  region     = data.google_client_config.current.region
+  gcp_labels = { for k, v in local.tags : replace(lower(k), "/[^a-z0-9_-]/", "_") => replace(lower(v), "/[^a-z0-9_-]/", "_") }
 
   namespace = "nexgile-${var.name}"
   name      = "nexgile-${var.env}-${var.name}"
   pool_name = "nexgile-${var.name}"
   # RUN-09's pod-security.yaml and runner-hosts select platform-api's pods by
   # this label.
-  labels_k8s      = { "app.kubernetes.io/name" = "nexgile-${var.name}", "app.kubernetes.io/part-of" = "nexgile-cloud" }
+  labels          = { "app.kubernetes.io/name" = "nexgile-${var.name}", "app.kubernetes.io/part-of" = "nexgile-cloud" }
   selector        = { "app.kubernetes.io/name" = "nexgile-${var.name}" }
   host_pool_label = { key = "nexgile.com/host-pool", value = var.name }
 
@@ -261,7 +261,7 @@ resource "google_container_node_pool" "service" {
     service_account = google_service_account.nodes.email
     oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
     labels          = { (local.host_pool_label.key) = local.host_pool_label.value }
-    resource_labels = local.labels
+    resource_labels = local.gcp_labels
     metadata        = { "disable-legacy-endpoints" = "true" }
 
     taint {
@@ -430,7 +430,7 @@ resource "kubernetes_service_account_v1" "this" {
   metadata {
     name        = var.name
     namespace   = kubernetes_namespace_v1.this.metadata[0].name
-    labels      = local.labels_k8s
+    labels      = local.labels
     annotations = { "iam.gke.io/gcp-service-account" = local.identity_email }
   }
   automount_service_account_token = true
@@ -454,7 +454,7 @@ resource "kubernetes_deployment_v1" "this" {
   metadata {
     name      = var.name
     namespace = kubernetes_namespace_v1.this.metadata[0].name
-    labels    = local.labels_k8s
+    labels    = local.labels
   }
   wait_for_rollout = false
 
@@ -477,7 +477,7 @@ resource "kubernetes_deployment_v1" "this" {
 
     template {
       metadata {
-        labels = local.labels_k8s
+        labels = local.labels
       }
       spec {
         service_account_name             = kubernetes_service_account_v1.this.metadata[0].name
@@ -623,7 +623,7 @@ resource "kubernetes_service_v1" "this" {
   metadata {
     name      = var.name
     namespace = kubernetes_namespace_v1.this.metadata[0].name
-    labels    = local.labels_k8s
+    labels    = local.labels
   }
   spec {
     type     = "ClusterIP"
@@ -766,7 +766,7 @@ resource "kubernetes_manifest" "neg" {
     metadata = {
       name        = "${var.name}-neg"
       namespace   = kubernetes_namespace_v1.this.metadata[0].name
-      labels      = local.labels_k8s
+      labels      = local.labels
       annotations = { "cloud.google.com/neg" = jsonencode({ exposed_ports = { (tostring(var.port)) = { name = local.neg_name } }, zones = ["*"] }) }
     }
     spec = {
