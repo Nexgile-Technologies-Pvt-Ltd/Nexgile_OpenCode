@@ -277,20 +277,23 @@ tests:
               description: 'Refusals in the last 10 minutes: 1; the reason in the runner routes'' lines says which check.'
               runbook_url: 'docs/runbooks/platform-tickets.md#refused-runner-credentials'
 
-  # OPS-03's deploy and nightly results (off until OPS-03 reports them): a failed production deploy, and drift found.
+  # OPS-03's deploy and nightly results: a failed production deploy, and drift found. Each job run pushes one sample of a
+  # new series holding 1 (ci-job-metric.ts), so each series here has a single sample.
   - interval: 1m
     input_series:
       - series: 'nexgile_ci_job_runs_total{job_name="deploy-production",conclusion="failure"}'
-        values: '0x4 1x20'
+        values: '_x4 1'
       - series: 'nexgile_ci_job_runs_total{job_name="drift",conclusion="drift"}'
-        values: '0x4 1x20'
+        values: '_x4 1'
       - series: 'nexgile_ci_job_runs_total{job_name="deploy-staging",conclusion="success"}'
-        values: '0x4 1x20'
+        values: '_x4 1'
+      - series: 'nexgile_ci_job_runs_total{job_name="staging-cleanup",conclusion="success"}'
+        values: '_x4 1'
     alert_rule_test:
       - eval_time: 6m
         alertname: DeployFailed
         exp_alerts:
-          - exp_labels: { severity: ticket, owner: OPS-03, service: ci, enabled: 'false', waits_for: OPS-03, job_name: deploy-production }
+          - exp_labels: { severity: ticket, owner: OPS-03, service: ci, job_name: deploy-production }
             exp_annotations:
               title: 'Deploy failed'
               summary: 'The OPS-03 job deploy-production failed.'
@@ -299,12 +302,24 @@ tests:
       - eval_time: 6m
         alertname: DriftOrCleanupFailed
         exp_alerts:
-          - exp_labels: { severity: ticket, owner: OPS-03, service: ci, enabled: 'false', waits_for: OPS-03, job_name: drift }
+          - exp_labels: { severity: ticket, owner: OPS-03, service: ci, job_name: drift }
             exp_annotations:
               title: 'Drift or staging clean-up'
               summary: 'OPS-03''s drift job found drift or failed.'
               description: 'Open the workflow run; the infrastructure differs from infra/tofu, or staging kept what it should have removed.'
               runbook_url: 'docs/runbooks/platform-tickets.md#drift-or-staging-clean-up'
+      # an hour after the failed deploy's report, and a day after drift's, the window holds no report: resolved
+      - { eval_time: 66m, alertname: DeployFailed, exp_alerts: [] }
+      - eval_time: 66m
+        alertname: DriftOrCleanupFailed
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-03, service: ci, job_name: drift }
+            exp_annotations:
+              title: 'Drift or staging clean-up'
+              summary: 'OPS-03''s drift job found drift or failed.'
+              description: 'Open the workflow run; the infrastructure differs from infra/tofu, or staging kept what it should have removed.'
+              runbook_url: 'docs/runbooks/platform-tickets.md#drift-or-staging-clean-up'
+      - { eval_time: 1446m, alertname: DriftOrCleanupFailed, exp_alerts: [] }
 
   # The break-glass role assumed (off until OPS-02 sends the cloud provider's audit events, delivered there).
   - interval: 1m

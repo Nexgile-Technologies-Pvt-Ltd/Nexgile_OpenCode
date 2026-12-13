@@ -141,11 +141,12 @@ groups:
 
   - name: delivery
     rules:
-      # OPS-03's deploy and nightly jobs report their result as `nexgile_ci_job_runs_total{job_name,conclusion}` (Proposed,
-      # pushed by the workflow step OPS-03 adds); until then the workflows' own failure emails are the signal.
+      # OPS-03's deploy and nightly jobs report their result as `nexgile_ci_job_runs_total{job_name,conclusion}`: the last
+      # step of each job runs scripts/deploy/ci-job-metric.ts. Each run is its own process, so each report is a new series
+      # holding 1 (as OPS-06's drill counter): the rules count the reports in their window instead of taking an increase.
       - alert: DeployFailed
-        expr: sum by (job_name) (increase(nexgile_ci_job_runs_total{job_name=~"deploy-(staging|production)",conclusion="failure"}[1h])) > 0
-        labels: { severity: ticket, owner: OPS-03, service: ci, enabled: "false", waits_for: OPS-03 }
+        expr: sum by (job_name) (count_over_time(nexgile_ci_job_runs_total{job_name=~"deploy-(staging|production)",conclusion="failure"}[1h])) > 0
+        labels: { severity: ticket, owner: OPS-03, service: ci }
         annotations:
           title: Deploy failed
           summary: 'The OPS-03 job {{ $labels.job_name }} failed.'
@@ -153,8 +154,8 @@ groups:
           runbook_url: docs/runbooks/platform-tickets.md#deploy-failed
       - alert: DriftOrCleanupFailed
         expr: |
-          sum by (job_name) (increase(nexgile_ci_job_runs_total{job_name=~"drift|staging-cleanup",conclusion=~"failure|drift"}[1d])) > 0
-        labels: { severity: ticket, owner: OPS-03, service: ci, enabled: "false", waits_for: OPS-03 }
+          sum by (job_name) (count_over_time(nexgile_ci_job_runs_total{job_name=~"drift|staging-cleanup",conclusion=~"failure|drift"}[1d])) > 0
+        labels: { severity: ticket, owner: OPS-03, service: ci }
         annotations:
           title: Drift or staging clean-up
           summary: 'OPS-03''s {{ $labels.job_name }} job found drift or failed.'
