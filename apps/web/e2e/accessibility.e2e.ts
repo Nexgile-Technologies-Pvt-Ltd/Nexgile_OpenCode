@@ -322,6 +322,10 @@ async function walkPhoneSettings(page: Page, report: AccessibilityReport): Promi
     await menuSettings()
     await page.getByRole('button', { name, exact: true }).last().click()
     await expect(page.getByRole('button', { name: en('common.backToList') })).toBeVisible()
+    // The closed menu is out of reach while its sheet slides away (MobileAppMenu): no taps, no focus
+    const menuLayer = page.locator('[data-mobile-menu-layer]')
+    await expect(menuLayer).toHaveCSS('pointer-events', 'none')
+    await expect(menuLayer).toHaveJSProperty('inert', true)
   }
   for (const name of names) {
     await open(name)
@@ -452,7 +456,10 @@ test.describe('the Agents and a workspace', () => {
     const inline = page.getByTestId('artifact-open-in-browser').filter({ visible: true })
     if (await inline.count()) await inline.first().click()
     else {
-      await page.locator('[data-panel-header-overflow]').filter({ visible: true }).first().click({ timeout: 30_000 })
+      // The whole header row fits the phone: its ⋯ menu is on screen, not past the right edge
+      const more = page.locator('[data-panel-header-overflow]').filter({ visible: true }).first()
+      await expect(more).toBeInViewport({ ratio: 1 })
+      await more.click()
       await page.getByRole('menuitem', { name: en('artifacts.browser.open') }).click()
     }
     const tab = await opened
