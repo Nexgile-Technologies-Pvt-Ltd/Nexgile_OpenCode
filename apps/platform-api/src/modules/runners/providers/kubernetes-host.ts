@@ -1509,7 +1509,11 @@ export class KubernetesRunnerHost implements RunnerHost {
     if (typeof tags !== 'object' || Object.values(tags).some((v) => typeof v !== 'string')) invalid('snapshot tags must be strings')
     const annotation = JSON.stringify(tags)
     if (annotation.length > 16 * 1024) invalid('snapshot tags are too large')
-    if (!(await this.find<Obj>(what, this.core('persistentvolumeclaims', snapshot.volumeName), c))) throw new RunnerHostError('not_found', `kubernetes: ${what}: no volume ${snapshot.volumeName}`)
+    const claim = await this.find<Obj>(what, this.core('persistentvolumeclaims', snapshot.volumeName), c)
+    if (!claim) throw new RunnerHostError('not_found', `kubernetes: ${what}: no volume ${snapshot.volumeName}`)
+    // The runner classes bind on first use (WaitForFirstConsumer): a claim no pod has mounted has no disk yet, and the
+    // snapshot controller would accept the object and then fail it ("not yet bound"), leaving a snapshot that restores nothing.
+    if (claim.status?.phase !== 'Bound') invalid(`${what}: volume ${snapshot.volumeName} is ${claim.status?.phase ?? 'Pending'}, not Bound; no runner has used it yet, so there is nothing to snapshot`)
     const body = {
       apiVersion: 'snapshot.storage.k8s.io/v1',
       kind: 'VolumeSnapshot',

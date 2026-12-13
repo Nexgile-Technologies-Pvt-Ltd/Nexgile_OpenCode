@@ -1306,6 +1306,19 @@ describe('KubernetesRunnerHost: snapshots', () => {
     expect((await rejection(host.createSnapshot({ name: 'nexgile-snap-1', volumeName: 'nexgile-ws-s1', tags }, call()))).code).toBe('conflict')
   })
 
+  test('a claim not bound yet (no pod has mounted it) is refused, and no VolumeSnapshot is made', async () => {
+    const { fake, host } = make()
+    await host.createVolume({ name: 'nexgile-ws-u1', sizeGiB: 10, encryptionKeyId: 'k', labels: {} }, call())
+    // As WaitForFirstConsumer leaves it until a pod is scheduled.
+    fake.get('persistentvolumeclaims', 'nexgile-ws-u1')!.status = { phase: 'Pending' }
+    const err = await rejection(host.createSnapshot({ name: 'nexgile-snap-u', volumeName: 'nexgile-ws-u1', tags: {} }, call()))
+    expect(err.code).toBe('invalid')
+    expect(err.message).toContain('nexgile-ws-u1 is Pending, not Bound')
+    expect(fake.get('volumesnapshots', 'nexgile-snap-u')).toBeUndefined()
+    fake.get('persistentvolumeclaims', 'nexgile-ws-u1')!.status = { phase: 'Lost' }
+    expect((await rejection(host.createSnapshot({ name: 'nexgile-snap-u', volumeName: 'nexgile-ws-u1', tags: {} }, call()))).code).toBe('invalid')
+  })
+
   test('deleting in retain mode lets the content go; a snapshot still being taken is not deleted yet', async () => {
     const { fake, host } = make({ holdSnapshots: true })
     await host.createVolume({ name: 'nexgile-ws-s2', sizeGiB: 1, encryptionKeyId: 'k', labels: {} }, call())

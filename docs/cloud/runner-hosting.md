@@ -9,7 +9,7 @@ runners on Docker ([workspaces-and-runners.md](workspaces-and-runners.md)); this
 | Milestone | What | State |
 |---|---|---|
 | M1 | This page, the production adapter on a mock host, `VolumeSnapshots` with its Docker implementation, the `runner-hosts` module contract | Done |
-| M2 | The D2 host binding, `RUNNER_PROVIDER` for staging, the module applied to staging, the network and runtime rules, the staging integration test | In progress: the `aws` folder of `runner-hosts` is written and tested on mocked providers, with the provider's Role, ClusterRole and headless Service. The `kubernetes` binding (`RUNNER_PROVIDER=kubernetes`) and the runner CA are built and pass both contract suites against a fake API server ([below](#the-kubernetes-binding-ops-11-m2)); the run on a local kind cluster comes next. Applying waits on the staging account (Aryan, [#378](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378)) and OPS-02 M2 |
+| M2 | The D2 host binding, `RUNNER_PROVIDER` for staging, the module applied to staging, the network and runtime rules, the staging integration test | In progress: the `aws` folder of `runner-hosts` is written and tested on mocked providers, with the provider's Role, ClusterRole and headless Service. The `kubernetes` binding (`RUNNER_PROVIDER=kubernetes`) and the runner CA are built and pass both contract suites against a fake API server and on a local kind cluster ([below](#the-kubernetes-binding-ops-11-m2)); staging's run comes next. Applying waits on the staging account (Aryan, [#378](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378)) and OPS-02 M2 |
 | M3 | Production hosts, autoscaling, the host-loss and quota tests, `docs/runbooks/runner-hosts.md` | Waits on M2 |
 
 ## The boundary is a separate kernel
@@ -298,10 +298,23 @@ alone also works from the laptop with `RUNNER_K8S_API` set to kind's API URL.
 
    Then `kubectl apply -f calico.yaml` (Calico 3.33.0's `manifests/calico.yaml`; its images are on quay.io).
 
-2. Volume snapshots and a CSI driver: the snapshot CRDs and controller of
-   [external-snapshotter](https://github.com/kubernetes-csi/external-snapshotter) (`client/config/crd` and
-   `deploy/kubernetes/snapshot-controller`), then [csi-driver-host-path](https://github.com/kubernetes-csi/csi-driver-host-path)
-   (`deploy/kubernetes-latest/deploy.sh`).
+2. Volume snapshots and a CSI driver, at the versions the contract run below used: from
+   [external-snapshotter](https://github.com/kubernetes-csi/external-snapshotter) v8.7.0, its snapshot CRDs and
+   controller (whose image at that tag is `snapshot-controller:v8.6.0`), then from
+   [csi-driver-host-path](https://github.com/kubernetes-csi/csi-driver-host-path) v1.19.0, `deploy.sh`, which applies
+   its sidecars' RBAC rules and runs `hostpathplugin:v1.18.0` with `csi-provisioner:v6.4.0`, `csi-attacher:v4.13.0`,
+   `csi-resizer:v2.3.0`, `csi-snapshotter:v8.7.0`, `csi-node-driver-registrar:v2.18.0` and `livenessprobe:v2.20.0`
+   (all `registry.k8s.io/sig-storage/`). Its CSIDriver has `fsGroupPolicy: File`, so a claim's files belong to the
+   runner's group. On a node that cannot pull, pull each image on the machine first and stream it in
+   (`docker save <image> | docker exec -i <node> ctr -n k8s.io images import -`), as for Calico's.
+
+   ```sh
+   git clone --depth 1 --branch v8.7.0 https://github.com/kubernetes-csi/external-snapshotter
+   kubectl apply -k external-snapshotter/client/config/crd
+   kubectl -n kube-system apply -k external-snapshotter/deploy/kubernetes/snapshot-controller
+   git clone --depth 1 --branch v1.19.0 https://github.com/kubernetes-csi/csi-driver-host-path
+   csi-driver-host-path/deploy/kubernetes-latest/deploy.sh
+   ```
 
 3. The objects runner-hosts creates on a cloud, for kind:
 
@@ -479,10 +492,29 @@ its egress gateway and its claim; from the runner pod itself the reachability ab
 was read back after an idle stop and a wake; and the runner's RPC listener presented a certificate for its sandbox
 name from the runner CA, which verifies against that CA alone and not against the system's authorities.
 
-**Still to do in M2:** the kind run of both contract suites through this binding, then staging
-(`kubernetes.staging.test.ts`, skipped unless `NEXGILE_STAGING_TESTS=1`); and copies of workspace volumes to the
-backup region through the cloud's own snapshot copy (OPS-06's daily copies; `BACKUP_REGION` is refused with this
-provider until then).
+**Both contract suites on kind.** `providers/kubernetes-host.kind.test.ts` runs `runProviderContract` and
+`runSnapshotContract` through `HostedRunnerProvider` and this binding against the cluster `kubectl` points at
+(skipped unless `NEXGILE_K8S_TESTS=1`; `NEXGILE_K8S_RUNNER_IMAGE` names the runner stub by digest, imported into the
+node as its header says). The binding calls the API server with a token of platform-api's service account, so the Role
+and ClusterRole of step 3 are what it has, and runs with `runc`, user namespaces, `ReadWriteOncePod` claims and retain
+mode. On 13 December 2026 (node image v1.37.0, Calico 3.33.0, step 2's versions, one node with 4 CPUs) both passed,
+twice in a row, each run in about two and a half minutes: the provider contract 4 of 4 and the snapshot contract 6 of 6
+(a 4 MiB file restored byte for byte, a snapshot keeping the files of its moment, no restore over an existing volume,
+listing and deleting, the copy to another region refused as `invalid`, wrong tags refused). Nothing was left behind:
+no pod, spec, claim or snapshot in the namespace, and no persistent volume or snapshot content of it. What the harness
+adds is in the file's header: the gateway pods run the stub too (the stub image has no gateway; the real one ran in the
+check above), a runner's health URL is reached through `kubectl port-forward` to the pod the binding reported, files
+go through `kubectl exec` into the runner and through a helper pod that mounts the claim, and the runners a test
+leaves are deleted after it (a small runner requests a whole CPU). The first run found that the snapshot controller
+accepts a VolumeSnapshot of a claim no pod has mounted and then fails it (`SnapshotContentCreationFailed`: "the PVC …
+is not yet bound to a PV"), since `WaitForFirstConsumer` leaves the claim unbound: a snapshot that restores nothing.
+The binding now refuses a snapshot of a claim that is not `Bound` as `invalid`, before making anything, and the
+harness mounts each new volume with its helper pod, as a runner's first start would.
+
+**Still to do in M2:** the run on staging (`kubernetes.staging.test.ts`, skipped unless
+`NEXGILE_STAGING_TESTS=1`; [#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580)); and
+copies of workspace volumes to the backup region through the cloud's own snapshot copy (OPS-06's daily copies;
+`BACKUP_REGION` is refused with this provider until then).
 
 ## Volumes and snapshots
 
@@ -709,6 +741,7 @@ many hosts in use. M3 exposes
 | OCI's pull-secret policy: rendered as tofu renders it, with image-pulls.tf's values; with `NEXGILE_K8S_TESTS=1` on a throwaway cluster, platform-api refused any write of the pull secret and any pod that mounts it or reads it into its environment, the binding's runner and gateway pods admitted with the pull secret added and no token | `scripts/__tests__/runner-image-pull-policy.test.ts` |
 | The admission policy: each folder's copy rendered as tofu renders it, the gateway port the same as docker-egress.ts's; with `NEXGILE_K8S_TESTS=1` on a kind cluster, every refusal and admission of PersistentVolumes, VolumeSnapshotContents and NetworkPolicies as platform-api's service account, also with a ClusterRole that grants more | `scripts/__tests__/runner-provider-policy.test.ts` |
 | The kubernetes binding on a fake API server over TLS (`providers/kubernetes-fake-api.ts`: scheduling, readiness, admission, quotas, uid preconditions, PVC protection, snapshots, garbage collection, token rotation, Services, NetworkPolicies, `resourceVersion` conflicts): both contract suites through `HostedRunnerProvider`, a full lifecycle, crashes, the error table, no secret in any error, selector escaping, pagination, retain mode, the pod manifest against `RunnerPodSecurity` and `pod-security.yaml`, and the egress gateway: names, labels and owners for two workspaces, the per-workspace policy (shared by a workspace's sandboxes, collected with its claim, a stale one replaced, a foreign one left alone), the gateway pod against docker-egress.ts's `GATEWAY_RUN_ARGS`, each runner's proxy variables naming only its own gateway, stop and start order (the gateway stopped only once the runner pod has gone, or after the grace and the margin), a crashed, evicted or deleted gateway, the rollback of each refused object and of a conflict (through the adapter: no spec and no secret left), a foreign pod of the gateway's name, starts that pause rather than loop, and the RuntimeClass check (read once, `runc`, `crun` and `youki` refused before anything is written, a missing class, no access, a start) | `providers/kubernetes-host.test.ts` |
+| Both contract suites through `HostedRunnerProvider` and the binding on a real cluster (kind, as platform-api's service account, the runner stub by digest, user namespaces, CSI snapshots); with `NEXGILE_K8S_TESTS=1` only | `providers/kubernetes-host.kind.test.ts` |
 | `RUNNER_TLS_CA_FILE` read again after a rotation by `callRunner` and the gateway's upstream: the old CA's runner, both while the file holds both, the new one only after | `modules/runners/call-runner.test.ts`, `modules/gateway/upstream.test.ts` |
 | The runner CA: DER vectors, leaves read back by `X509Certificate` and checked with `openssl verify -x509_strict -purpose sslserver`, P-256, P-384, RSA, an OpenSSL-made CA, an intermediate, rotation, a leaf capped at the CA's expiry and none in its last hour, and each refusal | `providers/runner-ca.test.ts` |
 | The `kubernetes` settings: defaults, each refusal, the CA pair, staging and production, the cloud default waiting for its settings | `apps/platform-api/src/config.test.ts` ("kubernetes runner settings") |
