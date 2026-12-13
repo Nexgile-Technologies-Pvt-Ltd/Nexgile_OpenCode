@@ -47,7 +47,8 @@
  *   `release-health.ts capture`, whose DSN A and B were built with) makes the rollout test DSK-16's launch rehearsal:
  *   the install agrees to crash reports, B's numbers are read from the capture at each change and written to the
  *   rollout record, and at 50% B reports an unhandled error, which the halt rules must turn into a halt (0%) before
- *   the rollout goes on to 100% and back (docs/release.md "Rehearsing the launch").
+ *   the rollout goes on to 100% and back (docs/release.md "Rehearsing the launch"). When no capture answers at the
+ *   builds' DSN, the test starts one there itself; when the error never arrives, rehearsal-probe.json says why.
  * - NEXGILE_E2E_APPARMOR=1 (an installed .deb or .rpm on a host where AppArmor stops programs without a profile from
  *   making user namespaces, as Ubuntu 24.04 does) checks the app's AppArmor profile: the app runs under it, a command
  *   it starts may make a user namespace where the test runner may not, and with NEXGILE_E2E_CHROMIUM_SANDBOX=1 the
@@ -68,7 +69,7 @@
  *   runs it for another release's installers with that release's own signed list, served as this version (a replay of
  *   an older package): every hash matches, the signed version does not. scripts/ci/update-variants.ts makes both folders.
  */
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -817,6 +818,104 @@ function releaseHealthNow(): { sessions: number; crashed: number; users: number;
   return JSON.parse(releaseHealthCli('health', '--release', UPDATE_VERSION!, '--envelopes', CAPTURE_ENVELOPES!, '--json'))
 }
 
+/** What the rehearsal needs of the running app, and what tells why the capture got nothing when it does. */
+interface RehearsalProbe {
+  /** The DSN of the app's Sentry client (the capture endpoint's, in a rehearsal build); undefined without one */
+  dsn?: string
+  enabled?: boolean
+  /** The capture's /healthz through Electron's network stack, the one Sentry's transport sends with */
+  appReach: string
+  /** The app's Sentry folder: what the transport could not send waits in its queue */
+  sentryFiles: string[]
+}
+
+async function probeRehearsal(app: ElectronApplication): Promise<RehearsalProbe> {
+  return app.evaluate(async ({ app, net }) => {
+    const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs')
+    const path = process.getBuiltinModule('node:path') as typeof import('node:path')
+    type Client = { getOptions(): { dsn?: string; enabled?: boolean } }
+    type Scope = { getClient?(): Client | undefined }
+    // Sentry keeps its scopes, and the client on them, under globalThis.__SENTRY__[<SDK version>]
+    const carrier = (globalThis as { __SENTRY__?: Record<string, unknown> }).__SENTRY__ ?? {}
+    let client: Client | undefined
+    for (const entry of Object.values(carrier)) {
+      if (!entry || typeof entry !== 'object') continue
+      const scopes = entry as { defaultCurrentScope?: Scope; defaultIsolationScope?: Scope }
+      client = scopes.defaultCurrentScope?.getClient?.() ?? scopes.defaultIsolationScope?.getClient?.()
+      if (client) break
+    }
+    const dsn = client?.getOptions().dsn
+    let appReach = 'no DSN'
+    if (dsn) {
+      const { protocol, host } = new URL(dsn)
+      try {
+        appReach = `HTTP ${(await net.fetch(`${protocol}//${host}/healthz`)).status}`
+      } catch (error) {
+        appReach = String(error)
+      }
+    }
+    const root = path.join(app.getPath('userData'), 'sentry')
+    const sentryFiles: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name)
+        if (entry.isDirectory()) walk(file)
+        else sentryFiles.push(`${path.relative(root, file)} (${fs.statSync(file).size} bytes)`)
+      }
+    }
+    try {
+      walk(root)
+    } catch {
+      // No Sentry folder yet
+    }
+    return { dsn, enabled: client?.getOptions().enabled, appReach, sentryFiles }
+  })
+}
+
+/** The crash-report choice in the profile's config (crash-reporting.ts sends nothing unless it is 'granted'). */
+function crashReportConsent(configDir: string): string {
+  try {
+    const config = JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf-8')) as { crashReporting?: { consent?: string } }
+    return config.crashReporting?.consent ?? 'unset'
+  } catch {
+    return 'no config'
+  }
+}
+
+/** The capture endpoint's address in a DSN such as http://rehearsal@127.0.0.1:9700/1. */
+function captureOrigin(dsn: string): string {
+  const { protocol, host } = new URL(dsn)
+  return `${protocol}//${host}`
+}
+
+async function captureAnswers(origin: string): Promise<boolean> {
+  try {
+    return (await fetch(`${origin}/healthz`, { signal: AbortSignal.timeout(3_000) })).ok
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The rehearsal's numbers come from the capture endpoint at the DSN the builds carry. When none answers there (the
+ * Windows job's, started by an earlier step, got nothing in run 49151026821), the test starts one on that port,
+ * writing to NEXGILE_E2E_CAPTURE_ENVELOPES, and stops it at the end.
+ */
+async function ensureCapture(origin: string): Promise<ChildProcess | undefined> {
+  if (await captureAnswers(origin)) {
+    console.log(`[rehearsal] the capture endpoint at ${origin} answers`)
+    return undefined
+  }
+  const child = spawn('bun', [join(REPO_ROOT, 'scripts', 'release', 'release-health.ts'), 'capture', '--port', new URL(origin).port, '--out', CAPTURE_ENVELOPES!], { cwd: REPO_ROOT, stdio: ['ignore', 'inherit', 'inherit'] })
+  await expect.poll(() => captureAnswers(origin), { message: `a capture endpoint at ${origin}`, timeout: 30_000 }).toBe(true)
+  console.log(`[rehearsal] no capture endpoint answered at ${origin}, so the test started one (pid ${child.pid})`)
+  return child
+}
+
+function describeProbe(probe: RehearsalProbe, consent: string): string {
+  return `DSN ${probe.dsn ?? 'none'} (enabled: ${probe.enabled}), crash reports ${consent}, the capture through Electron's network: ${probe.appReach}, Sentry folder: ${probe.sentryFiles.join(', ') || 'empty'}`
+}
+
 /** What the site's releases/latest/ feed for this install serves now. */
 async function servedFeed(feed: string): Promise<{ version: string; staging: number | null }> {
   const response = await fetch(`${ROLLOUT_SITE}/releases/latest/${feed}`, { cache: 'no-store' })
@@ -836,6 +935,7 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
   writeFileSync(join(profile.userDataDir, '.updaterId'), STAGING_ID_AT_30)
   const placed = (share: string) => new RegExp(`Staging percentage: ${share.replace('.', '\\.')}, percentage: 0\\.3\\d*, user id: ${STAGING_ID_AT_30}`)
   let logFile = ''
+  let ownCapture: ChildProcess | undefined
 
   try {
     let { app, window } = await launch({ env })
@@ -855,6 +955,16 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
     await setUpCustomEndpoint(window, llm.baseUrl)
     await openSettingsPage(window, 'App')
     let ui = updateControls(window)
+    let captureAt = ''
+    if (ROLLOUT_RECORD) {
+      // The install said yes, the build carries the capture endpoint's DSN, and an endpoint answers there
+      await expect.poll(() => crashReportConsent(profile.configDir), { message: 'crash reports agreed to', timeout: 10_000 }).toBe('granted')
+      const probe = await probeRehearsal(app)
+      console.log(`[rehearsal] ${versionA}: ${describeProbe(probe, crashReportConsent(profile.configDir))}`)
+      expect(probe.dsn, 'the rehearsal build carries the capture endpoint DSN').toBeTruthy()
+      captureAt = captureOrigin(probe.dsn!)
+      ownCapture = await ensureCapture(captureAt)
+    }
 
     await test.step(`at 10% the install, at 0.3, is not offered ${UPDATE_VERSION}`, async () => {
       console.log(rollout('--percent', '10').trim())
@@ -890,8 +1000,20 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
     if (ROLLOUT_RECORD) {
       await test.step(`the halt: ${UPDATE_VERSION} reports an unhandled error, the halt rules call a halt, and 0% offers it to no one`, async () => {
         expect(CAPTURE_ENVELOPES, 'NEXGILE_E2E_CAPTURE_ENVELOPES').toBeTruthy()
+        const before = await probeRehearsal(app)
+        console.log(`[rehearsal] ${UPDATE_VERSION}: ${describeProbe(before, crashReportConsent(profile.configDir))}`)
         await app.evaluate(() => { setTimeout(() => { void Promise.reject(new Error('rehearsal: an unhandled error in the update')) }, 0) })
-        await expect.poll(() => releaseHealthNow().crashed, { timeout: 60_000 }).toBeGreaterThan(0)
+        try {
+          await expect.poll(() => releaseHealthNow().crashed, { timeout: 60_000 }).toBeGreaterThan(0)
+        } catch (error) {
+          // Why nothing arrived: no DSN, no consent, the endpoint gone, or the app unable to reach it (its queue holds the report)
+          const after = await probeRehearsal(app).catch(e => String(e))
+          const capture = captureAt ? await captureAnswers(captureAt) : false
+          const consent = crashReportConsent(profile.configDir)
+          await testInfo.attach('rehearsal-probe.json', { body: JSON.stringify({ before, after, consent, captureAt, captureAnswersTheTest: capture }, null, 2), contentType: 'application/json' })
+          console.log(`[rehearsal] nothing reached the capture; after the error: ${typeof after === 'string' ? after : describeProbe(after, consent)}; the capture answers the test: ${capture}`)
+          throw error
+        }
         const health = releaseHealthNow()
         expect(health.halt).toBe(true)
         expect(health.reasons.join('\n')).toContain('new crash group "Error: rehearsal: an unhandled error in the update"')
@@ -928,6 +1050,7 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
     if (EXPECT_PUBLISHER_CHECK && process.platform === 'win32') expect(log).toContain('Verifying signature')
   } finally {
     if (!testInfo.attachments.some(a => a.name === 'updater-main.log')) await attachUpdaterLog(testInfo, logFile).catch(() => '')
+    ownCapture?.kill()
   }
 })
 
