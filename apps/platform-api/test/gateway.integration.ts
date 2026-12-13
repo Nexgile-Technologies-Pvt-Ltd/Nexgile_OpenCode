@@ -764,7 +764,14 @@ describe('relay', () => {
       Bun.gc(true)
       const baseline = process.memoryUsage().rss
       let peak = baseline
-      const sampler = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), 10)
+      // What the gateway holds, so a full collection before each sample: each relayed 256 KiB event leaves copies (the
+      // text, its parsed envelope) that JSC frees at its own pace. Counted, they made the peak 56 to 77 MiB on CI's
+      // runners and here whether the runner streams 25, 50 or 100 MiB, so it measured the collector, not the gateway;
+      // held, it is the outbound queue (GATEWAY_MAX_OUTBOUND_QUEUE_BYTES, 16 MiB) and a little more, about 20 MiB.
+      const sampler = setInterval(() => {
+        Bun.gc(true)
+        peak = Math.max(peak, process.memoryUsage().rss)
+      }, 10)
       ws.pause()
       r.send(`stream 200 ${256 * 1024}`)
       const conn = () => gwA.gateway.connections().find((c) => c.data.workspaceId === id)
