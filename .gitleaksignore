@@ -27,3 +27,5 @@ f69212e60bc7f2ec2bb6e6bade8640ab777e40dc:apps/platform-api/src/specs/checks/__te
 # This file's own line 11 in 9cf5b98 quoted that assignment in its comment, which the generic rule reads as a key; the
 # comment no longer quotes it.
 9cf5b98c2efe47b1b49b69739010c1cbfd08abe7:.gitleaksignore:generic-api-key:11
+# The made-up password of the synthetic setup tests (OPS-04), which they check is never printed; gitleaks:allow since.
+802ad49967d530de2364fe672342294d88ec6491:scripts/ops/__tests__/synthetic-setup.test.ts:generic-api-key:61
