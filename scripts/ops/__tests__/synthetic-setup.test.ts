@@ -58,7 +58,7 @@ class FakeApi implements SetupApi {
 }
 
 const BASE = 'http://localhost:5180'
-const PASSWORD = 'correct-horse-battery-staple-7'
+const PASSWORD = 'correct-horse-battery-staple-7' // gitleaks:allow: a made-up password the tests check is never printed, not a secret (OPS-05)
 
 async function runMain(api: FakeApi, env: Record<string, string | undefined> = {}, args = ['--env', 'local']) {
   const out: string[] = []

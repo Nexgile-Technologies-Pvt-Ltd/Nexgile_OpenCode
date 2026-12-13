@@ -140,6 +140,13 @@ resource "aws_vpc_security_group_egress_rule" "database" {
 
 # S3 (the backup account's bucket), the OTLP collector, ECR and Secrets
 # Manager, all over TLS through the NAT.
+# Reason: Fargate pulls the image from ECR, reads the job's secrets from Secrets
+# Manager and writes its log through the task's own interface, the dump goes to
+# the backup account's bucket in the backup region, and the job reports to the
+# collector's https:// endpoint, all through the NAT (the network has no VPC
+# endpoints, and none would reach another region's bucket). TCP 443 only.
+# Owner: dev18. Exception row: 3.
+#trivy:ignore:AWS-0104:exp:2027-03-09
 resource "aws_vpc_security_group_egress_rule" "https" {
   security_group_id = aws_security_group.this.id
   description       = "HTTPS: S3, ECR, Secrets Manager, the OTLP collector"
