@@ -491,13 +491,23 @@ async function startUpdateServer(dir: string, installer: string, version: string
 }
 
 /**
+ * The pkill pattern for the installed app's processes: a command line that starts with the app's path (the main
+ * process and Chromium's helpers, which it starts with its own path). Anchored, so that a process that only names the
+ * path, such as the shell or `sudo` that started this test with NEXGILE_E2E_APP_EXECUTABLE=<path> on its command line,
+ * is not killed with the app (which ended the whole test run without a result).
+ */
+function installedAppPattern(executable: string): string {
+  return `^${executable.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`
+}
+
+/**
  * Stop every running copy of the installed app. After installing, the updater starts the new version itself: on macOS
  * and Windows with the user's own profile, on Linux (app.relaunch) with the test's; the test starts it on its profile.
  */
 function stopInstalledApp(): void {
   try {
     if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/T', '/IM', basename(INSTALLED_APP!)], { stdio: 'ignore' })
-    else execFileSync('pkill', ['-KILL', '-f', INSTALLED_APP!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')], { stdio: 'ignore' })
+    else execFileSync('pkill', ['-KILL', '-f', installedAppPattern(INSTALLED_APP!)], { stdio: 'ignore' })
   } catch {
     // None was running (taskkill exits 128, pkill 1)
   }
