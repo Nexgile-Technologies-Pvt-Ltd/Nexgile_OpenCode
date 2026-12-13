@@ -31,7 +31,7 @@ import { devNotify, freshOwner, localStack, NEEDS_LOCAL_STACK, unsubscribeLinks,
 import { recordOrg, signedInRequestContext, signInAs, signInNew } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { askedBy, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
+import { askedBy, lastToolCallName, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, createSettledWorkspace, deleteWorkspaces, trustAndOpen } from './support/workspace.ts'
@@ -280,6 +280,67 @@ test.describe('organisation settings', () => {
 const threadOf = (body: unknown, title: string): boolean => askedBy(body) === 'thread' && allMessagesText(body).includes(title)
 const report_ = (body: unknown, args: Record<string, unknown>) => ({ toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: args }] })
 
+/** Settings on a computer: the sidebar's button opens the dialog, its side list opens each page. */
+async function walkSettingsDialog(page: Page, report: AccessibilityReport): Promise<void> {
+  await page.getByRole('button', { name: en('sidebar.settings'), exact: true }).first().click()
+  const settings = page.getByRole('dialog', { name: en('sidebar.settings') })
+  const nav = settings.getByRole('navigation').first()
+  await expect(nav).toBeVisible()
+  const names = (await nav.getByRole('button').allInnerTexts()).map(name => name.trim()).filter(Boolean)
+  expect(names.length).toBeGreaterThan(3)
+  for (const name of names) {
+    await nav.getByRole('button', { name, exact: true }).click()
+    if (name === en('settings.ai.title')) await openAdvanced(settings)
+    await report.scan(`Settings: ${name}`)
+  }
+  await nav.getByText(en('settings.ai.title'), { exact: true }).click()
+  await settings.getByTestId('add-connection').click()
+  await expect(settings.getByTestId('connection-setup')).toBeVisible()
+  await report.scan('Settings: AI, add a connection')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(settings).toHaveCount(0)
+}
+
+/**
+ * Settings on a phone, which has no sidebar: the app menu's Settings lists the pages (MobileAppMenu). Its
+ * "Settings..." shows the list in the panel, scanned once; each page is then opened from the menu's own row.
+ */
+async function walkPhoneSettings(page: Page, report: AccessibilityReport): Promise<void> {
+  const menuSettings = async () => {
+    await page.getByRole('button', { name: en('menu.craftMenu'), exact: true }).first().click()
+    await page.getByRole('button', { name: en('sidebar.settings'), exact: true }).last().click()
+  }
+  await menuSettings()
+  await page.getByRole('button', { name: en('menu.settings'), exact: true }).click()
+  const titles = page.locator('.settings-item [data-slot="entity-row-title"]')
+  await expect(titles.first()).toBeVisible()
+  const names = (await titles.allInnerTexts()).map(name => name.trim()).filter(Boolean)
+  expect(names.length).toBeGreaterThan(3)
+  await report.scan('Settings')
+  const open = async (name: string) => {
+    await menuSettings()
+    await page.getByRole('button', { name, exact: true }).last().click()
+    await expect(page.getByRole('button', { name: en('common.backToList') })).toBeVisible()
+  }
+  for (const name of names) {
+    await open(name)
+    if (name === en('settings.ai.title')) await openAdvanced(page)
+    await report.scan(`Settings: ${name}`)
+  }
+  await open(en('settings.ai.title'))
+  await page.getByTestId('add-connection').click()
+  await expect(page.getByTestId('connection-setup')).toBeVisible()
+  await report.scan('Settings: AI, add a connection')
+  await page.keyboard.press('Escape')
+}
+
+/** The AI page's advanced part, opened so its controls are scanned too. */
+async function openAdvanced(scope: Page | Locator): Promise<void> {
+  const advanced = scope.getByTestId('ai-settings-advanced')
+  if (await advanced.isVisible() && await advanced.getAttribute('aria-expanded') !== 'true') await advanced.click()
+}
+
 test.describe('the Agents and a workspace', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
@@ -304,7 +365,9 @@ test.describe('the Agents and a workspace', () => {
       if (threadOf(body, title)) {
         const role = lastMessageRole(body)
         if (role === 'user') return { toolCalls: [{ name: offeredToolName(body, /(^|_)bash$/)!, arguments: { command: `printf '\\n%s\\n' 'Note ${hex}' >> README.md` } }] }
-        if (role === 'tool' && !allMessagesText(body).includes('Added the note')) return report_(body, { outcome: 'finished', summary: 'Added the note to README.md.', did: 'One line in README.md.' })
+        // The report's own result ends the turn. Its summary is in the call's arguments, which no message's text holds,
+        // so the last call's name says whether the report was made (as activity.e2e.ts and inbox.e2e.ts read it)
+        if (role === 'tool' && !lastToolCallName(body)?.endsWith('report_to_project')) return report_(body, { outcome: 'finished', summary: 'Added the note to README.md.', did: 'One line in README.md.' })
         return { content: 'Reported.' }
       }
       return allMessagesText(body).includes(chatCue) ? { content: 'This project prints hello world.' } : undefined
@@ -371,27 +434,8 @@ test.describe('the Agents and a workspace', () => {
     await page.getByTestId('review-close').click()
 
     // Every Settings page the web shows, then an AI connection's form
-    await page.getByRole('button', { name: en('sidebar.settings'), exact: true }).first().click()
-    const settings = page.getByRole('dialog', { name: en('sidebar.settings') })
-    const nav = settings.getByRole('navigation').first()
-    await expect(nav).toBeVisible()
-    const names = (await nav.getByRole('button').allInnerTexts()).map(name => name.trim()).filter(Boolean)
-    expect(names.length).toBeGreaterThan(3)
-    for (const name of names) {
-      await nav.getByRole('button', { name, exact: true }).click()
-      if (name === en('settings.ai.title')) {
-        const advanced = settings.getByTestId('ai-settings-advanced')
-        if (await advanced.isVisible() && await advanced.getAttribute('aria-expanded') !== 'true') await advanced.click()
-      }
-      await report.scan(`Settings: ${name}`)
-    }
-    await nav.getByText(en('settings.ai.title'), { exact: true }).click()
-    await settings.getByTestId('add-connection').click()
-    await expect(settings.getByTestId('connection-setup')).toBeVisible()
-    await report.scan('Settings: AI, add a connection')
-    await page.keyboard.press('Escape')
-    await page.keyboard.press('Escape')
-    await expect(settings).toHaveCount(0)
+    if (testInfo.project.use.isMobile) await walkPhoneSettings(page, report)
+    else await walkSettingsDialog(page, report)
 
     // A creation in a tab of its own
     const creation = await page.evaluate(async () => {
@@ -404,7 +448,13 @@ test.describe('the Agents and a workspace', () => {
     }, `artifacts/${creation}`)
     await expect(page.getByTestId('artifact-view')).toHaveAttribute('data-artifact-id', creation, { timeout: 30_000 })
     const opened = context.waitForEvent('page')
-    await page.getByTestId('artifact-open-in-browser').first().click()
+    // In a narrow panel (a phone) "Open in browser" is in the header's overflow menu (PanelHeaderOverflowMenu)
+    const inline = page.getByTestId('artifact-open-in-browser').filter({ visible: true })
+    if (await inline.count()) await inline.first().click()
+    else {
+      await page.locator('[data-panel-header-overflow]').filter({ visible: true }).first().click({ timeout: 30_000 })
+      await page.getByRole('menuitem', { name: en('artifacts.browser.open') }).click()
+    }
     const tab = await opened
     await expect(tab.getByTestId('artifact-browser-window')).toBeVisible({ timeout: 120_000 })
     await expect(tab.getByText('Every screen passes axe.').first()).toBeVisible({ timeout: 30_000 })
@@ -413,23 +463,27 @@ test.describe('the Agents and a workspace', () => {
     await tab.close()
     report.screens.push(...inTab.screens)
 
-    // The Agents home with the workspace, its delete dialog, then the waking overlay
-    await page.goto(`/o/${org.slug}/agents`)
-    const wsRow = page.locator(`tr[data-workspace-id="${workspaceId}"]`)
+    // The Agents home with the workspace and its delete dialog, in a second tab. Stopping the workspace there shows
+    // the waking overlay on the workspace page still open in the first tab (a stopped workspace opened afresh shows
+    // the start-up screen instead, scanned above), as reconnect.e2e.ts stops it
+    const home = await context.newPage()
+    const onHome = new AccessibilityReport(home)
+    await home.goto(`/o/${org.slug}/agents`)
+    const wsRow = home.locator(`tr[data-workspace-id="${workspaceId}"]`)
     await expect(wsRow.locator('[data-state]').first()).toHaveText(en('cloud.workspace.state.running'), { timeout: 60_000 })
-    await report.scan('Agents with a workspace')
+    await onHome.scan('Agents with a workspace')
     await wsRow.getByRole('button', { name: en('cloud.agents.action.delete') }).click()
-    const dialog = page.getByRole('dialog', { name: en('cloud.workspace.delete.title') })
+    const dialog = home.getByRole('dialog', { name: en('cloud.workspace.delete.title') })
     await dialog.getByRole('textbox').fill('hello')
-    await report.scan('Delete workspace')
+    await onHome.scan('Delete workspace')
     await dialog.getByRole('button', { name: en('cloud.common.cancel') }).click()
     await expect(dialog).toHaveCount(0)
+    report.screens.push(...onHome.screens)
     await wsRow.getByRole('button', { name: en('cloud.agents.action.stop') }).click()
-    await expect(wsRow.locator('[data-state]').first()).toHaveText(en('cloud.workspace.state.stopped'), { timeout: 120_000 })
-    await page.goto(`/o/${org.slug}/agents/w/${workspaceId}`)
     const waking = page.locator('[data-workspace-overlay="waking"]')
     await expect(waking.getByRole('status')).toContainText(en('cloud.connect.waking'), { timeout: 30_000 })
     await report.scan('Waking the workspace')
+    await home.close()
     await expect(waking).toHaveCount(0, { timeout: 180_000 })
     await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
 
