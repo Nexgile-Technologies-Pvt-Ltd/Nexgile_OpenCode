@@ -137,6 +137,8 @@ Open **Settings > Apps > Installed apps**, find **Nexgile Code**, and choose **U
 
 The uninstaller removes the app, its shortcuts, and its app-data folder `%APPDATA%\@nexgile\electron` (cookies of the built-in browser, window state and the app's main log). It keeps `%USERPROFILE%\.nexgile-opencode`, so a reinstall finds your chats and settings.
 
+If you installed with the install script, it also added the `nexgile-code` command, which the uninstaller leaves: delete the folder `%LOCALAPPDATA%\Nexgile Code\bin` and remove it from your user **Path** (search the Start menu for "Edit environment variables for your account").
+
 ### Linux
 
 ```bash
