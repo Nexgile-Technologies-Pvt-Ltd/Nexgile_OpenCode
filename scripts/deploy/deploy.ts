@@ -125,7 +125,7 @@ export interface PlanInput {
   /** The run's own id, for the Job names and the setting's audit row. */
   runId: string
   manifestFile: string
-  waits?: Partial<Record<'synthetic' | 'fakeModel' | 'runnerAlerts', string>>
+  waits?: Partial<Record<'synthetic' | 'fakeModel' | 'phase4' | 'runnerAlerts', string>>
   /** Promotion only: the pre-promotion checks to run (default: the files of infra/deploy/promotion-checks/). */
   promotionChecks?: string[]
 }
@@ -259,6 +259,9 @@ function smokeSteps(input: PlanInput, staging: boolean): Step[] {
     { name: 'Smoke: the synthetic workspace wakes and answers ping', commands: [], waitsFor: input.waits?.synthetic ?? 'OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)' },
   ]
   if (staging) steps.push({ name: 'Smoke: one task end to end with the fake model', commands: [], waitsFor: input.waits?.fakeModel ?? "OPS-08's staging fake model" })
+  // Step 4.7: cloud-deploy.yml signs the test people in (staging-sign-in.ts) and runs the journey after this plan; until
+  // it can, the deployment records it as waiting, which keeps promotion blocked
+  if (staging) steps.push({ name: "SPC-18's multi-person journey (@phase4) against staging", commands: [], waitsFor: input.waits?.phase4 ?? "the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580)" })
   return steps
 }
 
