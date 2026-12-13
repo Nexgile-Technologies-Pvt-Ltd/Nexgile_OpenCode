@@ -492,9 +492,9 @@ Nexgile's own runners start on AWS; OPS-17 keeps the other three clouds' folders
 admission policy and headless Service of [Cluster access](#cluster-access), and the gateways' NetworkPolicy without an
 ingress rule.
 
-**GCP, `runner-hosts/gcp`** (written and tested on mocked providers; held with `runner-hosts/aws` for the egress
-exception on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416): trivy rates the hosts'
-80/443 rule to any address GCP-0035, critical, and the gateway's NetworkPolicy KUBE-0002, high, as on AWS):
+**GCP, `runner-hosts/gcp`** (tested on mocked providers; the hosts' 80/443 rule to any address, GCP-0035, critical,
+and the gateway's NetworkPolicy, KUBE-0002, high, carry inline waivers under exception 1 of
+[#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416), as on AWS):
 
 - **Runtime:** GKE Sandbox's microVM class, a Kata Containers microVM per pod under Cloud Hypervisor
   ([GKE Sandbox](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/sandbox-pods)). `runtime = { isolation =
@@ -518,9 +518,8 @@ exception on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_Open
   secure boot with nested virtualization. The project's organization policy must not enforce "Disable VM nested
   virtualization".
 
-**Azure, `runner-hosts/azure`** (written and tested on mocked providers; held with the others for the same exception:
-trivy rates the gateway's NetworkPolicy KUBE-0002, high; the security group's rule to the `Internet` tag is not
-flagged):
+**Azure, `runner-hosts/azure`** (tested on mocked providers; the gateway's NetworkPolicy, KUBE-0002, high, carries an
+inline waiver under the same exception; the security group's rule to the `Internet` tag is not flagged):
 
 - **Runtime:** AKS Pod Sandboxing, a Kata Containers VM with its own kernel per pod
   ([Pod Sandboxing](https://learn.microsoft.com/en-us/azure/aks/use-pod-sandboxing)). `runtime = { isolation =
@@ -545,8 +544,8 @@ flagged):
   Disk volumes mounted into one, `seccompProfile`, `hostUsers` and the restricted Pod Security Standard, and pids
   limits inside the VM.
 
-**OCI, `runner-hosts/oci`** (written and tested on mocked providers, without Calico; held with the others: trivy
-rates the gateway's NetworkPolicy KUBE-0002, high):
+**OCI, `runner-hosts/oci`** (tested on mocked providers, without Calico or a pull secret yet, which OPS-17 adds; the
+gateway's NetworkPolicy, KUBE-0002, high, carries an inline waiver under the same exception):
 
 - **Runtime:** Oracle documents no sandboxed runtime for OKE, so the Kata project's own installer,
   [kata-deploy](https://kata-containers.github.io/kata-containers/installation/) 4.4.0, puts Kata Containers on the pool's

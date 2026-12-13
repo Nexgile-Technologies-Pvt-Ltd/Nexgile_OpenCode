@@ -494,6 +494,9 @@ resource "kubernetes_network_policy_v1" "gateway" {
 
     egress {
       to {
+        # Reason: the gateway reaches RUN-09's allow-listed hosts on 80 and 443, outside
+        # every denied range. Owner: dev170. Exception row: 1.
+        #trivy:ignore:KUBE-0002:exp:2027-03-09
         ip_block {
           cidr   = "0.0.0.0/0"
           except = local.gateway_denied

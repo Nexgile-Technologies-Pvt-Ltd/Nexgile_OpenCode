@@ -180,6 +180,9 @@ resource "google_compute_firewall" "to_cluster" {
 # Out through the NAT's fixed addresses on 80 and 443 only: the egress
 # gateway's allow-listed hosts (RUN-09). Runner pods themselves reach only the
 # gateway (NetworkPolicy); the hosts pull images through Google's APIs.
+# Reason: the egress gateway reaches RUN-09's allow-list on 80 and 443 through
+# Cloud NAT. Owner: dev170. Exception row: 1.
+#trivy:ignore:GCP-0035:exp:2027-03-09
 resource "google_compute_firewall" "internet" {
   name                    = "nexgile-${var.env}-runners-internet"
   network                 = data.google_compute_subnetwork.runner[0].network
@@ -440,6 +443,9 @@ resource "kubernetes_network_policy_v1" "gateway" {
 
     egress {
       to {
+        # Reason: the gateway reaches RUN-09's allow-listed hosts on 80 and 443, outside
+        # every denied range. Owner: dev170. Exception row: 1.
+        #trivy:ignore:KUBE-0002:exp:2027-03-09
         ip_block {
           cidr   = "0.0.0.0/0"
           except = local.gateway_denied
