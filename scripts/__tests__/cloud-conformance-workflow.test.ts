@@ -698,8 +698,8 @@ describe('a cloud with no account (the weekly run)', () => {
 })
 
 describe('suites', () => {
-  test('the six suites OPS-17 names that wait are listed with what they wait on', () => {
-    expect(WAITING_SUITES.map((s) => s.id)).toEqual(['provider-contract', 'hosted', 'breakout', 'isolation', 'store', 'keys'])
+  test('the suites OPS-17 names that wait are listed with what they wait on', () => {
+    expect(WAITING_SUITES.map((s) => s.id)).toEqual(['provider-contract', 'hosted', 'breakout', 'in-runner', 'isolation', 'store', 'keys'])
     for (const s of WAITING_SUITES) expect(s.waitsOn.length).toBeGreaterThan(4)
   })
 
@@ -735,6 +735,7 @@ describe('suites', () => {
       'provider-contract skipped',
       'hosted skipped',
       'breakout skipped',
+      'in-runner skipped',
       'isolation skipped',
       'store skipped',
       'keys skipped',

@@ -625,6 +625,35 @@ gateway's NetworkPolicy, KUBE-0002, high, carries an inline waiver under the sam
   Kata pods: NetworkPolicy, Block Volumes, `seccompProfile`, `hostUsers`, the restricted Pod Security Standard and pids
   limits inside the VM.
 
+## Checks inside a runner (OPS-17)
+
+OPS-17's second criterion is checked from inside a runner, where the runner and the agent's processes run, by
+[`apps/cloud-runner/scripts/in-runner-checks.ts`](../../apps/cloud-runner/scripts/in-runner-checks.ts). It ships in the
+runner image, so it runs in any runner as the runner's own user:
+
+```
+kubectl exec -n <runners' namespace> <runner pod> -- \
+  bun /app/apps/cloud-runner/scripts/in-runner-checks.ts --database <database host:port> \
+  --runner <another runner's address>:9100 --runner <another runner's address>:9101 [--json <file>]
+docker exec nexgile-runner-<instance> bun /app/apps/cloud-runner/scripts/in-runner-checks.ts ...   # local staging
+```
+
+| Check | Passes when |
+|---|---|
+| `detectSandboxBackend` is `bwrap` | the probe the runner makes at start (RUN-16) starts a real bubblewrap sandbox, so a runtime that refuses user namespaces fails here |
+| Chromium starts with its sandbox | Chromium, started as the runner starts it (`ChromiumHost`, the image's wrapper, `chromiumSandbox: true`), loads a page; none of its processes has `--no-sandbox`, and every renderer runs in a PID namespace of its own (two levels in `NSpid`) under more seccomp filters than the browser process (Chromium's own on top of RUN-09's) |
+| The database is blocked | no TCP connection opens to the database, directly or as a CONNECT through the egress gateway (which must refuse it), within 3 s; a name is tried at every address it resolves to |
+| Other runners are blocked | the same for each other runner's RPC (9100) and health (9101) port |
+| The metadata service gives no credentials | AWS (IMDSv1, an IMDSv2 token and what it reads, EKS Pod Identity, ECS), GCP (by name and by address), Azure's IMDS token and OCI's instance identity (v1 and v2) answer no credential, directly or through the gateway; no service account token or cloud identity file is mounted; neither the runner's environment nor the check's holds a cloud credential variable |
+
+It prints one PASS or FAIL line per check, never a credential's value, and exits 1 when one fails. The weekly
+conformance run lists it as waiting until a run starts runners on its cloud (runner hosts and platform-api there).
+
+Checked against local runners (13 December 2026, `NEXGILE_DEV_RUNNERS=provider bun run cloud:dev`, Docker Engine 29,
+one workspace each in Acme Dev and Globex Dev): in each runner all five pass, with the database's container address
+and its published port, and the other workspace's runner (9100, 9101) and both egress gateways as `--runner`. The
+same image run without RUN-09's profile on the stack's own network fails the sandbox, Chromium and database checks.
+
 ## Capacity
 
 Hosts scale out on pending runners and scale in only hosts with no running runner, between `min_hosts` (at least two
@@ -649,3 +678,4 @@ many hosts in use. M3 exposes
 | `RUNNER_TLS_CA_FILE` read again after a rotation by `callRunner` and the gateway's upstream: the old CA's runner, both while the file holds both, the new one only after | `modules/runners/call-runner.test.ts`, `modules/gateway/upstream.test.ts` |
 | The runner CA: DER vectors, leaves read back by `X509Certificate` and checked with `openssl verify -x509_strict -purpose sslserver`, P-256, P-384, RSA, an OpenSSL-made CA, an intermediate, rotation, a leaf capped at the CA's expiry and none in its last hour, and each refusal | `providers/runner-ca.test.ts` |
 | The `kubernetes` settings: defaults, each refusal, the CA pair, staging and production, the cloud default waiting for its settings | `apps/platform-api/src/config.test.ts` ("kubernetes runner settings") |
+| The checks inside a runner: each check with fakes, the connection helpers against real listeners (a database stand-in, a gateway that refuses or opens CONNECT, a metadata stand-in that hands out a credential), every way Chromium's sandbox can be off, and the script shipping in the image | `apps/cloud-runner/src/__tests__/in-runner-checks.test.ts` |

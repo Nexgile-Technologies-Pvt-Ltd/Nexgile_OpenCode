@@ -312,6 +312,11 @@ export const WAITING_SUITES: ReadonlyArray<{ id: string; title: string; waitsOn:
     waitsOn: "runner hosts on this cloud (runner-hosts' folder, OPS-11 M2, and OPS-17 step 2's runtime)",
   },
   {
+    id: 'in-runner',
+    title: "Inside a runner: bwrap, Chromium's sandbox, the database and other runners blocked, no metadata credentials (apps/cloud-runner/scripts/in-runner-checks.ts)",
+    waitsOn: "a runner on this cloud to run it in: runner hosts (runner-hosts' folder, OPS-11 M2, and OPS-17 step 2's runtime) and platform-api (api-service's folder, #416), which starts runners; it passes against a local runner",
+  },
+  {
     id: 'isolation',
     title: "OPS-12's isolation suite (NEXGILE_ISOLATION_TARGET=conformance-<cloud>)",
     waitsOn: "platform-api on this cloud (api-service's folder, #416) and the suite's conformance target (OPS-12 M3)",

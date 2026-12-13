@@ -199,9 +199,10 @@ this with [`scripts/ci/cloud-conformance.ts`](../../scripts/ci/cloud-conformance
 3. **Applies** `infra/tofu/envs/conformance-<cloud>` ([infra/tofu/README.md](../../infra/tofu/README.md)). The state stays
    on the job's disk.
 4. **Runs the suites.** Today: the environment itself (its outputs complete and of the run, its database closed to the
-   internet). The runner provider contract, `hosted.test.ts`' contract, the break-out suite, the isolation suite and
-   PLT-19's and PLT-20's contracts are listed as skipped, each with what it waits on (runner hosts and `api-service` on
-   these clouds, #416 and OPS-11; the isolation suite's conformance target; PLT-19 and PLT-20).
+   internet). The runner provider contract, `hosted.test.ts`' contract, the break-out suite, the checks inside a runner
+   ([runner-hosting.md](runner-hosting.md#checks-inside-a-runner-ops-17)), the isolation suite and PLT-19's and PLT-20's
+   contracts are listed as skipped, each with what it waits on (runner hosts and `api-service` on these clouds, #416 and
+   OPS-11; the isolation suite's conformance target; PLT-19 and PLT-20).
 5. **Destroys, even after a failure.** It logs in again first (OCI's session token lasts an hour), then tries three
    times, a minute apart.
 6. **Checks that nothing is left.** It asks the cloud's own listing for anything carrying the run's `nexgile:expires`:
