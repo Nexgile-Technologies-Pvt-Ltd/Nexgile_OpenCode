@@ -432,7 +432,7 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     const canary = steps[5]!.commands[0]!.argv
     expect(canary.slice(0, 9)).toEqual(['kubectl', 'exec', '--namespace', 'nexgile-platform-api', 'deployment/platform-api', '--container', 'platform-api', '--', 'bun'])
     expect(JSON.parse(canary[canary.indexOf('runner_image') + 1]!)).toEqual({ image: RUNNER_STABLE, canaryImage: IMAGES['cloud-runner'], canaryPercent: 10 })
-    expect(steps.filter(s => s.waitsFor).map(s => s.waitsFor)).toEqual(['OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)', "OPS-08's staging fake model", "the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580)"])
+    expect(steps.filter(s => s.waitsFor).map(s => s.waitsFor)).toEqual(['OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)', "OPS-08's staging fake model", "the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580); then the repository variable NEXGILE_STAGING_PHASE4=on"])
     // PLT-17's bucket settings and OPS-06's copy of objects in the backup region, with the service's own identity
     expect(commands.filter(c => c.includes('scripts/storage.ts'))).toEqual(['kubectl exec --namespace nexgile-platform-api deployment/platform-api --container platform-api -- bun scripts/storage.ts check --replication'])
     const record = steps.at(-1)!.commands[0]!.argv
@@ -441,8 +441,21 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(JSON.parse(record.at(-1)!)).toEqual([
       'Smoke: the synthetic workspace wakes and answers ping (waits for OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A))',
       "Smoke: one task end to end with the fake model (waits for OPS-08's staging fake model)",
-      "SPC-18's multi-person journey (@phase4) against staging (waits for the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580))",
+      "SPC-18's multi-person journey (@phase4) against staging (waits for the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580); then the repository variable NEXGILE_STAGING_PHASE4=on)",
     ])
+  })
+
+  test("with NEXGILE_STAGING_PHASE4=on, SPC-18's journey runs before the record, so a failed journey is a failed deploy", async () => {
+    const manifest = manifestFor(SHA)
+    const steps = deployPlan({ env: 'staging', manifest, settings: staging, repo: 'o/r', runnerStable: RUNNER_STABLE, runId: '1', manifestFile: 'm.json', phase4: true })
+    const journey = steps.findIndex(s => s.name.startsWith("SPC-18's multi-person journey"))
+    expect(steps[journey]).toEqual({ name: "SPC-18's multi-person journey (@phase4) against staging", commands: [{ argv: ['bun', 'scripts/deploy/staging-journey.ts', '--base-url', 'https://app.staging.nexgile.example'] }] })
+    expect(journey).toBe(steps.length - 2)
+    const record = steps.at(-1)!.commands[0]!.argv
+    expect((JSON.parse(record.at(-1)!) as string[]).some(w => w.includes('@phase4'))).toBe(false)
+    // Production's plan never has the journey, whatever the variable says
+    const production = deployPlan({ env: 'production', manifest, settings: staging, repo: 'o/r', runnerStable: RUNNER_STABLE, runId: '1', manifestFile: 'm.json', phase4: true })
+    expect(production.some(s => s.name.includes('@phase4'))).toBe(false)
   })
 
   test('the same runner image needs no canary; a tag is refused', () => {
@@ -566,6 +579,12 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(text).toStartWith(`Deploy ${SHA} to staging (plan: nothing runs)`)
     expect(text).toContain('     $ kubectl apply --namespace nexgile-platform-api -f - <<< <Kubernetes object>')
     expect(text).toContain('(waits for OPS-08\'s staging fake model)')
+    expect(text).toContain('(@phase4) against staging (waits for')
+    // The repository variable turns the journey into a step of the deploy
+    const on: string[] = []
+    expect(await deployMain(['plan', 'deploy', '--env', 'staging', '--manifest', file, '--runner-stable', RUNNER_STABLE, '--run-id', '42'], { env: { ...vars, GITHUB_REPOSITORY: 'o/r', NEXGILE_STAGING_PHASE4: 'on' }, run, out: l => on.push(l) })).toBe(0)
+    expect(on.join('\n')).toContain('     $ bun scripts/deploy/staging-journey.ts --base-url https://app.staging.nexgile.example')
+    expect(on.join('\n')).not.toContain('(@phase4) against staging (waits for')
     expect(renderPlan('t', [{ name: 'n', commands: [{ argv: ['echo', "it's"] }] }])).toBe("t\n1. n\n     $ echo 'it'\\''s'")
     expect(await deployMain(['plan', 'deploy', '--env', 'production', '--manifest', file, '--runner-stable', RUNNER_STABLE], { env: vars, run })).toBe(2)
   })

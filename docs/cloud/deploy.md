@@ -356,20 +356,22 @@ In the cluster, the `access` module lets the drift role in as the Kubernetes gro
 ClusterRole `nexgile-drift-reader`: get, list and watch on exactly the kinds the environment's modules keep there (a
 static test in `scripts/__tests__/tofu-modules.test.ts` compares the list with the modules), never a Secret.
 
-### The staging test people
+### The staging test people and SPC-18's journey
 
-The staging deploy signs SPC-18's test people in through the real sign-in page, once per deploy:
-`scripts/deploy/staging-sign-in.ts` reads `NEXGILE_STAGING_TEST_USERS` (the `staging` environment's secret: a JSON
-object of name to `{ "email", "password" }`, each name the email's local part, from the account server, #580 A),
-drives Chromium through the account server's page (one-step, two-step and passwordless pages, and the legal
-documents), and writes each person's browser state to a folder under `$RUNNER_TEMP` (mode 0700, files 0600). The
-passwords are masked in the log and never written anywhere. `docs-review` is never signed in: it is the person who
-has not accepted the documents.
+The development sign-in never runs in staging, so every automated run signs its people in through the real sign-in
+page: `scripts/deploy/staging-sign-in.ts` reads `NEXGILE_STAGING_TEST_USERS` (the `staging` environment's secret, from
+the account server, #580 A: a JSON list of `{ "name", "email", "password" }`, each name the part of its email before
+`@`), drives Chromium through the account server's page (one-step, two-step and passwordless pages, and the legal
+documents of a first sign-in), and writes each person's browser state, the web origin's cookies only, to a folder
+(mode 0700, files 0600). The passwords are masked in the log and never written anywhere. `docs-review` is never signed
+in: it is the person who has not accepted the documents.
 
-With every person signed in and the repository variable `NEXGILE_STAGING_PHASE4` set to `on`, the next step runs
-SPC-18's multi-person journey (`@phase4`) against staging's web app with OPS-08's staging fake model. Until then the
-deploy record lists it among the steps that wait, so promotion stays blocked. The browser states are removed when the
-job ends, whatever happened.
+Once the repository variable `NEXGILE_STAGING_PHASE4` is `on`, `deploy.ts deploy` runs SPC-18's multi-person journey
+(`@phase4`) as a step after the smoke tests and before it records the deployment: `scripts/deploy/staging-journey.ts`
+signs the four `specs-*` people in, runs `bun run test:e2e:web -- --project=chromium --grep @phase4` against staging's
+web app with OPS-08's staging fake model (`NEXGILE_PHASE4_MODEL_URL`), without handing the journey any password, and
+removes the browser states whatever happened. A failed journey is a failed deploy, so that release cannot be promoted.
+Until the variable is on, the deployment records the journey as waiting, which keeps promotion blocked.
 
 ### Staging clean-up (`cloud-staging-cleanup.yml`)
 
@@ -402,7 +404,7 @@ bun scripts/deploy/staging-cleanup.ts --base-url http://localhost:5180 --dry-run
 |---|---|---|
 | `staging-drift` and `production-drift` environments (deployment branch `main` only) | `NEXGILE_DRIFT_ROLE_ARN` | `infra/tofu/envs/<env>`'s output `drift_role_id` |
 | | `NEXGILE_STATE_READER_ROLE_ARN` | `infra/tofu/envs/ops`'s output `state_reader_role_ids["<env>"]` |
-| `staging` environment | `NEXGILE_STAGING_TEST_USERS` (secret) | the test people, above (#580 A) |
+| `staging` environment | `NEXGILE_STAGING_TEST_USERS` (secret) | the test people, above (#580 A); the deploy hands it only to the deploy step and the clean-up job |
 | `staging`, `production`, `staging-drift` and `production-drift` environments | `NEXGILE_OBS_OTLP_URL`, `NEXGILE_OBS_OTLP_USER`, and the secret `NEXGILE_OBS_CI_TOKEN` | OPS-04's collector and a token that may only write metrics (#580 D); optional |
 | repository | `NEXGILE_CLOUD_DRIFT` | `on` once the drift environments are set; until then the nightly job is skipped with a note |
 | repository | `NEXGILE_STAGING_PHASE4` | `on` once OPS-08's staging fake model and the test GitHub organisation exist (#580) |

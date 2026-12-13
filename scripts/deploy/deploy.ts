@@ -126,6 +126,8 @@ export interface PlanInput {
   runId: string
   manifestFile: string
   waits?: Partial<Record<'synthetic' | 'fakeModel' | 'phase4' | 'runnerAlerts', string>>
+  /** Staging: run SPC-18's journey (staging-journey.ts) instead of recording it as waiting (NEXGILE_STAGING_PHASE4=on). */
+  phase4?: boolean
   /** Promotion only: the pre-promotion checks to run (default: the files of infra/deploy/promotion-checks/). */
   promotionChecks?: string[]
 }
@@ -259,9 +261,15 @@ function smokeSteps(input: PlanInput, staging: boolean): Step[] {
     { name: 'Smoke: the synthetic workspace wakes and answers ping', commands: [], waitsFor: input.waits?.synthetic ?? 'OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)' },
   ]
   if (staging) steps.push({ name: 'Smoke: one task end to end with the fake model', commands: [], waitsFor: input.waits?.fakeModel ?? "OPS-08's staging fake model" })
-  // Step 4.7: cloud-deploy.yml signs the test people in (staging-sign-in.ts) and runs the journey after this plan; until
-  // it can, the deployment records it as waiting, which keeps promotion blocked
-  if (staging) steps.push({ name: "SPC-18's multi-person journey (@phase4) against staging", commands: [], waitsFor: input.waits?.phase4 ?? "the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580)" })
+  // Step 4.7: with NEXGILE_STAGING_PHASE4=on, staging-journey.ts signs the four people in and runs the journey before the
+  // deployment is recorded, so a failed journey is a failed deploy; until then the record lists it as waiting, which
+  // keeps promotion blocked
+  if (staging) {
+    const name = "SPC-18's multi-person journey (@phase4) against staging"
+    steps.push(input.phase4
+      ? { name, commands: [{ argv: ['bun', 'scripts/deploy/staging-journey.ts', '--base-url', s.appUrl] }] }
+      : { name, commands: [], waitsFor: input.waits?.phase4 ?? "the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580); then the repository variable NEXGILE_STAGING_PHASE4=on" })
+  }
   return steps
 }
 
@@ -514,7 +522,7 @@ export async function main(argv: string[], options: { env?: Record<string, strin
     switch (what) {
       case 'deploy':
         if (target === 'production') throw new Error('production is reached only through `promote`, from a promotion pull request')
-        steps = deployPlan({ ...base, runnerStable: flags['runner-stable'] })
+        steps = deployPlan({ ...base, runnerStable: flags['runner-stable'], phase4: env.NEXGILE_STAGING_PHASE4 === 'on' })
         title = `Deploy ${manifest.sha} to ${target}`
         break
       case 'promote':
