@@ -44,7 +44,7 @@ import {
   verifySDKCopy,
   verifySubprocessServersExist,
 } from './build/common'
-import { currentWindowsHost, describePlan, planSigning, releaseSigningArgs, windowsSignToolEnv, type Env } from './release/signing'
+import { currentWindowsHost, describePlan, missingSigningNote, planSigning, releaseSigningArgs, windowsSignToolEnv, type Env } from './release/signing'
 import { editionBuilderArgs, editionChildEnv } from './build/edition'
 import { collectDesktopLicences, reportCollect } from './licenses/collect'
 import { appVersion, planSourceMapUpload, removeSourceMaps, uploadSourceMaps } from './build/sentry-sourcemaps'
@@ -153,9 +153,7 @@ async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<vo
 
   console.log(`=== Building Nexgile Code for ${args.platform}-${args.arch}${args.release ? ' (release)' : ''} ===`)
   console.log(`Code signing: ${describePlan(plan)}`)
-  if (!args.release && plan.missing.length) {
-    console.log('  (not a release build: signing settings that are missing are skipped)')
-  }
+  if (!args.release) for (const line of missingSigningNote(plan)) console.log(line)
   // DSK-08: decided before building, so a release that cannot upload its source maps fails early
   const sourceMaps = planSourceMapUpload(process.env, { release: args.release, version: appVersion(config.electronDir) })
   if (sourceMaps.action === 'fail' && args.release) throw new Error(sourceMaps.reason)

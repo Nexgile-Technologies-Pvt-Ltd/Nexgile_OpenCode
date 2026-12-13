@@ -178,6 +178,18 @@ export function planSigning(platform: BuildPlatform, env: Env): SigningPlan {
 }
 
 /**
+ * What a build that is not a release says about the settings it goes on without (DSK-01, DSK-02): each one a release
+ * build would stop on, so a dry run's log names what is still to be set. Empty when signing is complete.
+ */
+export function missingSigningNote(plan: SigningPlan): string[] {
+  if (!plan.missing.length) return []
+  return [
+    `  Not a release build, so it goes on without these (a ${plan.platform} release build stops until they are set):`,
+    ...plan.missing.map(name => `    - ${name}`),
+  ]
+}
+
+/**
  * Settings for a release build: signing must be complete, and electron-builder
  * is told to fail rather than ever produce an unsigned macOS or Windows build.
  */
