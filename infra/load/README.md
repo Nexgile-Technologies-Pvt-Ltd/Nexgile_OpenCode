@@ -239,6 +239,10 @@ cannot run the scenarios yet (staging before #580 A) exits 3 with nothing compar
 bun run load:weekly --env local --scale 0.05 --history /tmp/load-weekly --ticket /tmp/load-weekly/ticket.md
 ```
 
+`.github/workflows/load-weekly.yml` runs it every Monday at 05:17 UTC against staging, keeps each run's results as the
+artifact `load-weekly-results` for the next four runs, and opens an issue with the ticket when it exits 1. Until
+staging has #580 A's items, it notes that in its summary and passes.
+
 ## Writing a scenario
 
 A scenario (`scenarios/<ID>-<name>.ts`) exports a `Scenario`: its plan at a scale and a `run` that answers the planned
