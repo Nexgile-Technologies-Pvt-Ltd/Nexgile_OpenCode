@@ -47,6 +47,12 @@ interface KeptComment {
 
 const lineKey = (path: string, row: Pick<ReviewRow, 'oldNo' | 'newNo' | 'kind'>) => `${path}\u0000${row.kind === 'removed' ? `o${row.oldNo}` : `n${row.newNo}`}`
 
+/** A select's name: what it chooses, then the choice it shows (axe: the visible text is part of the name). */
+function selectName(what: string, options: ReadonlyArray<{ value: string; label: string }>, value: string): string {
+  const shown = options.find(o => o.value === value)?.label
+  return shown ? `${what}: ${shown}` : what
+}
+
 export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
   workspaceId: string
   projectSlug: string
@@ -96,6 +102,7 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
     { value: '', label: t('threads.review.base', { branch: changes?.base ?? '' }) },
     ...(changes?.branches ?? []).map(b => ({ value: b, label: b })),
   ], [changes?.base, changes?.branches, t])
+  const fileOptions = [{ value: '', label: t('threads.review.allFiles', { count: files.length }) }, ...files.map(f => ({ value: f.path, label: f.path }))]
 
   const send = async (comments: ReviewComment[]): Promise<string | null> => {
     try {
@@ -154,16 +161,16 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
         </div>
         {files.length > 1 && (
           <SettingsMenuSelect
-            aria-label={t('threads.review.file')}
+            aria-label={selectName(t('threads.review.file'), fileOptions, file)}
             value={file}
-            options={[{ value: '', label: t('threads.review.allFiles', { count: files.length }) }, ...files.map(f => ({ value: f.path, label: f.path }))]}
+            options={fileOptions}
             onValueChange={setFile}
           />
         )}
         {canCompare && (
           <span title={show === 'last_turn' ? t('threads.review.compareDisabled') : undefined} data-testid="review-compare">
             <SettingsMenuSelect
-              aria-label={t('threads.review.comparedWith')}
+              aria-label={selectName(t('threads.review.comparedWith'), compareOptions, compareWith ?? '')}
               value={compareWith ?? ''}
               options={compareOptions}
               disabled={show === 'last_turn'}

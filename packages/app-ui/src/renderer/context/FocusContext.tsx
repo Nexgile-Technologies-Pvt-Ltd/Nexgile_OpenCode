@@ -54,6 +54,8 @@ interface FocusContextValue {
   unregisterZone: (id: FocusZoneId) => void
   /** Focus a specific zone with optional intent/moveFocus control */
   focusZone: (id: FocusZoneId, options?: FocusZoneOptions) => void
+  /** Whether the DOM focus is inside the zone registered now (in multi-panel layouts, the focused panel's) */
+  zoneHasDOMFocus: (id: FocusZoneId) => boolean
   /** Focus next zone (Tab) */
   focusNextZone: () => void
   /** Focus previous zone (Shift+Tab) */
@@ -131,6 +133,11 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     return focusState.zone === id
   }, [focusState.zone])
 
+  const zoneHasDOMFocus = useCallback((id: FocusZoneId) => {
+    const element = zonesRef.current.get(id)?.ref.current
+    return !!element && element.contains(document.activeElement)
+  }, [])
+
   // NOTE: Removed automatic focusin tracking - it caused cascading re-renders
   // across all mounted tabs (250-780ms per focus change). Focus state now only
   // changes via explicit focusZone() calls (keyboard shortcuts Cmd+1/2/3, Tab).
@@ -143,6 +150,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     registerZone,
     unregisterZone,
     focusZone,
+    zoneHasDOMFocus,
     focusNextZone,
     focusPreviousZone,
     isZoneFocused,
