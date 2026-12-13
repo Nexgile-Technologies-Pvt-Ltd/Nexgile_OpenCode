@@ -213,7 +213,10 @@ step 4) deletes it. It runs daily at 06:17 UTC and by hand (inputs `cloud` and `
 `conformance` environment, with [`scripts/ci/conformance-clean-up.ts`](../../scripts/ci/conformance-clean-up.ts):
 
 1. **Logs in** as the conformance job does, once the cloud's own variables (and on OCI the client secret) are set and
-   well formed: until an account is set up, the job fails here, naming each one that is missing.
+   well formed. A cloud with none of them set has no account yet: its job passes with a notice that it skipped the
+   cloud, and its summary and report say the same, so the daily run stays green until the accounts exist. A cloud with
+   only some of them set fails here, naming each one that is missing. (A conformance run never skips: its first step
+   checks every variable.)
 2. **Keeps the account's budget**, `nexgile-conformance-account`: a monthly budget of
    `NEXGILE_CONFORMANCE_BUDGET_USD` on the whole project, subscription or compartment, with alerts at 50, 80 and 100%
    of actual spend and 100% of forecast spend to `NEXGILE_CONFORMANCE_ALERT_EMAILS` (on GCP also to the billing

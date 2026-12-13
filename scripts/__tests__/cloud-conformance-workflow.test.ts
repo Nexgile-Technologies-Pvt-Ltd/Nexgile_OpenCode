@@ -388,21 +388,68 @@ describe('logins', () => {
     expect(refused.printed.at(-1)).toBe('::error title=Conformance login::az login with the federated token failed: AADSTS700213: No matching federated identity record found')
   })
 
-  test('an account not set up yet: the login names each variable its cloud lacks, and calls, runs and writes nothing', async () => {
+  const UNSET: Env = { GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', ACTIONS_ID_TOKEN_REQUEST_URL: GOOD.ACTIONS_ID_TOKEN_REQUEST_URL, ACTIONS_ID_TOKEN_REQUEST_TOKEN: GOOD.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
+  const own = (cloud: Cloud) => variablesOf(cloud).filter((v) => v.name.includes(`_${cloud.toUpperCase()}_`))
+  const nothingDone = (f: Fake, ws: ReturnType<typeof workspace>, cloud: Cloud) => {
+    expect({ fetched: f.fetched, ran: f.ran }).toEqual({ fetched: [], ran: [] })
+    expect(existsSync(join(ws.dir, cloud, 'conformance', 'credentials'))).toBe(false)
+    expect(existsSync(join(ws.dir, cloud, 'home', '.oci'))).toBe(false)
+  }
+
+  test("no account on a cloud yet: the clean-up job's login skips it with one notice, and calls, runs and writes nothing", async () => {
     const ws = workspace()
-    const unset: Env = { GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', ACTIONS_ID_TOKEN_REQUEST_URL: GOOD.ACTIONS_ID_TOKEN_REQUEST_URL, ACTIONS_ID_TOKEN_REQUEST_TOKEN: GOOD.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
-    for (const cloud of ['gcp', 'azure', 'oci'] as const) {
-      const f = fake({ ...unset, RUNNER_TEMP: join(ws.dir, cloud), GITHUB_ENV: ws.githubEnv, HOME_FOR_TESTS: join(ws.dir, cloud, 'home') })
-      expect(await main(['login', cloud], f.deps)).toBe(1)
-      const names = variablesOf(cloud).filter((v) => v.name.includes(`_${cloud.toUpperCase()}_`)).map((v) => v.name)
-      expect(f.printed).toEqual(names.map((n) => expect.stringMatching(new RegExp(`^::error title=Conformance login::${n} is not set: .+ \\(docs/cloud/infrastructure\\.md, "Conformance runs"\\)$`))))
-      expect(f.printed.join('\n')).not.toContain('BUDGET_USD')
-      expect({ fetched: f.fetched, ran: f.ran }).toEqual({ fetched: [], ran: [] })
-      expect(existsSync(join(ws.dir, cloud, 'conformance', 'credentials'))).toBe(false)
-      expect(existsSync(join(ws.dir, cloud, 'home', '.oci'))).toBe(false)
+    for (const cloud of CLOUDS) {
+      // The shared budget variables are no cloud's account, and blank values are unset values.
+      const blanks = Object.fromEntries(own(cloud).map((v) => [v.name, '  ']))
+      for (const env of [UNSET, { ...UNSET, NEXGILE_CONFORMANCE_BUDGET_USD: '300', NEXGILE_CONFORMANCE_ALERT_EMAILS: 'ops@example.invalid' }, { ...UNSET, ...blanks }]) {
+        const f = fake({ ...env, RUNNER_TEMP: join(ws.dir, cloud), GITHUB_ENV: ws.githubEnv, HOME_FOR_TESTS: join(ws.dir, cloud, 'home') })
+        expect(await main(['login', cloud], f.deps)).toBe(0)
+        expect(f.printed).toEqual([
+          `::notice title=Conformance login::No conformance account on ${cloud} yet: none of ${own(cloud)
+            .filter((v) => !v.secret)
+            .map((v) => v.name)
+            .join(', ')} is set, so this job skips ${cloud} (docs/cloud/infrastructure.md, "Conformance runs")`,
+        ])
+        nothingDone(f, ws, cloud)
+      }
     }
     expect(existsSync(ws.githubEnv)).toBe(false)
+  })
 
+  test('an account set up in part: the login names each variable its cloud lacks, and calls, runs and writes nothing', async () => {
+    const ws = workspace()
+    for (const cloud of CLOUDS) {
+      // Any one of the cloud's variables set, the OCI secret included, is an account being set up, not no account.
+      for (const set of own(cloud)) {
+        const f = fake({ ...UNSET, [set.name]: GOOD[set.name], RUNNER_TEMP: join(ws.dir, cloud), GITHUB_ENV: ws.githubEnv, HOME_FOR_TESTS: join(ws.dir, cloud, 'home') })
+        expect(await main(['login', cloud], f.deps)).toBe(1)
+        const missing = own(cloud).filter((v) => v.name !== set.name).map((v) => v.name)
+        expect(f.printed).toEqual(missing.map((n) => expect.stringMatching(new RegExp(`^::error title=Conformance login::${n} is not set: .+ \\(docs/cloud/infrastructure\\.md, "Conformance runs"\\)$`))))
+        expect(f.printed.join('\n')).not.toContain('BUDGET_USD')
+        expect(f.printed.join('\n')).not.toContain(GOOD[set.name]!)
+        nothingDone(f, ws, cloud)
+      }
+    }
+    expect(existsSync(ws.githubEnv)).toBe(false)
+  })
+
+  test('a login after prepare, in a conformance run, never skips: with nothing set it names every variable its cloud lacks', async () => {
+    const ws = workspace()
+    for (const cloud of CLOUDS) {
+      const f = fake({ ...UNSET, NEXGILE_CONFORMANCE_RUN: '1x1', RUNNER_TEMP: join(ws.dir, cloud), GITHUB_ENV: ws.githubEnv, HOME_FOR_TESTS: join(ws.dir, cloud, 'home') })
+      expect(await main(['login', cloud], f.deps)).toBe(1)
+      expect(f.printed).toEqual(own(cloud).map((v) => expect.stringMatching(new RegExp(`^::error title=Conformance login::${v.name} is not set: `))))
+      nothingDone(f, ws, cloud)
+    }
+    // prepare itself checks every variable, the shared ones too, so a run with no account fails before any login.
+    const prepare = fake({ ...UNSET, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv })
+    expect(await main(['prepare', 'gcp'], prepare.deps)).toBe(1)
+    expect(prepare.printed).toHaveLength(variablesOf('gcp').length)
+    expect(existsSync(ws.githubEnv)).toBe(false)
+  })
+
+  test('a malformed variable: the login names it without its value, and calls and runs nothing', async () => {
+    const ws = workspace()
     const malformed = fake({ ...GOOD, NEXGILE_CONFORMANCE_AZURE_TENANT_ID: 'v2.0', RUNNER_TEMP: ws.dir }, { responses: [Response.json({ value: 'github-jwt' })] })
     expect(await main(['login', 'azure'], malformed.deps)).toBe(1)
     expect(malformed.printed).toHaveLength(1)

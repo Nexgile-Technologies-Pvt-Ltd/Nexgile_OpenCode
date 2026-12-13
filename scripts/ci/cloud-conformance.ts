@@ -122,6 +122,23 @@ export function checkVariables(cloud: Cloud, env: Env, { secrets = true }: { sec
 export const value = (env: Env, name: string) => (env[name] ?? '').trim()
 
 /**
+ * The cloud has no conformance account yet: none of its own variables is set (the OCI secret too, where the step gets
+ * it; the shared budget variables do not count, as they are not one cloud's). The daily clean-up job then skips that
+ * cloud with a notice. A cloud set up in part still fails and names each variable it lacks, and so does a conformance
+ * run, whose prepare checks every variable before anything else.
+ */
+export function noAccount(cloud: Cloud, env: Env, { secrets = true }: { secrets?: boolean } = {}): boolean {
+  return VARIABLES[cloud].every((v) => (v.secret && !secrets) || !value(env, v.name))
+}
+
+/** What the clean-up job says of a cloud with no account. */
+export const noAccountText = (cloud: Cloud) =>
+  `No conformance account on ${cloud} yet: none of ${VARIABLES[cloud]
+    .filter((v) => !v.secret)
+    .map((v) => v.name)
+    .join(', ')} is set, so this job skips ${cloud} (docs/cloud/infrastructure.md, "Conformance runs")`
+
+/**
  * Where the job learns its own public address. On Azure the run's Key Vault firewall admits that address alone
  * (`deployer_cidrs`, kms `allowed_cidrs`): creating the keys and secret entries, writing the database's admin password
  * and deleting them again are calls to the vault itself.
@@ -482,7 +499,13 @@ async function login(cloud: Cloud, deps: Deps): Promise<number> {
   const env = deps.env
   // The clean-up job logs in first, with no prepare before it: the login checks what it reads itself, so an account
   // not set up yet names each missing variable instead of writing GCP credentials from empty values or asking Entra
-  // for a tenant called "v2.0".
+  // for a tenant called "v2.0". With none of them set, the clean-up job has no account to log in to on this cloud, and
+  // nothing a run could have left there: it skips the cloud. A conformance run never does: its prepare, which exports
+  // NEXGILE_CONFORMANCE_RUN, has already checked every variable, so a login after it names what is missing.
+  if (!value(env, 'NEXGILE_CONFORMANCE_RUN') && noAccount(cloud, env)) {
+    deps.print(`::notice title=Conformance login::${noAccountText(cloud)}`)
+    return 0
+  }
   const own = new Set(VARIABLES[cloud].map((v) => v.name))
   const problems = checkVariables(cloud, env).filter((p) => own.has(p.slice(0, p.indexOf(' '))))
   if (problems.length) {

@@ -16,7 +16,7 @@
  *   group of someone else's.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import yaml from 'js-yaml'
@@ -375,6 +375,47 @@ describe('a clean-up run', () => {
     expect(await main(['clean-up', 'azure'], f.deps)).toBe(1)
     expect(f.printed.at(-1)).toBe('::error title=Conformance clean-up::az group list --tag failed: ERROR: (AuthorizationFailed) The client does not have authorization')
     expect(f.ran.some((a) => a.includes('delete'))).toBe(false)
+  })
+
+  test('no account on a cloud yet: clean-up and account-budget say so in the summary and the report, and run, call and change nothing', async () => {
+    for (const cloud of CLOUDS) {
+      const own = variablesOf(cloud).filter((v) => v.name.includes(`_${cloud.toUpperCase()}_`) && !v.secret).map((v) => v.name)
+      const text = `No conformance account on ${cloud} yet: none of ${own.join(', ')} is set, so this job skips ${cloud} (docs/cloud/infrastructure.md, "Conformance runs")`
+      // With or without the shared budget variables, which are no cloud's account; blank is unset.
+      const shared = [{}, { NEXGILE_CONFORMANCE_BUDGET_USD: '300', NEXGILE_CONFORMANCE_ALERT_EMAILS: 'ops@example.invalid' }, Object.fromEntries(own.map((n) => [n, ' ']))]
+      for (const extra of shared) {
+        for (const argv of [['clean-up', cloud], ['clean-up', cloud, '--dry-run'], ['account-budget', cloud]]) {
+          const f = fake(() => undefined)
+          f.deps.env = { RUNNER_TEMP: f.dir, GITHUB_STEP_SUMMARY: join(f.dir, 'summary.md'), ...extra }
+          expect(await main(argv, f.deps)).toBe(0)
+          expect(f.printed).toEqual([text])
+          expect({ ran: f.ran, fetched: f.fetched, slept: f.slept }).toEqual({ ran: [], fetched: [], slept: 0 })
+          const head = argv[0] === 'clean-up' ? `### Conformance clean-up on ${cloud}` : `### The account's budget on ${cloud}`
+          expect(readFileSync(join(f.dir, 'summary.md'), 'utf8')).toBe(`${head}\n\n${text}.\n\n`)
+          const reports = join(f.dir, 'conformance', 'reports', cloud)
+          if (argv[0] === 'clean-up') {
+            expect(readFileSync(join(reports, 'clean-up.md'), 'utf8')).toBe(`${head}\n\n${text}.\n`)
+            expect(JSON.parse(readFileSync(join(reports, 'clean-up.json'), 'utf8'))).toEqual({ cloud, dryRun: argv.includes('--dry-run'), at: NOW.toISOString(), skipped: 'no-account', items: [] })
+          } else expect(existsSync(reports)).toBe(false)
+        }
+      }
+    }
+  })
+
+  test("an account set up in part still fails each step, naming what is missing, with the cloud's CLIs untouched", async () => {
+    for (const cloud of CLOUDS) {
+      const own = variablesOf(cloud).filter((v) => v.name.includes(`_${cloud.toUpperCase()}_`) && !v.secret)
+      for (const command of ['clean-up', 'account-budget']) {
+        const f = fake(() => undefined)
+        f.deps.env = { RUNNER_TEMP: f.dir, [own[0]!.name]: GOOD[own[0]!.name] }
+        expect(await main([command, cloud], f.deps)).toBe(1)
+        // The other variables of the cloud and the two shared ones
+        expect(f.printed).toHaveLength(own.length - 1 + 2)
+        expect(f.printed.every((l) => l.startsWith('::error title=Conformance variables::') && l.includes(' is not set: '))).toBe(true)
+        expect(f.ran).toEqual([])
+        expect(existsSync(join(f.dir, 'conformance', 'reports'))).toBe(false)
+      }
+    }
   })
 
   test('the variables are checked first, without the secret only the login gets', async () => {
