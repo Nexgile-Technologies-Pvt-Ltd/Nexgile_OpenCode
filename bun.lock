@@ -125,7 +125,7 @@
     },
     "apps/cli": {
       "name": "@nexgile/cli",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "@nexgile/server-core": "workspace:*",
         "@nexgile/shared": "workspace:*",
@@ -156,7 +156,7 @@
     },
     "apps/electron": {
       "name": "@nexgile/electron",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "@dnd-kit/core": "^6.3.1",
         "@dnd-kit/sortable": "^10.0.0",
@@ -290,11 +290,11 @@
     },
     "packages/agent-resources": {
       "name": "@nexgile/agent-resources",
-      "version": "0.15.99",
+      "version": "0.15.11",
     },
     "packages/app-ui": {
       "name": "@nexgile/app-ui",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "@dnd-kit/core": "^6.3.1",
         "@dnd-kit/dom": "^0.4.0-beta-20260227032529",
@@ -377,7 +377,7 @@
     },
     "packages/core": {
       "name": "@nexgile/core",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "devDependencies": {
         "@types/uuid": "^11.0.0",
       },
@@ -400,7 +400,7 @@
     },
     "packages/pi-agent-server": {
       "name": "@nexgile/pi-agent-server",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "bin": {
         "pi-agent-server": "./dist/index.js",
       },
@@ -430,7 +430,7 @@
     },
     "packages/protocol": {
       "name": "@nexgile/protocol",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "@nexgile/core": "workspace:*",
       },
@@ -441,7 +441,7 @@
     },
     "packages/server": {
       "name": "@nexgile/server",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "@nexgile/core": "workspace:*",
         "@nexgile/server-core": "workspace:*",
@@ -455,7 +455,7 @@
     },
     "packages/server-core": {
       "name": "@nexgile/server-core",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "@earendil-works/pi-ai": "1.6.1",
         "@nexgile/agent-resources": "workspace:*",
@@ -499,7 +499,7 @@
     },
     "packages/session-tools-core": {
       "name": "@nexgile/session-tools-core",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "beautiful-mermaid": "*",
         "gray-matter": "^4.0.3",
@@ -512,7 +512,7 @@
     },
     "packages/shared": {
       "name": "@nexgile/shared",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "@earendil-works/pi-agent-core": "1.6.1",
         "@earendil-works/pi-ai": "1.6.1",
@@ -550,7 +550,7 @@
     },
     "packages/spec-editor": {
       "name": "@nexgile/spec-editor",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "@nexgile/spec-model": "workspace:*",
         "@tiptap/core": "3.30.5",
@@ -572,7 +572,7 @@
     },
     "packages/spec-model": {
       "name": "@nexgile/spec-model",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "js-yaml": "3.15.2",
         "yaml": "^2.8.2",
@@ -586,7 +586,7 @@
     },
     "packages/ui": {
       "name": "@nexgile/ui",
-      "version": "0.15.99",
+      "version": "0.15.11",
       "dependencies": {
         "@fontsource-variable/inter": "5.3.0",
         "@fontsource/jetbrains-mono": "5.3.0",
