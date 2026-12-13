@@ -1,6 +1,6 @@
 {
   "name": "@nexgile/spec-editor",
-  "version": "0.15.11",
+  "version": "0.15.99",
   "private": true,
   "description": "Spec document schema (TipTap extensions), lossless Markdown codec, task reader and the CRDT adapter for collaborative specs.",
   "license": "Apache-2.0",

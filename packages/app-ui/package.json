@@ -1,6 +1,6 @@
 {
   "name": "@nexgile/app-ui",
-  "version": "0.15.11",
+  "version": "0.15.99",
   "description": "Shared app UI for Nexgile Code: the React renderer, the RPC client (transport) and the client-side shared types. Used by the desktop app (apps/electron) and, later, the web app (apps/web).",
   "private": true,
   "license": "Apache-2.0",
