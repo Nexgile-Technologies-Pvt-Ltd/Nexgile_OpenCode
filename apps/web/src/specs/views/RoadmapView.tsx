@@ -265,10 +265,21 @@ export function RoadmapView(props: RoadmapViewProps) {
   useEffect(() => () => {
     if (keyTimer.current) clearTimeout(keyTimer.current)
   }, [])
+  // the bar the keys move takes the focus back when the move draws it in another tile (RoadmapBar's `refocus`); a
+  // press of the pointer anywhere ends that
+  const refocus = useRef<string | null>(null)
+  useEffect(() => {
+    const clear = () => {
+      refocus.current = null
+    }
+    window.addEventListener('pointerdown', clear, true)
+    return () => window.removeEventListener('pointerdown', clear, true)
+  }, [])
   const onKeyMove = useCallback(
     (item: WorkItemListItem, days: number) => {
       const box = boxOf(item.id)
       if (!box) return
+      refocus.current = item.id
       const from = keyMove.current?.item.id === item.id ? keyMove.current.span : { start: box.start, end: box.end }
       const span = movedSpan(from, 'both', days)
       keyMove.current = { item, span, laneId: box.laneId }
@@ -463,7 +474,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       return words
     }
   }, [t])
-  const barProps = { editable, saving: props.saving, labelOf: barLabel, placeOf, onPointerDown: onBarPointerDown, onKeyMove, onOpen }
+  const barProps = { editable, saving: props.saving, labelOf: barLabel, placeOf, onPointerDown: onBarPointerDown, onKeyMove, onOpen, refocus }
   const dated = layout.bars.length
   const height = Math.min(layout.height + AXIS_PX + 2, 640)
   const unscheduled = props.unscheduled
@@ -659,6 +670,7 @@ interface BarTileProps {
   onPointerDown: RoadmapBarProps['onPointerDown']
   onKeyMove: RoadmapBarProps['onKeyMove']
   onOpen: RoadmapBarProps['onOpen']
+  refocus: NonNullable<RoadmapBarProps['refocus']>
 }
 
 interface ScrolledBarsProps extends Omit<BarTileProps, 'tile' | 'bars' | 'preview'> {
@@ -827,14 +839,17 @@ const BarTile = memo(function BarTile(props: BarTileProps) {
       onPointerDown: props.onPointerDown,
       onKeyMove: props.onKeyMove,
       onOpen: props.onOpen,
+      refocus: props.refocus,
     })
   })
   if (!props.tile) return <>{bars}</>
   // a tile is a box of its own for the browser (its bars, at most a tile wide, may reach into the next one): a new
-  // tile is laid out and painted without the others; while a bar of it is dragged it may be drawn outside it
+  // tile is laid out and painted without the others; while a bar of it is dragged it may be drawn outside it. The box
+  // is twice a tile wide, so the next tile's box lies over the end of this one's bars: the boxes take no pointer, only
+  // the bars do (RoadmapBar), or a press on a bar's end would land on the next tile
   return (
     <div
-      className="absolute"
+      className="pointer-events-none absolute"
       style={{ left, top, width: 2 * TILE_W + 2 * TILE_SLACK, height: TILE_H + BAR_PX + 2 * TILE_SLACK, contain: props.preview ? 'size layout style' : 'strict' }}
       data-roadmap-tile={props.tile}
     >
