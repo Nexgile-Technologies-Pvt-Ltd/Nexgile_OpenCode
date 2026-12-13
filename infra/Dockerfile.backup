@@ -19,7 +19,7 @@
 # infra/images.json): every stage names its image by tag and digest, the image runs as a numeric non-root uid, has a
 # HEALTHCHECK, and carries the OCI source, revision and licenses labels; CI passes GIT_SHA and VERSION.
 
-FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS deps
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS deps
 WORKDIR /app
 
 # Workspace manifests and the lockfile first, so the install layer is cached until a dependency changes.
@@ -72,7 +72,7 @@ RUN bun build /app/infra/dr/drill.ts --target=bun --outfile=/out/drill.js
 
 # PostgreSQL 16's image, for pg_dump 16 (the server's major version, OPS-02's postgres module). The same digest as
 # the local stack's database (infra/compose.yaml), so Dependabot moves both.
-FROM postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+FROM postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
 # Debian's security and point-release updates, as in Dockerfile.api. The base image's gosu goes: only its entrypoint
 # (dropped below) uses it to leave root, this image starts as the postgres user, and it is a Go binary whose
 # standard library Trivy holds to the release gate on its own schedule.
