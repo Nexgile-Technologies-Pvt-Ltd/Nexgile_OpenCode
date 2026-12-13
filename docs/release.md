@@ -414,12 +414,17 @@ its **Check signatures** step runs without `--require-signed`. Each app (in
 `release/mac*`, inside each `.dmg` and inside each `.zip`) is then copied to a
 scratch folder and signed ad hoc there (`codesign --force --deep --sign -`). The
 check passes only if the copy verifies (`codesign --verify --deep --strict`) and the
-same copy with one byte of its `app.asar` changed does not. The log line then reads
+same copy with one byte changed does not: a byte of `app.asar` if the app has one, else
+(today, `asar: false`) a byte in the middle of the signed range of its main executable
+`Contents/MacOS/Nexgile Code`, which the ad hoc signature hashes. The log line then reads
 `Notarization: skipped, it needs a Developer ID signature`. A dry run never reports
 notarization as passed. The release's own files are never changed. An ad hoc
 signature still fails `--require-signed`, since it has no Developer ID, team or
 ticket. While no Apple secret is set, the **Build** step logs `Code signing:
-unsigned` and names each missing secret, and the dry run goes on.
+darwin: unsigned`, then `Not a release build, so it goes on without these` with each
+missing setting on a line of its own (a release build stops on the same list), and
+the dry run goes on. A dry run has no `release` environment (`release.yml`), so
+secrets kept there reach only a release.
 
 ### Windows: Authenticode
 
