@@ -231,6 +231,9 @@ test('more ways of using the project chat commands, and a thread that tries to s
   await shot(window, 's05-effort-open')
   await window.getByRole('menuitem', { name: /^High/ }).click()
   await expect(chip).toContainText('High')
+  // Closed before the next message: a closing menu gives the keyboard back to its chip, and on the Windows runner
+  // that came after the next message's Enter, which then stayed in the box (Tests run 49020576818, attempt 2)
+  await expect(window.getByRole('menu')).toHaveCount(0)
   await shot(window, 's06-effort-changed')
 
   // ── 6. A thread's agent tries switch_mode ──────────────────────────────────────────────────

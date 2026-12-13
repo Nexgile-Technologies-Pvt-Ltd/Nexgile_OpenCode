@@ -94,7 +94,15 @@ jobs:
         run: |
           $installer = Join-Path $PWD "apps/electron/release/Nexgile-Code-${{ matrix.arch }}.exe"
           Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser' -Wait
-          $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          # Start-Process -Wait can return before the install is done (run 48731352828: nothing installed 3 s in), so wait
+          # for the app and for every copy of the installer to finish, up to 5 minutes
+          $installerName = [IO.Path]::GetFileNameWithoutExtension($installer)
+          $exe = $null
+          for ($i = 0; $i -lt 150; $i++) {
+            $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($exe -and -not (Get-Process -Name $installerName -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Seconds 2
+          }
           if (-not $exe) { throw "Nexgile Code.exe was not installed under $env:LOCALAPPDATA\Programs" }
           $signature = Get-AuthenticodeSignature -LiteralPath $exe.FullName
           if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -ne "CN=$env:NEXGILE_WIN_PUBLISHER_NAME") {
@@ -223,7 +231,15 @@ jobs:
         run: |
           $installer = Join-Path $PWD "apps/electron/release/Nexgile-Code-$env:ARCH.exe"
           Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser' -Wait
-          $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          # Start-Process -Wait can return before the install is done (run 48731352828: nothing installed 3 s in), so wait
+          # for the app and for every copy of the installer to finish, up to 5 minutes
+          $installerName = [IO.Path]::GetFileNameWithoutExtension($installer)
+          $exe = $null
+          for ($i = 0; $i -lt 150; $i++) {
+            $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($exe -and -not (Get-Process -Name $installerName -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Seconds 2
+          }
           if (-not $exe) { throw "Nexgile Code.exe was not installed under $env:LOCALAPPDATA\Programs" }
           "executable=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
@@ -259,7 +275,13 @@ jobs:
           NEXGILE_WIN_PUBLISHER_NAME='Not The Nexgile Code Publisher' bun run scripts/build.ts --platform=win32 --arch="$ARCH"
           bun run scripts/release/publish.ts --artifacts "$RUNNER_TEMP/build-b" --version "$B" --channel stable --dry-run "$RUNNER_TEMP/update-site"
           pwsh -NoProfile -Command "Start-Process -FilePath 'apps/electron/release/Nexgile-Code-$ARCH.exe' -ArgumentList '/S', '/currentuser' -Wait"
-          exe="$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -name 'Nexgile Code.exe' | head -n 1)"
+          # As in "Install version A": wait for the app and for the installer to finish, up to 5 minutes
+          exe=""
+          for _ in $(seq 1 150); do
+            exe="$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -name 'Nexgile Code.exe' | head -n 1)"
+            if [ -n "$exe" ] && ! tasklist //FI "IMAGENAME eq Nexgile-Code-$ARCH.exe" | grep -qi "Nexgile-Code-$ARCH.exe"; then break; fi
+            sleep 2
+          done
           test -n "$exe"
           echo "executable=$exe" >> "$GITHUB_OUTPUT"
         env:
