@@ -105,6 +105,9 @@ locals {
     deploy_principal_id   = google_service_account.deploy.email
     launch_status_role_id = google_service_account.launch_status.email
     dr_drill_role_id      = ""
+    # OPS-03's drift role exists on AWS only: the nightly drift job plans
+    # staging and production, which run on AWS (D2).
+    drift_role_id = ""
   }
 }
 

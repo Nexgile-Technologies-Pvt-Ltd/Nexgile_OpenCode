@@ -7,8 +7,9 @@ alerts: [PlatformNotReady, JobsQueueDeep, GitHubWebhookSignatures, GitHubRateLim
 
 Status: Draft (OPS-04 M2, #463). The ticket alerts of the PLT issues' "Alerts" rows and of OPS-03 and WEB-10, in
 `infra/observability/alerts/platform.yaml`, `infrastructure.yaml` and `logs/platform-logs.yaml`. Each opens a ticket for
-the owner in its `owner` label; none pages. `DeployFailed` and `DriftOrCleanupFailed` are off until OPS-03's jobs report
-their result; `CspViolationNewGroup` is raised by the error tracker (`delivered_by: sentry`), not by the ruler.
+the owner in its `owner` label; none pages. `DeployFailed` and `DriftOrCleanupFailed` count the failures OPS-03's
+deploy, drift and clean-up jobs report (`nexgile_ci_job_runs_total`, from `scripts/deploy/ci-job-metric.ts`);
+`CspViolationNewGroup` is raised by the error tracker (`delivered_by: sentry`), not by the ruler.
 
 ## What it means
 
@@ -101,13 +102,16 @@ token. One workspace after a restore: restart it. Several reasons from unknown c
 ### Deploy failed
 
 OPS-03: a staging or production deploy job failed; the environment runs the previous release. Open the workflow run,
-fix, and deploy again; production stays on the previous release, so nothing is broken for people.
+fix, and deploy again; production stays on the previous release, so nothing is broken for people. Step by step:
+[deploy-and-rollback.md](deploy-and-rollback.md#a-deploy-failed).
 
 ### Drift or staging clean-up
 
 OPS-03: the nightly drift check found infrastructure that differs from `infra/tofu`, or the staging clean-up failed and
 staging kept what it should have removed. Open the run: an unexplained change made outside OpenTofu is a security
-question ([security-incident.md](security-incident.md)); a known hand change is brought into `infra/tofu`.
+question ([security-incident.md](security-incident.md)); a known hand change is brought into `infra/tofu`. Step by
+step: [deploy-and-rollback.md](deploy-and-rollback.md#infrastructure-drift) and
+[the staging clean-up](deploy-and-rollback.md#the-staging-clean-up-failed).
 
 ### CSP violations
 

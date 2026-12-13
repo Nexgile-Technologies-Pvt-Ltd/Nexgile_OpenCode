@@ -8,7 +8,7 @@ How a change to platform-api, the cloud runner or the web app gets from a pull r
 | M1 | `cloud-ci.yml`: tests against the local stack, image builds with release rules, the image scan gate and SBOMs, migration checks (with the expand-and-contract rules below), the staging web build | in place; runs once GitHub Actions runs again (FND-02 billing) |
 | M2 | `cloud-deploy.yml` on push to `main`: build once, push by digest, sign, migrate, deploy to staging, smoke tests, release manifest | the scripts are in place and tested without the cloud ([below](#staging-deploys-m2)); the workflow file is a patch the owner pushes (#580 F: this repository's automation cannot write workflows). Runs against AWS (D2) once OPS-02 and OPS-11 are applied to staging and the GitHub OIDC deploy role exists in `nexgile-staging` (#580 A). The staging test accounts come from the account server (#580 A) |
 | M3 | promotion of the exact staging manifest to production through the [promotion pull request](#production-promotion), and `cloud-rollback.yml` | the promotion check, the promotion and rollback plans are in place and tested against a fake GitHub API; the workflow files are in the same #580 F patch. The promotion ruleset needs GitHub Team (#580) |
-| M4 | nightly drift job, staging clean-up, `docs/runbooks/deploy-and-rollback.md` | after M3 |
+| M4 | the nightly drift job, the staging test people and the daily staging clean-up, each deploy job's result for OPS-04's alerts, [`docs/runbooks/deploy-and-rollback.md`](../runbooks/deploy-and-rollback.md) | the scripts, the read-only drift roles and the runbook are in place and tested without the cloud ([below](#drift-staging-clean-up-and-the-test-people-m4)); `cloud-drift.yml`, `cloud-staging-cleanup.yml` and the new `cloud-deploy.yml` steps are a patch the owner pushes (#580 F). They run once OPS-02 is applied with the drift roles and the `<env>-drift` GitHub environments exist (#580 A) |
 
 ## Cloud CI (`cloud-ci.yml`)
 
@@ -308,9 +308,10 @@ skipped with a note, so `main` stays green.
 The OIDC deploy roles per environment (OPS-02; staging's is a GitHub OIDC trust in the AWS account `nexgile-staging`),
 the GitHub environments' variables from OPS-02's outputs, GitHub Team for the promotion ruleset, the staging test
 accounts (`NEXGILE_STAGING_TEST_USERS`, on the account server) and the test GitHub organisation for SPC-18's staging
-run (#580). M4 (the nightly drift job, the staging clean-up and `docs/runbooks/deploy-and-rollback.md`) follows.
+run (#580). M4's are [below](#what-m4-reads).
 
-What `cloud-deploy.yml` and `cloud-rollback.yml` read. All of it is GitHub variables; no job uses a secret.
+What `cloud-deploy.yml` and `cloud-rollback.yml` read for M2 and M3. All of it is GitHub variables; the only secrets
+are M4's (the staging test people and the metrics token).
 
 | Where | Variable | What |
 |---|---|---|
@@ -321,3 +322,87 @@ What `cloud-deploy.yml` and `cloud-rollback.yml` read. All of it is GitHub varia
 | `production` environment (deployment branch `main` only) | `NEXGILE_PRODUCTION_DEPLOY_ROLE`, `NEXGILE_PRODUCTION_REGISTRY`, `NEXGILE_PRODUCTION_WEB_BUCKET`, `NEXGILE_PRODUCTION_FRAMES_BUCKET` | as staging's; production's deploy role must also pull from staging's registry, because promotion copies the images (the manifest comes from the staging run's artefact, so production needs no ops bucket) |
 | repository | `NEXGILE_STAGING_DOMAIN`, `NEXGILE_STAGING_FRAMES_DOMAIN`, `NEXGILE_PRODUCTION_DOMAIN`, `NEXGILE_PRODUCTION_FRAMES_DOMAIN` | the domains the web builds are made for (Cloud CI already reads the staging two) |
 | repository | `NEXGILE_CLOUD_DEPLOY` | `on` once the rows above are set; until then a push to `main` deploys nothing |
+
+## Drift, staging clean-up and the test people (M4)
+
+M4 keeps the environments honest between deploys. What to do when one of these jobs fails is in
+[docs/runbooks/deploy-and-rollback.md](../runbooks/deploy-and-rollback.md).
+
+### Nightly drift (`cloud-drift.yml`)
+
+Each night, and on demand, one job per environment (staging, production) plans `infra/tofu/envs/<env>` against its
+state with `tofu plan -lock=false -detailed-exitcode` and hands the exit code and the plan to
+`scripts/deploy/drift.ts`:
+
+| Plan | Result |
+|---|---|
+| 0, no changes | the issue "Infrastructure drift in &lt;env&gt;", if open, gets a comment and is closed; the job passes |
+| 2, the cloud differs from `infra/tofu` | that issue is opened, or gets a comment when it is still open, with the plan's summary and each resource it would change (addresses and actions, never a value); the job fails, so a night with drift never counts as passed |
+| anything else, the plan failed | the issue is left as it is; the job fails |
+
+The job never holds a role that can change anything. It runs in the GitHub environment `<env>-drift` and takes two
+roles with its OIDC token (`aws-oidc.ts --profile`, each into a named profile of one credentials file under
+`$RUNNER_TEMP`, removed at the end):
+
+- `nexgile-<env>-drift` in the environment's account (ci-access, OPS-02): AWS's `ReadOnlyAccess` with an explicit
+  deny on reading what the stores hold (objects, secret values, parameters, decryption, logs, queues, tables and the
+  like). It reads settings, which is all `tofu plan` needs. Its trust names this repository and the `<env>-drift`
+  environment only, so neither the deploy jobs nor any other workflow can take it.
+- `nexgile-ops-<env>-state-reader` in the ops account (`infra/tofu/envs/ops/state-readers.tf`): reads
+  `<env>/terraform.tfstate` and decrypts it through S3, nothing else. It cannot write, so the plan takes no lock and
+  never blocks an engineer's apply.
+
+The drift role cannot read the Kubernetes objects OpenTofu keeps in the cluster yet; until it can, the plan of an
+environment fails at those objects.
+
+### The staging test people
+
+The staging deploy signs SPC-18's test people in through the real sign-in page, once per deploy:
+`scripts/deploy/staging-sign-in.ts` reads `NEXGILE_STAGING_TEST_USERS` (the `staging` environment's secret: a JSON
+object of name to `{ "email", "password" }`, each name the email's local part, from the account server, #580 A),
+drives Chromium through the account server's page (one-step, two-step and passwordless pages, and the legal
+documents), and writes each person's browser state to a folder under `$RUNNER_TEMP` (mode 0700, files 0600). The
+passwords are masked in the log and never written anywhere. `docs-review` is never signed in: it is the person who
+has not accepted the documents.
+
+With every person signed in and the repository variable `NEXGILE_STAGING_PHASE4` set to `on`, the next step runs
+SPC-18's multi-person journey (`@phase4`) against staging's web app with OPS-08's staging fake model. Until then the
+deploy record lists it among the steps that wait, so promotion stays blocked. The browser states are removed when the
+job ends, whatever happened.
+
+### Staging clean-up (`cloud-staging-cleanup.yml`)
+
+Each day `scripts/deploy/staging-cleanup.ts` signs each test person in the same way and deletes the organisations they
+own whose name starts with "E2E " and that are older than 24 hours, oldest first, through the public API. OPS-07's
+deletion steps run for them as for any customer's. At most 200 go in one run; the API allows each person 10
+deletions an hour, so a `429` leaves the rest for the next day. The script refuses any address but staging's app URL
+(`https://app.<staging domain>`, or loopback for tests), and prints counts per person by position, never a name or an
+email. `--dry-run` lists what it would delete.
+
+### Each job's result for OPS-04
+
+The last step of the deploy, drift and clean-up jobs runs `scripts/deploy/ci-job-metric.ts`, whatever happened
+before it: one OTLP counter, `nexgile_ci_job_runs_total{job, conclusion, env}`, sent to OPS-04's collector.
+`DeployFailed` and `DriftOrCleanupFailed` (`infra/observability/alerts/infrastructure.yaml`) count its failures and
+raise tickets. The step never fails a job: without the collector's address (#580 D) it prints what it waits for.
+
+To try M4 without the cloud:
+
+```bash
+bun test scripts/deploy                               # every script against fake servers and a real Chromium
+tofu -chdir=infra/tofu/envs/staging plan -lock=false -detailed-exitcode -no-color > plan.txt; echo $?
+bun scripts/deploy/drift.ts --env staging --exit-code <that code> --plan plan.txt   # GITHUB_TOKEN and GITHUB_REPOSITORY set
+bun scripts/deploy/staging-cleanup.ts --base-url http://localhost:5180 --dry-run    # NEXGILE_STAGING_TEST_USERS set
+```
+
+### What M4 reads
+
+| Where | Name | What |
+|---|---|---|
+| `staging-drift` and `production-drift` environments (deployment branch `main` only) | `NEXGILE_DRIFT_ROLE_ARN` | `infra/tofu/envs/<env>`'s output `drift_role_id` |
+| | `NEXGILE_STATE_READER_ROLE_ARN` | `infra/tofu/envs/ops`'s output `state_reader_role_ids["<env>"]` |
+| `staging` environment | `NEXGILE_STAGING_TEST_USERS` (secret) | the test people, above (#580 A) |
+| `staging`, `production`, `staging-drift` and `production-drift` environments | `NEXGILE_OBS_OTLP_URL`, `NEXGILE_OBS_OTLP_USER`, and the secret `NEXGILE_OBS_CI_TOKEN` | OPS-04's collector and a token that may only write metrics (#580 D); optional |
+| repository | `NEXGILE_CLOUD_DRIFT` | `on` once the drift environments are set; until then the nightly job is skipped with a note |
+| repository | `NEXGILE_STAGING_PHASE4` | `on` once OPS-08's staging fake model and the test GitHub organisation exist (#580) |
+| repository | `NEXGILE_PHASE4_MODEL_URL`, `NEXGILE_PHASE4_MODEL_ID` | OPS-08's staging fake model, for the `@phase4` journey |

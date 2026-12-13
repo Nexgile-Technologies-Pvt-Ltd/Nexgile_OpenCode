@@ -214,6 +214,9 @@ locals {
     deploy_principal_id   = oci_identity_domains_group.this["deploy"].ocid
     launch_status_role_id = oci_identity_domains_group.this["launch-status"].ocid
     dr_drill_role_id      = ""
+    # OPS-03's drift role exists on AWS only: the nightly drift job plans
+    # staging and production, which run on AWS (D2).
+    drift_role_id = ""
   }
 }
 

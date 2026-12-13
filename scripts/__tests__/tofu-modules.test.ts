@@ -54,7 +54,8 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   // OPS-10 adds the launch-status role of the weekly Launch check workflow
   // OPS-06 adds the role of the staging DR drill workflow, which may only start the drill's job
-  'ci-access': { inputs: ['repository', 'github_environment', 'dr_drill_permissions'], outputs: ['deploy_role_id', 'launch_status_role_id', 'dr_drill_role_id', 'dr_drill_oidc_subject'] },
+  // OPS-03 adds the read-only role of the nightly drift workflow
+  'ci-access': { inputs: ['repository', 'github_environment', 'dr_drill_permissions'], outputs: ['deploy_role_id', 'launch_status_role_id', 'dr_drill_role_id', 'dr_drill_oidc_subject', 'drift_role_id', 'drift_oidc_subject'] },
   // D2: the environment's managed Kubernetes cluster, shared by api-service and runner-hosts.
   'cluster': { inputs: ['kubernetes_version', 'subnet_ids', 'kms_key_id', 'admin_identities', 'deployer_identities', 'api_allowed_cidrs'], outputs: ['cluster_id', 'api_endpoint', 'ca_certificate', 'namespaces'] },
   // OPS-11 step 3: the runner hosts, on the cluster's node pool of their own.

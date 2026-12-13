@@ -22,6 +22,13 @@ locals {
   # task's own identity restores and deletes the copy.
   dr_drill              = length(var.dr_drill_permissions) > 0
   dr_drill_oidc_subject = "repo:${var.repository}:environment:${var.github_environment}-dr-drill"
+  # OPS-03: the drift role. The nightly drift workflow
+  # (.github/workflows/cloud-drift.yml) runs `tofu plan` in the GitHub
+  # environment `<env>-drift` (no reviewers, main only), so neither the deploy
+  # jobs nor any other workflow get it. It may read the environment's resources
+  # as a plan's refresh does, and none of their data (no object, secret value,
+  # log or queue message).
+  drift_oidc_subject = "repo:${var.repository}:environment:${var.github_environment}-drift"
 
   tags = merge(var.tags, {
     "nexgile:env"     = var.env

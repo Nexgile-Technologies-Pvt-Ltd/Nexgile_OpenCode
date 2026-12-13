@@ -31,6 +31,16 @@ output "dr_drill_oidc_subject" {
   value       = local.dr_drill_oidc_subject
 }
 
+output "drift_role_id" {
+  description = "Identifier of the drift role (OPS-03): it may read the environment's settings for `tofu plan`, never what its stores hold. Empty on a cloud without one."
+  value       = local.outputs.drift_role_id
+}
+
+output "drift_oidc_subject" {
+  description = "Exact subject the drift role trusts: repo:<owner>/<name>:environment:<env>-drift."
+  value       = local.drift_oidc_subject
+}
+
 output "oidc_issuer" {
   description = "Issuer the role trusts: GitHub Actions."
   value       = local.oidc_issuer

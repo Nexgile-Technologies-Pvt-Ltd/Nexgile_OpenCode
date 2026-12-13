@@ -18,6 +18,11 @@ mock_provider "aws" {
       arn = "arn:aws:iam::111111111111:role/nexgile-ops"
     }
   }
+  mock_resource "aws_iam_openid_connect_provider" {
+    defaults = {
+      arn = "arn:aws:iam::111111111111:oidc-provider/token.actions.githubusercontent.com"
+    }
+  }
   mock_resource "aws_cloudtrail" {
     defaults = {
       arn = "arn:aws:cloudtrail:us-east-2:111111111111:trail/nexgile-organization"
@@ -101,4 +106,39 @@ run "outputs_after_apply" {
     condition     = output.state_bucket == "nexgile-ops-tofu-state" && output.audit_bucket != "" && startswith(output.audit_trail, "arn:aws:cloudtrail:")
     error_message = "The environment names its state bucket, audit bucket and trail."
   }
+}
+
+# OPS-03: the nightly drift check reads each environment's state with a role of its own.
+run "each_drift_environment_reads_only_its_own_state" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(aws_iam_role.state_reader)) == toset(["staging", "production"]) && aws_iam_role.state_reader["production"].name == "nexgile-ops-production-state-reader"
+    error_message = "One state-reader role for staging and one for production."
+  }
+  assert {
+    condition     = anytrue([for c in data.aws_iam_policy_document.state_reader_trust["production"].statement[0].condition : c.variable == "token.actions.githubusercontent.com:sub" && length(c.values) == 1 && contains(c.values, "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:production-drift")])
+    error_message = "Production's state reader trusts only the production-drift environment."
+  }
+  assert {
+    condition = alltrue([for s in data.aws_iam_policy_document.state_reader["staging"].statement : (
+      s.sid == "ReadTheEnvironmentsState" ? length(s.actions) == 1 && contains(s.actions, "s3:GetObject") && length(s.resources) == 1 && contains(s.resources, "arn:aws:s3:::nexgile-ops-tofu-state/staging/terraform.tfstate") :
+      s.sid == "ListTheStateBucket" ? length(s.actions) == 1 && contains(s.actions, "s3:ListBucket") :
+      s.sid == "DecryptThroughS3" ? length(s.actions) == 1 && contains(s.actions, "kms:Decrypt") && anytrue([for c in s.condition : c.variable == "kms:ViaService" && contains(c.values, "s3.us-east-2.amazonaws.com")]) :
+      false
+    )])
+    error_message = "Staging's state reader may read staging/terraform.tfstate, list the bucket and decrypt through S3, and nothing else: no write, no other state."
+  }
+  assert {
+    condition     = aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com"
+    error_message = "GitHub's OIDC issuer, for STS."
+  }
+}
+
+run "no_drift_environment_but_staging_and_production" {
+  command = plan
+  variables {
+    drift_environments = ["staging", "dr"]
+  }
+  expect_failures = [var.drift_environments]
 }

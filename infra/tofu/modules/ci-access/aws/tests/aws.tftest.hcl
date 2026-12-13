@@ -89,8 +89,8 @@ run "a_job_of_another_environment_cannot_get_this_role" {
 run "outputs_are_the_role_arns" {
   command = apply
   assert {
-    condition     = startswith(output.deploy_role_id, "arn:aws:iam::") && startswith(output.launch_status_role_id, "arn:aws:iam::")
-    error_message = "deploy_role_id and launch_status_role_id are role ARNs."
+    condition     = startswith(output.deploy_role_id, "arn:aws:iam::") && startswith(output.launch_status_role_id, "arn:aws:iam::") && startswith(output.drift_role_id, "arn:aws:iam::")
+    error_message = "deploy_role_id, launch_status_role_id and drift_role_id are role ARNs."
   }
   assert {
     condition     = output.deploy_principal_id == output.deploy_role_id
@@ -130,5 +130,32 @@ run "no_dr_drill_role_without_permissions" {
   assert {
     condition     = length(aws_iam_role.dr_drill) == 0 && !contains(keys(data.aws_iam_policy_document.trust), "dr-drill")
     error_message = "Without dr_drill_permissions there is no DR drill role and no trust for its subject."
+  }
+}
+
+# OPS-03: the nightly drift job reads the environment's settings and none of its data.
+run "the_drift_role_trusts_only_drift_and_reads_no_data" {
+  command = plan
+  assert {
+    condition     = anytrue([for c in data.aws_iam_policy_document.trust["drift"].statement[0].condition : c.variable == "token.actions.githubusercontent.com:sub" && length(c.values) == 1 && contains(c.values, "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:staging-drift")])
+    error_message = "The drift role trusts only staging-drift."
+  }
+  assert {
+    condition     = aws_iam_role.drift.name == "nexgile-staging-drift" && aws_iam_role.drift.max_session_duration == 3600
+    error_message = "The drift role is nexgile-staging-drift, with sessions of at most an hour."
+  }
+  assert {
+    condition     = aws_iam_role_policy_attachment.drift_read_only.policy_arn == "arn:aws:iam::aws:policy/ReadOnlyAccess"
+    error_message = "The drift role reads settings through AWS's ReadOnlyAccess."
+  }
+  assert {
+    condition = anytrue([for s in data.aws_iam_policy_document.drift.statement : s.effect == "Deny" && contains(s.resources, "*") && alltrue([
+      for a in ["s3:GetObject", "s3:GetObjectVersion", "secretsmanager:GetSecretValue", "ssm:GetParameter", "kms:Decrypt", "logs:GetLogEvents", "sqs:ReceiveMessage", "dynamodb:Scan", "rds-data:*"] : contains(s.actions, a)
+    ])])
+    error_message = "The drift role may not read an object, a secret or parameter value, a log, a message or a table, nor decrypt."
+  }
+  assert {
+    condition     = output.drift_oidc_subject == "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:staging-drift"
+    error_message = "drift_oidc_subject names staging-drift."
   }
 }

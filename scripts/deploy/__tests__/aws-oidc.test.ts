@@ -3,10 +3,10 @@
  * only to STS, the credentials go to $GITHUB_ENV and are masked, and nothing secret is printed in the clear.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AUDIENCE, main } from '../aws-oidc.ts'
+import { AUDIENCE, main, withProfile } from '../aws-oidc.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'aws-oidc-'))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
@@ -115,10 +115,51 @@ describe('aws-oidc.ts', () => {
       console.error = original
     }
     expect(errors).toEqual([
-      'usage: bun scripts/deploy/aws-oidc.ts --role <role arn> --region <region> [--duration 3600]',
+      'usage: bun scripts/deploy/aws-oidc.ts --role <role arn> --region <region> [--duration 3600] [--profile <name> --credentials-file <file>]',
       'error: --role "nexgile-deploy" is not an IAM role ARN (is the GitHub environment\'s deploy role variable set? #580 A)',
       'error: --region "Ohio" is not an AWS region',
       'error: no OIDC token request in this job: give it `permissions: id-token: write`',
     ])
+  })
+
+  test('--profile writes the role as a named profile (0600), so a job can hold two roles; only the file goes to $GITHUB_ENV', async () => {
+    const fake = fakes()
+    const githubEnv = join(work, 'github-env-profile')
+    const credentials = join(work, 'credentials')
+    writeFileSync(githubEnv, '')
+    writeFileSync(credentials, '[other]\naws_access_key_id = KEEP\n[ops-state]\naws_access_key_id = OLD\n')
+    const lines: string[] = []
+    try {
+      const code = await main(['--role', ROLE, '--region', 'us-east-2', '--profile', 'ops-state', '--credentials-file', credentials], {
+        ACTIONS_ID_TOKEN_REQUEST_URL: `${fake.base}/oidc?api-version=2.0`,
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token',
+        GITHUB_ENV: githubEnv,
+        NEXGILE_STS_URL: `${fake.base}/sts`,
+      }, line => lines.push(line))
+      expect(code).toBe(0)
+    } finally {
+      fake.stop()
+    }
+    expect(readFileSync(githubEnv, 'utf8')).toBe(`AWS_SHARED_CREDENTIALS_FILE=${credentials}\n`)
+    expect(readFileSync(credentials, 'utf8')).toBe(`[other]\naws_access_key_id = KEEP\n[ops-state]\naws_access_key_id = ASIAFAKE\naws_secret_access_key = ${SECRET}\naws_session_token = ${SESSION}\nregion = us-east-2\n`)
+    expect(statSync(credentials).mode & 0o777).toBe(0o600)
+    const clear = lines.filter(line => !line.startsWith('::add-mask::')).join('\n')
+    for (const value of [TOKEN, SECRET, SESSION]) expect(clear).not.toContain(value)
+    expect(clear).toContain('as the profile ops-state')
+  })
+
+  test('--profile needs --credentials-file and a plain name', async () => {
+    const errors: string[] = []
+    const original = console.error
+    console.error = (line: string) => errors.push(line)
+    try {
+      expect(await main(['--role', ROLE, '--region', 'us-east-2', '--profile', 'x'], { GITHUB_ENV: join(work, 'e') }, () => {})).toBe(1)
+      expect(await main(['--role', ROLE, '--region', 'us-east-2', '--profile', 'a b]', '--credentials-file', join(work, 'c')], { GITHUB_ENV: join(work, 'e') }, () => {})).toBe(1)
+    } finally {
+      console.error = original
+    }
+    expect(errors.join('\n')).toContain('--profile and --credentials-file go together')
+    expect(errors.join('\n')).toContain('--profile is letters, digits')
+    expect(withProfile('', 'p', { accessKeyId: 'A', secretAccessKey: 'S', sessionToken: 'T', expiration: '' }, 'us-east-2')).toBe('[p]\naws_access_key_id = A\naws_secret_access_key = S\naws_session_token = T\nregion = us-east-2\n')
   })
 })

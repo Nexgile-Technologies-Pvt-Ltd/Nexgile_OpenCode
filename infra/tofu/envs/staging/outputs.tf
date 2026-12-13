@@ -60,6 +60,11 @@ output "break_glass_alert_id" {
   value       = module.access.break_glass_alert_id
 }
 
+output "drift_role_id" {
+  description = "The read-only role the nightly drift check takes in this account (the repository variable NEXGILE_<ENV>_DRIFT_ROLE_ARN, OPS-03); the state comes through envs/ops' state_reader_role_ids for this environment."
+  value       = module.ci_access.drift_role_id
+}
+
 output "launch_status_role_id" {
   description = "The role the weekly Launch check takes for the launch status (the repository variable NEXGILE_LAUNCH_STATUS_ROLE_ARN, production's)."
   value       = module.ci_access.launch_status_role_id
