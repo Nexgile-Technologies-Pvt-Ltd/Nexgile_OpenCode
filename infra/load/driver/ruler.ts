@@ -86,6 +86,9 @@ export async function startLocalRuler(env: Record<string, string>, repoRoot = RE
   const deadline = Date.now() + 120_000
   for (;;) {
     try {
+      // Plain HTTP to the loopback address: the ruler listens on 127.0.0.1 only, so the request never leaves this
+      // host. The registry rule already allows http://localhost but not 127.0.0.1, which the ruler binds (OPS-05).
+      // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
       if ((await fetch(`${url}/-/ready`)).ok) break
     } catch {
       /* starting */
