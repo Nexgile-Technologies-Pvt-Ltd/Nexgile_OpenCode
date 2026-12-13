@@ -378,7 +378,10 @@ Once the repository variable `NEXGILE_STAGING_PHASE4` is `on`, `deploy.ts deploy
 signs the four `specs-*` people in, runs `bun run test:e2e:web -- --project=chromium --grep @phase4` against staging's
 web app with OPS-08's staging fake model (`NEXGILE_PHASE4_MODEL_URL`), without handing the journey any password, and
 removes the browser states whatever happened. A failed journey is a failed deploy, so that release cannot be promoted.
-Until the variable is on, the deployment records the journey as waiting, which keeps promotion blocked.
+A journey that ran no step fails the step too: Playwright exits 0 when it skips, and on staging the journey skips until
+the test GitHub App and repository exist (#580 B), so the step reads the journey's step log
+(`apps/web/e2e/reports/phase4-journey.json`) and needs every step there passed. Until the variable is on, the
+deployment records the journey as waiting, which keeps promotion blocked.
 
 ### Staging clean-up (`cloud-staging-cleanup.yml`)
 
@@ -414,5 +417,5 @@ bun scripts/deploy/staging-cleanup.ts --base-url http://localhost:5180 --dry-run
 | `staging` environment | `NEXGILE_STAGING_TEST_USERS` (secret) | the test people, above (#580 A); the deploy hands it only to the deploy step and the clean-up job |
 | `staging`, `production`, `staging-drift` and `production-drift` environments | `NEXGILE_OBS_OTLP_URL`, `NEXGILE_OBS_OTLP_USER`, and the secret `NEXGILE_OBS_CI_TOKEN` | OPS-04's collector and a token that may only write metrics (#580 D); optional |
 | repository | `NEXGILE_CLOUD_DRIFT` | `on` once the drift environments are set; until then the nightly job is skipped with a note |
-| repository | `NEXGILE_STAGING_PHASE4` | `on` once OPS-08's staging fake model and the test GitHub organisation exist (#580) |
+| repository | `NEXGILE_STAGING_PHASE4` | `on` once OPS-08's staging fake model, the test people and the test GitHub App and repository exist (#580 A, B, D) |
 | repository | `NEXGILE_PHASE4_MODEL_URL`, `NEXGILE_PHASE4_MODEL_ID` | OPS-08's staging fake model, for the `@phase4` journey |

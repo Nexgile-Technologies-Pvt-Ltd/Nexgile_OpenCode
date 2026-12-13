@@ -1,13 +1,15 @@
 /**
  * staging-journey.ts (OPS-03 step 4.7): it signs exactly the journey's four people in, hands the journey the folder,
  * their emails and the web app but never a password, removes the folder whatever happened, and refuses to run without
- * what the journey needs. The real sign-in is staging-sign-in.test.ts's; here it is a stand-in that writes the files.
+ * what the journey needs, and fails when the journey ran no step (a skip is not a pass). The real sign-in is
+ * staging-sign-in.test.ts's; here it is a stand-in that writes the files, and the journey a stand-in that writes the
+ * step log.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { JOURNEY, journeyEnv, main, type JourneyDeps } from '../staging-journey.ts'
+import { JOURNEY, journeyEnv, journeySteps, main, type JourneyDeps } from '../staging-journey.ts'
 
 const PASSWORD = 'pw-journey-never-handed-on'
 const USERS = JSON.stringify([
@@ -27,10 +29,14 @@ interface Seen {
   logs: string[]
 }
 
-function deps(over: { signInCode?: number; runCode?: number } = {}): { d: Partial<JourneyDeps>; seen: Seen } {
+function deps(over: { signInCode?: number; runCode?: number; steps?: { pass: boolean }[] | null } = {}): { d: Partial<JourneyDeps>; seen: Seen } {
   const seen: Seen = { signIn: [], run: [], logs: [] }
+  const report = join(mkdtempSync(join(tmpRoot, 'report-')), 'phase4-journey.json')
+  // A step log left by an earlier run must not count as this run's
+  writeFileSync(report, JSON.stringify({ journey: 'phase4', steps: [{ pass: true }] }))
   const d: Partial<JourneyDeps> = {
     tmp: tmpRoot,
+    report,
     signIn: async argv => {
       seen.signIn.push(argv)
       const out = argv[argv.indexOf('--out') + 1]!
@@ -40,6 +46,8 @@ function deps(over: { signInCode?: number; runCode?: number } = {}): { d: Partia
     run: (argv, env) => {
       const dir = env.E2E_STORAGE_STATE_DIR!
       seen.run.push({ argv, env, files: readdirSync(dir).sort(), mode: statSync(dir).mode & 0o777 })
+      const steps = over.steps === undefined ? [{ pass: true }, { pass: true }] : over.steps
+      if (steps) writeFileSync(report, JSON.stringify({ journey: 'phase4', steps }))
       return over.runCode ?? 0
     },
     log: line => seen.logs.push(line),
@@ -67,6 +75,32 @@ describe('staging-journey.ts', () => {
     expect(JSON.stringify(run.env)).not.toContain(PASSWORD)
     expect(existsSync(run.env.E2E_STORAGE_STATE_DIR!)).toBe(false)
     expect(seen.logs.join('\n')).not.toContain(PASSWORD)
+    expect(seen.logs.at(-1)).toBe('The journey passed: 2 steps')
+  })
+
+  test('a journey that ran no step fails the step: Playwright skipped it (staging before #580 B), and an old step log does not count', async () => {
+    const { d, seen } = deps({ steps: null })
+    expect(await main(['--base-url', 'https://app.staging.example.com'], ENV, d)).toBe(1)
+    expect(seen.logs.at(-1)).toContain('the journey ran no step (Playwright skipped it')
+    expect(seen.logs.at(-1)).toContain('#580 B')
+    expect(existsSync(seen.run[0]!.env.E2E_STORAGE_STATE_DIR!)).toBe(false)
+    const empty = deps({ steps: [] })
+    expect(await main(['--base-url', 'https://app.staging.example.com'], ENV, empty.d)).toBe(1)
+  })
+
+  test('a step log with a failed step fails the step even when Playwright exits 0', async () => {
+    const { d, seen } = deps({ steps: [{ pass: true }, { pass: false }] })
+    expect(await main(['--base-url', 'https://app.staging.example.com'], ENV, d)).toBe(1)
+    expect(seen.logs.at(-1)).toContain("1 of the journey's 2 steps failed")
+  })
+
+  test('journeySteps reads the step log, and counts nothing for a missing or broken one', () => {
+    const file = join(mkdtempSync(join(tmpRoot, 'steps-')), 'log.json')
+    expect(journeySteps(file)).toEqual({ total: 0, failed: 0 })
+    writeFileSync(file, '{not json')
+    expect(journeySteps(file)).toEqual({ total: 0, failed: 0 })
+    writeFileSync(file, JSON.stringify({ steps: [{ pass: true }, { pass: false }, {}] }))
+    expect(journeySteps(file)).toEqual({ total: 3, failed: 2 })
   })
 
   test("a failed journey fails the step with the journey's code, and the folder is still removed", async () => {
