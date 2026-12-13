@@ -1,0 +1,98 @@
+# OPS-11 M2 (#437): the Pod Security "restricted" checks that "baseline"
+# leaves out, for the pods of ${namespace} (pod-security.tf). Only where the
+# runtime gives each pod its own user namespace (runtime.user_namespaces):
+# RUN-09's runner sets hostUsers: false and procMount: Unmasked (bubblewrap's
+# new /proc), which "restricted" refuses at every Kubernetes version and
+# "baseline" admits from 1.35. So ${namespace} enforces "baseline" (warn and
+# audit stay "restricted") and this policy restores every other "restricted"
+# rule, for containers, init containers and ephemeral containers alike:
+#   - volumes of the restricted types only;
+#   - allowPrivilegeEscalation false;
+#   - runAsNonRoot true, at the pod's level or every container's, never false;
+#   - runAsUser never 0;
+#   - a RuntimeDefault or Localhost seccomp profile, at the pod's level or
+#     every container's, never Unconfined;
+#   - every capability dropped (ALL), and none added but NET_BIND_SERVICE;
+#   - procMount Unmasked only in a pod with its own user namespace
+#     (hostUsers: false), as "baseline" itself requires from 1.35.
+# It judges every identity, on a pod's creation and on an ephemeral container
+# added to one; it fails closed. A refusal is a 403 Forbidden whose message
+# starts as PodSecurity's does ("violates PodSecurity"), which
+# kubernetes-host.ts reports as invalid, like a refusal by the namespace's
+# own level. Kubernetes 1.30 or later.
+# scripts/__tests__/runner-pod-security.test.ts runs it on a real API server.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ${policy}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ${namespace}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+  matchConditions:
+    # A pod's other updates change no field these rules read.
+    - name: new-pod-or-ephemeral-container
+      expression: "request.operation == 'CREATE' || request.subResource == 'ephemeralcontainers'"
+  variables:
+    # Every container of the pod, of the three kinds, untyped: the kinds are
+    # different types.
+    - name: containers
+      expression: >-
+        (has(object.spec.containers) ? dyn(object.spec.containers) : dyn([])) +
+        (has(object.spec.initContainers) ? dyn(object.spec.initContainers) : dyn([])) +
+        (has(object.spec.ephemeralContainers) ? dyn(object.spec.ephemeralContainers) : dyn([]))
+    - name: pod
+      expression: "has(object.spec.securityContext) ? dyn(object.spec.securityContext) : dyn({})"
+    - name: podNonRoot
+      expression: "has(variables.pod.runAsNonRoot) && variables.pod.runAsNonRoot == true"
+    - name: podSeccomp
+      expression: "has(variables.pod.seccompProfile) && has(variables.pod.seccompProfile.type) && variables.pod.seccompProfile.type in ['RuntimeDefault', 'Localhost']"
+  validations:
+    - expression: >-
+        !has(object.spec.volumes) || object.spec.volumes.all(v,
+        has(v.configMap) || has(v.csi) || has(v.downwardAPI) || has(v.emptyDir) ||
+        has(v.ephemeral) || has(v.persistentVolumeClaim) || has(v.projected) || has(v.secret))
+      message: 'violates PodSecurity "restricted": a volume is of a restricted type (configMap, csi, downwardAPI, emptyDir, ephemeral, persistentVolumeClaim, projected or secret).'
+      reason: Forbidden
+    - expression: >-
+        variables.containers.all(c, has(c.securityContext) &&
+        has(c.securityContext.allowPrivilegeEscalation) && c.securityContext.allowPrivilegeEscalation == false)
+      message: 'violates PodSecurity "restricted": every container sets allowPrivilegeEscalation to false.'
+      reason: Forbidden
+    - expression: >-
+        !(has(variables.pod.runAsNonRoot) && variables.pod.runAsNonRoot == false) &&
+        variables.containers.all(c, has(c.securityContext) && has(c.securityContext.runAsNonRoot) ?
+        c.securityContext.runAsNonRoot == true : variables.podNonRoot)
+      message: 'violates PodSecurity "restricted": runAsNonRoot is true, on the pod or on every container, and never false.'
+      reason: Forbidden
+    - expression: >-
+        !(has(variables.pod.runAsUser) && variables.pod.runAsUser == 0) &&
+        variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.runAsUser) && c.securityContext.runAsUser == 0))
+      message: 'violates PodSecurity "restricted": runAsUser is never 0.'
+      reason: Forbidden
+    - expression: >-
+        (!has(variables.pod.seccompProfile) || variables.podSeccomp) &&
+        variables.containers.all(c, has(c.securityContext) && has(c.securityContext.seccompProfile) ?
+        (has(c.securityContext.seccompProfile.type) && c.securityContext.seccompProfile.type in ['RuntimeDefault', 'Localhost']) :
+        variables.podSeccomp)
+      message: 'violates PodSecurity "restricted": the seccomp profile is RuntimeDefault or Localhost, on the pod or on every container, and never Unconfined.'
+      reason: Forbidden
+    - expression: >-
+        variables.containers.all(c, has(c.securityContext) && has(c.securityContext.capabilities) &&
+        has(c.securityContext.capabilities.drop) && 'ALL' in c.securityContext.capabilities.drop &&
+        (!has(c.securityContext.capabilities.add) || c.securityContext.capabilities.add.all(a, a == 'NET_BIND_SERVICE')))
+      message: 'violates PodSecurity "restricted": every container drops ALL capabilities and adds none but NET_BIND_SERVICE.'
+      reason: Forbidden
+    - expression: >-
+        variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.procMount)) ||
+        c.securityContext.procMount == 'Default' ||
+        (c.securityContext.procMount == 'Unmasked' && has(object.spec.hostUsers) && object.spec.hostUsers == false))
+      message: 'violates PodSecurity "restricted": procMount is Unmasked only in a pod with its own user namespace (hostUsers: false).'
+      reason: Forbidden

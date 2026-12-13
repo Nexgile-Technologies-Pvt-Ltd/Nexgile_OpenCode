@@ -259,7 +259,8 @@ and NetworkPolicies alike (`tofu-modules.test.ts` checks the copies byte for byt
 
 ### On a local cluster (kind)
 
-Everything a kind cluster needs to run the binding: Kubernetes 1.33 or later (user namespaces), Linux 6.3 or later on
+Everything a kind cluster needs to run the binding: Kubernetes 1.35 or later (user namespaces, which `baseline` admits
+with `procMount: Unmasked` from 1.35), Linux 6.3 or later on
 the machine (idmapped tmpfs mounts), a local registry (the binding runs images by digest only, which a `kind load`ed
 image does not have), the CSI host path driver for `ReadWriteOncePod` claims and snapshots, and the objects below.
 platform-api runs in the cluster for the whole flow (runner pods' names and addresses resolve only there); the binding
@@ -310,8 +311,20 @@ alone also works from the laptop with `RUNNER_K8S_API` set to kind's API URL.
    metadata:
      name: nexgile-runners
      labels:
-       pod-security.kubernetes.io/enforce: restricted
+       pod-security.kubernetes.io/enforce: baseline
+       pod-security.kubernetes.io/warn: restricted
+       pod-security.kubernetes.io/audit: restricted
        app.kubernetes.io/part-of: nexgile-cloud
+   ---
+   apiVersion: admissionregistration.k8s.io/v1
+   kind: ValidatingAdmissionPolicyBinding
+   metadata:
+     name: nexgile-runner-pod-security
+     labels:
+       app.kubernetes.io/part-of: nexgile-cloud
+   spec:
+     policyName: nexgile-runner-pod-security
+     validationActions: [Deny]
    ---
    apiVersion: node.k8s.io/v1
    kind: RuntimeClass
@@ -423,23 +436,50 @@ They also leave out the admission policy of [Cluster access](#cluster-access); `
 renders it and, with `NEXGILE_K8S_TESTS=1` and `kubectl` pointing at a scratch kind cluster, applies it with the Role
 and ClusterRoles above and checks each refusal and admission as platform-api's service account (its 39 cluster cases
 passed on node image v1.37.0, 11 December 2026). With `NEXGILE_ENV=development` the binding does not read its RuntimeClass, so
-kind needs no ClusterRole for it.
+kind needs no ClusterRole for it. The binding of the namespace's pod-security policy is above; the policy is
+`runner-pod-security.yaml.tftpl` with `${policy}` as `nexgile-runner-pod-security` and `${namespace}` as
+`nexgile-runners` (below).
 
-**Runner pods with user namespaces are refused.** Checked on kind (node image v1.37.0, Calico 3.33.0, 10 December
-2026): Kubernetes' `restricted` Pod Security level refuses `procMount: Unmasked` at every version, also with
+**Runner pods with user namespaces.** Checked on kind (node image v1.37.0, Calico 3.33.0, 10 December 2026):
+Kubernetes' `restricted` Pod Security level refuses `procMount: Unmasked` at every version, also with
 `hostUsers: false` (server dry runs of `restricted:v1.29` to `restricted:latest` all refuse it; `baseline` admits the
-pair from `v1.35`). So with `RUNNER_K8S_USER_NAMESPACES=on` the binding's create fails as `invalid` with "violates
-PodSecurity restricted:latest: procMount" in runner-hosts' `restricted` namespace, and removes what it made (the
-gateway pod and Service, the spec, the adapter's secrets; the claim and its egress policy stay). The node itself
-runs the pair: a pod in a scratch `baseline` namespace got its own user namespace (`0 1173684224 65536`) and a
-`/proc` without masked paths. On that cluster the egress gateway pods ran, and a pod with a runner's labels and
-proxy variables reached its own gateway, the platform's internal port, the collector and DNS, and nothing else
-(not another workspace's gateway or runner, the outside address, `169.254.169.254` or the platform's other port);
-through its gateway an allowed name answered and another name got the gateway's 403. How runner pods with user
-namespaces are admitted is open (below); the namespace is not loosened.
+pair from `v1.35`). In a `restricted` namespace, the binding's create with `RUNNER_K8S_USER_NAMESPACES=on` fails as
+`invalid` with "violates PodSecurity restricted:latest: procMount", and removes what it made (the gateway pod and
+Service, the spec, the adapter's secrets; the claim and its egress policy stay). The node itself runs the pair: a pod
+in a scratch `baseline` namespace got its own user namespace (`0 1173684224 65536`) and a `/proc` without masked
+paths. On that cluster the egress gateway pods ran, and a pod with a runner's labels and proxy variables reached its
+own gateway, the platform's internal port, the collector and DNS, and nothing else (not another workspace's gateway
+or runner, the outside address, `169.254.169.254` or the platform's other port); through its gateway an allowed name
+answered and another name got the gateway's 403.
 
-**Still to do in M2:** a way to admit runner pods with user namespaces (`procMount: Unmasked`) under runner-hosts'
-namespace policy, then the kind run of both contract suites through this binding, then staging
+So the namespace's level depends on the runtime (`pod-security.tf`, the same in each cloud's folder). Without user
+namespaces (`runtime.user_namespaces` false: the four clouds' microVM classes today) it enforces `restricted` and
+nothing else is made. With them it enforces `baseline`, keeps `restricted` as its `warn` and `audit` levels, and the
+ValidatingAdmissionPolicy `nexgile-runner-pod-security` (`runner-pod-security.yaml.tftpl`, bound with `Deny`,
+`failurePolicy: Fail`, only for Pods in that namespace) refuses what `restricted` refuses beyond `baseline`:
+
+- a volume of a type other than configMap, csi, downwardAPI, emptyDir, ephemeral, persistentVolumeClaim, projected or
+  secret;
+- a container without `allowPrivilegeEscalation: false`;
+- `runAsNonRoot` set nowhere, or false on the pod or a container;
+- `runAsUser: 0` on the pod or a container;
+- no `RuntimeDefault` or `Localhost` seccomp profile on the pod or on each container (`Unconfined` is `baseline`'s);
+- a container that does not drop `ALL`, or adds anything but `NET_BIND_SERVICE`;
+- `procMount: Unmasked` in a pod without `hostUsers: false` (`baseline` refuses it too).
+
+It checks containers, init containers and ephemeral containers, on create and when ephemeral containers are added.
+Its messages start with `violates PodSecurity "restricted":`, so the binding reports these refusals as `invalid`, as
+it does Pod Security's own. `scripts/__tests__/runner-pod-security.test.ts` renders it for each cloud and, with
+`NEXGILE_K8S_TESTS=1` and `kubectl` pointing at a scratch cluster, applies it in a namespace of its own and checks
+`podManifest`'s runner and gateway pods are admitted (with `restricted`'s warning about `procMount`), each rule refuses
+a pod `baseline` admits, and pods of other namespaces are left alone (its 24 cluster cases passed on node image
+v1.37.0, 13 December 2026). Through the binding on that cluster (Calico 3.33.0, the objects of step 3,
+`RUNNER_K8S_USER_NAMESPACES=on`): two workspaces each got a runner pod (its own user namespace, `/proc` unmasked),
+its egress gateway and its claim; from the runner pod itself the reachability above held; a file written in `/data`
+was read back after an idle stop and a wake; and the runner's RPC listener presented a certificate for its sandbox
+name from the runner CA, which verifies against that CA alone and not against the system's authorities.
+
+**Still to do in M2:** the kind run of both contract suites through this binding, then staging
 (`kubernetes.staging.test.ts`, skipped unless `NEXGILE_STAGING_TESTS=1`); and copies of workspace volumes to the
 backup region through the cloud's own snapshot copy (OPS-06's daily copies; `BACKUP_REGION` is refused with this
 provider until then).

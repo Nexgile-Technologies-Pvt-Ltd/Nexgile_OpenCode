@@ -337,6 +337,60 @@ run "each_runner_pod_gets_a_dns_name_from_the_headless_service" {
   }
 }
 
+run "without_user_namespaces_the_namespace_enforces_restricted_and_no_policy_is_made" {
+  command = plan
+
+  assert {
+    condition     = kubernetes_namespace_v1.runners.metadata[0].labels == tomap({ "pod-security.kubernetes.io/enforce" = "restricted", "app.kubernetes.io/part-of" = "nexgile-cloud" })
+    error_message = "With the cloud's microVM class (no pod user namespaces), the runners' namespace enforces restricted, and sets no other level."
+  }
+  assert {
+    condition     = length(kubernetes_manifest.pod_security_policy) == 0 && length(kubernetes_manifest.pod_security_policy_binding) == 0
+    error_message = "Without pod user namespaces there is no pod security admission policy."
+  }
+}
+
+# This cloud refuses a runtime with pod user namespaces (its precondition, in
+# the refusal runs). pod-security.tf's other path is planned here on its own:
+# the namespace and what it depends on.
+run "with_user_namespaces_the_namespace_enforces_baseline_and_a_policy_keeps_restricted" {
+  command = plan
+  variables {
+    runtime   = { isolation = "sandboxed-runtime", runtime_class = "nexgile-runner", user_namespaces = true }
+    namespace = "nexgile-runners-blue"
+  }
+  plan_options {
+    target = [kubernetes_namespace_v1.runners]
+  }
+
+  assert {
+    condition     = kubernetes_namespace_v1.runners.metadata[0].labels == tomap({ "pod-security.kubernetes.io/enforce" = "baseline", "pod-security.kubernetes.io/warn" = "restricted", "pod-security.kubernetes.io/audit" = "restricted", "app.kubernetes.io/part-of" = "nexgile-cloud" })
+    error_message = "With pod user namespaces the namespace enforces baseline, and warns and audits against restricted."
+  }
+  assert {
+    condition     = kubernetes_manifest.pod_security_policy[0].manifest.kind == "ValidatingAdmissionPolicy" && kubernetes_manifest.pod_security_policy[0].manifest.metadata.name == "nexgile-runner-pod-security" && kubernetes_manifest.pod_security_policy[0].manifest.spec.failurePolicy == "Fail"
+    error_message = "An admission policy that fails closed keeps the restricted rules."
+  }
+  assert {
+    condition     = kubernetes_manifest.pod_security_policy[0].manifest.spec.matchConstraints.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "nexgile-runners-blue"
+    error_message = "The policy judges the pods of the runners' namespace only."
+  }
+  assert {
+    condition = toset(flatten([for r in kubernetes_manifest.pod_security_policy[0].manifest.spec.matchConstraints.resourceRules : [for res in r.resources : [for op in r.operations : "${res}:${op}"]]])) == toset([
+      "pods:CREATE", "pods:UPDATE", "pods/ephemeralcontainers:CREATE", "pods/ephemeralcontainers:UPDATE",
+    ])
+    error_message = "It sees a pod's creation and an ephemeral container added to one."
+  }
+  assert {
+    condition     = length(kubernetes_manifest.pod_security_policy[0].manifest.spec.validations) == 7 && alltrue([for v in kubernetes_manifest.pod_security_policy[0].manifest.spec.validations : startswith(v.message, "violates PodSecurity \"restricted\": ") && v.reason == "Forbidden"])
+    error_message = "Each of the seven rules refuses as PodSecurity does (403, a message the binding reports as invalid)."
+  }
+  assert {
+    condition     = kubernetes_manifest.pod_security_policy_binding[0].manifest.spec.policyName == "nexgile-runner-pod-security" && kubernetes_manifest.pod_security_policy_binding[0].manifest.spec.validationActions == ["Deny"]
+    error_message = "The binding denies what the policy refuses."
+  }
+}
+
 run "outputs_after_apply" {
   command = apply
 

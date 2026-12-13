@@ -312,14 +312,14 @@ resource "kubernetes_manifest" "snapshot_class" {
 
 # ── The runners' namespace and network policy ───────────────────────────────
 
+# Its Pod Security level comes from pod-security.tf: "restricted", or
+# "baseline" with the admission policy there where pods get user namespaces.
 resource "kubernetes_namespace_v1" "runners" {
   metadata {
-    name = var.namespace
-    labels = {
-      "pod-security.kubernetes.io/enforce" = "restricted"
-      "app.kubernetes.io/part-of"          = "nexgile-cloud"
-    }
+    name   = var.namespace
+    labels = merge(local.pod_security_labels, { "app.kubernetes.io/part-of" = "nexgile-cloud" })
   }
+  depends_on = [kubernetes_manifest.pod_security_policy_binding]
 }
 
 # Dataplane V2 enforces NetworkPolicy (cluster/gcp).

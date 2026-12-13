@@ -175,11 +175,11 @@ describe('infra/tofu module contracts (static)', () => {
     }
   })
 
-  it("every runner-hosts provider keeps platform-api's access and its admission policy byte for byte (OPS-11 M2)", () => {
+  it("every runner-hosts provider keeps platform-api's access, the namespace's pod security and their admission policies byte for byte (OPS-11 M2)", () => {
     const dir = join(MODULES_DIR, 'runner-hosts')
     const providers = readdirSync(dir).filter(n => n !== 'tests' && n !== '.terraform' && statSync(join(dir, n)).isDirectory())
     for (const cloud of CLOUDS) expect(providers).toContain(cloud)
-    for (const name of ['platform-access.tf', 'runner-provider-policy.yaml.tftpl']) {
+    for (const name of ['platform-access.tf', 'runner-provider-policy.yaml.tftpl', 'pod-security.tf', 'runner-pod-security.yaml.tftpl']) {
       for (const provider of providers) {
         expect({ provider, file: name, same: read(join(dir, provider, name)) === read(join(dir, 'aws', name)) }).toEqual({ provider, file: name, same: true })
       }

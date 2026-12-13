@@ -388,6 +388,10 @@ describe('KubernetesRunnerHost: errors', () => {
       [403, { kind: 'Status', reason: 'Forbidden', message: 'persistentvolumeclaims "x" is forbidden: exceeded quota: runners, requested: requests.storage=10Gi' }, 'quota'],
       [403, { kind: 'Status', reason: 'Forbidden', message: 'persistentvolumeclaims is forbidden: User "system:serviceaccount:a:b" cannot create resource "persistentvolumeclaims"' }, 'unauthorized'],
       [403, { kind: 'Status', reason: 'Forbidden', message: 'admission webhook "policy.example" denied the request: no' }, 'invalid'],
+      // runner-hosts' pod security policy, which keeps "restricted" where the namespace enforces "baseline" (OPS-11 M2)
+      [403, { kind: 'Status', reason: 'Forbidden', message: `pods "x" is forbidden: ValidatingAdmissionPolicy 'nexgile-runner-pod-security' with binding 'nexgile-runner-pod-security' denied request: violates PodSecurity "restricted": every container sets allowPrivilegeEscalation to false.` }, 'invalid'],
+      // runner-hosts' provider policy, which narrows platform-api's own writes: its refusal reads as unauthorized
+      [403, { kind: 'Status', reason: 'Forbidden', message: `networkpolicies.networking.k8s.io "x" is forbidden: ValidatingAdmissionPolicy 'nexgile-runner-provider' with binding 'nexgile-runner-provider' denied request: platform-api deletes no NetworkPolicy: a workspace's goes with its claim.` }, 'unauthorized'],
       [401, { kind: 'Status', reason: 'Unauthorized', message: 'Unauthorized' }, 'unauthorized'],
       [500, { kind: 'Status', reason: 'InternalError', message: 'etcdserver: request timed out' }, 'unavailable'],
       [503, 'upstream connect error', 'unavailable'],
