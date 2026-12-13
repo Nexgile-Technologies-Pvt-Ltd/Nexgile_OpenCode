@@ -527,7 +527,7 @@ What a finding means and the deadline to fix it are in
 | `dependencies` | `bun audit` and OSV-Scanner, then `scripts/security/audit-deployables.ts` | only findings the base commit does not have (the base is installed and scanned too) | every finding | a high or critical advisory with a fixed version in a production dependency of `apps/platform-api`, `apps/cloud-runner` or `apps/web` |
 | `secrets` | gitleaks with [`.gitleaks.toml`](../.gitleaks.toml) | the pull request's commits | the tree and the commits of the last 8 days | any finding not allowed there |
 | `workflows` | `scripts/security/check-workflows.ts` (the rules of [CI guards](#ci-guards)) | the same | the same | any problem |
-| `iac` | `trivy config infra/` with the checks built into the pinned Trivy | the same | the same | HIGH or CRITICAL not waived in `infra/tofu/.trivyignore` |
+| `iac` | `trivy config infra/` with the checks built into the pinned Trivy | the same | the same | HIGH or CRITICAL not waived in `infra/tofu/.trivyignore.yaml` (each waiver names its files) |
 
 The custom rules: no shell command built from a non-constant string in
 `apps/platform-api` (`child-process-shell-string`); no SQL built by joining or
@@ -590,7 +590,7 @@ bash scripts/security/scan-dependencies.sh . /tmp/deps && \
   bun scripts/security/audit-deployables.ts --bun-audit /tmp/deps/bun-audit.json --osv /tmp/deps/osv.json
 gitleaks git --redact=100 --config .gitleaks.toml --log-opts="--all" .
 bun scripts/security/check-workflows.ts
-trivy config --skip-check-update --severity HIGH,CRITICAL --ignorefile infra/tofu/.trivyignore infra/
+trivy config --skip-check-update --severity HIGH,CRITICAL --ignorefile infra/tofu/.trivyignore.yaml infra/
 bun test ./scripts/security
 ```
 

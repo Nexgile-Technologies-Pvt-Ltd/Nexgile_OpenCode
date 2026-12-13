@@ -426,11 +426,11 @@ function exceptionRows(): Map<number, { finding: string; severity: string; owner
   return rows
 }
 
-/** Every `trivy:ignore` comment under infra/ (the waiver file itself aside), with the comment lines above it. */
+/** Every `trivy:ignore` comment under infra/ (the waiver file's own example aside), with the comment lines above it. */
 function inlineWaivers(): { file: string; line: number; text: string; reason: string }[] {
   const infra = join(ROOT, 'infra')
   return walk(infra)
-    .filter(path => !path.endsWith('.trivyignore'))
+    .filter(path => !path.endsWith('/infra/tofu/.trivyignore.yaml'))
     .flatMap(path => {
       const lines = read(path).split('\n')
       return lines.flatMap((text, i) => {
@@ -442,9 +442,21 @@ function inlineWaivers(): { file: string; line: number; text: string; reason: st
     })
 }
 
+/** The waivers of infra/tofu/.trivyignore.yaml (the iac job's --ignorefile): check, files, reason and expiry. */
+function trivyignoreWaivers(): { id: string; paths: string[]; statement: string; expires: string }[] {
+  const config = Bun.YAML.parse(read(join(ROOT, 'infra', 'tofu', '.trivyignore.yaml'))) as { misconfigurations?: Array<Record<string, unknown>> }
+  return (config.misconfigurations ?? []).map(e => ({
+    id: String(e.id),
+    paths: (e.paths as string[]) ?? [],
+    statement: String(e.statement ?? ''),
+    expires: e.expired_at instanceof Date ? e.expired_at.toISOString().slice(0, 10) : String(e.expired_at),
+  }))
+}
+
 describe('trivy waivers under infra/ (OPS-05 step 2 scan, exceptions in docs/security/vulnerability-management.md)', () => {
   const rows = exceptionRows()
   const waivers = inlineWaivers()
+  const fileWaivers = trivyignoreWaivers()
 
   it('writes each inline waiver as #trivy:ignore:<check>[<attribute>=<value>]:exp:<date> (the attribute optional), under a reason line naming its owner and exceptions row', () => {
     for (const w of waivers) {
@@ -465,8 +477,25 @@ describe('trivy waivers under infra/ (OPS-05 step 2 scan, exceptions in docs/sec
     }
   })
 
+  it('names, in its row, the check, the expiry and the folder of each waiver in infra/tofu/.trivyignore.yaml, whose files exist', () => {
+    for (const w of fileWaivers) {
+      const number = Number(w.statement.match(/Exception row: (\d+)\./)?.[1])
+      const row = rows.get(number)
+      expect({ id: w.id, row: number, exists: row !== undefined }).toEqual({ id: w.id, row: number, exists: true })
+      if (!row) continue
+      expect({ id: w.id, check: row.finding.includes(w.id), expires: row.expires }).toEqual({ id: w.id, check: true, expires: w.expires })
+      expect({ row: number, owner: row.owner.length > 0, approved: /Aryan/.test(row.approvedBy) || !/^(Critical|High)$/i.test(row.severity) }).toEqual({ row: number, owner: true, approved: true })
+      for (const path of w.paths) {
+        // A folder's files (<folder>/**), each folder named in its row and holding at least one file.
+        const folder = path.replace(/\/\*\*$/, '')
+        expect({ id: w.id, path, folderOnly: path.endsWith('/**') && !folder.includes('*'), named: row.finding.includes(folder.replace(/^tofu\/modules\//, '')) }).toEqual({ id: w.id, path, folderOnly: true, named: true })
+        expect({ id: w.id, path, files: existsSync(join(ROOT, 'infra', folder)) && walk(join(ROOT, 'infra', folder)).length > 0 }).toEqual({ id: w.id, path, files: true })
+      }
+    }
+  })
+
   it('reads the exceptions table, so a waiver with no row cannot pass by an empty table', () => {
-    if (waivers.length > 0) expect(rows.size).toBeGreaterThan(0)
+    if (waivers.length > 0 || fileWaivers.length > 0) expect(rows.size).toBeGreaterThan(0)
     for (const [number, row] of rows) expect({ row: number, expires: row.expires }).toEqual({ row: number, expires: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
   })
 })
