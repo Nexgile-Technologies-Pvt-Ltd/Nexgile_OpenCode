@@ -249,6 +249,11 @@ describe('the per-user install folder in the NSIS installer (DSK-02, #595)', () 
       expect(install, name).toBeGreaterThan(lockfile)
       expect(patches, name).toBeGreaterThan(lockfile)
       expect(patches, name).toBeLessThan(install)
+      // A stage that copies the manifests to another folder for an install of its own (the runner's prod-deps, whose
+      // install failed with "patch file not found" in Cloud runner image run 49150778203) copies the patches with them
+      const copies = lines.filter(line => /\bcp\b.*\bbun\.lock\b/.test(line))
+      expect(copies.length, name).toBe(lines.filter(line => line.includes('bun install --frozen-lockfile')).length - 1)
+      for (const line of copies) expect(line, name).toContain(' patches/*.patch ')
     }
   })
 })
