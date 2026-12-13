@@ -54,7 +54,7 @@ import {
   rolloutSummary,
   setRollout,
 } from '../release/rollout'
-import { AZURE_KEY_VAULT_SIGN_HOOK, describePlan, planMacSigning, planWindowsSigning, releaseSigningArgs } from '../release/signing'
+import { AZURE_KEY_VAULT_SIGN_HOOK, describePlan, missingSigningNote, planMacSigning, planWindowsSigning, releaseSigningArgs } from '../release/signing'
 import { azureSignToolArgs, sign as azureKeyVaultSign } from '../release/azure-key-vault-sign.cjs'
 import {
   checkAuthenticode,
@@ -395,6 +395,34 @@ describe('signing configuration', () => {
     expect(plan.env.CSC_IDENTITY_AUTO_DISCOVERY).toBe('false')
     expect(plan.builderArgs).toContain('-c.mac.identity=null')
     expect(() => releaseSigningArgs(plan)).toThrow(/CSC_LINK[\s\S]*APPLE_ID/)
+  })
+
+  it('a build that is not a release, with no signing secrets, goes on unsigned and names each setting a release needs (DSK-01, DSK-02)', () => {
+    // What a Release dry run gets: release.yml passes every signing variable, empty, outside the release environment
+    const empty = { CSC_LINK: '', CSC_KEY_PASSWORD: '', APPLE_ID: '', APPLE_APP_SPECIFIC_PASSWORD: '', APPLE_TEAM_ID: '', APPLE_API_KEY: '', APPLE_API_KEY_ID: '', APPLE_API_ISSUER: '' }
+    const mac = planMacSigning(empty)
+    expect(mac.method).toBe('unsigned')
+    expect(mac.notarization).toBeUndefined()
+    expect(missingSigningNote(mac)).toEqual([
+      '  Not a release build, so it goes on without these (a darwin release build stops until they are set):',
+      '    - CSC_LINK + CSC_KEY_PASSWORD (Developer ID Application certificate)',
+      '    - APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER (recommended), or APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID, for notarization',
+    ])
+    // The same list stops a release build
+    expect(() => releaseSigningArgs(mac)).toThrow('Missing:\n  - CSC_LINK + CSC_KEY_PASSWORD (Developer ID Application certificate)\n  - APPLE_API_KEY + APPLE_API_KEY_ID')
+    const win = planWindowsSigning({ NEXGILE_WIN_PUBLISHER_NAME: '', AZURE_CLIENT_SECRET: '', WIN_CSC_LINK: '', NEXGILE_WIN_CERT_SHA1: '' })
+    expect(win.method).toBe('unsigned')
+    const note = missingSigningNote(win)
+    expect(note[0]).toBe('  Not a release build, so it goes on without these (a win32 release build stops until they are set):')
+    expect(note.slice(1).map(line => line.replace(/ \(.*$/, '').replace(/:.*$/, ''))).toEqual(['    - a Windows signing method', '    - NEXGILE_WIN_PUBLISHER_NAME'])
+    // A key ID alone is a half-set method: the note names the two settings still to set
+    expect(missingSigningNote(planMacSigning({ ...empty, CSC_LINK: 'x', CSC_KEY_PASSWORD: 'p', APPLE_API_KEY_ID: 'ABC123DEF4' }))).toEqual([
+      '  Not a release build, so it goes on without these (a darwin release build stops until they are set):',
+      '    - APPLE_API_KEY',
+      '    - APPLE_API_ISSUER',
+    ])
+    // Complete signing: nothing to say
+    expect(missingSigningNote(planMacSigning({ CSC_LINK: 'x', CSC_KEY_PASSWORD: 'p', APPLE_API_KEY: 'k', APPLE_API_KEY_ID: 'id', APPLE_API_ISSUER: 'i' }))).toEqual([])
   })
 
   it('signs and notarizes macOS release builds', () => {

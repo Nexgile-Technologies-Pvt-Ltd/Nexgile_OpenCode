@@ -650,6 +650,9 @@
     "electron",
     "@sentry/cli",
   ],
+  "patchedDependencies": {
+    "app-builder-lib@26.4.0": "patches/app-builder-lib@26.4.0.patch",
+  },
   "overrides": {
     "@earendil-works/pi-coding-agent": {
       "minimatch": "11.0.12",
