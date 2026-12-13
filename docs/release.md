@@ -237,7 +237,11 @@ when B's numbers meet a halt rule, 100%, and `--point-latest-to A`, each change 
 record with the capture's numbers. `installed-package.e2e.ts`'s staged rollout test does the install,
 update and rollout steps on Linux with `NEXGILE_E2E_ROLLOUT_SITE` set and writes the record when
 `NEXGILE_E2E_ROLLOUT_RECORD` and `NEXGILE_E2E_CAPTURE_ENVELOPES` are set too; Windows runs the same test
-in `windows-signing.yml`'s `update` job. Record the result on DSK-16 (#465).
+in `windows-signing.yml`'s `update` job. The test reads the DSN from the running app and, when no capture
+answers there, starts one itself on that port, writing to `NEXGILE_E2E_CAPTURE_ENVELOPES`: on Windows
+runners the capture an earlier workflow step starts has stopped by the time the test runs (run 49151026821).
+When B's error never reaches the capture, the test attaches `rehearsal-probe.json` (the DSN, the crash-report
+choice, whether the app reaches the capture, and the app's Sentry queue). Record the result on DSK-16 (#465).
 
 ## Versions
 
