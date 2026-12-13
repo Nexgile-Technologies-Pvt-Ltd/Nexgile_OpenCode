@@ -74,6 +74,8 @@ describe('cloud-drift.yml', () => {
   test('nothing plans until NEXGILE_CLOUD_DRIFT is on; until then a job says what it waits for', () => {
     expect(job.if).toBe(`${REPO} && vars.NEXGILE_CLOUD_DRIFT == 'on'`)
     expect(drift.jobs.waiting!.if).toBe(`${REPO} && vars.NEXGILE_CLOUD_DRIFT != 'on'`)
+    // Quoted: in plain YAML " #" starts a comment, which cut the name to "Drift check (waits for"
+    expect(drift.jobs.waiting!.name).toBe('Drift check (waits for #580 A)')
     expect(drift.jobs.waiting!.permissions).toBeUndefined()
     expect(drift.jobs.waiting!.steps.map(s => s.run ?? '').join('\n')).toContain('Waits for #580 A')
   })

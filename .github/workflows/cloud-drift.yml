@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   waiting:
-    name: Drift check (waits for #580 A)
+    name: "Drift check (waits for #580 A)"
     if: github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && vars.NEXGILE_CLOUD_DRIFT != 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
