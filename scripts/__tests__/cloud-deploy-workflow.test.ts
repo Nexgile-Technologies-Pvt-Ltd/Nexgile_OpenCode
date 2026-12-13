@@ -34,7 +34,7 @@ interface Job {
   if?: string
   'runs-on'?: string
   'timeout-minutes'?: number
-  environment?: string | { name: string; url?: string }
+  environment?: string | { name: string; url?: string; deployment?: boolean }
   concurrency?: { group: string; 'cancel-in-progress': boolean }
   permissions?: Record<string, string>
   services?: Record<string, { image: string }>
@@ -234,11 +234,57 @@ describe('cloud-deploy.yml and cloud-rollback.yml', () => {
     has(rollback.jobs.rollback!, [...staging, ...production])
   })
 
+  test("GitHub makes no deployment for a deploy job: github-deployments.ts's records, with their manifests, are the only ones", () => {
+    const jobs = [deploy.jobs.images!, deploy.jobs.staging!, deploy.jobs.promote!, deploy.jobs['runner-promote']!, rollback.jobs.rollback!]
+    for (const job of jobs) expect({ job: job.name ?? environmentOf(job), environment: job.environment }).toMatchObject({ environment: { deployment: false } })
+    // Every job of the two files that names an environment is among them
+    const named = [...Object.values(deploy.jobs), ...Object.values(rollback.jobs)].filter(j => j.environment !== undefined)
+    expect(named.length).toBe(jobs.length)
+  })
+
+  test("staging: with NEXGILE_STAGING_PHASE4 on, deploy.ts runs SPC-18's journey; the test people's passwords reach the deploy step alone", () => {
+    const job = deploy.jobs.staging!
+    expect(job.env?.NEXGILE_STAGING_PHASE4).toBe('${{ vars.NEXGILE_STAGING_PHASE4 }}')
+    const chromium = stepIndex(job, "Chromium for SPC-18's journey")
+    const deployStep = stepIndex(job, 'Deploy to staging')
+    expect(chromium).toBeLessThan(deployStep)
+    expect(job.steps[chromium]!.if).toBe("${{ vars.NEXGILE_STAGING_PHASE4 == 'on' }}")
+    expect(job.steps[deployStep]!.env).toMatchObject({
+      NEXGILE_STAGING_TEST_USERS: "${{ vars.NEXGILE_STAGING_PHASE4 == 'on' && secrets.NEXGILE_STAGING_TEST_USERS || '' }}",
+      E2E_PHASE4_MODEL_URL: '${{ vars.NEXGILE_PHASE4_MODEL_URL }}',
+      E2E_PHASE4_MODEL_ID: '${{ vars.NEXGILE_PHASE4_MODEL_ID }}',
+    })
+    const withSecret = (w: Workflow) => Object.values(w.jobs).flatMap(j => [j.env ?? {}, ...j.steps.map(s => s.env ?? {})]).filter(e => JSON.stringify(e).includes('NEXGILE_STAGING_TEST_USERS'))
+    expect(withSecret(deploy)).toEqual([job.steps[deployStep]!.env!])
+    expect(withSecret(rollback)).toEqual([])
+    // Only the journey's report is kept: step names, times and numbers, never the browser states or traces
+    const report = job.steps[stepIndex(job, "Keep the journey's report")]!
+    expect(report.with).toMatchObject({ path: 'apps/web/e2e/reports/phase4-journey.json' })
+  })
+
+  test("the staging deploy and the promotion each report their result for OPS-04's DeployFailed, whatever happened", () => {
+    for (const [name, env] of [['staging', 'staging'], ['promote', 'production']] as const) {
+      const job = deploy.jobs[name]!
+      const last = job.steps.at(-1)!
+      expect({ name, step: last.name, if: last.if }).toEqual({ name, step: "The job's result for OPS-04", if: '${{ always() }}' })
+      expect(last.run).toBe(`bun scripts/deploy/ci-job-metric.ts --job-name deploy-${env} --conclusion "$CONCLUSION" --env ${env}`)
+      expect(last.env).toMatchObject({ NEXGILE_OBS_CI_TOKEN: '${{ secrets.NEXGILE_OBS_CI_TOKEN }}', NEXGILE_OBS_OTLP_URL: '${{ vars.NEXGILE_OBS_OTLP_URL }}', NEXGILE_OBS_OTLP_USER: '${{ vars.NEXGILE_OBS_OTLP_USER }}' })
+    }
+  })
+
+  test('the jobs that talk to the private cluster API run where NEXGILE_CLUSTER_RUNNER says, GitHub\'s runner until it is set', () => {
+    const expr = "${{ vars.NEXGILE_CLUSTER_RUNNER || 'ubuntu-24.04' }}"
+    for (const job of [deploy.jobs.staging!, deploy.jobs.promote!, deploy.jobs['runner-promote']!, rollback.jobs.rollback!]) expect(job['runs-on']).toBe(expr)
+    // The others never reach the cluster
+    for (const name of ['route', 'images', 'web']) expect(deploy.jobs[name]!['runs-on']).toBe('ubuntu-24.04')
+  })
+
   test('every script the workflows run exists', () => {
     const all = `${deployText}\n${rollbackText}`
     const scripts = [...new Set([...all.matchAll(/(?:bun|bash) (scripts\/[\w./-]+\.(?:ts|sh))/g)].map(m => m[1]!))].sort()
     expect(scripts).toEqual([
       'scripts/deploy/aws-oidc.ts',
+      'scripts/deploy/ci-job-metric.ts',
       'scripts/deploy/deploy.ts',
       'scripts/deploy/github-deployments.ts',
       'scripts/deploy/install-tools.sh',

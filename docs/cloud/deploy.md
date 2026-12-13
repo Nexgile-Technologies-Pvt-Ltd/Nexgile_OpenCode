@@ -303,10 +303,16 @@ versions, checked against Go's checksum database. Until the repository variable 
 (#580 A: staging applied and its deploy role in place), a push to `main` builds nothing and the deploy jobs are
 skipped with a note, so `main` stays green.
 
+Every job that targets `staging` or `production` sets `deployment: false`, so GitHub makes no deployment of its own for
+it: the records `github-deployments.ts` writes, each with its release's manifest, are the only ones. A deployment
+GitHub made for a job would carry no manifest and, once it succeeded, mark the release's own record inactive, and both
+the promotion check and the next deploy's migrations forward read those records.
+
 ### What waits for the owner
 
 The OIDC deploy roles per environment (OPS-02; staging's is a GitHub OIDC trust in the AWS account `nexgile-staging`),
-the GitHub environments' variables from OPS-02's outputs, GitHub Team for the promotion ruleset, the staging test
+the GitHub environments' variables from OPS-02's outputs, a runner that reaches each cluster's Kubernetes API (below),
+GitHub Team for the promotion ruleset, the staging test
 accounts (`NEXGILE_STAGING_TEST_USERS`, on the account server) and the test GitHub organisation for SPC-18's staging
 run (#580). M4's are [below](#what-m4-reads).
 
@@ -322,6 +328,7 @@ are M4's (the staging test people and the metrics token).
 | `production` environment (deployment branch `main` only) | `NEXGILE_PRODUCTION_DEPLOY_ROLE`, `NEXGILE_PRODUCTION_REGISTRY`, `NEXGILE_PRODUCTION_WEB_BUCKET`, `NEXGILE_PRODUCTION_FRAMES_BUCKET` | as staging's; production's deploy role must also pull from staging's registry, because promotion copies the images (the manifest comes from the staging run's artefact, so production needs no ops bucket) |
 | repository | `NEXGILE_STAGING_DOMAIN`, `NEXGILE_STAGING_FRAMES_DOMAIN`, `NEXGILE_PRODUCTION_DOMAIN`, `NEXGILE_PRODUCTION_FRAMES_DOMAIN` | the domains the web builds are made for (Cloud CI already reads the staging two) |
 | repository | `NEXGILE_CLOUD_DEPLOY` | `on` once the rows above are set; until then a push to `main` deploys nothing |
+| repository | `NEXGILE_CLUSTER_RUNNER` (optional) | the runner label of the jobs that talk to a cluster's Kubernetes API (`staging`, `promote`, `runner-promote`, the rollback and the drift check); GitHub's `ubuntu-24.04` when unset. The API answers only inside the network and from `cluster_api_allowed_cidrs`, so it names either a self-hosted runner in the network (with Docker, for the staging job's Postgres service) or GitHub larger runners whose fixed addresses `terraform.tfvars` lists in `cluster_api_allowed_cidrs` (#580) |
 
 ## Drift, staging clean-up and the test people (M4)
 

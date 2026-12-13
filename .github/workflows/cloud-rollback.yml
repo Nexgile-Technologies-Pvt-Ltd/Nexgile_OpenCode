@@ -31,9 +31,14 @@ concurrency:
 
 jobs:
   rollback:
-    runs-on: ubuntu-24.04
+    # The cluster's Kubernetes API answers only inside the network and from cluster_api_allowed_cidrs: the repository
+    # variable NEXGILE_CLUSTER_RUNNER names a runner that reaches it (#580; docs/cloud/deploy.md)
+    runs-on: ${{ vars.NEXGILE_CLUSTER_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
-    environment: ${{ inputs.environment }}
+    # github-deployments.ts records the rollback; GitHub makes no deployment of its own for the job
+    environment:
+      name: ${{ inputs.environment }}
+      deployment: false
     permissions:
       contents: read
       id-token: write

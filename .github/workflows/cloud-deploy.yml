@@ -102,7 +102,11 @@ jobs:
     if: ${{ needs.route.outputs.kind == 'staging' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
-    environment: staging
+    # For staging's deploy role only: a deployment GitHub made here would mark the release staging serves inactive
+    # before the staging job reads it (migrations forward)
+    environment:
+      name: staging
+      deployment: false
     permissions:
       contents: read
       # cosign keyless signing and the AWS deploy role, both through GitHub OIDC
@@ -281,11 +285,15 @@ jobs:
   staging:
     needs: [route, images, web]
     if: ${{ needs.route.outputs.kind == 'staging' }}
-    runs-on: ubuntu-24.04
+    # The cluster's Kubernetes API answers only inside the network and from cluster_api_allowed_cidrs: the repository
+    # variable NEXGILE_CLUSTER_RUNNER names a runner that reaches it (#580; docs/cloud/deploy.md)
+    runs-on: ${{ vars.NEXGILE_CLUSTER_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 60
+    # github-deployments.ts records each deploy with its manifest, and the promotion check and the next deploy read
+    # those records; a deployment GitHub made for the job (no manifest) would mark the record inactive
     environment:
       name: staging
-      url: https://app.${{ vars.NEXGILE_STAGING_DOMAIN }}
+      deployment: false
     # One staging deploy at a time, in merge order; a running deploy is never cancelled. (GitHub keeps one waiting
     # run per group: a third push while one runs and one waits replaces the waiting one, whose changes it holds.)
     concurrency:
@@ -320,6 +328,8 @@ jobs:
       NEXGILE_STAGING_FRAMES_BUCKET: ${{ vars.NEXGILE_STAGING_FRAMES_BUCKET }}
       NEXGILE_STAGING_DOMAIN: ${{ vars.NEXGILE_STAGING_DOMAIN }}
       NEXGILE_STAGING_FRAMES_DOMAIN: ${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}
+      # on: deploy.ts runs SPC-18's journey (staging-journey.ts) before it records the deploy (OPS-03 M4)
+      NEXGILE_STAGING_PHASE4: ${{ vars.NEXGILE_STAGING_PHASE4 }}
 
     steps:
       - name: Checkout
@@ -426,10 +436,28 @@ jobs:
           fi
           echo "stable=$stable" >> "$GITHUB_OUTPUT"
 
+      # The journey's people sign in through the account server's page, in Chromium
+      - name: Chromium for SPC-18's journey
+        if: ${{ vars.NEXGILE_STAGING_PHASE4 == 'on' }}
+        run: npx playwright install --with-deps chromium
+
+      # The test people's passwords reach this step only; staging-journey.ts keeps them from the journey itself
       - name: Deploy to staging
         env:
           STABLE: ${{ steps.runner.outputs.stable }}
+          NEXGILE_STAGING_TEST_USERS: ${{ vars.NEXGILE_STAGING_PHASE4 == 'on' && secrets.NEXGILE_STAGING_TEST_USERS || '' }}
+          E2E_PHASE4_MODEL_URL: ${{ vars.NEXGILE_PHASE4_MODEL_URL }}
+          E2E_PHASE4_MODEL_ID: ${{ vars.NEXGILE_PHASE4_MODEL_ID }}
         run: bun scripts/deploy/deploy.ts apply deploy --env staging --manifest "$MANIFEST" --runner-stable "$STABLE"
+
+      # Step names, times and numbers only, no cookie, token or document text (docs/specs/phase-4-acceptance.md)
+      - name: Keep the journey's report
+        if: ${{ always() && vars.NEXGILE_STAGING_PHASE4 == 'on' && hashFiles('apps/web/e2e/reports/phase4-journey.json') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase4-journey-staging-${{ github.sha }}
+          path: apps/web/e2e/reports/phase4-journey.json
+          retention-days: 30
 
       - name: Record a failed deploy
         if: ${{ failure() && hashFiles(format('deploy/manifests/{0}.json', github.sha)) != '' }}
@@ -441,14 +469,27 @@ jobs:
         run: |
           echo "Waits for OPS-04: the deploy marker goes to its backend once it exists."
 
+      # OPS-04's DeployFailed counts the failures (nexgile_ci_job_runs_total); never fails the job
+      - name: The job's result for OPS-04
+        if: ${{ always() }}
+        env:
+          NEXGILE_OBS_OTLP_URL: ${{ vars.NEXGILE_OBS_OTLP_URL }}
+          NEXGILE_OBS_OTLP_USER: ${{ vars.NEXGILE_OBS_OTLP_USER }}
+          NEXGILE_OBS_CI_TOKEN: ${{ secrets.NEXGILE_OBS_CI_TOKEN }}
+          CONCLUSION: ${{ job.status == 'success' && 'success' || job.status == 'cancelled' && 'cancelled' || 'failure' }}
+        run: bun scripts/deploy/ci-job-metric.ts --job-name deploy-staging --conclusion "$CONCLUSION" --env staging
+
   promote:
     needs: route
     if: ${{ needs.route.outputs.kind == 'promote' }}
-    runs-on: ubuntu-24.04
+    # The cluster's Kubernetes API answers only inside the network and from cluster_api_allowed_cidrs: the repository
+    # variable NEXGILE_CLUSTER_RUNNER names a runner that reaches it (#580; docs/cloud/deploy.md)
+    runs-on: ${{ vars.NEXGILE_CLUSTER_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 60
+    # As staging's: github-deployments.ts records the promotion
     environment:
       name: production
-      url: https://app.${{ vars.NEXGILE_PRODUCTION_DOMAIN }}
+      deployment: false
     concurrency:
       group: deploy-production
       cancel-in-progress: false
@@ -558,12 +599,25 @@ jobs:
           bun scripts/deploy/github-deployments.ts record --manifest "$MANIFEST" --environment production --state failure \
             --log-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
+      - name: The job's result for OPS-04
+        if: ${{ always() }}
+        env:
+          NEXGILE_OBS_OTLP_URL: ${{ vars.NEXGILE_OBS_OTLP_URL }}
+          NEXGILE_OBS_OTLP_USER: ${{ vars.NEXGILE_OBS_OTLP_USER }}
+          NEXGILE_OBS_CI_TOKEN: ${{ secrets.NEXGILE_OBS_CI_TOKEN }}
+          CONCLUSION: ${{ job.status == 'success' && 'success' || job.status == 'cancelled' && 'cancelled' || 'failure' }}
+        run: bun scripts/deploy/ci-job-metric.ts --job-name deploy-production --conclusion "$CONCLUSION" --env production
+
   runner-promote:
     needs: route
     if: ${{ needs.route.outputs.kind == 'runner-promote' }}
-    runs-on: ubuntu-24.04
+    # The cluster's Kubernetes API answers only inside the network and from cluster_api_allowed_cidrs: the repository
+    # variable NEXGILE_CLUSTER_RUNNER names a runner that reaches it (#580; docs/cloud/deploy.md)
+    runs-on: ${{ vars.NEXGILE_CLUSTER_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
-    environment: ${{ inputs.environment }}
+    environment:
+      name: ${{ inputs.environment }}
+      deployment: false
     concurrency:
       group: deploy-${{ inputs.environment }}
       cancel-in-progress: false
