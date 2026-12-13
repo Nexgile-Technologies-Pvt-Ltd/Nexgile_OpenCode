@@ -8,11 +8,19 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { join } from 'path';
 import { mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
-import { setPowerShellValidatorRoot } from '../src/agent/powershell-validator.ts';
+import { setPowerShellValidatorRoot, validatePowerShellCommand } from '../src/agent/powershell-validator.ts';
 
 // Register PowerShell validator root BEFORE any tests run or isPowerShellAvailable()
 // is called, so the validator can find the parser script when PowerShell is detected.
 setPowerShellValidatorRoot(join(import.meta.dir, '..', 'src', 'agent'));
+
+// Commands that look like PowerShell are parsed by starting PowerShell. On Windows the first start is cold
+// (finding PowerShell, then parsing): it ran past bun's 5 s on a slow hosted runner (Tests run 49121593355),
+// so the file makes that start once up front, and the Windows tests that start PowerShell get 30 s.
+const POWERSHELL_START_MS = 30_000;
+beforeAll(() => {
+  if (process.platform === 'win32') validatePowerShellCommand('Get-ChildItem', []);
+}, 60_000);
 
 import {
   hasDangerousSubstitution,
@@ -1606,7 +1614,7 @@ describe('shouldAllowToolInMode - Bash plans folder exception', () => {
         { plansFolderPath: windowsPlansFolderPath }
       );
       expect(result.allowed).toBe(true);
-    });
+    }, POWERSHELL_START_MS);
 
     it.skipIf(!isWindows)('should allow PowerShell Set-Content to plans folder', () => {
       const windowsPlansFolderPath = 'C:\\Users\\test\\.nexgile\\workspaces\\ws\\sessions\\s1\\plans';
@@ -1618,7 +1626,7 @@ describe('shouldAllowToolInMode - Bash plans folder exception', () => {
         { plansFolderPath: windowsPlansFolderPath }
       );
       expect(result.allowed).toBe(true);
-    });
+    }, POWERSHELL_START_MS);
 
     it.skipIf(!isWindows)('should allow Bash write with different case in path (Windows compatibility)', () => {
       // On Windows, paths are case-insensitive. The system might report "C:\Users\Balin\..."
@@ -1632,7 +1640,7 @@ describe('shouldAllowToolInMode - Bash plans folder exception', () => {
         { plansFolderPath }
       );
       expect(result.allowed).toBe(true);
-    });
+    }, POWERSHELL_START_MS);
 
     it.skipIf(!isWindows)('should allow Unix redirect with different case in path (Windows compatibility)', () => {
       const plansFolderPath = 'C:\\Users\\Balin\\.nexgile\\plans';
@@ -2196,7 +2204,7 @@ describe('PowerShell plans folder exception', () => {
       const command = `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Set-Content -Path \\"${plansFolderPath}\\\\plan.md\\" -Value @('# Plan')"`;
       const result = shouldAllowToolInMode('Bash', { command }, 'safe', { plansFolderPath });
       expect(result.allowed).toBe(true);
-    });
+    }, POWERSHELL_START_MS);
 
     it('should block Set-Content inside wrapper targeting non-plans folder', () => {
       const command = `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Set-Content -Path \\"C:\\Users\\test\\Desktop\\hack.txt\\" -Value @('bad')"`;
@@ -2208,7 +2216,7 @@ describe('PowerShell plans folder exception', () => {
       const command = `powershell.exe -Command "@('# Plan') | Out-File -FilePath \\"${plansFolderPath}\\\\plan.md\\" -Encoding utf8"`;
       const result = shouldAllowToolInMode('Bash', { command }, 'safe', { plansFolderPath });
       expect(result.allowed).toBe(true);
-    });
+    }, POWERSHELL_START_MS);
 
     it.skipIf(!isWindows)('should allow the exact Codex-generated command from session 260208-aware-bamboo (escaped quotes)', () => {
       // Real-world regression test: this was the command that got blocked
@@ -2216,7 +2224,7 @@ describe('PowerShell plans folder exception', () => {
       const command = `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Set-Content -Path \\"${realPlansFolder}\\\\slack-api-source-plan.md\\" -Value @('# Plan: Add Slack API source (OAuth, read/write)','', '## Goal','Set up a Slack API source for the whole workspace with OAuth and full read/write access.', '', '## Steps','1. Create source folder.','2. Write config.json.','3. Write guide.md.','4. Run source_test.','5. Trigger OAuth.')"`;
       const result = shouldAllowToolInMode('Bash', { command }, 'safe', { plansFolderPath: realPlansFolder });
       expect(result.allowed).toBe(true);
-    });
+    }, POWERSHELL_START_MS);
 
     it.skipIf(!isWindows)('should allow the exact Codex-generated command with unescaped inner quotes', () => {
       // Second real-world variant: Codex sometimes emits unescaped inner quotes.
@@ -2226,7 +2234,7 @@ describe('PowerShell plans folder exception', () => {
       const command = `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Set-Content -Path "${realPlansFolder}\\slack-api-source-plan.md" -Value @('# Plan: Add Slack API source (OAuth, read/write)','', '## Goal','Set up a Slack API source for the whole workspace with OAuth and full read/write access.', '', '## Steps','1. Create the source folder at C:\\Users\\balin\\.nexgile\\workspaces\\my-workspace\\sources\\slack.','2. Write config.json with baseUrl https://slack.com/api/, bearer auth, and testEndpoint POST auth.test; set an icon (emoji by default) and tagline.','3. Write permissions.json allowing GET/POST/PUT/PATCH/DELETE for full API access in Explore mode.','4. Write guide.md tailored to whole-workspace usage (search messages, list channels/users, post messages, etc.).','5. Run source_test to validate the configuration.','6. Trigger source_slack_oauth_trigger to authenticate Slack OAuth.')"`;
       const result = shouldAllowToolInMode('Bash', { command }, 'safe', { plansFolderPath: realPlansFolder });
       expect(result.allowed).toBe(true);
-    });
+    }, POWERSHELL_START_MS);
 
     it.skipIf(!isWindows)('should allow the verbatim command from session 260208-aware-bamboo (exact JSON string)', () => {
       // This is the EXACT command string as received from Codex via JSON-RPC.
@@ -2235,7 +2243,7 @@ describe('PowerShell plans folder exception', () => {
       const command = '"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command "Set-Content -Path \\"C:\\\\Users\\\\balin\\\\.nexgile\\\\workspaces\\\\my-workspace\\\\sessions\\\\260208-aware-bamboo\\\\plans\\\\slack-api-source-plan.md\\" -Value @(\'# Plan: Add Slack API source (OAuth, read/write)\',\'\', \'## Goal\',\'Set up a Slack API source for the whole workspace with OAuth and full read/write access.\', \'\', \'## Steps\',\'1. Create the source folder at C:\\\\Users\\\\balin\\\\.nexgile\\\\workspaces\\\\my-workspace\\\\sources\\\\slack.\',\'2. Write config.json with baseUrl https://slack.com/api/, bearer auth, and testEndpoint POST auth.test; set an icon and tagline.\',\'3. Write permissions.json allowing GET/POST/PUT/PATCH/DELETE for full API access in Explore mode.\',\'4. Write guide.md tailored to whole-workspace usage (search messages, list channels/users, post messages, etc.).\',\'5. Run source_test to validate the configuration.\',\'6. Trigger source_slack_oauth_trigger to authenticate Slack OAuth.\')"';
       const result = shouldAllowToolInMode('Bash', { command }, 'safe', { plansFolderPath: realPlansFolder });
       expect(result.allowed).toBe(true);
-    });
+    }, POWERSHELL_START_MS);
   });
 });
 
