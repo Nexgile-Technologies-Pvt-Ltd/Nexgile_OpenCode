@@ -24,6 +24,8 @@ WORKDIR /app
 
 # Workspace manifests and the lockfile first, so the install layer is cached until a dependency changes.
 COPY package.json bun.lock bunfig.toml ./
+# The dependency patches bun.lock names (patchedDependencies): bun install refuses to run without them
+COPY patches/ patches/
 COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/

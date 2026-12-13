@@ -1,0 +1,35 @@
+diff --git a/templates/nsis/multiUser.nsh b/templates/nsis/multiUser.nsh
+index c345dee7a888323198897dbab393bd167aedd9b8..b8fccd71cfff423e99447617ee2c8c351094e734 100644
+--- a/templates/nsis/multiUser.nsh
++++ b/templates/nsis/multiUser.nsh
+@@ -28,15 +28,25 @@ Var installMode
+       StrCpy $INSTDIR $perUserInstallationFolder
+     ${else}
+       StrCpy $0 "$LocalAppData\Programs"
+-      System::Store S
+-      # Win7 has a per-user programfiles known folder and this can be a non-default location
++
++      Push $1
++      Push $2
++      # UserProgramFiles is the per-user install root and can be a non-default location
++      # Nexgile (DSK-02, #595): electron-builder 26.12.0's fix (electron-builder#9769), patched into 26.4.0. The old code
++      # read NSIS_MAX_STRLEN (1024) characters from the returned path of about 40, past the end of its heap block; on
++      # Windows 11 24H2 and later that crashed a fresh per-user install (0xC0000005 in System.dll).
++      StrCpy $2 0
+       System::Call 'SHELL32::SHGetKnownFolderPath(g "${FOLDERID_UserProgramFiles}", i ${KF_FLAG_CREATE}, p 0, *p .r2)i.r1'
+       ${If} $1 == 0
+-        System::Call '*$2(&w${NSIS_MAX_STRLEN} .s)'
+-        StrCpy $0 $1
++        System::Call 'KERNEL32::lstrcpynW(w .r0, p r2, i ${NSIS_MAX_STRLEN})p'
++      ${endif}
++      # SHGetKnownFolderPath may return allocated memory even on failure
++      ${If} $2 != 0
+         System::Call 'OLE32::CoTaskMemFree(p r2)'
+       ${endif}
+-      System::Store L
++      Pop $2
++      Pop $1
++
+       StrCpy $INSTDIR "$0\${APP_FILENAME}"
+     ${endif}
+ 
