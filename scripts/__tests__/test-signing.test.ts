@@ -4,12 +4,12 @@
  * go to a fake runner; windows-signing.yml runs the real ones on windows-latest and windows-11-arm.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { findWindowsSdkSignTool, isArmWindows, planWindowsSigning, windowsSignToolEnv, type WindowsHost } from '../release/signing'
 import { checkSigned, main, makeCert, makeCertScript, publisherNames, refusal, removeCertScript, signToolFor, TEST_PUBLISHER, windowsSignedTargets } from '../release/test-signing'
-import type { CommandResult } from '../release/verify-signature'
+import type { CommandResult, WindowsCheckOptions } from '../release/verify-signature'
 
 const REPO = join(import.meta.dir, '..', '..')
 const GITHUB_HOSTED = { NEXGILE_TEST_SIGNING: '1', GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted', GITHUB_WORKFLOW_REF: 'acme/app/.github/workflows/windows-signing.yml@refs/heads/main' }
@@ -164,6 +164,18 @@ describe('the signtool check', () => {
     rmSync(scratch, { recursive: true, force: true })
   })
 
+  /** verify-signature as it answers a folder holding a changed installer (Get-AuthenticodeSignature says HashMismatch) */
+  let verifyCalls: { files: string[]; options: WindowsCheckOptions }[] = []
+  let verifyAnswer = (d: string) => ['Nexgile-Code-x64.exe: signature status HashMismatch (The contents of the file may have been tampered with)', `No win-unpacked/Nexgile Code.exe found in ${d}`]
+  const hashMismatch = (d: string, options: WindowsCheckOptions) => {
+    verifyCalls.push({ files: readdirSync(d), options })
+    return verifyAnswer(d)
+  }
+  beforeEach(() => {
+    verifyCalls = []
+    verifyAnswer = (d: string) => ['Nexgile-Code-x64.exe: signature status HashMismatch (The contents of the file may have been tampered with)', `No win-unpacked/Nexgile Code.exe found in ${d}`]
+  })
+
   /** signtool that accepts the build's own files and refuses the copies in the scratch folder, unless told otherwise */
   const signtool = (opts: { refuseOriginals?: boolean; acceptCopies?: boolean } = {}) => {
     const calls: string[][] = []
@@ -184,11 +196,12 @@ describe('the signtool check', () => {
   it('passes: each verifies with /pa, each changed copy is refused, app-update.yml names the publisher', () => {
     const { calls, runner } = signtool()
     const log: string[] = []
-    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, log: l => log.push(l) })).toEqual([])
+    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, verify: hashMismatch, log: l => log.push(l) })).toEqual([])
     expect(calls.filter(c => c.includes('/v')).map(c => c.slice(0, 3))).toEqual([[SIGNTOOL, 'verify', '/pa'], [SIGNTOOL, 'verify', '/pa']])
     expect(calls).toHaveLength(4)
     expect(log).toEqual([
       'Nexgile-Code-x64.exe: signtool verify /pa passes; a copy with byte 512 changed is refused (SignTool Error: WinVerifyTrust returned error: 0x80096010)',
+      'Nexgile-Code-x64.exe: verify-signature --require-signed fails on that copy: Nexgile-Code-x64.exe: signature status HashMismatch (The contents of the file may have been tampered with)',
       'win-unpacked/Nexgile Code.exe: signtool verify /pa passes; a copy with byte 320 changed is refused (SignTool Error: WinVerifyTrust returned error: 0x80096010)',
       `win-unpacked/resources/app-update.yml: electron-updater checks updates are signed by "${TEST_PUBLISHER}"`,
     ])
@@ -196,9 +209,32 @@ describe('the signtool check', () => {
     expect(readFileSync(join(dir, 'Nexgile-Code-x64.exe'), 'utf8')).toBe('installer bytes '.repeat(64))
   })
 
+  it("release.yml's check fails on the changed installer with HashMismatch, as for a release (DSK-02 step 6)", () => {
+    const { runner } = signtool()
+    const log: string[] = []
+    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, verify: hashMismatch, log: l => log.push(l) })).toEqual([])
+    // Once, for the installer only, on a folder that holds the changed copy under the installer's own name
+    expect(verifyCalls).toHaveLength(1)
+    expect(verifyCalls[0]!.files).toEqual(['Nexgile-Code-x64.exe'])
+    expect(verifyCalls[0]!.options).toMatchObject({ requireSigned: true, publisher: TEST_PUBLISHER })
+    expect(log[1]).toBe('Nexgile-Code-x64.exe: verify-signature --require-signed fails on that copy: Nexgile-Code-x64.exe: signature status HashMismatch (The contents of the file may have been tampered with)')
+  })
+
+  it('fails when verify-signature passes the changed installer, or fails it for another reason', () => {
+    const { runner } = signtool()
+    verifyAnswer = () => []
+    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, verify: hashMismatch, log: () => {} })).toEqual([
+      'Nexgile-Code-x64.exe: verify-signature did not report HashMismatch for the copy with byte 512 changed (it passed)',
+    ])
+    verifyAnswer = () => ['Nexgile-Code-x64.exe: signed by "Someone Else", expected "Nexgile Code Test Signing (not for release)"']
+    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, verify: hashMismatch, log: () => {} })).toEqual([
+      'Nexgile-Code-x64.exe: verify-signature did not report HashMismatch for the copy with byte 512 changed (it reported: Nexgile-Code-x64.exe: signed by "Someone Else", expected "Nexgile Code Test Signing (not for release)")',
+    ])
+  })
+
   it('fails when a changed copy still verifies', () => {
     const { runner } = signtool({ acceptCopies: true })
-    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, log: () => {} })).toEqual([
+    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, verify: hashMismatch, log: () => {} })).toEqual([
       'Nexgile-Code-x64.exe: a copy with byte 512 changed still verifies',
       'win-unpacked/Nexgile Code.exe: a copy with byte 320 changed still verifies',
     ])
@@ -206,7 +242,7 @@ describe('the signtool check', () => {
 
   it("fails with signtool's reason when the build does not verify", () => {
     const { calls, runner } = signtool({ refuseOriginals: true })
-    const problems = checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, log: () => {} })
+    const problems = checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, verify: hashMismatch, log: () => {} })
     expect(problems[0]).toBe('Nexgile-Code-x64.exe: signtool verify /pa failed: SignTool Error: A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider.')
     expect(problems).toHaveLength(2)
     expect(calls).toHaveLength(2)
@@ -215,17 +251,17 @@ describe('the signtool check', () => {
   it('fails when app-update.yml names no publisher, or another one', () => {
     const { runner } = signtool()
     writeFileSync(join(dir, 'win-unpacked', 'resources', 'app-update.yml'), 'provider: generic\nurl: https://code.nexgile.com/releases/latest\n')
-    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, log: () => {} })).toEqual([
+    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, verify: hashMismatch, log: () => {} })).toEqual([
       `win-unpacked/resources/app-update.yml: publisherName does not list "${TEST_PUBLISHER}" (electron-updater would not check an update's signer)`,
     ])
     writeFileSync(join(dir, 'win-unpacked', 'resources', 'app-update.yml'), appUpdate('Someone Else'))
-    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, log: () => {} })).toHaveLength(1)
+    expect(checkSigned(dir, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner, scratch, verify: hashMismatch, log: () => {} })).toHaveLength(1)
   })
 
   it('fails on an empty folder', () => {
     const empty = mkdtempSync(join(tmpdir(), 'test-signing-empty-'))
     try {
-      expect(checkSigned(empty, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner: signtool().runner, scratch, log: () => {} })).toEqual([
+      expect(checkSigned(empty, { signtool: SIGNTOOL, publisher: TEST_PUBLISHER, runner: signtool().runner, scratch, verify: hashMismatch, log: () => {} })).toEqual([
         `No installer .exe in ${empty}`,
         `No win-unpacked/Nexgile Code.exe in ${empty}`,
       ])

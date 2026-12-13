@@ -16,17 +16,19 @@
  * never in release.yml; scripts/build.ts refuses --release while NEXGILE_TEST_SIGNING=1 is set.
  *
  * `check` runs `signtool verify /pa` on each installer and on `Nexgile Code.exe` of each unpacked app: each must
- * pass. Then it changes one byte in a copy of each: each copy must fail. It also checks that the app's
- * app-update.yml names the publisher, which electron-updater compares with an update's signer.
+ * pass. Then it changes one byte in a copy of each: each copy must fail, and release.yml's own check
+ * (verify-signature.ts --require-signed) on a folder holding the changed installer must fail with HashMismatch,
+ * Get-AuthenticodeSignature's word for it. It also checks that the app's app-update.yml names the publisher, which
+ * electron-updater compares with an update's signer.
  *
  * `remove` takes the certificate out of both stores (the runner is thrown away after the job anyway).
  */
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { currentWindowsHost, findWindowsSdkSignTool, type Env, type WindowsHost } from './signing'
-import { changeOneByte, type CommandRunner } from './verify-signature'
+import { changeOneByte, verifyWindows, type CommandRunner, type WindowsCheckOptions } from './verify-signature'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..')
 
@@ -116,11 +118,14 @@ export interface CheckOptions {
   runner?: CommandRunner
   scratch?: string
   log?: (line: string) => void
+  /** release.yml's check (verify-signature.ts), run on a folder holding a changed installer */
+  verify?: (dir: string, options: WindowsCheckOptions) => string[]
 }
 
 /**
  * `signtool verify /pa` passes on each installer and app executable, fails on a copy of each with one byte changed,
- * and app-update.yml names the publisher. Returns the problems (empty = good).
+ * verify-signature reports HashMismatch for a changed installer, and app-update.yml names the publisher. Returns the
+ * problems (empty = good).
  */
 export function checkSigned(dir: string, options: CheckOptions): string[] {
   const exec = options.runner ?? run
@@ -138,12 +143,24 @@ export function checkSigned(dir: string, options: CheckOptions): string[] {
         problems.push(`${label}: signtool verify /pa failed: ${reason(verified.output)}`)
         continue
       }
-      const copy = join(scratch, `${i}-${basename(file)}`)
+      // Each copy in a folder of its own, under its own name: verify-signature reads a folder as release.yml does
+      const copyDir = join(scratch, String(i))
+      mkdirSync(copyDir)
+      const copy = join(copyDir, basename(file))
       copyFileSync(file, copy)
       const offset = changeOneByte(copy)
       const tampered = exec(options.signtool, ['verify', '/pa', copy])
-      if (tampered.ok) problems.push(`${label}: a copy with byte ${offset} changed still verifies`)
-      else log(`${label}: signtool verify /pa passes; a copy with byte ${offset} changed is refused (${reason(tampered.output)})`)
+      if (tampered.ok) {
+        problems.push(`${label}: a copy with byte ${offset} changed still verifies`)
+        continue
+      }
+      log(`${label}: signtool verify /pa passes; a copy with byte ${offset} changed is refused (${reason(tampered.output)})`)
+      if (!installers.includes(file)) continue
+      const verify = options.verify ?? verifyWindows
+      const found = verify(copyDir, { requireSigned: true, publisher: options.publisher, scratch, log: () => {} })
+      const mismatch = found.find(problem => problem.startsWith(`${basename(file)}: signature status HashMismatch`))
+      if (mismatch) log(`${label}: verify-signature --require-signed fails on that copy: ${mismatch}`)
+      else problems.push(`${label}: verify-signature did not report HashMismatch for the copy with byte ${offset} changed (${found.length ? `it reported: ${found.join('; ')}` : 'it passed'})`)
     }
     for (const app of apps) {
       const updateConfig = join(app, '..', 'resources', 'app-update.yml')
