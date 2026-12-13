@@ -88,8 +88,11 @@ organisation's member 404. The routes take a session only (no API token), the un
   and `?checkout=cancelled`.
 - The provider's idempotency key is `checkout:<orgId>:<planId>:<10-minute window>`, on top of the client's
   `Idempotency-Key`.
-- The customer is created on first use: `insert … on conflict (org_id) do nothing`, then a read, with the provider's
-  key `customer:<orgId>`. Two checkouts at the same moment leave one row and one provider customer.
+- The customer is created on first use: `insert … on conflict do nothing`, then a read, with the provider's key
+  `customer:<orgId>`. Two checkouts at the same moment leave one row and one provider customer. The insert names no
+  conflict target on purpose: both inserts carry the same `org_id` and the same `customer_ref`, and with
+  `on conflict (org_id)` alone the second could fail on unique `(provider, customer_ref)` while the first had not
+  committed yet (#427). A reference another organisation already has is refused (500), never attached.
 
 **Portal.** The portal's return URL is `/o/<slug>/settings/billing`.
 

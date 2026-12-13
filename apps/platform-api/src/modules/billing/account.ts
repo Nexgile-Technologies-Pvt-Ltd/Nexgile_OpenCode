@@ -6,8 +6,8 @@
  * - `planList`: the plans that are not archived, with their price and whether they can be bought;
  * - `startCheckout`, `openPortal`, `setBillingEmail`: the provider calls, each given up after 10 s (503).
  *
- * Provider calls run outside any transaction; the customer row is created once (`insert … on conflict (org_id) do
- * nothing`, then read), and the provider gives one customer per organisation (idempotency key `customer:<orgId>`).
+ * Provider calls run outside any transaction; the customer row is created once (`insert … on conflict do nothing`,
+ * then read), and the provider gives one customer per organisation (idempotency key `customer:<orgId>`).
  * Return URLs are built here from PLATFORM_PUBLIC_URL, never taken from the request.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -147,13 +147,19 @@ async function ensureCustomer(deps: AccountDeps, caller: Caller, billingEmail?: 
   return deps.db.withOrg(
     caller.orgId,
     async (tx) => {
+      // No conflict target, so both unique keys are arbiters. Two checkouts at the same moment insert the same row (one
+      // org_id, and one customer_ref through the key customer:<orgId>). With `on conflict (org_id)` alone, the second
+      // insert could meet the first's uncommitted row on unique (provider, customer_ref), which is not an arbiter, and
+      // fail with a unique violation: a 500 for one of the two checkouts (#427).
       const inserted = await tx.named('billing.customer_insert')`
         insert into billing_customers (org_id, provider, customer_ref, billing_email) values (${tx.orgId}, ${deps.billing.provider.id}, ${customerRef}, ${email})
-        on conflict (org_id) do nothing returning org_id`
+        on conflict do nothing returning org_id`
       if (inserted.length === 0 && billingEmail !== undefined) {
         await tx.named('billing.customer_email')`update billing_customers set billing_email = ${email}, updated_at = now() where org_id = ${tx.orgId}`
       }
-      const row = (await customerOf(tx))!
+      const row = await customerOf(tx)
+      // Nothing inserted and no row of ours: the reference belongs to another organisation (the provider broke its key).
+      if (!row) throw new Error('billing: the provider returned a customer reference that another organisation already has')
       return { customerRef: row.customer_ref, billingEmail: row.billing_email, created: inserted.length > 0 }
     },
     { name: 'billing.customer_save' },

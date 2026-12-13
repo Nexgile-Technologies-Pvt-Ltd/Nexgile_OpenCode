@@ -159,6 +159,18 @@ async function until<T>(fn: () => Promise<T>, ok: (v: T) => boolean, ms = 5000):
   return { value, ms: performance.now() - started }
 }
 
+/** `fn`, except that each call waits, once it has its answer, until `n` calls have one, and then all return at once. */
+function together<A extends unknown[], R>(n: number, fn: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  let arrived = 0
+  const all = Promise.withResolvers<void>()
+  return async (...args) => {
+    const r = await fn(...args)
+    if (++arrived === n) all.resolve()
+    await all.promise
+    return r
+  }
+}
+
 /** Checkout of team-test and "Pay"; returns when the webhook was received (not yet applied). */
 async function payTeamTest(s: Setup): Promise<{ checkoutUrl: string; location: string | null }> {
   const r = await call(s, s.owner, 'POST', billingPath(s, '/checkout'), { planId: 'team-test' }, { 'Idempotency-Key': crypto.randomUUID() })
@@ -358,6 +370,38 @@ describe('refusals', () => {
     // the provider got one checkout for the plan and the 10-minute window, however often it was asked
     expect(new Set(both.map((r) => r.body.url)).size).toBe(3)
     expect([...s.fake.calls.keys()].filter((k) => k.startsWith('create_checkout:')).length).toBe(1)
+  })
+
+  test('two checkouts whose customer inserts meet in the database: both 200, one row (no unique violation on the customer reference)', async () => {
+    // Both requests get the same customer from the provider (key customer:<orgId>) and are let go together, so their
+    // inserts race inside PostgreSQL. With only org_id as the conflict target, the loser met the in-progress row on
+    // (provider, customer_ref) and raised 23505: a 500 for one of two checkouts at the same moment (#427).
+    const rounds = 30
+    let statuses: number[] = []
+    for (let i = 0; i < rounds; i++) {
+      const s = await setup()
+      s.fake.ensureCustomer = together(2, s.fake.ensureCustomer.bind(s.fake))
+      const both = await Promise.all([0, 1].map(() => call(s, s.owner, 'POST', billingPath(s, '/checkout'), { planId: 'team-test' }, { 'Idempotency-Key': crypto.randomUUID() })))
+      statuses = [...statuses, ...both.map((r) => r.status)]
+      expect(((await w.t.admin`select count(*)::int as n from billing_customers where org_id = ${s.org.id}`) as Array<{ n: number }>)[0]!.n).toBe(1)
+      expect(s.fake.callCount('ensure_customer', `customer:${s.org.id}`)).toBe(2)
+      expect(s.fake.customers.size).toBe(1)
+    }
+    expect(statuses).toEqual(Array(rounds * 2).fill(200))
+  })
+
+  test("a provider that gives one organisation another's customer reference: refused, and nothing is attached to either", async () => {
+    const a = await setup()
+    expect((await call(a, a.owner, 'POST', billingPath(a, '/checkout'), { planId: 'team-test' }, { 'Idempotency-Key': crypto.randomUUID() })).status).toBe(200)
+    const customers = async (org: OrgRef) => (await w.t.admin`select org_id, customer_ref from billing_customers where org_id = ${org.id}`) as Array<{ org_id: string; customer_ref: string }>
+    const [rowA] = await customers(a.org)
+    const b = await setup()
+    b.fake.ensureCustomer = async () => ({ customerRef: rowA!.customer_ref })
+    const r = await call(b, b.owner, 'POST', billingPath(b, '/checkout'), { planId: 'team-test' }, { 'Idempotency-Key': crypto.randomUUID() })
+    expect(r.status).toBe(500)
+    expect(await customers(b.org)).toEqual([])
+    expect(await customers(a.org)).toEqual([rowA!])
+    expect([...b.fake.calls.keys()].filter((key) => key.startsWith('create_checkout:'))).toEqual([])
   })
 
   test('a provider that takes 11 s: checkout answers 503 unavailable before 11 s', async () => {
