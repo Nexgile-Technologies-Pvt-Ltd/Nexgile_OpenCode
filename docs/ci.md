@@ -749,7 +749,8 @@ manager):
 4. **Cloud conformance (OPS-17, #570):** a GCP project, an Azure subscription and an OCI compartment for the
    runs, each with its budget, and the `conformance` environment's variables and secret, as
    [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#conformance-runs) lists them. Until then each run, and each
-   daily clean-up, fails at its first step and names what is missing.
+   daily clean-up, skips a cloud that has none of its variables with a notice and passes; a cloud set up in part fails
+   and names what is missing.
 
 **Cost.** GitHub's runner prices (read 2026-11-28, check the current ones):
 Linux 2-core $0.006 a minute, Windows $0.010, macOS $0.062, so a macOS minute

@@ -3,7 +3,8 @@
  * OPS-17 step 3: what .github/workflows/cloud-conformance.yml does for one cloud, kept here so it is tested without a
  * cloud (docs/cloud/infrastructure.md, "Conformance runs").
  *
- *   bun scripts/ci/cloud-conformance.ts prepare <cloud>     check the variables, name the run, write its tfvars
+ *   bun scripts/ci/cloud-conformance.ts prepare <cloud>     check the variables, name the run, write its tfvars; or,
+ *                                                           with no account on the cloud yet, skip it with a notice
  *   bun scripts/ci/cloud-conformance.ts login <cloud>       log OpenTofu and the cloud's CLI in with the job's OIDC token
  *   bun scripts/ci/cloud-conformance.ts suites <cloud> --outputs <file>
  *                                                           the checks a run holds today; the suites that wait, and why
@@ -123,15 +124,15 @@ export const value = (env: Env, name: string) => (env[name] ?? '').trim()
 
 /**
  * The cloud has no conformance account yet: none of its own variables is set (the OCI secret too, where the step gets
- * it; the shared budget variables do not count, as they are not one cloud's). The daily clean-up job then skips that
- * cloud with a notice. A cloud set up in part still fails and names each variable it lacks, and so does a conformance
- * run, whose prepare checks every variable before anything else.
+ * it; the shared budget variables do not count, as they are not one cloud's). The daily clean-up job and the weekly
+ * conformance run then skip that cloud with a notice. A cloud set up in part still fails and names each variable it
+ * lacks.
  */
 export function noAccount(cloud: Cloud, env: Env, { secrets = true }: { secrets?: boolean } = {}): boolean {
   return VARIABLES[cloud].every((v) => (v.secret && !secrets) || !value(env, v.name))
 }
 
-/** What the clean-up job says of a cloud with no account. */
+/** What the clean-up job and the conformance run say of a cloud with no account. */
 export const noAccountText = (cloud: Cloud) =>
   `No conformance account on ${cloud} yet: none of ${VARIABLES[cloud]
     .filter((v) => !v.secret)
@@ -469,9 +470,43 @@ function exportEnv(env: Env, values: Record<string, string>) {
   appendFileSync(file, Object.entries(values).map(([k, v]) => `${k}=${v}\n`).join(''))
 }
 
+/** The step's outputs (`steps.<id>.outputs.<name>` in the workflow). */
+function setOutputs(env: Env, values: Record<string, string>) {
+  const file = env.GITHUB_OUTPUT
+  if (!file) return
+  appendFileSync(file, Object.entries(values).map(([k, v]) => `${k}=${v}\n`).join(''))
+}
+
+/**
+ * Whether prepare found an account on the cloud: its `account` output is `set` once every variable is there and well
+ * formed, and `none` when the cloud has no account yet. Every step that works on the cloud's run waits for `set`.
+ */
+export type AccountOutput = 'set' | 'none'
+
 export const mask = (deps: Deps, secret: string) => secret && deps.print(`::add-mask::${secret}`)
 
+/**
+ * A conformance run on a cloud with no account yet: like the clean-up job, it skips the cloud with one notice, says so
+ * in the job's summary and in the report the job attaches, and names no run. Its login still runs, as the one step that
+ * gets the OCI client's secret: a secret set without the variables is an account set up in part, and fails there.
+ */
+function skipRun(cloud: Cloud, deps: Deps): number {
+  const text = noAccountText(cloud)
+  const head = `### Conformance on ${cloud}`
+  const dir = join(workDir(deps.env), 'reports', cloud)
+  write(join(dir, 'suites.md'), `${head}\n\n${text}.\n`, 0o644)
+  write(join(dir, 'suites.json'), `${JSON.stringify({ cloud, env: '', at: deps.now().toISOString(), skipped: 'no-account', results: [] }, null, 2)}\n`, 0o644)
+  if (deps.env.GITHUB_STEP_SUMMARY) appendFileSync(deps.env.GITHUB_STEP_SUMMARY, `${head}\n\n${text}.\n\n`)
+  exportEnv(deps.env, { NEXGILE_CONFORMANCE_SKIPPED: 'no-account' })
+  setOutputs(deps.env, { account: 'none' satisfies AccountOutput })
+  deps.print(`::notice title=Conformance variables::${text}`)
+  return 0
+}
+
 async function prepare(cloud: Cloud, deps: Deps): Promise<number> {
+  // No account on this cloud yet (#580 D): nothing to apply, test or destroy. An account set up in part still fails
+  // below, naming each variable it lacks.
+  if (noAccount(cloud, deps.env, { secrets: false })) return skipRun(cloud, deps)
   const problems = checkVariables(cloud, deps.env, { secrets: false })
   if (problems.length) {
     for (const p of problems) deps.print(`::error title=Conformance variables::${p} (docs/cloud/infrastructure.md, "Conformance runs")`)
@@ -491,6 +526,7 @@ async function prepare(cloud: Cloud, deps: Deps): Promise<number> {
   const file = join(workDir(deps.env), `${cloud}.tfvars.json`)
   write(file, `${JSON.stringify(tfvars(cloud, deps.env, run, expires, deployer), null, 2)}\n`)
   exportEnv(deps.env, { NEXGILE_CONFORMANCE_RUN: run, NEXGILE_CONFORMANCE_ENV: `conf${run}`, NEXGILE_CONFORMANCE_EXPIRES: expires, NEXGILE_CONFORMANCE_TFVARS: file })
+  setOutputs(deps.env, { account: 'set' satisfies AccountOutput })
   deps.print(`Conformance run conf${run} on ${cloud}; it expires at ${expires}.`)
   return 0
 }
@@ -499,11 +535,14 @@ async function login(cloud: Cloud, deps: Deps): Promise<number> {
   const env = deps.env
   // The clean-up job logs in first, with no prepare before it: the login checks what it reads itself, so an account
   // not set up yet names each missing variable instead of writing GCP credentials from empty values or asking Entra
-  // for a tenant called "v2.0". With none of them set, the clean-up job has no account to log in to on this cloud, and
-  // nothing a run could have left there: it skips the cloud. A conformance run never does: its prepare, which exports
-  // NEXGILE_CONFORMANCE_RUN, has already checked every variable, so a login after it names what is missing.
+  // for a tenant called "v2.0". With none of them set, the job has no account to log in to on this cloud, and nothing
+  // a run could have left there: it skips the cloud. In a conformance run, prepare has decided already: it skipped a
+  // cloud with no account (NEXGILE_CONFORMANCE_SKIPPED, and its notice said so), or it checked every variable and
+  // exported NEXGILE_CONFORMANCE_RUN, so a login after it never skips and names what is missing. The secret is the
+  // login's alone: with it set and the cloud's variables not, the account is set up in part and the login fails.
   if (!value(env, 'NEXGILE_CONFORMANCE_RUN') && noAccount(cloud, env)) {
-    deps.print(`::notice title=Conformance login::${noAccountText(cloud)}`)
+    const skipped = value(env, 'NEXGILE_CONFORMANCE_SKIPPED') === 'no-account'
+    deps.print(skipped ? `No conformance account on ${cloud}: nothing to log in to.` : `::notice title=Conformance login::${noAccountText(cloud)}`)
     return 0
   }
   const own = new Set(VARIABLES[cloud].map((v) => v.name))

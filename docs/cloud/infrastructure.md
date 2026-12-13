@@ -188,6 +188,12 @@ this with [`scripts/ci/cloud-conformance.ts`](../../scripts/ci/cloud-conformance
    (never with its value). On Azure it also asks `checkip.amazonaws.com` for the job's own public address, the one
    address the run's Key Vault firewall admits (creating keys and secret entries are calls to the vault itself); without
    it the job stops here.
+
+   A cloud with none of its own variables set has no account yet (#580 D). Its job skips it, as the clean-up job does:
+   one notice, the same line in the job's summary and in the attached report (`suites.json` with
+   `"skipped": "no-account"`), and nothing installed, applied or destroyed, so the weekly run stays green until the
+   accounts exist. The login still runs, as the one step that gets OCI's client secret: a secret set without the
+   variables is an account set up in part. A cloud set up in part fails, naming each variable it lacks.
 2. **Logs in with the job's GitHub OIDC token.** No cloud key is stored: the job alone has `id-token: write`, and each
    cloud trusts tokens whose subject is `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`.
 3. **Applies** `infra/tofu/envs/conformance-<cloud>` ([infra/tofu/README.md](../../infra/tofu/README.md)). The state stays

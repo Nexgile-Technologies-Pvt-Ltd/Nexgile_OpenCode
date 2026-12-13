@@ -8,6 +8,10 @@
 # State stays on the job's disk (the environments have no backend): if a job dies before its destroy, the clean-up job
 # (OPS-17 step 4) deletes what the run left once its nexgile:expires has passed.
 #
+# A cloud with no conformance account yet (none of its own variables set, #580 D) is skipped with a notice, as the
+# clean-up job skips it: prepare says so in the job's summary and report, and every step that works on the run waits
+# for prepare's `account` output to be `set`. An account set up in part still fails, naming what it lacks.
+#
 # Variables and the secret live in the `conformance` environment (set by the account's owner, #378 item 2):
 # NEXGILE_CONFORMANCE_BUDGET_USD, NEXGILE_CONFORMANCE_ALERT_EMAILS; GCP: NEXGILE_CONFORMANCE_GCP_PROJECT,
 # NEXGILE_CONFORMANCE_GCP_WORKLOAD_PROVIDER, NEXGILE_CONFORMANCE_GCP_SERVICE_ACCOUNT; Azure:
@@ -80,7 +84,13 @@ jobs:
         with:
           bun-version: "1.4.4"
 
+      # account: set (every variable there and well formed) or none (the cloud has no account yet, so it is skipped)
+      - name: Check the variables and name the run
+        id: prepare
+        run: bun scripts/ci/cloud-conformance.ts prepare "$CLOUD"
+
       - name: Install OpenTofu 1.13.10 (infra/tofu/versions.tf)
+        if: steps.prepare.outputs.account == 'set'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/tofu.zip" \
             https://github.com/opentofu/opentofu/releases/download/v1.13.10/tofu_1.13.10_linux_amd64.zip
@@ -89,36 +99,36 @@ jobs:
           echo "$RUNNER_TEMP/tofu-bin" >> "$GITHUB_PATH"
 
       - name: Install the OCI CLI (for the leftover listing)
-        if: matrix.cloud == 'oci'
+        if: matrix.cloud == 'oci' && steps.prepare.outputs.account == 'set'
         run: pipx install oci-cli==3.96.3
 
-      - name: Check the variables and name the run
-        id: prepare
-        run: bun scripts/ci/cloud-conformance.ts prepare "$CLOUD"
-
+      # Also with no account: the one step that gets the OCI client's secret, so a secret set without the cloud's
+      # variables (an account set up in part) fails here
       - name: Log in with the job's OIDC token
         env:
           NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET: ${{ secrets.NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET }}
         run: bun scripts/ci/cloud-conformance.ts login "$CLOUD"
 
       - name: Apply
+        if: steps.prepare.outputs.account == 'set'
         run: |
           tofu -chdir="$ENV_DIR" init
           tofu -chdir="$ENV_DIR" apply -auto-approve -var-file="$NEXGILE_CONFORMANCE_TFVARS"
           tofu -chdir="$ENV_DIR" output -json > "$RUNNER_TEMP/conformance/outputs.json"
 
       - name: Suites
+        if: steps.prepare.outputs.account == 'set'
         run: bun scripts/ci/cloud-conformance.ts suites "$CLOUD" --outputs "$RUNNER_TEMP/conformance/outputs.json"
 
       # OCI's session token lasts an hour: a fresh login for the destroy, on every cloud alike
       - name: Log in again for the destroy
-        if: always() && steps.prepare.outcome == 'success'
+        if: always() && steps.prepare.outputs.account == 'set'
         env:
           NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET: ${{ secrets.NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET }}
         run: bun scripts/ci/cloud-conformance.ts login "$CLOUD"
 
       - name: Destroy, even after a failure
-        if: always() && steps.prepare.outcome == 'success'
+        if: always() && steps.prepare.outputs.account == 'set'
         run: |
           tofu -chdir="$ENV_DIR" init
           for attempt in 1 2 3; do
@@ -130,7 +140,7 @@ jobs:
           exit 1
 
       - name: Nothing of the run is left
-        if: always() && steps.prepare.outcome == 'success'
+        if: always() && steps.prepare.outputs.account == 'set'
         run: bun scripts/ci/cloud-conformance.ts leftovers "$CLOUD"
 
       - name: Forget the credentials

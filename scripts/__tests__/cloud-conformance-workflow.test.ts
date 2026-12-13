@@ -153,6 +153,15 @@ function declared(cloud: Cloud): { all: string[]; required: string[] } {
 const tfvarsFileKeys = (cloud: Cloud) =>
   [...readFileSync(join(ROOT, 'infra/tofu/envs', `conformance-${cloud}`, 'terraform.tfvars'), 'utf8').matchAll(/^(\w+)\s*=/gm)].map((m) => m[1]!)
 
+// A scheduled run's environment before any account exists: only what GitHub gives every job.
+const UNSET: Env = { GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', ACTIONS_ID_TOKEN_REQUEST_URL: GOOD.ACTIONS_ID_TOKEN_REQUEST_URL, ACTIONS_ID_TOKEN_REQUEST_TOKEN: GOOD.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
+const own = (cloud: Cloud) => variablesOf(cloud).filter((v) => v.name.includes(`_${cloud.toUpperCase()}_`))
+const nothingDone = (f: Fake, ws: ReturnType<typeof workspace>, cloud: Cloud) => {
+  expect({ fetched: f.fetched, ran: f.ran }).toEqual({ fetched: [], ran: [] })
+  expect(existsSync(join(ws.dir, cloud, 'conformance', 'credentials'))).toBe(false)
+  expect(existsSync(join(ws.dir, cloud, 'home', '.oci'))).toBe(false)
+}
+
 describe('the workflow', () => {
   test('follows the repository rules (FND-02)', () => {
     const [loaded] = loadWorkflows(join(ROOT, '.github/workflows'), ROOT).filter((w) => w.path === FILE)
@@ -199,8 +208,9 @@ describe('the workflow', () => {
     const order = ['Check the variables and name the run', "Log in with the job's OIDC token", 'Apply', 'Suites', 'Log in again for the destroy', 'Destroy, even after a failure', 'Nothing of the run is left', 'Forget the credentials', 'Attach the reports']
     expect(names.filter((n) => order.includes(n!))).toEqual(order)
     for (const name of ['Log in again for the destroy', 'Destroy, even after a failure', 'Nothing of the run is left']) {
-      expect(step(name).if).toBe("always() && steps.prepare.outcome == 'success'")
+      expect(step(name).if).toBe("always() && steps.prepare.outputs.account == 'set'")
     }
+    for (const name of ['Apply', 'Suites']) expect(step(name).if).toBe("steps.prepare.outputs.account == 'set'")
     expect(step('Forget the credentials').if).toBe('always()')
     expect(step('Attach the reports').if).toBe('always()')
     expect(step('Check the variables and name the run').id).toBe('prepare')
@@ -210,6 +220,23 @@ describe('the workflow', () => {
     expect(step('Attach the reports').with?.path).toBe('${{ runner.temp }}/conformance/reports/')
     for (const cloud of CLOUDS) expect(existsSync(join(ROOT, 'infra/tofu/envs', `conformance-${cloud}`))).toBe(true)
     expect(job.env?.ENV_DIR).toBe('infra/tofu/envs/conformance-${{ matrix.cloud }}')
+  })
+
+  test('with no account on the cloud, only prepare, the login and the reports run: nothing is installed, applied or destroyed', () => {
+    const names = job.steps.map((s) => s.name ?? s.uses!)
+    const prepareAt = names.indexOf('Check the variables and name the run')
+    // prepare decides before anything is installed for the cloud.
+    expect(names.slice(0, prepareAt).every((n) => n.startsWith('actions/checkout@') || n.startsWith('oven-sh/setup-bun@'))).toBe(true)
+    const account = "steps.prepare.outputs.account == 'set'"
+    const runWithout = job.steps.slice(prepareAt + 1).filter((s) => !(s.if ?? '').includes(account)).map((s) => s.name)
+    expect(runWithout).toEqual(["Log in with the job's OIDC token", 'Forget the credentials', 'Attach the reports'])
+    // The login is the one step with the OCI client's secret: it fails an account set up in part (the tests under
+    // "a cloud with no account"); it has no condition of its own, so it runs only after prepare passed.
+    expect(step("Log in with the job's OIDC token").if).toBeUndefined()
+    for (const s of job.steps.slice(prepareAt + 1).filter((s) => /\btofu\b|oci-cli|cloud-conformance\.ts (suites|leftovers)/.test(s.run ?? ''))) {
+      expect({ step: s.name, if: s.if }).toEqual({ step: s.name, if: expect.stringContaining(account) })
+    }
+    expect(step('Install the OCI CLI (for the leftover listing)').if).toBe(`matrix.cloud == 'oci' && ${account}`)
   })
 
   test('installs the OpenTofu release infra/tofu pins, checked against its SHA-256', () => {
@@ -278,10 +305,11 @@ describe('the variables', () => {
 
   test('prepare refuses without them, and otherwise writes the tfvars and exports the run', async () => {
     const ws = workspace()
-    const missing = fake({ GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', RUNNER_TEMP: ws.dir })
+    // One of the cloud's variables set: an account set up in part (with none set, prepare skips the cloud, below).
+    const missing = fake({ GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', RUNNER_TEMP: ws.dir, NEXGILE_CONFORMANCE_GCP_PROJECT: GOOD.NEXGILE_CONFORMANCE_GCP_PROJECT })
     expect(await main(['prepare', 'gcp'], missing.deps)).toBe(1)
     expect(missing.printed.every((l) => l.startsWith('::error title=Conformance variables::'))).toBe(true)
-    expect(missing.printed).toHaveLength(variablesOf('gcp').length)
+    expect(missing.printed).toHaveLength(variablesOf('gcp').length - 1)
 
     const ok = fake({ ...GOOD, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv })
     expect(await main(['prepare', 'oci'], ok.deps)).toBe(0)
@@ -388,13 +416,6 @@ describe('logins', () => {
     expect(refused.printed.at(-1)).toBe('::error title=Conformance login::az login with the federated token failed: AADSTS700213: No matching federated identity record found')
   })
 
-  const UNSET: Env = { GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', ACTIONS_ID_TOKEN_REQUEST_URL: GOOD.ACTIONS_ID_TOKEN_REQUEST_URL, ACTIONS_ID_TOKEN_REQUEST_TOKEN: GOOD.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
-  const own = (cloud: Cloud) => variablesOf(cloud).filter((v) => v.name.includes(`_${cloud.toUpperCase()}_`))
-  const nothingDone = (f: Fake, ws: ReturnType<typeof workspace>, cloud: Cloud) => {
-    expect({ fetched: f.fetched, ran: f.ran }).toEqual({ fetched: [], ran: [] })
-    expect(existsSync(join(ws.dir, cloud, 'conformance', 'credentials'))).toBe(false)
-    expect(existsSync(join(ws.dir, cloud, 'home', '.oci'))).toBe(false)
-  }
 
   test("no account on a cloud yet: the clean-up job's login skips it with one notice, and calls, runs and writes nothing", async () => {
     const ws = workspace()
@@ -441,10 +462,6 @@ describe('logins', () => {
       expect(f.printed).toEqual(own(cloud).map((v) => expect.stringMatching(new RegExp(`^::error title=Conformance login::${v.name} is not set: `))))
       nothingDone(f, ws, cloud)
     }
-    // prepare itself checks every variable, the shared ones too, so a run with no account fails before any login.
-    const prepare = fake({ ...UNSET, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv })
-    expect(await main(['prepare', 'gcp'], prepare.deps)).toBe(1)
-    expect(prepare.printed).toHaveLength(variablesOf('gcp').length)
     expect(existsSync(ws.githubEnv)).toBe(false)
   })
 
@@ -518,6 +535,167 @@ const OUTPUTS = {
   repository_urls: { value: { 'platform-api': 'us-central1-docker.pkg.dev/p/nexgile-confab12cd/platform-api' } },
   secret_refs: { value: { DATABASE_URL: 'projects/p/secrets/nexgile-confab12cd-DATABASE_URL' } },
 }
+
+/**
+ * The job's steps for one cloud, in order, as GitHub runs them: each step's `if` (the forms this workflow uses), the
+ * secret only where a step's env names it, GITHUB_ENV carried to the steps after, prepare's GITHUB_OUTPUT as its
+ * outputs. The script's steps call main() with fakes; any other step is recorded as run.
+ */
+async function walkJob(cloud: Cloud, env: Env, secrets: Env = {}): Promise<{ ran: string[]; failed: string[]; printed: string[]; ws: ReturnType<typeof workspace>; fakes: Fake[] }> {
+  const ws = workspace()
+  const ran: string[] = []
+  const failed: string[] = []
+  const printed: string[] = []
+  const fakes: Fake[] = []
+  const outputs: Record<string, string> = {}
+  let jobEnv: Env = { ...env, CLOUD: cloud, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv, GITHUB_STEP_SUMMARY: ws.summaryFile, HOME_FOR_TESTS: join(ws.dir, 'home') }
+  const condition = (expression: string): boolean => {
+    const terms = expression.split(' && ').map((t) => t.trim())
+    return terms.every((t) => {
+      if (t === 'always()') return true
+      if (t === 'success()') return failed.length === 0
+      const m = /^(steps\.prepare\.outputs\.(\w+)|matrix\.cloud) == '([^']*)'$/.exec(t)
+      if (!m) throw new Error(`the walk does not know the condition ${t}`)
+      return (m[2] ? outputs[m[2]] ?? '' : cloud) === m[3]
+    })
+  }
+  for (const s of job.steps) {
+    const name = s.name ?? s.uses!
+    if (!condition(s.if ?? 'success()')) continue
+    ran.push(name)
+    const script = /^bun scripts\/ci\/cloud-conformance\.ts (\w+) "\$CLOUD"/.exec(s.run ?? '')
+    if (!script) continue
+    const stepEnv: Env = { ...jobEnv }
+    for (const [k, v] of Object.entries(s.env ?? {})) {
+      const secret = /^\$\{\{ secrets\.(\w+) \}\}$/.exec(v)
+      stepEnv[k] = secret ? secrets[secret[1]!] ?? '' : v
+    }
+    const outputFile = join(ws.dir, `output-${ran.length}`)
+    const f = fake({ ...stepEnv, GITHUB_OUTPUT: outputFile })
+    fakes.push(f)
+    const status = await main([script[1]!, cloud], f.deps)
+    printed.push(...f.printed)
+    if (status !== 0) failed.push(name)
+    if (s.id && existsSync(outputFile)) {
+      for (const line of readFileSync(outputFile, 'utf8').split('\n').filter(Boolean)) outputs[line.slice(0, line.indexOf('='))] = line.slice(line.indexOf('=') + 1)
+    }
+    if (existsSync(ws.githubEnv)) {
+      const exported = Object.fromEntries(readFileSync(ws.githubEnv, 'utf8').split('\n').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
+      jobEnv = { ...jobEnv, ...exported }
+    }
+  }
+  return { ran, failed, printed, ws, fakes }
+}
+
+describe('a cloud with no account (the weekly run)', () => {
+  const shared = { NEXGILE_CONFORMANCE_BUDGET_USD: '300', NEXGILE_CONFORMANCE_ALERT_EMAILS: 'ops@example.invalid' }
+  const text = (cloud: Cloud) =>
+    `No conformance account on ${cloud} yet: none of ${own(cloud)
+      .filter((v) => !v.secret)
+      .map((v) => v.name)
+      .join(', ')} is set, so this job skips ${cloud} (docs/cloud/infrastructure.md, "Conformance runs")`
+
+  test('prepare skips it with one notice, says so in the summary and the report, and names no run', async () => {
+    for (const cloud of CLOUDS) {
+      // The shared budget variables are no cloud's account, and blank values are unset values.
+      const blanks = Object.fromEntries(own(cloud).map((v) => [v.name, ' \t ']))
+      for (const env of [UNSET, { ...UNSET, ...shared }, { ...UNSET, ...blanks }]) {
+        const ws = workspace()
+        const output = join(ws.dir, 'output')
+        const f = fake({ ...env, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv, GITHUB_STEP_SUMMARY: ws.summaryFile, GITHUB_OUTPUT: output })
+        expect(await main(['prepare', cloud], f.deps)).toBe(0)
+        expect(f.printed).toEqual([`::notice title=Conformance variables::${text(cloud)}`])
+        expect(readFileSync(output, 'utf8')).toBe('account=none\n')
+        expect(readFileSync(ws.githubEnv, 'utf8')).toBe('NEXGILE_CONFORMANCE_SKIPPED=no-account\n')
+        const reports = join(ws.dir, 'conformance', 'reports', cloud)
+        expect(JSON.parse(readFileSync(join(reports, 'suites.json'), 'utf8'))).toEqual({ cloud, env: '', at: '2026-12-03T09:00:00.250Z', skipped: 'no-account', results: [] })
+        expect(readFileSync(join(reports, 'suites.md'), 'utf8')).toBe(`### Conformance on ${cloud}\n\n${text(cloud)}.\n`)
+        expect(readFileSync(ws.summaryFile, 'utf8')).toBe(`### Conformance on ${cloud}\n\n${text(cloud)}.\n\n`)
+        // Nothing asked or written for a run: not even Azure's own address.
+        expect({ fetched: f.fetched, ran: f.ran }).toEqual({ fetched: [], ran: [] })
+        expect(existsSync(join(ws.dir, 'conformance', `${cloud}.tfvars.json`))).toBe(false)
+      }
+    }
+  })
+
+  test('the whole job passes with prepare, the login, forgetting the credentials and the reports, and nothing else', async () => {
+    for (const cloud of CLOUDS) {
+      for (const env of [UNSET, { ...UNSET, ...shared }]) {
+        const walk = await walkJob(cloud, env)
+        expect(walk.failed).toEqual([])
+        expect(walk.ran.filter((n) => !/^(actions\/checkout|oven-sh\/setup-bun)@/.test(n))).toEqual([
+          'Check the variables and name the run',
+          "Log in with the job's OIDC token",
+          'Forget the credentials',
+          'Attach the reports',
+        ])
+        // One notice, from prepare; the login, told the cloud was skipped, says it has nothing to log in to.
+        expect(walk.printed).toEqual([`::notice title=Conformance variables::${text(cloud)}`, `No conformance account on ${cloud}: nothing to log in to.`])
+        for (const f of walk.fakes) expect({ fetched: f.fetched, ran: f.ran }).toEqual({ fetched: [], ran: [] })
+        expect(existsSync(join(walk.ws.dir, 'home', '.oci'))).toBe(false)
+        expect(existsSync(join(walk.ws.dir, 'conformance', 'credentials'))).toBe(false)
+        expect(existsSync(join(walk.ws.dir, 'conformance', 'reports', cloud, 'suites.json'))).toBe(true)
+      }
+    }
+  })
+
+  test('an account set up in part fails at prepare, naming each variable it lacks, and the run goes no further', async () => {
+    for (const cloud of CLOUDS) {
+      for (const set of own(cloud).filter((v) => !v.secret)) {
+        for (const base of [UNSET, { ...UNSET, ...shared }]) {
+          const walk = await walkJob(cloud, { ...base, [set.name]: GOOD[set.name] })
+          expect(walk.failed).toEqual(['Check the variables and name the run'])
+          const lacking = [...(base === UNSET ? Object.keys(shared) : []), ...own(cloud).filter((v) => !v.secret && v.name !== set.name).map((v) => v.name)]
+          expect(walk.printed).toEqual(lacking.map((n) => expect.stringMatching(new RegExp(`^::error title=Conformance variables::${n} is not set: `))))
+          expect(walk.printed.join('\n')).not.toContain(GOOD[set.name]!)
+          expect(walk.ran.slice(-2)).toEqual(['Forget the credentials', 'Attach the reports'])
+          expect(walk.ran).not.toContain("Log in with the job's OIDC token")
+          expect(existsSync(join(walk.ws.dir, 'conformance', 'reports'))).toBe(false)
+          expect(existsSync(walk.ws.githubEnv)).toBe(false)
+        }
+      }
+    }
+  })
+
+  test("OCI: the client's secret set without the variables is an account set up in part, and the login fails on it", async () => {
+    const walk = await walkJob('oci', { ...UNSET, ...shared }, { NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET: GOOD.NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET })
+    expect(walk.failed).toEqual(["Log in with the job's OIDC token"])
+    // prepare cannot see the secret, so it skipped the cloud; the login, which gets it, names every variable it lacks.
+    expect(walk.printed[0]).toBe(`::notice title=Conformance variables::${text('oci')}`)
+    expect(walk.printed.slice(1)).toEqual(own('oci').filter((v) => !v.secret).map((v) => expect.stringMatching(new RegExp(`^::error title=Conformance login::${v.name} is not set: `))))
+    expect(walk.printed.join('\n')).not.toContain(GOOD.NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET!)
+    expect(walk.ran).not.toContain('Apply')
+    expect(walk.ran.slice(-2)).toEqual(['Forget the credentials', 'Attach the reports'])
+    for (const f of walk.fakes) expect({ fetched: f.fetched, ran: f.ran }).toEqual({ fetched: [], ran: [] })
+  })
+
+  test('with every variable the run goes on as before: account=set, then the login, apply, suites, destroy and leftovers', async () => {
+    for (const cloud of CLOUDS) {
+      const ws = workspace()
+      const output = join(ws.dir, 'output')
+      const f = fake({ ...GOOD, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv, GITHUB_OUTPUT: output }, { responses: [new Response('203.0.113.7\n')] })
+      expect(await main(['prepare', cloud], f.deps)).toBe(0)
+      expect(readFileSync(output, 'utf8')).toBe('account=set\n')
+      expect(readFileSync(ws.githubEnv, 'utf8')).not.toContain('NEXGILE_CONFORMANCE_SKIPPED')
+      expect(f.printed.join('\n')).not.toContain('::notice')
+    }
+    const names = job.steps.map((s) => s.name ?? s.uses!)
+    const account = "steps.prepare.outputs.account == 'set'"
+    // Every step after prepare runs once it says set, in the order the earlier test checks.
+    expect(job.steps.slice(names.indexOf('Check the variables and name the run') + 1).every((s) => !s.if || s.if.includes(account) || s.if === 'always()')).toBe(true)
+  })
+
+  test('a login after prepare skipped the cloud never writes credentials, even when the job gives it a token', async () => {
+    for (const cloud of CLOUDS) {
+      const ws = workspace()
+      const f = fake({ ...UNSET, NEXGILE_CONFORMANCE_SKIPPED: 'no-account', RUNNER_TEMP: join(ws.dir, cloud), GITHUB_ENV: ws.githubEnv, HOME_FOR_TESTS: join(ws.dir, cloud, 'home') }, { responses: [Response.json({ value: 'github-jwt' })] })
+      expect(await main(['login', cloud], f.deps)).toBe(0)
+      expect(f.printed).toEqual([`No conformance account on ${cloud}: nothing to log in to.`])
+      nothingDone(f, ws, cloud)
+      expect(existsSync(ws.githubEnv)).toBe(false)
+    }
+  })
+})
 
 describe('suites', () => {
   test('the six suites OPS-17 names that wait are listed with what they wait on', () => {
