@@ -1179,7 +1179,16 @@ describe('the release gate (DSK-04 step 2b)', () => {
     const jobs = [linuxJob('Unit tests (ubuntu-latest)'), linuxJob('End-to-end (ubuntu-latest, shard 1/4)'), linuxJob('Performance report', 'skipped'), otherJob('Unit tests (windows-latest)', 'windows-latest'), otherJob('Unit tests (macos-latest)', 'macos-latest')]
     const verdict = judgeRun(tests, SHA, testsRun, jobs)
     expect(verdict.problem).toBeUndefined()
-    expect(verdict.note).toBe('3 Linux jobs passed; Windows and macOS jobs not read (not required yet, docs/ci.md)')
+    // The Windows and macOS jobs that did not pass do not stop the release, but are named, never reported as passed
+    expect(verdict.warning).toBe('Tests run #12 (https://github.com/o/r/actions/runs/9) has Windows or macOS jobs that did not pass: Unit tests (windows-latest) (failure), Unit tests (macos-latest) (failure). They do not stop a release until they are required checks (docs/ci.md "Required checks")')
+    expect(verdict.note).toBe('3 Linux jobs passed; 2 of 2 Windows and macOS jobs did not pass (Unit tests (windows-latest) (failure), Unit tests (macos-latest) (failure)), which is allowed while they are not required (docs/ci.md)')
+    const running = judgeRun(tests, SHA, testsRun, [linuxJob('Unit tests (ubuntu-latest)'), { name: 'Unit tests (macos-latest)', status: 'in_progress', conclusion: null, labels: ['macos-latest'] }])
+    expect(running.problem).toBeUndefined()
+    expect(running.warning).toContain('did not pass: Unit tests (macos-latest) (in_progress)')
+    const allGreen = judgeRun(tests, SHA, testsRun, [linuxJob('Unit tests (ubuntu-latest)'), otherJob('Unit tests (windows-latest)', 'windows-latest', 'success'), otherJob('Unit tests (macos-latest)', 'macos-latest', 'skipped')])
+    expect(allGreen.warning).toBeUndefined()
+    expect(allGreen.note).toBe('1 Linux jobs passed; Windows and macOS jobs are not required yet (docs/ci.md), and their 2 passed')
+    expect(judgeRun(tests, SHA, testsRun, [linuxJob('Unit tests (ubuntu-latest)')]).note).toBe('1 Linux jobs passed; Windows and macOS jobs are not required yet (docs/ci.md)')
 
     const failed = judgeRun(tests, SHA, testsRun, [...jobs, linuxJob('End-to-end (ubuntu-latest, shard 2/4)', 'failure')])
     expect(failed.problem).toBe('Tests run #12 (https://github.com/o/r/actions/runs/9) has failed Linux jobs: End-to-end (ubuntu-latest, shard 2/4) (failure)')
@@ -1223,8 +1232,14 @@ describe('the release gate (DSK-04 step 2b)', () => {
     expect(result.problems).toEqual([])
     expect(gate.paths).toEqual([`repos/o/r/actions/runs?head_sha=${SHA}&per_page=100`, 'repos/o/r/actions/runs/12/jobs?per_page=100&filter=latest'])
     expect(result.summary).toContain(`Commit \`${SHA.slice(0, 12)}\` is on origin/main.`)
-    expect(result.summary).toContain('| Tests | [#3](https://github.com/o/r/actions/runs/12) | ✅ 1 Linux jobs passed; Windows and macOS jobs not read')
+    expect(result.summary).toContain('| Tests | [#3](https://github.com/o/r/actions/runs/12) | ⚠️ 1 Linux jobs passed; 1 of 1 Windows and macOS jobs did not pass (Unit tests (macos-latest) (failure))')
     expect(result.summary).toContain('The commit may be released.')
+    expect(result.warnings).toEqual(['Tests run #3 (https://github.com/o/r/actions/runs/12) has Windows or macOS jobs that did not pass: Unit tests (macos-latest) (failure). They do not stop a release until they are required checks (docs/ci.md "Required checks")'])
+    expect(result.summary).toContain('**Not required yet, but did not pass:** Tests run #3')
+    const green = runGate(SHA, 'o/r', io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)'), otherJob('Unit tests (macos-latest)', 'macos-latest', 'success')]))
+    expect(green.warnings).toEqual([])
+    expect(green.summary).toContain('| Tests | [#3](https://github.com/o/r/actions/runs/12) | ✅ 1 Linux jobs passed; Windows and macOS jobs are not required yet (docs/ci.md), and their 1 passed |')
+    expect(green.summary).not.toContain('Not required yet, but did not pass')
   })
 
   it('stops a commit whose Tests failed, naming the run, and one on no release branch, naming the commit', () => {
@@ -1244,7 +1259,16 @@ describe('the release gate (DSK-04 step 2b)', () => {
     expect(gateMain(['--sha', SHA, '--repo', 'o/r', '--summary', summary], io([greenRuns[0]!], []), line => out.push(line))).toBe(1)
     expect(out).toEqual([expect.stringMatching(/^::error title=Release gate::No Tests run of /)])
     expect(readFileSync(summary, 'utf-8')).toContain('### Release gate')
-    expect(gateMain(['--sha', SHA, '--repo', 'o/r'], io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)')]), () => {})).toBe(0)
+    const passed: string[] = []
+    expect(gateMain(['--sha', SHA, '--repo', 'o/r'], io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)')]), line => passed.push(line))).toBe(0)
+    expect(passed).toEqual([`Release gate: ${SHA.slice(0, 12)} is on main or a release/* branch, its newest Validate run passed and so did the Linux jobs of its newest Tests run`])
+    // A Windows or macOS failure passes the gate with a ::warning naming it, and the pass line points at it
+    const warned: string[] = []
+    expect(gateMain(['--sha', SHA, '--repo', 'o/r'], io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)'), otherJob('Unit tests (macos-latest)', 'macos-latest')]), line => warned.push(line))).toBe(0)
+    expect(warned).toEqual([
+      expect.stringMatching(/^::warning title=Release gate::Tests run #3 \(https:\/\/github\.com\/o\/r\/actions\/runs\/12\) has Windows or macOS jobs that did not pass: Unit tests \(macos-latest\) \(failure\)\./),
+      `Release gate: ${SHA.slice(0, 12)} is on main or a release/* branch, its newest Validate run passed and so did the Linux jobs of its newest Tests run (its Windows or macOS jobs did not all pass: see the warning above)`,
+    ])
     expect(gateMain(['--sha', 'HEAD', '--repo', 'o/r'], io([], []), () => {})).toBe(2)
     expect(gateMain(['--sha', SHA, '--repo', 'o/r; rm -rf /'], io([], []), () => {})).toBe(2)
   })

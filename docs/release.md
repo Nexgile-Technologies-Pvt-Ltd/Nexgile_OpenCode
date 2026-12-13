@@ -33,7 +33,9 @@ The version follows [Versions](#versions). The **Release** workflow
    Validate run must have passed, and so must the Linux jobs of its newest Tests run
    (the Windows and macOS jobs are not required yet, see `docs/ci.md` "Required
    checks"; the job summary says so). It names the run or the commit that stopped
-   it;
+   it. A Windows or macOS job of that Tests run that did not pass does not stop
+   the release, but the log has a warning that names it and the summary lists it,
+   so read it before you let the release go on;
 3. builds on native runners, one per platform and architecture (issue #88):
    macOS arm64 (`macos-15`) and x64 (`macos-15-intel`), Windows x64
    (`windows-latest`) and arm64 (`windows-11-arm`), Linux x64 (`ubuntu-latest`)

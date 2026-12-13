@@ -77,6 +77,8 @@ export interface RunVerdict {
   workflow: string
   run?: WorkflowRun
   problem?: string
+  /** Windows or macOS jobs of Tests that did not pass: they do not stop a release while they are not required. */
+  warning?: string
   /** One line for the job summary. */
   note: string
 }
@@ -119,7 +121,21 @@ export function judgeRun(workflow: GateWorkflow, sha: string, run: WorkflowRun |
       note: `${failed.length} of ${linux.length} Linux jobs failed`,
     }
   }
-  return { workflow: workflow.name, run, note: `${linux.length} Linux jobs passed; Windows and macOS jobs not read (not required yet, docs/ci.md)` }
+  // Windows and macOS jobs do not stop a release yet, but the log and the summary name the ones that did not pass, so
+  // the person who tagged the commit does not read "passed" for a run that failed there
+  const others = (jobs ?? []).filter(job => !isLinuxJob(job))
+  const notPassed = others.filter(job => job.status !== 'completed' || !PASSED.has(job.conclusion ?? ''))
+  const passedLine = `${linux.length} Linux jobs passed`
+  if (notPassed.length === 0) {
+    return { workflow: workflow.name, run, note: `${passedLine}; Windows and macOS jobs are not required yet (docs/ci.md)${others.length ? `, and their ${others.length} passed` : ''}` }
+  }
+  const named = notPassed.map(job => `${job.name} (${job.status === 'completed' ? job.conclusion ?? 'no conclusion' : job.status})`).join(', ')
+  return {
+    workflow: workflow.name,
+    run,
+    warning: `${runLabel(workflow, run)} has Windows or macOS jobs that did not pass: ${named}. They do not stop a release until they are required checks (docs/ci.md "Required checks")`,
+    note: `${passedLine}; ${notPassed.length} of ${others.length} Windows and macOS jobs did not pass (${named}), which is allowed while they are not required (docs/ci.md)`,
+  }
 }
 
 /** The remote branches a release may come from: `origin/main` and `origin/release/*`. */
@@ -142,12 +158,15 @@ export interface GateIo {
 
 export interface GateResult {
   problems: string[]
+  /** What does not stop the release but should be read: Windows or macOS jobs of Tests that did not pass. */
+  warnings: string[]
   /** Markdown for the job summary. */
   summary: string
 }
 
 export function runGate(sha: string, repo: string, io: GateIo): GateResult {
   const problems: string[] = []
+  const warnings: string[] = []
   const rows: string[] = []
 
   let branches: string[] = []
@@ -181,7 +200,8 @@ export function runGate(sha: string, repo: string, io: GateIo): GateResult {
     }
     const verdict = judgeRun(workflow, sha, run, jobs)
     if (verdict.problem) problems.push(verdict.problem)
-    rows.push(`| ${workflow.name} | ${run ? `[${run.run_number ? `#${run.run_number}` : run.id}](${run.html_url})` : '–'} | ${verdict.problem ? '❌' : '✅'} ${verdict.note} |`)
+    if (verdict.warning) warnings.push(verdict.warning)
+    rows.push(`| ${workflow.name} | ${run ? `[${run.run_number ? `#${run.run_number}` : run.id}](${run.html_url})` : '–'} | ${verdict.problem ? '❌' : verdict.warning ? '⚠️' : '✅'} ${verdict.note} |`)
   }
 
   const allowed = releaseBranches(branches)
@@ -195,9 +215,10 @@ export function runGate(sha: string, repo: string, io: GateIo): GateResult {
     ...rows,
     '',
     problems.length ? `**Stopped:** ${problems.length} problem${problems.length === 1 ? '' : 's'} (in the log).` : 'The commit may be released.',
+    ...(warnings.length ? ['', `**Not required yet, but did not pass:** ${warnings.join('; ')}.`] : []),
     '',
   ].join('\n')
-  return { problems, summary }
+  return { problems, warnings, summary }
 }
 
 export function ghIo(): GateIo {
@@ -227,11 +248,14 @@ export function main(argv: string[], io: GateIo = ghIo(), out: (line: string) =>
     console.error('usage: bun scripts/release/gate.ts --sha <40-hex commit> --repo <owner/name> [--summary <file>]')
     return 2
   }
-  const { problems, summary } = runGate(sha, repo, io)
+  const { problems, warnings, summary } = runGate(sha, repo, io)
   const summaryFile = optionValue(argv, '--summary')
   if (summaryFile) appendFileSync(summaryFile, summary)
   for (const problem of problems) out(`::error title=Release gate::${problem}`)
-  if (problems.length === 0) out(`Release gate: ${sha.slice(0, 12)} is on a release branch and its Validate and Tests runs passed`)
+  for (const warning of warnings) out(`::warning title=Release gate::${warning}`)
+  if (problems.length === 0) {
+    out(`Release gate: ${sha.slice(0, 12)} is on main or a release/* branch, its newest Validate run passed and so did the Linux jobs of its newest Tests run${warnings.length ? ' (its Windows or macOS jobs did not all pass: see the warning above)' : ''}`)
+  }
   return problems.length ? 1 : 0
 }
 
