@@ -23,19 +23,21 @@
  * - Names and descriptions that are HTML show as text and open no dialog.
  * - The empty states, keyboard use (focus order, the New spec dialog's focus), axe on every page and no horizontal
  *   scroll at 360 px.
- * - `@slow`: a project of 500 specs is ready (`data-ready`) under 1 s after the navigation in Chromium. It needs the
- *   stack's `SPECS_MAX_DOCUMENTS_PER_PROJECT` of 1500 (`infra/.env.example`; SPC-01's default of 1000 documents holds
- *   333 specs of three documents) and skips, saying so, on a stack without it.
+ * - `@slow`: a project of 500 specs shows all 500 (`data-ready`) after the navigation, its times logged in every
+ *   browser; `@perf`: in Chromium on the built app, within 1 s. Both need the stack's `SPECS_MAX_DOCUMENTS_PER_PROJECT`
+ *   of 1500 (`infra/.env.example`; SPC-01's default of 1000 documents holds 333 specs of three documents) and skip,
+ *   saying so, on a stack without it.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 import type { NotificationItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { atProvider, pressOnProvider, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
+import { onDevelopmentServer } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const hex = () => randomBytes(3).toString('hex')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -795,8 +797,11 @@ test('every Specs page passes axe at 1280 and 360 px and has no horizontal scrol
   }
 })
 
-test('a project of 500 specs: its home is ready under 1 s after the navigation (Chromium) @slow', async ({ page, browser, browserName, specsTeam }) => {
-  test.setTimeout(600_000)
+/**
+ * SPC-16's 500 specs: a project of 500 specs, opened from the Specs home; resolves with the time from the click on the
+ * project to `data-ready` on its list, and of a full load of the project's address.
+ */
+async function fiveHundredSpecs({ page, browser, browserName, specsTeam }: { page: Page; browser: Browser; browserName: string; specsTeam: SpecsTeamBuilder }): Promise<{ ms: number; loadMs: number }> {
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Five hundred specs', key: 'FH' })
   const client = clientOf(team)
@@ -854,5 +859,21 @@ test('a project of 500 specs: its home is ready under 1 s after the navigation (
   const loadMs = Math.round(await page.evaluate(() => (window as unknown as { __loadReadyAt: number }).__loadReadyAt))
   console.log(`[spc-16] ${browserName}: 500 specs ready ${ms} ms after the click on the project (full load of the address: ${loadMs} ms)`)
   test.info().annotations.push({ type: 'measure', description: `${browserName}: ${ms} ms from the click, ${loadMs} ms for a full load` })
-  if (browserName === 'chromium') expect(ms, 'from the navigation to data-ready with 500 specs').toBeLessThan(1_000)
+  return { ms, loadMs }
+}
+
+test('a project of 500 specs: its home shows all 500 after the navigation (times logged; the 1 s budget is checked on the built app) @slow', async ({ page, browser, browserName, specsTeam }) => {
+  test.setTimeout(600_000)
+  await fiveHundredSpecs({ page, browser, browserName, specsTeam })
+})
+
+// The budget is the built app's, in Chromium, one test at a time: CI runs @perf against `cloud:dev --web=dist` with one
+// worker. In the stack jobs, on the Vite development server and beside the other worker's test, the same click took
+// 1,917 and 1,889 ms (its retry) in Cloud CI on ef15b71d1, and 530 ms on 1182d4dc7.
+test('@perf a project of 500 specs: its home is ready under 1 s after the navigation (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
+  test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
+  test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.setTimeout(600_000)
+  const { ms } = await fiveHundredSpecs({ page, browser, browserName, specsTeam })
+  expect(ms, 'from the navigation to data-ready with 500 specs').toBeLessThan(1_000)
 })

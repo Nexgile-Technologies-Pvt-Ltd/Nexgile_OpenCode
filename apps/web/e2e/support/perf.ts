@@ -2,9 +2,10 @@
  * WEB-12 step 11: runtime measurements for `performance.e2e.ts`, ported from the desktop's
  * (`apps/electron/e2e/performance.e2e.ts`) and read against `apps/web/quality/budgets.json`'s `runtime`.
  */
-import { expect, type Locator } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { stack } from './stack.ts'
 
 const BUDGETS_FILE = fileURLToPath(new URL('../../quality/budgets.json', import.meta.url))
 
@@ -16,6 +17,14 @@ export interface RuntimeBudgets {
 
 export function runtimeBudgets(): RuntimeBudgets {
   return (JSON.parse(readFileSync(BUDGETS_FILE, 'utf8')) as { runtime: RuntimeBudgets }).runtime
+}
+
+/**
+ * A `@perf` budget is the built app's (the production bundle people get, `cloud:dev --web=dist`): true when the stack
+ * serves the Vite development server instead (its client script in the page), whose unbundled modules it is not for.
+ */
+export async function onDevelopmentServer(page: Page): Promise<boolean> {
+  return (await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
 }
 
 /** The `p`th percentile (0 to 1) of `samples`, rounded to a whole millisecond. */

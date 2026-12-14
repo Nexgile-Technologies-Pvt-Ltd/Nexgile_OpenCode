@@ -837,8 +837,8 @@ it reuses it. Its global setup waits for platform-api's `/healthz`, the seeds an
 and deletes it at its end; the run fails if one is left. The stack's
 `PLATFORM_RATE_LIMIT_FACTOR=100` (`infra/.env.example`) keeps the suite's many sign-ins and
 organisations under the rate limits; platform-api refuses any other value than 1 outside
-development and test. Its `SPECS_MAX_DOCUMENTS_PER_PROJECT=1500` makes room for the `@slow` Specs test's
-project of 500 specs (SPC-16); on a stack started without it that test skips and says why. The suite's addresses come from `NEXGILE_E2E_WEB_URL`, `NEXGILE_E2E_API_URL`,
+development and test. Its `SPECS_MAX_DOCUMENTS_PER_PROJECT=1500` makes room for the Specs tests'
+project of 500 specs (SPC-16, `@slow` and `@perf`); on a stack started without it those tests skip and say why. The suite's addresses come from `NEXGILE_E2E_WEB_URL`, `NEXGILE_E2E_API_URL`,
 `NEXGILE_E2E_FAKE_LLM_URL` and the other `NEXGILE_E2E_*_URL` variables (`apps/web/e2e/support/stack.ts`),
 with this stack's ports as defaults; the web address must be on `localhost`, the host of
 `PLATFORM_PUBLIC_URL`, or the session cookie is not sent.
