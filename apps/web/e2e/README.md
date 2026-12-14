@@ -215,8 +215,8 @@ needs these repository Actions secrets, set by the repository owner:
 | `NEXGILE_E2E_GITHUB_REPO` | `owner/name` of a throwaway repository in a test organisation, with the App installed |
 | `NEXGILE_E2E_MODEL_PROVIDER`, `NEXGILE_E2E_MODEL_API_KEY` | A low-cost model for the journeys that run a real task |
 
-The run fails at its first step, naming each missing secret. Its cost is recorded here after its
-first week.
+Until every one is set (#580), the run's `secrets` job names the missing ones in a notice and the run waits: the
+`nightly` job is skipped and the run is not red for an owner item. Its cost is recorded here after its first week.
 
 The golden journey's `@nightly` tests on the fake GitHub (`golden-journey.nightly.e2e.ts`, WEB-05) skip in that job
 and run on the local stack with runner containers and a real model key, which the shell gives and nothing writes down:
