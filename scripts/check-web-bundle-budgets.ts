@@ -7,8 +7,9 @@
  *
  * It reads `apps/web/dist/bundle-report.json`, which the web build writes (WEB-01, `apps/web/build/guards.ts`):
  * - the shell: `index.html`'s entry chunk and its static imports, without FND-08's locale chunk, and their CSS;
- * - the locale chunks, on their own line;
- * - the workspace page: the shell plus the shared app's lazy chunk group (`@/AppRoot`).
+ * - the locale chunk the shell loads at start, on its own line (WEB-12 splits the strings: `apps/web/build/locale-split.ts`);
+ * - the workspace page: the shell plus the shared app's lazy chunk group (`@/AppRoot`) and the app's locale chunk,
+ *   which the page loads before it mounts the app.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,6 +31,8 @@ export interface WebBundleReport {
   shell: { js: Sizes; css: Sizes }
   app: { js: Sizes; css: Sizes }
   locales: Sizes
+  /** The shared app's strings (WEB-12); absent in a report from before the split. */
+  appLocales?: Sizes
 }
 
 const kb = (bytes: number) => Math.round(bytes / 1024)
@@ -38,11 +41,14 @@ const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
 /** Measures `report` against `budgets`. */
 export function checkWebBundleBudgets(report: WebBundleReport, budgets: WebBundleBudgets): BudgetCheck[] {
   const { shell, app, locales } = report
+  const appLocales = report.appLocales ?? { files: [], bytes: 0, gzipBytes: 0 }
+  const localeParts = appLocales.files.length === 0 ? '' : appLocales.files.length === 1 ? ' + its locale chunk' : ` + its ${appLocales.files.length} locale chunks`
+  const appParts = `${files(app.js.files.length)} of the app${localeParts}`
   return [
     { id: 'shellInitialJsGzipKb', name: `Shell initial JS, gzip (${files(shell.js.files.length)})`, actual: kb(shell.js.gzipBytes), budget: budgets.shellInitialJsGzipKb, unit: 'KB' },
     { id: 'localeChunkGzipKb', name: `Locale chunk, gzip (${files(locales.files.length)})`, actual: kb(locales.gzipBytes), budget: budgets.localeChunkGzipKb, unit: 'KB' },
     { id: 'shellInitialCssKb', name: `Shell initial CSS (${files(shell.css.files.length)})`, actual: kb(shell.css.bytes), budget: budgets.shellInitialCssKb, unit: 'KB' },
-    { id: 'workspaceInitialJsGzipKb', name: `Workspace page initial JS, gzip (shell + ${files(app.js.files.length)} of the app)`, actual: kb(shell.js.gzipBytes + app.js.gzipBytes), budget: budgets.workspaceInitialJsGzipKb, unit: 'KB' },
+    { id: 'workspaceInitialJsGzipKb', name: `Workspace page initial JS, gzip (shell + ${appParts})`, actual: kb(shell.js.gzipBytes + app.js.gzipBytes + appLocales.gzipBytes), budget: budgets.workspaceInitialJsGzipKb, unit: 'KB' },
   ].map(c => ({ ...c, ok: c.actual <= c.budget }))
 }
 

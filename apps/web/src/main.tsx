@@ -11,6 +11,7 @@ import { setupI18n } from '@nexgile/shared/i18n'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { crashBeforeSend } from '@/host/crash-filter'
+import { appStringsOptions } from './app-strings'
 import { installHtmlLang } from './html-lang'
 import { missingFeatures } from './browser-support/check'
 import { browserBreadcrumb, continuedAnyway, showsUnsupportedPage } from './browser-support/gate'
@@ -23,8 +24,8 @@ import { installViewportRoot } from './viewport'
 import '@nexgile/ui/styles/fonts.css'
 import './index.css'
 
-// Before any rendering, as the desktop entry does
-const i18n = setupI18n([LanguageDetector, initReactI18next])
+// Before any rendering, as the desktop entry does. The build loads the shared app's strings later (app-strings.ts)
+const i18n = setupI18n([LanguageDetector, initReactI18next], appStringsOptions(() => i18n, message => webLogger.error(message)))
 // WEB-12: `<html lang>` follows the app's language from here on
 installHtmlLang(i18n)
 // WEB-12: right after i18n, so the unsupported page has its words

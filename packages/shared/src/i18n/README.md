@@ -82,6 +82,8 @@ export default defineConfig({
 
 The build then emits `assets/locale-en-<hash>.js` (about 580 KB, 142 KB gzipped on main at cc05c931), loaded in parallel with the app's script. Its hash changes only when `en.json` changes, so a code change does not make browsers download the locale again, and the locale does not count against the app script's size budget.
 
+**The web build splits the file (WEB-12).** `apps/web/build/locale-split.ts` keeps in `locale-en-<hash>.js` only the keys the web shell's code names (about 82 KB gzipped on 13 Dec 2026, within the shell's 160 KB budget) and puts the rest, the shared app's, in `locale-en-app-<hash>.js`, which the workspace page loads before it mounts the app (`apps/web/src/app-strings.ts`). A chunk's hash then changes when its strings change, or when the shell's code starts or stops naming a key. `en.json` stays the one file, so the lints below are unchanged; the desktop renderer and the development server load it whole.
+
 **Cache headers (OPS-02):** serve hashed assets (`/assets/*-<hash>.js`, `.css`, fonts) with `Cache-Control: public, max-age=31536000, immutable`, and `index.html` with `Cache-Control: no-cache`, so a deploy is picked up at once while unchanged chunks stay cached.
 
 ## Language detection

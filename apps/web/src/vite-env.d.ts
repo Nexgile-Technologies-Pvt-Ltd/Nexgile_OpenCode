@@ -36,3 +36,9 @@ declare module 'virtual:nexgile-legal-documents' {
   const legal: import('./legal/documents').LegalModule
   export default legal
 }
+
+/** The strings the build keeps out of the shell's locale chunk (build/locale-split.ts); empty in the development server. */
+declare module 'virtual:nexgile-locale-en-app' {
+  const messages: Record<string, string>
+  export default messages
+}

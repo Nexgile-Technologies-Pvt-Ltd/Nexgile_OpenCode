@@ -39,6 +39,15 @@ describe('checkWebBundleBudgets', () => {
     expect(bigLocale.find(c => c.id === 'workspaceInitialJsGzipKb')!.actual).toBe(2640)
   })
 
+  it('the app\'s locale chunk (WEB-12\'s split) counts with the workspace page, not on the locale line', () => {
+    const checks = checkWebBundleBudgets(report({ locales: sizes(1, 300 * KB, 80 * KB), appLocales: sizes(1, 500 * KB, 140 * KB) }), BUDGETS)
+    expect(checks.find(c => c.id === 'localeChunkGzipKb')!.actual).toBe(80)
+    const workspace = checks.find(c => c.id === 'workspaceInitialJsGzipKb')!
+    expect(workspace.actual).toBe(240 + 2400 + 140)
+    expect(workspace.ok).toBe(true)
+    expect(workspace.name).toBe('Workspace page initial JS, gzip (shell + 12 files of the app + its locale chunk)')
+  })
+
   it('a budget exceeded by a single KB fails its line only', () => {
     const checks = checkWebBundleBudgets(report({ shell: { js: sizes(4, 900 * KB, 251 * KB), css: sizes(1, 120 * KB, 20 * KB) } }), BUDGETS)
     expect(checks.filter(c => !c.ok).map(c => c.id)).toEqual(['shellInitialJsGzipKb'])
@@ -58,8 +67,8 @@ describe('checkWebBundleBudgets', () => {
 describe('apps/web/quality/budgets.json', () => {
   const file = JSON.parse(readFileSync(join(import.meta.dir, '../../apps/web/quality/budgets.json'), 'utf-8'))
 
-  it('holds the issue\'s budgets (the locale chunk raised to 230 KB, docs/quality.md), and no accessibility targets', () => {
-    expect(file.bundle).toEqual({ ...BUDGETS, localeChunkGzipKb: 230 })
+  it('holds the issue\'s budgets (the locale chunk at start 160 KB, with the strings split: docs/quality.md), and no accessibility targets', () => {
+    expect(file.bundle).toEqual(BUDGETS)
     expect(file.runtime).toEqual({ signInReadyMs: 3000, workspaceComposerReadyMs: 10000, keystrokeToPaintMs: 50 })
     expect(file.accessibility).toBeUndefined()
   })
