@@ -34,11 +34,12 @@
  * - Each page has no serious or critical axe issue and no horizontal page scroll at 360 px.
  */
 import { cpus } from 'node:os'
-import type { Locator, Page, Request } from '@playwright/test'
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import type { WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
+import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED } from '../support/load.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test as specsTest, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -48,58 +49,72 @@ import { seedLarge } from './support/work-items.ts'
 /**
  * Runner containers come and go on this machine while these pages load: another worker's test starts or deletes an
  * agent workspace, and Docker adding or removing its network makes Chromium fail the requests in flight
- * (net::ERR_NETWORK_CHANGED, as support/workspace.ts says; the harness allows that note). A page that saw it may also
- * have had a lazily loaded module cut short ("Failed to fetch dynamically imported module"), which this file allows on
- * that page only, and each test's own checks still decide whether the page works (in CI the roadmap test logged two
- * for `specs/routes.tsx`, and every check passed).
+ * (net::ERR_NETWORK_CHANGED, support/load.ts). A load cut short leaves the app unstarted, or throws "Failed to fetch
+ * dynamically imported module" (`CUT_IMPORT`) into the shell's error boundary. So every load a test makes waits for
+ * the page to show and loads it again when a network change cut it short (`open`, `reopen`: support/load.ts), and the
+ * console guards of a browser context let `CUT_IMPORT` through once a request of that context failed that way.
+ *
+ * Each context is watched from its creation (`watching`), so the first load of a team member's page, their sign-in
+ * inside `specsTeam` before the test has the page, counts too: in CI (2026-12-11 to 13) the board, "My work", saved
+ * views and AC13 tests failed at their end on a member's page whose sign-in had been cut short, every check passed.
  */
-function allowNetworkChanges(page: Page, guard: ConsoleGuard): void {
-  let seen = false
-  page.on('requestfailed', (request) => {
-    if (seen || request.failure()?.errorText !== 'net::ERR_NETWORK_CHANGED') return
-    seen = true
-    guard.allow(/^TypeError: Failed to fetch dynamically imported module: /)
+const cuts = new WeakMap<BrowserContext, { cut: boolean; guards: ConsoleGuard[] }>()
+
+function watchCuts(context: BrowserContext): void {
+  if (cuts.has(context)) return
+  const state = { cut: false, guards: [] as ConsoleGuard[] }
+  cuts.set(context, state)
+  context.on('requestfailed', (request) => {
+    if (state.cut || request.failure()?.errorText !== NETWORK_CHANGED) return
+    state.cut = true
+    for (const guard of state.guards) guard.allow(CUT_IMPORT)
+  })
+}
+
+/** `guard` lets a cut module through once a request of `context` failed with net::ERR_NETWORK_CHANGED (or already did). */
+function allowCuts(context: BrowserContext, guard: ConsoleGuard): void {
+  watchCuts(context)
+  const state = cuts.get(context)!
+  state.guards.push(guard)
+  if (state.cut) guard.allow(CUT_IMPORT)
+}
+
+/** `browser`, with each context it creates watched from the start (`watchCuts`). */
+function watching(browser: Browser): Browser {
+  return new Proxy(browser, {
+    get(target, key) {
+      if (key === 'newContext') {
+        return async (...args: Parameters<Browser['newContext']>) => {
+          const context = await target.newContext(...args)
+          watchCuts(context)
+          return context
+        }
+      }
+      const value: unknown = Reflect.get(target, key, target)
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value
+    },
   })
 }
 
 const test = specsTest.extend({
   specsTeam: async ({ specsTeam, page, consoleGuard }, use) => {
-    allowNetworkChanges(page, consoleGuard)
+    allowCuts(page.context(), consoleGuard)
     await use(async (browser, members) => {
-      const team = await specsTeam(browser, members)
-      for (const person of Object.values(team.people)) allowNetworkChanges(person.page, person.consoleGuard)
+      const team = await specsTeam(watching(browser), members)
+      for (const person of Object.values(team.people)) allowCuts(person.context, person.consoleGuard)
       return team
     })
   },
 })
 
-/**
- * `page.goto`, then waits for `ready`. When it does not show and a load failed with net::ERR_NETWORK_CHANGED (another
- * worker's workspace changed this machine's networks while the app loaded its modules, and the app did not start: the
- * board in CI), the page is loaded again, at most twice.
- */
+/** `page.goto(url)`, then waits for `ready`; loaded again when a network change cut it short (support/load.ts). */
 async function open(page: Page, url: string, ready: Locator): Promise<void> {
-  const changed: string[] = []
-  const onFailed = (request: Request) => {
-    if (request.failure()?.errorText === 'net::ERR_NETWORK_CHANGED') changed.push(request.url())
-  }
-  page.on('requestfailed', onFailed)
-  try {
-    await page.goto(url)
-    for (let attempt = 1; ; attempt++) {
-      try {
-        await expect(ready).toBeVisible()
-        return
-      } catch (err) {
-        if (changed.length === 0 || attempt > 2) throw err
-        console.log(`[specs-views] ${changed.length} loads failed with net::ERR_NETWORK_CHANGED (the first ${changed[0]}): ${url} again`)
-        changed.length = 0
-        await page.reload()
-      }
-    }
-  } finally {
-    page.off('requestfailed', onFailed)
-  }
+  await loadUntilShown(page, () => page.goto(url), ready)
+}
+
+/** `page.reload()`, then waits for `ready`, the same way. */
+async function reopen(page: Page, ready: Locator): Promise<void> {
+  await loadUntilShown(page, () => page.reload(), ready)
 }
 
 const EDITOR = 'editor@acme.test'
@@ -210,8 +225,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   const timed = await alone(async () => {
     const times: number[] = []
     for (let i = 0; i < 3; i++) {
-      await page.goto(specsPaths.project(team.orgSlug, 'LOAD'))
-      await expect(page.locator('[data-project-tab="items"]')).toBeVisible()
+      await open(page, specsPaths.project(team.orgSlug, 'LOAD'), page.locator('[data-project-tab="items"]'))
       times.push(
         await page.evaluate(
           () =>
@@ -257,10 +271,11 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   const context = await browser.newContext()
   const other = await context.newPage()
   const guard = new ConsoleGuard().attach(other)
-  allowNetworkChanges(other, guard)
+  allowCuts(context, guard)
   try {
-    await signInAs(other, team.owner.email, link)
-    await expect(other.locator('[data-group-row]').first()).toBeVisible()
+    // signed in first, then the address, loaded again if a network change cut it short (CI: the shell's error page)
+    await signInAs(other, team.owner.email, '/account')
+    await open(other, link, other.locator('[data-group-row]').first())
     expect(await scrollAll(other)).toEqual(grouped)
     await expect(other.locator('[data-filter="status"] [data-filter-value="ready"]')).toBeChecked()
   } finally {
@@ -307,7 +322,7 @@ test('AC3, AC14: a personal view stays its owner\'s; a shared one is listed with
   await page.locator('[data-view-shared]').check()
   await page.locator('[data-view-save-submit]').click()
   await expect(page).toHaveURL(/[?&]view=/)
-  await editor.reload()
+  await reopen(editor, rows(editor).first())
   const option = editor.locator('[data-view-select] option', { hasText: 'Team in progress' })
   await expect(option).toHaveCount(1)
   await editor.locator('[data-view-select]').selectOption({ value: (await option.getAttribute('value'))! })
@@ -620,8 +635,7 @@ test('AC5, AC6, AC7, AC9 on the board: Ready to In review for everyone within 2 
   expect(await ours()).toEqual(['BD-6', 'BD-8', 'BD-7'])
   await reread
   await expect.poll(ours).toEqual(['BD-6', 'BD-8', 'BD-7'])
-  await page.reload()
-  await expect(card(page, 'BD-8')).toBeVisible()
+  await reopen(page, card(page, 'BD-8'))
   expect(await ours()).toEqual(['BD-6', 'BD-8', 'BD-7'])
   // the board reads the reason too: it stays on the card after a reload
   await expect(card(page, 'BD-2').locator('[data-card-blocked-reason]')).toContainText('Waiting for the schema review')
@@ -683,12 +697,16 @@ test('AC13, AC14 on the board: a 503 puts the card back with Try again; two peop
     await p.locator('[data-column-toggle="done"]').click()
     await expect(column(p, 'done')).toBeVisible()
   }
+  // the editor's board has BF-2's move (its live update) first: a card's place is read just before the pointer goes
+  // down, and BF-2 leaving Ready then moves BF-3 up from under it (Firefox and WebKit in CI: the editor's drag never
+  // started, and no move was sent)
+  await expect(column(editor, 'in_progress').locator('[data-board-card="BF-2"]')).toBeVisible()
   await expect(column(editor, 'ready').locator('[data-board-card="BF-3"]')).toBeVisible()
   consoleGuard.allow(/status of 409/)
   team.people[EDITOR]!.consoleGuard.allow(/status of 409/)
   const answers = Promise.all([page.waitForResponse(isMove('BF-3'), { timeout: 15_000 }), editor.waitForResponse(isMove('BF-3'), { timeout: 15_000 })])
-  // both hold the card over their column, then let go at the same moment, before either sees the other's move: one
-  // dropped later finds the card already moved by the live update, and its drag ends without a move (seen in Firefox)
+  // both hold the card over their column, then let go at the same moment; a drop that comes after the other's move
+  // reached its board is refused all the same, as it is sent with the version seen at the pickup (the step below)
   await Promise.all([pickUp(page, card(page, 'BF-3'), column(page, 'in_review')), pickUp(editor, card(editor, 'BF-3'), column(editor, 'done'))])
   await Promise.all([page.mouse.up(), editor.mouse.up()])
   const statuses = (await answers).map((r) => r.status()).sort()
@@ -701,6 +719,23 @@ test('AC13, AC14 on the board: a 503 puts the card back with Try again; two peop
   const loser = stored === 'in_review' ? editor : page
   await expect(loser.locator('[data-views-failure="conflict"]')).toContainText('BF-3')
   for (const p of [page, editor]) await expect(column(p, stored).locator('[data-board-card="BF-3"]')).toBeVisible({ timeout: 2_000 })
+
+  // AC14 one after the other: the editor holds BF-1 over Done while the owner's move of it to In review reaches the
+  // editor's board. The drop is sent with the version seen at the pickup and refused, and BF-1 stays where the owner
+  // put it, with the message (before, it was sent with the version the live update brought, and overwrote the move)
+  await expect(column(editor, 'ready').locator('[data-board-card="BF-1"]')).toBeVisible()
+  await pickUp(editor, card(editor, 'BF-1'), column(editor, 'done'))
+  const held = await itemOf(team, 'BF-1')
+  await clientOf(team).call('specs.workItems.move', { params: { orgId: team.orgId, key: 'BF-1' }, body: { version: held.version, status: 'in_review' } })
+  await expect(column(editor, 'in_review').locator('[data-board-card="BF-1"]')).toBeVisible()
+  const refused = editor.waitForResponse(isMove('BF-1'), { timeout: 15_000 })
+  await editor.mouse.up()
+  expect((await refused).status()).toBe(409)
+  await expect(editor.locator('[data-views-failure="conflict"]')).toContainText('BF-1')
+  for (const p of [page, editor]) await expect(column(p, 'in_review').locator('[data-board-card="BF-1"]')).toBeVisible()
+  expect((await itemOf(team, 'BF-1')).status).toBe('in_review')
+  const heldEvents = await clientOf(team).call('specs.workItems.events', { params: { orgId: team.orgId, key: 'BF-1' }, query: { limit: 100 } })
+  expect(heldEvents.items.filter((e) => e.field === 'status')).toHaveLength(1)
 })
 
 test('board drag timing: 20 drags from the drop to the move answer, p95 under 300 ms', async ({ page, specsTeam, browser }) => {
