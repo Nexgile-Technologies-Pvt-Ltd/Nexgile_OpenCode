@@ -59,10 +59,11 @@ test.describe('with a workspace', () => {
     await deleteWorkspaces(org)
   })
 
-  test('the row follows Stop, Start and Delete without a reload, and the deleted workspace answers 404', async ({ page, org }) => {
+  test('the row follows Stop, Start and Delete without a reload, and the deleted workspace answers 404', async ({ page, org, consoleGuard }) => {
     test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
     const ws = await createWorkspace(org, installed)
-    await page.goto(`/o/${org.slug}/agents`)
+    // The new workspace's runner networks come up while the page loads: a load they cut short loads again
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), row(page, ws.id), { guard: consoleGuard })
     const yours = page.locator('[data-group="yours"]')
     await expect(yours.getByRole('heading', { name: en('cloud.agents.group.yours') })).toBeVisible()
     await expect(row(page, ws.id)).toContainText(`${installed.account}/hello-world`)
@@ -99,8 +100,8 @@ test.describe('with a workspace', () => {
     // The browser logs the Stop's 404, which is what this test is about
     consoleGuard.allow(/status of 404/)
     const ws = await createWorkspace(org, installed)
-    await page.goto(`/o/${org.slug}/agents`)
-    await expect(row(page, ws.id)).toBeVisible()
+    // As above: in Cloud CI on 6c8a5603e a runner network cut 28 of the page's modules and the app never started
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), row(page, ws.id), { guard: consoleGuard })
     const refused = await asOwner(org, client => client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: 'Hello-world' } }).catch((e: unknown) => e))
     expect(refused).toMatchObject({ status: 400, code: 'confirm_mismatch' })
     await expect(row(page, ws.id)).toBeVisible()
@@ -125,7 +126,7 @@ test.describe('with a workspace', () => {
     // The browser logs each refused start (the 503 this test answers) as a failed resource
     consoleGuard.allow(/status of 503/)
     const ws = await createWorkspace(org, installed)
-    await page.goto(`/o/${org.slug}/agents`)
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), row(page, ws.id), { guard: consoleGuard })
     await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.running'), { timeout: 60_000 })
     await row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.stop') }).click()
     await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.stopped'), { timeout: 60_000 })
