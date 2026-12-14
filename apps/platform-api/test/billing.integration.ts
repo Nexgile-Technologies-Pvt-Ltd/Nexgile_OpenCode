@@ -376,18 +376,26 @@ describe('refusals', () => {
     // Both requests get the same customer from the provider (key customer:<orgId>) and are let go together, so their
     // inserts race inside PostgreSQL. With only org_id as the conflict target, the loser met the in-progress row on
     // (provider, customer_ref) and raised 23505: a 500 for one of two checkouts at the same moment (#427).
-    const rounds = 30
-    let statuses: number[] = []
-    for (let i = 0; i < rounds; i++) {
-      const s = await setup()
-      s.fake.ensureCustomer = together(2, s.fake.ensureCustomer.bind(s.fake))
-      const both = await Promise.all([0, 1].map(() => call(s, s.owner, 'POST', billingPath(s, '/checkout'), { planId: 'team-test' }, { 'Idempotency-Key': crypto.randomUUID() })))
-      statuses = [...statuses, ...both.map((r) => r.status)]
-      expect(((await w.t.admin`select count(*)::int as n from billing_customers where org_id = ${s.org.id}`) as Array<{ n: number }>)[0]!.n).toBe(1)
-      expect(s.fake.callCount('ensure_customer', `customer:${s.org.id}`)).toBe(2)
-      expect(s.fake.customers.size).toBe(1)
+    // 30 new organisations, 6 for each of 5 owners: inside the per-person limits on new organisations (10 an hour) and
+    // checkouts (20 an hour), with 5 sign-ins, since every sign-in of this file counts against auth.callback's 200 a minute.
+    const s = await setup()
+    const ensureCustomer = s.fake.ensureCustomer.bind(s.fake)
+    const statuses: number[] = []
+    const orgs: OrgRef[] = []
+    for (let o = 0; o < 5; o++) {
+      const owner = await w.signIn(uniqueEmail(`race-${k}-${o}`))
+      for (let i = 0; i < 6; i++) {
+        const org = await createOrg(w, owner, `Race ${k} ${o} ${i}`, `race-${k}-${o}-${i}-${Date.now().toString(36)}`)
+        orgs.push(org)
+        s.fake.ensureCustomer = together(2, ensureCustomer)
+        const both = await Promise.all([0, 1].map(() => call(s, owner, 'POST', `/api/v1/orgs/${org.id}/billing/checkout`, { planId: 'team-test' }, { 'Idempotency-Key': crypto.randomUUID() })))
+        statuses.push(...both.map((r) => r.status))
+        expect(((await w.t.admin`select count(*)::int as n from billing_customers where org_id = ${org.id}`) as Array<{ n: number }>)[0]!.n).toBe(1)
+        expect(s.fake.callCount('ensure_customer', `customer:${org.id}`)).toBe(2)
+      }
     }
-    expect(statuses).toEqual(Array(rounds * 2).fill(200))
+    expect(statuses).toEqual(Array(orgs.length * 2).fill(200))
+    expect(s.fake.customers.size).toBe(orgs.length)
   })
 
   test("a provider that gives one organisation another's customer reference: refused, and nothing is attached to either", async () => {
