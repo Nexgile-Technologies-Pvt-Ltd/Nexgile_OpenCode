@@ -24,7 +24,10 @@
  *   stored after the room's last id, and `catchUp()` reads it when a notification or the poll says there is more;
  *   both apply it with origin `remote` (broadcast, never stored again). `lastStoredId` is always a prefix: every
  *   update of the document up to it is in the room.
- * - Rights (step 10): `applyRights` turns connections read-only, back to write, or closes them (4403, 4404).
+ * - Rights (step 10): `applyRights` turns connections read-only, back to write, or closes them (4403, 4404). Each
+ *   check reads the rights of the people connected when it starts (`beginRightsCheck`): a connection that joins while
+ *   they are read keeps its access until the next read (the service reads again at once), and a read that ends after
+ *   a newer one changes nothing.
  * - Awareness: the server sets each state's `user` from the session (id, display name, colour); a client may set
  *   only the awareness ids it used first, and a state over 8 KB is dropped. Local changes go to the other
  *   instances (`publishAwareness`), theirs come in through `applyRemoteAwareness`.
@@ -271,6 +274,9 @@ export class Room {
   private readonly downgraded = new WeakSet<CollabConnection>()
   /** Awareness ids of people on other instances. */
   private readonly remoteAwareness = new Set<number>()
+  /** Rights checks started (`beginRightsCheck`), and the newest one applied: an older read that ends later is not applied. */
+  private rightsChecks = 0
+  private rightsApplied = 0
   private catching: Promise<void> | null = null
   private catchAgain = false
   private sinceSnapshot: { count: number; bytes: number }
@@ -872,17 +878,41 @@ export class Room {
     return changed
   }
 
-  /** A rights check of the room's project (step 10): connections turn read-only, back to write, or close. */
-  applyRights(rights: RoomRights): void {
-    if (this.closing) return
+  /**
+   * Starts a rights check (step 10): the people of the room's connections now, whose rights the caller reads, and the
+   * check's number for `applyRights`.
+   */
+  beginRightsCheck(): { check: number; userIds: string[] } {
+    this.rightsChecks++
+    return { check: this.rightsChecks, userIds: [...new Set([...this.conns].map((c) => c.userId))] }
+  }
+
+  /**
+   * A rights check of the room's project (step 10): connections turn read-only, back to write, or close. With the
+   * `check` number of `beginRightsCheck`, a read that started before one already applied changes nothing (it may
+   * predate the change the newer one saw). A connection whose person is not in `rights.access` joined while the
+   * rights were read: it keeps the access it joined with (never closed as if it had none). Returns how many such
+   * connections there are, so the caller reads again for them.
+   */
+  applyRights(rights: RoomRights, check?: number): number {
+    if (this.closing) return 0
+    if (check !== undefined) {
+      if (check < this.rightsApplied) return 0
+      this.rightsApplied = check
+    }
     if (rights.gone) {
       this.gone()
-      return
+      return 0
     }
     this.lock = rights.lock
+    let notRead = 0
     for (const c of [...this.conns]) {
       if (c.closed) continue
-      const access = rights.access.get(c.userId) ?? 'none'
+      const access = rights.access.get(c.userId)
+      if (access === undefined) {
+        notRead++
+        continue
+      }
       const before = c.access
       if (access === 'none') {
         this.closeConn(c, CLOSE.accessLost, 'access lost')
@@ -899,6 +929,7 @@ export class Room {
         this.log.info('Connection rights changed', { event: 'specs.collab.rights_downgraded', user_id: c.userId, from: before, to: access === 'none' ? 'closed' : c.access, reason: c.access === 'read' ? c.readReason : 'granted' })
       }
     }
+    return notRead
   }
 
   /** OPS-16's `specs.coediting` for a person of this room's organisation. */

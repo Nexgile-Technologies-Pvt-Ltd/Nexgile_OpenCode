@@ -216,6 +216,39 @@ describe('applyRights', () => {
     expect(c.accessFrames.at(-1)).toBe('write:granted')
   })
 
+  test('a person who joined while the rights were read keeps their access (not closed as if they had none), and is counted for another read', () => {
+    const { room, join } = world()
+    const a = join(conn('a'))
+    const first = room.beginRightsCheck()
+    expect(first.userIds).toEqual(['a'])
+    // joins while the rights of `a` are read
+    const b = join(conn('b'))
+    expect(room.applyRights({ gone: false, lock: 'none', access: new Map([['a', 'write']]) }, first.check)).toBe(1)
+    expect(b.closedWith).toBeNull()
+    expect(b.access).toBe('write')
+    expect(b.accessFrames).toEqual(['write:granted'])
+    // the next read covers both
+    const second = room.beginRightsCheck()
+    expect(second.userIds).toEqual(['a', 'b'])
+    expect(room.applyRights({ gone: false, lock: 'none', access: new Map([['a', 'write'], ['b', 'read']]) }, second.check)).toBe(0)
+    expect(b.access).toBe('read')
+    expect(b.accessFrames.at(-1)).toBe('read-only:role')
+  })
+
+  test('a rights read that ends after a newer one changes nothing (an approval is not undone by the read before it)', () => {
+    const { room, join } = world()
+    const editor = join(conn('editor'))
+    const before = room.beginRightsCheck()
+    const after = room.beginRightsCheck()
+    room.applyRights({ gone: false, lock: 'approved', access: new Map([['editor', 'write']]) }, after.check)
+    expect(editor.accessFrames.at(-1)).toBe('read-only:locked')
+    // the older read, from before the approval, ends last
+    expect(room.applyRights({ gone: false, lock: 'none', access: new Map([['editor', 'write']]) }, before.check)).toBe(0)
+    expect(room.lock).toBe('approved')
+    expect(editor.access).toBe('read')
+    expect(editor.accessFrames).toEqual(['write:granted', 'read-only:locked'])
+  })
+
   test('a deleted document closes every connection with 4404', async () => {
     const { room, join, unloaded } = world()
     const a = join(conn('a'))

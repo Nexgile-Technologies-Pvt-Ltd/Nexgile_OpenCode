@@ -130,10 +130,11 @@ afterAll(async () => {
 })
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
-async function until(check: () => boolean | Promise<boolean>, what: string, ms = 8000): Promise<void> {
+/** `what` may be a function, read when the wait times out (the state the test was waiting on). */
+async function until(check: () => boolean | Promise<boolean>, what: string | (() => string), ms = 8000): Promise<void> {
   const end = Date.now() + ms
   while (!(await check())) {
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    if (Date.now() > end) throw new Error(`timed out waiting for ${typeof what === 'function' ? what() : what}`)
     await tick(10)
   }
 }
@@ -1038,7 +1039,9 @@ describe('the lock race (M4)', () => {
     for (let round = 0; round < 20; round++) {
       await setLock(doc.id, 'none')
       const clients = [provider(people[(2 * round) % people.length]!, doc.id, doc.kind), provider(people[(2 * round + 1) % people.length]!, doc.id, doc.kind)]
-      await until(() => clients.every((p) => p.status() === 'synced'), `round ${round}: synced`)
+      // the statuses when it times out (a client closed with 4403 by a rights check says `denied`)
+      const statuses = () => clients.map((p, i) => `client ${i} ${p.status()}${p.readOnlyReason() ? ` (${p.readOnlyReason()})` : ''}`).join(', ')
+      await until(() => clients.every((p) => p.status() === 'synced'), () => `round ${round}: synced; ${statuses()}`)
       const lines: string[][] = [[], []]
       let n = 0
       const timer = setInterval(() => {
@@ -1062,7 +1065,7 @@ describe('the lock race (M4)', () => {
           stored = await storedMarkdown(doc.id, doc.kind)
           return clients.every((p) => p.status() === 'read-only' && md(p.doc(), doc.kind) === stored)
         },
-        `round ${round}: every client on the stored copy`,
+        () => `round ${round}: every client on the stored copy; ${statuses()}; on the stored copy: ${clients.map((p) => md(p.doc(), doc.kind) === stored).join(', ')}`,
         8000,
       )
       expect(await newestUpdateId(doc.id)).toBe(committed)
