@@ -8,6 +8,7 @@
  * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
  */
 import { KNOWLEDGE_CONTENT_TYPES, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { numberFormat } from '../../format'
 import { codeOf, detailString } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -110,7 +111,7 @@ export function sizeWords(bytes: number, locale: string): string {
     unit += 1
   }
   const digits = unit > 0 && value < 10 ? 1 : 0
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value)} ${units[unit]}`
+  return `${numberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value)} ${units[unit]}`
 }
 
 /** The sentence of a failed knowledge call: SAG-02's own codes first, then the Specs pages' words. */

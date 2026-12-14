@@ -3,6 +3,8 @@
  * language is the active one (`i18n.resolvedLanguage`), checked by switching it.
  */
 import { afterAll, describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { formatBytes as desktopFormatBytes } from '../../../../packages/shared/src/utils/binary-detection'
 import {
@@ -175,6 +177,14 @@ describe('the formatters', () => {
 
   it('throw on a time zone Intl refuses, as Intl does', () => {
     expect(() => formatDate(AT, { locale: 'en', timeZone: 'Mars/Olympus_Mons' })).toThrow(RangeError)
+  })
+
+  it('are the only ones under apps/web/src: no other file makes an Intl formatter or calls toLocale…', () => {
+    const src = join(import.meta.dir, '..')
+    const own = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)]
+      .filter(file => file !== 'format.ts' && !file.split('/').includes('__tests__'))
+      .filter(file => /\bnew Intl\.|\.toLocale\w*\(/.test(readFileSync(join(src, file), 'utf8')))
+    expect(own).toEqual([])
   })
 })
 
