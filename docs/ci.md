@@ -97,7 +97,10 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   (Bun 1.3.10 crashed there partway through the suite). When the job fails it
   lists the failing test files in
   the job summary and uploads them (`unit-failures-<os>`, 14 days), using
-  `scripts/ci/failing-test-files.ts` on the saved output. A run started by hand
+  `scripts/ci/failing-test-files.ts` on the saved output. In the nightly run and
+  runs by hand the Windows job then runs `bun run typecheck:all`, also when the
+  tests failed: `bun run` goes through Bun Shell on Windows (see
+  [Scripts that run on Windows](#ci-guards)). A run started by hand
   with the **unit-os** input (`macos-15-intel` for DSK-12's Intel run,
   `windows-11-arm` for DSK-06's; `all` is the usual run) runs only this job, on
   that runner image, and skips the e2e jobs and reports:
@@ -105,7 +108,7 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
 - **macOS end-to-end is nightly** (DSK-12 step 8, decided on 2 Dec 2026 under the owner's go-ahead): `e2e-build`, `e2e`,
   `merge-reports` and `perf-report` run on Linux and Windows for every pull request and push, and on macOS as
   well only in the nightly run on `main` (`schedule`, 03:41 UTC) and in runs by hand. A macOS minute costs about
-  ten Linux minutes and the macOS shards take about 355 of them a run (see [Owner actions](#owner-actions),
+  ten Linux minutes and the macOS shards take about 210 of them a run (see [Owner actions](#owner-actions),
   "Cost"). The macOS `unit` job still runs for every pull request and push. The nightly run has a concurrency
   group of its own (`…-nightly`), so a push waiting on `main` never drops it, and Main health watches it as it
   watches the push runs. Run macOS end-to-end on a branch by hand:

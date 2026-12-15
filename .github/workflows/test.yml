@@ -132,6 +132,14 @@ jobs:
             ${{ runner.temp }}/unit-output.txt
           retention-days: 14
 
+      # FND-02: on Windows `bun run` runs package.json scripts with Bun Shell (docs/ci.md, "Scripts that run on
+      # Windows"), so typecheck:all is run there too, after the tests and also when they failed. Nightly and by
+      # hand only: it takes about 8 minutes on a 4-core Linux machine, and the guard checks the scripts on every push.
+      - name: Type check every package (Windows, nightly and by hand)
+        if: ${{ !cancelled() && runner.os == 'Windows' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        shell: bash
+        run: bun run typecheck:all
+
   e2e-build:
     name: Build for end-to-end (${{ matrix.os }})
     # A run by hand with unit-os is the unit job alone
@@ -142,7 +150,7 @@ jobs:
       fail-fast: false
       matrix:
         # macOS end-to-end runs nightly and by hand only: a macOS minute costs about ten Linux minutes and its
-        # shards take some 355 of them a run (DSK-12 step 8, docs/ci.md "macOS (DSK-12)")
+        # shards take some 210 of them a run with every test passing (DSK-12 step 8, docs/ci.md "macOS (DSK-12)")
         os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
