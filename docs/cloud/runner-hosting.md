@@ -10,7 +10,7 @@ runners on Docker ([workspaces-and-runners.md](workspaces-and-runners.md)); this
 |---|---|---|
 | M1 | This page, the production adapter on a mock host, `VolumeSnapshots` with its Docker implementation, the `runner-hosts` module contract | Done |
 | M2 | The D2 host binding, `RUNNER_PROVIDER` for staging, the module applied to staging, the network and runtime rules, the staging integration test | Built and checked locally: the `aws`, `gcp`, `azure` and `oci` folders of `runner-hosts` are written and tested on mocked providers, each with the provider's Role, ClusterRoles, admission policy and headless Service. The `kubernetes` binding (`RUNNER_PROVIDER=kubernetes`) and the runner CA pass both contract suites against a fake API server and on a local kind cluster, with the network, names, TLS and process checks there ([below](#the-kubernetes-binding-ops-11-m2)). Applying to staging and the runs on EKS, GKE, AKS and OKE wait on the accounts ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580) A and D) |
-| M3 | Production hosts, autoscaling, the host-loss and quota tests, `docs/runbooks/runner-hosts.md` | Waits on M2 |
+| M3 | Production hosts, autoscaling, the host-loss and quota tests, `docs/runbooks/runner-hosts.md` | The runbook is written ([runner-hosts.md](../runbooks/runner-hosts.md): drain a host, replace a host, a volume stuck attaching, the provider's quota), and the binding's quota error, crashes and a stop on a node that does not answer are tested on the fake API server; the runbook's kubectl steps were checked on kind (15 December 2026). Production hosts, autoscaling and the host-loss and quota runs on a real cloud wait on the accounts (#580 A and D) |
 
 ## The boundary is a separate kernel
 

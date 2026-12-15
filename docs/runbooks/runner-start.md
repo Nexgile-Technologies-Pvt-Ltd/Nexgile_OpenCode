@@ -63,7 +63,9 @@ The runners dashboard and the SLO overview. In Explore:
 - **A bad runner image**: roll it back with OPS-03's `cloud-rollback.yml`; failed workspaces then start again when
   people press Start (or by the steps in [runner-failed.md](runner-failed.md)).
 - **The hosting provider refusing or out of capacity**: stop new load with `cloud.workspace.create` and, if wakes make
-  it worse, `cloud.runner.wake` ([kill-switches.md](kill-switches.md)); say so on the status page.
+  it worse, `cloud.runner.wake` ([kill-switches.md](kill-switches.md)); say so on the status page. On Kubernetes
+  hosts, a lost host, a volume stuck attaching and a quota reached have their steps in
+  [runner-hosts.md](runner-hosts.md).
 - **One workspace in `crash_loop`**: follow [runner-failed.md](runner-failed.md); if its runner refuses its volume,
   see [runner-volume-claim.md](runner-volume-claim.md).
 

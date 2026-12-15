@@ -91,6 +91,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [restore-secrets.md](restore-secrets.md) | OPS-06 | started by people: a platform secret lost, overwritten or leaked, a key scheduled for deletion (OPS-06) | by the case | 2026-12-10 |
 | [restore-workspace.md](restore-workspace.md) | OPS-06 | started by people: a workspace volume lost or corrupted, restored from its snapshot (OPS-06) | by the case | 2026-12-10 |
 | [runner-failed.md](runner-failed.md) | PLT-07 | started by people: a workspace stuck in `failed`; restoring a deleted workspace within its retention time (PLT-07) | by the case | 2026-12-03 |
+| [runner-hosts.md](runner-hosts.md) | OPS-11 | started by people: drain a runner host, replace one, a workspace volume stuck attaching, the hosting provider's quota reached (OPS-11) | by the case | 2026-12-15 |
 | [runner-metadata-address.md](runner-metadata-address.md) | RUN-09 | `RunnerMetadataAddress` (RUN-09) | page | 2026-12-10 |
 | [runner-sandbox.md](runner-sandbox.md) | RUN-16 | `RunnerSandboxUnavailable` (RUN-16) | page | 2026-12-10 |
 | [runner-start.md](runner-start.md) | OPS-04 | `RunnerWakeP95`, `RunnerCreateP95`, `RunnerStartFailures` (page), `RunnerWakeP50`, `RunnerCrashLoop` (ticket); `RunnerCrashLoop` is PLT-07's | page, ticket | 2026-12-10 |
