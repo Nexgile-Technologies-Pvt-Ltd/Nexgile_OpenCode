@@ -35,6 +35,7 @@ import {
   type SpecsRole,
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
+import { dateTimeFormat } from '../../format'
 import { codeOf, detailNumber, reasonOf } from '../../shell/errors'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -180,7 +181,7 @@ export type StateTone = 'good' | 'muted' | 'attention'
 
 /** "Mon, Wed" in the locale (0 = Sunday). */
 function dayNames(days: readonly number[], locale: string): string {
-  const fmt = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
+  const fmt = dateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
   // 2023-01-01 was a Sunday
   return days.map((d) => fmt.format(new Date(Date.UTC(2023, 0, 1 + d)))).join(', ')
 }
@@ -189,7 +190,7 @@ function dateTime(iso: string | number, locale: string, timeZone?: string): stri
   const at = typeof iso === 'number' ? iso : Date.parse(iso)
   if (!Number.isFinite(at)) return String(iso)
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }).format(new Date(at))
+    return dateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }).format(new Date(at))
   } catch {
     return new Date(at).toISOString()
   }
@@ -545,7 +546,7 @@ export function localInput(iso: string): string {
 export function knownTimezone(name: string): boolean {
   if (!name) return false
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: name })
+    dateTimeFormat('en-US', { timeZone: name })
     return true
   } catch {
     return false

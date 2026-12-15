@@ -1,0 +1,63 @@
+# OPS-17 on Oracle Cloud: the pull secret ${secret} in ${namespace} is out of
+# platform-api's reach (image-pulls.tf). Its Role writes and deletes Secrets in
+# ${namespace} and creates pods there, which RBAC cannot narrow by name, so
+# this policy refuses, from platform-api's service account only:
+#   - any write or delete of ${secret};
+#   - a pod that reads it: as a volume, a projected volume's source, an
+#     environment variable or envFrom, in a container or an init container
+#     (ephemeral containers need pods/ephemeralcontainers, which it has not).
+#     Naming it in imagePullSecrets, which the API server does from the
+#     namespace's default service account, gives the kubelet the pull and the
+#     pod nothing.
+# platform-api is deployed after the environment's first apply, so no write of
+# its comes before the binding. A refusal is a 403 Forbidden (reason).
+# Kubernetes 1.30 or later. scripts/__tests__/runner-image-pull-policy.test.ts
+# runs it on a real API server.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ${policy}
+  labels:
+    app.kubernetes.io/part-of: nexgile-cloud
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ${namespace}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["secrets"]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: written-by-platform-api
+      expression: "request.userInfo.username == '${user}'"
+  variables:
+    # A pod itself, not a subresource such as its status (absent when empty).
+    - name: pod
+      expression: "request.resource.resource == 'pods' && (!has(request.subResource) || request.subResource == '')"
+  validations:
+    - expression: "request.resource.resource != 'secrets' || request.name != '${secret}'"
+      message: "platform-api never writes or deletes the image pull secret ${secret}."
+      reason: Forbidden
+    - expression: >-
+        !variables.pod || !has(object.spec.volumes) ||
+        object.spec.volumes.all(v,
+        (!has(v.secret) || !has(v.secret.secretName) || v.secret.secretName != '${secret}') &&
+        (!has(v.projected) || !has(v.projected.sources) ||
+        v.projected.sources.all(s, !has(s.secret) || !has(s.secret.name) || s.secret.name != '${secret}')))
+      message: "A pod platform-api creates mounts no volume of the image pull secret ${secret}."
+      reason: Forbidden
+    - expression: >-
+        !variables.pod ||
+        (object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])).all(c,
+        (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef) ||
+        !has(e.valueFrom.secretKeyRef.name) || e.valueFrom.secretKeyRef.name != '${secret}')) &&
+        (!has(c.envFrom) || c.envFrom.all(f, !has(f.secretRef) || !has(f.secretRef.name) || f.secretRef.name != '${secret}')))
+      message: "A pod platform-api creates reads no environment variable from the image pull secret ${secret}."
+      reason: Forbidden

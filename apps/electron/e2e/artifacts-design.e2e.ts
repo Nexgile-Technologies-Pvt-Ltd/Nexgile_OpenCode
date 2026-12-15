@@ -88,12 +88,22 @@ async function scanFrame(frame: Frame): Promise<AxeViolation[]> {
   return violations.filter(v => v.impact && FAILING_IMPACTS.includes(v.impact))
 }
 
-async function bodyColours(frame: Frame): Promise<{ background: string; color: string; scheme: boolean }> {
-  return frame.evaluate(() => ({
-    background: getComputedStyle(document.body).backgroundColor,
-    color: getComputedStyle(document.body).color,
-    scheme: matchMedia('(prefers-color-scheme: dark)').matches,
-  }))
+/**
+ * The body's colours, or null while the frame is still loading the artifact: the iframe can be found before its
+ * page has replaced the first one (Windows, Tests run 49472476716), and expect.poll asks again. A reload later on is
+ * still caught by the marker checks.
+ */
+async function bodyColours(frame: Frame): Promise<{ background: string; color: string; scheme: boolean } | null> {
+  return frame
+    .evaluate(() => ({
+      background: getComputedStyle(document.body).backgroundColor,
+      color: getComputedStyle(document.body).color,
+      scheme: matchMedia('(prefers-color-scheme: dark)').matches,
+    }))
+    .catch((error: Error) => {
+      if (/Execution context was destroyed/.test(error.message)) return null
+      throw error
+    })
 }
 
 /** Compares a screenshot with the platform's baseline, or writes the baseline when there is none yet. */

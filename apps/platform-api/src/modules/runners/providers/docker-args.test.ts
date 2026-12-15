@@ -4,7 +4,7 @@
  * URL rewriting, and how each call treats Docker's answers. No Docker daemon is needed: `exec` records the calls.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig, TEST_MASTER_KEY } from '../../../config.ts'
@@ -345,7 +345,7 @@ describe('fake GitLab over HTTPS (RUN-19, development only)', () => {
 
 describe('the bootstrap file', () => {
   // POSIX modes; Windows has none to check.
-  test.skipIf(process.platform === 'win32')('written with modes 0700 / 0755 / 0644, mounted read-only, never in an argument; removed at onRunning, stop and delete', async () => {
+  test.skipIf(process.platform === 'win32')('written with modes 0700 / 0755 / 0644, mounted read-only, never in an argument; emptied at onRunning, removed at stop and delete', async () => {
     const { p, calls, bootstrapDir } = provider()
     const s = spec()
     await p.create(s)
@@ -356,11 +356,13 @@ describe('the bootstrap file', () => {
     expect(statSync(join(folder, 'runner-credential')).mode & 0o777).toBe(0o644)
     expect(createCall(calls)).toContain(`type=bind,source=${folder},target=/run/nexgile-bootstrap,readonly`)
     for (const arg of calls.flat()) expect(arg).not.toContain(TOKEN)
+    // The folder stays mounted in the running container, so bubblewrap can still hide it: only what is in it goes
     await p.onRunning(containerName(INST))
-    expect(existsSync(folder)).toBe(false)
+    expect(existsSync(folder)).toBe(true)
+    expect(readdirSync(folder)).toEqual([])
 
     await p.create(s)
-    expect(existsSync(folder)).toBe(true)
+    expect(existsSync(join(folder, 'runner-credential'))).toBe(true)
     await p.stop(containerName(INST), { graceSeconds: 1 })
     expect(existsSync(folder)).toBe(false)
 

@@ -9,7 +9,7 @@
  * The world's clock follows the wall clock here. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Server } from 'bun'
@@ -210,8 +210,8 @@ describe('the runner stub on the Docker provider', () => {
       const container = up.row.provider_ref as string
       const instance = (await activeInstance(id))!
       expect(container).toBe(`nexgile-runner-${instance}`)
-      // The bootstrap folder went once the workspace was running.
-      expect(existsSync(join(bootstrapDir, instance))).toBe(false)
+      // The token went once the workspace was running; its folder stays mounted (emptied) until the runner stops
+      expect(readdirSync(join(bootstrapDir, instance))).toEqual([])
 
       // Two heartbeats, about 5 s apart, and the stored row moves.
       await until(async () => ((await logsOf(container)).match(/^heartbeat 200 running$/gm)?.length ?? 0) >= 1, 20_000, 'a first heartbeat')

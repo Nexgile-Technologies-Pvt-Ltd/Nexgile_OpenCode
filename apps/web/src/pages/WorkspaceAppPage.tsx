@@ -26,6 +26,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HostFeatureFlags, HostOrganisation, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import { mountApp } from '@/mount'
+import { i18n } from '@nexgile/shared/i18n'
+import { loadAppStrings } from '../app-strings'
 import { connectRunner, RunnerConnectionError } from '../host/connection'
 import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
 import { installWebFrames } from '../host/frames'
@@ -133,6 +135,9 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess, memberId: props.current.memberId, featureFlags: props.current.featureFlags, libraryOrganisation: props.current.libraryOrganisation, topBarEnd: TopBarNotificationBell })
       mountedOnce = true
       installWebFrames({ crash: webCrashReporter })
+      // The shared app's words: the shell's locale chunk leaves them out (WEB-12, app-strings.ts)
+      await loadAppStrings(i18n)
+      if (cancelled || !appElement.current) return
       if (creation) {
         const { mountArtifactWebView } = await import('@/artifact-web-mount')
         await mountArtifactWebView(appHost, appElement.current)

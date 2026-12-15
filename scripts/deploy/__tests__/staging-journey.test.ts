@@ -67,7 +67,8 @@ describe('staging-journey.ts', () => {
     expect(run.argv).toEqual(JOURNEY)
     expect(run.argv).toEqual(['bun', 'run', 'test:e2e:web', '--', '--project=chromium', '--grep', '@phase4'])
     expect(run.files).toEqual(['specs-asha.json', 'specs-ben.json', 'specs-chen.json', 'specs-vik.json'])
-    expect(run.mode).toBe(0o700)
+    // Windows keeps no POSIX modes (a folder reads 0o666 there), as in the cloud runner's tests
+    if (process.platform !== 'win32') expect(run.mode).toBe(0o700)
     expect(JSON.parse(run.env.E2E_PHASE4_PEOPLE!)).toEqual({ asha: 'specs-asha@staff.test', ben: 'specs-ben@staff.test', chen: 'specs-chen@staff.test', vik: 'specs-vik@staff.test' })
     expect(run.env.NEXGILE_E2E_WEB_URL).toBe('https://app.staging.example.com')
     expect(run.env.E2E_PHASE4_MODEL_URL).toBe(ENV.E2E_PHASE4_MODEL_URL)

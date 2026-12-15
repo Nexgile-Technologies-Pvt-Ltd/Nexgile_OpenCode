@@ -32,6 +32,17 @@ mock_provider "oci" {
       ]
     }
   }
+  mock_data "oci_kms_vaults" {
+    defaults = {
+      # Every attribute of a vault summary, as the mock needs the whole object.
+      vaults = [{
+        id                     = "ocid1.vault.oc1.iad.vvvv", display_name = "nexgile-staging", compartment_id = "ocid1.compartment.oc1..aaaaaaaastaging", vault_type = "VIRTUAL_PRIVATE", state = "ACTIVE",
+        crypto_endpoint        = null, management_endpoint = null, defined_tags = {}, freeform_tags = {}, external_key_manager_metadata = [], external_key_manager_metadata_summary = [],
+        is_primary             = true, is_vault_replicable = false, replica_details = [], restore_from_file = [], restore_from_object_store = [], restore_trigger = false,
+        restored_from_vault_id = null, time_created = null, time_of_deletion = null,
+      }]
+    }
+  }
   mock_data "oci_containerengine_node_pool_option" {
     defaults = {
       sources = [
@@ -402,12 +413,136 @@ run "with_user_namespaces_the_namespace_enforces_baseline_and_a_policy_keeps_res
   }
 }
 
+run "the_hosts_pull_as_a_group_that_only_reads_the_repositories" {
+  command = apply
+
+  assert {
+    condition     = oci_identity_group.image_pull.name == "nexgile-staging-image-pull" && oci_identity_group.image_pull.compartment_id == var.oci.tenancy_id
+    error_message = "One group for the dedicated pull user, in the tenancy (where OCI keeps groups)."
+  }
+  assert {
+    condition = (
+      oci_identity_policy.image_pull.compartment_id == var.oci.compartment_id &&
+      length(oci_identity_policy.image_pull.statements) == 1 &&
+      oci_identity_policy.image_pull.statements[0] == "Allow group id ${oci_identity_group.image_pull.id} to read repos in compartment id ${var.oci.compartment_id}"
+    )
+    error_message = "The group's only right: read the repositories in the environment's compartment (list and pull; no push, no delete, nothing else)."
+  }
+  assert {
+    condition = (
+      oci_vault_secret.image_pull.secret_name == "nexgile-staging-OKE_IMAGE_PULL_TOKEN" && oci_vault_secret.image_pull.vault_id == "ocid1.vault.oc1.iad.vvvv" &&
+      oci_vault_secret.image_pull.key_id == var.kms_key_id && oci_vault_secret.image_pull.compartment_id == var.oci.compartment_id
+    )
+    error_message = "The token's Vault entry is in the environment's vault, encrypted with the data key."
+  }
+  assert {
+    condition     = one(oci_vault_secret.image_pull.secret_content).content == base64encode("unset") && one(oci_vault_secret.image_pull.secret_content).stage == "CURRENT"
+    error_message = "OpenTofu makes the entry with the placeholder only: a person sets the token, which never reaches state."
+  }
+}
+
+run "runner_pods_get_the_pull_secret_and_still_no_token" {
+  command = plan
+
+  assert {
+    condition = (
+      kubernetes_default_service_account_v1.runners.metadata[0].namespace == "nexgile-runners" &&
+      [for p in kubernetes_default_service_account_v1.runners.image_pull_secret : p.name] == ["nexgile-image-pull"] &&
+      kubernetes_default_service_account_v1.runners.automount_service_account_token == false
+    )
+    error_message = "The runners' namespace's default service account, which runner and gateway pods run as, names the pull secret and mounts no token."
+  }
+}
+
+run "platform_api_cannot_touch_or_read_the_pull_secret" {
+  command = plan
+
+  assert {
+    condition = (
+      kubernetes_manifest.image_pull_policy.manifest.kind == "ValidatingAdmissionPolicy" && kubernetes_manifest.image_pull_policy.manifest.spec.failurePolicy == "Fail" &&
+      kubernetes_manifest.image_pull_policy.manifest.spec.matchConditions[0].expression == "request.userInfo.username == 'system:serviceaccount:nexgile-platform-api:platform-api'" &&
+      kubernetes_manifest.image_pull_policy.manifest.spec.matchConstraints.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "nexgile-runners"
+    )
+    error_message = "The policy judges platform-api's writes in the runners' namespace, and fails closed."
+  }
+  assert {
+    condition = (
+      length(kubernetes_manifest.image_pull_policy.manifest.spec.validations) == 3 &&
+      alltrue([for v in kubernetes_manifest.image_pull_policy.manifest.spec.validations : v.reason == "Forbidden" && strcontains(v.message, "nexgile-image-pull")]) &&
+      strcontains(kubernetes_manifest.image_pull_policy.manifest.spec.validations[0].expression, "request.name != 'nexgile-image-pull'")
+    )
+    error_message = "No write or delete of the pull secret, no pod mounting it or reading it into its environment: each a 403 that names it."
+  }
+  assert {
+    condition     = kubernetes_manifest.image_pull_policy_binding.manifest.spec.policyName == "nexgile-image-pull-secret" && kubernetes_manifest.image_pull_policy_binding.manifest.spec.validationActions == ["Deny"]
+    error_message = "The binding denies what the policy refuses."
+  }
+}
+
+run "calico_is_oracles_edited_manifest_from_the_environments_registry" {
+  command = plan
+
+  assert {
+    condition     = length(kubernetes_manifest.calico) == 41 && length([for k, m in kubernetes_manifest.calico : k if m.manifest.kind == "CustomResourceDefinition"]) == 23
+    error_message = "Every document of Calico 3.33.0's policy-only manifest is applied: 41, of them 23 CRDs."
+  }
+  assert {
+    condition     = alltrue([for k, m in kubernetes_manifest.calico : !contains(keys(m.manifest), "status")])
+    error_message = "No document carries a status (kubernetes_manifest refuses one)."
+  }
+  assert {
+    condition = (
+      kubernetes_manifest.calico["DaemonSet/kube-system/calico-node"].manifest.spec.template.spec.containers[0].image == "iad.ocir.io/axaxnpcrorw5/nexgile-staging/calico-node@sha256:565d8db3200e443955557f8f28ff44ab8a4a456754bc74a19c4f2f3444af9b1c" &&
+      kubernetes_manifest.calico["Deployment/kube-system/calico-kube-controllers"].manifest.spec.template.spec.containers[0].image == "iad.ocir.io/axaxnpcrorw5/nexgile-staging/calico-calico@sha256:4ebc20730127bc9e8bf1db5f5a2d8b58cf37fe0e891b3c7b5471992221d213e5" &&
+      kubernetes_manifest.calico["Deployment/kube-system/calico-typha"].manifest.spec.template.spec.containers[0].image == "iad.ocir.io/axaxnpcrorw5/nexgile-staging/calico-calico@sha256:4ebc20730127bc9e8bf1db5f5a2d8b58cf37fe0e891b3c7b5471992221d213e5"
+    )
+    error_message = "Calico's images come from the environment's registry, beside the runner image, by quay.io's v3.33.0 digests."
+  }
+  assert {
+    condition = alltrue([for k, m in kubernetes_manifest.calico :
+      alltrue([for c in concat(try(m.manifest.spec.template.spec.containers, []), try(m.manifest.spec.template.spec.initContainers, [])) :
+    startswith(c.image, "iad.ocir.io/axaxnpcrorw5/nexgile-staging/calico-") && strcontains(c.image, "@sha256:")])])
+    error_message = "No image from anywhere else, and none by tag."
+  }
+  assert {
+    condition = (
+      !contains(keys(kubernetes_manifest.calico["DaemonSet/kube-system/calico-node"].manifest.spec.template.spec), "initContainers") &&
+      !contains(keys(kubernetes_manifest.calico["DaemonSet/kube-system/calico-node"].manifest.spec.template.spec.containers[0]), "envFrom") &&
+      !contains([for e in kubernetes_manifest.calico["DaemonSet/kube-system/calico-node"].manifest.spec.template.spec.containers[0].env : e.name], "FELIX_TYPHAK8SSERVICENAME") &&
+      length(setintersection(
+        toset([for v in kubernetes_manifest.calico["DaemonSet/kube-system/calico-node"].manifest.spec.template.spec.volumes : v.name]),
+        toset(["cni-bin-dir", "cni-net-dir", "cni-log-dir", "cni-plugins-stage"]),
+      )) == 0 &&
+      length(setintersection(
+        toset([for v in kubernetes_manifest.calico["DaemonSet/kube-system/calico-node"].manifest.spec.template.spec.containers[0].volumeMounts : v.name]),
+        toset(["cni-net-dir", "cni-log-dir"]),
+      )) == 0
+    )
+    error_message = "Oracle's removals: no init containers, no Typha service name, no envFrom, and no CNI volumes or mounts."
+  }
+  assert {
+    condition = {
+      for e in kubernetes_manifest.calico["DaemonSet/kube-system/calico-node"].manifest.spec.template.spec.containers[0].env : e.name => e.value
+      if contains(["FELIX_INTERFACEPREFIX", "NO_DEFAULT_POOLS", "FELIX_CHAININSERTMODE", "FELIX_IPTABLESMANGLEALLOWACTION", "FELIX_IPTABLESBACKEND", "CALICO_NETWORKING_BACKEND", "CALICO_MANAGE_CNI"], e.name)
+      } == {
+      FELIX_INTERFACEPREFIX     = "oci", NO_DEFAULT_POOLS = "true", FELIX_CHAININSERTMODE = "Append", FELIX_IPTABLESMANGLEALLOWACTION = "Return", FELIX_IPTABLESBACKEND = "NFT",
+      CALICO_NETWORKING_BACKEND = "none", CALICO_MANAGE_CNI = "false",
+    }
+    error_message = "Oracle's additions for OKE's pod interfaces on Oracle Linux 8, and Calico still networks nothing (policy only)."
+  }
+  assert {
+    condition = alltrue([for k in ["ServiceAccount/kube-system/calico-node", "ServiceAccount/kube-system/calico-kube-controllers", "ServiceAccount/kube-system/calico-cni-plugin"] :
+    kubernetes_manifest.calico[k].manifest.imagePullSecrets == [{ name = "nexgile-image-pull" }]])
+    error_message = "Calico's service accounts pull with the environment's pull secret, in kube-system."
+  }
+}
+
 run "outputs_after_apply" {
   command = apply
 
   assert {
-    condition     = output.runtime_class_name == "nexgile-runner" && output.volume_storage_class == "nexgile-runner-volumes" && output.host_pool_id != "" && output.runner_identity == ""
-    error_message = "The outputs name the Kata class and the volumes' storage class; how hosts pull the image is still open (#570)."
+    condition     = output.runtime_class_name == "nexgile-runner" && output.volume_storage_class == "nexgile-runner-volumes" && output.host_pool_id != "" && output.runner_identity == oci_identity_group.image_pull.id && output.runner_identity != ""
+    error_message = "The outputs name the Kata class, the volumes' storage class and, as the runners' identity, the group of the user the hosts pull with (#570)."
   }
   assert {
     condition     = join(",", output.egress_ips) == "198.51.100.40" && !output.runner_settings.user_namespaces
@@ -424,6 +559,13 @@ run "a_conformance_run_names_its_groups_and_says_conformance" {
   assert {
     condition     = oci_core_network_security_group.runners["hosts"].display_name == "nexgile-confab12cd-runner-hosts" && oci_containerengine_node_pool.runners.freeform_tags["nexgile_env"] == "conformance"
     error_message = "A conformance run's names carry the run, and its pool says conformance."
+  }
+  assert {
+    condition = (
+      oci_identity_group.image_pull.name == "nexgile-confab12cd-image-pull" && oci_identity_policy.image_pull.name == "nexgile-confab12cd-image-pull" &&
+      oci_vault_secret.image_pull.secret_name == "nexgile-confab12cd-OKE_IMAGE_PULL_TOKEN" && oci_identity_group.image_pull.freeform_tags["nexgile_env"] == "conformance"
+    )
+    error_message = "A conformance run's pull group, policy and Vault entry carry the run, and say conformance."
   }
 }
 

@@ -584,8 +584,9 @@ inline waiver under the same exception; the security group's rule to the `Intern
   Disk volumes mounted into one, `seccompProfile`, `hostUsers` and the restricted Pod Security Standard, and pids
   limits inside the VM.
 
-**OCI, `runner-hosts/oci`** (tested on mocked providers, without Calico or a pull secret yet, which OPS-17 adds; the
-gateway's NetworkPolicy, KUBE-0002, high, carries an inline waiver under the same exception):
+**OCI, `runner-hosts/oci`** (tested on mocked providers, and its Kubernetes objects on a real API server; the
+gateway's NetworkPolicy, KUBE-0002, high, carries an inline waiver under the same exception, and Calico's manifest has
+exception 4, its folder only):
 
 - **Runtime:** Oracle documents no sandboxed runtime for OKE, so the Kata project's own installer,
   [kata-deploy](https://kata-containers.github.io/kata-containers/installation/) 4.4.0, puts Kata Containers on the pool's
@@ -610,20 +611,80 @@ gateway's NetworkPolicy, KUBE-0002, high, carries an inline waiver under the sam
 - **Volumes:** Block Volumes with the data key (`kms-key-id`), attached by iSCSI, the only kind bare metal takes. Boot
   volumes use the data key too; Oracle turns in-transit encryption on where a bare-metal shape has it, and it cannot
   be set.
-- **Not settled, decisions for Aryan on [#570](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/570):**
-  - **NetworkPolicy.** OKE enforces it for VCN-native pods only through Calico, and the folder does not install Calico
-    yet, so on OCI the runners' NetworkPolicies are not enforced. Oracle documents one route: Calico's policy-only
-    manifest, edited by hand, at 3.33.0, the version it tested on Kubernetes 1.37
-    ([Oracle's page](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengsettingupcalico.htm)). trivy
-    rates that manifest 2 critical (KSV-0046) and 14 high, the privileges of a node network agent, so it needs an
-    exception. Its images have to come from the environment's registry, since the system nodes have no internet egress.
-  - **Pulling private images** (the runner image and Calico's). Oracle documents only a pull secret made from a
-    user's auth token. Pulling as the nodes' own principal needs a credential provider that Oracle's
-    developer-relations team publishes, which the OKE documentation does not cover. `runner_identity` stays empty
-    until this is decided.
+- **NetworkPolicy, through Calico** (decided on [#570](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/570#issuecomment-7568619263)).
+  OKE enforces NetworkPolicy for VCN-native pods only through Calico, and Oracle documents one route: Calico's
+  policy-only manifest, edited by hand, at 3.33.0, the version it tested on Kubernetes 1.37
+  ([Oracle's page](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengsettingupcalico.htm)).
+  [`runner-hosts/oci/calico/calico-policy-only.yaml`](../../infra/tofu/modules/runner-hosts/oci/calico/calico-policy-only.yaml)
+  is that manifest with Oracle's edits for 3.33 (no init containers, which in 3.33 are `cni-plugins`, `install-cni` and
+  `ebpf-bootstrap`, nor their CNI volumes and 3.33's `cni-plugins-stage`; no Typha service name or `envFrom`; Felix's
+  `oci` interface prefix, no default pools, appended chains, `Return` in mangle, and the NFT backend of Oracle Linux 8)
+  and its two images pinned by digest; its header lists each edit and upstream's sha256. `calico.tf` applies its 41
+  documents (23 CRDs) as `kubernetes_manifest`s, without the status one CRD carries and the `readOnly: false` the API
+  server drops, which OpenTofu would otherwise read as a change after every apply. The RuntimeClass waits until
+  calico-node and calico-kube-controllers have rolled out, so no runner starts on OCI before its NetworkPolicies are
+  enforced. trivy rates the edited manifest 2 critical (KSV-0046) and 9 high, the privileges of a node network agent:
+  exception 4, waived for that folder only in `infra/tofu/.trivyignore.yaml`.
+- **Calico's images** come from the environment's registry, since the system nodes have no internet egress:
+  `quay.io/calico/<image>` becomes `<registry>/calico-<image>`, beside `image_repository`, by the same digest. So an
+  environment that puts runner hosts on OCI lists `calico-node` and `calico-calico` in its `registry` module's
+  `repositories` (no environment does yet: `conformance-oci` has no runner hosts), and a person copies
+  the two images there once per Calico version, keeping their digests: `oras copy`, which the deploy's promotion uses
+  ([deploy.md](deploy.md)), copies the whole multi-architecture index, which `docker pull` and `docker push` would not
+  keep:
+
+  ```bash
+  oras copy quay.io/calico/node@sha256:565d8db3200e443955557f8f28ff44ab8a4a456754bc74a19c4f2f3444af9b1c <registry>/calico-node:v3.33.0
+  oras copy quay.io/calico/calico@sha256:4ebc20730127bc9e8bf1db5f5a2d8b58cf37fe0e891b3c7b5471992221d213e5 <registry>/calico-calico:v3.33.0
+  ```
+
+  `<registry>` is `image_repository` without its last part (`<region key>.ocir.io/<namespace>/nexgile-<env>`); sign
+  `oras` in with `oras login <region key>.ocir.io` as a user that may push there (not the pull user, which may not).
+- **Pulling private images, with a pull secret** (decided on #570): the documented way, a
+  `kubernetes.io/dockerconfigjson` Secret made from a user's auth token
+  ([Oracle's page](https://docs.oracle.com/iaas/Content/ContEng/Tasks/contengpullingimagesfromocir.htm)), from a
+  dedicated user. `image-pulls.tf` makes the group `nexgile-<env>-image-pull`, whose one right is `read repos` in the
+  environment's compartment (list and pull; `runner_identity` is its OCID), and the Vault entry
+  `nexgile-<env>-OKE_IMAGE_PULL_TOKEN`, with the placeholder only. A person makes the user, its token, the entry's
+  value and the Secret `nexgile-image-pull` in the runners' namespace and in `kube-system`
+  ([infrastructure.md](infrastructure.md#one-time-steps-by-cloud)), so the token never reaches OpenTofu's state. The
+  runners' namespace's default service account names that Secret, so the API server adds it to every runner and
+  gateway pod (they still mount no token), and Calico's service accounts name it in `kube-system`. platform-api's Role
+  writes Secrets and creates pods in the runners' namespace, so an admission policy of its own
+  (`image-pull-policy.yaml.tftpl`) refuses it any write or delete of `nexgile-image-pull` and any pod that mounts it or
+  reads it into its environment; `scripts/__tests__/runner-image-pull-policy.test.ts` runs it on a real API server.
 - **Not documented, to confirm on the first run:** Kata on Oracle Linux 8 (kata-deploy names no distribution), and on
-  Kata pods: NetworkPolicy, Block Volumes, `seccompProfile`, `hostUsers`, the restricted Pod Security Standard and pids
+  Kata pods: Calico's NetworkPolicy, Block Volumes, `seccompProfile`, `hostUsers`, the restricted Pod Security Standard and pids
   limits inside the VM.
+
+## Checks inside a runner (OPS-17)
+
+OPS-17's second criterion is checked from inside a runner, where the runner and the agent's processes run, by
+[`apps/cloud-runner/scripts/in-runner-checks.ts`](../../apps/cloud-runner/scripts/in-runner-checks.ts). It ships in the
+runner image, so it runs in any runner as the runner's own user:
+
+```
+kubectl exec -n <runners' namespace> <runner pod> -- \
+  bun /app/apps/cloud-runner/scripts/in-runner-checks.ts --database <database host:port> \
+  --runner <another runner's address>:9100 --runner <another runner's address>:9101 [--json <file>]
+docker exec nexgile-runner-<instance> bun /app/apps/cloud-runner/scripts/in-runner-checks.ts ...   # local staging
+```
+
+| Check | Passes when |
+|---|---|
+| `detectSandboxBackend` is `bwrap` | the probe the runner makes at start (RUN-16) starts a real bubblewrap sandbox, so a runtime that refuses user namespaces fails here |
+| Chromium starts with its sandbox | Chromium, started as the runner starts it (`ChromiumHost`, the image's wrapper, `chromiumSandbox: true`), loads a page; none of its processes has `--no-sandbox`, and every renderer runs in a PID namespace of its own (two levels in `NSpid`) under more seccomp filters than the browser process (Chromium's own on top of RUN-09's) |
+| The database is blocked | no TCP connection opens to the database, directly or as a CONNECT through the egress gateway (which must refuse it), within 3 s; a name is tried at every address it resolves to |
+| Other runners are blocked | the same for each other runner's RPC (9100) and health (9101) port |
+| The metadata service gives no credentials | AWS (IMDSv1, an IMDSv2 token and what it reads, EKS Pod Identity, ECS), GCP (by name and by address), Azure's IMDS token and OCI's instance identity (v1 and v2) answer no credential, directly or through the gateway; no service account token or cloud identity file is mounted; neither the runner's environment nor the check's holds a cloud credential variable |
+
+It prints one PASS or FAIL line per check, never a credential's value, and exits 1 when one fails. The weekly
+conformance run lists it as waiting until a run starts runners on its cloud (runner hosts and platform-api there).
+
+Checked against local runners (13 December 2026, `NEXGILE_DEV_RUNNERS=provider bun run cloud:dev`, Docker Engine 29,
+one workspace each in Acme Dev and Globex Dev): in each runner all five pass, with the database's container address
+and its published port, and the other workspace's runner (9100, 9101) and both egress gateways as `--runner`. The
+same image run without RUN-09's profile on the stack's own network fails the sandbox, Chromium and database checks.
 
 ## Capacity
 
@@ -644,8 +705,11 @@ many hosts in use. M3 exposes
 | The `runner-hosts` and network contracts, the composition | `tofu test` in `infra/tofu`, `scripts/__tests__/tofu-modules.test.ts` |
 | The AWS node pool, its security group, NetworkPolicies (the gateways' without an ingress rule) and storage class, the provider's Role, ClusterRoles (the RuntimeClass one limited to its class), admission policy and headless Service on mocked providers | `infra/tofu/modules/runner-hosts/aws/tests/aws.tftest.hcl` |
 | The same access, policy, Service and gateway NetworkPolicy in the GCP, Azure and OCI folders (each RuntimeClass grant limited to that cloud's class), on mocked providers; `platform-access.tf` and the policy byte for byte the same in every folder | `infra/tofu/modules/runner-hosts/{gcp,azure,oci}/tests/*.tftest.hcl`, `scripts/__tests__/tofu-modules.test.ts` |
+| OCI's pull path and Calico on mocked providers: the pull group's one right, the Vault entry with the placeholder only, the default service account, the pull-secret policy, Calico's 41 documents with Oracle's edits, the images from the environment's registry by digest and its service accounts' pull secret | `infra/tofu/modules/runner-hosts/oci/tests/oci.tftest.hcl` |
+| OCI's pull-secret policy: rendered as tofu renders it, with image-pulls.tf's values; with `NEXGILE_K8S_TESTS=1` on a throwaway cluster, platform-api refused any write of the pull secret and any pod that mounts it or reads it into its environment, the binding's runner and gateway pods admitted with the pull secret added and no token | `scripts/__tests__/runner-image-pull-policy.test.ts` |
 | The admission policy: each folder's copy rendered as tofu renders it, the gateway port the same as docker-egress.ts's; with `NEXGILE_K8S_TESTS=1` on a kind cluster, every refusal and admission of PersistentVolumes, VolumeSnapshotContents and NetworkPolicies as platform-api's service account, also with a ClusterRole that grants more | `scripts/__tests__/runner-provider-policy.test.ts` |
 | The kubernetes binding on a fake API server over TLS (`providers/kubernetes-fake-api.ts`: scheduling, readiness, admission, quotas, uid preconditions, PVC protection, snapshots, garbage collection, token rotation, Services, NetworkPolicies, `resourceVersion` conflicts): both contract suites through `HostedRunnerProvider`, a full lifecycle, crashes, the error table, no secret in any error, selector escaping, pagination, retain mode, the pod manifest against `RunnerPodSecurity` and `pod-security.yaml`, and the egress gateway: names, labels and owners for two workspaces, the per-workspace policy (shared by a workspace's sandboxes, collected with its claim, a stale one replaced, a foreign one left alone), the gateway pod against docker-egress.ts's `GATEWAY_RUN_ARGS`, each runner's proxy variables naming only its own gateway, stop and start order (the gateway stopped only once the runner pod has gone, or after the grace and the margin), a crashed, evicted or deleted gateway, the rollback of each refused object and of a conflict (through the adapter: no spec and no secret left), a foreign pod of the gateway's name, starts that pause rather than loop, and the RuntimeClass check (read once, `runc`, `crun` and `youki` refused before anything is written, a missing class, no access, a start) | `providers/kubernetes-host.test.ts` |
 | `RUNNER_TLS_CA_FILE` read again after a rotation by `callRunner` and the gateway's upstream: the old CA's runner, both while the file holds both, the new one only after | `modules/runners/call-runner.test.ts`, `modules/gateway/upstream.test.ts` |
 | The runner CA: DER vectors, leaves read back by `X509Certificate` and checked with `openssl verify -x509_strict -purpose sslserver`, P-256, P-384, RSA, an OpenSSL-made CA, an intermediate, rotation, a leaf capped at the CA's expiry and none in its last hour, and each refusal | `providers/runner-ca.test.ts` |
 | The `kubernetes` settings: defaults, each refusal, the CA pair, staging and production, the cloud default waiting for its settings | `apps/platform-api/src/config.test.ts` ("kubernetes runner settings") |
+| The checks inside a runner: each check with fakes, the connection helpers against real listeners (a database stand-in, a gateway that refuses or opens CONNECT, a metadata stand-in that hands out a credential), every way Chromium's sandbox can be off, and the script shipping in the image | `apps/cloud-runner/src/__tests__/in-runner-checks.test.ts` |

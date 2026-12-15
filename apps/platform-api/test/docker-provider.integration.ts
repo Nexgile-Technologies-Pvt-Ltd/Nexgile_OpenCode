@@ -11,7 +11,7 @@
  * The reconciler part also needs TEST_DATABASE_URL (`bun run test:platform`).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createAuditSink } from '../src/audit/sink.ts'
@@ -338,8 +338,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('the reconciler with the Docker 
       const [name, ...ports] = names.stdout.trim().split(' ')
       expect(name).toBe(await containerOf(id))
       expect(ports.join(' ')).toMatch(/^127\.0\.0\.1:\d+->9100\/tcp, 127\.0\.0\.1:\d+->9101\/tcp$/)
-      // The bootstrap folder went when the instance became running.
-      expect(existsSync(join(bootstrapDir, String(name).replace('nexgile-runner-', '')))).toBe(false)
+      // The token went when the instance became running; its folder stays mounted (emptied) until the runner stops
+      expect(readdirSync(join(bootstrapDir, String(name).replace('nexgile-runner-', '')))).toEqual([])
 
       for (let i = 1; i <= 3; i++) {
         const before = await containerOf(id)

@@ -435,6 +435,59 @@ describe('board moves', () => {
     expect(keys(store, 'in_review')).toContain('NEX-1')
   })
 
+  test('a drop is sent with the version seen at the pickup: a live update of the same card during the drag makes it a 409, not an overwrite (AC14)', async () => {
+    let down = true
+    const { client, calls, stored } = board((c) => {
+      // the server's version check: NEX-1 is at version 2 since the other person's move
+      if (c.input.body?.version !== stored.get('id-1')!.version) throw err(409, 'version_conflict')
+      if (down) throw err(503, 'unavailable')
+      return { ...stored.get('id-1')!, status: 'done', version: 3 }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    // picked up at version 1; the other person's move to In review comes as a live update during the drag
+    stored.set('id-1', item(1, { status: 'in_review', version: 2 }))
+    await store.recheck(new Set(['id-1']))
+    await flush()
+    expect(keys(store, 'in_review')).toContain('NEX-1')
+    expect(await store.move('id-1', { sectionId: 'done', value: 'done', name: null, index: 0 }, { status: 'done' }, { status: 'done' }, 'key-9', 1)).toBe(false)
+    expect(calls.filter((c) => c.id === 'specs.workItems.move').map((c) => c.input.body?.version)).toEqual([1])
+    expect(store.getSnapshot().failure).toMatchObject({ kind: 'conflict', keys: ['NEX-1'], retry: null })
+    await flush()
+    await flush()
+    expect(keys(store, 'in_review')).toContain('NEX-1')
+    expect(stored.get('id-1')).toMatchObject({ status: 'in_review', version: 2 })
+    // without what the person saw it is sent with the version read now (the store's own), as before: here a 503, and
+    // Try again sends the same version again
+    expect(await store.move('id-1', { sectionId: 'done', value: 'done', name: null, index: 0 }, { status: 'done' }, { status: 'done' }, 'key-10')).toBe(false)
+    down = false
+    store.getSnapshot().failure!.retry!()
+    await flush()
+    expect(calls.filter((c) => c.id === 'specs.workItems.move').map((c) => c.input.body?.version)).toEqual([1, 2, 2])
+    expect(store.getSnapshot().failure).toBeNull()
+    expect(stored.get('id-1')).toMatchObject({ status: 'done', version: 3 })
+  })
+
+  test('Try again after a 503 keeps the version seen at the pickup', async () => {
+    let down = true
+    const { client, calls } = board(() => {
+      if (down) throw err(503, 'unavailable')
+      return { ...item(2), status: 'in_review', version: 5 }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    expect(await store.move('id-2', { sectionId: 'in_review', value: 'in_review', name: null, index: 1 }, { status: 'in_review' }, { status: 'in_review' }, 'key-3', 4)).toBe(false)
+    down = false
+    store.getSnapshot().failure!.retry!()
+    await flush()
+    expect(calls.filter((c) => c.id === 'specs.workItems.move').map((c) => [c.input.body?.version, c.opts?.idempotencyKey])).toEqual([
+      [4, 'key-3'],
+      [4, 'key-3'],
+    ])
+  })
+
   test('Canceled with open sub-tasks is refused with their keys; the failure offers to cancel them too, which sends children', async () => {
     const { client, calls } = board((c) => {
       if (!c.input.body?.children) throw err(409, 'conflict', { reason: 'has_children', children: ['NEX-7'] })

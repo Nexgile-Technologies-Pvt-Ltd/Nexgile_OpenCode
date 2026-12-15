@@ -386,7 +386,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const selectedIds = selectedInOrder(selection, order)
 
   // the board's moves and the roadmap's dates
-  const onMove = (item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>) => void store.move(item.id, to, change, shown)
+  const onMove = (item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>) => void store.move(item.id, to, change, shown, undefined, item.version)
   const onSchedule = (item: WorkItemListItem, change: ScheduleChange, from: 'chart' | 'unscheduled') => {
     const s = from === 'unscheduled' && side ? side : store
     const other = s === store ? side : store

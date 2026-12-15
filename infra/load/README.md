@@ -57,10 +57,10 @@ under the staging one, is refused before anything is sent.
   every command would wait for a person.
 
 **Runner containers.** Since 6d90486b (RUN-16, #474) platform-api starts each runner with RUN-09's security profile,
-so local runners become ready and L2 and L3 run on `main`. Commands inside a runner's sandbox still fail until the
-Docker provider keeps the bootstrap folder for the container's life (reported on #474: `onRunning` deletes it, and
-bubblewrap cannot hide a mount point whose folder is gone): L3's scripted `bash` steps then show as tool errors
-(`runners.tool_errors`), the turns still complete.
+so local runners become ready and L2 and L3 run on `main`. The Docker provider keeps the bootstrap folder for the
+container's life and only empties it at `onRunning` (reported on #474: bubblewrap cannot hide a mount point whose
+folder is gone, so commands inside a runner's sandbox failed). If L3's scripted `bash` steps show as tool errors
+(`runners.tool_errors`), look there first; the turns still complete.
 
 **Room for the runners.** Each organisation runs at most `PLATFORM_DEFAULT_MAX_RUNNING` (3) workspaces. A run counts
 what each one already runs besides its `load-<n>` workspaces, stops load workspaces it does not need, and stops with

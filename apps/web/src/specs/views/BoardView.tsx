@@ -7,6 +7,10 @@
  *
  * Each column shows the group's count and reads 50 cards at a time, the next as its end scrolls into view (or with
  * **Load more**). Done and Canceled are folded until opened. The board scrolls sideways inside its own region.
+ *
+ * A move is sent with the card's version as the person saw it when they picked it up (or opened **Move to…**): when
+ * someone else moved the card meanwhile and the live update came during the drag, the drop is refused (409) and the
+ * card goes where the other move put it, with the message, instead of overwriting that move (AC14).
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,6 +25,7 @@ import {
   type Announcements,
   type CollisionDetection,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
 import type { MoveWorkItemBody, WorkItemListItem } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -60,6 +65,7 @@ export interface BoardViewProps {
   folded: ReadonlySet<string>
   onToggleColumn(id: string): void
   onLoadMore(sectionId: string): void
+  /** `item.version` is the version the person saw: at the pickup of a drag, or when "Move to…" opened. */
   onMove(item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>): void
 }
 
@@ -112,6 +118,8 @@ export function BoardView(props: BoardViewProps) {
   const columnOf = (itemId: string) => columns.find((c) => c.section?.items.some((i) => i.id === itemId)) ?? null
 
   const [draggingId, setDraggingId] = useState<string | null>(null)
+  // the card's version at the pickup: the drop is sent with it, whatever a live update brought during the drag
+  const picked = useRef<{ id: string; version: number } | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [reason, setReason] = useState('')
   const [moving, setMoving] = useState<WorkItemListItem | null>(null)
@@ -153,9 +161,19 @@ export function BoardView(props: BoardViewProps) {
     send(item, target(column, index), change)
   }
 
+  const onDragStart = (event: DragStartEvent) => {
+    const itemId = String(event.active.data.current?.itemId ?? '')
+    setDraggingId(itemId)
+    const item = findItem(itemId)
+    picked.current = item ? { id: item.id, version: item.version } : null
+  }
+
   const onDragEnd = (event: DragEndEvent) => {
     setDraggingId(null)
-    const item = findItem(String(event.active.data.current?.itemId ?? ''))
+    const now = findItem(String(event.active.data.current?.itemId ?? ''))
+    const seen = picked.current
+    picked.current = null
+    const item = now && seen?.id === now.id ? { ...now, version: seen.version } : now
     const over = event.over
     if (!item || !over) return
     let column: BoardColumn | null = null
@@ -196,8 +214,11 @@ export function BoardView(props: BoardViewProps) {
     <DndContext
       sensors={sensors}
       collisionDetection={cardsFirst}
-      onDragStart={(e) => setDraggingId(String(e.active.data.current?.itemId ?? ''))}
-      onDragCancel={() => setDraggingId(null)}
+      onDragStart={onDragStart}
+      onDragCancel={() => {
+        setDraggingId(null)
+        picked.current = null
+      }}
       onDragEnd={onDragEnd}
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('specs.views.board.dragHint') } }}
     >

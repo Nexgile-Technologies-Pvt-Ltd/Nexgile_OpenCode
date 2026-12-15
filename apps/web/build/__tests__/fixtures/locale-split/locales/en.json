@@ -1,0 +1,13 @@
+{
+  "app.only": "Only the app shows this",
+  "app.files_one": "{{count}} file",
+  "app.files_other": "{{count}} files",
+  "model.fast": "Fast",
+  "model.slow": "Slow",
+  "page.title": "A lazy page of the shell",
+  "web.chats_one": "{{count}} chat",
+  "web.chats_other": "{{count}} chats",
+  "web.title": "The shell",
+  "web.titles.settings.ai": "AI",
+  "web.titles.settings.members": "Members"
+}

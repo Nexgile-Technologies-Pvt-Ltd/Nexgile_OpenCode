@@ -142,7 +142,8 @@ describe('aws-oidc.ts', () => {
     }
     expect(readFileSync(githubEnv, 'utf8')).toBe(`AWS_SHARED_CREDENTIALS_FILE=${credentials}\n`)
     expect(readFileSync(credentials, 'utf8')).toBe(`[other]\naws_access_key_id = KEEP\n[ops-state]\naws_access_key_id = ASIAFAKE\naws_secret_access_key = ${SECRET}\naws_session_token = ${SESSION}\nregion = us-east-2\n`)
-    expect(statSync(credentials).mode & 0o777).toBe(0o600)
+    // Windows keeps no POSIX modes (a file reads 0o666 there), as in the cloud runner's tests
+    if (process.platform !== 'win32') expect(statSync(credentials).mode & 0o777).toBe(0o600)
     const clear = lines.filter(line => !line.startsWith('::add-mask::')).join('\n')
     for (const value of [TOKEN, SECRET, SESSION]) expect(clear).not.toContain(value)
     expect(clear).toContain('as the profile ops-state')

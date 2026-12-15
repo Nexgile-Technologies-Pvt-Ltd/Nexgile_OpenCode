@@ -162,6 +162,9 @@ describe('runSupervisedReview', () => {
     const ask = () => { asked++; return new Promise<boolean>(resolve => { answer = resolve }) }
     const first = runSupervisedReview({ gate, step: 's2', sessionPath: sessionPath(), ask })
     const second = runSupervisedReview({ gate, step: 's2', sessionPath: sessionPath(), ask })
+    // The review is read from the session's files before the question: wait for it to be asked, not a fixed 20 ms
+    // (too short on a busy macOS runner, Tests on 49a9b2170), then 20 ms more in which a second question would come
+    for (let waited = 0; asked === 0 && waited < 5_000; waited += 10) await new Promise(resolve => setTimeout(resolve, 10))
     await new Promise(resolve => setTimeout(resolve, 20))
     answer(true)
     expect(await first).toEqual({ type: 'continue' })

@@ -58,8 +58,13 @@ export interface BundleReport {
   shell: { js: BundleSizes; css: BundleSizes }
   /** The shared app (`@/AppRoot`, loaded by the workspace page): its chunk and the static imports the shell does not already load. */
   app: { js: BundleSizes; css: BundleSizes }
-  /** FND-08's English locale chunk, on its own line and outside the totals above (empty before FND-08). */
+  /**
+   * FND-08's English locale chunk that the shell loads at start (the entry's static import), on its own line and
+   * outside the totals above. WEB-12 splits the strings (build/locale-split.ts): this is the shell's part.
+   */
   locales: BundleSizes
+  /** The other locale chunks: the shared app's strings, which the workspace page loads before it mounts the app (WEB-12). */
+  appLocales: BundleSizes
 }
 
 function sizesOf(bundle: OutputBundle, fileNames: Iterable<string>): BundleSizes {
@@ -113,10 +118,17 @@ export function bundleReport(bundle: OutputBundle, appModule = '/packages/app-ui
   const appChunk = chunks.find(chunk => chunk.moduleIds.some(id => normalise(id).endsWith(appModule)))
   const appChunks = new Set([...(appChunk ? staticClosure(bundle, appChunk) : [])].filter(name => !shellChunks.has(name)))
   const shellCss = new Set(cssOf(bundle, shellChunks))
+  // The locale chunks the shell's chunks import statically load at start; the others load later
+  const startLocales = new Set([...shellChunks].flatMap(name => {
+    const item = bundle[name]
+    return item?.type === 'chunk' ? item.imports.filter(isLocaleChunk) : []
+  }))
+  const localeChunks = chunks.filter(chunk => isLocaleChunk(chunk.fileName)).map(chunk => chunk.fileName)
   return {
     shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
     app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
-    locales: sizesOf(bundle, chunks.filter(chunk => isLocaleChunk(chunk.fileName)).map(chunk => chunk.fileName)),
+    locales: sizesOf(bundle, localeChunks.filter(name => startLocales.has(name))),
+    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name))),
   }
 }
 

@@ -156,7 +156,7 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 | `@slow` | Allowed to take more than 60 s. |
 | `@phase4` | SPC-18's Phase 4 acceptance journey (`specs/phase4-journey.e2e.ts`, [docs/specs/phase-4-acceptance.md](../../../docs/specs/phase-4-acceptance.md)): needs runner containers (the runner image and `NEXGILE_DEV_RUNNERS=provider`) and skips without them, saying so; not nightly. Its own CI job waits for a workflow change (see that page). |
 | `@quarantine` | Flaky; kept out of both jobs until fixed (see below), always with the issue link in the title. |
-| `@perf` | A runtime budget measured in the page (for example WEB-18's audit paging: each page within 300 ms of its answer; SPC-03's editor targets in `specs/specs-editor-perf.e2e.ts`, whose journeys also run in the stack jobs and only log their numbers there). CI runs them in Chromium in the security job, against the same built app (`--web=dist`), and keeps them out of the stack jobs, whose development server serves unbundled modules. Locally, run them against `cloud:dev --web=dist`. |
+| `@perf` | A runtime budget measured in the page (for example WEB-18's audit paging: each page within 300 ms of its answer; SPC-03's editor targets in `specs/specs-editor-perf.e2e.ts`, SPC-16's 500-spec project home and SPC-11's roadmap scroll, whose journeys also run in the stack jobs and only log their numbers there). CI runs them in Chromium in the security job, against the same built app (`--web=dist`), and keeps them out of the stack jobs, whose development server serves unbundled modules. Locally, run them against `cloud:dev --web=dist`. |
 | `@security` | WEB-10's browser checks (`security/`): the headers and fonts, the session cookie, browser storage and sign-out, and the attacker page (`security/attacker-server.ts`, another origin of the same site) trying a form post, a `no-cors` fetch, a WebSocket, a read and a frame. CI runs them in their own job against the built app (`--web=dist`), not in the main stack step. |
 
 ## Flake policy
@@ -215,8 +215,8 @@ needs these repository Actions secrets, set by the repository owner:
 | `NEXGILE_E2E_GITHUB_REPO` | `owner/name` of a throwaway repository in a test organisation, with the App installed |
 | `NEXGILE_E2E_MODEL_PROVIDER`, `NEXGILE_E2E_MODEL_API_KEY` | A low-cost model for the journeys that run a real task |
 
-The run fails at its first step, naming each missing secret. Its cost is recorded here after its
-first week.
+Until every one is set (#580), the run's `secrets` job names the missing ones in a notice and the run waits: the
+`nightly` job is skipped and the run is not red for an owner item. Its cost is recorded here after its first week.
 
 The golden journey's `@nightly` tests on the fake GitHub (`golden-journey.nightly.e2e.ts`, WEB-05) skip in that job
 and run on the local stack with runner containers and a real model key, which the shell gives and nothing writes down:

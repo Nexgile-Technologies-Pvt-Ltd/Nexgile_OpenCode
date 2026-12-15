@@ -227,7 +227,7 @@ at once).
 | `delete(ref)`, `deleteVolume(volumeRef)` | Removes the runner only; removes the volume |
 | `status(ref)` | `phase` (`absent`, `created`, `starting`, `running`, `stopping`, `stopped`, `failed`) and the RPC and health endpoints, reachable from platform-api only |
 | `listManaged()` | Every runner it has, with the workspace and runner instance ids of its labels |
-| `onRunning?(ref)` | Called once when the instance becomes `running` (the Docker provider deletes the bootstrap file) |
+| `onRunning?(ref)` | Called once when the instance becomes `running` (the Docker provider deletes the bootstrap file and keeps its folder) |
 | `listWorkspaceResources?()`, `deleteWorkspaceResources?(id)` | Per-workspace resources besides the runner (RUN-09's egress gateway), for the orphan clean-up |
 | `runnerPlatformUrl`, `reachableFromRunner(url)` | platform-api's internal listener, and a host URL, as a runner reaches them |
 
@@ -271,8 +271,11 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
 - **The bootstrap file:** a file cannot be copied into a tmpfs before a container starts, so the token is written to
   `<RUNNER_DOCKER_BOOTSTRAP_DIR>/<runnerInstanceId>/runner-credential` (parent folder 0700, so other users of the
   host cannot reach it) and bind-mounted read-only at `/run/nexgile-bootstrap`. The runner's delete of the file fails
-  on the read-only mount (RUN-01 logs it once; the token is single use) and the provider deletes the host folder at
-  `onRunning`, `stop`, `wake` and `delete`. The folder is under `apps/platform-api/.data/`, which git ignores.
+  on the read-only mount (RUN-01 logs it once; the token is single use), so the provider empties the host folder at
+  `onRunning` and deletes it at `stop`, `wake` and `delete`. The folder itself stays while the runner runs: bubblewrap
+  cannot mount the tmpfs that hides `/run/nexgile-bootstrap` on a deleted folder, and a command that checked the
+  folder just before it went failed (a workspace's first checkout, 15 Dec 2026). The folder is under
+  `apps/platform-api/.data/`, which git ignores.
 - **`PLATFORM_INTERNAL_HOST` on Linux:** runners reach platform-api at `RUNNER_DOCKER_PLATFORM_URL` (default
   `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>`, with `--add-host=host.docker.internal:host-gateway`). On
   Docker Engine for Linux that name is the bridge gateway (172.17.0.1 by default), not `127.0.0.1`, so the internal

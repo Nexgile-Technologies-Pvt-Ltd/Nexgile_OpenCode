@@ -15,7 +15,10 @@
 #   kata-deploy has finished (katacontainers.io/kata-runtime=true).
 # - VCN-native pod networking: pods take addresses in the runner subnets. Two
 #   network security groups of the pool's own, for its hosts and pods, take
-#   Oracle's flows for that networking against the cluster's groups.
+#   Oracle's flows for that networking against the cluster's groups. Calico
+#   enforces NetworkPolicy for them (calico.tf).
+# - The hosts pull the runner image and Calico's with a pull secret made from
+#   a dedicated user's auth token (image-pulls.tf), as decided on #570.
 # - Boot volumes and workspace volumes are encrypted with the data key
 #   (cluster/oci's policies let Block Volume and node pools use it).
 
@@ -318,7 +321,8 @@ resource "helm_release" "kata" {
 
 # The class runner pods name: kata-deploy's handler for the shim, its overhead
 # (the chart's figures for the shim), and only the pool's hosts where
-# kata-deploy has finished.
+# kata-deploy has finished. Made once Calico runs on every node (calico.tf):
+# platform-api starts no runner without it.
 resource "kubernetes_manifest" "runtime_class" {
   manifest = {
     apiVersion = "node.k8s.io/v1"
@@ -332,7 +336,7 @@ resource "kubernetes_manifest" "runtime_class" {
     }
   }
 
-  depends_on = [helm_release.kata]
+  depends_on = [helm_release.kata, kubernetes_manifest.calico]
 }
 
 # ── Workspace volumes ───────────────────────────────────────────────────────
@@ -537,9 +541,9 @@ locals {
   outputs = {
     host_pool_id       = oci_containerengine_node_pool.runners.id
     runtime_class_name = kubernetes_manifest.runtime_class.manifest.metadata.name
-    # How the hosts pull the runner image waits on a decision (#570): Oracle
-    # documents only a pull secret made from a user's auth token.
-    runner_identity      = ""
+    # The group of the user whose auth token the hosts pull the runner image
+    # with (image-pulls.tf): it may read the environment's repositories only.
+    runner_identity      = oci_identity_group.image_pull.id
     volume_storage_class = kubernetes_storage_class_v1.volumes.metadata[0].name
   }
 }

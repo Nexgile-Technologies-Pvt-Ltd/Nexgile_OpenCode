@@ -66,6 +66,9 @@ const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing') &
 
 test('pages per role: the owner sees every page, an admin all but Billing, an editor and a viewer the read-only ones with Usage and Activity; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
   await page.goto(`/o/${org.slug}/agents`)
+  // The shell's switcher shows before the lazily loaded Agents home, which focuses its heading as it mounts: a menu
+  // opened before that closes when the focus leaves it (Web end-to-end on 6c8a5603e, twice), so the page comes first
+  await expect(page.getByRole('heading', { level: 1, name: en('cloud.agents.title') })).toBeFocused()
   await page.getByRole('button', { name: `Organisation: ${org.name}, Owner` }).click()
   await page.getByRole('menuitem', { name: en('web.orgs.switcher.settings') }).click()
   await expect(page).toHaveURL(`${stack.web}${settings(org.slug, 'general')}`)

@@ -125,9 +125,13 @@ describe('dev mode', () => {
     console.log(`[runner-boot] dev cold start to /ready 200: ${Math.round(readyMs)} ms`)
     expect(readyMs).toBeLessThan(10_000)
     const answered = timeline.filter(t => t.ready !== null)
-    expect(answered.length).toBeGreaterThan(1)
-    expect(answered[0]!.ready).toBe(503)
-    expect(answered[0]!.failing).toEqual(expect.arrayContaining(['bootstrap']))
+    expect(answered.length).toBeGreaterThan(0)
+    // Before the engine is ready /ready says 503 with bootstrap failing (health.test.ts checks that answer). The process
+    // answers at once only for a few ms after its health server listens, so a slow runner's first answer can come
+    // once the engine is ready, already 200 (macOS, Tests run 49454516264): each 503 that came is checked
+    const notReady = answered.filter(t => t.ready === 503)
+    console.log(`[runner-boot] /ready answered 503 ${notReady.length} time(s) before 200`)
+    for (const t of notReady) expect(t.failing).toEqual(expect.arrayContaining(['bootstrap']))
     expect(answered.at(-1)!.ready).toBe(200)
     // Never 200 then 503 during the start, and /health was 200 whenever /ready answered
     const firstOk = answered.findIndex(t => t.ready === 200)

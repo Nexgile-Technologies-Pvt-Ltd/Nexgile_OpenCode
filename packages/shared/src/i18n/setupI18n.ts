@@ -39,11 +39,14 @@ let initialized = false;
 /**
  * Initialize i18next with bundled translations.
  * Call once at app startup. Pass `plugins` to add framework integrations
- * (e.g. initReactI18next for React apps, LanguageDetector for browser apps).
+ * (e.g. initReactI18next for React apps, LanguageDetector for browser apps),
+ * and `options` to add to `i18nInitOptions()` (the web app's handling of the
+ * strings its build loads later, WEB-12).
  */
 export function setupI18n(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   plugins: any[] = [],
+  options: InitOptions = {},
 ): I18nInstance {
   if (initialized) return i18n;
 
@@ -52,7 +55,7 @@ export function setupI18n(
     instance = instance.use(plugin);
   }
 
-  instance.init(i18nInitOptions());
+  instance.init({ ...i18nInitOptions(), ...options });
 
   initialized = true;
   return i18n;

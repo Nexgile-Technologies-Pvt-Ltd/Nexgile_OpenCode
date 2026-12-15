@@ -579,8 +579,10 @@ describe.skipIf(process.platform !== 'linux')('KubernetesRunnerHost: sandboxes',
     const r = sandboxRequest({ image: `${REPO}@sha256:${'cd'.repeat(32)}` })
     await volumeFor(bad.host, r)
     await bad.host.createSandbox(r, call())
-    await until(async () => (await bad.host.getSandbox(r.name, call()))?.phase === 'failed', 'image pull fails')
-    expect((await bad.host.getSandbox(r.name, call()))?.reason).toBe('ImagePullBackOff')
+    // The gateway pod runs the same image and is created first, so it can fail first: the sandbox is then failed with
+    // egress-gateway.ImagePullBackOff until the runner's own pull fails too (Tests run 49434652600 saw that state)
+    await until(async () => (await bad.host.getSandbox(r.name, call()))?.reason === 'ImagePullBackOff', 'image pull fails')
+    expect(await bad.host.getSandbox(r.name, call())).toMatchObject({ phase: 'failed', reason: 'ImagePullBackOff' })
 
     const full = make({ unschedulable: true })
     const u = sandboxRequest()
