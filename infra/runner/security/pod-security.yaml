@@ -28,6 +28,17 @@ spec:
   hostIPC: false
   automountServiceAccountToken: false
   enableServiceLinks: false
+  # No resolver (README "Network"): a nameserver on the pod's own loopback, where nothing answers, asked over
+  # TCP (use-vc), which the loopback refuses at once; over UDP, Bun's c-ares lookups wait out their timeouts
+  # first. The provider adds hostAliases for the only names the runner needs: its egress gateway's,
+  # platform-api's internal listener's and the collector's (OPS-11's kubernetes-host.ts).
+  dnsPolicy: None
+  dnsConfig:
+    nameservers: [127.0.0.1]
+    options:
+      - { name: attempts, value: "1" }
+      - { name: timeout, value: "1" }
+      - { name: use-vc }
   securityContext:
     runAsUser: 10001
     runAsGroup: 10001
@@ -76,9 +87,10 @@ spec:
     # data: the workspace's persistent volume claim (OPS-11), sized by the resource class's diskGiB
 ---
 # Default deny for runner pods: in from platform-api only, out to the egress gateway, platform-api's
-# internal listener, the OpenTelemetry collector and the cluster's DNS only. OPS-02 deploys it with the
-# namespaces' real labels; the cluster's DNS must not forward names outside the cluster for runner pods
-# (README "Network"), or a command could leak data in DNS queries.
+# internal listener and the OpenTelemetry collector only. No DNS: a cluster's resolver forwards the names it
+# does not hold, so a command could leak data in DNS queries, and it answers for every internal name (README
+# "Network"); runner pods have no resolver (dnsPolicy above) and reach those three by host entries. OPS-02
+# deploys it with the namespaces' real labels.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -116,13 +128,3 @@ spec:
       ports:
         - { protocol: TCP, port: 4317 }
         - { protocol: TCP, port: 4318 }
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
-      ports:
-        - { protocol: UDP, port: 53 }
-        - { protocol: TCP, port: 53 }

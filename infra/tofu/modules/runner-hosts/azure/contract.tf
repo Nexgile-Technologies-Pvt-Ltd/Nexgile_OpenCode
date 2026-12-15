@@ -32,8 +32,12 @@ locals {
     egress_denied_cidrs = distinct(concat(local.always_denied_cidrs, var.denied_cidrs, var.subnet_cidrs))
     egress_denied_hosts = var.metadata_hosts
     egress_denied_ports = local.denied_ports
-    dns_refused_zones   = var.internal_dns_zones
-    public_address      = false
+    # A runner has no resolver at all, so these zones, like every other name,
+    # never answer it (Kubernetes: dnsPolicy None and host entries for the
+    # gateway, platform-api's internal listener and the collector only, set by
+    # platform-api's kubernetes-host.ts; no DNS in the NetworkPolicy).
+    dns_refused_zones = var.internal_dns_zones
+    public_address    = false
   }
 
   # What every runner gets, whatever the provider (RUN-09's profile.json, OPS-11
@@ -58,6 +62,10 @@ locals {
     resource_limits       = { for name, c in var.resource_classes : name => merge(c, { ephemeral_gib = 1 }) }
     requests_equal_limits = true
     swap                  = false
+    # The class's pids: the runner caps its commands with RLIMIT_NPROC below
+    # it (NEXGILE_PIDS_LIMIT, set by platform-api's kubernetes-host.ts), which
+    # counts per pod (a user namespace or a microVM of its own); a node's
+    # podPidsLimit, where the cloud sets one, bounds the whole pod.
     pids_limit_per_runner = true
     ports                 = { rpc = var.rpc_port, health = var.health_port }
     namespace             = var.namespace

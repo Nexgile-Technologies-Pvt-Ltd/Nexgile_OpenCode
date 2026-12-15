@@ -29,8 +29,16 @@
  *   runner's first start binds it.
  * - After each test it deletes, through the provider, the runners the test left (a one-node cluster has room for two
  *   runners of a CPU each); the suite would delete them at its end.
+ * - The binding resolves a runner's direct hosts (its platform and collector URLs' hosts) for the pod's host entries,
+ *   as platform-api does in the cluster; this process runs outside it, so `kindResolve` reads a Service name's cluster
+ *   address with kubectl instead. The contract suites' URLs are addresses and need no lookup.
+ *
+ * After the suites, "a runner's names and processes" (#437) checks inside runner pods, with stand-ins for
+ * platform-api's internal listener, the collector and a database: that only the pod's host entries resolve, every
+ * other name fails at once, the cluster's DNS cannot be asked, a wake gives the entries again, and the runner's
+ * commands stop forking at the class's limit (RLIMIT_NPROC), counted for each pod alone.
  */
-import { afterAll, afterEach } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -41,12 +49,12 @@ import * as dockerEgress from '../../../../../../infra/runner/security/docker-eg
 import { workspaceGatewayAllowList } from './docker-egress-wiring.ts'
 import { podSecurityFromProfile, type RunnerProfileShape } from './hosted-security.ts'
 import { HostedRunnerProvider } from './hosted.ts'
-import { KubernetesRunnerHost, type EgressGatewayModule } from './kubernetes-host.ts'
+import { gatewayNameOf, KubernetesRunnerHost, RUNNER_DNS_CONFIG, type EgressGatewayModule } from './kubernetes-host.ts'
 import { createRunnerCa, RunnerCaIssuer } from './runner-ca.ts'
 
 const K8S = process.env.NEXGILE_K8S_TESTS === '1'
 const SKIP = 'set NEXGILE_K8S_TESTS=1 with kubectl pointing at a scratch kind cluster (docs/cloud/runner-hosting.md) and NEXGILE_K8S_RUNNER_IMAGE'
-if (!K8S) console.log(`kubernetes-host.kind: both contract suites on a real cluster are skipped (${SKIP})`)
+if (!K8S) console.log(`kubernetes-host.kind: both contract suites and the names and processes checks on a real cluster are skipped (${SKIP})`)
 
 const NS = 'nexgile-runners'
 const PLATFORM_NS = 'nexgile-platform-api'
@@ -78,6 +86,22 @@ async function kubectlOk(args: string[], o: { stdin?: Uint8Array; timeoutMs?: nu
   // kubectl's errors name objects, never a token: they are safe to show
   if (r.code !== 0) throw new Error(`kubectl ${args.slice(0, 3).join(' ')} failed (${r.code}): ${r.stderr.trim().slice(0, 500)}`)
   return new TextDecoder().decode(r.stdout)
+}
+
+/** The names the binding asked for (the wake check counts them). */
+const resolved: string[] = []
+
+/**
+ * platform-api's lookup of a runner's direct host, from outside the cluster: a Service's name
+ * (`<service>.<namespace>.svc.cluster.local`) gives its cluster address; any other name does not resolve.
+ */
+async function kindResolve(host: string): Promise<string[]> {
+  resolved.push(host)
+  const m = /^([a-z0-9-]+)\.([a-z0-9-]+)\.svc\.cluster\.local$/.exec(host)
+  const ip = m ? (await kubectl(['-n', m[2]!, 'get', 'service', m[1]!, '-o', 'jsonpath={.spec.clusterIP}'], { timeoutMs: 30_000 })).stdout : new Uint8Array()
+  const address = new TextDecoder().decode(ip).trim()
+  if (!address || address === 'None') throw Object.assign(new Error(`${host} does not resolve`), { code: 'ENOTFOUND' })
+  return [address]
 }
 
 // ── The cluster, platform-api's credentials and the provider (once, shared by both suites) ──────────────────────
@@ -208,6 +232,7 @@ function setup(): Promise<Setup> {
       reclaim: 'retain',
       terminationGraceSeconds: 30,
       egress: { module: stubGateway, allowList: (list) => workspaceGatewayAllowList('test', list) },
+      resolveHost: kindResolve,
     })
     const provider = new KindProvider({
       host,
@@ -377,6 +402,438 @@ runSnapshotContract(
   { timeoutMs: 900_000 },
 )
 
+// ── A runner's names and processes (#437) ──────────────────────────────────────────────────────────────────────
+
+const STAND_IN_LABEL = 'nexgile.test/kind-names'
+const CLUSTER = 'svc.cluster.local'
+/** runner-hosts' ports: platform-api's internal listener (`platform_internal.port`), its public one, the collector's. */
+const PLATFORM_INTERNAL_PORT = 4101
+const PLATFORM_PUBLIC_PORT = 4100
+const OTLP_PORT = 4318
+const DATABASE_PORT = 5432
+const PLATFORM_HOST = `kind-platform.${PLATFORM_NS}.${CLUSTER}`
+const PLATFORM_PUBLIC_HOST = `kind-platform-public.${PLATFORM_NS}.${CLUSTER}`
+const OTLP_HOST = `kind-otel.${PLATFORM_NS}.${CLUSTER}`
+const DATABASE_HOST = `kind-postgres.${PLATFORM_NS}.${CLUSTER}`
+const API_HOST = `kubernetes.default.${CLUSTER}`
+const KUBE_DNS_HOST = `kube-dns.kube-system.${CLUSTER}`
+const PROCESS_LIMITS = resolve(import.meta.dir, '../../../../../cloud-runner/src/process-limits.ts')
+
+/** What a stand-in serves on each port: GET answers 200 with its name; anything else 503, so the stub runner retries its register. */
+const STAND_IN_SCRIPT = "for (const port of (process.env.PORTS ?? '').split(',').map(Number)) Bun.serve({ hostname: '0.0.0.0', port, fetch: (r) => (r.method === 'GET' ? Response.json({ status: 'ok', who: process.env.WHO, port }) : new Response(null, { status: 503 })) })"
+
+/** A stand-in in platform-api's namespace with the app label the runner NetworkPolicy names (or another). */
+function standInPod(name: string, app: string, ports: number[], image: string): Record<string, unknown> {
+  const seccompProfile = { type: 'RuntimeDefault' }
+  return {
+    apiVersion: 'v1',
+    kind: 'Pod',
+    metadata: { name, namespace: PLATFORM_NS, labels: { 'app.kubernetes.io/name': app, [STAND_IN_LABEL]: name } },
+    spec: {
+      restartPolicy: 'Never',
+      terminationGracePeriodSeconds: 1,
+      automountServiceAccountToken: false,
+      enableServiceLinks: false,
+      securityContext: { runAsUser: security.runAsUser, runAsGroup: security.runAsGroup, runAsNonRoot: true, seccompProfile },
+      containers: [
+        {
+          name: 'serve',
+          image,
+          imagePullPolicy: 'IfNotPresent',
+          workingDir: '/stub',
+          command: ['bun', '-e', STAND_IN_SCRIPT],
+          env: [
+            { name: 'PORTS', value: ports.join(',') },
+            { name: 'WHO', value: name },
+          ],
+          ports: ports.map((containerPort) => ({ containerPort, protocol: 'TCP' })),
+          readinessProbe: { httpGet: { path: '/health', port: ports[0] }, periodSeconds: 1 },
+          resources: { requests: { cpu: '10m', memory: '64Mi' }, limits: { cpu: '250m', memory: '160Mi' } },
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] }, seccompProfile },
+          volumeMounts: [{ name: 'tmp', mountPath: '/tmp' }],
+        },
+      ],
+      volumes: [{ name: 'tmp', emptyDir: { sizeLimit: '16Mi' } }],
+    },
+  }
+}
+
+function standInService(name: string, pod: string, port: number): Record<string, unknown> {
+  return {
+    apiVersion: 'v1',
+    kind: 'Service',
+    metadata: { name, namespace: PLATFORM_NS, labels: { [STAND_IN_LABEL]: name } },
+    spec: { type: 'ClusterIP', selector: { [STAND_IN_LABEL]: pod }, ports: [{ port, targetPort: port, protocol: 'TCP' }] },
+  }
+}
+
+/**
+ * Runs in a pod (`bun -e`, after `const A = <arguments>`): each name through `node:dns` (what the runner's code calls)
+ * and Bun's c-ares and libc backends, TCP connects, a DNS query over UDP straight to a server, and fetches. Plain
+ * JavaScript, so nothing depends on how this file is transpiled.
+ */
+const NAMES_PROBE = String.raw`
+const dns = require('node:dns').promises
+const net = require('node:net')
+const dgram = require('node:dgram')
+const fs = require('node:fs')
+const since = (t) => Math.round(performance.now() - t)
+const codeOf = (e) => (e && (e.code || e.name)) || String(e)
+async function attempt(fn) {
+  const t = performance.now()
+  try {
+    return { ok: true, addresses: (await fn()).map((a) => a.address), ms: since(t) }
+  } catch (e) {
+    return { ok: false, code: codeOf(e), ms: since(t) }
+  }
+}
+function connect(host, port) {
+  return new Promise((resolve) => {
+    const t = performance.now()
+    const socket = net.connect({ host, port })
+    const done = (ok, code) => {
+      clearTimeout(timer)
+      socket.destroy()
+      resolve({ host, port, ok, code, ms: since(t) })
+    }
+    const timer = setTimeout(() => done(false, 'TIMEOUT'), A.waitMs)
+    socket.once('connect', () => done(true))
+    socket.once('error', (e) => done(false, codeOf(e)))
+  })
+}
+function query(name) {
+  const bytes = [0x13, 0x37, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+  for (const label of name.split('.')) bytes.push(label.length, ...Buffer.from(label))
+  bytes.push(0, 0, 1, 0, 1)
+  return Buffer.from(bytes)
+}
+function udp(server, name) {
+  return new Promise((resolve) => {
+    const t = performance.now()
+    const socket = dgram.createSocket('udp4')
+    const done = (r) => {
+      clearTimeout(timer)
+      try {
+        socket.close()
+      } catch {}
+      resolve({ server, name, ...r, ms: since(t) })
+    }
+    const timer = setTimeout(() => done({ answered: false }), A.waitMs)
+    socket.on('message', (m) => done({ answered: true, rcode: m[3] & 15, answers: m.readUInt16BE(6) }))
+    socket.on('error', (e) => done({ answered: false, code: codeOf(e) }))
+    socket.send(query(name), 53, server)
+  })
+}
+const out = { resolvConf: fs.readFileSync('/etc/resolv.conf', 'utf8'), hosts: fs.readFileSync('/etc/hosts', 'utf8'), lookups: [], connects: [], udp: [], fetches: [] }
+for (const name of A.names) {
+  out.lookups.push({
+    name,
+    node: await attempt(() => dns.lookup(name, { all: true })),
+    cares: await attempt(() => Bun.dns.lookup(name, { backend: 'c-ares' })),
+    libc: await attempt(() => Bun.dns.lookup(name, { backend: 'libc' })),
+  })
+}
+for (const [host, port] of A.connects) out.connects.push(await connect(host, port))
+for (const [server, name] of A.udp) out.udp.push(await udp(server, name))
+for (const url of A.fetches) {
+  const t = performance.now()
+  out.fetches.push(await fetch(url, { signal: AbortSignal.timeout(A.waitMs) }).then(async (r) => ({ url, status: r.status, body: await r.text(), ms: since(t) }), (e) => ({ url, error: codeOf(e), ms: since(t) })))
+}
+console.log(JSON.stringify(out))
+`
+
+/** Runs in a runner pod after process-limits.ts was copied to /tmp: what the runner reads at start and the caps it sets. */
+const LIMITS_PROBE = String.raw`
+const m = require('/tmp/process-limits.ts')
+const pids = m.readPidsMax()
+const userTasks = m.readUserTasks() ?? 0
+console.log(JSON.stringify({ env: process.env.NEXGILE_PIDS_LIMIT ?? null, pids, cgroup: m.readPidsMax(undefined, undefined, {}), userTasks, limits: m.commandLimits(pids.value, m.readNprocHardLimit(), userTasks), sharesHostUids: m.sharesHostUids() }))
+`
+
+/** Runs under `ulimit -u <cap>`: starts processes until a fork fails, holds them for A.holdMs, then ends them. */
+const FORK_PROBE = String.raw`
+const kids = []
+let error = ''
+const startedAt = Date.now()
+for (let i = 0; i < A.max; i++) {
+  try {
+    kids.push(Bun.spawn(['sleep', '600'], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }))
+  } catch (e) {
+    error = (e && e.code) || String(e)
+    break
+  }
+}
+const spawnedAt = Date.now()
+await Bun.sleep(A.holdMs)
+const heldUntil = Date.now()
+for (const k of kids) k.kill()
+console.log(JSON.stringify({ spawned: kids.length, error, startedAt, spawnedAt, heldUntil }))
+`
+
+interface Attempt {
+  ok: boolean
+  addresses?: string[]
+  code?: string
+  ms: number
+}
+
+interface NamesResult {
+  resolvConf: string
+  hosts: string
+  lookups: Array<{ name: string; node: Attempt; cares: Attempt; libc: Attempt }>
+  connects: Array<{ host: string; port: number; ok: boolean; code?: string; ms: number }>
+  udp: Array<{ server: string; name: string; answered: boolean; rcode?: number; answers?: number; code?: string; ms: number }>
+  fetches: Array<{ url: string; status?: number; body?: string; error?: string; ms: number }>
+}
+
+async function inPod<T>(pod: string, container: string, script: string, args: unknown, extra: string[] = []): Promise<T> {
+  const program = `const A = ${JSON.stringify(args)};\n${script}`
+  const command = extra.length ? ['bash', '-c', `${extra.join(' ')} && exec bun -e "$1"`, 'bash', program] : ['bun', '-e', program]
+  const out = await kubectlOk(['-n', NS, 'exec', pod, '-c', container, '--', ...command], { timeoutMs: 180_000 })
+  return JSON.parse(out.trim().split('\n').pop() ?? '') as T
+}
+
+async function clusterIp(ns: string, service: string): Promise<string> {
+  return (await kubectlOk(['-n', ns, 'get', 'service', service, '-o', 'jsonpath={.spec.clusterIP}'])).trim()
+}
+
+interface PodView {
+  metadata: { annotations?: Record<string, string> }
+  spec: { dnsPolicy?: string; dnsConfig?: unknown; hostAliases?: Array<{ ip: string; hostnames: string[] }>; hostUsers?: boolean }
+}
+
+async function podView(name: string): Promise<PodView> {
+  return JSON.parse(await kubectlOk(['-n', NS, 'get', 'pod', name, '-o', 'json'])) as PodView
+}
+
+async function until(fn: () => Promise<boolean>, ms: number, what: string): Promise<void> {
+  const deadline = Date.now() + ms
+  while (!(await fn())) {
+    if (Date.now() > deadline) throw new Error(`${what}: not within ${ms} ms`)
+    await Bun.sleep(500)
+  }
+}
+
+describe.skipIf(!K8S)("kubernetes-host.kind: a runner's names and processes (#437)", () => {
+  let s: Setup
+  const ip: Record<'platform' | 'platformPublic' | 'otel' | 'database' | 'api' | 'kubeDns', string> = { platform: '', platformPublic: '', otel: '', database: '', api: '', kubeDns: '' }
+
+  beforeAll(async () => {
+    s = await setup()
+    const items = [
+      standInPod('kind-platform', 'nexgile-platform-api', [PLATFORM_INTERNAL_PORT, PLATFORM_PUBLIC_PORT], s.image),
+      standInService('kind-platform', 'kind-platform', PLATFORM_INTERNAL_PORT),
+      standInService('kind-platform-public', 'kind-platform', PLATFORM_PUBLIC_PORT),
+      standInPod('kind-otel', 'nexgile-otel-collector', [OTLP_PORT], s.image),
+      standInService('kind-otel', 'kind-otel', OTLP_PORT),
+      standInPod('kind-postgres', 'kind-postgres', [DATABASE_PORT], s.image),
+      standInService('kind-postgres', 'kind-postgres', DATABASE_PORT),
+    ]
+    await kubectlOk(['apply', '-f', '-'], { stdin: new TextEncoder().encode(JSON.stringify({ apiVersion: 'v1', kind: 'List', items })) })
+    await kubectlOk(['-n', PLATFORM_NS, 'wait', '--for=condition=Ready', 'pod', '-l', STAND_IN_LABEL, '--timeout=180s'], { timeoutMs: 200_000 })
+    ip.platform = await clusterIp(PLATFORM_NS, 'kind-platform')
+    ip.platformPublic = await clusterIp(PLATFORM_NS, 'kind-platform-public')
+    ip.otel = await clusterIp(PLATFORM_NS, 'kind-otel')
+    ip.database = await clusterIp(PLATFORM_NS, 'kind-postgres')
+    ip.api = await clusterIp('default', 'kubernetes')
+    ip.kubeDns = await clusterIp('kube-system', 'kube-dns')
+  }, 600_000)
+
+  afterAll(async () => {
+    await kubectl(['-n', PLATFORM_NS, 'delete', 'pods,services', '-l', STAND_IN_LABEL, '--ignore-not-found', '--wait=true', '--timeout=120s'], { timeoutMs: 140_000 })
+  }, 180_000)
+
+  function namesSpec(workspace?: { orgId: string; workspaceId: string }): ReturnType<typeof contractSpec> {
+    const spec = contractSpec(s.image, workspace)
+    const platform = `http://${PLATFORM_HOST}:${PLATFORM_INTERNAL_PORT}`
+    return { ...spec, env: { ...spec.env, NEXGILE_PLATFORM_URL: platform, NEXGILE_RUNNER_TOKEN_ISSUER: platform, NEXGILE_RUNNER_OTLP_ENDPOINT: `http://${OTLP_HOST}:${OTLP_PORT}` } }
+  }
+
+  /** Deletes, through the provider, the runners a test made and then their volumes, also when the test fails. */
+  async function release(refs: string[], volumes: string[]): Promise<void> {
+    for (const ref of refs) await s.provider.delete(ref)
+    for (const volume of volumes) await s.provider.deleteVolume(volume)
+  }
+
+  test(
+    'a runner resolves only its host entries, every other name fails at once, the cluster DNS cannot be asked, and a wake gives the entries again',
+    async () => {
+      const spec = namesSpec()
+      const { volumeRef } = await s.provider.ensureVolume(spec)
+      const refs: string[] = []
+      try {
+        resolved.length = 0
+        const { providerRef: ref } = await s.provider.create(spec)
+        refs.push(ref)
+        await s.provider.start(ref)
+        await healthy(s.provider, ref, 240_000)
+        // platform-api looked up the two direct hosts once, for the pod's entries
+        expect([...resolved].sort()).toEqual([OTLP_HOST, PLATFORM_HOST].sort())
+
+        const gateway = gatewayNameOf(ref)
+        const gatewayHost = `${gateway}.${NS}.${CLUSTER}`
+        const gatewayIp = await clusterIp(NS, gateway)
+        const entries = [
+          { ip: gatewayIp, hostnames: [gatewayHost] },
+          { ip: ip.platform, hostnames: [PLATFORM_HOST] },
+          { ip: ip.otel, hostnames: [OTLP_HOST] },
+        ]
+        const pod = await podView(ref)
+        expect(pod.spec.dnsPolicy).toBe('None')
+        expect(pod.spec.dnsConfig).toEqual(JSON.parse(JSON.stringify(RUNNER_DNS_CONFIG)))
+        expect(pod.spec.hostAliases).toEqual(entries)
+
+        const allowed: Array<[string, string]> = [
+          [gatewayHost, gatewayIp],
+          [PLATFORM_HOST, ip.platform],
+          [OTLP_HOST, ip.otel],
+        ]
+        // The control plane, the cluster's DNS, a database, platform-api's other Service, short names and the internet
+        const denied = [API_HOST, KUBE_DNS_HOST, DATABASE_HOST, PLATFORM_PUBLIC_HOST, 'kubernetes.default', 'kind-postgres', 'example.com']
+        const r = await inPod<NamesResult>(ref, 'runner', NAMES_PROBE, {
+          names: [...allowed.map(([name]) => name), ...denied],
+          connects: [
+            [gatewayHost, dockerEgress.GATEWAY_PORT],
+            [PLATFORM_HOST, PLATFORM_INTERNAL_PORT],
+            [OTLP_HOST, OTLP_PORT],
+            [ip.platformPublic, PLATFORM_PUBLIC_PORT],
+            [ip.database, DATABASE_PORT],
+            [ip.kubeDns, 53],
+            [ip.api, 443],
+          ],
+          udp: [[ip.kubeDns, API_HOST]],
+          fetches: [`http://${PLATFORM_HOST}:${PLATFORM_INTERNAL_PORT}/health`],
+          waitMs: 3000,
+        })
+        expect(r.resolvConf).toMatch(/^nameserver 127\.0\.0\.1$/m)
+        expect(r.resolvConf.match(/^nameserver /gm)).toHaveLength(1)
+        expect(r.resolvConf).toMatch(/^options .*\buse-vc\b/m)
+        for (const [name, address] of allowed) expect(r.hosts).toMatch(new RegExp(`^${address.replaceAll('.', '\\.')}\\s+${name.replaceAll('.', '\\.')}$`, 'm'))
+        for (const [name, address] of allowed) {
+          const l = r.lookups.find((x) => x.name === name)!
+          for (const a of [l.node, l.cares, l.libc]) expect(a).toMatchObject({ ok: true, addresses: [address] })
+        }
+        for (const name of denied) {
+          const l = r.lookups.find((x) => x.name === name)!
+          for (const a of [l.node, l.cares, l.libc]) {
+            expect(a.ok).toBe(false)
+            // refused at once (the loopback refuses DNS over TCP), not after a resolver's timeouts
+            expect(a.ms).toBeLessThan(1000)
+          }
+        }
+        const reach = Object.fromEntries(r.connects.map((c) => [`${c.host}:${c.port}`, c.ok]))
+        expect(reach).toEqual({
+          [`${gatewayHost}:${dockerEgress.GATEWAY_PORT}`]: true,
+          [`${PLATFORM_HOST}:${PLATFORM_INTERNAL_PORT}`]: true,
+          [`${OTLP_HOST}:${OTLP_PORT}`]: true,
+          [`${ip.platformPublic}:${PLATFORM_PUBLIC_PORT}`]: false,
+          [`${ip.database}:${DATABASE_PORT}`]: false,
+          [`${ip.kubeDns}:53`]: false,
+          [`${ip.api}:443`]: false,
+        })
+        expect(r.udp[0]!.answered).toBe(false)
+        expect(r.fetches[0]).toMatchObject({ status: 200 })
+        expect(JSON.parse(r.fetches[0]!.body ?? '{}')).toMatchObject({ who: 'kind-platform', port: PLATFORM_INTERNAL_PORT })
+
+        // The same names and query from the gateway, which keeps the cluster's DNS: they exist, and the query is answered.
+        const g = await inPod<NamesResult>(gateway, 'gateway', NAMES_PROBE, { names: [DATABASE_HOST, API_HOST], connects: [], udp: [[ip.kubeDns, API_HOST]], fetches: [], waitMs: 3000 })
+        expect(g.lookups.map((l) => l.node.addresses)).toEqual([[ip.database], [ip.api]])
+        expect(g.udp[0]).toMatchObject({ answered: true, rcode: 0, answers: 1 })
+
+        console.log(
+          `kubernetes-host.kind names: ${JSON.stringify({
+            resolvConf: r.resolvConf.split('\n').filter((line) => /^(nameserver|options|search)/.test(line)),
+            allowed: r.lookups.filter((l) => allowed.some(([name]) => name === l.name)).map((l) => ({ name: l.name, ms: [l.node.ms, l.cares.ms, l.libc.ms] })),
+            denied: r.lookups.filter((l) => denied.includes(l.name)).map((l) => ({ name: l.name, codes: [l.node.code, l.cares.code, l.libc.code], ms: [l.node.ms, l.cares.ms, l.libc.ms] })),
+            connects: r.connects.map((c) => `${c.host}:${c.port} ${c.ok ? 'open' : c.code} ${c.ms}ms`),
+            udpToClusterDns: r.udp,
+            fetch: { status: r.fetches[0]?.status, ms: r.fetches[0]?.ms },
+            gateway: { lookups: g.lookups.map((l) => ({ name: l.name, addresses: l.node.addresses })), udp: g.udp },
+          })}`,
+        )
+
+        // A wake: platform-api looks the hosts up again for the new pod, whose gateway keeps its address.
+        const before = resolved.length
+        await s.provider.stop(ref, { graceSeconds: 5 })
+        await until(async () => ['stopped', 'absent'].includes((await s.provider.status(ref)).phase), 60_000, 'the runner stops')
+        const next = namesSpec({ orgId: spec.orgId, workspaceId: spec.workspaceId })
+        const woke = await s.provider.wake(ref, next)
+        refs.push(woke.providerRef)
+        await healthy(s.provider, woke.providerRef, 240_000)
+        expect(resolved.slice(before).sort()).toEqual([OTLP_HOST, PLATFORM_HOST].sort())
+        const wokenGateway = gatewayNameOf(woke.providerRef)
+        const wokenEntries = [{ ip: await clusterIp(NS, wokenGateway), hostnames: [`${wokenGateway}.${NS}.${CLUSTER}`] }, ...entries.slice(1)]
+        if (woke.providerRef === ref) expect(wokenEntries[0]!.ip).toBe(gatewayIp)
+        expect((await podView(woke.providerRef)).spec.hostAliases).toEqual(wokenEntries)
+        const w = await inPod<NamesResult>(woke.providerRef, 'runner', NAMES_PROBE, { names: [], connects: [], udp: [], fetches: [`http://${PLATFORM_HOST}:${PLATFORM_INTERNAL_PORT}/health`], waitMs: 3000 })
+        expect(w.fetches[0]).toMatchObject({ status: 200 })
+        console.log(`kubernetes-host.kind names after a wake: ${JSON.stringify({ sameRef: woke.providerRef === ref, gatewayIp: wokenEntries[0]!.ip, lookups: resolved.slice(before), fetch: w.fetches[0]?.status })}`)
+      } finally {
+        await release(refs, [volumeRef])
+      }
+    },
+    900_000,
+  )
+
+  test(
+    "processes: a runner's commands stop forking at its class's limit, counted for each pod alone",
+    async () => {
+      const specs = [contractSpec(s.image), contractSpec(s.image)]
+      const refs: string[] = []
+      const volumes: string[] = []
+      try {
+        for (const spec of specs) {
+          volumes.push((await s.provider.ensureVolume(spec)).volumeRef)
+          const { providerRef } = await s.provider.create(spec)
+          await s.provider.start(providerRef)
+          refs.push(providerRef)
+        }
+        for (const ref of refs) await healthy(s.provider, ref, 240_000)
+        const source = readFileSync(PROCESS_LIMITS)
+
+        interface Limits {
+          env: string | null
+          pids: { value: number | 'max' | null; file?: string; host?: number }
+          cgroup: { value: number | 'max' | null; file?: string }
+          userTasks: number
+          limits: { nproc: number; agentNproc: number }
+          sharesHostUids: boolean | null
+        }
+        const limits: Limits[] = []
+        for (const ref of refs) {
+          const pod = await podView(ref)
+          expect(pod.metadata.annotations?.['nexgile.com/pids-limit']).toBe('1024')
+          expect(pod.spec.hostUsers).toBe(false)
+          await kubectlOk(['-n', NS, 'exec', '-i', ref, '-c', 'runner', '--', 'sh', '-c', 'cat > /tmp/process-limits.ts'], { stdin: source })
+          const l = await inPod<Limits>(ref, 'runner', LIMITS_PROBE, {})
+          // The small class's 1024 (RESOURCE_CLASSES), from the binding's variable: the container's own cgroup sets none.
+          expect(l.env).toBe('1024')
+          expect(l.pids).toMatchObject({ value: 1024, host: 1024 })
+          expect(l.limits.nproc).toBe(1024 - 256)
+          expect(l.sharesHostUids).toBe(false)
+          limits.push(l)
+        }
+
+        // Both runners fork at once under the cap the runner gives its commands (limit-run's --nproc): each stops at its
+        // own cap while the other's processes are held, so neither counts the other's.
+        const nproc = limits[0]!.limits.nproc
+        const runs = await Promise.all(refs.map((ref) => inPod<{ spawned: number; error: string; startedAt: number; spawnedAt: number; heldUntil: number }>(ref, 'runner', FORK_PROBE, { max: 2 * nproc, holdMs: 15_000 }, [`ulimit -u ${nproc}`])))
+        for (const run of runs) {
+          expect(run.error).toBe('EAGAIN')
+          expect(run.spawned).toBeLessThan(nproc)
+          // what the pod's user already runs (the runner, the probe's bun and their threads) takes the rest
+          expect(run.spawned).toBeGreaterThan(nproc - 64)
+        }
+        expect(Math.max(...runs.map((r) => r.spawnedAt))).toBeLessThan(Math.min(...runs.map((r) => r.heldUntil)))
+        console.log(`kubernetes-host.kind processes: ${JSON.stringify({ limits: limits.map((l) => ({ env: l.env, pids: l.pids, cgroup: l.cgroup, userTasks: l.userTasks, nproc: l.limits.nproc, agentNproc: l.limits.agentNproc, sharesHostUids: l.sharesHostUids })), forks: runs.map((r) => ({ spawned: r.spawned, error: r.error, spawnMs: r.spawnedAt - r.startedAt })), overlapMs: Math.min(...runs.map((r) => r.heldUntil)) - Math.max(...runs.map((r) => r.spawnedAt)) })}`)
+      } finally {
+        await release(refs, volumes)
+      }
+    },
+    900_000,
+  )
+})
+
 // Registered last, so it runs after both suites' own clean-up (bun runs the file's afterAll hooks in order).
 afterAll(async () => {
   forwards.close()
@@ -398,4 +855,4 @@ afterAll(async () => {
   }
   console.log(`kubernetes-host.kind: left in ${NS} after both suites: ${left.join(', ')}`)
   rmSync(s.dir, { recursive: true, force: true })
-})
+}, 300_000)

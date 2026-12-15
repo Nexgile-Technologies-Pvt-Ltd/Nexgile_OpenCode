@@ -36,8 +36,11 @@ import {
   labelSelector,
   loadEgressGatewayModule,
   parseQuantity,
+  PIDS_LIMIT_ENV,
   podManifest,
+  RUNNER_DNS_CONFIG,
   runnerEgressEnv,
+  runnerHostAliases,
   sandboxOf,
   type KubernetesEgress,
   type KubernetesRunnerHostOptions,
@@ -58,6 +61,14 @@ const HOST_POOL = { key: 'nexgile.com/host-pool', value: 'runners' }
 const PLATFORM_HOST = 'nexgile-platform-api-internal.nexgile-platform-api.svc.cluster.local'
 /** RUN-09's own module, as index.ts loads it from RUNNER_DOCKER_SECURITY_DIR. */
 const EGRESS: KubernetesEgress = { module: dockerEgress }
+const OTLP_HOST = 'otel.nexgile-observability.svc.cluster.local'
+/** The cluster's names as platform-api resolves them (its Services' addresses); runner pods get them as host entries. */
+const CLUSTER_NAMES: Record<string, string[]> = { [PLATFORM_HOST]: ['10.96.200.10'], [OTLP_HOST]: ['10.96.200.20'] }
+async function clusterLookup(host: string): Promise<string[]> {
+  const found = CLUSTER_NAMES[host]
+  if (found) return found
+  throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: 'ENOTFOUND' })
+}
 const call = () => ({ signal: AbortSignal.timeout(5_000) })
 
 const fakes: FakeKubernetesApi[] = []
@@ -88,6 +99,7 @@ function hostOn(fake: FakeKubernetesApi, over: Partial<KubernetesRunnerHostOptio
     reclaim: 'retain',
     restartWaitMs: 3_000,
     egress: EGRESS,
+    resolveHost: clusterLookup,
     ...over,
   })
 }
@@ -734,7 +746,12 @@ describe('podManifest', () => {
   test('the rest: runtime class, DNS name, Never, host pool, limits, ports, probe, env, mounts, image, labels', () => {
     expect(pod.metadata).toMatchObject({ name: req.name, namespace: NS, annotations: { [ANNOTATIONS.pidsLimit]: '1024' } })
     expect(pod.metadata.labels).toEqual({ ...req.labels, 'app.kubernetes.io/name': 'nexgile-runner', 'app.kubernetes.io/part-of': 'nexgile-cloud', 'app.kubernetes.io/managed-by': 'nexgile-platform-api', 'nexgile.com/volume': req.volume.name })
-    expect(pod.spec).toMatchObject({ runtimeClassName: 'nexgile-runner', hostname: req.name, subdomain: SERVICE, restartPolicy: 'Never', terminationGracePeriodSeconds: 30, dnsPolicy: 'ClusterFirst' })
+    expect(pod.spec).toMatchObject({ runtimeClassName: 'nexgile-runner', hostname: req.name, subdomain: SERVICE, restartPolicy: 'Never', terminationGracePeriodSeconds: 30 })
+    // No resolver: a nameserver on the pod's own loopback, where nothing answers, and host entries only (none given here).
+    expect(pod.spec.dnsPolicy).toBe('None')
+    expect(pod.spec.dnsConfig).toEqual({ nameservers: ['127.0.0.1'], options: [{ name: 'attempts', value: '1' }, { name: 'timeout', value: '1' }, { name: 'use-vc' }] })
+    expect(RUNNER_DNS_CONFIG.nameservers).toEqual(['127.0.0.1'])
+    expect('hostAliases' in pod.spec).toBe(false)
     expect(pod.spec.nodeSelector).toEqual({ 'nexgile.com/host-pool': 'runners' })
     expect(pod.spec.tolerations).toEqual([{ key: 'nexgile.com/host-pool', operator: 'Equal', value: 'runners', effect: 'NoSchedule' }])
     expect(c.image).toBe(IMAGE)
@@ -744,7 +761,9 @@ describe('podManifest', () => {
       { name: 'health', containerPort: 9101, protocol: 'TCP' },
     ])
     expect(c.readinessProbe.httpGet).toEqual({ path: '/health', port: 'health', scheme: 'HTTP' })
-    expect(c.env).toEqual([...Object.entries(req.env).map(([name, value]) => ({ name, value })), { name: 'NODE_EXTRA_CA_CERTS', value: '/run/nexgile-bootstrap/rpc-ca.crt' }])
+    // The class's PID limit, which the container's cgroup does not show: the runner caps its commands below it.
+    expect(c.env).toEqual([...Object.entries(req.env).map(([name, value]) => ({ name, value })), { name: 'NODE_EXTRA_CA_CERTS', value: '/run/nexgile-bootstrap/rpc-ca.crt' }, { name: PIDS_LIMIT_ENV, value: '1024' }])
+    expect(PIDS_LIMIT_ENV).toBe('NEXGILE_PIDS_LIMIT')
     expect(c.volumeMounts.slice(-2)).toEqual([
       { name: 'data', mountPath: '/data' },
       { name: 'bootstrap', mountPath: '/run/nexgile-bootstrap', readOnly: true },
@@ -784,6 +803,7 @@ describe('podManifest', () => {
       ['NODE_EXTRA_CA_CERTS', { env: { NEXGILE_ENV: 'test', NODE_EXTRA_CA_CERTS: '/tmp/x' } }],
       ['a proxy of its own', { env: { NEXGILE_ENV: 'test', HTTPS_PROXY: 'http://elsewhere:3128' } }],
       ['a NO_PROXY of its own', { env: { NEXGILE_ENV: 'test', no_proxy: '*' } }],
+      ['a PID limit of its own', { env: { NEXGILE_ENV: 'test', NEXGILE_PIDS_LIMIT: '4194304' } }],
       ['no NEXGILE_ENV (its gateway would run as development)', { env: { TZ: 'UTC' } }],
       ['an unknown NEXGILE_ENV', { env: { NEXGILE_ENV: 'prod' } }],
       ['a name ending in -egress', { name: 'nexgile-runner-a-egress' }],
@@ -951,7 +971,7 @@ describe('KubernetesRunnerHost: the egress gateway (RUN-09)', () => {
     expect(directHosts({ NEXGILE_PLATFORM_URL: 'https://Platform.Internal.:8081' })).toEqual(['platform.internal'])
   })
 
-  test.skipIf(process.platform !== 'linux')('two workspaces: each gets a gateway pod, a headless Service and a policy of its own; no runner names another gateway', async () => {
+  test.skipIf(process.platform !== 'linux')('two workspaces: each gets a gateway pod, a Service and a policy of its own; no runner names another gateway', async () => {
     const { fake, host } = make()
     const a = await runningSandbox(host)
     const b = await runningSandbox(host)
@@ -963,7 +983,17 @@ describe('KubernetesRunnerHost: the egress gateway (RUN-09)', () => {
       expect(gw.metadata.ownerReferences).toEqual([{ apiVersion: 'v1', kind: 'ConfigMap', name: req.name, uid: spec.metadata.uid, controller: false, blockOwnerDeletion: false }])
       const svc = fake.get('services', `${req.name}-egress`)!
       expect(svc).toEqual(expect.objectContaining({ kind: 'Service' }))
-      expect(svc.spec).toEqual({ clusterIP: 'None', publishNotReadyAddresses: true, selector: { 'app.kubernetes.io/name': 'nexgile-egress-gateway', 'nexgile.com/sandbox': req.name }, ports: [{ name: 'proxy', port: 3128, targetPort: 'proxy', protocol: 'TCP' }] })
+      const ip = svc.spec.clusterIP
+      expect(ip).toMatch(/^10\.96\.\d+\.\d+$/)
+      expect(svc.spec).toEqual({ type: 'ClusterIP', clusterIP: ip, clusterIPs: [ip], sessionAffinity: 'None', publishNotReadyAddresses: true, selector: { 'app.kubernetes.io/name': 'nexgile-egress-gateway', 'nexgile.com/sandbox': req.name }, ports: [{ name: 'proxy', port: 3128, targetPort: 'proxy', protocol: 'TCP' }] })
+      expect(gatewayServiceManifest(req, SETTINGS, EGRESS).spec).toEqual({ type: 'ClusterIP', publishNotReadyAddresses: true, selector: svc.spec.selector, ports: svc.spec.ports })
+      // The runner's names: its gateway's at that address and its platform host's; no resolver.
+      const runner = fake.get('pods', req.name)!
+      expect(runner.spec.dnsPolicy).toBe('None')
+      expect(runner.spec.hostAliases).toEqual([
+        { ip, hostnames: [`${req.name}-egress.${NS}.svc.cluster.local`] },
+        { ip: '10.96.200.10', hostnames: [PLATFORM_HOST] },
+      ])
       expect(svc.metadata.ownerReferences).toEqual(gw.metadata.ownerReferences)
       expect(svc).toEqual(expect.objectContaining({ metadata: expect.objectContaining(gatewayServiceManifest(req, SETTINGS, EGRESS, { name: req.name, uid: spec.metadata.uid }).metadata as object) }))
       const policy = fake.get('networkpolicies', `${req.volume.name}-egress`)!
@@ -984,6 +1014,9 @@ describe('KubernetesRunnerHost: the egress gateway (RUN-09)', () => {
       expect(JSON.stringify(env)).not.toContain(other.req.name)
       expect(JSON.stringify(env)).not.toContain(other.req.volume.name)
     }
+    // Each runner's host entry for its gateway is its own Service's address, not the other's.
+    expect(fake.get('services', `${a.req.name}-egress`)!.spec.clusterIP).not.toBe(fake.get('services', `${b.req.name}-egress`)!.spec.clusterIP)
+    expect(JSON.stringify(fake.get('pods', a.req.name)!.spec.hostAliases)).not.toContain(fake.get('services', `${b.req.name}-egress`)!.spec.clusterIP)
     // Each policy admits its own workspace's runners: another workspace's runner matches neither selector.
     const policyA = fake.get('networkpolicies', `${a.req.volume.name}-egress`)!
     expect(policyA.spec.ingress[0].from[0].podSelector.matchLabels['nexgile.com/volume']).not.toBe(b.req.volume.name)
@@ -1032,6 +1065,118 @@ describe('KubernetesRunnerHost: the egress gateway (RUN-09)', () => {
     expect(new TextDecoder().decode(fake.readFile(fake.claimOf(req.name)!, 'workspace/kept.txt')!)).toBe('kept')
     await host.stopSandbox(req.name, 1, call())
     await host.stopSandbox(req.name, 1, call()) // stopping or stopped: fine, the gateway already gone too
+  })
+
+  test('host entries: one per address with every name at it; a name that is an address gets none', () => {
+    expect(runnerHostAliases([
+      { host: 'gw.ns.svc.cluster.local', addresses: ['10.96.0.5'] },
+      { host: 'platform.ns.svc.cluster.local', addresses: ['10.96.0.9', 'fd00::9'] },
+      { host: 'otel.obs.svc.cluster.local', addresses: ['10.96.0.9'] },
+      { host: '10.0.0.7', addresses: ['10.0.0.7'] },
+      { host: 'platform.ns.svc.cluster.local', addresses: ['10.96.0.9'] },
+    ])).toEqual([
+      { ip: '10.96.0.5', hostnames: ['gw.ns.svc.cluster.local'] },
+      { ip: '10.96.0.9', hostnames: ['platform.ns.svc.cluster.local', 'otel.obs.svc.cluster.local'] },
+      { ip: 'fd00::9', hostnames: ['platform.ns.svc.cluster.local'] },
+    ])
+    expect(runnerHostAliases([])).toEqual([])
+  })
+
+  test.skipIf(process.platform !== 'linux')("the runner's direct hosts: each resolved once, from platform-api, into host entries; an address needs no lookup", async () => {
+    const asked: string[] = []
+    const { fake, host } = make({}, {
+      resolveHost: async (name) => {
+        asked.push(name)
+        return name === OTLP_HOST ? ['10.96.200.20', '10.96.200.21', '10.96.200.20', 'not an address'] : clusterLookup(name)
+      },
+    })
+    const req = sandboxRequest()
+    req.env = { ...req.env, NEXGILE_RUNNER_JWKS_URL: `https://${PLATFORM_HOST}:8081/internal/v1/jwks.json`, NEXGILE_RUNNER_OTLP_ENDPOINT: `http://${OTLP_HOST}:4318` }
+    await volumeFor(host, req)
+    await host.createSandbox(req, call())
+    expect(asked).toEqual([PLATFORM_HOST, OTLP_HOST])
+    const gatewayIp = fake.get('services', `${req.name}-egress`)!.spec.clusterIP
+    expect(fake.get('pods', req.name)!.spec.hostAliases).toEqual([
+      { ip: gatewayIp, hostnames: [gatewayDnsName(req.name, SETTINGS)] },
+      { ip: '10.96.200.10', hostnames: [PLATFORM_HOST] },
+      { ip: '10.96.200.20', hostnames: [OTLP_HOST] },
+      { ip: '10.96.200.21', hostnames: [OTLP_HOST] },
+    ])
+    // The gateway keeps the cluster's DNS: it resolves the hosts it lets through.
+    expect(fake.get('pods', `${req.name}-egress`)!.spec.dnsPolicy).toBe('ClusterFirst')
+
+    const byAddress = make({}, { resolveHost: async () => { throw new Error('no lookup for an address') } })
+    const r2 = sandboxRequest()
+    r2.env = { ...r2.env, NEXGILE_PLATFORM_URL: 'https://10.96.200.10:8081' }
+    await volumeFor(byAddress.host, r2)
+    await byAddress.host.createSandbox(r2, call())
+    expect(byAddress.fake.get('pods', r2.name)!.spec.hostAliases).toEqual([{ ip: byAddress.fake.get('services', `${r2.name}-egress`)!.spec.clusterIP, hostnames: [gatewayDnsName(r2.name, SETTINGS)] }])
+  })
+
+  test.skipIf(process.platform !== 'linux')('a direct host that does not resolve: unavailable, naming the variable and not the host, before anything is written', async () => {
+    const cases: Array<[string, KubernetesRunnerHostOptions['resolveHost'], string]> = [
+      ['not found', clusterLookup, 'ENOTFOUND'],
+      ['no address', async () => [], 'has no address'],
+      ['only things that are not addresses', async () => ['', 'example', '999.1.1.1'], 'has no address'],
+      ['a resolver that throws without a code', async () => { throw new Error('boom') }, 'no answer'],
+    ]
+    for (const [what, resolveHost, expected] of cases) {
+      const { fake, host } = make({}, { resolveHost })
+      const req = sandboxRequest()
+      req.env = { ...req.env, NEXGILE_RUNNER_OTLP_ENDPOINT: 'http://otel.unknown.svc.cluster.local:4318' }
+      if (what !== 'not found') req.env.NEXGILE_PLATFORM_URL = 'https://10.96.200.10:8081'
+      await volumeFor(host, req)
+      const before = fake.requests.length
+      const err = await rejection(host.createSandbox(req, call()))
+      expect([what, err.code]).toEqual([what, 'unavailable'])
+      expect(err.message).toContain('NEXGILE_RUNNER_OTLP_ENDPOINT')
+      expect(err.message).toContain(expected)
+      expect(err.message).not.toContain('otel.unknown')
+      expect(fake.requests.slice(before).filter((r) => r.method !== 'GET')).toEqual([])
+      expect(fake.all('configmaps')).toEqual([])
+    }
+    // The caller's deadline: timeout, as every other call.
+    const { host } = make({}, { resolveHost: (_name, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))) })
+    const req = sandboxRequest()
+    await volumeFor(host, req)
+    const err = await rejection(host.createSandbox(req, { signal: AbortSignal.timeout(300) }))
+    expect(err.code).toBe('timeout')
+  })
+
+  test.skipIf(process.platform !== 'linux')("a wake resolves the direct hosts again; the gateway's address stays with its Service", async () => {
+    const names: Record<string, string[]> = { [PLATFORM_HOST]: ['10.96.200.10'] }
+    const { fake, host } = make({}, { resolveHost: async (name) => names[name] ?? [] })
+    const { req } = await runningSandbox(host)
+    const gatewayIp = fake.get('services', `${req.name}-egress`)!.spec.clusterIP
+    await host.stopSandbox(req.name, 1, call())
+    await until(async () => (await host.getSandbox(req.name, call()))?.phase === 'stopped', 'stopped')
+    names[PLATFORM_HOST] = ['10.96.200.99'] // platform-api's Service made again meanwhile
+    await host.startSandbox(req.name, call())
+    expect(fake.get('services', `${req.name}-egress`)!.spec.clusterIP).toBe(gatewayIp)
+    expect(fake.get('pods', req.name)!.spec.hostAliases).toEqual([
+      { ip: gatewayIp, hostnames: [gatewayDnsName(req.name, SETTINGS)] },
+      { ip: '10.96.200.99', hostnames: [PLATFORM_HOST] },
+    ])
+    // A start of a sandbox whose runner runs resolves nothing: a resolver outage does not fail it.
+    names[PLATFORM_HOST] = []
+    await until(async () => (await host.getSandbox(req.name, call()))?.phase === 'running', 'running')
+    await host.startSandbox(req.name, call())
+  })
+
+  test.skipIf(process.platform !== 'linux')("a headless gateway Service an earlier version left is replaced on start: a Service's address cannot be changed in place", async () => {
+    const { fake, host } = make()
+    const { req } = await runningSandbox(host)
+    await host.stopSandbox(req.name, 1, call())
+    await until(async () => (await host.getSandbox(req.name, call()))?.phase === 'stopped', 'stopped')
+    const name = `${req.name}-egress`
+    const old = fake.get('services', name)!
+    fake.objects.set(`services/${name}`, { kind: 'services', obj: { ...old, metadata: { ...old.metadata, uid: 'headless-1' }, spec: { ...old.spec, clusterIP: 'None', clusterIPs: ['None'] } } })
+    await host.startSandbox(req.name, call())
+    const now = fake.get('services', name)!
+    expect(now.metadata.uid).not.toBe('headless-1')
+    expect(now.spec.clusterIP).toMatch(/^10\.96\./)
+    expect(fake.requests.some((r) => r.method === 'DELETE' && r.path.endsWith(`/services/${name}`) && JSON.parse(r.body).preconditions?.uid === 'headless-1')).toBe(true)
+    expect(fake.get('pods', req.name)!.spec.hostAliases[0]).toEqual({ ip: now.spec.clusterIP, hostnames: [gatewayDnsName(req.name, SETTINGS)] })
   })
 
   test.skipIf(process.platform !== 'linux')('a gateway that will not run fails the sandbox; an evicted or deleted gateway is replaced by a start', async () => {

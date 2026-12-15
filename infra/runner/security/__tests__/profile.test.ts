@@ -359,18 +359,24 @@ describe('pod-security.yaml', () => {
     expect(pod.spec.volumes.some((v: Record<string, unknown>) => 'hostPath' in v || 'projected' in v || 'secret' in v)).toBe(false)
   })
 
-  it('lets runner pods reach only the profile\'s hosts and the cluster DNS, and only platform-api in', () => {
+  it('lets runner pods reach only the profile\'s hosts, with no DNS, and only platform-api in', () => {
     expect(policy.spec.policyTypes).toEqual(['Ingress', 'Egress'])
     expect(policy.spec.podSelector.matchLabels).toEqual({ 'app.kubernetes.io/name': pod.metadata.labels['app.kubernetes.io/name'] })
-    const egressNames = policy.spec.egress.map((rule: any) => rule.to[0].podSelector.matchLabels['app.kubernetes.io/name'] ?? rule.to[0].podSelector.matchLabels['k8s-app'])
+    const egressNames = policy.spec.egress.map((rule: any) => rule.to[0].podSelector.matchLabels['app.kubernetes.io/name'])
     const expected: Record<RunnerSecurityProfile['network']['reachable'][number], string> = {
       'egress-gateway': 'nexgile-egress-gateway',
       'platform-api-internal': 'nexgile-platform-api',
       'otlp-collector': 'nexgile-otel-collector',
     }
-    expect(egressNames).toEqual([...profile.network.reachable.map(name => expected[name]), 'kube-dns'])
+    expect(egressNames).toEqual(profile.network.reachable.map(name => expected[name]))
     const text = JSON.stringify(policy)
     expect(text).not.toContain('ipBlock')
+    // No resolver: a cluster's DNS forwards what it does not hold (a way out) and answers for every internal name
+    expect(text).not.toContain('kube-dns')
+    expect(policy.spec.egress.flatMap((rule: any) => rule.ports.map((p: { port: number }) => p.port))).not.toContain(53)
+    expect(pod.spec.dnsPolicy).toBe('None')
+    expect(pod.spec.dnsConfig).toEqual({ nameservers: ['127.0.0.1'], options: [{ name: 'attempts', value: '1' }, { name: 'timeout', value: '1' }, { name: 'use-vc' }] })
+    expect(pod.spec.hostAliases).toBeUndefined() // per pod: the provider's
     expect(policy.spec.ingress).toHaveLength(1)
     expect(policy.spec.ingress[0].from[0].podSelector.matchLabels['app.kubernetes.io/name']).toBe('nexgile-platform-api')
   })

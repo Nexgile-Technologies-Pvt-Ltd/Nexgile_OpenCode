@@ -228,6 +228,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_CHROMIUM_EXECUTABLE_FILE` | `/opt/ms-playwright/chromium-executable` | For the Chromium wrapper (`bin/chromium`) only: the file whose first line is the real Chromium |
 | `NEXGILE_SANDBOX_REQUIRED` | `1` in the image | `1`: every command runs in bubblewrap and the sandbox settings are locked ("Commands in the cloud"). Any other value in `platform` mode on `staging` or `production` exits 78 (`NEXGILE_SANDBOX_REQUIRED: must be 1 in staging and production`); elsewhere the start logs a `runner.config_warning` and commands run as the sandbox settings say, as on a desktop |
 | `NEXGILE_SANDBOX_EXTRA_HIDDEN`, `NEXGILE_SANDBOX_EXTRA_BINDS` | set by the runner | Not for you to set: with the forced mode the runner writes its own paths here at start (hidden in every sandbox, and the credential socket bound back in), so the Pi subprocess's sandboxes hide the same |
+| `NEXGILE_PIDS_LIMIT` | set by the runner host | Not for you to set: the runner's PID limit where its container's cgroup does not show it (Kubernetes, whose limit is the pod's: the binding sets the resource class's), which the process caps are worked out from (see "Processes"); a value that is not a whole number from 1 is ignored |
 | `NEXGILE_COMMAND_NPROC` | set by the runner | Not for you to set: the runner writes the process cap for commands here at start, for `limit-run` (see "Processes") |
 | `NEXGILE_SANDBOX_NPROC` | set by the runner | Not for you to set: the same cap, which every session sandbox of the runner's process tree puts in front of bubblewrap with `prlimit` (see "Processes") |
 | `NEXGILE_SANDBOX_BRIDGE_RUNTIME` | Node.js (`NEXGILE_PTY_NODE`, else `/usr/local/bin/node`, else `node` on PATH that answers as Node.js) | The runtime of the sandbox's network bridge (see "Processes"). Set it only to choose another runtime: an absolute path to an executable file; anything else leaves the bridge on Bun, logged in `runner.sandbox_bridge` (an error in `staging` and `production`) |
@@ -1696,7 +1697,10 @@ metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner 
 What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
 most the container's PID limit minus 256 processes (`RLIMIT_NPROC`, which counts per user id: where runners share
 the host's user ids they count together, and the start log says so), through `bin/limit-run`
-(`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The engine spawns command hooks and MCP
+(`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The PID limit is the cgroup's `pids.max`, or
+the lower of that and `NEXGILE_PIDS_LIMIT` where the runner host sets it: a Kubernetes pod's limit is set on the
+pod, above the container's own cgroup, which reads `max` (or systemd's default for the container's unit under the
+systemd cgroup driver, 19277 on a kind node whose pods had 4096). The engine spawns command hooks and MCP
 servers over stdio through it, with the cap as an argument (`limit-run --nproc=<n>`), and the Pi agent's
 subprocess with a higher cap, the PID limit minus 128 (`agentNproc`). Every bubblewrap of the runner's process
 tree starts under the commands' cap again (`prlimit --nproc=<n>:<n> bwrap ...`, from `NEXGILE_SANDBOX_NPROC`,
@@ -1708,9 +1712,11 @@ while a bomb in another sandbox held the cap, and the idle command behind it end
 `runner.sandbox_bridge` once with the runtime it found; without Node.js the bridge stays on Bun, a warning in
 development and an error in `staging` and `production`.
 A checkout without the file gets the same chain inline (`prlimit`, `nice`,
-`sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the caps, how
+`sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read
+(`pidsLimitFromHost` when the host set it), the caps, how
 the limits are applied (`limit-run`, `inline`, or `false` with the reason) and the runner's own nice, OOM score
-and cap. It is an error when the container has no PID limit (`pids.max` is `max`, or unreadable): commands then
+and cap. It is an error when the container has no PID limit (`pids.max` is `max`, or unreadable, and no
+`NEXGILE_PIDS_LIMIT`): commands then
 get 768 above the threads its user id already runs (`userTasks` on the same line), since a host runner in
 development shares the developer's user id with their desktop session. Where the limits cannot be applied at all (not Linux, or no `prlimit`), `development` and `test` start
 with a warning and `staging` and `production` exit 1. When a session is stopped or deleted, the runner ends what

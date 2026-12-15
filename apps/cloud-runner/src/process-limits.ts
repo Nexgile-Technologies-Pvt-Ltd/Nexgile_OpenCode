@@ -4,8 +4,12 @@
  * Every process the runner starts for an agent, a hook or an MCP server runs at nice 10, with
  * `oom_score_adj` 1000 (the kernel's OOM killer picks it before the runner), and with `RLIMIT_NPROC` set to
  * the container's PID limit minus 256, so commands stop forking while the runner keeps 256 PIDs. The PID
- * limit is read once at start from the cgroup (`pids.max`, cgroup v2 or v1); `max` means the provider set
- * none, which the runner logs as an error, and commands then get 768 more than its user id already runs
+ * limit is read once at start from the cgroup (`pids.max`, cgroup v2 or v1), lowered to the runner host's
+ * `NEXGILE_PIDS_LIMIT` where it sets one: on Kubernetes the limit is the pod's (the kubelet's
+ * `podPidsLimit`, or a microVM's guest), above the container's own cgroup, which reads `max` (or, under the
+ * systemd cgroup driver, systemd's default for the container's unit: 19277 on a kind node whose pods had 4096), so the binding
+ * passes the resource class's limit (OPS-11, kubernetes-host.ts). `max` with no `NEXGILE_PIDS_LIMIT` means
+ * the provider set none, which the runner logs as an error, and commands then get 768 more than its user id already runs
  * (`readUserTasks()`). A runner started outside a container (a developer's host runner) reads no `pids.max`
  * and shares its user id with the whole desktop session, whose browsers alone can hold more than 768 threads.
  *
@@ -44,6 +48,11 @@ export const COMMAND_NICE = 10
 export const COMMAND_OOM_SCORE_ADJ = 1000
 export const LIMIT_RUN = '/opt/nexgile/bin/limit-run'
 export const PIDS_MAX_FILES = ['/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/pids/pids.max'] as const
+/**
+ * The variable a runner host sets to the runner's PID limit where the container's cgroup does not show it
+ * (kubernetes-host.ts `PIDS_LIMIT_ENV`); a value that is not a whole number from 1 is ignored
+ */
+export const PIDS_LIMIT_ENV = 'NEXGILE_PIDS_LIMIT'
 /** The variable `limit-run` reads */
 export const NPROC_ENV = 'NEXGILE_COMMAND_NPROC'
 /**
@@ -63,8 +72,23 @@ type Read = (path: string) => string
 
 const readText: Read = path => readFileSync(path, 'utf8')
 
-/** The container's PID limit: a number, `max` (none set), or null when no cgroup file could be read. */
-export function readPidsMax(read: Read = readText, files: readonly string[] = PIDS_MAX_FILES): { value: PidsMax; file?: string } {
+/**
+ * The runner's PID limit: a number, `max` (none set), or null when no cgroup file could be read and the host
+ * set none. The cgroup's, lowered to `NEXGILE_PIDS_LIMIT` when the runner host sets it (`host`).
+ */
+export function readPidsMax(
+  read: Read = readText,
+  files: readonly string[] = PIDS_MAX_FILES,
+  env: Record<string, string | undefined> = process.env,
+): { value: PidsMax; file?: string; host?: number } {
+  const cgroup = readCgroupPidsMax(read, files)
+  const raw = env[PIDS_LIMIT_ENV]?.trim() ?? ''
+  if (!/^[1-9]\d{0,8}$/.test(raw)) return cgroup
+  const host = Number(raw)
+  return { ...cgroup, value: typeof cgroup.value === 'number' ? Math.min(cgroup.value, host) : host, host }
+}
+
+function readCgroupPidsMax(read: Read, files: readonly string[]): { value: PidsMax; file?: string } {
   for (const file of files) {
     let text: string
     try {

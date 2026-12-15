@@ -17,6 +17,7 @@ import {
   NPROC_ENV,
   NPROC_WITHOUT_PID_LIMIT,
   OOM_STEP,
+  PIDS_LIMIT_ENV,
   PIDS_MAX_FILES,
   RUNNER_RESERVED_PIDS,
   SANDBOX_NPROC_ENV,
@@ -75,6 +76,29 @@ describe('readPidsMax', () => {
 
   it('lists the v2 file before the v1 file', () => {
     expect(PIDS_MAX_FILES).toEqual(['/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/pids/pids.max'])
+  })
+
+  // OPS-11: a Kubernetes pod's PID limit is the pod's, above the container's cgroup (which reads max); the binding
+  // passes the resource class's limit (kubernetes-host.ts PIDS_LIMIT_ENV, the same name)
+  it("takes the runner host's NEXGILE_PIDS_LIMIT where the cgroup has none, and the lower of the two otherwise", () => {
+    expect(PIDS_LIMIT_ENV).toBe('NEXGILE_PIDS_LIMIT')
+    const v2 = '/sys/fs/cgroup/pids.max'
+    expect(readPidsMax(fakeFiles({ [v2]: 'max\n' }), PIDS_MAX_FILES, { NEXGILE_PIDS_LIMIT: '1024' })).toEqual({ value: 1024, file: v2, host: 1024 })
+    expect(readPidsMax(fakeFiles({}), PIDS_MAX_FILES, { NEXGILE_PIDS_LIMIT: ' 2048 ' })).toEqual({ value: 2048, host: 2048 })
+    expect(readPidsMax(fakeFiles({ [v2]: '4096' }), PIDS_MAX_FILES, { NEXGILE_PIDS_LIMIT: '1024' })).toEqual({ value: 1024, file: v2, host: 1024 })
+    expect(readPidsMax(fakeFiles({ [v2]: '512' }), PIDS_MAX_FILES, { NEXGILE_PIDS_LIMIT: '1024' })).toEqual({ value: 512, file: v2, host: 1024 })
+    // Under a class limit, commands are capped 256 below it, with no problem to report
+    const limits = commandLimits(readPidsMax(fakeFiles({ [v2]: 'max' }), PIDS_MAX_FILES, { NEXGILE_PIDS_LIMIT: '1024' }).value)
+    expect(limits).toMatchObject({ nproc: 1024 - RUNNER_RESERVED_PIDS })
+    expect(limits.problem).toBeUndefined()
+  })
+
+  it('ignores a NEXGILE_PIDS_LIMIT that is not a whole number from 1', () => {
+    const v2 = '/sys/fs/cgroup/pids.max'
+    for (const bad of ['', '0', '-5', '1.5', 'abc', '1e3', '0x10', '01024', '9999999999']) {
+      expect([bad, readPidsMax(fakeFiles({ [v2]: 'max' }), PIDS_MAX_FILES, { NEXGILE_PIDS_LIMIT: bad })]).toEqual([bad, { value: 'max', file: v2 }])
+    }
+    expect(readPidsMax(fakeFiles({ [v2]: '300' }), PIDS_MAX_FILES, {})).toEqual({ value: 300, file: v2 })
   })
 })
 

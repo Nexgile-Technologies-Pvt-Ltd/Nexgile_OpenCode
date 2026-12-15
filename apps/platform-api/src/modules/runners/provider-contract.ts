@@ -71,6 +71,7 @@ export function runProviderContract(name: string, make: () => Promise<ContractHa
     return harness
   }
 
+  // The suite's time limit, not bun's 5 s for a hook: on a real cluster each deletion waits for the API server.
   afterAll(async () => {
     if (!harness) return
     for (const c of created) {
@@ -78,7 +79,7 @@ export function runProviderContract(name: string, make: () => Promise<ContractHa
       if (c.volume) await harness.provider.deleteVolume(c.volume).catch(() => {})
     }
     await harness.cleanup?.()
-  })
+  }, timeout)
 
   /** A running runner of a new workspace. */
   const running = async (h: ContractHarness, workspace?: { orgId: string; workspaceId: string }) => {

@@ -203,8 +203,8 @@ run "network_policies_keep_runners_to_the_gateway_and_platform_api" {
     error_message = "The runners' namespace enforces the restricted Pod Security Standard."
   }
   assert {
-    condition     = join(",", one(kubernetes_network_policy_v1.runners.spec).policy_types) == "Ingress,Egress" && length(one(kubernetes_network_policy_v1.runners.spec).egress) == 3 && length(one(kubernetes_network_policy_v1.runners.spec).ingress) == 1
-    error_message = "Runners take traffic from platform-api alone, and reach the gateway, platform-api's internal listener and DNS alone."
+    condition     = join(",", one(kubernetes_network_policy_v1.runners.spec).policy_types) == "Ingress,Egress" && length(one(kubernetes_network_policy_v1.runners.spec).egress) == 2 && alltrue([for e in one(kubernetes_network_policy_v1.runners.spec).egress : alltrue([for p in e.ports : p.port != "53"])]) && length(one(kubernetes_network_policy_v1.runners.spec).ingress) == 1
+    error_message = "Runners take traffic from platform-api alone, and reach the gateway and platform-api's internal listener alone: no DNS, since runner pods have no resolver."
   }
   assert {
     condition = toset(one(one(one(kubernetes_network_policy_v1.gateway.spec).egress[0].to).ip_block).except) == toset([

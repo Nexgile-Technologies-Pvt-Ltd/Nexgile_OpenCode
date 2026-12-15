@@ -7,8 +7,10 @@
  *   networking.k8s.io/v1 networkpolicies, and snapshot.storage.k8s.io/v1 volumesnapshots and volumesnapshotcontents
  *   (off with `snapshotApi: false`: a 404 page without a Status, as a cluster without the CRDs answers), and
  *   node.k8s.io/v1 runtimeclasses (read only: `runtimeClasses` names each class's handler);
+ * - Services get a cluster address from 10.96.0.0/16 unless headless (`clusterIP: None`), as the API server gives one;
  * - 409 AlreadyExists, 404 NotFound, 409 Conflict for a failed uid precondition, 422 Invalid with causes (bad names,
- *   `procMount: Unmasked` without `hostUsers: false`, an immutable ConfigMap changed), 403 for a PodSecurity
+ *   `procMount: Unmasked` without `hostUsers: false`, `dnsPolicy: None` without a nameserver, a host entry whose
+ *   address or name is not one, an immutable ConfigMap changed), 403 for a PodSecurity
  *   "restricted" violation and for an exceeded pod quota, 400 for a label selector it cannot parse, 401 for a token
  *   it does not know (`rotateToken` writes a new one and forgets the old, as a projected token expires), 409 Conflict
  *   for an update whose resourceVersion is not the object's;
@@ -28,6 +30,7 @@
  * body, whether the token was right).
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRunnerCa, issueLeaf, loadRunnerCa } from './runner-ca.ts'
@@ -128,6 +131,7 @@ export class FakeKubernetesApi {
   private readonly slows: Slow[] = []
   private readonly kubelets = new Map<string, { timers: Array<ReturnType<typeof setTimeout>>; health?: ReturnType<typeof Bun.serve> }>()
   private resourceVersion = 1
+  private serviceAddresses = 0
   private readonly o: Required<Omit<FakeKubernetesApiOptions, 'maxPods' | 'badImages' | 'crashingContainers'>> & Pick<FakeKubernetesApiOptions, 'maxPods' | 'badImages' | 'crashingContainers'>
 
   constructor(options: FakeKubernetesApiOptions = {}) {
@@ -401,7 +405,8 @@ export class FakeKubernetesApi {
       const refused = this.admitPod(body)
       if (refused) return refused
     }
-    if (kind === 'services' && body.spec?.clusterIP !== 'None') return status(422, 'Invalid', `Service "${name}" is invalid: spec.clusterIP: the fake serves headless Services only`, { name, kind: 'Service', causes: [{ reason: 'FieldValueNotSupported', field: 'spec.clusterIP' }] })
+    if (kind === 'services' && (body.spec?.type ?? 'ClusterIP') !== 'ClusterIP') return status(422, 'Invalid', `Service "${name}" is invalid: spec.type: the fake serves ClusterIP Services only`, { name, kind: 'Service', causes: [{ reason: 'FieldValueNotSupported', field: 'spec.type' }] })
+    if (kind === 'services' && body.spec?.clusterIP !== undefined && body.spec.clusterIP !== 'None') return status(422, 'Invalid', `Service "${name}" is invalid: spec.clusterIP: the fake allocates cluster addresses itself`, { name, kind: 'Service', causes: [{ reason: 'FieldValueNotSupported', field: 'spec.clusterIP' }] })
     if (kind === 'networkpolicies') {
       const refused = this.admitPolicy(body)
       if (refused) return refused
@@ -412,6 +417,11 @@ export class FakeKubernetesApi {
     }
     const obj = clone(body)
     obj.metadata = { ...obj.metadata, namespace: this.namespace, uid: crypto.randomUUID(), creationTimestamp: now(), resourceVersion: String(++this.resourceVersion) }
+    if (kind === 'services') {
+      const n = ++this.serviceAddresses
+      const ip = obj.spec.clusterIP === 'None' ? 'None' : `10.96.${Math.floor(n / 250) % 250}.${(n % 250) + 1}`
+      obj.spec = { ...obj.spec, type: 'ClusterIP', clusterIP: ip, clusterIPs: [ip], sessionAffinity: obj.spec.sessionAffinity ?? 'None' }
+    }
     this.objects.set(`${kind}/${name}`, { kind, obj })
     if (kind === 'pods') {
       obj.status = { phase: 'Pending', conditions: [] }
@@ -446,6 +456,13 @@ export class FakeKubernetesApi {
     if (spec.hostname !== undefined && !DNS_LABEL.test(spec.hostname)) return invalid('spec.hostname', 'Invalid value')
     if (spec.subdomain !== undefined && !DNS_LABEL.test(spec.subdomain)) return invalid('spec.subdomain', 'Invalid value')
     if (c.securityContext?.procMount === 'Unmasked' && spec.hostUsers !== false) return invalid('spec.containers[0].securityContext.procMount', 'Invalid value: "Unmasked": must be the default value when hostUsers is true or unset')
+    if (spec.dnsPolicy === 'None' && !(spec.dnsConfig?.nameservers?.length > 0)) return invalid('spec.dnsConfig', 'Required value: must provide at least one DNS nameserver when `dnsPolicy` is None')
+    if ((spec.dnsConfig?.nameservers ?? []).length > 3) return invalid('spec.dnsConfig.nameservers', 'Invalid value: must not have more than 3 nameservers')
+    for (const ns of spec.dnsConfig?.nameservers ?? []) if (!isIP(ns)) return invalid('spec.dnsConfig.nameservers', 'Invalid value: must be a valid IP address')
+    for (const a of spec.hostAliases ?? []) {
+      if (!isIP(a.ip)) return invalid('spec.hostAliases.ip', 'Invalid value: must be a valid IP address')
+      for (const h of a.hostnames ?? []) if (!DNS_SUBDOMAIN.test(h)) return invalid('spec.hostAliases.hostnames', 'Invalid value: a lowercase RFC 1123 subdomain')
+    }
     for (const v of spec.volumes ?? []) {
       if (v.projected) for (const s of v.projected.sources ?? []) if (s.secret && s.secret.optional !== true && !this.objects.has(`secrets/${s.secret.name}`)) return invalid('spec.volumes', 'secret not found')
     }

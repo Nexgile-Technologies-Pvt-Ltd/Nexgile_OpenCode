@@ -121,12 +121,12 @@ run "only_platform_api_reaches_a_runner" {
   }
 }
 
-run "a_runner_reaches_only_the_gateway_platform_internal_and_dns" {
+run "a_runner_reaches_only_the_gateway_and_platform_internal" {
   command = plan
 
   assert {
-    condition     = length(kubernetes_network_policy_v1.runners.spec[0].egress) == 3 && kubernetes_network_policy_v1.runners.spec[0].egress[0].to[0].pod_selector[0].match_labels["app.kubernetes.io/name"] == "nexgile-egress-gateway" && kubernetes_network_policy_v1.runners.spec[0].egress[1].ports[0].port == "8081"
-    error_message = "Out: the egress gateway, platform-api's internal listener and DNS; no collector until OPS-04 runs one."
+    condition     = length(kubernetes_network_policy_v1.runners.spec[0].egress) == 2 && alltrue([for e in kubernetes_network_policy_v1.runners.spec[0].egress : alltrue([for p in e.ports : p.port != "53"])]) && kubernetes_network_policy_v1.runners.spec[0].egress[0].to[0].pod_selector[0].match_labels["app.kubernetes.io/name"] == "nexgile-egress-gateway" && kubernetes_network_policy_v1.runners.spec[0].egress[1].ports[0].port == "8081"
+    error_message = "Out: the egress gateway and platform-api's internal listener; no DNS, since runner pods have no resolver; no collector until OPS-04 runs one."
   }
   assert {
     condition     = kubernetes_manifest.node_class.manifest.spec.networkPolicy == "DefaultDeny" && kubernetes_config_map_v1.network_policy.data["enable-network-policy-controller"] == "true"
@@ -166,7 +166,7 @@ run "a_collector_is_allowed_once_one_runs" {
   }
 
   assert {
-    condition     = length(kubernetes_network_policy_v1.runners.spec[0].egress) == 4 && kubernetes_network_policy_v1.runners.spec[0].egress[2].ports[0].port == "4318"
+    condition     = length(kubernetes_network_policy_v1.runners.spec[0].egress) == 3 && kubernetes_network_policy_v1.runners.spec[0].egress[2].ports[0].port == "4318"
     error_message = "With OPS-04's collector, runners reach it on its OTLP/HTTP port."
   }
 }

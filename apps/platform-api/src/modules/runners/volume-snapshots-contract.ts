@@ -70,12 +70,13 @@ export function runSnapshotContract(name: string, make: () => Promise<SnapshotHa
     return harness
   }
 
+  // The suite's time limit, not bun's 5 s for a hook: on a real cluster each deletion waits for the API server.
   afterAll(async () => {
     if (!harness) return
     for (const id of taken) await harness.snapshots.deleteSnapshot(id).catch(() => {})
     for (const v of volumes) await harness.deleteVolume(v).catch(() => {})
     await harness.cleanup?.()
-  })
+  }, timeout)
 
   const volume = async (h: SnapshotHarness, workspace = ids()) => {
     const ref = await h.createVolume(workspace)

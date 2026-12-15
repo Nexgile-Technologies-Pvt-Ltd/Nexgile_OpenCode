@@ -289,6 +289,7 @@ if (wrapper.argv) {
 logEvent('runner.process_limits', {
   pidsMax: pidsMax.value,
   ...(pidsMax.file ? { pidsMaxFile: pidsMax.file } : {}),
+  ...(pidsMax.host !== undefined ? { pidsLimitFromHost: pidsMax.host } : {}),
   commandNproc: limits.nproc,
   agentNproc: limits.agentNproc,
   ...(userTasks !== null ? { userTasks } : {}),

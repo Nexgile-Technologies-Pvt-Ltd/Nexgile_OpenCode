@@ -61,7 +61,8 @@ resource "kubernetes_role_v1" "runner_provider" {
     resources  = ["pods", "configmaps"]
     verbs      = ["get", "list", "create", "delete"]
   }
-  # Each sandbox's headless Service: its egress gateway's stable DNS name.
+  # Each sandbox's ClusterIP Service: its egress gateway's stable address,
+  # which the runner pod's host entry for the gateway's name points at.
   rule {
     api_groups = [""]
     resources  = ["services"]

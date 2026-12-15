@@ -381,8 +381,10 @@ resource "kubernetes_namespace_v1" "runners" {
 
 # RUN-09's NetworkPolicy (infra/runner/security/pod-security.yaml) with the
 # namespaces' real labels: in from platform-api only, out to the egress
-# gateway, platform-api's internal listener, the collector and the cluster's
-# DNS only.
+# gateway, platform-api's internal listener and the collector only. No DNS: a
+# cluster resolver forwards the names it does not hold, so a query would be a
+# way out, and runner pods have none (kubernetes-host.ts gives them host
+# entries for those three names instead). The gateway keeps the cluster's DNS.
 resource "kubernetes_network_policy_v1" "runners" {
   metadata {
     name      = "nexgile-runner"
@@ -452,25 +454,6 @@ resource "kubernetes_network_policy_v1" "runners" {
           protocol = "TCP"
           port     = egress.value.port
         }
-      }
-    }
-
-    egress {
-      to {
-        namespace_selector {
-          match_labels = { "kubernetes.io/metadata.name" = "kube-system" }
-        }
-        pod_selector {
-          match_labels = { "k8s-app" = "kube-dns" }
-        }
-      }
-      ports {
-        protocol = "UDP"
-        port     = "53"
-      }
-      ports {
-        protocol = "TCP"
-        port     = "53"
       }
     }
   }

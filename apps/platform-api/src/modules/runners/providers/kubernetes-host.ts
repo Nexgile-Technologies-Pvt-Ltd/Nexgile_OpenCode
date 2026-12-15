@@ -32,13 +32,13 @@
  *     GATEWAY_RUN_ARGS (uid 10001, read-only root, every capability dropped, no privilege escalation, RuntimeDefault
  *     seccomp, its own user namespace where the runtime has them, a 16 MiB memory-backed /tmp, 256 MiB of memory and
  *     one CPU at most), `restartPolicy: Always`, ready once it takes connections on its port;
- *   - the headless Service `<sandbox>-egress` that selects that pod only: the gateway's stable DNS name
- *     `<sandbox>-egress.<namespace>.svc.<cluster domain>` (`publishNotReadyAddresses`, so it resolves while the gateway
- *     starts). The runner pod gets docker-egress.ts's `runnerProxyEnv` for that name: HTTPS_PROXY, HTTP_PROXY and their
- *     lower-case forms name its own gateway and no other; NO_PROXY holds the hosts of NEXGILE_PLATFORM_URL,
- *     NEXGILE_RUNNER_JWKS_URL and NEXGILE_RUNNER_OTLP_ENDPOINT (the runner's direct hosts, url-guard.ts
- *     `directHostEntries`): the runners' NetworkPolicy lets the runner reach them, and the gateway refuses their
- *     private addresses;
+ *   - the ClusterIP Service `<sandbox>-egress` that selects that pod only: the gateway's stable address while the
+ *     sandbox exists (`publishNotReadyAddresses`, so it takes connections as soon as the gateway does), under the name
+ *     `<sandbox>-egress.<namespace>.svc.<cluster domain>`. The runner pod gets docker-egress.ts's `runnerProxyEnv` for
+ *     that name: HTTPS_PROXY, HTTP_PROXY and their lower-case forms name its own gateway and no other; NO_PROXY holds
+ *     the hosts of NEXGILE_PLATFORM_URL, NEXGILE_RUNNER_JWKS_URL and NEXGILE_RUNNER_OTLP_ENDPOINT (the runner's direct
+ *     hosts, url-guard.ts `directHostEntries`): the runners' NetworkPolicy lets the runner reach them, and the gateway
+ *     refuses their private addresses;
  *   - one NetworkPolicy per workspace, `<claim>-egress`, owned by the workspace's claim (so it goes with the volume,
  *     after every sandbox of the workspace): the gateway pods labelled with the claim take connections on the gateway
  *     port from runner pods labelled with the same claim, and from nothing else. The claim is the workspace's key: the
@@ -52,6 +52,14 @@
  *   `deleteSandbox` removes all four.
  *   `getSandbox` answers `running` only once the gateway is ready too, and `failed` (reason `egress-gateway.<reason>`)
  *   when the runner is up and its gateway is gone or will not run.
+ * - A runner pod has no resolver (#437: a cluster's DNS forwards the names it does not hold, so a query is a way out,
+ *   and it answers for every internal name): `dnsPolicy: None` with the one nameserver 127.0.0.1, where nothing
+ *   answers, asked over TCP (`use-vc`), so a lookup is refused at once, and host entries (`hostAliases`) for the only names it needs: its gateway's, at
+ *   the gateway Service's cluster address, and its direct hosts', at the addresses platform-api finds for them when it
+ *   creates the pod (`resolveHost`; platform-api runs in the cluster, and the direct hosts are ClusterIP Services'
+ *   names, whose addresses stay while the Service does). runner-hosts' NetworkPolicy gives runner pods no DNS either.
+ *   Every other name, internal or not, fails to resolve in the runner; what it fetches goes through its gateway by
+ *   name, and the gateway, which keeps the cluster's DNS, resolves it.
  * - Storage and snapshot classes that retain (runner-hosts' classes do: deleting a claim or snapshot object never
  *   deletes the data) are handled in `reclaim: 'retain'` mode: before it deletes a claim or snapshot on purpose, the
  *   binding switches the bound PersistentVolume's reclaim policy (or the VolumeSnapshotContent's deletion policy) to
@@ -71,8 +79,13 @@
  * dropped, no privilege escalation, a read-only root, no service account token, no service links; requests equal to
  * limits for CPU, memory and ephemeral storage; memory-backed emptyDirs for RUN-09's tmpfs folders; the claim at
  * /data; the named secrets as one read-only projected volume with optional sources; `restartPolicy: Never`; the image
- * by digest only. Kubernetes has no per-pod PID limit field: the limit is the kubelet's `podPidsLimit` on the runner
- * nodes (runc), or the guest kernel's in a microVM; the asked limit is recorded as an annotation.
+ * by digest only. Kubernetes has no per-pod PID limit field, and the container's own cgroup reads `max`, or systemd's
+ * default for its unit under the systemd cgroup driver (19277 on kind), not the pod's limit (the kubelet's
+ * `podPidsLimit`, on the pod's cgroup above it): the binding gives the runner the asked limit as NEXGILE_PIDS_LIMIT, and the
+ * runner caps its commands with RLIMIT_NPROC 256 below it (cloud-runner's process-limits.ts). RLIMIT_NPROC counts the
+ * user id's processes in its user namespace, so it holds per pod: each runner pod has a user namespace of its own
+ * (`hostUsers: false`) or a guest kernel of its own (a microVM). The kubelet's `podPidsLimit` (or the guest's) is the
+ * ceiling over the whole pod; the asked limit is also recorded as an annotation.
  *
  * Errors: 404 NotFound → not_found (a 404 without a Status, an API the cluster does not serve, is unavailable), 409 →
  * conflict, 403 exceeded quota → quota, 403 from an admission check (PodSecurity, LimitRange, a webhook) → invalid,
@@ -82,8 +95,10 @@
  * value never reaches an error. The token file is read again every minute and after a 401 (projected service account
  * tokens rotate), and the request is retried once with the new token.
  */
+import { lookup as dnsLookup } from 'node:dns/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { isIP } from 'node:net'
 import { join } from 'node:path'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { checkPodSecurity, type RunnerPodSecurity } from './hosted-security.ts'
@@ -129,8 +144,27 @@ const GATEWAY_CONTAINER = 'gateway'
  * the tests compare them). It asks for a tenth of a CPU and may use one; memory is reserved as limited.
  */
 export const GATEWAY_LIMITS = Object.freeze({ cpuRequest: '100m', cpuLimit: '1', memory: '256Mi', ephemeralStorage: '256Mi', tmp: '16Mi' })
+/**
+ * The runner's PID limit (its class's `pids`), which the container's cgroup does not show on Kubernetes: cloud-runner's
+ * process-limits.ts `PIDS_LIMIT_ENV`, which caps commands 256 below it.
+ */
+export const PIDS_LIMIT_ENV = 'NEXGILE_PIDS_LIMIT'
 /** Variables the binding sets on a runner pod; a request may not. */
-const BINDING_ENV = ['NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy']
+const BINDING_ENV = ['NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', PIDS_LIMIT_ENV]
+/**
+ * A runner pod's resolver: none. 127.0.0.1 is the pod's own loopback, where nothing serves DNS, and `use-vc` asks over
+ * TCP, which the loopback refuses at once (ECONNREFUSED within 2 ms in Bun's c-ares and libc lookups and in glibc's):
+ * over UDP, c-ares, Bun's `dns.lookup`, waits out its timeouts first (11 to 25 s measured), and every URL check of the
+ * runner would wait with it. One try, one second at most. Its names are host entries (`runnerHostAliases`).
+ */
+export const RUNNER_DNS_CONFIG = Object.freeze({
+  nameservers: Object.freeze(['127.0.0.1']),
+  options: Object.freeze([Object.freeze({ name: 'attempts', value: '1' }), Object.freeze({ name: 'timeout', value: '1' }), Object.freeze({ name: 'use-vc' })]),
+})
+/** How long platform-api waits for a direct host's addresses. */
+const RESOLVE_TIMEOUT_MS = 5_000
+/** The most addresses a direct host's entry takes. */
+const MAX_HOST_ADDRESSES = 8
 const ENVIRONMENTS = ['development', 'test', 'staging', 'production']
 /** Waiting reasons of a pod that will not start without a change (or not soon): reported as failed. */
 const FAILED_WAITING = new Set(['ImagePullBackOff', 'ErrImagePull', 'InvalidImageName', 'ErrImageNeverPull', 'CreateContainerConfigError', 'CreateContainerError', 'RunContainerError', 'CrashLoopBackOff'])
@@ -207,6 +241,13 @@ export interface KubernetesRunnerHostOptions {
   reclaim: 'retain' | 'delete'
   /** RUN-09's egress gateway of every sandbox. */
   egress: KubernetesEgress
+  /**
+   * Every address of a runner's direct host (the host of its platform, JWKS or collector URL), for the runner pod's
+   * host entries: runner pods have no resolver. Default: `dns.lookup` with `all: true`, from platform-api, which runs
+   * in the cluster, where those hosts are ClusterIP Services' names. The kind tests, which run the binding outside
+   * the cluster, read the Services' addresses instead.
+   */
+  resolveHost?: (host: string, signal: AbortSignal) => Promise<string[]>
   /** A pod's terminationGracePeriodSeconds (deleteSandbox's grace; stopSandbox passes its own). Default 30. */
   terminationGraceSeconds?: number
   /** How often the token and CA files are read again. Default 60 s. */
@@ -390,9 +431,10 @@ function ownerReference(kind: 'ConfigMap' | 'PersistentVolumeClaim', owner: { na
 
 /**
  * The Pod of a sandbox request (checked by `checkSandboxRequest` first). `bindingEnv` is what the binding adds after the
- * request's variables (the egress gateway's proxy variables, `runnerEgressEnv`). Exported for the tests.
+ * request's variables (the egress gateway's proxy variables, `runnerEgressEnv`); `hostAliases` are the pod's only
+ * names (`runnerHostAliases`). Exported for the tests.
  */
-export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { name: string; uid: string }, bindingEnv: Record<string, string> = {}): Record<string, unknown> {
+export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { name: string; uid: string }, bindingEnv: Record<string, string> = {}, hostAliases: HostAlias[] = []): Record<string, unknown> {
   const sec: RunnerPodSecurity = r.security
   const seccompProfile = s.nodeProfiles === 'localhost' ? { type: 'Localhost', localhostProfile: sec.seccompLocalhostProfile } : { type: 'RuntimeDefault' }
   const appArmor = s.nodeProfiles === 'localhost' ? { appArmorProfile: { type: 'Localhost', localhostProfile: sec.appArmorLocalhostProfile } } : {}
@@ -400,6 +442,7 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
   // The runner trusts platform-api's internal listener through the CA file the adapter mounts with the secrets.
   const ca = r.env.NEXGILE_RPC_TLS_CA
   if (typeof ca === 'string' && ca.startsWith(`${r.secrets.mountPath}/`)) env.push({ name: 'NODE_EXTRA_CA_CERTS', value: ca })
+  env.push({ name: PIDS_LIMIT_ENV, value: String(r.resources.pids) })
   for (const [name, value] of Object.entries(bindingEnv)) env.push({ name, value })
   const quantities = { cpu: cpuQuantity(r.resources.cpus), memory: `${r.resources.memoryMiB}Mi`, 'ephemeral-storage': `${r.resources.ephemeralGiB}Gi` }
   const tmpfs = sec.tmpfs.map((t) => ({ name: tmpfsVolumeName(t.path), path: t.path, sizeLimit: sizeQuantity(t.sizeBytes) }))
@@ -419,7 +462,9 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
       subdomain: s.service,
       restartPolicy: 'Never',
       terminationGracePeriodSeconds: s.terminationGraceSeconds,
-      dnsPolicy: 'ClusterFirst',
+      dnsPolicy: 'None',
+      dnsConfig: { nameservers: [...RUNNER_DNS_CONFIG.nameservers], options: RUNNER_DNS_CONFIG.options.map((o) => ({ ...o })) },
+      ...(hostAliases.length > 0 ? { hostAliases: hostAliases.map((a) => ({ ip: a.ip, hostnames: [...a.hostnames] })) } : {}),
       ...(s.userNamespaces ? { hostUsers: sec.hostUsers } : {}),
       hostNetwork: sec.hostNetwork,
       hostPID: sec.hostPID,
@@ -485,14 +530,19 @@ export function egressPolicyNameOf(volume: string): string {
   return `${volume}${EGRESS_SUFFIX}`
 }
 
-/** The gateway's stable cluster DNS name (its headless Service's). */
+/** The gateway's name as its runner knows it (its Service's cluster DNS name; a host entry in the runner pod). */
 export function gatewayDnsName(sandbox: string, s: Pick<PodSettings, 'namespace' | 'clusterDomain'>): string {
   return `${gatewayNameOf(sandbox)}.${s.namespace}.svc.${s.clusterDomain}`
 }
 
 /** The host names a runner reaches without its gateway (NO_PROXY): its platform, JWKS and collector URLs' (url-guard.ts `directHostEntries`). */
 export function directHosts(env: Record<string, string>): string[] {
-  const out: string[] = []
+  return directHostsOf(env).map((d) => d.host)
+}
+
+/** `directHosts` with the variable each came from first (errors name the variable, not the host). */
+function directHostsOf(env: Record<string, string>): Array<{ key: string; host: string }> {
+  const out: Array<{ key: string; host: string }> = []
   for (const key of ['NEXGILE_PLATFORM_URL', 'NEXGILE_RUNNER_JWKS_URL', 'NEXGILE_RUNNER_OTLP_ENDPOINT']) {
     let host: string
     try {
@@ -500,9 +550,55 @@ export function directHosts(env: Record<string, string>): string[] {
     } catch {
       continue
     }
-    if (/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(host) && !out.includes(host)) out.push(host)
+    if (/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(host) && !out.some((d) => d.host === host)) out.push({ key, host })
   }
   return out
+}
+
+/** A runner pod's host entry: an address and the names at it. */
+export interface HostAlias {
+  ip: string
+  hostnames: string[]
+}
+
+/**
+ * A runner pod's host entries, from each name's addresses: one entry per address, holding every name at it, in the
+ * order the names and addresses come. A name that is an address needs no entry. Exported for the tests.
+ */
+export function runnerHostAliases(names: ReadonlyArray<{ host: string; addresses: readonly string[] }>): HostAlias[] {
+  const out: HostAlias[] = []
+  for (const { host, addresses } of names) {
+    if (isIP(host)) continue
+    for (const ip of addresses) {
+      const entry = out.find((a) => a.ip === ip)
+      if (!entry) out.push({ ip, hostnames: [host] })
+      else if (!entry.hostnames.includes(host)) entry.hostnames.push(host)
+    }
+  }
+  return out
+}
+
+/** Why a lookup failed, without values: the resolver's error code (ENOTFOUND, EAI_AGAIN), or that it did not answer. */
+function lookupFailure(err: unknown): string {
+  const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined
+  if (typeof code === 'string' && /^[A-Z_]{1,32}$/.test(code)) return code
+  return err instanceof Error && err.name === 'TimeoutError' ? `no answer in ${RESOLVE_TIMEOUT_MS / 1000} s` : 'no answer'
+}
+
+/** `dns.lookup` with `all: true`, given up at the signal or after RESOLVE_TIMEOUT_MS. */
+async function lookupAll(host: string, signal: AbortSignal): Promise<string[]> {
+  const stop = AbortSignal.any([signal, AbortSignal.timeout(RESOLVE_TIMEOUT_MS)])
+  stop.throwIfAborted()
+  let onAbort = (): void => {}
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(stop.reason)
+    stop.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return (await Promise.race([dnsLookup(host, { all: true, verbatim: true }), aborted])).map((a) => a.address)
+  } finally {
+    stop.removeEventListener('abort', onAbort)
+  }
 }
 
 /** docker-egress.ts errors name variables, never values; they become `invalid` like every refused request. */
@@ -551,6 +647,7 @@ export function gatewayPodManifest(r: HostSandboxRequest, s: PodSettings, egress
       // A crashed gateway comes back in place, at the same address; the runner keeps its way out.
       restartPolicy: 'Always',
       terminationGracePeriodSeconds: s.terminationGraceSeconds,
+      // The gateway resolves the hosts it lets through: the cluster's DNS, which runner-hosts' gateway policy allows.
       dnsPolicy: 'ClusterFirst',
       ...(s.userNamespaces ? { hostUsers: false } : {}),
       hostNetwork: false,
@@ -593,14 +690,17 @@ export function gatewayPodManifest(r: HostSandboxRequest, s: PodSettings, egress
   }
 }
 
-/** The headless Service that gives a sandbox's gateway its stable DNS name. Exported for the tests. */
+/**
+ * The ClusterIP Service that gives a sandbox's gateway its stable address (the runner's host entry for the gateway's
+ * name points at it). Exported for the tests.
+ */
 export function gatewayServiceManifest(r: HostSandboxRequest, s: PodSettings, egress: KubernetesEgress, owner?: { name: string; uid: string }): Record<string, unknown> {
   return {
     apiVersion: 'v1',
     kind: 'Service',
     metadata: { name: gatewayNameOf(r.name), namespace: s.namespace, labels: egressLabels(r), ...(owner ? { ownerReferences: [ownerReference('ConfigMap', owner)] } : {}) },
     spec: {
-      clusterIP: 'None',
+      type: 'ClusterIP',
       publishNotReadyAddresses: true,
       selector: { [GATEWAY_APP_LABEL.key]: GATEWAY_APP_LABEL.value, [BINDING_LABELS.sandbox]: r.name },
       ports: [{ name: 'proxy', port: egress.module.GATEWAY_PORT, targetPort: 'proxy', protocol: 'TCP' }],
@@ -837,6 +937,12 @@ function ignoreNotFound(err: unknown): void {
 /** A deletion whose object is gone already, or was replaced meanwhile (a failed uid precondition), is done. */
 function ignoreGone(err: unknown): void {
   if (!(err instanceof RunnerHostError && (err.code === 'not_found' || err.code === 'conflict'))) throw err
+}
+
+/** A Service's cluster address; null for a headless one (`None`) or none. */
+function clusterIpOf(service: Obj): string | null {
+  const ip = service.spec?.clusterIP
+  return typeof ip === 'string' && isIP(ip) !== 0 ? ip : null
 }
 
 function ownedBy(obj: Obj, owner: Obj): boolean {
@@ -1220,9 +1326,34 @@ export class KubernetesRunnerHost implements RunnerHost {
     return { name: spec.metadata.name, uid: spec.metadata.uid ?? '' }
   }
 
-  private async createPod(r: HostSandboxRequest, spec: Obj, c: HostCall): Promise<Pod> {
-    const body = podManifest(r, this.settings, this.specOwner(spec), runnerEgressEnv(r, this.settings, this.egress))
+  /** The runner pod, whose gateway's Service is at `gatewayIp` and whose direct hosts are at `direct` (`resolveDirectHosts`). */
+  private async createPod(r: HostSandboxRequest, spec: Obj, c: HostCall, gatewayIp: string, direct: ReadonlyArray<{ host: string; addresses: string[] }>): Promise<Pod> {
+    const aliases = runnerHostAliases([{ host: gatewayDnsName(r.name, this.settings), addresses: [gatewayIp] }, ...direct])
+    const body = podManifest(r, this.settings, this.specOwner(spec), runnerEgressEnv(r, this.settings, this.egress), aliases)
     return this.api.send<Pod>(`create pod ${r.name}`, 'POST', this.core('pods'), { signal: c.signal, body })
+  }
+
+  /**
+   * The addresses of a runner's direct hosts, for its host entries (a runner pod has no resolver): `unavailable`, naming
+   * the variable, when one does not resolve, and before anything is written, so a create leaves nothing behind.
+   */
+  private async resolveDirectHosts(r: HostSandboxRequest, what: string, c: HostCall): Promise<Array<{ host: string; addresses: string[] }>> {
+    const resolve = this.o.resolveHost ?? lookupAll
+    const out: Array<{ host: string; addresses: string[] }> = []
+    for (const { key, host } of directHostsOf(r.env)) {
+      if (isIP(host)) continue
+      let found: string[]
+      try {
+        found = await resolve(host, c.signal)
+      } catch (err) {
+        if (c.signal.aborted) throw new RunnerHostError('timeout', `kubernetes: ${what}: the deadline passed`)
+        throw new RunnerHostError('unavailable', `kubernetes: ${what}: the host of ${key} does not resolve from platform-api (${lookupFailure(err)}); a runner pod has no resolver, so its host entries come from here`)
+      }
+      const addresses = [...new Set(found.filter((a) => typeof a === 'string' && isIP(a) !== 0))].slice(0, MAX_HOST_ADDRESSES)
+      if (addresses.length === 0) throw new RunnerHostError('unavailable', `kubernetes: ${what}: the host of ${key} has no address from platform-api; a runner pod has no resolver, so its host entries come from here`)
+      out.push({ host, addresses })
+    }
+    return out
   }
 
   private async createGatewayPod(r: HostSandboxRequest, spec: Obj, c: HostCall): Promise<Pod> {
@@ -1266,15 +1397,21 @@ export class KubernetesRunnerHost implements RunnerHost {
     throw new RunnerHostError('conflict', `kubernetes: ${what}: it changed while being written; start again`)
   }
 
-  /** The gateway's Service; one an earlier spec of the same name left (the garbage collector would remove it) is replaced. */
-  private async ensureGatewayService(r: HostSandboxRequest, spec: Obj, c: HostCall): Promise<void> {
+  /**
+   * The gateway's Service and its cluster address. One an earlier spec of the same name left (the garbage collector
+   * would remove it) is replaced, and so is a headless one (an earlier version's: a Service's cluster address cannot be
+   * changed in place).
+   */
+  private async ensureGatewayService(r: HostSandboxRequest, spec: Obj, c: HostCall): Promise<string> {
     const name = gatewayNameOf(r.name)
     const what = `egress gateway service ${name}`
     const body = gatewayServiceManifest(r, this.settings, this.egress, this.specOwner(spec))
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        await this.api.send(`create ${what}`, 'POST', this.core('services'), { signal: c.signal, body })
-        return
+        const created = await this.api.send<Obj>(`create ${what}`, 'POST', this.core('services'), { signal: c.signal, body })
+        const ip = clusterIpOf(created)
+        if (ip) return ip
+        throw new RunnerHostError('unavailable', `kubernetes: create ${what}: the API gave the Service no cluster address`)
       } catch (err) {
         if (!(err instanceof RunnerHostError && err.code === 'conflict')) throw err
       }
@@ -1283,8 +1420,9 @@ export class KubernetesRunnerHost implements RunnerHost {
       if (existing.metadata.labels?.[BINDING_LABELS.sandbox] !== r.name || existing.metadata.labels?.[BINDING_LABELS.managedBy] !== MANAGED_BY) {
         throw new RunnerHostError('conflict', `kubernetes: ${what}: a Service of that name is not this sandbox's; not changing it`)
       }
-      if (ownedBy(existing, spec)) return
-      await this.remove(`${what}: remove the one an earlier spec left`, this.core('services', name), c, { preconditions: { uid: existing.metadata.uid } }).catch(ignoreGone)
+      const ip = clusterIpOf(existing)
+      if (ownedBy(existing, spec) && ip) return ip
+      await this.remove(`${what}: remove the one ${ip ? 'an earlier spec left' : 'without a cluster address'}`, this.core('services', name), c, { preconditions: { uid: existing.metadata.uid } }).catch(ignoreGone)
     }
     throw new RunnerHostError('conflict', `kubernetes: ${what}: it changed while being written; start again`)
   }
@@ -1297,6 +1435,7 @@ export class KubernetesRunnerHost implements RunnerHost {
     const what = `create sandbox ${request.name}`
     await this.checkRuntimeClass(request.runtimeClass, what, c)
     const pvc = await this.claimOf(request.volume.name, what, c)
+    const direct = await this.resolveDirectHosts(request, what, c)
     const spec = await this.api.send<Obj>(what, 'POST', this.core('configmaps'), { signal: c.signal, body: this.specObject(request) })
     const created: Array<{ path: string; options: Record<string, unknown> }> = []
     let gateway: Pod
@@ -1304,11 +1443,11 @@ export class KubernetesRunnerHost implements RunnerHost {
     try {
       // The workspace's policy, the gateway's name and the gateway before the runner, whose proxy they are.
       await this.ensureEgressPolicy(request.volume.name, pvc, c)
-      await this.ensureGatewayService(request, spec, c)
+      const gatewayIp = await this.ensureGatewayService(request, spec, c)
       created.push({ path: this.core('services', gatewayNameOf(request.name)), options: {} })
       gateway = await this.createGatewayPod(request, spec, c)
       created.push({ path: this.core('pods', gatewayNameOf(request.name)), options: { gracePeriodSeconds: 1, preconditions: { uid: gateway.metadata.uid } } })
-      pod = await this.createPod(request, spec, c)
+      pod = await this.createPod(request, spec, c, gatewayIp, direct)
     } catch (err) {
       // A refused policy, Service, gateway or pod leaves nothing of the sandbox behind (a later create starts clean;
       // the workspace's policy stays with its claim). So does a conflict: this create made the spec, so an object in
@@ -1356,7 +1495,8 @@ export class KubernetesRunnerHost implements RunnerHost {
     const what = `start sandbox ${name}`
     if (!isObjectName(name)) throw new RunnerHostError('not_found', `kubernetes: ${what}: no such sandbox`)
     const deadline = Date.now() + this.restartWaitMs
-    let prepared = false
+    let gatewayIp: string | null = null
+    let direct: Array<{ host: string; addresses: string[] }> | null = null
     for (;;) {
       const [pod, spec, gatewayPod, foreignGateway] = await this.parts(name, c)
       if (!pod && !spec) throw new RunnerHostError('not_found', `kubernetes: ${what}: no such sandbox`)
@@ -1368,12 +1508,11 @@ export class KubernetesRunnerHost implements RunnerHost {
         throw new RunnerHostError('conflict', `kubernetes: ${what}: ${runner === 'live' ? 'its egress gateway is gone' : 'the pod ended'} and there is no spec to start it from`)
       }
       const request = this.requestOf(spec)
-      if (!prepared) {
+      if (gatewayIp === null) {
         await this.checkRuntimeClass(request.runtimeClass, what, c)
         // The workspace's policy and the gateway's Service on every start: one someone removed comes back.
         await this.ensureEgressPolicy(request.volume.name, await this.claimOf(request.volume.name, what, c), c)
-        await this.ensureGatewayService(request, spec, c)
-        prepared = true
+        gatewayIp = await this.ensureGatewayService(request, spec, c)
       }
       // The gateway first: the runner's proxy variables name it.
       let gatewayUp = gateway === 'live'
@@ -1390,8 +1529,10 @@ export class KubernetesRunnerHost implements RunnerHost {
       }
       if (runner === 'live' && gatewayUp) return
       if (runner === 'absent' && gatewayUp) {
+        // The direct hosts' addresses as they are now: a wake picks up a Service made again since.
+        direct ??= await this.resolveDirectHosts(request, what, c)
         try {
-          await this.createPod(request, spec, c)
+          await this.createPod(request, spec, c, gatewayIp, direct)
           return
         } catch (err) {
           // Created meanwhile: look again, after the pause below.

@@ -142,11 +142,11 @@ kernel 6.18), and all of them are root's to write.
 ## Kubernetes
 
 `pod-security.yaml` holds the pod fields (`hostUsers: false`, no host namespaces, no service account token,
-uid and gid 10001, the seccomp and AppArmor profiles as `Localhost`), the container's `securityContext` (no
-privilege escalation, read-only root, `procMount: Unmasked`, capabilities `drop: [ALL]`), the two tmpfs as
-memory `emptyDir` volumes, and a `NetworkPolicy` that lets runner pods reach only the egress gateway,
-platform-api's internal listener, the OpenTelemetry collector and the cluster's DNS, and lets only
-platform-api in. `profile.test.ts` reads them back against `profile.json`.
+no resolver, uid and gid 10001, the seccomp and AppArmor profiles as `Localhost`), the container's
+`securityContext` (no privilege escalation, read-only root, `procMount: Unmasked`, capabilities `drop: [ALL]`),
+the two tmpfs as memory `emptyDir` volumes, and a `NetworkPolicy` that lets runner pods reach only the egress
+gateway, platform-api's internal listener and the OpenTelemetry collector, and lets only platform-api in.
+`profile.test.ts` reads them back against `profile.json`.
 
 - `hostUsers: false` needs user namespaces for pods: stable and always on in Kubernetes 1.36, behind the
   `UserNamespacesSupport` feature gate from 1.28, with containerd 2.0 or later or CRI-O 1.25 or later, on
@@ -154,8 +154,14 @@ platform-api in. `profile.test.ts` reads them back against `profile.json`.
 - An `emptyDir` has no mount options, so `nosuid`, `nodev` and `exec` cannot be said there; setuid files and
   device nodes are inert anyway (`allowPrivilegeEscalation: false`, no capability to make device nodes).
 - Resource limits are not in the file: OPS-11's provider sets them from PLT-07's resource class.
-- The cluster's DNS must not resolve names outside the cluster for runner pods (OPS-02), or a command could
-  leak data in DNS queries; only the egress gateway resolves outside names (RUN-09 M2).
+- Runner pods have no resolver: `dnsPolicy: None` with the one nameserver 127.0.0.1, where nothing answers, asked
+  over TCP (`use-vc`), so the loopback refuses a lookup at once (over UDP, Bun's c-ares lookups waited 11 to 25 s
+  each before failing). The `NetworkPolicy` gives them no DNS either: a cluster's resolver forwards the names it
+  does not hold, so a command could leak data in DNS queries, and it answers for every internal name
+  (platform-api's, the database's, the control plane's). OPS-11's provider adds `hostAliases` for the only names
+  a runner needs: its gateway's (the gateway Service's cluster address), platform-api's internal listener's and
+  the collector's (the addresses platform-api finds for them when it creates the pod). Only the egress gateway
+  resolves outside names (RUN-09 M2).
 
 ## Network
 
@@ -292,10 +298,16 @@ Every process the runner starts for an agent, a hook or an MCP server runs under
 |---|---|---|
 | nice | 10 | the runner's own work (RPC, pushes, health, shutdown) gets the CPU first |
 | `oom_score_adj` | 1000 | the kernel's OOM killer picks a command before the runner (0) |
-| `RLIMIT_NPROC`, soft and hard | the container's PID limit minus 256; minus 128 for the agent's own subprocess | a fork bomb stops at the cap (`EAGAIN`, "Cannot fork") while the agents keep 128 threads and the runner 128 more to answer and to stop cleanly |
+| `RLIMIT_NPROC`, soft and hard | the runner's PID limit minus 256; minus 128 for the agent's own subprocess | a fork bomb stops at the cap (`EAGAIN`, "Cannot fork") while the agents keep 128 threads and the runner 128 more to answer and to stop cleanly |
 
 At start the runner reads the PID limit from the cgroup (`/sys/fs/cgroup/pids.max`, cgroup v2, else
-`/sys/fs/cgroup/pids/pids.max`, v1). `max` means the provider set none: the runner logs an error and commands
+`/sys/fs/cgroup/pids/pids.max`, v1), lowered to `NEXGILE_PIDS_LIMIT` where the runner host sets it: a
+Kubernetes pod's limit is the pod's (the kubelet's `podPidsLimit`, or a microVM's guest), above the container's
+own cgroup, which reads `max` (or, under the systemd cgroup driver, systemd's default for the container's unit:
+19277 on a kind node whose pods had 4096), so OPS-11's provider passes the resource class's limit. `RLIMIT_NPROC` counts the
+user id's processes in its user namespace, so on Kubernetes it holds per pod: each runner pod has a user
+namespace of its own (`hostUsers: false`) or a guest kernel of its own. `max` with no `NEXGILE_PIDS_LIMIT`
+means the provider set none: the runner logs an error and commands
 get 768 above the threads its user id already runs at start (`userTasks` on the log line); so does a limit it
 cannot read. That is the case of a host runner in development, outside a container: it shares the developer's
 user id with their desktop session, whose browsers alone can hold more than 768 threads, and a flat 768 made
