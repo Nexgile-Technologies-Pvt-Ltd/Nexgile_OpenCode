@@ -6,9 +6,9 @@ required, and what only the repository owner can change. Issue FND-02 (#392)
 set this up. The accessibility and performance budgets the jobs check are in
 [`docs/quality.md`](quality.md); releases are in [`docs/release.md`](release.md).
 
-> **Status (2026-12-03).** GitHub Actions runs again since 30 November (the owner
-> fixed billing). The numbers still marked *pending* below have not been measured on
-> GitHub yet. The organisation's plan is **GitHub Team** (the owner's decision of
+> **Status (2026-12-15).** GitHub Actions runs again since 30 November (the owner
+> fixed billing), and the times, images and cache numbers below are from GitHub runs.
+> The organisation's plan is **GitHub Team** (the owner's decision of
 > 2 December on FND-02, #392); until Aryan buys it, nothing is required (see
 > [Required checks](#required-checks)).
 
@@ -17,7 +17,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Workflow | File | Runs on | Jobs |
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
-| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `windows-spaced-profile` (DSK-08); `merge-reports` per OS |
+| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 10 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `windows-spaced-profile` (DSK-08); `merge-reports` per OS |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run or the nightly Tests run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
 | Runbook review | `runbook-review.yml` | the 1st of each month 06:17 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Runbooks due for review" issue, listing the runbooks whose last review is more than 90 days old (OPS-09, [`docs/runbooks/README.md`](runbooks/README.md#reviews)) |
@@ -77,7 +77,9 @@ to `main` a group of its own commit and runs every one of them.
   `bun run lint` stops at the first package with errors, so the counts then
   cover the packages up to that one. The job then runs the CI guards
   (`ci-coverage.test.ts`, `workflow-rules.test.ts`), also when lint failed.
-- Run time: *pending* (target: under 15 minutes for the whole workflow).
+- Run time: 7.7 to 10.8 minutes for the whole workflow (target: under 15), with
+  `validate` 6.7 to 8.3 minutes and `lint` 1.5 to 1.6, in runs 49387669974,
+  49405988854, 49420759234 and 49434652635, pushes to `main` on 14 and 15 December 2026.
 
 ## Tests (`test.yml`)
 
@@ -112,8 +114,8 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   (`bun run electron:build`), packs `apps/electron/dist` and
   `packages/pi-agent-server/dist` into a tar (zips lose the executable bit of
   `dist/resources/bin/*`) and uploads it (`e2e-build-<os>`, 1 day, about 270 MB).
-- **`e2e`** (each OS × shards 1 to 8, 45 minutes, `fail-fast: false`): unpacks
-  the build and runs `bun run test:e2e -- --shard=<n>/8` (under `xvfb-run` on
+- **`e2e`** (each OS × shards 1 to 10, 45 minutes, `fail-fast: false`): unpacks
+  the build and runs `bun run test:e2e -- --shard=<n>/10` (under `xvfb-run` on
   Linux). In CI the Playwright config writes a blob report
   (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
   Linux shard 1 also measures the bundle before its tests (`bundle.json` for the
@@ -153,41 +155,48 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
 ### Shards
 
 With `fullyParallel: false` Playwright hands out whole files, balanced by test
-count. On `main` at f5d53d93 `--list --shard=<n>/8` gives (760 tests; `performance.e2e.ts`
-runs on its own first in shard 1):
+count. On `main` at 2ec77f47a,
+`CI=1 NEXGILE_E2E_SKIP_PERFORMANCE=1 bun run test:e2e -- --list --shard=<n>/10` gives
+(780 tests in 334 files; `performance.e2e.ts` runs on its own first in shard 1):
 
 | Shard | Tests | Files |
 |---|---|---|
-| 1 | 95 | 33 |
-| 2 | 95 | 24 |
-| 3 | 95 | 27 |
-| 4 | 96 | 48 |
-| 5 | 94 | 44 |
-| 6 | 95 | 37 |
-| 7 | 96 | 55 |
-| 8 | 94 | 60 |
+| 1 | 86 | 30 |
+| 2 | 73 | 18 |
+| 3 | 93 | 25 |
+| 4 | 60 | 25 |
+| 5 | 78 | 41 |
+| 6 | 78 | 31 |
+| 7 | 78 | 25 |
+| 8 | 81 | 45 |
+| 9 | 75 | 43 |
+| 10 | 78 | 51 |
 
 Target: the slowest shard of each OS finishes in under 35 minutes (10 minutes
-under the 45-minute job timeout). Measured times:
+under the 45-minute job timeout). The last runs with 8 shards, once the failing
+tests were fixed, every shard passing:
 
-| OS | Slowest shard | Notes |
+| OS | Slowest shard (8 shards) | Runs |
 |---|---|---|
-| Linux | 44 min (shard 6); shard 7 reached 45 | 8 shards, Tests run 46784581908 on be6ed021 (2 Dec): the other six took 22 to 35 minutes. 73 tests failed in the seven shards that finished |
-| macOS | 45 min (shards 1, 3, 6 and 7 reached the limit) | same run; macOS jobs waited up to 22 minutes for a runner, and the four shards that reached the limit had each failed 12 to 25 tests by then |
-| Windows | 42 min (shards 1 and 6); shards 2 and 7 reached 45 | same run: the other four took 33 to 39 minutes. 55 tests failed in the six shards that finished, 48 of them the same tests as on Linux |
+| Linux | 21 to 29 min (shard 7) | Tests runs 49189216962 (22), 49338660517 (29), 49387501479 (28), 49405988981 (21) and 49420758817 (22), pushes to `main` on 14 December 2026 |
+| macOS | 31 min (shards 6 and 7) | nightly Tests run 49012792493 on 4e38fcd49 (12 December) |
+| Windows | 33 to 36 min, always shard 7 | the same five runs, in that order: 32.9, 36.2, 35.5, 35.4 and 36.0 |
 
-With 4 shards (Tests run 46730050153 on 2a915374, 1 Dec) every shard reached 45 minutes: Linux
-shard 1 had run 181 of its 190 tests after 43 minutes, 17 of them failing twice, and Windows
-shard 1 124 of 190 after 38 minutes, 13 of them failing twice. (Windows logs mark a failure `x`,
-not `✘`; an earlier count here missed them.)
+Windows shard 7 was over the target in four of the five runs: 28.1 minutes of tests (Playwright's own
+count in run 49420758817) after about 7 minutes of setup (`playwright install --with-deps` installs
+Media Foundation, about 200 s, and restoring the Bun cache takes about 2 minutes), with uploads after.
+So the count went from 8 to 10. From the time of each file in those Windows logs (the
+`--list` split above, with the files that are skipped on Windows counted as nothing), the
+slowest Windows shard runs about 22 minutes of tests with 10 shards (shard 8), about 30 minutes
+with setup; the same sum gives 27.9 minutes for shard 7 with 8 shards, against the 28.1 measured.
+A shard adds its setup to the run's minutes: about 1 minute on Linux, 2 on macOS and 7 on Windows.
 
-Each test that fails waits out its timeout and then runs once more (`retries: 1` in CI), so
-the failing tests cost the most time: the fastest Linux shard (shard 5, 8 failures) took 22
-minutes, and each failing test can add up to four minutes (a 2-minute timeout, run twice).
-With 8 shards the time is over 35 minutes because of the failing tests, not the number of
-tests, so the next step is fixing them (most fail on Linux and Windows alike), not more shards. When a shard goes over
-35 minutes with few failures, raise the shard count in `test.yml` (the `shard` list, the job
-name and the `/8` in both run steps, which `tests-workflow.test.ts` keeps equal) and update
+History: with 4 shards (Tests run 46730050153 on 2a915374, 1 Dec) every shard reached 45 minutes,
+and with 8 (run 46784581908 on be6ed021, 2 Dec) the slowest shards still took 42 to 45 minutes,
+because each test that fails waits out its timeout and runs once more (`retries: 1` in CI): a
+failing test can add up to four minutes. With failures, fix the tests before adding shards. When a
+shard goes over 35 minutes with few failures, raise the shard count in `test.yml` (the `shard` list,
+the job name and the `/10` in both run steps, which `tests-workflow.test.ts` keeps equal) and update
 these tables.
 
 ## Bun version
@@ -648,7 +657,11 @@ every cache with `gh cache delete --all` if a stale one is suspected.
 | Where | Cold (empty cache) | Warm (cache restored) | Saving |
 |---|---|---|---|
 | Linux container, 4 cores (2026-11-29, local) | 12.5 s | 3.9 s | 69% |
-| GitHub `ubuntu-latest` | *pending* | *pending* (target under 2 minutes, and at least 30% under cold) | |
+| GitHub `ubuntu-latest`, Validate's `validate` job | 16.99 s (run 46268240795 on 887b404ff, 29 Nov: "Cache not found", 1,769 packages; the same run's `lint` job 13.94 s) | 2.34 to 5.57 s (the exact key restored, 1,801 packages: runs 49132139061, 49171987460, 49420759234 and 49434652635, 13 to 15 Dec) | 67% to 86% |
+
+The cold and warm GitHub runs had different lockfiles (the 32 packages added
+since then make the warm runs install more, not less). The target was under
+2 minutes warm and at least 30% under cold.
 
 ## Runner images
 
@@ -660,14 +673,14 @@ the job printed (for example `ubuntu-24.04`, `macos-15`, `windows-2025`).
 
 | Label | Image and version | Run |
 |---|---|---|
-| `ubuntu-latest` | *pending* | |
-| `macos-latest` | `macos26` 20261123.0526.1 (macOS 26, arm64) | 46563891032 (unit, 1 Dec 2026) |
-| `windows-latest` | *pending* | |
-| `windows-11-arm` (Release) | *pending: start one short job to confirm the plan allows it* | |
-| `ubuntu-24.04-arm` (Release) | *pending: start one short job to confirm the plan allows it* | |
+| `ubuntu-latest` | `ubuntu26` 20261129.15.1 | Tests run 49420758817 (unit, 14 Dec 2026) |
+| `macos-latest` | `macos26` 20261207.0551.1 (macOS 26, arm64); earlier `macos26` 20261123.0526.1 | 49420758817 (unit, 14 Dec 2026); 46563891032 (1 Dec) |
+| `windows-latest` | `win25-vs2026` 20261207.335.1 | 49420758817 (unit, 14 Dec 2026) |
+| `windows-11-arm` (Release, Windows signing) | started on this plan | Windows signing run 49156191321: jobs 151214196163 ("Sign, verify and install (arm64)") and 151214196101 |
+| `ubuntu-24.04-arm` (Release, Linux packages) | started on this plan | Linux packages run 49375264084: job 151958728609 ("Builds A and B (arm64)") and the other arm64 jobs |
 
-If either arm64 label does not start on this repository's plan, say so on DSK-04
-so the owner chooses larger or self-hosted arm64 runners.
+Both arm64 labels start on this repository's plan, so neither needs larger or
+self-hosted runners. If one stops starting, say so on DSK-04.
 
 ## Re-running and reading results
 
@@ -710,7 +723,7 @@ that requires these checks, picked by the names GitHub lists:
 
 - `Validate / validate` and `Validate / lint`
 - `Tests / Unit tests (ubuntu-latest)`
-- `Tests / End-to-end (ubuntu-latest, shard 1/8)` to `shard 8/8`
+- `Tests / End-to-end (ubuntu-latest, shard 1/10)` to `shard 10/10`
 
 Team also gives the two other rulesets this plan relies on: the promotion pull
 request of OPS-03 (`deploy/promotions/**` needs Aryan's review, see
@@ -755,17 +768,21 @@ manager):
 **Cost.** GitHub's runner prices (read 2026-11-28, check the current ones):
 Linux 2-core $0.006 a minute, Windows $0.010, macOS $0.062, so a macOS minute
 costs about ten Linux minutes. A run of Tests uses one unit job, one build and
-eight shards per OS. Measured on Tests run 46784581908 (be6ed021, 2 Dec 2026, every job ran; several
-shards stopped at the 45-minute limit, so these are close to the most a run takes):
+ten shards per OS (eight until 15 December 2026). Measured with 8 shards and every test passing: Linux and
+Windows on Tests run 49420758817 (49a9b2170, 14 Dec 2026), macOS on the nightly run 49012792493
+(4e38fcd49, 12 Dec):
 
 | OS | Unit | Build | 8 shards | Minutes | Cost |
 |---|---|---|---|---|---|
-| Linux | 37 | 3 | 270 | 310 | about $1.90 |
-| Windows | 28 | 11 | 323 | 361 | about $3.60 |
-| macOS | 25 | 5 | 352 | 382 | about $23.70 |
+| Linux | 36 | 2 | 129 | 167 | about $1.00 |
+| Windows | 29 | 6 | 208 (and 4 for the spaced profile) | 247 | about $2.50 |
+| macOS | 32 | 4 | 207 | 243 | about $15.10 |
 
-So a push with every job costs about $29, and without the macOS build and shards (the nightly choice,
-DSK-12 step 8) about $7; the nightly macOS end-to-end adds about $22 a night, some $670 a month.
+Ten shards add two jobs' setup per OS (see [Shards](#shards)): about 2 Linux, 4 macOS and 14 Windows
+minutes, some $0.40 a run with macOS. So a run with every job costs about $19, and a push without the
+macOS build and shards (the nightly choice, DSK-12 step 8) about $5.60; the nightly macOS end-to-end adds
+about $13 a night, some $400 a month. On 2 December, when failing tests made shards run to the 45-minute limit,
+the same run cost about $29.
 
 ## A test that passes alone and fails in the full run
 
