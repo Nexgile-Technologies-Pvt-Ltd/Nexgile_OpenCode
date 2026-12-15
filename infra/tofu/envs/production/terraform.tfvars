@@ -20,6 +20,10 @@ frames_domain = "nexgileusercontent.com"
 cidr  = "10.30.0.0/16"
 zones = ["us-east-2a", "us-east-2b"]
 
+# A NAT gateway and a fixed egress address in each zone (the network module
+# refuses one in production).
+nat_gateways = "per-zone"
+
 # 4 vCPU, 16 GB, 100 GB growing to 500 GB, a standby in the second zone.
 postgres = { instance_size = "db.m7g.xlarge", storage_gb = 100, max_storage_gb = 500, ha = true }
 
@@ -54,4 +58,4 @@ access = { operator_principals = [], support_principals = [] }
 # OPS-06: image set in M3 to the cloud-backup image by digest (then OPS-03's
 # pipeline); otlp_endpoint is the environment's collector (OPS-04), whose
 # headers are the secret OTEL_EXPORTER_OTLP_HEADERS. dr_drill: production's drills run from the DR account (#580 A).
-backups = { image = null, otlp_endpoint = null, dr_drill = false }
+backups = { image = null, otlp_endpoint = null, dr_drill = false, dump = true }

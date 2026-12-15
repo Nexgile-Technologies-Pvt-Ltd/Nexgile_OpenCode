@@ -69,14 +69,15 @@ resource "aws_route_table_association" "public" {
 
 # One fixed address and one NAT gateway per zone: a zone's private and runner
 # subnets leave through their own zone, so losing a zone loses only its own egress.
+# With nat_gateways = "one", the first zone's gateway serves every zone.
 resource "aws_eip" "nat" {
-  count  = length(var.zones)
+  count  = local.nat_count
   domain = "vpc"
   tags   = merge(local.tags, { Name = "nexgile-${var.env}-nat-${var.zones[count.index]}" })
 }
 
 resource "aws_nat_gateway" "this" {
-  count         = length(var.zones)
+  count         = local.nat_count
   allocation_id = aws_eip.nat[count.index].id
   subnet_id     = aws_subnet.public[count.index].id
   tags          = merge(local.tags, { Name = "nexgile-${var.env}-nat-${var.zones[count.index]}" })
@@ -93,7 +94,7 @@ resource "aws_route" "private_nat" {
   count                  = length(var.zones)
   route_table_id         = aws_route_table.private[count.index].id
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.this[count.index].id
+  nat_gateway_id         = aws_nat_gateway.this[min(count.index, local.nat_count - 1)].id
 }
 
 resource "aws_route_table_association" "private" {

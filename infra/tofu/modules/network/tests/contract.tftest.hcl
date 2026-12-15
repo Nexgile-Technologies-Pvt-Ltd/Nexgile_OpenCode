@@ -141,6 +141,35 @@ run "malformed_range_is_refused" {
   expect_failures = [var.cidr]
 }
 
+run "one_nat_gateway_gives_one_egress_address" {
+  command = plan
+  variables {
+    nat_gateways = "one"
+  }
+
+  assert {
+    condition     = length(output.nat_egress_ips) == 1 && length(output.private_subnet_ids) == 2 && length(output.runner_subnet_ids) == 2
+    error_message = "With nat_gateways = one, every zone keeps its subnets and they share one fixed egress address."
+  }
+}
+
+run "production_keeps_a_nat_gateway_per_zone" {
+  command = plan
+  variables {
+    env          = "production"
+    nat_gateways = "one"
+  }
+  expect_failures = [var.nat_gateways]
+}
+
+run "an_unknown_nat_choice_is_refused" {
+  command = plan
+  variables {
+    nat_gateways = "none"
+  }
+  expect_failures = [var.nat_gateways]
+}
+
 run "unknown_env_is_refused" {
   command = plan
   variables {

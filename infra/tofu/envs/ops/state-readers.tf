@@ -8,7 +8,12 @@
 
 # (data.aws_partition.current is audit.tf's)
 
+# An account holds one provider per issuer, so it is made here only for a
+# drift environment to use. While ops shares the nexgile-staging account
+# (Aryan, 2026-12-15: staging only until it is tested), staging's ci-access
+# makes the account's provider, and the drift check stays off.
 resource "aws_iam_openid_connect_provider" "github" {
+  count          = length(var.drift_environments) > 0 ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
   tags           = merge(var.tags, { "nexgile:env" = local.env, "nexgile:service" = "ci-access" })
@@ -20,7 +25,7 @@ data "aws_iam_policy_document" "state_reader_trust" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.github.arn]
+      identifiers = [aws_iam_openid_connect_provider.github[0].arn]
     }
     condition {
       test     = "StringEquals"

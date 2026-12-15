@@ -41,7 +41,7 @@ locals {
   migration_secrets = ["DATABASE_MIGRATOR_URL"]
   # OPS-06: read only by the backup jobs (the dump role's URL, and the
   # collector's headers).
-  backup_secrets = ["DATABASE_BACKUP_URL", "OTEL_EXPORTER_OTLP_HEADERS"]
+  backup_secrets = var.backups.dump || var.backups.dr_drill ? ["DATABASE_BACKUP_URL", "OTEL_EXPORTER_OTLP_HEADERS"] : []
   backup_bucket  = "nexgile-${var.env}-backups"
   backup_settings = merge({
     NEXGILE_ENV = var.env
@@ -108,11 +108,12 @@ module "kms" {
 }
 
 module "network" {
-  source = "../../modules/network/${var.cloud}"
-  env    = var.env
-  cidr   = var.cidr
-  zones  = var.zones
-  tags   = local.tags
+  source       = "../../modules/network/${var.cloud}"
+  env          = var.env
+  cidr         = var.cidr
+  zones        = var.zones
+  nat_gateways = var.nat_gateways
+  tags         = local.tags
 }
 
 module "registry" {
@@ -137,7 +138,7 @@ module "secrets" {
   readers = merge(
     { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => concat([module.object_storage.platform_api_identity], contains(local.collector_reads, name) ? [module.otel_collector.identity] : []) },
     { for name in local.collector_secrets : name => [module.otel_collector.identity] },
-    { for name in local.backup_secrets : name => concat([module.backup_dump.secret_reader], [for d in module.dr_drill : d.secret_reader]) },
+    { for name in local.backup_secrets : name => concat([for d in module.backup_dump : d.secret_reader], [for d in module.dr_drill : d.secret_reader]) },
   )
   tags = local.tags
 }
@@ -232,7 +233,7 @@ module "postgres" {
   subnet_ids     = module.network.private_subnet_ids
   # platform-api, the daily dump and the staging drill (which restores next
   # to it, in the same subnets and groups).
-  allowed_from = concat([module.api.service_identity, module.backup_dump.network_identity], [for d in module.dr_drill : d.network_identity])
+  allowed_from = concat([module.api.service_identity], [for d in module.backup_dump : d.network_identity], [for d in module.dr_drill : d.network_identity])
   # OPS-06: 14 days of point-in-time recovery, daily snapshots kept 35 days,
   # copies in the backup region (docs/cloud/backups.md)
   backup_region = var.backup_region
@@ -376,6 +377,7 @@ module "ci_access" {
 # else (docs/cloud/backups.md).
 module "backup_dump" {
   source          = "../../modules/scheduled-job/${var.cloud}"
+  count           = var.backups.dump ? 1 : 0
   env             = var.env
   name            = "backup-dump"
   image           = var.backups.image

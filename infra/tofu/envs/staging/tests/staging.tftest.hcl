@@ -525,7 +525,7 @@ run "the_database_is_dumped_daily_and_the_drill_can_be_started" {
   command = plan
 
   assert {
-    condition     = module.backup_dump.job_id == "nexgile-staging-backup-dump" && module.backup_dump.log_id == "/nexgile/staging/backup-dump"
+    condition     = module.backup_dump[0].job_id == "nexgile-staging-backup-dump" && module.backup_dump[0].log_id == "/nexgile/staging/backup-dump"
     error_message = "The dump job is nexgile-staging-backup-dump."
   }
   assert {
@@ -539,6 +539,46 @@ run "the_database_is_dumped_daily_and_the_drill_can_be_started" {
   assert {
     condition     = contains(keys(module.secrets.secret_refs), "DATABASE_BACKUP_URL") && contains(keys(module.secrets.secret_refs), "OTEL_EXPORTER_OTLP_HEADERS")
     error_message = "The dump role's URL and the collector's headers are secrets."
+  }
+}
+
+# Lean staging while it is only for testing (Aryan, 2026-12-15): the committed
+# values run without the backup and DR accounts, with one NAT gateway and the
+# smaller database.
+run "lean_staging_runs_without_the_backup_and_dr_accounts" {
+  command = plan
+  variables {
+    backups = { image = null, otlp_endpoint = null, dr_drill = false, dump = false }
+  }
+
+  assert {
+    condition     = length(module.backup_dump) == 0 && length(module.dr_drill) == 0 && output.backup_jobs.dump_role == null && output.backup_jobs.drill_job == null
+    error_message = "Without the backup account staging has no daily dump job and no DR drill job."
+  }
+  assert {
+    condition     = output.backup_jobs.drill_role_arn == "" && module.ci_access.dr_drill_role_id == ""
+    error_message = "Without the drill, no GitHub environment gets a DR drill role."
+  }
+  assert {
+    condition     = !contains(keys(module.secrets.secret_refs), "DATABASE_BACKUP_URL") && !contains(keys(module.secrets.secret_refs), "OTEL_EXPORTER_OTLP_HEADERS") && contains(keys(module.secrets.secret_refs), "DATABASE_URL")
+    error_message = "The backup jobs' secrets exist only with a backup job; platform-api's are unchanged."
+  }
+  assert {
+    condition     = toset(keys(module.kms.replica_key_ids)) == toset(["data", "workspace-secrets", "backups"]) && module.object_storage.replica != null
+    error_message = "RDS's own backups and the keys' copies in the backup region stay on; only the backup account's dump is off."
+  }
+}
+
+run "lean_staging_has_one_nat_gateway_and_the_smaller_database" {
+  command = plan
+
+  assert {
+    condition     = var.nat_gateways == "one" && length(module.network.nat_egress_ips) == 1 && length(module.network.private_subnet_ids) == 2 && length(module.network.runner_subnet_ids) == 2
+    error_message = "Lean staging keeps both zones' subnets, which leave through one NAT gateway with one fixed address."
+  }
+  assert {
+    condition     = var.postgres.instance_size == "db.t4g.medium"
+    error_message = "Lean staging runs the database on db.t4g.medium."
   }
 }
 

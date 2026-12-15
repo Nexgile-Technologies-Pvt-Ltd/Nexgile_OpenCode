@@ -19,8 +19,14 @@ frames_domain = "staging.nexgileusercontent.com"
 cidr  = "10.20.0.0/16"
 zones = ["us-east-2a", "us-east-2b"]
 
-# 2 vCPU, 8 GB, 50 GB, one zone.
-postgres = { instance_size = "db.t4g.large", storage_gb = 50, ha = false }
+# Lean staging while it is only for testing (Aryan, 2026-12-15): one NAT
+# gateway, which both zones share (one fixed egress address), and the
+# smaller database below. Production keeps per-zone gateways.
+nat_gateways = "one"
+
+# 2 vCPU, 4 GB, 50 GB, one zone (lean staging; OPS-08's load tests at beta
+# scale take db.t4g.large, 8 GB, for their run).
+postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 
 # image: set in M3 to PLT-01's image by digest (then OPS-03's pipeline).
 # settings: M3 adds PLATFORM_OIDC_CLIENT_ID, GITHUB_APP_ID, GITHUB_APP_SLUG,
@@ -43,7 +49,7 @@ runner_hosts = {
 # role in nexgile-staging.
 cluster = { kubernetes_version = "1.37", admin_identities = [] }
 
-monthly_budget_usd = null # D2 suggests 500
+monthly_budget_usd = null # Aryan's: lean staging is about US$395 a month idle; the setup checklist suggests 500
 alert_recipients   = []   # the ops email and the on-call channel (OPS-04)
 
 # OPS-02 step 8: the IAM roles of IAM Identity Center's permission sets for the
@@ -53,4 +59,7 @@ access = { operator_principals = [], support_principals = [] }
 # OPS-06: image set in M3 to the cloud-backup image by digest (then OPS-03's
 # pipeline); otlp_endpoint is the environment's collector (OPS-04), whose
 # headers are the secret OTEL_EXPORTER_OTLP_HEADERS. dr_drill: the weekly DR drill's job and its workflow role (OPS-06 step 9).
-backups = { image = null, otlp_endpoint = null, dr_drill = true }
+# dump: the daily dump to the backup account's bucket. Staging runs without
+# the backup and DR accounts until it is tested (Aryan, 2026-12-15), so both
+# are off; RDS's own backups and their copies in us-west-2 stay on.
+backups = { image = null, otlp_endpoint = null, dr_drill = false, dump = false }

@@ -34,6 +34,16 @@ variable "zones" {
   }
 }
 
+variable "nat_gateways" {
+  description = "NAT gateways: per-zone (the default; a zone's subnets leave through their own zone, so losing a zone loses only its own egress) or one, which every zone's subnets share (one fixed egress address; staging while it is only for testing, Aryan 2026-12-15). Production keeps per-zone. OCI's NAT gateway is regional, one either way."
+  type        = string
+  default     = "per-zone"
+  validation {
+    condition     = contains(["per-zone", "one"], var.nat_gateways) && (var.env != "production" || var.nat_gateways == "per-zone")
+    error_message = "nat_gateways must be per-zone or one, and production keeps per-zone."
+  }
+}
+
 variable "tags" {
   description = "Tags for every resource. Must set nexgile:owner and nexgile:cost-center; the module sets nexgile:env and nexgile:service."
   type        = map(string)

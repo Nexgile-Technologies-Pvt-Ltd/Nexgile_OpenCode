@@ -568,7 +568,7 @@ run "the_database_is_dumped_daily_without_a_drill_role" {
   command = plan
 
   assert {
-    condition     = module.backup_dump.job_id == "nexgile-production-backup-dump"
+    condition     = module.backup_dump[0].job_id == "nexgile-production-backup-dump"
     error_message = "The dump job is nexgile-production-backup-dump."
   }
   assert {
@@ -587,6 +587,35 @@ run "production_refuses_a_drill_role" {
     }
   }
   expect_failures = [var.backups]
+}
+
+run "production_refuses_to_skip_the_daily_dump" {
+  command = plan
+  variables {
+    backups = {
+      image         = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/cloud-backup@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      otlp_endpoint = "https://otlp.example.invalid"
+      dump          = false
+    }
+  }
+  expect_failures = [var.backups]
+}
+
+run "production_keeps_a_nat_gateway_per_zone" {
+  command = plan
+
+  assert {
+    condition     = var.nat_gateways == "per-zone" && length(module.network.nat_egress_ips) == 2
+    error_message = "Production has a NAT gateway and a fixed egress address in each zone."
+  }
+}
+
+run "production_refuses_one_nat_gateway" {
+  command = plan
+  variables {
+    nat_gateways = "one"
+  }
+  expect_failures = [var.nat_gateways]
 }
 
 run "keys_and_secrets_have_copies_in_the_backup_region" {

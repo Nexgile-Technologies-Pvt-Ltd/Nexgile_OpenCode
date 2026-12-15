@@ -147,8 +147,10 @@ resource "azurerm_subnet_network_security_group_association" "runner" {
   network_security_group_id = azurerm_network_security_group.tier["runner"].id
 }
 
+# One zonal NAT gateway and address per zone, each zone's subnets on their
+# own; with nat_gateways = "one", the first zone's gateway serves every subnet.
 resource "azurerm_public_ip" "nat" {
-  count               = length(var.zones)
+  count               = local.nat_count
   name                = "nexgile-${var.env}-nat-${var.zones[count.index]}"
   resource_group_name = local.rg
   location            = local.location
@@ -159,7 +161,7 @@ resource "azurerm_public_ip" "nat" {
 }
 
 resource "azurerm_nat_gateway" "this" {
-  count               = length(var.zones)
+  count               = local.nat_count
   name                = "nexgile-${var.env}-nat-${var.zones[count.index]}"
   resource_group_name = local.rg
   location            = local.location
@@ -169,7 +171,7 @@ resource "azurerm_nat_gateway" "this" {
 }
 
 resource "azurerm_nat_gateway_public_ip_association" "this" {
-  count                = length(var.zones)
+  count                = local.nat_count
   nat_gateway_id       = azurerm_nat_gateway.this[count.index].id
   public_ip_address_id = azurerm_public_ip.nat[count.index].id
 }
@@ -177,13 +179,13 @@ resource "azurerm_nat_gateway_public_ip_association" "this" {
 resource "azurerm_subnet_nat_gateway_association" "private" {
   count          = length(var.zones)
   subnet_id      = azurerm_subnet.private[count.index].id
-  nat_gateway_id = azurerm_nat_gateway.this[count.index].id
+  nat_gateway_id = azurerm_nat_gateway.this[min(count.index, local.nat_count - 1)].id
 }
 
 resource "azurerm_subnet_nat_gateway_association" "runner" {
   count          = length(var.zones)
   subnet_id      = azurerm_subnet.runner[count.index].id
-  nat_gateway_id = azurerm_nat_gateway.this[count.index].id
+  nat_gateway_id = azurerm_nat_gateway.this[min(count.index, local.nat_count - 1)].id
 }
 
 locals {

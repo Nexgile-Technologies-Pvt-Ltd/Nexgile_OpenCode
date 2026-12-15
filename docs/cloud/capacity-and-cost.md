@@ -221,6 +221,12 @@ requests a second.
 - **Fixed cost and the budget.** Staging's smallest footprint costs more than D2's suggested US$500 a month, mostly the
   one runner host `min_hosts` keeps (about US$380). A staging that may scale its runner hosts to zero when nothing runs
   would cost about US$300 (#580 D).
+- **No runner host is kept on AWS.** `runner-hosts/aws` sets only a maximum on its Auto Mode node pool, which removes
+  an empty host after 10 minutes, so `min_hosts` is not held: an idle staging runs no runner host, and the fixed figure
+  above overstates it by about US$380. The same goes for production's two-host minimum, which the module's contract
+  asks for but the AWS folder does not yet enforce. Lean staging (2026-12-15: one NAT gateway, `db.t4g.medium`) is
+  about US$395 a month idle in the AWS setup checklist's estimate, which also counts the system and API nodes, WAF,
+  keys, secrets, logs and public addresses (observability and outside tools left out).
 - **The daily cost alert.** `EnvironmentCostAnomaly` (ticket, [cost.md](../runbooks/cost.md)) fires when a day costs more
   than 150 percent of the seven days before. Its promtool test runs on a synthetic cost series
   (`infra/observability/alerts/tests/cost.test.yaml`). The real series, `nexgile_environment_cost_daily_usd` from the

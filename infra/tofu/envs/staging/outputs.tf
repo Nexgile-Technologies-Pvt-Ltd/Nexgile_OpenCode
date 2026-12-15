@@ -73,8 +73,8 @@ output "launch_status_role_id" {
 output "backup_jobs" {
   description = "OPS-06's jobs: the daily dump's role (envs/backup's environments.<env> writer) and, in staging, what the DR drill workflow needs: its role (the repository variable NEXGILE_DR_DRILL_ROLE_ARN), the check job, its cluster, subnets and security group."
   value = {
-    dump_role      = module.backup_dump.identity
-    dump_log       = module.backup_dump.log_id
+    dump_role      = one([for d in module.backup_dump : d.identity])
+    dump_log       = one([for d in module.backup_dump : d.log_id])
     drill_job      = one([for d in module.dr_drill : d.job_id])
     drill_cluster  = one([for d in module.dr_drill : d.job_cluster_id])
     drill_subnets  = var.backups.dr_drill ? module.network.private_subnet_ids : []

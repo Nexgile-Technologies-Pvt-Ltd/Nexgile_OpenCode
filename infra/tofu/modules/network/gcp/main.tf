@@ -116,8 +116,10 @@ resource "google_compute_router" "this" {
   region  = local.region
 }
 
+# Cloud NAT is one regional gateway; it holds one fixed address per zone, or
+# one address with nat_gateways = "one".
 resource "google_compute_address" "nat" {
-  count        = length(var.zones)
+  count        = local.nat_count
   name         = "nexgile-${var.env}-nat-${var.zones[count.index]}"
   region       = local.region
   address_type = "EXTERNAL"

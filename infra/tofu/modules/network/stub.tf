@@ -9,7 +9,7 @@ locals {
     private_subnet_ids = [for zone in var.zones : "stub-${var.env}-private-${zone}"]
     public_subnet_ids  = [for zone in var.zones : "stub-${var.env}-public-${zone}"]
     runner_subnet_ids  = [for zone in var.zones : "stub-${var.env}-runner-${zone}"]
-    # One NAT address per zone, from the documentation range 192.0.2.0/24.
-    nat_egress_ips = [for i, zone in var.zones : cidrhost("192.0.2.0/24", i + 10)]
+    # One NAT address per NAT gateway, from the documentation range 192.0.2.0/24.
+    nat_egress_ips = [for i in range(local.nat_count) : cidrhost("192.0.2.0/24", i + 10)]
   }
 }

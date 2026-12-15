@@ -87,6 +87,26 @@ run "egress_leaves_through_one_nat_per_zone_and_is_logged" {
   }
 }
 
+run "one_nat_gateway_serves_every_zone" {
+  command = apply
+  variables {
+    nat_gateways = "one"
+  }
+
+  assert {
+    condition     = length(aws_nat_gateway.this) == 1 && length(aws_eip.nat) == 1 && length(output.nat_egress_ips) == 1
+    error_message = "With nat_gateways = one, the network has one NAT gateway and one fixed address."
+  }
+  assert {
+    condition     = length(aws_route.private_nat) == 2 && alltrue([for r in aws_route.private_nat : r.nat_gateway_id == aws_nat_gateway.this[0].id])
+    error_message = "Every zone's private route table leaves through the one NAT gateway."
+  }
+  assert {
+    condition     = aws_nat_gateway.this[0].subnet_id == aws_subnet.public[0].id
+    error_message = "The one NAT gateway sits in the first zone's public subnet."
+  }
+}
+
 run "outputs_come_from_the_resources" {
   command = apply
 

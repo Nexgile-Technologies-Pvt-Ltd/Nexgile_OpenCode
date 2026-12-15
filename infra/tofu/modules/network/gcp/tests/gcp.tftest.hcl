@@ -64,6 +64,18 @@ run "egress_is_natted_and_everything_else_denied" {
   }
 }
 
+run "one_nat_gateway_has_one_address" {
+  command = apply
+  variables {
+    nat_gateways = "one"
+  }
+
+  assert {
+    condition     = length(google_compute_address.nat) == 1 && length(google_compute_router_nat.this.nat_ips) == 1 && length(output.nat_egress_ips) == 1
+    error_message = "With nat_gateways = one, Cloud NAT holds one fixed address."
+  }
+}
+
 run "outputs_come_from_the_resources" {
   command = apply
 

@@ -90,6 +90,16 @@ variable "zones" {
   type        = list(string)
 }
 
+variable "nat_gateways" {
+  description = "The network's NAT gateways: per-zone, or one that every zone shares (staging while it is only for testing, Aryan 2026-12-15)."
+  type        = string
+  default     = "per-zone"
+  validation {
+    condition     = contains(["per-zone", "one"], var.nat_gateways) && (var.env != "production" || var.nat_gateways == "per-zone")
+    error_message = "nat_gateways is per-zone or one, and production keeps a NAT gateway in each zone: per-zone."
+  }
+}
+
 variable "postgres" {
   description = "Database size: instance_size is the cloud's instance class (on AWS an RDS class)."
   type = object({
@@ -218,6 +228,11 @@ variable "backups" {
     image         = optional(string)
     otlp_endpoint = optional(string)
     dr_drill      = optional(bool, false)
+    # The daily dump to the backup account's bucket (OPS-06 step 6). Staging
+    # turns it off while it runs without the backup account (Aryan,
+    # 2026-12-15: staging only until it is tested); RDS's own backups and
+    # their copies in the backup region stay on.
+    dump = optional(bool, true)
   })
   default = {}
   # No validation of image here, as for api.image: scheduled-job refuses an
@@ -225,6 +240,10 @@ variable "backups" {
   validation {
     condition     = var.env == "staging" || !var.backups.dr_drill
     error_message = "Only staging runs the DR drill workflow; production's drills run from the DR account (#580 A)."
+  }
+  validation {
+    condition     = var.env != "production" || var.backups.dump
+    error_message = "Production dumps its database daily to the backup account (OPS-06): backups.dump stays true."
   }
   validation {
     condition     = var.backups.otlp_endpoint == null || can(regex("^https://[^\\s/]+", coalesce(var.backups.otlp_endpoint, "-")))

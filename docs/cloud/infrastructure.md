@@ -162,6 +162,29 @@ Identity Center with MFA.
 10. **Record** the environment's egress addresses below, the database role check and the break-glass check under
    [Records](#records).
 
+### Staging alone, until it is tested
+
+Aryan decided on 2026-12-15 to run staging alone until it is fully tested: no `nexgile-ops`, `nexgile-production`,
+`nexgile-backup` or `nexgile-dr` account yet, and a lean staging. The committed values do this:
+
+- **One account.** `nexgile-staging` is the only member account of the AWS Organization (IAM Identity Center needs the
+  Organization). `envs/ops` is applied in that account: its `terraform.tfvars` sets `organization_trail = false` (a
+  trail for that account only, so step 1's delegated administrator is not needed) and `drift_environments = []`, so it
+  makes no GitHub OIDC provider beside the one staging's `ci-access` makes (an account holds one per issuer) and the
+  nightly drift check stays off. `envs/staging/backend.tf` is unchanged: the state bucket is in the same account, so
+  one sign-in serves the backend and the provider.
+- **No backup account.** Staging's `backups` sets `dump = false` and `dr_drill = false`: no daily dump job, no drill
+  job or role, and no backup secrets. RDS's own backups and the copies in `us-west-2` (keys, secrets, the database's
+  backups, the `objects` replica) stay on, in the same account. Production refuses `dump = false`.
+- **Lean sizes.** `nat_gateways = "one"` (both zones leave through one NAT gateway, one fixed egress address;
+  production refuses it) and `db.t4g.medium`.
+- **The deploy.** `cloud-deploy.yml` builds a production web bundle on every run and stops when
+  `NEXGILE_PRODUCTION_DOMAIN` and `NEXGILE_PRODUCTION_FRAMES_DOMAIN` are unset, so both are set to the planned names;
+  nothing is deployed to production. The drift and DR workflows' variables stay unset.
+
+When ops, backup, DR and production get their accounts, ops's two values go back to their defaults, staging's
+`dump` and `dr_drill` to `true`, and steps 1 to 10 apply as written.
+
 ### One-time steps by cloud
 
 Steps that OpenTofu's providers cannot do, run once per environment by the engineer:

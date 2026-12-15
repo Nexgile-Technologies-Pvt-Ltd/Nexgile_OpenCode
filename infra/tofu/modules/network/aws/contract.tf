@@ -16,6 +16,10 @@ locals {
   # no subnet with the database or platform-api.
   runner_subnet_cidrs = [for i, zone in var.zones : cidrsubnet(var.cidr, 6, 24 + i)]
 
+  # How many NAT gateways (and fixed egress addresses) the network has, and
+  # which one zone i's subnets leave through: their own, or the first.
+  nat_count = var.nat_gateways == "one" ? 1 : length(var.zones)
+
   tags = merge(var.tags, {
     "nexgile:env"     = local.conformance ? "conformance" : var.env
     "nexgile:service" = "network"

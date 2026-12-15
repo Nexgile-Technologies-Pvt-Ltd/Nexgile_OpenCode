@@ -84,6 +84,22 @@ run "egress_is_zonal_nat_and_the_rest_is_denied" {
   }
 }
 
+run "one_nat_gateway_serves_every_subnet" {
+  command = apply
+  variables {
+    nat_gateways = "one"
+  }
+
+  assert {
+    condition     = length(azurerm_nat_gateway.this) == 1 && length(azurerm_public_ip.nat) == 1 && length(output.nat_egress_ips) == 1
+    error_message = "With nat_gateways = one, the network has one NAT gateway and one fixed address."
+  }
+  assert {
+    condition     = length(azurerm_subnet_nat_gateway_association.private) == 2 && length(azurerm_subnet_nat_gateway_association.runner) == 2 && alltrue([for a in concat(azurerm_subnet_nat_gateway_association.private, azurerm_subnet_nat_gateway_association.runner) : a.nat_gateway_id == azurerm_nat_gateway.this[0].id])
+    error_message = "Every zone's private and runner subnets leave through the one NAT gateway."
+  }
+}
+
 run "outputs_come_from_the_resources" {
   command = apply
   assert {
