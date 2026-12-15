@@ -89,7 +89,7 @@ test('rebinds New Chat, keeps it after a restart, applies hand edits live, and r
   await expect(window.getByRole('dialog')).toHaveCount(1)
   await window.keyboard.press(`${MOD}+Shift+K`)
   await expect(dialog.getByText(/^Also assigned to/)).toHaveCount(0)
-  await expect(recorder).toContainText('Shift')
+  await expect(recorder).toContainText(process.platform === 'darwin' ? '⌘⇧K' : 'Shift')
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
 
   await expect(shortcutCell(window, 'app.newChat')).toContainText('K')

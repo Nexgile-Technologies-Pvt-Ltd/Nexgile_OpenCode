@@ -50,6 +50,7 @@ import {
   foundryEndpointUrl,
   getCatalogProvider,
   parseFoundryEndpoint,
+  parseFoundryServicePrincipal,
   type CatalogProvider,
   type FoundryConnectionConfig,
   type VertexConnectionConfig,
@@ -129,6 +130,8 @@ export interface ApiKeySubmitData {
   vertexCredentialsJson?: string
   /** Microsoft Foundry settings (COW-03); the key, if any, is `apiKey` */
   foundry?: FoundryConnectionConfig
+  /** RUN-23: a pasted Microsoft Entra ID service principal for Foundry (kept in the credential store) */
+  foundryServicePrincipalJson?: string
   /** Qwen Code OAuth credentials file */
   credentialsPath?: string
 }
@@ -171,6 +174,8 @@ export interface ApiKeyInputProps {
     hasVertexCredentials?: boolean
     /** Microsoft Foundry settings of the connection being edited */
     foundry?: FoundryConnectionConfig
+    /** The connection already has a Foundry service principal stored (RUN-23) */
+    hasFoundryServicePrincipal?: boolean
     /** Qwen Code OAuth credentials file */
     credentialsPath?: string
     /** LM Studio speculative decoding: the draft model of the connection being edited */
@@ -361,6 +366,7 @@ export function ApiKeyInput({
     endpoint: initialPreset === 'microsoft-foundry' ? foundryEndpointUrl(initialValues?.foundry) : '',
     auth: initialValues?.foundry?.auth ?? 'api_key',
     deployments: initialPreset === 'microsoft-foundry' ? (initialValues?.models ?? []).join(', ') : '',
+    servicePrincipalJson: '',
   })
   const [refreshState, setRefreshState] = useState<RefreshModelsState>({ status: 'idle' })
   const [lmDraft, setLmDraft] = useState<LmStudioDraftValues>(() => {
@@ -391,7 +397,7 @@ export function ApiKeyInput({
   const isBedrock = activePreset === 'amazon-bedrock'
   const catalog = getCatalogProvider(activePreset)
   const isFoundry = catalog?.route === 'foundry'
-  const showsApiKey = !isBedrock && catalog?.apiKey !== 'none' && !(isFoundry && foundryValues.auth === 'entra_id')
+  const showsApiKey = !isBedrock && catalog?.apiKey !== 'none' && !(isFoundry && foundryValues.auth !== 'api_key')
   const showsBaseUrlField = !catalog
     || catalog.baseUrlMode === 'editable'
     || (catalog.baseUrlMode === 'custom-toggle' && useCustomBaseUrl)
@@ -453,7 +459,8 @@ export function ApiKeyInput({
   const bedrockDesktopOnly: DesktopOnlyItem[] = bedrockAuthOptions
     .filter(({ value }) => !authAvailable('amazon-bedrock', value))
     .map(({ value, label }) => ({ id: `bedrock-${value}`, label, reasonKey: 'cloud.ai.environmentAuth' }))
-  const foundryAuthAvailable = (auth: string) => authAvailable('microsoft-foundry', auth)
+  // RUN-23: a pasted service principal is for the cloud, whose runner signs in with it; the desktop has Entra ID itself
+  const foundryAuthAvailable = (auth: string) => (auth === 'service_principal' ? cloud : authAvailable('microsoft-foundry', auth))
   const foundryDesktopOnly: DesktopOnlyItem[] = foundryAuthAvailable('entra_id')
     ? []
     : [{ id: 'foundry-entra_id', label: t('apiSetup.provider.foundryAuthEntraId'), reasonKey: 'cloud.ai.environmentAuth' }]
@@ -934,6 +941,20 @@ export function ApiKeyInput({
       setModelError(t('apiSetup.provider.foundryApiKeyRequired'))
       return
     }
+    // RUN-23: the pasted service principal, checked here first; editing keeps the stored one when the field is empty
+    const principalJson = foundryValues.auth === 'service_principal' ? foundryValues.servicePrincipalJson.trim() : ''
+    if (foundryValues.auth === 'service_principal') {
+      const hasStored = !!connectionSlug && initialValues?.hasFoundryServicePrincipal === true
+      if (!principalJson && !hasStored) {
+        setModelError(t('cloud.ai.foundry.servicePrincipalRequired'))
+        return
+      }
+      const parsed = principalJson ? parseFoundryServicePrincipal(principalJson) : null
+      if (parsed && 'error' in parsed) {
+        setModelError(parsed.error)
+        return
+      }
+    }
     onSubmit({
       apiKey: key,
       connectionDefaultModel: deployments[0],
@@ -941,6 +962,7 @@ export function ApiKeyInput({
       modelSelectionMode: 'userDefined3Tier',
       providerPreset: provider.id,
       foundry: { ...endpoint, auth: foundryValues.auth },
+      foundryServicePrincipalJson: principalJson || undefined,
     })
   }
 
@@ -1281,6 +1303,7 @@ export function ApiKeyInput({
           disabled={isDisabled}
           error={modelError}
           authOffered={foundryAuthAvailable}
+          hasStoredServicePrincipal={initialValues?.hasFoundryServicePrincipal && initialPreset === 'microsoft-foundry'}
         />
       )}
       {isFoundry && <DesktopOnlyGroup items={foundryDesktopOnly} data-testid="desktop-only-foundry-auth" />}

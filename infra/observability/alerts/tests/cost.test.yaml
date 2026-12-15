@@ -1,0 +1,62 @@
+# promtool unit tests of ../cost.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present. Synthetic cost series, one sample an hour as the billing
+# export reader writes them; each value is the environment's cost of the last whole day.
+rule_files:
+  - ../cost.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Staging cost 100 a day for 8 days, then a day of 160 (over 150, 150 percent of the week before): the ticket comes an
+  # hour after the new day's value arrives. Production stays at 400 and never tickets.
+  - interval: 1h
+    input_series:
+      - series: 'nexgile_environment_cost_daily_usd{env="staging"}'
+        values: '100x191 160x30'
+      - series: 'nexgile_environment_cost_daily_usd{env="production"}'
+        values: '400x222'
+    alert_rule_test:
+      - { eval_time: 191h, alertname: EnvironmentCostAnomaly, exp_alerts: [] }
+      - { eval_time: 192h30m, alertname: EnvironmentCostAnomaly, exp_alerts: [] }
+      - eval_time: 194h
+        alertname: EnvironmentCostAnomaly
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-08, service: billing, env: staging }
+            exp_annotations:
+              title: Environment cost anomaly
+              summary: "Yesterday's cost of staging was more than 150 percent of its average over the 7 days before."
+              description: 'staging cost 160.00 US dollars yesterday. Find the service or tag that grew in the billing export before the monthly budget alert does.'
+              runbook_url: docs/runbooks/cost.md
+
+  # 140 after a week of 100 is 140 percent: nothing.
+  - interval: 1h
+    input_series:
+      - series: 'nexgile_environment_cost_daily_usd{env="staging"}'
+        values: '100x191 140x30'
+    alert_rule_test:
+      - { eval_time: 200h, alertname: EnvironmentCostAnomaly, exp_alerts: [] }
+
+  # A new environment: 3 days of 50, then 200. Less than a week of history, so no ticket.
+  - interval: 1h
+    input_series:
+      - series: 'nexgile_environment_cost_daily_usd{env="conftest"}'
+        values: '50x71 200x30'
+    alert_rule_test:
+      - { eval_time: 100h, alertname: EnvironmentCostAnomaly, exp_alerts: [] }
+
+  # A spike that lasts: after a week at 300 the average has caught up and the ticket ends.
+  - interval: 1h
+    input_series:
+      - series: 'nexgile_environment_cost_daily_usd{env="staging"}'
+        values: '100x191 300x200'
+    alert_rule_test:
+      - eval_time: 200h
+        alertname: EnvironmentCostAnomaly
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-08, service: billing, env: staging }
+            exp_annotations:
+              title: Environment cost anomaly
+              summary: "Yesterday's cost of staging was more than 150 percent of its average over the 7 days before."
+              description: 'staging cost 300.00 US dollars yesterday. Find the service or tag that grew in the billing export before the monthly budget alert does.'
+              runbook_url: docs/runbooks/cost.md
+      - { eval_time: 380h, alertname: EnvironmentCostAnomaly, exp_alerts: [] }

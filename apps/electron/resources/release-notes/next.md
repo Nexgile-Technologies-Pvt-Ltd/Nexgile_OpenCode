@@ -65,6 +65,15 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - Windows: MCP servers and other programs the app starts through a batch file (such as `npx`) get their arguments escaped for `cmd.exe` correctly, so an argument can no longer run another command (cross-spawn 7.1.2, CVE-2026-137199).
 - macOS: the agent sandbox's rules now also name the real path of each folder (`/private/var/…` for `/var/…`), so a working folder under the temp folder stays writable and a hidden folder there stays hidden.
 - Source control: the diff of a new file that is not in the last commit no longer shows that commit's message and changes as the file's earlier text (seen with Git 2.55, and with older Git for some names that hold `[`, `*` or `?`).
+- A message sent right after **Stop**, while the agent was waiting on a tool (such as handing the browser to you), gets its answer. Before, the chat could end with no reply.
+- A chat's **Session files** list keeps its files while the chat is being saved, instead of emptying with "Failed to get session files".
+- Several scripts or agents writing a page's data at the same moment, when the page has no data yet, all get their writes in. One of them could fail with "database is locked".
+- Words written to a thread while it is being resolved wait until its old worktree is removed, so the reopened thread's agent starts.
+- macOS and Windows: an app or artifact opened right after one that hung opens at once, instead of staying blank for 20 seconds or more.
+- Windows: a comment sent from an artifact is marked sent, and a new artifact version is saved, even while another part of the app is reading the artifact (Windows refused to replace a file that was open).
+- Windows: Claude Code sync no longer fails with "EPERM, Permission denied" when it writes a skill or plugin back.
+- Windows: a skill published from Windows keeps its scripts executable for the people who install it.
+- Windows: a chat opened while its title or labels are being saved no longer opens empty.
 
 ## Breaking Changes
 

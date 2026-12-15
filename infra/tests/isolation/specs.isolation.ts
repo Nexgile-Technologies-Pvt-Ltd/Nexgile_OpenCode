@@ -52,10 +52,23 @@
  *   `projectId`, Acme's key as `project:`, and `in:comments`) get no answer that holds Acme's item or names; Acme's owner
  *   finds the item before and after (the positive control).
  *
- * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
- * it gets written): attachments SPC-17, knowledge
- * SAG-02, the MCP endpoint HND-01, and project-scoped MCP tokens HND-06 (with HND-01, where they
- * are used).
+ * - Attachments (SPC-17, SAG-05): each run uploads a text file onto Acme's kept item and a PNG into Acme's document.
+ *   Globex's people, under Acme's organisation and their own, make, read, complete, download, delete and list
+ *   attachments on Acme's item, document and kept feedback item exactly as for ones that do not exist, Globex's own
+ *   project naming Acme's item or document included, and no answer holds Acme's file names. Acme's owner reads both
+ *   uploads and deletes them (the positive control); what Acme kept reads the same afterwards.
+ * - Knowledge (SAG-02): the organisation's and the project's files, notes, uploads and search, a file's rename, move,
+ *   retry, download and delete, and the knowledge links of Acme's item and document, answer Globex as unknown ones;
+ *   Globex's own lists hold nothing of Acme's, and linking Acme's file to Globex's document is refused. Acme's owner
+ *   finds both kept notes by search and downloads one (the positive control).
+ * - The MCP endpoint (HND-01) with both kinds of token a client holds: a personal API token (HND-04) and an OAuth token
+ *   (HND-06). Globex's owner and member call 18 tools with Acme's keys and ids and get the answers for unknown ones, and
+ *   their lists and searches hold nothing of Acme's; Acme's item, comments, pending suggestions and feedback inbox read
+ *   the same afterwards, while Acme's owner's token reads the item and finds it by search. An Acme viewer's tokens
+ *   reach none of Acme's projects the viewer has no role in (a kept private project). A personal API token reaches only
+ *   the organisation it was made in, though its person is in another (a person in both, local only).
+ *
+ * Against staging these run in M3 (#580).
  */
 import { expect } from 'bun:test'
 import {
@@ -87,9 +100,10 @@ import {
   UpdateWorkItemPhaseBody,
   WorkItemStateBody,
 } from '@nexgile/platform-client'
-import { recordRoutes, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
+import { recordRoutes, skipCase, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
 import { call, callOk, callStream, comparable, socketOutcome, unknownId, type Session } from './helpers/http.ts'
-import { leaked, secretsOf, world, type OrgSide, type World } from './helpers/world.ts'
+import { comparableTool, mcpCall, oauthMcpToken, personalMcpToken, type McpToken } from './helpers/mcp.ts'
+import { ensureLocalMember, leaked, listAll, secretsOf, world, type OrgSide, type World } from './helpers/world.ts'
 
 const it = suiteCases('specs')
 const TICKET = 'POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket'
@@ -245,19 +259,6 @@ it("Globex's search finds nothing of Acme's documents, comments or work items", 
   expect(await findsIt()).toBe(true)
   recordRoutes('specs', [`GET ${SEARCH}`])
 }, 180_000)
-
-const PENDING: Array<[string, RegExp, string, string]> = [
-  ["Globex cannot read Acme's attachments", /\/attachments\b/, 'SPC-17', 'attachments'],
-  ["Globex cannot read Acme's knowledge files and links", /\/knowledge(-links)?\b/, 'SAG-02', 'the knowledge base'],
-  ["Globex's MCP token lists none of Acme's work items and cannot move one", /^(GET|POST) \/mcp\b/, 'HND-01', 'the specs MCP endpoint'],
-]
-
-for (const [name, pattern, id, what] of PENDING) {
-  it(name, async () => {
-    const w = await world()
-    waitsForRoute(w.routes, pattern, id, what)
-  })
-}
 
 const AGENT_CHATS = '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats'
 const AGENT_CHAT = '/api/v1/orgs/:orgId/agent-chats/:chatId'
@@ -996,10 +997,546 @@ it("Globex cannot list, make, change, read the links of or check Acme's system d
   recordRoutes('specs', [`GET ${DESIGN_DOCS}`, `POST ${PROJECT_DOCS}`, `PATCH ${DOC}`, `GET ${DOC}/links`, `GET ${DOC}/backlinks`, `POST ${DOC}/links/check`, `GET ${PATHS}`])
 }, 180_000)
 
-// An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)
-// is there too, and the case must be written once both are
-it('an MCP token scoped to one Acme project cannot reach another Acme project', async () => {
+const PROJECT_ATTACHMENTS = '/api/v1/orgs/:orgId/spec-projects/:projectId/attachments'
+const ATTACHMENT = '/api/v1/orgs/:orgId/attachments/:attachmentId'
+const ITEM_ATTACHMENTS = '/api/v1/orgs/:orgId/work-items/:key/attachments'
+const PROJECT_FEEDBACK = '/api/v1/orgs/:orgId/spec-projects/:projectId/feedback'
+const FEEDBACK_ITEM = '/api/v1/orgs/:orgId/feedback/:itemId'
+const FEEDBACK_ATTACHMENTS = `${FEEDBACK_ITEM}/attachments`
+const FEEDBACK_ATTACHMENT = `${FEEDBACK_ATTACHMENTS}/:attachmentId`
+
+/** The text of the files the attachments case uploads, and the names it gives them; no answer to Globex may hold them. */
+const ATTACHMENT_TEXT = 'isolation (OPS-12): an attached file, read by its own organisation only\n'
+const ITEM_FILE = 'isolation-ops12-item.txt'
+const DOC_IMAGE = 'isolation-ops12-image.png'
+const FEEDBACK_FILE = 'isolation-ops12-feedback.txt'
+const FEEDBACK_TITLE = 'isolation (OPS-12): a feedback item kept on purpose'
+/** A 1×1 PNG, a valid image for a document. */
+const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
+const sha256Of = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+
+type Upload = { url: string; headers: Record<string, string> }
+
+/** PUTs `bytes` to a signed upload (PLT-17), as the browser does. */
+async function putBytes(upload: Upload, bytes: Uint8Array): Promise<void> {
+  const res = await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: new Uint8Array(bytes), signal: AbortSignal.timeout(30_000) })
+  if (!res.ok) throw new Error(`the signed upload answered ${res.status}: ${(await res.text()).slice(0, 200)}`)
+}
+
+/** Polls `read` until it answers a `ready` attachment (the inspection runs as a job), up to 60 s. */
+async function readyAttachment<T extends { status: string }>(what: string, read: () => Promise<T>): Promise<T> {
+  const until = Date.now() + 60_000
+  for (;;) {
+    const a = await read()
+    if (a.status === 'ready') return a
+    if (a.status === 'refused' || Date.now() > until) throw new Error(`${what} is ${a.status} after 60 s`)
+    await Bun.sleep(1_000)
+  }
+}
+
+interface AttachmentRow {
+  id: string
+  name: string
+  status: string
+  url: string
+}
+
+/** A new attachment of Acme's owner (SPC-17) on `targetType` `targetId`, uploaded, completed and inspected. */
+async function acmeAttachment(w: World, targetType: 'work_item' | 'document', targetId: string, name: string, contentType: string, bytes: Uint8Array): Promise<AttachmentRow> {
+  const orgId = w.acme.id
+  const made = await callOk<{ attachment: AttachmentRow; upload: Upload; objectId: string }>(
+    w.target,
+    w.acme.owner,
+    'POST',
+    fill(PROJECT_ATTACHMENTS, { orgId, projectId: w.acme.project.id }),
+    { targetType, targetId, name, contentType, sizeBytes: bytes.byteLength, sha256: sha256Of(bytes) },
+    201,
+  )
+  await putBytes(made.upload, bytes)
+  await callOk(w.target, w.acme.owner, 'POST', `/api/v1/orgs/${orgId}/objects/${made.objectId}/complete`)
+  // `…/info` answers the attachment once inspected (its uploader sees it before), or the refusal
+  return readyAttachment(name, () => callOk<AttachmentRow>(w.target, w.acme.owner, 'GET', `${fill(ATTACHMENT, { orgId, attachmentId: made.attachment.id })}/info`))
+}
+
+interface FeedbackRow {
+  id: string
+  title: string
+  attachments: Array<AttachmentRow & { itemId: string }>
+}
+
+/** Acme's kept feedback item (SAG-05) with a ready attachment: the one an earlier run left, else a new one. */
+async function acmeFeedback(w: World): Promise<{ item: FeedbackRow; attachment: AttachmentRow }> {
+  const orgId = w.acme.id
+  const list = fill(PROJECT_FEEDBACK, { orgId, projectId: w.acme.project.id })
+  const found = (await callOk<{ items: Array<{ id: string; title: string }> }>(w.target, w.acme.owner, 'GET', `${list}?limit=100`)).items.find((i) => i.title === FEEDBACK_TITLE)
+  const itemId = found?.id ?? (await callOk<{ item: { id: string } }>(w.target, w.acme.owner, 'POST', list, { title: FEEDBACK_TITLE, body: 'Kept for the tenant-isolation suite (OPS-12).' }, 201)).item.id
+  const read = async () => (await callOk<{ item: FeedbackRow }>(w.target, w.acme.owner, 'GET', fill(FEEDBACK_ITEM, { orgId, itemId }))).item
+  let item = await read()
+  let attachment: AttachmentRow | undefined = item.attachments.find((a) => a.name === FEEDBACK_FILE && a.status === 'ready')
+  if (!attachment) {
+    const bytes = new TextEncoder().encode(ATTACHMENT_TEXT)
+    const made = await callOk<{ attachment: AttachmentRow; upload: Upload; objectId: string }>(w.target, w.acme.owner, 'POST', fill(FEEDBACK_ATTACHMENTS, { orgId, itemId }), { name: FEEDBACK_FILE, contentType: 'text/plain', sizeBytes: bytes.byteLength, sha256: sha256Of(bytes) }, 201)
+    await putBytes(made.upload, bytes)
+    await callOk(w.target, w.acme.owner, 'POST', `${fill(FEEDBACK_ATTACHMENT, { orgId, itemId, attachmentId: made.attachment.id })}/complete`)
+    attachment = await readyAttachment<AttachmentRow>(FEEDBACK_FILE, async () => (await read()).attachments.find((a) => a.id === made.attachment.id) ?? { ...made.attachment, status: 'uploading' })
+    item = await read()
+  }
+  return { item, attachment }
+}
+
+it("Globex cannot read, add or delete Acme's attachments", async () => {
   const w = await world()
-  if (![...w.routes].some((r) => /^(GET|POST) \/mcp\b/.test(r))) waitsFor('HND-01', 'the specs MCP endpoint, where an MCP token is used')
-  waitsForRoute(w.routes, /\/api\/v1\/oauth\/(authorize|register)\b/, 'HND-06', 'OAuth tokens for MCP clients')
-})
+  if (!w.routes.has(`POST ${PROJECT_ATTACHMENTS}`)) waitsForRoute(w.routes, /\/attachments\b/, 'SPC-17', 'attachments')
+  const { item } = await acmeItems(w)
+  const documentId = docOf(w.acme)
+  // A file on Acme's kept work item and an image in Acme's document, new for the run (Acme's owner deletes both at the
+  // end, the positive control), and a file on Acme's kept feedback item (SAG-05, which has no delete)
+  const itemFile = await acmeAttachment(w, 'work_item', item.id, ITEM_FILE, 'text/plain', new TextEncoder().encode(ATTACHMENT_TEXT))
+  const image = await acmeAttachment(w, 'document', documentId, DOC_IMAGE, 'image/png', PNG_1X1)
+  const feedback = w.routes.has(`POST ${FEEDBACK_ATTACHMENTS}`) ? await acmeFeedback(w) : null
+  const at = (orgId: string, attachmentId: string) => fill(ATTACHMENT, { orgId, attachmentId })
+  try {
+    const own = async () => {
+      const a = w.acme.id
+      const infos = await Promise.all([itemFile, image].map(async (x) => comparable(await call(w.target, w.acme.owner, 'GET', `${at(a, x.id)}/info`))))
+      const listed = await callOk<{ items: Array<{ id: string }> }>(w.target, w.acme.owner, 'GET', fill(ITEM_ATTACHMENTS, { orgId: a, key: item.key }))
+      const fb = feedback ? (await call(w.target, w.acme.owner, 'GET', fill(FEEDBACK_ATTACHMENT, { orgId: a, itemId: feedback.item.id, attachmentId: feedback.attachment.id }))).status : null
+      return JSON.stringify({ infos, listed: listed.items.map((i) => i.id), fb })
+    }
+    const before = await own()
+    // Acme's owner reads them (the positive control): a 302 to the file for each
+    for (const x of [itemFile, image]) expect((await call(w.target, w.acme.owner, 'GET', at(w.acme.id, x.id))).status).toBe(302)
+    expect(before).toContain(itemFile.id)
+    if (feedback) expect(JSON.parse(before).fb).toBe(302)
+
+    const secrets = [...secretsOf(w.acme), ITEM_FILE, DOC_IMAGE, FEEDBACK_FILE, FEEDBACK_TITLE, ATTACHMENT_TEXT.trim(), itemFile.id, image.id, ...(feedback ? [feedback.item.id, feedback.attachment.id] : [])]
+    const problems: string[] = []
+    const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+      const a = await call(w.target, who, method, path, body)
+      const b = await call(w.target, who, method, unknownPath, body)
+      if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+      else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+      const seen = leaked(`${a.text} ${a.headers.get('location') ?? ''}`, secrets)
+      if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+    }
+    // Bodies the routes accept (SPC-17's and SAG-05's own schemas), so only the refusal can answer
+    const bytes = new TextEncoder().encode('Globex was here\n')
+    const file = { name: 'globex.txt', contentType: 'text/plain', sizeBytes: bytes.byteLength, sha256: sha256Of(bytes) }
+    const unknownKey = `${w.acme.project.key}-99999999`
+    for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+      for (const orgId of [w.acme.id, w.globex.id]) {
+        const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+        const attach = (projectId: string) => fill(PROJECT_ATTACHMENTS, { orgId, projectId })
+        await compare(`attach to Acme's item (${org})`, who, 'POST', attach(w.acme.project.id), attach(unknownId()), { targetType: 'work_item', targetId: item.id, ...file })
+        await compare(`put an image in Acme's document (${org})`, who, 'POST', attach(w.acme.project.id), attach(unknownId()), { targetType: 'document', targetId: documentId, ...file, name: 'globex.png', contentType: 'image/png', sizeBytes: PNG_1X1.byteLength, sha256: sha256Of(PNG_1X1) })
+        for (const x of [itemFile, image]) {
+          const what = x === itemFile ? "the item's file" : "the document's image"
+          await compare(`read ${what} (${org})`, who, 'GET', at(orgId, x.id), at(orgId, unknownId()))
+          await compare(`read ${what}'s info (${org})`, who, 'GET', `${at(orgId, x.id)}/info`, `${at(orgId, unknownId())}/info`)
+          await compare(`delete ${what} (${org})`, who, 'DELETE', at(orgId, x.id), at(orgId, unknownId()))
+        }
+        for (const [ref, unknownRef] of [[item.key, unknownKey], [item.id, unknownId()]] as const) {
+          await compare(`list the item's files by ${ref === item.key ? 'key' : 'id'} (${org})`, who, 'GET', fill(ITEM_ATTACHMENTS, { orgId, key: ref }), fill(ITEM_ATTACHMENTS, { orgId, key: unknownRef }))
+        }
+        if (feedback) {
+          const fb = (itemId: string, attachmentId?: string) => (attachmentId ? fill(FEEDBACK_ATTACHMENT, { orgId, itemId, attachmentId }) : fill(FEEDBACK_ATTACHMENTS, { orgId, itemId }))
+          await compare(`attach to Acme's feedback item (${org})`, who, 'POST', fb(feedback.item.id), fb(unknownId()), file)
+          await compare(`complete Acme's feedback file (${org})`, who, 'POST', `${fb(feedback.item.id, feedback.attachment.id)}/complete`, `${fb(unknownId(), unknownId())}/complete`)
+          await compare(`read Acme's feedback file (${org})`, who, 'GET', fb(feedback.item.id, feedback.attachment.id), fb(unknownId(), unknownId()))
+          await compare(`read Acme's feedback file under an unknown item (${org})`, who, 'GET', fb(unknownId(), feedback.attachment.id), fb(unknownId(), unknownId()))
+        }
+      }
+      // Globex's own project naming Acme's item or document as the target: as for one that does not exist
+      const own = fill(PROJECT_ATTACHMENTS, { orgId: w.globex.id, projectId: w.globex.project.id })
+      const globexFile = async (label: string, body: Record<string, unknown>, unknownBody: Record<string, unknown>) => {
+        const a = await call(w.target, who, 'POST', own, body)
+        const b = await call(w.target, who, 'POST', own, unknownBody)
+        if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+        else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: ${comparable(a).slice(0, 160)} vs ${comparable(b).slice(0, 160)}`)
+      }
+      await globexFile("Globex's project with Acme's item as the target", { targetType: 'work_item', targetId: item.id, ...file }, { targetType: 'work_item', targetId: unknownId(), ...file })
+      await globexFile("Globex's project with Acme's document as the target", { targetType: 'document', targetId: documentId, ...file, name: 'globex.png', contentType: 'image/png', sizeBytes: PNG_1X1.byteLength, sha256: sha256Of(PNG_1X1) }, { targetType: 'document', targetId: unknownId(), ...file, name: 'globex.png', contentType: 'image/png', sizeBytes: PNG_1X1.byteLength, sha256: sha256Of(PNG_1X1) })
+    }
+    expect(problems).toEqual([])
+    // Acme's owner reads the same attachments, list and feedback file as before
+    expect(await own()).toBe(before)
+  } finally {
+    // Positive control: Acme's owner deletes the run's two attachments, which then answer as unknown ones
+    for (const x of [itemFile, image]) expect((await call(w.target, w.acme.owner, 'DELETE', at(w.acme.id, x.id))).status).toBe(204)
+  }
+  expect((await call(w.target, w.acme.owner, 'GET', `${at(w.acme.id, itemFile.id)}/info`)).status).toBe(404)
+  recordRoutes('specs', [
+    `POST ${PROJECT_ATTACHMENTS}`,
+    `GET ${ATTACHMENT}`,
+    `GET ${ATTACHMENT}/info`,
+    `DELETE ${ATTACHMENT}`,
+    `GET ${ITEM_ATTACHMENTS}`,
+    ...(feedback ? [`POST ${FEEDBACK_ATTACHMENTS}`, `POST ${FEEDBACK_ATTACHMENT}/complete`, `GET ${FEEDBACK_ATTACHMENT}`] : []),
+  ])
+}, 240_000)
+
+const ORG_KNOWLEDGE = '/api/v1/orgs/:orgId/knowledge'
+const PROJECT_KNOWLEDGE = '/api/v1/orgs/:orgId/spec-projects/:projectId/knowledge'
+const KNOWLEDGE_FILE = '/api/v1/orgs/:orgId/knowledge/:fileId'
+const ITEM_KNOWLEDGE_LINKS = '/api/v1/orgs/:orgId/work-items/:key/knowledge-links'
+const DOC_KNOWLEDGE_LINKS = '/api/v1/orgs/:orgId/documents/:documentId/knowledge-links'
+const KNOWLEDGE_LINK = '/api/v1/orgs/:orgId/knowledge-links/:linkId'
+
+/** The word of Acme's kept knowledge notes: a search for it under Globex finds nothing, under Acme both notes. */
+const KNOWLEDGE_WORD = 'isolationwombatknowledge'
+const PROJECT_NOTE = 'isolation (OPS-12) project note kept on purpose.md'
+const ORG_NOTE = 'isolation (OPS-12) organisation note kept on purpose.md'
+const noteText = (where: string) => `# Isolation (OPS-12)\n\nA note of ${where} kept for the tenant-isolation suite: ${KNOWLEDGE_WORD}.\n`
+
+interface KnowledgeRow {
+  id: string
+  name: string
+  status: string
+  currentVersion: number
+}
+
+/** Acme's kept note `name` (SAG-02) in `list` (the project's or the organisation's), ready: found again or made. */
+async function acmeNote(w: World, list: string, name: string, where: string): Promise<KnowledgeRow> {
+  let note = (await callOk<{ items: KnowledgeRow[] }>(w.target, w.acme.owner, 'GET', `${list}?query=${encodeURIComponent('isolation (OPS-12)')}&limit=100`)).items.find((f) => f.name === name)
+  note ??= (await callOk<{ file: KnowledgeRow }>(w.target, w.acme.owner, 'POST', `${list}/notes`, { name, markdown: noteText(where) }, 201)).file
+  const id = note.id
+  return readyAttachment(name, async () => (await callOk<{ file: KnowledgeRow }>(w.target, w.acme.owner, 'GET', fill(KNOWLEDGE_FILE, { orgId: w.acme.id, fileId: id }))).file)
+}
+
+/** The link of `fileId` on `list` (an item's or a document's knowledge links), made when missing. */
+async function acmeLink(w: World, list: string, fileId: string): Promise<string> {
+  const links = (await callOk<{ links: Array<{ id: string; fileId: string }> }>(w.target, w.acme.owner, 'GET', list)).links
+  return links.find((l) => l.fileId === fileId)?.id ?? (await callOk<{ link: { id: string } }>(w.target, w.acme.owner, 'POST', list, { fileId }, [200, 201])).link.id
+}
+
+it("Globex cannot read Acme's knowledge files and links", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${KNOWLEDGE_FILE}`)) waitsForRoute(w.routes, /\/knowledge(-links)?\b/, 'SAG-02', 'the knowledge base')
+  const a = w.acme.id
+  const { item } = await acmeItems(w)
+  const documentId = docOf(w.acme)
+  const projectNote = await acmeNote(w, fill(PROJECT_KNOWLEDGE, { orgId: a, projectId: w.acme.project.id }), PROJECT_NOTE, 'Acme Dev\'s project')
+  const orgNote = await acmeNote(w, fill(ORG_KNOWLEDGE, { orgId: a }), ORG_NOTE, 'Acme Dev')
+  const itemLinks = fill(ITEM_KNOWLEDGE_LINKS, { orgId: a, key: item.key })
+  const docLinks = fill(DOC_KNOWLEDGE_LINKS, { orgId: a, documentId })
+  const itemLink = await acmeLink(w, itemLinks, projectNote.id)
+  const docLink = await acmeLink(w, docLinks, orgNote.id)
+  const search = (orgId: string, projectId: string) => `${fill(PROJECT_KNOWLEDGE, { orgId, projectId })}/search?q=${KNOWLEDGE_WORD}`
+  const own = async () => {
+    const files = await Promise.all([projectNote, orgNote].map(async (n) => comparable(await call(w.target, w.acme.owner, 'GET', fill(KNOWLEDGE_FILE, { orgId: a, fileId: n.id })))))
+    const links = await Promise.all([itemLinks, docLinks].map(async (l) => comparable(await call(w.target, w.acme.owner, 'GET', l))))
+    const hits = (await callOk<{ hits: Array<{ fileId: string }> }>(w.target, w.acme.owner, 'GET', search(a, w.acme.project.id))).hits.map((h) => h.fileId).sort()
+    return JSON.stringify({ files, links, hits })
+  }
+  const before = await own()
+  // Positive control: Acme's owner finds both notes by their word (the project's and the organisation's) and downloads one
+  expect(JSON.parse(before).hits).toEqual([projectNote.id, orgNote.id].sort())
+  expect((await call(w.target, w.acme.owner, 'GET', `${fill(KNOWLEDGE_FILE, { orgId: a, fileId: projectNote.id })}/versions/${projectNote.currentVersion}/download`)).status).toBe(302)
+
+  const secrets = [...secretsOf(w.acme), PROJECT_NOTE, ORG_NOTE, KNOWLEDGE_WORD, projectNote.id, orgNote.id, itemLink, docLink]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const x = await call(w.target, who, method, path, body)
+    const y = await call(w.target, who, method, unknownPath, body)
+    if (x.status < 400 || x.status === 400) problems.push(`${label} as ${who.email}: ${x.status} ${x.text.slice(0, 120)}`)
+    else if (comparable(x) !== comparable(y)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(x).slice(0, 160)}, an unknown one ${comparable(y).slice(0, 160)}`)
+    const seen = leaked(`${x.text} ${x.headers.get('location') ?? ''}`, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  const nothing = async (label: string, who: Session, path: string) => {
+    const x = await call(w.target, who, 'GET', path)
+    if (x.status !== 200) problems.push(`${label} as ${who.email}: ${x.status} ${x.text.slice(0, 120)}`)
+    const seen = leaked(x.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SAG-02's own schemas), so only the refusal can answer
+  const bytes = new TextEncoder().encode('Globex was here\n')
+  const upload = { files: [{ name: 'globex.md', contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256: sha256Of(bytes) }] }
+  const note = { name: 'globex.md', markdown: 'Globex was here' }
+  const unknownKey = `${w.acme.project.key}-99999999`
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // The organisation's files, under Acme's organisation: as for an organisation that does not exist
+    await compare('list the organisation\'s files (Acme org)', who, 'GET', fill(ORG_KNOWLEDGE, { orgId: a }), fill(ORG_KNOWLEDGE, { orgId: unknownId() }))
+    await compare('upload to the organisation (Acme org)', who, 'POST', fill(ORG_KNOWLEDGE, { orgId: a }), fill(ORG_KNOWLEDGE, { orgId: unknownId() }), upload)
+    await compare('write a note for the organisation (Acme org)', who, 'POST', `${fill(ORG_KNOWLEDGE, { orgId: a })}/notes`, `${fill(ORG_KNOWLEDGE, { orgId: unknownId() })}/notes`, note)
+    for (const orgId of [a, w.globex.id]) {
+      const org = orgId === a ? 'Acme org' : 'Globex org'
+      const project = (projectId: string) => fill(PROJECT_KNOWLEDGE, { orgId, projectId })
+      await compare(`list Acme's project's files (${org})`, who, 'GET', project(w.acme.project.id), project(unknownId()))
+      await compare(`upload to Acme's project (${org})`, who, 'POST', project(w.acme.project.id), project(unknownId()), upload)
+      await compare(`write a note in Acme's project (${org})`, who, 'POST', `${project(w.acme.project.id)}/notes`, `${project(unknownId())}/notes`, note)
+      await compare(`search Acme's project (${org})`, who, 'GET', search(orgId, w.acme.project.id), search(orgId, unknownId()))
+      for (const n of [projectNote, orgNote]) {
+        const what = n === projectNote ? "the project's note" : "the organisation's note"
+        const file = (fileId: string) => fill(KNOWLEDGE_FILE, { orgId, fileId })
+        await compare(`read ${what} (${org})`, who, 'GET', file(n.id), file(unknownId()))
+        await compare(`rename ${what} (${org})`, who, 'PATCH', file(n.id), file(unknownId()), { name: 'Globex was here.md' })
+        await compare(`move ${what} to Globex's project (${org})`, who, 'PATCH', file(n.id), file(unknownId()), { projectId: w.globex.project.id })
+        await compare(`retry ${what} (${org})`, who, 'POST', `${file(n.id)}/retry`, `${file(unknownId())}/retry`)
+        await compare(`download ${what} (${org})`, who, 'GET', `${file(n.id)}/versions/${n.currentVersion}/download`, `${file(unknownId())}/versions/${n.currentVersion}/download`)
+        await compare(`delete ${what} (${org})`, who, 'DELETE', file(n.id), file(unknownId()))
+      }
+      for (const [ref, unknownRef] of [[item.key, unknownKey], [item.id, unknownId()]] as const) {
+        const links = (key: string) => fill(ITEM_KNOWLEDGE_LINKS, { orgId, key })
+        await compare(`list the item's links by ${ref === item.key ? 'key' : 'id'} (${org})`, who, 'GET', links(ref), links(unknownRef))
+        await compare(`link a file to the item by ${ref === item.key ? 'key' : 'id'} (${org})`, who, 'POST', links(ref), links(unknownRef), { fileId: projectNote.id })
+      }
+      const docs = (id: string) => fill(DOC_KNOWLEDGE_LINKS, { orgId, documentId: id })
+      await compare(`list the document's links (${org})`, who, 'GET', docs(documentId), docs(unknownId()))
+      await compare(`link a file to the document (${org})`, who, 'POST', docs(documentId), docs(unknownId()), { fileId: orgNote.id })
+      for (const linkId of [itemLink, docLink]) await compare(`delete a link (${org})`, who, 'DELETE', fill(KNOWLEDGE_LINK, { orgId, linkId }), fill(KNOWLEDGE_LINK, { orgId, linkId: unknownId() }))
+    }
+    // Under Globex's own: its lists and search hold nothing of Acme's, and Acme's file linked to Globex's own document
+    // answers as a file that does not exist
+    await nothing("list Globex's organisation files", who, fill(ORG_KNOWLEDGE, { orgId: w.globex.id }))
+    await nothing("list Globex's project files", who, fill(PROJECT_KNOWLEDGE, { orgId: w.globex.id, projectId: w.globex.project.id }))
+    await nothing("search Globex's project for Acme's word", who, search(w.globex.id, w.globex.project.id))
+    const globexDoc = fill(DOC_KNOWLEDGE_LINKS, { orgId: w.globex.id, documentId: docOf(w.globex) })
+    for (const n of [projectNote, orgNote]) {
+      const x = await call(w.target, who, 'POST', globexDoc, { fileId: n.id })
+      const y = await call(w.target, who, 'POST', globexDoc, { fileId: unknownId() })
+      if (x.status < 400 || x.status === 400 || comparable(x) !== comparable(y)) problems.push(`link Acme's file to Globex's document as ${who.email}: ${comparable(x).slice(0, 160)} vs ${comparable(y).slice(0, 160)}`)
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same files, links and search hits as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [
+    `GET ${ORG_KNOWLEDGE}`,
+    `POST ${ORG_KNOWLEDGE}`,
+    `POST ${ORG_KNOWLEDGE}/notes`,
+    `GET ${PROJECT_KNOWLEDGE}`,
+    `POST ${PROJECT_KNOWLEDGE}`,
+    `POST ${PROJECT_KNOWLEDGE}/notes`,
+    `GET ${PROJECT_KNOWLEDGE}/search`,
+    `GET ${KNOWLEDGE_FILE}`,
+    `PATCH ${KNOWLEDGE_FILE}`,
+    `DELETE ${KNOWLEDGE_FILE}`,
+    `POST ${KNOWLEDGE_FILE}/retry`,
+    `GET ${KNOWLEDGE_FILE}/versions/:version/download`,
+    `GET ${ITEM_KNOWLEDGE_LINKS}`,
+    `POST ${ITEM_KNOWLEDGE_LINKS}`,
+    `GET ${DOC_KNOWLEDGE_LINKS}`,
+    `POST ${DOC_KNOWLEDGE_LINKS}`,
+    `DELETE ${KNOWLEDGE_LINK}`,
+  ])
+}, 300_000)
+
+const MCP = 'POST /mcp'
+/** A project key nobody has (keys are 2 to 6 capitals), for the unknown side of a comparison. */
+const UNKNOWN_PROJECT_KEY = 'QZXQZX'
+
+type Attempt = [label: string, tool: string, acme: Record<string, unknown>, unknown: Record<string, unknown>]
+
+/**
+ * Runs each attempt with `token` on Acme's ref and on an unknown one: both must be tool errors that read the same once
+ * the refs are masked, and neither may hold any of `secrets` (the refs sent are masked first: an error names them).
+ */
+async function sameAsUnknown(w: World, token: McpToken, who: string, attempts: Attempt[], secrets: string[], problems: string[]): Promise<void> {
+  for (const [label, tool, acmeArgs, unknownArgs] of attempts) {
+    const refs = [...Object.values(acmeArgs), ...Object.values(unknownArgs)].filter((v): v is string => typeof v === 'string' && v.length >= 4)
+    const a = await mcpCall(w.target, token, tool, acmeArgs)
+    const b = await mcpCall(w.target, token, tool, unknownArgs)
+    const x = comparableTool(a, refs)
+    if (a.status !== 200 || !a.isError) problems.push(`${label} (${tool}) with ${who}'s ${token.kind}: ${a.status} ${x.slice(0, 160)}`)
+    else if (x !== comparableTool(b, refs)) problems.push(`${label} (${tool}) with ${who}'s ${token.kind}: Acme's answers ${x.slice(0, 160)}, an unknown one ${comparableTool(b, refs).slice(0, 160)}`)
+    const seen = leaked(x, secrets)
+    if (seen.length) problems.push(`${label} (${tool}) with ${who}'s ${token.kind}: the answer holds ${seen.join(', ')}`)
+  }
+}
+
+/** Each call must succeed and hold none of `secrets` (lists and searches across what the token's person may open). */
+async function holdsNothing(w: World, token: McpToken, who: string, calls: Array<[string, Record<string, unknown>]>, secrets: string[], problems: string[]): Promise<void> {
+  for (const [tool, args] of calls) {
+    const a = await mcpCall(w.target, token, tool, args)
+    if (a.status !== 200 || a.isError) problems.push(`${tool} ${JSON.stringify(args)} with ${who}'s ${token.kind}: ${a.status} ${a.text.slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${tool} ${JSON.stringify(args)} with ${who}'s ${token.kind}: the answer holds ${seen.join(', ')}`)
+  }
+}
+
+it("Globex's MCP token lists none of Acme's work items and cannot move one", async () => {
+  const w = await world()
+  if (!w.routes.has(MCP)) waitsForRoute(w.routes, /^(GET|POST) \/mcp\b/, 'HND-01', 'the specs MCP endpoint')
+  const a = w.acme.id
+  const { item } = await acmeItems(w)
+  const searchItem = await acmeItem(w, SEARCH_TITLE)
+  const documentId = docOf(w.acme)
+  const note = w.routes.has(`GET ${KNOWLEDGE_FILE}`) ? await acmeNote(w, fill(PROJECT_KNOWLEDGE, { orgId: a, projectId: w.acme.project.id }), PROJECT_NOTE, "Acme Dev's project") : null
+  const itemPath = fill(ITEM, { orgId: a, key: item.key })
+  const own = async () => {
+    const read = await callOk<KeptItem>(w.target, w.acme.owner, 'GET', itemPath)
+    const comments = await callOk<{ items: Array<{ id: string }> }>(w.target, w.acme.owner, 'GET', `${itemPath}/comments`)
+    const pending = await callOk<{ items: Array<{ id: string }> }>(w.target, w.acme.owner, 'GET', `/api/v1/orgs/${a}/documents/${documentId}/suggestions?status=pending`)
+    const feedback = w.routes.has(`GET ${PROJECT_FEEDBACK}`) ? await callOk<{ items: Array<{ id: string }> }>(w.target, w.acme.owner, 'GET', `${fill(PROJECT_FEEDBACK, { orgId: a, projectId: w.acme.project.id })}?limit=100`) : { items: [] }
+    return JSON.stringify({ item: [read.version, read.status, read.title], comments: comments.items.map((c) => c.id), pending: pending.items.map((s) => s.id).sort(), feedback: feedback.items.map((f) => f.id).sort() })
+  }
+  const before = await own()
+  const tokens: McpToken[] = []
+  try {
+    // Positive control: Acme's owner's token reads the item and finds the search word's item
+    const acmeToken = await personalMcpToken(w.target, w.acme.owner, a)
+    tokens.push(acmeToken)
+    const seen = await mcpCall(w.target, acmeToken, 'get_work_item', { item: item.key })
+    expect([seen.isError, seen.text.includes(ITEM_TITLE)]).toEqual([false, true])
+    // (items are indexed by a job after the change, so a new one is found within seconds)
+    let found = false
+    for (let i = 0; i < 20 && !found; i++) {
+      found = (await mcpCall(w.target, acmeToken, 'search_specs', { query: SEARCH_WORD })).text.includes(searchItem.key)
+      if (!found) await Bun.sleep(2_000)
+    }
+    expect(found).toBe(true)
+
+    const secrets = [...secretsOf(w.acme), ITEM_TITLE, WAITED_TITLE, ITEM_COMMENT, SEARCH_TITLE, ...(note ? [PROJECT_NOTE, KNOWLEDGE_WORD, note.id] : [])]
+    const unknownKey = `${w.acme.project.key}-99999999`
+    const attempts: Attempt[] = [
+      ['read the item by key', 'get_work_item', { item: item.key }, { item: unknownKey }],
+      ['read the item by id', 'get_work_item', { item: item.id }, { item: unknownId() }],
+      ["read the item in Acme's organisation", 'get_work_item', { item: item.key, organisation: w.acme.slug }, { item: unknownKey, organisation: 'unknown-isolation-org' }],
+      ["list Acme's project's items by key", 'list_work_items', { project: w.acme.project.key, assignee: 'anyone' }, { project: UNKNOWN_PROJECT_KEY, assignee: 'anyone' }],
+      ["list Acme's project's items by id", 'list_work_items', { project: w.acme.project.id, assignee: 'anyone' }, { project: unknownId(), assignee: 'anyone' }],
+      ["list the items of Acme's organisation", 'list_work_items', { organisation: w.acme.slug, assignee: 'anyone' }, { organisation: 'unknown-isolation-org', assignee: 'anyone' }],
+      ['move the item to in progress', 'update_work_item_status', { item: item.key, status: 'in_progress', takeOver: true }, { item: unknownKey, status: 'in_progress', takeOver: true }],
+      ['block the item', 'update_work_item_status', { item: item.key, status: 'blocked', note: 'Globex was here' }, { item: unknownKey, status: 'blocked', note: 'Globex was here' }],
+      ['comment on the item', 'add_comment', { item: item.key, body: 'Globex was here' }, { item: unknownKey, body: 'Globex was here' }],
+      ['link a pull request to the item', 'link_pull_request', { item: item.key, url: 'https://github.com/globex-dev/secret-repo/pull/1' }, { item: unknownKey, url: 'https://github.com/globex-dev/secret-repo/pull/1' }],
+      ["list Acme's project's documents", 'list_spec_documents', { project: w.acme.project.key }, { project: UNKNOWN_PROJECT_KEY }],
+      ["read Acme's document", 'read_spec_document', { document: documentId }, { document: unknownId() }],
+      ["suggest a change to Acme's document", 'suggest_spec_change', { document: documentId, kind: 'insert', quote: { exact: 'Requirements' }, text: 'Globex was here', note: 'Globex was here' }, { document: unknownId(), kind: 'insert', quote: { exact: 'Requirements' }, text: 'Globex was here', note: 'Globex was here' }],
+      ["search Acme's project", 'search_specs', { project: w.acme.project.key, query: SEARCH_WORD }, { project: UNKNOWN_PROJECT_KEY, query: SEARCH_WORD }],
+      ["list Acme's project's feedback themes", 'list_feedback_themes', { project: w.acme.project.key }, { project: UNKNOWN_PROJECT_KEY }],
+      ["send feedback to Acme's project", 'submit_feedback', { project: w.acme.project.key, title: 'Globex was here', body: 'Globex was here' }, { project: UNKNOWN_PROJECT_KEY, title: 'Globex was here', body: 'Globex was here' }],
+      ...(note
+        ? ([
+            ["search Acme's project's knowledge", 'search_knowledge', { project: w.acme.project.key, query: KNOWLEDGE_WORD }, { project: UNKNOWN_PROJECT_KEY, query: KNOWLEDGE_WORD }],
+            ["read Acme's knowledge file", 'read_knowledge_file', { fileId: note.id }, { fileId: unknownId() }],
+          ] as Attempt[])
+        : []),
+    ]
+    const lists: Array<[string, Record<string, unknown>]> = [
+      ['whoami', {}],
+      ['list_projects', {}],
+      ['list_work_items', { assignee: 'anyone' }],
+      ['search_specs', { query: SEARCH_WORD }],
+      ['search_specs', { query: 'isolation' }],
+      ...(note ? ([['search_knowledge', { query: KNOWLEDGE_WORD }]] as Array<[string, Record<string, unknown>]>) : []),
+    ]
+    const problems: string[] = []
+    for (const who of [w.globex.owner, w.globex.member]) {
+      // Both kinds of token a coding agent holds: a personal API token made in Globex, and an OAuth token
+      const theirs = [await personalMcpToken(w.target, who, w.globex.id), await oauthMcpToken(w.target, who)]
+      tokens.push(...theirs)
+      for (const token of theirs) {
+        await sameAsUnknown(w, token, who.email, attempts, secrets, problems)
+        await holdsNothing(w, token, who.email, lists, secrets, problems)
+      }
+    }
+    expect(problems).toEqual([])
+    // Acme's item, its comments, the document's pending suggestions and the feedback inbox are as they were
+    expect(await own()).toBe(before)
+  } finally {
+    for (const t of tokens) await t.revoke().catch(() => {})
+  }
+  recordRoutes('specs', [MCP])
+}, 300_000)
+
+const PRIVATE_PROJECT = { key: 'ISOP', name: 'isolation (OPS-12) private project' }
+const PRIVATE_ITEM = 'isolation (OPS-12): an item of a private project'
+
+/** Acme's kept private project (no role for Acme's viewer) and its kept item: found again or made. */
+async function acmePrivateItem(w: World): Promise<{ projectId: string; key: string; id: string }> {
+  const base = `/api/v1/orgs/${w.acme.id}`
+  let project = (await listAll<{ id: string; key: string; visibility?: string }>(w.target, w.acme.owner, `${base}/spec-projects`)).find((p) => p.key === PRIVATE_PROJECT.key)
+  project ??= await callOk<{ id: string; key: string }>(w.target, w.acme.owner, 'POST', `${base}/spec-projects`, { name: PRIVATE_PROJECT.name, key: PRIVATE_PROJECT.key, visibility: 'private' }, 201)
+  const list = fill(PROJECT_ITEMS, { orgId: w.acme.id, projectId: project.id })
+  const found = (await callOk<{ items: Array<{ key: string; id?: string; title: string }> }>(w.target, w.acme.owner, 'GET', `${list}?limit=100`)).items.find((i) => i.title === PRIVATE_ITEM)
+  const key = found?.key ?? (await callOk<{ key: string }>(w.target, w.acme.owner, 'POST', list, CreateWorkItemBody.parse({ title: PRIVATE_ITEM }))).key
+  const read = await callOk<{ id: string; key: string }>(w.target, w.acme.owner, 'GET', fill(ITEM, { orgId: w.acme.id, key }))
+  return { projectId: project.id, key: read.key, id: read.id }
+}
+
+it("an MCP token of an Acme person reaches none of Acme's projects that person has no role in", async () => {
+  const w = await world()
+  if (!w.routes.has(MCP)) waitsForRoute(w.routes, /^(GET|POST) \/mcp\b/, 'HND-01', 'the specs MCP endpoint')
+  // HND-06's OAuth tokens and HND-04's personal tokens act as their person; no token is narrower than one project
+  // (SAG-09's chat token is the person's too), so a project is out of a token's reach exactly when it is out of its
+  // person's: Acme's viewer has no role in Acme's private project ISOP
+  const a = w.acme.id
+  const priv = await acmePrivateItem(w)
+  const { item } = await acmeItems(w)
+  const viewer = w.acme.viewer
+  const privatePath = `/api/v1/orgs/${a}/spec-projects/${priv.projectId}`
+  // The viewer has no role there: the REST answer is the unknown project's (the precondition)
+  expect(comparable(await call(w.target, viewer, 'GET', privatePath))).toBe(comparable(await call(w.target, viewer, 'GET', `/api/v1/orgs/${a}/spec-projects/${unknownId()}`)))
+  const tokens: McpToken[] = []
+  try {
+    const owner = await personalMcpToken(w.target, w.acme.owner, a)
+    tokens.push(owner)
+    // Positive control: Acme's owner's token reads the private item
+    const ownerSees = await mcpCall(w.target, owner, 'get_work_item', { item: priv.key })
+    expect([ownerSees.isError, ownerSees.text.includes(PRIVATE_ITEM)]).toEqual([false, true])
+    const problems: string[] = []
+    const secrets = [PRIVATE_PROJECT.name, PRIVATE_ITEM, priv.projectId, priv.id]
+    const unknownKey = `${PRIVATE_PROJECT.key}-99999999`
+    for (const token of [await personalMcpToken(w.target, viewer, a, ['specs:read']), await oauthMcpToken(w.target, viewer, ['specs:read'])]) {
+      tokens.push(token)
+      // …and the viewer's token reads the item of Acme's project they may open
+      const sees = await mcpCall(w.target, token, 'get_work_item', { item: item.key })
+      if (sees.isError || !sees.text.includes(ITEM_TITLE)) problems.push(`the viewer's ${token.kind} cannot read ${item.key}: ${sees.text.slice(0, 160)}`)
+      await sameAsUnknown(w, token, viewer.email, [
+        ['read the private item by key', 'get_work_item', { item: priv.key }, { item: unknownKey }],
+        ['read the private item by id', 'get_work_item', { item: priv.id }, { item: unknownId() }],
+        ['list the private project by key', 'list_work_items', { project: PRIVATE_PROJECT.key, assignee: 'anyone' }, { project: UNKNOWN_PROJECT_KEY, assignee: 'anyone' }],
+        ['list the private project by id', 'list_work_items', { project: priv.projectId, assignee: 'anyone' }, { project: unknownId(), assignee: 'anyone' }],
+        ["list the private project's documents", 'list_spec_documents', { project: PRIVATE_PROJECT.key }, { project: UNKNOWN_PROJECT_KEY }],
+        ['search the private project', 'search_specs', { project: PRIVATE_PROJECT.key, query: 'isolation' }, { project: UNKNOWN_PROJECT_KEY, query: 'isolation' }],
+      ], secrets, problems)
+      await holdsNothing(w, token, viewer.email, [['list_projects', {}], ['list_work_items', { assignee: 'anyone' }], ['search_specs', { query: 'private project' }]], secrets, problems)
+    }
+    expect(problems).toEqual([])
+  } finally {
+    for (const t of tokens) await t.revoke().catch(() => {})
+  }
+  recordRoutes('specs', [MCP])
+}, 180_000)
+
+/** A person in both organisations (Acme's viewer, Globex's editor), made by the seeds locally. */
+const BOTH = { email: 'both@isolation.test', name: 'Bo Both (isolation)' }
+
+it("a personal API token reaches only the organisation it was made in, though its person is in another", async () => {
+  const w = await world()
+  if (!w.routes.has(MCP)) waitsForRoute(w.routes, /^(GET|POST) \/mcp\b/, 'HND-01', 'the specs MCP endpoint')
+  if (!w.target.local) skipCase('the person in both organisations is made by the seeds locally (staging: OPS-12 M3)')
+  await ensureLocalMember(w.target, w.acme.slug, BOTH.email, BOTH.name, 'viewer')
+  const both = await ensureLocalMember(w.target, w.globex.slug, BOTH.email, BOTH.name, 'editor')
+  const { item } = await acmeItems(w)
+  const tokens: McpToken[] = []
+  try {
+    const inAcme = await personalMcpToken(w.target, both, w.acme.id, ['specs:read'])
+    const inGlobex = await personalMcpToken(w.target, both, w.globex.id, ['specs:read', 'specs:write'])
+    tokens.push(inAcme, inGlobex)
+    // Positive control: the person's token made in Acme reads Acme's item
+    const sees = await mcpCall(w.target, inAcme, 'get_work_item', { item: item.key })
+    expect([sees.isError, sees.text.includes(ITEM_TITLE)]).toEqual([false, true])
+    const problems: string[] = []
+    const secrets = [w.acme.id, w.acme.name, w.acme.project.id, w.acme.project.name, ITEM_TITLE, item.id]
+    // whoami of the token made in Globex lists Globex only
+    const me = await mcpCall(w.target, inGlobex, 'whoami', {})
+    const orgs = ((me.structured?.organisations ?? []) as Array<{ slug: string }>).map((o) => o.slug)
+    if (JSON.stringify(orgs) !== JSON.stringify([w.globex.slug])) problems.push(`whoami lists ${orgs.join(', ')}`)
+    const unknownKey = `${w.acme.project.key}-99999999`
+    await sameAsUnknown(w, inGlobex, BOTH.email, [
+      ["read Acme's item by key", 'get_work_item', { item: item.key }, { item: unknownKey }],
+      ["read Acme's item by id", 'get_work_item', { item: item.id }, { item: unknownId() }],
+      ["read Acme's item in Acme's organisation", 'get_work_item', { item: item.key, organisation: w.acme.slug }, { item: unknownKey, organisation: 'unknown-isolation-org' }],
+      ["list Acme's project", 'list_work_items', { project: w.acme.project.key, assignee: 'anyone' }, { project: UNKNOWN_PROJECT_KEY, assignee: 'anyone' }],
+      ["comment on Acme's item", 'add_comment', { item: item.key, body: 'from the other organisation' }, { item: unknownKey, body: 'from the other organisation' }],
+    ], secrets, problems)
+    await holdsNothing(w, inGlobex, BOTH.email, [['list_projects', {}], ['list_work_items', { assignee: 'anyone' }], ['search_specs', { query: 'isolation' }]], secrets, problems)
+    expect(problems).toEqual([])
+  } finally {
+    for (const t of tokens) await t.revoke().catch(() => {})
+  }
+  recordRoutes('specs', [MCP])
+}, 180_000)

@@ -252,7 +252,8 @@ bootstrap token (delivered as a file, never logged), RUN-09's security profile a
 calls per method and has failure switches for tests. It is the `test` default.
 
 The production adapter for staging and production is `HostedRunnerProvider` (`providers/hosted.ts`, OPS-11), written
-against a provider-neutral `RunnerHost` until D2 names the service; see [runner-hosting.md](runner-hosting.md).
+against a provider-neutral `RunnerHost`; `RUNNER_PROVIDER=kubernetes` binds it to the runners' Kubernetes cluster
+(`providers/kubernetes-host.ts`, OPS-11 M2). See [runner-hosting.md](runner-hosting.md).
 
 ## The Docker provider (development)
 

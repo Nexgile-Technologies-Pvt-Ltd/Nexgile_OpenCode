@@ -278,6 +278,7 @@ locals {
     contains(keys(local.roles), "operator") ? { operator = { arn = aws_iam_role.this["operator"].arn, groups = [local.operator_group] } } : {},
     contains(keys(local.roles), "support") ? { support = { arn = aws_iam_role.this["support"].arn, groups = [] } } : {},
     { launch-status = { arn = var.launch_status_role_id, groups = [local.launch_status_group] } },
+    { drift = { arn = var.drift_role_id, groups = [local.drift_group] } },
   )
 }
 
@@ -295,6 +296,10 @@ resource "aws_eks_access_entry" "this" {
       condition     = each.key != "launch-status" || can(regex("^arn:aws[a-z-]*:iam::${local.account}:role/nexgile-${var.env}-launch-status$", var.launch_status_role_id))
       error_message = "On AWS, launch_status_role_id is ci-access's launch-status role in this account (arn:aws:iam::<account>:role/nexgile-<env>-launch-status)."
     }
+    precondition {
+      condition     = each.key != "drift" || can(regex("^arn:aws[a-z-]*:iam::${local.account}:role/nexgile-${var.env}-drift$", var.drift_role_id))
+      error_message = "On AWS, drift_role_id is ci-access's drift role in this account (arn:aws:iam::<account>:role/nexgile-${var.env}-drift)."
+    }
   }
 }
 
@@ -306,6 +311,62 @@ resource "aws_eks_access_policy_association" "support" {
   access_scope {
     type = "cluster"
   }
+}
+
+# The drift group reads every kind of object the environment's modules keep in
+# the cluster, so that the nightly `tofu plan` (OPS-03) can compare them with
+# the code; get, list and watch only. Never Secrets: no module keeps one, and
+# the deny list of the drift role's AWS policy holds the same line for the
+# stores. A new kind in a module needs its line here, or the drift plan fails
+# with "forbidden" on it (scripts/__tests__/tofu-modules.test.ts checks that
+# this list is exactly the kinds the AWS modules keep).
+resource "kubernetes_cluster_role_v1" "drift" {
+  metadata {
+    name   = "nexgile-drift-reader"
+    labels = { "app.kubernetes.io/managed-by" = "opentofu", "nexgile.dev/role" = "drift" }
+  }
+  dynamic "rule" {
+    for_each = local.drift_reads
+    content {
+      api_groups = [rule.value.group]
+      resources  = rule.value.resources
+      verbs      = ["get", "list", "watch"]
+    }
+  }
+}
+
+resource "kubernetes_cluster_role_binding_v1" "drift" {
+  metadata {
+    name   = "nexgile-drift-reader"
+    labels = { "app.kubernetes.io/managed-by" = "opentofu", "nexgile.dev/role" = "drift" }
+  }
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "ClusterRole"
+    name      = kubernetes_cluster_role_v1.drift.metadata[0].name
+  }
+  subject {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "Group"
+    name      = local.drift_group
+  }
+}
+
+locals {
+  drift_reads = [
+    { group = "", resources = ["namespaces", "serviceaccounts", "services", "configmaps"] },
+    { group = "apps", resources = ["deployments"] },
+    { group = "autoscaling", resources = ["horizontalpodautoscalers"] },
+    { group = "policy", resources = ["poddisruptionbudgets"] },
+    { group = "networking.k8s.io", resources = ["networkpolicies"] },
+    { group = "rbac.authorization.k8s.io", resources = ["roles", "rolebindings", "clusterroles", "clusterrolebindings"] },
+    { group = "storage.k8s.io", resources = ["storageclasses"] },
+    { group = "snapshot.storage.k8s.io", resources = ["volumesnapshotclasses"] },
+    { group = "admissionregistration.k8s.io", resources = ["validatingadmissionpolicies", "validatingadmissionpolicybindings"] },
+    { group = "eks.amazonaws.com", resources = ["nodeclasses", "targetgroupbindings"] },
+    { group = "karpenter.sh", resources = ["nodepools"] },
+    { group = "secrets-store.csi.x-k8s.io", resources = ["secretproviderclasses"] },
+  ]
 }
 
 # ── The break-glass alert ───────────────────────────────────────────────────

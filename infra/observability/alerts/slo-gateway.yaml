@@ -1,0 +1,146 @@
+# Alerts as code (OPS-04 step 4): the runner gateway's SLOs (docs/cloud/slo.md, "Gateway connect success" and "Gateway
+# added latency") and PLT-08's own alerts. Prometheus rule format; checked like every file here
+# (scripts/__tests__/runbook-links.test.ts, scripts/__tests__/alert-rows.test.ts, promtool with Docker).
+#
+# The connect SLI: browser handshakes the gateway took to a running or woken runner that the runner answered, among those
+# plus the ones that failed (`gateway_connects_total{result}`: `failed` is the runner unreachable, refusing or lost before
+# answering, or the gateway's own error) and the upgrades that ended in a 5xx (`gateway_upgrades_total{outcome="error"}`).
+# 401, 403 and the other refusals before the upgrade are left out, as are a stopped or starting workspace (4101, 4102):
+# the wake SLOs cover those. The gateway's own timeouts (5 s for the runner's answer) end a connect well within the 10 s
+# of the SLI once the runner runs. Beta target 99.5% over 30 days: the error budget is 0.005. Burn rates as in
+# slo-api.yaml.
+
+groups:
+  - name: slo-gateway-connect-sli
+    interval: 30s
+    rules:
+      - record: nexgile:gateway_connect_errors:ratio_rate5m
+        labels: { slo: gateway-connect }
+        expr: |
+          (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api",result="failed"}[5m]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[5m])) or vector(0))
+          )
+          / (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api"}[5m]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[5m])) or vector(0))
+          )
+      - record: nexgile:gateway_connect_errors:ratio_rate30m
+        labels: { slo: gateway-connect }
+        expr: |
+          (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api",result="failed"}[30m]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[30m])) or vector(0))
+          )
+          / (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api"}[30m]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[30m])) or vector(0))
+          )
+      - record: nexgile:gateway_connect_errors:ratio_rate1h
+        labels: { slo: gateway-connect }
+        expr: |
+          (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api",result="failed"}[1h]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[1h])) or vector(0))
+          )
+          / (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api"}[1h]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[1h])) or vector(0))
+          )
+      - record: nexgile:gateway_connect_errors:ratio_rate6h
+        labels: { slo: gateway-connect }
+        expr: |
+          (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api",result="failed"}[6h]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[6h])) or vector(0))
+          )
+          / (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api"}[6h]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[6h])) or vector(0))
+          )
+      - record: nexgile:gateway_connect_errors:ratio_rate3d
+        labels: { slo: gateway-connect }
+        expr: |
+          (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api",result="failed"}[3d]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[3d])) or vector(0))
+          )
+          / (
+            sum(rate(gateway_connects_total{job="nexgile-platform-api"}[3d]))
+            + (sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[3d])) or vector(0))
+          )
+
+  - name: slo-gateway-connect
+    rules:
+      - alert: GatewayConnectBudgetBurnFast
+        expr: nexgile:gateway_connect_errors:ratio_rate1h > (14.4 * 0.005) and nexgile:gateway_connect_errors:ratio_rate5m > (14.4 * 0.005)
+        for: 2m
+        labels: { severity: page, owner: OPS-04, slo: gateway-connect, service: nexgile-platform-api }
+        annotations:
+          title: Gateway connect success
+          summary: Workspace connections are failing fast enough to spend 2% of the 30-day error budget in an hour.
+          description: '{{ $value | humanizePercentage }} of connections to running or woken workspaces failed in the last hour; the beta budget allows 0.5%.'
+          runbook_url: docs/runbooks/gateway-connect.md
+      - alert: GatewayConnectBudgetBurnSlow
+        expr: nexgile:gateway_connect_errors:ratio_rate6h > (6 * 0.005) and nexgile:gateway_connect_errors:ratio_rate30m > (6 * 0.005)
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: gateway-connect, service: nexgile-platform-api }
+        annotations:
+          title: Gateway connect success
+          summary: Workspace connections are failing fast enough to spend 5% of the 30-day error budget in 6 hours.
+          description: '{{ $value | humanizePercentage }} of connections failed in the last 6 hours; the beta budget allows 0.5%.'
+          runbook_url: docs/runbooks/gateway-connect.md
+      - alert: GatewayConnectBudgetBurnTicket
+        expr: nexgile:gateway_connect_errors:ratio_rate3d > (1 * 0.005) and nexgile:gateway_connect_errors:ratio_rate6h > (1 * 0.005)
+        for: 1h
+        labels: { severity: ticket, owner: OPS-04, slo: gateway-connect, service: nexgile-platform-api }
+        annotations:
+          title: Gateway connect success
+          summary: Workspace connections have spent their error budget at the SLO's rate for 3 days (10% of the 30-day budget).
+          description: '{{ $value | humanizePercentage }} of connections failed over 3 days; the beta budget allows 0.5%.'
+          runbook_url: docs/runbooks/gateway-connect.md
+
+  - name: slo-gateway-latency
+    rules:
+      # 1 in 100 messages is timed (PLT-08), so the window is longer than the API's
+      - alert: GatewayAddedLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(gateway_relay_latency_seconds_bucket{job="nexgile-platform-api",direction="to_runner"}[15m]))
+          ) > 0.05
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: gateway-added-latency, service: nexgile-platform-api }
+        annotations:
+          title: Gateway added latency
+          summary: The gateway's p95 time from receiving a browser message to sending it to the runner has been over 50 ms for 15 minutes.
+          description: 'p95 is {{ $value | humanizeDuration }} (target 50 ms).'
+          runbook_url: docs/runbooks/gateway-latency.md
+
+  - name: gateway
+    rules:
+      # PLT-08's "Gateway upgrade errors": upgrades that ended in a 5xx, among all upgrades
+      - alert: GatewayUpgradeErrors
+        expr: |
+          sum(rate(gateway_upgrades_total{job="nexgile-platform-api",outcome="error"}[5m]))
+            / sum(rate(gateway_upgrades_total{job="nexgile-platform-api"}[5m])) > 0.05
+        for: 5m
+        labels: { severity: page, owner: PLT-08, service: nexgile-platform-api }
+        annotations:
+          title: Gateway upgrade errors
+          summary: More than 5% of WebSocket upgrades to the gateway have failed with a server error for 5 minutes.
+          description: '{{ $value | humanizePercentage }} of upgrades ended in `outcome="error"`.'
+          runbook_url: docs/runbooks/gateway-upgrade-errors.md
+      # PLT-08's "spike" of 4103 closes (Proposed meaning): the last 10 minutes at more than 3 times the hour's average,
+      # and at least 5 closes, so one runner's restart at night does not open a ticket
+      - alert: GatewayRunnerDisconnects
+        expr: |
+          sum(rate(gateway_closes_total{job="nexgile-platform-api",code="4103"}[10m])) * 60
+            > 3 * sum(rate(gateway_closes_total{job="nexgile-platform-api",code="4103"}[1h])) * 60
+          and sum(increase(gateway_closes_total{job="nexgile-platform-api",code="4103"}[10m])) >= 5
+        for: 10m
+        labels: { severity: ticket, owner: PLT-08, service: nexgile-platform-api }
+        annotations:
+          title: Gateway 4103 closes
+          summary: Connections closed 4103 (runner unreachable or gone) are running at more than 3 times the hour's average.
+          description: '{{ $value | humanize }} 4103 closes a minute over the last 10 minutes.'
+          runbook_url: docs/runbooks/gateway-connect.md#gateway-4103-closes

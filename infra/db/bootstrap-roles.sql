@@ -1,4 +1,4 @@
--- OPS-02 step 7: create PLT-02's three database roles in a new environment,
+-- OPS-02 step 7: create PLT-02's three database roles, and OPS-06's dump role, in a new environment,
 -- once, before the first migration. Run by the engineer applying the
 -- environment, with the postgres module's admin credentials (admin_secret_ref),
 -- never by a service:
@@ -17,6 +17,7 @@
 -- the password never reaches a file, a command line or the server's log:
 --
 --   \password nexgile_app
+--   \password nexgile_backup
 --   \password nexgile_migrator
 --   \password nexgile_system
 --
@@ -48,6 +49,11 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nexgile_system') THEN
     CREATE ROLE nexgile_system LOGIN NOBYPASSRLS;
   END IF;
+  -- OPS-06's daily dump (infra/dr/dump-job.ts): SELECT and the backup_read
+  -- policy only (packages/db/migrations/0081_backup_role.sql).
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nexgile_backup') THEN
+    CREATE ROLE nexgile_backup LOGIN NOBYPASSRLS;
+  END IF;
 END
 $bootstrap$;
 
@@ -59,6 +65,10 @@ $bootstrap$;
 ALTER ROLE nexgile_app LOGIN NOCREATEDB NOCREATEROLE;
 ALTER ROLE nexgile_migrator LOGIN NOCREATEDB NOCREATEROLE;
 ALTER ROLE nexgile_system LOGIN NOCREATEDB NOCREATEROLE;
+ALTER ROLE nexgile_backup LOGIN NOCREATEDB NOCREATEROLE;
+-- A second lock besides its grants: every transaction of the dump role is
+-- read only unless it asks otherwise.
+ALTER ROLE nexgile_backup SET default_transaction_read_only = on;
 
 -- A superuser (a self-managed server) may also name the other three, and
 -- resets them here; any other admin gets the check below.
@@ -68,6 +78,7 @@ BEGIN
     ALTER ROLE nexgile_app NOSUPERUSER NOBYPASSRLS NOREPLICATION;
     ALTER ROLE nexgile_migrator NOSUPERUSER NOBYPASSRLS NOREPLICATION;
     ALTER ROLE nexgile_system NOSUPERUSER NOBYPASSRLS NOREPLICATION;
+    ALTER ROLE nexgile_backup NOSUPERUSER NOBYPASSRLS NOREPLICATION;
   END IF;
 END
 $reset$;
@@ -82,13 +93,13 @@ DECLARE
 BEGIN
   SELECT string_agg(rolname, ', ' ORDER BY rolname) INTO wrong
   FROM pg_roles
-  WHERE rolname IN ('nexgile_app', 'nexgile_migrator', 'nexgile_system')
+  WHERE rolname IN ('nexgile_app', 'nexgile_migrator', 'nexgile_system', 'nexgile_backup')
     AND (rolbypassrls OR rolsuper OR rolreplication OR NOT rolcanlogin);
   IF wrong IS NOT NULL THEN
     RAISE EXCEPTION 'bootstrap-roles: wrong attributes on %', wrong;
   END IF;
-  IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('nexgile_app', 'nexgile_migrator', 'nexgile_system')) <> 3 THEN
-    RAISE EXCEPTION 'bootstrap-roles: expected the three nexgile_ roles';
+  IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('nexgile_app', 'nexgile_migrator', 'nexgile_system', 'nexgile_backup')) <> 4 THEN
+    RAISE EXCEPTION 'bootstrap-roles: expected the four nexgile_ roles';
   END IF;
 END
 $check$;
@@ -110,7 +121,7 @@ SELECT 'CREATE EXTENSION citext'
 WHERE NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'citext') \gexec
 
 GRANT USAGE, CREATE ON SCHEMA public TO nexgile_migrator;
-GRANT USAGE ON SCHEMA public TO nexgile_app, nexgile_system;
+GRANT USAGE ON SCHEMA public TO nexgile_app, nexgile_system, nexgile_backup;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
 DO $schema$
@@ -127,5 +138,5 @@ $schema$;
 -- The acceptance check of OPS-02 (paste this output in the pull request).
 SELECT rolname, rolsuper, rolbypassrls, rolreplication, rolcanlogin
 FROM pg_roles
-WHERE rolname IN ('nexgile_app', 'nexgile_migrator', 'nexgile_system')
+WHERE rolname IN ('nexgile_app', 'nexgile_migrator', 'nexgile_system', 'nexgile_backup')
 ORDER BY rolname;

@@ -1,0 +1,15 @@
+2026-12-10T23:58:13.783Z load:run L9 (Events, mail and files) --env local --scale 0.05 for 120 s against http://localhost:5180 at b53d7b86ed3d
+2026-12-10T23:58:13.791Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T23:58:26.117Z L9: 3 runners × 2 events/s, 1 uploads/s of 1 MB (120 in all) for 120 s; 2 notification streams
+2026-12-11T00:00:41.931Z result: infra/load/results/local/2026-12-10T23-58-13-783Z-L9.json
+2026-12-11T00:00:41.931Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-58-13-783Z-L9.json
+2026-12-11T00:00:41.932Z pass                L9 events-p95: runner events accepted p95: measured 46 ms, budget <= 200 ms
+2026-12-11T00:00:41.932Z pass                L9 notifications-p95: notification within its event p95: measured 61 ms, budget <= 5000 ms
+2026-12-11T00:00:41.932Z pass                L9 outbox-age: oldest message in the email outbox: measured 4936 ms, budget <= 120000 ms
+2026-12-11T00:00:41.932Z pass                L9 uploads-p95: upload complete to ready p95: measured 1088 ms, budget <= 5000 ms
+2026-12-11T00:00:41.932Z pass                L9 usage-race: storage_usage minus the sum of ready objects: measured 0 bytes, budget == 0 bytes
+2026-12-11T00:00:41.932Z pass                L9 events-errors: runner event calls that failed: measured 0 count, budget == 0 count
+2026-12-11T00:00:41.932Z pass                L9 notifications-missing: notifications that never reached the stream: measured 0 count, budget == 0 count
+2026-12-11T00:00:41.932Z pass                L9 uploads-failed: uploads that did not end ready: measured 0 count, budget == 0 count
+2026-12-11T00:00:41.932Z L9 passed (local, scale 0.05, release b53d7b86ed3d)
+2026-12-11T00:00:41.940Z annotated on OPS-04's dashboards (Grafana annotation 40, tags load, L9, local)

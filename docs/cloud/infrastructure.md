@@ -12,11 +12,14 @@ clouds. The desktop app uses none of this.
 | Module contracts, the four clouds' folders for the base modules, `envs/ops` | On `main`, tested on mocked providers ([infra/tofu/README.md](../../infra/tofu/README.md#status)) |
 | The cluster on all four clouds, the CDN on AWS, GCP and Azure | On `main`, tested on mocked providers; the CDN's rules are replayed against `web:serve` |
 | `api-service` and `runner-hosts` on AWS, `envs/staging` and `envs/production` | On `main`, tested on mocked providers; their internet egress is exception 1 of the [exceptions](../security/vulnerability-management.md#exceptions) |
-| `api-service` on GCP and Azure | Written and tested on mocked providers; they wait on the scope of exception 1, asked on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416) |
+| `api-service` on GCP and Azure, `runner-hosts` on GCP, Azure and OCI | On `main`, tested on mocked providers; their internet egress is exception 1, whose scope covers every cloud ([#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416#issuecomment-7571016942)). OCI's runner hosts also apply Oracle's edited Calico and pull with a pull secret (OPS-17, [runner-hosting.md](runner-hosting.md#gcp-azure-and-oci-ops-17)); the pull user and its token are a [one-time step](#one-time-steps-by-cloud) |
 | `object-storage` on OCI | On `main`, tested on mocked providers; it refuses CORS rules, which OCI has no setting for, and platform-api's storage user and key are a [one-time step](#one-time-steps-by-cloud) (both Proposed on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416)) |
-| `api-service`, `cdn-static-site` and `ci-access` on OCI | Being written (OPS-02 M2) |
+| `api-service` and `cdn-static-site` on OCI | On `main`, tested on mocked providers; `api-service`'s internet egress is exception 1, as on the other clouds. Before their first apply ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580) D): where their certificates of OCI's Certificates service come from, what reads the bucket on OCI (until then the CDN refuses the site at plan), OCI WAF's stand-ins for AWS's managed lists, and the add-ons `cluster/oci` does not install ([infra/tofu/README.md](../../infra/tofu/README.md)) |
+| `ci-access` on OCI | On `main`, tested on mocked providers, including the token exchanges it refuses; the confidential application and turning on deny policies are [one-time steps](#one-time-steps-by-cloud) for a person (option 1 of [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416), [#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580)) |
 | OPS-17's conformance environments for GCP, Azure and OCI, their workflow and the clean-up job | On `main`, tested on mocked providers and fakes; the first run waits on the accounts ([Conformance runs](#conformance-runs), #378) |
-| Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
+| Applying staging, then production | Waits on Aryan's AWS accounts ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580) A); the launch check's `status` job, which runs in production, is a workflow change waiting there too (F) |
+| OPS-06's backups on AWS: the `scheduled-job` module (the daily dump and staging's drill check), the database copies and `objects` replication on all four clouds, the dr-drill role, `envs/backup`, and `envs/dr` (the DR account's clean-up role) | On `main`, tested on mocked providers; applying them waits on the backup and DR accounts ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580) A, [backups.md](backups.md)) |
+| OPS-04's collector on AWS: the `otel-collector` module (its Pod Identity role, namespace, pod-reading role and secret files), wired into `envs/staging` and `envs/production`; the deploy applies its configuration and DaemonSet (`infra/observability/apply.ts collector`) | On `main`, tested on mocked providers; running it waits on staging and Grafana Cloud ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580) A and D, [observability.md](observability.md#pipeline)) |
 | The operator and read-only support roles, one-off tasks and the break-glass alert on AWS (the `access` module, OPS-02 step 8) | On `main`, tested on mocked providers; the tasks' admission policy also on a real API server ([One-off tasks](#one-off-tasks)). The people are Aryan's to name ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580)) |
 
 Sections marked **after apply** are filled in when staging, then production, is first applied. Anything marked
@@ -36,7 +39,7 @@ Each environment has its own account (AWS), project (GCP), subscription (Azure) 
 | `ops` | OpenTofu state (`nexgile-ops-tofu-state`), the organisation's audit trail and its bucket (`nexgile-ops-audit-logs`, kept 400 days) |
 | `staging` | the staging environment |
 | `production` | the production environment |
-| `backup`, `dr` | OPS-06's copies and its disaster-recovery drills |
+| `backup`, `dr` | OPS-06's copies (`envs/backup`: the dumps' bucket `nexgile-<env>-backups` with Object Lock, in `us-west-2`) and its disaster-recovery drills (`envs/dr`: the role of the hourly clean-up of drill copies, in `us-west-2`) |
 
 ## Components
 
@@ -46,18 +49,20 @@ One environment, by module. Every resource is tagged `nexgile:env`, `nexgile:ser
 | Component | Module | On AWS |
 |---|---|---|
 | Network: per zone a private, a public and a runner subnet; NAT with fixed addresses; flow logs | `network` | VPC, NAT gateways with Elastic IPs |
-| Keys `data`, `workspace-secrets`, `backups`, rotated | `kms` | KMS, `alias/nexgile-<env>-<purpose>` |
-| Secret entries, never with a value | `secrets` | Secrets Manager, `nexgile/<env>/<NAME>` |
-| Image repositories `platform-api` and `cloud-runner`, immutable tags, scanned on push | `registry` | ECR, `nexgile-<env>/<image>` |
-| Buckets `objects`, `exports`, `web-static`, `web-frames`, `backups` | `object-storage` | S3, public access blocked, SSE-KMS |
-| PostgreSQL 16, point-in-time recovery, no public address | `postgres` | RDS; standby and deletion protection in production |
+| Keys `data`, `workspace-secrets`, `backups`, rotated, each with a replica in the backup region (OPS-06) | `kms` | KMS, `alias/nexgile-<env>-<purpose>`; multi-Region keys with their replicas in `backup_region` under the same aliases |
+| Secret entries, never with a value, each copied to the backup region (OPS-06) | `secrets` | Secrets Manager, `nexgile/<env>/<NAME>`, with a replica in `backup_region` encrypted with the data key's replica |
+| Image repositories `platform-api`, `cloud-runner` and `cloud-backup` (OPS-06), immutable tags, scanned on push | `registry` | ECR, `nexgile-<env>/<image>` |
+| Buckets `objects`, `exports`, `web-static`, `web-frames`; `objects` copied to the backup region (OPS-06) | `object-storage` | S3, public access blocked, SSE-KMS; `objects` replicates to `nexgile-<env>-objects-replica` in `backup_region` |
+| PostgreSQL 16, no public address, 14 days of point-in-time recovery, daily snapshots kept 35 days, copies in the backup region (OPS-06) | `postgres` | RDS with automated backups replicated to `backup_region`, AWS Backup; standby and deletion protection in production |
 | DNS zone, certificates, email records (SPF, DKIM, DMARC) | `dns-tls` | Route 53, ACM |
 | Kubernetes (D2): one cluster, a system pool only | `cluster` | EKS Auto Mode |
 | platform-api and the knowledge extract service | `api-service` | Pods on their own node pool, an internal load balancer |
 | Runner hosts: one microVM pod and one volume per workspace | `runner-hosts` (OPS-11) | Node pool with `isolated-sandbox` |
 | The web app and the frames site behind a CDN | `cdn-static-site` | CloudFront, AWS WAF |
 | Monthly budget and alerts | `budgets` | AWS Budgets |
-| GitHub Actions' deploy and launch-status roles, by OIDC | `ci-access` | IAM roles |
+| GitHub Actions' deploy and launch-status roles, staging's dr-drill role (OPS-06) and the read-only drift role (OPS-03), by OIDC | `ci-access` | IAM roles |
+| The daily database dump at 02:00 UTC, and staging's drill check, each a container run to completion (OPS-06) | `scheduled-job` | ECS Fargate task, EventBridge Scheduler, its own roles and security group; no ingress |
+| The OpenTelemetry Collector, one pod per node, sending to Grafana Cloud (OPS-04) | `otel-collector`, and the deploy's `apply.ts collector` | Its own Pod Identity role reading three secrets, namespace `nexgile-observability`; a DaemonSet the deploy applies |
 
 ```
                       Browser
@@ -143,9 +148,10 @@ Identity Center with MFA.
 6. **Secret values.** Set each entry as in [Secrets](#secrets). platform-api does not start until its secrets have
    values.
 7. **Database roles.** Run [`infra/db/bootstrap-roles.sql`](../../infra/db/bootstrap-roles.sql) with the `postgres`
-   module's admin credentials (`admin_secret_ref`), then set the three passwords with psql's `\password`
+   module's admin credentials (`admin_secret_ref`), then set the four passwords with psql's `\password`
    ([infra/tofu/README.md](../../infra/tofu/README.md#database-roles)). Put the same passwords into `DATABASE_URL`,
-   `DATABASE_SYSTEM_URL` and `DATABASE_MIGRATOR_URL`.
+   `DATABASE_SYSTEM_URL`, `DATABASE_MIGRATOR_URL` and the backup dump job's `DATABASE_BACKUP_URL`
+   ([backups.md](backups.md)).
 8. **Deploy** with OPS-03's `cloud-deploy.yml` ([deploy.md](deploy.md)), which migrates the database before it
    deploys.
 9. **The break-glass alert.** Each address in `alert_recipients` gets an email from AWS Notifications asking it to
@@ -166,8 +172,11 @@ Steps that OpenTofu's providers cannot do, run once per environment by the engin
 | GCP | After the first apply: write the database admin password into the empty `admin_secret_ref` secret. |
 | Azure | After the first apply: sign the zone with `az network dns dnssec-config create --resource-group nexgile-<env> --zone-name <domain>`, then add its DS record at the parent (the azurerm provider cannot turn DNSSEC on). |
 | Azure | After the first apply: approve Front Door's private endpoint connections, which it asks for on the `web-static` and `web-frames` sites' storage accounts and on platform-api's Private Link Service (in the cluster's node resource group); Front Door sends them nothing until then. For each resource id: `az network private-endpoint-connection list --id <resource id>`, check that the pending request's message names the environment and Front Door, then `az network private-endpoint-connection approve --id <connection id> --description "nexgile <env>: Front Door"`. |
-| OCI | Certificates: OCI issues no public certificates, so `certificate_names` stays empty until #416 decides where they come from. |
+| OCI | Certificates: OCI issues no public certificates, so `certificate_names` stays empty until #416 decides where they come from. Until then `api-service` and `cdn-static-site` take a certificate already in OCI's Certificates service, by OCID, in the environment's region (Proposed). |
 | OCI | Before platform-api's first start (Proposed on #416): create an IAM user for platform-api's storage, `nexgile-<env>-api-storage`, with `oci iam user create --name nexgile-<env>-api-storage --description "nexgile <env>: platform-api's storage"` (a tenancy with identity domains also asks for `--email`, unique in the tenancy: give the team's operations address, not a person's). Turn off everything but Customer Secret Keys: `oci iam user update-user-capabilities --user-id <user OCID> --can-use-console-password false --can-use-api-keys false --can-use-auth-tokens false --can-use-smtp-credentials false --can-use-db-credentials false --can-use-o-auth2-client-credentials false --can-use-customer-secret-keys true`. Add it to the group of the same name: `oci iam group add-user --group-id <object-storage's platform_api_identity> --user-id <user OCID>`. Create its key into a file only you can read, `umask 077; oci iam customer-secret-key create --user-id <user OCID> --display-name "nexgile <env> platform-api" > key.json`, then set its `id` (the access key) as `OBJECT_STORAGE_ACCESS_KEY_ID` and its `key` (the secret, which OCI returns only this once) as `OBJECT_STORAGE_SECRET_ACCESS_KEY` ([setting a value](#secrets)), and delete the file. OpenTofu makes neither the user nor the key, so the secret never reaches state. |
+| OCI | Before the first runner starts (decided on [#570](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/570#issuecomment-7568619263)): OKE's nodes pull the runner image and Calico's with a pull secret made from a dedicated user's auth token ([runner-hosting.md](runner-hosting.md#gcp-azure-and-oci-ops-17)). Create the user, `oci iam user create --name nexgile-<env>-image-pull --description "nexgile <env>: OKE's image pulls"` (with `--email` in a tenancy with identity domains: the team's operations address). Turn off everything but auth tokens: `oci iam user update-user-capabilities --user-id <user OCID> --can-use-console-password false --can-use-api-keys false --can-use-auth-tokens true --can-use-smtp-credentials false --can-use-db-credentials false --can-use-o-auth2-client-credentials false --can-use-customer-secret-keys false`. Add it to the group of the same name, which may only read the environment's repositories: `oci iam group add-user --group-id <runner-hosts' runner_identity> --user-id <user OCID>`. Create its token into a file only you can read, `umask 077; oci iam auth-token create --user-id <user OCID> --description "nexgile <env> OKE image pulls" --query data.token --raw-output > token` (OCI shows it only this once), and set it as `nexgile-<env>-OKE_IMAGE_PULL_TOKEN` ([setting a value](#secrets)). Then write the Secret `nexgile-image-pull` into the runners' namespace and `kube-system` from that file, never on a command line: `jq -n --rawfile t token --arg u "<namespace>/<user>" --arg s "<region key>.ocir.io" '($t \| rtrimstr("\n")) as $p \| {apiVersion: "v1", kind: "Secret", type: "kubernetes.io/dockerconfigjson", metadata: {name: "nexgile-image-pull"}, data: {".dockerconfigjson": ({auths: {($s): {username: $u, password: $p, auth: ("\($u):\($p)" \| @base64)}}} \| tojson \| @base64)}}' > pull-secret.json`, then `kubectl apply --namespace nexgile-runners --filename pull-secret.json`, the same with `--namespace kube-system`, and delete both files. `<namespace>` is the tenancy's Object Storage namespace (`oci os ns get`) and `<user>` the user's name as the Console's profile menu shows it (`<domain>/<name>` outside the Default identity domain). Copy Calico's two images into the environment's registry as runner-hosting.md says. OpenTofu makes neither the user nor the token, so the token never reaches state. |
+| OCI | Before the first apply of `ci-access` (decided on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416)): a member of the tenancy's default administrators turns on IAM deny policies (Console: Identity & Security, Policies, then Actions, Policy settings). It is done once per tenancy and cannot be turned off; until then OCI refuses `ci-access`'s deny policy. Whoever applies `ci-access` is an administrator of the environment's identity domain, which holds its trust, users and groups. |
+| OCI | Before the first deploy (decided on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416)): in the environment's identity domain, create a confidential application, `nexgile-<env>-github`, allowed only the client-credentials grant and given no app roles. Pass its client id and the domain's URL as `oci_token_exchange`, and store its client id and secret as secrets of the GitHub environments `<env>` and `<env>-launch-status`. A job asks GitHub for its token with the domain's URL, without `:443`, as the audience. Rotate the secret every 90 days: regenerate it in the application, then update both GitHub environments. OpenTofu never creates the application, because the provider keeps its secret in state. |
 
 ## Conformance runs
 
@@ -180,14 +189,21 @@ this with [`scripts/ci/cloud-conformance.ts`](../../scripts/ci/cloud-conformance
    (never with its value). On Azure it also asks `checkip.amazonaws.com` for the job's own public address, the one
    address the run's Key Vault firewall admits (creating keys and secret entries are calls to the vault itself); without
    it the job stops here.
+
+   A cloud with none of its own variables set has no account yet (#580 D). Its job skips it, as the clean-up job does:
+   one notice, the same line in the job's summary and in the attached report (`suites.json` with
+   `"skipped": "no-account"`), and nothing installed, applied or destroyed, so the weekly run stays green until the
+   accounts exist. The login still runs, as the one step that gets OCI's client secret: a secret set without the
+   variables is an account set up in part. A cloud set up in part fails, naming each variable it lacks.
 2. **Logs in with the job's GitHub OIDC token.** No cloud key is stored: the job alone has `id-token: write`, and each
    cloud trusts tokens whose subject is `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`.
 3. **Applies** `infra/tofu/envs/conformance-<cloud>` ([infra/tofu/README.md](../../infra/tofu/README.md)). The state stays
    on the job's disk.
 4. **Runs the suites.** Today: the environment itself (its outputs complete and of the run, its database closed to the
-   internet). The runner provider contract, `hosted.test.ts`' contract, the break-out suite, the isolation suite and
-   PLT-19's and PLT-20's contracts are listed as skipped, each with what it waits on (runner hosts and `api-service` on
-   these clouds, #416 and OPS-11; the isolation suite's conformance target; PLT-19 and PLT-20).
+   internet). The runner provider contract, `hosted.test.ts`' contract, the break-out suite, the checks inside a runner
+   ([runner-hosting.md](runner-hosting.md#checks-inside-a-runner-ops-17)), the isolation suite and PLT-19's and PLT-20's
+   contracts are listed as skipped, each with what it waits on (runner hosts and `api-service` on these clouds, #416 and
+   OPS-11; the isolation suite's conformance target; PLT-19 and PLT-20).
 5. **Destroys, even after a failure.** It logs in again first (OCI's session token lasts an hour), then tries three
    times, a minute apart.
 6. **Checks that nothing is left.** It asks the cloud's own listing for anything carrying the run's `nexgile:expires`:
@@ -205,7 +221,10 @@ step 4) deletes it. It runs daily at 06:17 UTC and by hand (inputs `cloud` and `
 `conformance` environment, with [`scripts/ci/conformance-clean-up.ts`](../../scripts/ci/conformance-clean-up.ts):
 
 1. **Logs in** as the conformance job does, once the cloud's own variables (and on OCI the client secret) are set and
-   well formed: until an account is set up, the job fails here, naming each one that is missing.
+   well formed. A cloud with none of them set has no account yet: its job passes with a notice that it skipped the
+   cloud, and its summary and report say the same, so the daily run stays green until the accounts exist. A cloud with
+   only some of them set fails here, naming each one that is missing. (A conformance run never skips: its first step
+   checks every variable.)
 2. **Keeps the account's budget**, `nexgile-conformance-account`: a monthly budget of
    `NEXGILE_CONFORMANCE_BUDGET_USD` on the whole project, subscription or compartment, with alerts at 50, 80 and 100%
    of actual spend and 100% of forecast spend to `NEXGILE_CONFORMANCE_ALERT_EMAILS` (on GCP also to the billing
@@ -261,7 +280,7 @@ Each cloud, once:
 
 | Cloud | Setup |
 |---|---|
-| GCP | A project of its own with billing, and the [one-time steps](#one-time-steps-by-cloud) (its APIs and Cloud SQL's service agent), plus `cloudasset.googleapis.com` for the leftover listing. A workload identity pool with an OIDC provider: issuer `https://token.actions.githubusercontent.com`, attribute mapping `google.subject=assertion.sub`, attribute condition `assertion.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && assertion.environment == 'conformance'`, and the default audience (the job asks for a token with the provider's own name). A service account with `roles/owner` on the project (a run grants roles on its keys, secrets and buckets) and `roles/cloudasset.viewer`, and Billing Account Costs Manager (`roles/billing.costsManager`) on the project's billing account for the budgets; `roles/iam.workloadIdentityUser` on that service account for `principal://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/subject/repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`. |
+| GCP | A project of its own with billing, and the [one-time steps](#one-time-steps-by-cloud) (its APIs and Cloud SQL's service agent), plus `cloudasset.googleapis.com` for the leftover listing. A workload identity pool with an OIDC provider: issuer `https://token.actions.githubusercontent.com`, attribute mapping `google.subject=assertion.sub`, attribute condition `assertion.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && assertion.environment == 'conformance'`, and the default audience (the job asks for a token with the provider's own name). A service account with `roles/owner` on the project (a run grants roles on its keys, secrets and buckets) and `roles/cloudasset.viewer`, and Billing Account Costs Manager (`roles/billing.costsManager`) on the project's billing account for the budgets; the organization policy "Disable VM nested virtualization" not enforced on the project (GKE Sandbox's microVM runners need it); `roles/iam.workloadIdentityUser` on that service account for `principal://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/subject/repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`. |
 | Azure | A subscription of its own. An app registration with a federated credential: issuer `https://token.actions.githubusercontent.com`, subject `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`, audience `api://AzureADTokenExchange`. Its service principal has Owner on the subscription (a run assigns roles on its vault and cluster). The subscription's resource providers for AKS, PostgreSQL flexible servers, Key Vault, Container Registry, networking and budgets are registered (`az provider register`). |
 | OCI | A compartment of its own (the runs share it; each run's names are its own). In the tenancy's identity domain: a confidential application allowed the client-credentials grant, whose client id and secret are the variable and the secret above; an identity propagation trust (type JWT) with issuer `https://token.actions.githubusercontent.com`, public key endpoint `https://token.actions.githubusercontent.com/.well-known/jwks`, that application among its OAuth clients, and impersonation of a service user for the subject `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`; that service user in a group whose policies allow it to manage all resources in the compartment, to manage dynamic groups in the tenancy (each run makes one), to manage budgets in the tenancy (budgets live in its root compartment) and to inspect compartments in the tenancy. |
 
@@ -287,7 +306,7 @@ so state holds no secret.
 
 ## Who has which role
 
-Every human is in IAM Identity Center with MFA. Nobody has long-lived cloud keys, and GitHub Actions has none either.
+Every human is in IAM Identity Center with MFA. Nobody has long-lived cloud keys, and GitHub Actions has none either. On OCI it holds one secret, the identity domain's token-exchange client, which gets nothing without a GitHub token from the right environment (rotated every 90 days, [one-time steps](#one-time-steps-by-cloud)).
 
 | Role | Who | May | May not |
 |---|---|---|---|
@@ -295,7 +314,13 @@ Every human is in IAM Identity Center with MFA. Nobody has long-lived cloud keys
 | `nexgile-break-glass` | Aryan, for incidents only; every use is in the audit trail | Everything, including reading secrets and deleting audit logs | |
 | `nexgile-<env>-deploy` (`ci-access`) | GitHub Actions jobs in the GitHub environment `<env>` only, by OIDC | Push images, upload the web build, invalidate the CDN, change the services' namespaces in the cluster | Read secret values; change IAM or key policies; delete or change the database; delete a bucket or change its policy or lifecycle (an explicit deny) |
 | `nexgile-<env>-launch-status` (`ci-access`) | GitHub Actions jobs in `<env>-launch-status` | Start platform-api's `scripts/launch-status.ts` task and read its output (OPS-10) | Anything else |
+| `nexgile-staging-dr-drill` (`ci-access`, staging only) | GitHub Actions jobs in `staging-dr-drill` (OPS-06) | Restore the database into a new `nexgile-staging-drill-*` instance, delete such an instance tagged `nexgile:drill`, start the drill's check job and read its log | Anything else; production has no such role |
+| `nexgile-<env>-drift` (`ci-access`) | GitHub Actions jobs in `<env>-drift` (OPS-03's nightly drift check), by OIDC | See every resource's settings (AWS's ReadOnlyAccess), which `tofu plan` reads; in the cluster, as `nexgile:drift`, get, list and watch the kinds of object OpenTofu keeps there | Read data or secret values: objects, secrets, parameters, decryption, logs, queues, tables (an explicit deny); read a Kubernetes Secret; change anything |
+| `nexgile-ops-<env>-state-reader` (`envs/ops`, the ops account) | GitHub Actions jobs in `<env>-drift`, by OIDC | Read `<env>/terraform.tfstate` in the state bucket and decrypt it through S3 | Write or lock the state; read another environment's state; anything else |
+| `nexgile-dr-drill-cleanup` (`envs/dr`, the DR account) | GitHub Actions jobs in `dr-cleanup` (OPS-06) | List the DR account's database instances and manual snapshots; delete only those tagged `nexgile:drill` = `true` | Tag, create, restore, copy or share a database or snapshot; read a dump, a secret or a key (an explicit deny) |
+| `nexgile-<env>-backup-dump` (`scheduled-job`) | The daily dump's task | Put objects under `dumps/` in `nexgile-<env>-backups` (the backup account) with that account's key; connect to the database as `nexgile_backup` | Read, list or delete a dump (the bucket's policy denies it, and Object Lock keeps each 35 days) |
 | platform-api's workload identity | platform-api's pods | Read its own secrets; read and write `objects` and `exports`, and read their settings (`storage.ts check`); sign their URLs (on GCP as its own service account, PLT-19); connect to the database | Reach other buckets, other secrets or the cloud's APIs beyond those; act as another service account |
+| `nexgile-<env>-otel-collector` (`otel-collector`) | The collector's pods (OPS-04) | Read `GRAFANA_CLOUD_OTLP_TOKEN`, `PLATFORM_METRICS_TOKEN` and `INTERNAL_TLS_CERT`; list pods (to find the platform-api pods on its node); read the kubelet's log files on its node | Read any other secret; anything else in the cloud's APIs (it sends to Grafana Cloud with its token) |
 | Migration task (OPS-03) | The deploy workflow's migration job | Read `DATABASE_MIGRATOR_URL` | The service's other secrets |
 | Runners | Runner pods | Nothing: no cloud identity and no service account token | |
 | `nexgile-<env>-operator` (`access`) | The people Aryan names (`access.operator_principals`, #580), through their Identity Center permission set; sessions last an hour at most | Start [one-off tasks](#one-off-tasks) of platform-api's image (OPS-13 and OPS-16's `admin` commands, OPS-10's launch status); restore the database to a point in time or from a snapshot into a new instance named `<database>-restore-…`, and delete those (OPS-06); restore an earlier version of an object in `objects`; read logs and metrics | Read secret values or parameters; open a session on any host; change IAM, keys, the audit trail or the alert rules; delete, stop, reboot or change the live database or its snapshots; delete an object version or change a bucket (an explicit deny) |
@@ -333,6 +358,7 @@ Deployment's, so the same image, identity, environment, secrets, volumes and nod
 run once and stopped within an hour, and refuses anything else with the reason. The operators' group
 (`nexgile:operators`) may start `admin` with any arguments and `launch-status`; the launch-status role
 (`nexgile:launch-status`) only `launch-status`. Neither may exec into a pod, read a Secret or change the Deployment.
+The drift role (`nexgile:drift`) starts nothing: it only reads the objects OpenTofu keeps, for the nightly plan.
 
 The policy names each PodSpec field of the clusters' Kubernetes version (1.37). Before raising
 `cluster.kubernetes_version`, run `scripts/__tests__/task-policy.test.ts` against a kind cluster of the new version
@@ -364,7 +390,9 @@ reads. Following up an alert is [security-incident.md](../runbooks/security-inci
 ## Secrets
 
 `secrets` creates one empty entry per name, readable only by the identities listed for it, and platform-api reads each
-from a file (`<NAME>_FILE`, mounted under `/run/secrets/`). Values are set by a person, never by OpenTofu:
+from a file (`<NAME>_FILE`, mounted under `/run/secrets/`). In staging and production each entry has a replica in the
+backup region (OPS-06), which Secrets Manager keeps in step with the value, its versions and its resource policy, so a
+value is set once, in the environment's region. Values are set by a person, never by OpenTofu:
 
 | Cloud | Entry | Set a value from a file |
 |---|---|---|
@@ -387,9 +415,11 @@ shell's history, and delete the file afterwards. On Azure the vault's firewall a
 | `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_WEBHOOK_SECRET`, `GITHUB_APP_CLIENT_SECRET` | Engineer, from the App's settings page on GitHub | As GitHub gives them | [github-app.md](github-app.md#rotating-the-key-and-secrets) |
 | `PLATFORM_UNSUBSCRIBE_KEY` | Engineer | `openssl rand -base64 32` | Move the current key into `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS`, set a new one, restart; drop the old one 90 days later ([platform-api.md](platform-api.md)) |
 | `PLATFORM_SMTP_URL` | Engineer, from the email provider | `smtps://<user>:<password>@<host>:465` | New credentials at the provider, [restart rotation](#a-restart-rotation), then revoke the old ones there |
-| `PLATFORM_METRICS_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation); give the collector the new token in the same change |
+| `PLATFORM_METRICS_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation), then restart the collector (`kubectl rollout restart daemonset/nexgile-otel-collector -n nexgile-observability`), which reads the same secret |
 | `PLATFORM_OPERATOR_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation) |
-| `INTERNAL_TLS_CERT`, `INTERNAL_TLS_KEY` | Engineer | A certificate for the internal listener's name and its key, from the environment's internal CA (OPS-11) | Issue a new pair from the same CA, set both, [restart rotation](#a-restart-rotation). Runners trust the CA, not the certificate |
+| `INTERNAL_TLS_CERT`, `INTERNAL_TLS_KEY` | Engineer | A certificate for the internal listener's name and its key, from the environment's internal CA (OPS-11); the certificate file with its chain up to that CA | Issue a new pair from the same CA, set both, [restart rotation](#a-restart-rotation). Runners trust the CA, not the certificate; the collector trusts the certificates in `INTERNAL_TLS_CERT` (OPS-04), so restart it too |
+| `OKE_IMAGE_PULL_TOKEN` (OCI only; `runner-hosts` makes the entry, and nothing reads it but the person who writes the cluster's pull secret) | Engineer | The auth token of `nexgile-<env>-image-pull` ([One-time steps by cloud](#one-time-steps-by-cloud)) | Every 90 days: create a second token for the user (OCI allows two), set it here and write the Secret again in both namespaces as in the one-time step, check that a new runner starts, then delete the old token (`oci iam auth-token delete`) |
+| `GRAFANA_CLOUD_OTLP_TOKEN` | Aryan, from the environment's Grafana Cloud stack (#580 D) | An access policy token with `metrics:write`, `logs:write` and `traces:write` only; only the collector reads it | A second token on the same policy, set it, restart the collector, then delete the old token in Grafana Cloud |
 | `KNOWLEDGE_EXTRACT_TOKEN` (once SAG-02's extract service is applied) | Engineer | `openssl rand -hex 32` | Set it, then restart the extract service and platform-api together; extractions between the two restarts fail |
 | `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | Engineer, on OCI only: OCI's S3 Compatibility API takes no workload identity, and the other clouds don't use them | A Customer Secret Key of the user in `nexgile-<env>-api-storage` (`object-storage`'s `platform_api_identity`): its access key, and the secret OCI shows once when it creates the key ([one-time steps](#one-time-steps-by-cloud)) | A user holds two Customer Secret Keys at most: create a second one, set both secrets, [restart rotation](#a-restart-rotation), then delete the old key (`oci iam customer-secret-key delete --user-id <user> --customer-secret-key-id <old access key>`) |
 | Error-tracking DSN (OPS-04 M2) | Engineer | From the error-tracking project | [Restart rotation](#a-restart-rotation) |

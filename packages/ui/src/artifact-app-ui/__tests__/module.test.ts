@@ -50,11 +50,12 @@ describe('kit:app/nexgile-ui.mjs (ART-69)', () => {
 })
 
 describe('kit:app/nexgile-ui.d.ts (ART-69)', () => {
+  // tsc's run: 8.9 s once on the shared macOS runner (main's Tests run 48791720588)
   it('is what tsc writes from the source, pinned in the manifest', () => {
     const types = buildAppTypes(library)
     expect(fs.readFileSync(TYPES, 'utf8')).toBe(types.text)
     expect(readSourceManifest().files.find(item => item.file === 'app/nexgile-ui.d.ts') as unknown).toEqual(typesManifestEntryOf(types))
-  })
+  }, 30_000)
 
   /** Type-checks apps that import `@nexgile/ui`, answered by the kit's types file only. */
   function check(files: Record<string, string>): string[] {

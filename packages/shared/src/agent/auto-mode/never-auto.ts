@@ -160,6 +160,17 @@ export interface NeverAutoContext {
    * and is judged as one.
    */
   leadsTo?: (filePath: string) => string | undefined;
+  /**
+   * HND-07: the git alias `name` as git would expand it in `dir` (the
+   * repository's `.git/config`, a file it includes, the user's or the
+   * system's configuration), or `undefined` when there is none. `dir` is
+   * where git runs: `git -C <dir>`'s folder, else the command's. Asked only
+   * for a subcommand that is not one of git's own, which no alias can
+   * shadow, so `git status` asks nothing: `git p origin HEAD:main` with
+   * `alias.p = push` is then read as the push it is, and `alias.x = !git
+   * push` as the command it runs.
+   */
+  gitAlias?: (name: string, dir: string) => string | undefined;
 }
 
 /** How many quoted strings deep a command is read again as a command (`bash -c "sh -c '…'"`). */
@@ -228,6 +239,27 @@ export function installsSoftware(command: string, ctx: NeverAutoContext): boolea
     return reader.installsSoftware;
   } catch {
     return false;
+  }
+}
+
+/**
+ * HND-07: whether a shell command pushes, or loses history or work in git
+ * (`destructive_git`: any `git push`, `reset --hard`, `branch -D`, a change
+ * of remotes or configuration, `gh repo delete`, …), anywhere on its line.
+ * Unlike `neverAutoCategory`, which names only the first category found, a
+ * push behind a `$(…)` (`dangerous_shell_substitution` first) counts too.
+ *
+ * A project thread's auto mode leaves such a command with the person
+ * (`guarded-mode.ts`). It never throws: a command it cannot read counts as
+ * one when it names git, `gh` or `hub` at all, so the person decides it.
+ */
+export function destructiveGit(command: string, ctx: NeverAutoContext): boolean {
+  try {
+    const found = new Set<NeverAutoCategory>();
+    new Reader(ctx).command(command, found);
+    return found.has('destructive_git');
+  } catch {
+    return /(?:^|[^\w-])(?:git|gh|hub)(?:$|[^\w-])/i.test(command);
   }
 }
 
@@ -474,6 +506,9 @@ class Reader {
    * manager installs (`installsSoftware`). Not a never-auto category of its own.
    */
   installsSoftware = false;
+
+  /** The repository aliases this reading has asked for, by folder and name: each is asked once (`repositoryAlias`). */
+  private readonly aliases = new Map<string, string | undefined>();
 
   constructor(private readonly ctx: NeverAutoContext) {
     const insensitive = ctx.platform === 'win32' || ctx.platform === 'darwin';
@@ -965,9 +1000,20 @@ class Reader {
       }
 
       // What git's own configuration or subcommand runs:
-      // `git -c alias.x='!…' x`, `-c core.pager=…`, `submodule foreach …`.
+      // `git -c alias.x='!…' x`, `-c core.pager=…`, `submodule foreach …`,
+      // and an alias of the repository's configuration (HND-07): `!…` is a
+      // shell command, given the line's arguments; any other is read again
+      // as the subcommand it stands for (`alias.f = submodule foreach`).
       if (depth < MAX_NESTING) {
-        for (const inner of [...gitConfiguredCommands(gitArgs), ...this.gitRunsCommands(gitArgs)]) {
+        const configured = this.repositoryAlias(gitArgs);
+        const shellAlias = configured?.value.startsWith('!')
+          ? [[configured.value.slice(1), ...gitArgs.slice(configured.at + 1)].join(' ')]
+          : [];
+        const expanded = configured && !configured.value.startsWith('!')
+          ? this.gitRunsCommands([...gitArgs.slice(0, configured.at), ...configured.value.split(/\s+/).filter(Boolean), ...gitArgs.slice(configured.at + 1)])
+          : [];
+
+        for (const inner of [...gitConfiguredCommands(gitArgs), ...shellAlias, ...this.gitRunsCommands(gitArgs), ...expanded]) {
           this.read(inner, found, depth + 1, posix);
         }
       }
@@ -1372,6 +1418,59 @@ class Reader {
   }
 
   /**
+   * HND-07: the alias git's configuration gives this git's subcommand, and
+   * where the subcommand is in `args`: asked of the host (`gitAlias`) in the
+   * folder git runs in (`-C <dir>`, else the command's), only for a
+   * subcommand that is not one of git's own and that no `-c alias.…` on the
+   * line already names. Never throws: a lookup that fails is no alias.
+   */
+  private repositoryAlias(args: string[]): { at: number; value: string } | undefined {
+    if (!this.ctx.gitAlias) {
+      return undefined;
+    }
+
+    let dir = this.ctx.commandCwd ?? this.ctx.cwd;
+    const named = new Set<string>();
+    let i = 0;
+
+    while (i < args.length && args[i]!.startsWith('-')) {
+      const value = args[i + 1] ?? '';
+
+      if (args[i] === '-C' && value) {
+        dir = isAbsolutePath(value) ? value : `${dir.replace(/[\\/]+$/, '')}/${value}`;
+      } else if (args[i] === '-c') {
+        const alias = /^alias\.([^=]+)=/i.exec(value);
+
+        if (alias) {
+          named.add(alias[1]!.toLowerCase());
+        }
+      }
+
+      i += GIT_VALUED.includes(args[i]!) ? 2 : 1;
+    }
+
+    const sub = args[i] ?? '';
+
+    if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(sub) || GIT_COMMANDS.has(sub) || named.has(sub.toLowerCase())) {
+      return undefined;
+    }
+
+    const key = `${dir}\0${sub}`;
+
+    if (!this.aliases.has(key)) {
+      try {
+        this.aliases.set(key, this.ctx.gitAlias(sub, dir)?.trim() || undefined);
+      } catch {
+        this.aliases.set(key, undefined);
+      }
+    }
+
+    const value = this.aliases.get(key);
+
+    return value ? { at: i, value } : undefined;
+  }
+
+  /**
    * Every form of `git push`, and the git operations that lose history or
    * work, or change remotes or config. An alias given with `-c` is read as
    * the subcommand it stands for (`git -c alias.p=push p`); one that runs a
@@ -1396,6 +1495,16 @@ class Reader {
 
     if (alias !== undefined && aliasDepth < MAX_NESTING) {
       const expanded = alias.split(/\s+/).filter(Boolean);
+      return this.isDestructiveGit([...args.slice(0, i), ...expanded, ...args.slice(i + 1)], aliasDepth + 1);
+    }
+
+    // An alias of the repository's own configuration (HND-07): `alias.p =
+    // push` makes `git p origin HEAD:main` a push. One that runs a shell
+    // command (`!…`) is read as a command (`checkInvocation`).
+    const configured = alias === undefined && aliasDepth < MAX_NESTING ? this.repositoryAlias(args) : undefined;
+
+    if (configured && !configured.value.startsWith('!')) {
+      const expanded = configured.value.split(/\s+/).filter(Boolean);
       return this.isDestructiveGit([...args.slice(0, i), ...expanded, ...args.slice(i + 1)], aliasDepth + 1);
     }
 
@@ -1899,6 +2008,32 @@ const UNPLAIN_MESSAGE = /[$`;&|<>()\r\n]/;
 
 /** git's options before the subcommand that take a value. */
 const GIT_VALUED = list('-C -c --git-dir --work-tree --namespace --exec-path --config-env --super-prefix');
+
+/**
+ * git's own commands (`git --list-cmds=main`, git 2.43, and the ones newer
+ * versions add): no alias can shadow one, so the repository's configuration is
+ * asked only for a subcommand outside this list (`repositoryAlias`).
+ */
+const GIT_COMMANDS = new Set(
+  list(
+    'add am annotate apply archive bisect blame branch bugreport bundle cat-file check-attr check-ignore ' +
+      'check-mailmap check-ref-format checkout checkout-index cherry cherry-pick citool clean clone column commit ' +
+      'commit-graph commit-tree config count-objects credential credential-cache credential-store daemon describe ' +
+      'diagnose diff diff-files diff-index diff-pairs diff-tree difftool fast-export fast-import fetch fetch-pack ' +
+      'filter-branch fmt-merge-msg for-each-ref for-each-repo format-patch fsck fsck-objects fsmonitor gc ' +
+      'get-tar-commit-id gitk grep gui hash-object help hook http-backend http-fetch http-push imap-send ' +
+      'index-pack init init-db instaweb interpret-trailers last-modified log ls-files ls-remote ls-tree mailinfo ' +
+      'mailsplit maintenance merge merge-base merge-file merge-index merge-octopus merge-one-file merge-ours ' +
+      'merge-recursive merge-recursive-ours merge-recursive-theirs merge-resolve merge-subtree merge-tree ' +
+      'mergetool mktag mktree multi-pack-index mv name-rev notes p4 pack-objects pack-redundant pack-refs ' +
+      'patch-id pickaxe prune prune-packed pull push quiltimport range-diff read-tree rebase receive-pack reflog ' +
+      'refs remote remote-ext remote-fd remote-ftp remote-ftps remote-http remote-https repack replace replay ' +
+      'repo request-pull rerere reset restore rev-list rev-parse revert rm send-email send-pack shell shortlog show ' +
+      'show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule subtree survey svn ' +
+      'switch symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info upload-archive ' +
+      'upload-pack var verify-commit verify-pack verify-tag version web--browse whatchanged worktree write-tree',
+  ),
+);
 
 /**
  * A git subcommand token that is not a real subcommand but a stand-in for one

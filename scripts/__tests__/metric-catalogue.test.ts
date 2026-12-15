@@ -4,12 +4,17 @@
  *   marked "not on main" names series neither registers yet (so the table goes stale loudly when one lands).
  * - "Names two services share": exactly the names both platform-api and the runner register, so a new shared name, which
  *   every query would have to select by job, cannot slip in unseen.
+ * - OPS-06's dump job (infra/dr/dump-job.ts) pushes backup names platform-api registers too, always with
+ *   kind="dump", which platform-api never uses; and two of its own, backup_size_bytes and backup_bucket_protected.
+ * - OPS-06's restore drill (infra/dr/drill.ts) pushes the dr_ names, which no service registers.
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { METRICS } from '../../apps/cloud-runner/src/telemetry/metrics.ts'
 import { platformMetricCatalogue } from '../../apps/platform-api/src/observability/catalogue.ts'
+import { DRILL_METRICS } from '../../infra/dr/drill.ts'
+import { DUMP_JOB_METRICS } from '../../infra/dr/dump-job.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const DOC = readFileSync(join(ROOT, 'docs', 'cloud', 'observability.md'), 'utf8')
@@ -31,7 +36,12 @@ const backticked = (cell: string) => [...cell.matchAll(/`([a-z_][a-z0-9_]*)`/g)]
 
 const platform = new Set(platformMetricCatalogue().map((m) => m.name))
 const runner = new Set(Object.keys(METRICS))
-const registered = (name: string) => platform.has(name) || runner.has(name)
+// OPS-06's dump job pushes its own series (job="nexgile-backup"); its names are platform-api's backup names with
+// kind="dump", so they are not a third service's new names
+const dumpJob = new Set(Object.keys(DUMP_JOB_METRICS))
+// the drill pushes its own too, from the same image and job
+const drill = new Set(Object.keys(DRILL_METRICS))
+const registered = (name: string) => platform.has(name) || runner.has(name) || dumpJob.has(name) || drill.has(name)
 
 describe('docs/cloud/observability.md', () => {
   test('the SLO table: "on main" series are registered, "not on main" ones are not yet', () => {
@@ -53,6 +63,19 @@ describe('docs/cloud/observability.md', () => {
     const listed = tableRows(DOC, 'shared-metric-names').map((r) => backticked(r[0]!)[0]!).sort()
     expect(listed).toEqual(shared)
     expect(shared).toEqual(['runner_start_seconds', 'runner_wake_seconds'])
+  })
+
+  test("the dump job's names: platform-api's two backup names (kind=\"dump\" only) and two of its own", () => {
+    expect([...dumpJob].filter((n) => platform.has(n)).sort()).toEqual(['backup_failures_total', 'backup_last_success_timestamp'])
+    expect([...dumpJob].filter((n) => !platform.has(n) && !runner.has(n))).toEqual(['backup_size_bytes', 'backup_bucket_protected'])
+    const kinds = readFileSync(join(ROOT, 'apps', 'platform-api', 'src', 'backups', 'volume-snapshots.ts'), 'utf8')
+    expect(kinds).not.toMatch(/kind: 'dump'|kind="dump"/)
+  })
+
+  test("the drill's names are its own, and the SLO table lists each", () => {
+    expect([...drill].filter((n) => platform.has(n) || runner.has(n) || dumpJob.has(n))).toEqual([])
+    const listed = new Set(tableRows(DOC, 'slo-metrics').flatMap((r) => backticked(r[1]!)))
+    for (const n of [...drill, ...dumpJob]) expect([n, listed.has(n)]).toEqual([n, true])
   })
 
   test('tableRows reads cells and fails without its markers', () => {

@@ -70,10 +70,12 @@ describe('readOperatorOtelConfig', () => {
 })
 
 describe('the resource and the principal hash', () => {
-  it('has exactly the five attributes of step 4', () => {
+  it('has the five attributes of step 4 and one service.instance.id per process (OPS-04)', () => {
     expect(operatorResource({ version: '1.2.3', workspaceId: 'ws', runnerId: 'r', environment: 'staging' })).toEqual({
-      'service.name': 'nexgile-runner', 'service.version': '1.2.3', 'nexgile.workspace_id': 'ws', 'nexgile.runner_id': 'r', 'deployment.environment': 'staging',
+      'service.name': 'nexgile-runner', 'service.instance.id': 'r', 'service.version': '1.2.3', 'nexgile.workspace_id': 'ws', 'nexgile.runner_id': 'r', 'deployment.environment': 'staging',
     })
+    // The egress gateway is another process of the same runner: its own instance, so the two never share a series
+    expect(operatorResource({ version: '1.2.3', workspaceId: 'ws', runnerId: 'r', environment: 'staging', component: 'egress-gateway' })['service.instance.id']).toBe('r:egress-gateway')
   })
 
   it('hashes a principal id with SHA-256, first 16 hex characters', () => {
@@ -197,7 +199,7 @@ describe('startOperatorTelemetry', () => {
     for (const r of collector.requests) expect(r.headers.authorization).toBe('collector-secret-77')
     const traces = JSON.parse(collector.requests.find(r => r.url.endsWith('/v1/traces'))!.body)
     const resource = Object.fromEntries(traces.resourceSpans[0].resource.attributes.map((kv: any) => [kv.key, kv.value.stringValue]))
-    expect(resource).toEqual({ 'service.name': 'nexgile-runner', 'service.version': '1.0.0', 'nexgile.workspace_id': 'ws-1', 'nexgile.runner_id': 'r-1', 'deployment.environment': 'test' })
+    expect(resource).toEqual({ 'service.name': 'nexgile-runner', 'service.instance.id': 'r-1', 'service.version': '1.0.0', 'nexgile.workspace_id': 'ws-1', 'nexgile.runner_id': 'r-1', 'deployment.environment': 'test' })
     const metrics = JSON.parse(collector.requests.find(r => r.url.endsWith('/v1/metrics'))!.body)
     expect(metrics.resourceMetrics[0].scopeMetrics[0].metrics.map((m: any) => m.name)).toEqual(['runner_rpc_requests_total'])
     expect(redactText('header was collector-secret-77')).toBe('header was [redacted:registered]')

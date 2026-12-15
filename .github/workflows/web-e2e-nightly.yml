@@ -9,7 +9,9 @@
 # NEXGILE_E2E_GITHUB_APP_PRIVATE_KEY (the .pem's text), NEXGILE_E2E_GITHUB_WEBHOOK_SECRET,
 # NEXGILE_E2E_WEBHOOK_PROXY_URL (the smee.io channel the App's webhook URL points at), NEXGILE_E2E_GITHUB_REPO
 # (owner/name of a throwaway repository with the App installed), NEXGILE_E2E_MODEL_PROVIDER and
-# NEXGILE_E2E_MODEL_API_KEY (a low-cost model).
+# NEXGILE_E2E_MODEL_API_KEY (a low-cost model). Until the owner has set them all (#580), the `secrets` job names the
+# missing ones in a notice and the run waits: the `nightly` job is skipped, so the run is not red for an owner item
+# (Aryan's rule of 9 Dec). The stack suite with the fake GitHub runs on every push meanwhile (web-e2e.yml).
 name: Web end-to-end nightly
 
 on:
@@ -25,17 +27,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  nightly:
-    name: Web end-to-end against real GitHub and a real model
+  # A job's `if` cannot read secrets, so this job says whether they are all set
+  secrets:
+    name: Nightly secrets (the run waits for them, #580)
     # Not on forks: their scheduled runs have no secrets
     if: github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    # Each secret goes only to the steps that use it, never to the third-party actions
-    env:
-      NEXGILE_E2E_NIGHTLY: "1"
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
     steps:
       - name: Check the secrets
+        id: check
         env:
           NEXGILE_E2E_GITHUB_APP_ID: ${{ secrets.NEXGILE_E2E_GITHUB_APP_ID }}
           NEXGILE_E2E_GITHUB_APP_SLUG: ${{ secrets.NEXGILE_E2E_GITHUB_APP_SLUG }}
@@ -55,10 +58,25 @@ jobs:
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
-            echo "::error title=Nightly secrets::Not set in the repository's Actions secrets:$missing (apps/web/e2e/README.md, \"Nightly run\")"
-            exit 1
+            echo "::notice title=Nightly secrets::The nightly run waits for the owner (#580): not set in the repository's Actions secrets:$missing (apps/web/e2e/README.md, \"Nightly run\")"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "NEXGILE_E2E_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
+  nightly:
+    name: Web end-to-end against real GitHub and a real model
+    needs: secrets
+    if: needs.secrets.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Each secret goes only to the steps that use it, never to the third-party actions
+    env:
+      NEXGILE_E2E_NIGHTLY: "1"
+    steps:
+      # The clean-up step closes only what this run made
+      - name: Note the start time
+        run: echo "NEXGILE_E2E_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
 
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

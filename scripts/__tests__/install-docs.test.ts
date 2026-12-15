@@ -84,6 +84,16 @@ describe('the walk on each computer', () => {
     expect(installDocsPlan(GUIDE, { platform: 'win32', arch: 'arm64', origin: ORIGIN }).install[0]).toBe('.\\Nexgile-Code-arm64.exe /S /currentuser')
   })
 
+  it('Windows: the uninstall section names the command folder install-app.ps1 adds, which the uninstaller leaves (DSK-02)', () => {
+    // The walk sees it left behind (install-docs.e2e.ts, "the script's command folder"); the guide must say how to remove it
+    const script = readFileSync(join(import.meta.dir, '..', 'install-app.ps1'), 'utf8')
+    const binDir = /^\$binDir = "\$env:LOCALAPPDATA\\(.+)"$/m.exec(script)?.[1]
+    expect(binDir).toBe('Nexgile Code\\bin')
+    const uninstallWindows = /^## Uninstall\n[\s\S]*?^### Windows\n([\s\S]*?)^##/m.exec(GUIDE)?.[1] ?? ''
+    expect(uninstallWindows).toContain(`\`%LOCALAPPDATA%\\${binDir}\``)
+    expect(uninstallWindows).toContain('**Path**')
+  })
+
   it('stops with the section when the guide loses a command the walk follows', () => {
     const noRemove = GUIDE.replace(/sudo apt remove nexgile-code/g, 'sudo apt purge nexgile-code')
     expect(() => installDocsPlan(noRemove, { platform: 'linux', arch: 'x64', origin: ORIGIN })).toThrow(new InstallDocsError('installing.md has no bash line matching /apt remove/ under "Uninstall > Linux"'))

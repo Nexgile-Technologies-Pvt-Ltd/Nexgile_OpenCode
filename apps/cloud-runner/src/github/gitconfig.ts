@@ -40,9 +40,20 @@ export interface GitConfigOptions {
   devGitLabCa?: DevGitLabCa | null
 }
 
+/**
+ * `credential.helper`'s value for the runner's helper. Git hands an absolute helper path to the shell (so it can carry
+ * arguments), which splits a path with a space; a quoted one is no longer absolute to Git, so such a path goes in as
+ * a shell command (`!'…'`, Git adds `get`, `store` or `erase`). A plain path, as in the image (`/opt/nexgile/bin`), is
+ * written as it is.
+ */
+export function credentialHelperValue(helpersDir: string): string {
+  const helper = join(helpersDir, 'git-credential-nexgile')
+  return /^[\w@%+=:,./-]+$/.test(helper) ? helper : `!'${helper.replace(/'/g, `'\\''`)}'`
+}
+
 /** The file's text. Values are quoted for Git's config syntax. */
 export function renderGitConfig(opts: GitConfigOptions): string {
-  const helper = join(opts.helpersDir, 'git-credential-nexgile')
+  const helper = credentialHelperValue(opts.helpersDir)
   const web = opts.host.webBase
   const q = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
   const lines = [

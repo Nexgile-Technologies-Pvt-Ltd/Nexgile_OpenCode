@@ -29,7 +29,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { PlatformConfig } from '../../../config.ts'
+import type { NexgileEnv, PlatformConfig } from '../../../config.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import { endpointHostsFor } from '../../ai-settings/validate.ts'
 import { createDockerExec, HEALTH_PORT, registerDockerEgress, RPC_PORT, type DockerExec } from './docker.ts'
@@ -84,7 +84,6 @@ export async function wireDockerEgress(config: Pick<PlatformConfig, 'env' | 'run
   const file = join(config.runners.docker.securityDir, DOCKER_EGRESS_FILE)
   const module = await loadModule(file, options.load)
   const exec = options.exec ?? createDockerExec()
-  const modelHosts = developmentModelHosts(endpointHostsFor(config.env) ?? [])
   const remove = registerDockerEgress({
     start: async (opts) => {
       await ensureNetwork(exec, opts.externalNetwork)
@@ -92,7 +91,7 @@ export async function wireDockerEgress(config: Pick<PlatformConfig, 'env' | 'run
         workspaceId: opts.workspaceId,
         image: opts.image,
         externalNetwork: opts.externalNetwork,
-        env: { ...opts.env, NEXGILE_EGRESS_ALLOWED_DOMAINS: gatewayAllowList(opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS, [...modelHosts, ...developmentSourceHosts(opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS)]) },
+        env: { ...opts.env, NEXGILE_EGRESS_ALLOWED_DOMAINS: workspaceGatewayAllowList(config.env, opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS) },
         platformUrl: opts.platformUrl,
         // Host port 0: Docker picks free ports on 127.0.0.1; `ports` reads which.
         publish: { runnerHost: opts.runnerHost, ports: [{ hostPort: 0, runnerPort: opts.runnerPorts.rpc }, { hostPort: 0, runnerPort: opts.runnerPorts.health }] },
@@ -137,6 +136,17 @@ export const DEV_OAUTH_MCP_HOST = 'host.docker.internal:4130'
 export function developmentSourceHosts(runnerList: string | undefined): string[] {
   const entries = (runnerList ?? '').split(',').map(entry => entry.trim().toLowerCase())
   return entries.includes('host.docker.internal') ? [DEV_OAUTH_MCP_HOST] : []
+}
+
+/**
+ * The gateway's allow-list for a runner's list (comma-separated), for every host that runs RUN-09's gateway (this
+ * wiring, and the Kubernetes binding's gateway pods, `kubernetes-host.ts`): the runner's list, and in development the
+ * local stack's model hosts (`developmentModelHosts`) and the fake OAuth MCP server (`developmentSourceHosts`). In
+ * every other environment the runner's list alone.
+ */
+export function workspaceGatewayAllowList(env: NexgileEnv, runnerList: string | undefined): string {
+  const extra = env === 'development' ? [...developmentModelHosts(endpointHostsFor(env) ?? []), ...developmentSourceHosts(runnerList)] : []
+  return gatewayAllowList(runnerList, extra)
 }
 
 /** The runner's allow-list (comma-separated) with `extra` added once each, in order. */

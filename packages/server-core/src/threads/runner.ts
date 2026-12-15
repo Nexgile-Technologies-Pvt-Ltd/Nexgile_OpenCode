@@ -55,12 +55,12 @@ import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
-import { setThreadApprovals, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
+import { setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
-import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, threadOwnBranches, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
@@ -435,6 +435,11 @@ export class ThreadRunner {
   private offComplete: (() => void) | null = null
   /** THR-05: threads whose worktree's setup command runs now (`<projectId>/<threadId>`): each takes a place. */
   private readonly settingUp = new Map<string, Promise<void>>()
+  /**
+   * Threads being resolved (`<projectId>/<threadId>`), until their worktrees are let go of: the person's words to one
+   * wait for it, so the worktree it removes comes back before their turn instead of going from under it.
+   */
+  private readonly resolving = new Map<string, Promise<void>>()
   readonly worktrees: ThreadWorktrees
   /** THR-14: the threads' apps. */
   readonly apps: ThreadApps
@@ -571,35 +576,43 @@ export class ThreadRunner {
       th.worktreeKept = undefined
     }) ?? thread
     this.host.changed(workspaceId, project.config.id)
-    // THR-11: its Last turn snapshot goes; THR-12: so do its rewind checkpoints.
-    if (current.turnStart || current.rewindPoints?.length) {
-      const folder = expandPath((current.folder || project.config.workingDirectory || '').trim())
-      const top = folder ? await this.review.topOf(folder).catch(() => null) : null
-      if (top) {
-        await this.review.dropTurnSnapshot(top, threadId).catch(() => undefined)
-        await this.review.dropPoints(top, threadId).catch(() => undefined)
+    const key = `${project.config.id}/${threadId}`
+    let released!: () => void
+    this.resolving.set(key, new Promise<void>(resolve => { released = resolve }))
+    try {
+      // THR-11: its Last turn snapshot goes; THR-12: so do its rewind checkpoints.
+      if (current.turnStart || current.rewindPoints?.length) {
+        const folder = expandPath((current.folder || project.config.workingDirectory || '').trim())
+        const top = folder ? await this.review.topOf(folder).catch(() => null) : null
+        if (top) {
+          await this.review.dropTurnSnapshot(top, threadId).catch(() => undefined)
+          await this.review.dropPoints(top, threadId).catch(() => undefined)
+        }
+        current = this.patch(project, threadId, th => {
+          th.turnStart = undefined
+          th.rewindPoints = undefined
+        }) ?? current
       }
-      current = this.patch(project, threadId, th => {
-        th.turnStart = undefined
-        th.rewindPoints = undefined
-      }) ?? current
+      // THR-10: a resolved thread lets the threads that wait for it start.
+      this.refreshWaiters(workspaceId, project)
+      // A thread it waited for that finished with nothing left stayed open while it went on: once no
+      // open thread waits for it, it is resolved by itself too.
+      for (const waitedId of current.waitsFor) {
+        void this.resolveIfNothingLeft(workspaceId, project.config.id, waitedId).catch((error: unknown) => {
+          this.host.log?.warn(`[threads] ${project.config.slug}: could not resolve finished thread ${waitedId}: ${error instanceof Error ? error.message : String(error)}`)
+        })
+      }
+      // THR-14: a resolved thread runs nothing.
+      await this.apps.stop(threadId).catch(() => false)
+      if (current.worktree && !current.worktreeRemovedAt) current = (await this.releaseWorktree(workspaceId, project, current)) ?? current
+      // THR-13: its worktrees in its other repositories go as its own does (and stay when it stays).
+      if (current.repos?.length && !current.worktreeKept) current = (await this.releaseRepos(workspaceId, project, current)) ?? current
+      void this.schedule(workspaceId, project.config.id)
+      return current
+    } finally {
+      this.resolving.delete(key)
+      released()
     }
-    // THR-10: a resolved thread lets the threads that wait for it start.
-    this.refreshWaiters(workspaceId, project)
-    // A thread it waited for that finished with nothing left stayed open while it went on: once no
-    // open thread waits for it, it is resolved by itself too.
-    for (const waitedId of current.waitsFor) {
-      void this.resolveIfNothingLeft(workspaceId, project.config.id, waitedId).catch((error: unknown) => {
-        this.host.log?.warn(`[threads] ${project.config.slug}: could not resolve finished thread ${waitedId}: ${error instanceof Error ? error.message : String(error)}`)
-      })
-    }
-    // THR-14: a resolved thread runs nothing.
-    await this.apps.stop(threadId).catch(() => false)
-    if (current.worktree && !current.worktreeRemovedAt) current = (await this.releaseWorktree(workspaceId, project, current)) ?? current
-    // THR-13: its worktrees in its other repositories go as its own does (and stay when it stays).
-    if (current.repos?.length && !current.worktreeKept) current = (await this.releaseRepos(workspaceId, project, current)) ?? current
-    void this.schedule(workspaceId, project.config.id)
-    return current
   }
 
   /** THR-13: removes a resolved thread's worktrees in its other repositories (snapshotted). */
@@ -1565,6 +1578,7 @@ export class ThreadRunner {
     setThreadApprovals(sessionId, undefined)
     setThreadReviewRequest(sessionId, undefined)
     setThreadFolderAccess(sessionId, undefined)
+    setThreadBranches(sessionId, undefined)
   }
 
   /**
@@ -2004,6 +2018,14 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     let thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
     if (!thread) throw new Error(`Thread not found: ${threadId}`)
+    // Being resolved still (Windows' Git takes a moment to remove a worktree): the words wait until its worktree has
+    // gone, then bring it back before their turn. Without the wait the worktree went under the reopened thread and its
+    // agent could not start there (DSK-06, Windows e2e of run 48471393456).
+    const resolving = this.resolving.get(`${config.id}/${threadId}`)
+    if (resolving) {
+      await resolving
+      thread = this.threadOf(project, threadId)
+    }
     // Its chat left the project with its work (Move back to my folder): it goes on there, not here.
     if (thread.movedToFolderAt) throw new Error('This thread moved back to your folder as a chat. Write to it there.')
     let words = text.trim()
@@ -3128,9 +3150,13 @@ export class ThreadRunner {
     }
   }
 
-  /** Puts what the thread's session may read where the pre-tool-use check reads it. */
+  /**
+   * Puts what the thread's session may read where the pre-tool-use check reads it, and its own
+   * branches where auto mode reads them (HND-07: a push of anything else asks the person).
+   */
   private fenceFolders(sessionId: string, project: LoadedProject, thread: ThreadRecord): void {
     setThreadFolderAccess(sessionId, this.folderAccessOf(project, thread))
+    setThreadBranches(sessionId, threadOwnBranches(thread))
   }
 
   /**

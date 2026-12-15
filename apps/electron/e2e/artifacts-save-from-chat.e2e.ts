@@ -170,9 +170,15 @@ test('ART-31: save an answer and a slides block as artifacts; a save again is v2
   await expect(window.getByTestId('slides-block')).toBeVisible({ timeout: 60_000 })
   const restored = answerTurn(window, 'Demand in region 1 grew by 2% on the quarter.')
   await expect(restored.getByTestId('artifact-card')).toHaveCount(1, { timeout: 30_000 })
-  await restored.hover()
-  await restored.getByTestId('message-actions').click()
-  await window.getByRole('menuitem', { name: 'Save as creation' }).click()
+  // After the restart the transcript still scrolls to its end while the slides draw: a menu opened before that moved
+  // off the screen with its message (macOS runner, run 48791788024). The menu is opened again until its item clicks.
+  await expect(async () => {
+    if (await window.getByRole('menu').count()) await window.keyboard.press('Escape')
+    await restored.scrollIntoViewIfNeeded()
+    await restored.hover()
+    await restored.getByTestId('message-actions').click({ timeout: 3_000 })
+    await window.getByRole('menuitem', { name: 'Save as creation' }).click({ timeout: 3_000 })
+  }).toPass({ timeout: 45_000 })
   await expect(dialog(window)).toContainText('Saved before as “Market summary Q3”')
   await window.getByTestId('save-artifact-confirm').click()
   await expect.poll(async () => (await call<Saved[]>(window, 'listArtifacts', ws)).find(a => a.id === doc.id)?.currentVersion).toBe(2)

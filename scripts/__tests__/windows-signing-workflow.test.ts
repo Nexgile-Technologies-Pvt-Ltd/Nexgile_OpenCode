@@ -56,7 +56,10 @@ describe('windows-signing.yml (DSK-02)', () => {
     expect(steps[order[5]!]!.run).toContain('bun run test:e2e installed-package --retries=0')
     expect(steps[order[5]!]!.env).toMatchObject({ NEXGILE_E2E_APP_EXECUTABLE: '${{ steps.install.outputs.executable }}', NEXGILE_E2E_PACKAGE_TYPE: 'nsis' })
     expect(steps[order[6]!]!.if).toBe("${{ always() && env.NEXGILE_WIN_CERT_SHA1 != '' }}")
-    expect(code).not.toContain('--release')
+    // Test builds only: no build in this workflow uses the release settings
+    const builds = Object.values(workflow.jobs).flatMap((j: any) => (j.steps as Step[]).flatMap(st => String(st.run ?? '').split('\n')).filter(line => line.includes('scripts/build.ts')))
+    expect(builds.length).toBeGreaterThan(3)
+    for (const line of builds) expect(line).not.toContain('--release')
   })
 
   it('update: signs A and B with the test certificate, publishes them to a local release site and runs the rollout and refusal tests', () => {
@@ -72,6 +75,27 @@ describe('windows-signing.yml (DSK-02)', () => {
     expect(step(/^Build version A expecting another publisher/).run).toContain("NEXGILE_WIN_PUBLISHER_NAME='Not The Nexgile Code Publisher' bun run scripts/build.ts")
     expect(step(/^A refuses B/).env).toMatchObject({ NEXGILE_E2E_UPDATE_EXPECT: 'refused-publisher' })
     expect(step(/^Stop the release site/).if).toBe('${{ always() }}')
+  })
+
+  it("update: is DSK-16's launch rehearsal, with A and B reporting to a local capture endpoint and a rollout record", () => {
+    const update = workflow.jobs.update.steps as Step[]
+    const step = (n: RegExp) => update[index(n, update)]!
+    const dsn = 'http://rehearsal@127.0.0.1:9700/1'
+    expect(index(/^Start the capture endpoint/, update)).toBeLessThan(index(/^Build version B$/, update))
+    expect(step(/^Start the capture endpoint/).run).toContain("'scripts/release/release-health.ts', 'capture', '--port', '9700'")
+    expect(step(/^Build version B$/).env).toMatchObject({ NEXGILE_SENTRY_DSN: dsn })
+    expect(step(/^Build version A$/).env).toMatchObject({ NEXGILE_SENTRY_DSN: dsn })
+    // The refusal test's build has no capture endpoint to answer it
+    expect(step(/^Build version A expecting another publisher/).env?.NEXGILE_SENTRY_DSN).toBeUndefined()
+    expect(step(/^Staged rollout/).env).toMatchObject({
+      NEXGILE_E2E_ROLLOUT_RECORD: '${{ runner.temp }}/rehearsal/rollout-record.md',
+      NEXGILE_E2E_CAPTURE_ENVELOPES: '${{ runner.temp }}/rehearsal/envelopes.jsonl',
+    })
+    const record = index(/^The rehearsal's rollout record/, update)
+    expect(record).toBe(index(/^Staged rollout/, update) + 1)
+    expect(update[record]!.if).toBe('${{ !cancelled() }}')
+    expect(update[record]!.run).toContain('GITHUB_STEP_SUMMARY')
+    expect(step(/^Stop the release site/).run).toContain('taskkill //F //T //PID "$NEXGILE_CAPTURE_PID"')
   })
 
   it('runs by hand, weekly, and when the signing code on main changes', () => {

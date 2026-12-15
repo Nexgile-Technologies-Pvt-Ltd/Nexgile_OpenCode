@@ -4,7 +4,7 @@
  * and the watcher-driven service. HOME points at a temp folder.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -276,6 +276,31 @@ describe('runClaudeCodeSync', () => {
     expect(status.counts.skill).toBe(1);
     expect(status.counts.plugin).toBe(1);
     expect(status.lastSyncAt).toBeGreaterThan(0);
+  });
+
+  it('writes an edit back into the same folders, never deleting and making them again', async () => {
+    // On Windows a folder the service watches cannot be deleted and made again (EPERM) while the
+    // watcher holds it: a pass changes skill and plugin folders in place.
+    updateSyncSettings(workspaceRoot, { enabled: true, direction: 'both' });
+    write(claudeSkill('commit'), skillMd('Commit', 'Write commit messages'));
+    write(join(claudeDir, 'skills', 'commit', 'scripts', 'old.sh'), 'echo old\n');
+    const installPath = seedMarketplacePlugin();
+    expect((await runClaudeCodeSync({ workspaceRoot })).counts.imported).toBe(2);
+    const folders = [join(claudeDir, 'skills', 'commit'), join(claudeDir, 'skills', 'commit', 'scripts'), installPath, join(installPath, 'commands')];
+    const before = folders.map(dir => statSync(dir).ino);
+
+    write(nexSkill('commit'), skillMd('Commit', 'Write conventional commit messages'));
+    rmSync(join(workspaceRoot, 'skills', 'commit', 'scripts', 'old.sh'));
+    write(join(workspaceRoot, 'skills', 'commit', 'scripts', 'new.sh'), 'echo new\n');
+    write(join(workspaceRoot, 'plugins', 'release-helper', 'commands', 'notes.md'), '---\ndescription: Notes\n---\nDraft short notes for $1.\n');
+    const back = await runClaudeCodeSync({ workspaceRoot });
+    expect(back.errors).toEqual([]);
+    expect(back.counts.exported).toBe(2);
+    expect(readFileSync(claudeSkill('commit'), 'utf-8')).toContain('conventional');
+    expect(readdirSync(join(claudeDir, 'skills', 'commit', 'scripts'))).toEqual(['new.sh']);
+    expect(readFileSync(join(installPath, 'commands', 'notes.md'), 'utf-8')).toContain('short notes');
+    // Windows reports no inode number (0): only the contents are compared there
+    if (before.every(Boolean)) expect(folders.map(dir => statSync(dir).ino)).toEqual(before);
   });
 
   it('exports workspace skills and plugins in Claude Code\'s layout', async () => {

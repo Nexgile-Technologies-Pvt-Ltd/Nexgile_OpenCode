@@ -143,7 +143,7 @@ describe('security.yml: what each job runs', () => {
     expect(runOf('workflows')).toContain('bun scripts/security/check-workflows.ts')
     const iac = runOf('iac')
     expect(iac).toContain('trivy config --skip-check-update --severity HIGH,CRITICAL --exit-code 1')
-    expect(iac).toContain('--ignorefile infra/tofu/.trivyignore')
+    expect(iac).toContain('--ignorefile infra/tofu/.trivyignore.yaml ')
     expect(iac).toMatch(/ infra\/ \|\| status=\$\?/)
   })
 
@@ -182,13 +182,23 @@ describe('configuration files', () => {
     expect(exceptionProblems(JSON.parse(read('security/dependency-exceptions.json')), new Date())).toEqual([])
   })
 
-  it('every waiver in infra/tofu/.trivyignore has a reason line above it and an expiry', () => {
-    const lines = read('infra/tofu/.trivyignore').split('\n')
-    lines.forEach((line, index) => {
-      if (!line.trim() || line.startsWith('#')) return
-      expect(line, `line ${index + 1}`).toMatch(/^\S+ exp:\d{4}-\d{2}-\d{2}$/)
-      expect(lines[index - 1] ?? '', `line ${index}`).toMatch(/^# Reason: .+ Owner: .+/)
-    })
+  it('every waiver in infra/tofu/.trivyignore.yaml names its files, a reason with its owner, and an expiry', () => {
+    // Trivy reads the waivers as YAML only from a file named .yaml or .yml; a plain .trivyignore would cover every file.
+    expect(existsSync(join(ROOT, 'infra/tofu/.trivyignore'))).toBe(false)
+    const config = yaml.load(read('infra/tofu/.trivyignore.yaml')) as Record<string, unknown>
+    expect(Object.keys(config)).toEqual(['misconfigurations'])
+    const entries = config.misconfigurations as Array<Record<string, unknown>>
+    for (const [i, entry] of entries.entries()) {
+      const at = `entry ${i + 1} (${String(entry.id)})`
+      expect({ at, keys: Object.keys(entry).sort() }).toEqual({ at, keys: ['expired_at', 'id', 'paths', 'statement'] })
+      expect({ at, id: entry.id }).toEqual({ at, id: expect.stringMatching(/^[A-Z]+-\d{4}$/) })
+      const paths = entry.paths as string[]
+      expect({ at, paths: paths.length > 0 && paths.every(p => /^tofu\/modules\/[a-z0-9-]+\/[a-z0-9-]+\//.test(p)) }).toEqual({ at, paths: true })
+      expect({ at, statement: entry.statement }).toEqual({ at, statement: expect.stringMatching(/^Reason: .+\. Owner: \S+\. Exception row: \d+\.$/) })
+      // js-yaml reads an unquoted date as a Date.
+      const expires = entry.expired_at instanceof Date ? entry.expired_at.toISOString().slice(0, 10) : String(entry.expired_at)
+      expect({ at, expires }).toEqual({ at, expires: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+    }
   })
 
   it('every Semgrep rule has a test file with a positive and a negative case', () => {

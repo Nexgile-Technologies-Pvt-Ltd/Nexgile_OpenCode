@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useReducer, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getMenuIcon } from './menu-icons'
 import { motion, AnimatePresence } from 'motion/react'
@@ -208,44 +208,53 @@ interface SheetProps {
 
 function MobileMenuSheet({ state, pages, onPop, onClose, onActivateRow, t }: SheetProps) {
   const portalTarget = useMobileMenuPortalTarget(state.isOpen)
+  const layerRef = useRef<HTMLDivElement>(null)
+  // Once closed, the sheet is out of reach at once while it slides away: no taps, no focus, nothing for a screen
+  // reader. The page under it never waits for the exit animation, which on a phone now and then did not finish and
+  // left an invisible layer over the page that took every tap.
+  useLayoutEffect(() => {
+    if (layerRef.current) layerRef.current.inert = !state.isOpen
+  }, [state.isOpen, portalTarget])
   if (!portalTarget) return null
 
   // True while the sheet is open OR animating out — AnimatePresence handles the rest.
   const sheet = (
-    <AnimatePresence>
-      {state.isOpen && (
-        <motion.div
-          key="mobile-app-menu-sheet"
-          className="absolute inset-0 z-modal"
-          initial="closed"
-          animate="open"
-          exit="closed"
-        >
-          {/* Backdrop dim — only meaningful when the portal target has visible siblings,
-              but cheap and harmless otherwise. */}
+    <div ref={layerRef} className="contents" style={state.isOpen ? undefined : { pointerEvents: 'none' }} data-mobile-menu-layer="">
+      <AnimatePresence>
+        {state.isOpen && (
           <motion.div
-            className="absolute inset-0 bg-foreground/30"
-            variants={{ open: { opacity: 1 }, closed: { opacity: 0 } }}
-            transition={BACKDROP_FADE}
-            onClick={onClose}
-          />
-          <motion.div
-            className="absolute inset-0 bg-background overflow-hidden"
-            variants={{ open: { y: '0%' }, closed: { y: '100%' } }}
-            transition={SNAPPY_SPRING}
+            key="mobile-app-menu-sheet"
+            className="absolute inset-0 z-modal"
+            initial="closed"
+            animate="open"
+            exit="closed"
           >
-            <PageStack
-              pages={pages}
-              stack={state.stack}
-              onPop={onPop}
-              onClose={onClose}
-              onActivateRow={onActivateRow}
-              t={t}
+            {/* Backdrop dim — only meaningful when the portal target has visible siblings,
+                but cheap and harmless otherwise. */}
+            <motion.div
+              className="absolute inset-0 bg-foreground/30"
+              variants={{ open: { opacity: 1 }, closed: { opacity: 0 } }}
+              transition={BACKDROP_FADE}
+              onClick={onClose}
             />
+            <motion.div
+              className="absolute inset-0 bg-background overflow-hidden"
+              variants={{ open: { y: '0%' }, closed: { y: '100%' } }}
+              transition={SNAPPY_SPRING}
+            >
+              <PageStack
+                pages={pages}
+                stack={state.stack}
+                onPop={onPop}
+                onClose={onClose}
+                onActivateRow={onActivateRow}
+                t={t}
+              />
+            </motion.div>
           </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        )}
+      </AnimatePresence>
+    </div>
   )
 
   return createPortal(sheet, portalTarget)

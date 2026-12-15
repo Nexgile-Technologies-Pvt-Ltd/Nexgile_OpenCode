@@ -38,7 +38,8 @@ export type CheckLevel = 'ok' | 'warning' | 'error'
 export interface CheckLine {
   level: CheckLevel
   bucket: string
-  setting: 'exists' | 'versioning' | 'public_access_block' | 'anonymous_access' | 'encryption' | 'lifecycle' | 'cors'
+  /** `replication`: OPS-06's copy of `objects` in the backup region (replication-check.ts, `check --replication`). */
+  setting: 'exists' | 'versioning' | 'public_access_block' | 'anonymous_access' | 'encryption' | 'lifecycle' | 'cors' | 'replication'
   detail: string
 }
 

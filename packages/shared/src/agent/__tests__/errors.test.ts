@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test'
-import { parseError } from '../errors.ts'
+import { keyProxyRefusalReason, parseError } from '../errors.ts'
+import { mapSDKErrorToTypedError } from '../claude-agent/errors.ts'
+import type { ClaudeAgent } from '../claude-agent.ts'
 
 describe('parseError proxy interception handling', () => {
   it('maps interceptor proxy marker message to proxy_error', () => {
@@ -66,6 +68,55 @@ describe('parseError tool-support classification', () => {
     for (const message of cases) {
       const parsed = parseError(new Error(message))
       expect(parsed.code).toBe('model_no_tool_support')
+    }
+  })
+})
+
+describe('parseError: a credential the cloud\'s key proxy says the provider refused (RUN-23)', () => {
+  const REASON = 'Google refused the connection\'s service account key (invalid_grant: Invalid JWT Signature.). The key may have been deleted or its account disabled: paste a current key in the connection.'
+  const body = JSON.stringify({ type: 'error', error: { type: 'key_proxy', code: 'credential_refused', message: REASON } })
+
+  it('shows the proxy\'s reason as invalid credentials, with no retry (not a network error, not a token to refresh)', () => {
+    // As the Pi SDK passes it on (the body, after the status the proxy answers it with)
+    for (const text of [body, `403 ${body}`, `API Error: 403 ${body}`]) {
+      const parsed = parseError(new Error(text))
+      expect(parsed.code, text).toBe('invalid_credentials')
+      expect(parsed.message).toBe(REASON)
+      expect(parsed.canRetry).toBe(false)
+      expect(parsed.originalError).toBe(text)
+    }
+  })
+
+  it('reads the reason with escapes, and nothing from other key proxy answers or a lookalike', () => {
+    expect(keyProxyRefusalReason(JSON.stringify({ type: 'key_proxy', code: 'credential_refused', message: 'say "no" \\ then \u00e9' }))).toBe('say "no" \\ then \u00e9')
+    expect(keyProxyRefusalReason(JSON.stringify({ error: { type: 'key_proxy', code: 'wrong_process' } }))).toBeNull()
+    expect(keyProxyRefusalReason(JSON.stringify({ type: 'key_proxy', code: 'credential_refused', message: ' ' }))).toBeNull()
+    expect(keyProxyRefusalReason('credential_refused: connection reset')).toBeNull()
+    expect(parseError(new Error(JSON.stringify({ error: { type: 'key_proxy', code: 'wrong_process' } }))).code).not.toBe('invalid_credentials')
+  })
+})
+
+describe('the Claude backend: a credential the cloud\'s key proxy refused (RUN-23)', () => {
+  const REASON = 'Microsoft Entra ID refused the connection\'s service principal (invalid_client: AADSTS7000222: The provided client secret keys are expired.). Its client secret may have expired or been deleted: paste a current one in the connection.'
+  // What mapSDKErrorToTypedError reads of the agent: its key proxy grant, then the CLI's debug log and captured error
+  const agent = (grant: { refusal?: () => string | null } | null) => ({
+    keyGrant: grant ? { grant } : null,
+    parseApiErrorFromDebugLog: async () => null,
+    getCapturedApiErrorForSession: () => null,
+    lastTurnHadAttachments: false,
+  }) as unknown as ClaudeAgent
+
+  it('names the grant\'s reason as invalid credentials, with no retry, in place of the CLI\'s authentication failure', async () => {
+    const { error } = await mapSDKErrorToTypedError.call(agent({ refusal: () => REASON }), 'authentication_failed')
+    expect(error.code).toBe('invalid_credentials')
+    expect(error.message).toBe(REASON)
+    expect(error.canRetry).toBe(false)
+  })
+
+  it('maps the CLI\'s error as before with no refusal, no grant (the desktop) or a grant that cannot say', async () => {
+    for (const grant of [{ refusal: () => null }, null, {}]) {
+      const { error } = await mapSDKErrorToTypedError.call(agent(grant), 'authentication_failed')
+      expect(error.code).toBe('invalid_api_key')
     }
   })
 })

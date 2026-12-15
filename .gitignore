@@ -19,6 +19,8 @@ coverage
 
 # logs
 logs
+# OPS-04's log alert rules (LogQL) are code, not logs
+!infra/observability/alerts/logs/
 _.log
 report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 

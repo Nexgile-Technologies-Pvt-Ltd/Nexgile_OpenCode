@@ -5,7 +5,8 @@
  * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
  */
 
-import { parseError, type AgentError } from '../errors.ts'
+import { createAgentError, parseError, type AgentError } from '../errors.ts'
+import { KeyBrokerRefusal } from '../key-broker.ts'
 import { LLM_QUERY_TIMEOUT_MS, llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
 import type { PiAgent } from '../pi-agent.ts'
 
@@ -96,6 +97,11 @@ export async function queryLlm(this: PiAgent, request: LLMQueryRequest, options?
  * Parse a Pi error into a typed AgentError.
  */
 export function parsePiError(this: PiAgent, error: Error): AgentError {
+  // RUN-20/RUN-23: the cloud cannot use the connection's credential (the runner refused it, or the provider did when
+  // the session started): the reason says what to do, and no retry would change it
+  if (error instanceof KeyBrokerRefusal) {
+    return { ...createAgentError('invalid_credentials', error.message), message: error.message, canRetry: false };
+  }
   const errorMessage = error.message.toLowerCase();
 
   // Auth errors

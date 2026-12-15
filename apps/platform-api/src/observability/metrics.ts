@@ -91,10 +91,20 @@ abstract class LabeledMetric<T> implements Metric {
 
 export class Counter extends LabeledMetric<{ value: number }> {
   protected readonly kind = 'counter' as const
+  private collector: (() => number) | null = null
 
   inc(labels?: Labels, value = 1): void {
     if (!Number.isFinite(value) || value < 0) return
     this.entry(labels, () => ({ value: 0 })).value += value
+  }
+
+  /**
+   * Read a total that something else keeps (unlabelled counters only), when /metrics is scraped; the value only ever
+   * rises, so a reading below the last one (it cannot happen for the process's CPU time) is ignored.
+   */
+  collect(fn: () => number): this {
+    this.collector = fn
+    return this
   }
 
   get(labels?: Labels): number {
@@ -103,6 +113,11 @@ export class Counter extends LabeledMetric<{ value: number }> {
   }
 
   render(): string {
+    if (this.collector) {
+      const total = this.collector()
+      const state = this.entry(undefined, () => ({ value: 0 }))
+      if (Number.isFinite(total) && total >= state.value) state.value = total
+    }
     const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} counter`]
     for (const { values, state } of this.series.values()) {
       lines.push(`${this.name}${formatLabels(this.labelNames, values)} ${formatNumber(state.value)}`)
@@ -236,6 +251,8 @@ export interface HttpMetrics {
   authSignIns: Counter
   /** Active sessions, sampled every minute by the api role (PLT-03). */
   authSessionsActive: Gauge
+  /** OPS-04: the database server's own numbers, sampled every 30 s by the api role (database.ts `startDbServerSampler`). */
+  dbServer: DbServerMetrics
   /** Time the sign-in callback spends itself, without the provider's answers (PLT-03). */
   authCallbackDuration: Histogram
   /** Decisions of `authorize()`, by action and `allowed` (`true` or `false`) (PLT-04). */
@@ -260,6 +277,8 @@ export interface HttpMetrics {
   githubTokensIssued: Counter
   /** Workspaces in state `running`, by resource class, set by every reconciler pass (PLT-07). */
   runnersRunning: Gauge
+  /** OPS-04: workspaces in each lifecycle state but `deleted`, set by every reconciler pass (the runners dashboard). */
+  runnersByState: Gauge
   /** Seconds from a workspace's first runner instance to `running` (PLT-07). */
   runnerStartSeconds: Histogram
   /** Seconds from a wake (or crash restart) to `running` (PLT-07). */
@@ -290,6 +309,8 @@ export interface HttpMetrics {
   runnerGitHubWakes: Counter
   /** Seconds since the oldest last heartbeat of a running runner instance (PLT-15; set by `runner.idle_check`). */
   runnerHeartbeatAge: Gauge
+  /** OPS-11: when the runner CA (RUNNER_TLS_CA_FILE, signing with RUNNER_TLS_CA_KEY_FILE) expires; 0 while its files do not load (kubernetes provider only). */
+  runnerTlsCaExpiry: Gauge
   /** `specs_limit_reached_total{limit}` (SPC-01). */
   specsLimitReached: Counter
   /** `specs_activity_jobs_enqueued_total{subscriber}` (SPC-01): `onSpecsActivity` jobs enqueued by changes. */
@@ -431,6 +452,8 @@ export interface HttpMetrics {
   /** SPC-14: searches stopped at the 3 s statement timeout, by where they were asked. */
   specsSearchTimeouts: Counter
   residentMemory: Gauge
+  /** OPS-08: the process's user and system CPU seconds, read at each scrape. */
+  cpuSeconds: Counter
 }
 
 /** SAG-07: a code search is one or two runner calls; the runner answers within 30 s at most. */
@@ -468,6 +491,16 @@ export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5
 /** Buckets of runner start and wake times, in seconds. */
 export const RUNNER_START_BUCKETS = [1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180, 300] as const
 
+/** OPS-04: `HttpMetrics.dbServer`. */
+export interface DbServerMetrics {
+  connections: Gauge
+  maxConnections: Gauge
+  databaseSize: Gauge
+  storageLimit: Gauge
+  startTime: Gauge
+  inRecovery: Gauge
+}
+
 export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics {
   return {
     registry,
@@ -485,6 +518,14 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     idempotencyConflicts: registry.counter('idempotency_conflicts_total', 'Requests refused with 409 for an Idempotency-Key, by route id and reason.', ['route', 'reason']),
     authSignIns: registry.counter('auth_sign_in_total', 'Sign-ins by outcome: succeeded, or the /sign-in?error= code.', ['outcome']),
     authSessionsActive: registry.gauge('auth_sessions_active', 'Active sessions (not revoked, not expired), sampled every minute.'),
+    dbServer: {
+      connections: registry.gauge('db_server_connections', 'Client connections the database server holds now (every client, not only this instance).'),
+      maxConnections: registry.gauge('db_server_max_connections', "The database server's max_connections setting."),
+      databaseSize: registry.gauge('db_server_database_size_bytes', 'Size of the platform database on disk.'),
+      storageLimit: registry.gauge('db_server_storage_limit_bytes', 'Storage the database server has (DATABASE_STORAGE_LIMIT_BYTES; 0 when unset).'),
+      startTime: registry.gauge('db_server_start_time_seconds', 'When the database server process started (epoch seconds): a change is a restart or a failover.'),
+      inRecovery: registry.gauge('db_server_in_recovery', 'One while the server this instance reaches is a standby in recovery, else 0 (after a failover it must be 0).'),
+    },
     authCallbackDuration: registry.histogram(
       'auth_callback_duration_seconds',
       "Time the sign-in callback spends itself, without the identity provider's answers.",
@@ -502,6 +543,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     githubRateLimitRemaining: registry.gauge('github_rate_limit_remaining', "GitHub's x-ratelimit-remaining after the last call, by installation.", ['installation']),
     githubTokensIssued: registry.counter('github_tokens_issued_total', 'GitHub installation tokens handed out, by permission set and cache.', ['permission_set', 'cached']),
     runnersRunning: registry.gauge('runners_running', 'Workspaces whose runner is running, by resource class (set by every reconciler pass).', ['resource_class']),
+    runnersByState: registry.gauge('runners_by_state', 'Workspaces in each lifecycle state but deleted (set by every reconciler pass).', ['state']),
     runnerStartSeconds: registry.histogram('runner_start_seconds', "Seconds from a workspace's first runner instance to running.", [], RUNNER_START_BUCKETS),
     runnerWakeSeconds: registry.histogram('runner_wake_seconds', 'Seconds from a wake or crash restart to running.', [], RUNNER_START_BUCKETS),
     runnerFailures: registry.counter('runner_failures_total', 'Workspaces that ended failed, by reason.', ['reason']),
@@ -518,6 +560,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     runnerPlatformCalls: registry.counter('runner_platform_calls_total', 'Calls of a platform service to a runner, by service, channel and outcome (ok, timeout, workspace_unavailable, refused, disconnected, runner_error).', ['service', 'channel', 'outcome']),
     runnerGitHubWakes: registry.counter('runner_github_wakes_total', 'Stopped workspaces a watched GitHub event asked to run, by outcome (woken, limited: within 5 minutes of the last one, refused: the start was not allowed).', ['outcome']),
     runnerHeartbeatAge: registry.gauge('runner_heartbeat_age_seconds', 'Seconds since the oldest last heartbeat of a running runner instance (the largest age).'),
+    runnerTlsCaExpiry: registry.gauge('runner_tls_ca_expiry_timestamp_seconds', 'When the runner CA certificate platform-api signs runner certificates with expires, in seconds since the epoch; 0 while the CA files do not load (RUNNER_PROVIDER=kubernetes only).'),
     specsLimitReached: registry.counter('specs_limit_reached_total', 'Specs changes refused with 422 limit_reached, by limit (SPC-01).', ['limit']),
     specsActivityJobsEnqueued: registry.counter('specs_activity_jobs_enqueued_total', 'Specs activity subscriber jobs enqueued, by subscriber (SPC-01).', ['subscriber']),
     specsSuggestionsCreated: registry.counter('specs_suggestions_created_total', 'Suggestions created, by source (person, agent, automation, mcp, api; SPC-04).', ['source']),
@@ -625,6 +668,11 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     skillsLibraryBundleBytes: registry.histogram('skills_library_bundle_bytes', 'Bytes of each stored Skills Library bundle, its canonical tar (SAG-03).', [], SKILL_BUNDLE_BYTES_BUCKETS),
     skillsLibraryInternalRequests: registry.counter('skills_library_internal_requests_total', 'Answers of the Skills Library runner routes, by route (list or bundle) and HTTP status (SAG-03).', ['route', 'status']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
+    // OPS-08: the API's CPU in a load run (`api.cpu.max_ratio`), the same on every host (no container metrics needed)
+    cpuSeconds: registry.counter('process_cpu_seconds_total', 'User and system CPU time of the process in seconds.').collect(() => {
+      const { user, system } = process.cpuUsage()
+      return (user + system) / 1e6
+    }),
   }
 }
 

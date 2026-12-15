@@ -218,6 +218,9 @@ jobs:
           - image: cloud-runner
             dockerfile: infra/Dockerfile.runner
             tag: nexgile/cloud-runner:ci
+          - image: backup
+            dockerfile: infra/Dockerfile.backup
+            tag: nexgile/backup:ci
     env:
       IMAGE: ${{ matrix.tag }}
 
@@ -271,6 +274,7 @@ jobs:
           NEXGILE_IMAGE_REVISION: ${{ github.sha }}
           NEXGILE_IMAGE_API: nexgile/platform-api:ci
           NEXGILE_IMAGE_RUNNER: nexgile/cloud-runner:ci
+          NEXGILE_IMAGE_BACKUP: nexgile/backup:ci
         run: bun test ./infra/tests/
 
       - name: Smoke test (migrations task, healthy, /healthz)

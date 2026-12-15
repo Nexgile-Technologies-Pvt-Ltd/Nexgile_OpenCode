@@ -150,8 +150,12 @@ run "the_gateway_reaches_the_internet_but_no_denied_range" {
     error_message = "Out to the internet on 80 and 443 only (RUN-09)."
   }
   assert {
-    condition     = kubernetes_network_policy_v1.gateway.spec[0].ingress[0].from[0].pod_selector[0].match_labels["app.kubernetes.io/name"] == "nexgile-runner"
-    error_message = "Only runners reach the gateway."
+    condition     = length(kubernetes_network_policy_v1.gateway.spec[0].ingress) == 0 && contains(kubernetes_network_policy_v1.gateway.spec[0].policy_types, "Ingress")
+    error_message = "The module lets no pod into a gateway: NetworkPolicies add up, so a rule here would let every runner into every workspace's gateway. platform-api's binding adds one policy per workspace for its own runners."
+  }
+  assert {
+    condition     = contains(kubernetes_network_policy_v1.gateway.spec[0].policy_types, "Egress") && length(kubernetes_network_policy_v1.gateway.spec[0].egress) == 2
+    error_message = "The gateway's way out stays as it was: the internet on 80 and 443 outside the denied ranges, and DNS."
   }
 }
 
@@ -184,6 +188,143 @@ run "volumes_are_one_encrypted_ebs_volume_per_workspace" {
   }
 }
 
+run "platform_api_gets_the_runner_providers_verbs_and_no_more" {
+  command = plan
+
+  assert {
+    condition = toset(flatten([for r in kubernetes_role_v1.runner_provider.rule : [for g in r.api_groups : [for res in r.resources : [for v in r.verbs : "${g}/${res}:${v}"]]]])) == toset([
+      "/pods:get", "/pods:list", "/pods:create", "/pods:delete",
+      "/configmaps:get", "/configmaps:list", "/configmaps:create", "/configmaps:delete",
+      "/services:get", "/services:create", "/services:delete",
+      "networking.k8s.io/networkpolicies:get", "networking.k8s.io/networkpolicies:create", "networking.k8s.io/networkpolicies:update",
+      "/secrets:create", "/secrets:update", "/secrets:delete",
+      "/persistentvolumeclaims:get", "/persistentvolumeclaims:create", "/persistentvolumeclaims:delete",
+      "snapshot.storage.k8s.io/volumesnapshots:get", "snapshot.storage.k8s.io/volumesnapshots:list", "snapshot.storage.k8s.io/volumesnapshots:create", "snapshot.storage.k8s.io/volumesnapshots:delete",
+    ])
+    error_message = "The Role grants what kubernetes-host.ts calls and nothing else: no watch, patch, exec or logs, Secrets are never read back, claims are never listed, and no NetworkPolicy is listed or deleted (its claim's garbage collection deletes it)."
+  }
+  assert {
+    condition     = kubernetes_role_v1.runner_provider.metadata[0].namespace == "nexgile-runners" && kubernetes_role_binding_v1.runner_provider.metadata[0].namespace == "nexgile-runners"
+    error_message = "The Role and its binding hold in the runners' namespace only."
+  }
+  assert {
+    condition     = length(kubernetes_role_binding_v1.runner_provider.subject) == 1 && kubernetes_role_binding_v1.runner_provider.subject[0].kind == "ServiceAccount" && kubernetes_role_binding_v1.runner_provider.subject[0].name == "platform-api" && kubernetes_role_binding_v1.runner_provider.subject[0].namespace == "nexgile-platform-api"
+    error_message = "Only platform-api's service account (api-service's) gets the Role."
+  }
+  assert {
+    condition     = kubernetes_role_binding_v1.runner_provider.role_ref[0].kind == "Role" && kubernetes_role_binding_v1.runner_provider.role_ref[0].name == kubernetes_role_v1.runner_provider.metadata[0].name
+    error_message = "The binding names the Role, not a ClusterRole."
+  }
+}
+
+run "retained_disks_are_released_with_get_and_patch_only" {
+  command = plan
+
+  assert {
+    condition = toset(flatten([for r in kubernetes_cluster_role_v1.runner_volume_reclaim.rule : [for g in r.api_groups : [for res in r.resources : [for v in r.verbs : "${g}/${res}:${v}"]]]])) == toset([
+      "/persistentvolumes:get", "/persistentvolumes:patch",
+      "snapshot.storage.k8s.io/volumesnapshotcontents:get", "snapshot.storage.k8s.io/volumesnapshotcontents:patch",
+    ])
+    error_message = "Cluster-wide, the provider may only read and patch persistent volumes and snapshot contents (RUNNER_K8S_RECLAIM=retain)."
+  }
+  assert {
+    condition     = length(kubernetes_cluster_role_binding_v1.runner_volume_reclaim.subject) == 1 && kubernetes_cluster_role_binding_v1.runner_volume_reclaim.subject[0].name == "platform-api" && kubernetes_cluster_role_binding_v1.runner_volume_reclaim.subject[0].namespace == "nexgile-platform-api" && kubernetes_cluster_role_binding_v1.runner_volume_reclaim.role_ref[0].name == "nexgile-runner-volume-reclaim"
+    error_message = "Only platform-api's service account may release a retained disk."
+  }
+}
+
+run "an_admission_policy_narrows_what_rbac_cannot" {
+  command = plan
+
+  assert {
+    condition     = kubernetes_manifest.provider_policy.manifest.kind == "ValidatingAdmissionPolicy" && kubernetes_manifest.provider_policy.manifest.metadata.name == "nexgile-runner-provider" && kubernetes_manifest.provider_policy.manifest.spec.failurePolicy == "Fail"
+    error_message = "A ValidatingAdmissionPolicy that fails closed."
+  }
+  assert {
+    condition     = [for c in kubernetes_manifest.provider_policy.manifest.spec.matchConditions : c.expression] == ["request.userInfo.username == 'system:serviceaccount:nexgile-platform-api:platform-api'"]
+    error_message = "It judges platform-api's service account alone, the identity platform-access.tf's Role and ClusterRole are bound to."
+  }
+  assert {
+    condition = toset(flatten([for r in kubernetes_manifest.provider_policy.manifest.spec.matchConstraints.resourceRules : [for g in r.apiGroups : [for res in r.resources : [for op in r.operations : "${g}/${res}:${op}"]]]])) == toset([
+      "/persistentvolumes:CREATE", "/persistentvolumes:UPDATE", "/persistentvolumes:DELETE",
+      "snapshot.storage.k8s.io/volumesnapshotcontents:CREATE", "snapshot.storage.k8s.io/volumesnapshotcontents:UPDATE", "snapshot.storage.k8s.io/volumesnapshotcontents:DELETE",
+      "networking.k8s.io/networkpolicies:CREATE", "networking.k8s.io/networkpolicies:UPDATE", "networking.k8s.io/networkpolicies:DELETE",
+    ])
+    error_message = "It sees every write to the objects RBAC cannot narrow: persistent volumes, snapshot contents and NetworkPolicies (a patch arrives as an UPDATE)."
+  }
+  assert {
+    condition     = alltrue([for v in kubernetes_manifest.provider_policy.manifest.spec.validations : length(v.message) > 0 && v.reason == "Forbidden"])
+    error_message = "Every rule says why it refused, as a 403 Forbidden (the binding reports it as unauthorized, not as a changed object)."
+  }
+  assert {
+    condition     = anytrue([for v in kubernetes_manifest.provider_policy.manifest.spec.validations : strcontains(v.expression, "variables.before.spec[variables.ref].namespace == 'nexgile-runners'")])
+    error_message = "A volume or snapshot content is changed only when bound to a claim or snapshot in the runners' namespace."
+  }
+  assert {
+    condition     = anytrue([for v in kubernetes_manifest.provider_policy.manifest.spec.validations : strcontains(v.expression, "!(request.name in ['nexgile-runner', 'nexgile-egress-gateway'])")])
+    error_message = "The module's own two NetworkPolicies are never written or deleted by platform-api."
+  }
+  assert {
+    condition     = strcontains(one([for v in kubernetes_manifest.provider_policy.manifest.spec.variables : v.expression if v.name == "egressSpec"]), "'port': dyn(3128)")
+    error_message = "A workspace's NetworkPolicy opens the gateway port and nothing else."
+  }
+  assert {
+    condition     = kubernetes_manifest.provider_policy_binding.manifest.spec.policyName == "nexgile-runner-provider" && kubernetes_manifest.provider_policy_binding.manifest.spec.validationActions == ["Deny"] && !can(kubernetes_manifest.provider_policy_binding.manifest.spec.matchResources)
+    error_message = "The binding denies what the policy refuses, everywhere in the cluster (persistent volumes and snapshot contents are cluster-scoped)."
+  }
+}
+
+run "the_admission_policy_follows_the_namespace_and_the_gateway_port" {
+  command = plan
+  variables {
+    namespace = "nexgile-runners-blue"
+    egress    = { nat_egress_ips = ["192.0.2.10"], gateway_port = 8888 }
+  }
+
+  assert {
+    condition     = anytrue([for v in kubernetes_manifest.provider_policy.manifest.spec.validations : strcontains(v.expression, "variables.before.spec[variables.ref].namespace == 'nexgile-runners-blue'")]) && anytrue([for v in kubernetes_manifest.provider_policy.manifest.spec.validations : strcontains(v.expression, "request.namespace == 'nexgile-runners-blue'")])
+    error_message = "The policy names the module's namespace."
+  }
+  assert {
+    condition     = strcontains(one([for v in kubernetes_manifest.provider_policy.manifest.spec.variables : v.expression if v.name == "egressSpec"]), "'port': dyn(8888)")
+    error_message = "The policy names the module's gateway port."
+  }
+}
+
+run "platform_api_reads_its_runtime_class_and_no_other" {
+  command = plan
+
+  assert {
+    condition     = length(kubernetes_cluster_role_v1.runner_runtime_class.rule) == 1 && kubernetes_cluster_role_v1.runner_runtime_class.rule[0].api_groups == tolist(["node.k8s.io"]) && kubernetes_cluster_role_v1.runner_runtime_class.rule[0].resources == tolist(["runtimeclasses"]) && kubernetes_cluster_role_v1.runner_runtime_class.rule[0].verbs == tolist(["get"])
+    error_message = "platform-api may only read a RuntimeClass, never list or change one."
+  }
+  assert {
+    condition     = kubernetes_cluster_role_v1.runner_runtime_class.rule[0].resource_names == tolist(["isolated-sandbox"])
+    error_message = "Only the runner pods' own RuntimeClass (runtime.runtime_class)."
+  }
+  assert {
+    condition     = length(kubernetes_cluster_role_binding_v1.runner_runtime_class.subject) == 1 && kubernetes_cluster_role_binding_v1.runner_runtime_class.subject[0].name == "platform-api" && kubernetes_cluster_role_binding_v1.runner_runtime_class.subject[0].namespace == "nexgile-platform-api" && kubernetes_cluster_role_binding_v1.runner_runtime_class.role_ref[0].name == "nexgile-runner-runtime-class"
+    error_message = "Only platform-api's service account reads it."
+  }
+}
+
+run "each_runner_pod_gets_a_dns_name_from_the_headless_service" {
+  command = plan
+
+  assert {
+    condition     = kubernetes_service_v1.runners.metadata[0].name == "nexgile-runners" && kubernetes_service_v1.runners.metadata[0].namespace == "nexgile-runners" && kubernetes_service_v1.runners.spec[0].cluster_ip == "None"
+    error_message = "A headless Service named as RUNNER_K8S_SERVICE's default, in the runners' namespace."
+  }
+  assert {
+    condition     = length(kubernetes_service_v1.runners.spec[0].selector) == 1 && kubernetes_service_v1.runners.spec[0].selector["app.kubernetes.io/name"] == "nexgile-runner" && kubernetes_service_v1.runners.spec[0].publish_not_ready_addresses
+    error_message = "It selects the runner pods and names them as soon as they have an address."
+  }
+  assert {
+    condition     = toset([for p in kubernetes_service_v1.runners.spec[0].port : "${p.name}:${p.port}>${p.target_port}"]) == toset(["rpc:9100>rpc", "health:9101>health"])
+    error_message = "The runner's RPC and health ports, by the pod's port names."
+  }
+}
+
 run "a_sandboxed_runtime_is_refused_on_aws" {
   command = plan
   variables {
@@ -206,6 +347,60 @@ run "an_identity_that_is_not_a_security_group_is_refused" {
     ingress_identities = ["arn:aws:iam::111111111111:role/platform-api"]
   }
   expect_failures = [aws_security_group.runners]
+}
+
+run "without_user_namespaces_the_namespace_enforces_restricted_and_no_policy_is_made" {
+  command = plan
+
+  assert {
+    condition     = kubernetes_namespace_v1.runners.metadata[0].labels == tomap({ "pod-security.kubernetes.io/enforce" = "restricted", "app.kubernetes.io/part-of" = "nexgile-cloud" })
+    error_message = "With the cloud's microVM class (no pod user namespaces), the runners' namespace enforces restricted, and sets no other level."
+  }
+  assert {
+    condition     = length(kubernetes_manifest.pod_security_policy) == 0 && length(kubernetes_manifest.pod_security_policy_binding) == 0
+    error_message = "Without pod user namespaces there is no pod security admission policy."
+  }
+}
+
+# This cloud refuses a runtime with pod user namespaces (its precondition, in
+# the refusal runs). pod-security.tf's other path is planned here on its own:
+# the namespace and what it depends on.
+run "with_user_namespaces_the_namespace_enforces_baseline_and_a_policy_keeps_restricted" {
+  command = plan
+  variables {
+    runtime   = { isolation = "sandboxed-runtime", runtime_class = "nexgile-runner", user_namespaces = true }
+    namespace = "nexgile-runners-blue"
+  }
+  plan_options {
+    target = [kubernetes_namespace_v1.runners]
+  }
+
+  assert {
+    condition     = kubernetes_namespace_v1.runners.metadata[0].labels == tomap({ "pod-security.kubernetes.io/enforce" = "baseline", "pod-security.kubernetes.io/warn" = "restricted", "pod-security.kubernetes.io/audit" = "restricted", "app.kubernetes.io/part-of" = "nexgile-cloud" })
+    error_message = "With pod user namespaces the namespace enforces baseline, and warns and audits against restricted."
+  }
+  assert {
+    condition     = kubernetes_manifest.pod_security_policy[0].manifest.kind == "ValidatingAdmissionPolicy" && kubernetes_manifest.pod_security_policy[0].manifest.metadata.name == "nexgile-runner-pod-security" && kubernetes_manifest.pod_security_policy[0].manifest.spec.failurePolicy == "Fail"
+    error_message = "An admission policy that fails closed keeps the restricted rules."
+  }
+  assert {
+    condition     = kubernetes_manifest.pod_security_policy[0].manifest.spec.matchConstraints.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "nexgile-runners-blue"
+    error_message = "The policy judges the pods of the runners' namespace only."
+  }
+  assert {
+    condition = toset(flatten([for r in kubernetes_manifest.pod_security_policy[0].manifest.spec.matchConstraints.resourceRules : [for res in r.resources : [for op in r.operations : "${res}:${op}"]]])) == toset([
+      "pods:CREATE", "pods:UPDATE", "pods/ephemeralcontainers:CREATE", "pods/ephemeralcontainers:UPDATE",
+    ])
+    error_message = "It sees a pod's creation and an ephemeral container added to one."
+  }
+  assert {
+    condition     = length(kubernetes_manifest.pod_security_policy[0].manifest.spec.validations) == 7 && alltrue([for v in kubernetes_manifest.pod_security_policy[0].manifest.spec.validations : startswith(v.message, "violates PodSecurity \"restricted\": ") && v.reason == "Forbidden"])
+    error_message = "Each of the seven rules refuses as PodSecurity does (403, a message the binding reports as invalid)."
+  }
+  assert {
+    condition     = kubernetes_manifest.pod_security_policy_binding[0].manifest.spec.policyName == "nexgile-runner-pod-security" && kubernetes_manifest.pod_security_policy_binding[0].manifest.spec.validationActions == ["Deny"]
+    error_message = "The binding denies what the policy refuses."
+  }
 }
 
 run "outputs_after_apply" {

@@ -78,3 +78,12 @@ run "a_job_of_another_environment_cannot_get_this_role" {
   }
   expect_failures = [var.github_environment]
 }
+
+# OPS-06: the DR drill role exists on AWS only so far (#580 D).
+run "refuses_a_dr_drill_role" {
+  command = plan
+  variables {
+    dr_drill_permissions = [{ sid = "RunDrDrill", actions = ["run"], resources = ["nexgile-staging-dr-drill"] }]
+  }
+  expect_failures = [terraform_data.dr_drill]
+}

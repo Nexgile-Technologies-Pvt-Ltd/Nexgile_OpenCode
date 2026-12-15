@@ -201,6 +201,7 @@ export function apiSetupMethodToConnectionSetup(
         vertex: options.vertex,
         vertexCredentialsJson: options.vertexCredentialsJson,
         foundry: options.foundry,
+        foundryServicePrincipalJson: options.foundryServicePrincipalJson,
         credentialsPath: options.credentialsPath,
         providerOptions: options.providerOptions,
       }
@@ -208,7 +209,7 @@ export function apiSetupMethodToConnectionSetup(
 }
 
 /** PRV-01 catalog provider fields of a setup (provider-catalog.ts). */
-type CatalogSetupFields = Pick<ApiKeySubmitData, 'providerPreset' | 'vertex' | 'vertexCredentialsJson' | 'foundry' | 'credentialsPath' | 'providerOptions'>
+type CatalogSetupFields = Pick<ApiKeySubmitData, 'providerPreset' | 'vertex' | 'vertexCredentialsJson' | 'foundry' | 'foundryServicePrincipalJson' | 'credentialsPath' | 'providerOptions'>
 
 function catalogSetupFields(data: ApiKeySubmitData): CatalogSetupFields {
   return {
@@ -216,6 +217,7 @@ function catalogSetupFields(data: ApiKeySubmitData): CatalogSetupFields {
     vertex: data.vertex,
     vertexCredentialsJson: data.vertexCredentialsJson,
     foundry: data.foundry,
+    foundryServicePrincipalJson: data.foundryServicePrincipalJson,
     credentialsPath: data.credentialsPath,
     providerOptions: data.providerOptions,
   }
@@ -318,6 +320,7 @@ export function useOnboarding({
         vertex: options?.vertex,
         vertexCredentialsJson: options?.vertexCredentialsJson,
         foundry: options?.foundry,
+        foundryServicePrincipalJson: options?.foundryServicePrincipalJson,
         credentialsPath: options?.credentialsPath,
         providerOptions: options?.providerOptions,
       }, connectionSlugOverride ?? editingSlug, existingSlugs)

@@ -269,6 +269,12 @@ win:
     - nsis
   # Use predictable naming: Nexgile-Code-x64.exe, Nexgile-Code-arm64.exe
   artifactName: "Nexgile-Code-${arch}.${ext}"
+  # Every method that runs signtool or the Key Vault sign hook signs with SHA-256 only: electron-builder's extra
+  # SHA-1 signature passes signtool no /fd, which the Windows SDK's signtool (Arm Windows) refuses, and no supported
+  # Windows needs it. A list, so it lives here: on the command line it would be a string, which the schema refuses.
+  signtoolOptions:
+    signingHashAlgorithms:
+      - sha256
   files:
     # Repeats a root pattern on purpose (see the linux section)
     - dist/**/*

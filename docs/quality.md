@@ -359,19 +359,29 @@ custom themes are checked by hand before each release (the checklist in
 The Web end-to-end workflow runs both before its browser tests, so a pull
 request over a budget fails with the table.
 
-| Budget | Value | Measured (Dec 2026) |
+| Budget | Value | Measured (13 Dec 2026) |
 |---|---|---|
-| Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~183 KB |
-| Locale chunk (FND-08's English strings), gzip, on its own line | 230 KB | ~200 KB |
-| Shell initial CSS | 300 KB | ~101 KB |
-| Workspace page: the shell plus the lazy `@/App` group, gzip | 2,800 KB | ~2,074 KB |
+| Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~209 KB |
+| Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~82 KB |
+| Shell initial CSS | 300 KB | ~110 KB |
+| Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,040 KB |
 
-The locale chunk's budget was proposed at 160 KB and raised to 230 KB in
-WEB-12: the chunk is the whole of `packages/shared/src/i18n/locales/en.json`
-(about 11,800 strings, the desktop's and the web's in one file), which already
-came to 197 to 200 KB gzip. Splitting it by surface is a change to FND-08's loading,
-not to the web shell; until then the budget keeps about 15% room above the
-measured size, so a large addition still fails.
+`packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
+app's and the web's strings, about 13,400 of them and 225 KB gzip. The web
+build splits it in two (WEB-12, `apps/web/build/locale-split.ts`):
+
+- `locale-en-<hash>.js`, loaded at start: every key that a module of the
+  shell names. The shell is what the entry reaches, by static or lazy imports,
+  before the shared app's mount modules. A key counts as named when a string
+  in the code equals it, or starts it in a template or a concatenation; then
+  every key under that prefix goes in.
+- `locale-en-app-<hash>.js`, the rest. The workspace page loads it before it
+  mounts the shared app (`apps/web/src/app-strings.ts`).
+
+A key the shell asks for and does not have loads the app's strings too, shows
+once they arrive, and is logged as an error, which fails the end-to-end
+tests' console guard. The development server does not split: it serves all
+of `en.json`. The desktop renderer is unchanged.
 
 ### Runtime budgets (`apps/web/e2e/performance.e2e.ts`, Chromium)
 

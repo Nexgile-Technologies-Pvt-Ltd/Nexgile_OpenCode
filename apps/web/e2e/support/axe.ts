@@ -57,6 +57,16 @@ export async function scanAccessibility(page: Page, options: ScanOptions = {}): 
   // A toast or dialog still fading in would be read at half its contrast
   await animationsDone(page)
   await injectAxe(page)
+  const violations = await runAxe(page, options)
+  // A fade that starts while axe reads the page (a notification's toast arriving or leaving, a control enabled when
+  // its data comes) is read halfway too: a contrast finding is read again once the page has settled, and one that
+  // stays is reported
+  if (!violations.some(v => v.id === 'color-contrast')) return violations
+  await animationsDone(page)
+  return runAxe(page, options)
+}
+
+function runAxe(page: Page, options: ScanOptions): Promise<AxeViolation[]> {
   return page.evaluate(async ({ tags, include, exclude, allow }) => {
     const axe = (window as unknown as { axe: { run(context: unknown, options: unknown): Promise<{ violations: any[] }> } }).axe
     const context = include || exclude.length ? { ...(include ? { include: [include] } : {}), ...(exclude.length ? { exclude: exclude.map(s => [s]) } : {}) } : document

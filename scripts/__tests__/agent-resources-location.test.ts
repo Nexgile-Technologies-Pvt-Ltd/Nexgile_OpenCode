@@ -210,6 +210,8 @@ describe('the repository', () => {
     expect(left.filter(name => MOVED_RESOURCE_ENTRIES.some(entry => entry.toLowerCase() === name.toLowerCase()))).toEqual([])
   })
 
+  // git ls-files and git grep over the whole repository: past 5 s once on the shared macOS runner (main's Tests run
+  // 48791720588)
   it.skipIf(!inGit)('finds no problem in the tracked files and git grep', () => {
     const listing = (folder: string) => git(['ls-files', '-z', '--', folder])!.out.split('\0').filter(Boolean)
     const packageListing = listing(NEW_RESOURCES_PREFIX)
@@ -221,5 +223,5 @@ describe('the repository', () => {
     const grepHits = grep.out.split('\n').filter(Boolean)
     const problems = findResourceLocationProblems({ packageListing, electronListing, grepHits })
     expect(problems.map(problem => problem.message)).toEqual([])
-  })
+  }, 30_000)
 })

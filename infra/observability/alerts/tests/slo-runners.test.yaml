@@ -1,0 +1,116 @@
+# promtool unit tests of ../slo-runners.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present. Series are per minute.
+rule_files:
+  - ../slo-runners.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Healthy: wakes in 10 s, creates in 60 s, ten starts a minute and one quota stop a minute (a plan limit, not a
+  # failure). The runner's own runner_start_seconds (a slow process start) is another job and does not count. Nothing
+  # fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_wake_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="10"}'
+        values: '0+10x120'
+      - series: 'gateway_wake_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="+Inf"}'
+        values: '0+10x120'
+      - series: 'runner_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="60"}'
+        values: '0+5x120'
+      - series: 'runner_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="+Inf"}'
+        values: '0+5x120'
+      - series: 'runner_start_seconds_count{job="nexgile-platform-api",instance="api-1"}'
+        values: '0+5x120'
+      - series: 'runner_start_seconds_bucket{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1",le="+Inf"}'
+        values: '0+5x120'
+      - series: 'runner_wake_seconds_count{job="nexgile-platform-api",instance="api-1"}'
+        values: '0+5x120'
+      - series: 'runner_failures_total{job="nexgile-platform-api",instance="api-1",reason="quota"}'
+        values: '0+1x120'
+      - series: 'runner_failures_total{job="nexgile-platform-api",instance="api-1",reason="start_timeout"}'
+        values: '0x120'
+    alert_rule_test:
+      - { eval_time: 100m, alertname: RunnerWakeP95, exp_alerts: [] }
+      - { eval_time: 100m, alertname: RunnerWakeP50, exp_alerts: [] }
+      - { eval_time: 100m, alertname: RunnerCreateP95, exp_alerts: [] }
+      - { eval_time: 100m, alertname: RunnerStartFailures, exp_alerts: [] }
+      - { eval_time: 100m, alertname: RunnerCrashLoop, exp_alerts: [] }
+
+  # Wakes: 2 of every 10 within 10 s, the rest 10 to 60 s: p50 about 29 s (target 20 s), p95 about 57 s (target 45 s).
+  # Creates: half within 60 s, half 60 to 120 s: p95 about 114 s (target 90 s). Each fires after its 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_wake_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="10"}'
+        values: '0+2x90'
+      - series: 'gateway_wake_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="60"}'
+        values: '0+10x90'
+      - series: 'gateway_wake_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="+Inf"}'
+        values: '0+10x90'
+      - series: 'runner_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="60"}'
+        values: '0+5x90'
+      - series: 'runner_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="120"}'
+        values: '0+10x90'
+      - series: 'runner_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",le="+Inf"}'
+        values: '0+10x90'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: RunnerWakeP95, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: RunnerWakeP95
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: runner-wake, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Runner wake time'
+              summary: 'The p95 time to wake a stopped workspace has been over 45 s for 15 minutes.'
+              description: 'p95 is 56.88s (target 45 s).'
+              runbook_url: 'docs/runbooks/runner-start.md'
+      - eval_time: 30m
+        alertname: RunnerWakeP50
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, slo: runner-wake, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Runner wake time'
+              summary: 'The median time to wake a stopped workspace has been over 20 s for 15 minutes.'
+              description: 'p50 is 28.75s (target 20 s).'
+              runbook_url: 'docs/runbooks/runner-start.md'
+      - eval_time: 30m
+        alertname: RunnerCreateP95
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: runner-create, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Runner create time'
+              summary: 'The p95 time from creating a workspace to its runner running has been over 90 s for 15 minutes.'
+              description: 'p95 is 1m 54s (target 90 s, the clone left out).'
+              runbook_url: 'docs/runbooks/runner-start.md'
+
+  # One start_timeout a minute among 5 creates and 4 wakes that reached running: 10% failed, the page after a minute.
+  # A crash_loop at minute 10 is PLT-07's ticket and not a start failure.
+  - interval: 1m
+    input_series:
+      - series: 'runner_failures_total{job="nexgile-platform-api",instance="api-1",reason="start_timeout"}'
+        values: '0+1x30'
+      - series: 'runner_failures_total{job="nexgile-platform-api",instance="api-1",reason="crash_loop"}'
+        values: '0x9 1x20'
+      - series: 'runner_start_seconds_count{job="nexgile-platform-api",instance="api-1"}'
+        values: '0+5x30'
+      - series: 'runner_wake_seconds_count{job="nexgile-platform-api",instance="api-1"}'
+        values: '0+4x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: RunnerStartFailures
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Runner start failures'
+              summary: 'More than 5% of workspace creates and wakes failed in the last 10 minutes.'
+              description: '10% of starts ended failed (start_timeout or provider_error).'
+              runbook_url: 'docs/runbooks/runner-start.md'
+      - { eval_time: 8m, alertname: RunnerCrashLoop, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: RunnerCrashLoop
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PLT-07, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Runner crash loop'
+              summary: 'A workspace''s runner crashed repeatedly and the workspace ended failed (crash_loop).'
+              description: 'Workspaces that entered crash_loop in the last 15 minutes: 1.'
+              runbook_url: 'docs/runbooks/runner-start.md#runner-crash-loop'

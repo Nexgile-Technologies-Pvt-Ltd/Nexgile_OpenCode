@@ -32,16 +32,18 @@ const MODULES_DIR = join(TOFU_DIR, 'modules')
 const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'network': { inputs: ['env', 'cidr', 'zones'], outputs: ['network_id', 'private_subnet_ids', 'public_subnet_ids', 'runner_subnet_ids', 'runner_subnet_cidrs', 'nat_egress_ips'] },
   'postgres': {
-    inputs: ['env', 'engine_version', 'instance_size', 'storage_gb', 'ha', 'pitr_enabled', 'kms_key_id', 'subnet_ids', 'allowed_from'],
+    // OPS-06: point-in-time recovery and snapshots kept, and the copies in the backup region
+    inputs: ['env', 'engine_version', 'instance_size', 'storage_gb', 'ha', 'pitr_enabled', 'kms_key_id', 'subnet_ids', 'allowed_from', 'pitr_retention_days', 'snapshot_retention_days', 'backup_region'],
     outputs: ['endpoint', 'port', 'admin_secret_ref', 'ca_bundle'],
   },
-  'object-storage': { inputs: ['buckets'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity'] },
-  'kms': { inputs: ['purposes'], outputs: ['key_ids'] },
+  // OPS-06: objects copied to the backup region (replica: where the copy is, when the cloud keeps it in another bucket)
+  'object-storage': { inputs: ['buckets', 'replica_region'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity', 'replica'] },
+  'kms': { inputs: ['purposes', 'replica_region'], outputs: ['key_ids', 'replica_key_ids'] },
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
   'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'email'], outputs: ['certificate_ids'] },
   // api_load_balancer and api_edge: on AWS the CDN reaches the API's internal load balancer and enforces OPS-13's edge
   'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name', 'dns_records'] },
-  'secrets': { inputs: ['names'], outputs: ['secret_refs'] },
+  'secrets': { inputs: ['names', 'replica'], outputs: ['secret_refs'] },
   'api-service': {
     inputs: [
       'image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port',
@@ -51,7 +53,9 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   // OPS-10 adds the launch-status role of the weekly Launch check workflow
-  'ci-access': { inputs: ['repository', 'github_environment'], outputs: ['deploy_role_id', 'launch_status_role_id'] },
+  // OPS-06 adds the role of the staging DR drill workflow, which may only start the drill's job
+  // OPS-03 adds the read-only role of the nightly drift workflow
+  'ci-access': { inputs: ['repository', 'github_environment', 'dr_drill_permissions'], outputs: ['deploy_role_id', 'launch_status_role_id', 'dr_drill_role_id', 'dr_drill_oidc_subject', 'drift_role_id', 'drift_oidc_subject'] },
   // D2: the environment's managed Kubernetes cluster, shared by api-service and runner-hosts.
   'cluster': { inputs: ['kubernetes_version', 'subnet_ids', 'kms_key_id', 'admin_identities', 'deployer_identities', 'api_allowed_cidrs'], outputs: ['cluster_id', 'api_endpoint', 'ca_certificate', 'namespaces'] },
   // OPS-11 step 3: the runner hosts, on the cluster's node pool of their own.
@@ -62,8 +66,19 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   // OPS-02 step 8: the operator and read-only support roles, the one-off tasks each group may start (api-service's
   // task_commands) and the alert when someone takes the break-glass role.
   'access': {
-    inputs: ['cluster_id', 'operator_principals', 'support_principals', 'launch_status_role_id', 'break_glass_role_name', 'alert_recipients', 'data_key_id', 'database_id', 'restore_buckets'],
+    // OPS-03: ci-access's drift role, which reads the cluster's kept objects for the nightly drift plan
+    inputs: ['cluster_id', 'operator_principals', 'support_principals', 'launch_status_role_id', 'drift_role_id', 'break_glass_role_name', 'alert_recipients', 'data_key_id', 'database_id', 'restore_buckets'],
     outputs: ['operator_role_id', 'support_role_id', 'kubernetes_groups', 'task_commands', 'break_glass_alert_id'],
+  },
+  // OPS-06 step 3: a container run to completion on a schedule or by hand (the daily dump, the DR drill, its cleanup).
+  'scheduled-job': {
+    inputs: ['name', 'image', 'command', 'schedule', 'cpu', 'memory_mb', 'scratch_gb', 'timeout_minutes', 'env_vars', 'secret_refs', 'subnet_ids', 'permissions'],
+    outputs: ['job_id', 'job_cluster_id', 'identity', 'secret_reader', 'network_identity', 'starter_permissions', 'log_id'],
+  },
+  // OPS-04 step 2: the environment's collector, beyond what the deploy applies (infra/observability/apply.ts collector).
+  'otel-collector': {
+    inputs: ['cluster_id', 'secret_refs'],
+    outputs: ['namespace', 'service_account', 'identity', 'otlp_host', 'otlp_port', 'otlp_endpoint'],
   },
 }
 
@@ -160,12 +175,79 @@ describe('infra/tofu module contracts (static)', () => {
     }
   })
 
+  it("every runner-hosts provider keeps platform-api's access, the namespace's pod security and their admission policies byte for byte (OPS-11 M2)", () => {
+    const dir = join(MODULES_DIR, 'runner-hosts')
+    const providers = readdirSync(dir).filter(n => n !== 'tests' && n !== '.terraform' && statSync(join(dir, n)).isDirectory())
+    for (const cloud of CLOUDS) expect(providers).toContain(cloud)
+    for (const name of ['platform-access.tf', 'runner-provider-policy.yaml.tftpl', 'pod-security.tf', 'runner-pod-security.yaml.tftpl']) {
+      for (const provider of providers) {
+        expect({ provider, file: name, same: read(join(dir, provider, name)) === read(join(dir, 'aws', name)) }).toEqual({ provider, file: name, same: true })
+      }
+    }
+  })
+
   it('access hands api-service the task groups it binds to roles, and the same commands as infra/deploy/task.ts', () => {
     const contract = read(join(MODULES_DIR, 'access', 'contract.tf'))
     expect(contract).toContain(`admin_command         = ${JSON.stringify(TASKS.admin.command).replaceAll(',', ', ')}`)
     expect(contract).toContain(`launch_status_command = ${JSON.stringify(TASKS['launch-status'].command).replaceAll(',', ', ')}`)
     expect(TASKS.admin.args).toBe(true)
     expect(TASKS['launch-status'].args).toBe(false)
+  })
+
+  it("the drift group reads exactly the Kubernetes kinds the AWS modules keep, and never a Secret (OPS-03)", () => {
+    // What each kubernetes_* resource type keeps, as <api group>/<resource>; kubernetes_manifest names its own.
+    const TYPES: Record<string, string> = {
+      kubernetes_namespace_v1: '/namespaces',
+      kubernetes_service_account_v1: '/serviceaccounts',
+      kubernetes_service_v1: '/services',
+      kubernetes_config_map_v1: '/configmaps',
+      kubernetes_secret_v1: '/secrets',
+      kubernetes_deployment_v1: 'apps/deployments',
+      kubernetes_daemon_set_v1: 'apps/daemonsets',
+      kubernetes_stateful_set_v1: 'apps/statefulsets',
+      kubernetes_horizontal_pod_autoscaler_v2: 'autoscaling/horizontalpodautoscalers',
+      kubernetes_pod_disruption_budget_v1: 'policy/poddisruptionbudgets',
+      kubernetes_network_policy_v1: 'networking.k8s.io/networkpolicies',
+      kubernetes_ingress_v1: 'networking.k8s.io/ingresses',
+      kubernetes_ingress_class_v1: 'networking.k8s.io/ingressclasses',
+      kubernetes_role_v1: 'rbac.authorization.k8s.io/roles',
+      kubernetes_role_binding_v1: 'rbac.authorization.k8s.io/rolebindings',
+      kubernetes_cluster_role_v1: 'rbac.authorization.k8s.io/clusterroles',
+      kubernetes_cluster_role_binding_v1: 'rbac.authorization.k8s.io/clusterrolebindings',
+      kubernetes_storage_class_v1: 'storage.k8s.io/storageclasses',
+    }
+    const plural = (kind: string) => {
+      const lower = kind.toLowerCase()
+      return lower.endsWith('y') ? `${lower.slice(0, -1)}ies` : lower.endsWith('s') ? `${lower}es` : `${lower}s`
+    }
+    const kept = new Set<string>()
+    const unknown: string[] = []
+    for (const m of moduleNames) {
+      const dir = join(MODULES_DIR, m, 'aws')
+      if (!existsSync(dir)) continue
+      for (const file of readdirSync(dir).filter((f) => f.endsWith('.tf') || f.endsWith('.yaml.tftpl'))) {
+        const text = read(join(dir, file))
+        for (const [, type] of text.matchAll(/^resource "(kubernetes_[a-z0-9_]+)"/gm)) {
+          if (type === 'kubernetes_manifest') continue
+          if (TYPES[type!]) kept.add(TYPES[type!]!)
+          else unknown.push(`${m}/aws/${file}: ${type}`)
+        }
+        // A manifest's apiVersion and kind, in HCL (apiVersion = "…") or in a YAML template (apiVersion: …).
+        for (const [, apiVersion, kind] of text.matchAll(/^\s*apiVersion\s*[=:]\s*"?([a-z0-9.\/-]+)"?\s*\n\s*kind\s*[=:]\s*"?([A-Za-z]+)"?/gm)) {
+          const group = apiVersion!.includes('/') ? apiVersion!.split('/')[0]! : ''
+          kept.add(`${group}/${plural(kind!)}`)
+        }
+      }
+    }
+    expect(unknown).toEqual([])
+    const access = read(join(MODULES_DIR, 'access', 'aws', 'main.tf'))
+    const reads = new Set<string>()
+    for (const [, group, resources] of access.matchAll(/\{ group = "([^"]*)", resources = \[([^\]]*)\] \}/g)) {
+      for (const [, r] of resources!.matchAll(/"([^"]+)"/g)) reads.add(`${group}/${r}`)
+    }
+    expect(reads.has('/secrets')).toBe(false)
+    expect(kept.has('/secrets')).toBe(false)
+    expect([...reads].sort()).toEqual([...kept].sort())
   })
 
   it('pins one OpenTofu version of 1.8 or later, used by every module', () => {
@@ -344,11 +426,11 @@ function exceptionRows(): Map<number, { finding: string; severity: string; owner
   return rows
 }
 
-/** Every `trivy:ignore` comment under infra/ (the waiver file itself aside), with the comment lines above it. */
+/** Every `trivy:ignore` comment under infra/ (the waiver file's own example aside), with the comment lines above it. */
 function inlineWaivers(): { file: string; line: number; text: string; reason: string }[] {
   const infra = join(ROOT, 'infra')
   return walk(infra)
-    .filter(path => !path.endsWith('.trivyignore'))
+    .filter(path => !path.endsWith('/infra/tofu/.trivyignore.yaml'))
     .flatMap(path => {
       const lines = read(path).split('\n')
       return lines.flatMap((text, i) => {
@@ -360,20 +442,32 @@ function inlineWaivers(): { file: string; line: number; text: string; reason: st
     })
 }
 
+/** The waivers of infra/tofu/.trivyignore.yaml (the iac job's --ignorefile): check, files, reason and expiry. */
+function trivyignoreWaivers(): { id: string; paths: string[]; statement: string; expires: string }[] {
+  const config = Bun.YAML.parse(read(join(ROOT, 'infra', 'tofu', '.trivyignore.yaml'))) as { misconfigurations?: Array<Record<string, unknown>> }
+  return (config.misconfigurations ?? []).map(e => ({
+    id: String(e.id),
+    paths: (e.paths as string[]) ?? [],
+    statement: String(e.statement ?? ''),
+    expires: e.expired_at instanceof Date ? e.expired_at.toISOString().slice(0, 10) : String(e.expired_at),
+  }))
+}
+
 describe('trivy waivers under infra/ (OPS-05 step 2 scan, exceptions in docs/security/vulnerability-management.md)', () => {
   const rows = exceptionRows()
   const waivers = inlineWaivers()
+  const fileWaivers = trivyignoreWaivers()
 
-  it('writes each inline waiver as #trivy:ignore:<check>:exp:<date>, under a reason line naming its owner and exceptions row', () => {
+  it('writes each inline waiver as #trivy:ignore:<check>[<attribute>=<value>]:exp:<date> (the attribute optional), under a reason line naming its owner and exceptions row', () => {
     for (const w of waivers) {
-      expect({ at: `${w.file}:${w.line}`, text: w.text }).toEqual({ at: `${w.file}:${w.line}`, text: expect.stringMatching(/^#trivy:ignore:[A-Z]+-\d{4}:exp:\d{4}-\d{2}-\d{2}$/) })
+      expect({ at: `${w.file}:${w.line}`, text: w.text }).toEqual({ at: `${w.file}:${w.line}`, text: expect.stringMatching(/^#trivy:ignore:[A-Z]+-\d{4}(\[[a-z_]+=[^\]]+\])?:exp:\d{4}-\d{2}-\d{2}$/) })
       expect({ at: `${w.file}:${w.line}`, reason: w.reason }).toEqual({ at: `${w.file}:${w.line}`, reason: expect.stringMatching(/Reason: .+\. Owner: \S+\. Exception row: \d+\./) })
     }
   })
 
   it('names, in that row, the check and the expiry of each inline waiver, with an owner and an approval', () => {
     for (const w of waivers) {
-      const [, check, expires] = w.text.match(/^#trivy:ignore:([A-Z]+-\d{4}):exp:(\d{4}-\d{2}-\d{2})$/) ?? []
+      const [, check, , expires] = w.text.match(/^#trivy:ignore:([A-Z]+-\d{4})(\[[a-z_]+=[^\]]+\])?:exp:(\d{4}-\d{2}-\d{2})$/) ?? []
       const number = Number(w.reason.match(/Exception row: (\d+)\./)?.[1])
       const row = rows.get(number)
       expect({ at: `${w.file}:${w.line}`, row: number, exists: row !== undefined }).toEqual({ at: `${w.file}:${w.line}`, row: number, exists: true })
@@ -383,8 +477,25 @@ describe('trivy waivers under infra/ (OPS-05 step 2 scan, exceptions in docs/sec
     }
   })
 
+  it('names, in its row, the check, the expiry and the folder of each waiver in infra/tofu/.trivyignore.yaml, whose files exist', () => {
+    for (const w of fileWaivers) {
+      const number = Number(w.statement.match(/Exception row: (\d+)\./)?.[1])
+      const row = rows.get(number)
+      expect({ id: w.id, row: number, exists: row !== undefined }).toEqual({ id: w.id, row: number, exists: true })
+      if (!row) continue
+      expect({ id: w.id, check: row.finding.includes(w.id), expires: row.expires }).toEqual({ id: w.id, check: true, expires: w.expires })
+      expect({ row: number, owner: row.owner.length > 0, approved: /Aryan/.test(row.approvedBy) || !/^(Critical|High)$/i.test(row.severity) }).toEqual({ row: number, owner: true, approved: true })
+      for (const path of w.paths) {
+        // A folder's files (<folder>/**), each folder named in its row and holding at least one file.
+        const folder = path.replace(/\/\*\*$/, '')
+        expect({ id: w.id, path, folderOnly: path.endsWith('/**') && !folder.includes('*'), named: row.finding.includes(folder.replace(/^tofu\/modules\//, '')) }).toEqual({ id: w.id, path, folderOnly: true, named: true })
+        expect({ id: w.id, path, files: existsSync(join(ROOT, 'infra', folder)) && walk(join(ROOT, 'infra', folder)).length > 0 }).toEqual({ id: w.id, path, files: true })
+      }
+    }
+  })
+
   it('reads the exceptions table, so a waiver with no row cannot pass by an empty table', () => {
-    if (waivers.length > 0) expect(rows.size).toBeGreaterThan(0)
+    if (waivers.length > 0 || fileWaivers.length > 0) expect(rows.size).toBeGreaterThan(0)
     for (const [number, row] of rows) expect({ row: number, expires: row.expires }).toEqual({ row: number, expires: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
   })
 })

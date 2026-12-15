@@ -211,6 +211,53 @@ function evaluate(expression: string, context: Record<string, unknown>): unknown
   return or()
 }
 
+describe('the per-user install folder in the NSIS installer (DSK-02, #595)', () => {
+  // electron-builder up to 26.11 read 1024 characters from the UserProgramFiles path SHGetKnownFolderPath returns (about
+  // 40), past the end of its heap block: on Windows 11 24H2 and later a fresh per-user install crashed in System.dll
+  // (0xC0000005) in about 2 s, in 5 of 8 installs on windows-11-arm (#595). 26.12.0 copies it with lstrcpynW
+  // (electron-builder#9769); patches/app-builder-lib@<version>.patch brings that fix to the version installed here.
+  const template = () => readFileSync(join(ROOT, 'node_modules', 'app-builder-lib', 'templates', 'nsis', 'multiUser.nsh'), 'utf8')
+  const installed = () => (JSON.parse(readFileSync(join(ROOT, 'node_modules', 'app-builder-lib', 'package.json'), 'utf8')) as { version: string }).version
+
+  it('copies the known folder path with lstrcpynW instead of reading 1024 characters from it', () => {
+    expect(template()).not.toContain("System::Call '*$2(&w${NSIS_MAX_STRLEN} .s)'")
+    expect(template()).toContain("System::Call 'KERNEL32::lstrcpynW(w .r0, p r2, i ${NSIS_MAX_STRLEN})p'")
+    // The memory is freed whenever the call returned some, as in 26.12.0
+    expect(template()).toContain("${If} $2 != 0\n        System::Call 'OLE32::CoTaskMemFree(p r2)'")
+  })
+
+  it('patches the installed app-builder-lib while it is older than 26.12.0, and not once it has the fix', () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { patchedDependencies?: Record<string, string> }
+    const patched = Object.entries(pkg.patchedDependencies ?? {}).filter(([name]) => name.startsWith('app-builder-lib@'))
+    if (Bun.semver.order(installed(), '26.12.0') < 0) {
+      expect(patched).toEqual([[`app-builder-lib@${installed()}`, `patches/app-builder-lib@${installed()}.patch`]])
+      expect(existsSync(join(ROOT, patched[0]![1]))).toBe(true)
+    } else {
+      // electron-builder has the fix: drop the patch (and its file)
+      expect(patched).toEqual([])
+    }
+  })
+
+  it('every image that runs bun install copies patches/, without which bun install refuses to run', () => {
+    for (const name of ['Dockerfile.api', 'Dockerfile.runner', 'Dockerfile.backup']) {
+      // Instructions only, without the comment lines
+      const lines = readFileSync(join(ROOT, 'infra', name), 'utf8').split('\n').filter(line => !line.trimStart().startsWith('#'))
+      const lockfile = lines.indexOf('COPY package.json bun.lock bunfig.toml ./')
+      const patches = lines.indexOf('COPY patches/ patches/')
+      const install = lines.findIndex(line => line.includes('bun install --frozen-lockfile'))
+      expect(lockfile, name).toBeGreaterThanOrEqual(0)
+      expect(install, name).toBeGreaterThan(lockfile)
+      expect(patches, name).toBeGreaterThan(lockfile)
+      expect(patches, name).toBeLessThan(install)
+      // A stage that copies the manifests to another folder for an install of its own (the runner's prod-deps, whose
+      // install failed with "patch file not found" in Cloud runner image run 49150778203) copies the patches with them
+      const copies = lines.filter(line => /\bcp\b.*\bbun\.lock\b/.test(line))
+      expect(copies.length, name).toBe(lines.filter(line => line.includes('bun install --frozen-lockfile')).length - 1)
+      for (const line of copies) expect(line, name).toContain(' patches/*.patch ')
+    }
+  })
+})
+
 describe('release workflow', () => {
   // DSK-04: the matrix lives in scripts/release/matrix.ts, which prepare writes as a job output for build
   const matrix = BUILD_MATRIX as ReadonlyArray<{ os: string; platform: string; arch: string }>

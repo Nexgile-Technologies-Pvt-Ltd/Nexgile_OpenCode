@@ -996,6 +996,7 @@ export default function AiSettingsPage() {
     vertex?: VertexConnectionConfig
     hasVertexCredentials?: boolean
     foundry?: FoundryConnectionConfig
+    hasFoundryServicePrincipal?: boolean
     credentialsPath?: string
     lmStudioDraftModel?: string
     providerOptions?: ProviderOptions
@@ -1364,6 +1365,7 @@ export default function AiSettingsPage() {
       vertex: connection.vertex,
       hasVertexCredentials: !!connection.vertex && connection.authType === 'service_account_file',
       foundry: connection.foundry,
+      hasFoundryServicePrincipal: connection.foundry?.auth === 'service_principal' && connection.authType === 'service_account_file',
       credentialsPath: connection.credentialsPath,
       lmStudioDraftModel: connection.customEndpoint?.draftModel,
       // Provider-specific options (PRV-02)

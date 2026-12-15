@@ -5,9 +5,10 @@
  * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
  */
 
+import type { AgentEvent } from '@nexgile/core/types'
 import type { PiLargeResultGateRequest, PiLargeResultGateResponse } from '../backend/pi/protocol.ts'
 import { askLargeResultFilter } from '../../utils/large-response.ts'
-import { parseError } from '../errors.ts'
+import { createAgentError, parseError } from '../errors.ts'
 import type { LLMQueryResult } from '../llm-tool.ts'
 import { PiAgent } from '../pi-agent.ts'
 
@@ -277,6 +278,18 @@ export function handleLine(this: PiAgent, line: string): void {
 }
 
 /**
+ * RUN-23: a failed turn while the cloud's key proxy refuses the connection's credential (the provider refused it: a
+ * revoked sign-in, a deleted key) names the proxy's reason, with no retry. A provider client that keeps only the
+ * error's message (ChatGPT's) loses the proxy's answer, which would read as a connection error; so the reason comes
+ * from the grant, which keeps it until a request goes through again.
+ */
+function withKeyProxyRefusal(event: AgentEvent, refusal: string | null): AgentEvent {
+  if (!refusal || (event.type !== 'typed_error' && event.type !== 'error')) return event;
+  if (event.type === 'typed_error' && event.error.code === 'invalid_credentials') return event;
+  return { type: 'typed_error', error: { ...createAgentError('invalid_credentials', refusal), message: refusal, canRetry: false } };
+}
+
+/**
  * Forward a Pi SDK event from the subprocess through the event adapter.
  */
 export function handleSubprocessEvent(this: PiAgent, event: Record<string, unknown>): void {
@@ -339,7 +352,8 @@ export function handleSubprocessEvent(this: PiAgent, event: Record<string, unkno
   // Adapt event to CraftAgentEvents
   // The event adapter expects typed PiAgentEvent/AgentSessionEvent objects,
   // but since we're receiving plain JSON, we cast through unknown.
-  for (const agentEvent of this.adapter.adaptEvent(adaptedEvent as any)) {
+  for (const adapted of this.adapter.adaptEvent(adaptedEvent as any)) {
+    const agentEvent = withKeyProxyRefusal(adapted, this.keyGrant?.refusal?.() ?? null);
     // Track Read tool calls for prerequisite checking
     if (agentEvent.type === 'tool_start' && agentEvent.toolName === 'Read') {
       this.prerequisiteManager.trackReadTool(agentEvent.input as Record<string, unknown>);

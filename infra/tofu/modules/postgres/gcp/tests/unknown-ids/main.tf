@@ -20,6 +20,7 @@ module "this" {
   kms_key_id    = local.later["key"]
   subnet_ids    = [local.later["subnet-a"], local.later["subnet-b"]]
   allowed_from  = [local.later["client"]]
+  backup_region = "us-east1"
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "cloud"

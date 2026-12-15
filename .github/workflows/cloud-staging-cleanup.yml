@@ -1,0 +1,72 @@
+# OPS-03 M4: the daily staging clean-up (docs/cloud/deploy.md, "Staging clean-up"; docs/runbooks/deploy-and-rollback.md,
+# "The staging clean-up failed"). scripts/deploy/staging-cleanup.ts signs each staging test person in through the real
+# sign-in page and deletes, through the public API, the organisations they own whose name starts with "E2E " and that
+# are older than 24 hours, so OPS-07's deletion steps run for them as for any customer's. At most 200 a run; the API
+# allows each person 10 deletions an hour, so the rest wait for the next day. It refuses any address but staging's app.
+#
+# The job holds no cloud role: only the staging environment's NEXGILE_STAGING_TEST_USERS (#580 A) and the domain.
+# Nothing runs until the repository variable NEXGILE_CLOUD_DEPLOY is on (staging applied, #580 A).
+name: Staging clean-up
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only list what would be deleted"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Delete the test people's E2E organisations older than 24 h
+    if: github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && vars.NEXGILE_CLOUD_DEPLOY == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # For the staging environment's secret only: GitHub records no deployment, so the deploy records stay the
+    # deploys' own (github-deployments.ts)
+    environment:
+      name: staging
+      deployment: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # The test people sign in through the account server's page, in Chromium
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Delete the E2E organisations older than 24 h
+        id: cleanup
+        env:
+          NEXGILE_STAGING_TEST_USERS: ${{ secrets.NEXGILE_STAGING_TEST_USERS }}
+          NEXGILE_STAGING_DOMAIN: ${{ vars.NEXGILE_STAGING_DOMAIN }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: bun scripts/deploy/staging-cleanup.ts --base-url "https://app.$NEXGILE_STAGING_DOMAIN" $DRY_RUN
+
+      - name: The job's result for OPS-04
+        if: ${{ always() }}
+        env:
+          NEXGILE_OBS_OTLP_URL: ${{ vars.NEXGILE_OBS_OTLP_URL }}
+          NEXGILE_OBS_OTLP_USER: ${{ vars.NEXGILE_OBS_OTLP_USER }}
+          NEXGILE_OBS_CI_TOKEN: ${{ secrets.NEXGILE_OBS_CI_TOKEN }}
+          CONCLUSION: ${{ steps.cleanup.outcome == 'success' && 'success' || (job.status == 'cancelled' && 'cancelled') || 'failure' }}
+        run: bun scripts/deploy/ci-job-metric.ts --job-name staging-cleanup --conclusion "$CONCLUSION" --env staging

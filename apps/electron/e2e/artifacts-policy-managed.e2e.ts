@@ -36,6 +36,7 @@ import {
   seedArtifact,
   setAppTheme,
   toolNamesOf,
+  waitForRestoredPlace,
   type WorkspaceRef,
 } from './support/artifacts'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
@@ -188,6 +189,7 @@ test('export.formats=["pdf"], retention of 30 days, and deleting a project keeps
   patchRecord(ws, shown.config.id, c => ({ ...c, updatedAt: daysAgo(40), references: { [`chat:${shown.sessionId}:m1`]: 1 } }))
 
   const { window, pageErrors } = await launch({ env: writePolicy({ artifacts: { export: { formats: ['pdf'] }, retentionDays: 30 } }) })
+  await waitForRestoredPlace(window)
 
   // Retention runs when the workspace's artifacts are listed: the unlinked one goes, the linked one stays
   const home = await openGallery(window)

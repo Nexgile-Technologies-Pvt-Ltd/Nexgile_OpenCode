@@ -64,6 +64,15 @@ person, for setting data up and checking it. `support/axe.ts`'s `expectNoSerious
 runs axe with the desktop's tags and impacts (`apps/electron/quality/budgets.json`) under the app's
 own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three browsers.
 `support/waits.ts` has `holds` and `steady` (see "Flake policy").
+`support/load.ts`'s `gotoReady(page, url, ready)` opens a page and loads it again (at most twice) when Chromium cut its
+requests short with `net::ERR_NETWORK_CHANGED`: each runner container's Docker networks come and go on the machine,
+and the stack jobs' development server sends the app as hundreds of modules. `support/workspace.ts`'s
+`createSettledWorkspace(org, body)` makes a workspace that a test only needs to exist, and with runner containers
+returns once it runs (or failed), so its own networks are made before a page loads.
+`support/load.ts`'s `loadUntilShown(page, load, ready, { guard })` is for a load that is not a `goto` (a click that opens a lazily loaded
+page, a reload) and for pages whose own lazy modules may be cut: it loads again 2 s after a module was cut short rather
+than at the end of the check's timeout, at most four times, and lets the console guard through the cut-short import;
+`createReadyWorkspace` and `trustAndOpen` load the workspace page through it.
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
@@ -147,6 +156,7 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 | `@slow` | Allowed to take more than 60 s. |
 | `@phase4` | SPC-18's Phase 4 acceptance journey (`specs/phase4-journey.e2e.ts`, [docs/specs/phase-4-acceptance.md](../../../docs/specs/phase-4-acceptance.md)): needs runner containers (the runner image and `NEXGILE_DEV_RUNNERS=provider`) and skips without them, saying so; not nightly. Its own CI job waits for a workflow change (see that page). |
 | `@quarantine` | Flaky; kept out of both jobs until fixed (see below), always with the issue link in the title. |
+| `@perf` | A runtime budget measured in the page (for example WEB-18's audit paging: each page within 300 ms of its answer; SPC-03's editor targets in `specs/specs-editor-perf.e2e.ts`, SPC-16's 500-spec project home and SPC-11's roadmap scroll, whose journeys also run in the stack jobs and only log their numbers there). CI runs them in Chromium in the security job, against the same built app (`--web=dist`), and keeps them out of the stack jobs, whose development server serves unbundled modules. Locally, run them against `cloud:dev --web=dist`. |
 | `@security` | WEB-10's browser checks (`security/`): the headers and fonts, the session cookie, browser storage and sign-out, and the attacker page (`security/attacker-server.ts`, another origin of the same site) trying a form post, a `no-cors` fetch, a WebSocket, a read and a frame. CI runs them in their own job against the built app (`--web=dist`), not in the main stack step. |
 
 ## Flake policy
@@ -205,8 +215,8 @@ needs these repository Actions secrets, set by the repository owner:
 | `NEXGILE_E2E_GITHUB_REPO` | `owner/name` of a throwaway repository in a test organisation, with the App installed |
 | `NEXGILE_E2E_MODEL_PROVIDER`, `NEXGILE_E2E_MODEL_API_KEY` | A low-cost model for the journeys that run a real task |
 
-The run fails at its first step, naming each missing secret. Its cost is recorded here after its
-first week.
+Until every one is set (#580), the run's `secrets` job names the missing ones in a notice and the run waits: the
+`nightly` job is skipped and the run is not red for an owner item. Its cost is recorded here after its first week.
 
 The golden journey's `@nightly` tests on the fake GitHub (`golden-journey.nightly.e2e.ts`, WEB-05) skip in that job
 and run on the local stack with runner containers and a real model key, which the shell gives and nothing writes down:

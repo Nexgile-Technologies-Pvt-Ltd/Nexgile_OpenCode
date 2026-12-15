@@ -34,6 +34,7 @@ would otherwise stay hidden on a developer machine. Migrations and `Db.system()`
 | `nexgile_app` | no `BYPASSRLS`; `SELECT, INSERT, UPDATE, DELETE` on tenant tables, only `SELECT, INSERT` on `audit_events` | request handlers, `withOrg`, `withUser` | `DATABASE_URL` |
 | `nexgile_system` | no `BYPASSRLS`; sees every row through the `platform_roles` policy | `Db.system(task)` only | `DATABASE_SYSTEM_URL` |
 | `nexgile_migrator` | no `BYPASSRLS`; owns the schema, sees every row through the `platform_roles` policy | `migrate.ts` only (OPS-03's migration task) | `DATABASE_MIGRATOR_URL`, given to the task as `DATABASE_URL` |
+| `nexgile_backup` | no `BYPASSRLS`; `SELECT` only, sees every row through the `backup_read` policy, `default_transaction_read_only` | OPS-06's daily dump only ([backups.md](backups.md)) | `DATABASE_BACKUP_URL` of the dump job |
 
 `0001_base.sql` creates each role only when it is missing, and sets no password. Roles belong to the whole server and
 the test harness migrates many databases on one server. In staging and production the roles and their passwords are
@@ -47,6 +48,12 @@ every row. The migrator needs it because `force row level security` applies to t
 backfill in a migration would see no rows and silently change nothing. In development and test, `0001_base.sql` still
 creates both roles with `BYPASSRLS` when they are missing (an applied migration never changes); 0049 takes it away
 when the migrating user is a superuser, so a developer's server follows the same rules. A role that is a member of `nexgile_system` (with `INHERIT`) gets the policy too.
+
+OPS-06's dump role `nexgile_backup` reads in the same way, and only reads
+([0081_backup_role.sql](../../packages/db/migrations/0081_backup_role.sql)): every table with row-level security has a
+permissive `backup_read` policy `FOR SELECT` to it, it holds `SELECT` on every table and sequence and no other grant,
+and `infra/db/bootstrap-roles.sql` makes every transaction it starts read-only. `pg_dump --enable-row-security` then
+dumps every row, and a table it could not see in full makes the dump fail rather than come out short.
 
 `0001_base.sql` runs `alter default privileges in schema public grant select, insert, update, delete on tables to
 nexgile_app, nexgile_system`. Every table that a later migration creates with the same migrating role gets those
@@ -69,11 +76,13 @@ create policy org_isolation on <t>
   using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
   with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
 create policy platform_roles on <t> as permissive for all to nexgile_migrator, nexgile_system using (true) with check (true);
+create policy backup_read on <t> as permissive for select to nexgile_backup using (true);
 ```
 
-Every migration that enables row-level security on a table adds the `platform_roles` policy in the same file, exactly
-as above. `migrate.ts verify` reports a table with row-level security that lacks it, a `platform_roles` policy with
-any other shape, and any other policy that names one of the two roles.
+Every migration that enables row-level security on a table adds the `platform_roles` and `backup_read` policies in the
+same file, exactly as above. `migrate.ts verify` reports a table with row-level security that lacks either, a policy
+of either name with any other shape, any other policy that names one of the three roles, and a table
+`nexgile_backup` cannot read or may write.
 
 `withOrg(orgId, fn)` begins a transaction and sets `app.org_id` (and `app.user_id`, and `statement_timeout`) with
 `set_config(…, true)`, so the settings end with the transaction and never leak to the next user of the connection.

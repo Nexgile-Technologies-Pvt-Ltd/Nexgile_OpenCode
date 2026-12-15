@@ -462,7 +462,7 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
 
 function runnerArea(c: PlatformConfig): LimitArea {
   const classes = Object.entries(RESOURCE_CLASSES).map(([name, r]) => ({
-    what: `One ${code(name)} runner (Proposed until OPS-08)`,
+    what: `One ${code(name)} runner (Proposed${name === 'small' ? '; one peaked at 1.01 vCPU and 468 MiB in OPS-08\'s local runs' : ''})`,
     key: 'runner',
     limit: `${num(r.cpus)} vCPU, ${bytes(r.memoryMiB * MiB)} memory, ${bytes(r.diskGiB * GiB)} disk, ${num(r.pids)} processes`,
     window: '—',
@@ -480,7 +480,7 @@ function runnerArea(c: PlatformConfig): LimitArea {
         key: 'environment',
         limit:
           `${withVariable(num(c.runners.maxRunningRunners), 'PLATFORM_MAX_RUNNING_RUNNERS')} in development and test; ` +
-          `${num(capOf('staging'))} in staging and ${num(capOf('production'))} in production (Proposed until OPS-08)`,
+          `${num(capOf('staging'))} in staging and ${num(capOf('production'))} in production (OPS-08: the small runners the most hosts fit)`,
         window: 'at once',
         over:
           `503 \`capacity_full\` with \`Retry-After: ${CAPACITY_RETRY_AFTER_SECONDS}\`; opening a stopped workspace closes 4102 ` +

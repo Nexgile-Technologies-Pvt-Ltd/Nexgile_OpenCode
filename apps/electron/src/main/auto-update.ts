@@ -57,6 +57,8 @@ import '@nexgile/shared/managed-settings'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
 import { reportUpdateError, reportUpdateVerifyFailure, updateErrorStage, type UpdateErrorReporter } from './update-error-report'
 import { verifyDownloadedUpdate, type VerifyResult } from './update-verify'
+import { verifyUpdatePublisher } from './update-publisher'
+import type { NsisUpdater } from 'electron-updater'
 import { RPC_CHANNELS, type UpdateInfo } from '@nexgile/app-ui/shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
 
@@ -439,6 +441,18 @@ autoUpdater.logger = {
   debug: (msg: unknown) => mainLog.info('[electron-updater:debug]', msg),
 }
 
+// Windows: the publisher of a downloaded installer is checked by update-publisher.ts, which refuses the update when it
+// cannot check, instead of electron-updater's check, which accepts it unchecked when PowerShell is slow (DSK-05).
+if (IS_WINDOWS && 'verifyUpdateCodeSignature' in autoUpdater) {
+  ;(autoUpdater as NsisUpdater).verifyUpdateCodeSignature = (publisherNames, file) =>
+    verifyUpdatePublisher(publisherNames, file, {
+      logger: {
+        info: (msg) => mainLog.info('[auto-update]', msg),
+        warn: (msg) => mainLog.warn('[auto-update]', msg),
+      },
+    })
+}
+
 // ─── Event handlers ───────────────────────────────────────────────────────────
 
 autoUpdater.on('checking-for-update', () => {
@@ -766,9 +780,12 @@ export async function installUpdate(): Promise<void> {
   }
 
   try {
-    // isSilent=false shows the installer UI on Windows if needed (fallback)
+    // isSilent=true: on Windows the NSIS installer runs without its wizard, as it does when the update is installed
+    // on quit. The installer is the assisted one (oneClick: false), whose wizard, run for an update, waited for the
+    // person with the old version still installed (windows-signing run 48700138759); a per-machine install still asks
+    // for elevation. macOS and Linux ignore it.
     // isForceRunAfter=true ensures the app relaunches after install
-    autoUpdater.quitAndInstall(false, true)
+    autoUpdater.quitAndInstall(true, true)
   } catch (error) {
     __isUpdating = false
     autoUpdateLog.error('quitAndInstall failed', error)

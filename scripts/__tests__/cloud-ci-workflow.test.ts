@@ -139,7 +139,7 @@ describe('cloud-ci.yml', () => {
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
     expect(checkWorkflow({ path: '.github/workflows/web-e2e.yml', text: calledText })).toEqual([])
     const jobs = (yaml.load(calledText) as { jobs: Record<string, CalledJob> }).jobs
-    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security'])
+    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security', 'phase4'])
     // scripts/launch/gate.ts finds WEB-11's jobs by this name; WEB-10's security job is not one of them
     expect([jobs['dev-runner']!.name, jobs.stack!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
     expect(jobs.security!.name).not.toMatch(/Web end-to-end/)
@@ -167,6 +167,31 @@ describe('cloud-ci.yml', () => {
     expect(new Set(all).size, 'no project runs in two browsers').toBe(all.length)
     expect(jobs.stack!.steps!.find((s) => s.name?.startsWith('Upload'))?.with?.name).toBe('web-e2e-stack-${{ matrix.browser }}-${{ matrix.shard }}-${{ github.run_attempt }}')
     expect(jobs['dev-runner']!.steps!.map((s) => s.run ?? '')).toContain('bun run test:e2e:web:dev-runner')
+  })
+
+  test("SPC-18's phase4 job: the Phase 4 journey in Chromium on the local stack with runner containers, its step log scanned and uploaded", () => {
+    type CalledJob = Job & { name?: string; env?: Record<string, string> }
+    const jobs = (yaml.load(readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')) as { jobs: Record<string, CalledJob> }).jobs
+    const job = jobs.phase4!
+    // Not a suite job of the launch gate (scripts/launch/gate.ts counts the jobs named "Web end-to-end")
+    expect(job.name).not.toMatch(/Web end-to-end/)
+    // The journey skips without runner containers (apps/web/e2e/support/runners.ts), so the stack jobs leave it out
+    expect(job.env?.NEXGILE_DEV_RUNNERS).toBe('provider')
+    const steps = job.steps ?? []
+    const runOf = (name: string) => steps.find((s) => s.name === name)?.run ?? ''
+    expect(runOf('Load the AppArmor profile')).toBe('sudo infra/runner/security/load-apparmor.sh --require')
+    expect(runOf('Start the local stack (runner containers)')).toBe('bun run cloud:dev --detach')
+    expect(runOf('Phase 4 journey (@phase4)')).toBe('bun run test:e2e:web -- --project=chromium --grep @phase4')
+    expect(jobs.stack!.steps!.find((s) => s.name === 'Stack suite')?.run).toContain('@phase4" --pass-with-no-tests')
+    const names = steps.map((s) => s.name ?? '')
+    const build = names.indexOf('Build the runner image')
+    expect(build).toBeGreaterThan(-1)
+    expect(build).toBeLessThan(names.indexOf('Start the local stack (runner containers)'))
+    // The step log is scanned for secrets before it is uploaded, and only uploaded when the scan passed
+    expect(runOf('Scan the logs, traces and reports for secrets')).toContain('apps/web/e2e/reports')
+    const upload = steps.find((s) => s.name?.startsWith('Upload'))!
+    expect(upload.if).toBe("always() && steps.secret-scan.outcome == 'success'")
+    expect(String(upload.with?.path)).toContain('apps/web/e2e/reports/')
   })
 
   test('images: one entry per image of infra/images.json, with its Dockerfile, the rules, the SBOM for 90 days and the Trivy gate', () => {

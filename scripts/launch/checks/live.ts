@@ -129,7 +129,7 @@ export function slos(product: 'cloud' | 'specs', level: 'beta' | 'ga'): Slo[] {
     return [
       { label: 'Specs edit propagation p95', query: p(0.95, 'specs_collab_propagation_seconds'), max: ga ? 0.3 : 0.5, unit: 's', owner: 'SPC-02' },
       { label: 'Specs MCP availability', query: '1 - (sum(increase(http_requests_total{job="nexgile-platform-api",route=~"mcp\\\\..*",status=~"5.."}[$W])) / sum(increase(http_requests_total{job="nexgile-platform-api",route=~"mcp\\\\..*"}[$W])))', min: ga ? 0.999 : 0.995, unit: '', owner: 'HND-01' },
-      { label: 'Specs co-editing availability', query: 'avg_over_time(nexgile_synthetic_specs_collab_up[$W])', min: ga ? 0.999 : 0.995, unit: '', owner: 'OPS-04 M3' },
+      { label: 'Specs co-editing availability', query: 'avg_over_time(nexgile_synthetic_specs_collab_up[$W])', min: ga ? 0.999 : 0.995, unit: '', owner: 'OPS-10' },
     ]
   }
   return [

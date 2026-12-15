@@ -21,7 +21,7 @@
  *   4. web and frames: the release's staged builds go live (web-publish.ts), then the CDN's headers are checked;
  *   5. runner image: PLT-07's `runner_image` setting starts the canary (10% of wakes on the new image), set from a pod
  *      of the new platform-api (it has the service's settings);
- *   6. smoke tests: /healthz and /readyz, the web app's index, `storage.ts check`; the synthetic workspace and the
+ *   6. smoke tests: /healthz and /readyz, the web app's index, `storage.ts check --replication`; the synthetic workspace and the
  *      fake-model task print what they wait for (OPS-04, OPS-08) until those exist;
  *   7. the GitHub deployment (github-deployments.ts).
  * promote (step 6) is promotion-check.ts, the pre-promotion checks other issues register in
@@ -32,8 +32,9 @@
  * rollback (step 7) puts the earlier manifest's platform-api image and web entries back and pins the runners to its
  * runner image with no canary. It never runs migrations: the expand-and-contract rules keep earlier code working on
  * the newer schema.
- * runner-promote (step 4.6's scheduled job) moves every wake to the canary image after 24 hours without a runner alert;
- * until OPS-04's runner alerts exist it stops at that check and changes nothing.
+ * runner-promote (step 4.6's scheduled job) moves every wake to the canary image after 24 hours without a runner alert:
+ * OPS-04's `infra/observability/apply.ts runner-alerts` asks the metrics backend, and a fired alert (or a backend it
+ * cannot ask) stops it there, changing nothing.
  *
  *   bun scripts/deploy/deploy.ts route --files <changed paths, one a line> [--github-output <file>]
  *       What a push to main deploys: a push that adds only `deploy/promotions/production/<sha>.json` promotes that
@@ -124,7 +125,9 @@ export interface PlanInput {
   /** The run's own id, for the Job names and the setting's audit row. */
   runId: string
   manifestFile: string
-  waits?: Partial<Record<'synthetic' | 'fakeModel' | 'runnerAlerts', string>>
+  waits?: Partial<Record<'synthetic' | 'fakeModel' | 'phase4' | 'runnerAlerts', string>>
+  /** Staging: run SPC-18's journey (staging-journey.ts) instead of recording it as waiting (NEXGILE_STAGING_PHASE4=on). */
+  phase4?: boolean
   /** Promotion only: the pre-promotion checks to run (default: the files of infra/deploy/promotion-checks/). */
   promotionChecks?: string[]
 }
@@ -251,10 +254,22 @@ function smokeSteps(input: PlanInput, staging: boolean): Step[] {
         { argv: ['bun', 'scripts/deploy/deploy.ts', 'check-api', '--url', `${s.appUrl}/api/v1/orgs`] },
       ],
     },
-    { name: 'Smoke: storage.ts check (PLT-17: encryption, versioning, lifecycle, CORS)', commands: [inServicePod(s, ['bun', 'scripts/storage.ts', 'check'])] },
+    {
+      name: "Smoke: storage.ts check (PLT-17: encryption, versioning, lifecycle, CORS; OPS-06: objects' copy in the backup region)",
+      commands: [inServicePod(s, ['bun', 'scripts/storage.ts', 'check', '--replication'])],
+    },
     { name: 'Smoke: the synthetic workspace wakes and answers ping', commands: [], waitsFor: input.waits?.synthetic ?? 'OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)' },
   ]
   if (staging) steps.push({ name: 'Smoke: one task end to end with the fake model', commands: [], waitsFor: input.waits?.fakeModel ?? "OPS-08's staging fake model" })
+  // Step 4.7: with NEXGILE_STAGING_PHASE4=on, staging-journey.ts signs the four people in and runs the journey before the
+  // deployment is recorded, so a failed journey is a failed deploy; until then the record lists it as waiting, which
+  // keeps promotion blocked
+  if (staging) {
+    const name = "SPC-18's multi-person journey (@phase4) against staging"
+    steps.push(input.phase4
+      ? { name, commands: [{ argv: ['bun', 'scripts/deploy/staging-journey.ts', '--base-url', s.appUrl] }] }
+      : { name, commands: [], waitsFor: input.waits?.phase4 ?? "the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580); then the repository variable NEXGILE_STAGING_PHASE4=on" })
+  }
   return steps
 }
 
@@ -349,7 +364,11 @@ export function rollbackPlan(input: Omit<PlanInput, 'runnerStable'>): Step[] {
 export function runnerPromotePlan(input: Omit<PlanInput, 'runnerStable'>): Step[] {
   const images = input.images ?? input.manifest.images
   return [
-    { name: `No runner alert for ${digestOf(images['cloud-runner']).slice(0, 19)}… in ${RUNNER_CANARY_HOURS} h`, commands: [], waitsFor: input.waits?.runnerAlerts ?? "OPS-04's runner alerts", gate: true },
+    {
+      name: `No runner alert for ${digestOf(images['cloud-runner']).slice(0, 19)}… in ${RUNNER_CANARY_HOURS} h`,
+      commands: [{ argv: ['bun', 'infra/observability/apply.ts', 'runner-alerts', '--env', input.env, '--since', `${RUNNER_CANARY_HOURS}h`] }],
+      ...(input.waits?.runnerAlerts ? { waitsFor: input.waits.runnerAlerts, gate: true } : {}),
+    },
     settingStep(input, 'Runner image: every wake on the new image', { image: images['cloud-runner'], canaryPercent: 0 }),
   ]
 }
@@ -503,7 +522,7 @@ export async function main(argv: string[], options: { env?: Record<string, strin
     switch (what) {
       case 'deploy':
         if (target === 'production') throw new Error('production is reached only through `promote`, from a promotion pull request')
-        steps = deployPlan({ ...base, runnerStable: flags['runner-stable'] })
+        steps = deployPlan({ ...base, runnerStable: flags['runner-stable'], phase4: env.NEXGILE_STAGING_PHASE4 === 'on' })
         title = `Deploy ${manifest.sha} to ${target}`
         break
       case 'promote':

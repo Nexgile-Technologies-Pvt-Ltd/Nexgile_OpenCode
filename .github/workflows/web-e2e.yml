@@ -5,7 +5,10 @@
 # except @nightly, @quarantine and @security. Each job scans its report, traces and stack logs and fails when any of
 # them holds a secret value, then uploads them. The `security` job (WEB-10) runs beside them: the stack with the built
 # app (`--web=dist`, the headers production gets), the @security tests in the three browsers, and a ZAP baseline scan
-# that fails on a Medium or High alert not accepted in apps/web/security/zap-accepted.json. OPS-03 calls this workflow
+# that fails on a Medium or High alert not accepted in apps/web/security/zap-accepted.json. The `phase4` job (SPC-18)
+# runs the Phase 4 acceptance journey (@phase4, apps/web/e2e/specs/phase4-journey.e2e.ts) in Chromium on a stack whose
+# threads run in runner containers (NEXGILE_DEV_RUNNERS=provider), and uploads its step log beside the traces; the
+# stack jobs leave @phase4 out, as it skips without runner containers. OPS-03 calls this workflow
 # as its deploy gate (workflow_call). The suite jobs' names hold "Web end-to-end" (the launch gate,
 # scripts/launch/gate.ts, finds them by it). The nightly run against real GitHub and a real model is web-e2e-nightly.yml.
 name: Web end-to-end
@@ -213,13 +216,13 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: smoke
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep @smoke --grep-invert "@nightly|@quarantine"
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep @smoke --grep-invert "@nightly|@quarantine|@perf"
 
       - name: Stack suite
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: main
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep-invert "@smoke|@nightly|@quarantine|@security" --pass-with-no-tests
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack
@@ -314,6 +317,16 @@ jobs:
           NEXGILE_E2E_STEP: security
         run: bun run test:e2e:web -- --grep @security --grep-invert "@nightly|@quarantine"
 
+      # Runtime budgets (@perf) on the built app people get, in Chromium. The stack jobs run the Vite development
+      # server, whose unbundled modules are not what a budget is for (WEB-18's audit paging, #469). One test at a
+      # time: a budget is the page's alone on the runner's 4 CPUs (SPC-03's typing target, 20 remote carets, went
+      # from p95 22-33 ms alone to 57 ms beside a second such test, #430).
+      - name: Performance budgets on the built app (@perf)
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: perf
+        run: bun run test:e2e:web -- --project=chromium --grep @perf --grep-invert "@nightly|@quarantine" --workers=1
+
       # The baseline scan (passive rules only) of the sign-in page and what it links to. zap-baseline.py
       # exits 1 or 2 when it has alerts at all; check-zap.ts decides on them (Medium or High fails unless
       # accepted). The image is pinned by digest (2.17.1).
@@ -358,3 +371,117 @@ jobs:
             infra/.data/logs/
           if-no-files-found: warn
           retention-days: 30
+
+  # SPC-18: the Phase 4 acceptance journey (docs/specs/phase-4-acceptance.md). Its cloud run needs runner containers,
+  # so the stack runs as cloud-runner.yml's kill-switch job runs it: the runner image built from that workflow's
+  # cache, RUN-09's AppArmor profile, NEXGILE_DEV_RUNNERS=provider. The journey's step log
+  # (apps/web/e2e/reports/phase4-journey.json: each step, its owners, pass or fail and what it measured) is uploaded
+  # with the traces, after the same secret scan.
+  phase4:
+    name: Phase 4 acceptance journey (Chromium, runner containers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUNNER_IMAGE: nexgile/cloud-runner:dev
+      # cloud:dev and the suite (apps/web/e2e/support/runners.ts) both read it
+      NEXGILE_DEV_RUNNERS: provider
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Make room for the image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # The Playwright test runner runs on Node (its request API does not work under Bun).
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Playwright's Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Version
+        id: version
+        run: |
+          echo "version=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' apps/electron/package.json | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      # cloud-runner.yml's image job writes this cache; read only here
+      - name: Build the runner image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: infra/Dockerfile.runner
+          platforms: linux/amd64
+          tags: ${{ env.RUNNER_IMAGE }}
+          load: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=cloud-runner-amd64
+          provenance: false
+
+      # Every workspace container runs with RUN-09's profile; cloud:dev's doctor checks it is loaded.
+      - name: Load the AppArmor profile
+        run: sudo infra/runner/security/load-apparmor.sh --require
+
+      - name: Start the local stack (runner containers)
+        run: bun run cloud:dev --detach
+
+      - name: Phase 4 journey (@phase4)
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: phase4
+        run: bun run test:e2e:web -- --project=chromium --grep @phase4
+
+      # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      - name: Stack status
+        if: failure()
+        run: bun run cloud:status || true
+
+      # The token and the stack's generated secrets must not reach an artifact (as in the stack jobs).
+      - name: Scan the logs, traces and reports for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          apps/web/e2e/playwright-report apps/web/e2e/test-results apps/web/e2e/reports infra/.data/logs
+
+      - name: Upload the step log, report, traces and stack logs
+        if: always() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase4-journey-${{ github.run_attempt }}
+          path: |
+            apps/web/e2e/reports/
+            apps/web/e2e/playwright-report/
+            apps/web/e2e/test-results/
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 14

@@ -3,7 +3,7 @@
  * exactly the alert rules that name it, and the index (docs/runbooks/README.md) has one row per runbook that says the
  * same. The repository passes, and each mistake the check exists for is caught on a fixture folder.
  */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -11,6 +11,10 @@ import { alertNamesIn, alertsByRunbook, indexRows, readRunbooks, runbookFiles, r
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const TODAY = new Date().toISOString().slice(0, 10)
+
+// GitHub's Windows runner sometimes pauses a few seconds (Tests run 48910232844: the repository's check took 5.8 s where it takes
+// 10 to 20 ms, past Bun's 5 s)
+setDefaultTimeout(30_000)
 
 describe('the repository', () => {
   test('every runbook has front matter that agrees with the alert rules and the index', () => {

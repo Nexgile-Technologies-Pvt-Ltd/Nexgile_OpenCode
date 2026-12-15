@@ -362,12 +362,15 @@ export async function performTokenRefresh(
  * - Legacy tokens are detected and cleared, prompting re-authentication
  *
  * `manager` and `connections` default to the credential store and config.json;
- * tests pass them in.
+ * tests pass them in. `refused` is an access token the provider answered 401 to
+ * (the cloud runner's key proxy, RUN-23): the token is refreshed even before it
+ * is due.
  */
 export async function getValidClaudeOAuthToken(
   connectionSlug: string,
   manager: ReturnType<typeof getCredentialManager> = getCredentialManager(),
   connections: ClaudeOAuthConnections = readClaudeOAuthConnections(),
+  options: { refused?: string } = {},
 ): Promise<TokenResult> {
   // Read the credentials that belong to THIS connection. The legacy global slot
   // holds whichever account signed in last, so reading it for every connection
@@ -378,8 +381,9 @@ export async function getValidClaudeOAuthToken(
     return { accessToken: null };
   }
 
-  // Check if token is expired or about to expire
-  if (isTokenExpired(creds.expiresAt)) {
+  // Check if token is expired or about to expire, or was refused
+  const refused = !!options.refused && creds.accessToken === options.refused;
+  if (refused || isTokenExpired(creds.expiresAt)) {
     const expiresAtDate = creds.expiresAt ? new Date(creds.expiresAt).toISOString() : 'unknown';
     debug(`[auth] Claude OAuth token expired (was: ${expiresAtDate}), attempting refresh`);
 
@@ -397,7 +401,7 @@ export async function getValidClaudeOAuthToken(
         }
         // Re-read credentials after waiting (they may have been updated)
         const updatedCreds = await readClaudeOAuthCredentials(manager, connectionSlug, connections);
-        if (updatedCreds?.accessToken && !isTokenExpired(updatedCreds.expiresAt)) {
+        if (updatedCreds?.accessToken && !isTokenExpired(updatedCreds.expiresAt) && updatedCreds.accessToken !== options.refused) {
           const expiresAtDate = updatedCreds.expiresAt ? new Date(updatedCreds.expiresAt).toISOString() : 'never';
           debug(`[auth] Got refreshed token from concurrent refresh (expires: ${expiresAtDate})`);
           return { accessToken: updatedCreds.accessToken };

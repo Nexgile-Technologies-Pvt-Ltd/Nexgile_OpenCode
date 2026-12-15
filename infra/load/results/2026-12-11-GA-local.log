@@ -1,0 +1,22 @@
+2026-12-11T00:00:49.779Z load:run GA (GA) --env local --scale 0.01 for 120 s against http://localhost:5180 at b53d7b86ed3d
+2026-12-11T00:00:49.783Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-11T00:01:23.002Z GA at 0.01 (each beta scenario at 0.05): 10 requests/s, 100 WebSockets (95 from L2, 5 L3 sessions), 5 runners, 2 documents of 50 editors, together for 120 s, in 5 processes
+2026-12-11T00:01:23.602Z [L1] L1: 10 requests/s for 120 s from 5 people over 2 organisations (18 routes)
+2026-12-11T00:01:24.310Z [L2] L2: 95 connections to 5 runners from 10 people, 1 RPC/s each, for 120 s
+2026-12-11T00:01:24.682Z [L3] L3: 5 runners, a turn every 30 s each, for 120 s (model scripted-5ecfb4a4 -> the load fake model)
+2026-12-11T00:01:25.757Z [L6.2] co-editing: 50 editors on 1 documents (1 of 50) as 50 people, 1 edit/s each for 120 s; all synced in 305 ms
+2026-12-11T00:01:26.139Z [L6.1] co-editing: 50 editors on 1 documents (1 of 50) as 50 people, 1 edit/s each for 120 s; all synced in 429 ms
+2026-12-11T00:03:52.446Z note: L1: mix sent: detail: 266, write: 104, list: 830
+2026-12-11T00:03:52.446Z result: infra/load/results/local/2026-12-11T00-00-49-779Z-GA.json
+2026-12-11T00:03:52.448Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-11T00-00-49-779Z-GA.json
+2026-12-11T00:03:52.449Z pass                GA api-p95: API latency p95 (GA target): measured 11 ms, budget <= 300 ms
+2026-12-11T00:03:52.449Z pass                GA api-p99: API latency p99 (GA target): measured 28 ms, budget <= 1000 ms
+2026-12-11T00:03:52.449Z pass                GA gateway-rtt-p95: round trip through the gateway p95: measured 3.93 ms, budget <= 50 ms
+2026-12-11T00:03:52.449Z pass                GA task-start-p95: task start on a warm runner p95 (GA target): measured 15 ms, budget <= 3000 ms
+2026-12-11T00:03:52.449Z pass                GA propagation-p95: edit propagation p95 (GA target): measured 7.61 ms, budget <= 300 ms
+2026-12-11T00:03:52.449Z pass                GA gateway-disconnects: unexpected disconnects (a connection a gateway limit refused counts): measured 0 count, budget == 0 count
+2026-12-11T00:03:52.449Z pass                GA lost-turns: turns missing from their thread: measured 0 count, budget == 0 count
+2026-12-11T00:03:52.449Z pass                GA diverged: clients whose final document hash differs: measured 0 count, budget == 0 count
+2026-12-11T00:03:52.449Z pass                GA driver-lag: the co-editing driver processes' own event loop lag p95 (above it the run timed the driver, not the servers): measured 1.95 ms, budget <= 50 ms
+2026-12-11T00:03:52.449Z GA passed (local, scale 0.01, release b53d7b86ed3d)
+2026-12-11T00:03:52.457Z annotated on OPS-04's dashboards (Grafana annotation 41, tags load, GA, local)

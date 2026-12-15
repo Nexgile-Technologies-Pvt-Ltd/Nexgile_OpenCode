@@ -283,6 +283,11 @@ export class TableStore {
       if (mine !== this.round) return
       // an item with an edit on its way keeps the edit shown: the edit's own answer reads it again
       const named = new Set([...ids].filter((id) => !this.state.saving.has(id)))
+      // in the cards' own order, a changed card with a key among cards read without one means the server gave every
+      // card a key (someone's first reorder): the others' keys are new too, so everything is read again
+      if (q.sort.includes('order') && page.items.some((i) => named.has(i.id) && i.orderKey) && this.state.sections.some((s) => s.items.some((i) => !named.has(i.id) && !i.orderKey))) {
+        return this.refresh()
+      }
       this.setSections((all) => {
         const base = groups ? sectionsOfGroups(groups.groups, all, this.collapsed) : all
         return base.map((s) => mergeChanged(s, named, page.items.filter((i) => memberOf(i, q.group, s) && keptInSection(i, q.filters, q.group, s)), q.sort))
@@ -350,8 +355,12 @@ export class TableStore {
    * A card dropped into a column, or moved with "Move to…": shown there at once and sent with the version read, its
    * new neighbours (`after`, `before`) and the column's field (`change`). A failure puts it back where it was; a 409
    * reads it again, so it lands where the other person's change put it.
+   *
+   * `seen`: the version the person saw when they picked the card up (or opened "Move to…"). A live update that came
+   * during the drag (someone else's move of the same card) does not make the drop win over it: it is sent with what the
+   * person saw, and the 409 puts the card where the other move put it, with the message (AC14).
    */
-  async move(id: string, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>, idempotencyKey: string = createIdempotencyKey()): Promise<boolean> {
+  async move(id: string, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>, idempotencyKey: string = createIdempotencyKey(), seen?: number): Promise<boolean> {
     const item = findItem(this.state.sections, id)
     const from = this.state.sections.find((s) => s.items.some((i) => i.id === id))
     if (!item || !from || this.state.saving.has(id)) return false
@@ -370,12 +379,16 @@ export class TableStore {
       const answer = await this.write((signal) =>
         this.client.call(
           'specs.workItems.move',
-          { params: { orgId: this.scope.orgId, key: item.key }, body: { version: item.version, ...(after ? { after } : {}), ...(before ? { before } : {}), ...change } as MoveWorkItemBody },
+          { params: { orgId: this.scope.orgId, key: item.key }, body: { version: seen ?? item.version, ...(after ? { after } : {}), ...(before ? { before } : {}), ...change } as MoveWorkItemBody },
           { signal, idempotencyKey },
         ),
       )
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(moved, answer as unknown as Record<string, unknown>)) })
-      void this.recheck(new Set([id]))
+      // a place among other cards may have given every card of the project a new key (the server spreads the keys when
+      // a neighbour has none yet, or when they grow too long), so the card's column is read again, not the card alone
+      const placed = after !== undefined || before !== undefined
+      const column = placed ? this.state.sections.find((s) => s.items.some((i) => i.id === id)) : undefined
+      void this.recheck(new Set(column ? column.items.map((i) => i.id) : [id]))
       return true
     } catch (error) {
       const kind = failureKind(error)
@@ -388,8 +401,8 @@ export class TableStore {
           kind,
           error,
           keys: [item.key],
-          retry: kind === 'notSaved' ? () => void this.move(id, to, change, shown, idempotencyKey) : null,
-          withChildren: change.status === 'canceled' && !change.children && reasonOf(error) === 'has_children' ? () => void this.move(id, to, { ...change, children: true }, shown) : null,
+          retry: kind === 'notSaved' ? () => void this.move(id, to, change, shown, idempotencyKey, seen) : null,
+          withChildren: change.status === 'canceled' && !change.children && reasonOf(error) === 'has_children' ? () => void this.move(id, to, { ...change, children: true }, shown, undefined, seen) : null,
         },
       })
       if (kind === 'conflict') void this.recheck(new Set([id]))

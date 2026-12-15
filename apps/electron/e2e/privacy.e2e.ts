@@ -249,12 +249,14 @@ test.describe('the capture endpoint (DSK-08)', () => {
     if (capture !== sentry) await capture.close()
   })
 
+  // The events whose own error names the marker: one process's event can name the other's error in its breadcrumbs,
+  // and its envelope then holds both markers (Windows and Ubuntu, Tests runs 48927842701 and 48983713612)
   const eventsIn = (marker: string): Array<Record<string, any>> => capture.envelopes
     .filter(envelope => envelope.includes(marker))
     .flatMap(envelope => envelope.split('\n').flatMap(line => {
       try {
         const item = JSON.parse(line)
-        return item && typeof item === 'object' && item.exception ? [item] : []
+        return item && typeof item === 'object' && item.exception && JSON.stringify(item.exception).includes(marker) ? [item] : []
       } catch {
         return []
       }

@@ -15,7 +15,8 @@
  * - Pure rules and texts: `@nexgile/shared/modes` (`modes/delegation.ts`).
  */
 
-import { clampPermissionMode, getPermissionMode, isThreadSession, setDelegatedCompletionCallbacks, setDelegatedTurnCap } from '@nexgile/shared/agent'
+import { clampPermissionMode, getPermissionMode, getThreadBranches, isThreadSession, setDelegatedCompletionCallbacks, setDelegatedTurnCap } from '@nexgile/shared/agent'
+import type { ThreadOwnBranches } from '@nexgile/shared/threads/approvals'
 import {
   ATTEMPT_COMPLETION_ACK,
   ATTEMPT_COMPLETION_NUDGE,
@@ -162,6 +163,16 @@ export function delegatorsOf(childId: string): string[] {
  */
 export function threadWaitsOn(sessionId: string): boolean {
   return isThreadSession(sessionId) || delegatorsOf(sessionId).some(id => isThreadSession(id))
+}
+
+/**
+ * HND-07: the branches of the project thread this session works for (it is the thread, or a
+ * sub-task the thread waits for), or undefined when it works for none: auto mode leaves every
+ * push but the landing push of one of these with the person (`GuardedModeCheck.threadBranches`).
+ */
+export function threadBranchesOf(sessionId: string): ThreadOwnBranches | undefined {
+  const thread = [sessionId, ...delegatorsOf(sessionId)].find(id => isThreadSession(id))
+  return thread ? getThreadBranches(thread) ?? { branches: [], worktrees: [] } : undefined
 }
 
 /**

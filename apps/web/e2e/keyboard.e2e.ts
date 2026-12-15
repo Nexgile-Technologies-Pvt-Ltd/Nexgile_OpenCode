@@ -7,8 +7,9 @@
  * - New workspace on the Agents home with Tab, Space and Enter (type-ahead finds the repository), then the trust step.
  * - A new chat with the web's New Chat key (Alt+N, `apps/web/src/host/hotkey-defaults.ts`); Enter sends and the
  *   model's reply arrives.
- * - The search palette with Ctrl or Cmd+K (arrows move in it), then Settings with Ctrl or Cmd+, : Tab stays inside each
- *   dialog and Escape closes it.
+ * - The search palette with Ctrl or Cmd+K: arrows move in it and Escape closes it; Tab is its Compose key, a new chat
+ *   with the query in the box, which takes the focus. Then Settings with Ctrl or Cmd+, : Tab stays inside it and
+ *   Escape closes it.
  * - An invalid form (New organisation with no name) sends the focus to its first invalid field.
  */
 import { randomBytes } from 'node:crypto'
@@ -111,19 +112,26 @@ test.describe('the keyboard-only journey', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByText('Here is the answer.').first()).toBeVisible({ timeout: 60_000 })
 
-    // The search palette: focused on its box, arrows move, Tab stays inside, Escape closes
+    // The search palette: focused on its box, arrows move with the focus kept there, Escape closes. Tab is the
+    // palette's own Compose key (its hint row, `SearchPalette.tsx`): it closes the palette and starts a new chat
+    // with the query in the box, which takes the focus, so Tab never lands on the page behind the palette
+    const searchBox = page.getByRole('textbox', { name: en('searchPalette.placeholder'), exact: true })
+    const results = page.getByRole('listbox', { name: en('searchPalette.results') })
     await page.keyboard.press('ControlOrMeta+k')
-    const results = page.getByRole('listbox').first()
     await expect(results).toBeVisible()
-    const palette = page.getByRole('dialog').filter({ has: results })
-    await expect(page.getByRole('textbox').filter({ visible: true }).first()).toBeFocused()
+    await expect(searchBox).toBeFocused()
     await page.keyboard.press('ArrowDown')
-    for (let i = 0; i < 4; i++) {
-      await page.keyboard.press('Tab')
-      expect(await focusInside(palette), `Tab ${i + 1} stays in the search palette`).toBe(true)
-    }
+    await expect(searchBox).toBeFocused()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('listbox')).toHaveCount(0)
+    await expect(results).toHaveCount(0)
+    const draft = `Drafted from search ${randomBytes(3).toString('hex')}`
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(searchBox).toBeFocused()
+    await page.keyboard.type(draft)
+    await page.keyboard.press('Tab')
+    await expect(results).toHaveCount(0)
+    await expect(composer).toBeFocused({ timeout: 30_000 })
+    await expect(composer).toContainText(draft)
 
     // Settings with Ctrl or Cmd+, : Tab stays inside, Escape closes
     await page.keyboard.press('ControlOrMeta+,')

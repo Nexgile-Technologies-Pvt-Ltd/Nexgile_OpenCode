@@ -13,6 +13,7 @@ import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims } from '@nexgile/platform-c
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createHttpMetrics } from '../../observability/metrics.ts'
 import { claimsOf, never, startTestRunner, type TestRunner } from '../../../test/helpers/test-runner.ts'
+import { makeTestAuthorities, type TestAuthority } from '../../../test/helpers/test-tls.ts'
 import { createRunnerCalls, IDLE_CONNECTION_MS, RunnerCallError, runnerCallErrorOf, type RunnerCalls, type RunnerCallsOptions } from './call-runner.ts'
 import { WorkspaceUnavailableError } from './errors.ts'
 import type { RunningRunner } from './index.ts'
@@ -402,6 +403,56 @@ describe('callRunner', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('trusts a rotated RUNNER_TLS_CA_FILE from the next connection on, without a restart (OPS-11)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops11-ca-rotation-'))
+    const servers: WsRpcServer[] = []
+    try {
+      const cas = makeTestAuthorities(dir, ['old', 'new'])
+      if (!cas) return
+      const serve = async (a: TestAuthority) => {
+        const s = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async () => true, tls: { cert: a.serverCertPem, key: a.serverKeyPem } })
+        s.handle('test:echo', (_ctx, ...args: unknown[]) => args)
+        await s.listen()
+        servers.push(s)
+        return s
+      }
+      // Runners whose certificates the old CA signed (each reached once: a new connection reads the file again) and
+      // one whose certificate the new CA signed.
+      const [oldBefore, oldDuring, oldAfter, renewed] = [await serve(cas.old!), await serve(cas.old!), await serve(cas.old!), await serve(cas.new!)]
+      let to = oldBefore
+      const running = () => ({ endpoint: { rpcUrl: `wss://127.0.0.1:${to.port}`, healthUrl: '' }, runnerInstanceId: RID, readyAt: null })
+      const caFile = join(dir, 'runner-ca.pem')
+      writeFileSync(caFile, cas.old!.caPem)
+      // One platform-api process throughout.
+      const h = harness({ running, tlsCaFile: caFile, connectTimeoutMs: 3000 })
+      const call = (runner: WsRpcServer) => {
+        to = runner
+        return h.calls.callRunner(target, 'test:echo', ['tls'], asUser)
+      }
+
+      expect(await call(oldBefore)).toEqual(['tls'])
+      expect((await failure(call(renewed))).reason).toBe('disconnected')
+
+      // The rotation: the new certificate joins the old one in the file (RunnerCaIssuer now signs with the new key).
+      writeFileSync(caFile, cas.new!.caPem + cas.old!.caPem)
+      expect(await call(renewed)).toEqual(['tls'])
+      expect(await call(oldDuring)).toEqual(['tls'])
+
+      // The old certificate leaves the file: its runners are no longer trusted on a new connection.
+      writeFileSync(caFile, cas.new!.caPem)
+      expect((await failure(call(oldAfter))).reason).toBe('disconnected')
+      expect(await call(renewed)).toEqual(['tls'])
+
+      // A file that cannot be read fails closed, as at the first read.
+      rmSync(caFile)
+      const gone = await failure(call(oldAfter))
+      expect([gone.reason, gone.detail]).toEqual(['disconnected', 'tls_ca_unreadable'])
+    } finally {
+      for (const s of servers) s.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 20_000)
 })
 
 describe('subscribeRunner', () => {

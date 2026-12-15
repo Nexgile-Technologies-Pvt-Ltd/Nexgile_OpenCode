@@ -352,3 +352,15 @@ run "a_conformance_run_deletes_its_containers_with_their_objects" {
     error_message = "An OPS-17 conformance run's account carries its run in its names, has no delete lock, and is destroyed with its containers."
   }
 }
+
+# OPS-06 step 5: the data account becomes geo-zone-redundant
+run "the_data_account_is_geo_redundant_with_a_replica_region" {
+  command = plan
+  variables {
+    replica_region = "centralus"
+  }
+  assert {
+    condition     = azurerm_storage_account.this[0].account_replication_type == "GZRS" && output.replica == null
+    error_message = "Azure copies the account to the region's pair; the azure-blob driver needs no replica bucket."
+  }
+}

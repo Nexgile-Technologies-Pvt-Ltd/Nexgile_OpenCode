@@ -269,7 +269,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
         onStop(thread.id)
       }}
     >
-      <header className="relative flex h-12 shrink-0 items-center gap-1 border-b border-subtle pr-2 pl-4">
+      {/* On a phone (a compact panel) the title takes a row of its own: beside the state and the buttons it had no width left */}
+      <header className="relative flex h-12 shrink-0 items-center gap-1 border-b border-subtle pr-2 pl-4 in-data-compact:h-auto in-data-compact:min-h-12 in-data-compact:flex-wrap in-data-compact:justify-end in-data-compact:py-1">
         <ThreadColorStripe color={thread.color} />
         {/* Filling the page, the way back to the project chat is spelled out, not only ⤡. */}
         {expanded && onToggleExpand && (
@@ -278,7 +279,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
             {t('threads.pane.back')}
           </Button>
         )}
-        <nav className="flex min-w-0 flex-1 items-center gap-1 text-label" aria-label={t('threads.tab.threads')}>
+        <nav className="flex min-w-0 flex-1 items-center gap-1 text-label in-data-compact:h-10 in-data-compact:basis-full" aria-label={t('threads.tab.threads')}>
           <button type="button" className="shrink-0 rounded-sm px-1 text-secondary hover:bg-fill-hover hover:text-foreground" onClick={onBackToList} data-testid="thread-pane-back-to-list">
             {t('threads.tab.threads')}
           </button>

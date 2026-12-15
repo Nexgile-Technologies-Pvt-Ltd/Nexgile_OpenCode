@@ -1,0 +1,70 @@
+# OPS-06: the DR account's hourly clean-up (docs/cloud/backups.md, "The DR account's clean-up"). A production drill's
+# copy in nexgile-dr carries the tag nexgile:drill = true and must not outlive 24 hours; this deletes every database
+# instance and manual snapshot with that tag that is older (infra/dr/cleanup-drill.ts). Every hour and by hand.
+#
+# It signs in with envs/dr's role nexgile-dr-drill-cleanup, which trusts only this GitHub environment (dr-cleanup) and
+# may delete only what carries the tag: it cannot tag, create, restore, copy or share anything, or read a dump, a
+# secret or a key.
+#
+# Nothing runs until the repository variable NEXGILE_DR_CLEANUP is on (#580 A: the DR account and envs/dr applied).
+# NEXGILE_DR_CLEANUP_ROLE_ARN comes from `tofu -chdir=infra/tofu/envs/dr output -json cleanup` (role_arn).
+name: DR clean-up
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only list what would be deleted"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dr-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Delete drill copies older than 24 h
+    if: github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && vars.NEXGILE_DR_CLEANUP == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The role trusts only this environment's token (repo:<repo>:environment:dr-cleanup)
+    environment: dr-cleanup
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # cleanup-drill.ts uses the AWS SDK's RDS client (a root devDependency)
+      - name: Install
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: AWS credentials (the clean-up role, DR account)
+        env:
+          ROLE: ${{ vars.NEXGILE_DR_CLEANUP_ROLE_ARN }}
+        run: |
+          echo "DR_REGION=us-west-2" >> "$GITHUB_ENV"
+          bun scripts/deploy/aws-oidc.ts --role "$ROLE" --region us-west-2
+
+      - name: Delete drill copies older than 24 h
+        env:
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          set -o pipefail
+          bun infra/dr/cleanup-drill.ts --max-age-hours 24 $DRY_RUN | tee cleanup.jsonl
+          {
+            echo "### DR clean-up"
+            jq -r 'select(.event == "dr.cleanup.deleted" or .event == "dr.cleanup.would_delete" or .event == "dr.cleanup.failed" or .event == "dr.cleanup.done") | "- \(.msg)"' cleanup.jsonl
+          } >> "$GITHUB_STEP_SUMMARY"

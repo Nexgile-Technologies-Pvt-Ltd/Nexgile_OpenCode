@@ -139,3 +139,62 @@ export function checkLines(result: LoadResult, outcome: CheckOutcome): string[] 
   lines.push(outcome.passed ? `${result.scenario} passed (${result.env}, scale ${result.scale}, release ${result.release.sha.slice(0, 12)})` : `${result.scenario} failed: ${failed} of ${outcome.outcomes.length} thresholds (${result.env}, scale ${result.scale})`)
   return lines
 }
+
+/**
+ * The weekly regression rule (OPS-08 step 7): a p95 more than 20 percent worse than the median of the last four
+ * runs of the same scenario in the same environment. Every threshold metric named `*.p95_ms` is compared, driver and
+ * server alike. A difference under `minDeltaMs` (Proposed: 5 ms) is not a regression however large the ratio, since a
+ * 1 ms p95 becoming 1.3 ms is noise, not a slower release.
+ */
+export const REGRESSION = { factor: 1.2, runs: 4, minDeltaMs: 5 } as const
+
+export interface RegressionOutcome {
+  metric: string
+  measured: number
+  /** The median of the earlier runs' values. */
+  median: number
+  /** The earlier runs compared (at most REGRESSION.runs). */
+  runs: number
+  limit: number
+  regressed: boolean
+}
+
+export function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
+}
+
+/**
+ * `result`'s p95 metrics against the median of the last `runs` of `earlier` (same scenario and environment, readable,
+ * started before it). Empty when there is no earlier run to compare with.
+ */
+export function regressions(result: LoadResult, earlier: readonly LoadResult[], budgets: Budgets, rule: { factor: number; runs: number; minDeltaMs: number } = REGRESSION): RegressionOutcome[] {
+  const before = earlier
+    .filter((r) => r.scenario === result.scenario && r.env === result.env && refusal(r, budgets) === null && r.run.startedAt < result.run.startedAt)
+    .sort((a, b) => a.run.startedAt.localeCompare(b.run.startedAt))
+    .slice(-rule.runs)
+  if (before.length === 0) return []
+  const out: RegressionOutcome[] = []
+  for (const t of budgets.scenarios[result.scenario].thresholds.filter((x) => x.metric.endsWith('.p95_ms'))) {
+    const measured = result.metrics[t.metric]
+    const values = before.map((r) => r.metrics[t.metric]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+    if (typeof measured !== 'number' || !Number.isFinite(measured) || values.length === 0) continue
+    const m = median(values)
+    const limit = Math.max(m * rule.factor, m + rule.minDeltaMs)
+    out.push({ metric: t.metric, measured, median: m, runs: values.length, limit, regressed: measured > limit })
+  }
+  return out
+}
+
+/** One line per compared metric. */
+export function regressionLines(result: LoadResult, outcomes: readonly RegressionOutcome[]): string[] {
+  if (outcomes.length === 0) return [`no earlier ${result.scenario} run in ${result.env} to compare with`]
+  const ms = (n: number) => `${n.toFixed(n < 10 ? 2 : 1)} ms`
+  const lines = outcomes.map((o) =>
+    `${(o.regressed ? 'regression' : 'no regression').padEnd(19)} ${result.scenario} ${o.metric}: measured ${ms(o.measured)}, median of ${o.runs} earlier run${o.runs === 1 ? '' : 's'} ${ms(o.median)}, limit ${ms(o.limit)}${o.regressed ? ` (${Math.round((o.measured / o.median - 1) * 100)}% worse)` : ''}`,
+  )
+  const regressed = outcomes.filter((o) => o.regressed).length
+  if (regressed) lines.push(`${result.scenario} regressed: ${regressed} of ${outcomes.length} p95s more than ${Math.round((REGRESSION.factor - 1) * 100)}% worse than the median of the earlier runs`)
+  return lines
+}

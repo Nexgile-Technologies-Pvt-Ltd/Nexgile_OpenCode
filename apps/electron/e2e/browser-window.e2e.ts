@@ -182,7 +182,8 @@ test('chat web links open beside the conversation and the More menu keeps the pa
     shell.openExternal = async url => { urls.push(url) }
   })
   const externalUrls = () => app.evaluate(() => (globalThis as typeof globalThis & { externalUrls: string[] }).externalUrls)
-  await replyLink.click({ modifiers: ['Control'] })
+  // Cmd+click on macOS (Ctrl+click there is a right click)
+  await replyLink.click({ modifiers: ['ControlOrMeta'] })
   await expect.poll(externalUrls).toEqual([url])
   const strip = window.getByRole('tablist', { name: 'Browser panel' })
   await expect(strip).toBeHidden()

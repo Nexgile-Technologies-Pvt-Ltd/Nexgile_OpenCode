@@ -95,6 +95,8 @@ test('ART-21: cards for created and updated artifacts, kept across reload and re
   await sendPrompt(window, 'Write a one-page launch plan CARD_PLAN')
   await expect(cards(window)).toHaveCount(1, { timeout: 90_000 })
   const first = cards(window).first()
+  // While the tool runs the card is the "writing" one, with no id yet (Windows runner, run 48829404574)
+  await expect(first).toHaveAttribute('data-artifact-id', /.+/, { timeout: 30_000 })
   planId = (await first.getAttribute('data-artifact-id'))!
   expect(planId).toBeTruthy()
   await expect(first.getByTestId('artifact-card-name')).toHaveText('Launch plan')

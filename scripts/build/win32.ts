@@ -68,10 +68,14 @@ function runQuiet(command: string, cwd: string): void {
 }
 
 /**
- * Kill processes that might lock files
+ * Kill processes that might lock files. A caller that runs this build from a Node process of its own sets
+ * NEXGILE_BUILD_KEEP_NODE=1 (DSK-09's install walk, under Playwright): `taskkill /IM node.exe` ended that caller and
+ * its other Node children, and only Electron's processes are ended then.
  */
 async function killLockingProcesses(): Promise<void> {
-  const processesToKill = ['node', 'npm', 'electron', 'electron-builder'];
+  const processesToKill = process.env.NEXGILE_BUILD_KEEP_NODE === '1'
+    ? ['electron', 'electron-builder']
+    : ['node', 'npm', 'electron', 'electron-builder'];
 
   for (const procName of processesToKill) {
     runQuiet(`taskkill /F /IM ${procName}.exe 2>nul`, process.cwd());

@@ -13,6 +13,11 @@ export interface NotificationMetrics {
   sent: Counter
   /** email_outbox_pending: outbox rows waiting to be sent (set by every run of `email.send`). */
   pending: Gauge
+  /**
+   * email_outbox_oldest_seconds: how long the oldest due row has waited past its `send_after` (0 when none is due; set
+   * by every run of `email.send`). OPS-08's L9 holds it under 2 minutes at beta load.
+   */
+  oldestSeconds: Gauge
   /** email_send_seconds: how long the provider took to accept a message. */
   sendSeconds: Histogram
   /** email_suppressed_total{reason}: addresses added to the suppression list. */
@@ -30,6 +35,7 @@ export function createNotificationMetrics(registry: MetricsRegistry): Notificati
       created: registry.counter('notifications_created_total', 'In-app notifications written, by type.', ['type']),
       sent: registry.counter('emails_sent_total', 'Email send attempts, by template (the type, or digest) and result.', ['template', 'result']),
       pending: registry.gauge('email_outbox_pending', 'Emails waiting in the outbox (pending, due or not).'),
+      oldestSeconds: registry.gauge('email_outbox_oldest_seconds', 'Seconds the oldest due email has waited in the outbox past its send time (0 when none is due).'),
       sendSeconds: registry.histogram('email_send_seconds', 'Time the email provider took to accept a message.', [], [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]),
       suppressed: registry.counter('email_suppressed_total', 'Addresses added to the suppression list, by reason.', ['reason']),
       streamsOpen: registry.gauge('notification_streams_open', 'Open notification streams (Server-Sent Events) of this instance.'),

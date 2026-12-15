@@ -16,9 +16,11 @@ async function run(argv: string[], env: Record<string, string>) {
 }
 
 describe('scripts/storage.ts', () => {
-  test('arguments: check, and demo --org <slug or id> [--as <email>]', () => {
+  test('arguments: check [--replication], and demo --org <slug or id> [--as <email>]', () => {
     expect(parseStorageArgs(['check'])).toEqual({ command: 'check' })
-    expect(() => parseStorageArgs(['check', '--fix'])).toThrow('check takes no arguments')
+    expect(parseStorageArgs(['check', '--replication'])).toEqual({ command: 'check', replication: true })
+    expect(() => parseStorageArgs(['check', '--fix'])).toThrow('check takes only --replication')
+    expect(() => parseStorageArgs(['check', '--replication', '--fix'])).toThrow('check takes only --replication')
     expect(parseStorageArgs(['demo', '--org', 'acme-dev'])).toEqual({ command: 'demo', org: 'acme-dev' })
     expect(parseStorageArgs(['demo', '--org', '0195D8A4-6C1E-7A00-8000-00000000000A', '--as', 'owner@acme.test'])).toEqual({
       command: 'demo',

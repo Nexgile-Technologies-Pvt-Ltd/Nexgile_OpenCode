@@ -44,6 +44,8 @@ async function run(ops: BashOperations, command: string, options: { timeout?: nu
   return { output, exitCode: result.exitCode }
 }
 
+// The POSIX shims below play cmd.exe and wsl.exe off Windows. On Windows the real cmd.exe and PowerShell run in
+// "native Windows shell profiles"; the real wsl.exe needs a Linux distribution, which the hosted runner does not have.
 describe('createProfileShellOperations (#32)', () => {
   it.skipIf(process.platform === 'win32')('runs a Command Prompt profile through the command variable (POSIX shim)', async () => {
     const ops = createProfileShellOperations(profile('cmd', 'cmd', fakeCmd), 'linux')
@@ -77,6 +79,8 @@ describe('createProfileShellOperations (#32)', () => {
 describe('createProfileBashOperations', () => {
   const sandboxOff = { wrapShellCommand: async (command: string) => ({ command, env: {}, sandboxed: false }) }
 
+  // Windows has no /bin/sh. Its POSIX profile is Git's shell, and Git's sh.exe runs Git's bash there, the shell Pi
+  // runs by default (Tests run 48950757261: $0 was /usr/bin/bash), so a test there could not tell them apart.
   it.skipIf(process.platform === 'win32')('runs POSIX profiles in their own shell', async () => {
     const ops = createProfileBashOperations(profile('sh', 'posix', '/bin/sh'), sandboxOff, { platform: 'linux' })
     const result = await run(ops, 'echo "$0"')
@@ -109,12 +113,15 @@ describe('createProfileBashOperations', () => {
 
 describe.skipIf(process.platform !== 'win32')('native Windows shell profiles', () => {
   const system = process.env.SystemRoot ?? 'C:\\Windows'
+  // Each test starts cmd or PowerShell several times, which on a slow hosted runner takes over a second each:
+  // four starts of cmd ran past bun's 5 s once (Tests run 48993482461, attempt 3)
+  const SHELL_STARTS_MS = 30_000
   it('runs cmd syntax in cmd and keeps the configured working directory', async () => {
     const ops = createProfileShellOperations(profile('cmd', 'cmd', join(system, 'System32', 'cmd.exe')))
     const result = await run(ops, 'echo %CD% & exit /b 3')
     expect(result.output.trim()).toBe(dir)
     expect(result.exitCode).toBe(3)
-  })
+  }, SHELL_STARTS_MS)
 
   it('preserves quoted paths, variables, pipes and escaped metacharacters in cmd', async () => {
     const ops = createProfileShellOperations(profile('cmd', 'cmd', join(system, 'System32', 'cmd.exe')))
@@ -130,7 +137,7 @@ describe.skipIf(process.platform !== 'win32')('native Windows shell profiles', (
     // finding programs in the working directory; this checks the quoting, so leave it out.
     const cwdLookupEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'nodefaultcurrentdirectoryinexepath'))
     expect((await run(ops, '"space name.cmd"', { env: cwdLookupEnv })).output.trim()).toBe('quoted program')
-  })
+  }, SHELL_STARTS_MS)
 
   it('runs PowerShell syntax and stops its process on timeout and abort', async () => {
     const ops = createProfileShellOperations(profile('powershell', 'powershell', join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')))
@@ -142,7 +149,9 @@ describe.skipIf(process.platform !== 'win32')('native Windows shell profiles', (
     const pending = run(ops, 'Start-Sleep -Seconds 10', { signal: controller.signal })
     setTimeout(() => controller.abort(), 100)
     await expect(pending).rejects.toThrow('aborted')
-  })
+    // Windows PowerShell starts in seconds on a fresh GitHub windows-11-arm runner (bun's 5 s ran out there, run
+    // 48791924061); a stop that fails still fails fast, as the 10 s sleep ends without the rejection.
+  }, SHELL_STARTS_MS)
 })
 
 describe('createProfileBashToolDefinition', () => {

@@ -28,8 +28,9 @@ import { ThreadWorktrees } from './worktrees'
 
 const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 
-// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms elsewhere
-if (process.platform === 'win32') setDefaultTimeout(30_000)
+// A test here runs git dozens of times; each run takes ~60ms on Windows, a few ms elsewhere, and the Intel Mac runner
+// took 5.5 s for the merge test (run 48818417211)
+setDefaultTimeout(process.platform === 'linux' ? 5_000 : 30_000)
 
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []

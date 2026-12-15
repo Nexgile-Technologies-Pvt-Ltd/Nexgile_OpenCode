@@ -60,6 +60,10 @@ describe('daily cap', () => {
       process.env.TZ = zoneBefore
       if (saved === undefined) delete process.env.TZ
       else process.env.TZ = saved
+      // bun test runs in UTC without setting TZ, and deleting TZ puts the computer's own zone in force: Los Angeles
+      // on GitHub's Windows on Arm image, where every later file's local dates moved (zips refused 1980, date
+      // groups shifted). The zone before is kept by name then.
+      if (Intl.DateTimeFormat().resolvedOptions().timeZone !== zoneBefore) process.env.TZ = zoneBefore
     }
     expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zoneBefore)
   })

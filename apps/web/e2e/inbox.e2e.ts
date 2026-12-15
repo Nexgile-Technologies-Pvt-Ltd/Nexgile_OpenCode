@@ -29,14 +29,18 @@
  *   leaves no error on the page (Firefox and WebKit reported the cancelled import as uncaught, and React the failed
  *   lazy bell), and the next page has the bell and the toaster.
  * - Stream event to visible count under 3 s at p95 over 50 events, and 500 items paged into the inbox at 390 px with
- *   no Chromium long task (over 50 ms) while a page is added (`@slow`; other browsers log their longest frame gap).
+ *   "Load more" from the keyboard (`@slow`; each browser logs its longest frame gap per page). `@perf`: no Chromium
+ *   long task (over 50 ms) while a page is added, on the built app (CI's built-app step; the development server's
+ *   unbundled modules are not what the budget is for).
  */
 import { randomBytes, randomUUID } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
 import type { BrowserContext, Page, Request } from '@playwright/test'
 import type { NotificationItem, Workspace } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { deleteOrg, expect, signedInRequestContext, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
+import { gotoReady } from './support/load.ts'
 import { devNotify, freshOwner, localStack, NEEDS_LOCAL_STACK } from './support/notifications.ts'
 import { recordOrg } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -45,7 +49,7 @@ import { askedBy, cardState, lastToolCallName, personSaid, startThreadsWithoutAs
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { createReadyWorkspace, createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 test.use({ orgOwner: freshOwner('inbox') })
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
@@ -60,20 +64,22 @@ const inboxItems = (page: Page) => page.locator('[data-inbox-item]')
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 const title = (type: string) => en(`web.notifications.types.${type}.title`)
 
-/** The test's organisation as the person's current one (the bell counts it), on its Agents home. */
+/**
+ * The test's organisation as the person's current one (the bell counts it), on its Agents home (loaded again if
+ * Chromium cut its modules short when a runner's network came or went, support/load.ts).
+ */
 async function openAgents(page: Page, org: TestOrg): Promise<void> {
-  await page.goto(`/o/${org.slug}/agents`)
-  await expect(page.locator('h1').first()).toBeVisible()
+  await gotoReady(page, `/o/${org.slug}/agents`, () => expect(page.locator('h1').first()).toBeVisible())
   await expect(bell(page)).toHaveAttribute('data-unread', /^\d+$/)
 }
 
-/** A workspace of the person in the organisation (created, not opened): `thread.*` notifications name it. */
+/**
+ * A workspace of the person in the organisation (created, not opened): `thread.*` notifications name it. With runner
+ * containers it is back once its runner's start no longer changes the machine's networks.
+ */
 async function ownWorkspace(org: TestOrg, fakeGithub: FakeGithubHelpers): Promise<Workspace> {
   const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
-  return asOwner(org, async client => (await client.call('workspaces.create', {
-    params: { orgId: org.id },
-    body: { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
-  })).workspace)
+  return createSettledWorkspace(org, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
 }
 
 /** The person's notifications on the server (every organisation unless one is named). */
@@ -439,9 +445,13 @@ test('stream event to visible count: under 3 s at p95 over 50 events @slow', asy
   expect(p95).toBeLessThan(3_000)
 })
 
-test('500 items: each "Load more" renders its page without a frame over 50 ms, at 390 px too @slow', async ({ page, org, browserName }) => {
-  test.setTimeout(180_000)
-  // 500 items in pages of 25, from page.route (PLT-12 allows 10 notifications a minute per type and person)
+/**
+ * 500 items in pages of 25 (from `page.route`: PLT-12 allows 10 notifications a minute per type and person), paged
+ * into the inbox at 390 px with "Load more" pressed from the keyboard: the button keeps the focus while each page
+ * loads, and the last page, which takes the button away, moves it to the first of its items. Returns the longest gap
+ * between two animation frames while each page was added (every browser) and Chromium's long tasks (over 50 ms).
+ */
+async function pageThroughSyntheticInbox(page: Page, org: TestOrg): Promise<{ gaps: number[]; longTasks: number[] }> {
   const now = Date.now()
   const all = Array.from({ length: 500 }, (_, n) => ({
     id: randomUUID(),
@@ -461,9 +471,7 @@ test('500 items: each "Load more" renders its page without a frame over 50 ms, a
   })
   await page.setViewportSize({ width: 390, height: 844 })
   await openAgents(page, org)
-  await page.goto('/inbox')
-  await expect(inboxItems(page)).toHaveCount(25)
-  // The longest gap between two animation frames while a page is added (every browser), and Chromium's long tasks
+  await gotoReady(page, '/inbox', () => expect(inboxItems(page)).toHaveCount(25))
   await page.evaluate(() => {
     const w = window as unknown as { __longTasks: number[]; __maxFrameGap: number; __frames: boolean }
     w.__longTasks = []
@@ -503,10 +511,29 @@ test('500 items: each "Load more" renders its page without a frame over 50 ms, a
   // The last page took the button away: the focus is on the first of its items
   await expect(inboxItems(page).nth(475).locator(':focus')).toHaveCount(1)
   await expect(inboxItems(page).nth(475)).toContainText('Synthetic 476')
-  const longTasks = await page.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks.map(Math.round))
-  console.log(`[web-e2e] ${browserName}: 500 items; longest frame gap per page ${JSON.stringify(gaps)}; long tasks ${JSON.stringify(longTasks)}`)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-  if (browserName === 'chromium') expect(longTasks, 'Chromium long tasks (each over 50 ms) while pages were added').toEqual([])
+  const longTasks = await page.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks.map(Math.round))
+  return { gaps, longTasks }
+}
+
+test('500 items: "Load more" from the keyboard adds each page and keeps the focus, at 390 px @slow', async ({ page, org, browserName }) => {
+  test.setTimeout(180_000)
+  const { gaps, longTasks } = await pageThroughSyntheticInbox(page, org)
+  console.log(`[web-e2e] ${browserName}: 500 items; longest frame gap per page ${JSON.stringify(gaps)}; long tasks ${JSON.stringify(longTasks)}`)
+})
+
+// The budget is the built app's (the production bundle people get): CI runs @perf against `cloud:dev --web=dist` in
+// Chromium, not on the stack jobs' Vite development server, whose unbundled modules are not what the budget measures;
+// on a development server (Vite's client script in the page) it skips
+test('@perf 500 items: no Chromium long task (over 50 ms) while "Load more" adds each page, at 390 px', async ({ page, org, browserName }, testInfo) => {
+  test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
+  test.setTimeout(180_000)
+  await openAgents(page, org)
+  test.skip(await page.locator('script[src="/@vite/client"]').count() > 0, 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  const { gaps, longTasks } = await pageThroughSyntheticInbox(page, org)
+  await writeFile(testInfo.outputPath('inbox-paging.json'), JSON.stringify({ pages: gaps.length, gaps, longTasks }))
+  console.log(`[web-15] inbox paging (${testInfo.project.name}): longest frame gap per page ${JSON.stringify(gaps)}; long tasks ${JSON.stringify(longTasks)}`)
+  expect(longTasks, 'Chromium long tasks (each over 50 ms) while pages were added').toEqual([])
 })
 
 test.describe('the real way', () => {

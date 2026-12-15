@@ -1,0 +1,78 @@
+{
+  "scenario": "L5",
+  "env": "local",
+  "scale": 0.05,
+  "durationSeconds": 1800,
+  "release": {
+    "sha": "82de96b82a62e667018c8ada3b654acd312ec873",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-10-L5-local.log",
+    "startedAt": "2026-12-10T23:15:55.598Z",
+    "finishedAt": "2026-12-10T23:46:31.576Z",
+    "localLink": "file:///home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-15-55-598Z-L5.log"
+  },
+  "environment": {
+    "web": "http://localhost:5180",
+    "runners": "acme-dev/load-1, globex-dev/load-1",
+    "ruler": "prometheus http://127.0.0.1:19190 with 196 rules from infra/observability/alerts, scraping platform-api",
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v1478",
+      "docker": "29.9.3",
+      "bun": "1.4.4"
+    },
+    "metricsStore": "local Prometheus (otel profile) through http://127.0.0.1:3300"
+  },
+  "limits": {
+    "perUser": 10,
+    "perWorkspace": 20,
+    "perOrgRunning": 3,
+    "share": 0.3
+  },
+  "load": {
+    "ratePerSecond": 3,
+    "apiPeople": 2,
+    "runners": 2,
+    "tabPeople": 4,
+    "tabs": 30,
+    "turnEverySeconds": 30,
+    "warmupSeconds": 450,
+    "averageSeconds": 120
+  },
+  "metrics": {
+    "soak.memory_growth.max_ratio": 0.033,
+    "soak.memory_growth.api_ratio": 0.009,
+    "soak.memory_growth.container_max_ratio": 0.0396,
+    "soak.runner_heap_growth.max_ratio": 0.1356,
+    "soak.runner_rss_trend.max_mib_per_hour": 51.1,
+    "soak.slo_alerts": 0,
+    "soak.running_runners_diff": 0,
+    "soak.runners_left_after_stop": 0,
+    "soak.rules_in_error": 0,
+    "api.latency.p95_ms": 8.76,
+    "api.errors.ratio": 0,
+    "api.requests": 5400,
+    "api.rate.achieved_per_s": 3,
+    "gateway.rpc_rtt.p95_ms": 5.97,
+    "gateway.rpc_failed": 0,
+    "gateway.reconnects": 0,
+    "runners.turns": 120,
+    "runners.turns_completed": 120,
+    "runners.turns_failed": 0
+  },
+  "notes": [
+    "largest growth: runner e097a297b0c4 3.3%",
+    "memory growth runner e097a297b0c4: 3.3%",
+    "memory growth runner 316cc59938d3: 1.6%",
+    "memory growth platform-api: 0.9%",
+    "docker stats growth runner nexgile-runn: 4.0%",
+    "heap growth acme-dev/load-1: 13.6%",
+    "heap growth globex-dev/load-1: 8.7%",
+    "resident memory trend runner e097a297b0c4: 51.1 MiB an hour",
+    "resident memory trend runner 316cc59938d3: 25.0 MiB an hour"
+  ]
+}

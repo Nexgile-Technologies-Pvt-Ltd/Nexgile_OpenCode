@@ -1078,7 +1078,7 @@ function AppShellContent({
   }, [navState, navigate])
 
   // Focus zone management
-  const { focusZone, focusNextZone, focusPreviousZone } = useFocusContext()
+  const { focusZone, focusNextZone, focusPreviousZone, zoneHasDOMFocus } = useFocusContext()
 
   // Register focus zones
   const { zoneRef: sidebarRef, isFocused: sidebarFocused } = useFocusZone({ zoneId: 'sidebar' })
@@ -2251,6 +2251,37 @@ function AppShellContent({
     [listFilter, labelFilter, projectFilter]
   )
 
+  /**
+   * Puts the focus in a new chat's box: 50 ms after the chat was asked for, as before, then until the chat is made and
+   * its box has the focus, at most 3 s after it is made. In a browser the chat is made over the network and its screen
+   * can mount after those 50 ms (WEB-12). Only while the focus is where it was, where this put it, or nowhere: a
+   * person who moved on keeps their place.
+   */
+  const focusNewChat = useCallback((navigated: void | Promise<void>) => {
+    const before = document.activeElement
+    let placed: Element | null = null
+    const place = () => {
+      focusZone('chat', { intent: 'programmatic' })
+      placed = document.activeElement
+    }
+    const movedOn = () => {
+      const now = document.activeElement
+      return !(now === null || now === document.body || now === before || now === placed)
+    }
+    setTimeout(place, 50)
+    void Promise.resolve(navigated).then(() => {
+      const until = Date.now() + 3_000
+      let tries = 0
+      const check = () => {
+        if (movedOn()) return
+        // At most a few times: each focusZone re-renders what reads the focus state
+        if (!zoneHasDOMFocus('chat') && tries++ < 5) place()
+        if (Date.now() < until) setTimeout(check, 100)
+      }
+      setTimeout(check, 50)
+    })
+  }, [focusZone, zoneHasDOMFocus])
+
   // Create a new chat and select it
   const handleNewChat = useCallback((newPanel: boolean = false) => {
     if (!activeWorkspace) return
@@ -2262,15 +2293,12 @@ function AppShellContent({
     // Inherit sole-active filter into the new session when unambiguous.
     const inherited = resolveInheritedNewSessionParams()
 
-    // Delegate to NavigationContext which handles session creation
-    navigate(
+    // Delegate to NavigationContext which handles session creation, then focus the chat input
+    focusNewChat(navigate(
       routes.action.newSession(inherited ?? undefined),
       newPanel ? { newPanel: true, targetLaneId: 'main' } : undefined
-    )
-
-    // Focus the chat input after navigation completes
-    setTimeout(() => focusZone('chat', { intent: 'programmatic' }), 50)
-  }, [activeWorkspace, focusZone, navigate, resolveInheritedNewSessionParams])
+    ))
+  }, [activeWorkspace, focusNewChat, navigate, resolveInheritedNewSessionParams])
 
   // Create a brand new dedicated browser window and focus it.
   // Intentionally unbound: this action should always create a NEW window.
@@ -2711,10 +2739,7 @@ function AppShellContent({
       actions={historyActions}
       view={historyView}
       onViewChange={setHistoryView}
-      onNewSessionIn={(params) => {
-        navigate(routes.action.newSession(params))
-        setTimeout(() => focusZone('chat', { intent: 'programmatic' }), 50)
-      }}
+      onNewSessionIn={(params) => focusNewChat(navigate(routes.action.newSession(params)))}
       onNewProject={() => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) }}
       onViewAll={() => {
         setAllSessionsListOpen(true)
@@ -3524,10 +3549,7 @@ function AppShellContent({
         onOpenPage={(pageSlug) => navigate(routes.view.pages(pageSlug))}
         onOpenArtifact={(artifactId, beside) => (beside ? openArtifactBeside({ id: artifactId }) : navigate(routes.view.artifacts(artifactId)))}
         onOpenAutomation={(automationId) => navigate(routes.view.automations({ automationId, type: 'scheduled' }))}
-        onNewSession={(draft) => {
-          navigate(routes.action.newSession(draft ? { input: draft } : undefined))
-          setTimeout(() => focusZone('chat', { intent: 'programmatic' }), 50)
-        }}
+        onNewSession={(draft) => focusNewChat(navigate(routes.action.newSession(draft ? { input: draft } : undefined)))}
         sessionActions={historyActions}
       />
 

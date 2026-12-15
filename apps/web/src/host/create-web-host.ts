@@ -76,6 +76,7 @@ import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
 import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
 import { AI_RESULT_METHODS, aiErrorCode, aiFailureCode, aiRoleRefusalKey, isAiConnectionChannel, wordAiError, wordAiResult } from './ai-error-keys'
+import { withTraceparentParam } from '../shell/traceparent'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
 export interface RunnerConnection {
@@ -195,6 +196,8 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     autoReconnect: true,
     mode: 'remote',
     clientCapabilities: [...WEB_CLIENT_CAPABILITIES],
+    // OPS-04: each connect to a cloud workspace starts a trace the gateway and the runner continue (traceparent.ts)
+    ...(conn.kind === 'cloud-runner' ? { urlForAttempt: (url: string) => withTraceparentParam(url) } : {}),
   }
   const client = (deps.createClient ?? ((url, opts) => new WsRpcClient(url, opts)))(conn.url, options)
   const page = deps.page ?? browserPage()

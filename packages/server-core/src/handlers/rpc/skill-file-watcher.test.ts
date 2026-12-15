@@ -15,6 +15,19 @@ afterEach(() => {
   for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
+/**
+ * On macOS a watch goes live a moment after it starts, and a change before that is never reported (DSK-12,
+ * Tests run 48963885083): change the folder until the watcher hears it, then wait out its burst.
+ */
+const live = async (dir: string, heard: () => boolean) => {
+  for (let i = 0; i < 25 && !heard(); i++) {
+    writeFileSync(join(dir, '.probe'), String(i))
+    await new Promise(r => setTimeout(r, 300))
+  }
+  expect(heard()).toBe(true)
+  await new Promise(r => setTimeout(r, 500))
+}
+
 const skill = (dir: string, slug: string) => {
   mkdirSync(join(dir, slug), { recursive: true })
   writeFileSync(join(dir, slug, 'SKILL.md'), `---\nname: ${slug}\ndescription: d\n---\nBody\n`)
@@ -29,6 +42,10 @@ describe('skill folder watcher (SKL-10)', () => {
     mkdirSync(agents, { recursive: true })
     let calls = 0
     watchSkillFolders('ws', folder, [agents, nexgile], () => { calls++ })
+    for (const dir of [nexgile, agents]) {
+      await live(dir, () => calls > 0)
+      calls = 0
+    }
     skill(nexgile, 'release-notes')
     await until(() => calls > 0)
     expect(calls).toBe(1)

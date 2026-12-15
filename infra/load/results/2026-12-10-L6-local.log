@@ -1,0 +1,9 @@
+2026-12-10T23:01:23.149Z load:run L6 (Co-editing) --env local --scale 0.05 for 120 s against http://localhost:5180 at 82de96b82a62
+2026-12-10T23:01:23.154Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T23:01:24.611Z co-editing: 125 editors on 11 documents (1 of 25, 10 of 10) as 25 people, 1 edit/s each for 120 s; all synced in 534 ms
+2026-12-10T23:03:41.157Z result: infra/load/results/local/2026-12-10T23-01-23-149Z-L6.json
+2026-12-10T23:03:41.158Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-01-23-149Z-L6.json
+2026-12-10T23:03:41.158Z pass                L6 propagation-p95: edit propagation p95: measured 6.80 ms, budget <= 500 ms
+2026-12-10T23:03:41.158Z pass                L6 diverged: clients whose final document hash differs: measured 0 count, budget == 0 count
+2026-12-10T23:03:41.158Z L6 passed (local, scale 0.05, release 82de96b82a62)
+2026-12-10T23:03:41.162Z annotated on OPS-04's dashboards (Grafana annotation 33, tags load, L6, local)

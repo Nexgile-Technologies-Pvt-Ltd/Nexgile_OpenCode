@@ -1,0 +1,75 @@
+# Alerts as code (OPS-04 step 4): the rows that count log lines per person, organisation, token or workspace. Metric
+# labels never carry those ids (docs/cloud/observability.md), so these are log rules for the D10 backend's log store
+# (Loki's ruler: the Prometheus rule format with LogQL expressions). checks: scripts/__tests__/runbook-links.test.ts
+# (labels, titles, runbooks) and the alert drill (infra/observability/drill/drill.ts), which writes matching lines into
+# the local Loki and evaluates each expression there. promtool does not read this folder.
+#
+# platform-api's JSON lines reach the log store with `service_name="nexgile-platform-api"` and every field of the line
+# (event, user_id, org_id, reason, …) as structured metadata, so a rule filters on `event` and groups by the id.
+
+groups:
+  - name: platform-log-rules
+    rules:
+      # PLT-04: one person refused more than 100 times in 10 minutes
+      - alert: PermissionProbing
+        expr: |
+          sum by (user_id) (count_over_time({service_name="nexgile-platform-api"} | event="authz_denied" | user_id!="" [10m])) > 100
+        labels: { severity: ticket, owner: PLT-04, service: nexgile-platform-api }
+        annotations:
+          title: Permission probing
+          summary: 'Person {{ $labels.user_id }} was refused more than 100 times in 10 minutes.'
+          description: '{{ $value }} authz_denied lines; the action field says what they tried.'
+          runbook_url: docs/runbooks/platform-tickets.md#permission-probing
+      # PLT-06 (P2): one organisation's Git hosts refused by the address rules more than 20 times in 10 minutes
+      - alert: GitSsrfProbing
+        expr: |
+          sum by (org_id) (count_over_time({service_name="nexgile-platform-api"} | event="git_ssrf_refused" [10m])) > 20
+        labels: { severity: ticket, owner: PLT-06, service: nexgile-platform-api }
+        annotations:
+          title: Git SSRF probing
+          summary: 'Organisation {{ $labels.org_id }} had more than 20 Git hosts refused by the address rules in 10 minutes.'
+          description: '{{ $value }} git_ssrf_refused lines.'
+          runbook_url: docs/runbooks/platform-tickets.md#git-ssrf-probing
+      # PLT-10: the verification job's log line (the metric is platform.yaml's AuditChainBroken)
+      - alert: AuditChainBrokenLine
+        expr: |
+          sum(count_over_time({service_name="nexgile-platform-api"} | event="audit.chain_broken" [15m])) > 0
+        labels: { severity: page, owner: PLT-10, service: nexgile-platform-api }
+        annotations:
+          title: Audit chain
+          summary: platform-api logged audit.chain_broken.
+          description: Start OPS-05's security-incident runbook (step 7).
+          runbook_url: docs/runbooks/audit-chain.md
+      # PLT-14 (P1): one revoked or expired token used more than 10 times in an hour (the audit row is once an hour per
+      # token, so the count is the refused requests' log lines); the ticket goes to the organisation's owners
+      - alert: RevokedTokenInUse
+        expr: |
+          sum by (actor_id) (count_over_time({service_name="nexgile-platform-api"} | event="api_token_auth_failed" | reason=~"revoked|expired" [1h])) > 10
+        labels: { severity: ticket, owner: PLT-14, service: nexgile-platform-api }
+        annotations:
+          title: Revoked token in use
+          summary: 'API token {{ $labels.actor_id }} was used more than 10 times in an hour after it was revoked or expired.'
+          description: Tell the owners of its organisation; something still holds the old token.
+          runbook_url: docs/runbooks/platform-tickets.md#revoked-token-in-use
+      # PLT-17: the daily recount found an organisation's counted bytes more than 100 MiB off
+      - alert: StorageUsageDrift
+        expr: |
+          sum by (org_id) (count_over_time({service_name="nexgile-platform-api"} | event="storage_usage_drift"
+            | label_format drift_bytes=`{{ sub .stored_bytes .recomputed_bytes }}`
+            | drift_bytes > 104857600 or drift_bytes < -104857600 [1d])) > 0
+        labels: { severity: ticket, owner: PLT-17, service: nexgile-platform-api }
+        annotations:
+          title: Storage usage drift
+          summary: 'The storage recount corrected organisation {{ $labels.org_id }} by more than 100 MiB.'
+          description: The counted bytes were wrong by more than 100 MiB; find out what skipped the counter.
+          runbook_url: docs/runbooks/platform-tickets.md#storage-usage-drift
+      # RUN-12: more than 3 runner exits with code 70 (the runner's own fatal exit) for one workspace in 30 minutes
+      - alert: RunnerExits
+        expr: |
+          sum by (workspace_id) (count_over_time({service_name="nexgile-platform-api"} | event="runner_crashed" | exit_code="70" [30m])) > 3
+        labels: { severity: ticket, owner: RUN-12, service: nexgile-platform-api }
+        annotations:
+          title: Runner exits
+          summary: 'The runner of workspace {{ $labels.workspace_id }} exited with code 70 more than 3 times in 30 minutes.'
+          description: '{{ $value }} exits; its crash reports are in the error tracker.'
+          runbook_url: docs/runbooks/runner-tickets.md#runner-exits

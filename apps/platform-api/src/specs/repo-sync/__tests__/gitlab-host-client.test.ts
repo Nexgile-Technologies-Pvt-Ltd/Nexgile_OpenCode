@@ -5,7 +5,7 @@
  * one; the merge request opened, found and updated; the `api` scope refused before anything is written; GitLab's
  * answers as the export's refusals; and the token only ever in the `PRIVATE-TOKEN` header.
  */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { ApiError } from '../../../http/errors.ts'
 import { git } from '../../../../../../infra/dev/fake-github/repos.ts'
@@ -27,6 +27,10 @@ import {
   rootsOf,
   type GitLabAccess,
 } from '../gitlab-host-client.ts'
+
+// The fake GitLab builds its repositories with git, which is slow on Windows: 250 files took over 5 s there
+// (windows-latest, Tests run 48744192530), and the other reads take one or two seconds each
+setDefaultTimeout(30_000)
 
 const REF: RepoRef = { orgId: 'org', repositoryId: 'repo', owner: 'acme', name: 'specs' }
 const ROOTS = ['.nexgile/specs', '.nexgile/steering']

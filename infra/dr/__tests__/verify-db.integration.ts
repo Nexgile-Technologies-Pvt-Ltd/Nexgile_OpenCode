@@ -177,6 +177,22 @@ describe('each broken restore fails its check, and only that one', () => {
     expect(withinOnePercent(0, 0)).toBe(true)
     expect(withinOnePercent(1, 0)).toBe(false)
   })
+
+  test('a queue table marked "counts": false may differ from the source; the line says how many were not compared', async () => {
+    const source = await restoredCopy()
+    const t = await restoredCopy()
+    await admin(t, async (sql) => {
+      await sql`insert into jobs (id, kind, payload) values (gen_random_uuid(), 'dr.test', '{}'::jsonb)`
+    })
+    const counted = fixtureList()
+    const off = byName((await verifyDatabase({ endpoint: t.url, source: source.url, tables: counted, smoke: false })).checks)['row counts']!
+    expect(off.ok).toBe(false)
+    expect(off.detail).toMatch(/^jobs: \d+ rows, the source \d+$/)
+    const queue = fixtureList({ jobs: { optional: false, counts: false } })
+    const ok = byName((await verifyDatabase({ endpoint: t.url, source: source.url, tables: queue, smoke: false })).checks)['row counts']!
+    expect(ok.ok).toBe(true)
+    expect(ok.detail).toMatch(/ tables within 1% of postgres:\/\/[^ ]+; 1 queue table not compared \(counts: false\)$/)
+  })
 })
 
 describe('the release the restore must match', () => {

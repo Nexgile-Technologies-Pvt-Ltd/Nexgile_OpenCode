@@ -11,7 +11,7 @@ name: Security
 #   secrets       gitleaks: the pull request's commits; nightly the tree and the last 8 days of commits; a manual
 #                 run with full_history scans every commit of every branch
 #   workflows     scripts/security/check-workflows.ts (pinned actions, permissions, no pull_request_target)
-#   iac           trivy config infra/ (HIGH and CRITICAL, waivers in infra/tofu/.trivyignore)
+#   iac           trivy config infra/ (HIGH and CRITICAL, waivers in infra/tofu/.trivyignore.yaml)
 #
 # Tools run at the versions below. A downloaded binary must match the SHA-256 recorded here and its release's
 # checksum file (scripts/security/install-tool.sh); Semgrep is installed only from the hashes of
@@ -341,7 +341,7 @@ jobs:
         run: |
           status=0
           trivy config --skip-check-update --severity HIGH,CRITICAL --exit-code 1 \
-            --ignorefile infra/tofu/.trivyignore --format json --output "$RUNNER_TEMP/iac.json" infra/ || status=$?
+            --ignorefile infra/tofu/.trivyignore.yaml --format json --output "$RUNNER_TEMP/iac.json" infra/ || status=$?
           [ ! -s "$RUNNER_TEMP/iac.json" ] || trivy convert --format table "$RUNNER_TEMP/iac.json" || true
           bun scripts/security/findings.ts trivy iac "$RUNNER_TEMP/iac.json" "$RUNNER_TEMP/findings/iac.json" || [ "$status" -ne 0 ] || status=1
           exit "$status"

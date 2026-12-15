@@ -42,6 +42,7 @@ import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprot
 import { fullWorkItems, type NotificationItem, type PlatformClient, type SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
+import { loadUntilShown } from '../support/load.ts'
 import { signInAs } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
@@ -303,10 +304,13 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         workspaceId = workspace.id
         for (const person of [ben, chen]) await clientOf(team).call('workspaces.access.set', { params: { orgId: team.orgId, workspaceId, userId: person.userId }, body: { role: 'editor' } })
         // the workspace's containers start before the page loads: Docker adding their network interfaces while the
-        // page loads its modules fails those loads in Chromium (net::ERR_NETWORK_CHANGED)
+        // page loads its modules fails those loads in Chromium (net::ERR_NETWORK_CHANGED). A network can still come
+        // just after `running` (Cloud CI on 3fa8277c3: five modules cut 200 ms after it, the app never started), so
+        // the page opens as createReadyWorkspace opens it, loading again when a load was cut short
         await expect.poll(async () => (await clientOf(team).call('workspaces.get', { params: { orgId: team.orgId, workspaceId } })).workspace.state, { timeout: 180_000, intervals: [1_000] }).toBe('running')
-        await asha.goto(`/o/${team.orgSlug}/agents/w/${workspaceId}`)
-        const route = await trustAndOpen(asha, model)
+        const opened = asha.locator('[data-startup], [data-workspace-app]').filter({ visible: true }).first()
+        await loadUntilShown(asha, () => asha.goto(`/o/${team.orgSlug}/agents/w/${workspaceId}`), opened, { guard: consoleGuard, timeout: 60_000 })
+        const route = await trustAndOpen(asha, model, { guard: consoleGuard })
         await startThreadsWithoutAsking(asha, route)
         // Vik reads the project through the organisation's view-only role
         const listed = await clientOf(team, vik).call('specs.projects.list', { params: { orgId: team.orgId }, query: { limit: 100 } })

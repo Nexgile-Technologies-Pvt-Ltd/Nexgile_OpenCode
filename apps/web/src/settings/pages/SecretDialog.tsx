@@ -126,7 +126,9 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
     )
     : (
       <>
-        <SecondaryButton onClick={close} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
+        {/* The press keeps the focus in the field: leaving an empty field shows its message, which on a narrow window
+            moves Cancel down between the press and the release, and the click would then miss it */}
+        <SecondaryButton onClick={close} onMouseDown={event => event.preventDefault()} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
         <PrimaryButton type="submit" disabled={!canSave} aria-disabled={!canSave}>
           {busy ? t('web.settings.secrets.saving') : wait.left > 0 ? t('web.settings.secrets.saveIn', { seconds: wait.left }) : t('web.settings.secrets.save')}
         </PrimaryButton>

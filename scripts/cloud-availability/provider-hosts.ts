@@ -41,8 +41,9 @@ export const TENANT_HOST_PATTERNS: readonly string[] = ['*.openai.azure.com', '*
 
 /**
  * Hosts the runner itself calls that are no preset's address: the sign-ins' token endpoints (Claude, ChatGPT,
- * GitHub's device flow and Copilot's API), Google's token endpoint for a Vertex service account, and the usage
- * display's hosts (ChatGPT's Codex usage, OpenRouter's and Requesty's key balance).
+ * GitHub's device flow and Copilot's API), Google's token endpoint for a Vertex service account, Microsoft Entra ID's
+ * for a Foundry service principal, and the usage display's hosts (ChatGPT's Codex usage, OpenRouter's and Requesty's
+ * key balance).
  */
 export const EXTRA_PROVIDER_HOSTS: readonly string[] = [
   'platform.claude.com', // Claude sign-in token endpoint (claude-oauth-config.ts)
@@ -53,6 +54,7 @@ export const EXTRA_PROVIDER_HOSTS: readonly string[] = [
   'api.github.com', // Copilot token exchange
   '*.githubcopilot.com', // Copilot's API (api.individual., api.business., api.enterprise.)
   'oauth2.googleapis.com', // a Vertex service account's access token
+  'login.microsoftonline.com', // a Foundry service principal's access token (RUN-23)
   'openrouter.ai', // OpenRouter key balance
   'api.requesty.ai', // Requesty key balance (provider-usage.ts)
 ]

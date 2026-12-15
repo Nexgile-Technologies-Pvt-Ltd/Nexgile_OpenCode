@@ -23,6 +23,8 @@ export const MAX_PAGES = 100
 export interface GitHubApi {
   get(path: string): Promise<unknown>
   post(path: string, body: unknown): Promise<unknown>
+  /** Used by drift.ts to close its issue; the deployment calls never patch. */
+  patch?(path: string, body: unknown): Promise<unknown>
 }
 
 async function failure(method: string, path: string, response: Response): Promise<Error> {
@@ -47,6 +49,11 @@ export function githubApi(token: string, apiUrl = 'https://api.github.com', fetc
     async post(path, body) {
       const response = await fetchImpl(`${apiUrl}${path}`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) })
       if (!response.ok) throw await failure('POST', path, response)
+      return response.json()
+    },
+    async patch(path, body) {
+      const response = await fetchImpl(`${apiUrl}${path}`, { method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      if (!response.ok) throw await failure('PATCH', path, response)
       return response.json()
     },
   }

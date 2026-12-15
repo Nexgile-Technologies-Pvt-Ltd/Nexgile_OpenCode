@@ -16,6 +16,11 @@ mock_provider "aws" {
       partition = "aws"
     }
   }
+  mock_data "aws_region" {
+    defaults = {
+      region = "us-east-2"
+    }
+  }
   mock_data "aws_iam_policy_document" {
     defaults = {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
@@ -118,4 +123,35 @@ run "a_conformance_run_deletes_its_secrets_at_once" {
     condition     = alltrue([for s in aws_secretsmanager_secret.this : s.recovery_window_in_days == 0 && startswith(s.name, "nexgile/confab12cd/") && s.tags["nexgile:env"] == "conformance"])
     error_message = "An OPS-17 conformance run's secrets are deleted without a recovery window, under the run's own path."
   }
+}
+
+run "no_replica_by_default" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for s in aws_secretsmanager_secret.this : length(s.replica) == 0])
+    error_message = "Without a replica no secret is copied."
+  }
+}
+
+run "a_replica_copies_every_secret_with_the_replica_key" {
+  command = plan
+  variables {
+    replica = { region = "us-west-2", kms_key_id = "arn:aws:kms:us-west-2:111111111111:key/mrk-00000000000000000000000000000000" }
+  }
+
+  assert {
+    condition = alltrue([for s in aws_secretsmanager_secret.this : length(s.replica) == 1 && alltrue([
+      for r in s.replica : r.region == "us-west-2" && r.kms_key_id == "arn:aws:kms:us-west-2:111111111111:key/mrk-00000000000000000000000000000000"
+    ])])
+    error_message = "Every secret has one replica in the replica region, encrypted with the key given for it."
+  }
+}
+
+run "a_replica_in_the_same_region_is_refused" {
+  command = plan
+  variables {
+    replica = { region = "us-east-2", kms_key_id = "arn:aws:kms:us-east-2:111111111111:key/mrk-00000000000000000000000000000000" }
+  }
+  expect_failures = [aws_secretsmanager_secret.this]
 }

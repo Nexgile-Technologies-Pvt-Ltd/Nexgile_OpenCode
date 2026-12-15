@@ -102,6 +102,9 @@ describe('non-functional', () => {
     ms.sort((a, b) => a - b)
     const p95 = ms[Math.ceil(ms.length * 0.95) - 1]!
     console.log(`[mermaid-preview] 30-node flowchart, 20 renders: p50 ${ms[9]!.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms (${cpus()[0]?.model ?? 'unknown cpu'}, ${cpus().length} cores)`)
-    expect(p95).toBeLessThan(100)
+    // The budget is the web app's, checked on Linux. The hosted macOS runners share their machine: the same renders
+    // reached p95 112 ms on Apple silicon (p50 58 ms, Tests run 48861475829) and 115 to 133 ms on the Intel Mac
+    // (p50 34 to 40 ms, #596), so they get twice the budget, as other timing checks there do (DSK-12)
+    expect(p95).toBeLessThan(100 * (process.platform === 'darwin' ? 2 : 1))
   })
 })

@@ -258,8 +258,10 @@ export function PanelSlot({
             <PanelRightEdgeProvider value={isAtRightEdge && !isCompact}>
               <MainContentPanel
                 navStateOverride={navState}
-                // Leftmost panel (no sidebar or list before it): its header insets past the title-bar controls
-                isSidebarAndNavigatorHidden={isSidebarAndNavigatorHidden || isAtLeftEdge}
+                // Leftmost panel (no sidebar or list before it): its header insets past the title-bar controls.
+                // A compact panel sits under the TopBar, which clears them itself: its header takes no inset
+                // (on a phone the inset pushed the end of a header row, such as an artifact's ⋯ menu, off screen)
+                isSidebarAndNavigatorHidden={!isCompact && (isSidebarAndNavigatorHidden || isAtLeftEdge)}
               />
             </PanelRightEdgeProvider>
           </AppShellProvider>

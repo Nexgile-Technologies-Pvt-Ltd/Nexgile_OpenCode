@@ -1,0 +1,54 @@
+# Waivers for the `iac` job of .github/workflows/security.yml (OPS-05 step 2): `trivy config infra/` fails on
+# a HIGH or CRITICAL misconfiguration that is not listed here. Trivy reads this file as YAML because of its
+# extension.
+#
+# A waiver is an exception (docs/security/vulnerability-management.md, "Exceptions"): it needs a row there
+# with an owner and Aryan's approval, and it expires. Write each as one entry: the check, the files it covers
+# (paths relative to infra/, the folder the job scans; a waiver for every file is not allowed), the reason with
+# its owner and exceptions row, and the expiry, at most 90 days ahead. Trivy drops an entry after its expiry.
+#
+#   - id: KSV-0000
+#     paths: ["tofu/modules/<module>/<folder>/**"]
+#     statement: "Reason: <why the finding does not apply or is accepted>. Owner: <person>. Exception row: <number>."
+#     expired_at: 2027-02-28
+#
+# A waiver for some resources of an OpenTofu file only is an inline comment directly above the resource or
+# attribute trivy flags, the same reason line and then the check id and expiry; trivy applies it to that
+# block alone and drops it after the expiry (trivy reads no inline waiver in a Kubernetes manifest):
+#
+#   # Reason: <why>. Owner: <person>. Exception row: <number>.
+#   #trivy:ignore:AWS-0000:exp:2027-02-28
+#
+# On a resource with for_each, [<attribute>=<value>] after the check id limits it to the instances
+# with that value: #trivy:ignore:AZU-0000[destination_address_prefix=Internet]:exp:2027-02-28.
+#
+# scripts/__tests__/tofu-modules.test.ts checks that each waiver, here or inline, has its exceptions row, with
+# the same check and expiry.
+
+misconfigurations:
+  # Exception row 4: Calico 3.33.0's policy-only manifest, as Oracle edits it for OKE (runner-hosts/oci/calico/),
+  # which a node network agent needs. Its folder only.
+  - id: KSV-0046
+    paths: ["tofu/modules/runner-hosts/oci/calico/**"]
+    statement: "Reason: calico-kube-controllers' ClusterRole manages Calico's own resources, as Calico's manifest has it. Owner: dev172. Exception row: 4."
+    expired_at: 2027-03-13
+  - id: KSV-0056
+    paths: ["tofu/modules/runner-hosts/oci/calico/**"]
+    statement: "Reason: calico-kube-controllers reads and updates services and endpoints, as Calico's manifest has it. Owner: dev172. Exception row: 4."
+    expired_at: 2027-03-13
+  - id: KSV-0009
+    paths: ["tofu/modules/runner-hosts/oci/calico/**"]
+    statement: "Reason: calico-node and Typha run in the host's network, where Felix writes each node's rules. Owner: dev172. Exception row: 4."
+    expired_at: 2027-03-13
+  - id: KSV-0017
+    paths: ["tofu/modules/runner-hosts/oci/calico/**"]
+    statement: "Reason: calico-node is privileged, to program the node's nftables. Owner: dev172. Exception row: 4."
+    expired_at: 2027-03-13
+  - id: KSV-0014
+    paths: ["tofu/modules/runner-hosts/oci/calico/**"]
+    statement: "Reason: Calico's three containers keep a writable root file system, as Calico's manifest has them. Owner: dev172. Exception row: 4."
+    expired_at: 2027-03-13
+  - id: KSV-0121
+    paths: ["tofu/modules/runner-hosts/oci/calico/**"]
+    statement: "Reason: calico-node's DaemonSet keeps the host's /proc volume of Oracle's edited manifest; no container mounts it. Owner: dev172. Exception row: 4."
+    expired_at: 2027-03-13

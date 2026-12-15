@@ -54,7 +54,7 @@ import {
   rolloutSummary,
   setRollout,
 } from '../release/rollout'
-import { AZURE_KEY_VAULT_SIGN_HOOK, describePlan, planMacSigning, planWindowsSigning, releaseSigningArgs } from '../release/signing'
+import { AZURE_KEY_VAULT_SIGN_HOOK, describePlan, missingSigningNote, planMacSigning, planWindowsSigning, releaseSigningArgs } from '../release/signing'
 import { azureSignToolArgs, sign as azureKeyVaultSign } from '../release/azure-key-vault-sign.cjs'
 import {
   checkAuthenticode,
@@ -397,6 +397,34 @@ describe('signing configuration', () => {
     expect(() => releaseSigningArgs(plan)).toThrow(/CSC_LINK[\s\S]*APPLE_ID/)
   })
 
+  it('a build that is not a release, with no signing secrets, goes on unsigned and names each setting a release needs (DSK-01, DSK-02)', () => {
+    // What a Release dry run gets: release.yml passes every signing variable, empty, outside the release environment
+    const empty = { CSC_LINK: '', CSC_KEY_PASSWORD: '', APPLE_ID: '', APPLE_APP_SPECIFIC_PASSWORD: '', APPLE_TEAM_ID: '', APPLE_API_KEY: '', APPLE_API_KEY_ID: '', APPLE_API_ISSUER: '' }
+    const mac = planMacSigning(empty)
+    expect(mac.method).toBe('unsigned')
+    expect(mac.notarization).toBeUndefined()
+    expect(missingSigningNote(mac)).toEqual([
+      '  Not a release build, so it goes on without these (a darwin release build stops until they are set):',
+      '    - CSC_LINK + CSC_KEY_PASSWORD (Developer ID Application certificate)',
+      '    - APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER (recommended), or APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID, for notarization',
+    ])
+    // The same list stops a release build
+    expect(() => releaseSigningArgs(mac)).toThrow('Missing:\n  - CSC_LINK + CSC_KEY_PASSWORD (Developer ID Application certificate)\n  - APPLE_API_KEY + APPLE_API_KEY_ID')
+    const win = planWindowsSigning({ NEXGILE_WIN_PUBLISHER_NAME: '', AZURE_CLIENT_SECRET: '', WIN_CSC_LINK: '', NEXGILE_WIN_CERT_SHA1: '' })
+    expect(win.method).toBe('unsigned')
+    const note = missingSigningNote(win)
+    expect(note[0]).toBe('  Not a release build, so it goes on without these (a win32 release build stops until they are set):')
+    expect(note.slice(1).map(line => line.replace(/ \(.*$/, '').replace(/:.*$/, ''))).toEqual(['    - a Windows signing method', '    - NEXGILE_WIN_PUBLISHER_NAME'])
+    // A key ID alone is a half-set method: the note names the two settings still to set
+    expect(missingSigningNote(planMacSigning({ ...empty, CSC_LINK: 'x', CSC_KEY_PASSWORD: 'p', APPLE_API_KEY_ID: 'ABC123DEF4' }))).toEqual([
+      '  Not a release build, so it goes on without these (a darwin release build stops until they are set):',
+      '    - APPLE_API_KEY',
+      '    - APPLE_API_ISSUER',
+    ])
+    // Complete signing: nothing to say
+    expect(missingSigningNote(planMacSigning({ CSC_LINK: 'x', CSC_KEY_PASSWORD: 'p', APPLE_API_KEY: 'k', APPLE_API_KEY_ID: 'id', APPLE_API_ISSUER: 'i' }))).toEqual([])
+  })
+
   it('signs and notarizes macOS release builds', () => {
     const plan = planMacSigning({ CSC_LINK: 'base64', CSC_KEY_PASSWORD: 'pw', APPLE_ID: 'a@nexgile.com', APPLE_APP_SPECIFIC_PASSWORD: 'x', APPLE_TEAM_ID: 'TEAM123' })
     expect(plan).toMatchObject({ method: 'developer-id-certificate', notarization: 'apple-id', missing: [] })
@@ -468,7 +496,15 @@ describe('signing configuration', () => {
 
     const pfx = planWindowsSigning({ WIN_CSC_LINK: 'x', WIN_CSC_KEY_PASSWORD: 'p', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' })
     expect(pfx).toMatchObject({ method: 'certificate-file', missing: [], builderArgs: ['-c.win.signtoolOptions.publisherName=Nexgile'] })
-    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs[0]).toBe('-c.win.signtoolOptions.certificateSha1=ABC')
+    expect(planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC', NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile' }).builderArgs).toEqual([
+      '-c.win.signtoolOptions.certificateSha1=ABC',
+      '-c.win.signtoolOptions.publisherName=Nexgile',
+    ])
+    // No hash list on the command line: electron-builder reads `-c.….signingHashAlgorithms=sha256` as a string,
+    // which its schema refuses (Windows signing on 9beabbef8); the list is in electron-builder.yml
+    for (const plan of [pfx, planWindowsSigning({ NEXGILE_WIN_CERT_SHA1: 'ABC' }), planWindowsSigning({ NEXGILE_AZURE_KEY_VAULT_URL: 'u' })]) {
+      expect(plan.builderArgs.filter(arg => arg.includes('signingHashAlgorithms'))).toEqual([])
+    }
 
     const none = planWindowsSigning({})
     expect(none.method).toBe('unsigned')
@@ -490,7 +526,6 @@ describe('signing configuration', () => {
       expect(plan.missing).toEqual([])
       expect(plan.builderArgs).toEqual([
         `-c.win.signtoolOptions.sign=${AZURE_KEY_VAULT_SIGN_HOOK}`,
-        '-c.win.signtoolOptions.signingHashAlgorithms=sha256',
         '-c.win.signtoolOptions.publisherName=Nexgile Technologies Private Limited',
       ])
       // electron-builder runs in apps/electron, so the hook's path is absolute and the file is there
@@ -1172,7 +1207,16 @@ describe('the release gate (DSK-04 step 2b)', () => {
     const jobs = [linuxJob('Unit tests (ubuntu-latest)'), linuxJob('End-to-end (ubuntu-latest, shard 1/4)'), linuxJob('Performance report', 'skipped'), otherJob('Unit tests (windows-latest)', 'windows-latest'), otherJob('Unit tests (macos-latest)', 'macos-latest')]
     const verdict = judgeRun(tests, SHA, testsRun, jobs)
     expect(verdict.problem).toBeUndefined()
-    expect(verdict.note).toBe('3 Linux jobs passed; Windows and macOS jobs not read (not required yet, docs/ci.md)')
+    // The Windows and macOS jobs that did not pass do not stop the release, but are named, never reported as passed
+    expect(verdict.warning).toBe('Tests run #12 (https://github.com/o/r/actions/runs/9) has Windows or macOS jobs that did not pass: Unit tests (windows-latest) (failure), Unit tests (macos-latest) (failure). They do not stop a release until they are required checks (docs/ci.md "Required checks")')
+    expect(verdict.note).toBe('3 Linux jobs passed; 2 of 2 Windows and macOS jobs did not pass (Unit tests (windows-latest) (failure), Unit tests (macos-latest) (failure)), which is allowed while they are not required (docs/ci.md)')
+    const running = judgeRun(tests, SHA, testsRun, [linuxJob('Unit tests (ubuntu-latest)'), { name: 'Unit tests (macos-latest)', status: 'in_progress', conclusion: null, labels: ['macos-latest'] }])
+    expect(running.problem).toBeUndefined()
+    expect(running.warning).toContain('did not pass: Unit tests (macos-latest) (in_progress)')
+    const allGreen = judgeRun(tests, SHA, testsRun, [linuxJob('Unit tests (ubuntu-latest)'), otherJob('Unit tests (windows-latest)', 'windows-latest', 'success'), otherJob('Unit tests (macos-latest)', 'macos-latest', 'skipped')])
+    expect(allGreen.warning).toBeUndefined()
+    expect(allGreen.note).toBe('1 Linux jobs passed; Windows and macOS jobs are not required yet (docs/ci.md), and their 2 passed')
+    expect(judgeRun(tests, SHA, testsRun, [linuxJob('Unit tests (ubuntu-latest)')]).note).toBe('1 Linux jobs passed; Windows and macOS jobs are not required yet (docs/ci.md)')
 
     const failed = judgeRun(tests, SHA, testsRun, [...jobs, linuxJob('End-to-end (ubuntu-latest, shard 2/4)', 'failure')])
     expect(failed.problem).toBe('Tests run #12 (https://github.com/o/r/actions/runs/9) has failed Linux jobs: End-to-end (ubuntu-latest, shard 2/4) (failure)')
@@ -1216,8 +1260,14 @@ describe('the release gate (DSK-04 step 2b)', () => {
     expect(result.problems).toEqual([])
     expect(gate.paths).toEqual([`repos/o/r/actions/runs?head_sha=${SHA}&per_page=100`, 'repos/o/r/actions/runs/12/jobs?per_page=100&filter=latest'])
     expect(result.summary).toContain(`Commit \`${SHA.slice(0, 12)}\` is on origin/main.`)
-    expect(result.summary).toContain('| Tests | [#3](https://github.com/o/r/actions/runs/12) | ✅ 1 Linux jobs passed; Windows and macOS jobs not read')
+    expect(result.summary).toContain('| Tests | [#3](https://github.com/o/r/actions/runs/12) | ⚠️ 1 Linux jobs passed; 1 of 1 Windows and macOS jobs did not pass (Unit tests (macos-latest) (failure))')
     expect(result.summary).toContain('The commit may be released.')
+    expect(result.warnings).toEqual(['Tests run #3 (https://github.com/o/r/actions/runs/12) has Windows or macOS jobs that did not pass: Unit tests (macos-latest) (failure). They do not stop a release until they are required checks (docs/ci.md "Required checks")'])
+    expect(result.summary).toContain('**Not required yet, but did not pass:** Tests run #3')
+    const green = runGate(SHA, 'o/r', io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)'), otherJob('Unit tests (macos-latest)', 'macos-latest', 'success')]))
+    expect(green.warnings).toEqual([])
+    expect(green.summary).toContain('| Tests | [#3](https://github.com/o/r/actions/runs/12) | ✅ 1 Linux jobs passed; Windows and macOS jobs are not required yet (docs/ci.md), and their 1 passed |')
+    expect(green.summary).not.toContain('Not required yet, but did not pass')
   })
 
   it('stops a commit whose Tests failed, naming the run, and one on no release branch, naming the commit', () => {
@@ -1237,7 +1287,16 @@ describe('the release gate (DSK-04 step 2b)', () => {
     expect(gateMain(['--sha', SHA, '--repo', 'o/r', '--summary', summary], io([greenRuns[0]!], []), line => out.push(line))).toBe(1)
     expect(out).toEqual([expect.stringMatching(/^::error title=Release gate::No Tests run of /)])
     expect(readFileSync(summary, 'utf-8')).toContain('### Release gate')
-    expect(gateMain(['--sha', SHA, '--repo', 'o/r'], io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)')]), () => {})).toBe(0)
+    const passed: string[] = []
+    expect(gateMain(['--sha', SHA, '--repo', 'o/r'], io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)')]), line => passed.push(line))).toBe(0)
+    expect(passed).toEqual([`Release gate: ${SHA.slice(0, 12)} is on main or a release/* branch, its newest Validate run passed and so did the Linux jobs of its newest Tests run`])
+    // A Windows or macOS failure passes the gate with a ::warning naming it, and the pass line points at it
+    const warned: string[] = []
+    expect(gateMain(['--sha', SHA, '--repo', 'o/r'], io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)'), otherJob('Unit tests (macos-latest)', 'macos-latest')]), line => warned.push(line))).toBe(0)
+    expect(warned).toEqual([
+      expect.stringMatching(/^::warning title=Release gate::Tests run #3 \(https:\/\/github\.com\/o\/r\/actions\/runs\/12\) has Windows or macOS jobs that did not pass: Unit tests \(macos-latest\) \(failure\)\./),
+      `Release gate: ${SHA.slice(0, 12)} is on main or a release/* branch, its newest Validate run passed and so did the Linux jobs of its newest Tests run (its Windows or macOS jobs did not all pass: see the warning above)`,
+    ])
     expect(gateMain(['--sha', 'HEAD', '--repo', 'o/r'], io([], []), () => {})).toBe(2)
     expect(gateMain(['--sha', SHA, '--repo', 'o/r; rm -rf /'], io([], []), () => {})).toBe(2)
   })
@@ -2490,6 +2549,6 @@ describe('the workflows and the update key (DSK-15)', () => {
     expect(install.env.CELL_UPDATE_EXPECT).toBe("${{ inputs.release-artifacts && 'refused-signature' || '' }}")
     const cell = read('scripts', 'ci', 'linux-package-cell.sh')
     expect(cell).toContain('NEXGILE_E2E_UPDATE_EXPECT="$update_expect"')
-    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash) ;;")
+    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash|refused-copied-list) ;;")
   })
 })

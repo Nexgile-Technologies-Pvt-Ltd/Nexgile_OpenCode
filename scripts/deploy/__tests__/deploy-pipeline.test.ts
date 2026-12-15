@@ -20,7 +20,7 @@ const SHA_B = 'b'.repeat(40)
 const digest = (c: string) => `sha256:${c.repeat(64)}`
 const REGISTRY = '111122223333.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging'
 const PROD_REGISTRY = '444455556666.dkr.ecr.us-east-2.amazonaws.com/nexgile-production'
-const IMAGES = { 'platform-api': `${REGISTRY}/platform-api@${digest('1')}`, 'cloud-runner': `${REGISTRY}/cloud-runner@${digest('2')}` }
+const IMAGES = { 'platform-api': `${REGISTRY}/platform-api@${digest('1')}`, 'cloud-runner': `${REGISTRY}/cloud-runner@${digest('2')}`, backup: `${REGISTRY}/backup@${digest('3')}` }
 const RUNNER_STABLE = `${REGISTRY}/cloud-runner@${digest('9')}`
 
 let work: string
@@ -78,7 +78,7 @@ describe('manifest.ts (step 1)', () => {
     expect(m.frames?.staging.prefix).toBe(`frames/${SHA}/staging/`)
     expect(m.migrations).toEqual(migrationNames())
     expect(m.migrations[0]).toBe('0001_base')
-    expect(m.sbom).toEqual({ 'platform-api': 'sbom-platform-api.cdx.json', 'cloud-runner': 'sbom-cloud-runner.cdx.json' })
+    expect(m.sbom).toEqual({ 'platform-api': 'sbom-platform-api.cdx.json', 'cloud-runner': 'sbom-cloud-runner.cdx.json', backup: 'sbom-backup.cdx.json' })
     expect(manifestProblems(m)).toEqual([])
   })
 
@@ -92,14 +92,17 @@ describe('manifest.ts (step 1)', () => {
       `web.staging.publicEnv.NEXGILE_WEB_PUBLIC_RELEASE must be the manifest's sha (got "${SHA_B}")`,
     ])
     expect(manifestProblems({ ...m, migrations: ['0002_b', '0001_a'] })).toEqual(['migrations must be in order'])
-    expect(manifestProblems({ ...m, images: { ...m.images, backup: `${REGISTRY}/backup@${digest('3')}` } })).toEqual([
-      'images names unknown images: backup (add them to infra/images.json and IMAGES)',
+    expect(manifestProblems({ ...m, images: { ...m.images, 'fake-model': `${REGISTRY}/fake-model@${digest('4')}` } })).toEqual([
+      'images names unknown images: fake-model (add them to infra/images.json and IMAGES)',
     ])
+    // OPS-06's backup image is part of every release: a manifest without it is refused
+    const { backup: _, ...withoutBackup } = m.images
+    expect(manifestProblems({ ...m, images: withoutBackup })).toEqual(['images.backup must be pinned by digest: <registry>/<repository>@sha256:<64 hex> (got null)'])
   })
 
   test('sameRelease compares digests (not registries), builds and migrations', () => {
     const m = manifestFor(SHA)
-    const copied = { ...m, images: { 'platform-api': `${PROD_REGISTRY}/platform-api@${digest('1')}`, 'cloud-runner': `${PROD_REGISTRY}/cloud-runner@${digest('2')}` } }
+    const copied = { ...m, images: { 'platform-api': `${PROD_REGISTRY}/platform-api@${digest('1')}`, 'cloud-runner': `${PROD_REGISTRY}/cloud-runner@${digest('2')}`, backup: `${PROD_REGISTRY}/backup@${digest('3')}` } }
     expect(sameRelease(m, copied)).toEqual([])
     expect(sameRelease(m, { ...m, images: { ...m.images, 'cloud-runner': `${REGISTRY}/cloud-runner@${digest('7')}` } })).toEqual([`images.cloud-runner: ${digest('2')} != ${digest('7')}`])
     expect(sameRelease(m, { ...m, migrations: [...m.migrations, '9999_extra'] })).toEqual(['migrations differ'])
@@ -110,7 +113,7 @@ describe('manifest.ts (step 1)', () => {
     writeFileSync(envFile, `NEXGILE_WEB_PUBLIC_RELEASE=${SHA}\nNEXGILE_WEB_PUBLIC_SUPPORT_EMAIL=support@nexgile.com\nNEXGILE_FRAMES_APP_ORIGINS=https://app.example.test\n`)
     const out = join(work, 'deploy', 'manifests', `${SHA}.json`)
     const lines: string[] = []
-    expect(manifestMain(['build', '--sha', SHA, '--image', `platform-api=${IMAGES['platform-api']}`, '--image', `cloud-runner=${IMAGES['cloud-runner']}`,
+    expect(manifestMain(['build', '--sha', SHA, '--image', `platform-api=${IMAGES['platform-api']}`, '--image', `cloud-runner=${IMAGES['cloud-runner']}`, '--image', `backup=${IMAGES.backup}`,
       '--web-staging', webDist('cmd-staging', SHA), '--web-staging-env', envFile, '--web-production', webDist('cmd-production', SHA), '--web-production-env', envFile, '--out', out], line => lines.push(line))).toBe(0)
     const written = readManifest(out)
     expect(written.web.staging.publicEnv).toEqual({ NEXGILE_WEB_PUBLIC_RELEASE: SHA, NEXGILE_WEB_PUBLIC_SUPPORT_EMAIL: 'support@nexgile.com' })
@@ -410,10 +413,12 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     const steps = deployPlan({ env: 'staging', manifest, settings: staging, repo: 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode', runnerStable: RUNNER_STABLE, runId: '123', manifestFile: 'm.json' })
     expect(steps.map(s => s.name.split(':')[0])).toEqual([
       'Verify the image signatures', 'Migrations (79 files in the release, as a one-off task of the new image)'.replace(/\d+ files/, `${manifest.migrations.length} files`), 'platform-api',
-      'Web app and frames', "The CDN serves each build's _headers.json", 'Runner image', 'Smoke', 'Smoke', 'Smoke', 'Smoke', 'Record the GitHub deployment',
+      'Web app and frames', "The CDN serves each build's _headers.json", 'Runner image', 'Smoke', 'Smoke', 'Smoke', 'Smoke', "SPC-18's multi-person journey (@phase4) against staging", 'Record the GitHub deployment',
     ])
     const commands = argvs(steps)
     expect(commands[0]).toBe(`cosign verify ${IMAGES['platform-api']} --certificate-identity-regexp ^https://github\\.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/\\.github/workflows/cloud-deploy\\.yml@refs/heads/main$ --certificate-oidc-issuer https://token.actions.githubusercontent.com`)
+    // Every image of the release is verified, OPS-06's backup image included
+    expect(steps[0]!.commands.map(c => c.argv[2])).toEqual([IMAGES['platform-api'], IMAGES['cloud-runner'], IMAGES.backup])
     const job = JSON.parse(steps[1]!.commands[0]!.stdin!)
     expect(job.spec.template.spec.containers[0]).toMatchObject({ image: IMAGES['platform-api'], workingDir: '/app/apps/platform-api', command: ['bun', '../../packages/db/src/migrate.ts', 'up'] })
     expect(job.spec.template.spec.containers[0].env).toEqual([{ name: 'DATABASE_URL', valueFrom: { secretKeyRef: { name: 'platform-api-migrator', key: 'DATABASE_MIGRATOR_URL' } } }])
@@ -427,14 +432,30 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     const canary = steps[5]!.commands[0]!.argv
     expect(canary.slice(0, 9)).toEqual(['kubectl', 'exec', '--namespace', 'nexgile-platform-api', 'deployment/platform-api', '--container', 'platform-api', '--', 'bun'])
     expect(JSON.parse(canary[canary.indexOf('runner_image') + 1]!)).toEqual({ image: RUNNER_STABLE, canaryImage: IMAGES['cloud-runner'], canaryPercent: 10 })
-    expect(steps.filter(s => s.waitsFor).map(s => s.waitsFor)).toEqual(['OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)', "OPS-08's staging fake model"])
+    expect(steps.filter(s => s.waitsFor).map(s => s.waitsFor)).toEqual(['OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A)', "OPS-08's staging fake model", "the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580); then the repository variable NEXGILE_STAGING_PHASE4=on"])
+    // PLT-17's bucket settings and OPS-06's copy of objects in the backup region, with the service's own identity
+    expect(commands.filter(c => c.includes('scripts/storage.ts'))).toEqual(['kubectl exec --namespace nexgile-platform-api deployment/platform-api --container platform-api -- bun scripts/storage.ts check --replication'])
     const record = steps.at(-1)!.commands[0]!.argv
     expect(record.slice(0, record.indexOf('--waiting')).join(' ')).toBe('bun scripts/deploy/github-deployments.ts record --manifest m.json --environment staging --state success --storage-check passed --environment-url https://app.staging.nexgile.example')
     // The steps that wait go into the record, which keeps promotion blocked until they run
     expect(JSON.parse(record.at(-1)!)).toEqual([
       'Smoke: the synthetic workspace wakes and answers ping (waits for OPS-04 (the nexgile-synthetic organisation) and the staging test accounts (#580 A))',
       "Smoke: one task end to end with the fake model (waits for OPS-08's staging fake model)",
+      "SPC-18's multi-person journey (@phase4) against staging (waits for the staging test accounts (#580 A), OPS-08's staging fake model and the test GitHub organisation with the staging GitHub App (#580); then the repository variable NEXGILE_STAGING_PHASE4=on)",
     ])
+  })
+
+  test("with NEXGILE_STAGING_PHASE4=on, SPC-18's journey runs before the record, so a failed journey is a failed deploy", async () => {
+    const manifest = manifestFor(SHA)
+    const steps = deployPlan({ env: 'staging', manifest, settings: staging, repo: 'o/r', runnerStable: RUNNER_STABLE, runId: '1', manifestFile: 'm.json', phase4: true })
+    const journey = steps.findIndex(s => s.name.startsWith("SPC-18's multi-person journey"))
+    expect(steps[journey]).toEqual({ name: "SPC-18's multi-person journey (@phase4) against staging", commands: [{ argv: ['bun', 'scripts/deploy/staging-journey.ts', '--base-url', 'https://app.staging.nexgile.example'] }] })
+    expect(journey).toBe(steps.length - 2)
+    const record = steps.at(-1)!.commands[0]!.argv
+    expect((JSON.parse(record.at(-1)!) as string[]).some(w => w.includes('@phase4'))).toBe(false)
+    // Production's plan never has the journey, whatever the variable says
+    const production = deployPlan({ env: 'production', manifest, settings: staging, repo: 'o/r', runnerStable: RUNNER_STABLE, runId: '1', manifestFile: 'm.json', phase4: true })
+    expect(production.some(s => s.name.includes('@phase4'))).toBe(false)
   })
 
   test('the same runner image needs no canary; a tag is refused', () => {
@@ -451,10 +472,14 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(commands[0]).toBe(`bun scripts/deploy/promotion-check.ts --commit ${MERGE} --manifest m.json`)
     expect(commands[1]).toBe('bun infra/deploy/promotion-checks/isolation-run.ts --manifest m.json')
     expect(commands[2]).toStartWith(`cosign verify ${IMAGES['platform-api']} --certificate-identity-regexp `)
-    expect(commands[4]).toBe(`oras copy --recursive ${IMAGES['platform-api']} ${PROD_REGISTRY}/platform-api`)
-    expect(commands[5]).toBe(`oras copy --recursive ${IMAGES['cloud-runner']} ${PROD_REGISTRY}/cloud-runner`)
+    // OPS-06's backup image is verified and copied with the others (its digest is production's backups.image)
+    expect(commands[4]).toStartWith(`cosign verify ${IMAGES.backup} --certificate-identity-regexp `)
+    expect(commands[5]).toBe(`oras copy --recursive ${IMAGES['platform-api']} ${PROD_REGISTRY}/platform-api`)
+    expect(commands[6]).toBe(`oras copy --recursive ${IMAGES['cloud-runner']} ${PROD_REGISTRY}/cloud-runner`)
+    expect(commands[7]).toBe(`oras copy --recursive ${IMAGES.backup} ${PROD_REGISTRY}/backup`)
     // Then the copies verify, before migrations
-    expect(commands[6]).toStartWith(`cosign verify ${PROD_REGISTRY}/platform-api@${digest('1')} `)
+    expect(commands[8]).toStartWith(`cosign verify ${PROD_REGISTRY}/platform-api@${digest('1')} `)
+    expect(commands[10]).toStartWith(`cosign verify ${PROD_REGISTRY}/backup@${digest('3')} `)
     expect(commands).toContain(`kubectl set image --namespace nexgile-platform-api deployment/platform-api platform-api=${PROD_REGISTRY}/platform-api@${digest('1')}`)
     expect(commands).toContain('bun scripts/deploy/deploy.ts check-available --namespace nexgile-platform-api --deployment platform-api --min 2')
     // No fake-model task in production
@@ -474,7 +499,7 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
 
   test('rollback: the earlier images and web entries, the runners pinned with no canary, and never migrations', () => {
     const earlier = manifestFor(SHA_B)
-    const steps = rollbackPlan({ env: 'production', manifest: earlier, settings: production, repo: 'o/r', runId: '9', manifestFile: 'earlier.json', images: { 'platform-api': productionRef(earlier.images['platform-api'], PROD_REGISTRY), 'cloud-runner': productionRef(earlier.images['cloud-runner'], PROD_REGISTRY) } })
+    const steps = rollbackPlan({ env: 'production', manifest: earlier, settings: production, repo: 'o/r', runId: '9', manifestFile: 'earlier.json', images: { 'platform-api': productionRef(earlier.images['platform-api'], PROD_REGISTRY), 'cloud-runner': productionRef(earlier.images['cloud-runner'], PROD_REGISTRY), backup: productionRef(earlier.images.backup, PROD_REGISTRY) } })
     const commands = argvs(steps)
     expect(commands.some(c => c.includes('migrate'))).toBe(false)
     expect(commands).toContain(`kubectl set image --namespace nexgile-platform-api deployment/platform-api platform-api=${PROD_REGISTRY}/platform-api@${digest('1')}`)
@@ -483,17 +508,26 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(JSON.parse(pin[pin.indexOf('runner_image') + 1]!)).toEqual({ image: `${PROD_REGISTRY}/cloud-runner@${digest('2')}`, canaryPercent: 0 })
   })
 
-  test('runner-promote waits for the runner alerts, then moves every wake to the new image', () => {
+  test('runner-promote asks for the runner alerts of the last 24 h, then moves every wake to the new image', () => {
     const steps = runnerPromotePlan({ env: 'staging', manifest: manifestFor(SHA), settings: staging, repo: 'o/r', runId: '5', manifestFile: 'm.json' })
-    expect(steps[0]).toMatchObject({ waitsFor: "OPS-04's runner alerts", gate: true })
+    expect(steps[0]!.commands.map(c => c.argv.join(' '))).toEqual(['bun infra/observability/apply.ts runner-alerts --env staging --since 24h'])
+    expect(steps[0]!.waitsFor).toBeUndefined()
     const set = steps[1]!.commands[0]!.argv
     expect(JSON.parse(set[set.indexOf('runner_image') + 1]!)).toEqual({ image: IMAGES['cloud-runner'], canaryPercent: 0 })
-    // Until the alerts exist, applying it stops at that check: no wake moves to an image nobody watched
+    // No alert: every wake moves
     const ran: string[] = []
+    expect(applyPlan(steps, c => (ran.push(c.argv.join(' ')), { status: 0, output: '' }), () => {})).toEqual({ ok: true, skipped: [] })
+    expect(ran).toHaveLength(2)
+    // A runner alert fired (or the backend could not be asked): it stops there, no wake moves to an image that misbehaved
+    const after: string[] = []
     const lines: string[] = []
-    expect(applyPlan(steps, c => (ran.push(c.argv.join(' ')), { status: 0, output: '' }), l => lines.push(l))).toEqual({ ok: false, failedStep: steps[0]!.name, skipped: [] })
-    expect(ran).toEqual([])
-    expect(lines[0]).toContain("waits for OPS-04's runner alerts; the steps after it need it, so nothing more runs")
+    expect(applyPlan(steps, c => (after.push(c.argv.join(' ')), { status: c.argv.includes('runner-alerts') ? 1 : 0, output: '' }), l => lines.push(l))).toEqual({ ok: false, failedStep: steps[0]!.name, skipped: [] })
+    expect(after).toEqual(['bun infra/observability/apply.ts runner-alerts --env staging --since 24h'])
+    expect(lines.at(-1)).toContain('failed: bun infra/observability/apply.ts runner-alerts … exited 1')
+    // A caller that names what the check waits for still stops there without running anything
+    const waiting = runnerPromotePlan({ env: 'production', manifest: manifestFor(SHA), settings: staging, repo: 'o/r', runId: '5', manifestFile: 'm.json', waits: { runnerAlerts: 'the backend (#580 D)' } })
+    expect(waiting[0]).toMatchObject({ waitsFor: 'the backend (#580 D)', gate: true })
+    expect(applyPlan(waiting, () => ({ status: 0, output: '' }), () => {})).toEqual({ ok: false, failedStep: waiting[0]!.name, skipped: [] })
   })
 
   test("runner-promote and rollback in production use the copies in production's registry", async () => {
@@ -526,7 +560,7 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     const steps = deployPlan({ env: 'staging', manifest: manifestFor(SHA), settings: staging, repo: 'o/r', runnerStable: RUNNER_STABLE, runId: '1', manifestFile: 'm.json' })
     const ran: string[] = []
     const ok = applyPlan(steps, c => (ran.push(c.argv.join(' ')), { status: 0, output: '' }), () => {})
-    expect(ok).toEqual({ ok: true, skipped: ['Smoke: the synthetic workspace wakes and answers ping', 'Smoke: one task end to end with the fake model'] })
+    expect(ok).toEqual({ ok: true, skipped: ['Smoke: the synthetic workspace wakes and answers ping', 'Smoke: one task end to end with the fake model', "SPC-18's multi-person journey (@phase4) against staging"] })
     expect(ran).toEqual(argvs(steps))
     const stopped: string[] = []
     const failed = applyPlan(steps, c => (stopped.push(c.argv[0]!), { status: c.argv[0] === 'kubectl' && c.argv[1] === 'wait' ? 1 : 0, output: '' }), () => {})
@@ -545,6 +579,12 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(text).toStartWith(`Deploy ${SHA} to staging (plan: nothing runs)`)
     expect(text).toContain('     $ kubectl apply --namespace nexgile-platform-api -f - <<< <Kubernetes object>')
     expect(text).toContain('(waits for OPS-08\'s staging fake model)')
+    expect(text).toContain('(@phase4) against staging (waits for')
+    // The repository variable turns the journey into a step of the deploy
+    const on: string[] = []
+    expect(await deployMain(['plan', 'deploy', '--env', 'staging', '--manifest', file, '--runner-stable', RUNNER_STABLE, '--run-id', '42'], { env: { ...vars, GITHUB_REPOSITORY: 'o/r', NEXGILE_STAGING_PHASE4: 'on' }, run, out: l => on.push(l) })).toBe(0)
+    expect(on.join('\n')).toContain('     $ bun scripts/deploy/staging-journey.ts --base-url https://app.staging.nexgile.example')
+    expect(on.join('\n')).not.toContain('(@phase4) against staging (waits for')
     expect(renderPlan('t', [{ name: 'n', commands: [{ argv: ['echo', "it's"] }] }])).toBe("t\n1. n\n     $ echo 'it'\\''s'")
     expect(await deployMain(['plan', 'deploy', '--env', 'production', '--manifest', file, '--runner-stable', RUNNER_STABLE], { env: vars, run })).toBe(2)
   })

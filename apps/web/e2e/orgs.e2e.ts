@@ -140,7 +140,9 @@ test('the form\'s inline errors send nothing; a reserved URL name, a 429 and the
 })
 
 test('with two organisations, the switcher changes the URL and the current organisation, with the keyboard only', async ({ page, org, signInAs }) => {
-  await signInAs(page, 'owner@acme.test', '/o/acme-dev/agents')
+  // A session of its own: the current organisation belongs to the session, and the run's cached one is used by other
+  // workers' tests at the same moment, each opening its own organisation (the /api/v1/me check below would race them)
+  await signInAs(page, 'owner@acme.test', '/o/acme-dev/agents', { fresh: true })
   await expect(page).toHaveURL(`${stack.web}/o/acme-dev/agents`)
   const trigger = page.getByRole('button', { name: /^Organisation: Acme Dev, Owner$/ })
   await expect(trigger).toBeVisible()

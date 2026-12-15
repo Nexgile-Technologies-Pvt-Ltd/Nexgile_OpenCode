@@ -90,6 +90,8 @@ export {
   getThreadMergeGrant,
   setThreadApprovals,
   getThreadApprovals,
+  setThreadBranches,
+  getThreadBranches,
   setThreadFolderAccess,
   getThreadFolderAccess,
   setThreadReviewRequest,

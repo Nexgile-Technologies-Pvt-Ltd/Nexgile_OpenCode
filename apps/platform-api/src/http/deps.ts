@@ -14,6 +14,7 @@ import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import type { Logger } from '../observability/logger.ts'
 import { createHttpMetrics, type HttpMetrics } from '../observability/metrics.ts'
 import { createTracer, type Tracer } from '../observability/tracing.ts'
+import { createErrorReporter, NO_ERROR_REPORTER, type ErrorReporter } from '../observability/error-reporter.ts'
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
@@ -56,6 +57,8 @@ export interface AppDeps {
   logger: Logger
   metrics: HttpMetrics
   tracer: Tracer
+  /** Unexpected exceptions to the error tracker (OPS-04 step 7); captures nothing without SENTRY_DSN. */
+  errorReporter: ErrorReporter
   rateLimitStore: RateLimitStore
   /** Stored answers of create requests sent with an Idempotency-Key (PLT-13); PostgreSQL in main.ts. */
   idempotency: IdempotencyStore
@@ -163,6 +166,19 @@ export interface AppDeps {
   legal: LegalGate
 }
 
+/** The error reporter SENTRY_DSN asks for; a DSN that cannot be used is logged, and nothing is reported then. */
+function errorReporterFor(config: PlatformConfig, logger: Logger): ErrorReporter {
+  const { reporter, problem } = createErrorReporter({
+    serviceName: config.otelServiceName,
+    version: config.version,
+    env: config.env,
+    onProblem: (reason, detail) => logger.warn('An error report was not sent', { event: 'error_report_failed', reason, ...(detail ? { detail } : {}) }),
+  })
+  if (problem) logger.error('Error reports are off: the error tracker is misconfigured', { event: 'error_tracking_misconfigured', reason: problem })
+  else if (reporter !== NO_ERROR_REPORTER) logger.info('Unexpected exceptions go to the error tracker', { event: 'error_tracking_on' })
+  return reporter
+}
+
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
   const metrics = overrides.metrics ?? createHttpMetrics()
   const db = overrides.db ?? notConnectedDb()
@@ -259,6 +275,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         env: config.env,
         onError: (message) => logger.warn('Trace export failed', { event: 'otlp_export_failed', reason: message }),
       }),
+    errorReporter: overrides.errorReporter ?? errorReporterFor(config, logger),
     rateLimitStore,
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
     // HND-04: on /mcp, personal API tokens are checked before HND-06's OAuth tokens (src/mcp/auth.ts)

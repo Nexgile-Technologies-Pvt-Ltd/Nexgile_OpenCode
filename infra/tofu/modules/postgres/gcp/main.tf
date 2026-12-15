@@ -79,9 +79,13 @@ resource "google_sql_database_instance" "this" {
       enabled                        = true
       point_in_time_recovery_enabled = var.pitr_enabled
       start_time                     = "06:00"
-      transaction_log_retention_days = 7
+      # OPS-06: pitr_retention_days of transaction logs, at most the 7 that
+      # the Enterprise edition of the db-custom tiers keeps (docs/cloud/backups.md),
+      # and a daily backup kept snapshot_retention_days.
+      transaction_log_retention_days = min(var.pitr_retention_days, 7)
       backup_retention_settings {
-        retained_backups = var.env == "production" ? 35 : 14
+        retained_backups = var.snapshot_retention_days
+        retention_unit   = "COUNT"
       }
     }
 
@@ -145,6 +149,74 @@ resource "google_secret_manager_secret" "admin" {
           kms_key_name = var.kms_key_id
         }
       }
+    }
+  }
+}
+
+# OPS-06 step 3: the copy in the backup region is a cross-region read replica
+# (the owner's answers on #496, item 3), which follows the primary within
+# seconds, so the region-loss RPO is well under the 1 h of docs/cloud/backups.md.
+# It is encrypted with a key of its own in that region (a key never leaves its
+# region), which Cloud SQL's service agent may use. Promoting it is the first
+# step of region-failover.md.
+resource "google_kms_key_ring" "backup_copies" {
+  count    = var.backup_region == null ? 0 : 1
+  name     = "${local.identifier}-copies"
+  location = coalesce(var.backup_region, local.region)
+}
+
+resource "google_kms_crypto_key" "backup_copies" {
+  count           = var.backup_region == null ? 0 : 1
+  name            = "${local.identifier}-copies"
+  key_ring        = google_kms_key_ring.backup_copies[0].id
+  rotation_period = "7776000s"
+  labels          = local.labels
+}
+
+resource "google_kms_crypto_key_iam_member" "backup_copies" {
+  count         = var.backup_region == null ? 0 : 1
+  crypto_key_id = google_kms_crypto_key.backup_copies[0].id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-cloud-sql.iam.gserviceaccount.com"
+}
+
+resource "google_sql_database_instance" "copy" {
+  count                = var.backup_region == null ? 0 : 1
+  name                 = "${local.identifier}-copy"
+  master_instance_name = google_sql_database_instance.this.name
+  database_version     = "POSTGRES_${var.engine_version}"
+  region               = coalesce(var.backup_region, local.region)
+  encryption_key_name  = google_kms_crypto_key.backup_copies[0].id
+  deletion_protection  = var.deletion_protection
+
+  replica_configuration {
+    failover_target = false
+  }
+
+  settings {
+    tier                        = var.instance_size
+    availability_type           = "ZONAL"
+    disk_type                   = "PD_SSD"
+    disk_size                   = var.storage_gb
+    disk_autoresize             = var.max_storage_gb != null
+    disk_autoresize_limit       = var.max_storage_gb == null ? 0 : var.max_storage_gb
+    deletion_protection_enabled = var.deletion_protection
+    user_labels                 = merge(local.labels, { nexgile_role = "backup-copy" })
+
+    ip_configuration {
+      ipv4_enabled                                  = local.publicly_accessible
+      private_network                               = data.google_compute_subnetwork.first.network
+      ssl_mode                                      = "ENCRYPTED_ONLY"
+      enable_private_path_for_google_cloud_services = true
+    }
+  }
+
+  depends_on = [google_kms_crypto_key_iam_member.backup_copies]
+
+  lifecycle {
+    precondition {
+      condition     = var.backup_region != local.region
+      error_message = "backup_region must be another region than the database's: a copy in the same region does not survive losing it."
     }
   }
 }

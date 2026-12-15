@@ -375,34 +375,49 @@ describe('the session host', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('runSkillShellProcess', () => {
+describe('runSkillShellProcess', () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'skill-shell-')));
+  // The platform's default shell runs the command: cmd.exe on Windows, /bin/sh elsewhere
+  const windows = process.platform === 'win32';
+  const eol = windows ? '\r\n' : '\n';
+  /** Waits 5 s in a process of its own, as `sleep 5` does. */
+  const sleep5 = windows ? `"${process.execPath}" -e "setTimeout(() => {}, 5000)"` : 'sleep 5';
 
   it('keeps standard output and error output apart, with the exit code, in the folder it is given', async () => {
-    const result = await runSkillShellProcess({ command: 'pwd; echo oops >&2; exit 3', cwd: dir });
-    expect(result).toEqual({ stdout: `${dir}\n`, stderr: 'oops\n', exitCode: 3 });
+    const result = await runSkillShellProcess({ command: windows ? 'cd& echo oops>&2& exit 3' : 'pwd; echo oops >&2; exit 3', cwd: dir });
+    expect(result).toEqual({ stdout: `${dir}${eol}`, stderr: `oops${eol}`, exitCode: 3 });
   });
 
   it('gives the command no input', async () => {
-    const result = await runSkillShellProcess({ command: 'cat; echo done', cwd: dir, timeoutMs: 5_000 });
-    expect(result.stdout).toBe('done\n');
+    // `set /p` reads a line, as `cat` reads to the end: with input that never ends, both would wait
+    const result = await runSkillShellProcess({ command: windows ? 'set /p line=& echo done' : 'cat; echo done', cwd: dir, timeoutMs: 5_000 });
+    expect(result.stdout).toBe(`done${eol}`);
   });
 
   it('stops a command at the timeout, and when the turn stops', async () => {
-    const timed = await runSkillShellProcess({ command: 'sleep 5', cwd: dir, timeoutMs: 200 });
+    const timed = await runSkillShellProcess({ command: sleep5, cwd: dir, timeoutMs: 200 });
     expect(timed.timedOut).toBe(true);
     expect(timed.exitCode).toBeUndefined();
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 100);
     const started = Date.now();
-    await runSkillShellProcess({ command: 'sleep 5', cwd: dir, signal: controller.signal });
+    await runSkillShellProcess({ command: sleep5, cwd: dir, signal: controller.signal });
     expect(Date.now() - started).toBeLessThan(3_000);
   });
 
   it('does not wait for what a command left running in the background', async () => {
     const started = Date.now();
-    const result = await runSkillShellProcess({ command: '(sleep 5 >/dev/null 2>&1 &) ; echo quick', cwd: dir });
-    expect(result.stdout).toBe('quick\n');
+    const result = await runSkillShellProcess({ command: windows ? `start "" /b ${sleep5} >nul 2>&1 & echo quick` : '(sleep 5 >/dev/null 2>&1 &) ; echo quick', cwd: dir });
+    expect(result.stdout).toBe(`quick${eol}`);
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
+
+  it('does not wait for a background process that keeps its output open', async () => {
+    // On Windows the process `start /b` made above holds it too: cmd.exe hands its output to every process it starts
+    const started = Date.now();
+    const result = await runSkillShellProcess({ command: windows ? `start "" /b ${sleep5} & echo quick` : 'sleep 5 & echo quick', cwd: dir });
+    expect(result).toEqual({ stdout: `quick${eol}`, stderr: '', exitCode: 0 });
     expect(Date.now() - started).toBeLessThan(3_000);
   });
 });
+

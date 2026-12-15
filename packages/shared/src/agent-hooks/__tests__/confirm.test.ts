@@ -130,11 +130,20 @@ describe('runConfirmedAgentStopHook', () => {
     expect(await runConfirmedAgentStopHook({ scope: 'project', id: 'missing' }, { label: 'Run', value: 'run' }, { projectRoot: root, sessionId: 's9', workspaceRootPath: root })).toBeNull();
   });
 
-  it.skipIf(process.platform === 'win32')('runs like an event hook: a clean environment, Stop and the choice as JSON on stdin', async () => {
+  it('runs like an event hook: a clean environment, Stop and the choice as JSON on stdin', async () => {
     process.env.NEXGILE_TEST_FAKE_SECRET = 'sk-should-not-leak';
     try {
+      // A Bun script in a file, so the same command runs through cmd.exe on Windows and sh elsewhere
+      const script = join(mkdtempSync(join(tmpdir(), 'nexgile-confirm-dump-')), 'dump.js');
+      dirs.push(join(script, '..'));
+      writeFileSync(script, [
+        'let input = "";',
+        'process.stdin.on("data", chunk => { input += chunk; }).on("end", () => {',
+        '  process.stdout.write(`secret=[${process.env.NEXGILE_TEST_FAKE_SECRET ?? ""}] event=${process.env.NEXGILE_HOOK_EVENT}\n${input}`);',
+        '});',
+      ].join('\n'));
       const root = project({
-        dump: { name: 'Dump', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: 'echo "secret=[$NEXGILE_TEST_FAKE_SECRET] event=$NEXGILE_HOOK_EVENT"; cat' } },
+        dump: { name: 'Dump', trigger: 'agentStop', confirm: true, action: { type: 'shell', command: `"${process.execPath}" "${script}"` } },
       });
       const outcome = await runConfirmedAgentStopHook({ scope: 'project', id: 'dump' }, { label: 'Unit', value: 'unit' }, { projectRoot: root, sessionId: 's9', workspaceRootPath: root });
       const [first, payload] = outcome!.runs[0]!.output.split('\n');

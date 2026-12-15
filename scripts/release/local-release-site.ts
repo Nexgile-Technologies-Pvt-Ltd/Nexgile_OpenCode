@@ -80,8 +80,10 @@ async function fetchWeed(data: string): Promise<string> {
   }
   const got = sha256(archive)
   if (got !== want.sha256) throw new Error(`${want.archive} has SHA-256 ${got}, expected ${want.sha256}`)
-  // Windows 10 and later have tar (bsdtar), which unpacks a zip too
-  const unpack = spawnSync('tar', ['-xf', archive, '-C', data], { encoding: 'utf-8' })
+  // Windows 10 and later have tar (bsdtar), which unpacks a zip too. Named by its path there: in a workflow's bash
+  // step Git for Windows' GNU tar comes first on PATH and reads "D:\..." as a host ("Cannot connect to D:").
+  const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar'
+  const unpack = spawnSync(tar, ['-xf', archive, '-C', data], { encoding: 'utf-8' })
   if (unpack.status !== 0) throw new Error(`Unpacking ${archive} failed:\n${unpack.stderr}`)
   if (!existsSync(binary)) throw new Error(`${want.archive} has no ${want.binary}`)
   return binary

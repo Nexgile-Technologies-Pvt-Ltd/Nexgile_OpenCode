@@ -7,8 +7,10 @@
  * - AC13: a person demoted to Commenter while offline with unsent edits comes back: the banner offers **Copy my
  *   unsent text**, the clipboard holds their text, the stored Markdown does not, and their editor shows the server's
  *   text in Suggesting (SPC-04's).
- * - AC14: the session cookie deleted while the person types shows `signedOut`; signed in again as the same person, the
- *   text typed meanwhile is stored; another person signing in in that browser removes the first one's offline copies.
+ * - AC14: the session cookie deleted while the person types: the editor says `signedOut` with **Sign in again**, or the
+ *   tab goes to sign-in and back to the document (whichever request learns first that the session is gone, see
+ *   `sessionEnded`); either way the text typed meanwhile stays in the offline copy, and signed in again as the same
+ *   person it is stored; another person signing in in that browser removes the first one's offline copies.
  */
 import type { Page } from '@playwright/test'
 import { stack } from '../support/stack.ts'
@@ -133,9 +135,58 @@ test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent
   await expect(banner).toHaveCount(0)
 })
 
-test('AC14: the session cookie deleted while typing shows signedOut; the same person signed in again sends the text; another person removes the copies', async ({ browser, specsTeam }) => {
+/** What the person was shown once the page found out that its session is gone (`sessionEnded`). */
+interface SessionEndSeen {
+  /** The editor's own status line said `signedOut`: its text and the **Sign in again** link. */
+  editor: { text: string; signInAgain: string | null } | null
+  /** The tab went to sign-in: the path and query it went to. */
+  signIn: string | null
+}
+
+/**
+ * Starts watching the page; the function returned waits until the page shows that its session is gone, and says how.
+ * The first request to get a 401 decides:
+ *
+ * - the collab ticket (its own client, `useCollabDocument.ts`): the editor says `signedOut`, keeps the page and the
+ *   edits, and offers **Sign in again**;
+ * - any other request (the links read again once the project's events are back, the unread count): WEB-03's session
+ *   signs the tab out (`session.ts`), and the signed-in route goes to `/sign-in?returnTo=<this document>`.
+ *
+ * On the document page the other reads follow the ticket within a second after the network is back, so the editor's
+ * line may show only briefly, or not at all, before the tab goes to sign-in. Each status change is read with its words
+ * and link at once, in the page (a MutationObserver; the shell changes pages without a reload, so it keeps running).
+ */
+async function sessionEnded(page: Page, within: number): Promise<() => Promise<SessionEndSeen>> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __sessionEnd: { editor: { text: string; signInAgain: string | null } | null } }
+    w.__sessionEnd = { editor: null }
+    const read = () => {
+      const line = document.querySelector('[data-collab-status="signed-out"]')
+      if (!line || w.__sessionEnd.editor) return
+      w.__sessionEnd.editor = { text: line.querySelector('[role="status"]')?.textContent ?? '', signInAgain: line.querySelector('[data-sign-in-again]')?.getAttribute('href') ?? null }
+    }
+    read()
+    new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-collab-status'] })
+  })
+  return async () => {
+    let seen: SessionEndSeen = { editor: null, signIn: null }
+    await expect.poll(async () => {
+      seen = await page.evaluate(() => ({
+        editor: (window as unknown as { __sessionEnd?: Pick<SessionEndSeen, 'editor'> }).__sessionEnd?.editor ?? null,
+        signIn: location.pathname === '/sign-in' ? `${location.pathname}${location.search}` : null,
+      }))
+      return seen.editor !== null || seen.signIn !== null
+    }, { timeout: within, intervals: [100], message: 'the editor says signedOut, or the tab is sent to sign in' }).toBe(true)
+    return seen
+  }
+}
+
+test('AC14: the session cookie deleted while typing shows signedOut or sends the tab to sign in; the same person signed in again sends the text; another person removes the copies', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  // The owner's own page is not used here. Left on the Agents home of the shared owner's current organisation (which
+  // another worker's test may delete meanwhile), its 30 s workspace poll could log a 404 (consoleGuard).
+  await page.goto('about:blank')
   const target = await editorSpec(team, { [EDITOR]: 'editor' })
   const documentId = target.documents.requirements!
   const person = team.people[EDITOR]!
@@ -144,6 +195,9 @@ test('AC14: the session cookie deleted while typing shows signedOut; the same pe
   // the ticket's 401 (the editor's signedOut) and the tab's own 401s once its session is gone
   person.consoleGuard.allow(/status of 401 \(Unauthorized\)/)
   const path = `/o/${team.orgSlug}/specs/${target.project.key}/s/${target.spec.slug}/requirements`
+  const signInPath = `/sign-in?returnTo=${encodeURIComponent(path)}`
+  const editorCopies = `nexgile-spec-${person.userId}-`
+  const copy = `${editorCopies}${documentId}`
   await openDocument(editor, team, target, 'requirements')
   await caretAtEndOf(editor, 'so that <benefit>')
   await editor.keyboard.type(' typed-while-signed-in')
@@ -154,22 +208,27 @@ test('AC14: the session cookie deleted while typing shows signedOut; the same pe
   await person.context.setOffline(true)
   await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'offline')
   await editor.keyboard.type(' typed-while-signed-out')
+  await expect(editorContent(editor)).toContainText('typed-while-signed-in typed-while-signed-out')
+  await offlineCopySaved(editor, copy)
+  const shown = await sessionEnded(editor, BACK_WITHIN)
   await person.context.setOffline(false)
-  await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'signed-out', { timeout: BACK_WITHIN })
-  await expect(collabStatus(editor).getByRole('status')).toHaveText(en('specs.editor.status.signedOut'))
-  await expect(collabStatus(editor).locator('[data-sign-in-again]')).toHaveAttribute('href', `/sign-in?returnTo=${encodeURIComponent(path)}`)
-  await editor.keyboard.type(' and-more')
-  await expect(editorContent(editor)).toContainText('typed-while-signed-out and-more')
+  const seen = await shown()
+  console.log(`[spc-03] AC14 session end shown: ${seen.editor ? 'the editor said signedOut' : 'not by the editor'}${seen.signIn ? ', then the tab went to sign in' : ''}`)
+  if (seen.editor) {
+    expect(seen.editor.text).toBe(en('specs.editor.status.signedOut'))
+    expect(seen.editor.signInAgain).toBe(signInPath)
+  }
+  if (seen.signIn) expect(seen.signIn).toBe(signInPath)
+  // nothing typed after the cookie went reached the server, and the offline copy still holds it
   expect(await storedMarkdown(team, documentId)).not.toContain('typed-while-signed-out')
-  const editorCopies = `nexgile-spec-${person.userId}-`
-  expect(await databases(editor, editorCopies)).toEqual([`${editorCopies}${documentId}`])
-  await offlineCopySaved(editor, `${editorCopies}${documentId}`)
+  expect(await databases(editor, editorCopies)).toEqual([copy])
 
   // the same person signs in again: what they typed meanwhile is sent from the offline copy
   await signInAs(editor, EDITOR, path)
   await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'synced', { timeout: BACK_WITHIN })
-  const stored = await untilStored(team, documentId, md => md.includes('typed-while-signed-out and-more'), 'the text typed while signed out')
+  await expect(editorContent(editor)).toContainText('typed-while-signed-in typed-while-signed-out')
+  const stored = await untilStored(team, documentId, md => md.includes('typed-while-signed-in typed-while-signed-out'), 'the text typed while signed out')
   expect(stored.split('typed-while-signed-out')).toHaveLength(2)
 
   // another person in the same browser: the editor's copies are gone

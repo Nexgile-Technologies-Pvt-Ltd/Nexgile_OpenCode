@@ -11,44 +11,44 @@
  *   runner:image`), scale 0.05 by default and a short default duration (`--duration` sets it). The run's log and its
  *   result file go to `infra/load/results/local/` (git-ignored); `run.link` is the log as a `file://` URL and
  *   `release.sha` the checked-out commit, and `check.ts` checks the result before the command exits.
- * - **Staging** arrives with OPS-08 M2 (the load people, load generators and the staging fake model); until then the
- *   command says what is missing. `withGenerators` already destroys generators after a run that fails.
+ * - **Staging** waits for #580 A (the load people on the account server, the load generators and the staging fake
+ *   model); until then the command says what is missing. `withGenerators` already destroys generators after a run
+ *   that fails.
  *
  * Exit codes: those of check.ts (0 passed, 1 a threshold missed); 1 also when the stack does not answer or the
  * scenario failed to run; 2 refused (production); 64 usage.
  */
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { cpus, totalmem, release as osRelease, platform as osPlatform } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runCheck } from './check.ts'
+import { annotateRun, reachable as storeReachable, ServerMetrics, storeFor, type StoreChoice } from './driver/store.ts'
 import { LOAD_DIR, SCENARIOS, type LoadResult, type ScenarioId } from './result.ts'
 import { L1 } from './scenarios/L1-api.ts'
 import { L2 } from './scenarios/L2-gateway.ts'
 import { L3 } from './scenarios/L3-runners.ts'
-import type { Scenario } from './scenarios/types.ts'
+import { L4 } from './scenarios/L4-wake-storm.ts'
+import { L5 } from './scenarios/L5-soak.ts'
+import { L6 } from './scenarios/L6-coediting.ts'
+import { L7 } from './scenarios/L7-mcp.ts'
+import { L8 } from './scenarios/L8-failure.ts'
+import { L9 } from './scenarios/L9-events-files.ts'
+import { GA } from './scenarios/GA.ts'
+import { NOT_COLLECTED_LOCALLY, type Scenario } from './scenarios/types.ts'
 
 export const RUN_USAGE = 'Usage: bun infra/load/run.ts --scenario <L1..L9|GA> --env <local|staging> [--scale <n>] [--duration <n>s|m|h] [--out <dir>]'
 export const REPO_ROOT = resolve(LOAD_DIR, '..', '..')
 export const LOCAL_RESULTS = join(LOAD_DIR, 'results', 'local')
 
-export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3 }
+export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3, L4, L5, L6, L7, L8, L9, GA }
 
 /** Why a scenario cannot run yet, for the ones M1 does not run. */
-export const NOT_YET: Partial<Record<ScenarioId, string>> = {
-  L4: 'L4 (wake storm) arrives with OPS-08 M2',
-  L5: 'L5 (24-hour soak) arrives with OPS-08 M2',
-  L6: 'L6 (co-editing) arrives with OPS-08 M2; its staging run waits for SPC-02 there',
-  L7: 'L7 (MCP) waits for HND-01 (the specs MCP endpoint) and OPS-08 M2',
-  L8: 'L8 (failure) arrives with OPS-08 M2: it kills an API instance and a runner host in staging',
-  L9: 'L9 (events, mail and files) arrives with OPS-08 M2',
-  GA: 'GA arrives with OPS-08 M3 (at --scale 0.2 first)',
-}
-
 export const STAGING_NEEDS = [
   'the load people load-0001 … load-0200 on the account server\'s staging client, their password as NEXGILE_LOAD_USER_PASSWORD in the staging secret manager (Aryan)',
   'staging access that can create and destroy load generators, and the monthly load-testing budget (Aryan)',
-  'the staging fake model deployed by OPS-03\'s staging deploy, and infra/tofu/modules/load-generators/ (OPS-08 M2)',
+  'the staging fake model in OPS-03\'s staging deploy, and the load generators module infra/tofu/modules/load-generators/ with the egress exception it needs (#580 A)',
 ]
 
 export class RunUsageError extends Error {}
@@ -182,6 +182,38 @@ export interface RunDeps {
   now(): Date
   print(line: string): void
   scenarios: Partial<Record<ScenarioId, Scenario>>
+  /** OPS-04's metrics store for the run, and whether it answers (driver/store.ts). */
+  store(env: 'local' | 'staging'): Promise<StoreChoice>
+  /** The machine a local run ran on (its result is labelled with it: numbers from one machine set no capacity). */
+  machine(): Record<string, string | number>
+  sleep(ms: number): Promise<void>
+}
+
+/** The store `env` reads, if it answers; a local stack without the `otel` profile has none. */
+export async function defaultStore(env: 'local' | 'staging', settings: Record<string, string | undefined> = process.env): Promise<StoreChoice> {
+  const choice = storeFor(env, settings)
+  if (!choice.store) return choice
+  if (await storeReachable(choice.store)) return choice
+  return { store: null, why: env === 'local' ? NOT_COLLECTED_LOCALLY : `${choice.store.label} does not answer` }
+}
+
+/** The size of the machine a local run used: CPUs, memory, OS and Docker. */
+export function machineInfo(): Record<string, string | number> {
+  const docker = spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf8', timeout: 10_000 })
+  return {
+    cpus: cpus().length,
+    cpuModel: cpus()[0]?.model.trim() ?? 'unknown',
+    memoryGiB: Math.round((totalmem() / 2 ** 30) * 10) / 10,
+    os: `${osPlatform()} ${osRelease()}`,
+    docker: docker.status === 0 ? docker.stdout.trim() : 'none',
+    bun: Bun.version,
+  }
+}
+
+/** Seconds to wait after a run before reading the store (a scrape, the collector's batch): 15 locally, 45 in staging. */
+export function settleSeconds(env: 'local' | 'staging', settings: Record<string, string | undefined>): number {
+  const set = Number(settings.NEXGILE_LOAD_SETTLE_SECONDS)
+  return Number.isFinite(set) && set >= 0 && settings.NEXGILE_LOAD_SETTLE_SECONDS?.trim() ? set : env === 'local' ? 15 : 45
 }
 
 export const defaultRunDeps: RunDeps = {
@@ -198,6 +230,9 @@ export const defaultRunDeps: RunDeps = {
   now: () => new Date(),
   print: (line) => console.log(line),
   scenarios: SCENARIO_RUNNERS,
+  store: (env) => defaultStore(env),
+  machine: machineInfo,
+  sleep: (ms) => Bun.sleep(ms),
 }
 
 export async function runLoad(argv: readonly string[], deps: RunDeps = defaultRunDeps): Promise<{ code: number; resultFile?: string }> {
@@ -216,14 +251,14 @@ export async function runLoad(argv: readonly string[], deps: RunDeps = defaultRu
     return { code: 2 }
   }
   if (args.env === 'staging') {
-    deps.print(`staging runs arrive with OPS-08 M2; they need:\n${STAGING_NEEDS.map((n) => `- ${n}`).join('\n')}`)
+    deps.print(`staging runs wait for #580 A; they need:\n${STAGING_NEEDS.map((n) => `- ${n}`).join('\n')}`)
     return { code: 1 }
   }
   // Production was refused above; what is left is a local run
   if (args.env !== 'local') return { code: 2 }
   const scenario = deps.scenarios[args.scenario]
   if (!scenario) {
-    deps.print(NOT_YET[args.scenario] ?? `${args.scenario} has no local run`)
+    deps.print(`${args.scenario} has no local run`)
     return { code: 1 }
   }
   if (!(await deps.reachable(target!))) {
@@ -250,31 +285,44 @@ export async function runLoad(argv: readonly string[], deps: RunDeps = defaultRu
   }
   const durationSeconds = args.durationSeconds ?? scenario.defaultDurationSeconds[args.env]
   log(`load:run ${args.scenario} (${scenario.title}) --env ${args.env} --scale ${args.scale} for ${durationSeconds} s against ${target} at ${sha.slice(0, 12)}${changed.length ? ` with local changes to ${changed.join(', ')}` : ''}`)
+  const choice = await deps.store(args.env)
+  const server = new ServerMetrics(choice.store, choice.why)
+  log(choice.store ? `server metrics: ${choice.store.label}` : `server metrics: not collected (${choice.why})`)
+  const settleMs = settleSeconds(args.env, deps.env) * 1000
   let run
   try {
-    run = await scenario.run({ env: args.env, scale: args.scale, durationMs: durationSeconds * 1000, log })
+    run = await scenario.run({ env: args.env, scale: args.scale, durationMs: durationSeconds * 1000, log, server, settle: () => deps.sleep(settleMs) })
   } catch (error) {
     log(`the run failed: ${error instanceof Error ? error.message : String(error)}`)
     return { code: 1 }
   }
+  const finished = deps.now()
+  // What the scenario read from the store replaces its placeholders; what it could not read says why
+  const metrics = { ...run.metrics, ...server.metrics }
+  const notCollected: Record<string, string> = { ...(run.notCollected ?? {}) }
+  for (const name of Object.keys(server.metrics)) delete notCollected[name]
+  Object.assign(notCollected, server.notCollected)
+  for (const [name, value] of Object.entries(metrics)) if (value === null && !notCollected[name] && !choice.store) notCollected[name] = choice.why ?? NOT_COLLECTED_LOCALLY
   const result: LoadResult = {
     scenario: args.scenario,
     env: args.env,
     scale: args.scale,
     durationSeconds,
     release: { sha, manifest: 'local checkout', ...(changed.length ? { localChanges: changed } : {}) },
-    run: { link: pathToFileURL(logFile).href, startedAt: started.toISOString(), finishedAt: deps.now().toISOString() },
-    environment: run.environment,
+    run: { link: pathToFileURL(logFile).href, startedAt: started.toISOString(), finishedAt: finished.toISOString() },
+    environment: { ...run.environment, ...(args.env === 'local' ? { machine: deps.machine() } : {}), metricsStore: choice.store?.label ?? `none (${choice.why})` },
     limits: run.limits,
     load: run.load,
-    metrics: run.metrics,
-    ...(run.notCollected ? { notCollected: run.notCollected } : {}),
+    metrics,
+    ...(Object.keys(notCollected).length ? { notCollected } : {}),
     notes: run.notes,
   }
   writeFileSync(resultFile, `${JSON.stringify(result, null, 2)}\n`)
   for (const note of run.notes) log(`note: ${note}`)
   log(`result: ${relative(REPO_ROOT, resultFile)}`)
   const code = runCheck([resultFile], (line) => log(line))
+  const marked = await annotateRun(choice.store, { scenario: args.scenario, env: args.env, scale: args.scale, sha, start: started, end: finished, passed: code === 0 })
+  log(marked.id !== null ? `annotated on OPS-04's dashboards (Grafana annotation ${marked.id}, tags load, ${args.scenario}, ${args.env})` : `not annotated: ${marked.why}`)
   return { code, resultFile }
 }
 

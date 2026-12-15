@@ -1,5 +1,5 @@
 /**
- * OPS-02 (#416) step 7: infra/db/bootstrap-roles.sql creates PLT-02's three
+ * OPS-02 (#416) step 7: infra/db/bootstrap-roles.sql creates PLT-02's three (and OPS-06's dump role,
  * database roles in a new environment before the first migration.
  *
  * Always: the script holds no password, stops on the first error, gives no
@@ -43,7 +43,7 @@ describe('infra/db/bootstrap-roles.sql (static)', () => {
   })
 
   it('gives no role BYPASSRLS, never makes a superuser, and stops on a role that has either', () => {
-    const roles = ['nexgile_app', 'nexgile_migrator', 'nexgile_system']
+    const roles = ['nexgile_app', 'nexgile_backup', 'nexgile_migrator', 'nexgile_system']
     for (const role of roles) {
       expect(sql).toMatch(new RegExp(`^\\s*CREATE ROLE ${role} LOGIN NOBYPASSRLS;$`, 'm'))
       expect(sql).toMatch(new RegExp(`^ALTER ROLE ${role} LOGIN NOCREATEDB NOCREATEROLE;$`, 'm'))
@@ -57,6 +57,12 @@ describe('infra/db/bootstrap-roles.sql (static)', () => {
     expect(sql).not.toMatch(/(?<!NO)REPLICATION/)
     expect(sql).not.toMatch(/\bDROP\b/i)
     expect([...sql.matchAll(/CREATE ROLE (\w+)/g)].map(m => m[1]).sort()).toEqual(roles)
+  })
+
+  it("makes OPS-06's dump role read only by default, and lets it use the schema without creating in it", () => {
+    expect(sql).toMatch(/^ALTER ROLE nexgile_backup SET default_transaction_read_only = on;$/m)
+    expect(sql).toMatch(/^GRANT USAGE ON SCHEMA public TO nexgile_app, nexgile_system, nexgile_backup;$/m)
+    expect(sql).not.toMatch(/CREATE ON SCHEMA public TO [^;]*nexgile_backup/)
   })
 
   it('creates citext in the application database, which the migrator may not', () => {
@@ -91,9 +97,9 @@ const urlFor = (role: string, db: string) => {
 }
 const bun = (args: string[], env: Record<string, string>) =>
   spawnSync('bun', args, { cwd: ROOT, encoding: 'utf-8', env: { ...process.env, ...env } })
-const ROLES = "'nexgile_app', 'nexgile_migrator', 'nexgile_system'"
+const ROLES = "'nexgile_app', 'nexgile_migrator', 'nexgile_system', 'nexgile_backup'"
 // rolname, rolsuper, rolbypassrls, rolreplication, rolcanlogin
-const EXPECTED = ['nexgile_app|f|f|f|t', 'nexgile_migrator|f|f|f|t', 'nexgile_system|f|f|f|t'].join('\n')
+const EXPECTED = ['nexgile_app|f|f|f|t', 'nexgile_backup|f|f|f|t', 'nexgile_migrator|f|f|f|t', 'nexgile_system|f|f|f|t'].join('\n')
 const LIMITED = 'nexgile_test_limited_admin'
 const LIMITED_PASSWORD = 'test-only-not-a-secret'
 const limitedUrl = (db = 'postgres') => {
@@ -105,7 +111,8 @@ const limitedUrl = (db = 'postgres') => {
 }
 const dropAll = () => {
   for (const db of [TEST_DB, `${TEST_DB}_nogrant`, 'nexgile']) query(`drop database if exists "${db}" with (force)`)
-  query(`drop role if exists nexgile_app, nexgile_migrator, nexgile_system, ${LIMITED}`)
+  // The backup role holds grants and default privileges in the test database, which is dropped first
+  query(`drop role if exists nexgile_app, nexgile_migrator, nexgile_system, nexgile_backup, ${LIMITED}`)
 }
 
 describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => {
@@ -117,7 +124,7 @@ describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => 
     expect(query('show server_version_num').slice(0, 2)).toBe('16')
   })
 
-  it('creates the three roles with the attributes of PLT-02 step 4 on a new server', () => {
+  it("creates the three roles with the attributes of PLT-02 step 4, and OPS-06's dump role, on a new server", () => {
     dropAll()
     const run = runScript()
     expect({ status: run.status, stderr: run.stderr }).toEqual({ status: 0, stderr: '' })
@@ -136,7 +143,7 @@ describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => 
     query('alter role nexgile_migrator superuser')
     expect(runScript().status).toBe(0)
     expect(query(`select rolname, rolsuper, rolbypassrls, rolreplication, rolcreatedb, rolcreaterole from pg_roles where rolname in (${ROLES}) order by 1`)).toBe(
-      ['nexgile_app|f|f|f|f|f', 'nexgile_migrator|f|f|f|f|f', 'nexgile_system|f|f|f|f|f'].join('\n'),
+      ['nexgile_app|f|f|f|f|f', 'nexgile_backup|f|f|f|f|f', 'nexgile_migrator|f|f|f|f|f', 'nexgile_system|f|f|f|f|f'].join('\n'),
     )
   })
 
@@ -217,6 +224,14 @@ describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => 
     expect(query(`select count(*) from organizations where id in ('${a}', '${b}')`, urlFor('nexgile_migrator', TEST_DB))).toBe('2')
     const app = (q: string) => query(`begin; select set_config('app.org_id', '${a}', true); ${q}; commit;`, urlFor('nexgile_app', TEST_DB)).split('\n').at(-1)
     expect(app(`select count(*) from organizations where id in ('${a}', '${b}')`)).toBe('1')
+    // OPS-06's dump role sees every organisation through backup_read and may change none (0081_backup_role.sql)
+    expect(query(`select count(*) from organizations where id in ('${a}', '${b}')`, urlFor('nexgile_backup', TEST_DB))).toBe('2')
+    expect(query('show default_transaction_read_only', urlFor('nexgile_backup', TEST_DB))).toBe('on')
+    const write = psql(urlFor('nexgile_backup', TEST_DB), ['-c', `begin read write; update organizations set name = 'X' where id = '${a}'; commit;`])
+    expect(write.status).not.toBe(0)
+    expect(write.stderr).toContain('permission denied for table organizations')
+    const dump = spawnSync('pg_dump', ['--format=custom', '--enable-row-security', '--no-sync', '-f', '/dev/null', urlFor('nexgile_backup', TEST_DB)], { encoding: 'utf-8' })
+    expect({ status: dump.status, stderr: dump.stderr }).toEqual({ status: 0, stderr: '' })
     // Without the policy, nexgile_system sees nothing: no attribute is doing the work.
     query(`drop policy platform_roles on organizations`, urlFor('postgres', TEST_DB))
     expect(query(`select count(*) from organizations`, urlFor('nexgile_system', TEST_DB))).toBe('0')

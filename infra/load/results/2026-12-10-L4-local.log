@@ -1,0 +1,17 @@
+2026-12-10T22:56:51.633Z load:run L4 (Wake storm) --env local --scale 0.05 for 60 s against http://localhost:5180 at 82de96b82a62
+2026-12-10T22:56:51.638Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T22:57:17.216Z L4 storm: 5 stopped workspaces opened within 3 s
+2026-12-10T22:57:26.249Z L4 storm: 5 of 5 woken, p50 6710 ms, p95 7323 ms
+2026-12-10T22:57:31.184Z platform-api restarted: PLATFORM_MAX_RUNNING_RUNNERS=2
+2026-12-10T22:57:32.212Z L4 at the cap: 0 runners held elsewhere, cap 2, so 2 of 5 may start; all opened at once
+2026-12-10T22:57:38.117Z platform-api restarted: PLATFORM_MAX_RUNNING_RUNNERS unset (the default) again
+2026-12-10T22:57:39.137Z L4 at the cap: 2 admitted, 3 refused, slowest refusal 137 ms
+2026-12-10T22:57:54.178Z note: storm reconnects: 4103 runner_disconnected: 2
+2026-12-10T22:57:54.178Z note: storm reconnects: 4101 workspace_starting: 1
+2026-12-10T22:57:54.178Z result: infra/load/results/local/2026-12-10T22-56-51-633Z-L4.json
+2026-12-10T22:57:54.179Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T22-56-51-633Z-L4.json
+2026-12-10T22:57:54.179Z pass                L4 wake-p50: wake p50: measured 6710 ms, budget <= 20000 ms
+2026-12-10T22:57:54.179Z pass                L4 wake-p95: wake p95: measured 7323 ms, budget <= 45000 ms
+2026-12-10T22:57:54.179Z pass                L4 capacity-full: capacity_full answer with the cap lowered to 50: measured 137 ms, budget < 1000 ms
+2026-12-10T22:57:54.179Z L4 passed (local, scale 0.05, release 82de96b82a62)
+2026-12-10T22:57:54.185Z annotated on OPS-04's dashboards (Grafana annotation 31, tags load, L4, local)

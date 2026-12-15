@@ -43,6 +43,7 @@ variables {
   subnet_ids    = ["ocid1.subnet.oc1.iad.private1", "ocid1.subnet.oc1.iad.private2"]
   allowed_from  = ["ocid1.networksecuritygroup.oc1.iad.api"]
   oci           = { tenancy_id = "ocid1.tenancy.oc1..aaaaaaaatenancy", compartment_id = "ocid1.compartment.oc1..aaaaaaaastaging", region = "us-ashburn-1" }
+  backup_region = "us-phoenix-1"
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "cloud"
@@ -68,8 +69,8 @@ run "private_encrypted_and_recoverable" {
     error_message = "Storage is regionally durable and encrypted with the data key."
   }
   assert {
-    condition     = one(one(oci_psql_db_system.this.management_policy).backup_policy).retention_days == 14 && oci_psql_db_system.this.instance_count == 1
-    error_message = "Staging keeps 14 days of backups and runs one instance."
+    condition     = one(one(oci_psql_db_system.this.management_policy).backup_policy).retention_days == 35 && oci_psql_db_system.this.instance_count == 1
+    error_message = "Staging keeps 35 days of daily backups (OPS-06) and runs one instance."
   }
   assert {
     condition     = oci_psql_db_system.this.shape == "PostgreSQL.VM.Standard.E5.Flex" && oci_psql_db_system.this.instance_ocpu_count == 2 && oci_psql_db_system.this.instance_memory_size_in_gbs == 16
@@ -138,5 +139,18 @@ run "ids_known_only_after_apply_still_plan" {
   command = plan
   module {
     source = "./tests/unknown-ids"
+  }
+}
+
+# OPS-06 step 3 (docs/cloud/backups.md)
+run "daily_backups_kept_35_days_and_copied_to_the_backup_region" {
+  command = plan
+  assert {
+    condition     = one(one(oci_psql_db_system.this.management_policy).backup_policy).retention_days == 35
+    error_message = "Daily backups kept 35 days."
+  }
+  assert {
+    condition     = one(one(one(oci_psql_db_system.this.management_policy).backup_policy).copy_policy).regions == tolist(["us-phoenix-1"]) && one(one(one(oci_psql_db_system.this.management_policy).backup_policy).copy_policy).retention_period == 35
+    error_message = "Each daily backup is copied to the backup region and kept 35 days there."
   }
 }

@@ -1,8 +1,8 @@
 /**
  * `HostedRunnerProvider` (OPS-11 step 2): PLT-07's `RunnerProvider` and OPS-11's `VolumeSnapshots` for staging and
- * production, on a `RunnerHost` (`runner-host.ts`). D2 (ADR 0002) has not named the host yet, so OPS-11 M1 tests this
- * adapter with `mock-host.ts`; M2 adds the binding for the chosen service and the `RUNNER_PROVIDER` value that selects
- * it. Nothing in `index.ts` builds it until then.
+ * production, on a `RunnerHost` (`runner-host.ts`). OPS-11 M1 tested this adapter with `mock-host.ts`; M2's binding is
+ * `kubernetes-host.ts` (D2: Kubernetes with a sandboxed runtime class on EKS, GKE, AKS and OKE), which
+ * `RUNNER_PROVIDER=kubernetes` selects (`index.ts` builds this adapter on it, with `runner-ca.ts` as `tls`).
  *
  * What it adds on top of the host:
  * - Names from ids only: sandbox `nexgile-runner-<runnerInstanceId>` (the provider ref), volume
@@ -91,9 +91,9 @@ export class HostedProviderError extends Error {
 
 export interface HostedRunnerProviderOptions {
   host: RunnerHost
-  /** `test` only with the mock host; development uses PLT-07's Docker provider. */
-  env: Extract<NexgileEnv, 'staging' | 'production' | 'test'>
-  /** platform-api's internal listener as a runner reaches it (https outside test). */
+  /** staging and production; development on a local cluster (kind) with the `kubernetes` binding; test with the mock host or a fake API server. */
+  env: NexgileEnv
+  /** platform-api's internal listener as a runner reaches it (https in staging and production). */
   runnerPlatformUrl: string
   /** The repository of RUN-02's image (runner-hosts' image_repository); images are `<it>@sha256:<digest>`. */
   imageRepository: string
@@ -127,14 +127,14 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
   private readonly pollMs: number
   private readonly volumeMaxGiB: number
   constructor(private readonly o: HostedRunnerProviderOptions) {
-    if (!['staging', 'production', 'test'].includes(o.env)) throw new Error(`the hosted runner provider runs in staging, production and test, not ${o.env}`)
+    if (!['development', 'test', 'staging', 'production'].includes(o.env)) throw new Error(`the hosted runner provider runs in development, test, staging or production, not ${String(o.env)}`)
     let platform: URL
     try {
       platform = new URL(o.runnerPlatformUrl)
     } catch {
       throw new Error('runnerPlatformUrl must be a URL')
     }
-    if (o.env !== 'test' && platform.protocol !== 'https:') throw new Error('runnerPlatformUrl must be https outside test')
+    if ((o.env === 'staging' || o.env === 'production') && platform.protocol !== 'https:') throw new Error('runnerPlatformUrl must be https in staging and production')
     if (!REPOSITORY.test(o.imageRepository)) throw new Error('imageRepository must be a repository without a tag or digest')
     if (!o.encryptionKeyId.trim()) throw new Error('encryptionKeyId is required: workspace volumes are always encrypted')
     if (!/^[a-z][a-z0-9-]{1,62}$/.test(o.runtimeClass)) throw new Error('runtimeClass must be a runtime class name')
@@ -239,7 +239,8 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
   async stop(providerRef: string, opts: { graceSeconds: number }): Promise<void> {
     const name = this.checkRef('stop', providerRef)
     const grace = Math.max(0, Math.min(600, Math.floor(opts.graceSeconds)))
-    await this.ignoreNotFound('stop', (c) => this.host.stopSandbox(name, grace, c))
+    // The host may wait for the sandbox to stop (the runner's grace) before it stops the sandbox's egress gateway.
+    await this.ignoreNotFound('stop', (c) => this.host.stopSandbox(name, grace, c), this.callTimeoutMs + grace * 1000)
     await this.stripCredential(name)
   }
 
@@ -415,14 +416,14 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
   }
 
   /** One host call under the deadline; host errors become `HostedProviderError`. */
-  private async call<T>(method: string, fn: (c: HostCall) => Promise<T>): Promise<T> {
+  private async call<T>(method: string, fn: (c: HostCall) => Promise<T>, timeoutMs = this.callTimeoutMs): Promise<T> {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort()
-        reject(new HostedProviderError(method, 'timeout', `no answer within ${this.callTimeoutMs} ms`))
-      }, this.callTimeoutMs)
+        reject(new HostedProviderError(method, 'timeout', `no answer within ${timeoutMs} ms`))
+      }, timeoutMs)
     })
     try {
       return await Promise.race([fn({ signal: controller.signal }), deadline])
@@ -437,9 +438,9 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     }
   }
 
-  private async ignoreNotFound(method: string, fn: (c: HostCall) => Promise<void>): Promise<void> {
+  private async ignoreNotFound(method: string, fn: (c: HostCall) => Promise<void>, timeoutMs = this.callTimeoutMs): Promise<void> {
     try {
-      await this.call(method, fn)
+      await this.call(method, fn, timeoutMs)
     } catch (err) {
       if (!(err instanceof HostedProviderError && err.code === 'not_found')) throw err
     }

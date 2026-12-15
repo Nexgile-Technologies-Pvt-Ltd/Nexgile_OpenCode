@@ -69,17 +69,19 @@ describe('runShellHookAction', () => {
     expect(missing.stderr).toContain('Working directory not found');
   });
 
-  it.skipIf(IS_WINDOWS)('kills the command tree on timeout', async () => {
+  it('kills the command tree on timeout', async () => {
     const root = tmp();
     const started = Date.now();
-    const result = await runShellHookAction(shellHook('sleep 30; echo late', { timeout: 1 }), { projectRoot: root });
+    // A child of the shell that would run on for 30 s: cmd.exe on Windows (taskkill /T ends the tree), sh elsewhere
+    const command = IS_WINDOWS ? `"${process.execPath}" -e "setTimeout(() => {}, 30000)" && echo late` : 'sleep 30; echo late';
+    const result = await runShellHookAction(shellHook(command, { timeout: 1 }), { projectRoot: root });
     expect(result.timedOut).toBe(true);
     expect(result.blocked).toBe(true);
     expect(result.exitCode).toBeNull();
     expect(result.stdout).not.toContain('late');
     expect(result.stderr).toContain('Timed out after 1s');
     expect(Date.now() - started).toBeLessThan(10_000);
-  });
+  }, 30_000);
 
   it('refuses agent actions', async () => {
     await expect(runShellHookAction({ ...shellHook('x'), action: { type: 'agent', prompt: 'p' } }, { projectRoot: tmp() })).rejects.toThrow('not a shell action');
@@ -153,9 +155,12 @@ describe('runShellHookAction runs like an event hook (MSH-14)', () => {
     expect(JSON.parse(stdin)).toMatchObject({ event: 'Stop', session: { taskId: 's-7' }, stop: { reason: 'completion' }, confirm: { value: 'unit', label: 'Unit' } });
   });
 
-  it.skipIf(IS_WINDOWS)('a shell action without an entry (a custom agent hook) gets the same environment and payload', async () => {
+  it('a shell action without an entry (a custom agent hook) gets the same environment and payload', async () => {
     const root = tmp();
-    const result = await runShellHookAction(shellHook(`"${process.execPath}" -e '${DUMP}'`, { trigger: 'preToolUse' }), {
+    // The script in a file: cmd.exe on Windows has no single quotes to pass it on the command line
+    const dump = join(root, 'dump.js');
+    writeFileSync(dump, DUMP);
+    const result = await runShellHookAction(shellHook(`"${process.execPath}" "${dump}"`, { trigger: 'preToolUse' }), {
       projectRoot: root, hookId: 'agent-hook', trigger: 'preToolUse', toolName: 'Bash', toolInput: { command: 'ls' }, sessionId: 's-1',
     });
     expect(result.exitCode).toBe(0);

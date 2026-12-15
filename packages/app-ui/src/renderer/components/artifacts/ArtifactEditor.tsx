@@ -11,13 +11,17 @@
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { TiptapMarkdownEditor, preserveUntouchedBlocks, LoadingIndicator } from '@nexgile/ui'
+import { preserveUntouchedBlocks, LoadingIndicator } from '@nexgile/ui'
 import type { ArtifactRendererProps } from '@nexgile/ui/artifacts/registry'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { cn } from '@/lib/utils'
 import { artifactEditorKind, sourceEditorHasPreview } from './artifact-edit-model'
 
 const ArtifactSourceEditor = React.lazy(() => import('./ArtifactSourceEditor'))
+// The rich editor and its stylesheet load when a document is first edited, not with the window (FND-02)
+const TiptapMarkdownEditor = React.lazy(() =>
+  import('@nexgile/ui/markdown/editor').then((m) => ({ default: m.TiptapMarkdownEditor })),
+)
 
 /** How long after the last keystroke the preview draws the source again. */
 const PREVIEW_DELAY_MS = 400
@@ -62,15 +66,17 @@ function DocEditor({ artifact, start, theme, onChange }: ArtifactEditorProps) {
       <div className="artifact-doc-layout">
         <article className="artifact-doc-paper">
           <div className="artifact-doc-body">
-            <TiptapMarkdownEditor
-              content={start}
-              onUpdate={onUpdate}
-              onReady={onReady}
-              markdownEngine="official"
-              tables
-              placeholder={t('artifacts.edit.placeholder')}
-              className="artifact-doc-editor min-h-[320px] focus:outline-none"
-            />
+            <React.Suspense fallback={<div className="flex min-h-[320px] items-center justify-center"><LoadingIndicator label={t('common.loading')} /></div>}>
+              <TiptapMarkdownEditor
+                content={start}
+                onUpdate={onUpdate}
+                onReady={onReady}
+                markdownEngine="official"
+                tables
+                placeholder={t('artifacts.edit.placeholder')}
+                className="artifact-doc-editor min-h-[320px] focus:outline-none"
+              />
+            </React.Suspense>
           </div>
         </article>
       </div>

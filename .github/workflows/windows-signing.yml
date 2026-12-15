@@ -94,7 +94,15 @@ jobs:
         run: |
           $installer = Join-Path $PWD "apps/electron/release/Nexgile-Code-${{ matrix.arch }}.exe"
           Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser' -Wait
-          $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          # Start-Process -Wait can return before the install is done (run 48731352828: nothing installed 3 s in), so wait
+          # for the app and for every copy of the installer to finish, up to 5 minutes
+          $installerName = [IO.Path]::GetFileNameWithoutExtension($installer)
+          $exe = $null
+          for ($i = 0; $i -lt 150; $i++) {
+            $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($exe -and -not (Get-Process -Name $installerName -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Seconds 2
+          }
           if (-not $exe) { throw "Nexgile Code.exe was not installed under $env:LOCALAPPDATA\Programs" }
           $signature = Get-AuthenticodeSignature -LiteralPath $exe.FullName
           if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -ne "CN=$env:NEXGILE_WIN_PUBLISHER_NAME") {
@@ -174,6 +182,21 @@ jobs:
         shell: bash
         run: bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --github-env "$GITHUB_ENV"
 
+      # DSK-16's launch rehearsal: A and B send what they would send Sentry to a local capture endpoint (#580: no
+      # Sentry project yet), and the rollout test writes each change to a rollout record with the capture's numbers
+      # (docs/release.md "Rehearsing the launch"). Start-Process keeps it running after this step.
+      - name: Start the capture endpoint (DSK-16 rehearsal)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'rehearsal'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $log = Join-Path $dir 'capture.log'
+          $p = Start-Process -FilePath bun -ArgumentList 'scripts/release/release-health.ts', 'capture', '--port', '9700', '--out', (Join-Path $dir 'envelopes.jsonl') -RedirectStandardOutput $log -RedirectStandardError (Join-Path $dir 'capture.err') -WindowStyle Hidden -PassThru
+          for ($i = 0; $i -lt 30 -and -not ((Test-Path -LiteralPath $log) -and (Select-String -LiteralPath $log -Pattern 'Capture endpoint on' -Quiet)); $i++) { Start-Sleep -Seconds 1 }
+          if (-not (Select-String -LiteralPath $log -Pattern 'Capture endpoint on' -Quiet)) { Get-Content -LiteralPath (Join-Path $dir 'capture.err') -ErrorAction SilentlyContinue; throw 'The capture endpoint did not start' }
+          Get-Content -LiteralPath $log
+          "NEXGILE_CAPTURE_PID=$($p.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Versions A and B
         id: versions
         shell: bash
@@ -195,6 +218,7 @@ jobs:
           git diff --exit-code
         env:
           B: ${{ steps.versions.outputs.b }}
+          NEXGILE_SENTRY_DSN: http://rehearsal@127.0.0.1:9700/1
 
       - name: Build version A
         shell: bash
@@ -202,6 +226,8 @@ jobs:
           bun run scripts/build.ts --platform=win32 --arch="$ARCH"
           mkdir -p "$RUNNER_TEMP/build-a"
           cp apps/electron/release/*.exe apps/electron/release/*.blockmap apps/electron/release/latest*.yml "$RUNNER_TEMP/build-a/"
+        env:
+          NEXGILE_SENTRY_DSN: http://rehearsal@127.0.0.1:9700/1
 
       # Writes NEXGILE_RELEASES_S3_* and NEXGILE_SITE_URL (the bucket's URL) to GITHUB_ENV
       - name: Start a local release site
@@ -223,7 +249,15 @@ jobs:
         run: |
           $installer = Join-Path $PWD "apps/electron/release/Nexgile-Code-$env:ARCH.exe"
           Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser' -Wait
-          $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          # Start-Process -Wait can return before the install is done (run 48731352828: nothing installed 3 s in), so wait
+          # for the app and for every copy of the installer to finish, up to 5 minutes
+          $installerName = [IO.Path]::GetFileNameWithoutExtension($installer)
+          $exe = $null
+          for ($i = 0; $i -lt 150; $i++) {
+            $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($exe -and -not (Get-Process -Name $installerName -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Seconds 2
+          }
           if (-not $exe) { throw "Nexgile Code.exe was not installed under $env:LOCALAPPDATA\Programs" }
           "executable=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
@@ -239,6 +273,26 @@ jobs:
           NEXGILE_E2E_ROLLOUT_SITE: ${{ env.NEXGILE_SITE_URL }}
           NEXGILE_E2E_UPDATE_VERSION: ${{ steps.versions.outputs.b }}
           NEXGILE_E2E_EXPECT_PUBLISHER_CHECK: "1"
+          NEXGILE_E2E_ROLLOUT_RECORD: ${{ runner.temp }}/rehearsal/rollout-record.md
+          NEXGILE_E2E_CAPTURE_ENVELOPES: ${{ runner.temp }}/rehearsal/envelopes.jsonl
+
+      - name: The rehearsal's rollout record and release health (DSK-16)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          record="$RUNNER_TEMP/rehearsal/rollout-record.md"
+          envelopes="$RUNNER_TEMP/rehearsal/envelopes.jsonl"
+          {
+            echo "### Rollout record, Windows $ARCH (nsis)"
+            if [ -f "$record" ]; then cat "$record"; else echo "No rollout record was written."; fi
+            echo
+            echo '```'
+            for v in "$B" "$A"; do bun scripts/release/release-health.ts health --release "$v" --envelopes "$envelopes" || true; done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          A: ${{ steps.versions.outputs.a }}
+          B: ${{ steps.versions.outputs.b }}
 
       - name: Uninstall
         shell: pwsh
@@ -259,7 +313,13 @@ jobs:
           NEXGILE_WIN_PUBLISHER_NAME='Not The Nexgile Code Publisher' bun run scripts/build.ts --platform=win32 --arch="$ARCH"
           bun run scripts/release/publish.ts --artifacts "$RUNNER_TEMP/build-b" --version "$B" --channel stable --dry-run "$RUNNER_TEMP/update-site"
           pwsh -NoProfile -Command "Start-Process -FilePath 'apps/electron/release/Nexgile-Code-$ARCH.exe' -ArgumentList '/S', '/currentuser' -Wait"
-          exe="$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -name 'Nexgile Code.exe' | head -n 1)"
+          # As in "Install version A": wait for the app and for the installer to finish, up to 5 minutes
+          exe=""
+          for _ in $(seq 1 150); do
+            exe="$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -name 'Nexgile Code.exe' | head -n 1)"
+            if [ -n "$exe" ] && ! tasklist //FI "IMAGENAME eq Nexgile-Code-$ARCH.exe" | grep -qi "Nexgile-Code-$ARCH.exe"; then break; fi
+            sleep 2
+          done
           test -n "$exe"
           echo "executable=$exe" >> "$GITHUB_OUTPUT"
         env:
@@ -282,6 +342,7 @@ jobs:
         shell: bash
         run: |
           bun scripts/release/local-release-site.ts stop --data "$RUNNER_TEMP/release-site" || true
+          if [ -n "${NEXGILE_CAPTURE_PID:-}" ]; then taskkill //F //T //PID "$NEXGILE_CAPTURE_PID" > /dev/null 2>&1 || true; fi
           if [ -n "${NEXGILE_WIN_CERT_SHA1:-}" ]; then bun scripts/release/test-signing.ts remove; fi
 
       - name: Keep the test output
@@ -295,3 +356,5 @@ jobs:
             apps/electron/e2e/test-results
             apps/electron/e2e/blob-report
             ${{ runner.temp }}/release-site/weed.log
+            ${{ runner.temp }}/rehearsal/rollout-record.md
+            ${{ runner.temp }}/rehearsal/capture.log

@@ -23,6 +23,7 @@ import { lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } f
 import { enterWithoutConnection } from './support/setup'
 import { formatViolations, scanAccessibility } from './support/axe'
 import { expectScreenshot } from './support/artifacts'
+import { clipboardText } from './support/clipboard'
 
 type Api = Record<string, (...args: any[]) => Promise<any>>
 
@@ -127,11 +128,6 @@ const savedAs = (app: ElectronApplication) =>
 async function screenshot(window: Page, name: string): Promise<void> {
   const dir = process.env.E2E_SCREENSHOT_DIR
   if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
-}
-
-/** The clipboard's text, with Windows' CRLF line ends read as LF (Windows turns LF into CRLF on the clipboard). */
-async function clipboardText(app: ElectronApplication): Promise<string> {
-  return (await app.evaluate(({ clipboard }) => clipboard.readText())).replace(/\r\n/g, '\n')
 }
 
 test('ART-17: the agent makes a doc and a code artifact; the doc opens fast with contents, both copy and download', async ({ launch }) => {

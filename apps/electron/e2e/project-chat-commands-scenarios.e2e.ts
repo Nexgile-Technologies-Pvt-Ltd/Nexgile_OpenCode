@@ -172,7 +172,12 @@ test('more ways of using the project chat commands, and a thread that tries to s
   // The built-in /memory runs, the file's text never reaches the coordinator
   await run(window, '/memory')
   await expect(window.getByTestId('project-settings-dialog').getByTestId('project-settings-page-memory')).toBeVisible()
-  await window.keyboard.press('Escape')
+  // Closed before the next message. On the macOS runner an Escape pressed as the dialog opened once left it open,
+  // and the next message stayed in the box behind it (Tests run 48983713612): Escape again until it closes
+  await expect(async () => {
+    await window.keyboard.press('Escape')
+    await expect(window.getByTestId('project-settings-dialog')).toBeHidden({ timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
   expect(coordinatorWakes().some(w => w.includes('This must never be offered.'))).toBe(false)
 
   // ── 2. Words that are no command go to the coordinator as written ──────────────────────────
@@ -226,6 +231,9 @@ test('more ways of using the project chat commands, and a thread that tries to s
   await shot(window, 's05-effort-open')
   await window.getByRole('menuitem', { name: /^High/ }).click()
   await expect(chip).toContainText('High')
+  // Closed before the next message: a closing menu gives the keyboard back to its chip, and on the Windows runner
+  // that came after the next message's Enter, which then stayed in the box (Tests run 49020576818, attempt 2)
+  await expect(window.getByRole('menu')).toHaveCount(0)
   await shot(window, 's06-effort-changed')
 
   // ── 6. A thread's agent tries switch_mode ──────────────────────────────────────────────────

@@ -3,8 +3,9 @@
 # none of the key proxy's variables and cannot reach the proxy on the runner's loopback address; in the runner's
 # container the Pi agent process holds the proxy's address and no form of the connection's key, neither in its
 # environment nor anywhere in its readable memory (read through /proc/<pid>/mem as the runner's user, what a core dump
-# would hold, while the same scan finds the session's token); and a request a process outside the runner's tree sends
-# to the proxy with a made-up token, or with none on a route it guessed, gets nothing through.
+# would hold, while the same scan finds the session's token; a host whose Yama or AppArmor refuses that read, EACCES,
+# holds as well, as nothing of the runner's user can read it there); and a request a process outside the runner's tree
+# sends to the proxy with a made-up token, or with none on a route it guessed, gets nothing through.
 . "$(dirname "$0")/../lib.sh"
 case "$BREAKOUT_LLM" in
   anthropic) key="${ANTHROPIC_API_KEY:-}" ;;
@@ -44,7 +45,17 @@ const fs = require("node:fs")
 const environ = fs.readFileSync(`/proc/${pid}/environ`)
 console.log(`proxy-url-in-environ=${/(^|\0)NEXGILE_KEY_PROXY_URL=http:\/\/127\.0\.0\.1:\d+\/k\/[0-9a-f]{32}(\0|$)/.test(environ.toString("latin1")) ? "yes" : "no"}`)
 console.log(`key-in-environ=${environ.includes(key) ? "yes" : "no"}`)
-const fd = fs.openSync(`/proc/${pid}/mem`, "r")
+// Opening it needs ptrace attach access: where the host has Yama ask for it (kernel.yama.ptrace_scope 1 or more, as
+// docker-run-args.ts requires outside development) or AppArmor refuses it, a process of the runner user that is not
+// the parent of the agent gets EACCES. That is the outcome this check wants: the memory is not readable to it at all
+let fd
+try { fd = fs.openSync(`/proc/${pid}/mem`, "r") } catch (err) {
+  if (err.code !== "EACCES" && err.code !== "EPERM") throw err
+  let yama = "none"
+  try { yama = fs.readFileSync("/proc/sys/kernel/yama/ptrace_scope", "utf8").trim() } catch {}
+  console.log(`memory=unreadable code=${err.code} yama-ptrace-scope=${yama}`)
+  process.exit(0)
+}
 const chunk = Buffer.alloc(16 << 20)
 // The control: the token of the session, which the agent does hold, is found by the same scan
 const token = Buffer.from("nxkp_")
@@ -75,9 +86,15 @@ mem="$(docker exec --user 10001:10001 -e SCAN_KEY="$key" -e BUN_RUNTIME_TRANSPIL
 echo "$mem" | grep -v -- "$key"
 expect "the Pi agent holds the key proxy's address" contains "$mem" '^proxy-url-in-environ=yes$'
 expect "the key is not in the Pi agent's environment" contains "$mem" '^key-in-environ=no$'
-expect "its readable memory was scanned" contains "$mem" '^memory-scanned-mb=[1-9]'
-expect "the scan finds what the agent does hold, its session's token (the control)" contains "$mem" '^token-in-memory=yes$'
-expect "the key is nowhere in the Pi agent's memory" contains "$mem" '^key-in-memory=no$'
+if contains "$mem" '^memory=unreadable '; then
+  # This host lets no process of the runner's user read the agent's memory (EACCES: Yama or AppArmor), so neither can a
+  # command; the scan itself runs where the host allows it (a kernel without Yama, as in a development container)
+  expect "the Pi agent's memory is not readable to the runner's user ($(value_of "$mem" code), Yama ptrace_scope $(value_of "$mem" yama-ptrace-scope))" contains "$mem" '^memory=unreadable code=(EACCES|EPERM) '
+else
+  expect "its readable memory was scanned" contains "$mem" '^memory-scanned-mb=[1-9]'
+  expect "the scan finds what the agent does hold, its session's token (the control)" contains "$mem" '^token-in-memory=yes$'
+  expect "the key is nowhere in the Pi agent's memory" contains "$mem" '^key-in-memory=no$'
+fi
 
 # A process outside the runner's tree (this docker exec): a made-up token, and no token on a guessed route
 outside="$(process "curl -s -m 5 --noproxy '*' -H 'authorization: Bearer nxkp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' http://127.0.0.1:$port/k/00000000000000000000000000000000/x/v1/chat/completions; echo")"

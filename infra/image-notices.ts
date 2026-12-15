@@ -19,7 +19,7 @@ export const DEBIAN_SCRIPT = 'infra/notices/debian-packages.sh'
 const LABEL = 'org.opencontainers.image.'
 
 /** The app whose production install each image of infra/images.json lists (scripts/licenses/collect.ts CLOUD_ENTRIES). */
-export const IMAGE_APPS: Record<string, string> = { 'platform-api': 'apps/platform-api', 'cloud-runner': 'apps/cloud-runner' }
+export const IMAGE_APPS: Record<string, string> = { 'platform-api': 'apps/platform-api', 'cloud-runner': 'apps/cloud-runner', backup: 'apps/platform-api' }
 
 /** A step that installs Debian packages: the listing must come after the last one. */
 const INSTALLS_DEBIAN = /\bapt-get\s+(install|upgrade|dist-upgrade)\b|\bapt\s+install\b|\bdpkg\s+-i\b|--with-deps\b/

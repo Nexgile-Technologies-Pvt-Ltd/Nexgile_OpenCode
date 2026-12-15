@@ -1,5 +1,5 @@
 {
-  "$comment": "The images CI builds, checks (infra/tests/image-rules.test.ts), scans and makes an SBOM of (cloud-ci.yml, OPS-03). Budgets are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured on 2026-11-29 plus 10 percent; OPS-03 proposed 400 MB, which needs the runtime dependencies that @nexgile/shared brings in trimmed. cloud-runner: RUN-02's record in infra/runner/image-size.json and its 10 percent budget. Later issues add theirs (OPS-06 the backup image).",
+  "$comment": "The images CI builds, checks (infra/tests/image-rules.test.ts), scans and makes an SBOM of (cloud-ci.yml, OPS-03). Budgets are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured on 2026-11-29 plus 10 percent; OPS-03 proposed 400 MB, which needs the runtime dependencies that @nexgile/shared brings in trimmed. cloud-runner: RUN-02's record in infra/runner/image-size.json and its 10 percent budget. backup: OPS-06's dump job and drill check, 911 MB measured on 2026-12-10 plus 10 percent. Later issues add theirs.",
   "images": [
     {
       "name": "platform-api",
@@ -14,6 +14,13 @@
       "imageEnv": "NEXGILE_IMAGE_RUNNER",
       "defaultImage": "nexgile/cloud-runner:dev",
       "sizeRecord": "infra/runner/image-size.json"
+    },
+    {
+      "name": "backup",
+      "dockerfile": "infra/Dockerfile.backup",
+      "imageEnv": "NEXGILE_IMAGE_BACKUP",
+      "defaultImage": "nexgile/backup:dev",
+      "maxBytes": 1002000000
     }
   ]
 }

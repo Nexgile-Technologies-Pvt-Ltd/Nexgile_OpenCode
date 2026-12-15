@@ -1,0 +1,70 @@
+{
+  "scenario": "L1",
+  "env": "local",
+  "scale": 0.05,
+  "durationSeconds": 120,
+  "release": {
+    "sha": "afb4de7824435410a074b5266785ee5d76ec8dea",
+    "manifest": "local checkout",
+    "localChanges": [
+      "apps/platform-api/src/modules/orgs/handlers.ts",
+      "infra/load/README.md",
+      "infra/load/__tests__/cost.test.ts",
+      "infra/load/__tests__/failure.test.ts",
+      "infra/load/budgets.json",
+      "infra/load/cost.ts",
+      "infra/load/driver/containers.ts",
+      "infra/load/prices.json",
+      "infra/load/scenarios/L5-soak.ts"
+    ]
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-10-L1-local-slowed-handler.log",
+    "startedAt": "2026-12-10T22:35:36.215Z",
+    "finishedAt": "2026-12-10T22:37:51.471Z",
+    "localLink": "file:///tmp/slowed/2026-12-10T22-35-36-215Z-L1.log"
+  },
+  "environment": {
+    "web": "http://localhost:5180",
+    "people": 5,
+    "organisations": "acme-dev, globex-dev",
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v1478",
+      "docker": "29.9.3",
+      "bun": "1.4.4"
+    },
+    "metricsStore": "local Prometheus (otel profile) through http://127.0.0.1:3300"
+  },
+  "limits": {
+    "perPersonRouteLimits": "PLT-01 route rules",
+    "edgeLimitPerMinute": null,
+    "apiVcpusPerInstance": 1
+  },
+  "load": {
+    "ratePerSecond": 10,
+    "people": 5,
+    "maxInFlight": 50,
+    "durationSeconds": 120
+  },
+  "metrics": {
+    "api.latency.p50_ms": 5.65,
+    "api.latency.p95_ms": 106.12,
+    "api.latency.p99_ms": 107.99,
+    "api.errors.ratio": 0,
+    "api.rate_limited.ratio": 0,
+    "api.requests": 1200,
+    "api.rate.achieved_per_s": 10,
+    "api.skipped_starts": 0,
+    "api.cpu.max_ratio": 0.0523,
+    "api.server.p95_ms": 210.4631,
+    "api.memory.max_mib": 203.8945,
+    "db.connections.max": 41,
+    "db.connections.limit": 100
+  },
+  "notes": [
+    "mix sent: detail: 266, write: 104, list: 830"
+  ]
+}

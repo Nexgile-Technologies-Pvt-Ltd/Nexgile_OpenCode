@@ -379,7 +379,8 @@ console.log('dns=' + await dns.lookup('example.com').then(() => 'resolved', (err
       run(['docker', 'network', 'connect', external, gateway])
       await startWorkspaceEgress({ ...base, externalNetwork: external })
       expect(run(['docker', 'container', 'inspect', '--format', '{{.Id}}', gateway]).out.trim()).not.toBe(first)
-      expect(dnsOf()).toBe('null')
+      // No server of its own: Docker 29 writes the empty list as null, Docker 28 (CI's runner image) as []
+      expect(JSON.parse(dnsOf()) ?? []).toEqual([])
       // A label that is not an address stops the start, before any container
       await stopWorkspaceEgress(workspaceId)
       run(['docker', 'network', 'rm', `${labelled}-bad`])

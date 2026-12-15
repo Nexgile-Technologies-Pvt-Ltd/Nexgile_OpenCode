@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { SQL } from 'bun'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MIGRATION_STATEMENT_TIMEOUT, PLATFORM_ROLES_POLICY_SQL, readMigrationFiles } from '../src/migrate.ts'
+import { BACKUP_READ_POLICY_SQL, MIGRATION_STATEMENT_TIMEOUT, PLATFORM_ROLES_POLICY_SQL, readMigrationFiles } from '../src/migrate.ts'
 import { dropDatabase } from '../src/testing.ts'
 import { ADMIN_URL, databaseUrl, emptyDatabase, migrateCli, migrationsWith, testDb } from './helpers.ts'
 
@@ -398,7 +398,8 @@ alter table ${name} force row level security;
 create policy org_isolation on ${name}
   using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
   with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
-${PLATFORM_ROLES_POLICY_SQL(name)}`
+${PLATFORM_ROLES_POLICY_SQL(name)}
+${BACKUP_READ_POLICY_SQL(name)}`
 
   const cases: Array<[string, string, string]> = [
     ['a table with org_id and RLS enabled but not forced', tenantTable('plt02_notes', `alter table plt02_notes enable row level security;
@@ -416,6 +417,14 @@ create policy org_isolation on plt02_notes using (org_id = nullif(current_settin
     ['a platform_roles policy that names nexgile_app too', tenantTable('plt02_notes', policy('plt02_notes').replace('to nexgile_migrator, nexgile_system', 'to nexgile_migrator, nexgile_system, nexgile_app')), `plt02_notes: the platform_roles policy must be`],
     ['another policy that names a platform role', tenantTable('plt02_notes', `${policy('plt02_notes')}\ncreate policy system_read on plt02_notes for select to nexgile_system using (true);`), 'plt02_notes: policy system_read names nexgile_system; only platform_roles may name the platform roles'],
     ['an existing table losing its platform_roles policy', 'drop policy platform_roles on memberships;', 'memberships: has row-level security but no platform_roles policy'],
+    // OPS-06 (#496): the dump role reads every row through backup_read and may write nothing (0081_backup_role.sql)
+    ['a table with row-level security but no backup_read policy', tenantTable('plt02_notes', policy('plt02_notes').replace(BACKUP_READ_POLICY_SQL('plt02_notes'), '')), `plt02_notes: has row-level security but no backup_read policy, so OPS-06's dump would miss its rows; add \`${BACKUP_READ_POLICY_SQL('plt02_notes')}\``],
+    ['a backup_read policy that allows writes', tenantTable('plt02_notes', policy('plt02_notes').replace(BACKUP_READ_POLICY_SQL('plt02_notes'), 'create policy backup_read on plt02_notes as permissive for all to nexgile_backup using (true) with check (true);')), `plt02_notes: the backup_read policy must be \`${BACKUP_READ_POLICY_SQL('plt02_notes')}\``],
+    ['a backup_read policy limited to some rows', tenantTable('plt02_notes', policy('plt02_notes').replace(BACKUP_READ_POLICY_SQL('plt02_notes'), 'create policy backup_read on plt02_notes as permissive for select to nexgile_backup using (org_id is not null);')), 'plt02_notes: the backup_read policy must be'],
+    ['another policy that names the dump role', tenantTable('plt02_notes', `${policy('plt02_notes')}\ncreate policy dump_write on plt02_notes for insert to nexgile_backup with check (true);`), 'plt02_notes: policy dump_write names nexgile_backup; only backup_read may'],
+    ['a write grant to the dump role', 'grant insert on memberships to nexgile_backup;', 'memberships: nexgile_backup must only read'],
+    ['a table the dump role cannot read', tenantTable('plt02_notes', `${policy('plt02_notes')}\nrevoke select on plt02_notes from nexgile_backup;`), 'plt02_notes: nexgile_backup lacks SELECT (OPS-06\'s dump would fail)'],
+    ['an existing table losing its backup_read policy', 'drop policy backup_read on memberships;', 'memberships: has row-level security but no backup_read policy'],
   ]
 
   test.each(cases)('fails on %s', async (_label, sql, problem) => {

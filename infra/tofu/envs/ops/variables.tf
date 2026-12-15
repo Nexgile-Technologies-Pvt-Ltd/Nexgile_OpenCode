@@ -37,3 +37,23 @@ variable "audit_log_days" {
     error_message = "Audit logs are kept at least 400 days."
   }
 }
+
+variable "repository" {
+  description = "GitHub repository whose nightly drift workflow may read the state, owner/name (OPS-03)."
+  type        = string
+  default     = "Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode"
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", var.repository))
+    error_message = "repository must be owner/name."
+  }
+}
+
+variable "drift_environments" {
+  description = "Environments the nightly drift check plans (OPS-03): each gets a role that may read only its own state."
+  type        = list(string)
+  default     = ["staging", "production"]
+  validation {
+    condition     = alltrue([for e in var.drift_environments : contains(["staging", "production"], e)])
+    error_message = "drift_environments may name staging and production only."
+  }
+}

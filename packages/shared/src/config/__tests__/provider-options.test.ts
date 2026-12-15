@@ -5,6 +5,7 @@ import {
   bedrockAuthMethodOf,
   bedrockAuthTypeFor,
   bedrockInferencePrefix,
+  bedrockRuntimeEndpoint,
   endpointRequestHeaders,
   isCodestralModel,
   isOllamaUrl,
@@ -29,6 +30,19 @@ describe('Bedrock auth methods', () => {
     expect(bedrockAuthMethodOf('environment', undefined)).toBe('environment')
     expect(bedrockAuthMethodOf('api_key', undefined)).toBe('api_key')
     expect(bedrockAuthMethodOf('iam_credentials', undefined)).toBe('iam_credentials')
+  })
+})
+
+describe('bedrockRuntimeEndpoint (RUN-23)', () => {
+  it('the access keys\' region, else the connection\'s, else us-east-1; a VPC endpoint wins; a bad region never makes a host', () => {
+    expect(bedrockRuntimeEndpoint({ region: 'us-west-2' }, 'eu-central-1')).toEqual({ url: 'https://bedrock-runtime.eu-central-1.amazonaws.com', region: 'eu-central-1' })
+    expect(bedrockRuntimeEndpoint({ region: 'us-west-2' })).toEqual({ url: 'https://bedrock-runtime.us-west-2.amazonaws.com', region: 'us-west-2' })
+    expect(bedrockRuntimeEndpoint(undefined)).toEqual({ url: 'https://bedrock-runtime.us-east-1.amazonaws.com', region: 'us-east-1' })
+    expect(bedrockRuntimeEndpoint({ region: 'us-gov-west-1' })).toEqual({ url: 'https://bedrock-runtime.us-gov-west-1.amazonaws.com', region: 'us-gov-west-1' })
+    expect(bedrockRuntimeEndpoint({ region: 'cn-northwest-1' }).url).toBe('https://bedrock-runtime.cn-northwest-1.amazonaws.com.cn')
+    expect(bedrockRuntimeEndpoint({ region: 'evil.example/x' }, ' ')).toEqual({ url: 'https://bedrock-runtime.us-east-1.amazonaws.com', region: 'us-east-1' })
+    expect(bedrockRuntimeEndpoint({ vpcEndpoint: 'https://vpce-1.bedrock-runtime.us-east-2.vpce.amazonaws.com//', region: 'us-east-2' }))
+      .toEqual({ url: 'https://vpce-1.bedrock-runtime.us-east-2.vpce.amazonaws.com', region: 'us-east-2' })
   })
 })
 

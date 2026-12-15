@@ -12,6 +12,7 @@ export const SERVICE_NAMES = {
   platformApi: 'nexgile-platform-api',
   runner: 'nexgile-runner',
   coediting: 'nexgile-coediting',
+  backup: 'nexgile-backup',
 } as const
 
 export const LOG_LEVELS = ['debug', 'info', 'warn', 'error', 'fatal'] as const

@@ -34,7 +34,7 @@ describe('the catalogue', () => {
       'auth_sign_in_total', 'secrets_decrypt_total', 'keys_rotation_last_success_timestamp',
       'audit_chain_verify_failures_total', 'audit_seal_lag_seconds', 'audit_unsealed_rows', 'audit_details_invalid_total',
       'github_webhooks_total', 'github_rate_limit_remaining',
-      'runner_register_total', 'runner_credentials_refused_total', 'runner_events_rejected_total', 'runner_platform_calls_total', 'runner_heartbeat_age_seconds',
+      'runner_register_total', 'runner_credentials_refused_total', 'runner_events_rejected_total', 'runner_platform_calls_total', 'runner_heartbeat_age_seconds', 'runner_tls_ca_expiry_timestamp_seconds',
     ]) {
       expect([name, names.has(name)]).toEqual([name, true])
     }

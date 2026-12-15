@@ -70,15 +70,15 @@ Before anything is cleaned up, restarted, redeployed or deleted:
 
 ## After the incident
 
-- Postmortem within 5 business days with OPS-04's template (`docs/runbooks/postmortem-template.md`), without secrets or customer data.
+- Postmortem within 5 business days with OPS-04's template ([postmortem-template.md](postmortem-template.md)), without secrets or customer data.
 - Update the [threat model](../security/threat-model.md) when the incident showed a threat or a gap it did not have, and add a test that would have caught it.
 - Record any finding not yet fixed as [vulnerability management](../security/vulnerability-management.md) says.
 
 ## Exercises
 
-Run the "leaked secret" case on staging at least once before launch: rotate one staging secret only by following this runbook, and record the date, the secret's name and the time from declaring to the old value being revoked in OPS-04's `docs/runbooks/game-days.md`.
+Run the "leaked secret" case on staging at least once before launch: rotate one staging secret only by following this runbook, and record the date, the secret's name and the time from declaring to the old value being revoked below.
 
-OPS-04's `game-days.md` comes with OPS-04 M3; until it exists the record is kept here, as [data-breach.md](data-breach.md) keeps its tabletop. Staging (OPS-03) waits for its AWS account (#580 section A), so the first exercise ran on local staging, the stand-in the 9 December rule names: `bun run cloud:dev` in provider mode with the built web app.
+The record is kept here, as [data-breach.md](data-breach.md) keeps its tabletop; OPS-04's [`docs/runbooks/game-days.md`](game-days.md) links it (its own log holds only game days, which the launch gate counts). Staging (OPS-03) waits for its AWS account (#580 section A), so the first exercise ran on local staging, the stand-in the 9 December rule names: `bun run cloud:dev` in provider mode with the built web app.
 
 | Date | Environment | Secret | Declared | Old value revoked | Time taken | What was unclear or missing |
 |---|---|---|---|---|---|---|

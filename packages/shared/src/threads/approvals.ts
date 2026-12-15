@@ -147,3 +147,28 @@ export function ownBranchPushCommands(branch: string): string[] {
     `git push --set-upstream origin ${branch}`,
   ]
 }
+
+/** HND-07: a thread's own branches, and the worktrees it has them in. */
+export interface ThreadOwnBranches {
+  branches: string[]
+  worktrees: string[]
+}
+
+/**
+ * HND-07: a thread's own branches: its branch and its branch in each more repository (THR-13),
+ * never one named like the base it started from (`origin/main` is `main`), with the worktrees it
+ * works in. Its landing push of one of these (`isOwnBranchPush` in `agent/core/guarded-mode.ts`)
+ * is the only push auto mode still lets the reviewer decide, when no worktree's `origin` maps a
+ * push elsewhere.
+ */
+export function threadOwnBranches(thread: Pick<ThreadRecord, 'branch' | 'base' | 'worktree' | 'repos'>): ThreadOwnBranches {
+  const baseName = (base: string | undefined) => base?.replace(/^(?:refs\/remotes\/|refs\/heads\/)?(?:origin\/)?/, '')
+  const own = [
+    { branch: thread.branch, base: thread.base, worktree: thread.worktree },
+    ...(thread.repos ?? []).map(repo => ({ branch: repo.branch, base: repo.base, worktree: repo.worktree })),
+  ]
+  return {
+    branches: [...new Set(own.filter(({ branch, base }) => !!branch && branch !== baseName(base)).map(({ branch }) => branch!))],
+    worktrees: [...new Set(own.map(({ worktree }) => worktree).filter((worktree): worktree is string => !!worktree))],
+  }
+}

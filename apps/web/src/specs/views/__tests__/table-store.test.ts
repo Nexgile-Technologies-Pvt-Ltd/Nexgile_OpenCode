@@ -352,6 +352,43 @@ describe('board moves', () => {
     expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3', 'NEX-2'])
   })
 
+  test('a reorder reads its column again: when the server gave every card a key (none had one), the card stays where it was dropped', async () => {
+    const { client, calls, stored } = board(() => {
+      // the server's spread: every card of the project gets a key, in today's order with the moved card in its place
+      stored.set('id-1', { ...stored.get('id-1')!, orderKey: 'a0' })
+      stored.set('id-2', { ...stored.get('id-2')!, orderKey: 'a2' })
+      return { ...item(3), orderKey: 'a1', version: 2 }
+    })
+    stored.set('id-4', { ...stored.get('id-4')!, orderKey: 'a3' })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    await store.move('id-3', { sectionId: 'ready', value: 'ready', name: null, index: 1 }, {}, {})
+    await flush()
+    const reread = calls.filter((c) => c.id === 'specs.workItems.list' && c.input.query?.id).at(-1)!
+    expect([...(reread.input.query!.id as string[])].sort()).toEqual(['id-1', 'id-2', 'id-3'])
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3', 'NEX-2'])
+    expect(store.getSnapshot().sections.find((s) => s.id === 'ready')!.items.map((i) => i.orderKey)).toEqual(['a0', 'a1', 'a2'])
+  })
+
+  test("someone else's first reorder (a card read again comes with a key, the others were read without) reads the board again", async () => {
+    const { client, calls, stored } = board(() => item(1))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    // on the server: NEX-3 put between NEX-1 and NEX-2, so every card got a key
+    const spread = [item(1, { orderKey: 'a0' }), item(3, { orderKey: 'a1', version: 2 }), item(2, { orderKey: 'a2' }), item(4, { status: 'in_review', orderKey: 'a3' })]
+    stored.clear()
+    for (const i of spread) stored.set(i.id, i)
+    const before = calls.length
+    await store.recheck(new Set(['id-3']))
+    await flush()
+    // a read of each open column from the top, not only NEX-3 put among keys the board does not have
+    expect(calls.slice(before).some((c) => c.id === 'specs.workItems.list' && !c.input.query?.id)).toBe(true)
+    expect(keys(store, 'ready')).toEqual(['NEX-1', 'NEX-3', 'NEX-2'])
+  })
+
   test('a 503 puts the card back in its column and place, and Try again sends the same move with the same key', async () => {
     let down = true
     const { client, calls } = board(() => {
@@ -396,6 +433,59 @@ describe('board moves', () => {
     // the stored item is in In review (the other person's move)
     expect(keys(store, 'ready')).toEqual(['NEX-2', 'NEX-3'])
     expect(keys(store, 'in_review')).toContain('NEX-1')
+  })
+
+  test('a drop is sent with the version seen at the pickup: a live update of the same card during the drag makes it a 409, not an overwrite (AC14)', async () => {
+    let down = true
+    const { client, calls, stored } = board((c) => {
+      // the server's version check: NEX-1 is at version 2 since the other person's move
+      if (c.input.body?.version !== stored.get('id-1')!.version) throw err(409, 'version_conflict')
+      if (down) throw err(503, 'unavailable')
+      return { ...stored.get('id-1')!, status: 'done', version: 3 }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    // picked up at version 1; the other person's move to In review comes as a live update during the drag
+    stored.set('id-1', item(1, { status: 'in_review', version: 2 }))
+    await store.recheck(new Set(['id-1']))
+    await flush()
+    expect(keys(store, 'in_review')).toContain('NEX-1')
+    expect(await store.move('id-1', { sectionId: 'done', value: 'done', name: null, index: 0 }, { status: 'done' }, { status: 'done' }, 'key-9', 1)).toBe(false)
+    expect(calls.filter((c) => c.id === 'specs.workItems.move').map((c) => c.input.body?.version)).toEqual([1])
+    expect(store.getSnapshot().failure).toMatchObject({ kind: 'conflict', keys: ['NEX-1'], retry: null })
+    await flush()
+    await flush()
+    expect(keys(store, 'in_review')).toContain('NEX-1')
+    expect(stored.get('id-1')).toMatchObject({ status: 'in_review', version: 2 })
+    // without what the person saw it is sent with the version read now (the store's own), as before: here a 503, and
+    // Try again sends the same version again
+    expect(await store.move('id-1', { sectionId: 'done', value: 'done', name: null, index: 0 }, { status: 'done' }, { status: 'done' }, 'key-10')).toBe(false)
+    down = false
+    store.getSnapshot().failure!.retry!()
+    await flush()
+    expect(calls.filter((c) => c.id === 'specs.workItems.move').map((c) => c.input.body?.version)).toEqual([1, 2, 2])
+    expect(store.getSnapshot().failure).toBeNull()
+    expect(stored.get('id-1')).toMatchObject({ status: 'done', version: 3 })
+  })
+
+  test('Try again after a 503 keeps the version seen at the pickup', async () => {
+    let down = true
+    const { client, calls } = board(() => {
+      if (down) throw err(503, 'unavailable')
+      return { ...item(2), status: 'in_review', version: 5 }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(BQ, new Set())
+    await flush()
+    expect(await store.move('id-2', { sectionId: 'in_review', value: 'in_review', name: null, index: 1 }, { status: 'in_review' }, { status: 'in_review' }, 'key-3', 4)).toBe(false)
+    down = false
+    store.getSnapshot().failure!.retry!()
+    await flush()
+    expect(calls.filter((c) => c.id === 'specs.workItems.move').map((c) => [c.input.body?.version, c.opts?.idempotencyKey])).toEqual([
+      [4, 'key-3'],
+      [4, 'key-3'],
+    ])
   })
 
   test('Canceled with open sub-tasks is refused with their keys; the failure offers to cancel them too, which sends children', async () => {

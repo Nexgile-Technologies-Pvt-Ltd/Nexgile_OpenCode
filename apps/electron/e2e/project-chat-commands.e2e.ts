@@ -23,7 +23,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm } from './support/setup'
+import { closeWithEscape, completeOnboardingWithFakeLlm } from './support/setup'
 import { startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
@@ -216,8 +216,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
     await expect(settings).toBeVisible()
     await expect(settings.getByTestId(`project-settings-page-${section}`)).toBeVisible()
     if (command === 'mcp' || command === 'instructions') await shot(window, `04-settings-${command}`)
-    await window.keyboard.press('Escape')
-    await expect(settings).toHaveCount(0)
+    await closeWithEscape(window, settings)
   }
   // Picked with the mouse runs too
   await input.fill('/usa')
@@ -243,7 +242,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await run(window, '/effort')
   await expect(window.getByRole('menu')).toBeVisible()
   await shot(window, '07-effort')
-  await window.keyboard.press('Escape')
+  await closeWithEscape(window, window.getByRole('menu'))
 
   // ── Rename, context, feedback ──────────────────────────────────────────────────────────────
   await run(window, '/rename')
@@ -251,8 +250,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await expect(rename).toBeVisible()
   await expect(rename.getByRole('textbox')).toHaveValue('shop')
   await shot(window, '08-rename')
-  await window.keyboard.press('Escape')
-  await expect(rename).toHaveCount(0)
+  await closeWithEscape(window, rename)
 
   await run(window, '/context')
   await expect(toast(window, "Coordinator's context")).toContainText('the coordinator has not answered')
@@ -264,8 +262,12 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   // Escape reaches the dialog once it has the focus; pressed before that, the chat's box takes it
   await expect(feedback.getByRole('textbox', { name: 'Your feedback' })).toBeFocused()
   await shot(window, '10-feedback')
-  await window.keyboard.press('Escape')
-  await expect(feedback).toHaveCount(0)
+  // Once in a while on windows-latest the first Escape left the dialog open for good (Tests run 48772606866, passed
+  // on its retry): press it again, as a person would
+  await expect(async () => {
+    await window.keyboard.press('Escape')
+    await expect(feedback).toHaveCount(0, { timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
 
   // ── Pause ──────────────────────────────────────────────────────────────────────────────────
   await run(window, '/pause')

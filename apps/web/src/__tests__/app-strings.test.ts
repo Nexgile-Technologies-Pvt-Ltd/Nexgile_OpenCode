@@ -1,0 +1,91 @@
+/**
+ * The shared app's strings, which the web build keeps out of the shell's locale chunk (WEB-12, build/locale-split.ts):
+ * loaded once before the app mounts, and loaded by a key the shell asks for and does not have.
+ */
+import { afterEach, describe, expect, test } from 'bun:test'
+import i18next, { type i18n as I18n } from 'i18next'
+import { appStringsOptions, loadAppStrings, resetAppStrings, type AppStringsSource } from '../app-strings'
+
+const SHELL = { 'web.title': 'The shell' }
+const APP = { 'chat.send': 'Send', 'chat.files_one': '{{count}} file', 'chat.files_other': '{{count}} files' }
+
+function counted(messages: Record<string, string>): { source: AppStringsSource; calls: () => number } {
+  let calls = 0
+  return {
+    source: () => {
+      calls++
+      return Promise.resolve({ default: messages })
+    },
+    calls: () => calls,
+  }
+}
+
+async function shellI18n(options: Parameters<I18n['init']>[0] = {}): Promise<I18n> {
+  const instance = i18next.createInstance()
+  // A copy: i18next adds strings into the object it is given
+  await instance.init({ resources: { en: { translation: { ...SHELL } } }, lng: 'en', fallbackLng: 'en', ...options })
+  return instance
+}
+
+afterEach(() => resetAppStrings())
+
+describe('loadAppStrings', () => {
+  test('adds the app\'s strings to the shell\'s, once', async () => {
+    const i18n = await shellI18n()
+    const { source, calls } = counted(APP)
+    expect(i18n.t('chat.send')).toBe('chat.send')
+    await Promise.all([loadAppStrings(i18n, source), loadAppStrings(i18n, source)])
+    await loadAppStrings(i18n, source)
+    expect(calls()).toBe(1)
+    expect(i18n.t('chat.send')).toBe('Send')
+    expect(i18n.t('chat.files', { count: 2 })).toBe('2 files')
+    expect(i18n.t('web.title')).toBe('The shell')
+  })
+
+  test('a failed load is tried again on the next call', async () => {
+    const i18n = await shellI18n()
+    let fail = true
+    const source: AppStringsSource = () => (fail ? Promise.reject(new Error('offline')) : Promise.resolve({ default: APP }))
+    expect(await loadAppStrings(i18n, source).then(() => 'loaded', () => 'failed')).toBe('failed')
+    fail = false
+    await loadAppStrings(i18n, source)
+    expect(i18n.t('chat.send')).toBe('Send')
+  })
+
+  test('the development server\'s empty set adds nothing', async () => {
+    const i18n = await shellI18n()
+    let added = 0
+    i18n.store.on('added', () => added++)
+    await loadAppStrings(i18n, () => Promise.resolve({ default: {} }))
+    expect(added).toBe(0)
+  })
+})
+
+describe('appStringsOptions', () => {
+  test('a key the shell does not have is reported once and loads the app\'s strings, which then answer it', async () => {
+    const reports: string[] = []
+    const { source, calls } = counted(APP)
+    let instance: I18n | undefined
+    const i18n = await shellI18n(appStringsOptions(() => instance!, message => reports.push(message), source))
+    instance = i18n
+    let added = 0
+    i18n.store.on('added', () => added++)
+    expect(i18n.t('chat.send')).toBe('chat.send')
+    expect(i18n.t('chat.send')).toBe('chat.send')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(reports).toEqual(['[i18n] "chat.send" is not in the shell\'s strings: loading the app\'s (build/locale-split.ts)'])
+    expect(calls()).toBe(1)
+    expect(added).toBe(1)
+    expect(i18n.t('chat.send')).toBe('Send')
+  })
+
+  test('a key the shell has asks for nothing, and the page is drawn again when strings are added', async () => {
+    const reports: string[] = []
+    const options = appStringsOptions(() => i18next, message => reports.push(message), counted(APP).source)
+    const i18n = await shellI18n(options)
+    expect(i18n.t('web.title')).toBe('The shell')
+    expect(reports).toEqual([])
+    expect(options.react).toEqual({ bindI18nStore: 'added' })
+  })
+})

@@ -6,17 +6,20 @@
  *   `app.user_id`, so the `user_own` policy shows the person's rows of every organisation): it takes advisory locks on
  *   the person, the workspace and the organisation (always in that order), counts the open rows and inserts the new
  *   one, so two instances cannot both take the last place.
- * - A row is open while `closed_at` is null and its instance updated `last_seen_at` within STALE_AFTER_MS (90 s): the
- *   instance touches its rows every TOUCH_INTERVAL_MS (30 s), one update per organisation, and a row it stopped
- *   touching (the instance crashed) stops counting.
+ * - A row is open while `closed_at` is null and its instance updated `last_seen_at` within STALE_AFTER_MS (25 s): the
+ *   instance touches its rows every TOUCH_INTERVAL_MS (10 s), one update per organisation, and a row it stopped
+ *   touching (the instance crashed) stops counting. A crashed instance's browsers reconnect to another one at once,
+ *   and their old rows hold places under the limits until then: OPS-08's L8 measured 89 s to reconnect every tab
+ *   with the earlier 30 s and 90 s (each person's and workspace's tabs were refused 429 `too_many_connections`), so
+ *   these are short enough for the 30 s reconnect target, with one missed touch allowed.
  * - `closeConnection` sets `closed_at` and `close_code`; `closeInstanceRows` does it for every row of one instance at
  *   shutdown.
  * Times come from the caller's clock (`deps.now`), so tests move them.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
 
-export const TOUCH_INTERVAL_MS = 30_000
-export const STALE_AFTER_MS = 90_000
+export const TOUCH_INTERVAL_MS = 10_000
+export const STALE_AFTER_MS = 25_000
 export const CLOSED_ROW_RETENTION_DAYS = 30
 
 export interface GatewayConnectionRow {
@@ -123,7 +126,7 @@ export async function userOpenConnections(tx: Tx, userId: string, now: Date): Pr
 
 /**
  * The daily clean-up (`gateway.connections.cleanup`, system task `retention.sweep`): rows closed more than 30 days ago
- * are deleted, and open rows nobody touched for 90 s (their instance crashed) are closed with 1006, in batches.
+ * are deleted, and open rows nobody touched for STALE_AFTER_MS (their instance crashed) are closed with 1006, in batches.
  */
 export async function cleanupGatewayConnections(db: Db, now: Date, batchRows = 5000): Promise<{ deleted: number; closedStale: number }> {
   const before = new Date(now.getTime() - CLOSED_ROW_RETENTION_DAYS * 86_400_000)

@@ -230,7 +230,8 @@ test('ART-51: the parity script in one chat: a plan, shorter, a question, seven 
   // launches Electron without NODE_OPTIONS, so the main process loads the hook itself and puts it
   // in NODE_OPTIONS for every Node process it starts from then on.
   const { app, window, pageErrors } = await launch({
-    env: { ART51_NETLOG: netLog, BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${netLogger}`].filter(Boolean).join(' ') },
+    // Bun reads a backslash in BUN_OPTIONS as an escape (Windows e2e: preload not found "C:Users…"): forward slashes
+    env: { ART51_NETLOG: netLog, BUN_OPTIONS: [process.env.BUN_OPTIONS, `--preload ${netLogger.replaceAll('\\', '/')}`].filter(Boolean).join(' ') },
   })
   await app.evaluate((_electron, { netLogger }) => {
     process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, `--require ${JSON.stringify(netLogger)}`].filter(Boolean).join(' ')

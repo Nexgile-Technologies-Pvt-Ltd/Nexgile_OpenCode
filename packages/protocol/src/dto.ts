@@ -1149,6 +1149,11 @@ export interface LlmConnectionSetup {
   vertexCredentialsJson?: string
   /** Microsoft Foundry settings (providerPreset 'microsoft-foundry'); the key travels as `credential`. */
   foundry?: FoundryConnectionConfig
+  /**
+   * RUN-23: a pasted Microsoft Entra ID service principal for Foundry (`foundry.auth: 'service_principal'`), the JSON
+   * `az ad sp create-for-rbac` prints; kept in the credential store, never in config.json.
+   */
+  foundryServicePrincipalJson?: string
   /** Qwen Code OAuth credentials file (providerPreset 'qwen-code'). */
   credentialsPath?: string
   /**

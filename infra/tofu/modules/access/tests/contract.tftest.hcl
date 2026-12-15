@@ -13,6 +13,7 @@ variables {
   data_key_id           = "data-key"
   database_id           = "nexgile-staging-postgres"
   launch_status_role_id = "launch-status-role"
+  drift_role_id         = "drift-role"
 }
 
 run "operators_start_admin_commands_and_the_launch_status_and_nothing_else" {
@@ -29,7 +30,7 @@ run "operators_start_admin_commands_and_the_launch_status_and_nothing_else" {
     error_message = "Operators start bun run admin's CLI with arguments and the launch status without; the launch-status role only the launch status."
   }
   assert {
-    condition     = output.kubernetes_groups == { operator = "nexgile:operators", support = "nexgile:support", launch-status = "nexgile:launch-status" }
+    condition     = output.kubernetes_groups == { operator = "nexgile:operators", support = "nexgile:support", launch-status = "nexgile:launch-status", drift = "nexgile:drift" }
     error_message = "Each role has its own Kubernetes group."
   }
   assert {
@@ -130,4 +131,12 @@ run "the_launch_status_role_is_required" {
     launch_status_role_id = " "
   }
   expect_failures = [var.launch_status_role_id]
+}
+
+run "the_drift_role_is_required" {
+  command = plan
+  variables {
+    drift_role_id = " "
+  }
+  expect_failures = [var.drift_role_id]
 }

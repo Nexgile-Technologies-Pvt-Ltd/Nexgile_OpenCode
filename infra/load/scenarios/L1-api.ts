@@ -10,18 +10,44 @@
  *   and CSRF checks, a transaction) that changes nothing the person would notice, the same on every run.
  *
  * Latency is each request's round trip seen by the driver; errors are answers other than 2xx and 429, and requests
- * with no answer. The API's CPU comes from OPS-04's store in staging.
+ * with no answer. The API's CPU, its own latency and memory and the database's connections come from OPS-04's store
+ * (driver/store.ts: the local `otel` profile's Prometheus, or staging's).
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { call, callOk, type Session } from '../../tests/isolation/helpers/http.ts'
 import { ensureLoadPeople, localOrgs, localStack, signInAll } from '../driver/local.ts'
 import { paced, pickWeighted } from '../driver/pace.ts'
 import { metric, Samples, Tally } from '../driver/stats.ts'
-import { NOT_COLLECTED_LOCALLY, type Scenario, type ScenarioContext, type ScenarioRun } from './types.ts'
+import { apiVcpus, QUERIES, type ServerMetrics, type Window } from '../driver/store.ts'
+import { LOAD_DIR } from '../result.ts'
+import type { Scenario, ScenarioContext, ScenarioRun } from './types.ts'
 
 export const L1_MIX = { list: 70, detail: 20, write: 10 } as const
 
 /** The write: a preference set to the value it has by default (`member.joined`'s defaults are in the app on, email off). */
 export const L1_WRITE = { items: [{ orgId: null, type: 'member.joined', channel: 'in_app', enabled: true }] } as const
+
+/** The staging environment's sizes (OPS-02), for the vCPUs of an API instance. */
+export function stagingTfvars(): string | undefined {
+  try {
+    return readFileSync(join(LOAD_DIR, '..', 'tofu', 'envs', 'staging', 'terraform.tfvars'), 'utf8')
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * L1's server side over `w`: the busiest API instance's CPU as a share of its vCPUs (the threshold), and, recorded,
+ * the API's own p95, its largest memory, the database's connections at the most and their limit.
+ */
+export async function readApiServerMetrics(server: ServerMetrics, w: Window, vcpus: number): Promise<void> {
+  await server.read('api.cpu.max_ratio', QUERIES.apiCpuCores(w), w.end, (cores) => cores / vcpus)
+  await server.read('api.server.p95_ms', QUERIES.apiLatency(w, 0.95), w.end, (s) => s * 1000)
+  await server.read('api.memory.max_mib', QUERIES.apiMemoryMax(w), w.end, (b) => b / 2 ** 20)
+  await server.read('db.connections.max', QUERIES.dbConnectionsMax(w), w.end)
+  await server.read('db.connections.limit', QUERIES.dbConnectionsLimit(), w.end)
+}
 
 export function planL1(scale: number) {
   const ratePerSecond = Math.max(1, Math.round(200 * scale * 100) / 100)
@@ -79,6 +105,7 @@ export const L1: Scenario = {
       rng ^= rng << 5
       return (rng >>> 0) / 2 ** 32
     }
+    const windowStart = new Date()
     const pace = await paced({ ratePerSecond: plan.ratePerSecond, durationMs: ctx.durationMs, maxInFlight: plan.maxInFlight }, async (i) => {
       const who = people[i % people.length]!
       const target = targets[Math.floor(random() * targets.length)]!
@@ -105,11 +132,15 @@ export const L1: Scenario = {
         problems.add(`HTTP ${status} (${kind})`)
       }
     })
+    const window = { start: windowStart, end: new Date() }
     const sent = answered + problems.get('no answer')
     const s = latency.summary()
+    const vcpus = apiVcpus(ctx.env, process.env, stagingTfvars())
+    await ctx.settle()
+    await readApiServerMetrics(ctx.server, window, vcpus)
     return {
       load: { ...plan, durationSeconds: ctx.durationMs / 1000 },
-      limits: { perPersonRouteLimits: 'PLT-01 route rules', edgeLimitPerMinute: null },
+      limits: { perPersonRouteLimits: 'PLT-01 route rules', edgeLimitPerMinute: null, apiVcpusPerInstance: vcpus },
       environment: { web: stack.target.web, people: people.length, organisations: orgs.map((o) => o.slug).join(', ') },
       metrics: {
         'api.latency.p50_ms': metric(s.p50),
@@ -120,9 +151,7 @@ export const L1: Scenario = {
         'api.requests': sent,
         'api.rate.achieved_per_s': pace.achievedPerSecond,
         'api.skipped_starts': pace.skipped,
-        'api.cpu.max_ratio': null,
       },
-      notCollected: { 'api.cpu.max_ratio': NOT_COLLECTED_LOCALLY },
       notes: [`mix sent: ${kinds.notes().join(', ')}`, ...problems.notes()],
     }
   },

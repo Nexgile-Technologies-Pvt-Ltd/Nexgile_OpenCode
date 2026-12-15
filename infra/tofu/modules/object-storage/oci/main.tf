@@ -164,5 +164,22 @@ locals {
     # Nothing private connects to a bucket: an origin on OCI reads it through
     # the native API.
     cdn_origins = { for k, b in oci_objectstorage_bucket.this : k => { host = "objectstorage.${local.region}.oraclecloud.com", private_link_target_id = "" } if contains(["web-static", "web-frames"], k) }
+    replica     = null
+  }
+}
+
+# OPS-06 step 5 on Oracle Cloud is a bucket replication policy to a bucket in
+# replica_region, which needs a provider for that region that this module does
+# not take yet. It is written with the OCI conformance account (#580 D); until
+# then a replica_region here is refused rather than ignored.
+resource "terraform_data" "replica_region" {
+  count = var.replica_region == null ? 0 : 1
+  input = var.replica_region
+
+  lifecycle {
+    precondition {
+      condition     = var.replica_region == null
+      error_message = "replica_region is not supported on Oracle Cloud yet: the objects bucket's replication policy comes with the OCI conformance account (OPS-06, #580 D)."
+    }
   }
 }

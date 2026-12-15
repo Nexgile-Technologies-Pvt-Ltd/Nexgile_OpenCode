@@ -8,7 +8,8 @@
  *   xvfb-run -a bun run test:e2e installed-package
  *
  * Checks the app is the packaged build for this machine's architecture, knows
- * which package format it was installed from (so updates keep that format), and
+ * which package format it was installed from (so updates keep that format), that
+ * it carries its licences and notices and Settings opens them (DSK-14), and
  * that a chat works end to end through the bundled Bun, Pi agent server and
  * network interceptor. With DEEPSEEK_API_KEY set the chat goes to DeepSeek,
  * otherwise to a local fake model. Nothing may be written inside the install
@@ -46,7 +47,8 @@
  *   `release-health.ts capture`, whose DSN A and B were built with) makes the rollout test DSK-16's launch rehearsal:
  *   the install agrees to crash reports, B's numbers are read from the capture at each change and written to the
  *   rollout record, and at 50% B reports an unhandled error, which the halt rules must turn into a halt (0%) before
- *   the rollout goes on to 100% and back (docs/release.md "Rehearsing the launch").
+ *   the rollout goes on to 100% and back (docs/release.md "Rehearsing the launch"). When no capture answers at the
+ *   builds' DSN, the test starts one there itself; when the error never arrives, rehearsal-probe.json says why.
  * - NEXGILE_E2E_APPARMOR=1 (an installed .deb or .rpm on a host where AppArmor stops programs without a profile from
  *   making user namespaces, as Ubuntu 24.04 does) checks the app's AppArmor profile: the app runs under it, a command
  *   it starts may make a user namespace where the test runner may not, and with NEXGILE_E2E_CHROMIUM_SANDBOX=1 the
@@ -63,21 +65,26 @@
  *   update, refuse it, delete it and stay on its version (Linux and Windows; macOS's Squirrel.Mac takes the update
  *   before the check ends, and its code signature is what protects it). refused-hash runs the same test for a package
  *   changed after its list was signed, with its feed's sha512 changed to match (what someone who can change the release
- *   host's files could do): electron-updater accepts the download and the app's check refuses it.
+ *   host's files could do): electron-updater accepts the download and the app's check refuses it. refused-copied-list
+ *   runs it for another release's installers with that release's own signed list, served as this version (a replay of
+ *   an older package): every hash matches, the signed version does not. scripts/ci/update-variants.ts makes both folders.
  */
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, join } from 'node:path'
-import type { Page, TestInfo } from '@playwright/test'
+import type { ElectronApplication, Page, TestInfo } from '@playwright/test'
+import yaml from 'js-yaml'
 import { expect, test } from './support/fixtures'
 import { INSTALLED_APP, REPO_ROOT } from './support/app'
 import { setUpCustomEndpoint, sendMessage } from './support/custom-endpoint'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { openSettingsPage } from './support/settings-dialog'
-import { transcriptMessage } from './support/setup'
+import { enterWithoutConnection, transcriptMessage } from './support/setup'
+import { NOTICE_FILES, THIRD_PARTY_FILE, parseThirdPartyList } from '../../../scripts/licenses/collect'
+import { REQUIRED_NAMES } from '../../../scripts/release/check-notices'
 
 test.skip(!INSTALLED_APP, 'Set NEXGILE_E2E_APP_EXECUTABLE to the installed app to run these tests')
 
@@ -130,6 +137,75 @@ test('the installed package is the packaged app for this machine and knows its f
   expect(updateConfig).toContain('url: https://code.nexgile.com/releases/latest')
   expect(pageErrors).toEqual([])
 })
+
+// DSK-14 (#441): every package carries the licences folder, and Settings > App > About > Open-source notices
+// opens it, checked on the installed app rather than the build output. linux-packages.yml runs this file on each
+// supported distribution after installing with its package manager; windows-signing.yml (windows-latest and
+// windows-11-arm, installed with the NSIS installer) and linux-packages.yml's AppArmor job pick it by its title's
+// start, "the installed package is the packaged app".
+test('the installed package is the packaged app with its licences and notices, and Settings opens them (DSK-14)', async ({ launch }) => {
+  const { app, window, pageErrors } = await launch()
+  const { resourcesPath, electronVersion } = await app.evaluate(() =>
+    ({ resourcesPath: process.resourcesPath, electronVersion: process.versions.electron }))
+  const folder = join(resourcesPath, 'licenses')
+  for (const file of NOTICE_FILES) expect(statSync(join(folder, file)).size, `licenses/${file}`).toBeGreaterThan(0)
+  expect(readFileSync(join(folder, 'NOTICE'), 'utf-8')).toContain(THIRD_PARTY_FILE)
+
+  const sections = parseThirdPartyList(readFileSync(join(folder, THIRD_PARTY_FILE), 'utf-8'))
+  const names = new Set(sections.map(section => section.name))
+  const programs = (JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'licenses', 'binaries.json'), 'utf-8')) as Array<{ name: string }>)
+    .map(program => program.name)
+  expect([...REQUIRED_NAMES, ...programs].filter(name => !names.has(name))).toEqual([])
+  // The list describes this build: its Electron is the one running
+  expect(sections.find(section => section.name === 'electron')?.version).toBe(electronVersion)
+
+  await enterWithoutConnection(window)
+  await openSettingsPage(window, 'App')
+  const button = window.getByTestId('open-source-notices-show')
+  await button.scrollIntoViewIfNeeded()
+  await expect(window.getByText('Open-source notices', { exact: true })).toBeVisible()
+  // In end-to-end runs the handler checks the folder instead of opening a file manager window
+  await button.click()
+  await expect(button).toBeEnabled()
+  await expect(window.getByTestId('open-source-notices-error')).toHaveCount(0)
+  expect(pageErrors).toEqual([])
+})
+
+// DSK-17 (#477): the Electron fuses in the binary the installed app runs from are the ones electron-builder.yml sets
+// (docs/release.md "Electron fuses"). Its title starts as the other packaged-app checks' do, so linux-packages.yml and
+// windows-signing.yml read them on each package they install.
+test('the installed package is the packaged app with the Electron fuses electron-builder.yml sets (DSK-17)', async ({ launch }) => {
+  const { app, pageErrors } = await launch()
+  const exe = await app.evaluate(() => process.execPath)
+  // macOS keeps the fuse wire in the Electron framework, the others in the executable
+  const binary = process.platform === 'darwin'
+    ? join(dirname(dirname(exe)), 'Frameworks', 'Electron Framework.framework', 'Electron Framework')
+    : exe
+  const wire = readFuseWire(readFileSync(binary))
+  const config = yaml.load(readFileSync(join(REPO_ROOT, 'apps', 'electron', 'electron-builder.yml'), 'utf-8')) as { electronFuses: Record<string, boolean> }
+  const set = Object.entries(config.electronFuses)
+  expect(set.length).toBeGreaterThan(0)
+  console.log(`Fuses of ${binary}: ${FUSE_ORDER.map((name, i) => `${name} ${wire[i] ?? 'absent'}`).join(', ')}`)
+  expect(Object.fromEntries(set.map(([name]) => [name, wire[FUSE_ORDER.indexOf(name)]])))
+    .toEqual(Object.fromEntries(set.map(([name, on]) => [name, on ? 'on' : 'off'])))
+  expect(pageErrors).toEqual([])
+})
+
+/** The fuses in the order of Electron's fuse wire (@electron/fuses' FuseV1Options), by electron-builder.yml's names. */
+const FUSE_ORDER = [
+  'runAsNode', 'enableCookieEncryption', 'enableNodeOptionsEnvironmentVariable', 'enableNodeCliInspectArguments',
+  'enableEmbeddedAsarIntegrityValidation', 'onlyLoadAppFromAsar', 'loadBrowserProcessSpecificV8Snapshot', 'grantFileProtocolExtraPrivileges',
+]
+
+/** Electron's fuse wire: after its sentinel, the wire's version (1), the number of fuses, then '1' (on), '0' (off) or 'r' (removed) for each. */
+function readFuseWire(binary: Buffer): string[] {
+  const sentinel = Buffer.from('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX')
+  const at = binary.indexOf(sentinel)
+  expect(at, 'the binary holds the fuse wire').toBeGreaterThan(-1)
+  const start = at + sentinel.length
+  expect(binary[start], 'fuse wire version').toBe(1)
+  return [...binary.subarray(start + 2, start + 2 + binary[start + 1]!)].map(c => c === 49 ? 'on' : c === 48 ? 'off' : 'removed')
+}
 
 test('chats through the installed app without writing into the install folder', async ({ launch }) => {
   const installDir = dirname(INSTALLED_APP!)
@@ -215,7 +291,11 @@ const EXPECT_REFUSED_PUBLISHER = process.env.NEXGILE_E2E_UPDATE_EXPECT === 'refu
 const EXPECT_PUBLISHER_CHECK = process.env.NEXGILE_E2E_EXPECT_PUBLISHER_CHECK === '1'
 /** DSK-15: why the installed app must refuse the update: its list is signed with a key it does not hold, or the package
  * no longer matches its signed list. */
-const REFUSED_CHECK_REASONS: Record<string, string> = { 'refused-signature': 'signature-invalid', 'refused-hash': 'hash-mismatch' }
+const REFUSED_CHECK_REASONS: Record<string, string> = {
+  'refused-signature': 'signature-invalid',
+  'refused-hash': 'hash-mismatch',
+  'refused-copied-list': 'signature-invalid',
+}
 const EXPECT_REFUSED_CHECK = REFUSED_CHECK_REASONS[process.env.NEXGILE_E2E_UPDATE_EXPECT ?? '']
 /** DSK-15: an http: update host that is not this computer: the installed app must ignore it (never resolves). */
 const IGNORED_UPDATE_URL = 'http://update-host.invalid/releases'
@@ -412,13 +492,23 @@ async function startUpdateServer(dir: string, installer: string, version: string
 }
 
 /**
+ * The pkill pattern for the installed app's processes: a command line that starts with the app's path (the main
+ * process and Chromium's helpers, which it starts with its own path). Anchored, so that a process that only names the
+ * path, such as the shell or `sudo` that started this test with NEXGILE_E2E_APP_EXECUTABLE=<path> on its command line,
+ * is not killed with the app (which ended the whole test run without a result).
+ */
+function installedAppPattern(executable: string): string {
+  return `^${executable.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`
+}
+
+/**
  * Stop every running copy of the installed app. After installing, the updater starts the new version itself: on macOS
  * and Windows with the user's own profile, on Linux (app.relaunch) with the test's; the test starts it on its profile.
  */
 function stopInstalledApp(): void {
   try {
     if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/T', '/IM', basename(INSTALLED_APP!)], { stdio: 'ignore' })
-    else execFileSync('pkill', ['-KILL', '-f', INSTALLED_APP!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')], { stdio: 'ignore' })
+    else execFileSync('pkill', ['-KILL', '-f', installedAppPattern(INSTALLED_APP!)], { stdio: 'ignore' })
   } catch {
     // None was running (taskkill exits 128, pkill 1)
   }
@@ -431,6 +521,87 @@ async function stopRelaunchedApp(): Promise<void> {
     stopInstalledApp()
     await new Promise(resolve => setTimeout(resolve, 2_000))
   }
+}
+
+/**
+ * Resolves once the app has quit to install an update: its window closed or its process exited. Not the app's 'close'
+ * event: Playwright sends that when the process's output pipes have closed too, and on Windows and macOS the installer
+ * the updater starts (NSIS, Squirrel's ShipIt) and the new version it starts keep them open, so it never came (update-e2e
+ * run 48439082344 on Windows and macOS, windows-signing run 48638716385). The installed version is the real check.
+ *
+ * `pid` is the app's main process (`process.pid` in it, read before the click). Node keeps a quitting process alive
+ * while a debugger is attached ("Waiting for the debugger to disconnect..."), and the test's Playwright is one; the
+ * NSIS installer then waits for the old app to close, and the version stayed A (windows-signing run 48661374475). A
+ * person's app has no debugger, so when the process is still there 15 s after it quit, the test ends it.
+ */
+async function quitForUpdate(app: ElectronApplication, window: Page, pid: number, timeout = 300_000): Promise<void> {
+  const proc = app.process()
+  const exited = new Promise<boolean>(resolve => {
+    if (proc.exitCode !== null || proc.signalCode !== null) resolve(true)
+    else proc.once('exit', () => resolve(true))
+  })
+  const windowClosed = window.isClosed() ? Promise.resolve(true) : window.waitForEvent('close', { timeout }).then(() => true, () => false)
+  if (!(await Promise.race([exited, windowClosed]))) throw new Error(`The app did not quit for the update within ${timeout / 1000} s`)
+  const until = Date.now() + 15_000
+  while (processRunning(pid) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 500))
+  if (processRunning(pid)) {
+    console.log(`The app's main process ${pid} is still running 15 s after it quit for the update (held by the test's debugger); ending it`)
+    try { process.kill(pid) } catch { /* it ended meanwhile */ }
+  }
+}
+
+function processRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/**
+ * How long an update's install may take. On a Windows arm64 runner the NSIS installer (x86, emulated) and the old
+ * version's uninstaller look for the running app with PowerShell, which starts slowly there (electron-updater's own
+ * PowerShell call timed out after 30 s), and the installer still had not finished after 5 minutes, idle, in
+ * windows-signing run 48731352828; on x64 it took under a minute.
+ */
+const INSTALL_TIMEOUT_MS = process.platform === 'win32' && process.arch === 'arm64' ? 900_000 : 300_000
+
+/** Waits for the installed version to be `version`; when it is not, prints the processes an install runs. */
+async function expectInstalledVersion(pkg: PackageUpdate, version: string): Promise<void> {
+  try {
+    await expect.poll(() => installedVersionNow(pkg), { timeout: INSTALL_TIMEOUT_MS, intervals: [2_000] }).toBe(pkg.shown(version))
+  } catch (error) {
+    const listing = process.platform === 'win32'
+      ? spawnSync('tasklist', ['/v', '/fo', 'csv'], { encoding: 'utf-8' }).stdout
+      : spawnSync('ps', ['-eo', 'pid,ppid,etime,args'], { encoding: 'utf-8' }).stdout
+    const name = basename(INSTALLED_APP!, '.exe')
+    // The app, its installer, the old version's uninstaller (a copy in TEMP, Un_*.exe or Au_.exe) and the PowerShell
+    // and tasklist the installer runs to look for the app
+    const wanted = (line: string) => line.includes(name) || /Nexgile-Code|"(Un_\w*|Au_|powershell|pwsh|tasklist|taskkill)\.exe"/i.test(line)
+    console.log(`Processes of the install when the version was still ${installedVersionNow(pkg)}:\n${(listing ?? '').split(/\r?\n/).filter(wanted).join('\n') || '(none)'}`)
+    throw error
+  }
+}
+
+/**
+ * Removes electron-updater's download cache (app-update.yml's updaterCacheDirName in the OS's cache folder). An
+ * install finds an update of the same version there and installs it without downloading it again, and so without
+ * checking its publisher: the A that expects another publisher found the B the staged rollout had downloaded, and
+ * offered it (windows-signing run 48731352828).
+ */
+function clearUpdaterCache(): void {
+  const candidates = [
+    join(dirname(INSTALLED_APP!), 'resources', 'app-update.yml'), // Windows, Linux
+    join(dirname(dirname(INSTALLED_APP!)), 'Resources', 'app-update.yml'), // macOS: <app>/Contents/MacOS/<exe>
+  ]
+  const file = candidates.find(existsSync)
+  const name = file ? /^updaterCacheDirName:\s*['"]?([^'"\r\n]+)/m.exec(readFileSync(file, 'utf-8'))?.[1]?.trim() : undefined
+  if (!name) return
+  const base = process.platform === 'win32' ? process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local')
+    : process.platform === 'darwin' ? join(homedir(), 'Library', 'Caches')
+    : process.env.XDG_CACHE_HOME || join(homedir(), '.cache')
+  rmSync(join(base, name), { recursive: true, force: true })
 }
 
 /** The settings page's update controls (Settings > App must be open). */
@@ -559,12 +730,13 @@ test('updates itself in the package format it was installed with', async ({ laun
       // Restart: electron-updater installs the update and quits. On Linux the package manager (dpkg, dnf, zypper
       // or pacman) runs synchronously in the main process, which then answers nothing, so the click may never be
       // acknowledged; on macOS Squirrel.Mac swaps the bundle after the quit, on Windows the NSIS installer runs. The
-      // app closing and the installed version are what count.
-      const closed = app.waitForEvent('close', { timeout: 300_000 })
+      // app quitting (quitForUpdate) and the installed version are what count.
+      const pid = await app.evaluate(() => process.pid)
+      const quit = quitForUpdate(app, window, pid)
       const clicked = ui.restart.click({ timeout: 300_000 }).catch(() => undefined)
-      await closed
+      await quit
       await clicked
-      await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(UPDATE_VERSION!))
+      await expectInstalledVersion(pkg, UPDATE_VERSION!)
     })
 
     if (UPDATE_CHECKS) {
@@ -646,6 +818,104 @@ function releaseHealthNow(): { sessions: number; crashed: number; users: number;
   return JSON.parse(releaseHealthCli('health', '--release', UPDATE_VERSION!, '--envelopes', CAPTURE_ENVELOPES!, '--json'))
 }
 
+/** What the rehearsal needs of the running app, and what tells why the capture got nothing when it does. */
+interface RehearsalProbe {
+  /** The DSN of the app's Sentry client (the capture endpoint's, in a rehearsal build); undefined without one */
+  dsn?: string
+  enabled?: boolean
+  /** The capture's /healthz through Electron's network stack, the one Sentry's transport sends with */
+  appReach: string
+  /** The app's Sentry folder: what the transport could not send waits in its queue */
+  sentryFiles: string[]
+}
+
+async function probeRehearsal(app: ElectronApplication): Promise<RehearsalProbe> {
+  return app.evaluate(async ({ app, net }) => {
+    const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs')
+    const path = process.getBuiltinModule('node:path') as typeof import('node:path')
+    type Client = { getOptions(): { dsn?: string; enabled?: boolean } }
+    type Scope = { getClient?(): Client | undefined }
+    // Sentry keeps its scopes, and the client on them, under globalThis.__SENTRY__[<SDK version>]
+    const carrier = (globalThis as { __SENTRY__?: Record<string, unknown> }).__SENTRY__ ?? {}
+    let client: Client | undefined
+    for (const entry of Object.values(carrier)) {
+      if (!entry || typeof entry !== 'object') continue
+      const scopes = entry as { defaultCurrentScope?: Scope; defaultIsolationScope?: Scope }
+      client = scopes.defaultCurrentScope?.getClient?.() ?? scopes.defaultIsolationScope?.getClient?.()
+      if (client) break
+    }
+    const dsn = client?.getOptions().dsn
+    let appReach = 'no DSN'
+    if (dsn) {
+      const { protocol, host } = new URL(dsn)
+      try {
+        appReach = `HTTP ${(await net.fetch(`${protocol}//${host}/healthz`)).status}`
+      } catch (error) {
+        appReach = String(error)
+      }
+    }
+    const root = path.join(app.getPath('userData'), 'sentry')
+    const sentryFiles: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name)
+        if (entry.isDirectory()) walk(file)
+        else sentryFiles.push(`${path.relative(root, file)} (${fs.statSync(file).size} bytes)`)
+      }
+    }
+    try {
+      walk(root)
+    } catch {
+      // No Sentry folder yet
+    }
+    return { dsn, enabled: client?.getOptions().enabled, appReach, sentryFiles }
+  })
+}
+
+/** The crash-report choice in the profile's config (crash-reporting.ts sends nothing unless it is 'granted'). */
+function crashReportConsent(configDir: string): string {
+  try {
+    const config = JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf-8')) as { crashReporting?: { consent?: string } }
+    return config.crashReporting?.consent ?? 'unset'
+  } catch {
+    return 'no config'
+  }
+}
+
+/** The capture endpoint's address in a DSN such as http://rehearsal@127.0.0.1:9700/1. */
+function captureOrigin(dsn: string): string {
+  const { protocol, host } = new URL(dsn)
+  return `${protocol}//${host}`
+}
+
+async function captureAnswers(origin: string): Promise<boolean> {
+  try {
+    return (await fetch(`${origin}/healthz`, { signal: AbortSignal.timeout(3_000) })).ok
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The rehearsal's numbers come from the capture endpoint at the DSN the builds carry. When none answers there (the
+ * Windows job's, started by an earlier step, got nothing in run 49151026821), the test starts one on that port,
+ * writing to NEXGILE_E2E_CAPTURE_ENVELOPES, and stops it at the end.
+ */
+async function ensureCapture(origin: string): Promise<ChildProcess | undefined> {
+  if (await captureAnswers(origin)) {
+    console.log(`[rehearsal] the capture endpoint at ${origin} answers`)
+    return undefined
+  }
+  const child = spawn('bun', [join(REPO_ROOT, 'scripts', 'release', 'release-health.ts'), 'capture', '--port', new URL(origin).port, '--out', CAPTURE_ENVELOPES!], { cwd: REPO_ROOT, stdio: ['ignore', 'inherit', 'inherit'] })
+  await expect.poll(() => captureAnswers(origin), { message: `a capture endpoint at ${origin}`, timeout: 30_000 }).toBe(true)
+  console.log(`[rehearsal] no capture endpoint answered at ${origin}, so the test started one (pid ${child.pid})`)
+  return child
+}
+
+function describeProbe(probe: RehearsalProbe, consent: string): string {
+  return `DSN ${probe.dsn ?? 'none'} (enabled: ${probe.enabled}), crash reports ${consent}, the capture through Electron's network: ${probe.appReach}, Sentry folder: ${probe.sentryFiles.join(', ') || 'empty'}`
+}
+
 /** What the site's releases/latest/ feed for this install serves now. */
 async function servedFeed(feed: string): Promise<{ version: string; staging: number | null }> {
   const response = await fetch(`${ROLLOUT_SITE}/releases/latest/${feed}`, { cache: 'no-store' })
@@ -657,7 +927,7 @@ async function servedFeed(feed: string): Promise<{ version: string; staging: num
 
 test('follows a staged rollout on the release site: held at 10%, updated at 50%; 100% and the way back leave it on the update (DSK-05)', async ({ launch, profile }, testInfo) => {
   test.skip(!ROLLOUT_SITE || !UPDATE_VERSION || !PACKAGE_TYPE, 'Set NEXGILE_E2E_ROLLOUT_SITE, NEXGILE_E2E_UPDATE_VERSION, NEXGILE_E2E_PACKAGE_TYPE and the NEXGILE_RELEASES_S3_* settings')
-  test.setTimeout(1_200_000)
+  test.setTimeout(1_200_000 + INSTALL_TIMEOUT_MS)
   const pkg = packageUpdate(PACKAGE_TYPE!)
   // DSK-15: the packaged app ignores an http: update host that is not this computer, so it updates from the site
   const env = { NEXGILE_SITE_URL: ROLLOUT_SITE!, NEXGILE_UPDATE_URL: IGNORED_UPDATE_URL }
@@ -665,6 +935,7 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
   writeFileSync(join(profile.userDataDir, '.updaterId'), STAGING_ID_AT_30)
   const placed = (share: string) => new RegExp(`Staging percentage: ${share.replace('.', '\\.')}, percentage: 0\\.3\\d*, user id: ${STAGING_ID_AT_30}`)
   let logFile = ''
+  let ownCapture: ChildProcess | undefined
 
   try {
     let { app, window } = await launch({ env })
@@ -684,6 +955,16 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
     await setUpCustomEndpoint(window, llm.baseUrl)
     await openSettingsPage(window, 'App')
     let ui = updateControls(window)
+    let captureAt = ''
+    if (ROLLOUT_RECORD) {
+      // The install said yes, the build carries the capture endpoint's DSN, and an endpoint answers there
+      await expect.poll(() => crashReportConsent(profile.configDir), { message: 'crash reports agreed to', timeout: 10_000 }).toBe('granted')
+      const probe = await probeRehearsal(app)
+      console.log(`[rehearsal] ${versionA}: ${describeProbe(probe, crashReportConsent(profile.configDir))}`)
+      expect(probe.dsn, 'the rehearsal build carries the capture endpoint DSN').toBeTruthy()
+      captureAt = captureOrigin(probe.dsn!)
+      ownCapture = await ensureCapture(captureAt)
+    }
 
     await test.step(`at 10% the install, at 0.3, is not offered ${UPDATE_VERSION}`, async () => {
       console.log(rollout('--percent', '10').trim())
@@ -703,11 +984,12 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
       await ui.checkNow()
       await expect(ui.restart).toBeVisible({ timeout: 300_000 })
       expect(readFileSync(logFile, 'utf-8')).toMatch(placed('0.5'))
-      const closed = app.waitForEvent('close', { timeout: 300_000 })
+      const pid = await app.evaluate(() => process.pid)
+      const quit = quitForUpdate(app, window, pid)
       const clicked = ui.restart.click({ timeout: 300_000 }).catch(() => undefined)
-      await closed
+      await quit
       await clicked
-      await expect.poll(() => installedVersionNow(pkg), { timeout: 300_000, intervals: [2_000] }).toBe(pkg.shown(UPDATE_VERSION!))
+      await expectInstalledVersion(pkg, UPDATE_VERSION!)
       await stopRelaunchedApp()
       ;({ app, window } = await launch({ env }))
       expect(await app.evaluate(({ app }) => app.getVersion())).toBe(UPDATE_VERSION)
@@ -718,8 +1000,20 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
     if (ROLLOUT_RECORD) {
       await test.step(`the halt: ${UPDATE_VERSION} reports an unhandled error, the halt rules call a halt, and 0% offers it to no one`, async () => {
         expect(CAPTURE_ENVELOPES, 'NEXGILE_E2E_CAPTURE_ENVELOPES').toBeTruthy()
+        const before = await probeRehearsal(app)
+        console.log(`[rehearsal] ${UPDATE_VERSION}: ${describeProbe(before, crashReportConsent(profile.configDir))}`)
         await app.evaluate(() => { setTimeout(() => { void Promise.reject(new Error('rehearsal: an unhandled error in the update')) }, 0) })
-        await expect.poll(() => releaseHealthNow().crashed, { timeout: 60_000 }).toBeGreaterThan(0)
+        try {
+          await expect.poll(() => releaseHealthNow().crashed, { timeout: 60_000 }).toBeGreaterThan(0)
+        } catch (error) {
+          // Why nothing arrived: no DSN, no consent, the endpoint gone, or the app unable to reach it (its queue holds the report)
+          const after = await probeRehearsal(app).catch(e => String(e))
+          const capture = captureAt ? await captureAnswers(captureAt) : false
+          const consent = crashReportConsent(profile.configDir)
+          await testInfo.attach('rehearsal-probe.json', { body: JSON.stringify({ before, after, consent, captureAt, captureAnswersTheTest: capture }, null, 2), contentType: 'application/json' })
+          console.log(`[rehearsal] nothing reached the capture; after the error: ${typeof after === 'string' ? after : describeProbe(after, consent)}; the capture answers the test: ${capture}`)
+          throw error
+        }
         const health = releaseHealthNow()
         expect(health.halt).toBe(true)
         expect(health.reasons.join('\n')).toContain('new crash group "Error: rehearsal: an unhandled error in the update"')
@@ -756,6 +1050,7 @@ test('follows a staged rollout on the release site: held at 10%, updated at 50%;
     if (EXPECT_PUBLISHER_CHECK && process.platform === 'win32') expect(log).toContain('Verifying signature')
   } finally {
     if (!testInfo.attachments.some(a => a.name === 'updater-main.log')) await attachUpdaterLog(testInfo, logFile).catch(() => '')
+    ownCapture?.kill()
   }
 })
 
@@ -778,10 +1073,12 @@ async function pendingDownloads(app: import('@playwright/test').ElectronApplicat
 
 test('refuses an update that fails its check against the signed SHA256SUMS (DSK-15)', async ({ launch }, testInfo) => {
   test.skip(!EXPECT_REFUSED_CHECK || !UPDATE_DIR || !UPDATE_VERSION || !PACKAGE_TYPE,
-    'Set NEXGILE_E2E_UPDATE_EXPECT=refused-signature (the update is signed with a key the installed app does not hold) or refused-hash (its package changed after its list was signed)')
+    'Set NEXGILE_E2E_UPDATE_EXPECT=refused-signature (the update is signed with a key the installed app does not hold), refused-hash (its package changed after its list was signed) or refused-copied-list (another release\'s package and signed list, served as this version)')
   test.skip(process.platform === 'darwin', 'macOS: Squirrel.Mac takes the update before the check ends; the code signature protects it')
   test.setTimeout(600_000)
   const pkg = packageUpdate(PACKAGE_TYPE!)
+  // B must be downloaded, and so checked, by this install: not taken from the cache of an earlier test
+  clearUpdaterCache()
   const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
   let logFile = ''
   try {
@@ -815,6 +1112,8 @@ test('refuses an update that is not signed by the application owner (DSK-05)', a
     'Set NEXGILE_E2E_UPDATE_EXPECT=refused-publisher with an installed app that expects another publisher than the update\'s')
   test.setTimeout(600_000)
   const pkg = packageUpdate(PACKAGE_TYPE!)
+  // B must be downloaded, and so checked, by this install: not taken from the cache of an earlier test
+  clearUpdaterCache()
   const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
   let logFile = ''
   try {

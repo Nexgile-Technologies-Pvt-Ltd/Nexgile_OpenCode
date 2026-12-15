@@ -1,0 +1,140 @@
+# OPS-03 M4: the nightly drift check (docs/cloud/deploy.md, "Nightly drift"; docs/runbooks/deploy-and-rollback.md,
+# "Infrastructure drift"). One job per environment plans infra/tofu/envs/<env> against its state and hands the exit
+# code and the plan to scripts/deploy/drift.ts, which opens, comments on or closes the issue "Infrastructure drift in
+# <env>". A night with drift, or a plan that fails, fails the job; ci-job-metric.ts reports it to OPS-04's
+# DriftOrCleanupFailed.
+#
+# The job never holds a role that can change anything. In the GitHub environment <env>-drift it takes, with its OIDC
+# token, two roles as named profiles of one credentials file under $RUNNER_TEMP (removed at the end):
+# - nexgile-drift: the environment's drift role (ci-access): settings, never data; in the cluster the group
+#   nexgile:drift, which reads the objects OpenTofu keeps and never a Secret;
+# - nexgile-ops-state: ops' state reader for <env> (envs/ops): reads <env>/terraform.tfstate and nothing else, so the
+#   plan takes no lock and never blocks an engineer's apply.
+#
+# Nothing runs until the repository variable NEXGILE_CLOUD_DRIFT is on (#580 A: OPS-02 applied with the drift roles,
+# and the staging-drift and production-drift environments, deployment branch main only, with NEXGILE_DRIFT_ROLE_ARN
+# from `tofu -chdir=infra/tofu/envs/<env> output -raw drift_role_id` and NEXGILE_STATE_READER_ROLE_ARN from
+# `tofu -chdir=infra/tofu/envs/ops output -json state_reader_role_ids`).
+name: Cloud drift
+
+on:
+  schedule:
+    - cron: "11 3 * * *"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which environment to plan"
+        type: choice
+        options: [both, staging, production]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-drift
+  cancel-in-progress: false
+
+jobs:
+  waiting:
+    name: "Drift check (waits for #580 A)"
+    if: github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && vars.NEXGILE_CLOUD_DRIFT != 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Waits for the drift roles
+        run: |
+          echo "Waits for #580 A: OPS-02 applied with the drift roles and the <env>-drift environments; then set the repository variable NEXGILE_CLOUD_DRIFT to on." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  drift:
+    name: Drift in ${{ matrix.env }}
+    if: github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && vars.NEXGILE_CLOUD_DRIFT == 'on'
+    # The cluster's Kubernetes API answers only inside the network and from cluster_api_allowed_cidrs: the repository
+    # variable NEXGILE_CLUSTER_RUNNER names a runner that reaches it (#580; docs/cloud/deploy.md)
+    runs-on: ${{ vars.NEXGILE_CLUSTER_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ fromJSON(inputs.environment == 'staging' && '["staging"]' || inputs.environment == 'production' && '["production"]' || '["staging","production"]') }}
+    # The drift role trusts only this environment's token (repo:<repo>:environment:<env>-drift). GitHub records no
+    # deployment for it: nothing is deployed.
+    environment:
+      name: ${{ matrix.env }}-drift
+      deployment: false
+    permissions:
+      contents: read
+      id-token: write
+      # drift.ts opens, comments on and closes the drift issue
+      issues: write
+    env:
+      ENV_NAME: ${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Install OpenTofu 1.13.10 (infra/tofu/versions.tf)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tofu.zip" \
+            https://github.com/opentofu/opentofu/releases/download/v1.13.10/tofu_1.13.10_linux_amd64.zip
+          echo "c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f  $RUNNER_TEMP/tofu.zip" | sha256sum --check --strict
+          unzip -q -o "$RUNNER_TEMP/tofu.zip" tofu -d "$RUNNER_TEMP/tofu-bin"
+          echo "$RUNNER_TEMP/tofu-bin" >> "$GITHUB_PATH"
+
+      # The state bucket is in us-east-2 (infra/tofu/envs/<env>/backend.tf)
+      - name: AWS credentials (the drift role and the state reader, read-only)
+        env:
+          DRIFT_ROLE: ${{ vars.NEXGILE_DRIFT_ROLE_ARN }}
+          STATE_ROLE: ${{ vars.NEXGILE_STATE_READER_ROLE_ARN }}
+        run: |
+          region="$(jq -r .region "infra/deploy/environments/$ENV_NAME.json")"
+          bun scripts/deploy/aws-oidc.ts --role "$DRIFT_ROLE" --region "$region" --profile nexgile-drift --credentials-file "$RUNNER_TEMP/aws-credentials"
+          bun scripts/deploy/aws-oidc.ts --role "$STATE_ROLE" --region us-east-2 --profile nexgile-ops-state --credentials-file "$RUNNER_TEMP/aws-credentials"
+
+      # Exit 0: no changes; 2: the cloud differs from infra/tofu; anything else: the plan failed
+      - name: Plan against the state
+        id: plan
+        working-directory: infra/tofu/envs/${{ matrix.env }}
+        env:
+          AWS_PROFILE: nexgile-drift
+          TF_IN_AUTOMATION: "1"
+          TF_INPUT: "0"
+        run: |
+          tofu init -input=false -no-color -lockfile=readonly -backend-config=profile=nexgile-ops-state
+          set +e
+          tofu plan -input=false -lock=false -detailed-exitcode -no-color > "$RUNNER_TEMP/plan.txt" 2>&1
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/plan.txt"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Report drift
+        id: report
+        if: ${{ !cancelled() && steps.plan.outputs.code != '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.plan.outputs.code }}
+        run: |
+          bun scripts/deploy/drift.ts --env "$ENV_NAME" --exit-code "$CODE" --plan "$RUNNER_TEMP/plan.txt" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --github-output "$GITHUB_OUTPUT"
+
+      - name: The job's result for OPS-04
+        if: ${{ always() }}
+        env:
+          NEXGILE_OBS_OTLP_URL: ${{ vars.NEXGILE_OBS_OTLP_URL }}
+          NEXGILE_OBS_OTLP_USER: ${{ vars.NEXGILE_OBS_OTLP_USER }}
+          NEXGILE_OBS_CI_TOKEN: ${{ secrets.NEXGILE_OBS_CI_TOKEN }}
+          CONCLUSION: ${{ steps.report.outputs.conclusion || (job.status == 'cancelled' && 'cancelled') || 'failure' }}
+        run: bun scripts/deploy/ci-job-metric.ts --job-name drift --conclusion "$CONCLUSION" --env "$ENV_NAME"
+
+      - name: Remove the credentials and the plan
+        if: ${{ always() }}
+        run: rm -f "$RUNNER_TEMP/aws-credentials" "$RUNNER_TEMP/plan.txt"

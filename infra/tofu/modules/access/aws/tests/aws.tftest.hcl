@@ -1,5 +1,7 @@
 # Tests of the AWS access folder (OPS-02 step 8) on a mocked provider: no account.
 
+mock_provider "kubernetes" {}
+
 mock_provider "aws" {
   mock_resource "aws_iam_role" {
     defaults = {
@@ -58,6 +60,7 @@ variables {
   operator_principals   = ["arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_NexgileOperator_*"]
   support_principals    = ["arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_NexgileSupport_*"]
   launch_status_role_id = "arn:aws:iam::111111111111:role/nexgile-staging-launch-status"
+  drift_role_id         = "arn:aws:iam::111111111111:role/nexgile-staging-drift"
   alert_recipients      = ["ops@example.com", "oncall@example.com"]
   data_key_id           = "arn:aws:kms:us-east-2:111111111111:key/00000000-0000-0000-0000-00000000da7a"
   database_id           = "nexgile-staging-postgres"
@@ -206,8 +209,8 @@ run "each_role_has_its_kubernetes_group_and_its_session_in_the_audit_log" {
   command = plan
 
   assert {
-    condition     = toset(keys(aws_eks_access_entry.this)) == toset(["operator", "support", "launch-status"])
-    error_message = "Operator, support and launch-status each get an access entry."
+    condition     = toset(keys(aws_eks_access_entry.this)) == toset(["operator", "support", "launch-status", "drift"])
+    error_message = "Operator, support, launch-status and drift each get an access entry."
   }
   assert {
     condition     = aws_eks_access_entry.this["operator"].kubernetes_groups == toset(["nexgile:operators"]) && aws_eks_access_entry.this["launch-status"].kubernetes_groups == toset(["nexgile:launch-status"]) && length(aws_eks_access_entry.this["support"].kubernetes_groups) == 0
@@ -350,7 +353,7 @@ run "an_environment_in_us_east_1_needs_no_forwarding" {
   }
 }
 
-run "without_principals_only_the_alert_and_the_launch_status_entry_exist" {
+run "without_principals_only_the_alert_and_the_ci_access_entries_exist" {
   command = plan
   variables {
     operator_principals = []
@@ -358,7 +361,7 @@ run "without_principals_only_the_alert_and_the_launch_status_entry_exist" {
   }
 
   assert {
-    condition     = length(aws_iam_role.this) == 0 && length(data.aws_iam_policy_document.operator) == 0 && length(aws_iam_role_policy_attachment.support_view) == 0 && toset(keys(aws_eks_access_entry.this)) == toset(["launch-status"])
+    condition     = length(aws_iam_role.this) == 0 && length(data.aws_iam_policy_document.operator) == 0 && length(aws_iam_role_policy_attachment.support_view) == 0 && toset(keys(aws_eks_access_entry.this)) == toset(["launch-status", "drift"])
     error_message = "Nobody named: no operator or support role, and no access entry for them."
   }
   assert {
@@ -389,6 +392,47 @@ run "a_launch_status_role_that_is_not_ci_access_s_is_refused" {
     launch_status_role_id = "arn:aws:iam::111111111111:role/nexgile-staging-deploy"
   }
   expect_failures = [aws_eks_access_entry.this["launch-status"]]
+}
+
+run "the_drift_role_reads_the_kept_objects_and_never_a_secret" {
+  command = plan
+
+  assert {
+    condition     = aws_eks_access_entry.this["drift"].principal_arn == var.drift_role_id && aws_eks_access_entry.this["drift"].kubernetes_groups == toset(["nexgile:drift"]) && output.kubernetes_groups["drift"] == "nexgile:drift"
+    error_message = "ci-access's drift role is in the cluster as the group nexgile:drift, and in no other group."
+  }
+  assert {
+    condition     = length([for a in aws_eks_access_policy_association.support : a if a.principal_arn == var.drift_role_id]) == 0
+    error_message = "The drift role gets no AWS access policy: the ClusterRole below is all it may do."
+  }
+  assert {
+    condition     = alltrue([for r in kubernetes_cluster_role_v1.drift.rule : toset(r.verbs) == toset(["get", "list", "watch"])])
+    error_message = "The drift group only reads."
+  }
+  assert {
+    condition     = !anytrue([for r in kubernetes_cluster_role_v1.drift.rule : contains(r.resources, "secrets") || contains(r.resources, "*") || contains(r.api_groups, "*")])
+    error_message = "The drift group never reads a Secret, and names each kind (no wildcard)."
+  }
+  assert {
+    condition     = kubernetes_cluster_role_binding_v1.drift.role_ref[0].name == "nexgile-drift-reader" && kubernetes_cluster_role_binding_v1.drift.subject[0].kind == "Group" && kubernetes_cluster_role_binding_v1.drift.subject[0].name == "nexgile:drift" && length(kubernetes_cluster_role_binding_v1.drift.subject) == 1
+    error_message = "The ClusterRole is bound to the drift group alone."
+  }
+}
+
+run "a_drift_role_that_is_not_ci_access_s_is_refused" {
+  command = plan
+  variables {
+    drift_role_id = "arn:aws:iam::111111111111:role/nexgile-staging-deploy"
+  }
+  expect_failures = [aws_eks_access_entry.this["drift"]]
+}
+
+run "another_environments_drift_role_is_refused" {
+  command = plan
+  variables {
+    drift_role_id = "arn:aws:iam::111111111111:role/nexgile-production-drift"
+  }
+  expect_failures = [aws_eks_access_entry.this["drift"]]
 }
 
 run "ids_known_only_after_apply_still_plan" {

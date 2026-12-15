@@ -135,3 +135,37 @@ variable "oci" {
     error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
   }
 }
+
+variable "pitr_retention_days" {
+  description = "Days of point-in-time recovery (OPS-06 step 3: 14). A cloud whose service keeps fewer days of transaction logs keeps its maximum (docs/cloud/backups.md)."
+  type        = number
+  default     = 14
+  validation {
+    condition     = var.pitr_retention_days >= 1 && var.pitr_retention_days <= 35 && floor(var.pitr_retention_days) == var.pitr_retention_days
+    error_message = "pitr_retention_days must be a whole number from 1 to 35."
+  }
+}
+
+variable "snapshot_retention_days" {
+  description = "Days the provider's daily snapshots are kept (OPS-06 step 3: 35, the most any backup is kept, which OPS-07 states to users)."
+  type        = number
+  default     = 35
+  validation {
+    condition     = var.snapshot_retention_days >= 7 && var.snapshot_retention_days <= 35 && floor(var.snapshot_retention_days) == var.snapshot_retention_days
+    error_message = "snapshot_retention_days must be a whole number from 7 to 35 (backups are never kept longer than 35 days)."
+  }
+}
+
+variable "backup_region" {
+  description = "Region the database's backups are copied to (OPS-06 step 3; docs/cloud/backups.md, Accounts and regions). Required in staging and production; null only for a conformance run."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.backup_region != null || can(regex("^conf[a-z0-9]{1,6}$", var.env))
+    error_message = "backup_region is required in staging and production: the database's backups are copied to another region (OPS-06)."
+  }
+  validation {
+    condition     = var.backup_region == null || can(regex("^[a-z]+(-[a-z]+)*-?[0-9]+$", var.backup_region)) || can(regex("^[a-z]+[a-z0-9]*$", var.backup_region))
+    error_message = "backup_region must be a region name, such as us-west-2, us-east1, centralus or us-phoenix-1."
+  }
+}

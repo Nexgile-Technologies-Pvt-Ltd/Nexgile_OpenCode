@@ -33,7 +33,9 @@ The version follows [Versions](#versions). The **Release** workflow
    Validate run must have passed, and so must the Linux jobs of its newest Tests run
    (the Windows and macOS jobs are not required yet, see `docs/ci.md` "Required
    checks"; the job summary says so). It names the run or the commit that stopped
-   it;
+   it. A Windows or macOS job of that Tests run that did not pass does not stop
+   the release, but the log has a warning that names it and the summary lists it,
+   so read it before you let the release go on;
 3. builds on native runners, one per platform and architecture (issue #88):
    macOS arm64 (`macos-15`) and x64 (`macos-15-intel`), Windows x64
    (`windows-latest`) and arm64 (`windows-11-arm`), Linux x64 (`ubuntu-latest`)
@@ -237,7 +239,11 @@ when B's numbers meet a halt rule, 100%, and `--point-latest-to A`, each change 
 record with the capture's numbers. `installed-package.e2e.ts`'s staged rollout test does the install,
 update and rollout steps on Linux with `NEXGILE_E2E_ROLLOUT_SITE` set and writes the record when
 `NEXGILE_E2E_ROLLOUT_RECORD` and `NEXGILE_E2E_CAPTURE_ENVELOPES` are set too; Windows runs the same test
-in `windows-signing.yml`'s `update` job. Record the result on DSK-16 (#465).
+in `windows-signing.yml`'s `update` job. The test reads the DSN from the running app and, when no capture
+answers there, starts one itself on that port, writing to `NEXGILE_E2E_CAPTURE_ENVELOPES`: on Windows
+runners the capture an earlier workflow step starts has stopped by the time the test runs (run 49151026821).
+When B's error never reaches the capture, the test attaches `rehearsal-probe.json` (the DSN, the crash-report
+choice, whether the app reaches the capture, and the app's Sentry queue). Record the result on DSK-16 (#465).
 
 ## Versions
 
@@ -414,12 +420,17 @@ its **Check signatures** step runs without `--require-signed`. Each app (in
 `release/mac*`, inside each `.dmg` and inside each `.zip`) is then copied to a
 scratch folder and signed ad hoc there (`codesign --force --deep --sign -`). The
 check passes only if the copy verifies (`codesign --verify --deep --strict`) and the
-same copy with one byte of its `app.asar` changed does not. The log line then reads
+same copy with one byte changed does not: a byte of `app.asar` if the app has one, else
+(today, `asar: false`) a byte in the middle of the signed range of its main executable
+`Contents/MacOS/Nexgile Code`, which the ad hoc signature hashes. The log line then reads
 `Notarization: skipped, it needs a Developer ID signature`. A dry run never reports
 notarization as passed. The release's own files are never changed. An ad hoc
 signature still fails `--require-signed`, since it has no Developer ID, team or
 ticket. While no Apple secret is set, the **Build** step logs `Code signing:
-unsigned` and names each missing secret, and the dry run goes on.
+darwin: unsigned`, then `Not a release build, so it goes on without these` with each
+missing setting on a line of its own (a release build stops on the same list), and
+the dry run goes on. A dry run has no `release` environment (`release.yml`), so
+secrets kept there reach only a release.
 
 ### Windows: Authenticode
 
@@ -568,6 +579,10 @@ builds only, and electron-builder looks for one matching Node's architecture.
 `Windows Kits\10\bin` (arm64 first, else x64, which Windows runs emulated) and fails
 with that explanation when there is none. A `SIGNTOOL_PATH` set by hand is kept.
 Artifact Signing and Key Vault bring their own tools and are unaffected.
+Every method signs with SHA-256 only (`win.signtoolOptions.signingHashAlgorithms` in
+`electron-builder.yml`, a list, which the command line cannot give): the SDK's signtool
+refuses electron-builder's extra SHA-1 signature, which it asks for without `/fd`, and no
+supported Windows needs a SHA-1 signature.
 
 **Checking the path without the company's certificate**
 (`.github/workflows/windows-signing.yml`, by hand, Tuesdays, and on a push to `main`
@@ -1061,6 +1076,14 @@ checks it against its release's signed list (DSK-15, `apps/electron/src/main/upd
    file's (1 second for the 339 MB `.deb` in the Ubuntu 24.04 cell, half a second for
    300 MB on a 4-core machine with the file in the page cache; measured 2026-11-30).
 
+Where each refusal is tested: `update-verify.test.ts` and `update-signature.test.ts`
+(each reason, a list signed for another version, another key), `update-variants.test.ts`
+(the two changed release folders below); `updates.e2e.ts` in `test.yml`
+(a changed `SHA256SUMS`, a changed download, an older release's file served with that
+release's own signed list, each refused in the built app); and the `update-refusals`
+job of `linux-packages.yml` ([Linux packages](#linux-packages)), where an installed
+`.deb` refuses a changed byte and a list copied from another release.
+
 Only then does Settings show **Restart to Update**. A passed check is logged in
 `main.log` as `Update <version> verified: <file> matches the signed SHA256SUMS (key
 <id>, <n> ms)`. A failed one (`list-missing`, `signature-invalid`, `file-not-listed`
@@ -1241,6 +1264,13 @@ pages load from `file://`. To see a packaged app's fuses:
 bunx @electron/fuses read --app "apps/electron/release/linux-unpacked/nexgile-code"
 ```
 
+`installed-package.e2e.ts` reads them back from the binary an installed app runs
+from and compares them with `electronFuses` ("the installed package is the
+packaged app with the Electron fuses electron-builder.yml sets"), on every
+package `linux-packages.yml` and `windows-signing.yml` install. The Release dry
+run of 11 Dec 2026 (run 48731355792, 0.15.11) had the table's values in its
+Linux x64, Windows x64 and macOS arm64 apps.
+
 ## Supported systems
 
 What Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3) runs on, from Electron's README
@@ -1271,6 +1301,13 @@ evidence, for each recorded install run.
 | Ubuntu 24.04, x64 | AppImage, 0.15.11 | Opens with FUSE and with `--appimage-extract-and-run` (`linux-appimage-check.sh`) | DSK-03, same comment |
 | Ubuntu 24.04, x64 | `.deb` on Electron 45.5.0 | `installed-package.e2e.ts` (first two tests), `terminal.e2e.ts`, the language servers | DSK-17, [#477 comment](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/477#issuecomment-7287701433) (bcdda9b7) |
 | Ubuntu 24.04, x64 (container) | `.deb`, 0.15.11 built from the DSK-09 tree | `apt-get install ./Nexgile-Code-x64.deb`; the data and log folders it creates (below); `docs.e2e.ts` "Help menus" against the installed app (`NEXGILE_E2E_APP_EXECUTABLE=/opt/nexgile-code/nexgile-code`); `apt-get remove` takes `/opt/nexgile-code`, `/usr/bin/nexgile-code` and the menu entry and keeps the user's folders | DSK-09, [#377](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/377) |
+| Ubuntu 24.04, x64 (container) | `.deb` and the other Linux files, 0.15.11 built from `main` 438379a6e and published by `publish.ts` to DSK-04's local release site (`nexgile-dev-releases`, "Rehearsing a release on the local stack") with throwaway OpenPGP and update keys | Read without a key: the feed, `manifest.json`, `SHA256SUMS`, `.asc`, `.sig` and the key answer 200, a listing and a write 403. The download page from that bucket, served at the root of an origin as CloudFront serves it (its links are root paths): one `Content-Security-Policy`, the Linux x64 AppImage offered first, all four Linux files listed, the AppImage downloads, no console error, no other host; JavaScript off shows the built list. `gpg --verify` and `sha256sum --check` on the downloaded `.deb`, `apt-get install` of it, then `install-help-live.e2e.ts` with DeepSeek against `/opt/nexgile-code/nexgile-code` | DSK-09, [#377](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/377) |
+| Ubuntu 24.04, x64 (container, no AppArmor) | Dry-run Linux files, 0.15.11 built from `main` b45c23b9f by the walk | The install guide walked step by step, scripted (`NEXGILE_E2E_INSTALL_DOCS=1 bun run test:e2e install-docs`, `apps/electron/e2e/install-docs.e2e.ts`): the download page in Chromium offers the AppImage first and lists every file; `gpg --import`, `gpg --verify` and `sha256sum --check`; the install script (`curl … \| bash`, after `libfuse2t64`) and its launcher; `sudo apt install ./Nexgile-Code-x64.deb`, the command and the menu entry; the AppImage through FUSE and with `--appimage-extract-and-run` (from its extracted folder); each start opens Help > Get Help; `sudo apt remove nexgile-code` keeps the data and "Remove your data" leaves none of its folders. 44 steps, all pass. The AppArmor profile is checked only where AppArmor runs (the runner row) | DSK-09, [#377](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/377) |
+| Ubuntu 26.04, x64 (GitHub runner `ubuntu-latest`, a fresh VM, images 20261129 and 20261207) | Dry-run Linux files, 0.15.11 built from `main` by the walk (b45c23b9f, 333a8979d, 5f98c9992) | The same scripted walk of the install guide (`install-docs.e2e.ts`) on a clean machine: the download page in Chromium and Firefox; the checks of a download; the install script and its launcher; the `.deb` with its command, menu entry and AppArmor profile, loaded with the user namespace restriction turned on as on Ubuntu Desktop, and the app starting under it; the AppImage through FUSE and with `--appimage-extract-and-run`; `sudo apt remove` and "Remove your data". 49 steps, all pass, in each of four runs. `ubuntu-latest` was 26.04 that day; 24.04 is the container row above | DSK-09, [Tests run 48494318009](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48494318009) (job 149170730997), [Tests run 48599769378](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48599769378) (job 149651061299), [Tests run 48711198532](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48711198532) (job 149776314442), [Tests run 48734556152](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48734556152) (job 149845030126) |
+| macOS 26, Apple silicon (GitHub runner `macos-latest`, a fresh VM, image 20261130) | Dry-run macOS files, 0.15.11 built from `main` by the walk (333a8979d, 5f98c9992), unsigned | The same scripted walk of the install guide (`install-docs.e2e.ts`) on a clean machine: the download page in Chromium, Firefox, WebKit and Safari (`safaridriver`) offers the Apple silicon DMG first, lists every file and shows no script error or CSP violation; `gpg --import`, `gpg --verify` and `shasum -a 256 --check`; the install script (`curl … \| bash`) installs to `/Applications`, the app starts and Help > Get Help opens; dragging it to the Trash removes it and keeps `~/.nexgile-opencode`; the DMG (`hdiutil attach`, the app and the Applications link, drag to Applications, start, Help > Get Help, Trash); "Remove your data" leaves none of its folders. 48 steps, all pass, in each of three runs. `spctl --assess` rejects the unsigned dry-run app, as expected: Gatekeeper on a notarized build is checked on [#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580). `macos-latest` was macOS 26 that day, not macOS 15 | DSK-09, [Tests run 48599769378](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48599769378) (job 149651061270), [Tests run 48711198532](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48711198532) (job 149776314529), [Tests run 48734556152](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48734556152) (job 149845030304) |
+| Windows Server 2025, x64 (GitHub runner `windows-latest`, a fresh VM, image 20261129) | Dry-run Windows installer, 0.15.11 built from `main` 5f98c9992 by the walk, unsigned | The same scripted walk of the install guide (`install-docs.e2e.ts`) on a clean machine: the download page in Chromium, Edge and Firefox offers `Nexgile-Code-x64.exe` first, lists every file and shows no script error or CSP violation; `Get-FileHash` matches the file's line in `SHA256SUMS`; the install script (`irm … \| iex`) installs per user, the app starts and Help > Get Help opens, its uninstaller removes the app and keeps `%USERPROFILE%\.nexgile-opencode`; the installer "only for me" (`/S /currentuser`, listed under HKCU) and "for all users" (`/S /allusers`, `C:\Program Files`, listed under HKLM), each started, Help > Get Help, then uninstalled; "Remove your data" leaves none of its folders. 51 steps, all pass. An earlier run (48711198532) stopped when the per-user installer crashed with 0xC0000005; the same steps passed before and after it. The publisher check on a signed installer is #580's | DSK-09, [Tests run 48734556152](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48734556152) (job 149845030252) |
+| Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 44 and 45, UBI 9, openSUSE Leap 16.0 (x64 and arm64, containers); Arch (x64); Ubuntu 24.04 VMs (x64 and arm64) | `.deb`, `.rpm`, `.pacman` and AppImage test builds A and B (`linux-packages.yml`) | `installed-package.e2e.ts` in each: the packaged app and its format, a chat, and "updates itself in the package format it was installed with" (A to B through the package manager, or the AppImage replacing itself); the tamper and wrong-key checks | [Linux packages run 48439086533](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48439086533) on `main` bbd6520a9, dispatched for DSK-09 |
+| macOS 15, Apple silicon and Intel; Windows x64 and Windows on Arm (GitHub runners) | Dry-run builds A and B, unsigned (`update-e2e.yml`, `signed=false`) | Check Now, a tampered download refused, an unreachable server reported, a cut-off download installing nothing: pass. Restart to Update: on Windows the installer starts ("Update installer has already been triggered") and the test then waits on Playwright's debugger connection ([#444](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/444#issuecomment-7571547966)); on macOS the app stays on A, as Squirrel.Mac installs only a signed app (the signed run is #580's) | [Update end-to-end run 48439082344](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/48439082344) on `main` bbd6520a9 |
 
 Results still to come, each of which adds rows here before `installing.md` may
 list more systems (DSK-16 #465 checks the list against them before the first
@@ -1517,9 +1554,11 @@ packages it built and signed are the ones installed; publishing waits for it.
 | `install` | one job per cell below | In the distribution's container (`scripts/ci/linux-package-cell.sh`): for the `.rpm`, imports the public key and runs `rpm -K`; installs A with the package manager; checks the version the package manager reports; runs `apps/electron/e2e/installed-package.e2e.ts`, which also updates the app to B through the package manager; uninstalls and checks what is left. The job summary has the image, format, version, sizes and e2e result. |
 | `appimage` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Starts the AppImage as a normal user, once mounted with FUSE 2 and once with `--appimage-extract-and-run` (`scripts/ci/linux-appimage-check.sh`); each start passes when the window opens. |
 | `signatures` | `ubuntu-latest` | The tamper and wrong-key checks (`scripts/ci/linux-signature-checks.ts`), with two throwaway keys: an `.rpm` with one byte changed and an `.rpm` signed with another key fail `rpm -K`; a changed `SHA256SUMS` gives `BAD signature`; `sha256sum -c` fails after a package changes; and the untouched files verify. |
+| `update-refusals` | `ubuntu-latest` | Not in Release runs. Two `ubuntu:24.04` `.deb` cells that install A and offer it a B changed by someone who can write to the release host (DSK-15), made by the x64 `build` job with `scripts/ci/update-variants.ts` (artifact `linux-update-variants-x64`, which the install cells do not download): `refused-hash` gets B's `.deb` with one byte changed and its new SHA-512 and size in `latest-linux.yml`, under B's untouched signed `SHA256SUMS` (`changed-byte`); `refused-copied-list` gets an older release's `.deb` (A's) with that release's own genuine `SHA256SUMS` and signature, behind B's feed (`copied-list`). A must download the update, refuse it (`hash-mismatch`, `signature-invalid`), delete the download and still be A after quitting. |
 | `unit-arm64` | `ubuntu-24.04-arm` | `bun run test` on arm64 (not in Release runs). On failure it lists the failing test files; compare them with the x64 unit job of the same commit, and report a file that fails only on arm64 as a bug. |
 
-Every job has `timeout-minutes: 30` and each matrix has `fail-fast: false`, so a
+Every job has `timeout-minutes: 30` (`unit-arm64` 60, as `test.yml`'s unit job: the
+whole suite needs more than 30 minutes) and each matrix has `fail-fast: false`, so a
 stuck or failing cell does not hide the others. A failing scheduled run opens or
 comments on the "main is failing" issue (`main-health.yml`, [CI](ci.md)).
 
@@ -1698,9 +1737,22 @@ bun scripts/ci/linux-signature-checks.ts /tmp/pkgs/a
 
 `CELL_UPDATE_EXPECT=refused-signature` (passed with `-e`) expects A to refuse B: sign
 B with another throwaway key to try it. `CELL_UPDATE_EXPECT=refused-hash` expects A to
-refuse a B whose package changed after its list was signed: change one byte of B's
-package and write its new SHA-512 and size into `latest-linux.yml`, as someone who can
-change the release host's files could (DSK-15's manual check). `CELL_E2E=no` skips the e2e test (install,
+refuse a B whose package changed after its list was signed, as someone who can change
+the release host's files could do (DSK-15's manual check).
+`CELL_UPDATE_EXPECT=refused-copied-list` expects A to refuse a release folder holding
+an older release's package with that release's own signed list. Make the two folders
+with `scripts/ci/update-variants.ts` and pass one as the cell's last argument
+(`/pkgs/b-changed-byte`):
+
+```bash
+# One byte of each B package changed; latest-linux*.yml rewritten to match; B's signed list untouched
+bun scripts/ci/update-variants.ts changed-byte /tmp/pkgs/b /tmp/pkgs/b-changed-byte --formats deb
+# A's packages and A's SHA256SUMS signed for A, behind B's feed and VERSION
+NEXGILE_UPDATE_SIGNING_KEY="$(cat /tmp/pkgs/update-key.pem)" \
+  bun scripts/ci/update-variants.ts copied-list /tmp/pkgs/a /tmp/pkgs/b /tmp/pkgs/b-copied-list --formats deb
+```
+
+`CELL_E2E=no` skips the e2e test (install,
 version and uninstall checks only);
 `CELL_E2E=yes` fails the cell when the e2e test cannot run. `DEEPSEEK_API_KEY`,
 passed with `-e DEEPSEEK_API_KEY`, makes the e2e chat use DeepSeek instead of the

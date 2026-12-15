@@ -359,6 +359,14 @@ async function codeOnceDead(proc: Subprocess, signal: NodeJS.Signals, announced:
 /** Spawns the runner with a configuration that must fail; returns the exit code, the output and the time. */
 export async function runnerMustExit(env: Record<string, string | undefined>, opts: { unprivileged?: boolean } = {}): Promise<{ code: number; output: string; ms: number }> {
   const clean: Record<string, string> = { PATH: process.env.PATH ?? '' }
+  // Free ports, as spawnRunner picks: a configuration error found after the listeners open (the config folder) must
+  // still exit 78 on a machine whose 9100 or 9101 is taken, by the local stack's runner for one
+  if (env.NEXGILE_RPC_PORT === undefined) clean.NEXGILE_RPC_PORT = String(await freePort())
+  if (env.NEXGILE_HEALTH_PORT === undefined) {
+    let port = await freePort()
+    while (String(port) === clean.NEXGILE_RPC_PORT) port = await freePort()
+    clean.NEXGILE_HEALTH_PORT = String(port)
+  }
   for (const [k, v] of Object.entries(env)) if (v !== undefined) clean[k] = v
   const cmd = opts.unprivileged ? unprivilegedBunCommand(['run', 'src/index.ts']) : [process.execPath, 'run', 'src/index.ts']
   if (!cmd) throw new Error('cannot run the runner without root here (no setpriv)')

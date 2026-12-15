@@ -122,6 +122,7 @@
     "github.com",
     "*.githubcopilot.com",
     "inference.baseten.co",
+    "login.microsoftonline.com",
     "me-central1-aiplatform.googleapis.com",
     "me-west1-aiplatform.googleapis.com",
     "northamerica-northeast1-aiplatform.googleapis.com",

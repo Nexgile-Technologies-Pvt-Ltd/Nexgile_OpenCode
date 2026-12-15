@@ -88,3 +88,12 @@ run "role_ids_are_client_ids" {
     error_message = "deploy_principal_id is the identity's object id, for the cluster's role assignments."
   }
 }
+
+# OPS-06: the DR drill role exists on AWS only so far (#580 D).
+run "refuses_a_dr_drill_role" {
+  command = plan
+  variables {
+    dr_drill_permissions = [{ sid = "RunDrDrill", actions = ["run"], resources = ["nexgile-staging-dr-drill"] }]
+  }
+  expect_failures = [terraform_data.dr_drill]
+}

@@ -9,9 +9,10 @@
  * and every ref exactly as they were. Needs only `git` (2.38 or newer).
  */
 import { afterAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { delimiter, dirname, join } from 'path'
+import { dirname, join } from 'path'
+import { createFakeCommand, FAKE_COMMAND_SETUP_MS, withPathFirst } from '../../packages/shared/src/__tests__/fake-command.ts'
 import {
   assertGitVersion,
   classifyConflicts,
@@ -454,34 +455,35 @@ describe('upstream merge check errors (exit code 2)', () => {
     expect(result.stderr).toContain('unrelated histories')
   })
 
-  it.skipIf(process.platform === 'win32')('refuses Git older than 2.38, naming the version it found (stubbed git --version)', () => {
+  it('refuses Git older than 2.38, naming the version it found (stubbed git --version)', () => {
     const stubDir = join(TEMP_ROOT, 'old-git')
-    mkdirSync(stubDir, { recursive: true })
-    writeFileSync(join(stubDir, 'git'), '#!/bin/sh\necho "git version 2.37.1"\n')
-    chmodSync(join(stubDir, 'git'), 0o755)
-    const result = runScript(dir, ['upstream-tags/v1.0.0'], { ...HERMETIC_ENV, PATH: `${stubDir}${delimiter}${process.env.PATH ?? ''}` })
+    createFakeCommand(stubDir, 'git', 'console.log("git version 2.37.1")\n')
+    const result = runScript(dir, ['upstream-tags/v1.0.0'], withPathFirst(HERMETIC_ENV, stubDir))
     expect(result.code).toBe(2)
     expect(result.stderr).toContain('needs Git 2.38 or newer')
     expect(result.stderr).toContain('found Git 2.37.1')
-  })
+  }, FAKE_COMMAND_SETUP_MS)
 
-  it.skipIf(process.platform === 'win32')('refuses a Git whose merge-tree has no -X, which the rename threshold needs (stubbed git)', () => {
+  it('refuses a Git whose merge-tree has no -X, which the rename threshold needs (stubbed git)', () => {
     const stubDir = join(TEMP_ROOT, 'git-without-x')
-    mkdirSync(stubDir, { recursive: true })
-    const realGit = Bun.which('git')!
-    // Git 2.41's merge-tree usage: no -X line. Everything else goes to the real git.
-    writeFileSync(join(stubDir, 'git'), [
-      '#!/bin/sh',
-      'if [ "$1" = "--version" ]; then echo "git version 2.41.0"; exit 0; fi',
-      'if [ "$1" = "merge-tree" ] && [ "$2" = "-h" ]; then echo "usage: git merge-tree [--write-tree] [<options>] <branch1> <branch2>" >&2; echo "    --[no-]merge-base <commit>" >&2; exit 129; fi',
-      `exec "${realGit}" "$@"`,
+    // Git 2.41's merge-tree usage: no -X line. Everything else goes to the real git, which UPSTREAM_TEST_REAL_GIT names.
+    createFakeCommand(stubDir, 'git', [
+      'const args = process.argv.slice(2)',
+      'if (args[0] === "--version") { console.log("git version 2.41.0"); process.exit(0) }',
+      'if (args[0] === "merge-tree" && args[1] === "-h") {',
+      '  console.error("usage: git merge-tree [--write-tree] [<options>] <branch1> <branch2>")',
+      '  console.error("    --[no-]merge-base <commit>")',
+      '  process.exit(129)',
+      '}',
+      'const real = Bun.spawnSync([process.env.UPSTREAM_TEST_REAL_GIT, ...args], { stdin: "inherit", stdout: "inherit", stderr: "inherit" })',
+      'process.exit(real.exitCode ?? 1)',
       '',
     ].join('\n'))
-    chmodSync(join(stubDir, 'git'), 0o755)
-    const result = runScript(dir, ['upstream-tags/v1.0.0'], { ...HERMETIC_ENV, PATH: `${stubDir}${delimiter}${process.env.PATH ?? ''}` })
+    const env = { ...withPathFirst(HERMETIC_ENV, stubDir), UPSTREAM_TEST_REAL_GIT: Bun.which('git')! }
+    const result = runScript(dir, ['upstream-tags/v1.0.0'], env)
     expect(result.code).toBe(2)
     expect(result.stderr).toContain('merge-tree has -X (Git 2.42 or newer)')
-  })
+  }, FAKE_COMMAND_SETUP_MS)
 })
 
 describe('upstream merge check helpers', () => {

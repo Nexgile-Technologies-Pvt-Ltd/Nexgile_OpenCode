@@ -32,6 +32,7 @@ import type { McpClientPool, ProxyToolDef } from '../mcp/mcp-pool.ts'
 import { join } from 'path'
 import { homedir } from 'os'
 import type { AgentError } from './errors.ts'
+import type { AgentKeyGrant } from './key-broker.ts'
 import type { PermissionRemember } from './core/permission-remember.ts'
 import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
 import type { PendingEphemeralRequest } from './pi-agent/helpers.ts'
@@ -119,6 +120,9 @@ export class PiAgent extends BaseAgent {
 
   /** Fails the ready wait when the subprocess exits or is stopped before it reports ready */
   subprocessReadyReject: ((error: Error) => void) | null = null;
+
+  /** RUN-23: the cloud key proxy's grant the running subprocess holds, whose refusal names a refused credential. */
+  keyGrant: AgentKeyGrant | null = null;
 
   // Pi session ID (managed by subprocess, reported back)
   piSessionId: string | null = null;

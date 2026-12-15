@@ -316,11 +316,14 @@ export interface FoundryFieldValues {
   auth: FoundryAuthMethod
   /** Comma-separated deployment names; the first is the default */
   deployments: string
+  /** RUN-23: the pasted service principal JSON (`auth: 'service_principal'`, the cloud) */
+  servicePrincipalJson: string
 }
 
 /**
  * Microsoft Foundry (COW-03): Claude deployments of a Foundry resource, signed in with the
- * resource key (the API key field above) or Microsoft Entra ID.
+ * resource key (the API key field above), Microsoft Entra ID, or (RUN-23, the cloud) a pasted
+ * service principal that needs only the Cognitive Services User role.
  */
 export function FoundryFields({
   values,
@@ -328,6 +331,7 @@ export function FoundryFields({
   disabled,
   error,
   authOffered = () => true,
+  hasStoredServicePrincipal,
 }: {
   values: FoundryFieldValues
   onChange: (patch: Partial<FoundryFieldValues>) => void
@@ -335,6 +339,8 @@ export function FoundryFields({
   error?: string | null
   /** The sign-in methods offered here (WEB-06: not Entra ID in the cloud, which reads the person's computer). */
   authOffered?: (auth: FoundryAuthMethod) => boolean
+  /** The connection being edited has a service principal stored (an empty field keeps it). */
+  hasStoredServicePrincipal?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -367,6 +373,7 @@ export function FoundryFields({
           {([
             { value: 'api_key' as const, label: t("apiSetup.provider.foundryAuthApiKey") },
             { value: 'entra_id' as const, label: t("apiSetup.provider.foundryAuthEntraId") },
+            { value: 'service_principal' as const, label: t("cloud.ai.foundry.servicePrincipal") },
           ]).filter(({ value }) => authOffered(value)).map(({ value, label }) => (
             <button
               key={value}
@@ -387,6 +394,24 @@ export function FoundryFields({
           <p className="text-label-sm text-tertiary">{t("apiSetup.provider.foundryEntraIdHint")}</p>
         )}
       </div>
+
+      {values.auth === 'service_principal' && (
+        <div className="space-y-1.5">
+          <Label htmlFor="foundry-service-principal">{t("cloud.ai.foundry.servicePrincipalJson")}</Label>
+          <Textarea
+            id="foundry-service-principal"
+            value={values.servicePrincipalJson}
+            onChange={(e) => onChange({ servicePrincipalJson: e.target.value })}
+            placeholder={hasStoredServicePrincipal ? t("apiSetup.provider.credentialsStored") : t("cloud.ai.foundry.servicePrincipalPlaceholder")}
+            className="min-h-20 font-mono text-label-sm"
+            disabled={disabled}
+            autoComplete="off"
+            spellCheck={false}
+            data-testid="foundry-service-principal"
+          />
+          <p className="text-label-sm text-tertiary">{t("cloud.ai.foundry.servicePrincipalHint")}</p>
+        </div>
+      )}
 
       <div className="space-y-1.5">
         <Label htmlFor="foundry-deployments">{t("apiSetup.provider.foundryDeployments")}</Label>

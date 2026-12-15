@@ -259,13 +259,23 @@ describe('RUN-08 heartbeat sends', () => {
     const { api, state } = platform()
     state.fail = true
     const times: number[] = []
-    const failing: PlatformApi = { baseUrl: api.baseUrl, call: async req => { times.push(Date.now()); return api.call(req) } }
-    const hb = heartbeatFor(failing, r, { intervalMs: 10_000, retryBaseMs: 200, random: () => 0 })
+    const failed: number[] = []
+    const failing: PlatformApi = {
+      baseUrl: api.baseUrl,
+      call: async req => {
+        times.push(Date.now())
+        try { return await api.call(req) } finally { failed.push(Date.now()) }
+      },
+    }
+    const hb = heartbeatFor(failing, r, { intervalMs: 10_000, retryBaseMs: 1_000, random: () => 0 })
     await hb.beat()
-    await until(() => times.length >= 2, 3_000)
-    // random 0 gives half the 200 ms wait
-    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(90)
-    expect(times[1]! - times[0]!).toBeLessThan(190)
+    await until(() => times.length >= 2, 5_000)
+    // random 0 gives half the 1 s wait, counted from the failed beat's answer (not its start, so
+    // the round trip does not count). All of the wait would be 1,000 ms; 450 ms of headroom covers
+    // a busy macOS runner's late timer (it came 98 ms late on 1182d4dc7 against a 100 ms wait).
+    const wait = times[1]! - failed[0]!
+    expect(wait).toBeGreaterThanOrEqual(480)
+    expect(wait).toBeLessThan(950)
   })
 })
 

@@ -213,6 +213,29 @@ describe('getValidClaudeOAuthToken with multiple Claude connections', () => {
   });
 });
 
+describe('getValidClaudeOAuthToken with a refused token (RUN-23, the cloud runner\'s key proxy)', () => {
+  it('refreshes a token Anthropic answered 401 to before it is due, once for callers that come together', async () => {
+    refreshAnswers['refresh-B'] = { access_token: 'new-B', refresh_token: 'new-refresh-B', expires_in: 3600 };
+    const refusedB = (slug: string) => getValidClaudeOAuthToken(slug, manager, connections, { refused: 'token-B' });
+
+    const tokens = await Promise.all([refusedB('claude-max-2'), refusedB('claude-max-2'), refusedB('claude-max-2')]);
+
+    expect(tokens.map((t) => t.accessToken)).toEqual(['new-B', 'new-B', 'new-B']);
+    expect(refreshRequests).toEqual(['refresh-B']);
+    expect(perConnection['claude-max-2']).toMatchObject({ accessToken: 'new-B', refreshToken: 'new-refresh-B' });
+    // A refusal of a token already replaced changes nothing, and another connection is not refreshed
+    expect(await refusedB('claude-max-2')).toEqual({ accessToken: 'new-B' });
+    expect(await refusedB('claude-max')).toEqual({ accessToken: 'token-A' });
+    expect(refreshRequests).toEqual(['refresh-B']);
+  });
+
+  it('a refused token whose refresh token is dead signs the connection out', async () => {
+    expect(await getValidClaudeOAuthToken('claude-max-2', manager, connections, { refused: 'token-B' })).toMatchObject({ accessToken: null });
+    expect(refreshRequests).toEqual(['refresh-B']);
+    expect(deletedSlugs).toEqual(['claude-max-2']);
+  });
+});
+
 describe('usesLegacyClaudeOAuthSlot', () => {
   it('is true only for the default connection while no other Claude connection has credentials', async () => {
     perConnection = {};

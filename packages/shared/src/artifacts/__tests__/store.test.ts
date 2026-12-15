@@ -23,6 +23,8 @@ import {
   patchArtifactConfig,
   readArtifactConfig,
   readArtifactVersion,
+  renameOver,
+  RENAME_RETRY_MS,
   restoreArtifactVersion,
   setArtifactVersionReference,
   updateArtifact,
@@ -327,6 +329,41 @@ describe('paths', () => {
     expect(versionFolderName(1)).toBe('0001');
     expect(versionFolderName(200)).toBe('0200');
     expect(versionFolderName(12345)).toBe('12345');
+  });
+});
+
+describe('renameOver (a file Windows will not replace while it is open)', () => {
+  const refused = (code: string) => Object.assign(new Error(`${code}: operation not permitted, rename`), { code });
+  /** A rename refused `times` times with `code`, then done */
+  const flaky = (times: number, code = 'EPERM') => {
+    const calls: number[] = [];
+    return {
+      calls,
+      rename: async () => {
+        calls.push(Date.now());
+        if (calls.length <= times) throw refused(code);
+      },
+    };
+  };
+
+  it('asks Windows again while it refuses, until it lets the file be replaced', async () => {
+    for (const code of ['EPERM', 'EACCES', 'EBUSY']) {
+      const fake = flaky(3, code);
+      await renameOver('a.tmp', 'a', { platform: 'win32', rename: fake.rename });
+      expect(fake.calls.length).toBe(4);
+    }
+  });
+
+  it('gives up with the refusal once it lasts, and asks once on other platforms or for another error', async () => {
+    const lasting = flaky(Infinity);
+    await expect(renameOver('a.tmp', 'a', { platform: 'win32', rename: lasting.rename })).rejects.toMatchObject({ code: 'EPERM' });
+    expect(lasting.calls.length).toBe(RENAME_RETRY_MS.length + 1);
+    const linux = flaky(1);
+    await expect(renameOver('a.tmp', 'a', { platform: 'linux', rename: linux.rename })).rejects.toMatchObject({ code: 'EPERM' });
+    expect(linux.calls.length).toBe(1);
+    const missing = flaky(1, 'ENOENT');
+    await expect(renameOver('a.tmp', 'a', { platform: 'win32', rename: missing.rename })).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(missing.calls.length).toBe(1);
   });
 });
 

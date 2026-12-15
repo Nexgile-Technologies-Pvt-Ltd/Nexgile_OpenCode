@@ -168,13 +168,23 @@ describe('Pre/Post Task Execution hooks (E7-4)', () => {
     expect(history.every(r => r.trigger === 'preTaskExecution' && r.specName === 'checkout' && r.taskId === '1' && r.ok)).toBe(true)
   })
 
-  it.skipIf(IS_WINDOWS)('a spec task hook gets the clean environment, the event name and the task as JSON on stdin', async () => {
+  it('a spec task hook gets the clean environment, the event name and the task as JSON on stdin', async () => {
     process.env.NEXGILE_TEST_FAKE_SECRET = 'sk-should-not-leak'
     try {
+      // A Bun script in a file, so the same command runs through cmd.exe on Windows and sh elsewhere
+      const script = join(root, '.nexgile', 'payload-hook.js')
+      mkdirSync(join(root, '.nexgile'), { recursive: true })
+      writeFileSync(script, [
+        'let input = ""',
+        'process.stdin.on("data", chunk => { input += chunk }).on("end", () => {',
+        '  const env = process.env',
+        '  process.stdout.write(`${input}\nsecret=[${env.NEXGILE_TEST_FAKE_SECRET ?? ""}] event=${env.NEXGILE_HOOK_EVENT} spec=${env.NEXGILE_SPEC_NAME}\n`)',
+        '})',
+      ].join('\n'))
       writeHook('payload', {
         name: 'Payload',
         trigger: 'preTaskExecution',
-        action: { type: 'shell', command: 'cat; echo; echo "secret=[$NEXGILE_TEST_FAKE_SECRET] event=$NEXGILE_HOOK_EVENT spec=$NEXGILE_SPEC_NAME"' },
+        action: { type: 'shell', command: `"${process.execPath}" "${script}"` },
       })
       await controller.run({ specName: 'checkout', specDir, projectRoot: root })
       await until(() => !!host.promptOf('1'))

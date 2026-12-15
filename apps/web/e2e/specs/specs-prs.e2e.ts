@@ -97,7 +97,8 @@ test('pull requests link, move and show their items; unlink sticks; settings and
   await expectNoSeriousViolations(page)
   await doneOnMerge.click()
   await expect(doneOnMerge).toHaveAttribute('aria-checked', 'false')
-  expect((await owner.call('specs.projects.settings', { params: { orgId: team.orgId, projectId: project.id } })).prSync.doneOnMerge).toBe(false)
+  // The switch shows the change at once and saves it after (PullRequestSettings.tsx): wait for the save, before the merge
+  await expect.poll(async () => (await owner.call('specs.projects.settings', { params: { orgId: team.orgId, projectId: project.id } })).prSync.doneOnMerge).toBe(false)
   await specsPrs.mergePullRequest(repo!.fullName, first)
   await expect.poll(async () => (await itemOf(owner, team, 'PRS-2')).links.find(l => l.kind === 'pull_request')?.ref, { timeout: FOLLOW_MS }).toMatchObject({ state: 'merged' })
   expect((await itemOf(owner, team, 'PRS-2')).status).toBe('in_review')

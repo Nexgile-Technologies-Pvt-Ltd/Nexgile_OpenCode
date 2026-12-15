@@ -385,6 +385,9 @@ afterAll(() => { for (const r of repos) rmSync(r, { recursive: true, force: true
 
 const clean = { folder: false, refs: '', status: '' }
 
+// Each test makes three repositories with about ten git commands: over 5 s on Windows runners, where git is slow
+const CHECKOUT_TEST_MS = 30_000
+
 describe('specs:runAgentJob with a checkout (SAG-08)', () => {
   it('runs the turn in a detached checkout at the fetched commit, and removes it before the result is pushed', async () => {
     const r = repository()
@@ -415,7 +418,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     expect(h.deleted).toEqual(['s1'])
     expect(h.logs.join('\n')).toContain(`checked out ${head.slice(0, 12)}`)
     expect(h.logs.join('\n')).not.toContain(r.base)
-  })
+  }, CHECKOUT_TEST_MS)
 
   for (const [name, turn, extra, error] of [
     ['a failed turn', (t: FakeTurn) => { setTimeout(() => t.fail(), 5) }, {}, 'turn_failed'],
@@ -431,7 +434,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
       const result = await h.finished()
       expect(result).toMatchObject({ ok: false, error, checkout: { commit: r.first } })
       expect(atPush!).toEqual(clean)
-    })
+    }, CHECKOUT_TEST_MS)
   }
 
   it('removes the checkout after a cancel', async () => {
@@ -442,7 +445,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     expect(await h.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toEqual({ stopped: true })
     expect(await h.finished()).toMatchObject({ ok: false, error: 'canceled' })
     expect(atPush!).toEqual(clean)
-  })
+  }, CHECKOUT_TEST_MS)
 
   it('answers a checkout error with no session and no git for a bad ref or an unknown repository', async () => {
     const r = repository()
@@ -463,7 +466,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     // A shape the request check refuses is an error of the call, as before
     await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main', depth: 1 } }))).rejects.toThrow('unknown field: depth')
     await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: '/data/workspace/app', checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).rejects.toThrow('not both')
-  })
+  }, CHECKOUT_TEST_MS)
 
   it('a repository connected since the last heartbeat: the runner reads its list again (refresh), then the turn runs in its checkout', async () => {
     const r = repository()
@@ -477,7 +480,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     expect(h.created[0]!.options.workingDirectory).toBe(r.folder())
     expect(await h.finished()).toMatchObject({ ok: true, checkout: { commit: r.first } })
     expect(r.leftovers()).toEqual(clean)
-  })
+  }, CHECKOUT_TEST_MS)
 
   it('answers ref_not_found for a ref the remote does not have, and on a runner with no connected repository', async () => {
     const r = repository()
@@ -490,7 +493,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     const desktop = harness(() => {})
     expect(await desktop.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).toEqual({ checkout: { error: 'ref_not_found' } })
     expect(desktop.created).toEqual([])
-  })
+  }, CHECKOUT_TEST_MS)
 
   it('puts the diff summary in place of {{DIFF_STAT}}, and leaves the prompt alone without a diff base', async () => {
     const r = repository()
@@ -511,7 +514,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     await plain.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, { ...request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }), jobId: 'job-plain', prompt })
     await plain.finished()
     expect(plain.sent[0]!.message).toBe(prompt)
-  })
+  }, CHECKOUT_TEST_MS)
 
   it('makes one checkout and one session when the same job is asked twice at once', async () => {
     const r = repository()
@@ -529,7 +532,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     expect(r.gitCalls.filter(c => c.includes('fetch'))).toHaveLength(1)
     await h.finished()
     expect(r.leftovers()).toEqual(clean)
-  })
+  }, CHECKOUT_TEST_MS)
 
   it('runs no turn for a job canceled while its checkout was made', async () => {
     const r = repository()
@@ -548,7 +551,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     // The mark does not outlive the call: the job can run again
     expect(await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).toEqual({ sessionId: 's1', checkout: { commit: r.first } })
     await h.finished()
-  })
+  }, CHECKOUT_TEST_MS)
 
   it('removes the checkout when the session cannot be made', async () => {
     const r = repository()
@@ -556,7 +559,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     ;(h.manager as unknown as { createSession: () => Promise<never> }).createSession = async () => { throw new Error('no space') }
     await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).rejects.toThrow('no space')
     expect(r.leftovers()).toEqual(clean)
-  })
+  }, CHECKOUT_TEST_MS)
 
   it('a job with no checkout is as before: no git, no commit', async () => {
     const r = repository()
@@ -565,5 +568,5 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     const result = await h.finished()
     expect(result).not.toHaveProperty('checkout')
     expect(r.gitCalls).toEqual([])
-  })
+  }, CHECKOUT_TEST_MS)
 })

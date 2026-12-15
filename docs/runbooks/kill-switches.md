@@ -365,6 +365,6 @@ instance cannot read the rules either and falls back to the defaults, which turn
 - A kill switch changed that nobody on call can explain: SEV2, security incident (security-incident.md), and tell the
   owner of the flag (`owner` in `apps/platform-api/src/flags/registry.ts`).
 - Turning a feature off did not stop the problem within 5 minutes: the cause is elsewhere; raise the incident's
-  severity and page the second person (OPS-04 M3).
+  severity and page the second person ([incident-response.md](incident-response.md)).
 - `FlagRulesUnreadable` for more than 30 minutes, or together with an availability page: escalate with the database
   incident; the owner of this alert is OPS-16.

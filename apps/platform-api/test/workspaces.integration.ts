@@ -528,6 +528,11 @@ describe('the reconciler across processes and crashes', () => {
       expect((await row(id)).state).toBe('running')
     }
     expect(metrics.runnersRunning.get({ resource_class: 'small' })).toBeGreaterThanOrEqual(2)
+    // OPS-04: every state but deleted has its series, running counting these two
+    expect(metrics.runnersByState.get({ state: 'running' })).toBeGreaterThanOrEqual(2)
+    const text = metrics.registry.render()
+    for (const state of ['pending', 'provisioning', 'starting', 'stopping', 'stopped', 'failed', 'deleting']) expect(text).toContain(`runners_by_state{state="${state}"}`)
+    expect(text).not.toContain('runners_by_state{state="deleted"}')
   })
 })
 

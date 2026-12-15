@@ -22,6 +22,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
 import { routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
+import { useHostCapabilities } from '@/host'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import {
   SettingsPage,
@@ -64,6 +65,11 @@ export default function OutputSettingsPage() {
   const [exportError, setExportError] = useState<string | null>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
+  // The log files are the computer's: a browser (WEB-12) has no folders to list, open or export from
+  const { isMethodAvailable } = useHostCapabilities()
+  const canListLogFiles = isMethodAvailable('getLogsInfo')
+  const canExportLogs = isMethodAvailable('exportLogs')
+  const canOpenLogsFolder = isMethodAvailable('openLogsFolder')
 
   // Initial load of both channels, then live lines
   useEffect(() => {
@@ -92,8 +98,9 @@ export default function OutputSettingsPage() {
   }, [])
 
   const refreshLogsInfo = useCallback(() => {
+    if (!canListLogFiles) return
     window.electronAPI.getLogsInfo().then(setLogsInfo).catch(error => console.error('[Output] Failed to read log folders:', error))
-  }, [])
+  }, [canListLogFiles])
   useEffect(refreshLogsInfo, [refreshLogsInfo])
 
   // Source filter resets when switching channels
@@ -234,59 +241,65 @@ export default function OutputSettingsPage() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title={t('settings.output.logFiles')} description={t('settings.output.logFilesDesc')}>
-        <SettingsCard>
-          <SettingsRow
-            label={t('settings.output.exportLogs')}
-            description={exportError
-              ? <span className="text-destructive" role="alert" data-testid="export-logs-error">{t('settings.output.exportFailed')}: {exportError}</span>
-              : t('settings.output.exportLogsDesc')}
-            action={
-              <Button variant="secondary" size="sm" onClick={handleExport} disabled={exporting}>
-                <Download />
-                {exporting ? t('settings.output.exporting') : t('settings.output.exportLogs')}
-              </Button>
-            }
-          />
-          <SettingsRow
-            label={t('settings.output.nexgileLogsFolder')}
-            description={<span className="font-mono break-all">{logsInfo?.logsFolder ?? '…'}</span>}
-            action={
-              <Button variant="ghost" size="sm" onClick={() => handleOpenFolder('nexgile')} aria-label={t('settings.output.openNexgileLogsFolder')}>
-                <FolderOpen />
-                {t('settings.output.open')}
-              </Button>
-            }
-          />
-          {logsInfo?.appLogsFolder && logsInfo.appLogsFolder !== logsInfo.logsFolder && (
-            <SettingsRow
-              label={t('settings.output.appLogsFolder')}
-              description={<span className="font-mono break-all">{logsInfo.appLogsFolder}</span>}
-              action={
-                <Button variant="ghost" size="sm" onClick={() => handleOpenFolder('app')} aria-label={t('settings.output.openAppLogsFolder')}>
-                  <FolderOpen />
-                  {t('settings.output.open')}
-                </Button>
-              }
-            />
-          )}
-          {logsInfo && logsInfo.files.length > 0 && (
-            <SettingsRow
-              label={t('settings.output.files', { count: logsInfo.files.length })}
-              description={
-                <ul className="mt-1 space-y-0.5 font-mono text-[11.5px]">
-                  {logsInfo.files.map(file => (
-                    <li key={file.path} className="flex gap-2">
-                      <span className="truncate">{file.name}</span>
-                      <span className="ml-auto text-tertiary shrink-0">{formatBytes(file.bytes)}</span>
-                    </li>
-                  ))}
-                </ul>
-              }
-            />
-          )}
-        </SettingsCard>
-      </SettingsSection>
+      {(canListLogFiles || canExportLogs) && (
+        <SettingsSection title={t('settings.output.logFiles')} description={t('settings.output.logFilesDesc')}>
+          <SettingsCard>
+            {canExportLogs && (
+              <SettingsRow
+                label={t('settings.output.exportLogs')}
+                description={exportError
+                  ? <span className="text-destructive" role="alert" data-testid="export-logs-error">{t('settings.output.exportFailed')}: {exportError}</span>
+                  : t('settings.output.exportLogsDesc')}
+                action={
+                  <Button variant="secondary" size="sm" onClick={handleExport} disabled={exporting}>
+                    <Download />
+                    {exporting ? t('settings.output.exporting') : t('settings.output.exportLogs')}
+                  </Button>
+                }
+              />
+            )}
+            {canListLogFiles && (
+              <SettingsRow
+                label={t('settings.output.nexgileLogsFolder')}
+                description={<span className="font-mono break-all">{logsInfo?.logsFolder ?? '…'}</span>}
+                action={canOpenLogsFolder ? (
+                  <Button variant="ghost" size="sm" onClick={() => handleOpenFolder('nexgile')} aria-label={t('settings.output.openNexgileLogsFolder')}>
+                    <FolderOpen />
+                    {t('settings.output.open')}
+                  </Button>
+                ) : undefined}
+              />
+            )}
+            {logsInfo?.appLogsFolder && logsInfo.appLogsFolder !== logsInfo.logsFolder && (
+              <SettingsRow
+                label={t('settings.output.appLogsFolder')}
+                description={<span className="font-mono break-all">{logsInfo.appLogsFolder}</span>}
+                action={canOpenLogsFolder ? (
+                  <Button variant="ghost" size="sm" onClick={() => handleOpenFolder('app')} aria-label={t('settings.output.openAppLogsFolder')}>
+                    <FolderOpen />
+                    {t('settings.output.open')}
+                  </Button>
+                ) : undefined}
+              />
+            )}
+            {logsInfo && logsInfo.files.length > 0 && (
+              <SettingsRow
+                label={t('settings.output.files', { count: logsInfo.files.length })}
+                description={
+                  <ul className="mt-1 space-y-0.5 font-mono text-[11.5px]">
+                    {logsInfo.files.map(file => (
+                      <li key={file.path} className="flex gap-2">
+                        <span className="truncate">{file.name}</span>
+                        <span className="ml-auto text-tertiary shrink-0">{formatBytes(file.bytes)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                }
+              />
+            )}
+          </SettingsCard>
+        </SettingsSection>
+      )}
     </SettingsPage>
   )
 }

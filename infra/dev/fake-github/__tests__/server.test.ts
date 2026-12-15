@@ -8,10 +8,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { signAppJwt } from '../keys.ts'
 import { loadFixtures, type FakeGitHubFixtures } from '../fixtures.ts'
 import { gitEnv } from '../repos.ts'
@@ -423,22 +423,39 @@ describe.skipIf(!hasGit)('Git over HTTP', () => {
 })
 
 describe('without openssl', () => {
-  // Builds a PATH of symlinks found with `sh -c command -v`: POSIX only (Windows has bun.exe and no sh on PATH)
-  it.skipIf(process.platform === 'win32')('keeps the HTTPS listener off, and /healthz says why', async () => {
-    // A PATH with git and bun but no openssl.
-    const bin = mkdtempSync(join(tmpdir(), 'fake-github-noopenssl-'))
-    temps.push(bin)
-    for (const tool of ['git', 'bun']) {
-      const found = spawnSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim()
-      if (found) symlinkSync(found, join(bin, tool))
+  it('keeps the HTTPS listener off, and /healthz says why', async () => {
+    // A PATH with git and bun but no openssl. Off Windows: links to the two in a folder of their own (the folders
+    // they are in usually hold openssl too). On Windows: Git's cmd folder and Bun's own, which hold no openssl.exe.
+    // The git.exe found on the runner's PATH is in Git's ucrt64\bin, which has openssl.exe beside it, and Git's
+    // cmd\git.exe is a launcher that does not work as a copy.
+    let pathDirs: string[]
+    let bun = process.execPath
+    if (process.platform === 'win32') {
+      const git = Bun.which('git') ?? ''
+      const gitRoot = /^(.*?[\\/]Git)[\\/]/i.exec(git)?.[1] ?? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git')
+      const gitDir = [join(gitRoot, 'cmd'), dirname(git)].find(dir => existsSync(join(dir, 'git.exe')) && !existsSync(join(dir, 'openssl.exe')))
+      expect(gitDir, `a folder with git.exe and no openssl.exe, next to ${git}`).toBeDefined()
+      pathDirs = [gitDir!, dirname(process.execPath)]
+      expect(pathDirs.filter(dir => existsSync(join(dir, 'openssl.exe')))).toEqual([])
+    } else {
+      const bin = mkdtempSync(join(tmpdir(), 'fake-github-noopenssl-'))
+      temps.push(bin)
+      for (const tool of ['git', 'bun']) {
+        const found = spawnSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim()
+        if (found) symlinkSync(found, join(bin, tool))
+      }
+      pathDirs = [bin]
+      bun = join(bin, 'bun')
     }
+    const env: Record<string, string | undefined> = Object.fromEntries(Object.entries(gitEnv()).filter(([name]) => name.toUpperCase() !== 'PATH'))
+    env.PATH = pathDirs.join(delimiter)
     const script = `import { startFakeGitHub } from ${JSON.stringify(join(import.meta.dir, '..', 'server.ts'))}
 const g = await startFakeGitHub({ port: 0, tlsPort: 0 })
 const health = await (await fetch(g.apiUrl + '/healthz')).json()
 console.log(JSON.stringify({ ghHost: g.ghHost ?? null, caFile: g.caFile ?? null, tlsError: g.tlsError, health }))
 await g.stop()`
     const out = await new Promise<string>((done) => {
-      const child = spawn(join(bin, 'bun'), ['-e', script], { env: { ...gitEnv(), PATH: bin }, stdio: ['ignore', 'pipe', 'pipe'] })
+      const child = spawn(bun, ['-e', script], { env, stdio: ['ignore', 'pipe', 'pipe'] })
       let text = ''
       child.stdout.on('data', (d: Buffer) => { text += d.toString() })
       child.stderr.on('data', (d: Buffer) => { text += d.toString() })

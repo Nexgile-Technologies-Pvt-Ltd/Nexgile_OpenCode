@@ -17,7 +17,7 @@
  */
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Cloud, type Deps, type Env, OCI_PROFILE, checkVariables, defaultDeps, isCloud, mask, value, workDir, write } from './cloud-conformance.ts'
+import { type Cloud, type Deps, type Env, OCI_PROFILE, checkVariables, defaultDeps, isCloud, mask, noAccount, noAccountText, value, workDir, write } from './cloud-conformance.ts'
 
 /** The account's own budget, which covers the account between runs and whatever a run leaves. */
 export const ACCOUNT_BUDGET = 'nexgile-conformance-account'
@@ -733,12 +733,31 @@ export async function accountBudget(cloud: Cloud, deps: Deps): Promise<number> {
   return 0
 }
 
+/**
+ * A cloud with no account yet: the step says so in the job's summary and, for the clean-up, in the report the job
+ * attaches, then passes. It runs, calls and changes nothing.
+ */
+function skipped(cloud: Cloud, command: string, deps: Deps, dryRun: boolean): number {
+  const text = noAccountText(cloud)
+  const head = command === 'clean-up' ? `### Conformance clean-up on ${cloud}` : `### The account's budget on ${cloud}`
+  if (command === 'clean-up') {
+    const dir = join(workDir(deps.env), 'reports', cloud)
+    write(join(dir, 'clean-up.md'), `${head}\n\n${text}.\n`, 0o644)
+    write(join(dir, 'clean-up.json'), `${JSON.stringify({ cloud, dryRun, at: deps.now().toISOString(), skipped: 'no-account', items: [] }, null, 2)}\n`, 0o644)
+  }
+  if (deps.env.GITHUB_STEP_SUMMARY) appendFileSync(deps.env.GITHUB_STEP_SUMMARY, `${head}\n\n${text}.\n\n`)
+  deps.print(text)
+  return 0
+}
+
 export async function main(argv: string[], deps: Deps = defaultDeps): Promise<number> {
   const [command, cloud, ...rest] = argv
   if (!command || !cloud || !isCloud(cloud) || !['clean-up', 'account-budget'].includes(command)) {
     deps.print('usage: conformance-clean-up.ts clean-up <gcp|azure|oci> [--dry-run] | account-budget <gcp|azure|oci>')
     return 2
   }
+  // No account on this cloud yet (the login skipped it too): nothing a run could have left, and no budget to keep.
+  if (noAccount(cloud, deps.env, { secrets: false })) return skipped(cloud, command, deps, rest.includes('--dry-run'))
   const problems = checkVariables(cloud, deps.env, { secrets: false })
   if (problems.length) {
     for (const p of problems) deps.print(`::error title=Conformance variables::${p} (docs/cloud/infrastructure.md, "Conformance runs")`)

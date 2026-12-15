@@ -3,7 +3,8 @@
  * PLT-02's real listener. Latency after the producing commit (p95 over 100 notifications, printed), `retry`,
  * `Last-Event-ID`, the unread count, 5 streams a person (a sixth is 429), PLATFORM_SSE_MAX (503), the listener's
  * connection terminated (`event: resync` within 2 s, and a notification created meanwhile still arrives), another
- * person's stream carrying nothing of A, the keep-alive comment, signed out, shutdown.
+ * person's stream carrying nothing of A, the keep-alive comment, signed out, shutdown; a row that commits after a newer
+ * one still arrives.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -161,6 +162,32 @@ describe('the stream', () => {
     await Bun.sleep(300)
     expect(outsider.events.filter((e) => e.event === 'notification')).toEqual([])
     await Promise.all([s.cancel(), outsider.cancel()])
+  })
+
+  test('a notification whose transaction commits after a newer one still arrives (ids are taken before the commit; OPS-08 L9)', async () => {
+    const editor = ctx.members.A.editor
+    const s = await open(editor)
+    await s.next((e) => e.event === 'unread')
+    const earlyKey = Bun.randomUUIDv7()
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let notified!: () => void
+    const taken = new Promise<void>((r) => (notified = r))
+    const early = w.t.db.withOrg(A(), async (tx) => {
+      await notifier.notify(tx, { type: 'workspace.failed', orgId: A(), recipients: [editor.userId], payload: { workspaceId: Bun.randomUUIDv7(), workspaceName: 'early', reason: 'crash_loop' }, dedupeKey: earlyKey })
+      notified()
+      await gate
+    })
+    await taken
+    await Bun.sleep(5)
+    const late = await notifyOne(editor, 'late')
+    await s.next(isNotification(late))
+    release()
+    await early
+    const [row] = (await w.t.admin`select id from notifications where dedupe_key = ${earlyKey}`) as Array<{ id: string }>
+    expect(row!.id < late).toBe(true)
+    await s.next(isNotification(row!.id))
+    await s.cancel()
   })
 
   test('a sixth concurrent stream of one person answers 429; signed out answers 401', async () => {

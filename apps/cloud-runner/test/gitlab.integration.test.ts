@@ -439,9 +439,14 @@ describe.skipIf(!!skipReason)('RUN-19 on a running runner against the fake GitLa
     expect(spawnSync('git', ['--git-dir', bare(), 'rev-parse', 'main'], { encoding: 'utf8' }).stdout.trim()).toBe(merged.mergeCommitSha!)
     const parents = spawnSync('git', ['--git-dir', bare(), 'rev-list', '--parents', '-n', '1', 'main'], { encoding: 'utf8' }).stdout.trim().split(' ')
     expect(parents.slice(1)).toEqual([mainBefore, head])
-    // The next read finds it merged: the card says so and the thread is resolved
-    const done = await until('the card merged', projectState, s => s.threads.find(t => t.id === thread.id)?.pr?.state === 'merged', 90_000)
-    expect(done.threads.find(t => t.id === thread.id)!.resolvedAt).toBeTruthy()
+    // The next read finds it merged: the card says so and the thread is resolved. The watcher saves the merge, then
+    // resolves the thread, so a read between the two sees it merged and not yet resolved (Tests on 49a9b2170): wait
+    // for both
+    const done = await until('the card merged and the thread resolved', projectState, s => {
+      const found = s.threads.find(t => t.id === thread.id)
+      return found?.pr?.state === 'merged' && !!found.resolvedAt
+    }, 90_000)
+    expect(done.threads.find(t => t.id === thread.id)!.pr).toMatchObject({ number: iid, state: 'merged' })
     expect(threadTold.slice(told).join('\n')).not.toContain('Merge')
   }, 300_000)
 

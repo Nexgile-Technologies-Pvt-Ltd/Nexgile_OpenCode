@@ -254,7 +254,10 @@ describe('phases', () => {
     expect(() => checkSeedPhases(SEEDS)).not.toThrow()
     // So does the release site's bucket (DSK-04), which needs only the s3 container; every other seed runs after
     // the host services
-    expect(SEEDS.filter(s => seedPhase(s) === 'backing').map(s => s.name)).toEqual(['object-storage-buckets', 'release-site'])
+    expect(SEEDS.filter(s => seedPhase(s) === 'backing').map(s => s.name)).toEqual(['object-storage-buckets', 'release-site', 'backup-bucket'])
+    // and OPS-06's backup bucket
+    expect(SEEDS.find(s => s.name === 'backup-bucket')!).toMatchObject({ phase: 'backing' })
+    expect(SEEDS.find(s => s.name === 'backup-bucket')!.services ?? []).toEqual([])
     const site = SEEDS.find(s => s.name === 'release-site')!
     expect(site.services ?? []).toEqual([])
     expect(site.dependsOn ?? []).toEqual([])
@@ -293,7 +296,7 @@ describe('registry', () => {
     // github-installation: PLT-05 (apps/platform-api/test/seed-github-installation.integration.ts);
     // spec-project: SPC-01 (apps/platform-api/test/seed-spec-project.integration.ts);
     // spec-work-items: SPC-10 (apps/platform-api/test/seed-spec-work-items.integration.ts)
-    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'release-site', 'orgs-and-members', 'github-installation', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
+    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'release-site', 'backup-bucket', 'orgs-and-members', 'github-installation', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
     expect(SEEDS.find(s => s.name === 'github-fixtures')!.services).toEqual(['fake-github'])
     expect(SEEDS.find(s => s.name === 'github-installation')!).toMatchObject({ services: ['fake-github'], dependsOn: ['orgs-and-members', 'github-fixtures'] })
     // it runs after both seeds it needs

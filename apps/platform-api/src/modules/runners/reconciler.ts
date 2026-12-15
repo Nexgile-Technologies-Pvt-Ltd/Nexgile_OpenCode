@@ -48,6 +48,7 @@ import {
   orphanFacts,
   recordProviderError,
   runningByClass,
+  workspacesByState,
   runningWorkspaces,
   setDesiredState,
   setInstanceReady,
@@ -101,7 +102,7 @@ async function call<T>(method: string, fn: () => Promise<T>): Promise<T> {
 
 export type RunnerMetrics = Pick<
   HttpMetrics,
-  'runnersRunning' | 'runnerStartSeconds' | 'runnerWakeSeconds' | 'runnerFailures' | 'runnerRestarts' | 'runnerProviderErrors' | 'runnerOrphansRemoved' | 'runnerHeartbeatAge' | 'capacityRejected'
+  'runnersRunning' | 'runnersByState' | 'runnerStartSeconds' | 'runnerWakeSeconds' | 'runnerFailures' | 'runnerRestarts' | 'runnerProviderErrors' | 'runnerOrphansRemoved' | 'runnerHeartbeatAge' | 'capacityRejected'
 >
 
 export interface ReconcilerOptions {
@@ -204,6 +205,7 @@ export class Reconciler {
     }
     await Promise.all(Array.from({ length: Math.min(this.o.concurrency ?? 8, Math.max(1, due.length)) }, worker))
     for (const [resourceClass, n] of Object.entries(await runningByClass(this.o.db))) this.o.metrics.runnersRunning.set(n, { resource_class: resourceClass })
+    for (const [state, n] of Object.entries(await workspacesByState(this.o.db))) this.o.metrics.runnersByState.set(n, { state })
     return { workspaces: due.length, ms: performance.now() - started, woken, results }
   }
 

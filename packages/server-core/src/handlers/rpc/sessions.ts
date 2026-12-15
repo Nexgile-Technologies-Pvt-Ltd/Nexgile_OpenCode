@@ -173,24 +173,39 @@ function sessionFolderWatch(folder: string, log: { warn: (...args: unknown[]) =>
   return folderWatch
 }
 
+/** A file or folder that went away between the folder's listing and the look at it. */
+function isGone(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
 // Recursive directory scanner for session files
-// Filters out internal files (session.jsonl) and hidden files (. prefix)
-// Returns only non-empty directories
-async function scanSessionDirectory(dirPath: string): Promise<import('@nexgile/shared/protocol').SessionFile[]> {
+// Filters out internal files (session.jsonl and the copies a save writes before moving them over it) and hidden
+// files (. prefix). Returns only non-empty directories.
+// A file that goes away while the folder is read is left out, never the whole list: each save of the chat writes
+// `session.jsonl.tmp` and moves it over `session.jsonl`, so the copy can be listed and gone a moment later. That
+// emptied the chat's Session files list on GitHub's Windows runner (editor.e2e.ts, Tests run 48861475829).
+async function scanSessionDirectory(dirPath: string, top = true): Promise<import('@nexgile/shared/protocol').SessionFile[]> {
   const { readdir, stat } = await import('fs/promises')
-  const entries = await readdir(dirPath, { withFileTypes: true })
+  let entries: import('fs').Dirent[]
+  try {
+    entries = await readdir(dirPath, { withFileTypes: true })
+  } catch (error) {
+    if (!top && isGone(error)) return []
+    throw error
+  }
   const files: import('@nexgile/shared/protocol').SessionFile[] = []
 
   for (const entry of entries) {
-    // Skip internal and hidden files
-    // `checkpoints` holds file snapshots for Restore/Revert (KR-107/108), not session output.
-    if (entry.name === 'session.jsonl' || entry.name.startsWith('.') || entry.name === 'checkpoints') continue
+    // Skip internal and hidden files: the transcript, its save copies (`session.jsonl.tmp`,
+    // `session.jsonl.header.tmp`), and `checkpoints`, file snapshots for Restore/Revert (KR-107/108).
+    if (entry.name === 'session.jsonl' || entry.name.startsWith('session.jsonl.') || entry.name.startsWith('.') || entry.name === 'checkpoints') continue
 
     const fullPath = join(dirPath, entry.name)
 
     if (entry.isDirectory()) {
       // Recursively scan subdirectory
-      const children = await scanSessionDirectory(fullPath)
+      const children = await scanSessionDirectory(fullPath, false)
       // Only include non-empty directories
       if (children.length > 0) {
         files.push({
@@ -201,7 +216,13 @@ async function scanSessionDirectory(dirPath: string): Promise<import('@nexgile/s
         })
       }
     } else {
-      const stats = await stat(fullPath)
+      let stats: import('fs').Stats
+      try {
+        stats = await stat(fullPath)
+      } catch (error) {
+        if (isGone(error)) continue
+        throw error
+      }
       files.push({
         name: entry.name,
         path: fullPath,

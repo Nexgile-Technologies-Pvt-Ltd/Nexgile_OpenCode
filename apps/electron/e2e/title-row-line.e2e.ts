@@ -7,6 +7,7 @@
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from './support/chat'
+import { TITLE_BAR_HEIGHT } from '@nexgile/app-ui/shared/window-chrome'
 
 let llm: FakeLlmServer
 
@@ -39,10 +40,13 @@ test("the chat's title row ends with a hairline, its buttons level with the titl
     }
   })
   expect(row.line).toBe(true)
+  // On macOS the sidebar's title area is two rows (TitleBar.tsx): the traffic lights' row, level with the headers,
+  // then the app menu and navigation row, a title row lower (DSK-12: 48 px on the macOS runner)
+  const navRow = process.platform === 'darwin' ? TITLE_BAR_HEIGHT : 0
   // The sidebar's line is the title row's last pixel, like the header's
-  expect(Math.abs(row.sidebarLineTop - (row.headerBottom - 1))).toBeLessThan(0.5)
+  expect(Math.abs(row.sidebarLineTop - (row.headerBottom - 1) - navRow)).toBeLessThan(0.5)
   // Every glyph in the row sits on one centre line
-  const centres = [...row.header, ...row.nav, ...row.actions]
+  const centres = [...row.header, ...row.nav.map(centre => centre - navRow), ...row.actions]
   expect(row.header.length).toBeGreaterThan(0)
   expect(row.actions.length).toBeGreaterThan(0)
   expect(Math.max(...centres) - Math.min(...centres)).toBeLessThan(0.25)

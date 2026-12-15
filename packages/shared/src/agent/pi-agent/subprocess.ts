@@ -31,7 +31,9 @@ import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
 import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
-import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_URL_ENV, KeyBrokerRefusal, type AgentKeyGrant } from '../key-broker.ts'
+import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, keyProxyChatGptKey, keyProxyCopilotToken, type AgentKeyGrant } from '../key-broker.ts'
+import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
+import { VERTEX_DEFAULT_REGION, vertexEndpoint } from '../../config/provider-catalog.ts'
 import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
 
 /**
@@ -191,23 +193,85 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
 
   // RUN-20: in the cloud runner the subprocess never holds the provider key. It gets a token for this session and the
   // runner's key proxy address; its network interceptor sends the provider's requests there, and the proxy puts the
-  // key in place of the token. A credential the proxy cannot stand in for (a sign-in, AWS or Google credentials that
-  // sign each request) is refused before anything starts.
+  // key in place of the token. A credential the proxy cannot stand in for (a sign-in, Google credentials that sign
+  // each request) is refused before anything starts.
+  // RUN-23: Bedrock's AWS SDK does not go through the interceptor: its endpoint becomes the proxy's address for the
+  // connection's runtime endpoint (sent as the VPC endpoint the Pi server registers), and access keys become the
+  // token as access key id with a placeholder secret; the proxy signs each request again with the real keys.
+  // Gemini on Vertex AI: the token is sent as the client's API key to the project's location (its base URL), and the
+  // proxy sends the access token the runner mints from the service account key instead.
+  // A ChatGPT sign-in: the client reads the account from its key, so the key is a stand-in JWT naming the account with
+  // the token as its last part (`keyProxyChatGptKey`); the runner refreshes the sign-in and the proxy sends it.
+  // A GitHub Copilot sign-in: the client reads its API host from its Copilot token, so that is a stand-in naming the
+  // grant's host with the token after it (`keyProxyCopilotToken`), never running out; no GitHub token goes with it.
+  const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+  const connectionOptions: ProviderOptions | undefined = connection?.providerOptions;
+  const vertex = runtime.piAuthProvider === 'google-vertex' && connection?.vertex ? vertexEndpoint(connection.vertex.projectId, connection.vertex.region || VERTEX_DEFAULT_REGION) : null;
+  const bedrockEndpoint = runtime.piAuthProvider === 'amazon-bedrock'
+    ? bedrockRuntimeEndpoint(connectionOptions?.bedrock, piAuth?.credential.type === 'iam' ? piAuth.credential.region : undefined)
+    : null;
   let keyGrant: AgentKeyGrant | null;
+  let keyedByGrant = false;
+  let providerOptions = connectionOptions;
+  let initBaseUrl = runtime.baseUrl;
   try {
     keyGrant = await grantProviderKey.call(this, {
       sessionId,
       piProvider: runtime.piAuthProvider,
-      baseUrl: runtime.baseUrl,
+      baseUrl: bedrockEndpoint?.url ?? vertex?.locationBase ?? runtime.baseUrl,
       hasCredential: !!piAuth || !!legacyApiKey,
       interceptor: !!interceptorPath,
     });
+    if (keyGrant && bedrockEndpoint) {
+      const proxied = keyGrant.proxied(bedrockEndpoint.url);
+      if (!proxied) {
+        keyGrant.revoke();
+        throw new KeyBrokerRefusal('The cloud could not route this Amazon Bedrock connection through the runner\'s key proxy.');
+      }
+      providerOptions = { ...connectionOptions, bedrock: { ...connectionOptions?.bedrock, region: bedrockEndpoint.region, vpcEndpoint: proxied.replace(/\/+$/, '') } };
+    }
+    if (keyGrant && connection?.vertex && runtime.piAuthProvider === 'google-vertex') {
+      if (!vertex) {
+        keyGrant.revoke();
+        throw new KeyBrokerRefusal('The cloud could not route this Vertex AI connection through the runner\'s key proxy: its project or region is not one Vertex AI has.');
+      }
+      initBaseUrl = vertex.locationBase;
+      piAuth = { provider: runtime.piAuthProvider, credential: { type: 'api_key', key: keyGrant.token } };
+    }
+    if (keyGrant && runtime.piAuthProvider === 'openai-codex' && piAuth?.credential.type === 'api_key') {
+      try {
+        piAuth = { ...piAuth, credential: { type: 'api_key', key: keyProxyChatGptKey(piAuth.credential.key, keyGrant.token) } };
+      } catch (error) {
+        keyGrant.revoke();
+        throw error;
+      }
+      keyedByGrant = true;
+    }
+    if (keyGrant && runtime.piAuthProvider === 'github-copilot' && piAuth?.credential.type === 'oauth') {
+      try {
+        if (keyGrant.hosts.length !== 1) throw new KeyBrokerRefusal('The cloud could not route this GitHub Copilot connection through the runner\'s key proxy.');
+        piAuth = { ...piAuth, credential: { type: 'oauth', access: keyProxyCopilotToken(keyGrant.hosts[0]!, keyGrant.token), refresh: '', expires: Number.MAX_SAFE_INTEGER } };
+      } catch (error) {
+        keyGrant.revoke();
+        throw error;
+      }
+      keyedByGrant = true;
+    }
+    // Any other sign-in would hand the agent its refresh token: none reaches a subprocess in the cloud
+    if (keyGrant && piAuth?.credential.type === 'oauth' && !keyedByGrant) {
+      keyGrant.revoke();
+      throw new KeyBrokerRefusal('This sign-in cannot go through the runner\'s key proxy, so the cloud cannot keep it out of the agent.');
+    }
   } catch (error) {
     this.subprocessReadyReject?.(error instanceof Error ? error : new Error(String(error)));
     throw error;
   }
   if (keyGrant) {
-    if (piAuth?.credential.type === 'api_key') piAuth = { ...piAuth, credential: { type: 'api_key', key: keyGrant.token } };
+    if (piAuth?.credential.type === 'api_key' && !keyedByGrant) piAuth = { ...piAuth, credential: { type: 'api_key', key: keyGrant.token } };
+    if (piAuth?.credential.type === 'iam') {
+      const { region } = piAuth.credential;
+      piAuth = { ...piAuth, credential: { type: 'iam', accessKeyId: keyGrant.token, secretAccessKey: KEY_PROXY_PLACEHOLDER_AWS_SECRET, ...(region ? { region } : {}) } };
+    }
     if (legacyApiKey) legacyApiKey = keyGrant.token;
   }
 
@@ -232,10 +296,15 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   }
 
   this.subprocess = child;
+  this.keyGrant = keyGrant;
   // The token dies with the process
   if (keyGrant) {
-    child.once('exit', () => keyGrant.revoke());
-    child.once('error', () => keyGrant.revoke());
+    const end = () => {
+      keyGrant.revoke();
+      if (this.keyGrant === keyGrant) this.keyGrant = null;
+    };
+    child.once('exit', end);
+    child.once('error', end);
   }
 
   // Set up readline for JSONL parsing from stdout
@@ -301,11 +370,11 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     // The only provider the session may authenticate, also without piAuth (`environment` auth).
     piAuthProvider: runtime.piAuthProvider,
     piAuth,
-    baseUrl: runtime.baseUrl,
+    baseUrl: initBaseUrl,
     customEndpoint: runtime.customEndpoint,
     customModels: runtime.customModels,
     // Provider-specific options (PRV-02): applied to each request by the subprocess
-    providerOptions: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.providerOptions : undefined,
+    providerOptions,
     // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info
     modelSettings: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined,
     autoCompactWindow: this.config.autoCompactWindow,

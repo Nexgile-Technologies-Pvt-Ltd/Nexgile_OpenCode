@@ -115,9 +115,13 @@ lowered, or co-editing was turned off), the editor keeps what they had typed as 
 The banner says "Some of your changes could not be saved because this document changed or your role changed." with
 **Copy my unsent text**.
 
-If the session ends while someone types (it expired, or was revoked), the editor says "You were signed out." and
-keeps what they type in the offline copy. When the same person signs in again, those edits are sent. If a different
-person signs in on that browser, the first person's offline copies are deleted first.
+If the session ends while someone types (it expired, or was revoked), what they typed meanwhile stays in the offline
+copy. When the editor is the first part of the page to find out, it says "You were signed out." with **Sign in again**
+and keeps what they type. As soon as any other request of the page finds out too (the page reads its links, comments
+and events again within a second of the connection coming back), the app signs the tab out like every other page and
+goes to the sign-in page, which comes back to this document. So the editor's line may show only briefly, or not at
+all. When the same person signs in again, the edits from the offline copy are sent. If a different person signs in on
+that browser, the first person's offline copies are deleted first.
 
 ## What stays on the device
 

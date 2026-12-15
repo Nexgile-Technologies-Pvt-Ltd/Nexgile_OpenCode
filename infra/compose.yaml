@@ -13,6 +13,24 @@ services:
   postgres:
     # PostgreSQL 16.16 (newest 16.x on 2026-11-28).
     image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    # OPS-06: point-in-time recovery as the cloud databases have it. Every WAL segment is archived, gzipped, to the
+    # pgbackup volume (wal/), at the latest 5 minutes after it was written (archive_timeout, the 5-minute RPO);
+    # `bun infra/dr/backup-db.ts --env local` takes the base backups (base/) and prunes both to 14 days, and
+    # `bun infra/dr/restore-db.ts --env local --to <time>` restores from them (docs/cloud/backups.md). The entrypoint
+    # first gives the volume to the postgres user, as Docker makes a new volume's folder root's.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - install -d -o postgres -g postgres -m 700 /var/lib/postgresql/backup /var/lib/postgresql/backup/wal /var/lib/postgresql/backup/base && exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=gzip -c %p > /var/lib/postgresql/backup/wal/%f.gz.part && mv -f /var/lib/postgresql/backup/wal/%f.gz.part /var/lib/postgresql/backup/wal/%f.gz
+      - -c
+      - archive_timeout=300
     environment:
       POSTGRES_USER: nexgile
       POSTGRES_PASSWORD: nexgile-dev
@@ -21,6 +39,7 @@ services:
       - "127.0.0.1:${NEXGILE_DEV_PG_PORT:-5442}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - pgbackup:/var/lib/postgresql/backup
     healthcheck:
       # TCP, not the socket: the entrypoint's first-run server listens on the socket only,
       # so this turns healthy only once the real server accepts connections.
@@ -107,6 +126,7 @@ services:
 
 volumes:
   pgdata:
+  pgbackup:
   s3data:
   oteldata:
 

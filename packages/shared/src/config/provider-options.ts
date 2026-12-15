@@ -149,6 +149,22 @@ export function bedrockInferencePrefix(options: Pick<BedrockProviderOptions, 're
   return region.startsWith('eu-') ? 'eu' : 'us'
 }
 
+/** An AWS region name (`us-east-1`, `us-gov-west-1`, `cn-north-1`). */
+const AWS_REGION_NAME = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/
+
+/**
+ * RUN-23: where a Bedrock connection's model requests go, and the region they are signed for: the VPC endpoint when
+ * it has one, else the region's public runtime endpoint. The region is the stored access keys' (as the desktop's
+ * `AWS_REGION`), else the connection's, else `us-east-1`. The cloud runner's key proxy reaches this address alone.
+ */
+export function bedrockRuntimeEndpoint(options: Pick<BedrockProviderOptions, 'region' | 'vpcEndpoint'> | undefined, credentialRegion?: string): { url: string; region: string } {
+  const candidates = [credentialRegion, options?.region].map(r => r?.trim()).filter((r): r is string => !!r && AWS_REGION_NAME.test(r))
+  const region = candidates[0] ?? 'us-east-1'
+  const vpc = options?.vpcEndpoint?.trim().replace(/\/+$/, '')
+  if (vpc) return { url: vpc, region }
+  return { url: `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith('cn-') ? '.cn' : ''}`, region }
+}
+
 /** Whether a VPC endpoint value is a usable https URL. */
 export function isValidVpcEndpoint(url: string): boolean {
   return isHttpUrl(url)

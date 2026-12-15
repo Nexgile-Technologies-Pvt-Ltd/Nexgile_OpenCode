@@ -168,20 +168,31 @@ groups:
 
   - name: telemetry-pipeline
     rules:
-      - alert: CollectorDroppingData
+      # One counter at a time: rate() drops the metric name, so a `__name__` regex over several counters with the same
+      # labels (production's one exporter and one OTLP receiver carry all three signals) fails to evaluate instead of
+      # adding up, and the alert would never fire (check-alerts.ts refuses that form).
+      - record: nexgile:otelcol_lost:rate15m
         expr: |
-          (
-            (sum(rate({__name__=~"otelcol_exporter_send_failed_(spans|metric_points|log_records)_total"}[15m])) or vector(0))
-            + (sum(rate({__name__=~"otelcol_receiver_refused_(spans|metric_points|log_records)_total"}[15m])) or vector(0))
-          )
-          / (
-            (sum(rate({__name__=~"otelcol_exporter_sent_(spans|metric_points|log_records)_total"}[15m])) or vector(0))
-            + (sum(rate({__name__=~"otelcol_exporter_send_failed_(spans|metric_points|log_records)_total"}[15m])) or vector(0))
-          ) > 0.01
+          (sum(rate(otelcol_exporter_send_failed_spans_total[15m])) or vector(0))
+          + (sum(rate(otelcol_exporter_send_failed_metric_points_total[15m])) or vector(0))
+          + (sum(rate(otelcol_exporter_send_failed_log_records_total[15m])) or vector(0))
+          + (sum(rate(otelcol_exporter_enqueue_failed_spans_total[15m])) or vector(0))
+          + (sum(rate(otelcol_exporter_enqueue_failed_metric_points_total[15m])) or vector(0))
+          + (sum(rate(otelcol_exporter_enqueue_failed_log_records_total[15m])) or vector(0))
+          + (sum(rate(otelcol_receiver_refused_spans_total[15m])) or vector(0))
+          + (sum(rate(otelcol_receiver_refused_metric_points_total[15m])) or vector(0))
+          + (sum(rate(otelcol_receiver_refused_log_records_total[15m])) or vector(0))
+      - record: nexgile:otelcol_sent:rate15m
+        expr: |
+          (sum(rate(otelcol_exporter_sent_spans_total[15m])) or vector(0))
+          + (sum(rate(otelcol_exporter_sent_metric_points_total[15m])) or vector(0))
+          + (sum(rate(otelcol_exporter_sent_log_records_total[15m])) or vector(0))
+      - alert: CollectorDroppingData
+        expr: nexgile:otelcol_lost:rate15m / (nexgile:otelcol_sent:rate15m + nexgile:otelcol_lost:rate15m) > 0.01
         for: 15m
         labels: { severity: ticket, owner: OPS-04, service: opentelemetry-collector }
         annotations:
           title: Collector dropping data
-          summary: The collector has failed to send or refused more than 1% of telemetry for 15 minutes.
+          summary: The collector has failed to send, failed to queue or refused more than 1% of telemetry for 15 minutes.
           description: '{{ $value | humanizePercentage }} of spans, metric points and log records were lost.'
           runbook_url: docs/runbooks/collector-dropping-data.md

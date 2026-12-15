@@ -118,7 +118,12 @@ test('ART-20 edge cases: hostile pages come back in bounded time, saved, with no
     const render = made
       ? (await call<{ version: { check?: { render?: RenderRecord } } }>(window, 'getArtifactVersion', ws, made.id, 1)).version.check?.render
       : undefined
-    // A capture that runs after the reply (the gallery thumbnail) may still have its window: wait for it
+    // A capture that runs after the reply (the gallery thumbnail) may still have its window: wait for it. It may also
+    // not have opened it yet, and the count was the same as before for a moment (Windows, Tests run 48983713612:
+    // RH_NAV's thumbnail window opened after the count matched): the thumbnail is waited for first
+    if (made) {
+      await expect.poll(() => call<unknown>(window, 'getArtifactThumbnail', ws, made.id), { timeout: 60_000, message: `${marker}: a thumbnail` }).not.toBeNull()
+    }
     await expect.poll(async () => (await appState(app)).windows, { timeout: 60_000 }).toBe(before.windows).catch(() => {})
     const state = await appState(app)
     const dialogs = state.dialogs.slice(dialogsSeen)

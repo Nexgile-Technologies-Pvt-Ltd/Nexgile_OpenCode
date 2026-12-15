@@ -125,7 +125,8 @@ test('finds and replaces text in the session folder', async ({ launch, profile }
 
   // Make app.ts dirty in the editor: replace must leave it alone.
   await workbench.locator('.view-lines').click()
-  await window.keyboard.press(`${MOD}+Home`)
+  // The file's start: Ctrl+Home, on macOS Cmd+Up (Cmd+Home does nothing there)
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home')
   await window.keyboard.type('// draft')
   await window.keyboard.press('Enter')
   await expect(workbench.getByTestId('tab-dirty')).toBeVisible()

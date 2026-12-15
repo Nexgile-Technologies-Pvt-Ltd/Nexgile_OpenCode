@@ -12,6 +12,11 @@
  *   again, each stream polls for newer rows every second, so nothing created meanwhile is missed.
  * - Limits: 5 streams a person (a sixth is 429 `rate_limited`), `PLATFORM_SSE_MAX` an instance (then 503
  *   `unavailable`). Streams close on shutdown.
+ * - Rows commit out of id order: a notification's UUIDv7 is taken inside its transaction, and a transaction that
+ *   started later may commit first (OPS-08's L9 lost 4 of 144 notifications at 6 runner events a second this way). So
+ *   a stream remembers the ids it sent (`STREAM_SENT_MEMORY`) and skips only those, never "every id below the last
+ *   one"; and a catch-up of an open stream reads from `STREAM_CATCH_UP_SLACK_MS` before the newest id it sent, never
+ *   below where the stream started (its `Last-Event-ID`, or the newest row when it opened).
  */
 import type { Db } from '@nexgile/db'
 import { ApiError } from '../http/errors.ts'
@@ -24,6 +29,12 @@ export const STREAMS_PER_USER = 5
 export const STREAM_COMMENT_MS = 25_000
 export const STREAM_RETRY_MS = 5000
 export const STREAM_CATCH_UP = 100
+/** How far before the newest id a stream sent its catch-up reads, for rows that committed after newer ones. */
+export const STREAM_CATCH_UP_SLACK_MS = 60_000
+/** The ids a stream remembers having sent (the newest; a row is never sent twice whatever order rows arrive in). */
+export const STREAM_SENT_MEMORY = 1_000
+/** Pages a catch-up reads at the most (each `STREAM_CATCH_UP` rows). */
+const CATCH_UP_PAGES = 10
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ENCODER = new TextEncoder()
 
@@ -41,9 +52,24 @@ export interface NotificationStreamsOptions {
   commentMs?: number
 }
 
+/**
+ * The smallest UUIDv7 of `backMs` before `id`'s moment (its first 48 bits are Unix milliseconds): ids above it were
+ * taken at most `backMs` before `id`.
+ */
+export function uuidV7Floor(id: string, backMs: number): string {
+  const ms = Math.max(0, Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16) - backMs)
+  const hex = ms.toString(16).padStart(12, '0')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7000-8000-000000000000`
+}
+
 interface Sub {
   userId: string
+  /** The newest id the stream sent (or where it started). */
   lastId: string | null
+  /** Where the stream started: a catch-up never reads below it. */
+  floor: string | null
+  /** Ids sent, oldest first (at most `STREAM_SENT_MEMORY`). */
+  sent: Set<string>
   send(text: string): void
   /** Serialises the reads and writes of one stream. */
   chain: Promise<void>
@@ -110,6 +136,8 @@ export class NotificationStreams {
     const sub: Sub = {
       userId,
       lastId: start,
+      floor: start,
+      sent: new Set(),
       chain: Promise.resolve(),
       closed: false,
       send: (text) => {
@@ -270,19 +298,32 @@ export class NotificationStreams {
     await this.write(sub, items)
   }
 
-  /** Rows newer than the last one sent; the unread count after them (always, unless `alwaysCount` is false). */
+  /**
+   * Rows the stream has not sent, from `STREAM_CATCH_UP_SLACK_MS` before the newest one it sent (never below where it
+   * started), at most `STREAM_CATCH_UP` new ones; the unread count after them (always, unless `alwaysCount` is false).
+   */
   private async catchUp(sub: Sub, alwaysCount = true): Promise<void> {
-    const items = await this.o.inbox.newer(sub.userId, { afterId: sub.lastId, limit: STREAM_CATCH_UP })
-    await this.write(sub, items, alwaysCount)
+    const slack = sub.lastId && sub.lastId !== sub.floor ? uuidV7Floor(sub.lastId, STREAM_CATCH_UP_SLACK_MS) : null
+    let afterId = sub.floor && (!slack || sub.floor > slack) ? sub.floor : slack
+    const fresh: NotificationItem[] = []
+    for (let page = 0; page < CATCH_UP_PAGES && fresh.length < STREAM_CATCH_UP; page += 1) {
+      const items = await this.o.inbox.newer(sub.userId, { afterId, limit: STREAM_CATCH_UP })
+      fresh.push(...items.filter((i) => !sub.sent.has(i.id)))
+      if (items.length < STREAM_CATCH_UP) break
+      afterId = items.at(-1)!.id
+    }
+    await this.write(sub, fresh.slice(0, STREAM_CATCH_UP), alwaysCount)
   }
 
   private async write(sub: Sub, items: NotificationItem[], alwaysCount = false): Promise<void> {
     let sent = 0
     for (const i of items) {
       // a row the stream sent already (a NOTIFY and a catch-up of the same row)
-      if (sub.lastId && i.id <= sub.lastId) continue
+      if (sub.sent.has(i.id)) continue
       sub.send(`id: ${i.id}\nevent: notification\ndata: ${JSON.stringify(json(i))}\n\n`)
-      sub.lastId = i.id
+      sub.sent.add(i.id)
+      if (sub.sent.size > STREAM_SENT_MEMORY) sub.sent.delete(sub.sent.values().next().value!)
+      if (!sub.lastId || i.id > sub.lastId) sub.lastId = i.id
       sent += 1
     }
     if (sent > 0 || alwaysCount) await this.sendUnread(sub)

@@ -22,8 +22,8 @@
  *    macOS the DMG into /Applications; Windows the installer per user and for all users; Linux the .deb (its AppArmor
  *    profile, started with Ubuntu's user namespace restriction on) and the AppImage (FUSE 2, and
  *    --appimage-extract-and-run). Each install starts: a window, the packaged version, Help > Get Help.
- * 5. Uninstall as the guide says, then the data is still there (Windows: the uninstaller took %APPDATA%\@nexgile\electron),
- *    then "Remove your data" leaves none of its folders.
+ * 5. Uninstall as the guide says, then the data is still there (Windows: the uninstaller took %APPDATA%\@nexgile\electron
+ *    and the Start menu and desktop shortcuts the installer made), then "Remove your data" leaves none of its folders.
  *
  * Updates are not walked here: update-e2e.yml (macOS, Windows) and linux-packages.yml (every Linux format) install a
  * dry-run build A and update it to B from the same release layout. Gatekeeper and SmartScreen judge signed and
@@ -291,7 +291,8 @@ test.beforeAll(async () => {
 
   // The dry run's build for this computer, as Release builds it with "dry run" on (unsigned)
   if (PLATFORM === 'linux') step('build', 'sudo apt-get update -qq && sudo apt-get install -y -qq rpm libarchive-tools', { shown: 'apt-get install rpm libarchive-tools (rpmbuild for the .rpm, bsdtar for the .pacman)' })
-  const build = step('build', `bun run scripts/build.ts --platform=${PLATFORM} --arch=${ARCH}`, { cwd: REPO_ROOT, timeoutMs: 30 * 60_000 })
+  // NEXGILE_BUILD_KEEP_NODE: the Windows build ends every node.exe before packaging, this walk and its site server too
+  const build = step('build', `bun run scripts/build.ts --platform=${PLATFORM} --arch=${ARCH}`, { cwd: REPO_ROOT, timeoutMs: 30 * 60_000, env: { NEXGILE_BUILD_KEEP_NODE: '1' } })
   if (!build.ok) throw new Error(`The build failed:\n${clip(build.out, 4000, true)}`)
   step('build', 'bun run site:build', { cwd: REPO_ROOT })
 
@@ -396,8 +397,10 @@ test('The install script installs for this user, the app starts, and it uninstal
     step('install script', `$env:NEXGILE_RELEASES_URL = '${origin}/releases'; ${plan.installScript.command}`, { shell: 'powershell', shown: `${plan.installScript.command} (NEXGILE_RELEASES_URL=${origin}/releases)` })
     const exe = join(env.LOCALAPPDATA ?? '', 'Programs', 'Nexgile Code', 'Nexgile Code.exe')
     check('install script', `installed ${exe}`, existsSync(exe))
+    const shortcuts = windowsShortcuts('current user')
+    for (const lnk of shortcuts) check('install script', `the installer made the shortcut ${lnk}`, existsSync(lnk))
     await startInstalled('install script', exe)
-    await uninstallWindows('install script', plan.uninstall[0]!, join(env.LOCALAPPDATA ?? '', 'Programs', 'Nexgile Code'))
+    await uninstallWindows('install script', plan.uninstall[0]!, join(env.LOCALAPPDATA ?? '', 'Programs', 'Nexgile Code'), shortcuts)
     // What the script adds besides the installer (a `nexgile-code` command): recorded, the guide's uninstall names it
     const bin = join(env.LOCALAPPDATA ?? '', 'Nexgile Code', 'bin')
     note('install script', `after uninstalling, the script's command folder ${bin}`, true, existsSync(bin) ? 'still there' : 'gone')
@@ -428,7 +431,11 @@ test('The OS section: install, start, uninstall; then Remove your data leaves no
   else if (PLATFORM === 'darwin') await walkMac()
   else await walkLinux()
 
-  step('remove your data', plan.removeData.command, { shell: plan.removeData.shell })
+  // PowerShell exits 1 when `-ErrorAction SilentlyContinue` hid an error, here a folder that is already gone (the
+  // uninstaller takes the app-data folder): the person sees nothing, so that is a pass, and the check below decides
+  const removed = sh(plan.removeData.command, { shell: plan.removeData.shell })
+  const hidden = !removed.ok && plan.removeData.shell === 'powershell' && /-ErrorAction SilentlyContinue/.test(plan.removeData.command) && removed.out.trim() === ''
+  note('remove your data', plan.removeData.command, removed.ok || hidden, hidden ? `exit ${removed.status} with nothing shown (a folder it names was already gone)` : removed.out)
   const left = folders.filter((f) => existsSync(f))
   check('remove your data', `none of ${folders.join(', ')} is left`, left.length === 0, left.join('\n'))
 })
@@ -443,21 +450,35 @@ async function walkWindows(): Promise<void> {
     step(name, line, { cwd: downloads, shell: 'powershell' })
     const done = await waitFor(() => existsSync(join(dir, 'Uninstall Nexgile Code.exe')) && existsSync(join(dir, 'Nexgile Code.exe')) && !sh(`Get-Process -Name 'Nexgile-Code-${ARCH}' -ErrorAction SilentlyContinue`, { shell: 'powershell' }).out.trim(), 180_000)
     check(name, `installed ${dir}`, done)
+    const shortcuts = windowsShortcuts(dir === perUser ? 'current user' : 'all users')
+    for (const lnk of shortcuts) check(name, `the installer made the shortcut ${lnk}`, existsSync(lnk))
     const hive = dir === perUser ? 'HKCU' : 'HKLM'
     const listed = sh(`Get-ItemProperty ${hive}:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'Nexgile Code*' | Select-Object -ExpandProperty DisplayName`, { shell: 'powershell' })
     check(name, `Settings > Apps > Installed apps lists it (${hive} Uninstall key)`, listed.out.includes('Nexgile Code'), listed.out)
     await startInstalled(name, join(dir, 'Nexgile Code.exe'))
-    await uninstallWindows(name, uninstall, dir)
+    await uninstallWindows(name, uninstall, dir, shortcuts)
   }
 }
 
-async function uninstallWindows(name: string, line: string, dir: string): Promise<void> {
+/**
+ * The Start menu and desktop shortcuts the installer makes (electron-builder.yml nsis: createStartMenuShortcut,
+ * createDesktopShortcut, shortcutName), in the folders Windows names for this user or for all users (DSK-02 step 6).
+ */
+function windowsShortcuts(who: 'current user' | 'all users'): string[] {
+  const folders = who === 'current user' ? ['Programs', 'Desktop'] : ['CommonPrograms', 'CommonDesktopDirectory']
+  const out = sh(folders.map((f) => `[Environment]::GetFolderPath('${f}')`).join('; '), { shell: 'powershell' }).out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  expect(out, `the ${who}'s Start menu and desktop folders`).toHaveLength(2)
+  return out.map((folder) => join(folder, 'Nexgile Code.lnk'))
+}
+
+async function uninstallWindows(name: string, line: string, dir: string, shortcuts: string[]): Promise<void> {
   const appData = join(env.APPDATA ?? '', '@nexgile', 'electron')
   const hadAppData = existsSync(appData)
   step(name, line, { shell: 'powershell' })
   check(name, `the uninstaller removed ${dir}`, await waitFor(() => !existsSync(join(dir, 'Nexgile Code.exe')), 180_000))
   check(name, `the uninstaller removed ${appData}`, hadAppData && await waitFor(() => !existsSync(appData), 60_000), hadAppData ? '' : 'the app had not made it')
   check(name, `the uninstaller kept ${folders[0]}`, existsSync(folders[0]!))
+  for (const lnk of shortcuts) check(name, `the uninstaller removed the shortcut ${lnk}`, await waitFor(() => !existsSync(lnk), 60_000))
 }
 
 async function walkMac(): Promise<void> {

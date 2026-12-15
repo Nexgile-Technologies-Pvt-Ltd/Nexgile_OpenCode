@@ -22,7 +22,9 @@ const PROFILE = WINDOWS ? { id: 'cmd', label: 'Command Prompt' } : { id: 'sh', l
 const COMMAND = WINDOWS
   ? 'echo shell-check & ver'
   : 'echo "shell-check zero=$0 bash=${BASH_VERSION:-none}"'
-const IN_PROFILE = WINDOWS ? /Microsoft Windows/ : /shell-check zero=\S*sh bash=none/
+// macOS's /bin/sh is bash 3.2 in POSIX mode, so $BASH_VERSION is set there too (macOS e2e, run 48471393456): $0 tells
+// sh from the automatic bash
+const IN_PROFILE = WINDOWS ? /Microsoft Windows/ : process.platform === 'darwin' ? /shell-check zero=\S*\/sh bash=/ : /shell-check zero=\S*sh bash=none/
 const IN_AUTOMATIC = WINDOWS ? /shell-check/ : /shell-check zero=\S*bash bash=\d/
 
 interface AppApi {

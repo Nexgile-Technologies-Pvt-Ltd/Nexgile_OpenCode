@@ -199,7 +199,8 @@ test("the person's edits during the agent's turn keep their version: the fix pas
   await expect(editor).toBeVisible()
   await expect(view.getByTestId('artifact-edit-status')).toHaveText('Editing version 1')
   await editor.locator('p', { hasText: 'Intro paragraph about the beta.' }).first().click()
-  await window.keyboard.press('End')
+  // The line's end: End, on macOS Cmd+Right (End scrolls there and leaves the caret where it was)
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
   await window.keyboard.type(' Edited by me.')
   await expect.poll(async () => (await api<{ draft: { content: string; base: number } } | null>(window, 'getArtifactDraft', ws, id))?.draft.content ?? '', { timeout: 15_000 }).toContain('Edited by me.')
 

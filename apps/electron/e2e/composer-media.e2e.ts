@@ -51,7 +51,14 @@ function toneWav(seconds = 6, rate = 16000): Buffer {
 
 /** Chromium's fake microphone, playing `wav`. */
 function fakeMicrophoneArgs(wav: string): string[] {
-  return ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`]
+  return [
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+    `--use-file-for-fake-audio-capture=${wav}`,
+    // macOS: the audio service's sandbox cannot read the WAV ("Failed to read …tone.wav as input to the fake device"),
+    // so the microphone was silent; run the audio service in the browser process there (DSK-12)
+    ...(process.platform === 'darwin' ? ['--disable-features=AudioServiceSandbox,AudioServiceOutOfProcess'] : []),
+  ]
 }
 
 const FIXED_TRANSCRIPT = 'Summarize the quarterly report and list three risks.'
@@ -112,10 +119,10 @@ test('a pasted image shows as a thumbnail, opens full size, is removed with ×, 
   await window.getByRole('button', { name: 'Send message' }).click()
   await expect(window.getByRole('paragraph').filter({ hasText: 'ok' }).first()).toBeVisible({ timeout: 60_000 })
 
-  // Paste a screenshot (the OS clipboard, Ctrl+V in the box)
+  // Paste a screenshot (the OS clipboard, Ctrl+V or Cmd+V in the box)
   await copyImageToClipboard(app, [230, 80, 20])
   await composerInput(window).click()
-  await window.keyboard.press('Control+V')
+  await window.keyboard.press('ControlOrMeta+V')
   await expect(imageTiles(window)).toHaveCount(1)
   await expect.poll(() => decodedWidths(window)).toEqual([240])
   await expect(window.getByTestId('composer-image-attachment-placeholder')).toHaveCount(0)
@@ -124,7 +131,7 @@ test('a pasted image shows as a thumbnail, opens full size, is removed with ×, 
   // A second one pasted with the box not focused lands in the same draft
   await window.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await copyImageToClipboard(app, [30, 110, 230], 120, 200)
-  await window.keyboard.press('Control+V')
+  await window.keyboard.press('ControlOrMeta+V')
   await expect(imageTiles(window)).toHaveCount(2)
   await expect.poll(() => decodedWidths(window)).toEqual([240, 120])
 
@@ -272,7 +279,7 @@ test('an image the page cannot decode falls back to its thumbnail, then to the f
   // A large pasted image fits on opening, and the controls stay inside a narrow toolbar.
   await copyImageToClipboard(app, [30, 110, 230], 2400, 1500)
   await composerInput(window).click()
-  await window.keyboard.press('Control+V')
+  await window.keyboard.press('ControlOrMeta+V')
   await expect(imageTiles(window)).toHaveCount(3)
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(720, 700))
   await imageTiles(window).last().click()
@@ -340,7 +347,7 @@ test('sent images open as a message gallery with previous and next controls', as
   for (const width of [240, 120, 300]) {
     await copyImageToClipboard(app, [30, 110, 230], width, 150)
     await composerInput(window).click()
-    await window.keyboard.press('Control+V')
+    await window.keyboard.press('ControlOrMeta+V')
     await expect.poll(() => decodedWidths(window)).toContain(width)
   }
   await composerInput(window).fill('Compare these three images')
@@ -352,7 +359,7 @@ test('sent images open as a message gallery with previous and next controls', as
   // A later message must not become part of the first message's gallery.
   await copyImageToClipboard(app, [230, 80, 20], 90, 90)
   await composerInput(window).click()
-  await window.keyboard.press('Control+V')
+  await window.keyboard.press('ControlOrMeta+V')
   await expect(imageTiles(window)).toHaveCount(1)
   await composerInput(window).fill('Separate image')
   await window.getByRole('button', { name: 'Send message' }).click()
@@ -479,7 +486,7 @@ test('image context menus follow the theme and perform image actions without sen
   await expect(window.getByRole('paragraph').filter({ hasText: 'ok' }).first()).toBeVisible({ timeout: 60_000 })
   await copyImageToClipboard(app, [230, 80, 20])
   await composerInput(window).click()
-  await window.keyboard.press('Control+V')
+  await window.keyboard.press('ControlOrMeta+V')
   await expect(imageTiles(window)).toHaveCount(1)
 
   const menu = window.getByRole('menu')

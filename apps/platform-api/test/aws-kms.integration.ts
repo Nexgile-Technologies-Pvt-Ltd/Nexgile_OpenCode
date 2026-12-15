@@ -29,7 +29,7 @@ import {
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { runKeys } from '../scripts/keys.ts'
 import { ConfigError, loadConfig, TEST_MASTER_KEY, testConfig } from '../src/config.ts'
-import { AWS_KMS_CONTEXT_KEY, awsKmsClient, awsKmsKeys } from '../src/modules/keys/aws-kms.ts'
+import { AWS_KMS_CONTEXT_KEY, awsKmsClient, awsKmsErrorCode, awsKmsKeys } from '../src/modules/keys/aws-kms.ts'
 import { orgKeyAad } from '../src/modules/keys/crypto.ts'
 import { createKeyServices } from '../src/modules/keys/index.ts'
 import { KeyProviderProbeError, probeKeyProvider } from '../src/modules/keys/kms-providers.ts'
@@ -247,16 +247,19 @@ describe.skipIf(skip !== null)('aws-kms (PLT-20) against LocalStack KMS', () => 
       expect(w.kekId).toBe(A)
       expect([w.iv.length, w.tag.length]).toEqual([0, 0])
       const client = admin()
-      await expect(client.send(new DecryptCommand({ KeyId: A, CiphertextBlob: w.ciphertext }))).rejects.toMatchObject({ name: 'InvalidCiphertextException' })
-      await expect(client.send(new DecryptCommand({ KeyId: A, CiphertextBlob: w.ciphertext, EncryptionContext: { [AWS_KMS_CONTEXT_KEY]: 'org-key:aws:2' } }))).rejects.toMatchObject({
-        name: 'InvalidCiphertextException',
-      })
+      // The service's error code as the provider reads it: where node_modules holds a second copy of @smithy/core (CI's
+      // install), the SDK names every error `Error` and only the wire `__type` says which
+      const kmsError = (call: Promise<unknown>) => call.then(() => 'no error', awsKmsErrorCode)
+      expect(await kmsError(client.send(new DecryptCommand({ KeyId: A, CiphertextBlob: w.ciphertext })))).toBe('InvalidCiphertextException')
+      expect(await kmsError(client.send(new DecryptCommand({ KeyId: A, CiphertextBlob: w.ciphertext, EncryptionContext: { [AWS_KMS_CONTEXT_KEY]: 'org-key:aws:2' } })))).toBe(
+        'InvalidCiphertextException',
+      )
       const ok = await client.send(new DecryptCommand({ KeyId: A, CiphertextBlob: w.ciphertext, EncryptionContext: { [AWS_KMS_CONTEXT_KEY]: 'org-key:aws:1' } }))
       expect(Buffer.from(ok.Plaintext as Uint8Array).equals(Buffer.from(dek))).toBe(true)
       // the key named in Decrypt must be the one that wrapped: KMS refuses key B for a blob of key A
-      await expect(client.send(new DecryptCommand({ KeyId: B, CiphertextBlob: w.ciphertext, EncryptionContext: { [AWS_KMS_CONTEXT_KEY]: 'org-key:aws:1' } }))).rejects.toMatchObject({
-        name: 'IncorrectKeyException',
-      })
+      expect(await kmsError(client.send(new DecryptCommand({ KeyId: B, CiphertextBlob: w.ciphertext, EncryptionContext: { [AWS_KMS_CONTEXT_KEY]: 'org-key:aws:1' } })))).toBe(
+        'IncorrectKeyException',
+      )
     })
 
     test('a previous key in another region unwraps through its own regional client; a local master key after the KMS keys too', async () => {

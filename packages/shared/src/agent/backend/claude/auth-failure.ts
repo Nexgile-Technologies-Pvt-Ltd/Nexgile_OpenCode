@@ -18,8 +18,11 @@ export interface ClaudeAuthFailure {
    * What is missing: the Claude account sign-in, the API key, or the connection itself.
    * `unavailable`: resolving them threw (e.g. the credential store can't be read or
    * written), so the stored credentials may be fine and a retry can succeed.
+   * `refused`: the cloud runner's key broker refused the connection (RUN-20/RUN-23: a
+   * sign-in the cloud does not use, or a credential the provider refused, such as an
+   * expired client secret); the warning is its reason, for the person.
    */
-  kind: 'oauth' | 'api_key' | 'connection' | 'unavailable';
+  kind: 'oauth' | 'api_key' | 'connection' | 'unavailable' | 'refused';
   /** postInit's warning, e.g. "Failed to get OAuth token for: claude-max". */
   warning: string;
   /**
@@ -45,6 +48,12 @@ export function authFailureError(failure: ClaudeAuthFailure): AgentError {
       ? parsed
       : createAgentError('network_error', failure.transientRefreshError);
     return { ...error, details: [failure.warning] };
+  }
+
+  // The cloud refused the connection: its reason says what to change, and no retry would change it
+  // (as the Pi backend shows a KeyBrokerRefusal).
+  if (failure.kind === 'refused') {
+    return { ...createAgentError('invalid_credentials', failure.warning), message: failure.warning, canRetry: false };
   }
 
   // Signing in again can't fix a store that can't be read: offer Retry, with the reason.

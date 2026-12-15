@@ -4,7 +4,7 @@
  * it from the banner; the agent asks before reading private files or writing
  * outside the connected folders; Settings lists the trusted folders.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -81,7 +81,8 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   await sendMessage(window, 'please make the marker again')
   await expect.poll(() => existsSync(join(project, 'made-by-agent.txt')), { timeout: 60_000 }).toBe(true)
   const trusted = JSON.parse(readFileSync(join(profile.configDir, 'trusted-folders.json'), 'utf-8')) as { folders: Array<{ path: string }> }
-  expect(trusted.folders.map(f => f.path)).toEqual([project])
+  // Kept by its real path (on macOS the runner's /var/tmp is /private/var/tmp)
+  expect(trusted.folders.map(f => f.path)).toEqual([realpathSync.native(project)])
 
   // Inside the project, writes run as before in Execute.
   await sendMessage(window, 'please write a project note')
@@ -105,8 +106,8 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   await openSettingsPage(window, 'Permissions')
   await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
   const list = window.getByTestId('trusted-folders')
-  await expect(list.getByText(project)).toBeVisible()
-  await list.getByRole('button', { name: `Stop trusting ${project}` }).click()
+  await expect(list.getByText(realpathSync.native(project))).toBeVisible()
+  await list.getByRole('button', { name: `Stop trusting ${realpathSync.native(project)}` }).click()
   await expect(list.getByText('No trusted folders yet', { exact: false })).toBeVisible()
   expect((JSON.parse(readFileSync(join(profile.configDir, 'trusted-folders.json'), 'utf-8')) as { folders: unknown[] }).folders).toEqual([])
   await window.evaluate(async (path) => {

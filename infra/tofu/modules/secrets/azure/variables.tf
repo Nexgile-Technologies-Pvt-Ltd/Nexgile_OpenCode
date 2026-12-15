@@ -69,3 +69,20 @@ variable "oci" {
     error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
   }
 }
+
+variable "replica" {
+  description = "Region every secret is copied to, with the key (the kms module's replica of the data key) that encrypts the copies there (OPS-06; docs/runbooks/region-failover.md): the platform comes back in the backup region with its secrets. On AWS each secret gets a Secrets Manager replica, which keeps the value, its versions and the resource policy in step. The other clouds refuse it until their conformance accounts (#580 D). Null copies nothing."
+  type = object({
+    region     = string
+    kms_key_id = string
+  })
+  default = null
+  validation {
+    condition = var.replica == null || try(
+      (can(regex("^[a-z]+(-[a-z]+)*-?[0-9]+$", var.replica.region)) || can(regex("^[a-z]+[a-z0-9]*$", var.replica.region))) &&
+      length(trimspace(var.replica.kms_key_id)) > 0,
+      false
+    )
+    error_message = "replica must be null, or name a region (us-west-2) and the key in that region."
+  }
+}

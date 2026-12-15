@@ -12,7 +12,7 @@ import { z } from 'zod'
 import { readEgressRules } from './egress-allow-list.ts'
 import { readGitHubHost, type DevGhSettings, type GitHubHost } from './github/host.ts'
 import { readDevGitLabCa, type DevGitLabCa } from './gitlab/dev-ca.ts'
-import { readDevEndpointHosts, readTestSignIns } from './providers/runner-settings.ts'
+import { readDevEndpointHosts, readTestSignIns, readTestStandIns } from './providers/runner-settings.ts'
 
 /** Exit code for a configuration the runner refuses (sysexits EX_CONFIG). */
 export const EXIT_CONFIG = 78
@@ -88,6 +88,8 @@ export interface RunnerConfig {
   devEndpointHosts: string[]
   /** RUN-11, test only: sign-ins a test build turns on (`NEXGILE_TEST_ENABLED_SIGNINS`). */
   testEnabledSignIns: Array<'claude' | 'chatgpt' | 'copilot'>
+  /** RUN-23 tests: provider hosts the key proxy and token requests reach at a local stand-in (`NEXGILE_TEST_PROVIDER_STANDINS`, test only). */
+  testProviderStandIns: Map<string, string>
   /** RUN-03: `GITHUB_API_URL` and `GITHUB_WEB_URL`, checked (`github/host.ts`). */
   github: GitHubHost
   /** RUN-03, development and test only: OPS-01's fake GitHub HTTPS listener for `gh`. */
@@ -322,6 +324,8 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   if (devEndpoints.problem) problems.push(devEndpoints.problem)
   const testSignIns = readTestSignIns(env.NEXGILE_TEST_ENABLED_SIGNINS, environment)
   if (testSignIns.problem) problems.push(testSignIns.problem)
+  const testStandIns = readTestStandIns(env.NEXGILE_TEST_PROVIDER_STANDINS, environment)
+  if (testStandIns.problem) problems.push(testStandIns.problem)
 
   // RUN-03: the GitHub host, the credential socket and the Git helpers.
   const { github, devGh } = readGitHubHost(get, environment, problems)
@@ -395,6 +399,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     testHandlers,
     devEndpointHosts: devEndpoints.hosts,
     testEnabledSignIns: testSignIns.kinds,
+    testProviderStandIns: testStandIns.standIns,
     github,
     devGh,
     devGitLabCa,

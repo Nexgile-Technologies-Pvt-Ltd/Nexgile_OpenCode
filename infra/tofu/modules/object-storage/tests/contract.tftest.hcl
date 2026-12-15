@@ -203,3 +203,31 @@ run "a_conformance_env_longer_than_production_is_refused" {
   }
   expect_failures = [var.env]
 }
+
+# OPS-06 step 5
+run "a_replica_region_names_the_replica" {
+  command = plan
+  variables {
+    replica_region = "us-west-2"
+  }
+  assert {
+    condition     = output.replica.bucket == "nexgile-staging-objects-replica" && output.replica.region == "us-west-2"
+    error_message = "The replica of objects is <prefix>-<env>-objects-replica in replica_region."
+  }
+}
+
+run "no_replica_without_a_replica_region" {
+  command = plan
+  assert {
+    condition     = output.replica == null
+    error_message = "Without replica_region nothing is copied."
+  }
+}
+
+run "a_replica_region_is_a_region_name" {
+  command = plan
+  variables {
+    replica_region = "West US"
+  }
+  expect_failures = [var.replica_region]
+}

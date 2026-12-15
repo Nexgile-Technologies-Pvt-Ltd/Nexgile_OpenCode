@@ -132,3 +132,27 @@ run "a_conformance_run_deletes_its_buckets_with_their_objects" {
     error_message = "An OPS-17 conformance run's buckets carry its run in their names and are destroyed with their objects."
   }
 }
+
+# OPS-06 step 5: objects becomes a dual-region bucket with turbo replication
+run "objects_is_dual_region_with_a_replica_region" {
+  command = plan
+  variables {
+    replica_region = "us-east1"
+  }
+  assert {
+    condition     = google_storage_bucket.this["objects"].location == "US" && google_storage_bucket.this["objects"].rpo == "ASYNC_TURBO" && one(google_storage_bucket.this["objects"].custom_placement_config).data_locations == toset(["US-CENTRAL1", "US-EAST1"])
+    error_message = "objects keeps a second copy in the backup region within 15 minutes."
+  }
+  assert {
+    condition     = google_storage_bucket.this["exports"].location == "US-CENTRAL1" && output.replica == null
+    error_message = "exports stays in one region, and the gcs driver needs no replica bucket."
+  }
+}
+
+run "the_dual_region_stays_in_one_multi_region" {
+  command = plan
+  variables {
+    replica_region = "europe-west1"
+  }
+  expect_failures = [google_storage_bucket.this["objects"]]
+}

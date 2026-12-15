@@ -427,12 +427,26 @@ describe.skipIf(!platformModeRunnable)('organisation AI settings on a running ru
       expect((await listed(owner)).map(c => [c.slug, c.isDefault]).sort()).toEqual([[SLUG, false], [REFUSED, true]])
       const ws = String(runnerEvents(third.output(), 'runner.engine_workspace').at(-1)?.id)
       const reports = () => fresh.runnerEvents().filter(e => e.type === 'runner.warning' && e.data.code === AI_CONNECTION_ERROR_WARNING)
+      /**
+       * A chat whose provider refuses the key, to its end. The engine takes the first 401 for an expired token and sends
+       * the message once more, so a `complete` can come before any error: wait for the `typed_error` the person sees,
+       * then for the `complete` after it.
+       */
+      const failedTurn = async (sessionId: string, text: string) => {
+        const from = owner.events.length
+        const seen = () => owner.events.slice(from)
+          .filter(e => e.channel === 'session:event')
+          .map(e => e.args?.[0] as { type?: string; sessionId?: string; error?: { code?: string } })
+          .filter(e => e?.sessionId === sessionId)
+        await owner.invoke('sessions:sendMessage', sessionId, text)
+        const error = await until('the chat\'s typed_error', () => seen().find(e => e.type === 'typed_error'), 90_000)
+        await until('the end of the turn', () => seen().slice(seen().indexOf(error) + 1).some(e => e.type === 'complete'), 90_000)
+        return error
+      }
 
       // A chat on the workspace's default, the refused connection: the person sees the error, the platform gets the code
       const failing = (await owner.invoke<{ id: string }>('sessions:create', ws, { workingDirectory: 'none' })).id
-      const from = owner.events.length
-      await turn(owner, failing, 'WEB17 is the shared key good?')
-      expect(owner.events.slice(from).some(e => e.channel === 'session:event' && (e.args?.[0] as { type?: string; error?: { code?: string } })?.type === 'typed_error')).toBe(true)
+      expect((await failedTurn(failing, 'WEB17 is the shared key good?')).error?.code).toBe('invalid_api_key')
       expect(refusing.requests.length).toBeGreaterThan(0)
       const sent = await until('the report', () => (reports().some(e => e.data.errorCode === 'invalid_api_key') ? reports() : null))
       // The chat's title, made beside it, may report the general code first; the precise one is the last
@@ -449,7 +463,7 @@ describe.skipIf(!platformModeRunnable)('organisation AI settings on a running ru
       // A second failing chat: nothing more within 10 minutes
       const count = reports().length
       const again = (await owner.invoke<{ id: string }>('sessions:create', ws, { workingDirectory: 'none' })).id
-      await turn(owner, again, 'WEB17 and now?')
+      expect((await failedTurn(again, 'WEB17 and now?')).error?.code).toBe('invalid_api_key')
       await Bun.sleep(1_500)
       expect(reports()).toHaveLength(count)
       expect(runnerEvents(third.output(), 'org_ai_settings.connection_error').some(f => f.sent === false && f.slug === REFUSED)).toBe(true)

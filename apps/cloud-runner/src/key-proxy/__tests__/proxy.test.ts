@@ -227,16 +227,38 @@ describe('the key proxy', () => {
     down.revoke()
   })
 
-  it('the outcomes name only the result, the session and the status: never the token, the key or the path', () => {
-    const text = JSON.stringify(outcomes)
-    expect(outcomes.some(o => o.result === 'forwarded' && o.status === 200 && typeof o.addedMs === 'number')).toBe(true)
-    for (const result of ['forwarded_anonymous', 'host_not_allowed', 'path_not_allowed', 'bad_token', 'stolen_token', 'unknown_route', 'no_key', 'upstream_error']) {
-      expect(outcomes.some(o => o.result === result)).toBe(true)
+  it('the outcomes name only the result, the session and the status: never the token, the key or the path', async () => {
+    // Its own proxy and requests, one of each result, so it holds in any test order (DSK-13)
+    const own: KeyProxyOutcome[] = []
+    const p = await proxyWith({ outcomes: own })
+    try {
+      const g = grantOn(p, { sessionId: 'o1' })
+      const other = grantOn(p, { sessionId: 'o2' })
+      const keyless = grantOn(p, { sessionId: 'o3', key: async () => null })
+      const down = p.grant({ sessionId: 'o4', targets: new Map([['127.0.0.1:9', { origin: 'http://127.0.0.1:9', paths: ['/'] }]]), loadKey: async () => KEY })
+      const url = `${g.baseUrl}/${upHost}/v1/chat/completions`
+      const post = (target: string, headers: Record<string, string> = {}) => fetch(target, { method: 'POST', headers, body: '{}' })
+      await post(url, { authorization: `Bearer ${g.token}` })
+      await post(url)
+      await post(`${g.baseUrl}/evil.example/v1/chat/completions`, { authorization: `Bearer ${g.token}` })
+      await post(`${g.baseUrl}/${upHost}/v2/chat/completions`, { authorization: `Bearer ${g.token}` })
+      await post(url, { authorization: 'Bearer nxkp_wrong' })
+      await post(url, { authorization: `Bearer ${other.token}` })
+      await post(`${g.baseUrl.replace(/[0-9a-f]{32}$/, '0'.repeat(32))}/${upHost}/v1/chat/completions`, { authorization: `Bearer ${g.token}` })
+      await post(`${keyless.baseUrl}/${upHost}/v1/chat/completions`, { authorization: `Bearer ${keyless.token}` })
+      await post(`${down.baseUrl}/127.0.0.1:9/v1/chat/completions`, { authorization: `Bearer ${down.token}` })
+      const text = JSON.stringify(own)
+      expect(own.some(o => o.result === 'forwarded' && o.status === 200 && typeof o.addedMs === 'number')).toBe(true)
+      for (const result of ['forwarded_anonymous', 'host_not_allowed', 'path_not_allowed', 'bad_token', 'stolen_token', 'unknown_route', 'no_key', 'upstream_error']) {
+        expect(own.some(o => o.result === result)).toBe(true)
+      }
+      for (const token of [g.token, other.token, keyless.token, down.token]) expect(text).not.toContain(token)
+      expect(text).not.toContain(KEY)
+      expect(text).not.toContain('chat/completions')
+      for (const o of own) expect(Object.keys(o).every(k => ['result', 'sessionId', 'status', 'addedMs'].includes(k))).toBe(true)
+    } finally {
+      await p.stop()
     }
-    expect(text).not.toContain(grant.token)
-    expect(text).not.toContain(KEY)
-    expect(text).not.toContain('chat/completions')
-    for (const o of outcomes) expect(Object.keys(o).every(k => ['result', 'sessionId', 'status', 'addedMs'].includes(k))).toBe(true)
   })
 })
 
@@ -248,8 +270,13 @@ describe('the process check (Linux /proc)', () => {
     expect(pathAllowed('/v1', ['/v1'])).toBe(true)
     expect(pathAllowed('/v10/chat', ['/v1'])).toBe(false)
     expect(pathAllowed('/anything', ['/'])).toBe(true)
-    expect(pathAllowed('/v1/%2E%2E/x', ['/'])).toBe(false)
-    expect(pathAllowed('/v1\\..\\x', ['/'])).toBe(false)
+    expect(pathAllowed('/v1/%2E%2E/x', ['/v1'])).toBe(false)
+    expect(pathAllowed('/v1/%2f/x', ['/v1'])).toBe(false)
+    expect(pathAllowed('/v1\\..\\x', ['/v1'])).toBe(false)
+    // RUN-23: with every path allowed there is no prefix to leave: a Bedrock ARN model id has encoded slashes
+    expect(pathAllowed('/model/arn%3Aaws%3Abedrock%3Aus-east-1%3A123456789012%3Ainference-profile%2Fus.x/converse-stream', ['/'])).toBe(true)
+    expect(pathAllowed('/v1/%2E%2E/x', ['/'])).toBe(true)
+    expect(pathAllowed('no-slash', ['/'])).toBe(false)
   })
 
   it.skipIf(!linux)('finds this process\'s children and the inode of a loopback connection', async () => {

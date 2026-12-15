@@ -13,8 +13,8 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
 import { nameProps, shortName } from './display'
-import { orgSwitchPath } from './org-switch'
-import { currentPath, navigateShell } from './router'
+import { orgSwitchPath, switcherOrg } from './org-switch'
+import { currentPath, navigateShell, useShellPath } from './router'
 import { sessionStore, useKnownSession, type Membership } from './session'
 
 const ROLE_KEYS = {
@@ -33,9 +33,11 @@ export function OrgSwitcher() {
   const { t } = useTranslation()
   const roleLabel = useRoleLabel()
   const snap = useKnownSession()
+  const path = useShellPath()
   if (snap.state !== 'signed-in' || !snap.session) return null
   const { memberships, currentOrgId } = snap.session
-  const current = memberships.find(m => m.orgId === currentOrgId)
+  // The page's organisation, not whichever another tab of this session made current since (org-switch.ts)
+  const current = switcherOrg(memberships, currentOrgId, path)
   const label = current ? `${shortName(current.name, 40)} · ${roleLabel(current.role)}` : t('web.orgs.switcher.choose')
   return (
     // WEB-12: the organisations, a navigation landmark of the shell's header
@@ -54,7 +56,7 @@ export function OrgSwitcher() {
           {memberships.length > 0 && (
             <>
               <DropdownMenuPrimitive.Label className="px-2 pt-1 pb-0.5 text-label-sm text-foreground/60">{t('web.orgs.switcher.heading')}</DropdownMenuPrimitive.Label>
-              <DropdownMenuPrimitive.RadioGroup value={currentOrgId ?? ''} onValueChange={orgId => {
+              <DropdownMenuPrimitive.RadioGroup value={current?.orgId ?? ''} onValueChange={orgId => {
                 const org = memberships.find(m => m.orgId === orgId)
                 if (org) navigateShell(orgSwitchPath(currentPath(), org.slug))
               }}

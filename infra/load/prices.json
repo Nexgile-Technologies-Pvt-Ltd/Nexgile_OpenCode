@@ -1,0 +1,19 @@
+{
+  "status": "Proposed",
+  "about": "List prices the cost model (infra/load/cost.ts) multiplies measured use by, for staging's cloud and region (infra/tofu/envs/staging/terraform.tfvars: aws, us-east-2). On-demand, before any discount or savings plan. Proposed until the billing export gives the real figures (#580 D) and Aryan accepts them. retrieved: the day each was read.",
+  "cloud": "aws",
+  "region": "us-east-2",
+  "retrieved": "2026-12-10",
+  "prices": {
+    "runnerHostHourUsd": { "value": 0.4637, "what": "m7a.2xlarge on demand, an hour (8 vCPU, 32 GiB: staging's runner host_size 8-vcpu-32-gb, in a family with one thread per core, so each 1-vCPU sandbox owns a core; m7i.2xlarge, 0.4032, has 4 cores for the same 8 vCPUs)", "source": "https://aws-pricing.com/m7a.2xlarge.html" },
+    "autoModeFeeRatio": { "value": 0.12, "what": "EKS Auto Mode's management fee on each instance, as a share of its on-demand price (AWS's own example: c6a.2xlarge, 0.03672 USD an hour on 0.306)", "source": "https://aws.amazon.com/eks/pricing/" },
+    "eksClusterHourUsd": { "value": 0.1, "what": "one EKS cluster, standard support, an hour", "source": "https://aws.amazon.com/eks/pricing/" },
+    "databaseMonthUsd": { "value": 94, "what": "RDS for PostgreSQL db.t4g.large, single-AZ, on demand, a month (staging's postgres.instance_size)", "source": "https://www.bytebase.com/dbcost/rds/instance/db.t4g.large/" },
+    "databaseStorageGbMonthUsd": { "value": 0.115, "what": "RDS gp3 storage, a GB-month (not on the pages read: check it in the billing export)", "source": "unverified" },
+    "volumeGbMonthUsd": { "value": 0.08, "what": "EBS gp3, a GB-month, with the free 3,000 IOPS and 125 MB/s baseline", "source": "https://aws.amazon.com/ebs/pricing" },
+    "snapshotGbMonthUsd": { "value": 0.05, "what": "EBS snapshots, standard tier, a GB-month of stored blocks", "source": "https://aws.amazon.com/ebs/pricing" },
+    "interRegionGbUsd": { "value": 0.02, "what": "data transfer to another US region, a GB (snapshot copies to the backup region)", "source": "https://aws.amazon.com/en/vpc/pricing/" },
+    "loadBalancerHourUsd": { "value": 0.0225, "what": "Application Load Balancer, an hour (LCUs left out: 0.008 USD an LCU-hour)", "source": "https://aws.amazon.com/elasticloadbalancing/pricing/" },
+    "natGatewayHourUsd": { "value": 0.045, "what": "NAT gateway in US East (Ohio), an hour (one per zone; 0.045 USD a GB processed is left out)", "source": "https://aws.amazon.com/en/vpc/pricing/" }
+  }
+}

@@ -15,6 +15,20 @@ locals {
   # start the platform-api one-off task `bun scripts/launch-status.ts` of the
   # current image and read that task's output.
   launch_status_oidc_subject = "repo:${var.repository}:environment:${var.github_environment}-launch-status"
+  # OPS-06: the DR drill role. The weekly DR drill workflow
+  # (.github/workflows/dr-drill.yml) runs in the GitHub environment
+  # `<env>-dr-drill`, so neither the deploy jobs nor the launch check get it.
+  # It may only start the drill's scheduled-job and read its log; the drill
+  # task's own identity restores and deletes the copy.
+  dr_drill              = length(var.dr_drill_permissions) > 0
+  dr_drill_oidc_subject = "repo:${var.repository}:environment:${var.github_environment}-dr-drill"
+  # OPS-03: the drift role. The nightly drift workflow
+  # (.github/workflows/cloud-drift.yml) runs `tofu plan` in the GitHub
+  # environment `<env>-drift` (no reviewers, main only), so neither the deploy
+  # jobs nor any other workflow get it. It may read the environment's resources
+  # as a plan's refresh does, and none of their data (no object, secret value,
+  # log or queue message).
+  drift_oidc_subject = "repo:${var.repository}:environment:${var.github_environment}-drift"
 
   tags = merge(var.tags, {
     "nexgile:env"     = var.env

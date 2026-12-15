@@ -121,7 +121,9 @@ describe('compareMarkdown', () => {
     // platform-api runs on Linux. The hosted macOS runner shares its machine, and its slowest run reached 306 ms
     // (DSK-12): twice the limit there
     expect(times[9]!).toBeLessThan(300 * (process.platform === 'darwin' ? 2 : 1))
-  })
+    // eleven compares (a median near 290 ms there) and building the document passed bun's 5 s once on macOS: the
+    // limits above are what this test checks, so the test itself gets 30 s
+  }, 30_000)
 
   test('1,500 scattered edits (past the shortest-script limit): anchored on the unique blocks, still one hunk per edit', () => {
     const from = doc(Array.from({ length: 3000 }, (_, i) => `Line ${i}.`))

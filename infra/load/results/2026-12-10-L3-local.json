@@ -1,0 +1,65 @@
+{
+  "scenario": "L3",
+  "env": "local",
+  "scale": 0.05,
+  "durationSeconds": 300,
+  "release": {
+    "sha": "82de96b82a62e667018c8ada3b654acd312ec873",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-10-L3-local.log",
+    "startedAt": "2026-12-10T22:50:34.884Z",
+    "finishedAt": "2026-12-10T22:56:21.295Z",
+    "localLink": "file:///home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T22-50-34-884Z-L3.log"
+  },
+  "environment": {
+    "web": "http://localhost:5180",
+    "runners": "acme-dev/load-1, acme-dev/load-2, acme-dev/load-3, globex-dev/load-1, globex-dev/load-2",
+    "model": "fake-load (2-10 s a turn)",
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v1478",
+      "docker": "29.9.3",
+      "bun": "1.4.4"
+    },
+    "metricsStore": "local Prometheus (otel profile) through http://127.0.0.1:3300"
+  },
+  "limits": {
+    "perOrgRunning": 3,
+    "runningCap": 10,
+    "maxTurnMinutes": 240
+  },
+  "load": {
+    "runners": 5,
+    "turnEverySeconds": 30,
+    "durationSeconds": 300
+  },
+  "metrics": {
+    "runners.count": 5,
+    "runners.turns": 50,
+    "runners.turns_completed": 50,
+    "runners.task_start.p50_ms": 5.09,
+    "runners.task_start.p95_ms": 13.77,
+    "runners.turn.p95_ms": 8551.84,
+    "runners.lost_turns": 0,
+    "runners.killed_for_memory": 0,
+    "runners.not_running_at_end": 0,
+    "runners.per_host": 5,
+    "runners.tool_calls": 200,
+    "runners.tool_errors": 0,
+    "model.answers": 255,
+    "runners.memory.p50_mib": 430.3,
+    "runners.memory.p95_mib": 459.9,
+    "runners.memory.max_mib": 467.7,
+    "runners.cpu.p50_cores": 0,
+    "runners.cpu.p95_cores": 0.14,
+    "runners.cpu.max_cores": 0.39,
+    "runners.usage_samples": 25,
+    "runners.running.server_max": 5,
+    "runners.task_start.server_p95_ms": 237.5
+  },
+  "notes": []
+}

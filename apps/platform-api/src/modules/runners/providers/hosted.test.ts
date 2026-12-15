@@ -424,7 +424,7 @@ describe('HostedRunnerProvider: what it refuses to be built with', () => {
   const host = new MockRunnerHost()
   const base: HostedRunnerProviderOptions = { host, env: 'staging', runnerPlatformUrl: 'https://platform-api.staging.internal:8081', imageRepository: REPO, encryptionKeyId: 'k', runtimeClass: 'nexgile-runner', security, tls: fakeTls(), runnerDomain: 'runners.staging.internal' }
   const refused: Array<[string, Partial<HostedRunnerProviderOptions>, string]> = [
-    ['development', { env: 'development' as never }, 'staging, production and test'],
+    ['an unknown environment', { env: 'qa' as never }, 'development, test, staging or production'],
     ['a plain http platform URL in staging', { runnerPlatformUrl: 'http://platform-api.staging.internal:8081' }, 'https'],
     ['an image repository with a tag', { imageRepository: `${REPO}:latest` }, 'imageRepository'],
     ['no encryption key', { encryptionKeyId: ' ' }, 'encryptionKeyId'],
@@ -440,5 +440,9 @@ describe('HostedRunnerProvider: what it refuses to be built with', () => {
 
   test('builds with staging settings and names itself after the host', () => {
     expect(new HostedRunnerProvider(base).name).toBe('hosted:mock')
+  })
+
+  test('builds in development (a local cluster) with a plain http platform URL', () => {
+    expect(new HostedRunnerProvider({ ...base, env: 'development', runnerPlatformUrl: 'http://host.kind.internal:8081' }).runnerPlatformUrl).toBe('http://host.kind.internal:8081')
   })
 })

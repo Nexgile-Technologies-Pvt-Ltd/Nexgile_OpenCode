@@ -1,0 +1,264 @@
+# OpenTelemetry Collector of production (OPS-04 step 2, docs/cloud/observability.md "Pipeline").
+#
+# Runs as the DaemonSet `nexgile-otel-collector`, one pod per node (runner hosts included), which the deploy applies
+# with this file (`apply.ts collector`, collector/kubernetes.ts) in the namespace of OpenTofu's otel-collector module.
+# Each pod:
+# - receives OTLP over HTTP on 4318 through the Service `nexgile-otel-collector`: platform-api's request spans (PLT-01)
+#   and every runner's operator metrics and traces (RUN-12; runner-hosts' NetworkPolicy lets runners reach this port
+#   only, `RUNNER_OTLP_ENDPOINT`);
+# - scrapes the internal `/metrics` of the platform-api and knowledge-extract pods on its own node (HTTPS with the
+#   internal listener's own certificate, PLATFORM_METRICS_TOKEN from the secret store), so each instance is scraped
+#   once;
+# - reads the JSON log lines of the platform-api, knowledge-extract and runner pods on its own node from
+#   /var/log/pods (mounted read-only), checkpointed on the node so a restart neither repeats nor skips lines;
+# - sends everything to Grafana Cloud's OTLP gateway (D10) with a bounded queue: a dead backend fills the queue, the
+#   rest is dropped and counted (`otelcol_exporter_send_failed_*`, `otelcol_exporter_enqueue_failed_*`), and no service
+#   ever waits for it.
+# Before anything leaves: a memory limit, the PII keys deleted, email addresses and token shapes masked (the services
+# already redact; this is the second line), the runner's workspace id copied onto its points, then batching.
+#
+# Nothing secret is in this file: every value that differs by account comes from the pod's environment
+# (K8S_NODE_NAME, PLATFORM_INTERNAL_TLS_NAME, GRAFANA_CLOUD_OTLP_ENDPOINT, GRAFANA_CLOUD_OTLP_INSTANCE_ID,
+# OTEL_RESOURCE_ATTRIBUTES) or from files the pod mounts (the metrics token, the Grafana Cloud token, the internal
+# listener's certificate). This is staging.yaml with production's names; a test keeps the two in step.
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+    path: /ready
+  basicauth/grafana_cloud:
+    client_auth:
+      username: ${env:GRAFANA_CLOUD_OTLP_INSTANCE_ID}
+      password: ${file:/etc/nexgile-otelcol/secrets/grafana-cloud-otlp-token}
+  file_storage/checkpoints:
+    directory: /var/lib/nexgile-otelcol
+    create_directory: true
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+        max_request_body_size: 10485760
+  prometheus/services:
+    config:
+      scrape_configs:
+        - job_name: nexgile-platform-api
+          scrape_interval: 15s
+          scrape_timeout: 10s
+          scheme: https
+          metrics_path: /metrics
+          authorization:
+            type: Bearer
+            credentials_file: /etc/nexgile-otelcol/secrets/platform-metrics-token
+          tls_config:
+            ca_file: /etc/nexgile-otelcol/secrets/internal-tls-cert
+            server_name: ${env:PLATFORM_INTERNAL_TLS_NAME}
+          kubernetes_sd_configs:
+            - role: pod
+              namespaces:
+                names: [nexgile-platform-api]
+              selectors:
+                - role: pod
+                  field: spec.nodeName=${env:K8S_NODE_NAME}
+          relabel_configs:
+            - source_labels: [__meta_kubernetes_pod_container_port_name]
+              action: keep
+              regex: internal
+            - source_labels: [__meta_kubernetes_pod_name]
+              target_label: instance
+        - job_name: nexgile-knowledge-extract
+          scrape_interval: 15s
+          scrape_timeout: 10s
+          scheme: https
+          metrics_path: /metrics
+          authorization:
+            type: Bearer
+            credentials_file: /etc/nexgile-otelcol/secrets/platform-metrics-token
+          tls_config:
+            ca_file: /etc/nexgile-otelcol/secrets/internal-tls-cert
+            server_name: ${env:PLATFORM_INTERNAL_TLS_NAME}
+          kubernetes_sd_configs:
+            - role: pod
+              namespaces:
+                names: [nexgile-knowledge-extract]
+              selectors:
+                - role: pod
+                  field: spec.nodeName=${env:K8S_NODE_NAME}
+          relabel_configs:
+            - source_labels: [__meta_kubernetes_pod_container_port_name]
+              action: keep
+              regex: internal
+            - source_labels: [__meta_kubernetes_pod_name]
+              target_label: instance
+  prometheus/collector:
+    config:
+      scrape_configs:
+        - job_name: opentelemetry-collector
+          scrape_interval: 15s
+          static_configs:
+            - targets: ["127.0.0.1:8888"]
+          relabel_configs:
+            - target_label: instance
+              replacement: ${env:K8S_NODE_NAME}
+  filelog:
+    include:
+      - /var/log/pods/nexgile-platform-api_*/*/*.log
+      - /var/log/pods/nexgile-knowledge-extract_*/*/*.log
+      - /var/log/pods/nexgile-runners_*/*/*.log
+    start_at: end
+    include_file_path: true
+    max_log_size: 64KiB
+    storage: file_storage/checkpoints
+    operators:
+      # CRI lines (`<time> stdout F <line>`): joins split lines and names the namespace, pod and container from the path
+      - type: container
+        id: container
+      - type: router
+        id: json_or_text
+        routes:
+          - output: parse_json
+            expr: 'body matches "^\\{.*\\}$"'
+        default: text
+      - type: json_parser
+        id: parse_json
+        parse_from: body
+        parse_to: attributes
+        timestamp:
+          parse_from: attributes.ts
+          layout_type: gotime
+          layout: "2006-01-02T15:04:05.999999999Z07:00"
+        severity:
+          parse_from: attributes.level
+          mapping:
+            debug: debug
+            info: info
+            warn: warn
+            error: error
+            fatal: fatal
+      - type: move
+        from: attributes.msg
+        to: body
+      - type: move
+        id: service_name
+        if: 'attributes.service != nil'
+        from: attributes.service
+        to: resource["service.name"]
+        output: text
+      # A line that is not JSON (a crash before the logger starts) is named after its container
+      - type: add
+        id: text
+        if: 'resource["service.name"] == nil'
+        field: resource["service.name"]
+        value: EXPR("k8s/" + resource["k8s.container.name"])
+
+processors:
+  # The pod's memory limit is the bound: refuse new data at 80% of it, before the kernel kills the pod
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+  # The account's region and the environment, from OTEL_RESOURCE_ATTRIBUTES (collector/kubernetes.ts), never over a
+  # value the sender set
+  resource_detection:
+    detectors: [env]
+    override: false
+  resource/environment:
+    attributes:
+      - { key: deployment.environment, value: production, action: insert }
+  # OPS-04's PII list: attributes that would hold an email, a name, a cookie, a credential, a client address or a query
+  attributes/pii:
+    actions:
+      - { key: user.email, action: delete }
+      - { key: user.name, action: delete }
+      - { key: user.full_name, action: delete }
+      - { key: enduser.email, action: delete }
+      - { key: email, action: delete }
+      - { key: client.address, action: delete }
+      - { key: http.client_ip, action: delete }
+      - { key: url.query, action: delete }
+      - { key: http.request.body, action: delete }
+      - { key: http.request.header.cookie, action: delete }
+      - { key: http.request.header.authorization, action: delete }
+      - { key: http.request.header.x-api-key, action: delete }
+      - { key: http.response.header.set-cookie, action: delete }
+  # The same shapes in a log line's text and in every string attribute of logs and spans
+  transform/mask:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(body, "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}", "[REDACTED_EMAIL]")
+          - replace_pattern(body, "\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}", "$$1[REDACTED]")
+          - replace_pattern(body, "\\b(sk-(ant-)?)[A-Za-z0-9_-]{16,}", "$$1[REDACTED]")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(\\.[A-Za-z0-9_-]*)?", "[REDACTED_JWT]")
+          - replace_pattern(body, "(?i)(bearer\\s+)[A-Za-z0-9._~+/-]{8,}=*", "$$1[REDACTED]")
+          - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}", "[REDACTED_EMAIL]")
+          - replace_all_patterns(attributes, "value", "\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}", "$$1[REDACTED]")
+          - replace_all_patterns(attributes, "value", "\\b(sk-(ant-)?)[A-Za-z0-9_-]{16,}", "$$1[REDACTED]")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(\\.[A-Za-z0-9_-]*)?", "[REDACTED_JWT]")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+)[A-Za-z0-9._~+/-]{8,}=*", "$$1[REDACTED]")
+    trace_statements:
+      - context: span
+        statements:
+          - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}", "[REDACTED_EMAIL]")
+          - replace_all_patterns(attributes, "value", "\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}", "$$1[REDACTED]")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(\\.[A-Za-z0-9_-]*)?", "[REDACTED_JWT]")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+)[A-Za-z0-9._~+/-]{8,}=*", "$$1[REDACTED]")
+  # A runner's workspace id is a resource attribute (RUN-12); the per-runner rules (alerts/runners.yaml) group by it,
+  # and a resource attribute is not a series label in Prometheus-style backends, so it is copied onto each point
+  transform/runner_ids:
+    error_mode: ignore
+    metric_statements:
+      - context: datapoint
+        conditions:
+          - resource.attributes["nexgile.workspace_id"] != nil
+        statements:
+          - set(attributes["nexgile.workspace_id"], resource.attributes["nexgile.workspace_id"])
+  batch:
+    send_batch_size: 1024
+    send_batch_max_size: 2048
+    timeout: 5s
+
+exporters:
+  otlp_http/grafana_cloud:
+    endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT}
+    auth:
+      authenticator: basicauth/grafana_cloud
+    compression: gzip
+    timeout: 10s
+    # Bounded: at most 1,000 batches wait while the backend is away; past that a batch is dropped and counted
+    sending_queue:
+      enabled: true
+      num_consumers: 4
+      queue_size: 1000
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
+
+service:
+  extensions: [health_check, basicauth/grafana_cloud, file_storage/checkpoints]
+  telemetry:
+    metrics:
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource_detection, resource/environment, attributes/pii, transform/mask, batch]
+      exporters: [otlp_http/grafana_cloud]
+    metrics:
+      receivers: [otlp, prometheus/services, prometheus/collector]
+      processors: [memory_limiter, resource_detection, resource/environment, attributes/pii, transform/runner_ids, batch]
+      exporters: [otlp_http/grafana_cloud]
+    logs:
+      receivers: [otlp, filelog]
+      processors: [memory_limiter, resource_detection, resource/environment, attributes/pii, transform/mask, batch]
+      exporters: [otlp_http/grafana_cloud]

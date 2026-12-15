@@ -16,6 +16,8 @@ import { buildResultFile, parseLines, runFailed, summaryLines } from '../helpers
 import { isolationTarget, targetName } from '../helpers/target.ts'
 import { attemptOutcomes, connectAttemptsCommand, tcpControlCommand } from '../helpers/agent.ts'
 import { mainRepositoryOf } from '../helpers/world.ts'
+import { deepSeekBody, DEEPSEEK_MODEL, startDeepSeekRelay } from '../helpers/deepseek-relay.ts'
+import { comparableTool } from '../helpers/mcp.ts'
 
 const temps: string[] = []
 afterAll(() => {
@@ -177,5 +179,25 @@ describe("a workspace's repository", () => {
     expect(mainRepositoryOf(named('acme-dev/poisoned', 'e2e-aaa001/hello-world'))?.fullName).toBe('e2e-aaa001/hello-world')
     expect(mainRepositoryOf(named('acme-dev/poisoned'))?.fullName).toBe('acme-dev/poisoned')
     expect(mainRepositoryOf([])).toBeUndefined()
+  })
+})
+
+describe('an MCP answer as it compares', () => {
+  it('takes out every ref, the longest first, and keeps the status and the error flag', () => {
+    const answer = { status: 200, isError: true, structured: { code: 'not_found', message: 'The work item ISOA-12 was not found.' }, text: '' }
+    expect(comparableTool(answer, ['ISOA-1', 'ISOA-12'])).toBe('200 true {"code":"not_found","message":"The work item <ref> was not found."}')
+    expect(comparableTool({ ...answer, isError: false, structured: null }, [])).toBe('200 false null')
+  })
+})
+
+describe('the DeepSeek relay', () => {
+  it("sends DeepSeek only the fields its API takes, as its model, with a developer message as system", () => {
+    const body = deepSeekBody({ model: 'scripted-0a1b2c3d', messages: [{ role: 'developer', content: 'rules' }, { role: 'user', content: 'hi' }], tools: [], stream: true, stream_options: { include_usage: true }, max_completion_tokens: 32_000, store: false, reasoning_effort: 'high' })
+    expect(body).toEqual({ model: DEEPSEEK_MODEL, messages: [{ role: 'system', content: 'rules' }, { role: 'user', content: 'hi' }], tools: [], stream: true, stream_options: { include_usage: true }, max_tokens: 8192 })
+    expect(deepSeekBody({ messages: [], max_tokens: 100 }).max_tokens).toBe(100)
+  })
+
+  it('refuses to start without a key', () => {
+    expect(() => startDeepSeekRelay('scripted-0a1b2c3d', '')).toThrow('DEEPSEEK_API_KEY')
   })
 })

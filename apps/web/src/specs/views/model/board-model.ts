@@ -32,8 +32,11 @@ export const BOARD_PAGE = 50
 /** The columns folded until opened: Done and Canceled. */
 export const BOARD_FOLDED: Readonly<Record<BoardField, readonly string[]>> = { status: ['done', 'canceled'], priority: [], type: [], assignee: [], phase: [] }
 
-/** What a card shows, besides what its column and lane need. */
-export const CARD_FIELDS: readonly WorkItemQueryField[] = ['title', 'status', 'priority', 'assigneeId', 'assigneeName', 'labels', 'pullRequests', 'waitsFor', 'orderKey', 'phaseId', 'specId', 'taskRef', 'detachedAt']
+/**
+ * What a card shows, besides what its column and lane need. Every field `BoardCard` reads must be here: a card's
+ * change is read again with these fields (the store's recheck), and a field left out vanishes from the card then.
+ */
+export const CARD_FIELDS: readonly WorkItemQueryField[] = ['title', 'status', 'blockedReason', 'priority', 'assigneeId', 'assigneeName', 'labels', 'pullRequests', 'waitsFor', 'orderKey', 'phaseId', 'specId', 'taskRef', 'detachedAt']
 
 export function boardField(group: WorkItemGroupField | null | undefined): BoardField {
   return group && (BOARD_FIELDS as readonly string[]).includes(group) ? (group as BoardField) : 'status'

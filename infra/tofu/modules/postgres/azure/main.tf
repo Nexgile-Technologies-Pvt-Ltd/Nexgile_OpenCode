@@ -65,17 +65,22 @@ ephemeral "random_password" "admin" {
 }
 
 resource "azurerm_postgresql_flexible_server" "this" {
-  name                              = local.identifier
-  resource_group_name               = data.azurerm_resource_group.env.name
-  location                          = data.azurerm_resource_group.env.location
-  version                           = var.engine_version
-  sku_name                          = var.instance_size
-  storage_mb                        = local.storage_mb
-  auto_grow_enabled                 = var.max_storage_gb != null
-  zone                              = "1"
-  public_network_access_enabled     = local.publicly_accessible
-  backup_retention_days             = var.env == "production" ? 35 : 14
-  geo_redundant_backup_enabled      = false
+  name                          = local.identifier
+  resource_group_name           = data.azurerm_resource_group.env.name
+  location                      = data.azurerm_resource_group.env.location
+  version                       = var.engine_version
+  sku_name                      = var.instance_size
+  storage_mb                    = local.storage_mb
+  auto_grow_enabled             = var.max_storage_gb != null
+  zone                          = "1"
+  public_network_access_enabled = local.publicly_accessible
+  # OPS-06: Azure keeps one window for point-in-time restores and its daily
+  # backups, so it is the longer of the two (35 days). Geo-redundant backup
+  # storage copies them to the region's pair (eastus2 to centralus, the
+  # backup_region of docs/cloud/backups.md); Azure chooses the region, so
+  # backup_region only turns it on.
+  backup_retention_days             = max(var.pitr_retention_days, var.snapshot_retention_days)
+  geo_redundant_backup_enabled      = var.backup_region != null
   administrator_login               = local.admin_login
   administrator_password_wo         = ephemeral.random_password.admin.result
   administrator_password_wo_version = 1

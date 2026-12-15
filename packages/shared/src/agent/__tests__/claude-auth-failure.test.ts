@@ -104,6 +104,16 @@ describe('authFailureError', () => {
     expect(error.originalError).toBe('No credentials');
   });
 
+  it('shows the cloud\'s reason for a refused connection, with no retry (RUN-23)', () => {
+    const warning = 'Microsoft Entra ID refused the connection\'s service principal (invalid_client: AADSTS7000222: The provided client secret keys are expired.). Its client secret may have expired or been deleted: paste a current one in the connection.';
+    const error = authFailureError({ kind: 'refused', warning });
+
+    expect(error.code).toBe('invalid_credentials');
+    expect(error.message).toBe(warning);
+    expect(error.canRetry).toBe(false);
+    expect(error.originalError).toBe(warning);
+  });
+
   it('offers Re-authenticate when the Claude sign-in is gone', () => {
     expect(authFailureError(signInFailed).actions.map((action) => action.action)).toContain('reauth');
   });

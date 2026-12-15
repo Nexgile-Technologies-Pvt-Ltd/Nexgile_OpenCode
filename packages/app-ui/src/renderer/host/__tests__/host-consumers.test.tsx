@@ -3,7 +3,9 @@
  * host's crash reporter with the tags it always had, session file thumbnails follow
  * `localFolders`, and Settings > App shows its update and background controls by `appUpdates`
  * and `isMethodAvailable('setBackgroundSettings')`. Settings > Browser shows the person's own Chrome and cookie import
- * only where their methods are offered (WEB-08: not in the web app). Each flag is checked with both values. The
+ * only where their methods are offered (WEB-08: not in the web app). Settings > Output lists, opens and exports the
+ * computer's log files only where `getLogsInfo`, `openLogsFolder` and `exportLogs` are offered (WEB-12: a browser has
+ * none, so its page asks for none). Each flag is checked with both values. The
  * Background section appears only after the page reads its settings (an effect, which a server
  * render does not run), so both values of that check are in ../test/mount.browser.test.ts.
  */
@@ -19,6 +21,7 @@ import { InputErrorBoundary } from '../../components/app-shell/input/InputErrorB
 import { FileThumbnail } from '../../components/right-sidebar/SessionFilesSection'
 import AppSettingsPage from '../../pages/settings/AppSettingsPage'
 import BrowserSettingsPage from '../../pages/settings/BrowserSettingsPage'
+import OutputSettingsPage from '../../pages/settings/OutputSettingsPage'
 import { AppShellProvider, type AppShellContextType } from '../../context/AppShellContext'
 import type { SessionFile } from '../../../shared/types'
 
@@ -218,5 +221,39 @@ describe('Settings > Browser (WEB-08)', () => {
     expect(html).not.toContain(CHROME)
     expect(html).not.toContain(COOKIES)
     expect(html).toContain('settings.browser.title')
+  })
+})
+
+describe('Settings > Output (WEB-12)', () => {
+  const render = () => {
+    console.error = () => {}
+    console.warn = () => {}
+    return renderToStaticMarkup(<AppShellProvider value={{} as AppShellContextType}><OutputSettingsPage /></AppShellProvider>)
+  }
+  // Keys, as no language is loaded
+  const LOG_FILES = 'settings.output.logFiles'
+  const EXPORT = 'settings.output.exportLogsDesc'
+  const FOLDER = 'settings.output.nexgileLogsFolder'
+  const OPEN = 'settings.output.openNexgileLogsFolder'
+
+  test('every method available (desktop): the log files section with Export, the logs folder and its Open button', () => {
+    install()
+    const html = render()
+    for (const key of [LOG_FILES, EXPORT, FOLDER, OPEN]) expect(html).toContain(key)
+  })
+
+  test('the web app hides the log file methods: no log files section, the MCP and hook output stays', () => {
+    const hidden = new Set(['getLogsInfo', 'exportLogs', 'openLogsFolder'])
+    install({ capabilities: { isMethodAvailable: name => !hidden.has(name) } })
+    const html = render()
+    for (const key of [LOG_FILES, EXPORT, FOLDER, OPEN]) expect(html).not.toContain(key)
+    expect(html).toContain('settings.output.channel')
+  })
+
+  test('a host that lists the folders but cannot open them: the folder is shown with no Open button', () => {
+    install({ capabilities: { isMethodAvailable: name => name !== 'openLogsFolder' } })
+    const html = render()
+    expect(html).toContain(FOLDER)
+    expect(html).not.toContain(OPEN)
   })
 })

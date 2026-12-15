@@ -168,3 +168,32 @@ run "a_wildcard_subnet_is_refused" {
   }
   expect_failures = [var.subnet_ids]
 }
+
+run "a_replica_region_names_a_replica_per_key" {
+  command = plan
+  variables {
+    replica_region = "us-west-2"
+  }
+
+  assert {
+    condition     = toset(keys(output.replica_key_ids)) == toset(["backups", "data", "workspace-secrets"])
+    error_message = "A replica_region gives every key a replica."
+  }
+}
+
+run "no_replica_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(output.replica_key_ids) == 0
+    error_message = "Without a replica_region there is no replica."
+  }
+}
+
+run "a_replica_region_that_is_not_a_region_is_refused" {
+  command = plan
+  variables {
+    replica_region = "US West"
+  }
+  expect_failures = [var.replica_region]
+}

@@ -211,6 +211,43 @@ data "aws_iam_policy_document" "platform_api" {
     actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:ReEncrypt*", "kms:DescribeKey"]
     resources = distinct([for k, b in local.app_access : b.kms_key_id])
   }
+  # OPS-06: `storage.ts check --replication` (after each deploy) reads the
+  # copy's settings back: objects' replication rule, and the replica's
+  # versioning and lifecycle. Settings only, never an object of the replica.
+  dynamic "statement" {
+    for_each = local.replicate ? [1] : []
+    content {
+      sid       = "ReadTheReplicationRule"
+      actions   = ["s3:GetReplicationConfiguration"]
+      resources = [aws_s3_bucket.this["objects"].arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = local.replicate ? [1] : []
+    content {
+      sid       = "ReadTheReplicaSettings"
+      actions   = ["s3:GetBucketVersioning", "s3:GetLifecycleConfiguration"]
+      resources = [aws_s3_bucket.replica[0].arn]
+    }
+  }
+  # OPS-06: PLT-17's deletion hooks repeat every deletion in the replica, every
+  # version; nothing else (no read, no write).
+  dynamic "statement" {
+    for_each = local.replicate ? [1] : []
+    content {
+      sid       = "DeleteInTheReplica"
+      actions   = ["s3:ListBucket", "s3:ListBucketVersions"]
+      resources = [aws_s3_bucket.replica[0].arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = local.replicate ? [1] : []
+    content {
+      sid       = "DeleteReplicaVersions"
+      actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion"]
+      resources = ["${aws_s3_bucket.replica[0].arn}/*"]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "platform_api" {
@@ -218,6 +255,225 @@ resource "aws_iam_role_policy" "platform_api" {
   name   = "objects-and-exports"
   role   = aws_iam_role.platform_api[0].id
   policy = data.aws_iam_policy_document.platform_api[0].json
+}
+
+# OPS-06 step 5: objects replicates to a bucket in replica_region, versioned,
+# with non-current versions kept as long as in the source, encrypted with a key
+# of its own there (a key never leaves its region). Delete markers replicate;
+# a delete of one version does not (S3 documents it), so platform-api repeats
+# every deletion in the replica (the replica output; delete rights only).
+locals {
+  replicate = var.replica_region != null && contains(keys(var.buckets), "objects")
+}
+
+resource "aws_kms_key" "replica" {
+  count                   = local.replicate ? 1 : 0
+  region                  = var.replica_region
+  description             = "nexgile ${var.env}: the objects replica in ${coalesce(var.replica_region, "-")} (OPS-06)"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+  tags                    = merge(local.tags, { Name = local.replica_name })
+
+  lifecycle {
+    precondition {
+      condition     = var.replica_region != data.aws_region.current.region
+      error_message = "replica_region must be another region than the buckets': a copy in the same region does not survive losing it."
+    }
+  }
+}
+
+resource "aws_kms_alias" "replica" {
+  count         = local.replicate ? 1 : 0
+  region        = var.replica_region
+  name          = "alias/${local.replica_name}"
+  target_key_id = aws_kms_key.replica[0].key_id
+}
+
+resource "aws_s3_bucket" "replica" {
+  count         = local.replicate ? 1 : 0
+  region        = var.replica_region
+  bucket        = local.replica_name
+  force_destroy = local.conformance
+  tags          = merge(local.tags, { Name = local.replica_name, "nexgile:bucket" = "objects-replica" })
+}
+
+resource "aws_s3_bucket_public_access_block" "replica" {
+  count                   = local.replicate ? 1 : 0
+  region                  = var.replica_region
+  bucket                  = aws_s3_bucket.replica[0].id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "replica" {
+  count  = local.replicate ? 1 : 0
+  region = var.replica_region
+  bucket = aws_s3_bucket.replica[0].id
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "replica" {
+  count  = local.replicate ? 1 : 0
+  region = var.replica_region
+  bucket = aws_s3_bucket.replica[0].id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.replica[0].arn
+    }
+    bucket_key_enabled = true
+  }
+}
+
+resource "aws_s3_bucket_versioning" "replica" {
+  count  = local.replicate ? 1 : 0
+  region = var.replica_region
+  bucket = aws_s3_bucket.replica[0].id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "replica" {
+  count  = local.replicate ? 1 : 0
+  region = var.replica_region
+  bucket = aws_s3_bucket.replica[0].id
+
+  rule {
+    id     = "abort-incomplete-uploads"
+    status = "Enabled"
+    filter {}
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+
+  rule {
+    id     = "expire-old-versions"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = try(var.buckets["objects"].lifecycle.noncurrent_expire_days, 35)
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.replica]
+}
+
+data "aws_iam_policy_document" "replica_bucket" {
+  count = local.replicate ? 1 : 0
+  statement {
+    sid       = "DenyWithoutTls"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.replica[0].arn, "${aws_s3_bucket.replica[0].arn}/*"]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "replica" {
+  count      = local.replicate ? 1 : 0
+  region     = var.replica_region
+  bucket     = aws_s3_bucket.replica[0].id
+  policy     = data.aws_iam_policy_document.replica_bucket[0].json
+  depends_on = [aws_s3_bucket_public_access_block.replica]
+}
+
+data "aws_iam_policy_document" "replication_trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["s3.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "replication" {
+  count              = local.replicate ? 1 : 0
+  name               = "nexgile-${var.env}-objects-replication"
+  assume_role_policy = data.aws_iam_policy_document.replication_trust.json
+  tags               = local.tags
+}
+
+data "aws_iam_policy_document" "replication" {
+  count = local.replicate ? 1 : 0
+  statement {
+    sid       = "ReadTheSource"
+    actions   = ["s3:GetReplicationConfiguration", "s3:ListBucket"]
+    resources = [aws_s3_bucket.this["objects"].arn]
+  }
+  statement {
+    sid       = "ReadTheSourceVersions"
+    actions   = ["s3:GetObjectVersionForReplication", "s3:GetObjectVersionAcl", "s3:GetObjectVersionTagging"]
+    resources = ["${aws_s3_bucket.this["objects"].arn}/*"]
+  }
+  statement {
+    sid       = "WriteTheReplica"
+    actions   = ["s3:ReplicateObject", "s3:ReplicateDelete", "s3:ReplicateTags"]
+    resources = ["${aws_s3_bucket.replica[0].arn}/*"]
+  }
+  statement {
+    sid       = "DecryptTheSource"
+    actions   = ["kms:Decrypt"]
+    resources = [var.buckets["objects"].kms_key_id]
+  }
+  statement {
+    sid       = "EncryptTheReplica"
+    actions   = ["kms:Encrypt", "kms:GenerateDataKey"]
+    resources = [aws_kms_key.replica[0].arn]
+  }
+}
+
+resource "aws_iam_role_policy" "replication" {
+  count  = local.replicate ? 1 : 0
+  name   = "objects-to-${coalesce(var.replica_region, "-")}"
+  role   = aws_iam_role.replication[0].id
+  policy = data.aws_iam_policy_document.replication[0].json
+}
+
+resource "aws_s3_bucket_replication_configuration" "objects" {
+  count  = local.replicate ? 1 : 0
+  bucket = aws_s3_bucket.this["objects"].id
+  role   = aws_iam_role.replication[0].arn
+
+  rule {
+    id     = "objects-to-backup-region"
+    status = "Enabled"
+    filter {}
+
+    delete_marker_replication {
+      status = "Enabled"
+    }
+
+    source_selection_criteria {
+      sse_kms_encrypted_objects {
+        status = "Enabled"
+      }
+    }
+
+    destination {
+      bucket        = aws_s3_bucket.replica[0].arn
+      storage_class = "STANDARD"
+      encryption_configuration {
+        replica_kms_key_id = aws_kms_key.replica[0].arn
+      }
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.this, aws_s3_bucket_versioning.replica]
 }
 
 locals {
@@ -232,5 +488,6 @@ locals {
     # CloudFront reads the bucket at its regional host, signed by the origin
     # access control (cdn-static-site/aws).
     cdn_origins = { for k, b in aws_s3_bucket.this : k => { host = b.bucket_regional_domain_name, private_link_target_id = "" } if contains(["web-static", "web-frames"], k) }
+    replica     = local.replicate ? { bucket = local.replica_name, endpoint = "https://s3.${var.replica_region}.amazonaws.com", region = var.replica_region } : null
   }
 }

@@ -29,6 +29,8 @@ export interface TestRunner {
   refuse: boolean
   /** The channel of every request that reached the runner, in order (before its handler is looked up). */
   received: string[]
+  /** OPS-04: the `traceparent` each of those requests' connection was upgraded with (undefined: none), in order. */
+  traceparents: Array<string | undefined>
   /** The principal of each accepted handshake (with `verify`). */
   principals: Principal[]
   /** Clients connected now, by the id their handshake_ack gave. */
@@ -60,6 +62,7 @@ export interface TestRunnerOptions {
 export async function startTestRunner(opts: TestRunnerOptions = {}): Promise<TestRunner> {
   const tokens: string[] = []
   const received: string[] = []
+  const traceparents: Array<string | undefined> = []
   const principals: Principal[] = []
   const clients = new Set<string>()
   const handshakes: TestRunner['handshakes'] = []
@@ -83,8 +86,9 @@ export async function startTestRunner(opts: TestRunnerOptions = {}): Promise<Tes
       : undefined
   const server = new WsRpcServer({
     ...(authenticate ? { authenticateToken: authenticate } : {}),
-    authorizeRequest: (_ctx, channel) => {
+    authorizeRequest: (ctx, channel) => {
       received.push(channel)
+      traceparents.push(ctx.traceparent)
     },
     onClientConnected: (info) => {
       clients.add(info.clientId)
@@ -125,6 +129,7 @@ export async function startTestRunner(opts: TestRunnerOptions = {}): Promise<Tes
     url,
     tokens,
     received,
+    traceparents,
     principals,
     handshakes,
     clientIds: () => [...clients],

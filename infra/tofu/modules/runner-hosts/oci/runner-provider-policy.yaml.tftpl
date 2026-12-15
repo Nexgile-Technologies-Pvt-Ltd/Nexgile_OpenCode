@@ -1,0 +1,130 @@
+# OPS-11 M2: what platform-api's service account may write where its RBAC
+# cannot narrow it (platform-access.tf). Its ClusterRole patches persistent
+# volumes and snapshot contents anywhere in the cluster, and its Role creates
+# and updates every NetworkPolicy in ${namespace}. This policy admits only the
+# writes kubernetes-host.ts makes:
+#   - a retained persistent volume's reclaim policy, or a snapshot content's
+#     deletion policy, set to Delete with nothing else changed, on one bound to
+#     a claim or a snapshot in ${namespace} (deleteVolume, deleteSnapshot);
+#   - a workspace's NetworkPolicy, <claim>-egress, exactly as the binding makes
+#     it (egressPolicyManifest): that claim's runners into that claim's egress
+#     gateways on port ${gateway_port}, nothing more;
+#   - never the module's own NetworkPolicies (${runner_policy} and
+#     ${gateway_policy}), and no NetworkPolicy deleted (a workspace's goes with
+#     its claim, through the garbage collector).
+# Every other identity is not this policy's to judge. A refusal is a 403
+# Forbidden (reason), which the binding reports as unauthorized; the default,
+# 422 Invalid, would read as a JSON patch whose test failed (the object
+# changed). Kubernetes 1.30 or later.
+# scripts/__tests__/runner-provider-policy.test.ts runs it on a real API server.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ${policy}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["persistentvolumes"]
+      - apiGroups: ["snapshot.storage.k8s.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["volumesnapshotcontents"]
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["networkpolicies"]
+  matchConditions:
+    - name: written-by-platform-api
+      expression: "request.userInfo.username == '${user}'"
+  variables:
+    # The object as written (null on a delete) and as stored (null on a
+    # create), untyped: the rules below read three kinds of object.
+    - name: after
+      expression: "dyn(object)"
+    - name: before
+      expression: "dyn(oldObject)"
+    - name: retained
+      expression: "request.resource.resource in ['persistentvolumes', 'volumesnapshotcontents']"
+    - name: written
+      expression: "variables.retained && request.operation == 'UPDATE'"
+    # The field the binding sets to Delete, and the reference it checks first.
+    - name: field
+      expression: "request.resource.resource == 'persistentvolumes' ? 'persistentVolumeReclaimPolicy' : 'deletionPolicy'"
+    - name: ref
+      expression: "request.resource.resource == 'persistentvolumes' ? 'claimRef' : 'volumeSnapshotRef'"
+    # Metadata the API server itself sets on every write.
+    - name: serverFields
+      expression: "['resourceVersion', 'managedFields', 'generation']"
+    - name: policy
+      expression: "request.resource.resource == 'networkpolicies' && request.operation != 'DELETE'"
+    - name: labels
+      expression: "variables.policy && has(object.metadata.labels) ? variables.after.metadata.labels : dyn({})"
+    - name: volume
+      expression: "'nexgile.com/volume' in variables.labels ? string(variables.labels['nexgile.com/volume']) : ''"
+    # egressPolicyManifest's spec for that claim.
+    - name: egressSpec
+      expression: >-
+        {
+        'podSelector': dyn({'matchLabels': {'app.kubernetes.io/name': 'nexgile-egress-gateway', 'nexgile.com/volume': variables.volume}}),
+        'policyTypes': dyn(['Ingress']),
+        'ingress': dyn([{
+        'from': dyn([{'podSelector': {'matchLabels': {'app.kubernetes.io/name': 'nexgile-runner', 'nexgile.com/volume': variables.volume}}}]),
+        'ports': dyn([{'protocol': dyn('TCP'), 'port': dyn(${gateway_port})}])
+        }])
+        }
+  validations:
+    - expression: "!variables.retained || request.operation == 'UPDATE'"
+      message: "platform-api never creates or deletes a persistent volume or a snapshot content; it only sets a retained one's reclaim policy to Delete."
+      reason: Forbidden
+    - expression: >-
+        !variables.written ||
+        (has(variables.before.spec) && variables.ref in variables.before.spec &&
+        'namespace' in variables.before.spec[variables.ref] &&
+        variables.before.spec[variables.ref].namespace == '${namespace}')
+      message: "platform-api changes only a persistent volume bound to a claim, or a snapshot content bound to a snapshot, in ${namespace}."
+      reason: Forbidden
+    - expression: >-
+        !variables.written ||
+        (has(variables.after.spec) && variables.field in variables.after.spec &&
+        variables.after.spec[variables.field] == 'Delete')
+      message: "platform-api sets a reclaim policy or a deletion policy to Delete, never to anything else."
+      reason: Forbidden
+    - expression: >-
+        !variables.written ||
+        (variables.before.spec.all(k, k == variables.field || (k in variables.after.spec && variables.after.spec[k] == variables.before.spec[k])) &&
+        variables.after.spec.all(k, k == variables.field || k in variables.before.spec))
+      message: "platform-api changes nothing in a persistent volume's or a snapshot content's spec but its reclaim or deletion policy: never its claim or snapshot reference."
+      reason: Forbidden
+    - expression: >-
+        !variables.written ||
+        (variables.before.all(k, k in ['metadata', 'spec'] || (k in variables.after && variables.after[k] == variables.before[k])) &&
+        variables.after.all(k, k in ['metadata', 'spec'] || k in variables.before) &&
+        variables.before.metadata.all(k, k in variables.serverFields || (k in variables.after.metadata && variables.after.metadata[k] == variables.before.metadata[k])) &&
+        variables.after.metadata.all(k, k in variables.serverFields || k in variables.before.metadata))
+      message: "platform-api changes nothing else in a persistent volume or a snapshot content: no label, annotation, finalizer or owner."
+      reason: Forbidden
+    - expression: "request.resource.resource != 'networkpolicies' || !(request.name in ['${runner_policy}', '${gateway_policy}'])"
+      message: "platform-api never writes or deletes the runner-hosts module's NetworkPolicies (${runner_policy}, ${gateway_policy})."
+      reason: Forbidden
+    - expression: "request.resource.resource != 'networkpolicies' || request.operation != 'DELETE'"
+      message: "platform-api deletes no NetworkPolicy: a workspace's goes with its claim."
+      reason: Forbidden
+    - expression: >-
+        !variables.policy ||
+        (request.namespace == '${namespace}' && variables.volume != '' &&
+        object.metadata.name == variables.volume + '-egress' &&
+        'app.kubernetes.io/part-of' in variables.labels && variables.labels['app.kubernetes.io/part-of'] == 'nexgile-cloud' &&
+        'app.kubernetes.io/managed-by' in variables.labels && variables.labels['app.kubernetes.io/managed-by'] == 'nexgile-platform-api' &&
+        has(object.metadata.ownerReferences) && object.metadata.ownerReferences.size() == 1 &&
+        object.metadata.ownerReferences[0].apiVersion == 'v1' &&
+        object.metadata.ownerReferences[0].kind == 'PersistentVolumeClaim' &&
+        object.metadata.ownerReferences[0].name == variables.volume)
+      message: "A NetworkPolicy platform-api writes is a workspace's: named <claim>-egress in ${namespace}, labelled with that claim and the binding's labels, and owned by that claim alone."
+      reason: Forbidden
+    - expression: "!variables.policy || variables.after.spec == variables.egressSpec"
+      message: "A workspace's NetworkPolicy lets only that claim's runners into that claim's egress gateways, on TCP ${gateway_port}, and nothing else."
+      reason: Forbidden

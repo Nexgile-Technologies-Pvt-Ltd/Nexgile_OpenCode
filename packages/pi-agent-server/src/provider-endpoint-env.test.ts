@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { ModelRegistry, ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { InMemoryCredentialStore, InMemoryModelsStore } from '@earendil-works/pi-ai';
+import { keyProxyChatGptKey } from '../../shared/src/agent/key-broker.ts';
+import { adaptCredentialForPiSdk } from './adapt-credential.ts';
 import { parseCloudflareGatewayUrl } from '../../shared/src/config/cloudflare-gateway.ts';
-import { providerBaseUrlOverride, providerEndpointEnv } from './provider-endpoint-env.ts';
+import { providerBaseUrlOverride, providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
 
 describe('parseCloudflareGatewayUrl', () => {
   it('reads account and gateway ids from a gateway URL, with or without a provider suffix', () => {
@@ -93,5 +95,92 @@ describe('providerBaseUrlOverride (OpenAI EU / US, PRV-05)', () => {
     expect(registry.find('openai', 'gpt-4o')?.baseUrl).toBe('https://eu.api.openai.com/v1');
     registry.unregisterProvider('openai');
     expect(registry.find('openai', 'gpt-4o')?.baseUrl).toBe('https://api.openai.com/v1');
+  });
+});
+
+describe('Gemini on Vertex AI in the cloud (RUN-23)', () => {
+  const originalFetch = globalThis.fetch;
+  const location = 'https://europe-west4-aiplatform.googleapis.com/v1/projects/my-project-1/locations/europe-west4';
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('takes a project location as the base URL, and nothing else', () => {
+    expect(providerEndpointOverrides('google-vertex', location, undefined)).toEqual([
+      { provider: 'google-vertex', config: { baseUrl: location }, description: `Vertex AI location ${location}` },
+    ]);
+    expect(providerEndpointOverrides('google-vertex', 'https://aiplatform.googleapis.com/v1/projects/p/locations/global', undefined)).toHaveLength(1);
+    for (const other of ['https://evil.example/v1/projects/p/locations/l', `${location}/publishers`, 'http://europe-west4-aiplatform.googleapis.com/v1/projects/p/locations/l', location.replace('my-project-1', 'a/b')]) {
+      expect(providerEndpointOverrides('google-vertex', other, undefined), other).toEqual([]);
+    }
+    expect(providerEndpointOverrides('google', location, undefined)).toEqual([]);
+  });
+
+  it('calls the project\'s model under the location with the token as its API key', async () => {
+    const seen: Array<{ url: string; key: string | null; auth: string | null }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      seen.push({ url: String(input instanceof Request ? input.url : input), key: headers.get('x-goog-api-key'), auth: headers.get('authorization') });
+      return new Response('{"error":{"code":400,"message":"stop","status":"INVALID_ARGUMENT"}}', { status: 400, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+
+    const credentials = new InMemoryCredentialStore();
+    await credentials.modify('google-vertex', async () => ({ type: 'api_key', key: 'nxkp_token' }) as never);
+    const runtime = await ModelRuntime.create({ credentials, modelsPath: null, modelsStore: new InMemoryModelsStore() } as never);
+    const registry = new ModelRegistry(runtime);
+    const [override] = providerEndpointOverrides('google-vertex', location, undefined);
+    registry.registerProvider(override!.provider, override!.config);
+    const model = registry.find('google-vertex', 'gemini-2.5-flash');
+    expect(model?.baseUrl).toBe(location);
+    await (runtime as unknown as { streamSimple: Function })
+      .streamSimple(model, { messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] }, { maxRetries: 0 })
+      .result();
+
+    expect(seen[0]?.url).toBe(`${location}/publishers/google/models/gemini-2.5-flash:streamGenerateContent?alt=sse`);
+    expect(seen[0]?.key).toBe('nxkp_token');
+    expect(seen[0]?.auth).toBeNull();
+  });
+});
+
+describe('ChatGPT through the cloud\'s key proxy (RUN-23)', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('only behind the key proxy', () => {
+    expect(providerEndpointOverrides('openai-codex', undefined, undefined)).toEqual([]);
+    expect(providerEndpointOverrides('openai', undefined, undefined, { keyProxied: true })).toEqual([]);
+    expect(providerEndpointOverrides('openai-codex', undefined, undefined, { keyProxied: true }).map(o => o.description)).toEqual(['ChatGPT over HTTP (SSE) through the key proxy']);
+  });
+
+  it('sends every request over HTTP with the stand-in key: the account it names and the token as the bearer', async () => {
+    const seen: Array<{ url: string; auth: string | null; account: string | null; accept: string | null }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      seen.push({ url: String(input instanceof Request ? input.url : input), auth: headers.get('authorization'), account: headers.get('chatgpt-account-id'), accept: headers.get('accept') });
+      return new Response('{"error":{"message":"stop","type":"invalid_request_error"}}', { status: 400, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    const accessToken = ['eyJhbGciOiJSUzI1NiJ9', Buffer.from(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'acct-run23' } })).toString('base64url'), 'sig'].join('.');
+    const token = `nxkp_${'A'.repeat(43)}`;
+    const key = keyProxyChatGptKey(accessToken, token);
+
+    const credentials = new InMemoryCredentialStore();
+    // As the server stores it: ChatGPT is OAuth-only in Pi, so the key goes in as an access token Pi never refreshes
+    await credentials.modify('openai-codex', async () => adaptCredentialForPiSdk('openai-codex', { type: 'api_key', key }) as never);
+    const runtime = await ModelRuntime.create({ credentials, modelsPath: null, modelsStore: new InMemoryModelsStore() } as never);
+    const registry = new ModelRegistry(runtime);
+    const [override] = providerEndpointOverrides('openai-codex', undefined, undefined, { keyProxied: true });
+    registry.registerProvider(override!.provider, override!.config);
+    const model = registry.getAll().find(m => m.provider === 'openai-codex');
+    expect(model).toBeDefined();
+    await (runtime as unknown as { streamSimple: Function })
+      .streamSimple(model, { messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] }, { maxRetries: 0 })
+      .result();
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toEqual({ url: 'https://chatgpt.com/backend-api/codex/responses', auth: `Bearer ${key}`, account: 'acct-run23', accept: 'text/event-stream' });
+    expect(key.endsWith(`.${token}`)).toBe(true);
+    expect(key).not.toContain(accessToken.split('.')[2]);
   });
 });

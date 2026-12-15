@@ -615,7 +615,9 @@ resource "kubernetes_pod_disruption_budget_v1" "this" {
 
 # In: the public listener from the private subnets (the load balancer's
 # addresses, the kubelet's probes and the services there), the internal one
-# from internal_allowed_subnet_ids only. Out is the security group's.
+# from internal_allowed_subnet_ids and the environment's collector (OPS-04's
+# otel-collector, which scrapes /metrics from the node it shares with the pod)
+# only. Out is the security group's.
 resource "kubernetes_network_policy_v1" "this" {
   metadata {
     name      = var.name
@@ -657,6 +659,21 @@ resource "kubernetes_network_policy_v1" "this" {
           protocol = "TCP"
           port     = tostring(var.internal_port)
         }
+      }
+    }
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = { "kubernetes.io/metadata.name" = "nexgile-observability" }
+        }
+        pod_selector {
+          match_labels = { "app.kubernetes.io/name" = "nexgile-otel-collector" }
+        }
+      }
+      ports {
+        protocol = "TCP"
+        port     = tostring(var.internal_port)
       }
     }
   }

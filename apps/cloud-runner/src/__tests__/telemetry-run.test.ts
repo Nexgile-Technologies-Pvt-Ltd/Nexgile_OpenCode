@@ -22,6 +22,7 @@ import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
 import { devEndpointEnv, freePort, parseRunnerLine, runnerDirs as newRunnerDirs, runnerEvents, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
 import { storySteps } from './helpers/story.ts'
+import { LOW_PRIORITY_LINES_PER_SECOND } from '../telemetry/logger.ts'
 
 // Platform mode refuses to start where it cannot make itself non-dumpable (prctl): Linux only (the runner image)
 const platformModeRunnable = (!isRoot() || canDropRoot()) && process.platform === 'linux'
@@ -269,7 +270,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     expect(operator.metricPoints('runner_turns_total').some(p => p.attributes.backend === 'pi' && p.attributes.outcome === 'ok' && p.value >= 2)).toBe(true)
     expect(operator.metricPoints('runner_ready').at(-1)!.value).toBe(1)
     const resource = operator.resources().at(-1)!
-    expect(resource).toEqual({ 'service.name': 'nexgile-runner', 'service.version': expect.any(String), 'nexgile.workspace_id': platform.workspaceId, 'nexgile.runner_id': platform.runnerId, 'deployment.environment': 'test' })
+    expect(resource).toEqual({ 'service.name': 'nexgile-runner', 'service.version': expect.any(String), 'service.instance.id': platform.runnerId, 'nexgile.workspace_id': platform.workspaceId, 'nexgile.runner_id': platform.runnerId, 'deployment.environment': 'test' })
     // Every label value of every metric: never a session, thread, user or workspace id, nor a repository name
     const ids = [sessionId, personSub, platform.workspaceId, platform.runnerId, wsId]
     for (const r of operator.received.filter(x => x.path === '/v1/metrics')) {
@@ -350,7 +351,13 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     await Bun.sleep(300)
     const lines = runner.output().slice(outputBefore).split('\n').map(parseRunnerLine).filter(l => l?.component === 'test')
     expect(lines.filter(l => l!.level === 'error')).toHaveLength(10)
-    expect(lines.length).toBeLessThanOrEqual(1_100)
+    // The limit holds per calendar second (admit() in telemetry/logger.ts), so a flood that runs into the next second
+    // gets that second's allowance too (1,151 lines on a slow CI runner): each second is checked on its own
+    const bySecond = Map.groupBy(lines, l => String(l!.ts).slice(0, 19))
+    for (const [, inSecond] of bySecond) {
+      expect(inSecond.filter(l => l!.level === 'info').length).toBeLessThanOrEqual(LOW_PRIORITY_LINES_PER_SECOND)
+      expect(inSecond.length).toBeLessThanOrEqual(1_100)
+    }
     const infos = lines.filter(l => l!.level === 'info').length
     // Every flood line not written is counted; the runner's own info lines in that second can be dropped too
     const counted = await droppedInfo() - dropsBefore

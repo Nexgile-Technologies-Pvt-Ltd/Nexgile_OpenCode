@@ -1,0 +1,66 @@
+{
+  "scenario": "L7",
+  "env": "local",
+  "scale": 0.05,
+  "durationSeconds": 120,
+  "release": {
+    "sha": "82de96b82a62e667018c8ada3b654acd312ec873",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-10-L7-local.log",
+    "startedAt": "2026-12-10T23:04:11.459Z",
+    "finishedAt": "2026-12-10T23:06:27.294Z",
+    "localLink": "file:///home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-04-11-459Z-L7.log"
+  },
+  "environment": {
+    "web": "http://localhost:5180",
+    "endpoint": "http://localhost:5180/mcp",
+    "project": "LOADM",
+    "mix": "list_work_items, get_work_item, get_work_item, list_work_items, update_work_item_status",
+    "auth": "personal API tokens (specs:read, specs:write), one per client",
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v1478",
+      "docker": "29.9.3",
+      "bun": "1.4.4"
+    },
+    "metricsStore": "local Prometheus (otel profile) through http://127.0.0.1:3300"
+  },
+  "limits": {
+    "rateLimitFactor": 100,
+    "callsPerHourPerGrant": 60000,
+    "writesPerHourPerGrant": 6000,
+    "callsPerHourPerUser": 120000,
+    "requestsPerMinutePerAddress": 60000
+  },
+  "load": {
+    "clients": 5,
+    "requestsPerClientPerSecond": 2
+  },
+  "metrics": {
+    "mcp.clients": 5,
+    "mcp.calls": 1200,
+    "mcp.errors": 0,
+    "mcp.errors.ratio": 0,
+    "mcp.achieved_per_second": 10,
+    "mcp.skipped_starts": 0,
+    "mcp.initialize.p95_ms": 26.14,
+    "mcp.latency.p50_ms": 12.98,
+    "mcp.latency.p95_ms": 23.74,
+    "mcp.latency.p99_ms": 31.3,
+    "mcp.latency.max_ms": 46.03,
+    "mcp.list_work_items.p95_ms": 16.83,
+    "mcp.get_work_item.p95_ms": 22.81,
+    "mcp.update_work_item_status.p95_ms": 29.22,
+    "driver.loop_lag.p95_ms": 0.17,
+    "mcp.tool_duration_server.p95_ms": 22.3303,
+    "mcp.tool_calls_server": 1205.9808,
+    "mcp.tool_failures_server": 0,
+    "api.cpu_cores_max": 0.0798,
+    "api.memory_max_bytes": 245485568
+  },
+  "notes": []
+}

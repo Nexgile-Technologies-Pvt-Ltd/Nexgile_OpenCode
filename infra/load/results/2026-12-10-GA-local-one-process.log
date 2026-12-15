@@ -1,0 +1,18 @@
+2026-12-10T23:06:57.623Z load:run GA (GA) --env local --scale 0.01 for 120 s against http://localhost:5180 at 82de96b82a62
+2026-12-10T23:06:57.627Z server metrics: local Prometheus (otel profile) through http://127.0.0.1:3300
+2026-12-10T23:07:15.888Z GA at 0.01 (each beta scenario at 0.05): 10 requests/s, 100 WebSockets, 5 runners, 2 documents of 50 editors, together for 120 s
+2026-12-10T23:07:16.434Z [L1] L1: 10 requests/s for 120 s from 5 people over 2 organisations (18 routes)
+2026-12-10T23:07:16.774Z [L2] L2: 100 connections to 5 runners from 10 people, 1 RPC/s each, for 120 s
+2026-12-10T23:07:17.128Z [L3] L3: 5 runners, a turn every 30 s each, for 120 s (model scripted-79026059 -> the load fake model)
+2026-12-10T23:07:18.599Z [L6] co-editing: 100 editors on 2 documents (2 of 50) as 50 people, 1 edit/s each for 120 s; all synced in 352 ms
+2026-12-10T23:11:40.153Z note: L1: mix sent: detail: 266, write: 104, list: 830
+2026-12-10T23:11:40.154Z note: L2: connect failed: 5 (e.g. the gateway refused the upgrade: HTTP 429 ; the gateway refused the upgrade: HTTP 429 ; the gateway refused the upgrade: HTTP 429 )
+2026-12-10T23:11:40.154Z result: infra/load/results/local/2026-12-10T23-06-57-623Z-GA.json
+2026-12-10T23:11:40.156Z == /home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-06-57-623Z-GA.json
+2026-12-10T23:11:40.157Z fail                GA api-p95: API latency p95 (GA target): measured 1188 ms, budget <= 300 ms
+2026-12-10T23:11:40.157Z fail                GA api-p99: API latency p99 (GA target): measured 1586 ms, budget <= 1000 ms
+2026-12-10T23:11:40.157Z pass                GA gateway-rtt-p95: round trip through the gateway p95: measured 1.99 ms, budget <= 50 ms
+2026-12-10T23:11:40.157Z pass                GA task-start-p95: task start on a warm runner p95 (GA target): measured 2216 ms, budget <= 3000 ms
+2026-12-10T23:11:40.157Z fail                GA propagation-p95: edit propagation p95 (GA target): measured 1203 ms, budget <= 300 ms
+2026-12-10T23:11:40.157Z GA failed: 3 of 5 thresholds (local, scale 0.01)
+2026-12-10T23:11:40.185Z annotated on OPS-04's dashboards (Grafana annotation 35, tags load, GA, local)

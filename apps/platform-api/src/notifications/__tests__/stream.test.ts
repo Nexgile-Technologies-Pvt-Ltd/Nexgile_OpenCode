@@ -1,0 +1,121 @@
+/**
+ * The notification stream's order rules without a database (PLT-12; the out-of-order loss OPS-08's L9 found): rows
+ * commit out of id order, so a stream skips only ids it sent, and a catch-up reads from a slack before the newest id
+ * it sent, never below where it started.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { Db } from '@nexgile/db'
+import type { Inbox, NotificationItem } from '../inbox.ts'
+import { createCapturingLogger } from '../../observability/logger.ts'
+import { NotificationStreams, STREAM_CATCH_UP_SLACK_MS, uuidV7Floor } from '../stream.ts'
+
+const USER = '01a26186-765b-70ee-b135-6411b70fd348'
+const T0 = 1_781_000_000_000
+
+/** A UUIDv7 of moment `ms` with `n` in its random part. */
+function idAt(ms: number, n: number): string {
+  const hex = ms.toString(16).padStart(12, '0')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7000-8000-${n.toString(16).padStart(12, '0')}`
+}
+
+const item = (id: string): NotificationItem => ({ id, orgId: USER, type: 'workspace.failed', createdAt: new Date(T0), readAt: null, actor: null, resource: null, payload: {} })
+
+function world() {
+  const rows: string[] = []
+  let deliver: (payload: string) => void = () => {}
+  const db = {
+    listen: async (_channel: string, onPayload: (p: string) => void, opts?: { onListen?: () => void }) => {
+      deliver = onPayload
+      opts?.onListen?.()
+      return { unlisten: async () => {} }
+    },
+    // The listener's pings are never heard: after two beats the streams poll
+    notify: async () => {},
+  } as unknown as Db
+  const inbox = {
+    latestId: async () => [...rows].sort().at(-1) ?? null,
+    unreadCount: async () => rows.length,
+    newer: async (_user: string, o: { afterId?: string | null; ids?: readonly string[]; limit: number }) =>
+      [...rows]
+        .sort()
+        .filter((id) => (!o.afterId || id > o.afterId) && (!o.ids || o.ids.includes(id)))
+        .slice(0, o.limit)
+        .map(item),
+  } as unknown as Inbox
+  const hub = new NotificationStreams({ db, inbox, log: createCapturingLogger({ level: 'error' }).logger, max: 10, heartbeatMs: 20, pollMs: 20, commentMs: 60_000 })
+  return { rows, hub, live: (id: string) => deliver(`${USER}:${id}`) }
+}
+
+async function reader(body: ReadableStream<Uint8Array>) {
+  const sent: string[] = []
+  const r = body.getReader()
+  const decoder = new TextDecoder()
+  void (async () => {
+    let buf = ''
+    for (;;) {
+      const { value, done } = await r.read().catch(() => ({ value: undefined, done: true as const }))
+      if (done) return
+      buf += decoder.decode(value, { stream: true })
+      for (const m of buf.matchAll(/^id: (\S+)$/gm)) if (!sent.includes(m[1]!)) sent.push(m[1]!)
+    }
+  })()
+  return { sent, cancel: () => r.cancel().catch(() => {}) }
+}
+
+describe('uuidV7Floor', () => {
+  test('is the smallest id of the moment backMs earlier', () => {
+    expect(uuidV7Floor(idAt(T0, 77), 60_000)).toBe(idAt(T0 - 60_000, 0))
+    expect(uuidV7Floor(idAt(T0, 77), 60_000) < idAt(T0 - 59_999, 0)).toBe(true)
+    expect(uuidV7Floor(idAt(5, 1), 60_000)).toBe(idAt(0, 0))
+  })
+})
+
+describe('the stream with rows committing out of id order', () => {
+  test('live: an older id that commits after a newer one is still sent, and nothing twice', async () => {
+    const w = world()
+    w.rows.push(idAt(T0, 1))
+    const s = await reader(await w.hub.stream(USER, null, new AbortController().signal))
+    const newer = idAt(T0 + 2_000, 1)
+    const older = idAt(T0 + 1_000, 1)
+    w.rows.push(newer)
+    w.live(newer)
+    w.rows.push(older)
+    w.live(older)
+    w.live(newer)
+    await Bun.sleep(30)
+    expect(s.sent).toEqual([newer, older])
+    await s.cancel()
+    await w.hub.close()
+  })
+
+  test('polling: a catch-up finds an older id that committed late, within the slack; never one from before the stream started', async () => {
+    const w = world()
+    const before = idAt(T0, 1)
+    w.rows.push(before)
+    const s = await reader(await w.hub.stream(USER, null, new AbortController().signal))
+    const newer = idAt(T0 + 2_000, 1)
+    w.rows.push(newer)
+    w.live(newer)
+    // The pings are lost: the hub polls; a row taken before `newer` commits now
+    await Bun.sleep(80)
+    expect(w.hub.polling).toBe(true)
+    const late = idAt(T0 + 1_000, 1)
+    const tooOld = idAt(T0 + 2_000 - STREAM_CATCH_UP_SLACK_MS - 1, 1)
+    w.rows.push(late, tooOld)
+    await Bun.sleep(80)
+    expect(s.sent).toEqual([newer, late])
+    await s.cancel()
+    await w.hub.close()
+  })
+
+  test('Last-Event-ID resumes after that id exactly: the rows before it are not sent again', async () => {
+    const w = world()
+    const ids = [idAt(T0, 1), idAt(T0 + 1, 1), idAt(T0 + 2, 1)]
+    w.rows.push(...ids)
+    const s = await reader(await w.hub.stream(USER, ids[0]!, new AbortController().signal))
+    await Bun.sleep(30)
+    expect(s.sent).toEqual([ids[1], ids[2]])
+    await s.cancel()
+    await w.hub.close()
+  })
+})

@@ -1,0 +1,84 @@
+{
+  "scenario": "L9",
+  "env": "local",
+  "scale": 0.05,
+  "durationSeconds": 120,
+  "release": {
+    "sha": "b53d7b86ed3d36d90aec05c3eeb7e8821af25b46",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-10-L9-local.log",
+    "startedAt": "2026-12-10T23:58:13.783Z",
+    "finishedAt": "2026-12-11T00:00:41.873Z",
+    "localLink": "file:///home/user/Nexgile_OpenCode/infra/load/results/local/2026-12-10T23-58-13-783Z-L9.log"
+  },
+  "environment": {
+    "web": "http://localhost:5180",
+    "internal": "http://127.0.0.1:4101",
+    "runners": "acme-dev/load-1, acme-dev/load-2, globex-dev/load-1",
+    "notificationStreams": 2,
+    "uploadProject": "LOADF",
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v1478",
+      "docker": "29.9.3",
+      "bun": "1.4.4"
+    },
+    "metricsStore": "local Prometheus (otel profile) through http://127.0.0.1:3300"
+  },
+  "limits": {
+    "perOrgRunning": 3,
+    "attachmentsPerItem": 20,
+    "uploadsPerPersonHour": 6000,
+    "membersPerOrganisation": 55
+  },
+  "load": {
+    "runners": 3,
+    "eventsPerRunnerPerSecond": 2,
+    "uploadsPerSecond": 1,
+    "uploadBytes": 1000000,
+    "uploads": 120
+  },
+  "metrics": {
+    "events.sent": 720,
+    "events.accepted": 720,
+    "events.rejected": 0,
+    "events.errors": 0,
+    "events.achieved_per_second": 6,
+    "events.skipped_starts": 0,
+    "events.accepted.p50_ms": 9.78,
+    "events.accepted.p95_ms": 46.29,
+    "events.accepted.p99_ms": 65.65,
+    "notifications.expected": 288,
+    "notifications.received": 288,
+    "notifications.missing": 0,
+    "notifications.created.p50_ms": 38.16,
+    "notifications.created.p95_ms": 60.99,
+    "notifications.created.max_ms": 102.16,
+    "notifications.stream_resyncs": 0,
+    "email.mailpit_received": 155,
+    "uploads.count": 120,
+    "uploads.failed": 0,
+    "uploads.achieved_per_second": 1,
+    "uploads.skipped_starts": 0,
+    "uploads.upload.p95_ms": 72.98,
+    "uploads.ready.p50_ms": 624.08,
+    "uploads.ready.p95_ms": 1088.42,
+    "uploads.attachment_ready.p95_ms": 1275.74,
+    "storage_usage.grew_bytes": -420000000,
+    "storage_usage.diff_bytes": 0,
+    "storage_usage.diff_after_delete_bytes": 0,
+    "email.outbox_oldest_ms": 4936,
+    "email.sent_server": 155.6269,
+    "events.stored_server": 716.5385,
+    "events.rejected_server": null,
+    "notifications.created_server": 1050.9231
+  },
+  "notCollected": {
+    "events.rejected_server": "no series in local Prometheus (otel profile) through http://127.0.0.1:3300 for the run window (sum(increase(runner_events_rejected_total{job=\"nexgile-platform-api\"}[135s])))"
+  },
+  "notes": []
+}

@@ -199,6 +199,9 @@ export async function pressOnProvider(page: Page, button: Locator): Promise<numb
 /** Signs in someone who is not seeded, through the provider page's email field (PLT-03 step 12). */
 export async function signInNew(page: Page, email: string, returnTo = '/'): Promise<{ id: string; email: string }> {
   if (STAGING_DIR()) throw new Error('signInNew is not available with E2E_STORAGE_STATE_DIR')
+  // Without the session in the browser, as in signInAs: a page signed in from the run's cache (signInAs) that signs
+  // someone new in would end that cached session (`replaced`), and another worker's test using it gets 401s
+  await page.context().clearCookies()
   await page.goto(`/api/v1/auth/sign-in?returnTo=${encodeURIComponent(returnTo)}`)
   await atProvider(page)
   await page.getByLabel('Someone else:').fill(email)

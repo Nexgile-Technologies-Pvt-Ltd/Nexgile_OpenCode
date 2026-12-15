@@ -5,6 +5,7 @@
  * workflow artefact and in the `ops` bucket, and records it with the GitHub deployment.
  *
  *   bun scripts/deploy/manifest.ts build --sha <git sha> --image platform-api=<ref@sha256:…> --image cloud-runner=<ref@sha256:…>
+ *       --image backup=<ref@sha256:…>
  *       --web-staging <dist> --web-staging-env <file> --web-production <dist> --web-production-env <file>
  *       [--frames-staging <dist-frames> --frames-production <dist-frames>]
  *       [--migrations-dir <dir>] [--sbom platform-api=<file> …] --out <file>
@@ -23,8 +24,12 @@ import { ENVIRONMENTS, type Environment } from './web-env.ts'
 
 export const ROOT = resolve(import.meta.dir, '..', '..')
 export const MIGRATIONS_DIR = join(ROOT, 'packages', 'db', 'migrations')
-/** The images every manifest names (infra/images.json); later issues add theirs there and here. */
-export const IMAGES = ['platform-api', 'cloud-runner'] as const
+/**
+ * The images every manifest names (infra/images.json); later issues add theirs there and here. `backup` (OPS-06) is
+ * the dump job's and the drill check's: the deploy verifies and promotes it with the others, and each environment's
+ * `backups.image` (OpenTofu) is set to its digest, as docs/cloud/backups.md says.
+ */
+export const IMAGES = ['platform-api', 'cloud-runner', 'backup'] as const
 export type ImageName = (typeof IMAGES)[number]
 
 export const SHA = /^[0-9a-f]{40}$/

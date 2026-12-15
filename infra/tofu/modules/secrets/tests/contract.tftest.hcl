@@ -93,3 +93,11 @@ run "a_conformance_env_longer_than_production_is_refused" {
   }
   expect_failures = [var.env]
 }
+
+run "a_replica_names_a_region_and_its_key" {
+  command = plan
+  variables {
+    replica = { region = "us-west-2", kms_key_id = "" }
+  }
+  expect_failures = [var.replica]
+}

@@ -590,8 +590,9 @@ What the frames origin can and cannot reach is in [docs/cloud/security.md](../..
   (`__nexgileWebFrameReports`);
 - fails a `production` or `staging` build (`NEXGILE_ENV`) that sets `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS`, so the AI
   connection form never accepts a local model address outside development (WEB-06);
-- writes `dist/bundle-report.json`: the shell's initial JS and CSS (raw and gzip), the shared app's chunk group, and the locale
-  chunks on their own line.
+- writes `dist/bundle-report.json`: the shell's initial JS and CSS (raw and gzip), the shared app's chunk group, the locale
+  chunk the shell loads at start on its own line, and the shared app's locale chunk (WEB-12, `build/locale-split.ts`: the
+  shell's start holds only the strings its code names; the workspace page loads the rest before it mounts the app).
 
 ## Security headers and policy
 

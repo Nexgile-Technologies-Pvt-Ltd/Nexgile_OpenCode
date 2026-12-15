@@ -65,6 +65,13 @@ export function taskName(service: string, now: Date, random: () => number = Math
 /** The fields a task's container never has: each could run something besides the command, or take traffic. */
 const DROPPED_CONTAINER_FIELDS = ['livenessProbe', 'readinessProbe', 'startupProbe', 'lifecycle', 'ports', 'restartPolicy', 'restartPolicyRules']
 
+/** The service pod's labels, strings only (a malformed template contributes nothing). */
+function podTemplateLabels(deployment: Deployment): Record<string, string> {
+  const labels = (deployment.spec.template.metadata as { labels?: unknown } | undefined)?.labels
+  if (!labels || typeof labels !== 'object' || Array.isArray(labels)) return {}
+  return Object.fromEntries(Object.entries(labels as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'))
+}
+
 /**
  * The Job for a task: the Deployment's pod (its image, identity, environment, secrets, hosts and limits) with only the
  * command changed, labelled as the service's task (never as the service, so the service never routes to it).
@@ -82,6 +89,9 @@ export function buildTaskJob(deployment: Deployment, opts: { service: string; na
   // The service's spread constraints select the service's pods; a task is one pod of its own.
   const { topologySpreadConstraints: _spread, ...podSpec } = pod
   const labels = { 'app.kubernetes.io/name': `nexgile-${opts.service}-task`, 'app.kubernetes.io/part-of': 'nexgile-cloud' }
+  // The pod keeps the service pod's other labels: on Azure, `azure.workload.identity/use` is what gives a pod the
+  // service's identity. Its name is always the task's, so no Service or NetworkPolicy of the service selects it.
+  const podLabels = { ...podTemplateLabels(deployment), ...labels }
   return {
     apiVersion: 'batch/v1',
     kind: 'Job',
@@ -90,7 +100,7 @@ export function buildTaskJob(deployment: Deployment, opts: { service: string; na
       backoffLimit: 0,
       activeDeadlineSeconds: opts.timeoutSeconds,
       ttlSecondsAfterFinished: TTL_SECONDS,
-      template: { metadata: { labels }, spec: { ...podSpec, restartPolicy: 'Never', containers: [container] } },
+      template: { metadata: { labels: podLabels }, spec: { ...podSpec, restartPolicy: 'Never', containers: [container] } },
     },
   }
 }

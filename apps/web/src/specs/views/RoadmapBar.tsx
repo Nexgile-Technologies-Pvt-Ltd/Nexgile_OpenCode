@@ -26,6 +26,12 @@ export interface RoadmapBarProps {
   onPointerDown(item: WorkItemListItem, part: BarPart, event: PointerEvent<HTMLElement>): void
   onKeyMove(item: WorkItemListItem, days: number): void
   onOpen(item: WorkItemListItem): void
+  /**
+   * The item whose bar had the focus when the keys moved it (the chart sets it). A move can carry the bar into another
+   * tile, which draws a new element for it and drops the focused one; the new one takes the focus back, so the next
+   * Alt+arrow still reaches it.
+   */
+  refocus?: { current: string | null }
 }
 
 // a bar is one element and its words, made by a plain function (no component of its own): hundreds are drawn and
@@ -40,13 +46,29 @@ export function roadmapBar(props: RoadmapBarProps): ReactElement {
     <button
       key={item.id}
       type="button"
-      className={`absolute h-[24px] overflow-hidden text-ellipsis whitespace-nowrap rounded-sm border px-2 text-left text-caption leading-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${
+      className={`pointer-events-auto absolute h-[24px] overflow-hidden text-ellipsis whitespace-nowrap rounded-sm border px-2 text-left text-caption leading-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${
         item.status === 'done' || item.status === 'canceled' ? 'border-border bg-foreground/10 text-foreground' : 'border-accent-solid bg-accent-solid text-on-accent'
       } ${props.moving ? 'opacity-80 shadow-elev-2' : ''} ${editable ? 'cursor-grab touch-none' : ''}`}
       style={{ left: props.x, top: props.y, width: Math.max(props.width, 6) }}
       aria-label={props.label}
       aria-keyshortcuts={editable ? 'Alt+ArrowLeft Alt+ArrowRight Shift+Alt+ArrowLeft Shift+Alt+ArrowRight' : undefined}
       aria-busy={props.saving || undefined}
+      ref={
+        props.refocus
+          ? (el: HTMLButtonElement | null) => {
+              // only while the focus is nowhere (its old element was just dropped): never taken from another control
+              if (el && props.refocus?.current === item.id && (document.activeElement === null || document.activeElement === document.body)) el.focus({ preventScroll: true })
+            }
+          : undefined
+      }
+      onBlur={
+        props.refocus
+          ? (e) => {
+              // the focus went to something else: the bar no longer takes it back
+              if (e.relatedTarget && props.refocus?.current === item.id) props.refocus.current = null
+            }
+          : undefined
+      }
       onPointerDown={editable ? (e) => props.onPointerDown(item, partOf(e), e) : undefined}
       onPointerMove={
         editable

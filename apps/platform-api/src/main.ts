@@ -27,6 +27,7 @@ import {
   createDbObserver,
   MigrationsMissingError,
   registerDatabaseReadiness,
+  startDbServerSampler,
 } from './database.ts'
 import { createHandlers } from './handlers.ts'
 import { createInternalApp, createPublicApp } from './http/app.ts'
@@ -178,7 +179,7 @@ function bootstrapLogger(env: Record<string, string | undefined>): Logger {
   })
 }
 
-/** The runner provider's volume snapshots (OPS-11): the Docker daemon's for `docker`; none for the fake provider. */
+/** The runner provider's volume snapshots (OPS-11): the Docker daemon's for `docker`; for `kubernetes` the provider itself (`providerSnapshots`); none for the fake provider. */
 export function volumeSnapshotsFor(config: PlatformConfig): VolumeSnapshots | null {
   return config.runners.provider === 'docker' ? new DockerVolumeSnapshots({ helperImage: config.runners.image }) : null
 }
@@ -384,6 +385,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       })
     }
     startActiveSessionSampler({ store: sessionAuth.store, metrics, lifecycle: deps.lifecycle, logger })
+    // OPS-04: connections, size, restarts and failovers of the database server (alerts/database.yaml)
+    startDbServerSampler({ db, metrics: metrics.dbServer, storageLimitBytes: config.database.storageLimitBytes, lifecycle: deps.lifecycle, logger })
     // PLT-18's kill switch: single sign-on keeps working, but no organisation's enforcement applies.
     if (config.sso.enforcementOff) {
       logger.warn('Single sign-on enforcement is off for every organisation: PLATFORM_SSO_ENFORCEMENT_OFF=1 (members may sign in through the default provider)', {
@@ -507,7 +510,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }
     // OPS-06: workspace volume snapshots every 15 minutes, with their copies to the backup region
     if (config.backups.volumeSnapshots) {
-      const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config)
+      // The hosted provider (RUNNER_PROVIDER=kubernetes) takes its own snapshots (VolumeSnapshots of the runners' cluster).
+      const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config) ?? providerSnapshots(deps.runners.provider)
       if (snapshots) registerBackupJobs(registry, { snapshots, backupRegion: config.backups.region, metrics: createBackupMetrics(metrics.registry) })
       else logger.warn('BACKUP_VOLUME_SNAPSHOTS is on, but the runner provider has no volume snapshots: no snapshots are taken', { event: 'backup.snapshot.unavailable', runner_provider: config.runners.provider })
     }
@@ -693,6 +697,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       servers.forceClose()
       if (ownDb) await Promise.race([db.close().catch(() => {}), Bun.sleep(3000)])
       await Promise.race([deps.tracer.shutdown().catch(() => {}), Bun.sleep(2000)])
+      await deps.errorReporter.flush(2000)
       logger.info('Shut down', { event: 'shutdown_done', duration_ms: Date.now() - started })
       return 0
     })()

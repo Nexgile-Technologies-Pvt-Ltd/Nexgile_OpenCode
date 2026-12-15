@@ -16,6 +16,7 @@ import { resolve } from 'node:path'
 import { localeChunk } from '@nexgile/shared/i18n/vite'
 import { editionViteDefine } from '../../scripts/build/edition'
 import { webBuildGuards } from './build/guards'
+import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { webSecurity } from './build/csp-plugin'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
@@ -24,7 +25,8 @@ import { webLegalDocuments } from './build/legal-documents'
 import { webSecurityTxtPlugin } from './build/security-txt'
 
 const ROOT = resolve(__dirname, '../..')
-// FND-08: en.json is its own `locale-en-<hash>.js` chunk, so a code change does not invalidate it
+// FND-08: en.json is its own `locale-en-<hash>.js` chunk, so a code change does not invalidate it. WEB-12: the build
+// splits it, the shell's keys in `locale-en` and the shared app's in `locale-en-app` (build/locale-split.ts)
 const locale = localeChunk()
 // OPS-14: LICENSE.txt, NOTICE.txt, TRADEMARK.txt and THIRD_PARTY_LICENSES.txt (the bundle's packages, workers included)
 // in dist/, and the same addresses on the development server
@@ -32,6 +34,8 @@ const notices = webThirdPartyLicenses()
 
 export default defineConfig(({ command }): UserConfig => ({
   plugins: [
+    // First: it takes en.json from Vite's JSON plugin
+    webLocaleSplit(),
     react({
       babel: {
         plugins: [
@@ -72,7 +76,7 @@ export default defineConfig(({ command }): UserConfig => ({
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {
-      output: { manualChunks: id => locale(id) },
+      output: { manualChunks: id => localeSplitChunk(id) ?? locale(id) },
       onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return
         warn(warning)

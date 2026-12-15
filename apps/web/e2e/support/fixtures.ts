@@ -38,6 +38,7 @@ import { startFakeLlmServer, type FakeResponder, type RecordedRequest } from '..
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
+import { enterTest, leaveTest } from './alone.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
@@ -164,6 +165,8 @@ export interface RealModel {
 }
 
 interface Fixtures {
+  /** This test's share of the machine: it waits while another worker times something alone (support/alone.ts). */
+  machineShare: void
   consoleGuard: ConsoleGuard
   requestGuard: RequestGuard
   cspGuard: CspGuard
@@ -395,6 +398,13 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
 }
 
 export const test = base.extend<Fixtures>({
+  machineShare: [async ({}, use, testInfo) => {
+    const waited = await enterTest()
+    if (waited > 0) testInfo.setTimeout(testInfo.timeout + waited)
+    await use()
+    leaveTest()
+  }, { auto: true }],
+
   consoleGuard: [async ({ page }, use) => {
     const guard = new ConsoleGuard().attach(page)
     await use(guard)
@@ -419,7 +429,10 @@ export const test = base.extend<Fixtures>({
   orgOwner: ['owner@acme.test', { option: true }],
 
   org: async ({ page, orgOwner }, use, testInfo) => {
-    const owner = await signInAs(page, orgOwner)
+    // Sign in to /account, a page with no organisation in it: the run shares one cached session per person, so "/"
+    // would open the organisation that session last used, which may be another worker's test organisation; its
+    // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test
+    const owner = await signInAs(page, orgOwner, '/account')
     const hex = randomBytes(4).toString('hex')
     const name = `E2E ${testInfo.workerIndex} ${hex}`
     const slug = `e2e-${testInfo.workerIndex}-${hex}`

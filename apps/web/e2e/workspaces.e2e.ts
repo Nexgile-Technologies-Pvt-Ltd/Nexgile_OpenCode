@@ -10,8 +10,10 @@
  */
 import type { Page } from '@playwright/test'
 import type { PlatformClient, Workspace } from '@nexgile/platform-client'
+import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type InstalledApp, type TestOrg } from './support/fixtures.ts'
+import { loadUntilShown } from './support/load.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -40,6 +42,9 @@ async function deleteWorkspaces(org: TestOrg): Promise<void> {
   })
 }
 
+/** The size test's marks, on the page's `window` (`performance.now()`). */
+interface SizeMarks { secondPageAt?: number; shownAt?: number }
+
 const row = (page: Page, id: string) => page.locator(`tr[data-workspace-id="${id}"]`)
 const stateOf = (page: Page, id: string) => row(page, id).locator('[data-state]').first()
 
@@ -54,10 +59,11 @@ test.describe('with a workspace', () => {
     await deleteWorkspaces(org)
   })
 
-  test('the row follows Stop, Start and Delete without a reload, and the deleted workspace answers 404', async ({ page, org }) => {
+  test('the row follows Stop, Start and Delete without a reload, and the deleted workspace answers 404', async ({ page, org, consoleGuard }) => {
     test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
     const ws = await createWorkspace(org, installed)
-    await page.goto(`/o/${org.slug}/agents`)
+    // The new workspace's runner networks come up while the page loads: a load they cut short loads again
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), row(page, ws.id), { guard: consoleGuard })
     const yours = page.locator('[data-group="yours"]')
     await expect(yours.getByRole('heading', { name: en('cloud.agents.group.yours') })).toBeVisible()
     await expect(row(page, ws.id)).toContainText(`${installed.account}/hello-world`)
@@ -94,8 +100,8 @@ test.describe('with a workspace', () => {
     // The browser logs the Stop's 404, which is what this test is about
     consoleGuard.allow(/status of 404/)
     const ws = await createWorkspace(org, installed)
-    await page.goto(`/o/${org.slug}/agents`)
-    await expect(row(page, ws.id)).toBeVisible()
+    // As above: in Cloud CI on 6c8a5603e a runner network cut 28 of the page's modules and the app never started
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), row(page, ws.id), { guard: consoleGuard })
     const refused = await asOwner(org, client => client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: 'Hello-world' } }).catch((e: unknown) => e))
     expect(refused).toMatchObject({ status: 400, code: 'confirm_mismatch' })
     await expect(row(page, ws.id)).toBeVisible()
@@ -120,7 +126,7 @@ test.describe('with a workspace', () => {
     // The browser logs each refused start (the 503 this test answers) as a failed resource
     consoleGuard.allow(/status of 503/)
     const ws = await createWorkspace(org, installed)
-    await page.goto(`/o/${org.slug}/agents`)
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), row(page, ws.id), { guard: consoleGuard })
     await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.running'), { timeout: 60_000 })
     await row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.stop') }).click()
     await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.stopped'), { timeout: 60_000 })
@@ -152,11 +158,10 @@ test.describe('with a workspace', () => {
     await expect(page.getByRole('alert').filter({ hasText: en('cloud.capacity.full') })).toHaveCount(0)
   })
 
-  test('a deleted workspace disappears at the next poll', async ({ page, org }) => {
+  test('a deleted workspace disappears at the next poll', async ({ page, org, consoleGuard }) => {
     const ws = await createWorkspace(org, installed)
     await page.clock.install()
-    await page.goto(`/o/${org.slug}/agents`)
-    await expect(row(page, ws.id)).toBeVisible()
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), row(page, ws.id), { guard: consoleGuard })
     await asOwner(org, client => client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: 'hello-world' } }))
     await page.clock.runFor(31_000)
     await expect(row(page, ws.id)).toHaveCount(0)
@@ -203,21 +208,20 @@ test.describe('with a workspace', () => {
     await expectNoSeriousViolations(page)
   })
 
-  test('names with HTML are text on the home, and no dialog opens', async ({ page, org }) => {
+  test('names with HTML are text on the home, and no dialog opens', async ({ page, org, consoleGuard }) => {
     const name = '<img src=x onerror=alert(1)>'
     const ws = await createWorkspace(org, installed, name)
     page.on('dialog', dialog => { throw new Error(`a dialog opened: ${dialog.message()}`) })
-    await page.goto(`/o/${org.slug}/agents`)
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), row(page, ws.id), { guard: consoleGuard })
     await expect(row(page, ws.id).getByRole('rowheader')).toContainText(name)
     await expect(page.locator('img[src="x"]')).toHaveCount(0)
   })
 
   for (const width of [1280, 390]) {
-    test(`axe on the home with rows at ${width} px`, async ({ page, org }) => {
+    test(`axe on the home with rows at ${width} px`, async ({ page, org, consoleGuard }) => {
       await page.setViewportSize({ width, height: 900 })
       const ws = await createWorkspace(org, installed)
-      await page.goto(`/o/${org.slug}/agents`)
-      await expect(row(page, ws.id)).toBeVisible()
+      await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), row(page, ws.id), { guard: consoleGuard })
       await expectNoSeriousViolations(page)
       await page.screenshot({ path: test.info().outputPath(`agents-home-rows-${width}.png`), fullPage: true })
     })
@@ -236,8 +240,7 @@ test.describe('polling', () => {
       if (failing) return route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'test', requestId: 'req_e2e' } } })
       return route.fallback()
     })
-    await page.goto(`/o/${org.slug}/agents`)
-    await expect(page.getByText(en('cloud.agents.empty.title'))).toBeVisible()
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), page.getByText(en('cloud.agents.empty.title')), { guard: consoleGuard })
     failing = true
     const before = reads.length
     // 30 s, then 2 s and 2 s (the client itself retries a GET twice inside each read)
@@ -255,15 +258,14 @@ test.describe('polling', () => {
     await page.screenshot({ path: test.info().outputPath('agents-home-polling.png') })
   })
 
-  test('a hidden tab sends no list request', async ({ page, org }) => {
+  test('a hidden tab sends no list request', async ({ page, org, consoleGuard }) => {
     await page.clock.install()
     let reads = 0
     await page.route(`**/api/v1/orgs/${org.id}/workspaces?**`, async (route) => {
       reads += 1
       return route.fallback()
     })
-    await page.goto(`/o/${org.slug}/agents`)
-    await expect(page.getByText(en('cloud.agents.empty.title'))).toBeVisible()
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), page.getByText(en('cloud.agents.empty.title')), { guard: consoleGuard })
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
       document.dispatchEvent(new Event('visibilitychange'))
@@ -275,7 +277,7 @@ test.describe('polling', () => {
 })
 
 test.describe('size', () => {
-  test('200 workspaces in two pages render in under 500 ms after the data arrives', async ({ page, org }) => {
+  test('200 workspaces in two pages render in under 500 ms after the data arrives', async ({ page, org, consoleGuard }) => {
     const base = { kind: 'interactive', stateReason: null, stateChangedAt: '2026-11-30T00:00:00.000Z', resourceClass: 'small', idleStopMinutes: 30, timeZone: 'UTC', owner: { userId: org.owner.userId, displayName: 'Owner', left: false }, createdAt: '2026-11-30T00:00:00.000Z', myAccess: 'owner' }
     const items = Array.from({ length: 200 }, (_, i) => ({
       ...base,
@@ -286,22 +288,40 @@ test.describe('size', () => {
       repositories: [{ id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, fullName: `acct/repo-${i}`, removed: false }],
       lastActiveAt: new Date(Date.parse('2026-11-30T00:00:00.000Z') - i * 60_000).toISOString(),
     }))
-    let answeredAt = 0
     await page.route(`**/api/v1/orgs/${org.id}/workspaces?**`, async (route) => {
       const cursor = new URL(route.request().url()).searchParams.get('cursor')
-      if (cursor) answeredAt = Date.now()
       return route.fulfill({ json: cursor ? { items: items.slice(100), nextCursor: null } : { items: items.slice(0, 100), nextCursor: 'page-2' } })
     })
-    await page.goto(`/o/${org.slug}/agents`)
-    // Checked in the page on every frame: `toHaveCount` polls at 100, 250, 500 and 1000 ms gaps, so its time added
-    // up to half a second of waiting to the render and failed on CI at 600 and 717 ms. Both clocks are the machine's.
-    const shown = await page.waitForFunction(
-      () => document.querySelectorAll('[data-group="yours"] tbody tr').length === 200 && Date.now(),
-      undefined,
-      { polling: 'raf', timeout: 30_000 },
-    )
-    const ms = (await shown.jsonValue() as number) - answeredAt
-    console.log(`[web-04] 200 workspaces shown ${ms} ms after the second page`)
+    // Both marks are the page's own clock: when the second page's response reached the page's `fetch`, and the first
+    // frame with the 200 rows. Taken in the test process, the time also held the route's hand-over of the response and
+    // the test's polling; WebKit's took 583 to 778 ms on CI runners where Chromium's took 120 to 156.
+    await page.addInitScript(() => {
+      if (window !== window.top) return
+      const marks = window as unknown as SizeMarks
+      const send = window.fetch
+      window.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await send.call(window, input, init)
+        const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href)
+        if (/\/workspaces$/.test(url.pathname) && url.searchParams.has('cursor')) marks.secondPageAt ??= performance.now()
+        return response
+      }, send)
+      const frame = () => {
+        if (marks.secondPageAt !== undefined && document.querySelectorAll('[data-group="yours"] tbody tr').length === 200) marks.shownAt = performance.now()
+        else requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    })
+    // With the machine to itself (support/alone.ts): in CI the other worker's test and the stack share its cores
+    const timed = await alone(async () => {
+      await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), page.locator('[data-group="yours"]'), { guard: consoleGuard })
+      await page.waitForFunction(() => (window as unknown as SizeMarks).shownAt !== undefined, undefined, { timeout: 30_000 })
+      return page.evaluate(() => {
+        const marks = window as unknown as SizeMarks
+        return marks.shownAt! - marks.secondPageAt!
+      })
+    })
+    const ms = Math.round(timed.value)
+    console.log(`[web-04] 200 workspaces shown ${ms} ms after the second page (waited ${timed.waitedMs} ms for the machine, busy ${timed.busy === null ? '?' : `${Math.round(timed.busy * 100)} %`})`)
     expect(ms).toBeLessThan(500)
   })
 })

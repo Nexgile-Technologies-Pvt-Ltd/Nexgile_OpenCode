@@ -9,8 +9,8 @@
  * - `NEXGILE_RUNNER_OTLP_INTERVAL_MS`: export interval, 1,000 to 300,000 (default 15,000).
  * - `NEXGILE_RUNNER_OTLP_PROTOCOL`: `http/protobuf` (default) or `http/json`.
  *
- * Resource: `service.name=nexgile-runner`, `service.version`, `nexgile.workspace_id`, `nexgile.runner_id`,
- * `deployment.environment` (`NEXGILE_ENV`). Exports go through the repository's `OtlpExporter` (ADR 0010; gauges and
+ * Resource: `service.name=nexgile-runner`, `service.instance.id` (one per process, OPS-04), `service.version`,
+ * `nexgile.workspace_id`, `nexgile.runner_id`, `deployment.environment` (`NEXGILE_ENV`). Exports go through the repository's `OtlpExporter` (ADR 0010; gauges and
  * histograms were added to its model for this): at most 2,000 spans wait, a send is tried 3 times and then dropped and
  * counted in `runner_telemetry_dropped_total{signal}`, and a dead collector never slows a request.
  *
@@ -122,6 +122,9 @@ export interface OperatorResource {
 export function operatorResource(r: OperatorResource): OtlpAttributes {
   return {
     'service.name': 'nexgile-runner',
+    // OPS-04: each process pushes its own cumulative series, so the backend needs one `instance` per process (the runner
+    // and its egress gateway are two); without it every runner's counters land on one series and overwrite each other.
+    'service.instance.id': r.component ? `${r.runnerId}:${r.component}` : r.runnerId,
     'service.version': r.version,
     'nexgile.workspace_id': r.workspaceId,
     'nexgile.runner_id': r.runnerId,

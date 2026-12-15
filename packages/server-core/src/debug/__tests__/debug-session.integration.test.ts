@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DebugOutput, DebugSessionState } from '@nexgile/shared/protocol'
@@ -122,6 +122,23 @@ describe.skipIf(!hasNode())('Node debug session', () => {
     expect(ended.exitCode).toBe(0)
     await rec.waitFor(() => rec.text().includes('sum is 5'), 'the program output')
     expect(rec.text()).not.toContain('Debugger listening')
+  }, 60_000)
+
+  it('names a stopped file as the app opened it, not by its real path (DSK-12: /var is /private/var on macOS)', async () => {
+    const real = join(dir, 'real-folder')
+    mkdirSync(real)
+    writeFileSync(join(real, 'linked.js'), ['const n = 1', 'console.log(n + 1)', ''].join('\n'))
+    // A folder reached through a link ('junction' on Windows, which needs no administrator; ignored elsewhere)
+    const linked = join(dir, 'linked-folder')
+    symlinkSync(real, linked, 'junction')
+    const program = join(linked, 'linked.js')
+    const rec = new Recorder()
+    await rec.manager.start('linked', { config: { name: 'linked.js', type: 'node', program }, breakpoints: { [program]: [{ line: 2 }] } })
+    const stop = await rec.waitFor(() => rec.stoppedAfter(0), 'the breakpoint')
+    // Node stops in the real file; the frame names it as the app does, so the app shows the tab it has open
+    expect(stop.frames[0]).toMatchObject({ path: program, line: 2 })
+    await rec.manager.command('linked', 'continue')
+    await rec.waitFor(() => rec.states.find(s => s.status === 'terminated'), 'the end')
   }, 60_000)
 
   it('pauses a running program, adds breakpoints while running, and stops it', async () => {

@@ -9,6 +9,9 @@
  *   `production`, the runner stops at start with exit code 78 and {@link DEV_ENDPOINT_HOSTS_ONLY}.
  * - `NEXGILE_TEST_ENABLED_SIGNINS`: a comma list of `claude`, `chatgpt` and `copilot` that a test build turns on
  *   whatever `CLOUD_SIGNIN_POLICY` says (`signin-policy.ts`); only with `NEXGILE_ENV=test`.
+ * - `NEXGILE_TEST_PROVIDER_STANDINS` (RUN-23): a comma list of `<provider host>=127.0.0.1:<port>` entries; the key
+ *   proxy and the runner's token requests reach that host at the local stand-in instead (`key-proxy/stand-ins.ts`).
+ *   Only with `NEXGILE_ENV=test`.
  */
 import { parseAllowHosts } from '@nexgile/shared/config/cloud-endpoint-url'
 import type { CloudSignInKind } from '@nexgile/shared/config/provider-availability'
@@ -22,6 +25,10 @@ export const DEV_ENDPOINT_HOSTS_FORMAT = 'NEXGILE_DEV_ENDPOINT_HOSTS must be a c
 export const TEST_SIGNINS_ENV = 'NEXGILE_TEST_ENABLED_SIGNINS'
 export const TEST_SIGNINS_ONLY = 'NEXGILE_TEST_ENABLED_SIGNINS is allowed only when NEXGILE_ENV is test'
 export const TEST_SIGNINS_FORMAT = 'NEXGILE_TEST_ENABLED_SIGNINS must be a comma list of claude, chatgpt and copilot'
+
+export const TEST_STANDINS_ENV = 'NEXGILE_TEST_PROVIDER_STANDINS'
+export const TEST_STANDINS_ONLY = 'NEXGILE_TEST_PROVIDER_STANDINS is allowed only when NEXGILE_ENV is test'
+export const TEST_STANDINS_FORMAT = 'NEXGILE_TEST_PROVIDER_STANDINS must be a comma list of host=127.0.0.1:port entries'
 
 const KINDS: readonly CloudSignInKind[] = ['claude', 'chatgpt', 'copilot']
 
@@ -64,4 +71,25 @@ export function readTestSignIns(raw: string | undefined, environment: string | u
   } catch {
     return { kinds: [], problem: TEST_SIGNINS_FORMAT }
   }
+}
+
+const STAND_IN_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?$/
+const STAND_IN_TARGET = /^127\.0\.0\.1:\d{1,5}$/
+
+/**
+ * `NEXGILE_TEST_PROVIDER_STANDINS` for `environment`: provider host → stand-in origin (`http://127.0.0.1:<port>`), or
+ * the problem line config.ts prints. Only loopback stand-ins, only in `test`.
+ */
+export function readTestStandIns(raw: string | undefined, environment: string | undefined): { standIns: Map<string, string>; problem?: string } {
+  if (raw === undefined || raw.trim() === '') return { standIns: new Map() }
+  if (environment !== 'test') return { standIns: new Map(), problem: TEST_STANDINS_ONLY }
+  const standIns = new Map<string, string>()
+  for (const entry of listOf(raw)) {
+    const at = entry.indexOf('=')
+    const host = entry.slice(0, at).trim()
+    const target = entry.slice(at + 1).trim()
+    if (at <= 0 || !STAND_IN_HOST.test(host) || !STAND_IN_TARGET.test(target)) return { standIns: new Map(), problem: TEST_STANDINS_FORMAT }
+    standIns.set(host, `http://${target}`)
+  }
+  return { standIns }
 }

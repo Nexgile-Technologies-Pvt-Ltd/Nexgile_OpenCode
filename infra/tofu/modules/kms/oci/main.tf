@@ -46,6 +46,22 @@ resource "oci_kms_key" "this" {
 
 locals {
   outputs = {
-    key_ids = { for p in var.purposes : p => oci_kms_key.this[p].id }
+    key_ids         = { for p in var.purposes : p => oci_kms_key.this[p].id }
+    replica_key_ids = {}
+  }
+}
+
+# OPS-06's copies of the keys in a replica_region come with this cloud's
+# conformance account (#580 D); until then a replica_region is refused rather
+# than ignored.
+resource "terraform_data" "replica_region" {
+  count = var.replica_region == null ? 0 : 1
+  input = var.replica_region
+
+  lifecycle {
+    precondition {
+      condition     = var.replica_region == null
+      error_message = "replica_region is not supported on Oracle Cloud yet: copies of the keys in another region come with its conformance account (OPS-06, #580 D)."
+    }
   }
 }

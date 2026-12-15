@@ -1,0 +1,134 @@
+# promtool unit tests of ../slo-tasks.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present. Series are per minute.
+rule_files:
+  - ../slo-tasks.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Healthy: task starts within a second on a running runner and 20 s after a wake, no task waits, no turn lost (the
+  # runners have not exported runner_turns_lost_total at all: the ratio is 0, not empty). Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="running",le="1"}'
+        values: '0+100x150'
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="running",le="+Inf"}'
+        values: '0+100x150'
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="stopped",le="30"}'
+        values: '0+10x150'
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="stopped",le="+Inf"}'
+        values: '0+10x150'
+      - series: 'gateway_task_start_pending_oldest_seconds{job="nexgile-platform-api",instance="api-1"}'
+        values: '0x150'
+      - series: 'runner_turns_started_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0+100x150'
+    alert_rule_test:
+      - { eval_time: 140m, alertname: TaskStartRunningP95, exp_alerts: [] }
+      - { eval_time: 140m, alertname: TaskStartStoppedP95, exp_alerts: [] }
+      - { eval_time: 140m, alertname: TaskQueueAge, exp_alerts: [] }
+      - { eval_time: 140m, alertname: TaskDurabilityBudgetBurnFast, exp_alerts: [] }
+      - { eval_time: 140m, alertname: TaskDurabilityBudgetBurnSlow, exp_alerts: [] }
+      - { eval_time: 140m, alertname: TaskDurabilityBudgetBurnTicket, exp_alerts: [] }
+    promql_expr_test:
+      - expr: nexgile:task_lost:ratio_rate1h
+        eval_time: 140m
+        exp_samples:
+          - labels: 'nexgile:task_lost:ratio_rate1h{slo="task-durability"}'
+            value: 0
+
+  # Half the starts on a running runner take 1 to 10 s (p95 about 9 s, target 5 s); half of those after a wake take 10
+  # to 60 s (p95 about 55 s, target 40 s). Both page after their 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="running",le="1"}'
+        values: '0+50x60'
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="running",le="10"}'
+        values: '0+100x60'
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="running",le="+Inf"}'
+        values: '0+100x60'
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="stopped",le="10"}'
+        values: '0+5x60'
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="stopped",le="60"}'
+        values: '0+10x60'
+      - series: 'gateway_task_start_seconds_bucket{job="nexgile-platform-api",instance="api-1",runner_was="stopped",le="+Inf"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: TaskStartRunningP95, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: TaskStartRunningP95
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: task-start-running, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Task start, runner running'
+              summary: 'With the runner running, the p95 time from "Start task" to the first session event has been over 5 s for 15 minutes.'
+              description: 'p95 is 9.1s (target 5 s).'
+              runbook_url: 'docs/runbooks/task-start.md'
+      - { eval_time: 10m, alertname: TaskStartStoppedP95, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: TaskStartStoppedP95
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: task-start-stopped, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Task start, runner stopped'
+              summary: 'With the runner stopped, the p95 time from "Start task" to the first session event has been over 40 s for 15 minutes.'
+              description: 'p95 is 55s (target 40 s, the wake included).'
+              runbook_url: 'docs/runbooks/task-start.md'
+
+  # A task has waited 3 minutes on one instance with no event: the page after a minute over 2 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_task_start_pending_oldest_seconds{job="nexgile-platform-api",instance="api-1"}'
+        values: '0 60 120 180 240 300'
+      - series: 'gateway_task_start_pending_oldest_seconds{job="nexgile-platform-api",instance="api-2"}'
+        values: '0x5'
+    alert_rule_test:
+      - { eval_time: 2m, alertname: TaskQueueAge, exp_alerts: [] }
+      - eval_time: 4m
+        alertname: TaskQueueAge
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, service: nexgile-platform-api }
+            exp_annotations:
+              title: 'Task queue age'
+              summary: 'A task someone started has waited more than 2 minutes for its first event.'
+              description: 'The oldest waiting task start is 4m 0s old.'
+              runbook_url: 'docs/runbooks/task-start.md'
+
+  # 20 of every 100 started turns are lost (counted by the turn ledger 24 hours later): the fast burn pages after its
+  # 2 minutes, the slow one after its 15, the ticket after its hour.
+  - interval: 1m
+    input_series:
+      - series: 'runner_turns_started_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0+100x90'
+      - series: 'runner_turns_lost_total{job="nexgile-runner",instance="r-1",nexgile_workspace_id="w-1"}'
+        values: '0+20x90'
+    alert_rule_test:
+      - { eval_time: 1m, alertname: TaskDurabilityBudgetBurnFast, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: TaskDurabilityBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: task-durability, service: nexgile-runner }
+            exp_annotations:
+              title: 'Task durability'
+              summary: 'Agent tasks are being lost fast enough to spend 2% of the 30-day error budget in an hour.'
+              description: '20% of started turns were lost in the last hour; the beta budget allows 1%.'
+              runbook_url: 'docs/runbooks/task-durability.md'
+      - { eval_time: 10m, alertname: TaskDurabilityBudgetBurnSlow, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: TaskDurabilityBudgetBurnSlow
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: task-durability, service: nexgile-runner }
+            exp_annotations:
+              title: 'Task durability'
+              summary: 'Agent tasks are being lost fast enough to spend 5% of the 30-day error budget in 6 hours.'
+              description: '20% of started turns were lost in the last 6 hours; the beta budget allows 1%.'
+              runbook_url: 'docs/runbooks/task-durability.md'
+      - { eval_time: 30m, alertname: TaskDurabilityBudgetBurnTicket, exp_alerts: [] }
+      - eval_time: 80m
+        alertname: TaskDurabilityBudgetBurnTicket
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, slo: task-durability, service: nexgile-runner }
+            exp_annotations:
+              title: 'Task durability'
+              summary: 'Agent tasks have been lost at the SLO''s budget rate for 3 days (10% of the 30-day budget).'
+              description: '20% of started turns were lost over 3 days; the beta budget allows 1%.'
+              runbook_url: 'docs/runbooks/task-durability.md'

@@ -351,6 +351,8 @@ describe('the PR watcher\'s GraphQL against the fake\'s schema', () => {
     })
   }
 
+  // The fake builds its fixture repositories with git, which is slow on Windows: 3 s on x64, 4.8 s and then past
+  // Bun's 5 s on Windows on Arm (Tests run 48917806080)
   test('each runs on a real pull request with no error', async () => {
     const fake = await startFakeGitHub({ port: 0 })
     try {
@@ -380,5 +382,5 @@ describe('the PR watcher\'s GraphQL against the fake\'s schema', () => {
     } finally {
       await fake.stop()
     }
-  })
+  }, 30_000)
 })

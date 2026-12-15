@@ -2,8 +2,14 @@
  * OPS-06 step 8: `infra/dr/tables.json` lists every table `packages/db/migrations/` leaves in the database, and nothing
  * else, so `verify-db.ts` checks every table of a restored database. No database needed.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { migrationTables, readMigrations, readTablesList, tablesListProblems } from '../tables.ts'
+
+const scratch = mkdtempSync(join(tmpdir(), 'dr-tables-'))
+afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
 describe('infra/dr/tables.json', () => {
   test('lists exactly the tables the migrations make', () => {
@@ -18,7 +24,26 @@ describe('infra/dr/tables.json', () => {
     // runner_capacity holds its one row from migration 0022 on (OPS-13): without it every start is refused
     expect(required).toEqual(['audit_chain_heads', 'audit_events', 'jobs', 'memberships', 'organizations', 'plans', 'runner_capacity', 'schema_migrations', 'signing_keys', 'user_identities', 'users'])
     // Unlogged tables are emptied by crash recovery, so a point-in-time restore never has their rows
-    expect(list.rate_limit_windows).toEqual({ optional: true })
+    expect(list.rate_limit_windows).toEqual({ optional: true, counts: false })
+  })
+
+  test('only queue, cache and lock tables, whose rows come and go on their own, skip the row-count comparison', () => {
+    const notCounted = Object.entries(readTablesList()).filter(([, v]) => v.counts === false).map(([k]) => k).sort()
+    expect(notCounted).toEqual([
+      'audit_export_locks', 'automation_debounce', 'email_outbox', 'gateway_connections', 'git_install_attempts', 'idempotency_keys', 'jobs',
+      'oauth_codes', 'oauth_requests', 'rate_limit_windows', 'sign_in_attempts', 'spec_collab_tickets', 'sso_saml_assertions',
+    ])
+    for (const [, v] of Object.entries(readTablesList())) expect(v.counts === undefined || v.counts === false).toBe(true)
+  })
+
+  test('an entry holds optional and, at most, counts', () => {
+    const file = join(scratch, 'tables.json')
+    writeFileSync(file, JSON.stringify({ a: { optional: true, counts: 'no' } }))
+    expect(() => readTablesList(file)).toThrow('a.counts must be true or false')
+    writeFileSync(file, JSON.stringify({ a: { optional: true, compare: false } }))
+    expect(() => readTablesList(file)).toThrow('a has unknown keys compare')
+    writeFileSync(file, JSON.stringify({ a: { optional: false, counts: false } }))
+    expect(readTablesList(file)).toEqual({ a: { optional: false, counts: false } })
   })
 })
 

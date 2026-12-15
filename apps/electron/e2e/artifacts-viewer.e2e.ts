@@ -6,7 +6,7 @@
  * back; every header control is named and reachable; axe passes in the artifact's light and dark.
  */
 
-import type { Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { formatViolations, scanAccessibility } from './support/axe'
@@ -186,6 +186,22 @@ test('ART-16: rename persists; delete confirms and leaves the deleted state with
   expect(pageErrors).toEqual([])
 })
 
+/**
+ * On macOS the window's fullscreen changes animate, and isFullScreen() turns true as the animation into fullscreen
+ * starts. A change asked for before an animation ends got lost on the runner: entering again while leaving left the
+ * page out of fullscreen (run 48704482588), and leaving while entering left document.fullscreenElement set for good
+ * (run 48791788024, both attempts). Arms a flag for the window's next `event`; the returned wait polls for it.
+ */
+async function nextWindowEvent(app: ElectronApplication, event: 'enter-full-screen' | 'leave-full-screen'): Promise<() => Promise<void>> {
+  type Flags = typeof globalThis & { windowEvents?: Record<string, boolean> }
+  await app.evaluate(({ BrowserWindow }, event) => {
+    const flags = ((globalThis as Flags).windowEvents ??= {})
+    flags[event] = false
+    BrowserWindow.getAllWindows()[0]!.once(event as 'enter-full-screen', () => { flags[event] = true })
+  }, event)
+  return () => expect.poll(() => app.evaluate((_, event) => (globalThis as Flags).windowEvents?.[event], event)).toBe(true)
+}
+
 test('artifact fullscreen hides native window controls and restores the window on exit', async ({ launch }, testInfo) => {
   const { app, window, pageErrors } = await launch()
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
@@ -213,6 +229,7 @@ test('artifact fullscreen hides native window controls and restores the window o
     const toggle = window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })
     if (await toggle.isVisible()) await toggle.click()
     const previousBounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())
+    const entered = keepsFrame ? await nextWindowEvent(app, 'enter-full-screen') : undefined
     await window.getByRole('button', { name: 'Full screen', exact: true }).click()
     const fullscreen = window.getByTestId('artifact-fullscreen')
     await expect(fullscreen).toBeVisible()
@@ -220,6 +237,7 @@ test('artifact fullscreen hides native window controls and restores the window o
     const exit = fullscreen.getByRole('button', { name: 'Exit full screen', exact: true })
     await expect(exit).toBeVisible()
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(true)
+    await entered?.()
     await expect.poll(() => window.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
     const coverage = await fullscreen.evaluate(el => {
       const box = el.getBoundingClientRect()
@@ -255,22 +273,46 @@ test('artifact fullscreen hides native window controls and restores the window o
     await expect(fullscreen).toHaveCSS('background-color', theme === 'dark' ? 'rgb(251, 252, 251)' : 'rgb(18, 23, 22)')
     await expect(fullscreen.locator('[data-artifact-doc]')).toHaveCSS('background-color', theme === 'dark' ? 'rgb(251, 252, 251)' : 'rgb(18, 23, 22)')
     await expect(fullscreen.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })).toBeVisible()
+    // The next round waits for 'leave-full-screen', which comes when macOS's exit animation is over (nextWindowEvent)
+    const left = keepsFrame ? await nextWindowEvent(app, 'leave-full-screen') : undefined
     if (theme === 'dark') await exit.click()
     else await window.keyboard.press('Escape')
     await expect(fullscreen).toHaveCount(0)
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(false)
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())).toEqual(previousBounds)
+    await left?.()
+    // The window comes back at its size. On the macOS runner the window is larger than the 1024 x 768 screen (launchApp),
+    // and macOS places such a window again at the screen's bottom right corner on the way back from fullscreen
+    // ({x: -376, y: -132} for {x: 0, y: -33}, DSK-12): there the position is macOS's; a frame that fits keeps its place
+    const bounds = () => app.evaluate(({ BrowserWindow, screen }) => {
+      const area = screen.getPrimaryDisplay().workArea
+      const { x, y, width, height } = BrowserWindow.getAllWindows()[0]!.getBounds()
+      return { x, y, width, height, fits: width <= area.width && height <= area.height }
+    })
+    const placedByMacOS = keepsFrame && !(await bounds()).fits
+    await expect.poll(async () => {
+      const { x, y, width, height } = await bounds()
+      return placedByMacOS ? { width, height } : { x, y, width, height }
+    }).toEqual(placedByMacOS ? { width: previousBounds.width, height: previousBounds.height } : previousBounds)
     await expect(window.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
     await expect(window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })).toBeVisible()
     await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 1')
   }
+  const enteredLast = keepsFrame ? await nextWindowEvent(app, 'enter-full-screen') : undefined
   await window.getByRole('button', { name: 'Full screen', exact: true }).click()
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(true)
+  // Leaving by moving to another page before macOS's animation into fullscreen had ended left the page in fullscreen
+  await enteredLast?.()
+  const leftLast = keepsFrame ? await nextWindowEvent(app, 'leave-full-screen') : undefined
   await window.evaluate(() => {
     globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: 'allSessions' }, bubbles: true }))
   })
   await expect(window.getByTestId('artifact-fullscreen')).toHaveCount(0)
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())).toBe(false)
+  // As in the rounds above, macOS's exit animation has to end first: until then the page is still in fullscreen, and
+  // Full screen shows the viewer's overlay without asking the page again (no "Fullscreen unavailable": macOS runner,
+  // Tests run 48772606866, both attempts)
+  await leftLast?.()
+  await expect.poll(() => window.evaluate(() => document.fullscreenElement === null)).toBe(true)
   await openArtifact(window, id)
   await expect(window.getByTestId('artifact-name')).toHaveText('Fullscreen test plan')
   await window.evaluate(() => {
@@ -364,12 +406,28 @@ test('document Contents scrolls independently without a scrollbar in normal and 
     expect(dimensions.scrollable).toBe(true)
     expect(dimensions.bottom).toBeLessThanOrEqual(dimensions.previewBottom)
     expect(dimensions.scrollbar).toBe('none')
+    // Fonts and layout first: a document laid out again after the scroll below is moved by scroll anchoring, not by
+    // the wheel (126, 110 and 102 instead of 150 now and then on the Linux and Windows runners: runs 48471393456,
+    // 48743191777, 48772606866), so the page has to keep its size for a moment before it is scrolled
+    await preview.evaluate(async el => { await el.ownerDocument.fonts.ready })
+    const layout = () => preview.evaluate(el => {
+      const first = el.querySelector('article p')?.getBoundingClientRect()
+      return { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, width: el.clientWidth, height: el.clientHeight, firstParagraph: first ? [first.width, first.height] : null }
+    })
+    await expect.poll(async () => {
+      const before = JSON.stringify(await layout())
+      await window.waitForTimeout(250)
+      return JSON.stringify(await layout()) === before
+    }, { timeout: 15_000 }).toBe(true)
     const documentScroll = await preview.evaluate(el => { el.scrollTop = 150; return el.scrollTop })
     expect(Math.abs(documentScroll - 150)).toBeLessThan(1)
+    const before = await layout()
     await contents.hover()
     await window.mouse.wheel(0, 400)
     await expect.poll(() => contents.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-    expect(await preview.evaluate(el => el.scrollTop)).toBe(documentScroll)
+    const after = await layout()
+    // When it moves, what else changed says why
+    expect(after.scrollTop, `the document moved: ${JSON.stringify({ before, after })}`).toBe(documentScroll)
 
     for (const bottom of [true, false]) {
       await contents.evaluate((el, bottom) => { el.scrollTop = bottom ? el.scrollHeight : 0 }, bottom)

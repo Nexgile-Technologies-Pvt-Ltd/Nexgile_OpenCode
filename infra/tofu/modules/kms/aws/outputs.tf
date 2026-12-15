@@ -6,6 +6,11 @@ output "key_ids" {
   value       = local.outputs.key_ids
 }
 
+output "replica_key_ids" {
+  description = "Key identifier per purpose in replica_region (the replica of each key); empty without one."
+  value       = local.outputs.replica_key_ids
+}
+
 output "key_aliases" {
   description = "Readable alias per purpose: nexgile-<env>-<purpose>."
   value       = local.key_aliases

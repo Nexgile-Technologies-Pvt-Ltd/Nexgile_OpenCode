@@ -6,9 +6,13 @@ import { describe, expect, it } from 'bun:test'
 import { mergeShellPath } from '../shell-path'
 
 describe('mergeShellPath', () => {
-  it("puts the shell's entries first, then the started-with entries the shell's lacks", () => {
+  it("puts the started-with entries the shell's lacks first, then the shell's entries in their order", () => {
     expect(mergeShellPath('/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin', '/Users/runner/.bun/bin:/usr/bin:/bin'))
-      .toBe('/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/Users/runner/.bun/bin')
+      .toBe('/Users/runner/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin')
+    // A folder put on PATH for this start wins over the same command in the shell's folders (the e2e's fake gh
+    // over the runner's /opt/homebrew/bin/gh), and entries both have keep the shell's order
+    expect(mergeShellPath('/opt/homebrew/bin:/usr/bin', '/tmp/e2e/bin:/usr/bin:/opt/homebrew/bin:/tmp/e2e/more'))
+      .toBe('/tmp/e2e/bin:/tmp/e2e/more:/opt/homebrew/bin:/usr/bin')
   })
 
   it("changes nothing when started from Finder (launchd's PATH is already in the shell's)", () => {

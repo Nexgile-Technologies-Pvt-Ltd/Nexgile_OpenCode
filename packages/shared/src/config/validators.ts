@@ -163,7 +163,7 @@ const LlmConnectionSchema = z.object({
   foundry: z.object({
     resource: z.string().optional(),
     baseUrl: z.string().optional(),
-    auth: z.enum(['api_key', 'entra_id']),
+    auth: z.enum(['api_key', 'entra_id', 'service_principal']),
   }).optional(),
   credentialsPath: z.string().min(1).optional(),
   createdAt: z.number(),

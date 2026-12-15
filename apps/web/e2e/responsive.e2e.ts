@@ -51,11 +51,14 @@ function sideways(page: Page): Promise<string[]> {
       }
       return false
     }
+    // When no box reaches past the edge, something draws past its own box (WebKit's <select> draws its longest option):
+    // name the innermost element that is wider inside than out, and its children
     const pastEdge = (box: Element) => {
       const edge = box.getBoundingClientRect().left + box.clientWidth + 1
-      return [...box.querySelectorAll('*')]
-        .filter(el => el.getBoundingClientRect().right > edge && !scrolledIn(el, box))
-        .slice(0, 3).map(describe).join(' ')
+      const past = [...box.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > edge && !scrolledIn(el, box))
+      if (past.length > 0) return past.slice(0, 3).map(describe).join(' ')
+      const wider = [...box.querySelectorAll('*')].filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && !scrolledIn(el, box)).at(-1)
+      return wider ? `inside ${describe(wider)} ${wider.scrollWidth}>${wider.clientWidth}: ${[...wider.children].map(describe).join(' ')}` : ''
     }
     const root = document.documentElement
     if (root.scrollWidth > window.innerWidth) wide.push(`html ${root.scrollWidth}>${window.innerWidth}`)

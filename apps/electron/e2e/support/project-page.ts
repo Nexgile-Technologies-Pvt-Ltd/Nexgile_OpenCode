@@ -18,16 +18,27 @@ const PANEL_TEST_ID: Record<ProjectPanel, string> = {
 /** The open project's page (its chat, header and panel). */
 export const projectWorkspace = (window: Page) => window.getByTestId('project-workspace')
 
+const PANEL_BUTTON_TEST_ID: Record<Exclude<ProjectPanel, 'schedules'>, string> = {
+  threads: 'project-threads-button',
+  library: 'project-library-button',
+  artifacts: 'project-artifacts-button',
+}
+
 /** Opens a panel at the right of the project chat; a header button that is pressed again closes it, so an open panel is left as it is. */
 export async function openProjectPanel(window: Page, panel: ProjectPanel): Promise<void> {
   const shown = window.getByTestId(PANEL_TEST_ID[panel])
   if (await shown.isVisible()) return
-  if (panel === 'threads') await window.getByTestId('project-threads-button').click()
-  else if (panel === 'library') await window.getByTestId('project-library-button').click()
-  else if (panel === 'artifacts') await window.getByTestId('project-artifacts-button').click()
-  else {
+  if (panel === 'schedules') {
     await window.getByTestId('project-more-menu').click()
     await window.getByTestId('project-menu-schedules').click()
+  } else {
+    // Decided by the header button, not by the panel: the panel this project kept open can still be drawing when the
+    // page shows, and a click then closes it (project-library and project-memory now and then on the Linux and
+    // macOS runners, Tests run 48772606866)
+    const button = window.getByTestId(PANEL_BUTTON_TEST_ID[panel])
+    await expect(button).toBeVisible()
+    if (await button.getAttribute('aria-pressed') !== 'true') await button.click()
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
   }
   await expect(shown).toBeVisible()
 }

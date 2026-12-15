@@ -111,7 +111,10 @@ export interface RunnerHost {
   getSandbox(name: string, c: HostCall): Promise<HostSandbox | null>
   /** Starting a running sandbox succeeds; `not_found` when there is none. */
   startSandbox(name: string, c: HostCall): Promise<void>
-  /** `not_found` when there is none. */
+  /**
+   * `not_found` when there is none. May wait for the sandbox to stop (up to `graceSeconds` and a margin below the
+   * adapter's call timeout, which the adapter adds to the grace for this call).
+   */
   stopSandbox(name: string, graceSeconds: number, c: HostCall): Promise<void>
   /** `not_found` when there is none. */
   deleteSandbox(name: string, c: HostCall): Promise<void>

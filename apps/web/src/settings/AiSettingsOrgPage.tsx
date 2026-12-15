@@ -60,6 +60,8 @@ import {
 type Dialog = { kind: 'add' } | { kind: 'edit'; connection: AiConnection } | { kind: 'key'; connection: AiConnection } | { kind: 'delete'; connection: AiConnection }
 
 const INPUT = 'rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
+/** A select as wide as its longest option, never wider than the form; WebKit lets the option text widen the page past `max-w-full` unless the select contains its paint. */
+const SELECT = 'h-9 w-fit max-w-full contain-paint'
 
 /** A refusal already worded, thrown back to `ConfirmByTyping` to show. */
 class WordedProblem {
@@ -477,7 +479,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
           value={form.permissionMode}
           disabled={busy}
           onChange={event => change({ permissionMode: event.target.value as PolicyForm['permissionMode'] })}
-          className={`h-9 w-fit max-w-full ${INPUT} border-border`}
+          className={`${SELECT} ${INPUT} border-border`}
           aria-describedby={`${id}-mode-hint`}
           data-ai-policy-field="defaultPermissionMode"
         >
@@ -510,7 +512,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
           value={form.defaultConnectionSlug}
           disabled={busy}
           onChange={event => change({ defaultConnectionSlug: event.target.value })}
-          className={`h-9 w-fit max-w-full ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-border'}`}
+          className={`${SELECT} ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-border'}`}
           aria-describedby={`${id}-default-hint${fieldProblem('defaultConnectionSlug') ? ` ${id}-default-error` : ''}`}
           data-ai-policy-field="defaultConnectionSlug"
         >
