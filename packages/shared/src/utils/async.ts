@@ -51,3 +51,6 @@ export async function mapWithConcurrency<T, R>(
   await Promise.all(workers);
   return results;
 }
+
+// FND-02 (#392): a deliberate lint error, to see Validate's lint job fail. The next commit removes it.
+export const fnd02LintCheck = (source: { config: { isAuthenticated?: boolean } }) => source.config.isAuthenticated
