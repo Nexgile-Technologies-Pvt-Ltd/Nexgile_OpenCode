@@ -38,8 +38,10 @@
  *   `reachableFromRunner` (env.ts). A missing file is normal (no `--gitlab=fake`) and adds nothing.
  * - Bootstrap token: written to `<RUNNER_DOCKER_BOOTSTRAP_DIR>/<runnerInstanceId>/runner-credential` (parent 0700,
  *   folder 0755, file 0644), bind-mounted read-only at `/run/nexgile-bootstrap`, named by
- *   `NEXGILE_RUNNER_CREDENTIAL_FILE`. The folder is removed at `onRunning`, `stop`, `delete` and `wake`. The token is
- *   never part of an argument, an environment value, a label or a log line.
+ *   `NEXGILE_RUNNER_CREDENTIAL_FILE`. `onRunning` empties the folder, and `stop`, `delete` and `wake` remove it: removing
+ *   it under a running container left `/run/nexgile-bootstrap` on a deleted folder, where bubblewrap cannot mount the
+ *   tmpfs that hides it, so a sandboxed command that had seen the folder a moment before failed. The token is never
+ *   part of an argument, an environment value, a label or a log line.
  * - `reachableFromRunner` replaces a loopback host (127.0.0.0/8, `localhost`, `[::1]`) with `host.docker.internal`,
  *   keeping everything else. On Linux the runner gets `--add-host=host.docker.internal:host-gateway`.
  * - `wake` removes the stopped container and creates a new one from the new spec on the same volume.
@@ -52,7 +54,7 @@
  * - Every method is idempotent and safe to call concurrently on one ref: "no such container" counts as done, a name
  *   conflict on `create` returns the existing container, and a removal already in progress is waited for.
  */
-import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import type { NexgileEnv } from '../../../config.ts'
 import type { Logger } from '../../../observability/logger.ts'
@@ -644,6 +646,15 @@ export class DockerRunnerProvider implements RunnerProvider {
     if (id) rmSync(this.bootstrapFolder(id), { recursive: true, force: true })
   }
 
+  /** What is in the folder, not the folder: it stays mounted in the running container (see the file's comment). */
+  private emptyBootstrap(providerRef: string): void {
+    const id = instanceIdOf(providerRef)
+    if (!id) return
+    const folder = this.bootstrapFolder(id)
+    if (!existsSync(folder)) return
+    for (const name of readdirSync(folder)) rmSync(join(folder, name), { recursive: true, force: true })
+  }
+
   /** The folder of an instance's bootstrap file on the host, while it exists (tests, the manual check). */
   bootstrapPathOf(runnerInstanceId: string): string {
     return this.bootstrapFolder(runnerInstanceId)
@@ -809,6 +820,8 @@ export class DockerRunnerProvider implements RunnerProvider {
   }
 
   async onRunning(providerRef: string): Promise<void> {
-    this.removeBootstrap(providerRef)
+    // The token goes, the folder stays until stop, delete or wake: with the folder removed here, a workspace's first
+    // checkout failed with "bwrap: Can't mount tmpfs on /run/nexgile-bootstrap" (Cloud runner image run 49445871685)
+    this.emptyBootstrap(providerRef)
   }
 }
