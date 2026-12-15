@@ -43,10 +43,12 @@ describe('setCommandLauncher / getCommandLauncher', () => {
 })
 
 posix('command hooks through the launcher', () => {
+  // The hooks here get 10 s, so the tests get more than that: the macOS unit job once ran this one past bun's 5 s
+  // default (Tests run 49472476716), and a test shorter than its hook's limit could not tell a slow spawn from a hang
   it('without a launcher a hook runs as before (the desktop)', async () => {
     const result = await runHookCommand({ command: '/bin/sh', args: ['-c', 'echo "plain $MARK"'], cwd: tmp(), env: { PATH: process.env.PATH ?? '', MARK: 'm1' }, timeoutMs: 10_000 })
     expect(result).toMatchObject({ exitCode: 0, stdout: 'plain m1\n', timedOut: false, aborted: false })
-  })
+  }, 15_000)
 
   it('with a launcher the hook runs what it returns, with its environment, and it is asked with purpose hook', async () => {
     const cwd = tmp()
@@ -62,7 +64,7 @@ posix('command hooks through the launcher', () => {
     expect(result.stdout).toBe('wrapped:yes:none\n')
     expect(seen).toHaveLength(1)
     expect(seen[0]).toEqual({ command: join(cwd, 'run.sh'), args: [], cwd, env: { PATH: process.env.PATH ?? '', SECRET: 'runner-only' }, purpose: 'hook' })
-  })
+  }, 15_000)
 
   it('passes stdin, the timeout and an abort through to the launched process', async () => {
     setCommandLauncher(async req => ({ file: req.command, args: req.args ?? [], env: req.env }))
@@ -77,7 +79,7 @@ posix('command hooks through the launcher', () => {
     const aborted = await runHookCommand({ command: '/bin/sleep', args: ['30'], cwd, env, timeoutMs: 30_000, signal: controller.signal })
     expect(aborted).toMatchObject({ exitCode: null, aborted: true })
     expect(aborted.durationMs).toBeLessThan(10_000)
-  })
+  }, 15_000)
 
   it('a launcher that refuses (no sandbox where one is required) is the hook\'s error, and nothing runs', async () => {
     const cwd = tmp()
