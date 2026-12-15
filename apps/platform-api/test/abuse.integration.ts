@@ -82,10 +82,14 @@ async function row(id: string): Promise<Record<string, any>> {
 }
 
 async function settle(id: string, orgId: string): Promise<void> {
-  for (let i = 0; i < 20; i++) {
+  // The test runner gets ready in real time and this file's reconcile worker can hold the workspace, so 'poll' and
+  // 'busy' wait in real time (up to 10 s), and only a backoff moves the clock: 20 quick tries ran out while the
+  // workspace was still starting in Cloud CI run 49439409732
+  for (let i = 0; i < 100; i++) {
     const r = await runners.reconciler!.reconcileOne(orgId, id)
     if (r === 'settled' || r === 'gone') return
-    w.clock.now += 1000
+    if (r === 'poll' || r === 'busy') await Bun.sleep(100)
+    else w.clock.now += 1000
   }
 }
 

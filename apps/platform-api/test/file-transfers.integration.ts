@@ -451,7 +451,9 @@ describe('the create route refuses', () => {
     const over = await create(owner, busy, createBody(body), {}, fresh)
     expect([over.status, over.body.error?.details?.reason]).toEqual([429, 'workspace_hourly'])
     expect(over.body.error.details.retryAfterSeconds).toBeGreaterThan(0)
-    expect(over.body.error.details.retryAfterSeconds).toBeLessThanOrEqual(3600)
+    // The sliding window counts the 60 of this clock hour into the next one, and the 61st fits 1/60 of an hour into
+    // it: up to 3,661 s right at the start of an hour (rounded up), 3645 in Cloud CI run 49439409732, 15 s past it
+    expect(over.body.error.details.retryAfterSeconds).toBeLessThanOrEqual(3600 + 61)
   })
 
   test('cloud.uploads off: 403 feature_disabled with the flag; the read and the runner routes keep working', async () => {
