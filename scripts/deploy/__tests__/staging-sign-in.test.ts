@@ -110,8 +110,11 @@ describe('main', () => {
       // docs-review is never signed in (OPS-09's review)
       expect(signedIn).toEqual(['e2e-owner@staff.test', 'specs-asha@staff.test', 'specs-ben@staff.test', 'specs-chen@staff.test', 'specs-vik@staff.test'])
       expect(out).toContain('docs-review left signed out for OPS-09')
-      expect(statSync(people).mode & 0o777).toBe(0o700)
-      expect(statSync(join(people, 'specs-asha.json')).mode & 0o777).toBe(0o600)
+      // Windows keeps no POSIX modes (a folder reads 0o666 there), as in the cloud runner's tests
+      if (process.platform !== 'win32') {
+        expect(statSync(people).mode & 0o777).toBe(0o700)
+        expect(statSync(join(people, 'specs-asha.json')).mode & 0o777).toBe(0o600)
+      }
       expect(JSON.parse(readFileSync(join(people, 'specs-asha.json'), 'utf8'))).toEqual(state('specs-asha@staff.test'))
       const env = readFileSync(join(dir, 'env'), 'utf8')
       expect(env).toContain(`E2E_STORAGE_STATE_DIR=${people}\n`)
