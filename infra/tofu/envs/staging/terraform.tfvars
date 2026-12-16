@@ -32,15 +32,17 @@ nat_gateways = "one"
 # scale take db.t4g.large, 8 GB, for their run).
 postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 
-# image: PLT-01's image by digest, built by hand from 0c25a3668 (2026-12-16;
+# image: PLT-01's image by digest, built by hand from 8511ea20f (2026-12-16;
 # then OPS-03's pipeline).
 # settings, which platform-api requires (2026-12-16):
 # - GITHUB_APP_*: the GitHub App nexgile-staging of Nexgile-Technologies-Pvt-Ltd
 #   (docs/cloud/github-app.md); its private key, client secret and webhook
 #   secret are in Secrets Manager.
-# - PLATFORM_OIDC_CLIENT_ID: a placeholder until the account server exists
-#   (accounts.nexgile.com does not resolve yet); sign-in fails until then
-#   (Aryan, 2026-12-16; docs/adr/0004-identity.md).
+# - No PLATFORM_OIDC_CLIENT_ID: the account server does not exist yet
+#   (accounts.nexgile.com does not resolve), so people sign in and sign up
+#   with a code sent by email, which is on by default (Aryan, 2026-12-16;
+#   docs/adr/0013-email-sign-in.md). Set it when the account server has a
+#   client for staging; the sign-in page then offers both.
 # - PLATFORM_EMAIL_FROM: Amazon SES, domain staging.nexgileaidynamics.com.
 # - PLATFORM_KEY_PROVIDER: local, with the master key in Secrets Manager, until
 #   platform-api is given the workspace-secrets KMS key (Aryan, 2026-12-16;
@@ -48,19 +50,18 @@ postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 # OPS-08 (docs/cloud/capacity-and-cost.md): the cap is 7 small runners on
 # each of the 4 hosts.
 api = {
-  image               = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:7e05df591b79b5ec560292fdedbb813b8c0453a84f9eef3f2c9bc72628d0f45b"
+  image               = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:6a4fb9d1ae9d2f2e190713bda2051ba25710dff5ac7d23cd0eec432bc9aa6ba9"
   cpu                 = 1
   memory_mb           = 2048
   min_instances       = 1
   max_instances       = 2
   max_running_runners = 28
   settings = {
-    GITHUB_APP_ID           = "6242007"
-    GITHUB_APP_SLUG         = "nexgile-staging"
-    GITHUB_APP_CLIENT_ID    = "Iv23lis4uERVvoSDcbDY"
-    PLATFORM_OIDC_CLIENT_ID = "nexgile-cloud-staging"
-    PLATFORM_EMAIL_FROM     = "Nexgile Staging <no-reply@staging.nexgileaidynamics.com>"
-    PLATFORM_KEY_PROVIDER   = "local"
+    GITHUB_APP_ID         = "6242007"
+    GITHUB_APP_SLUG       = "nexgile-staging"
+    GITHUB_APP_CLIENT_ID  = "Iv23lis4uERVvoSDcbDY"
+    PLATFORM_EMAIL_FROM   = "Nexgile Staging <no-reply@staging.nexgileaidynamics.com>"
+    PLATFORM_KEY_PROVIDER = "local"
   }
 }
 

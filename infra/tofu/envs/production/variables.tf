@@ -129,10 +129,11 @@ variable "api" {
     max_running_runners = number
     edge_allowed_cidrs  = optional(list(string), [])
     # Settings that other owners give and platform-api refuses to start
-    # without in staging and production (config.ts): PLATFORM_OIDC_CLIENT_ID
-    # (the web app's client at the account server, D4), GITHUB_APP_ID,
+    # without in staging and production (config.ts): GITHUB_APP_ID,
     # GITHUB_APP_SLUG and GITHUB_APP_CLIENT_ID (the environment's GitHub App),
-    # and PLATFORM_EMAIL_FROM (D9: a sender SES has verified). Never a secret:
+    # PLATFORM_EMAIL_FROM (D9: a sender SES has verified), and
+    # PLATFORM_OIDC_CLIENT_ID (the web app's client at the account server, D4)
+    # where the sign-in by email is off (ADR 0013). Never a secret:
     # api-service refuses secret-looking names and values.
     settings = optional(map(string), {})
   })
