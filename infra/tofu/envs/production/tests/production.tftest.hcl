@@ -601,6 +601,19 @@ run "production_refuses_to_skip_the_daily_dump" {
   expect_failures = [var.backups]
 }
 
+run "production_refuses_to_run_without_backups" {
+  command = plan
+  variables {
+    backups = {
+      image         = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-production/cloud-backup@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      otlp_endpoint = "https://otlp.example.invalid"
+      copies        = false
+      snapshots     = false
+    }
+  }
+  expect_failures = [var.backups]
+}
+
 run "production_keeps_a_nat_gateway_per_zone" {
   command = plan
 

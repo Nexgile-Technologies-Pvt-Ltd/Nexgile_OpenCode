@@ -103,7 +103,8 @@ module "kms" {
   # OPS-06: every key has a replica in the backup region, so what it encrypts
   # (the secrets' copies, PLT-09's organisation keys in the database's copy)
   # stays readable when this region is lost (docs/runbooks/region-failover.md).
-  replica_region = var.backup_region
+  # None in staging without backups (backups.copies).
+  replica_region = var.backups.copies ? var.backup_region : null
   tags           = local.tags
 }
 
@@ -129,8 +130,9 @@ module "secrets" {
   env        = var.env
   names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets, local.backup_secrets, local.collector_secrets)
   kms_key_id = module.kms.key_ids["data"]
-  # OPS-06: each secret's copy in the backup region, under the data key's replica.
-  replica = { region = var.backup_region, kms_key_id = module.kms.replica_key_ids["data"] }
+  # OPS-06: each secret's copy in the backup region, under the data key's
+  # replica (none in staging without backups).
+  replica = var.backups.copies ? { region = var.backup_region, kms_key_id = lookup(module.kms.replica_key_ids, "data", null) } : null
   # platform-api runs as object-storage's identity, which reads its own
   # secrets and nothing else; the migrator's waits for OPS-03's task. The
   # backup jobs' secrets are read by ECS for them (their secret_reader). The
@@ -149,8 +151,9 @@ module "object_storage" {
   tags   = local.tags
   # The deploy job's own address, where a site's bucket has a firewall (Azure).
   allowed_cidrs = var.key_store_allowed_cidrs
-  # OPS-06 step 5: objects is copied to the backup region (docs/cloud/backups.md).
-  replica_region = var.backup_region
+  # OPS-06 step 5: objects is copied to the backup region (docs/cloud/backups.md),
+  # except in staging without backups.
+  replica_region = var.backups.copies ? var.backup_region : null
   buckets = {
     objects = {
       versioning = true
@@ -235,9 +238,12 @@ module "postgres" {
   # to it, in the same subnets and groups).
   allowed_from = concat([module.api.service_identity], [for d in module.backup_dump : d.network_identity], [for d in module.dr_drill : d.network_identity])
   # OPS-06: 14 days of point-in-time recovery, daily snapshots kept 35 days,
-  # copies in the backup region (docs/cloud/backups.md)
-  backup_region = var.backup_region
-  tags          = local.tags
+  # copies in the backup region (docs/cloud/backups.md). Staging without
+  # backups keeps the 1-day minimum, no snapshot and no copy.
+  backup_region           = var.backups.copies ? var.backup_region : null
+  pitr_retention_days     = var.backups.snapshots ? 14 : 1
+  snapshot_retention_days = var.backups.snapshots ? 35 : 0
+  tags                    = local.tags
 }
 
 module "dns" {

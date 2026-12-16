@@ -164,3 +164,14 @@ run "backups_kept_35_days_in_geo_redundant_storage" {
     error_message = "35 days of backups and point-in-time restores, copied to the paired region."
   }
 }
+
+# Only the AWS folder takes snapshot_retention_days = 0 (staging without
+# backups, Aryan 2026-12-16): Azure keeps its daily backups.
+run "daily_snapshots_cannot_be_turned_off_here" {
+  command = plan
+  variables {
+    backup_region           = null
+    snapshot_retention_days = 0
+  }
+  expect_failures = [azurerm_postgresql_flexible_server.this]
+}

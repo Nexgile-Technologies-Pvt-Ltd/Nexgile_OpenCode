@@ -199,6 +199,10 @@ resource "oci_psql_db_system" "this" {
       condition     = local.size[0] != ""
       error_message = "On Oracle Cloud, instance_size is <flex shape>/<OCPUs>/<memory in GB>, for example PostgreSQL.VM.Standard.E5.Flex/2/16."
     }
+    precondition {
+      condition     = var.snapshot_retention_days > 0
+      error_message = "On Oracle Cloud, snapshot_retention_days is at least 7: the database system's daily backups are kept that long. Only the AWS folder runs without daily snapshots."
+    }
   }
 }
 

@@ -123,6 +123,10 @@ resource "google_sql_database_instance" "this" {
       condition     = alltrue([for a in var.allowed_from : can(regex("^(serviceAccount|group|user):", a))])
       error_message = "On Google Cloud, allowed_from lists IAM members (serviceAccount:...): the database admits identities, never address ranges."
     }
+    precondition {
+      condition     = var.snapshot_retention_days > 0
+      error_message = "On Google Cloud, snapshot_retention_days is at least 7: Cloud SQL's point-in-time recovery needs its daily backups. Only the AWS folder runs without daily snapshots."
+    }
   }
 }
 

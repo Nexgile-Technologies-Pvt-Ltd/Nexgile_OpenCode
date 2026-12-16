@@ -231,8 +231,16 @@ variable "backups" {
     # The daily dump to the backup account's bucket (OPS-06 step 6). Staging
     # turns it off while it runs without the backup account (Aryan,
     # 2026-12-15: staging only until it is tested); RDS's own backups and
-    # their copies in the backup region stay on.
+    # their copies in the backup region are set by copies and snapshots.
     dump = optional(bool, true)
+    # Staging without backups (Aryan, 2026-12-16: the least that keeps the app
+    # running). copies = false keeps nothing in the backup region: no key
+    # replicas, secret replicas, objects replica or copies of the database's
+    # backups. snapshots = false takes no daily snapshot of the database and
+    # keeps its point-in-time recovery at the 1-day minimum. Production refuses
+    # both.
+    copies    = optional(bool, true)
+    snapshots = optional(bool, true)
   })
   default = {}
   # No validation of image here, as for api.image: scheduled-job refuses an
@@ -244,6 +252,10 @@ variable "backups" {
   validation {
     condition     = var.env != "production" || var.backups.dump
     error_message = "Production dumps its database daily to the backup account (OPS-06): backups.dump stays true."
+  }
+  validation {
+    condition     = var.env != "production" || (var.backups.copies && var.backups.snapshots)
+    error_message = "Production keeps its database's daily snapshots and every copy in the backup region (OPS-06): backups.copies and backups.snapshots stay true."
   }
   validation {
     condition     = var.backups.otlp_endpoint == null || can(regex("^https://[^\\s/]+", coalesce(var.backups.otlp_endpoint, "-")))

@@ -307,9 +307,9 @@ variables {
 
 run "the_committed_values_wait_for_aryan" {
   command = plan
-  # terraform.tfvars as committed: no account, admin roles, budget or alert
-  # recipients yet. (A missing image is refused by api-service's own rule,
-  # which its contract tests cover.)
+  # Before Aryan's values (terraform.tfvars until 2026-12-16): no account,
+  # admin roles, budget or alert recipients. (A missing image is refused by
+  # api-service's own rule, which its contract tests cover.)
   variables {
     account_id = null
     cluster = {
@@ -566,6 +566,24 @@ run "lean_staging_runs_without_the_backup_and_dr_accounts" {
   assert {
     condition     = toset(keys(module.kms.replica_key_ids)) == toset(["data", "workspace-secrets", "backups"]) && module.object_storage.replica != null
     error_message = "RDS's own backups and the keys' copies in the backup region stay on; only the backup account's dump is off."
+  }
+}
+
+# Staging without backups (Aryan, 2026-12-16), as terraform.tfvars commits it:
+# nothing in the backup region and no replica settings for platform-api.
+run "staging_without_backups_copies_nothing" {
+  command = plan
+  variables {
+    backups = { image = null, otlp_endpoint = null, dr_drill = false, dump = false, copies = false, snapshots = false }
+  }
+
+  assert {
+    condition     = length(module.kms.replica_key_ids) == 0 && module.object_storage.replica == null
+    error_message = "Without copies no key has a replica and objects has no copy in the backup region."
+  }
+  assert {
+    condition     = !contains(keys(module.api.environment), "OBJECT_STORAGE_REPLICA_BUCKET") && contains(keys(module.secrets.secret_refs), "DATABASE_URL")
+    error_message = "platform-api gets no replica bucket to repeat deletions in; its secrets are unchanged."
   }
 }
 

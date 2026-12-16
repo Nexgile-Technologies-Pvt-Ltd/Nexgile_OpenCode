@@ -118,11 +118,15 @@ Identity Center with MFA.
    Center with the engineers' permission set, and the operators' and support's permission sets for the people Aryan
    names (#580); the `nexgile-break-glass` role in each account; the `ops` account as
    CloudTrail's delegated administrator (set from the management account, needed for the organisation trail).
-2. **`envs/ops`.** Its first apply has no state bucket yet, so it starts with local state:
+2. **`envs/ops`.** Its first apply has no state bucket yet, so it starts with local state. `init -backend=false`
+   is not enough (`plan` and `apply` then ask for `tofu init`), so a local backend stands in for `backend.tf` until
+   the bucket exists; git ignores `*_override.tf`:
 
    ```bash
-   tofu -chdir=infra/tofu/envs/ops init -backend=false
+   printf 'terraform {\n  backend "local" {}\n}\n' > infra/tofu/envs/ops/backend_override.tf
+   tofu -chdir=infra/tofu/envs/ops init
    tofu -chdir=infra/tofu/envs/ops apply
+   rm infra/tofu/envs/ops/backend_override.tf
    tofu -chdir=infra/tofu/envs/ops init -migrate-state
    ```
 
@@ -174,8 +178,15 @@ Aryan decided on 2026-12-15 to run staging alone until it is fully tested: no `n
   nightly drift check stays off. `envs/staging/backend.tf` is unchanged: the state bucket is in the same account, so
   one sign-in serves the backend and the provider.
 - **No backup account.** Staging's `backups` sets `dump = false` and `dr_drill = false`: no daily dump job, no drill
-  job or role, and no backup secrets. RDS's own backups and the copies in `us-west-2` (keys, secrets, the database's
-  backups, the `objects` replica) stay on, in the same account. Production refuses `dump = false`.
+  job or role, and no backup secrets. Production refuses `dump = false`.
+- **No backups at all** (Aryan, 2026-12-16: the least that keeps the app running). Staging's `backups` also sets
+  `copies = false` (nothing in `us-west-2`: no key replicas, secret replicas, `objects` replica or copies of the
+  database's backups) and `snapshots = false` (no AWS Backup daily snapshot; RDS keeps its 1-day minimum of
+  point-in-time recovery). Only the `postgres` module's AWS folder takes `snapshot_retention_days = 0`. Production
+  refuses both.
+- **No audit trail yet** (Aryan, 2026-12-16). Only `envs/ops`'s state bucket and its keys are applied
+  (`tofu apply -target=module.state`); the trail, its bucket and its key are not. Until they are, the break-glass
+  alert has no CloudTrail events to match, so step 9's check waits for the trail.
 - **Lean sizes.** `nat_gateways = "one"` (both zones leave through one NAT gateway, one fixed egress address;
   production refuses it) and `db.t4g.medium`.
 - **The deploy.** `cloud-deploy.yml` builds a production web bundle on every run and stops when
@@ -183,7 +194,8 @@ Aryan decided on 2026-12-15 to run staging alone until it is fully tested: no `n
   nothing is deployed to production. The drift and DR workflows' variables stay unset.
 
 When ops, backup, DR and production get their accounts, ops's two values go back to their defaults, staging's
-`dump` and `dr_drill` to `true`, and steps 1 to 10 apply as written.
+`dump`, `dr_drill`, `copies` and `snapshots` to `true`, `envs/ops` is applied whole, and steps 1 to 10 apply as
+written.
 
 ### One-time steps by cloud
 

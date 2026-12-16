@@ -147,22 +147,22 @@ variable "pitr_retention_days" {
 }
 
 variable "snapshot_retention_days" {
-  description = "Days the provider's daily snapshots are kept (OPS-06 step 3: 35, the most any backup is kept, which OPS-07 states to users)."
+  description = "Days the provider's daily snapshots are kept (OPS-06 step 3: 35, the most any backup is kept, which OPS-07 states to users). 0 takes no daily snapshot: staging while it runs without backups (Aryan, 2026-12-16); production refuses it, and only the AWS folder takes it."
   type        = number
   default     = 35
   validation {
-    condition     = var.snapshot_retention_days >= 7 && var.snapshot_retention_days <= 35 && floor(var.snapshot_retention_days) == var.snapshot_retention_days
-    error_message = "snapshot_retention_days must be a whole number from 7 to 35 (backups are never kept longer than 35 days)."
+    condition     = (var.snapshot_retention_days == 0 && var.env != "production") || (var.snapshot_retention_days >= 7 && var.snapshot_retention_days <= 35 && floor(var.snapshot_retention_days) == var.snapshot_retention_days)
+    error_message = "snapshot_retention_days must be a whole number from 7 to 35 (backups are never kept longer than 35 days), or 0 (no daily snapshot) outside production."
   }
 }
 
 variable "backup_region" {
-  description = "Region the database's backups are copied to (OPS-06 step 3; docs/cloud/backups.md, Accounts and regions). Required in staging and production; null only for a conformance run."
+  description = "Region the database's backups are copied to (OPS-06 step 3; docs/cloud/backups.md, Accounts and regions). Required in production; null copies nothing: a conformance run, and staging while it runs without backups (Aryan, 2026-12-16)."
   type        = string
   default     = null
   validation {
-    condition     = var.backup_region != null || can(regex("^conf[a-z0-9]{1,6}$", var.env))
-    error_message = "backup_region is required in staging and production: the database's backups are copied to another region (OPS-06)."
+    condition     = var.backup_region != null || var.env != "production"
+    error_message = "backup_region is required in production: the database's backups are copied to another region (OPS-06)."
   }
   validation {
     condition     = var.backup_region == null || can(regex("^[a-z]+(-[a-z]+)*-?[0-9]+$", var.backup_region)) || can(regex("^[a-z]+[a-z0-9]*$", var.backup_region))

@@ -137,15 +137,15 @@ run "backups_are_copied_to_the_backup_region_and_kept_35_days" {
     error_message = "The copies are encrypted with a rotated key in the backup region, deleted only after 30 days."
   }
   assert {
-    condition     = one(aws_backup_plan.this.rule).schedule == "cron(0 3 * * ? *)" && one(one(aws_backup_plan.this.rule).lifecycle).delete_after == 35
+    condition     = one(aws_backup_plan.this[0].rule).schedule == "cron(0 3 * * ? *)" && one(one(aws_backup_plan.this[0].rule).lifecycle).delete_after == 35
     error_message = "A daily snapshot at 03:00 UTC, kept 35 days."
   }
   assert {
-    condition     = length(one(aws_backup_plan.this.rule).copy_action) == 1 && one(one(one(aws_backup_plan.this.rule).copy_action).lifecycle).delete_after == 35 && aws_backup_vault.copies[0].region == "us-west-2"
+    condition     = length(one(aws_backup_plan.this[0].rule).copy_action) == 1 && one(one(one(aws_backup_plan.this[0].rule).copy_action).lifecycle).delete_after == 35 && aws_backup_vault.copies[0].region == "us-west-2"
     error_message = "Each daily snapshot is copied to the backup region's vault and kept 35 days there."
   }
   assert {
-    condition     = aws_backup_vault.this.kms_key_arn == var.kms_key_id && aws_backup_vault_lock_configuration.this[0].max_retention_days == 35 && aws_backup_vault_lock_configuration.copies[0].min_retention_days == 7
+    condition     = aws_backup_vault.this[0].kms_key_arn == var.kms_key_id && aws_backup_vault_lock_configuration.this[0].max_retention_days == 35 && aws_backup_vault_lock_configuration.copies[0].min_retention_days == 7
     error_message = "The vaults use the environment's key and are locked: kept at least 7 and at most 35 days."
   }
 }
@@ -158,12 +158,44 @@ run "the_backup_region_must_be_another_region" {
   expect_failures = [aws_kms_key.backup_copies]
 }
 
-run "staging_needs_a_backup_region" {
+run "production_needs_a_backup_region" {
   command = plan
   variables {
+    env           = "production"
+    ha            = true
     backup_region = null
   }
   expect_failures = [var.backup_region]
+}
+
+# Staging without backups (Aryan, 2026-12-16): RDS's own 1-day minimum and
+# nothing else, neither AWS Backup's snapshots nor copies in another region.
+run "staging_without_backups_keeps_only_rds_own_day" {
+  command = plan
+  variables {
+    backup_region           = null
+    snapshot_retention_days = 0
+    pitr_retention_days     = 1
+  }
+
+  assert {
+    condition     = aws_db_instance.this.backup_retention_period == 1 && length(aws_db_instance_automated_backups_replication.this) == 0 && length(aws_kms_key.backup_copies) == 0
+    error_message = "Without backups the database keeps RDS's own one day of automated backups and copies nothing."
+  }
+  assert {
+    condition     = length(aws_backup_vault.this) == 0 && length(aws_backup_vault.copies) == 0 && length(aws_backup_vault_lock_configuration.this) == 0 && length(aws_backup_plan.this) == 0 && length(aws_backup_selection.this) == 0 && length(aws_iam_role.backup) == 0
+    error_message = "Without snapshots there is no AWS Backup vault, lock, plan, selection or role."
+  }
+}
+
+run "production_keeps_its_daily_snapshots" {
+  command = plan
+  variables {
+    env                     = "production"
+    ha                      = true
+    snapshot_retention_days = 0
+  }
+  expect_failures = [var.snapshot_retention_days]
 }
 
 run "outputs_name_the_endpoint_and_the_admin_secret" {
@@ -205,7 +237,7 @@ run "a_conformance_run_leaves_no_snapshot_or_backup" {
     error_message = "The database says conformance."
   }
   assert {
-    condition     = length(aws_backup_vault_lock_configuration.this) == 0 && aws_backup_vault.this.force_destroy
+    condition     = length(aws_backup_vault_lock_configuration.this) == 0 && aws_backup_vault.this[0].force_destroy
     error_message = "A conformance run's vault is not locked, so it can be destroyed."
   }
 }
@@ -219,7 +251,7 @@ run "a_conformance_run_may_skip_the_copies" {
   }
 
   assert {
-    condition     = length(aws_db_instance_automated_backups_replication.this) == 0 && length(aws_backup_vault.copies) == 0 && length(one(aws_backup_plan.this.rule).copy_action) == 0
+    condition     = length(aws_db_instance_automated_backups_replication.this) == 0 && length(aws_backup_vault.copies) == 0 && length(one(aws_backup_plan.this[0].rule).copy_action) == 0
     error_message = "Without a backup region nothing is copied."
   }
 }

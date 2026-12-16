@@ -181,7 +181,7 @@ run "no_backup_is_kept_longer_than_35_days" {
   expect_failures = [var.snapshot_retention_days, var.pitr_retention_days]
 }
 
-run "staging_and_production_need_a_backup_region" {
+run "production_needs_a_backup_region" {
   command = plan
   variables {
     env           = "production"
@@ -189,6 +189,35 @@ run "staging_and_production_need_a_backup_region" {
     backup_region = null
   }
   expect_failures = [var.backup_region]
+}
+
+# Staging without backups (Aryan, 2026-12-16): no copies, no daily snapshot,
+# the shortest point-in-time recovery.
+run "staging_may_run_without_backups" {
+  command = plan
+  variables {
+    backup_region           = null
+    snapshot_retention_days = 0
+    pitr_retention_days     = 1
+  }
+}
+
+run "production_keeps_its_daily_snapshots" {
+  command = plan
+  variables {
+    env                     = "production"
+    ha                      = true
+    snapshot_retention_days = 0
+  }
+  expect_failures = [var.snapshot_retention_days]
+}
+
+run "a_snapshot_kept_fewer_than_7_days_is_refused" {
+  command = plan
+  variables {
+    snapshot_retention_days = 3
+  }
+  expect_failures = [var.snapshot_retention_days]
 }
 
 run "a_conformance_run_needs_none" {

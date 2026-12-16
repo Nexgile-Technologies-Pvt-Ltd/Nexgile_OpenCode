@@ -5,7 +5,7 @@ cloud         = "aws"
 env           = "staging"
 region        = "us-east-2"
 backup_region = "us-west-2"
-account_id    = null # nexgile-staging's account id
+account_id    = "424151321634" # nexgile-staging (created 2026-12-16)
 tags = {
   "nexgile:owner"       = "platform"
   "nexgile:cost-center" = "cloud"
@@ -33,11 +33,31 @@ nat_gateways = "one"
 postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 
 # image: set in M3 to PLT-01's image by digest (then OPS-03's pipeline).
-# settings: M3 adds PLATFORM_OIDC_CLIENT_ID, GITHUB_APP_ID, GITHUB_APP_SLUG,
-# GITHUB_APP_CLIENT_ID and PLATFORM_EMAIL_FROM, which platform-api requires.
+# settings, which platform-api requires (2026-12-16):
+# - GITHUB_APP_*: the GitHub App nexgile-staging of Nexgile-Technologies-Pvt-Ltd
+#   (docs/cloud/github-app.md); its private key, client secret and webhook
+#   secret are in Secrets Manager.
+# - PLATFORM_OIDC_CLIENT_ID: a placeholder until the account server exists
+#   (accounts.nexgile.com does not resolve yet); sign-in fails until then
+#   (Aryan, 2026-12-16; docs/adr/0004-identity.md).
+# - PLATFORM_EMAIL_FROM: Amazon SES, domain staging.nexgileaidynamics.com.
 # OPS-08 (docs/cloud/capacity-and-cost.md): the cap is 7 small runners on
 # each of the 4 hosts.
-api = { image = null, cpu = 1, memory_mb = 2048, min_instances = 1, max_instances = 2, max_running_runners = 28 }
+api = {
+  image               = null
+  cpu                 = 1
+  memory_mb           = 2048
+  min_instances       = 1
+  max_instances       = 2
+  max_running_runners = 28
+  settings = {
+    GITHUB_APP_ID           = "6242007"
+    GITHUB_APP_SLUG         = "nexgile-staging"
+    GITHUB_APP_CLIENT_ID    = "Iv23lis4uERVvoSDcbDY"
+    PLATFORM_OIDC_CLIENT_ID = "nexgile-cloud-staging"
+    PLATFORM_EMAIL_FROM     = "Nexgile Staging <no-reply@staging.nexgileaidynamics.com>"
+  }
+}
 
 # D2: EKS Auto Mode's isolated-sandbox, a Nitro Sandbox (microVM) per runner pod.
 runner_hosts = {
@@ -51,10 +71,16 @@ runner_hosts = {
 
 # admin_identities: the engineers' IAM Identity Center role and the break-glass
 # role in nexgile-staging.
-cluster = { kubernetes_version = "1.37", admin_identities = [] }
+cluster = {
+  kubernetes_version = "1.37"
+  admin_identities = [
+    "arn:aws:iam::424151321634:role/aws-reserved/sso.amazonaws.com/us-east-2/AWSReservedSSO_NexgileEngineer_bfe395b7c65a6cd2",
+    "arn:aws:iam::424151321634:role/nexgile-break-glass",
+  ]
+}
 
-monthly_budget_usd = null # Aryan's: lean staging is about US$395 a month idle; the setup checklist suggests 500
-alert_recipients   = []   # the ops email and the on-call channel (OPS-04)
+monthly_budget_usd = 500                  # Aryan, 2026-12-16 (lean staging is about US$395 a month idle)
+alert_recipients   = ["info@nexgile.com"] # Aryan, 2026-12-16: the budget and break-glass alerts (the on-call channel comes with OPS-04)
 
 # OPS-02 step 8: the IAM roles of IAM Identity Center's permission sets for the
 # operators and the support people Aryan names (#580).
@@ -65,5 +91,7 @@ access = { operator_principals = [], support_principals = [] }
 # headers are the secret OTEL_EXPORTER_OTLP_HEADERS. dr_drill: the weekly DR drill's job and its workflow role (OPS-06 step 9).
 # dump: the daily dump to the backup account's bucket. Staging runs without
 # the backup and DR accounts until it is tested (Aryan, 2026-12-15), so both
-# are off; RDS's own backups and their copies in us-west-2 stay on.
-backups = { image = null, otlp_endpoint = null, dr_drill = false, dump = false }
+# are off. copies and snapshots: staging also runs without backups (Aryan,
+# 2026-12-16): nothing is copied to us-west-2, the database takes no daily
+# snapshot and keeps RDS's 1-day minimum of point-in-time recovery.
+backups = { image = null, otlp_endpoint = null, dr_drill = false, dump = false, copies = false, snapshots = false }

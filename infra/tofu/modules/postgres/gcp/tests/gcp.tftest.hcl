@@ -128,3 +128,14 @@ run "the_backup_region_must_be_another_region" {
   }
   expect_failures = [google_sql_database_instance.copy]
 }
+
+# Only the AWS folder takes snapshot_retention_days = 0 (staging without
+# backups, Aryan 2026-12-16): Google Cloud keeps its daily backups.
+run "daily_snapshots_cannot_be_turned_off_here" {
+  command = plan
+  variables {
+    backup_region           = null
+    snapshot_retention_days = 0
+  }
+  expect_failures = [google_sql_database_instance.this]
+}

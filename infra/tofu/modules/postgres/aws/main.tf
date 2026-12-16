@@ -158,7 +158,14 @@ resource "aws_db_instance_automated_backups_replication" "this" {
 # (after the 02:00 dump, before RDS's own 06:00 window), each copied to a vault
 # in the backup region and kept as long there. Both vaults are locked in
 # governance mode: a recovery point lives at least 7 and at most 35 days.
+# snapshot_retention_days = 0 (staging without backups, Aryan 2026-12-16)
+# makes none of this: no vault, plan or role.
+locals {
+  snapshots = var.snapshot_retention_days > 0
+}
+
 resource "aws_backup_vault" "this" {
+  count         = local.snapshots ? 1 : 0
   name          = local.identifier
   kms_key_arn   = var.kms_key_id
   force_destroy = local.conformance
@@ -166,7 +173,7 @@ resource "aws_backup_vault" "this" {
 }
 
 resource "aws_backup_vault" "copies" {
-  count         = var.backup_region == null ? 0 : 1
+  count         = local.snapshots && var.backup_region != null ? 1 : 0
   region        = var.backup_region
   name          = "${local.identifier}-copies"
   kms_key_arn   = aws_kms_key.backup_copies[0].arn
@@ -175,22 +182,50 @@ resource "aws_backup_vault" "copies" {
 }
 
 resource "aws_backup_vault_lock_configuration" "this" {
-  count              = local.conformance ? 0 : 1
-  backup_vault_name  = aws_backup_vault.this.name
+  count              = local.snapshots && !local.conformance ? 1 : 0
+  backup_vault_name  = aws_backup_vault.this[0].name
   min_retention_days = 7
   max_retention_days = 35
 }
 
 resource "aws_backup_vault_lock_configuration" "copies" {
-  count              = local.conformance || var.backup_region == null ? 0 : 1
+  count              = local.snapshots && !local.conformance && var.backup_region != null ? 1 : 0
   region             = var.backup_region
   backup_vault_name  = aws_backup_vault.copies[0].name
   min_retention_days = 7
   max_retention_days = 35
 }
 
+# The vault, role, plan and selection had no count before snapshots could be
+# turned off.
+moved {
+  from = aws_backup_vault.this
+  to   = aws_backup_vault.this[0]
+}
+
+moved {
+  from = aws_iam_role.backup
+  to   = aws_iam_role.backup[0]
+}
+
+moved {
+  from = aws_iam_role_policy_attachment.backup
+  to   = aws_iam_role_policy_attachment.backup[0]
+}
+
+moved {
+  from = aws_backup_plan.this
+  to   = aws_backup_plan.this[0]
+}
+
+moved {
+  from = aws_backup_selection.this
+  to   = aws_backup_selection.this[0]
+}
+
 resource "aws_iam_role" "backup" {
-  name = "${local.identifier}-backup"
+  count = local.snapshots ? 1 : 0
+  name  = "${local.identifier}-backup"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -203,16 +238,18 @@ resource "aws_iam_role" "backup" {
 }
 
 resource "aws_iam_role_policy_attachment" "backup" {
-  role       = aws_iam_role.backup.name
+  count      = local.snapshots ? 1 : 0
+  role       = aws_iam_role.backup[0].name
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup"
 }
 
 resource "aws_backup_plan" "this" {
-  name = local.identifier
+  count = local.snapshots ? 1 : 0
+  name  = local.identifier
 
   rule {
     rule_name           = "daily"
-    target_vault_name   = aws_backup_vault.this.name
+    target_vault_name   = aws_backup_vault.this[0].name
     schedule            = "cron(0 3 * * ? *)"
     start_window        = 60
     completion_window   = 180
@@ -237,9 +274,10 @@ resource "aws_backup_plan" "this" {
 }
 
 resource "aws_backup_selection" "this" {
+  count        = local.snapshots ? 1 : 0
   name         = local.identifier
-  plan_id      = aws_backup_plan.this.id
-  iam_role_arn = aws_iam_role.backup.arn
+  plan_id      = aws_backup_plan.this[0].id
+  iam_role_arn = aws_iam_role.backup[0].arn
   resources    = [aws_db_instance.this.arn]
 }
 

@@ -126,6 +126,10 @@ resource "azurerm_postgresql_flexible_server" "this" {
       condition     = local.vnet_id != "" && var.storage_gb * 1024 <= 33553408
       error_message = "On Azure, subnet_ids are subnet resource ids of one virtual network (the network module's private_subnet_ids), and storage_gb is at most 32767."
     }
+    precondition {
+      condition     = var.snapshot_retention_days > 0
+      error_message = "On Azure, snapshot_retention_days is at least 7: a flexible server always keeps 7 to 35 days of backups. Only the AWS folder runs without daily snapshots."
+    }
   }
 }
 
