@@ -23,12 +23,22 @@ export const ERROR_CODES = {
   domain_not_allowed: { status: 400, i18nKey: 'cloud.errors.domainNotAllowed' },
   /** A destructive action's confirmation (for example the organisation's slug typed again) does not match (PLT-04). */
   confirm_mismatch: { status: 400, i18nKey: 'cloud.errors.confirmMismatch' },
+  /**
+   * The code of a sign-in by email is not the one sent, expired, was tried too often, or this browser asked for none
+   * (ADR 0013): `details.reason` (`EMAIL_SIGN_IN_CODE_REASONS`) and, for a wrong code, `details.attemptsLeft`.
+   */
+  sign_in_code_invalid: { status: 400, i18nKey: 'cloud.errors.signInCodeInvalid' },
   unauthenticated: { status: 401, i18nKey: 'cloud.errors.unauthenticated' },
   /** The action needs a recent sign-in: `details.signInUrl` signs the person in again (PLT-03 `requireRecentAuth`). */
   reauth_required: { status: 401, i18nKey: 'cloud.errors.reauthRequired' },
   quota_exceeded: { status: 402, i18nKey: 'cloud.errors.quotaExceeded' },
   csrf_invalid: { status: 403, i18nKey: 'cloud.errors.csrfInvalid' },
   forbidden: { status: 403, i18nKey: 'cloud.errors.forbidden' },
+  /**
+   * A sign-in by email that may not go on (ADR 0013): `details.error` is one of `EMAIL_SIGN_IN_REFUSALS`, the same
+   * refusals the sign-in callback sends to `/sign-in?error=<code>`.
+   */
+  sign_in_refused: { status: 403, i18nKey: 'cloud.errors.signInRefused' },
   /** A feature flag or kill switch is off for the caller (OPS-16): `details.flag` names it. */
   feature_disabled: { status: 403, i18nKey: 'cloud.errors.featureDisabled' },
   /** While `cloud.beta_allowlist` is on, a first sign-in whose email, domain or invitation is not on the allow-list (OPS-16). */

@@ -20,6 +20,21 @@ the start page).
 
 **Use another account** shows the account chooser of the Nexgile account even when you are signed in there already.
 
+### With your email address
+
+Where the page has an **Email** field ([ADR 0013](../adr/0013-email-sign-in.md)), you need no other account and no
+password:
+
+1. Type your email address and press **Continue with email**. A sign-in code of 8 digits comes by email. On the local
+   stack no email is sent: it is written to the folder of the `log` email provider ([notifications.md](notifications.md)).
+2. Type the code on the page and press **Sign in**, or press the button in the email, which opens the page with the
+   code filled in.
+
+The code is good for 10 minutes, for one sign-in, and only in the browser where you asked for it; after 5 wrong tries
+it stops working. **Send a new code** sends another one (earlier codes then no longer work), and **Use another email**
+goes back to the first step. An address of an organisation that uses its own sign-in is taken there instead. The
+account buttons above show only where the site also signs in with the Nexgile account.
+
 If the sign-in did not complete, the sign-in page says why (cancelled, took too long, started in another tab, the
 account service could not be reached, the account is turned off, the email domain is not allowed) and offers the
 buttons again.
@@ -29,9 +44,13 @@ no organisation yet you land on **Welcome**.
 
 ### New to Nexgile Code
 
-**Sign up** (`/sign-up`) works like sign-in: your Nexgile Code account is created the first time you sign in with your
-Nexgile account. When the site is built with `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL`, the page also links to the Nexgile
-account's own registration page.
+**Sign up** (`/sign-up`) works like sign-in: your Nexgile Code account is created the first time you sign in, with
+your email address and the code sent to it, or with your Nexgile account. When the site is built with
+`NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL`, the page also links to the Nexgile account's own registration page.
+
+After the first sign-in you land on **Welcome**, where you create your organisation; its **Members** page then
+invites the people of your team by email ([Organisations](#organisations), [Invitations](#invitations)). Someone you
+invited signs up with the invited address the same way and joins from the invitation's link.
 
 ### Signing in again for a sensitive action
 

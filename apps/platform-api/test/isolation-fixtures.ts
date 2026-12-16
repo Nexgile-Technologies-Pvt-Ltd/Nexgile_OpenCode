@@ -1115,6 +1115,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'health.ready': { exempt: 'public readiness check; no organisation data' },
   'auth.signIn': { exempt: 'public start of a sign-in; no organisation data' },
   'auth.callback': { exempt: "the identity provider's redirect back; no organisation data" },
+  'auth.methods': { exempt: 'public; says which sign-ins the deployment offers, nothing of an organisation' },
+  'auth.email.start': { exempt: 'public start of a sign-in by email; answers the same for every address, no organisation data' },
+  'auth.email.verify': { exempt: 'public end of a sign-in by email; sets the session of the person the code belongs to, no organisation data' },
   'auth.signOut': { exempt: "ends the caller's own session and takes no id (the signed-out pass covers it)" },
   'keys.jwks': { exempt: 'the public keys runners verify platform tokens with, on the internal listener; no organisation data' },
   'invitations.lookup': {

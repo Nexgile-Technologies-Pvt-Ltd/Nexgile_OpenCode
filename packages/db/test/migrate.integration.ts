@@ -58,6 +58,7 @@ describe('bun run db:migrate', () => {
       'deletion_requests',
       'drift_checks',
       'email_outbox',
+      'email_sign_in_codes',
       'email_suppressions',
       'feature_flag_changes',
       'feature_flags',

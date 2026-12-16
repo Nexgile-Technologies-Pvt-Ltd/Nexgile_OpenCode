@@ -333,6 +333,7 @@ describe('identity settings (PLT-03)', () => {
       issuer: 'https://accounts.nexgile.com',
       clientId: null,
       clientSecret: null,
+      emailSignIn: true,
       sessionIdleDays: 7,
       sessionMaxDays: 30,
       allowedEmailDomains: [],
@@ -357,9 +358,14 @@ describe('identity settings (PLT-03)', () => {
     expect(loadConfig({ ...staging, PLATFORM_OIDC_ISSUER: 'https://accounts.example.com' }).identity.issuer).toBe('https://accounts.example.com')
   })
 
-  test('staging and production need PLATFORM_OIDC_CLIENT_ID', () => {
-    expect(problems(staging, DB).join('\n')).toContain('PLATFORM_OIDC_CLIENT_ID: required in staging')
+  test('staging and production need a way to sign in: the sign-in by email (on by default) or PLATFORM_OIDC_CLIENT_ID', () => {
+    // ADR 0013: with the sign-in by email, a deployment needs no client at the account server
+    const { PLATFORM_OIDC_CLIENT_ID: _client, ...noClient } = BASE
+    expect(load({ ...noClient, ...withCloud(staging) }).identity).toMatchObject({ clientId: null, emailSignIn: true })
+    expect(problems({ ...staging, PLATFORM_EMAIL_SIGNIN: 'false' }, noClient).join('\n')).toContain('PLATFORM_OIDC_CLIENT_ID: required in staging while PLATFORM_EMAIL_SIGNIN is off')
     expect(loadConfig(staging).identity.clientId).toBe('nexgile-web')
+    expect(loadConfig({ ...staging, PLATFORM_EMAIL_SIGNIN: 'false' }).identity).toMatchObject({ clientId: 'nexgile-web', emailSignIn: false })
+    expect(problems({ PLATFORM_EMAIL_SIGNIN: 'maybe' }).join('\n')).toContain('PLATFORM_EMAIL_SIGNIN')
   })
 
   test('a bad issuer, client id or day count names the variable', () => {

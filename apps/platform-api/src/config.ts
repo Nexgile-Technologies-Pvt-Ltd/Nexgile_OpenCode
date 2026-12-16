@@ -132,11 +132,20 @@ export interface JobsConfig {
   lockSeconds: number
 }
 
-/** Sign-in (PLT-03): the OpenID Connect provider and the session limits. */
+/** Sign-in (PLT-03): the code by email (ADR 0013), the OpenID Connect provider (ADR 0004) and the session limits. */
 export interface IdentityConfig {
+  /**
+   * PLATFORM_EMAIL_SIGNIN (default on): people sign in, and sign up, with an 8-digit code sent to their email address
+   * (`POST /api/v1/auth/email/start` and `/verify`). Off: those routes answer 404 and only the account server signs
+   * people in.
+   */
+  emailSignIn: boolean
   /** PLATFORM_OIDC_ISSUER, without a trailing slash. */
   issuer: string
-  /** PLATFORM_OIDC_CLIENT_ID; null in development and test when unset (sign-in then ends at provider_unavailable). */
+  /**
+   * PLATFORM_OIDC_CLIENT_ID; null when unset: the account server's sign-in (`GET /api/v1/auth/sign-in`) then ends at
+   * provider_unavailable, and the sign-in page does not offer it.
+   */
   clientId: string | null
   /** PLATFORM_OIDC_CLIENT_SECRET (a secret: never logged); null for a public client. */
   clientSecret: string | null
@@ -997,6 +1006,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_JOBS_POLL_MS',
   'PLATFORM_JOBS_CONCURRENCY',
   'PLATFORM_JOBS_LOCK_SECONDS',
+  'PLATFORM_EMAIL_SIGNIN',
   'PLATFORM_OIDC_ISSUER',
   'PLATFORM_OIDC_CLIENT_ID',
   'PLATFORM_OIDC_CLIENT_SECRET',
@@ -1120,6 +1130,7 @@ const EnvSchema = z.object({
   PLATFORM_JOBS_POLL_MS: int(10, 600_000).default(1000),
   PLATFORM_JOBS_CONCURRENCY: int(1, 256).default(8),
   PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(300),
+  PLATFORM_EMAIL_SIGNIN: bool.optional(),
   PLATFORM_OIDC_ISSUER: z.string().max(2048).default(DEFAULT_OIDC_ISSUER),
   PLATFORM_OIDC_CLIENT_ID: z
     .string()
@@ -2142,11 +2153,16 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
     problems.push('PLATFORM_OIDC_ISSUER: not a valid URL')
   }
   const clientId = e.PLATFORM_OIDC_CLIENT_ID ?? null
-  if (strict && !clientId) problems.push(`PLATFORM_OIDC_CLIENT_ID: required in ${e.NEXGILE_ENV} (the web app's client at the account server)`)
+  // ADR 0013: the code by email is the built-in sign-in; the account server is one more way where it has a client.
+  const emailSignIn = e.PLATFORM_EMAIL_SIGNIN ?? true
+  if (strict && !emailSignIn && !clientId) {
+    problems.push(`PLATFORM_OIDC_CLIENT_ID: required in ${e.NEXGILE_ENV} while PLATFORM_EMAIL_SIGNIN is off (the web app's client at the account server): nobody could sign in`)
+  }
   if (e.PLATFORM_SESSION_IDLE_DAYS > e.PLATFORM_SESSION_MAX_DAYS) {
     problems.push('PLATFORM_SESSION_IDLE_DAYS: must not be more than PLATFORM_SESSION_MAX_DAYS')
   }
   return {
+    emailSignIn,
     issuer,
     clientId,
     clientSecret: e.PLATFORM_OIDC_CLIENT_SECRET ?? null,
@@ -2677,6 +2693,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     jobs_poll_ms: config.jobs.pollMs,
     jobs_concurrency: config.jobs.concurrency,
     jobs_lock_seconds: config.jobs.lockSeconds,
+    email_signin: config.identity.emailSignIn,
     oidc_issuer: config.identity.issuer,
     oidc_client_id: config.identity.clientId,
     oidc_client_secret_set: config.identity.clientSecret !== null,

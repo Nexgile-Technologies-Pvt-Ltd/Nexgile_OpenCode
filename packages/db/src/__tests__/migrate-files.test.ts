@@ -130,6 +130,7 @@ describe('readGlobalTables', () => {
       'beta_allowlist',
       'billing_webhook_events',
       'deletion_requests',
+      'email_sign_in_codes',
       'email_suppressions',
       'feature_flag_changes',
       'feature_flags',

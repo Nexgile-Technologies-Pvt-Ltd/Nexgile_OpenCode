@@ -22,6 +22,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `audit.list` (GET /api/v1/orgs/:orgId/audit-events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `auth.callback` (GET /api/v1/auth/callback) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.callback` (GET /api/v1/auth/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.start` (POST /api/v1/auth/email/start) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.start` (POST /api/v1/auth/email/start) | all callers together | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.verify` (POST /api/v1/auth/email/verify) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.verify` (POST /api/v1/auth/email/verify) | all callers together | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.methods` (GET /api/v1/auth/methods) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signIn` (GET /api/v1/auth/sign-in) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signOut` (POST /api/v1/auth/sign-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `billing.checkout` (POST /api/v1/orgs/:orgId/billing/checkout) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
@@ -426,6 +431,11 @@ Limits a handler counts itself, after authorization, so only members of an organ
 |---|---|---|---|---|---|
 | `auth.callback`: failed sign-in callbacks, then every callback is refused | IP address | 10 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.callback`: accounts created at a first sign-in | IP address | 10 | 1 hour | redirect to `/sign-in?error=signup_limited`; no account is created | PLT-03 |
+| `auth.email.start`: sign-in codes sent to one email address | email address | 5 | 15 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.start`: sign-in codes sent to one email address | email address | 20 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.start`: sign-in codes asked for, for any email addresses | IP address | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.verify`: wrong sign-in codes and failed sign-in callbacks together, then every code is refused | IP address | 10 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.verify`: accounts created at a first sign-in, counted together with those of the callback | IP address | 10 | 1 hour | 403 `sign_in_refused` (`signup_limited`); no account is created | PLT-03 |
 | `orgs.invitations.create`: invitations sent or sent again | organisation | 50 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.create`: invitations sent or sent again | organisation | 100 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.resend`: invitations sent or sent again | organisation | 50 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -487,6 +497,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | Requests to any path | IP address | 1,200 (`edge_rate_limit_per_minute`) | 1 min | 429 from the edge | OPS-13 |
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
+| A request body of `auth.email.start` | request | 16 KiB | — | 413 `payload_too_large` | PLT-03 |
+| A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
 | A request body of `legal.subprocessors.confirm` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.subscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |

@@ -249,6 +249,12 @@ export interface HttpMetrics {
   idempotencyConflicts: Counter
   /** Sign-ins by outcome: `succeeded` or the `/sign-in?error=` code (PLT-03). */
   authSignIns: Counter
+  /**
+   * Codes of the sign-in by email, by what became of them (ADR 0013): `sent`, `suppressed` and `send_failed` when one
+   * is asked for; `wrong`, `expired`, `attempts` and `no_request` when one is typed (a code that signs the person in
+   * counts in `auth_sign_in_total`).
+   */
+  authEmailCodes: Counter
   /** Active sessions, sampled every minute by the api role (PLT-03). */
   authSessionsActive: Gauge
   /** OPS-04: the database server's own numbers, sampled every 30 s by the api role (database.ts `startDbServerSampler`). */
@@ -517,6 +523,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     idempotencyReplays: registry.counter('idempotency_replays_total', 'Stored answers replayed for a repeated Idempotency-Key, by route id.', ['route']),
     idempotencyConflicts: registry.counter('idempotency_conflicts_total', 'Requests refused with 409 for an Idempotency-Key, by route id and reason.', ['route', 'reason']),
     authSignIns: registry.counter('auth_sign_in_total', 'Sign-ins by outcome: succeeded, or the /sign-in?error= code.', ['outcome']),
+    authEmailCodes: registry.counter('auth_email_codes_total', 'Codes of the sign-in by email, by outcome: sent, suppressed, send_failed, wrong, expired, attempts, no_request.', ['outcome']),
     authSessionsActive: registry.gauge('auth_sessions_active', 'Active sessions (not revoked, not expired), sampled every minute.'),
     dbServer: {
       connections: registry.gauge('db_server_connections', 'Client connections the database server holds now (every client, not only this instance).'),

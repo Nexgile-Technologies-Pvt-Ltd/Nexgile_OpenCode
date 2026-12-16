@@ -489,8 +489,9 @@ describe('callbacks that fail', () => {
     expect(a.logs().some((l) => l.event === 'auth_sign_in' && l.outcome === 'provider_unavailable')).toBe(true)
   })
 
-  test('without PLATFORM_OIDC_CLIENT_ID (development) sign-in ends at provider_unavailable', async () => {
-    const a = app({ provider: null })
+  test('without PLATFORM_OIDC_CLIENT_ID and with the sign-in by email off, sign-in ends at provider_unavailable', async () => {
+    // With the sign-in by email (the default) it goes to the page's email form: email-sign-in.integration.ts
+    const a = app({ provider: null, identity: { emailSignIn: false } })
     const res = await a.get('/api/v1/auth/sign-in')
     expect(res.headers.get('location')).toBe('/sign-in?error=provider_unavailable')
   })

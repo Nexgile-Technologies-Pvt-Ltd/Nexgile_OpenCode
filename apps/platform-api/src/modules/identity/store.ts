@@ -7,10 +7,14 @@
  * row-level security on `app.user_id` shows only that person's rows (/me, the session list and revocations,
  * `last_seen_at`). The `identity.cleanup` job deletes old rows as the system task `retention.sweep`.
  *
+ * ADR 0013: the codes of the sign-in by email (`email_sign_in_codes`) are made, checked and used through
+ * `identity.lookup` too: a code belongs to an address, not yet to a person.
+ *
  * Audit rows are written in the same transaction as the change (a rolled-back change leaves none), and the
  * `session_revoked` notification is sent with `pg_notify` inside it, so it goes out only on commit (PLT-08 listens).
  */
 import { isIP } from 'node:net'
+import { EMAIL_SIGN_IN_CODE_ATTEMPTS, EMAIL_SIGN_IN_CODE_MINUTES } from '@nexgile/platform-client'
 import { sqlState, type Db, type Tx } from '@nexgile/db'
 import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
 import type { SignupGate } from '../../beta/allowlist.ts'
@@ -18,13 +22,15 @@ import type { IdentityConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
-import { csrfTokenFor, randomToken, sameHash, sha256 } from './tokens.ts'
+import { csrfTokenFor, isTokenShape, randomToken, sameHash, sha256 } from './tokens.ts'
 import { runUserDisabledHooks } from './hooks.ts'
 
 /** PLT-08 listens on this channel and closes the gateway connections of a revoked session. */
 export const SESSION_REVOKED_CHANNEL = 'session_revoked'
 
 export const SIGN_IN_ATTEMPT_TTL_MS = 10 * 60_000
+/** ADR 0013: how long a code sent by email is good. */
+export const EMAIL_CODE_TTL_MS = EMAIL_SIGN_IN_CODE_MINUTES * 60_000
 export const ATTEMPT_RETENTION_MS = 86_400_000
 export const SESSION_RETENTION_MS = 30 * 86_400_000
 /** Most sessions the session list shows. */
@@ -80,6 +86,26 @@ export interface OrgAttempt {
 
 export type ConsumeResult = { kind: 'ok'; attempt: AttemptRow } | { kind: 'state_invalid' } | { kind: 'binding_mismatch' }
 
+/**
+ * ADR 0013: what a typed code came to. `no_request`: this browser asked for no code (no binding cookie, or none that
+ * matches a row); `expired`: the code's 10 minutes are over or it was used; `attempts`: the fifth wrong code ended it
+ * (this try or an earlier one); `wrong`: not the code, with the tries that remain.
+ */
+export type EmailCodeResult =
+  | { kind: 'ok'; id: string; email: string; returnTo: string }
+  | { kind: 'no_request' }
+  | { kind: 'expired' }
+  | { kind: 'attempts' }
+  | { kind: 'wrong'; attemptsLeft: number }
+
+/**
+ * The stored hash of a code sent by email: SHA-256 of the browser binding token, a colon and the code. The binding
+ * token (32 random bytes) is only in the browser's cookie, so the table cannot be searched for the 8 digits.
+ */
+export function emailCodeHash(binding: string, code: string): Uint8Array {
+  return sha256(`${binding}:${code}`)
+}
+
 export interface SessionRow extends SessionTimes {
   id: string
   userId: string
@@ -116,6 +142,12 @@ export interface FinishInput {
    * `signup_limited` (the handler counts new accounts per address).
    */
   mayCreateAccount?: () => Promise<boolean>
+  /**
+   * ADR 0013: this service itself proved the mailbox (the code by email), so a new identity joins the person whose
+   * verified primary email it is. A person whose email was never verified is not joined (`account_exists`): someone
+   * else may have made that account with this address before its owner came.
+   */
+  linkVerifiedEmail?: boolean
 }
 
 export type FinishResult =
@@ -245,6 +277,55 @@ export class IdentityStore {
     )
   }
 
+  // ---- ADR 0013: the codes of the sign-in by email ----
+
+  /** One code for `email`, asked from the browser that holds `binding` (new with every request, so that browser's earlier code stops working). */
+  async createEmailCode(input: { id: string; email: string; binding: string; code: string; returnTo: string; ip: string }): Promise<void> {
+    const now = this.now()
+    await this.db.system(
+      'identity.lookup',
+      (tx) => tx.sql`
+        insert into email_sign_in_codes (id, email, browser_binding_hash, code_hash, return_to, created_at, expires_at, created_ip)
+        values (${input.id}, ${input.email}, ${bytes(sha256(input.binding))}, ${bytes(emailCodeHash(input.binding, input.code))}, ${input.returnTo},
+          ${new Date(now)}, ${new Date(now + EMAIL_CODE_TTL_MS)}, ${inetValue(input.ip)}::inet)`,
+      { name: 'identity.email_code_create' },
+    )
+  }
+
+  /** The email of a code could not be sent: the row goes, so nothing waits for a code nobody got. */
+  async deleteEmailCode(id: string): Promise<void> {
+    await this.db.system('identity.lookup', (tx) => tx.sql`delete from email_sign_in_codes where id = ${id}`, { name: 'identity.email_code_delete' })
+  }
+
+  /**
+   * Check a typed code against the row of this browser's binding cookie and use it, in one transaction (the row lock
+   * makes two requests with one code end with exactly one `ok`). A wrong code counts; the fifth ends the row.
+   */
+  async consumeEmailCode(binding: string | null, code: string): Promise<EmailCodeResult> {
+    if (!isTokenShape(binding)) return { kind: 'no_request' }
+    const now = new Date(this.now())
+    return this.db.system(
+      'identity.lookup',
+      async (tx) => {
+        const rows = await tx.sql<{ id: string; email: string; code_hash: Uint8Array; return_to: string; expires_at: Date; consumed_at: Date | null; failed_attempts: number }>`
+          select id, email::text as email, code_hash, return_to, expires_at, consumed_at, failed_attempts
+          from email_sign_in_codes where browser_binding_hash = ${bytes(sha256(binding))} for update`
+        const row = rows[0]
+        if (!row) return { kind: 'no_request' } as EmailCodeResult
+        if (row.consumed_at !== null || row.expires_at.getTime() <= now.getTime()) return { kind: 'expired' } as EmailCodeResult
+        if (row.failed_attempts >= EMAIL_SIGN_IN_CODE_ATTEMPTS) return { kind: 'attempts' } as EmailCodeResult
+        if (!sameHash(emailCodeHash(binding, code), new Uint8Array(row.code_hash))) {
+          const failed = Number(row.failed_attempts) + 1
+          await tx.sql`update email_sign_in_codes set failed_attempts = ${failed} where id = ${row.id}`
+          return (failed >= EMAIL_SIGN_IN_CODE_ATTEMPTS ? { kind: 'attempts' } : { kind: 'wrong', attemptsLeft: EMAIL_SIGN_IN_CODE_ATTEMPTS - failed }) as EmailCodeResult
+        }
+        await tx.sql`update email_sign_in_codes set consumed_at = ${now} where id = ${row.id}`
+        return { kind: 'ok', id: row.id, email: row.email, returnTo: row.return_to } as EmailCodeResult
+      },
+      { name: 'identity.email_code_consume' },
+    )
+  }
+
   /**
    * PLT-18 SAML: the organisation and provider an attempt was made for, found by its state whether used, expired or
    * not, without the binding check. It only says whose certificates a SAML response is checked with: the attempt is
@@ -304,13 +385,14 @@ export class IdentityStore {
         let created = false
         let linked = false
         let existing = found[0]
-        if (!existing && email && input.org?.linkByEmail) {
+        if (!existing && email && (input.org?.linkByEmail || input.linkVerifiedEmail)) {
           // PLT-18: the organisation verified the email's domain and its provider asserts this email, so the identity
-          // joins the person who has it (step 6). Never for the default provider.
-          const owner = await tx.sql<{ id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`
-            select id, disabled_at, deleted_at, suspended_at from users where primary_email = ${email} and deleted_at is null limit 1`
+          // joins the person who has it (step 6). ADR 0013: a code sent to the mailbox proves it too, and joins the
+          // person only when their email was verified before. Never for the account server.
+          const owner = await tx.sql<{ id: string; email_verified: boolean; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`
+            select id, email_verified, disabled_at, deleted_at, suspended_at from users where primary_email = ${email} and deleted_at is null limit 1`
           const person = owner[0]
-          if (person) {
+          if (person && (input.org?.linkByEmail || person.email_verified)) {
             const identityId = Bun.randomUUIDv7()
             await tx.sql`
               insert into user_identities (id, user_id, provider, subject, email, created_at)
@@ -689,7 +771,7 @@ export class IdentityStore {
   }
 
   /** The `identity.cleanup` job (see `cleanupIdentity`). */
-  cleanup(): Promise<{ attempts: number; sessions: number }> {
+  cleanup(): Promise<{ attempts: number; emailCodes: number; sessions: number }> {
     return cleanupIdentity(this.db, this.now())
   }
 
@@ -715,19 +797,20 @@ export class IdentityStore {
 }
 
 /**
- * The daily `identity.cleanup` job: sign-in attempts older than a day, and sessions revoked or expired more than 30
- * days ago (OPS-07 may change both periods). A session revoked 29 days ago is kept.
+ * The daily `identity.cleanup` job: sign-in attempts and codes sent by email (ADR 0013) older than a day, and sessions
+ * revoked or expired more than 30 days ago (OPS-07 may change both periods). A session revoked 29 days ago is kept.
  */
-export function cleanupIdentity(db: Db, nowMs: number): Promise<{ attempts: number; sessions: number }> {
+export function cleanupIdentity(db: Db, nowMs: number): Promise<{ attempts: number; emailCodes: number; sessions: number }> {
   return db.system(
     'retention.sweep',
     async (tx) => {
       const attempts = await tx.sql`delete from sign_in_attempts where created_at < ${new Date(nowMs - ATTEMPT_RETENTION_MS)}`
+      const emailCodes = await tx.sql`delete from email_sign_in_codes where created_at < ${new Date(nowMs - ATTEMPT_RETENTION_MS)}`
       const before = new Date(nowMs - SESSION_RETENTION_MS)
       const sessions = await tx.sql`
         delete from user_sessions
         where (revoked_at is not null and revoked_at < ${before}) or absolute_expires_at < ${before} or idle_expires_at < ${before}`
-      return { attempts: attempts.count ?? 0, sessions: sessions.count ?? 0 }
+      return { attempts: attempts.count ?? 0, emailCodes: emailCodes.count ?? 0, sessions: sessions.count ?? 0 }
     },
     { name: 'identity.cleanup' },
   )

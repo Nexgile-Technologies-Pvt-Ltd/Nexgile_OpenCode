@@ -115,8 +115,8 @@ The base tables:
 - `users`, `user_identities` and `user_sessions` (PLT-03) hold people, not organisations: RLS is enabled and forced
   with a `user_isolation` policy on `app.user_id` (`id` for `users`, `user_id` for the others), so `withUser(A)` sees
   only A's rows and none of B's sessions. What happens before the person is known (the sign-in callback, the session
-  cookie of every request) runs through `Db.system('identity.lookup')`. `sign_in_attempts` has no grant for
-  `nexgile_app` at all. See [sign-in.md](sign-in.md).
+  cookie of every request) runs through `Db.system('identity.lookup')`. `sign_in_attempts` and `email_sign_in_codes`
+  (the codes of the sign-in by email, ADR 0013) have no grant for `nexgile_app` at all. See [sign-in.md](sign-in.md).
 - `org_keys`, `secrets` and `workspace_keys` (PLT-09) follow the tenant convention: an organisation's data keys
   (wrapped with the master key), its secret values and its workspaces' runner protector keys, all encrypted
   ([secrets-and-keys.md](secrets-and-keys.md)). `signing_keys` is global (the platform's signing keys); the request role

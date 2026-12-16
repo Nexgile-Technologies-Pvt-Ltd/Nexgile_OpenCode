@@ -19,6 +19,7 @@ import { WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE } from '../modules/git/githu
 import { INSTALLS_PER_ORG_HOUR } from '../modules/git/handlers.ts'
 import { CONNECTION_CREATES_PER_ORG_HOUR, REPOSITORY_ADDS_PER_ORG_HOUR, TOKEN_ROTATIONS_PER_ORG_HOUR, WEBHOOK_SETUPS_PER_ORG_HOUR } from '../modules/git/connection-handlers.ts'
 import { GITLAB_WEBHOOKS_PER_CONNECTION_SECOND } from '../modules/git/gitlab-webhooks.ts'
+import { EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_DAY, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS, EMAIL_CODES_PER_IP_HOUR } from '../modules/identity/email-handlers.ts'
 import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../modules/identity/handlers.ts'
 import { SECRET_WRITES_PER_ORG_HOUR, SECRET_WRITES_PER_USER_MINUTE } from '../modules/keys/handlers.ts'
 import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/orgs/handlers.ts'
@@ -50,8 +51,8 @@ export interface RouteLimits {
   maxBodyBytes?: number
 }
 
-/** What a hand-counted limit counts per: the rate limit keys, or a workspace, GitHub installation, verified domain or OAuth client id of the path or body. */
-export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain' | 'client' | 'repository'
+/** What a hand-counted limit counts per: the rate limit keys, or a workspace, GitHub installation, verified domain, OAuth client id or email address of the path or body. */
+export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain' | 'client' | 'repository' | 'email'
 
 /**
  * What a hand-counted limit counts, so the policy test knows which bound it can keep: `sign_in_failures` and `accounts`
@@ -60,6 +61,7 @@ export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain' 
 export type CountedAction =
   | 'sign_in_failures'
   | 'accounts'
+  | 'email_codes'
   | 'invitations'
   | 'secret_writes'
   | 'audit_reads'
@@ -118,6 +120,28 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: ACCOUNTS_PER_IP_HOUR,
     windowSeconds: 3600,
     over: 'redirect to `/sign-in?error=signup_limited`; no account is created',
+  },
+  // ADR 0013: the sign-in by email. Its wrong codes and its new accounts count in the callback's two counters above.
+  { route: 'auth.email.start', action: 'email_codes', what: 'sign-in codes sent to one email address', key: 'email', limit: EMAIL_CODES_PER_ADDRESS, windowSeconds: EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS, over: RATE_LIMITED },
+  { route: 'auth.email.start', action: 'email_codes', what: 'sign-in codes sent to one email address', key: 'email', limit: EMAIL_CODES_PER_ADDRESS_DAY, windowSeconds: 86_400, over: RATE_LIMITED },
+  { route: 'auth.email.start', action: 'email_codes', what: 'sign-in codes asked for, for any email addresses', key: 'ip', limit: EMAIL_CODES_PER_IP_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  {
+    route: 'auth.email.verify',
+    action: 'sign_in_failures',
+    what: 'wrong sign-in codes and failed sign-in callbacks together, then every code is refused',
+    key: 'ip',
+    limit: FAILED_CALLBACK_LIMIT,
+    windowSeconds: FAILED_CALLBACK_WINDOW_SECONDS,
+    over: RATE_LIMITED,
+  },
+  {
+    route: 'auth.email.verify',
+    action: 'accounts',
+    what: 'accounts created at a first sign-in, counted together with those of the callback',
+    key: 'ip',
+    limit: ACCOUNTS_PER_IP_HOUR,
+    windowSeconds: 3600,
+    over: '403 `sign_in_refused` (`signup_limited`); no account is created',
   },
   ...(['orgs.invitations.create', 'orgs.invitations.resend'] as const).flatMap((route) => [
     { route, action: 'invitations' as const, what: 'invitations sent or sent again', key: 'org' as const, limit: INVITATIONS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },

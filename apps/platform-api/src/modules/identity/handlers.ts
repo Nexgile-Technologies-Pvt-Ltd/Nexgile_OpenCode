@@ -129,7 +129,16 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
             }
           }
         }
-        if (!provider) return unavailable('not_configured')
+        if (!provider) {
+          if (!config.identity.emailSignIn) return unavailable('not_configured')
+          // ADR 0013: a deployment without a client at the account server signs people in on its own page, by a code
+          // sent to their email address. `again` keeps the form there for someone who is signed in (a sign-in that
+          // must be recent, or another account).
+          const page = new URLSearchParams({ returnTo })
+          if (query.prompt) page.set('again', '1')
+          ctx.responseHeaders.set('Cache-Control', 'no-store')
+          return { location: `/sign-in?${page.toString()}` }
+        }
         const state = randomToken()
         const nonce = randomToken()
         const codeVerifier = randomToken()

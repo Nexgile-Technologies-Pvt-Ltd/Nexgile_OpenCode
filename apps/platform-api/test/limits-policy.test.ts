@@ -33,8 +33,17 @@ const isExport = (id: string) => /(^|\.)exports?(\.|$)/.test(id)
 /** OPS-13 step 2's table. */
 export const BOUNDS: readonly Bound[] = [
   { kind: 'public', text: 'public routes, per IP: 60 per minute or stricter', key: 'ip', limit: 60, windowSeconds: 60, applies: (r) => r.auth === 'public', actions: [] },
-  { kind: 'sign_in', text: 'sign-in start and callback, per IP: 20 per minute or stricter', key: 'ip', limit: 20, windowSeconds: 60, applies: (r) => r.id === 'auth.signIn' || r.id === 'auth.callback', actions: [] },
-  { kind: 'accounts', text: 'accounts created at a first sign-in, per IP: 10 per hour or stricter', key: 'ip', limit: 10, windowSeconds: 3600, applies: (r) => r.id === 'auth.callback', actions: ['accounts'] },
+  {
+    kind: 'sign_in',
+    text: 'sign-in start and callback, per IP: 20 per minute or stricter',
+    key: 'ip',
+    limit: 20,
+    windowSeconds: 60,
+    // ADR 0013: asking for a sign-in code by email and typing it are a sign-in's start and callback too
+    applies: (r) => r.id === 'auth.signIn' || r.id === 'auth.callback' || r.id === 'auth.email.start' || r.id === 'auth.email.verify',
+    actions: [],
+  },
+  { kind: 'accounts', text: 'accounts created at a first sign-in, per IP: 10 per hour or stricter', key: 'ip', limit: 10, windowSeconds: 3600, applies: (r) => r.id === 'auth.callback' || r.id === 'auth.email.verify', actions: ['accounts'] },
   {
     kind: 'invitations',
     text: 'invitations, per organisation: 100 per day or stricter',

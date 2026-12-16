@@ -379,10 +379,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   )
   deps.lifecycle.onShutdown('sso.hooks', async () => removeSsoHooks())
   if (config.roles.has('api')) {
-    if (!deps.identityProvider) {
-      logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {
+    if (!deps.identityProvider && !config.identity.emailSignIn) {
+      logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set and PLATFORM_EMAIL_SIGNIN is off, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {
         event: 'identity_provider_missing',
       })
+    } else if (!deps.identityProvider) {
+      // ADR 0013: the deployment signs people in by a code sent to their email address, without an account server
+      logger.info('Sign-in is by email only: PLATFORM_OIDC_CLIENT_ID is not set', { event: 'identity_email_only', email_provider: deps.emailProvider.name })
     }
     startActiveSessionSampler({ store: sessionAuth.store, metrics, lifecycle: deps.lifecycle, logger })
     // OPS-04: connections, size, restarts and failovers of the database server (alerts/database.yaml)

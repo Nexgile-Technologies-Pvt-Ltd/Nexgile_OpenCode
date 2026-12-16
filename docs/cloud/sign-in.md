@@ -7,6 +7,10 @@ server never calls the account server on the person's behalf. The code is in `ap
 (PLT-03); the routes are declared in `packages/platform-client/src/schemas/auth.ts` and `me.ts`. The web app's pages
 for it (sign-in, invitations, sessions, sign-out) are described for people in [signing-in.md](signing-in.md) (WEB-03).
 
+A deployment can also sign people in by itself, with a code sent to their email address
+([ADR 0013](../adr/0013-email-sign-in.md)): see [Sign-in by email](#sign-in-by-email). It is on by default, and a
+deployment without a client at the account server offers it alone.
+
 ## The flow
 
 ```mermaid
@@ -107,11 +111,74 @@ sign-on settings (PLT-18, 5 minutes).
 |---|---|---|
 | `auth.signIn` | `GET /api/v1/auth/sign-in?returnTo&prompt&loginHint` | public; 302 to the provider. `prompt` is `login` or `select_account`; `loginHint` at most 320 characters. 20 a minute per address. An email whose domain an organisation verified, with an active identity provider, goes to that provider instead ([single-sign-on.md](single-sign-on.md)) |
 | `auth.callback` | `GET /api/v1/auth/callback?code&state` | public; 302 to `returnTo` or `/sign-in?error=<code>`. 20 a minute per address, 200 a minute in all |
+| `auth.methods` | `GET /api/v1/auth/methods` | public; `{ email, account }`: whether the deployment offers the sign-in by email and the account server. 60 a minute per address |
+| `auth.email.start` | `POST /api/v1/auth/email/start` | public; body `{ email, returnTo? }`; sends the code, sets the binding cookie, answers `{ expiresInSeconds }`. 10 a minute per address, 300 a minute in all ([Sign-in by email](#sign-in-by-email)) |
+| `auth.email.verify` | `POST /api/v1/auth/email/verify` | public; body `{ code }`; sets the session cookie, answers `{ returnTo }`. 20 a minute per address, 600 a minute in all |
 | `auth.signOut` | `POST /api/v1/auth/sign-out` | revokes the session, clears the cookie, answers `{ endSessionUrl }` (the provider's sign-out page, or null) |
 | `me.get` | `GET /api/v1/me` | `{ user: { id, email, emailVerified, displayName }, csrfToken, session: { id, createdAt, expiresAt } }` |
 | `me.sessions.list` | `GET /api/v1/me/sessions` | the person's active sessions: `id`, `createdAt`, `lastSeenAt`, `userAgent`, `ipPrefix` (/24 or /48, never the address), `current` |
 | `me.sessions.revoke` | `DELETE /api/v1/me/sessions/:sessionId` | 204; 404 for a session that is not the person's. Revoking the current one also clears the cookie |
 | `me.sessions.revokeOthers` | `POST /api/v1/me/sessions/revoke-others` | `{ revoked }`: every other active session ends |
+
+## Sign-in by email
+
+The deployment's own sign-in ([ADR 0013](../adr/0013-email-sign-in.md); `modules/identity/email-handlers.ts`). Signing
+up and signing in are the same two requests: the first sign-in of an address makes its account, under the same
+refusals as every first sign-in (`cloud.signup`, the beta allow-list, 10 new accounts an hour per caller address,
+`PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`, a disabled or suspended person).
+
+1. `POST /api/v1/auth/email/start` with `{ email, returnTo? }`. platform-api makes a code of 8 random digits and a
+   browser binding token (32 random bytes), stores the SHA-256 of both together in `email_sign_in_codes` (never the
+   code), sends the email and sets the binding cookie (`__Host-nexgile_signin`, 10 minutes). The answer is
+   `{ expiresInSeconds: 600 }` for every address, with or without an account.
+2. The email shows the code as `1234 5678`, and its button opens `/sign-in#code=12345678`. The code sits after `#`, so
+   it reaches no server and no access log; the page takes it out of the address bar.
+3. `POST /api/v1/auth/email/verify` with `{ code }` and the binding cookie. A right code signs the person in: the
+   session cookie is set as after the callback, an earlier session of that browser is revoked, and the answer is
+   `{ returnTo }` (a path of the app, `/` for anything else).
+
+What protects it:
+
+- A code is good for 10 minutes, one sign-in and 5 tries, and only in the browser that asked for it. A code read from
+  someone's mailbox or screen signs nobody in elsewhere, and a link cannot sign a person in to someone else's account.
+- Both routes take `application/json` only and refuse an `Origin` outside `PLATFORM_ALLOWED_ORIGINS` (403
+  `csrf_invalid`), so another site's page cannot call them.
+- One email address gets at most 5 codes in 15 minutes and 20 a day, whoever asks; one caller address may ask for 60 an
+  hour. That is at most 100 tries a day at one account, each 1 in 100,000,000.
+- Wrong codes count in the callback's lockout: after 10 failures from one address in 10 minutes every code is refused
+  with 429 for the rest of the window.
+- An address on the suppression list for a bounce or a complaint ([notifications](notifications.md)) gets no email
+  and the same answer. The email is sent by the request itself (10 s), not through the outbox, which belongs to an
+  organisation and keeps what it sends.
+
+The identity is `provider = 'email'` with the address (lower case) as its subject, and the address counts as verified.
+It joins an existing person only when that person's primary address is verified; otherwise the sign-in is refused with
+`account_exists`, so an account made at the account server with an address its maker never proved is not taken over,
+and not handed to the mailbox's owner either. A sign-in at the account server with the address of an account made by
+email is `account_exists` too, as for any second identity.
+
+| Answer | When |
+|---|---|
+| 400 `sign_in_code_invalid`, `details.reason` `wrong` (with `attemptsLeft`) | The code does not match |
+| 400 `sign_in_code_invalid`, `expired` | Older than 10 minutes, or already used |
+| 400 `sign_in_code_invalid`, `attempts` | The fifth wrong try, and every try after it |
+| 400 `sign_in_code_invalid`, `no_request` | No binding cookie, or none this deployment knows: the code was asked for in another browser |
+| 403 `sign_in_refused`, `details.error` | One of the codes below that a first or a refused sign-in gives: `account_exists`, `user_disabled`, `account_suspended`, `domain_not_allowed`, `not_in_beta`, `signup_closed`, `signup_limited`. The web app shows it as `/sign-in?error=<code>` |
+| 429 `rate_limited` with `Retry-After` | A limit above |
+| 503 `unavailable` | The email could not be sent; no code is kept |
+| 404 `not_found` | `PLATFORM_EMAIL_SIGNIN` is off |
+
+Without a client at the account server, `GET /api/v1/auth/sign-in` answers 302 to `/sign-in?returnTo=…` (the page's
+email form) instead of `provider_unavailable`; with `prompt` it adds `again=1`, which keeps the form for someone who is
+signed in (a [recent sign-in](#sensitive-actions-a-recent-sign-in), or another account). A session made by a code
+counts as signed in at that moment.
+
+In development the `log` email provider writes each email, with its code, to `PLATFORM_EMAIL_DIR`
+([notifications](notifications.md)). Audit rows are the sign-in's own (`auth.sign_in.succeeded`, `auth.sign_in.failed`
+with the reasons `code_wrong`, `code_expired`, `code_attempts`, `code_no_request` and those of the table below,
+`user.created`), each with `details.provider = 'email'`. `auth_email_codes_total{outcome}` counts `sent`, `suppressed`,
+`send_failed`, `wrong`, `expired`, `attempts` and `no_request`; a code that signs someone in counts in
+`auth_sign_in_total{outcome="succeeded"}`.
 
 ## Single sign-on: routing and enforcement
 
@@ -141,7 +208,7 @@ Organisations can sign their people in through their own identity provider (PLT-
 | `token_invalid` | The code or the ID token did not verify (wrong nonce, issuer, audience, expired, unusable subject) | `token_invalid` |
 | `denied` | The person declined at the provider (`access_denied`) | `provider_error` |
 | `provider_error` | The provider answered another error | `provider_error` |
-| `provider_unavailable` | The provider could not be reached (15 s per call), or `PLATFORM_OIDC_CLIENT_ID` is not set | `provider_error` |
+| `provider_unavailable` | The provider could not be reached (15 s per call), or `PLATFORM_OIDC_CLIENT_ID` is not set while the sign-in by email is off | `provider_error` |
 | `account_exists` | Another person already has this email | `account_exists` |
 | `user_disabled` | The person is disabled | `user_disabled` |
 | `account_suspended` | An operator suspended the person (OPS-13, `bun run admin suspend --user`); no session is made and no cookie set | `account_suspended` |
@@ -170,7 +237,8 @@ verifier, ID token or email address. To find why sign-ins fail, look at `auth_si
 | Variable | Default | Rules |
 |---|---|---|
 | `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server. In `staging` and `production` it must be `https` and not on this machine |
-| `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's client. Required in `staging` and `production`; unset in development, every sign-in ends at `provider_unavailable` |
+| `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's client at the account server. Required in `staging` and `production` only while `PLATFORM_EMAIL_SIGNIN` is off; unset, the deployment signs people in by email alone |
+| `PLATFORM_EMAIL_SIGNIN` | `true` | The [sign-in by email](#sign-in-by-email). `false` turns its two routes off (404) and leaves the account server as the only sign-in |
 | `PLATFORM_OIDC_CLIENT_SECRET` (or `_FILE`) | unset | The client secret, sent with HTTP Basic (`client_secret_basic`); unset for a public client |
 | `PLATFORM_SESSION_IDLE_DAYS` | `7` | 1–365, at most `PLATFORM_SESSION_MAX_DAYS` |
 | `PLATFORM_SESSION_MAX_DAYS` | `30` | 1–365 |
@@ -257,6 +325,6 @@ the person's gateway connections close too. The next request answers 401, and a 
 
 `users` (primary email cut to 320 characters, display name cut to 200; while suspended, OPS-13's `suspended_at`,
 `suspended_reason` (500 characters) and `suspended_by`, the operator's email address, kept with the audit event as a
-security record), `user_identities` (provider, subject, email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512) and `sign_in_attempts`.
-The daily `identity.cleanup` job deletes sign-in attempts after a day and sessions revoked or expired more than 30
-days ago (OPS-07 may change both). Account deletion and export are OPS-07's.
+security record), `user_identities` (provider, subject, email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512), `sign_in_attempts` and `email_sign_in_codes` (the address a code went to, the hashes of its binding token and of the code, `return_to`, times, wrong tries, `created_ip`).
+The daily `identity.cleanup` job deletes sign-in attempts and codes after a day and sessions revoked or expired more
+than 30 days ago (OPS-07 may change both). Account deletion and export are OPS-07's.

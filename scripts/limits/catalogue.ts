@@ -246,6 +246,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   domain: 'domain',
   client: 'OAuth client',
   repository: 'repository',
+  email: 'email address',
 }
 
 const code = (s: string) => `\`${s}\``

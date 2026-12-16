@@ -16,10 +16,17 @@
  *
  * OPS-07: `?accountDeleted=<time>` (the person just deleted their account) says so once, with the date after which
  * its data is deleted for good, and leaves the address.
+ *
+ * ADR 0013: the page asks `GET /api/v1/auth/methods` which sign-ins the deployment offers. With the sign-in by email
+ * it shows an email field and "Continue with email" (`EmailSignIn`: a code sent to the address, and the single sign-on
+ * discovery above for the typed address); it is the page's main way in when the deployment has no account server, and
+ * the account buttons show only when it has one. At the code step the page shows the code form alone. `?again=1` (the
+ * server's answer to a sign-in that must be recent, or to "another account", on a deployment without an account
+ * server) keeps the form for someone who is signed in.
  */
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SignInError } from '@nexgile/platform-client/schemas/auth'
+import type { SignInError, SignInMethods } from '@nexgile/platform-client/schemas/auth'
 import { isPlatformPath } from '../../build/dev-proxy'
 import { accountDeletedNoticeOf, withoutAccountDeleted } from '../privacy/account-deleted'
 import { formatDateTime } from '../settings/format'
@@ -28,6 +35,8 @@ import { platform } from '../shell/platform'
 import { safeReturnTo } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
+import { EmailSignIn, type EmailSignInStep } from './EmailSignIn'
+import { loadSignInMethods, looksLikeEmail } from './email-sign-in'
 import { AuthFooter, Notice, PageColumn, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { WaitlistForm } from './WaitlistForm'
 
@@ -76,9 +85,32 @@ export function goTo(returnTo: string): void {
   else navigateShell(safe, { replace: true })
 }
 
-/** A plausible email address before asking the server (it checks again). */
-export function looksLikeEmail(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) && value.trim().length <= 254
+export { looksLikeEmail }
+
+/** Which sign-ins the deployment offers (`auth.methods`); null until it has answered. */
+export function useSignInMethods(): SignInMethods | null {
+  const [methods, setMethods] = useState<SignInMethods | null>(null)
+  useEffect(() => {
+    let live = true
+    void loadSignInMethods(platform).then(answer => {
+      if (live) setMethods(answer)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+  return methods
+}
+
+/** "or" between two ways in. */
+export function OrDivider({ children }: { children: string }) {
+  return (
+    <div className="flex items-center gap-3 text-label-sm text-foreground/60" role="separator">
+      <span className="h-px flex-1 bg-border" aria-hidden="true" />
+      {children}
+      <span className="h-px flex-1 bg-border" aria-hidden="true" />
+    </div>
+  )
 }
 
 /**
@@ -141,6 +173,10 @@ export default function SignInPage() {
   const returnTo = safeReturnTo(params.get('returnTo'))
   const errorKey = signInErrorKey(params.get('error'))
   const notInBeta = params.get('error') === 'not_in_beta'
+  const again = params.get('again') === '1'
+  const methods = useSignInMethods()
+  const [emailStep, setEmailStep] = useState<EmailSignInStep>('email')
+  const atCode = emailStep === 'code'
   const [accountDeleted] = useState(() => accountDeletedNoticeOf(window.location.search))
   // Shown once: the date leaves the address, so a reload or Back does not repeat it
   useEffect(() => {
@@ -150,8 +186,9 @@ export default function SignInPage() {
   useEffect(() => {
     // A sign-in that came back refused keeps its message, even for someone still signed in. Someone who has the legal
     // documents to accept (OPS-14) goes too: the page shows the acceptance screen first
-    if ((state === 'signed-in' || state === 'legal') && !errorKey) goTo(returnTo)
-  }, [state, errorKey, returnTo])
+    // `again` keeps the page too: the sign-in must be a new one (ADR 0013)
+    if ((state === 'signed-in' || state === 'legal') && !errorKey && !again) goTo(returnTo)
+  }, [state, errorKey, returnTo, again])
 
   return (
     <PageColumn className="min-h-full justify-center">
@@ -166,17 +203,24 @@ export default function SignInPage() {
             : t('web.privacy.delete.doneNoDate')}
         </Notice>
       )}
-      {errorKey && <Notice>{t(errorKey)}</Notice>}
-      {notInBeta && <WaitlistForm />}
-      <div className="flex flex-col gap-2">
-        <PrimaryButton onClick={() => window.location.assign(signInStartUrl(returnTo))}>{t('web.signIn.continue')}</PrimaryButton>
-        <SecondaryButton onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>{t('web.signIn.anotherAccount')}</SecondaryButton>
-      </div>
-      <WorkEmailForm returnTo={returnTo} />
-      <p className="text-center text-label-sm text-foreground/70">
-        {t('web.signIn.newHere')}{' '}
-        <a href={returnTo === '/' ? '/sign-up' : `/sign-up?returnTo=${encodeURIComponent(returnTo)}`} className="text-accent underline-offset-4 hover:underline">{t('web.signIn.signUpLink')}</a>
-      </p>
+      {errorKey && !atCode && <Notice>{t(errorKey)}</Notice>}
+      {notInBeta && !atCode && <WaitlistForm />}
+      {again && !atCode && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
+      {methods?.account && !atCode && (
+        <div className="flex flex-col gap-2">
+          <PrimaryButton onClick={() => window.location.assign(signInStartUrl(returnTo))}>{t('web.signIn.continue')}</PrimaryButton>
+          <SecondaryButton onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>{t('web.signIn.anotherAccount')}</SecondaryButton>
+        </div>
+      )}
+      {methods?.account && methods.email && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
+      {methods?.email && <EmailSignIn returnTo={returnTo} primary={!methods.account} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
+      {methods?.account && !methods.email && <WorkEmailForm returnTo={returnTo} />}
+      {!atCode && (
+        <p className="text-center text-label-sm text-foreground/70">
+          {t('web.signIn.newHere')}{' '}
+          <a href={returnTo === '/' ? '/sign-up' : `/sign-up?returnTo=${encodeURIComponent(returnTo)}`} className="text-accent underline-offset-4 hover:underline">{t('web.signIn.signUpLink')}</a>
+        </p>
+      )}
       <AuthFooter />
     </PageColumn>
   )

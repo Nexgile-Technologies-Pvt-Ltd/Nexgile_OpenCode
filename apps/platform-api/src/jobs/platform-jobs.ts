@@ -4,8 +4,8 @@
  *   retention policy and may change the period) and rate-limit windows that have ended;
  * - `rate_limit.cleanup`, every 5 minutes: deletes rate-limit windows that have ended;
  * - `idempotency.cleanup`, hourly: deletes stored Idempotency-Key answers older than 24 hours (PLT-13);
- * - `identity.cleanup`, daily: deletes sign-in attempts older than a day and sessions revoked or expired more than
- *   30 days ago (PLT-03);
+ * - `identity.cleanup`, daily: deletes sign-in attempts and codes of the sign-in by email (ADR 0013) older than a day,
+ *   and sessions revoked or expired more than 30 days ago (PLT-03);
  * - the organisation jobs `org.on_deleted`, `invitations.cleanup` and `org_slugs.cleanup` (PLT-04, modules/orgs/jobs.ts);
  * - the audit jobs `audit.seal`, `audit.verify`, `audit.anchor` and `audit.retention` (PLT-10, audit/jobs.ts).
  */
@@ -73,8 +73,8 @@ export function registerPlatformJobs(registry: JobRegistry = defaultJobRegistry,
       schedule: { everySeconds: IDENTITY_CLEANUP_EVERY_SECONDS },
       maxAttempts: 3,
       async handler(_payload, ctx) {
-        const { attempts, sessions } = await cleanupIdentity(ctx.db, ctx.now().getTime())
-        ctx.log.info('Identity cleanup done', { event: 'identity_cleanup', sign_in_attempts_deleted: attempts, sessions_deleted: sessions })
+        const { attempts, emailCodes, sessions } = await cleanupIdentity(ctx.db, ctx.now().getTime())
+        ctx.log.info('Identity cleanup done', { event: 'identity_cleanup', sign_in_attempts_deleted: attempts, email_codes_deleted: emailCodes, sessions_deleted: sessions })
       },
     })
   }

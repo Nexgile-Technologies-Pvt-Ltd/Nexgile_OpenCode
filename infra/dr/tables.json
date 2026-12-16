@@ -62,6 +62,10 @@
     "optional": true,
     "counts": false
   },
+  "email_sign_in_codes": {
+    "optional": true,
+    "counts": false
+  },
   "email_suppressions": {
     "optional": true
   },
