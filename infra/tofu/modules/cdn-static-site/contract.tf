@@ -3,7 +3,14 @@
 # implementation keeps this file byte for byte.
 
 locals {
-  api_forward_headers = ["Cookie", "Authorization", "Origin", "Idempotency-Key", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-User"]
+  # What platform-api reads of a browser's request. Without X-CSRF-Token it
+  # refuses every change the web app sends (403 csrf_invalid); Sec-Fetch-Site
+  # backs the Origin check; Last-Event-ID resumes an event stream; User-Agent
+  # names the device of a session and goes into the audit log. A CDN that
+  # passes only the headers it is told counts them: CloudFront takes 10 in one
+  # policy, and a WebSocket upgrade needs 4 of them, so the list stays at these
+  # eight (Cookie and Authorization travel apart from the 10).
+  api_forward_headers = ["Cookie", "Authorization", "Origin", "Idempotency-Key", "X-CSRF-Token", "Sec-Fetch-Site", "Last-Event-ID", "User-Agent"]
 
   api_routes = var.api_origin_url == null ? [] : [
     { path_pattern = "/api/*", origin_url = var.api_origin_url, websocket = true, forward_headers = local.api_forward_headers, except = [] },

@@ -135,7 +135,7 @@ variable "path_routes" {
     path_pattern    = string
     origin_url      = string
     websocket       = optional(bool, false)
-    forward_headers = optional(list(string), ["Cookie", "Authorization", "Origin", "Idempotency-Key", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-User"])
+    forward_headers = optional(list(string), ["Cookie", "Authorization", "Origin", "Idempotency-Key", "X-CSRF-Token", "Sec-Fetch-Site", "Last-Event-ID", "User-Agent"])
   }))
   default = []
   validation {

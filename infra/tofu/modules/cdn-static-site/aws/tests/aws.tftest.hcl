@@ -107,8 +107,8 @@ run "routes_go_to_their_origin_uncached_with_the_contract_headers" {
     error_message = "Authorization and every cookie reach the API unchanged."
   }
   assert {
-    condition     = toset(one(one(aws_cloudfront_origin_request_policy.routes["0"].headers_config).headers).items) == toset(["Origin", "Idempotency-Key", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-User", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Protocol", "Sec-WebSocket-Extensions"])
-    error_message = "/api/* passes the contract's headers and a WebSocket upgrade's."
+    condition     = toset(one(one(aws_cloudfront_origin_request_policy.routes["0"].headers_config).headers).items) == toset(["Origin", "Idempotency-Key", "X-CSRF-Token", "Sec-Fetch-Site", "Last-Event-ID", "User-Agent", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Protocol", "Sec-WebSocket-Extensions"])
+    error_message = "/api/* passes the contract's headers (X-CSRF-Token among them) and a WebSocket upgrade's, 10 in all: CloudFront's limit for one policy."
   }
   assert {
     condition     = !contains(one(one(aws_cloudfront_origin_request_policy.routes["1"].headers_config).headers).items, "Sec-WebSocket-Key")
@@ -134,6 +134,15 @@ run "the_api_load_balancer_is_reached_inside_the_vpc" {
     condition     = one([for o in aws_cloudfront_distribution.this.origin : o.domain_name if o.origin_id == "route-0"]) == "api-origin.staging.example.com"
     error_message = "CloudFront checks the load balancer's certificate against the origin host."
   }
+}
+
+run "a_route_with_more_headers_than_cloudfront_takes_is_refused" {
+  command = plan
+  variables {
+    # 7 headers besides Cookie and Authorization, and a WebSocket upgrade's 4: 11.
+    path_routes = [{ path_pattern = "/extra/*", origin_url = "https://x.stub.invalid", websocket = true, forward_headers = ["Cookie", "Authorization", "Origin", "Idempotency-Key", "X-CSRF-Token", "Sec-Fetch-Site", "Last-Event-ID", "User-Agent", "Accept-Language"] }]
+  }
+  expect_failures = [aws_cloudfront_origin_request_policy.routes]
 }
 
 run "an_api_load_balancer_that_is_not_an_alb_is_refused" {

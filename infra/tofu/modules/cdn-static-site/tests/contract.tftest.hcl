@@ -36,8 +36,12 @@ run "app_host_routes_api_mcp_and_well_known_to_platform_api_uncached" {
     error_message = "security.txt stays a static file of the web app."
   }
   assert {
-    condition     = alltrue([for r in output.routes : length(setsubtract(toset(["Cookie", "Authorization", "Origin", "Idempotency-Key", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-User"]), toset(r.forward_headers))) == 0])
-    error_message = "Cookie, Authorization, Origin, Idempotency-Key and Sec-Fetch-* pass unchanged."
+    condition     = alltrue([for r in output.routes : length(setsubtract(toset(["Cookie", "Authorization", "Origin", "Idempotency-Key", "X-CSRF-Token", "Sec-Fetch-Site", "Last-Event-ID", "User-Agent"]), toset(r.forward_headers))) == 0])
+    error_message = "Cookie, Authorization, Origin, Idempotency-Key, X-CSRF-Token, Sec-Fetch-Site, Last-Event-ID and User-Agent pass unchanged: without X-CSRF-Token platform-api refuses every change the web app sends."
+  }
+  assert {
+    condition     = alltrue([for r in output.routes : length(r.forward_headers) - length([for h in r.forward_headers : h if contains(["cookie", "authorization"], lower(h))]) <= 6])
+    error_message = "A route passes at most 6 headers besides Cookie and Authorization: CloudFront takes 10 in one policy and a WebSocket upgrade needs 4."
   }
   assert {
     condition     = output.default_document == "index.html" && output.fallback_document == "index.html" && output.minimum_tls_version == "1.2"

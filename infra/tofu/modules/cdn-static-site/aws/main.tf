@@ -194,6 +194,16 @@ resource "aws_cloudfront_origin_request_policy" "routes" {
   query_strings_config {
     query_string_behavior = "none"
   }
+
+  lifecycle {
+    precondition {
+      condition = length(distinct(concat(
+        [for h in each.value.forward_headers : h if !contains(["cookie", "authorization"], lower(h))],
+        each.value.websocket ? local.websocket_headers : [],
+      ))) <= 10
+      error_message = "CloudFront passes at most 10 headers in one origin request policy (Cookie and Authorization apart): ${each.value.path_pattern} names more${each.value.websocket ? ", and a WebSocket upgrade takes 4 of the 10" : ""}."
+    }
+  }
 }
 
 resource "aws_cloudfront_function" "headers" {
