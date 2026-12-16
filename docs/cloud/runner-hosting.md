@@ -10,7 +10,7 @@ runners on Docker ([workspaces-and-runners.md](workspaces-and-runners.md)); this
 |---|---|---|
 | M1 | This page, the production adapter on a mock host, `VolumeSnapshots` with its Docker implementation, the `runner-hosts` module contract | Done |
 | M2 | The D2 host binding, `RUNNER_PROVIDER` for staging, the module applied to staging, the network and runtime rules, the staging integration test | Built and checked locally: the `aws`, `gcp`, `azure` and `oci` folders of `runner-hosts` are written and tested on mocked providers, each with the provider's Role, ClusterRoles, admission policy and headless Service. The `kubernetes` binding (`RUNNER_PROVIDER=kubernetes`) and the runner CA pass both contract suites against a fake API server and on a local kind cluster, with the network, names, TLS and process checks there ([below](#the-kubernetes-binding-ops-11-m2)). Applying to staging and the runs on EKS, GKE, AKS and OKE wait on the accounts ([#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580) A and D) |
-| M3 | Production hosts, autoscaling, the host-loss and quota tests, `docs/runbooks/runner-hosts.md` | The runbook is written ([runner-hosts.md](../runbooks/runner-hosts.md): drain a host, replace a host, a volume stuck attaching, the provider's quota), and the binding's quota error, crashes and a stop on a node that does not answer are tested on the fake API server; the runbook's kubectl steps were checked on kind (15 December 2026). Production hosts, autoscaling and the host-loss and quota runs on a real cloud wait on the accounts (#580 A and D) |
+| M3 | Production hosts, autoscaling, the host-loss and quota tests, `docs/runbooks/runner-hosts.md` | The runbook is written ([runner-hosts.md](../runbooks/runner-hosts.md): drain a host, replace a host, a volume stuck attaching, the provider's quota), the binding's quota error, crashes and a stop on a node that does not answer are tested on the fake API server, and a namespace's quota and a neighbour's fork bomb, memory hog and `kill -9` on kind; the runbook's kubectl steps were checked on kind (15 and 16 December 2026). Production hosts, autoscaling and the host-loss and quota runs on a real cloud wait on the accounts (#580 A and D) |
 
 ## The boundary is a separate kernel
 
@@ -515,10 +515,11 @@ harness mounts each new volume with its helper pod, as a runner's first start wo
 
 **A runner's names and processes on kind (#437).** After the suites, the same file checks inside runner pods, with
 stand-ins in platform-api's namespace for its internal listener (and a second Service on its public port), the
-collector and a database, each behind a ClusterIP Service. On 15 December 2026, on a new cluster made from steps 1 to 3
-(node image v1.37.0, Calico 3.33.0, step 2's versions, the runner NetworkPolicy without DNS), the whole file passed in
-271 s with nothing left behind: the provider contract 4 of 4, the snapshot contract 6 of 6 (a 100 MB file restored byte
-for byte) and both checks. A runner pod's `/etc/resolv.conf` held only `nameserver 127.0.0.1` and
+collector and a database, each behind a ClusterIP Service. On 16 December 2026, on a new cluster made from steps 1 to 3
+(node image v1.37.0, Calico 3.33.0, step 2's versions, the runner NetworkPolicy without DNS), the whole file passed, 14
+tests in 332 s with nothing left behind: the provider contract 4 of 4, the snapshot contract 6 of 6 (a 100 MB file
+restored byte for byte) and the four checks below (an earlier run on 15 December, before the neighbour and quota
+checks, passed 12 of 12 in 271 s). A runner pod's `/etc/resolv.conf` held only `nameserver 127.0.0.1` and
 `options attempts:1 timeout:1 use-vc`, and its host entries were its gateway Service's address and its two direct
 hosts' addresses, which platform-api looked up once each at the create and again at the wake. Those three names
 resolved through `node:dns` and Bun's c-ares and libc backends; the names of the control plane, the cluster's DNS, the
@@ -534,6 +535,30 @@ Under `ulimit -u 768`, as `limit-run` sets it, each started 753 processes before
 and the probe's own took the rest), both at once and holding them for 15 s, so each pod's count is its own. A first run
 of the file found that the suites' clean-up hooks had bun's 5 s for a hook and were cut short with ten volumes to
 delete; they now have the suite's time limit.
+
+**A neighbour on kind (#437).** The same block then starts two small runners and, while it asks the second one's
+health URL every 200 ms, hits the first three times: a fork bomb under `ulimit -u 768`, a process that allocates and
+touches memory without end, and a `kill -9` of its main process from its node (the container's process as the node
+sees it, found with `crictl inspect`; inside the pod the runner is its namespace's init, which ignores a SIGKILL from
+its own namespace). In that run the first runner's pod spec had the small class's `cpu: 1` and `memory: 2Gi`
+(2,048 MiB) as both request and limit; the fork bomb stopped at 753 processes with `EAGAIN`; the memory hog was killed
+by the pod's limit (exit 137 after 1,984 MiB, `memory.limit_in_bytes` 2147483648, one `oom_kill`) while the runner
+itself stayed `running`; and after the kill the runner read `starting` (not ready) at 1.2 s and `failed` with exit code
+137 at 2.2 s. Its reason read `OOMKilled`: containerd reports any OOM kill the container's cgroup had, here the hog's.
+PLT-07 counts either phase as a crash and starts a new instance on the same volume. The second runner answered all 88
+requests with 200, from 2 s before the fork bomb to 5 s after the first had ended, and stayed `running`.
+
+**The namespace's quota on kind (#437).** The file's last check puts a ResourceQuota on the runners' namespace with
+room for one more pod, so a create's gateway pod is admitted and its runner pod is refused. In that run the create
+failed as `quota` with the API server's own words (`pods "nexgile-runner-<id>" is forbidden: exceeded quota:
+nexgile-kind-quota, requested: pods=1, used: pods=11, limited: pods=11`; the snapshot suite's helper pods were still
+there), which PLT-07 counts as a
+provider error and ends `failed` with `provider_error` after `RUNNER_START_TIMEOUT_SECONDS`. The undo removed what the
+create had made: no spec, Service, pod or secret of the sandbox was left once the gateway pod (deleted with its grace)
+had gone, only the workspace's egress policy, which stays with its claim. The provider listed no runner. With the quota removed, the
+same create (the same runner instance, as PLT-07 retries it) made a runner that answered its health URL, and nothing
+was left in the namespace after the test. The steps for a quota in production are in
+[runner-hosts.md](../runbooks/runner-hosts.md#the-providers-quota-reached).
 
 **Still to do in M2:** the run on staging (`kubernetes.staging.test.ts`, skipped unless
 `NEXGILE_STAGING_TESTS=1`; [#580](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/580)); and
@@ -765,7 +790,7 @@ many hosts in use. M3 exposes
 | OCI's pull-secret policy: rendered as tofu renders it, with image-pulls.tf's values; with `NEXGILE_K8S_TESTS=1` on a throwaway cluster, platform-api refused any write of the pull secret and any pod that mounts it or reads it into its environment, the binding's runner and gateway pods admitted with the pull secret added and no token | `scripts/__tests__/runner-image-pull-policy.test.ts` |
 | The admission policy: each folder's copy rendered as tofu renders it, the gateway port the same as docker-egress.ts's; with `NEXGILE_K8S_TESTS=1` on a kind cluster, every refusal and admission of PersistentVolumes, VolumeSnapshotContents and NetworkPolicies as platform-api's service account, also with a ClusterRole that grants more | `scripts/__tests__/runner-provider-policy.test.ts` |
 | The kubernetes binding on a fake API server over TLS (`providers/kubernetes-fake-api.ts`: scheduling, readiness, admission, quotas, uid preconditions, PVC protection, snapshots, garbage collection, token rotation, Services, NetworkPolicies, `resourceVersion` conflicts): both contract suites through `HostedRunnerProvider`, a full lifecycle, crashes, the error table, no secret in any error, selector escaping, pagination, retain mode, the pod manifest against `RunnerPodSecurity` and `pod-security.yaml`, the runner pod's names (`dnsPolicy: None` with `use-vc`, host entries for its gateway Service's address and its direct hosts, each host looked up once for a pod, a headless gateway Service of an earlier version replaced, a host that does not resolve refused as `unavailable` before anything is written, a deadline as `timeout`) and `NEXGILE_PIDS_LIMIT`, and the egress gateway: names, labels and owners for two workspaces, the per-workspace policy (shared by a workspace's sandboxes, collected with its claim, a stale one replaced, a foreign one left alone), the gateway pod against docker-egress.ts's `GATEWAY_RUN_ARGS`, each runner's proxy variables naming only its own gateway, stop and start order (the gateway stopped only once the runner pod has gone, or after the grace and the margin), a crashed, evicted or deleted gateway, the rollback of each refused object and of a conflict (through the adapter: no spec and no secret left), a foreign pod of the gateway's name, starts that pause rather than loop, and the RuntimeClass check (read once, `runc`, `crun` and `youki` refused before anything is written, a missing class, no access, a start) | `providers/kubernetes-host.test.ts` |
-| Both contract suites through `HostedRunnerProvider` and the binding on a real cluster (kind, as platform-api's service account, the runner stub by digest, user namespaces, CSI snapshots), then inside runner pods: only the host entries resolve, every other name fails at once, the cluster's DNS does not answer, the entries come back after a wake, and commands stop at the class's `RLIMIT_NPROC`, counted for each pod alone; with `NEXGILE_K8S_TESTS=1` only | `providers/kubernetes-host.kind.test.ts` |
+| Both contract suites through `HostedRunnerProvider` and the binding on a real cluster (kind, as platform-api's service account, the runner stub by digest, user namespaces, CSI snapshots), then inside runner pods: only the host entries resolve, every other name fails at once, the cluster's DNS does not answer, the entries come back after a wake, and commands stop at the class's `RLIMIT_NPROC`, counted for each pod alone; a fork bomb, a memory hog (killed at the pod's 2 GiB) and a `kill -9` from its node in one runner leave another answering throughout, and the killed one reads `failed` (137); a ResourceQuota that refuses the runner pod fails the create as `quota`, leaves only the workspace's egress policy, and the same create passes once it is lifted; with `NEXGILE_K8S_TESTS=1` only | `providers/kubernetes-host.kind.test.ts` |
 | `RUNNER_TLS_CA_FILE` read again after a rotation by `callRunner` and the gateway's upstream: the old CA's runner, both while the file holds both, the new one only after | `modules/runners/call-runner.test.ts`, `modules/gateway/upstream.test.ts` |
 | The runner CA: DER vectors, leaves read back by `X509Certificate` and checked with `openssl verify -x509_strict -purpose sslserver`, P-256, P-384, RSA, an OpenSSL-made CA, an intermediate, rotation, a leaf capped at the CA's expiry and none in its last hour, and each refusal | `providers/runner-ca.test.ts` |
 | The `kubernetes` settings: defaults, each refusal, the CA pair, staging and production, the cloud default waiting for its settings | `apps/platform-api/src/config.test.ts` ("kubernetes runner settings") |

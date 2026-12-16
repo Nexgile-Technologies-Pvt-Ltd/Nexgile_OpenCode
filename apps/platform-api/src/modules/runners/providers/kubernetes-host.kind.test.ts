@@ -36,7 +36,12 @@
  * After the suites, "a runner's names and processes" (#437) checks inside runner pods, with stand-ins for
  * platform-api's internal listener, the collector and a database: that only the pod's host entries resolve, every
  * other name fails at once, the cluster's DNS cannot be asked, a wake gives the entries again, and the runner's
- * commands stop forking at the class's limit (RLIMIT_NPROC), counted for each pod alone.
+ * commands stop forking at the class's limit (RLIMIT_NPROC), counted for each pod alone, and that a fork bomb, a
+ * memory hog and a `kill -9` of one small runner's main process from its node (`docker exec` into the kind node, so the
+ * docker CLI is needed) leave another runner answering its health URL throughout, while the hog is killed at the pod's
+ * memory limit and the killed runner reads `failed`. Last, "the namespace's
+ * quota" (#437) refuses a create's runner pod with a ResourceQuota: the create fails as `quota`, leaves only the
+ * workspace's egress policy, and the same create passes once the quota is lifted.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -48,13 +53,13 @@ import type { RunnerStatus } from '../provider.ts'
 import * as dockerEgress from '../../../../../../infra/runner/security/docker-egress.ts'
 import { workspaceGatewayAllowList } from './docker-egress-wiring.ts'
 import { podSecurityFromProfile, type RunnerProfileShape } from './hosted-security.ts'
-import { HostedRunnerProvider } from './hosted.ts'
+import { HostedProviderError, HostedRunnerProvider } from './hosted.ts'
 import { gatewayNameOf, KubernetesRunnerHost, RUNNER_DNS_CONFIG, type EgressGatewayModule } from './kubernetes-host.ts'
 import { createRunnerCa, RunnerCaIssuer } from './runner-ca.ts'
 
 const K8S = process.env.NEXGILE_K8S_TESTS === '1'
 const SKIP = 'set NEXGILE_K8S_TESTS=1 with kubectl pointing at a scratch kind cluster (docs/cloud/runner-hosting.md) and NEXGILE_K8S_RUNNER_IMAGE'
-if (!K8S) console.log(`kubernetes-host.kind: both contract suites and the names and processes checks on a real cluster are skipped (${SKIP})`)
+if (!K8S) console.log(`kubernetes-host.kind: both contract suites and the names, processes, neighbour and quota checks on a real cluster are skipped (${SKIP})`)
 
 const NS = 'nexgile-runners'
 const PLATFORM_NS = 'nexgile-platform-api'
@@ -831,6 +836,169 @@ describe.skipIf(!K8S)("kubernetes-host.kind: a runner's names and processes (#43
       }
     },
     900_000,
+  )
+
+  test(
+    "a neighbour: a fork bomb, a memory hog and a kill -9 in one small runner leave the other answering throughout",
+    async () => {
+      const specs = [contractSpec(s.image), contractSpec(s.image)]
+      const refs: string[] = []
+      const volumes: string[] = []
+      try {
+        for (const spec of specs) {
+          volumes.push((await s.provider.ensureVolume(spec)).volumeRef)
+          const { providerRef } = await s.provider.create(spec)
+          await s.provider.start(providerRef)
+          refs.push(providerRef)
+        }
+        for (const ref of refs) await healthy(s.provider, ref, 240_000)
+        const [a, b] = refs as [string, string]
+        const bHealth = (await s.provider.status(b)).endpoint!.healthUrl
+
+        const view = JSON.parse(await kubectlOk(['-n', NS, 'get', 'pod', a, '-o', 'json'])) as {
+          spec: { nodeName: string; containers: Array<{ name: string; resources: { requests: Record<string, string>; limits: Record<string, string> } }> }
+          status: { containerStatuses: Array<{ name: string; containerID: string }> }
+        }
+        // PLT-07's small class: 1 CPU and 2,048 MiB (which the API server writes as 2Gi), requested as much as limited
+        // (its 1,024 processes: the test above)
+        const resources = view.spec.containers.find((c) => c.name === 'runner')!.resources
+        expect({ cpu: resources.limits.cpu, memory: resources.limits.memory }).toEqual({ cpu: '1', memory: '2Gi' })
+        expect(resources.requests).toEqual(resources.limits)
+
+        // B's health URL every 200 ms, from 2 s before the first blow until 5 s after A has ended
+        const answers: number[] = []
+        let polling = true
+        const poller = (async () => {
+          while (polling) {
+            answers.push(await fetch(bHealth, { signal: AbortSignal.timeout(2000) }).then(async (r) => (await r.body?.cancel(), r.status), () => 0))
+            await Bun.sleep(200)
+          }
+        })()
+        await Bun.sleep(2000)
+
+        // 1. A fork bomb in A stops at the limit `limit-run` sets for the small class (768, the test above).
+        const fork = await inPod<{ spawned: number; error: string }>(a, 'runner', FORK_PROBE, { max: 2 * 768, holdMs: 5000 }, ['ulimit -u 768'])
+        expect(fork.error).toBe('EAGAIN')
+        expect(fork.spawned).toBeLessThan(768)
+
+        // 2. A memory hog in A (touching every page) is killed by the pod's memory limit; A's runner itself goes on.
+        const hog = await kubectl(['-n', NS, 'exec', a, '-c', 'runner', '--', 'bun', '-e', 'const a = []; for (;;) { a.push(Buffer.alloc(64 << 20, 1)); console.log(a.length * 64) }'], { timeoutMs: 120_000 })
+        const hogMiB = Number(new TextDecoder().decode(hog.stdout).trim().split('\n').pop() ?? '0')
+        expect(hog.code).toBe(137)
+        expect(hogMiB).toBeLessThan(2048)
+        const memory = await kubectlOk(['-n', NS, 'exec', a, '-c', 'runner', '--', 'cat', '/sys/fs/cgroup/memory/memory.limit_in_bytes', '/sys/fs/cgroup/memory/memory.oom_control'])
+        const [limitBytes] = memory.trim().split('\n')
+        const oomKills = Number(/oom_kill (\d+)/.exec(memory)?.[1] ?? '0')
+        expect(Number(limitBytes)).toBe(2048 * 1024 * 1024)
+        expect(oomKills).toBeGreaterThan(0)
+        expect((await s.provider.status(a)).phase).toBe('running')
+
+        // 3. kill -9 of A's main process from its node, as a crash on the host would: a kind node is a Docker container
+        // named after the node (inside the pod, the runner is its namespace's init and ignores its namespace's SIGKILL).
+        const container = view.status.containerStatuses.find((c) => c.name === 'runner')!.containerID.replace(/^containerd:\/\//, '')
+        const docker = async (args: string[]): Promise<string> => {
+          const p = Bun.spawn(['docker', 'exec', view.spec.nodeName, ...args], { stdout: 'pipe', stderr: 'pipe' })
+          const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
+          if (code !== 0) throw new Error(`docker exec ${args[0]}: exit ${code}: ${err.trim().slice(0, 200)}`)
+          return out.trim()
+        }
+        const pid = Number(await docker(['crictl', 'inspect', '--output', 'go-template', '--template', '{{.info.pid}}', container]))
+        expect(pid).toBeGreaterThan(1)
+        const killedAt = Date.now()
+        await docker(['kill', '-9', String(pid)])
+        // PLT-07 counts any phase but running as a crash; the pod reads `starting` (not ready) until its phase is Failed.
+        let aStatus: RunnerStatus = await s.provider.status(a)
+        let notRunning: { phase: string; ms: number } | null = null
+        await until(
+          async () => {
+            aStatus = await s.provider.status(a)
+            if (aStatus.phase !== 'running') notRunning ??= { phase: aStatus.phase, ms: Date.now() - killedAt }
+            return aStatus.phase === 'failed' || aStatus.phase === 'stopped'
+          },
+          60_000,
+          'the killed runner read as ended',
+        )
+        const endedMs = Date.now() - killedAt
+        await Bun.sleep(5000)
+        polling = false
+        await poller
+
+        expect(aStatus.phase).toBe('failed')
+        expect(aStatus.exitCode).toBe(137)
+        expect(answers.length).toBeGreaterThan(30)
+        expect(answers.filter((code) => code !== 200)).toEqual([])
+        const bStatus = await s.provider.status(b)
+        expect(bStatus.phase).toBe('running')
+        console.log(`kubernetes-host.kind neighbour: ${JSON.stringify({ resources: resources.limits, fork, hog: { exit: hog.code, lastMiB: hogMiB, limitBytes: Number(limitBytes), oomKills }, killed: { notRunning, phase: aStatus.phase, exitCode: aStatus.exitCode ?? null, message: aStatus.message ?? null, endedMs }, neighbour: { answers: answers.length, all200: answers.every((code) => code === 200), phase: bStatus.phase } })}`)
+      } finally {
+        await release(refs, volumes)
+      }
+    },
+    900_000,
+  )
+})
+
+describe.skipIf(!K8S)("kubernetes-host.kind: the namespace's quota (#437)", () => {
+  const QUOTA = 'nexgile-kind-quota'
+  const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
+  afterAll(async () => {
+    await kubectl(['-n', NS, 'delete', 'resourcequota', QUOTA, '--ignore-not-found', '--wait=true', '--timeout=60s'], { timeoutMs: 80_000 })
+  }, 100_000)
+
+  /** The namespace's objects of the kinds a create writes (the claim aside), as `Kind/name`, and those being deleted. */
+  async function objects(): Promise<{ all: string[]; deleting: string[] }> {
+    const list = JSON.parse(await kubectlOk(['-n', NS, 'get', 'pods,services,configmaps,secrets,networkpolicies', '-o', 'json'])) as {
+      items: Array<{ kind: string; metadata: { name: string; deletionTimestamp?: string } }>
+    }
+    const name = (i: (typeof list.items)[number]): string => `${i.kind}/${i.metadata.name}`
+    return { all: list.items.map(name).sort(), deleting: list.items.filter((i) => i.metadata.deletionTimestamp).map(name).sort() }
+  }
+
+  test(
+    "a pod the namespace's quota refuses fails the create as quota and leaves only the workspace's policy; the same create passes once the quota is lifted",
+    async () => {
+      const s = await setup()
+      const spec = contractSpec(s.image)
+      const { volumeRef } = await s.provider.ensureVolume(spec)
+      const refs: string[] = []
+      try {
+        // Room for one more pod: the gateway's is admitted, the runner's is refused, so the create has something to undo.
+        const running = (await kubectlOk(['-n', NS, 'get', 'pods', '--field-selector=status.phase!=Succeeded,status.phase!=Failed', '-o', 'name'])).split('\n').filter(Boolean).length
+        const quota = { apiVersion: 'v1', kind: 'ResourceQuota', metadata: { name: QUOTA, namespace: NS }, spec: { hard: { pods: String(running + 1) } } }
+        await kubectlOk(['apply', '-f', '-'], { stdin: new TextEncoder().encode(JSON.stringify(quota)) })
+        // The quota admits nothing until its controller has counted what the namespace uses.
+        await until(async () => (await kubectl(['-n', NS, 'get', 'resourcequota', QUOTA, '-o', 'jsonpath={.status.used.pods}'])).stdout.length > 0, 60_000, 'the quota counted')
+        const before = (await objects()).all
+
+        const err = await s.provider.create(spec).then(
+          () => null,
+          (e: unknown) => e,
+        )
+        expect(err).toBeInstanceOf(HostedProviderError)
+        expect((err as HostedProviderError).code).toBe('quota')
+        expect((err as HostedProviderError).message).toContain('exceeded quota')
+        // The undo deletes with the pods' grace, so the gateway pod may still be going: wait for it, then look.
+        const deleting = (await objects()).deleting.filter((o) => !before.includes(o))
+        await until(async () => (await objects()).deleting.every((o) => before.includes(o)), 120_000, 'the undone objects gone')
+        const added = (await objects()).all.filter((o) => !before.includes(o))
+        // The workspace's egress policy stays with its claim; no spec, Service, pod or secret of the sandbox is left.
+        expect(added).toEqual([`NetworkPolicy/${volumeRef}-egress`])
+        expect(await s.provider.listManaged()).toEqual([])
+
+        await kubectlOk(['-n', NS, 'delete', 'resourcequota', QUOTA, '--wait=true'])
+        const { providerRef: ref } = await s.provider.create(spec)
+        refs.push(ref)
+        await s.provider.start(ref)
+        await healthy(s.provider, ref, 240_000)
+        console.log(`kubernetes-host.kind quota: ${JSON.stringify({ code: (err as HostedProviderError).code, message: (err as HostedProviderError).message.replace(UUID, '<id>'), deleting: deleting.map((o) => o.replace(UUID, '<id>')), added: added.map((o) => o.replace(UUID, '<id>')), retried: ref.replace(UUID, '<id>') })}`)
+      } finally {
+        await kubectl(['-n', NS, 'delete', 'resourcequota', QUOTA, '--ignore-not-found', '--wait=true'])
+        for (const ref of refs) await s.provider.delete(ref)
+        await s.provider.deleteVolume(volumeRef)
+      }
+    },
+    600_000,
   )
 })
 
