@@ -1147,6 +1147,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   'openapi.get': { exempt: 'public: the OpenAPI document of the token routes; no organisation data' },
+  // The caller's own name: nothing of A is read or written.
+  'me.update': { setup: async () => ({ input: { body: { displayName: 'B side person' } }, ids: [], expect: 200 }) },
   'me.sessions.list': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'me.sessions.revoke': {
     // A session of a member of A: not the caller's, so 404, and A's session stays active.

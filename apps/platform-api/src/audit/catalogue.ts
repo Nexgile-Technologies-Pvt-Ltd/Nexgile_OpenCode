@@ -297,6 +297,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person was disabled; their sessions end and they cannot sign in.',
     sample: { reason: 'operator_request' },
   },
+  'user.name_changed': {
+    targetType: 'user',
+    details: z.strictObject({}),
+    description: 'A person changed their own name (the name itself is not kept in the event).',
+    sample: {},
+  },
   'auth.sign_in.succeeded': {
     targetType: 'session',
     details: z.strictObject({ provider: Code, user_id: Uuid }),

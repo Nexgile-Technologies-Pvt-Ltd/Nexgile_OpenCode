@@ -17,6 +17,7 @@ import { platform } from '../shell/platform'
 import { sessionStore, useSession } from '../shell/session'
 import { DangerButton, Notice, PageColumn, SecondaryButton } from './page-parts'
 import { publicUrl } from './SignUpPage'
+import { NameForm } from './NameForm'
 import { summariseUserAgent } from './user-agent'
 
 type SessionsState = { status: 'loading' } | { status: 'done'; items: SessionListItem[] } | { status: 'failed'; requestId?: string }
@@ -129,10 +130,16 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
             )}
           </dd>
         </dl>
-        <p className="text-label-sm text-foreground/70">
-          {t('web.account.profile.changeAtAccount')}{' '}
-          {accountUrl && <a href={accountUrl} rel="noopener noreferrer" className="text-accent underline-offset-4 hover:underline">{t('web.account.profile.accountLink')}</a>}
-        </p>
+        {/* keyed by the name: a name that changed elsewhere (another tab, the account server) starts the form again */}
+        <div className="max-w-sm">
+          <NameForm key={user?.displayName ?? ''} initial={user?.displayName ?? ''} label={t('web.account.name.label')} hint={t('web.account.name.hint')} />
+        </div>
+        {accountUrl && (
+          <p className="text-label-sm text-foreground/70">
+            {t('web.account.profile.changeAtAccount')}{' '}
+            <a href={accountUrl} rel="noopener noreferrer" className="text-accent underline-offset-4 hover:underline">{t('web.account.profile.accountLink')}</a>
+          </p>
+        )}
       </section>
 
       <section aria-labelledby="account-sessions" className="flex flex-col gap-3">

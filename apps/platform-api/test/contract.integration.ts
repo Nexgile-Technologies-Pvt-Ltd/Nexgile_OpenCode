@@ -144,6 +144,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     return out ?? 'no content'
   },
   'me.sessions.revokeOthers': async () => (await signedIn('others')).call('me.sessions.revokeOthers', {}),
+  'me.update': async () => (await signedIn('named')).call('me.update', { body: { displayName: 'Ada Lovelace' } }),
   // PLT-04. One owner and one shared organisation (sign-in start allows 20 a minute from one address, and a person
   // creates at most 10 organisations an hour); deletion and transfer get organisations of their own.
   'orgs.create': async () => (await shared()).created,

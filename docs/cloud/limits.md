@@ -86,6 +86,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.sessions.list` (GET /api/v1/me/sessions) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revoke` (DELETE /api/v1/me/sessions/:sessionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revokeOthers` (POST /api/v1/me/sessions/revoke-others) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `me.update` (PATCH /api/v1/me) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `notifications.unsubscribe` (POST /api/v1/notifications/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `notifications.unsubscribe.describe` (POST /api/v1/notifications/unsubscribe/describe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `oauth.authorize` (GET /api/v1/oauth/authorize) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |

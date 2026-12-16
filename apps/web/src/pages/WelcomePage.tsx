@@ -1,7 +1,8 @@
 /**
  * `/welcome` (WEB-03 step 6): where `/` sends a signed-in person with no organisation. It offers
  * "Create an organisation" and says that a teammate's invitation link works too. Someone who
- * already has organisations sees them listed, each a link to its Agents home. After the owner deleted an
+ * already has organisations sees them listed, each a link to its Agents home. Someone without a name (a sign-up by
+ * email, ADR 0013) is asked for it first. After the owner deleted an
  * organisation (WEB-07's General page), it first says so, and until when it can be restored when the answer said.
  */
 import { useEffect, useState } from 'react'
@@ -13,6 +14,7 @@ import { useRoleLabel } from '../shell/OrgSwitcher'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
+import { NameForm } from './NameForm'
 import { Notice, PageColumn, PrimaryButton } from './page-parts'
 
 export default function WelcomePage() {
@@ -42,6 +44,12 @@ export default function WelcomePage() {
         </h1>
         <p className="text-label-sm text-foreground/70">{memberships.length === 0 ? t('web.welcome.noOrg') : t('web.welcome.hasOrgs')}</p>
       </div>
+      {/* Someone who signed up with their email address has no name yet (ADR 0013): asked once, here */}
+      {session && !session.user.displayName && (
+        <div className="max-w-sm">
+          <NameForm initial="" label={t('web.welcome.name.label')} hint={t('web.welcome.name.hint')} />
+        </div>
+      )}
       {memberships.length > 0 && (
         <ul className="flex flex-col gap-1" aria-label={t('web.welcome.yourOrgs')}>
           {memberships.map(org => (

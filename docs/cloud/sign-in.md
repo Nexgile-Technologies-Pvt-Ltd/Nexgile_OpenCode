@@ -116,6 +116,7 @@ sign-on settings (PLT-18, 5 minutes).
 | `auth.email.verify` | `POST /api/v1/auth/email/verify` | public; body `{ code }`; sets the session cookie, answers `{ returnTo }`. 20 a minute per address, 600 a minute in all |
 | `auth.signOut` | `POST /api/v1/auth/sign-out` | revokes the session, clears the cookie, answers `{ endSessionUrl }` (the provider's sign-out page, or null) |
 | `me.get` | `GET /api/v1/me` | `{ user: { id, email, emailVerified, displayName }, csrfToken, session: { id, createdAt, expiresAt } }` |
+| `me.update` | `PATCH /api/v1/me` | body `{ displayName }` (1 to 80 characters, trimmed, no control characters); answers `{ displayName }`. The person's own name, as the people of their organisations see it: someone who signed up by email has none until they give it. A name the account server gives at a later sign-in replaces it. 30 a minute per person; audit `user.name_changed` |
 | `me.sessions.list` | `GET /api/v1/me/sessions` | the person's active sessions: `id`, `createdAt`, `lastSeenAt`, `userAgent`, `ipPrefix` (/24 or /48, never the address), `current` |
 | `me.sessions.revoke` | `DELETE /api/v1/me/sessions/:sessionId` | 204; 404 for a session that is not the person's. Revoking the current one also clears the cookie |
 | `me.sessions.revokeOthers` | `POST /api/v1/me/sessions/revoke-others` | `{ revoked }`: every other active session ends |

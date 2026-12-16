@@ -110,7 +110,8 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
 | `PLATFORM_JOBS_LOCK_SECONDS` | `300` | 1–86400; a claimed job's lock, extended every third of it while the job runs. A job whose worker died is claimed again when it passes |
 | `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server people sign in with ([sign-in.md](sign-in.md)). `https` and not on this machine in `staging` and `production`; the development identity (`http://127.0.0.1:9400`) only in `development` and `test` |
-| `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's OIDC client, at most 255 visible characters. Required in `staging` and `production`; unset elsewhere, sign-in ends at `/sign-in?error=provider_unavailable` (a warning at startup says so) |
+| `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's OIDC client, at most 255 visible characters. Required in `staging` and `production` only while `PLATFORM_EMAIL_SIGNIN` is off. Unset, people sign in by email alone (the startup line `identity_email_only`); unset with the sign-in by email off, sign-in ends at `/sign-in?error=provider_unavailable` (a warning at startup says so) |
+| `PLATFORM_EMAIL_SIGNIN` | `true` | The sign-in by email with an 8-digit code ([sign-in.md](sign-in.md#sign-in-by-email), ADR 0013): people sign in and sign up without the account server. `false` turns its routes off (404) |
 | `PLATFORM_OIDC_CLIENT_SECRET` (or `PLATFORM_OIDC_CLIENT_SECRET_FILE`) | unset | The client's secret, sent with HTTP Basic; unset for a public client. A secret: never logged (`oidc_client_secret_set` in the startup line) |
 | `PLATFORM_SESSION_IDLE_DAYS` | `7` | 1–365; a session not used for this long ends. At most `PLATFORM_SESSION_MAX_DAYS` |
 | `PLATFORM_SESSION_MAX_DAYS` | `30` | 1–365; a session ends this long after sign-in, however often it is used |

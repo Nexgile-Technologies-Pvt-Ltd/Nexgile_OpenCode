@@ -615,6 +615,27 @@ export class IdentityStore {
     return result
   }
 
+  /**
+   * The person's own name, as the people of their organisations see it (`PATCH /api/v1/me`). A name the account
+   * server gives at a later sign-in replaces it (finishSignIn); the sign-in by email gives none. False when the
+   * person no longer exists.
+   */
+  async setDisplayName(userId: string, displayName: string, ctx: { ip: string; userAgent: string | null; requestId: string }): Promise<boolean> {
+    return this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.sql<{ id: string }>`update users set display_name = ${displayName} where id = ${userId} and deleted_at is null returning id`
+        if (rows.length === 0) return false
+        await this.audit.record(
+          { orgId: null, actor: { type: 'user', id: userId }, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId, action: 'user.name_changed', outcome: 'success', target: { type: 'user', id: userId }, details: {} },
+          tx,
+        )
+        return true
+      },
+      { name: 'identity.set_display_name' },
+    )
+  }
+
   /** Revoke every active session of the person except `keepSessionId`; returns how many. */
   async revokeOthers(userId: string, keepSessionId: string, ctx: { ip: string; userAgent: string | null; requestId: string }): Promise<number> {
     const now = new Date(this.now())

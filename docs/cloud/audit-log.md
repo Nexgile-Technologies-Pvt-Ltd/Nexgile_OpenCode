@@ -260,6 +260,7 @@ audit rows until retention or OPS-07 removes them.
 |---|---|---|---|---|
 | `user.created` | `user` | `provider` |  | A person signed in for the first time and their account was made. |
 | `user.disabled` | `user` | `reason` |  | A person was disabled; their sessions end and they cannot sign in. |
+| `user.name_changed` | `user` | (none) |  | A person changed their own name (the name itself is not kept in the event). |
 | `auth.sign_in.succeeded` | `session` | `provider`, `user_id` |  | A person signed in and a session started. |
 | `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled or suspended person, domain); the person is named when known. |
 | `auth.sign_out` | `session` | (none) |  | A person signed out. |

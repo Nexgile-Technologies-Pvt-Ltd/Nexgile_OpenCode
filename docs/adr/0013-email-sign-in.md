@@ -43,7 +43,7 @@ Not decided yet on #378; build the default under Until accepted. Aryan asked for
 - Staging runs without a client at the account server: `/sign-in` and `/sign-up` show an email field, and the account buttons show only on a deployment that has a client (`apps/web/src/pages/EmailSignIn.tsx`).
 - Sign-in depends on email delivery. Staging sends through SES, which delivers only to verified addresses until AWS grants production access.
 - The mailbox is the only factor: there is no MFA of our own. An organisation that needs more requires its own identity provider (PLT-18).
-- An account made by email has no name until its person sets one, and its address cannot be changed (the subject is the address).
+- An account made by email has no name until its person sets one: the welcome page asks once and the account page has the field (`PATCH /api/v1/me`, audit `user.name_changed`). A name the account server gives at a later sign-in replaces it. Its address cannot be changed (the subject is the address).
 - When the account server exists, an account made by email and an identity of the account server with the same address do not join on their own (PLT-03's `account_exists`); linking them needs its own step.
 - platform-api now owns security-critical sign-in code: `apps/platform-api/test/email-sign-in.integration.ts` covers the code's lifetime, tries and browser binding, the limits, the suppression list and the logs.
 

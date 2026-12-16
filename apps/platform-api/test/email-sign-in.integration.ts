@@ -572,6 +572,69 @@ describe('limits, the suppression list and emails that cannot be sent', () => {
   })
 })
 
+describe("a person's own name", () => {
+  /** PATCH /api/v1/me as the browser sends it: the session cookie and the CSRF token of `me.get`. */
+  const rename = async (a: App, session: Cookies, displayName: unknown, o: { csrf?: boolean } = {}) => {
+    const me = (await (await a.get('/api/v1/me', session)).json()) as { csrfToken: string }
+    return a.fetch(`${BASE}/api/v1/me`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', origin: a.origin, cookie: cookieHeader(session), ...(o.csrf === false ? {} : { 'x-csrf-token': me.csrfToken }) },
+      body: JSON.stringify({ displayName }),
+    })
+  }
+
+  test('someone who signed up by email has no name; PATCH /api/v1/me gives one (trimmed), with a user.name_changed audit row that does not hold it; signing in again keeps it', async () => {
+    const a = app({ provider: null })
+    const email = person('named')
+    const first = await a.signInByEmail(email)
+    expect((await meOf(a, first.session)).body.user?.displayName).toBeNull()
+
+    const res = await rename(a, first.session, '  Ada Lovelace  ')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ displayName: 'Ada Lovelace' })
+    expect((await meOf(a, first.session)).body.user?.displayName).toBe('Ada Lovelace')
+    const [user] = await userRows(email)
+    const audit = await auditRows(a.ip, 'user.name_changed')
+    expect(audit).toEqual([{ action: 'user.name_changed', outcome: 'success', actor_id: user!.id, details: {} }])
+    expect(JSON.stringify(a.logs())).not.toContain('Ada Lovelace')
+
+    // The sign-in by email gives no name, so the person's own stays.
+    const again = await a.signInByEmail(email)
+    expect((await meOf(a, again.session)).body.user?.displayName).toBe('Ada Lovelace')
+  })
+
+  test('a name that is empty, longer than 80 characters or holds a control character is refused with 400; a request without the CSRF token with 403; nobody signed in with 401', async () => {
+    const a = app({ provider: null })
+    const { session } = await a.signInByEmail(person('unnamed'))
+    for (const bad of ['', '   ', 'x'.repeat(81), 'Ada\nLovelace', 'Ada\u0000', 42]) {
+      const res = await rename(a, session, bad)
+      expect([JSON.stringify(bad).slice(0, 20), res.status, (await errorOf(res)).code]).toEqual([JSON.stringify(bad).slice(0, 20), 400, 'validation_failed'])
+    }
+    expect((await rename(a, session, 'x'.repeat(80))).status).toBe(200)
+
+    const noCsrf = await rename(a, session, 'Ada', { csrf: false })
+    expect([noCsrf.status, (await errorOf(noCsrf)).code]).toEqual([403, 'csrf_invalid'])
+    const nobody = await a.fetch(`${BASE}/api/v1/me`, { method: 'PATCH', headers: { 'content-type': 'application/json', origin: a.origin }, body: JSON.stringify({ displayName: 'Ada' }) })
+    expect([nobody.status, (await errorOf(nobody)).code]).toEqual([401, 'unauthenticated'])
+    expect((await meOf(a, session)).body.user?.displayName).toBe('x'.repeat(80))
+  })
+
+  test("a name the account server gives at a later sign-in replaces the person's own", async () => {
+    const a = app()
+    // The development account server names this person "Adam Admin" (infra/dev/seed/users.json).
+    const email = 'admin@acme.test'
+    const cookiesOf = (cookie: string): Cookies => ({ [cookie.slice(0, cookie.indexOf('='))]: cookie.slice(cookie.indexOf('=') + 1) })
+    const first = await signIn(BASE, email, { fetch: a.fetch })
+    expect((await meOf(a, cookiesOf(first.cookie))).body.user?.displayName).toBe('Adam Admin')
+    const byEmail = await a.signInByEmail(email)
+    expect((await rename(a, byEmail.session, 'My own name')).status).toBe(200)
+    expect((await meOf(a, byEmail.session)).body.user?.displayName).toBe('My own name')
+    const again = await signIn(BASE, email, { fetch: a.fetch })
+    expect(again.userId).toBe(first.userId)
+    expect((await meOf(a, cookiesOf(again.cookie))).body.user?.displayName).toBe('Adam Admin')
+  })
+})
+
 describe('jobs and logs', () => {
   test('identity.cleanup deletes codes older than a day and keeps newer ones', async () => {
     const now = clock.now

@@ -78,6 +78,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
   'auth.callback': HandlerDef<Routes['auth.callback']>
   'auth.signOut': HandlerDef<Routes['auth.signOut']>
   'me.get': HandlerDef<Routes['me.get']>
+  'me.update': HandlerDef<Routes['me.update']>
   'me.sessions.list': HandlerDef<Routes['me.sessions.list']>
   'me.sessions.revoke': HandlerDef<Routes['me.sessions.revoke']>
   'me.sessions.revokeOthers': HandlerDef<Routes['me.sessions.revokeOthers']>
@@ -333,6 +334,18 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         if (outcome === 'not_found') throw new ApiError('not_found')
         if (params.sessionId === s.sessionId) ctx.responseHeaders.append('Set-Cookie', clearSessionCookie(names))
         return undefined
+      },
+    },
+
+    'me.update': {
+      authz: signedIn,
+      rateLimit: { key: 'user', limit: 30, windowSeconds: 60 },
+      audit: { none: 'the identity store writes user.name_changed in the transaction of the change' },
+      async handle(ctx, { body }) {
+        const s = session(ctx)
+        // The session was read a moment ago, so the person exists; false is a deletion that ran in between.
+        if (!(await store.setDisplayName(s.userId, body.displayName, requestInfo(ctx)))) throw new ApiError('unauthenticated')
+        return { displayName: body.displayName }
       },
     },
 

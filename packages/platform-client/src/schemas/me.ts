@@ -37,6 +37,21 @@ export const MeResponse = z.strictObject({
   currentOrgId: Id.nullable(),
 })
 
+/** The longest name a person may give themselves. */
+export const DISPLAY_NAME_MAX_LENGTH = 80
+
+/** A person's own name, as the people of their organisations see it: 1 to 80 characters after trimming, no control characters. */
+export const DisplayName = z
+  .string()
+  .max(200)
+  .trim()
+  .min(1)
+  .max(DISPLAY_NAME_MAX_LENGTH)
+  .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
+
+export const UpdateMeBody = z.strictObject({ displayName: DisplayName })
+export const UpdateMeResponse = z.strictObject({ displayName: z.string().max(200) })
+
 export const CurrentOrgBody = z.strictObject({ orgId: Id })
 export const CurrentOrgResponse = z.strictObject({ currentOrgId: Id })
 
@@ -73,6 +88,16 @@ export const ME_ROUTES = {
     method: 'GET',
     path: '/api/v1/me',
     response: MeResponse,
+    auth: 'session',
+    scope: 'user',
+  }),
+  /** The person's own name (ADR 0013: someone who signed up with their email address has none until they give it). */
+  'me.update': defineRoute({
+    id: 'me.update',
+    method: 'PATCH',
+    path: '/api/v1/me',
+    body: UpdateMeBody,
+    response: UpdateMeResponse,
     auth: 'session',
     scope: 'user',
   }),
