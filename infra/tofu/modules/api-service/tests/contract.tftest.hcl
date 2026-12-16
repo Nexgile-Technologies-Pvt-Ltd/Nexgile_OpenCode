@@ -149,6 +149,28 @@ run "secret_named_setting_in_env_vars_is_refused" {
   expect_failures = [var.env_vars]
 }
 
+run "a_key_id_in_env_vars_is_refused" {
+  # An access key's id is half of a credential.
+  command = plan
+  variables {
+    env_vars = { AWS_ACCESS_KEY_ID = "x" }
+  }
+  expect_failures = [var.env_vars]
+}
+
+run "the_workspace_volume_key_id_is_a_setting" {
+  # OPS-11: RUNNER_K8S_VOLUME_KEY_ID names the key that encrypts workspace
+  # volumes (an ARN on AWS); platform-api records it on each volume claim.
+  command = plan
+  variables {
+    env_vars = { RUNNER_K8S_VOLUME_KEY_ID = "arn:aws:kms:us-east-2:000000000000:key/00000000-0000-0000-0000-000000000000" }
+  }
+  assert {
+    condition     = output.environment["RUNNER_K8S_VOLUME_KEY_ID"] == "arn:aws:kms:us-east-2:000000000000:key/00000000-0000-0000-0000-000000000000"
+    error_message = "RUNNER_K8S_VOLUME_KEY_ID must reach platform-api as a plain setting."
+  }
+}
+
 run "database_url_in_env_vars_is_refused" {
   command = plan
   variables {

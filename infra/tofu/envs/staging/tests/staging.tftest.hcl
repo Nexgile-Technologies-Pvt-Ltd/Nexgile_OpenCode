@@ -457,6 +457,99 @@ run "platform_api_takes_the_settings_other_owners_give_but_never_over_the_compos
   }
 }
 
+run "workspaces_wait_for_the_runner_image" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for k in keys(module.api.environment) : !startswith(k, "RUNNER_K8S_") && !startswith(k, "RUNNER_TLS_") && k != "RUNNER_IMAGE"])
+    error_message = "Without api.runner_image platform-api gets no setting of the kubernetes runner provider, so the provider stays unset (config.ts) and platform-api starts."
+  }
+  assert {
+    condition     = !contains(keys(module.secrets.secret_refs), "RUNNER_TLS_CA") && !contains(keys(module.secrets.secret_refs), "RUNNER_TLS_CA_KEY")
+    error_message = "Without api.runner_image there is no entry for the runner CA: platform-api does not start on an empty secret."
+  }
+}
+
+run "a_runner_image_turns_the_runner_provider_on" {
+  command = plan
+  variables {
+    api = {
+      image               = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      runner_image        = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-runner@sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+      cpu                 = 1
+      memory_mb           = 2048
+      min_instances       = 1
+      max_instances       = 2
+      max_running_runners = 28
+    }
+  }
+
+  assert {
+    condition     = module.api.environment["RUNNER_IMAGE"] == "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-runner@sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210" && module.api.environment["RUNNER_K8S_NAMESPACE"] == "nexgile-runners" && module.api.environment["RUNNER_K8S_REGION"] == "us-east-2"
+    error_message = "OPS-11: platform-api gets the runner image by digest, the runners' namespace and the region."
+  }
+  assert {
+    condition     = module.api.environment["RUNNER_K8S_VOLUME_KEY_ID"] == module.kms.key_ids["data"] && module.runner_hosts.volume_policy.encrypted_with == module.kms.key_ids["data"]
+    error_message = "RUNNER_K8S_VOLUME_KEY_ID is the key runner-hosts' storage class encrypts workspace volumes with."
+  }
+  assert {
+    condition     = module.api.environment["RUNNER_K8S_PLATFORM_URL"] == "https://${module.api.internal_address}"
+    error_message = "A runner reaches platform-api's internal listener at api-service's internal_address, over TLS."
+  }
+  assert {
+    condition     = module.api.environment["RUNNER_TLS_CA_FILE"] == "/run/secrets/nexgile/RUNNER_TLS_CA" && module.api.environment["RUNNER_TLS_CA_KEY_FILE"] == "/run/secrets/nexgile/RUNNER_TLS_CA_KEY"
+    error_message = "platform-api reads the internal CA's certificate and key as files."
+  }
+  assert {
+    condition     = contains(keys(module.secrets.secret_refs), "RUNNER_TLS_CA") && contains(keys(module.secrets.secret_refs), "RUNNER_TLS_CA_KEY") && module.api.secret_mounts["RUNNER_TLS_CA_KEY"].as == "file"
+    error_message = "The runner CA's certificate and key are secrets of the environment, mounted as files."
+  }
+}
+
+run "a_runner_image_must_be_the_cloud_runner_by_digest" {
+  command = plan
+  variables {
+    api = {
+      image               = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      runner_image        = "111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-runner:latest"
+      cpu                 = 1
+      memory_mb           = 2048
+      min_instances       = 1
+      max_instances       = 2
+      max_running_runners = 28
+    }
+  }
+  expect_failures = [var.api]
+}
+
+run "without_telemetry_nothing_is_sent_to_a_collector" {
+  command = plan
+  variables {
+    telemetry = false
+  }
+
+  assert {
+    condition     = !contains(keys(module.api.environment), "NEXGILE_OTEL_ENABLED") && !contains(keys(module.api.environment), "OTEL_EXPORTER_OTLP_ENDPOINT") && !contains(keys(module.api.environment), "RUNNER_OTLP_ENDPOINT")
+    error_message = "telemetry = false: platform-api gets no collector, and gives runners none (a runner whose collector name does not resolve is not started)."
+  }
+  assert {
+    condition     = length(module.runner_hosts.network_rules.egress_allowed) == 2
+    error_message = "telemetry = false: a runner reaches its egress gateway and platform-api's internal listener, and no collector."
+  }
+}
+
+run "with_telemetry_platform_api_and_runners_get_the_collector" {
+  command = plan
+  variables {
+    telemetry = true
+  }
+
+  assert {
+    condition     = module.api.environment["NEXGILE_OTEL_ENABLED"] == "1" && module.api.environment["OTEL_EXPORTER_OTLP_ENDPOINT"] == module.otel_collector.otlp_endpoint && module.api.environment["RUNNER_OTLP_ENDPOINT"] == module.otel_collector.otlp_endpoint && length(module.runner_hosts.network_rules.egress_allowed) == 3
+    error_message = "OPS-04: with telemetry platform-api and the runners send to the environment's collector."
+  }
+}
+
 run "the_cdn_routes_the_api_and_enforces_the_edge" {
   command = plan
 

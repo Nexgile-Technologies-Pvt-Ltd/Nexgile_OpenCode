@@ -166,6 +166,20 @@ Identity Center with MFA.
 10. **Record** the environment's egress addresses below, the database role check and the break-glass check under
    [Records](#records).
 
+**Workspaces (OPS-11).** platform-api runs no workspace until `api.runner_image` names the `cloud-runner` image by
+digest (creating one answers 503 `runner_provider_not_configured` until then). Setting it gives platform-api the
+`kubernetes` runner provider's settings ([runner-hosting.md](runner-hosting.md#the-kubernetes-binding-ops-11-m2):
+the image, the runners' namespace, the region, the key of workspace volumes, its own internal listener's URL) and two
+more secrets, `RUNNER_TLS_CA` and `RUNNER_TLS_CA_KEY`. platform-api does not start on an empty secret, so in this
+order: set `api.runner_image`; create the two entries
+(`tofu apply -target=module.secrets.aws_secretsmanager_secret.this -target=module.secrets.aws_secretsmanager_secret_policy.this`);
+set their values ([Secrets](#secrets)); `tofu apply`. Runners also need the environment's collector, or
+`telemetry = false` where there is none yet ([below](#staging-alone-until-it-is-tested)): a runner pod has no
+resolver, so the provider refuses to start a runner whose collector name does not resolve. A start with no runner
+host up took 195 s on staging, so staging sets `RUNNER_START_TIMEOUT_SECONDS` to 420. On EKS a workspace starts and
+cannot be used yet: the runner's command sandbox gets no user namespace in the Nitro Sandbox's guest
+([runner-hosting.md](runner-hosting.md#what-d2-named)).
+
 ### Staging alone, until it is tested
 
 Aryan decided on 2026-12-15 to run staging alone until it is fully tested: no `nexgile-ops`, `nexgile-production`,
@@ -187,6 +201,11 @@ Aryan decided on 2026-12-15 to run staging alone until it is fully tested: no `n
 - **No audit trail yet** (Aryan, 2026-12-16). Only `envs/ops`'s state bucket and its keys are applied
   (`tofu apply -target=module.state`); the trail, its bucket and its key are not. Until they are, the break-glass
   alert has no CloudTrail events to match, so step 9's check waits for the trail.
+- **No collector yet** (monitoring comes later: the Grafana Cloud stack of #580 D). `telemetry = false`: platform-api
+  and the runners are given no collector (no `NEXGILE_OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT` or
+  `RUNNER_OTLP_ENDPOINT`, and no network rule from the runners to it). The collector's DaemonSet and Service come with
+  the deploy ([observability.md](observability.md)), and without its Service the runners would not start. Production
+  refuses `telemetry = false`.
 - **Lean sizes.** `nat_gateways = "one"` (both zones leave through one NAT gateway, one fixed egress address;
   production refuses it) and `db.t4g.medium`.
 - **The deploy.** `cloud-deploy.yml` builds a production web bundle on every run and stops when
@@ -195,7 +214,7 @@ Aryan decided on 2026-12-15 to run staging alone until it is fully tested: no `n
 
 When ops, backup, DR and production get their accounts, ops's two values go back to their defaults, staging's
 `dump`, `dr_drill`, `copies` and `snapshots` to `true`, `envs/ops` is applied whole, and steps 1 to 10 apply as
-written.
+written. `telemetry` goes back to `true` with the first deploy that applies the collector.
 
 ### One-time steps by cloud
 
@@ -453,6 +472,7 @@ shell's history, and delete the file afterwards. On Azure the vault's firewall a
 | `PLATFORM_METRICS_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation), then restart the collector (`kubectl rollout restart daemonset/nexgile-otel-collector -n nexgile-observability`), which reads the same secret |
 | `PLATFORM_OPERATOR_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation) |
 | `INTERNAL_TLS_CERT`, `INTERNAL_TLS_KEY` | Engineer | A certificate for the internal listener's name and its key, from the environment's internal CA (OPS-11); the certificate file with its chain up to that CA | Issue a new pair from the same CA, set both, [restart rotation](#a-restart-rotation). Runners trust the CA, not the certificate; the collector trusts the certificates in `INTERNAL_TLS_CERT` (OPS-04), so restart it too |
+| `RUNNER_TLS_CA`, `RUNNER_TLS_CA_KEY` (only with `api.runner_image`) | Engineer | The environment's internal CA, the one that issued `INTERNAL_TLS_CERT`: its certificate (PEM), and its private key (PEM, unencrypted). platform-api signs each runner's certificate with the key, and runners trust the internal listener through the certificate ([runner-hosting.md](runner-hosting.md#the-runner-ca)). Only platform-api's role reads them | A new CA as [runner-hosting.md](runner-hosting.md#the-runner-ca) says: the certificate entry holds the new and the old certificate until the runners of the old one are gone, the key entry the new key; then a new `INTERNAL_TLS_CERT` pair from it. No restart: platform-api reads the files again when they change |
 | `OKE_IMAGE_PULL_TOKEN` (OCI only; `runner-hosts` makes the entry, and nothing reads it but the person who writes the cluster's pull secret) | Engineer | The auth token of `nexgile-<env>-image-pull` ([One-time steps by cloud](#one-time-steps-by-cloud)) | Every 90 days: create a second token for the user (OCI allows two), set it here and write the Secret again in both namespaces as in the one-time step, check that a new runner starts, then delete the old token (`oci iam auth-token delete`) |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | Aryan, from the environment's Grafana Cloud stack (#580 D) | An access policy token with `metrics:write`, `logs:write` and `traces:write` only; only the collector reads it | A second token on the same policy, set it, restart the collector, then delete the old token in Grafana Cloud |
 | `KNOWLEDGE_EXTRACT_TOKEN` (once SAG-02's extract service is applied) | Engineer | `openssl rand -hex 32` | Set it, then restart the extract service and platform-api together; extractions between the two restarts fail |

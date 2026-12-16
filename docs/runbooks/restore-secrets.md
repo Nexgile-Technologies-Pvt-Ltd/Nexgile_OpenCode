@@ -69,6 +69,7 @@ Then find who scheduled it (CloudTrail `ScheduleKeyDeletion`); only the operator
 | `PLATFORM_UNSUBSCRIBE_KEY`, `PLATFORM_METRICS_TOKEN`, `PLATFORM_OPERATOR_TOKEN` | a new random value (`openssl rand`), restart rotation; the collector gets the new metrics token in the same change |
 | `PLATFORM_SMTP_URL` | new credentials at the email provider, then revoke the old ones there |
 | `INTERNAL_TLS_CERT`, `INTERNAL_TLS_KEY` | a new pair from the environment's internal CA |
+| `RUNNER_TLS_CA`, `RUNNER_TLS_CA_KEY` | a new internal CA ([runner-hosting.md](../cloud/runner-hosting.md#the-runner-ca)): its certificate beside the old one in `RUNNER_TLS_CA`, its key in `RUNNER_TLS_CA_KEY`, and a new `INTERNAL_TLS_CERT` pair from it. Lost: no new runner starts until then, and the running ones keep working. Leaked: the same at once, then stop the runners the old CA signed and take its certificate out |
 | `OTEL_EXPORTER_OTLP_HEADERS` | a new token at the telemetry backend (OPS-04) |
 
 ## When to escalate

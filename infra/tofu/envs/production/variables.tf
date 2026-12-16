@@ -117,9 +117,15 @@ variable "postgres" {
 }
 
 variable "api" {
-  description = "platform-api: its size, and the image digest that M3 sets by hand and OPS-03's pipeline sets after that."
+  description = "platform-api: its size, the image digest that M3 sets by hand and OPS-03's pipeline sets after that, and the runner image that turns the workspaces on."
   type = object({
-    image         = optional(string)
+    image = optional(string)
+    # OPS-11: the runner image by digest (RUNNER_IMAGE), of the environment's
+    # cloud-runner repository. Null: platform-api runs no workspace (they
+    # answer 503 runner_provider_not_configured). Set it once RUNNER_TLS_CA
+    # and RUNNER_TLS_CA_KEY hold the internal CA: the entries come with a
+    # targeted apply of module.secrets, as on the first apply.
+    runner_image  = optional(string)
     cpu           = number
     memory_mb     = number
     min_instances = number
@@ -142,8 +148,26 @@ variable "api" {
   # an image that is not pinned by digest, null included, whenever
   # platform-api is planned.
   validation {
+    condition     = var.api.runner_image == null || can(regex("^[a-z0-9][a-z0-9./_:-]*/cloud-runner@sha256:[0-9a-f]{64}$", coalesce(var.api.runner_image, "-")))
+    error_message = "api.runner_image is the cloud-runner image pinned by digest: <registry>/<path>/cloud-runner@sha256:<64 hex>."
+  }
+  validation {
+    condition     = var.api.runner_image == null || var.api.image != null
+    error_message = "api.runner_image needs api.image: platform-api starts the runners."
+  }
+  validation {
     condition     = var.env != "production" || (var.api.min_instances >= 2 && length(var.api.edge_allowed_cidrs) == 0)
     error_message = "Production runs at least two platform-api instances (one in each zone), and lets no address past OPS-13's edge limit (edge_allowed_cidrs is for staging's load tests)."
+  }
+}
+
+variable "telemetry" {
+  description = "OPS-04: whether platform-api and the runners are given the environment's collector (NEXGILE_OTEL_ENABLED, OTEL_EXPORTER_OTLP_ENDPOINT, RUNNER_OTLP_ENDPOINT, and the runners' network rule to it). The collector's DaemonSet and Service come with the deploy (infra/observability/apply.ts), which needs the Grafana Cloud stack (#580 D). false until then, in staging only: a runner pod has no resolver, so the provider refuses to start a runner whose collector name does not resolve."
+  type        = bool
+  default     = true
+  validation {
+    condition     = var.env != "production" || var.telemetry
+    error_message = "Production runs with its collector: telemetry = false is for a staging without one."
   }
 }
 

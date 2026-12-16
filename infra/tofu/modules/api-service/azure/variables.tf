@@ -221,13 +221,13 @@ variable "edge_allowed_cidrs" {
 }
 
 variable "env_vars" {
-  description = "Non-secret settings (NEXGILE_ENV is set from env). A name or value that looks like a secret is refused: secrets go through secret_refs."
+  description = "Non-secret settings (NEXGILE_ENV is set from env). A name or value that looks like a secret is refused: secrets go through secret_refs. RUNNER_K8S_VOLUME_KEY_ID is let through: it names a key in the cloud's key service (OPS-11: the key of workspace volumes) and is not a key."
   type        = map(string)
   default     = {}
   validation {
     condition = alltrue([for k, v in var.env_vars : (
       can(regex("^[A-Z][A-Z0-9_]{0,127}$", k)) &&
-      !can(regex("(SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE|CREDENTIAL|_KEY$|_KEY_ID$|_DSN$|^DATABASE_[A-Z_]*URL$|_SMTP_URL$)", k)) &&
+      (k == "RUNNER_K8S_VOLUME_KEY_ID" || !can(regex("(SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE|CREDENTIAL|_KEY$|_KEY_ID$|_DSN$|^DATABASE_[A-Z_]*URL$|_SMTP_URL$)", k))) &&
       !can(regex("(-{5}BEGIN|ghs_|ghp_|gho_|github_[p]at_|sk-|AKIA[A-Z0-9]{16}|xox[abps]-|://[^/@\\s:]+:[^/@\\s]+@)", v))
     )])
     error_message = "env_vars must use upper-case names and hold no secret: names such as *_SECRET, *_TOKEN, *_KEY, DATABASE_URL, and values with keys, tokens or passwords in URLs, belong in secret_refs."

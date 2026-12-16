@@ -16,7 +16,7 @@ locals {
 
   # OPS-02 step 7: the secrets platform-api reads, mounted as <NAME>_FILE
   # except where the owning issue reads the variable itself (as = "env").
-  api_secrets = {
+  api_secrets = merge({
     DATABASE_URL                = "file"
     DATABASE_SYSTEM_URL         = "file"
     PLATFORM_OIDC_CLIENT_SECRET = "file"
@@ -28,7 +28,21 @@ locals {
     PLATFORM_SMTP_URL           = "file"
     PLATFORM_METRICS_TOKEN      = "file"
     PLATFORM_OPERATOR_TOKEN     = "file"
-  }
+  }, local.runner_secrets)
+  # OPS-11: the environment's internal CA, which issued INTERNAL_TLS_CERT and
+  # signs each runner's RPC certificate (docs/cloud/runner-hosting.md, "The
+  # runner CA"): its certificate (RUNNER_TLS_CA_FILE, which runners trust the
+  # internal listener with) and its key (RUNNER_TLS_CA_KEY_FILE). Only with
+  # a runner image: platform-api does not start on an empty secret, so an
+  # environment that runs no workspace has neither entry.
+  runner_secrets = var.api.runner_image == null ? tomap({}) : tomap({
+    RUNNER_TLS_CA     = "file"
+    RUNNER_TLS_CA_KEY = "file"
+  })
+  # platform-api's internal listener as a runner pod reaches it (the runner's
+  # NEXGILE_PLATFORM_URL): api-service's internal_address, which module.api
+  # cannot read from its own output. The tests hold the two equal.
+  api_internal_url = "https://platform-api.nexgile-platform-api.svc.cluster.local:8081"
   # D2: the internal listener's certificate and key (PEM), issued by the
   # environment's internal CA and filled in by hand like the others.
   internal_tls_secrets = { cert = "INTERNAL_TLS_CERT", key = "INTERNAL_TLS_KEY" }
@@ -209,12 +223,23 @@ module "api" {
     OBJECT_STORAGE_PUBLIC_ENDPOINT = module.object_storage.public_endpoint
     GITHUB_API_URL                 = "https://api.github.com"
     PLATFORM_MAX_RUNNING_RUNNERS   = tostring(var.api.max_running_runners)
-    # OPS-04: request spans to the environment's collector, and the address
-    # PLT-07 gives runners for theirs (RUN-12).
-    NEXGILE_OTEL_ENABLED        = "1"
-    OTEL_EXPORTER_OTLP_ENDPOINT = module.otel_collector.otlp_endpoint
-    RUNNER_OTLP_ENDPOINT        = module.otel_collector.otlp_endpoint
-  })
+    }, var.telemetry ? tomap({
+      # OPS-04: request spans to the environment's collector, and the address
+      # PLT-07 gives runners for theirs (RUN-12).
+      NEXGILE_OTEL_ENABLED        = "1"
+      OTEL_EXPORTER_OTLP_ENDPOINT = module.otel_collector.otlp_endpoint
+      RUNNER_OTLP_ENDPOINT        = module.otel_collector.otlp_endpoint
+      }) : tomap({}), var.api.runner_image == null ? tomap({}) : tomap({
+      # OPS-11: the kubernetes runner provider (docs/cloud/runner-hosting.md,
+      # "The kubernetes binding"). One of these set is what turns it on
+      # (config.ts); the namespace, Service, classes and host pool keep
+      # platform-api's defaults, which are runner-hosts' names.
+      RUNNER_IMAGE             = var.api.runner_image
+      RUNNER_K8S_NAMESPACE     = module.cluster.namespaces.runners
+      RUNNER_K8S_REGION        = var.region
+      RUNNER_K8S_VOLUME_KEY_ID = module.kms.key_ids["data"]
+      RUNNER_K8S_PLATFORM_URL  = local.api_internal_url
+  }))
   secret_refs = { for name, as in local.api_secrets : name => { ref = module.secrets.secret_refs[name], as = as } }
   internal_tls = {
     cert_ref = module.secrets.secret_refs[local.internal_tls_secrets.cert]
@@ -340,7 +365,7 @@ module "runner_hosts" {
   denied_cidrs       = module.network.private_subnet_cidrs
   internal_dns_zones = var.runner_hosts.internal_dns_zones
   # OPS-04: runners send their telemetry to the collector on their own node.
-  otlp_collector = { address = module.otel_collector.otlp_host, port = module.otel_collector.otlp_port }
+  otlp_collector = var.telemetry ? { address = module.otel_collector.otlp_host, port = module.otel_collector.otlp_port } : null
   tags           = local.tags
 }
 

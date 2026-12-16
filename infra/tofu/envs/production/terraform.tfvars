@@ -36,6 +36,11 @@ postgres = { instance_size = "db.m7g.xlarge", storage_gb = 100, max_storage_gb =
 # process; the cap is 15 small runners on each of the 20 hosts.
 api = { image = null, cpu = 1, memory_mb = 2048, min_instances = 2, max_instances = 10, max_running_runners = 300 }
 
+# OPS-04: platform-api and the runners send to the environment's collector.
+# Production refuses false (staging runs without one until its first deploy
+# applies the collector).
+telemetry = true
+
 # D2: EKS Auto Mode's isolated-sandbox, a Nitro Sandbox (microVM) per runner pod.
 runner_hosts = {
   host_size          = "16-vcpu-64-gb"

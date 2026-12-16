@@ -34,6 +34,10 @@ postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 
 # image: PLT-01's image by digest, built by hand from 75cf77d76 (2026-12-16;
 # then OPS-03's pipeline).
+# runner_image: the cloud-runner image of the same commit, built by hand the
+# same day. It turns the workspaces on (OPS-11's kubernetes runner provider;
+# docs/cloud/infrastructure.md, "Workspaces"): RUNNER_TLS_CA and
+# RUNNER_TLS_CA_KEY hold the staging internal CA.
 # settings, which platform-api requires (2026-12-16):
 # - GITHUB_APP_*: the GitHub App nexgile-staging of Nexgile-Technologies-Pvt-Ltd
 #   (docs/cloud/github-app.md); its private key, client secret and webhook
@@ -53,10 +57,16 @@ postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 #   right. Without it every caller has the load balancer's address, and the
 #   limits per address are shared by everyone (docs/cloud/platform-api.md,
 #   "Request pipeline").
+# - RUNNER_START_TIMEOUT_SECONDS: 420. Staging keeps no runner host while
+#   idle, so a start is mostly cold: a new host (about 40 s), the runner
+#   image's pull (about 60 s), the sandbox's boot (about 45 s) and the
+#   runner's own start came to 195 s on 2026-12-16, and the default of 120
+#   ended that workspace failed (start_timeout). About 65 s on a host that is up.
 # OPS-08 (docs/cloud/capacity-and-cost.md): the cap is 7 small runners on
 # each of the 4 hosts.
 api = {
   image               = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:2bba5900fce4a5aabc2586163cedbe42c66f47aeae02f0a9b4d666456740b87b"
+  runner_image        = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-runner@sha256:5d38a2315dc4b14befbd3b86338d1d150bdf23c7bfb200fa222da786e95442b6"
   cpu                 = 1
   memory_mb           = 2048
   min_instances       = 1
@@ -69,8 +79,16 @@ api = {
     PLATFORM_EMAIL_FROM       = "Nexgile Staging <no-reply@staging.nexgileaidynamics.com>"
     PLATFORM_KEY_PROVIDER     = "local"
     PLATFORM_TRUST_PROXY_HOPS = "2"
+    # A cold start takes about 195 s (see above).
+    RUNNER_START_TIMEOUT_SECONDS = "420"
   }
 }
+
+# No collector yet: monitoring comes later (the Grafana Cloud stack, #580 D;
+# Aryan, 2026-12-16). Its DaemonSet and Service come with the deploy, and a
+# runner whose collector name does not resolve is not started. Back to true
+# with the first deploy that applies the collector.
+telemetry = false
 
 # D2: EKS Auto Mode's isolated-sandbox, a Nitro Sandbox (microVM) per runner pod.
 runner_hosts = {
