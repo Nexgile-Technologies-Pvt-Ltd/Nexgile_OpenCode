@@ -504,7 +504,7 @@ password. Do this in a quiet hour, steps 2 to 4 within a minute:
 |---|---|---|
 | production | after apply (`tofu -chdir=infra/tofu/envs/production output -json`, `nat_egress_ips`) | platform-api: webhooks, GitHub, email, AI providers |
 | production, runners | after apply (`runner-hosts`'s `egress_ips`) | workspaces: Git, packages, the internet through RUN-09's gateway |
-| staging | after apply | |
+| staging | `3.146.162.29` (2026-12-16) | platform-api and the runners: lean staging leaves through one NAT gateway |
 
 ## Records
 
@@ -513,7 +513,17 @@ What OPS-02 asks to be written down here once known.
 - **Internal listener:** TLS on every cloud, not `PLATFORM_INTERNAL_PLAINTEXT_OK` (D2, [Network rules](#network-rules)).
 - **Break-glass alert:** **after apply**, on staging and then production: when the role was taken, and when the page and
   the email naming the person arrived (within five minutes, OPS-02 step 8).
+  - Staging, 2026-12-16: `nexgile-break-glass` taken at 07:43:44 UTC (CloudTrail's event history shows the
+    `AssumeRole`). **No page and no email:** in eight minutes neither EventBridge rule fired and the topic published
+    nothing. Staging runs envs/ops without its trail for now (Aryan, 2026-12-16: no audit trail while staging is
+    tested), and without a trail EventBridge gets no events from CloudTrail. The email subscription waited for its
+    confirmation and no OPS-04 paging was subscribed. Check again once the trail is applied.
 - **Database roles and `BYPASSRLS`:** no role needs `BYPASSRLS` (D7 in [ADR 0007](../adr/0007-database.md)): the
   migrator and the system role see every row through PLT-02's `platform_roles` policy. The admin user needs only
   `CREATEROLE`, plus `CREATEDB` when the application database does not exist yet. **After apply:** the provider's
   documented answer for its admin user and the output of `bootstrap-roles.sql` on staging.
+  - Staging, 2026-12-16: the admin user `nexgile_admin` is RDS's master user, a member of `rds_superuser` and not a
+    superuser (AWS, "Master user account privileges"); it has `CREATEROLE` and `CREATEDB`. `bootstrap-roles.sql` made
+    the database and `nexgile_app`, `nexgile_migrator`, `nexgile_system` and `nexgile_backup`. All four log in and none
+    is a superuser or has `BYPASSRLS` or replication. The first three logged in over TLS checked against the RDS
+    bundle. `nexgile_backup` has no password while staging runs no dump.

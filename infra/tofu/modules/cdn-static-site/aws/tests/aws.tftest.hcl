@@ -314,6 +314,10 @@ run "the_frames_origin_serves_its_files_only_without_cookies" {
     error_message = "Set-Cookie is removed from every answer, and each kit file's own Content-Type applies."
   }
   assert {
+    condition     = strcontains(aws_cloudfront_function.headers.code, "var TABLE = {\"/") && length(aws_cloudfront_function.headers.code) <= 10240
+    error_message = "The table goes into the function without the build's line breaks and indents, so the frames' long kit table fits CloudFront's 10 KB."
+  }
+  assert {
     condition     = [for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern] == ["/assets/*", "/frame.html", "/kit/*"] && aws_cloudfront_cache_policy.files["3600"].max_ttl == 3600
     error_message = "No routes; the kit is kept an hour."
   }

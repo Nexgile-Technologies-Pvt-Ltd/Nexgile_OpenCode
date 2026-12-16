@@ -7,11 +7,26 @@
 var TABLE = ${table};
 var REMOVED = ${removed};
 
+// headerPatternMatches without a regular expression: `*` matches any run of
+// characters (slashes too), the rest is literal, the whole path must match.
+// CloudFront Functions limit the instructions regular expressions may run per
+// request, which a table of 91 patterns (the frames' kit) went over: every
+// request failed with a 503 (staging, 2026-12-16).
 function matches(pattern, path) {
-  var source = pattern.split('*').map(function (part) {
-    return part.replace(/[.+?^$${}()|[\]\\]/g, '\\$&');
-  }).join('.*');
-  return new RegExp('^' + source + '$').test(path);
+  var parts = pattern.split('*');
+  if (parts.length === 1) return pattern === path;
+  var first = parts[0];
+  var last = parts[parts.length - 1];
+  if (path.length < first.length + last.length) return false;
+  if (path.slice(0, first.length) !== first || path.slice(path.length - last.length) !== last) return false;
+  var at = first.length;
+  var end = path.length - last.length;
+  for (var i = 1; i < parts.length - 1; i++) {
+    var found = path.indexOf(parts[i], at);
+    if (found < 0 || found + parts[i].length > end) return false;
+    at = found + parts[i].length;
+  }
+  return true;
 }
 
 function handler(event) {

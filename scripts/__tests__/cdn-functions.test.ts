@@ -14,7 +14,7 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join, resolve } from 'path'
-import { headersForPath } from '../../apps/web/build/security-headers.ts'
+import { headerPatternMatches, headersForPath } from '../../apps/web/build/security-headers.ts'
 import { answerStatic, loadSite } from '../../apps/web/scripts/serve-dist.ts'
 import { SITES } from './fixtures/cdn-sites.ts'
 
@@ -88,6 +88,25 @@ describe('cdn-static-site/aws CloudFront Functions answer like web:serve', () =>
       })
     }
   }
+
+  // CloudFront Functions limit the instructions regular expressions run per request: the frames' 91 patterns went over
+  // it and every request was a 503 (staging, 2026-12-16). The viewer-response function matches with string operations.
+  it('the viewer-response function runs no regular expression', () => {
+    const code = render('headers.js.tftpl', { table: '{}', removed: '[]' }).replace(/^\s*\/\/.*$/gm, '')
+    expect(code).not.toMatch(/RegExp|\.test\(|\.match\(|\.search\(|\.replace\(|\/[^/\n*]+\/[gimsuy]*[.,;)]/)
+  })
+
+  it('matches a pattern exactly as headerPatternMatches does', () => {
+    const patterns = ['/frame.html', '/kit/*', '*', '/*', '*.js', '/a*b*c', '/a*a', '/kit/*.woff2', '/x.y+z(1)[2]$^|?', '/**', '*/', '/assets/*/index-*.css']
+    const paths = ['/', '/frame.html', '/frame_html', '/kit/', '/kit/chart.js', '/kit/fonts/a.woff2', '/abc', '/aXbYc', '/ac', '/a', '/aa', '/aba', '/x.y+z(1)[2]$^|?', '/xay+z(1)[2]$^|?', '/assets/v1/index-abc.css', '/assets/index-.css', 'kit/', '']
+    for (const pattern of patterns) {
+      const one = handlerOf(render('headers.js.tftpl', { table: JSON.stringify({ [pattern]: { 'X-Matched': '1' } }), removed: '[]' }))
+      for (const path of paths) {
+        const out = one({ request: { uri: path }, response: { statusCode: 200, headers: {} } })
+        expect({ pattern, path, matched: 'x-matched' in out.headers }).toEqual({ pattern, path, matched: headerPatternMatches(pattern, path) })
+      }
+    }
+  })
 
   it('the frames origin never passes a cookie on', () => {
     const removed = handlerOf(render('headers.js.tftpl', { table: '{}', removed: '["Set-Cookie"]' }))

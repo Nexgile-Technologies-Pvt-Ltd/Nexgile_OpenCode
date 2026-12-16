@@ -17,6 +17,14 @@ resource "aws_cloudfront_origin_access_control" "this" {
 
 locals {
   headers_json = file(var.headers_file)
+  # The viewer-response function, with the table as the build wrote it but for
+  # the line breaks and indents between its tokens (a JSON string holds no line
+  # break, and the order, which the function applies, is kept): the frames'
+  # table of 91 patterns would not fit CloudFront's 10 KB otherwise.
+  headers_code = templatefile("${path.module}/headers.js.tftpl", {
+    table   = replace(local.headers_json, "/\r?\n[ \t]*/", "")
+    removed = jsonencode(local.removed_response_headers)
+  })
   # The build writes a map of path patterns to maps of header names to values.
   headers_valid = can(jsondecode(local.headers_json)) && try(alltrue([
     for pattern, headers in jsondecode(local.headers_json) : startswith(pattern, "/") && alltrue([for name, value in headers : can(regex("^[A-Za-z0-9-]+$", name)) && can(tostring(value))])
@@ -193,10 +201,7 @@ resource "aws_cloudfront_function" "headers" {
   comment = "nexgile ${var.env}: the build's _headers.json on ${var.bucket}"
   runtime = "cloudfront-js-2.0"
   publish = true
-  code = templatefile("${path.module}/headers.js.tftpl", {
-    table   = local.headers_json
-    removed = jsonencode(local.removed_response_headers)
-  })
+  code    = local.headers_code
 
   lifecycle {
     precondition {
@@ -205,10 +210,7 @@ resource "aws_cloudfront_function" "headers" {
     }
     precondition {
       # CloudFront takes function code of at most 10 KB.
-      condition = length(templatefile("${path.module}/headers.js.tftpl", {
-        table   = local.headers_json
-        removed = jsonencode(local.removed_response_headers)
-      })) <= 10240
+      condition     = length(local.headers_code) <= 10240
       error_message = "The headers of headers_file make the CloudFront Function longer than CloudFront's 10 KB."
     }
   }
