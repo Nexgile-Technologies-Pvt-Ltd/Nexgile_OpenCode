@@ -235,7 +235,7 @@ variable "env_vars" {
 }
 
 variable "secret_refs" {
-  description = "Secrets by environment variable name: ref is the secrets module's reference; as = \"file\" mounts it at /run/secrets/<NAME> and sets <NAME>_FILE, as = \"env\" lets the platform inject it as <NAME> at start (only for settings that do not read _FILE). The value never enters OpenTofu."
+  description = "Secrets by environment variable name: ref is the secrets module's reference; as = \"file\" mounts it at /run/secrets/nexgile/<NAME> and sets <NAME>_FILE, as = \"env\" lets the platform inject it as <NAME> at start (only for settings that do not read _FILE). The value never enters OpenTofu."
   type = map(object({
     ref = string
     as  = optional(string, "file")
@@ -258,7 +258,7 @@ variable "secret_refs" {
 }
 
 variable "internal_tls" {
-  description = "D2: the internal listener's certificate and its key (PEM), issued by the environment's internal CA, as references in the secrets module. They are mounted as files at /run/secrets/INTERNAL_TLS_CERT and /run/secrets/INTERNAL_TLS_KEY, which PLATFORM_INTERNAL_TLS_CERT and PLATFORM_INTERNAL_TLS_KEY name, since platform-api reads those two as paths. Null: the internal listener serves plain HTTP, which D2 allows in neither staging nor production for platform-api."
+  description = "D2: the internal listener's certificate and its key (PEM), issued by the environment's internal CA, as references in the secrets module. They are mounted as files at /run/secrets/nexgile/INTERNAL_TLS_CERT and /run/secrets/nexgile/INTERNAL_TLS_KEY, which PLATFORM_INTERNAL_TLS_CERT and PLATFORM_INTERNAL_TLS_KEY name, since platform-api reads those two as paths. Null: the internal listener serves plain HTTP, which D2 allows in neither staging nor production for platform-api."
   type = object({
     cert_ref = string
     key_ref  = string

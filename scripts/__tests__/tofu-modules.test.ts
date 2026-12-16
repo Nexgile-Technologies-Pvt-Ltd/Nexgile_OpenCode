@@ -365,6 +365,22 @@ describe('infra/tofu provider implementations and environments (static)', () => 
     }
   })
 
+  // EC2 refuses any other character in a security group's or a rule's description, and says so only when it creates
+  // the group: an apostrophe stopped staging's database apply with a CreateSecurityGroup 400 (OPS-02, 2026-12-16).
+  it('writes every AWS security group and rule description in the characters EC2 accepts', () => {
+    const accepted = /^[a-zA-Z0-9. _:/()#,@[\]+=&;{}!$*-]*$/
+    const refused: string[] = []
+    for (const file of walk(TOFU_DIR).filter(f => f.endsWith('.tf'))) {
+      for (const b of blocks(read(file))) {
+        if (b.kind !== 'resource' || !/^aws_(security_group|security_group_rule|vpc_security_group_(ingress|egress)_rule)$/.test(b.name)) continue
+        for (const m of b.body.matchAll(/^[ \t]+description\s*=\s*"(.*)"[ \t]*$/gm)) {
+          if (!accepted.test(m[1].replace(/\$\{[^}]*\}/g, 'x'))) refused.push(`${file.slice(TOFU_DIR.length + 1)}: ${m[1]}`)
+        }
+      }
+    }
+    expect(refused).toEqual([])
+  })
+
   it('pins every provider of a provider folder or an environment to an exact version', () => {
     const roots = [...providerFolders.map(([m, p]) => join(MODULES_DIR, m, p)), ...envNames.map(e => join(ENVS_DIR, e))]
     for (const dir of roots) {

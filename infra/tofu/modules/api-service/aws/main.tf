@@ -201,7 +201,7 @@ resource "aws_vpc_security_group_egress_rule" "within_pool" {
 resource "aws_vpc_security_group_ingress_rule" "from_load_balancer" {
   count                        = var.public ? 1 : 0
   security_group_id            = aws_security_group.service.id
-  description                  = "The load balancer to ${var.name}'s listener"
+  description                  = "The load balancer to the ${var.name} listener"
   referenced_security_group_id = aws_security_group.load_balancer[0].id
   ip_protocol                  = "tcp"
   from_port                    = var.port
@@ -214,7 +214,7 @@ resource "aws_vpc_security_group_ingress_rule" "from_load_balancer" {
 resource "aws_vpc_security_group_ingress_rule" "from_callers" {
   for_each                     = var.public ? {} : { for i, g in var.allowed_callers : tostring(i) => g }
   security_group_id            = aws_security_group.service.id
-  description                  = "An allowed caller to ${var.name}'s listener"
+  description                  = "An allowed caller to the ${var.name} listener"
   referenced_security_group_id = each.value
   ip_protocol                  = "tcp"
   from_port                    = var.port
@@ -225,7 +225,7 @@ resource "aws_vpc_security_group_ingress_rule" "from_callers" {
 resource "aws_vpc_security_group_egress_rule" "callers_to_service" {
   for_each                     = var.public ? {} : { for i, g in var.allowed_callers : tostring(i) => g }
   security_group_id            = each.value
-  description                  = "To nexgile ${var.env} ${var.name}'s listener"
+  description                  = "To the nexgile ${var.env} ${var.name} listener"
   referenced_security_group_id = aws_security_group.service.id
   ip_protocol                  = "tcp"
   from_port                    = var.port
@@ -238,7 +238,7 @@ resource "aws_vpc_security_group_egress_rule" "callers_to_service" {
 resource "aws_vpc_security_group_ingress_rule" "internal" {
   for_each          = { for i, id in var.internal_allowed_subnet_ids : tostring(i) => id }
   security_group_id = aws_security_group.service.id
-  description       = "internal_allowed_subnet_ids to ${var.name}'s internal listener"
+  description       = "internal_allowed_subnet_ids to the ${var.name} internal listener"
   cidr_ipv4         = local.internal_cidrs[tonumber(each.key)]
   ip_protocol       = "tcp"
   from_port         = var.internal_port
@@ -370,7 +370,7 @@ resource "kubernetes_service_account_v1" "this" {
   automount_service_account_token = true
 }
 
-# Each secret, by its ARN, as /run/secrets/<NAME> (Pod Identity's role reads it).
+# Each secret, by its ARN, as /run/secrets/nexgile/<NAME> (Pod Identity's role reads it).
 resource "kubernetes_manifest" "secrets" {
   count = length(local.file_secrets) > 0 ? 1 : 0
   manifest = {
@@ -515,7 +515,7 @@ resource "kubernetes_deployment_v1" "this" {
             for_each = length(local.file_secrets) > 0 ? [1] : []
             content {
               name       = "secrets"
-              mount_path = "/run/secrets"
+              mount_path = "/run/secrets/nexgile"
               read_only  = true
             }
           }
@@ -684,7 +684,7 @@ resource "kubernetes_network_policy_v1" "this" {
 resource "aws_security_group" "load_balancer" {
   count       = var.public ? 1 : 0
   name        = "nexgile-${var.env}-${var.name}-lb"
-  description = "nexgile ${var.env}: ${var.name}'s internal load balancer; in from CloudFront only"
+  description = "nexgile ${var.env}: the ${var.name} internal load balancer; in from CloudFront only"
   vpc_id      = data.aws_subnet.service.vpc_id
   tags        = merge(local.tags, { Name = "nexgile-${var.env}-${var.name}-lb" })
 }
@@ -694,7 +694,7 @@ resource "aws_security_group" "load_balancer" {
 resource "aws_vpc_security_group_ingress_rule" "load_balancer_from_cloudfront" {
   count             = var.public ? 1 : 0
   security_group_id = aws_security_group.load_balancer[0].id
-  description       = "CloudFront's VPC origin over HTTPS"
+  description       = "The CloudFront VPC origin over HTTPS"
   prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront[0].id
   ip_protocol       = "tcp"
   from_port         = 443
@@ -705,7 +705,7 @@ resource "aws_vpc_security_group_ingress_rule" "load_balancer_from_cloudfront" {
 resource "aws_vpc_security_group_egress_rule" "load_balancer_to_service" {
   count                        = var.public ? 1 : 0
   security_group_id            = aws_security_group.load_balancer[0].id
-  description                  = "The load balancer to ${var.name}'s listener"
+  description                  = "The load balancer to the ${var.name} listener"
   referenced_security_group_id = aws_security_group.service.id
   ip_protocol                  = "tcp"
   from_port                    = var.port

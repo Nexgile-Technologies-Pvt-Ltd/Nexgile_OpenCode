@@ -413,7 +413,7 @@ run "platform_api_reads_its_secrets_as_files_and_serves_tls_inside" {
   command = plan
 
   assert {
-    condition     = module.api.environment["NEXGILE_ENV"] == "staging" && module.api.environment["PLATFORM_PUBLIC_URL"] == "https://app.staging.nexgileaidynamics.com" && module.api.environment["DATABASE_URL_FILE"] == "/run/secrets/DATABASE_URL"
+    condition     = module.api.environment["NEXGILE_ENV"] == "staging" && module.api.environment["PLATFORM_PUBLIC_URL"] == "https://app.staging.nexgileaidynamics.com" && module.api.environment["DATABASE_URL_FILE"] == "/run/secrets/nexgile/DATABASE_URL"
     error_message = "platform-api gets NEXGILE_ENV=staging, the app's origin, and its secrets as files."
   }
   assert {
@@ -421,7 +421,7 @@ run "platform_api_reads_its_secrets_as_files_and_serves_tls_inside" {
     error_message = "platform-api's s3 driver signs for the buckets' region (object-storage's driver_settings; its default is us-east-1)."
   }
   assert {
-    condition     = module.api.environment["PLATFORM_INTERNAL_TLS_CERT"] == "/run/secrets/INTERNAL_TLS_CERT" && module.api.environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/INTERNAL_TLS_KEY" && !contains(keys(module.api.environment), "PLATFORM_INTERNAL_PLAINTEXT_OK")
+    condition     = module.api.environment["PLATFORM_INTERNAL_TLS_CERT"] == "/run/secrets/nexgile/INTERNAL_TLS_CERT" && module.api.environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/nexgile/INTERNAL_TLS_KEY" && !contains(keys(module.api.environment), "PLATFORM_INTERNAL_PLAINTEXT_OK")
     error_message = "D2: the internal listener serves TLS in staging, and PLATFORM_INTERNAL_PLAINTEXT_OK is never set."
   }
   assert {

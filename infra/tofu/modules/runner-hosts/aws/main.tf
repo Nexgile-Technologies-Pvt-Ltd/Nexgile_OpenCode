@@ -73,7 +73,7 @@ locals {
 resource "aws_vpc_security_group_ingress_rule" "from_platform" {
   for_each                     = local.platform_ports
   security_group_id            = aws_security_group.runners.id
-  description                  = "platform-api to a runner's ${each.value.port == var.rpc_port ? "RPC" : "health"} port"
+  description                  = "platform-api to a runner ${each.value.port == var.rpc_port ? "RPC" : "health"} port"
   referenced_security_group_id = each.value.group
   ip_protocol                  = "tcp"
   from_port                    = each.value.port
@@ -86,7 +86,7 @@ resource "aws_vpc_security_group_ingress_rule" "from_platform" {
 resource "aws_vpc_security_group_egress_rule" "platform_to_runners" {
   for_each                     = local.platform_ports
   security_group_id            = each.value.group
-  description                  = "To nexgile ${var.env} runners' ${each.value.port == var.rpc_port ? "RPC" : "health"} port"
+  description                  = "To the nexgile ${var.env} runner ${each.value.port == var.rpc_port ? "RPC" : "health"} port"
   referenced_security_group_id = aws_security_group.runners.id
   ip_protocol                  = "tcp"
   from_port                    = each.value.port
@@ -152,7 +152,7 @@ resource "aws_vpc_security_group_ingress_rule" "cluster_from_runners" {
 resource "aws_vpc_security_group_egress_rule" "to_platform_internal" {
   for_each                     = { for i, g in var.ingress_identities : tostring(i) => g }
   security_group_id            = aws_security_group.runners.id
-  description                  = "Runner hosts to platform-api's internal listener"
+  description                  = "Runner hosts to the platform-api internal listener"
   referenced_security_group_id = each.value
   ip_protocol                  = "tcp"
   from_port                    = var.platform_internal.port

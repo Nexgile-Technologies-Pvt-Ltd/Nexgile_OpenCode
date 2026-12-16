@@ -56,6 +56,20 @@ run "auto_mode_runs_the_nodes_with_only_its_system_pool" {
     condition     = toset(keys(aws_iam_role_policy_attachment.node)) == toset(["AmazonEKSWorkerNodeMinimalPolicy", "AmazonEC2ContainerRegistryPullOnly"])
     error_message = "Nodes may join and pull images, nothing more: pods get their rights from Pod Identity."
   }
+  assert {
+    condition = alltrue([
+      for a in ["ec2:CreateLaunchTemplate", "ec2:RunInstances", "ec2:CreateFleet", "ec2:CreateVolume", "ec2:CreateNetworkInterface"] :
+      contains(flatten([for s in data.aws_iam_policy_document.cluster_tags.statement : s.actions]), a)
+    ])
+    error_message = "Auto Mode may launch the NodeClasses' tagged instances, launch templates, volumes and interfaces: without it a pool with tags never starts a node."
+  }
+  assert {
+    condition = alltrue([
+      for s in data.aws_iam_policy_document.cluster_tags.statement :
+      anytrue([for c in s.condition : c.variable == (s.sid == "ModifyTagsOnClusterResources" ? "aws:ResourceTag/eks:eks-cluster-name" : "aws:RequestTag/eks:eks-cluster-name") && length(c.values) == 1 && contains(c.values, "$${aws:PrincipalTag/eks:eks-cluster-name}")])
+    ])
+    error_message = "Every statement of the tags policy is held to this cluster's own resources."
+  }
 }
 
 run "the_api_answers_only_inside_the_network_by_default" {

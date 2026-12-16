@@ -332,7 +332,7 @@ resource "kubernetes_service_account_v1" "this" {
   automount_service_account_token = true
 }
 
-# Each secret's current version, as /run/secrets/<NAME>, read with the
+# Each secret's current version, as /run/secrets/nexgile/<NAME>, read with the
 # service's identity.
 resource "kubernetes_manifest" "secrets" {
   count = length(local.file_secrets) > 0 ? 1 : 0
@@ -480,7 +480,7 @@ resource "kubernetes_deployment_v1" "this" {
             for_each = length(local.file_secrets) > 0 ? [1] : []
             content {
               name       = "secrets"
-              mount_path = "/run/secrets"
+              mount_path = "/run/secrets/nexgile"
               read_only  = true
             }
           }

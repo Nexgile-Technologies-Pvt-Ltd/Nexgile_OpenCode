@@ -43,7 +43,7 @@ export function serviceDeployment(): Deployment & Record<string, unknown> {
               env: [
                 { name: 'NEXGILE_ENV', value: 'staging' },
                 { name: 'PLATFORM_PORT', value: '8080' },
-                { name: 'DATABASE_URL_FILE', value: '/run/secrets/DATABASE_URL' },
+                { name: 'DATABASE_URL_FILE', value: '/run/secrets/nexgile/DATABASE_URL' },
               ],
               resources: { requests: { cpu: '1', memory: '2Gi' }, limits: { cpu: '1', memory: '2Gi' } },
               livenessProbe: { httpGet: { path: '/healthz', port: 'http' }, periodSeconds: 10, failureThreshold: 3 },
@@ -51,7 +51,7 @@ export function serviceDeployment(): Deployment & Record<string, unknown> {
               securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, capabilities: { drop: ['ALL'] } },
               volumeMounts: [
                 { name: 'tmp', mountPath: '/tmp' },
-                { name: 'secrets', mountPath: '/run/secrets', readOnly: true },
+                { name: 'secrets', mountPath: '/run/secrets/nexgile', readOnly: true },
               ],
             },
           ],

@@ -425,7 +425,7 @@ reads. Following up an alert is [security-incident.md](../runbooks/security-inci
 ## Secrets
 
 `secrets` creates one empty entry per name, readable only by the identities listed for it, and platform-api reads each
-from a file (`<NAME>_FILE`, mounted under `/run/secrets/`). In staging and production each entry has a replica in the
+from a file (`<NAME>_FILE`, mounted under `/run/secrets/nexgile/`). In staging and production each entry has a replica in the
 backup region (OPS-06), which Secrets Manager keeps in step with the value, its versions and its resource policy, so a
 value is set once, in the environment's region. Values are set by a person, never by OpenTofu:
 

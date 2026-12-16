@@ -14,9 +14,9 @@ locals {
     { for k, s in var.secret_refs : k => {
       ref  = s.ref
       as   = s.as
-      path = s.as == "file" ? "/run/secrets/${k}" : null
+      path = s.as == "file" ? "/run/secrets/nexgile/${k}" : null
     } },
-    { for k, ref in local.internal_tls_refs : k => { ref = ref, as = "file", path = "/run/secrets/${k}" } },
+    { for k, ref in local.internal_tls_refs : k => { ref = ref, as = "file", path = "/run/secrets/nexgile/${k}" } },
   )
 
   # Plain settings plus <NAME>_FILE for every secret mounted as a file. The
@@ -36,10 +36,10 @@ locals {
       PLATFORM_INTERNAL_PORT                 = tostring(var.internal_port)
       PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES = "1"
     },
-    { for k, s in var.secret_refs : "${k}_FILE" => "/run/secrets/${k}" if s.as == "file" },
+    { for k, s in var.secret_refs : "${k}_FILE" => "/run/secrets/nexgile/${k}" if s.as == "file" },
     var.internal_tls == null ? {} : {
-      PLATFORM_INTERNAL_TLS_CERT = "/run/secrets/INTERNAL_TLS_CERT"
-      PLATFORM_INTERNAL_TLS_KEY  = "/run/secrets/INTERNAL_TLS_KEY"
+      PLATFORM_INTERNAL_TLS_CERT = "/run/secrets/nexgile/INTERNAL_TLS_CERT"
+      PLATFORM_INTERNAL_TLS_KEY  = "/run/secrets/nexgile/INTERNAL_TLS_KEY"
     },
   )
 

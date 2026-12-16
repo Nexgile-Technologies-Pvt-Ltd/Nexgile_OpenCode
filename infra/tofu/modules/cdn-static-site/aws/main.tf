@@ -118,8 +118,10 @@ resource "aws_cloudfront_cache_policy" "files" {
   max_ttl     = tonumber(each.key)
 
   parameters_in_cache_key_and_forwarded_to_origin {
-    enable_accept_encoding_brotli = true
-    enable_accept_encoding_gzip   = true
+    # A policy that keeps nothing (ttl 0) disables caching, and CloudFront refuses
+    # Accept-Encoding in its key then (its own CachingDisabled policy has both off).
+    enable_accept_encoding_brotli = tonumber(each.key) > 0
+    enable_accept_encoding_gzip   = tonumber(each.key) > 0
     cookies_config {
       cookie_behavior = "none"
     }

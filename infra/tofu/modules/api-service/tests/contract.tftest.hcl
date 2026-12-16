@@ -44,7 +44,7 @@ run "platform_api_in_production" {
     error_message = "NEXGILE_ENV comes from env and plain settings pass through."
   }
   assert {
-    condition     = output.environment["DATABASE_URL_FILE"] == "/run/secrets/DATABASE_URL" && !contains(keys(output.environment), "DATABASE_URL")
+    condition     = output.environment["DATABASE_URL_FILE"] == "/run/secrets/nexgile/DATABASE_URL" && !contains(keys(output.environment), "DATABASE_URL")
     error_message = "Secrets mounted as files appear only as <NAME>_FILE paths."
   }
   assert {
@@ -60,7 +60,7 @@ run "platform_api_in_production" {
     error_message = "The load balancer probes PLT-01's health paths."
   }
   assert {
-    condition     = output.environment["PLATFORM_INTERNAL_TLS_CERT"] == "/run/secrets/INTERNAL_TLS_CERT" && output.environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/INTERNAL_TLS_KEY" && output.secret_mounts["INTERNAL_TLS_KEY"].ref == var.internal_tls.key_ref && output.secret_mounts["INTERNAL_TLS_KEY"].as == "file"
+    condition     = output.environment["PLATFORM_INTERNAL_TLS_CERT"] == "/run/secrets/nexgile/INTERNAL_TLS_CERT" && output.environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/nexgile/INTERNAL_TLS_KEY" && output.secret_mounts["INTERNAL_TLS_KEY"].ref == var.internal_tls.key_ref && output.secret_mounts["INTERNAL_TLS_KEY"].as == "file"
     error_message = "The internal listener's certificate and key are mounted as files, and platform-api gets their paths (D2: TLS on the internal listener)."
   }
   assert {

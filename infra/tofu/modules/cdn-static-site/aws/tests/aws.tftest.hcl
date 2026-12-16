@@ -258,6 +258,15 @@ run "files_are_kept_as_their_cache_rules_say" {
     error_message = "One cache policy per lifetime the cache rules name, and one that keeps nothing."
   }
   assert {
+    condition = (
+      !one(aws_cloudfront_cache_policy.files["0"].parameters_in_cache_key_and_forwarded_to_origin).enable_accept_encoding_gzip
+      && !one(aws_cloudfront_cache_policy.files["0"].parameters_in_cache_key_and_forwarded_to_origin).enable_accept_encoding_brotli
+      && one(aws_cloudfront_cache_policy.files["31536000"].parameters_in_cache_key_and_forwarded_to_origin).enable_accept_encoding_gzip
+      && one(aws_cloudfront_cache_policy.files["31536000"].parameters_in_cache_key_and_forwarded_to_origin).enable_accept_encoding_brotli
+    )
+    error_message = "The policy that keeps nothing has no Accept-Encoding in its key (CloudFront refuses it when caching is off); the others keep compressed copies."
+  }
+  assert {
     condition     = strcontains(aws_cloudfront_function.request.code, "var FALLBACK = \"/index.html\";") && strcontains(aws_cloudfront_function.request.code, "var ROOT = \"/index.html\";")
     error_message = "On web-static, / and shell routes get index.html."
   }

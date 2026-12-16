@@ -497,7 +497,7 @@ resource "kubernetes_service_account_v1" "this" {
   automount_service_account_token = true
 }
 
-# Each secret, by its vault and name, as /run/secrets/<NAME>; the provider
+# Each secret, by its vault and name, as /run/secrets/nexgile/<NAME>; the provider
 # reads it as the pod's workload identity.
 resource "kubernetes_manifest" "secrets" {
   count = length(local.file_secrets) > 0 ? 1 : 0
@@ -659,7 +659,7 @@ resource "kubernetes_deployment_v1" "this" {
             for_each = length(local.file_secrets) > 0 ? [1] : []
             content {
               name       = "secrets"
-              mount_path = "/run/secrets"
+              mount_path = "/run/secrets/nexgile"
               read_only  = true
             }
           }

@@ -153,16 +153,25 @@ run "secrets_are_files_from_secrets_manager_never_kubernetes_secrets" {
     error_message = "The Secrets Store CSI driver reads each secret, and the internal listener's certificate and key, with the pod's identity and mounts it by name."
   }
   assert {
-    condition     = one([for e in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].env : e.value if e.name == "PLATFORM_INTERNAL_TLS_KEY"]) == "/run/secrets/INTERNAL_TLS_KEY"
+    condition     = one([for e in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].env : e.value if e.name == "PLATFORM_INTERNAL_TLS_KEY"]) == "/run/secrets/nexgile/INTERNAL_TLS_KEY"
     error_message = "platform-api serves the internal listener with TLS from the mounted key (D2)."
   }
   assert {
-    condition     = one([for e in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].env : e.value if e.name == "DATABASE_URL_FILE"]) == "/run/secrets/DATABASE_URL" && length([for e in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].env : e if e.name == "DATABASE_URL"]) == 0
+    condition     = one([for e in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].env : e.value if e.name == "DATABASE_URL_FILE"]) == "/run/secrets/nexgile/DATABASE_URL" && length([for e in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].env : e if e.name == "DATABASE_URL"]) == 0
     error_message = "The service reads <NAME>_FILE; no secret value is in its environment."
   }
   assert {
-    condition     = kubernetes_deployment_v1.this.spec[0].template[0].spec[0].volume[1].csi[0].driver == "secrets-store.csi.k8s.io" && kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount[1].mount_path == "/run/secrets" && kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount[1].read_only
-    error_message = "Secrets are mounted read-only at /run/secrets."
+    condition     = kubernetes_deployment_v1.this.spec[0].template[0].spec[0].volume[1].csi[0].driver == "secrets-store.csi.k8s.io" && kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount[1].mount_path == "/run/secrets/nexgile" && kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount[1].read_only
+    error_message = "Secrets are mounted read-only at /run/secrets/nexgile."
+  }
+  assert {
+    condition = alltrue([
+      for m in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount : m.read_only == false || alltrue([
+        for token in ["/run/secrets/kubernetes.io/serviceaccount", "/run/secrets/pods.eks.amazonaws.com/serviceaccount"] :
+        !startswith(token, "${trimsuffix(replace(m.mount_path, "/var/run/", "/run/"), "/")}/")
+      ])
+    ])
+    error_message = "No read-only mount holds the service account's or Pod Identity's token folder (/var/run is /run in the image): the container could not start (staging, 2026-12-16)."
   }
 }
 

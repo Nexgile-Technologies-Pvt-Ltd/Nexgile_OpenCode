@@ -151,11 +151,11 @@ run "it_runs_as_its_workload_identity_and_mounts_its_secrets" {
     error_message = "GKE's Secret Manager add-on mounts each secret's latest version under its name."
   }
   assert {
-    condition     = one(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].volume[1].csi).driver == "secrets-store-gke.csi.k8s.io" && kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount[1].mount_path == "/run/secrets"
-    error_message = "The secrets are files under /run/secrets, through the add-on's driver."
+    condition     = one(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].volume[1].csi).driver == "secrets-store-gke.csi.k8s.io" && kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount[1].mount_path == "/run/secrets/nexgile"
+    error_message = "The secrets are files under /run/secrets/nexgile, through the add-on's driver."
   }
   assert {
-    condition     = { for e in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].env : e.name => e.value } == output.environment && output.environment["DATABASE_URL_FILE"] == "/run/secrets/DATABASE_URL" && output.environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/INTERNAL_TLS_KEY"
+    condition     = { for e in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].env : e.name => e.value } == output.environment && output.environment["DATABASE_URL_FILE"] == "/run/secrets/nexgile/DATABASE_URL" && output.environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/nexgile/INTERNAL_TLS_KEY"
     error_message = "The container starts with exactly the contract's environment."
   }
   assert {

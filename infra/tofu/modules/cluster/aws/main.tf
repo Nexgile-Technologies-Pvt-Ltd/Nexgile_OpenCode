@@ -71,6 +71,111 @@ resource "aws_iam_role_policy" "cluster_key" {
   policy = data.aws_iam_policy_document.cluster_key.json
 }
 
+# The modules' NodeClasses (api-service, runner-hosts) put the environment's
+# tags on their instances, launch templates, volumes and interfaces, which
+# Auto Mode's managed policies do not allow: without this, a NodeClass stays
+# "CreateLaunchTemplateAuthCheckFailed" and its pool never starts a node
+# (staging, 2026-12-16). AWS's documented policy for user-defined tags
+# (docs.aws.amazon.com/eks/latest/userguide/auto-cluster-iam-role.html),
+# each statement held to this cluster's own resources by its eks:eks-cluster-name tag.
+locals {
+  this_cluster = "$${aws:PrincipalTag/eks:eks-cluster-name}"
+}
+
+data "aws_iam_policy_document" "cluster_tags" {
+  statement {
+    sid       = "Compute"
+    actions   = ["ec2:CreateFleet", "ec2:RunInstances", "ec2:CreateLaunchTemplate"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/eks:eks-cluster-name"
+      values   = [local.this_cluster]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "aws:RequestTag/eks:kubernetes-node-class-name"
+      values   = ["*"]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "aws:RequestTag/eks:kubernetes-node-pool-name"
+      values   = ["*"]
+    }
+  }
+  statement {
+    sid       = "Storage"
+    actions   = ["ec2:CreateVolume", "ec2:CreateSnapshot"]
+    resources = ["arn:${local.partition}:ec2:*:*:volume/*", "arn:${local.partition}:ec2:*:*:snapshot/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/eks:eks-cluster-name"
+      values   = [local.this_cluster]
+    }
+  }
+  statement {
+    sid       = "Networking"
+    actions   = ["ec2:CreateNetworkInterface"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/eks:eks-cluster-name"
+      values   = [local.this_cluster]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "aws:RequestTag/eks:kubernetes-cni-node-name"
+      values   = ["*"]
+    }
+  }
+  statement {
+    sid       = "LoadBalancer"
+    actions   = ["elasticloadbalancing:CreateLoadBalancer", "elasticloadbalancing:CreateTargetGroup", "elasticloadbalancing:CreateListener", "elasticloadbalancing:CreateRule", "ec2:CreateSecurityGroup"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/eks:eks-cluster-name"
+      values   = [local.this_cluster]
+    }
+  }
+  statement {
+    sid       = "ShieldProtection"
+    actions   = ["shield:CreateProtection"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/eks:eks-cluster-name"
+      values   = [local.this_cluster]
+    }
+  }
+  statement {
+    sid       = "ShieldTagResource"
+    actions   = ["shield:TagResource"]
+    resources = ["arn:${local.partition}:shield::*:protection/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/eks:eks-cluster-name"
+      values   = [local.this_cluster]
+    }
+  }
+  statement {
+    sid       = "ModifyTagsOnClusterResources"
+    actions   = ["ec2:CreateTags", "ec2:DeleteTags", "elasticloadbalancing:AddTags", "elasticloadbalancing:RemoveTags"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/eks:eks-cluster-name"
+      values   = [local.this_cluster]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "cluster_tags" {
+  name   = "user-defined-tags"
+  role   = aws_iam_role.cluster.id
+  policy = data.aws_iam_policy_document.cluster_tags.json
+}
+
 data "aws_iam_policy_document" "node_trust" {
   statement {
     actions = ["sts:AssumeRole"]

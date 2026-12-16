@@ -32,7 +32,8 @@ nat_gateways = "one"
 # scale take db.t4g.large, 8 GB, for their run).
 postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 
-# image: set in M3 to PLT-01's image by digest (then OPS-03's pipeline).
+# image: PLT-01's image by digest, built by hand from 0c25a3668 (2026-12-16;
+# then OPS-03's pipeline).
 # settings, which platform-api requires (2026-12-16):
 # - GITHUB_APP_*: the GitHub App nexgile-staging of Nexgile-Technologies-Pvt-Ltd
 #   (docs/cloud/github-app.md); its private key, client secret and webhook
@@ -41,10 +42,13 @@ postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 #   (accounts.nexgile.com does not resolve yet); sign-in fails until then
 #   (Aryan, 2026-12-16; docs/adr/0004-identity.md).
 # - PLATFORM_EMAIL_FROM: Amazon SES, domain staging.nexgileaidynamics.com.
+# - PLATFORM_KEY_PROVIDER: local, with the master key in Secrets Manager, until
+#   platform-api is given the workspace-secrets KMS key (Aryan, 2026-12-16;
+#   docs/cloud/secrets-and-keys.md, "Moving from local to a KMS").
 # OPS-08 (docs/cloud/capacity-and-cost.md): the cap is 7 small runners on
 # each of the 4 hosts.
 api = {
-  image               = null
+  image               = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:7e05df591b79b5ec560292fdedbb813b8c0453a84f9eef3f2c9bc72628d0f45b"
   cpu                 = 1
   memory_mb           = 2048
   min_instances       = 1
@@ -56,6 +60,7 @@ api = {
     GITHUB_APP_CLIENT_ID    = "Iv23lis4uERVvoSDcbDY"
     PLATFORM_OIDC_CLIENT_ID = "nexgile-cloud-staging"
     PLATFORM_EMAIL_FROM     = "Nexgile Staging <no-reply@staging.nexgileaidynamics.com>"
+    PLATFORM_KEY_PROVIDER   = "local"
   }
 }
 
